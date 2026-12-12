@@ -2,7 +2,7 @@
 // lengths, presets and confirmations are the PC's "engines" section; the PC checks every value again.
 
 import { bus } from "../../core/bus.js";
-import { recipesEditable, settingsFor } from "../../core/catalog.js";
+import { recipesEditable, section, settingsFor } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { slots } from "../../core/slots.js";
 import { againSheet } from "./again.js";
@@ -17,6 +17,7 @@ import {
   variantPicker, wordsInput,
 } from "./form.js";
 import { helperPicker } from "./helpers.js";
+import { motionLines } from "./lines.js";
 import { applyReport, cut, nearest, seconds } from "../../core/applied.js";
 
 const frameSeconds = (engine, index) => engine.length.presets_frames[index] / engine.length.fps;
@@ -186,7 +187,14 @@ function makeSheet(item, batch = null, done = () => {}) {
     if (!smooth.input.checked) settings.smooth = false;
     return settings;
   };
-  const read = () => ready({ ...values(), ...helpers.settings() }, tries, attest);
+  // PHONE-BATCH-MOTION: only with a PC and gateway that take a line for each picture.
+  const lines = batch && section("engines")?.body?.batch?.item_motion === true ? motionLines(batch, "make_video", "picture") : null;
+  const read = () => {
+    const found = ready({ ...values(), ...helpers.settings() }, tries, attest);
+    const own = (lines?.entries() || []).map(({ item, words }) => ({ library_id: item.library_id, sha256: item.sha256, motion: words }));
+    if (own.length && found.params) found.params.item_motion = own;
+    return found;
+  };
   // What a recipe holds: the settings left at their default too.
   const held = () =>
     recipesEditable()
@@ -281,7 +289,11 @@ function makeSheet(item, batch = null, done = () => {}) {
     smooth: (value) => (smooth.input.checked = value === true),
   };
   if (batch) {
-    const hooks = { values: held, apply, ask: (params, back) => askBatch(batch, params, back, done), context: { batch: many } };
+    const queued = () => {
+      lines?.clear();
+      done();
+    };
+    const hooks = { values: held, apply, ask: (params, back) => askBatch(batch, params, back, queued), context: { batch: many, lines } };
     return frame(null, "clip_batch", `Make ${many} clips`, fields, read, attest, suggested, hooks);
   }
   frame(item, "make_video", "Make a clip", fields, read, attest, suggested, { values: held, apply });

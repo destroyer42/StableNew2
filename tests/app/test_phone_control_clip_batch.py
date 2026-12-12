@@ -638,3 +638,220 @@ def test_the_summary_and_result_fit_the_contract(env) -> None:
     validate_def(prepared.receipt["action_summary"], "action_summary")
     validate_def(result_of(prepared.receipt), "control_result_clip_batch")
     assert ControlContext  # the handler takes the same context as every control
+
+
+# -- PHONE-BATCH-MOTION: a motion line for each picture ---------------------------------------------------------------
+
+SHARED = "the camera drifts closer"
+OWN = "the kite dips and climbs again"
+
+
+def line(item: dict[str, str], motion: str) -> dict[str, str]:
+    return {**item, "motion": motion}
+
+
+def _phrases(env) -> list[str]:
+    """The motion phrase each queued job was made with, from its own motion-intent record."""
+
+    def found(value: Any) -> list[str]:
+        if isinstance(value, dict):
+            record = "motion_phrase" in value and "basis" in value
+            here = [value["motion_phrase"]] if record else []
+            return here + [one for item in value.values() for one in found(item)]
+        if isinstance(value, list):
+            return [one for item in value for one in found(item)]
+        return []
+
+    seen = [set(found(json.loads(json.dumps(job.to_dict(), default=str)))) for job in env.queued()]
+    assert all(len(phrases) == 1 for phrases in seen), seen
+    return [phrases.pop() for phrases in seen]
+
+
+def _motion_lines(summary: dict[str, Any]) -> list[str]:
+    return [one for one in summary["lines"] if one.startswith("Motion words")]
+
+
+def _unchecked(env, items: list[dict[str, str]], item_motion: Any) -> ControlRecord:
+    """A request the schema would not let through the gateway, as the PC's own reader sees it."""
+
+    record = parse_record(
+        {
+            "record_id": str(uuid.uuid4()),
+            "idempotency_key": uuid.uuid4().hex,
+            "device_id": "phone-device-01",
+            "created_at": STAMP,
+            "kind": "control_request",
+            "control_request": {
+                "control": "clip_batch",
+                "target": {"items": items},
+                "params": {"step": "prepare", "item_motion": item_motion},
+            },
+        }
+    )
+    assert isinstance(record, ControlRecord)
+    return record
+
+
+def test_a_picture_with_its_own_line_uses_it_and_the_others_use_the_shared_words(env) -> None:
+    items = env.pictures(3)
+    settings = {"duration_seconds": 3, "motion": SHARED}
+
+    summary, answer = env.make(items, settings=settings, item_motion=[line(items[1], OWN)])
+
+    assert answer.outcome == "applied", answer.receipt
+    assert _phrases(env) == [SHARED, OWN, SHARED]
+    recorded = [metadata(job)["phone_settings_changes"] for job in env.queued()]
+    assert [f"Motion words: + {OWN}" in lines for lines in recorded] == [False, True, False]
+    asked = [metadata(job)[PHONE_CONTROL_KEY]["settings"] for job in env.queued()]
+    assert [one["motion"] for one in asked] == [
+        SHARED
+    ] * 3  # one picture's words are not the request's
+    assert _motion_lines(summary) == [
+        f"Motion words: 1 of 3 pictures has its own; the others use “{SHARED}”."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("settings", "own", "said"),
+    [
+        ({}, 2, "Motion words: 2 of 3 pictures have their own; the others have none."),
+        (
+            {"preset": "gesture"},
+            2,
+            "Motion words: 2 of 3 pictures have their own; the others use the preset's.",
+        ),
+        ({}, 3, "Motion words: each picture has its own."),
+    ],
+)
+def test_the_summary_says_what_the_other_pictures_use(env, settings, own, said) -> None:
+    items = env.pictures(3)
+    lines = [line(item, f"{OWN}, take {n}") for n, item in enumerate(items[:own])]
+
+    _record, prepared = env.prepare(items, settings=settings, item_motion=lines)
+
+    assert _motion_lines(prepared.receipt["action_summary"]) == [said]
+
+
+def test_a_line_makes_the_job_make_a_clip_makes_with_those_words(env) -> None:
+    item = {"library_id": "a" * 32, "sha256": env.digest}
+    env.ledger.mark_published(
+        item["library_id"], "1", f"{RUN}/portrait.png", env.digest, "image", "published", STAMP
+    )
+    _summary, single = env.queue(
+        "make_video", settings={"duration_seconds": 3, "seed": 7, "motion": OWN}
+    )
+    assert single.outcome == "applied", single.receipt
+    ((alone,),) = env.submitted
+
+    _summary, batch = env.make(
+        [item],
+        settings={"duration_seconds": 3, "seed": 7, "motion": SHARED},
+        item_motion=[line(item, OWN)],
+    )
+
+    assert batch.outcome == "applied", batch.receipt
+    (_one, (many,)) = env.submitted
+    assert _essence(many) == _essence(alone)
+
+
+def test_an_empty_line_is_the_shared_words(env) -> None:
+    items = env.pictures(2)
+    record = _unchecked(env, items, [line(items[0], "  ")])
+
+    answer = env.actions.handle_control(record, None)
+
+    assert answer.outcome == "applied", answer.receipt
+    assert _motion_lines(answer.receipt["action_summary"]) == []
+
+
+def test_changed_lines_are_a_changed_summary(env) -> None:
+    items = env.pictures(2)
+
+    revisions = [
+        env.prepare(items, item_motion=[line(items[0], words)])[1].receipt["action_summary"][
+            "revision"
+        ]
+        for words in (OWN, f"{OWN} twice")
+    ]
+
+    assert revisions[0] != revisions[1]
+
+
+def test_queue_when_the_pc_is_back_carries_the_lines(env) -> None:
+    items = env.pictures(2)
+
+    _record, queued = env.prepare(items, step="queue", item_motion=[line(items[0], OWN)])
+
+    assert queued.outcome == "applied", queued.receipt
+    assert _phrases(env) == [OWN, ""]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        lambda items: [line({**items[0], "library_id": "f" * 32}, OWN)],
+        lambda items: [line(items[0], OWN), line(items[0], "again")],
+        lambda items: [line(items[0], "a" * 301)],
+        lambda items: [line(items[0], "walks <lora:../other:1>")],
+        lambda items: [{**line(items[0], OWN), "seed": 4}],
+        lambda items: [{"library_id": items[0]["library_id"], "motion": OWN}],
+        lambda items: {"library_id": items[0]["library_id"]},
+        lambda items: [line(items[0], 7)],
+    ],
+    ids=["unknown", "twice", "too_long", "file_tag", "member", "no_sha", "not_a_list", "not_text"],
+)
+def test_one_bad_line_refuses_the_whole_request(env, bad) -> None:
+    items = env.pictures(2)
+
+    answer = env.actions.handle_control(_unchecked(env, items, bad(items)), None)
+
+    assert answer.outcome == "refused", answer.receipt
+    assert answer.receipt["detail"] == "setting_invalid"
+    assert env.submitted == []
+
+
+def test_the_contract_takes_fifty_lines_and_refuses_a_long_one(env) -> None:
+    pictures = [{"library_id": f"{n:032x}", "sha256": "b" * 64} for n in range(50)]
+
+    record = env.request(pictures, item_motion=[line(one, "a" * 300) for one in pictures])
+
+    assert len(record.request.params["item_motion"]) == 50
+    for wrong in ("a" * 301, ""):
+        with pytest.raises(SchemaViolation):
+            env.request(pictures, item_motion=[line(pictures[0], wrong)])
+    with pytest.raises(SchemaViolation):
+        env.request(
+            pictures,
+            step="confirm",
+            prepared_record=record.record_id,
+            summary_revision="c" * 64,
+            item_motion=[],
+        )
+
+
+def test_the_engines_section_offers_a_line_per_picture_only_when_asked() -> None:
+    lines = engines_section(helpers=True, batch=True, item_motion=True)
+
+    assert lines.body["batch"] == {"max_items": 50, "item_motion": True}
+    validate_def(dict(lines.body), "section_body_engines")
+
+
+@pytest.mark.parametrize(
+    ("features", "batch"),
+    [
+        ({"clip_helpers"}, None),
+        ({"clip_helpers", "clip_batch"}, {"max_items": 50}),
+        ({"clip_helpers", "clip_batch", "clip_motion"}, {"max_items": 50, "item_motion": True}),
+    ],
+    ids=["no_batch", "older_gateway", "this_gateway"],
+)
+def test_each_gateway_gets_one_engines_section_it_knows(features, batch) -> None:
+    [source] = [
+        one
+        for one in clips.ClipHandler().section_sources(ControlContext())
+        if (not one.feature or one.feature in features) and one.without not in features
+    ]
+
+    [section] = source.build()
+
+    assert section.body.get("batch") == batch

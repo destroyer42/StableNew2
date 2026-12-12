@@ -100,6 +100,8 @@ PAGE_LIMIT = 500
 #: ``result.assist.unavailable`` ``worker_away``.
 #: ``pack_variations`` (PHONE-PACK-VARIATIONS): ``run_pack``'s ``row_slots``, ``result.assist.variations`` and the
 #: ``pack/<id>`` section's ``slots`` and ``plain_variations`` members.
+#: ``clip_motion`` (PHONE-BATCH-MOTION): ``clip_batch``'s ``item_motion`` (a motion line for each picture) and the
+#: ``engines`` section's ``batch.item_motion``.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -144,6 +146,7 @@ FEATURES = (
     "queue_inbox",
     "assist_ready",
     "pack_variations",
+    "clip_motion",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

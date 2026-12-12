@@ -6187,6 +6187,10 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
+            },
+            "item_motion": {
+              "description": "PHONE-BATCH-MOTION: this PC takes clip_batch's item_motion. Sent only to a gateway whose health lists clip_motion.",
+              "const": true
             }
           }
         }
@@ -8383,6 +8387,33 @@
         },
         "recipe": {
           "$ref": "#/$defs/recipe_ref"
+        },
+        "item_motion": {
+          "description": "PHONE-BATCH-MOTION: the motion words of the pictures that have their own; the others use settings.motion. Only pictures named in target.items, each once. Sent only when the engines section's batch says item_motion.",
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "library_id",
+              "sha256",
+              "motion"
+            ],
+            "properties": {
+              "library_id": {
+                "$ref": "#/$defs/library_id"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "motion": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            }
+          }
         }
       },
       "allOf": [

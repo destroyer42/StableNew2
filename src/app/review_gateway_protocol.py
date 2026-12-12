@@ -209,7 +209,8 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     # CLIP-REVIEW CR-4: Frame. ``frame`` is ``last`` or ``at``; ``time_s`` is the paused time, with ``at`` only.
     "use_frame": frozenset({"frame", "time_s"}),
     # PHONE-BATCH PB-2: Make clips. No ``variants``: a batch has one setting set for N pictures.
-    "clip_batch": frozenset({"settings", "settings_version", "recipe"}),
+    # PHONE-BATCH-MOTION: ``item_motion`` gives a picture its own motion words.
+    "clip_batch": frozenset({"settings", "settings_version", "recipe", "item_motion"}),
     # MORE-INFO-2: More info's full prompt and settings; read only, prepare only.
     "item_settings": frozenset(),
 }

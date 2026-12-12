@@ -1,7 +1,8 @@
 // Motion words to pick from in the clip sheets (MOTION-PROMPTS). "Motion ideas ▸" opens a list inside the sheet:
 // Saved (the owner's motion prompts, P5 clip recipes), Suggested (asked of the PC's AI for this picture, or the clip's
 // last frame) and From kept clips (motion words of clips kept or rated 4 or 5, best first). The lists are the PC's
-// "motion_prompts" section. Picking one fills the motion field ("form:apply"); nothing is queued. "☆" saves the
+// "motion_prompts" section. Picking one fills the motion field ("form:apply"); nothing is queued. A sheet about many
+// pictures or clips may give a list of its own as a further tab (``context.lines``, a line for each). "☆" saves the
 // field's words through the PC's recipe_save. Everything opens in place: no picture is covered or shrunk.
 
 import { aiState, askAi, keptAsk, resumeAi } from "../../core/aiask.js";
@@ -94,11 +95,13 @@ function list(context, note, batch = false) {
   const body = el("div", { class: "motion-body", "aria-live": "polite" });
   const suggested = el("div", {});
   const ask = batch ? null : motionAsk(context, suggested, note);
-  const tabsShown = batch ? TABS.filter(([key]) => key !== "suggested") : TABS;
+  const lines = context.lines; // PHONE-BATCH-MOTION: the host's own list, a line for each picture or clip
+  const tabsShown = [...(batch ? TABS.filter(([key]) => key !== "suggested") : TABS), ...(lines ? [["each", lines.label]] : [])];
   const tabs = new Map();
   const draw = (name) => {
     for (const [key, tab] of tabs) tab.setAttribute("aria-selected", String(key === name));
     const found = listed();
+    if (name === "each") return body.replaceChildren(lines.node());
     if (name === "suggested") {
       if (suggested.isConnected) return; // drawn already: an ask in it goes on
       const last = keptAsk(ask);
@@ -126,7 +129,8 @@ function list(context, note, batch = false) {
   panel.append(row, body);
   const changed = (name) => {
     if (!panel.isConnected) return bus.off("catalog:changed", changed);
-    if (name === "motion_prompts" && !panel.hidden) draw(current);
+    // The list of lines is not redrawn: a box being typed in would lose its place.
+    if (name === "motion_prompts" && !panel.hidden && current !== "each") draw(current);
   };
   bus.on("catalog:changed", changed);
   const open = button("Motion ideas ▸", () => {
@@ -136,7 +140,7 @@ function list(context, note, batch = false) {
     if (!panel.hidden) {
       // Saved comes first, unless the AI was asked about this picture and its answer has not been seen yet.
       const last = ask && !current ? keptAsk(ask) : null;
-      current ||= last && !last.result ? "suggested" : "saved";
+      current ||= lines?.count() ? "each" : last && !last.result ? "suggested" : "saved";
       draw(current);
       void sync();
     }
@@ -193,7 +197,7 @@ function star(context, note) {
 // The slot's contribution under a clip form: {item, target, read}. Continue has no motion words to save, so no star.
 export function motionTools(context) {
   // PB-2: Make clips has no one picture, so no AI Suggested list and no ☆ (which saves for ``make_video``).
-  const batch = context.target === "clip_batch" && context.batch > 0;
+  const batch = context.batch > 0 && (context.target === "clip_batch" || Boolean(context.lines));
   if (!batch && (!FORMS.has(context.target) || !context.item?.library_id)) return null;
   const note = el("p", { class: "muted motion-note" });
   const ideas = list(context, note, batch);
@@ -203,5 +207,6 @@ export function motionTools(context) {
     ideas.panel,
     save?.place,
     note,
+    context.lines?.note,
   ]);
 }
