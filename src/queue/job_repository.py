@@ -582,6 +582,68 @@ class JobRepository(JobHistoryStore):
             connection.close()
         return found
 
+    @staticmethod
+    def iter_phone_control_snapshots(
+        path: str | Path, since: str
+    ) -> Iterator[tuple[str, dict[str, Any]]]:
+        """NJR snapshots of the jobs that carry a ``phone_control`` block, read-only (PHONE-AI-RESULTS).
+
+        Only jobs created on or after ``since`` (ISO date) are read, through the created-at index, on a short-lived
+        ``mode=ro`` connection; call it from a worker.
+        """
+
+        uri = f"file:{Path(path).resolve().as_posix()}?mode=ro"
+        connection = sqlite3.connect(uri, uri=True, timeout=10.0)
+        try:
+            for job_id, text in connection.execute(
+                "SELECT job_id, njr_snapshot FROM jobs WHERE created_at >= ?"
+                " AND instr(njr_snapshot, ?) > 0",
+                (since, '"phone_control"'),
+            ):
+                snapshot = _json_loads(text, None, column="njr_snapshot")
+                if isinstance(snapshot, dict):
+                    yield str(job_id), snapshot
+        finally:
+            connection.close()
+
+    @staticmethod
+    def iter_results_for_jobs(
+        path: str | Path, job_ids: Sequence[str]
+    ) -> Iterator[tuple[str, Any]]:
+        """The stored results of ``job_ids``, read-only, with repeated records put back (PHONE-AI-RESULTS).
+
+        The same bounded primary-key read as :meth:`read_snapshots_for_jobs`; a job without a result is absent.
+        """
+
+        ids = list(dict.fromkeys(job_ids))
+        if not ids:
+            return
+        uri = f"file:{Path(path).resolve().as_posix()}?mode=ro"
+        connection = sqlite3.connect(uri, uri=True, timeout=10.0)
+
+        def lookup(digest: str) -> str | None:
+            row = connection.execute(
+                "SELECT block_json FROM result_blocks WHERE sha256 = ?", (digest,)
+            ).fetchone()
+            return None if row is None else str(row[0])
+
+        try:
+            for start in range(0, len(ids), _IN_CHUNK):
+                chunk = ids[start : start + _IN_CHUNK]
+                marks = ",".join("?" for _ in chunk)
+                rows = connection.execute(
+                    f"SELECT job_id, result_json FROM jobs WHERE job_id IN ({marks})", tuple(chunk)
+                ).fetchall()
+                for job_id, text in rows:
+                    result = _json_loads(text, None, column="result_json")
+                    if result is None:
+                        continue
+                    if REFERENCE_MARKER in str(text):
+                        result = restore(result, lookup, lambda _digest, _reason: None)
+                    yield str(job_id), result
+        finally:
+            connection.close()
+
     def _prepare_submission(self, job: Job) -> _PreparedSubmission:
         """Canonical snapshot, fingerprint and lineage for one job (no database access)."""
 

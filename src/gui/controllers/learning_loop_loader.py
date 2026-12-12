@@ -18,7 +18,7 @@ from src.learning import decision_rates as rates
 from src.learning import proposal_decisions as acts
 from src.learning.clip_pair_tables import ClipPairReport
 from src.learning.intelligence_sources import read_rating_log
-from src.learning.learning_digest import Digest, Proposal, load_digest
+from src.learning.learning_digest import Digest, DigestFinding, Proposal, load_digest
 from src.learning.learning_journal import JournalEntry, load_journal
 from src.learning.learning_record import LearningRecordWriter
 from src.learning.profile_publication import ProfilePublicationService
@@ -33,6 +33,8 @@ class LoopView:
     hidden: int = 0
     journal: tuple[JournalEntry, ...] = ()
     problems: tuple[str, ...] = ()
+    #: Every finding of the digest this view was built from (What next? on the phone reads them).
+    findings: tuple[DigestFinding, ...] = ()
 
 
 class LearningLoop:
@@ -124,7 +126,9 @@ class LearningLoop:
             read_snapshots=self._snapshots,
             read_created=self._created,
         )
-        return LoopView(shown, len(digest.proposals) - len(shown), journal, digest.problems)
+        return LoopView(
+            shown, len(digest.proposals) - len(shown), journal, digest.problems, digest.findings
+        )
 
     # -- the owner's acts ---------------------------------------------------------------------------------------
 

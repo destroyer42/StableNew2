@@ -131,6 +131,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `__init__.py`: PHONE-CONTROL: the PC side of the phone app's control layer (docs/work_packages/PHONE-CONTROL_phone_control_l…
 - `ai_looks.py`: AI-AUTO-LOOK (SR200-7): the ``ai_looks`` section - what the PC's AI said about the pictures sent lately
 - `assist.py`: PHONE-CONTROL P7 (CTL-ASSIST): the ``assist`` control (design section 8, W8; owner decision Q7)
+- `assist_kept.py`: What you keep with this picture's model, as closed values for **What next?** (PHONE-AI-RESULTS)
 - `clip_assembly.py`: PHONE-CONTROL P4: compiled clips as one ``CompiledAction``: the summary, each clip's record of what was set,…
 - `clip_batch.py`: PHONE-BATCH PB-2: the ``clip_batch`` control, Make clips
 - `clip_estimate.py`: PHONE-BATCH PB-2: how long a batch of clips would take, from the PC's own recent history
@@ -440,7 +441,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clip_pairs_loader.py`: LEARN-PAIR P1c: compose the read-only sources of the Clip pairs pane
 - `history_compare_service.py`: Read-only "Compare with Parent" (PR-HISTORY-610B): resolve and assess ONE direct parent/child pair
 - `history_iterate_service.py`: Glue for "Iterate from History" (PR-HISTORY-610A): re-reads the canonical record, then hands off - never queu…
-- `keep_rates_loader.py`: LEARN-JOIN: compose the three read-only sources of the keep-rates report
+- `keep_rates_loader.py`: LEARN-JOIN: compose the read-only sources of the keep-rates report
 - `learning_controller.py`: Coordinate Learning experiment design, plan construction, execution, review, and ratings
 - `learning_loop_loader.py`: LEARN-LOOP LOOP-2: the sources behind the Suggestions and What changed panes, and the owner's acts on them
 - `learning_profile_publication.py`: Small UI adapter for explicit publication, using existing background/record/profile owners
@@ -889,6 +890,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `staged_recommendations.py`: Non-mutating recommendation patches for staged-curation derived jobs
 - `study_catalog.py`: One declarative catalog of the Learning study types: data and references, no behaviour
 - `study_eligibility.py`: What the Learning baseline's model can be tested with, before the operator picks a study form (LEARN-NAV-871)
+- `suggestion_outcomes.py`: Were the pictures and clips made from an AI suggestion kept or deleted? (PHONE-AI-RESULTS)
 - `two_axis_grid.py`: Two-axis (CFG Scale / Steps / LoRA Strength) exploratory comparison: plan once, materialize frozen cells
 - `value_identity.py`: Deterministic grouping identity for JSON-like Learning variant values
 - `variable_metadata.py`: Variable metadata registry for learning experiments

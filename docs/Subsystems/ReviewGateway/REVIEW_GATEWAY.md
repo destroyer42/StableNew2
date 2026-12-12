@@ -1266,15 +1266,18 @@ out, keys from those lines). **Suggest** is `prompt_rewrite`. No picture is sent
 (the desktop's single-flight path) sends, yielding to generation.
 
 **The saved look** (SR200-9, owner 2026-12-12). `advice_findings` appends the picture's saved findings its
-owner may see (`LookIndex.look_for`) as unverified closed `(category, region)` pairs, read once, no new look. A hidden,
-refused, missing or clean look, a clip or unreadable records add nothing, silently. Else `action_summary.lines` says
+owner may see (`LookIndex.look_for`) as unverified closed `(category, region)` pairs, read once, no new look. Hidden,
+refused, missing or clean looks, clips and unreadable records add nothing. Else `action_summary.lines` says
 "Used what the AI saw: hands, bottom left (unverified)".
+
+**What you keep.** `assist_kept.py` adds up to six closed sampler, steps and CFG lines about an image's model,
+from the last-built digest (memory only), on same-model forms.
 
 Answers are **checked again** against the form's descriptors: unknown keys, disallowed or unchanged values and several
 numbers ("7 to 9") are dropped, out-of-bounds numbers clamped and marked, text kept to one plain line (a file tag drops
 it). A rewrite suggests `positive` (and a changed `negative`).
 
-**Timing.** Until the worker answers, the record stays unanswered (RG-160 not-ready) and is asked again each
+**Timing.** Until the worker answers, the record stays unanswered (RG-160 not-ready), asked again each
 sync cycle. Another AI request is waited for 90 s, the answer 300 s, then cancelled. Within a minute the same ask gets
 the same suggestions; a refusal is not reused.
 
@@ -1285,14 +1288,14 @@ changed or unapproved ask ends `retry_gone`: nothing is sent.
 
 **The answer** is `applied`, `job_count` 0, `queue_position` `none`, with `receipt.result.assist`
 `{ask, for, suggestion_id, said?, suggestions: [{values, label, why, note?}] (1 to 3), by, preview}`. **Nothing is
-queued** (no confirm step). A failed ask is `action_unavailable` / `assist_unavailable` with
+queued**. A failed ask is `action_unavailable` / `assist_unavailable` with
 `result.assist.unavailable`: `not_set_up` (no service, not installed or enabled, integrity or outbound attestation),
 `cannot_load` (memory), `generating` (a job runs, or it yielded to one), `busy`, `timed_out`, `worker_away`
 (lost or silent; `timed_out` without `assist_ready`), `no_answer` (malformed or
 unframeable), `refused` (by the model) or `nothing_usable`.
 
-**Whether the AI would answer** is section `assist` (`section_body_assist`: `{state}`), built every 15 s from the app's monitor and queue (worker not asked) for a gateway listing `assist_ready`. `state`: `ready`, `working` (an ask
-runs), `checking`, `generating` (only the PC's own AI, which yields), `pc_only` (worker away; the PC's AI answers, reading no pictures), `away` or `off`. A hint only: the buttons stay.
+**Whether the AI would answer** is section `assist` (`{state}`), built every 15 s from the app's monitor and queue (worker not asked) for a gateway listing `assist_ready`. `state`: `ready`, `working` (an ask
+runs), `checking`, `generating` (only the PC's own AI, which yields), `pc_only` (worker away; the PC's AI answers, reading no pictures), `away` or `off`. A hint; buttons stay.
 
 **The phone** (`static/features/assist/`) adds **What next? ✦** under each settings form about a picture or clip and
 **Suggest ✦** in the prompt editor (**Adjust settings**), none on the review screen. Answers draw under the form,
@@ -1300,12 +1303,10 @@ never over a picture: each change, why and **Apply**, which fills the form (`for
 "suggested"). Queueing records `assist: {suggestion_id}` in `phone_control` provenance. **Try with the
 uncensored model** sits beside **Ask again**; wait and answer name it. With the PC away nothing is sent.
 
-**Asking and keeping** (`static/core/aiask.js`, shared with Motion ideas). A short line by the buttons gives the section's
+**Asking and keeping** (`static/core/aiask.js`, shared with Motion ideas). A line by the buttons gives the section's
 state or "PC away". Closing a sheet stops nothing: the phone keeps each form and picture's last ask
 (`rg.section.ai-answers`: 20, 24 h, wiped with the pairing), shows an unseen answer on reopening and a seen one behind
 **Last answer (5 min ago) ▸**. **Clear**, **Stop waiting** and a read refusal forget it.
-
-**Rollout.** Gateway, then app restart. An older PC answers `control_unavailable` ("not offered yet"), no state.
 
 ## 21. Running a pack from the phone (PHONE-CONTROL P3)
 

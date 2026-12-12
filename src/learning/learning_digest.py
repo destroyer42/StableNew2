@@ -107,6 +107,8 @@ _RECIPE_FACTORS = {
     rates.FACTOR_STEPS: ("steps", "Steps"),
     rates.FACTOR_CFG: ("cfg_scale", "CFG Scale"),
 }
+#: A controlled finding carries its value only for these: a VAE is a file name, so it does not.
+_VALUE_SETTINGS = ("sampler_name", "scheduler", "steps", "cfg_scale")
 _PROMPT_FACTORS = (rates.FACTOR_LORA, rates.FACTOR_EMBEDDING, rates.FACTOR_PACK)
 
 
@@ -121,6 +123,10 @@ class DigestFinding:
     limitation: str
     model: str = ""
     factor: str = ""
+    #: For a reader that words a finding itself (PHONE-AI-RESULTS): the sampler, scheduler, steps or CFG value it is
+    #: about, and which way each measure went (``("kept" | "favourites" | "rated", 1 or -1)``).
+    value: Any = None
+    signals: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -225,6 +231,8 @@ def _finding(
     *,
     model: str = "",
     factor: str = "",
+    value: Any = None,
+    signals: tuple[tuple[str, int], ...] = (),
 ) -> DigestFinding:
     return DigestFinding(
         "fnd-" + digest([evidence_class, topic, model, factor])[:16],
@@ -235,6 +243,8 @@ def _finding(
         limitation,
         model,
         factor,
+        value,
+        signals,
     )
 
 
@@ -407,6 +417,8 @@ def _factor_level(inputs: DigestInputs) -> tuple[list[DigestFinding], list[Propo
                     OBSERVED_LIMITATION,
                     model=model,
                     factor=factor,
+                    value=row.option if factor in _RECIPE_FACTORS else None,
+                    signals=row.signals if factor in _RECIPE_FACTORS else (),
                 )
                 findings.append(finding)
                 # A reason share alone is shown; only a keep or favourite difference makes a card.
@@ -647,6 +659,9 @@ def _make_default(inputs: DigestInputs) -> tuple[list[DigestFinding], list[Propo
                 CONTROLLED_LIMITATION,
                 model=model,
                 factor=item.setting,
+                value=item.value if item.setting in _VALUE_SETTINGS else None,
+                # The tested value with the highest mean rating (profile_publication).
+                signals=(("rated", 1),) if item.setting in _VALUE_SETTINGS else (),
             )
             findings.append(finding)
             ids.append(finding.finding_id)
