@@ -96,10 +96,12 @@ def read_status(
 
     last: str | None = None
     try:
-        tail = EventLog(events_path(base)).tail(1)
-        if tail:
-            value = tail[-1].get("outcome")
-            last = value if isinstance(value, str) else None
+        # A follow-up record (AUDIT-09) has no outcome, so read back past any that came after the last request.
+        for record in reversed(EventLog(events_path(base)).tail(50)):
+            value = record.get("outcome")
+            if isinstance(value, str):
+                last = value
+                break
     except OSError:
         last = None
 

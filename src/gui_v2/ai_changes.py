@@ -345,6 +345,8 @@ class ApplyRecord:
     pack_identity: int
     slot_index: int
     undo: Callable[[], str]
+    #: The AI request the change came from; empty for a change no model suggested.
+    source: str = ""
 
 
 class ApplyJournal:

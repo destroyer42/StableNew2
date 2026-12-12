@@ -318,7 +318,9 @@ class GatewayActions:
         controls: Mapping[str, ControlHandler] = registry.CONTROLS,
         context: ControlContext | None = None,
         admission_gate: AdmissionGate = lambda _token: nullcontext(),
+        suggestion_applied: Callable[[str], None] = lambda _suggestion_id: None,
     ) -> None:
+        self._suggestion_applied = suggestion_applied
         self._admission_gate = admission_gate
         self._controls = controls
         self._context = context or ControlContext(ledger=ledger)
@@ -704,6 +706,12 @@ class GatewayActions:
                 compiled.after_admit(receipt_id, job_ids)
             except Exception as error:  # noqa: BLE001 - the jobs are admitted; only the note is missing
                 log.warning("An admitted phone request was not noted (%s)", type(error).__name__)
+        suggestion = (ask.control if ask.control is not None else ask.options).suggestion
+        if suggestion:
+            try:
+                self._suggestion_applied(suggestion)
+            except Exception as error:  # noqa: BLE001 - the jobs are admitted; only the count is missing
+                log.warning("An applied suggestion was not counted (%s)", type(error).__name__)
         receipt = {
             **(_jobs_receipt(job_ids) if compiled.apply is None else {}),
             **({"result": {ask.name: result}} if result else {}),

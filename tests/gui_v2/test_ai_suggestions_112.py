@@ -29,6 +29,10 @@ class ControlledService:
         self.callbacks = []
         self.cancelled = []
         self.closed = False
+        self.actions = []
+
+    def record_user_action(self, request_id, kind, user_action):
+        self.actions.append((request_id, kind, user_action))
 
     def submit(self, request, done):
         self.requests.append(request)
@@ -159,6 +163,25 @@ def test_accept_edits_only_authored_fields_refreshes_and_invalidates_preview(jou
     after_revision = j.state.preview_revision
     j.flow.accept()
     assert j.state.preview_revision == after_revision
+
+
+@pytest.mark.parametrize("path", ["applied", "undone", "dismissed", "expired"])
+def test_each_outcome_of_a_rewrite_writes_one_follow_up(journey, path):
+    j = journey
+    dialog = start(j)
+    finish(j)
+    if path == "dismissed":
+        dialog.close()
+    else:
+        if path == "expired":
+            j.frame.workspace_state.set_slot_text(0, "typed something else")
+        j.flow.accept()
+    if path == "undone":
+        j.flow.undo_last()
+    j.flow.destroy()
+    request_id = j.service.requests[-1].request_id
+    expected = ["applied", "undone"] if path == "undone" else [path]
+    assert j.service.actions == [(request_id, "prompt_rewrite", action) for action in expected]
 
 
 def test_reject_and_close_never_apply_or_save(journey):
