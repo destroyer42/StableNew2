@@ -24,12 +24,12 @@ result was a chain of conflict merges and CI re-runs, plus 80-minute local full 
 So:
 
 - build every work package that ends in its own branch or PR in a child session, never in an Agent-tool subagent or fork
-  (split a large package across several sessions); the owner's user-level `guard_agent.py` hook blocks Agent calls that
+  (split a large package across several sessions); the repository's `.claude/hooks/guard_agent.py` hook blocks Agent calls that
   look like a package;
 - assign shared section numbers and `STATUS.md` lines (cap 150) before parallel packages start;
 - run packages that touch the same core files one after another;
 - children run focused suites plus `tools/ci/run_pr_gate.py`; hosted CI is the full-suite gate. The gate goes through
-  the owner's user-level `gate-runner` agent where the child can start one; otherwise the child sends the
+  the repository's `.claude/agents/gate-runner.md` agent where the child can start one; otherwise the child sends the
   gate's output to a file and reads only the verdict and the failures, never the whole log;
 - children search large documents (`REVIEW_GATEWAY.md`, `IMAGE_PIPELINE.md`, `VIDEO_PIPELINE.md`, design documents) for
   the sections their package needs instead of reading them whole, and briefs name those sections;
