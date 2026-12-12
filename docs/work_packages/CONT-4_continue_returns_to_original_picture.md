@@ -312,7 +312,13 @@ B is only "worth a follow-up test": both clips 85% or more, one of them "95% or 
 **Join check:** after the first two `bernini_hold` clips: the held frame against the hand-off, and the largest of the first
 4 steps after it. A measured jump or a visible one fails setting A.
 
-**Results:** not run yet. Frozen plan digest: `b82f78bcd09eb95b5873fb22cd49a00cbdec167436fb351e78775e056ed3d15e`.
+**Run (2026-12-12):** 12 of 12 clips made, each on its first attempt; the sitting `cont5-identity-2026-12-12` is
+registered and **not rated yet**, so there is no verdict. After rating: `... cont5_identity read`.
+Frozen plan digest: `b82f78bcd09eb95b5873fb22cd49a00cbdec167436fb351e78775e056ed3d15e`.
+- The join check failed setting A, so `bernini_hold` clips 3 and 4 ran with B; that method cannot pass now. The held
+  frames matched the hand-off; the jump came after them. Numbers and reason are in the run's `results.json`.
+- For `staff_bearer` the redrawn head did not line up, so its `redraw` clip continues the unchanged hand-off frame.
+- Some clips end with the person turned away, so question 1 (the person at the end) has less face to judge there.
 
 ## 9. After CONT-5
 
