@@ -2,6 +2,8 @@
 
 Status: open
 
+**2026-12-12: the owner rejected approach 1 (3.1) and its GPU check is off. Current work is CONT-5 (section 8).**
+
 Design only, written 2026-12-11. Nothing here is built, run or downloaded. The owner approved writing it, not the build or
 a GPU run. Follows [CONT-1](CONT-1_continue_keeps_identity.md) (prompt carry) and
 [CONT-3](CONT-3_svi_identity_reference_screen.md) (SVI reference), which did not fix the complaint: after one or more
@@ -56,7 +58,12 @@ It needs an editing model that is being screened now (IDENT-SCREEN), so it comes
 | **4. Start again from the original** | original, or a fresh still from it, as first frame | **a cut** | all | as any clip | no file |
 | **5. Reference padding without SVI** | original in the empty frames (`ref_pad_image`) | continuous | A14B only | no extra time expected (I) | no file; new catalog entry |
 
-### 3.1 Finish on the original picture (recommended)
+### 3.1 Finish on the original picture (rejected)
+
+Rejected by the owner, 2026-12-12: "I don't want to end on the same pose that began, that defeats the purpose of
+having a scene that can change, which is what I want." They asked instead for something that keeps reinforcing the
+source picture, such as our own custom node, or a mix of prompt-driven and motion-driven clips. Nothing that forces
+the ending pose is to be proposed or built. Sections 4 to 6 describe the rejected choice and are not to be built.
 
 Both pictures are pinned into the image conditioning, frame 1 and frame 81 (**F**, `nodes_wan.py:188-257` of the managed
 ComfyUI 0.38.0). ComfyUI's own Wan 2.2 page lists first-last-frame among its 14B examples (**F**,
@@ -212,44 +219,10 @@ engines. The choice is not remembered. After about 20 real uses, look at the def
 
 Set version 1 allows added keys, so `REVIEW_GATEWAY.md` needs no change (**F**). Slice 4 must prove rows 1 to 3 with tests.
 
-## 7. The GPU check
+## 7. The GPU check (off, never run)
 
-**Question:** over two Continues, does finishing each clip on the original keep the person better than today's Continue,
-without spoiling the movement?
-
-- **Arm A, today:** normal engine, from the hand-off frame. **Arm B:** the twin, same start, the original as end picture.
-- **Pictures:** the 8 from CONT-3, with their finished first clips and hand-off frames (checked 2026-12-11: all present, hashes
-  match). No first clip is made again. Arm A is new, with new prompts and seeds, because the owner has seen the old clips.
-- **Movements:** both hops turn the face away and back, which is how the choice would be used. A third movement ("shows their
-  back" at the end) is run on 4 pictures as **reach** clips. They show what happens when the prompt wants another ending; they
-  are described, never counted.
-- **Jobs:** 32 + 8 = 40 clips of 81 frames. About 70 to 90 minutes with reloads (**I**, from the measured times).
-- **Both hops are single clips**, not a sequence, because sequences refuse end images today. The start frame and the
-  hand-off rule are the product's, so the pictures are what the product would make; the Storyboard path is tested in slice 2.
-
-**Harness:** a small `tools/qualification/cont4_anchor/` that imports the CONT-3 parts (plan loading and digest, hand-off
-choice, frame reading, rating clips, pair and single sittings). New code: the plan, two phases, one more single-clip question,
-the verdict. The inbox route fits: the `video_workflow` intent already takes `end_anchor_path`, and the planner sets the
-opt-in and raises the experimental warning. Phase 1 writes hop 1 and reach; after `--collect`, phase 2 writes hop 2 from each
-arm's own hand-off frames. No product code is needed.
-
-**Rating, on the phone:** 8 pairs with 5 questions, 16 single clips with 2 questions, 4 reach pairs with 2 questions (motion,
-keep): 80 answers. Sides and order are shuffled, names are neutral, and the key stays closed until every answer is in.
-**Limit of the blinding:** arm B's clips end on the original pose, so a careful viewer can guess the arm. G6 asks about that
-weakness directly, and the same-person question is about the whole clip, not its end.
-
-**Reading it:**
-- **PASS:** build slices 1 to 5.
-- **NOT SHOWN:** do not build. If P1 and G5 hold and only movement fails (G3, G4 or G6), the person is kept but the return looks
-  wrong; go to approach 2 rather than tuning this one.
-- **INCONCLUSIVE:** the owner decides. A second run needs new seeds, a new plan and a new approval.
-
-With no real difference, P1 alone passes by luck about 3.5% of the time when every answer is A or B, less with "same" answers.
-Arm B also uses another attention setting than arm A; that is part of what the product would run, not corrected for.
-
-**Plan digest** (SHA-256 of the block as canonical JSON: sorted keys, `,` and `:`, ASCII): `035bd2b6103b52250970b5ca0c5e68deb599b9daec52edc60c1c8d0421efdc4c`.
-The run needs the owner's approval in the running session, naming the harness commit, this digest and the time. Any changed
-picture, prompt, seed, workflow or rule needs a new digest and a new approval. No download.
+Kept only because `tools/qualification/cont4_anchor/` and its test read this plan block; no GPU run is approved.
+Plan digest: `035bd2b6103b52250970b5ca0c5e68deb599b9daec52edc60c1c8d0421efdc4c`.
 
 <!-- cont4-plan:begin -->
 ```json
@@ -307,50 +280,72 @@ picture, prompt, seed, workflow or rule needs a new digest and a new approval. N
 ```
 <!-- cont4-plan:end -->
 
-**Approach 2 gets its own plan later.** It reuses this harness with one change: each hop starts from the redrawn hand-off
-frame and has no end picture. It cannot be frozen now, because the editor is not chosen.
+## 8. CONT-5: three ways to continue a clip, on 12 clips
 
-## 8. Build slices
+Owner approval (2026-12-12): our own custom node, in the test only, and 12 clips while the queue is empty or paused.
+No product code. Harness, plan and run record: `tools/qualification/cont5_identity/`.
 
-| Slice | Outcome | Accepted when | Tests | Model / effort |
-|---|---|---|---|---|
-| **0a** Harness (done) | section 7 can be dry-run | dry run prints the digest, 40 jobs and refuses a changed file; both batches validate | plan block equals `plan.json`, stages, verdict at every boundary; gate | Sonnet 5.5 High |
-| **0b** Run and rate | a recorded verdict | 40 jobs accounted for, sittings on the phone, verdict in this document | none (evidence only) | Sonnet 5.5 Medium |
-| **1** Find the original | resolver and record | every row of section 4, with the four checks | unit tests per root kind, loop and depth guard, changed and missing files | Sonnet 5.5 High |
-| **2** Plan and take | an anchored take compiles, runs, replays and resumes | old plan digests unchanged; V23 lifted for this case only; the next ordinary Continue uses the root engine | plan, admission, executor, replay and Storyboard suites; fake Comfy end to end | Opus 5.5 High |
-| **3** Desktop | the checkbox and picture | off by default; off gives the same NJR as today; reasons shown | view contract and service tests; display test | Sonnet 5.5 High |
-| **4** Phone and batch | the `finish_on` choice | section 6's table holds; batch names refused clips | continue-set, gateway round trip, old-PC and old-page cases | Sonnet 5.5 High |
-| **5** Physical check | one real desktop and one real phone Continue, each continued once more | clip starts on the hand-off frame, the record names the original, peaks and times recorded | none new | Sonnet 5.5 Medium |
+The Bernini-R trial (rated 2026-12-12) shaped it: new clips made from the original picture kept the person in 4 of 4;
+repairing a drifted clip changed nothing in the face. So Bernini-R keeps the face of the video it is given, and only the face
+drifts. It has no mode that starts from a given frame, so the join is the open question.
 
-Slice 0a is done (`tools/qualification/cont4_anchor/`). Dry run, no GPU:
-`python -m tools.qualification.cont4_anchor --dry-run --plan-digest 035bd2b6103b52250970b5ca0c5e68deb599b9daec52edc60c1c8d0421efdc4c`.
+Cases: `kaladin_full`, `jasnah_portrait`, `adolin_half`, `staff_bearer` with their CONT-3 parent clips. Every prompt ends in
+a new pose and place.
 
-0a and 0b come first; nothing else starts without a PASS. Slices 1 to 5 are serial and each is one PR: 2 needs 1, and 3 and 4
-share the request field. Slice 2 carries the architecture record (an ADR, or the repository's current form of one) for the new
-plan field and the per-take twin. Estimate for 1 to 4: 500 to 700 source lines, about as many test lines (**I**).
+| Method | What runs |
+|---|---|
+| `bernini_hold` | Bernini-R with the original as reference; our node holds the last 5 hand-off frames through both sampling halves |
+| `motion` | the Animate-2 continuation with the original as reference, the hand-off frame and a driving clip |
+| `redraw` | Qwen-Edit redraws the hand-off's face from the original, only the head is pasted back, then today's Continue |
 
-**Rollback:** remove the choice from both surfaces; stored anchored jobs stay readable and replayable on that build.
+The node patches the model so that each prediction keeps the held latent frames clean. CPU tests with ComfyUI 0.38.0's
+sampler maths show the held frames end unchanged, at the right noise level at every step. It is loaded only by the harness's
+own ComfyUI through a private paths file; the managed install and the live paths file are never written.
 
-## 9. Owner decisions
+Holding frames this way leaves them as noise at the first step, so `bernini_hold` has a second setting fixed beforehand:
+**B** is the node plus the same 5 pictures as Bernini-R's source video, read clean at every step. Its first two clips run
+without it (A). If A passes the join check, so do the other two; if not, they run with B. Never more than 4 clips.
 
-| | Decision | Recommended |
-|---|---|---|
-| **OD-1** | Which approach first? | **Finish on the original picture.** Redrawing the start frame second, after IDENT-SCREEN |
-| **OD-2** | Build the small harness and run the check (about 1.5 hours of GPU, 80 phone answers)? | **Yes**, before any product code; the run still needs its own go |
-| **OD-3** | Default of the new choice? | **Off**, asked per Continue, looked at again after about 20 real uses |
-| **OD-4** | A clip made from text has no original. Let the owner pick a frame of its first clip as the original? | **Not in the first version.** Say why it is unavailable; add it if it is missed |
-| **OD-5** | The original is missing or changed and no good copy exists: refuse the choice, or continue without it? | **Refuse the choice with the reason**; the ordinary Continue stays one tap away |
-| **OD-6** | Add reference padding without SVI as a third arm? | **No.** It is close to what was rejected and adds 16 clips |
-| **OD-7** | Allow a take to run the end-image twin of its root's engine, and lift V23 for this case only? | **Yes**, if the check passes |
+**Pass marks, fixed before the run:** "95% or more" the same person on at least 3 of 4 clips, none under 85%, and a smooth
+join ("Yes") on at least 3 of 4. Four clips are a screen, not a qualification. If B was used the method cannot pass, and
+B is only "worth a follow-up test": both clips 85% or more, one of them "95% or more", both joins "Yes".
+**Join check:** after the first two `bernini_hold` clips: the held frame against the hand-off, and the largest of the first
+4 steps after it. A measured jump or a visible one fails setting A.
 
-## 10. Risks and open points
+**Run (2026-12-12):** 12 of 12 clips made, each on its first attempt, and rated blind the same day (sitting
+`cont5-identity-2026-12-12`; `... cont5_identity read` prints the verdict).
+Frozen plan digest: `b82f78bcd09eb95b5873fb22cd49a00cbdec167436fb351e78775e056ed3d15e`.
+- The join check failed setting A, so `bernini_hold` clips 3 and 4 ran with B; that method cannot pass now. The held
+  frames matched the hand-off; the jump came after them. Numbers and reason are in the run's `results.json`.
+- For `staff_bearer` the redrawn head did not line up, so its `redraw` clip continues the unchanged hand-off frame.
+- Four clips end with the person turned away (`kaladin_full` and `staff_bearer`, `bernini_hold` and `redraw`). After the
+  clips were made and before rating, the owner was told to judge the last moment the face is clear, in all 12.
 
-- **The return may look mechanical.** The main risk, measured by G3, G4 and G6. The reach clips show the worst case.
-- **Arrival is not proven.** One of the six earlier clips was seen to land on its end picture; none was rated for it. The harness
-  records the difference between the last frame and the original as a number, for information only.
-- **Colours and detail** can shift over several clips. Each clip ending on the original should limit that (**I**), untested.
-- **Longer clips.** 81 frames is what was measured. The longer-clip revisions with an end picture are not measured.
-- **LTX-2.5** has its own start-and-end workflow, but needs a licence confirmation per job and has no rating here. No twin for
-  it in the first version.
-- **Background return.** If the first clip moved the camera, the original background comes back too. The sheet's text says
-  the clip ends on the picture, not only on the person.
+**Result:**
+
+| Method | "95% or more" | Join Yes / Partly / No | Verdict by the fixed marks |
+|---|---|---|---|
+| `motion` | 4 of 4 | 4 / 0 / 0 | passes the screen |
+| `redraw` | 4 of 4 | 3 / 1 / 0 | passes the screen |
+| `bernini_hold` A | 2 of 2 | 0 / 1 / 1 | does not pass |
+| `bernini_hold` B | 2 of 2 | 2 / 0 / 0 | worth a follow-up test |
+
+- **Identity did not separate the methods:** all 12 clips got the top answer, also `staff_bearer` `redraw`, which is today's
+  Continue with nothing corrected. CONT-3 rated today's Continue "No" 8 of 8, but after two Continues; these clips have one.
+- **Not shown:** that `redraw` or `bernini_hold` B keeps the person better than today's Continue (it was not an arm), or that
+  any method holds over several Continues in a row.
+- **`redraw` leans on that clip:** the three clips that did use the corrected head have join Yes 2, Partly 1. Owner's notes: a
+  darker beard, a small change of skin tone, one eyebrow out of place.
+- **`motion`** keeps the place as well as the person: none of its four clips moved somewhere new. It takes about 585 s a clip
+  (`redraw` about 140 s with its edit, B about 170 s). Owner's notes: one clip smooth, one with a shaky camera.
+
+## 9. After CONT-5
+
+1. **Mixing clip types in one Storyboard** (motion-driven where identity might be lost, prompt-driven where the scene should
+   change; the owner picks per clip). `motion` passed, but not yet after a clip that changed place: its reference may bring the old
+   place back, so test that first. Two limits to lift: every take runs the root
+   clip's engine, and `_load_clip_job` (`src/video/storyboard_root.py`) refuses a clip that follows a driving video.
+2. **Several Continues in a row, blind:** today's Continue against `redraw` and `bernini_hold` B, the face in view at the end.
+   It decides what goes into the prompt-driven Continue, and whether the Bernini-R models stay on disk.
+
+Both need the owner's approval; neither is started.

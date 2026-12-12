@@ -76,9 +76,14 @@ of 4 are yes on same person and none is no on natural. Anything else is "not sho
 - **Repairs: void.** No repair was shown. All 16 pair answers were "Same", which was correct, and the four "repair" clips were
   the drifted sources (same person: yes 1, partly 2, no 1).
 
-## Round 2, not rated yet
+## Round 2, rated 2026-12-12
 
 `sitting --repeat --register` built it under new task ids (`...-round-2`) and folders: the four pairs again, now with the real
 repairs, and eight single clips, the four repairs mixed with their four drifted sources so that a clip is not known to be a
 repair. Every phone clip was compared with its source file before it was registered. `read --repeat` applies the same frozen
 rule to the repairs of round 2 and the new clips of round 1.
+
+**Answers.** Pairs: "Same" on all 4 pairs and all 4 questions. Singles: all 8 clips (4 originals, 4 repairs)
+"Partly" the same person and "Yes" natural. `read --repeat` gives repairs "not shown", new clips "promising",
+`qualified: false`. The paired files were checked to differ (mean pixel difference 5 to 18 of 255). Reading: repair keeps
+the face it is given. Follow-up: CONT-5 (`tools/qualification/cont5_identity/`).

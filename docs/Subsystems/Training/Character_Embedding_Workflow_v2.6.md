@@ -27,7 +27,7 @@ payload. `LoRAManager` records weight path, trigger phrase and LoRA name for Pro
 
 ## 2. Recommendation
 
-1. **Re-anchoring (CONT-4) first.** Today's Continue kept the person in 0 of 8 (CONT-3). Stills identity is mostly met
+1. **Re-anchoring (CONT-4) first; the owner rejected it, see CONT-5.** Today's Continue kept the person in 0 of 8 (CONT-3). Stills identity is mostly met
    untrained (CL-S1 Yes: InstantID 10 of 12, Klein 8). Re-anchoring suits any picture; a LoRA serves one character.
 2. **If re-anchoring scores under 6 of 8 "Yes", fund one pilot: Wan2.2 A14B, low-noise expert only.** It acts inside a
    Continue. A stills LoRA only improves the starting picture; SDXL with `sd-scripts` is the second choice.

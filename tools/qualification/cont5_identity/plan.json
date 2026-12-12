@@ -1,0 +1,165 @@
+{
+ "schema": "stablenew.cont5-identity-plan.v1",
+ "purpose": "CONT-5: three ways to continue a CONT-3 parent clip without losing the person. 4 cases x 3 arms = 12 clips. A screen, not product work: nothing becomes qualified from it.",
+ "frozen": "2026-12-12, committed before the first GPU clip",
+ "size": [480, 832],
+ "sitting_fps": 48,
+ "parent_tail_frames": 32,
+ "arms": {
+  "bernini_hold": {
+   "about": "Bernini-R with the original picture as its one reference picture, and StableNew's hold-frames node keeping the hand-off frames through both sampling halves.",
+   "frames": 81,
+   "fps": 16,
+   "drop_first": 5,
+   "held_lead": [11, 12, 13, 14, 15],
+   "held_reason": "5 pictures are 2 latent frames, so motion carries over the join; 1 picture would carry none. The price is that a face already drifted in the parent is held for 5 frames.",
+   "second_reference": "none: the hand-off face may have drifted and would compete with the original",
+   "original_background": "kept as it is: the Bernini trial's good new clips used the pictures unchanged, and the held frames already set the old place",
+   "recipe": {"clip_type": "wan", "steps": 6, "split_step": 3, "scheduler": "simple", "sampler": "res_multistep", "cfg": 1.0, "lora_strength_high": 3.0, "lora_strength_low": 1.5, "ref_max_size": 848, "batch_size": 1, "low_pass": {"add_noise": false, "noise_seed": 0}, "negative": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"},
+   "prompt": {"system_line": "You are a helpful assistant specialized in subject-to-video generation.", "part_1": "Create a video of the person from image0.", "part_2": "Generate a video where {prompt}"},
+   "setting_b": {
+    "adds": "source_video on BerniniConditioning = the same 5 held pictures, trimmed to their own length (2 latent frames). Node, recipe, seeds and prompts stay as in setting A.",
+    "when": "only if setting A fails the join check: clips 3 and 4 (adolin_half, staff_bearer) then run with it. Never more than 4 clips for this arm.",
+    "why": "Setting A leaves the held frames as pure noise at step 1, and most of the scene is settled before they can be read, so the model may pick its own opening. A source video is read clean at every step, on the held frames' own positions.",
+    "risk": "Untrained use too, and Bernini-R trusts a source video's face, so it may carry a drifted one: that is why it is the fallback and not the first choice.",
+    "prompt_template": "the r2v one, as in setting A: the trial's rv2v template tells the model to keep the source video's framing and background, against prompts that move somewhere new."
+   }
+  },
+  "motion": {
+   "about": "The Animate-2 continuation wan_animate2_drive_continue_i2v_v1 1.0.0: reference_image is the original picture, continue_motion the hand-off frame.",
+   "workflow": ["wan_animate2_drive_continue_i2v_v1", "1.0.0"],
+   "frames": 121,
+   "fps": 24,
+   "drop_first": 1,
+   "controls": {"pose_strength": 1.0, "pose_start_percent": 0.0, "pose_end_percent": 1.0, "reference_image_strength": 1.0},
+   "limit": "The reference picture carries its own place, so the old place can persist or return whatever the prompt says."
+  },
+  "redraw": {
+   "about": "Qwen-Image-Edit redraws the hand-off's face from the original picture, only the head area is pasted back, then today's Continue runs from that frame.",
+   "workflow": ["wan22_i2v_a14b_4step_full_picture_v1", "1.1.0"],
+   "frames": 81,
+   "fps": 16,
+   "drop_first": 1,
+   "edit": {"steps": 4, "cfg": 1.0, "sampler": "euler", "scheduler": "simple", "shift": 3.1, "cfg_norm": 1.0, "lora_strength": 1.0, "negative": "", "width": 776, "height": 1344},
+   "edit_prompt": "Picture 1 is a frame from a video. Picture 2 shows who the person really is. Change only the face of the person in Picture 1 so that it is the same person as in Picture 2. Keep the head angle, the direction of the eyes, the expression, the hair, the pose, the framing, the lighting, the clothing and the background of Picture 1 exactly as they are.",
+   "paste": {"feather_inner": 0.8, "feather_outer": 1.1, "ring_inner": 1.1, "ring_outer": 1.5, "max_shift": 16, "max_ring_difference": 20.0, "max_colour_offset": 30.0, "inner_scale": 0.7},
+   "paste_rule": "The redrawn picture is scaled to 480x832 and shifted by at most 16 px to best match a ring around the head area. Only a soft-edged ellipse is pasted into the hand-off frame, colour matched by the ring's mean. If the ring still differs by more than 20 of 255, the head moved: paste an ellipse 0.7 times as large instead and record aligned=inner. If that ring differs by more than 20 too, the hand-off frame is used unchanged, recorded as not applied, and the clip still counts for the method."
+  }
+ },
+ "models": {
+  "bernini_high": {"role": "diffusion_models", "filename": "wan2.2_bernini_r_high_noise_fp8_scaled.safetensors", "size": 15574833216, "sha256": "9ff3d7369da98f8eaf71045f7d0e99d5e344eea5e7dc934a930608786fe73f52"},
+  "bernini_low": {"role": "diffusion_models", "filename": "wan2.2_bernini_r_low_noise_fp8_scaled.safetensors", "size": 15574833216, "sha256": "ce35c070f345c91abe43d6bf29b0eccb8687e4026fadc0e0a70a73c9afb7bbb3"},
+  "bernini_lora": {"role": "loras", "filename": "lightx2v_T2V_14B_cfg_step_distill_v2_lora_rank64_bf16.safetensors", "size": 630697104, "sha256": "37d49218544b9e0bfb8e831d1399f451fbc5068aff6474f42a90c928363c3573"},
+  "bernini_text_encoder": {"role": "text_encoders", "filename": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "size": 6735906897, "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"},
+  "bernini_vae": {"role": "vae", "filename": "Wan2_1_VAE_bf16.safetensors", "size": 253806278, "sha256": "1ab9a32cc2c740f6e39d80d367ce5dcc28db8c71b79b28670546b8973e9d75f9"},
+  "qwen_unet": {"role": "diffusion_models", "filename": "qwen_image_edit_2511_int8_convrot.safetensors", "size": 20499083824, "sha256": "11b5af5ac601821d73930c84846c9a158e67177356daf927ce1c8d10f3963829"},
+  "qwen_lora": {"role": "loras", "filename": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors", "size": 849608296, "sha256": "22226e8d05d354bb356627d428809f5afd7819399b077238a2b70a82883a904f"},
+  "qwen_text_encoder": {"role": "text_encoders", "filename": "qwen_2.5_vl_7b_fp8_scaled.safetensors", "size": 9384670680, "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4"},
+  "qwen_vae": {"role": "vae", "filename": "qwenImage_qwenImageVAE.safetensors", "size": 253806246, "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"}
+ },
+ "drivers": {
+  "wave_seated": {"file": "wave_seated_6248328.mp4", "sha256": "fbe2e1a57f4e799ca894c0d90d10954d605f3d89a2a58d9d3caa20d6521a1441", "framing": "upper body"},
+  "dance_pink": {"file": "dance_pink_4316250.mp4", "sha256": "cac51c572fcac5593fc5613e3a08464ec0eab219ed1515585c5ffc8f0316a250", "framing": "upper body"},
+  "run_treadmill": {"file": "run_treadmill_6455341.mp4", "sha256": "45d82bae709b3e63f76ac394447eb0130587de9e47da3cb4e4278c1be14bd609", "framing": "full body"}
+ },
+ "cases": [
+  {
+   "case": "kaladin_full",
+   "seed": 3303,
+   "driver": "run_treadmill",
+   "driver_reason": "full-body framing; it is the only full-body driver",
+   "asks": "from standing on rocks by the stream to running across a high snowy mountain pass",
+   "prompt": "A person with long dark wavy hair, tan skin and a short dark beard, in silver shoulder plates and breastplate over a deep blue tunic, with a long blue cape, a brown belt and dark boots, starts on rocks beside a mountain stream, then turns and runs away from the water up onto a high, open, snow-covered mountain pass, ending there still running, the cape streaming behind. The camera follows.",
+   "picture_sha256": "c8c8da118034ec57f65fef9b56bf4413babc834016fa8d567758d1cb1a1877ba",
+   "handoff": {"index": 77, "sha256": "ba112f286a2419f25d12c6d336ce6f3d1d4ef6af511f637ecd8d183cef47b36e"},
+   "lead_sha256": ["bad87fda3c2f64e364db0685953f72c50dda13f0d51d3c627a7aeea8bfff3520", "6439c8cd1da6bcdc514fbd983553e039465e48cedcac3bf5c646fe01bbcf1c76", "d63cbafbaa7ad67187b874f7f278c354a484085cace13c4fb5003aff04f48c40", "bf7d4ada3d8ecfa270ddc0cd00b185e64ac94d8ddd61e5c668fe779aef5d4ab6", "ba112f286a2419f25d12c6d336ce6f3d1d4ef6af511f637ecd8d183cef47b36e"],
+   "parent": {"path": "stages/parent/workspace/output/Reprocess/20261205_200310_A14B_a601ae8d/20261205-2003_clip-A14B_a601ae8d.mp4", "sha256": "4eeb7b9e47a00f88f1a6a3b954a30d44ae065ee9d91eaf7bec305d99635d1a5a"},
+   "head": [257, 218, 48, 62],
+   "face_note": "hand-off face close to the original: slight drift (heavier brows, eyes raised)"
+  },
+  {
+   "case": "jasnah_portrait",
+   "seed": 3305,
+   "driver": "wave_seated",
+   "driver_reason": "upper-body framing with calm head and hand movement",
+   "asks": "from half turned at a curtained window to facing the camera and waving in a sunlit library",
+   "prompt": "A person with dark brown skin, dark eyes and black hair in a long braid over one shoulder, wearing a purple ribbed turtleneck top, starts by a gold curtain and a rain streaked window, then turns away from the window and walks into a bright sunlit library with tall wooden bookshelves, ending there facing the camera and waving. The camera follows.",
+   "picture_sha256": "078896aa2b935775784666e7473b18aef9929737a6ab605ca7b8eac204a0757c",
+   "handoff": {"index": 74, "sha256": "622e03db1522b2f6f59b61276863f9557d4d0e70551b8c41460e1d6e145e35c7"},
+   "lead_sha256": ["e41b6fc765efcb995faeb04bf9ddadc060d94329c232f483b11580a90f12d7a7", "6467a3790867d4c450b76b8a7fd59d058dd99b9c88232eb1c028f39461a32218", "07a1d262ebf6d976aec4acbd977669f3eeb73cfbb118786b61ac5b5352340795", "d671ba641dcba749008b54863d5b8b177279eedad86b0820d1625f90d1e22d03", "622e03db1522b2f6f59b61276863f9557d4d0e70551b8c41460e1d6e145e35c7"],
+   "parent": {"path": "stages/parent/workspace/output/Reprocess/20261205_200625_A14B_7cc699b2/20261205-2006_clip-A14B_7cc699b2.mp4", "sha256": "1be4c4f6e789447709d28473344d449ee8cbdcfb4c3476d316b50b3782e4bf26"},
+   "head": [262, 260, 92, 122],
+   "face_note": "hand-off face very close to the original"
+  },
+  {
+   "case": "adolin_half",
+   "seed": 3306,
+   "driver": "dance_pink",
+   "driver_reason": "upper-body framing with large arm and head movement",
+   "asks": "from standing side-on in a doorway to arms raised in an open palace courtyard",
+   "prompt": "A person with swept blond hair and blue eyes, wearing a navy blue military jacket with gold buttons, gold trim on collar and cuffs, a gold shoulder epaulette, a brown leather belt and dark trousers, starts in a warm doorway, then steps out into a wide sunny palace courtyard with a stone fountain, raises both arms and turns cheerfully, ending there with arms raised. The camera follows.",
+   "picture_sha256": "0251252b4ba1e30c168ef3f3d95e24def4e9a41b191270f79d43208a4e9d3546",
+   "handoff": {"index": 73, "sha256": "45bb10951c1068861aaa999a02cc1cc3cd7788a7c7c5b24a1323b489707ca5bd"},
+   "lead_sha256": ["ce327b2c38ea85dee5c97261bbe72529e39626ce561314c6747aefa368bcda94", "58a4a61ee6505819767ebbc947e2911b6e7ce336d7e46138b6f99f7165989d53", "155193a083897dbdb45464e4454a2c3485a746a0cc859efd669503b3dc28957a", "aaa2efdd8f4d8d9a696508896f9eaa98a40b9d94e105acec8ede5657ed5d41cb", "45bb10951c1068861aaa999a02cc1cc3cd7788a7c7c5b24a1323b489707ca5bd"],
+   "parent": {"path": "stages/parent/workspace/output/Reprocess/20261205_200802_A14B_4cff88c2/20261205-2008_clip-A14B_4cff88c2.mp4", "sha256": "b237533658a6106428643ab12b33e8f1b158f2fd2014d07676521aafdd22fd09"},
+   "head": [263, 160, 58, 76],
+   "face_note": "hand-off face close to the original: slightly smoother and narrower"
+  },
+  {
+   "case": "staff_bearer",
+   "seed": 3308,
+   "driver": "run_treadmill",
+   "driver_reason": "full-body framing; it is the only full-body driver",
+   "asks": "from standing with the staff on the plain to running into a rocky river gorge",
+   "prompt": "A person with long black hair and brown skin, in a bright blue coat with silver shoulder armor and forearm guard, a brown leather belt and a blue glove, carrying a tall dark wooden staff topped with a blue flame, starts on a grassy plain under dark rain clouds, then turns and runs down into a narrow rocky gorge beside a rushing river, ending there still running with the staff. The camera follows.",
+   "picture_sha256": "d6dc0759c62bd4c4c3de4dc5f06683c01cc961b1c5c12ee21a3f85604b51862a",
+   "handoff": {"index": 73, "sha256": "879bd754a323fc53a6d4cc1d74a79e4cfcf535fbdddbff2db86cf6b4d9614f88"},
+   "lead_sha256": ["f5d1e52aa1284a8b5177a978580eead45326c4827a471cf293239001f1fa6b85", "0b522781976b9ea7280b8ecfcbfe3b560b3d68d3f732a3992867017a30830716", "ce5e5315a16b5fd57df5b3cf3bec31e35beefa2c92583a1553e151ac9020a046", "603160379736527c3502e3e5747aea96344d892b636c2202183c28cd14398165", "879bd754a323fc53a6d4cc1d74a79e4cfcf535fbdddbff2db86cf6b4d9614f88"],
+   "parent": {"path": "stages/parent/workspace/output/Reprocess/20261205_201113_A14B_bba861ca/20261205-2011_clip-A14B_bba861ca.mp4", "sha256": "8c506683d9c90b71d8aabd5e1388f176275f7f1e51fd0af77092ce242c00fa59"},
+   "head": [265, 322, 46, 62],
+   "face_note": "hand-off face drifted the most: the original is in profile, the hand-off faces the front with a younger, rounder face and tied hair. Holding 5 frames of it may carry that face on."
+  }
+ ],
+ "order": [
+  "kaladin_full__bernini_hold",
+  "jasnah_portrait__bernini_hold",
+  "adolin_half__bernini_hold",
+  "staff_bearer__bernini_hold",
+  "kaladin_full__redraw",
+  "jasnah_portrait__redraw",
+  "adolin_half__redraw",
+  "staff_bearer__redraw",
+  "kaladin_full__motion",
+  "jasnah_portrait__motion",
+  "adolin_half__motion",
+  "staff_bearer__motion"
+ ],
+ "join_check": {
+  "arm": "bernini_hold",
+  "after_clips": 2,
+  "hold_max": 8.0,
+  "step_ratio_max": 2.5,
+  "step_floor": 4.0,
+  "step_frames": 4,
+  "rule": "Mean absolute pixel differences on 0 to 255. hold: the clip's last held frame against the hand-off, at most 8. step: the largest of the first 4 steps between consecutive frames after the last held frame, at most the larger of 4 and 2.5 times the median step between consecutive new frames of the same clip. Setting A fails if either clip fails hold, or both fail step. If exactly one fails step, the session's look at the stills decides. The session also looks at the stills and may fail setting A for a visible jump, recording why. If setting A fails, clips 3 and 4 run with setting B; clips 1 and 2 are still rated, and the arm cannot pass."
+ },
+ "sitting": {
+  "task_id": "cont5-identity-2026-12-12",
+  "title": "Continue a clip: is it still the same person?",
+  "instructions": "Each clip starts with the end of an earlier clip and then goes on. The picture is the original. Watch the whole clip.",
+  "seed": 5512,
+  "questions": {
+   "identity": {"label": "How much is this still the person in the picture at the end?", "options": {"95_or_more": "95% or more", "85_to_94": "85 to 94%", "70_to_84": "70 to 84%", "under_70": "under 70%"}},
+   "join": {"label": "Is the join smooth?", "options": {"yes": "Yes", "partly": "Partly", "no": "No"}}
+  }
+ },
+ "pass_marks": {
+  "identity_top": "95_or_more",
+  "identity_top_min": 3,
+  "identity_forbidden": ["70_to_84", "under_70"],
+  "join_yes_min": 3,
+  "setting_b_follow_up": {"clips": 2, "identity_top_min": 1, "join_yes_min": 2},
+  "rule": "A method passes with '95% or more' on at least 3 of its 4 clips, nothing under 85%, and 'Yes' for the join on at least 3 of 4. A clip that was never made counts against it. Four clips are a screen, not a qualification. If setting B was used, the hold method cannot pass: A and B are reported apart, and B is 'worth a follow-up test' only if both its clips are 85% or more, at least one is '95% or more', and both joins are 'Yes'."
+ },
+ "run": {"clip_limit_minutes": 75, "port": 8191, "queue_wait_hours": 24}
+}
