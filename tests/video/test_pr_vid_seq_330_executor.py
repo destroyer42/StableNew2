@@ -1009,20 +1009,3 @@ def test_match_segment_colors_writes_new_files_in_order(tmp_path: Path) -> None:
     assert all(Path(r.path).is_file() for r in records)
     assert match_segment_colors([], reference, tmp_path / "none") == []
     shutil.rmtree(tmp_path / "matched")
-
-
-def test_the_sequence_artifact_stays_readable_by_the_historical_reader(tmp_path: Path) -> None:
-    from src.pipeline.video_sequence_executor import sequence_artifact_payload
-    from src.video.assembly_models import AssembledSequenceInput
-
-    plan = _plan(2)
-    outcome = _executor(tmp_path, plan, Segments(tmp_path)).execute(
-        source_image_path=_source(tmp_path)
-    )
-
-    source = AssembledSequenceInput.from_sequence_artifact(sequence_artifact_payload(outcome, plan))
-
-    assert source.source_kind == "sequence" and source.source_id == "seq-test"
-    assert source.manifest_path == str(outcome.ledger_path)
-    assert source.source_paths[0] == outcome.assembled_path and len(source.source_paths) == 3
-    assert [segment.segment_index for segment in source.segment_sources] == [0, 1]

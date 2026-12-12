@@ -54,6 +54,7 @@ export function homeRow() {
         "data-lane": lane.id,
         "aria-label": `${lane.label}, ${lane.count}`,
         text: `${lane.label} ${lane.count}`,
+        hook: `lanes.chip-${lane.id}`,
         onclick: open(`#/lanes/${lane.id}`),
       }),
     );

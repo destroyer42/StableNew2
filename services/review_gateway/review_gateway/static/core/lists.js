@@ -4,18 +4,12 @@
 
 import { actionLabel, refreshSection, section } from "./catalog.js";
 import { closeSheet, el, sheet, toast } from "./dom.js";
+import { LABELS, t } from "./labels.js";
 import { canQueue } from "./session.js";
 import { readSetting, writeSetting } from "./settings.js";
 
 // Before REVIEW-LANES, and while the PC publishes no lists: every decision's closed tags.
-export const TAGS = [
-  ["face", "Face"],
-  ["hands", "Hands"],
-  ["anatomy", "Anatomy"],
-  ["artifact", "Artifact"],
-  ["prompt_miss", "Prompt miss"],
-  ["needs_fix", "Needs fix"],
-];
+export const TAGS = Object.entries(LABELS.core.tag);
 const MAX_REASONS = 8; // the schema's bound on a decision's reasons
 const NOTE_MAX = 200;
 const OTHER = "other"; // the reason a typed one is kept under; the phone adds it, so it is no chip
@@ -54,7 +48,7 @@ export const laneOffered = (id, media) => {
 };
 const defaultLane = (lists, media) => lists.body.default_lane?.[[media].flat()[0]] || "gallery";
 const albumLabel = (album) => album.label || album.name;
-const albumText = (lists, album) => (album.id ? (lists.body.albums || []).find((a) => a.id === album.id)?.label || "album" : album.name);
+const albumText = (lists, album) => (album.id ? (lists.body.albums || []).find((a) => a.id === album.id)?.label || LABELS.core.album : album.name);
 const takesAlbum = (lane) => Boolean(lane) && lane.actions.includes(ALBUM_ACTION);
 
 // "Rework · Fix hands", "Gallery · Portraits", "Gallery (default)".
@@ -62,10 +56,10 @@ export function laneText(lists, lane, media) {
   const id = lane ? lane.id : defaultLane(lists, media);
   const label = laneOf(lists, id)?.label || id;
   const detail = lane?.action ? actionText(lane.action) : lane?.album ? albumText(lists, lane.album) : "";
-  return `${label}${detail ? ` · ${detail}` : ""}${lane ? "" : " (default)"}`;
+  return `${label}${detail ? ` · ${detail}` : ""}${lane ? "" : LABELS.core.default_suffix}`;
 }
 
-const actionText = (action) => (action === "desk" ? "on the desk" : actionLabel(action) || action);
+const actionText = (action) => (action === "desk" ? LABELS.core.on_desk : actionLabel(action) || action);
 
 // The rescue the chosen Delete reasons offer (design 3.4): Face and Hands together give Fix both; a phone action
 // before the desk. Null when none, or when its lane is not offered for this media.
@@ -82,10 +76,10 @@ export function rescueFor(lists, reasons, media) {
 }
 
 // A lane named for what the owner is doing, not for where the item sits ("✚ Make again instead?").
-const RESCUE_WORDS = { again: "Make again" };
+const RESCUE_WORDS = { again: LABELS.core.make_again };
 export const rescueText = (lists, rescue) =>
   rescue.action === "desk"
-    ? "Rework (on the desk)"
+    ? LABELS.core.rework_desk
     : rescue.action
       ? actionText(rescue.action)
       : RESCUE_WORDS[rescue.lane] || laneOf(lists, rescue.lane)?.label || rescue.lane;
@@ -104,15 +98,16 @@ export function membersFor(lists, { verdict, reasons = [], note = "", lane = nul
   return members;
 }
 
-function chipGroup(label, entries, pressed, onTap) {
+function chipGroup(hook, label, entries, pressed, onTap) {
   return el(
     "div",
-    { class: "chips", role: "group", "aria-label": label },
+    { class: "chips", role: "group", "aria-label": label, hook },
     entries.map((entry) =>
       el("button", {
         type: "button",
         text: entry.label,
         "data-chip": entry.id,
+        hook: "chips.choice",
         "aria-pressed": String(pressed(entry.id)),
         onclick: () => onTap(entry.id),
       }),
@@ -123,7 +118,7 @@ function chipGroup(label, entries, pressed, onTap) {
 function toggled(state, id) {
   const on = state.reasons.includes(id);
   if (!on && state.reasons.length >= MAX_REASONS) {
-    toast(`At most ${MAX_REASONS} reasons`);
+    toast(t("core.at_most_reasons", { max: MAX_REASONS }));
     return state.reasons;
   }
   return on ? state.reasons.filter((other) => other !== id) : [...state.reasons, id];
@@ -133,7 +128,7 @@ function toggled(state, id) {
 // with albums asks which one first.
 export function laneChips(lists, media, current, pick, cancel = closeSheet) {
   const lanes = lanesFor(lists, media).map((lane) => (takesAlbum(lane) ? { ...lane, label: `${lane.label} ▾` } : lane));
-  return chipGroup("Lane for this item", lanes, (id) => id === current, (id) => {
+  return chipGroup("chips.lanes", t("core.lane_for_item"), lanes, (id) => id === current, (id) => {
     if (!takesAlbum(laneOf(lists, id))) return pick({ id });
     pickAlbum(lists, (album) => pick(album ? { id, album: albumMember(album) } : { id }), cancel);
   });
@@ -154,11 +149,11 @@ export function choiceNodes(lists, media, state, options) {
     const extra = offer && laneOf(lists, offer.lane) && offered(laneOf(lists, offer.lane), media) ? offer : null;
     const found = rescue && (rescueFor(lists, state.reasons, media) || extra);
     const rescueButton = found
-      ? el("button", { type: "button", class: "rescue", text: `✚ ${rescueText(lists, found)} instead?`, onclick: () => rescue(found) })
+      ? el("button", { type: "button", class: "rescue", hook: "chips.rescue", text: t("core.instead", { what: rescueText(lists, found) }), onclick: () => rescue(found) })
       : null;
     if (!askWhy) return rescueButton ? [rescueButton] : [];
     const reasons = reasonsFor(lists, media, "delete").filter((reason) => reason.id !== OTHER);
-    const chips = chipGroup("Why it was deleted", reasons, (id) => state.reasons.includes(id), (id) => set({ reasons: toggled(state, id) }));
+    const chips = chipGroup("chips.why-deleted", t("core.why_deleted"), reasons, (id) => state.reasons.includes(id), (id) => set({ reasons: toggled(state, id) }));
     return [rescueButton, noteLine(state, noted), chips].filter(Boolean);
   }
   const fallback = defaultLane(lists, media);
@@ -169,15 +164,15 @@ export function choiceNodes(lists, media, state, options) {
     if (takesAlbum(lane)) return pickAlbum(lists, chosen, cancel);
     set({ lane: state.lane?.id === id ? null : { id } });
   };
-  const back = withLanes ? "‹ Lanes" : "‹ Back";
-  const why = el("button", { type: "button", "aria-pressed": String(state.why), text: state.why ? back : "Why? +", onclick: () => set({ why: !state.why }) });
+  const back = t(withLanes ? "core.back_lanes" : "core.back");
+  const why = el("button", { type: "button", "aria-pressed": String(state.why), text: state.why ? back : t("core.why"), hook: "chips.why", onclick: () => set({ why: !state.why }) });
   if (state.why) {
     const kept = reasonsFor(lists, media, "keep");
-    return [el("div", { class: "chips" }, [why]), chipGroup("Why it was kept", kept, (id) => state.reasons.includes(id), (id) => set({ reasons: toggled(state, id) }))];
+    return [el("div", { class: "chips" }, [why]), chipGroup("chips.why-kept", t("core.why_kept"), kept, (id) => state.reasons.includes(id), (id) => set({ reasons: toggled(state, id) }))];
   }
   if (!withLanes) return [el("div", { class: "chips" }, [why])];
   const pressed = (id) => (state.lane ? state.lane.id === id : id === fallback);
-  return [chipGroup("Where it goes", lanes, pressed, pick), el("div", { class: "chips" }, [why])];
+  return [chipGroup("chips.where", t("core.where_it_goes"), lanes, pressed, pick), el("div", { class: "chips" }, [why])];
 }
 
 function noteLine(state, noted) {
@@ -185,8 +180,9 @@ function noteLine(state, noted) {
     type: "text",
     maxlength: String(NOTE_MAX),
     enterkeyhint: "done",
-    "aria-label": "Why it was deleted, in your words",
-    placeholder: "Type a reason…",
+    "aria-label": t("core.why_deleted_words"),
+    placeholder: t("core.type_reason"),
+    hook: "chips.note",
     oninput: () => {
       state.note = input.value;
       noted();
@@ -217,28 +213,28 @@ export function pickAlbum(lists, onPick, onCancel = closeSheet) {
     closeSheet();
     onPick(album);
   };
-  const row = (album) => el("button", { type: "button", text: albumLabel(album), onclick: () => choose(album) });
-  const input = el("input", { type: "text", maxlength: "80", "aria-label": "New album name", placeholder: "New album…" });
-  const error = el("p", { class: "error" });
+  const row = (album) => el("button", { type: "button", text: albumLabel(album), hook: "album.choice", onclick: () => choose(album) });
+  const input = el("input", { type: "text", maxlength: "80", "aria-label": t("core.new_album_name"), placeholder: t("core.new_album"), hook: "album.name" });
+  const error = el("p", { class: "error", hook: "album.error" });
   const add = () => {
     const name = input.value.trim();
-    if (!ALBUM_NAME.test(name)) return (error.textContent = "A name of 1 to 80 characters, without / or \\.");
+    if (!ALBUM_NAME.test(name)) return (error.textContent = t("core.bad_album_name"));
     const listedAlready = listed.find((album) => album.label === name);
     choose(listedAlready ? { id: listedAlready.id, label: listedAlready.label } : { name });
   };
   sheet(
-    el("h2", { text: "Gallery album" }),
-    el("p", { class: "muted", text: "It goes into its run's album as well, as always." }),
+    el("h2", { text: t("core.gallery_album") }),
+    el("p", { class: "muted", text: t("core.album_also") }),
     el("div", { class: "choices" }, [
-      el("button", { type: "button", text: "Run album only", onclick: () => choose(null) }),
+      el("button", { type: "button", text: t("core.run_album_only"), hook: "album.run-only", onclick: () => choose(null) }),
       ...recent.map(row),
       ...listed.filter((album) => !recent.some((r) => same(r, album))).map((album) => row({ id: album.id, label: album.label })),
     ]),
     input,
     error,
     el("div", { class: "sheet-actions" }, [
-      el("button", { type: "button", text: "Cancel", onclick: onCancel }),
-      el("button", { type: "button", class: "primary", text: "Add album", onclick: add }),
+      el("button", { type: "button", text: t("core.cancel"), onclick: onCancel, hook: "album.cancel" }),
+      el("button", { type: "button", class: "primary", text: t("core.add_album"), onclick: add, hook: "album.add" }),
     ]),
   );
 }
@@ -247,7 +243,7 @@ export function pickAlbum(lists, onPick, onCancel = closeSheet) {
 export function noteLeavingAlbum(before, after) {
   if (!before?.album || after?.album || readSetting(TOLD_KEY, false)) return;
   writeSetting(TOLD_KEY, true);
-  toast("Immich keeps it in the album it was added to");
+  toast(t("core.immich_keeps"));
 }
 
 // --- a selection's decision (design 3.3) ----------------------------------------------------------------------------
@@ -261,15 +257,16 @@ export function decisionSheet({ verdict, media, count, max, warnings = [], apply
     const tags = TAGS.filter(([id]) => (verdict === "keep") === (id === "needs_fix")).map(([id, label]) => ({ id, label }));
     const chips = lists
       ? choiceNodes(lists, media, state, { change: draw, cancel: draw })
-      : [chipGroup("Reason tags", tags, (id) => state.tags.includes(id), (id) => {
-          state.tags = state.tags.includes(id) ? state.tags.filter((t) => t !== id) : [...state.tags, id];
+      : [chipGroup("chips.reason-tags", t("core.reason_tags"), tags, (id) => state.tags.includes(id), (id) => {
+          state.tags = state.tags.includes(id) ? state.tags.filter((tag) => tag !== id) : [...state.tags, id];
           draw();
         })];
     const tooMany = count > max;
     const go = el("button", {
       type: "button",
       class: "primary",
-      text: tooMany ? `At most ${max} at once` : `Apply to ${count}`,
+      text: tooMany ? t("core.at_most_at_once", { max }) : t("core.apply_to", { n: count }),
+      hook: "decide.apply",
       onclick: () => {
         closeSheet();
         apply({ tags: state.tags, members: lists ? membersFor(lists, state) : {} });
@@ -277,11 +274,11 @@ export function decisionSheet({ verdict, media, count, max, warnings = [], apply
     });
     go.disabled = tooMany || count === 0;
     sheet(
-      el("h2", { text: verdict === "keep" ? `Keep ${count}` : `Delete ${count}` }),
-      lists && verdict === "keep" ? el("p", { class: "muted", text: `→ ${laneText(lists, state.lane, media)}` }) : null,
+      el("h2", { text: t(verdict === "keep" ? "core.keep_n" : "core.delete_n", { n: count }) }),
+      lists && verdict === "keep" ? el("p", { class: "muted", text: t("core.to_lane", { lane: laneText(lists, state.lane, media) }) }) : null,
       ...chips,
       ...warnings.map((text) => el("p", { text })),
-      el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Cancel", onclick: closeSheet }), go]),
+      el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: t("core.cancel"), onclick: closeSheet, hook: "decide.cancel" }), go]),
     );
   };
   draw();

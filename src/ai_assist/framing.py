@@ -10,6 +10,7 @@ from typing import Any
 
 from src.ai_assist.contracts import (
     CHANGE_CODES,
+    KEPT_MEASURES,
     MAX_ADVICE,
     MAX_ADVICE_VALUE_CHARS,
     MAX_ADVICE_WHY_CHARS,
@@ -60,8 +61,14 @@ _PHRASE_MARKER = "PHRASE:"
 PHRASE_RESERVED_MARKERS = (*PROPOSAL_RESERVED_MARKERS, _PHRASE_MARKER)
 _SETTING_MARKER = "SETTING:"
 _FINDING_MARKER = "AI_FINDING:"
+_KEPT_MARKER = "OPERATOR_KEPT:"
 #: Every marker the rework-advice data block uses (PHONE-CONTROL P7). Authored text containing any of them is refused.
-ADVICE_RESERVED_MARKERS = (*VARIETY_RESERVED_MARKERS, _SETTING_MARKER, _FINDING_MARKER)
+ADVICE_RESERVED_MARKERS = (
+    *VARIETY_RESERVED_MARKERS,
+    _SETTING_MARKER,
+    _FINDING_MARKER,
+    _KEPT_MARKER,
+)
 FRAME_VERSION = "ai_assist.frame/3"
 #: Added for the single retry after a malformed answer (ASSIST-FIX). Same request, tighter wording.
 RETRY_INSTRUCTION = (
@@ -264,6 +271,14 @@ def _advice_instruction(request: AssistRequest) -> str:
         if request.advice_findings
         else ""
     )
+    kept = (
+        f" The data also lists what the operator kept or rated before with this model, one per line after "
+        f"{_KEPT_MARKER} as key, value and how it did, with different prompts mixed together. It is a tendency and "
+        "not proof. The operator's own words come first; use such a line only when a listed setting could help with "
+        "what they asked."
+        if request.kept_settings
+        else ""
+    )
     return (
         "The operator made a picture again with changed settings and did not get the effect they wanted. Suggest what "
         f"to change next. Give 1 to {MAX_ADVICE} suggestions, each one setting listed after {_SETTING_MARKER} in the "
@@ -273,7 +288,7 @@ def _advice_instruction(request: AssistRequest) -> str:
         f"{MAX_ADVICE_WHY_CHARS} characters saying what the change should do to the picture. If the operator said what "
         f"they wanted after {_GOAL_MARKER}, aim at that. Prefer the setting most likely to give that effect. Do not "
         "claim that you have verified the result. These are suggestions a person reviews before anything is made."
-        f"{findings}"
+        f"{findings}{kept}"
     )
 
 
@@ -408,6 +423,10 @@ def _advice_block(request: AssistRequest) -> list[str]:
         lines.append(f"{_SETTING_MARKER} {key} | {line}")
     for category, region in request.advice_findings:
         lines.append(f"{_FINDING_MARKER} {category} | {region}")
+    for key, value, measures in request.kept_settings:
+        _check_advice_text("kept setting", value, single_line=True)
+        did = "; ".join(KEPT_MEASURES[measure] for measure in measures)
+        lines.append(f"{_KEPT_MARKER} {key} | {value} | {did}")
     return [*lines, END_MARKER, ""]
 
 

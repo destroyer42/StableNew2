@@ -12,27 +12,18 @@ feature-branch PR / required CI -> owner-authorized integration`
 
 One active editing session owns one coherent package and worktree. After verifying branch, SHA and worktree, that session creates
 or switches to the authorized short-lived feature branch, edits, validates and commits locally without a separate Release
-session; push and PR creation need the publication authorization described in `AGENTS.md` section 5. No VS Code Agents window,
-`StableNew Delivery` or `StableNew Release` session is required for ordinary work.
+session; push and PR creation need the publication authorization described in `AGENTS.md` section 5. No separate delivery or release
+session is required for ordinary work.
 
 ### Specialist agents are optional
 
-The `.github/agents` set is available when it adds value; it is not a mandatory sequence.
+Use a specialist role (a subagent or separate session) when it adds value; none is a mandatory step.
 
 - **Researcher:** meaningful external research, or uncertain code ownership that would pollute implementation context.
 - **Architect:** genuine architecture, lifecycle or ownership ambiguity, or a material design decision.
 - **Builder:** implementation or repair delegated inside an orchestrated run.
 - **Verifier:** independent acceptance review when change risk warrants the extra context.
 - **Security Review:** only when a security trigger below applies.
-- **Release:** optional Git lifecycle and closeout specialist, never required merely to create a feature branch.
-- **Delivery:** orchestration only, with no Git tools; on `main` it stops and emits a Branch Bootstrap Capsule. That is a limit of
-  its tool set, not a repository rule.
-
-Native custom-agent handoff is unavailable in the current Codex Agent Host (`CODEX_AGENT_HOST_NATIVE_HANDOFF_UNAVAILABLE`), so an
-orchestrated run that needs Release ends with a Release-ready capsule and an explicit operator transition to a top-level Release
-session, which validates the capsule before any mutation and reuses accepted evidence only while it is unchanged. A nested Release
-is not a supported Git mutation path.
-
 ### Package sizing: prefer larger coherent packages
 
 Optimize total successful-work cost, not PR count. Default to the largest coherent package that shares one product outcome and

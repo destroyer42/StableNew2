@@ -8,11 +8,16 @@ request id. ::
 Desktop rows count a suggestion once something happened to it (applied, undone, dismissed or expired); advice that has
 nothing to apply records nothing. The phone can only report that values were queued, so its rows count every delivered
 suggestion, and one that was ignored reads the same as one that could not be used.
+
+PHONE-AI-RESULTS adds whether the pictures and clips made from a suggestion were kept or deleted, from the job
+repository, the evidence file and the publish ledger (``--jobs``, ``--records``, ``--ledger``; default: this app's),
+all read-only.
 """
 
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -85,11 +90,39 @@ def lines(rows: Mapping[tuple[str, str, str], Mapping[str, int]]) -> list[str]:
     return text
 
 
+def outcome_lines(
+    records: Path | None, jobs: Path | None, ledger: Path | None, ai_root: Path | None
+) -> list[str]:
+    """Kept or deleted, for jobs made from a suggestion (PHONE-AI-RESULTS)."""
+
+    from src.gui.controllers.keep_rates_loader import load_suggestion_outcomes
+    from src.learning.learning_paths import get_learning_records_path
+    from src.learning.suggestion_outcomes import report_lines
+    from src.state.workspace_paths import workspace_paths
+
+    database = jobs or workspace_paths.job_repository()
+    if not database.is_file():
+        return ["Kept or deleted: no job database found."]
+    try:
+        rows = load_suggestion_outcomes(
+            records or get_learning_records_path(create_parent=False),
+            database,
+            ledger_path=ledger,
+            ai_root=ai_root,
+        )
+    except (OSError, ValueError, sqlite3.Error):
+        return ["Kept or deleted: a source could not be read."]
+    return report_lines(rows)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument(
         "--ai-root", type=Path, default=None, help="AI assist root (default: this PC's)"
     )
+    parser.add_argument("--records", type=Path, default=None, help="Learning evidence file")
+    parser.add_argument("--jobs", type=Path, default=None, help="job repository")
+    parser.add_argument("--ledger", type=Path, default=None, help="phone publish ledger")
     args = parser.parse_args(argv)
 
     from src.ai_assist.events import EventLog
@@ -97,6 +130,8 @@ def main(argv: list[str] | None = None) -> int:
 
     log = EventLog(events_path(resolve_ai_root(args.ai_root)))
     print("\n".join(lines(summarise(log.tail(sys.maxsize)))))
+    print()
+    print("\n".join(outcome_lines(args.records, args.jobs, args.ledger, args.ai_root)))
     return 0
 
 

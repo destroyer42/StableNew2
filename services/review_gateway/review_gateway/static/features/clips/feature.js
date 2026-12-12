@@ -62,7 +62,7 @@ function makeClips({ items }) {
 // Only once the PC has published its engines; until then Create is as before.
 const card = () =>
   offered()
-    ? el("button", { type: "button", class: "wide", text: "Clip lab", onclick: () => (location.hash = "#/create/clip") })
+    ? el("button", { type: "button", class: "wide", hook: "clips.lab", text: "Clip lab", onclick: () => (location.hash = "#/create/clip") })
     : null;
 
 export default {

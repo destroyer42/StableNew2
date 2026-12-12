@@ -114,7 +114,7 @@ export async function showLaneItem(id, libraryId, view) {
   // A Rework picture opens the Rework sheet, whatever its decision named; the other lanes ask their one action.
   const reworkable = lane.id === "rework" && item.media === "image";
   const action = !reworkable && item.laneState === "waiting" ? suggestion(lane, item) : "";
-  const button = (text, onclick, className = "") => el("button", { type: "button", class: className, text, onclick });
+  const button = (text, onclick, className = "", hook = "") => el("button", { type: "button", class: className, text, onclick, hook });
   const hold = holdLists();
   const keep = (favorite) => () => {
     const stays = keepMembers(hold, item);
@@ -126,7 +126,7 @@ export async function showLaneItem(id, libraryId, view) {
     ? [
         button("Delete", () => deleteSheet(item.media, [item], back("Deleted")), "delete"),
         button("★ Favorite", keep(true), "favorite"),
-        button("Keep", keep(false), "keep"),
+        button("Keep", keep(false), "keep", "lanes.keep"),
       ]
     : [
         button("Move to…", () => moveSheet(model.lists, item.media, [item], back("Moved"))),

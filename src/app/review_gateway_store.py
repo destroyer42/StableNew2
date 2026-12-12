@@ -72,6 +72,30 @@ def read_published_image_digests(path: Path | None = None) -> set[str] | None:
     return {str(row[0]).lower() for row in rows}
 
 
+def read_published_items(path: Path | None = None) -> list[tuple[str, str, str, str]] | None:
+    """``(rel_path, sha256, kind, stage group)`` of what is published to the phone now, read-only (PHONE-AI-RESULTS).
+
+    The group is ``""`` outside a stage pair; ``None`` when there is no ledger or it cannot be read.
+    """
+
+    try:
+        ledger = path if path is not None else _local_state_dir() / "ledger.sqlite3"
+        if not ledger.is_file():
+            return None
+        connection = sqlite3.connect(f"file:{ledger.resolve().as_posix()}?mode=ro", uri=True)
+        try:
+            rows = connection.execute(
+                "SELECT published.rel_path, published.sha256, published.kind, stage_member.grp"
+                " FROM published LEFT JOIN stage_member USING (library_id)"
+                " WHERE published.state = 'published' AND published.kind IN ('image', 'video')"
+            ).fetchall()
+        finally:
+            connection.close()
+    except (OSError, sqlite3.Error):
+        return None
+    return [(str(a), str(b).lower(), str(c), str(d or "")) for a, b, c, d in rows]
+
+
 def parse_address(text: str, default_port: int = DEFAULT_PORT) -> tuple[str, int]:
     """``host`` or ``host:port`` (an IPv6 literal in brackets), optionally written as the ``https://host:port`` sync
     URL the gateway installer prints (one trailing ``/`` allowed). No other scheme, no path, user or query."""

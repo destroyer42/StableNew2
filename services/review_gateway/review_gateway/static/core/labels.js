@@ -1,0 +1,154 @@
+// PHONE-UX-01: the wording of the core shell, Review home, the run grid and the decide screen, a section per feature,
+// by stable key. The phone tests read this file too: what stands between the two markers is strict JSON (double
+// quotes, no comments, no trailing commas, no key twice). A {name} is filled in by t(). Another feature's wording
+// moves here when its own package touches it.
+
+export const LABELS =
+  /* labels:begin */
+  {
+    "core": {
+      "review": "Review", "cancel": "Cancel", "close": "Close", "try_again": "Try again", "batch": "Batch",
+      "and": " and ",
+      "reason": {
+        "digest_mismatch": "the file changed on the PC",
+        "unknown_item": "the PC no longer has this item",
+        "revoked_device": "this phone was revoked",
+        "not_granted": "not allowed",
+        "invalid_record": "the PC rejected the request",
+        "favorite_with_delete": "favorite and delete together",
+        "archive_failed": "the PC could not move the file",
+        "admission_refused": "the PC refused the action",
+        "summary_changed": "the PC's summary changed",
+        "action_unavailable": "the PC cannot do this for this image",
+        "prepare_required": "the summary expired; ask again",
+        "already_decided": "it is already kept or deleted"
+      },
+      "section": {
+        "pipeline": "Pipeline runs", "learning": "Learning runs", "reprocess": "Reprocess and rework",
+        "video": "Movie clips", "testing": "Test runs", "other": "Other"
+      },
+      "to_review": "To review", "to_review_in": "To review: {section}",
+      "just_now": "just now", "minutes_ago": "{n} min ago", "hours_ago": "{n} h ago",
+      "minutes": "{n} min", "hours": "{n} h", "days": "{n} days",
+      "update_available": "Update available{name}", "reload": "Reload",
+      "not_allowed": "This phone is not allowed to review.",
+      "offline": "Offline: could not reach the gateway.", "unreachable": "Could not reach the gateway.",
+      "tab": { "create": "Create", "queue": "Queue", "more": "More" },
+      "create_soon": "Running packs, clips and tests from here is coming soon.",
+      "queue_soon": "Seeing and steering the PC's queue is coming soon.",
+      "tabs": "Sections",
+      "view": "View", "list": "List", "grid": "Grid", "thumbnail_size": "Thumbnail size",
+      "smaller_thumbnails": "Smaller thumbnails", "larger_thumbnails": "Larger thumbnails",
+      "show": "Show", "all": "All", "pictures": "Pictures", "clips": "Clips",
+      "no_pictures": "No pictures here.", "no_clips": "No clips here.", "show_all": "Show all",
+      "nothing_to_select": "Nothing to select", "selected": "{n} selected", "stop_selecting": "Stop selecting",
+      "do": "Do ▾", "do_with": "Do with {n} selected",
+      "do_limit": "Actions take {max} at a time: the first {max} in screen order.", "applies": "{n} of {total}",
+      "settings": "Settings", "unknown": "unknown",
+      "repair_confirm": "The gateway cannot be reached. Repair removes the saved app, so it will not open until the gateway is back. Continue?",
+      "pictures_saved": "Pictures saved on this phone: {count} ({mb} MB). Kept up to {days} days, at most {cap} MB.",
+      "about": "About", "version": "Version {version} · commit {commit}",
+      "saved": "Saved on this phone: it opens without the gateway.",
+      "not_saved_yet": "Not saved on this phone yet: it needs the gateway to open.",
+      "may_clear": "This phone may clear saved work under storage pressure. Install the app in Chrome to keep it.",
+      "repair": "Repair", "repair_app": "Repair this app",
+      "repair_explained": "Removes the saved copy of the app and fetches it again. Pairing, unsent work and settings stay.",
+      "not_saved": {
+        "unknown_item": "the gateway does not have this item",
+        "not_granted": "this phone is not allowed to review",
+        "idempotency_conflict": "it clashed with an earlier request",
+        "not_an_image": "only images can be fixed",
+        "too_many_pending": "too many requests from this phone are waiting",
+        "already_decided": "it is already kept or deleted"
+      },
+      "unsent": "{n} unsent", "lost": "{n} not saved", "undone": "Undone", "undo": "Undo",
+      "request_lost": "A request was not saved", "decision_lost": "A decision was not saved",
+      "choice": { "favorite": "Favorite", "keep": "Keep", "lane": "Lane", "delete": "Delete" },
+      "was_not_saved": "{choice} was not saved", "not_accepted": "the gateway did not accept it",
+      "dismiss": "Dismiss", "not_saved_title": "Not saved", "nothing_waiting": "Nothing is waiting.",
+      "cancel_waiting": "Cancel waiting jobs",
+      "stage": { "txt2img": "txt2img", "img2img": "img2img", "adetailer": "ADetailer", "upscale": "Upscale" },
+      "stage_n": "stage {n}", "neither_kept": "Neither kept", "kept_both": "Kept both", "kept_all": "Kept all",
+      "kept_names": "Kept {names}",
+      "immich_waits": "Immich waits until it leaves {lane}",
+      "keep_to_lane": "Deleted: Keep it to give it a lane", "lane_not_decided": " · not decided",
+      "tag": {
+        "face": "Face", "hands": "Hands", "anatomy": "Anatomy", "artifact": "Artifact", "prompt_miss": "Prompt miss",
+        "needs_fix": "Needs fix"
+      },
+      "album": "album", "on_desk": "on the desk", "default_suffix": " (default)",
+      "make_again": "Make again", "rework_desk": "Rework (on the desk)", "instead": "✚ {what} instead?",
+      "at_most_reasons": "At most {max} reasons", "lane_for_item": "Lane for this item",
+      "why_deleted": "Why it was deleted", "why_kept": "Why it was kept", "where_it_goes": "Where it goes",
+      "back_lanes": "‹ Lanes", "back": "‹ Back", "why": "Why? +",
+      "why_deleted_words": "Why it was deleted, in your words", "type_reason": "Type a reason…",
+      "gallery_album": "Gallery album", "album_also": "It goes into its run's album as well, as always.",
+      "new_album_name": "New album name", "new_album": "New album…",
+      "bad_album_name": "A name of 1 to 80 characters, without / or \\.",
+      "run_album_only": "Run album only", "add_album": "Add album",
+      "immich_keeps": "Immich keeps it in the album it was added to",
+      "reason_tags": "Reason tags", "at_most_at_once": "At most {max} at once", "apply_to": "Apply to {n}",
+      "keep_n": "Keep {n}", "delete_n": "Delete {n}", "to_lane": "→ {lane}"
+    },
+    "inbox": {
+      "tab": "Review",
+      "kept": "{n} kept", "deleted": "{n} deleted", "in_rework": "{n} in rework", "in_lanes": "{n} in lanes",
+      "delete_question": "Delete {n}?", "delete_archive": "The files go to the PC's archive.", "stay": " {list} stay.",
+      "hidden_one": "This is the whole run: {n} of these is hidden by your filter.",
+      "hidden_many": "This is the whole run: {n} of these are hidden by your filter.",
+      "delete_button": "Delete {n}",
+      "review_n": "Review {n}", "review_all": "Review all ({n})",
+      "chip": {
+        "to_review": "to review", "kept": "kept", "favorite": "favorite", "deleted": "deleted", "rework": "in rework",
+        "lanes": "in lanes", "pending": "waiting for PC", "applied": "applied", "refused": "refused"
+      },
+      "section_new": "{section}, {n} new", "section_todo": "{section}, {n} to review",
+      "count_todo": "To review", "count_new": "New since opened",
+      "nothing_yet": "Nothing to review yet. Items appear after the PC syncs.",
+      "nothing_here": "Nothing here any more.",
+      "held_state": "in a lane, not decided, {state}", "rework_state": "sent for rework",
+      "undecided_state": "not decided", "versions": ", {n} versions", "selected_state": ", selected",
+      "grid_todo": "To review ({n})", "grid_all": "All ({n})", "keep_rest": "Keep the rest ({n})",
+      "delete_run": "Delete this run…", "hold_hint": "Press and hold a picture to select several.",
+      "select_all": "Select all", "select_undecided": "Select undecided", "nothing_selected": "Nothing selected",
+      "lane_stays": "Items already in a lane stay there unless you choose one.",
+      "delete_menu": "Delete ▾", "keep_menu": "Keep ▾"
+    },
+    "triage": {
+      "lane": "Lane", "a_lane": "a lane", "in_lane": "In {where} · not decided",
+      "sent_for_rework": "Sent for rework", "which_to_keep": "Which to keep?",
+      "no_original": "Not decided · original not found", "not_decided": "Not decided",
+      "reprocess_result": "Reprocess result: which is better?", "rework_result": "Rework result: which is better?",
+      "sending": " · sending…", "waiting": " · waiting for PC", "refused": " refused: {reason}",
+      "no_reason": "no reason given", "not_saved": " not saved: {reason}", "not_accepted": "not accepted",
+      "applied": " · applied",
+      "deleted_no_lane": "Deleted · Keep it to give it a lane", "still_loading": "Still loading",
+      "swipe": { "keep": "KEEP", "delete": "DELETE", "favorite": "FAVORITE" },
+      "delete": "Delete", "favorite_button": "★ Favorite", "favorite": "Favorite", "keep": "Keep",
+      "load_failed": "This item could not be loaded.", "decide_unseen": "Decide without seeing it",
+      "previous_item": "Previous item", "next_item": "Next item", "more_info": "{n} / {total} · More info",
+      "done_favorite": "★ Favorite", "done_keep": "Kept", "done_delete": "Deleted",
+      "nothing_more": "Nothing more to review", "end_of_run": "End of this run",
+      "deleted": "Deleted", "clip_deleted_why": "Clip deleted · why?", "deleted_why": "Deleted · why?",
+      "clip_kept_to": "Clip kept → {lane}", "kept_to": "Kept → {lane}",
+      "why_not_others": "Why not the others? +", "why_not_other": "Why not the other? +",
+      "ai_offer": "AI: {label}?", "ai_suggested": "Suggested by the AI",
+      "close_chips": "Close the chips", "last_chips": "Chips for the last decision", "kept_for": "Kept for {what}",
+      "place": {
+        "rework": "Rework", "clip": "Make clip", "continue": "Continue", "again": "Again", "harvest": "Harvest"
+      },
+      "open": {
+        "rework": "Fix ▸", "clip": "Make video ▸", "continue": "Continue ▸", "again": "Again ▸", "harvest": "Harvest ▸"
+      },
+      "workflows": "Workflows", "place_open": "{place} ▸",
+      "full_resolution": "Full resolution", "loading_full": "Loading full resolution…",
+      "full_failed": "Could not load the full-resolution image."
+    }
+  }
+  /* labels:end */;
+
+// The label at a dotted key ("core.reason.unknown_item"), with each {name} filled from ``values``.
+export function t(key, values = {}) {
+  const text = key.split(".").reduce((node, part) => node[part], LABELS);
+  return text.replace(/\{(\w+)\}/g, (whole, name) => (name in values ? values[name] : whole));
+}

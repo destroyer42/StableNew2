@@ -21,13 +21,14 @@
 
 import { bus } from "../../core/bus.js";
 import { el, toast } from "../../core/dom.js";
+import { LABELS, t } from "../../core/labels.js";
 import { choiceNodes, laneText, mediaOf, membersFor, noteLeavingAlbum, reasonsFor, rescueText } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
 import { amendHeld, decideUndoably, orderHeld } from "../../core/outbox.js";
 import { PLACES, hasTools, openTools } from "./tools.js";
 
 const BY = "chips"; // how this row's own decisions are told apart from the next one
-const row = el("div", { class: "chiprow", role: "region", "aria-label": "Chips for the last decision", hidden: "" });
+const row = el("div", { class: "chiprow", role: "region", "aria-label": LABELS.triage.last_chips, hidden: "", hook: "triage.chips" });
 // { item, lists, media, favorite, lane, state, targets: [{item, key, kept, favorite, pair}] }; state: {verdict,
 // reasons, note, lane, why, aside: the Delete reasons of the members set aside}; lane: the chosen lane's id
 let shown = null;
@@ -58,9 +59,9 @@ export function hideChips() {
 function heading() {
   const { lists, media, state, favorite } = shown;
   const clip = media === "clip";
-  if (state.verdict === "delete" && (shown.compact || !shown.askWhy)) return "Deleted";
-  if (state.verdict === "delete") return `${clip ? "Clip deleted" : "Deleted"} · why?`;
-  return `${favorite ? "★ " : ""}${clip ? "Clip kept" : "Kept"} → ${laneText(lists, state.lane, media)}`;
+  if (state.verdict === "delete" && (shown.compact || !shown.askWhy)) return t("triage.deleted");
+  if (state.verdict === "delete") return t(clip ? "triage.clip_deleted_why" : "triage.deleted_why");
+  return `${favorite ? "★ " : ""}${t(clip ? "triage.clip_kept_to" : "triage.kept_to", { lane: laneText(lists, state.lane, media) })}`;
 }
 
 const setAside = () => shown.state.verdict === "keep" && shown.targets.some((target) => !target.kept);
@@ -69,7 +70,7 @@ function nodes() {
   const { lists, media, state } = shown;
   const asked = { change: () => send(), noted: () => send(null, { typing: true }) };
   if (setAside() && state.aside.open) {
-    const back = el("button", { type: "button", "aria-pressed": "true", text: "‹ Lanes", onclick: () => send({ open: false }) });
+    const back = el("button", { type: "button", "aria-pressed": "true", text: t("core.back_lanes"), hook: "triage.chips-back", onclick: () => send({ open: false }) });
     return [el("div", { class: "chips" }, [back]), ...choiceNodes(lists, media, state.aside, asked)];
   }
   const found = choiceNodes(lists, media, state, { ...asked, rescue, withLanes: !shown.compact, offer: shown.offer, askWhy: shown.askWhy });
@@ -77,8 +78,8 @@ function nodes() {
   if (offers) found.splice(found.findIndex((node) => node.classList.contains("note-line")), 0, offers);
   if (!setAside() || state.why) return found;
   const others = shown.targets.filter((target) => !target.kept).length;
-  const text = others > 1 ? "Why not the others? +" : "Why not the other? +";
-  return [...found, el("div", { class: "chips" }, [el("button", { type: "button", text, onclick: () => send({ open: true }) })])];
+  const text = t(others > 1 ? "triage.why_not_others" : "triage.why_not_other");
+  return [...found, el("div", { class: "chips" }, [el("button", { type: "button", text, hook: "triage.why-not-others", onclick: () => send({ open: true }) })])];
 }
 
 // At most two, in the order of the findings, and only reasons the owner's lists offer, under the owner's labels.
@@ -91,13 +92,14 @@ function aiOffers() {
     el("button", {
       type: "button",
       class: "ai-offer",
-      text: `AI: ${label}?`,
+      text: t("triage.ai_offer", { label }),
+      hook: "triage.ai-offer",
       "data-offer": id,
       "aria-pressed": String(state.reasons.includes(id)),
       onclick: () => row.querySelector(`[data-chip="${id}"]`).click(),
     }),
   );
-  return el("div", { class: "chips", role: "group", "aria-label": "Suggested by the AI" }, buttons);
+  return el("div", { class: "chips", role: "group", "aria-label": t("triage.ai_suggested"), hook: "triage.ai-offers" }, buttons);
 }
 
 function draw() {
@@ -109,11 +111,11 @@ function draw() {
   const place = state.verdict === "keep" && state.lane && hasTools(item, state.lane.id) ? state.lane.id : null;
   const head = [
     el("img", { src: mediaUrl(item, "thumb"), alt: "" }),
-    el("span", { class: "chiprow-title", title, text: title }),
+    el("span", { class: "chiprow-title", title, text: title, hook: "triage.chips-title" }),
   ];
   const tail = [
-    place ? el("button", { type: "button", class: "chiprow-open", text: PLACES[place].open, onclick: () => openTools(item, place) }) : null,
-    el("button", { type: "button", class: "chiprow-close", text: "×", "aria-label": "Close the chips", onclick: hideChips }),
+    place ? el("button", { type: "button", class: "chiprow-open", hook: "triage.chips-tools", text: PLACES[place].open, onclick: () => openTools(item, place) }) : null,
+    el("button", { type: "button", class: "chiprow-close", text: "×", "aria-label": t("triage.close_chips"), onclick: hideChips, hook: "triage.chips-close" }),
   ].filter(Boolean);
   const chips = el("div", { class: "chipline" }, nodes());
   row.replaceChildren(...(shown.compact ? [...head, chips, ...tail] : [el("div", { class: "chiprow-head" }, [...head, ...tail]), chips]));
@@ -181,7 +183,7 @@ function rescue(found) {
   shown.favorite = false;
   shown.targets = targets.map((target, i) => ({ ...target, kept: i === targets.length - 1 }));
   send(null, { parking: true });
-  toast(`Kept for ${rescueText(shown.lists, found)}`);
+  toast(t("triage.kept_for", { what: rescueText(shown.lists, found) }));
 }
 
 // A review screen keeps the row (a run's grid after its last item, say); any other screen has none.

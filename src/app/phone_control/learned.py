@@ -24,7 +24,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from src.app.phone_control import learning, learning_open
+from src.app.phone_control import assist_kept, learning, learning_open
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -412,6 +412,7 @@ class LearnedSectionSource:
         stamp = self._stamp(loop, service.store.favorites())
         if self._built[0] != stamp or self._built[1] is None:
             view = loop.load()
+            assist_kept.hold(loop.records_path, view.findings)  # for What next?
             self._built = (stamp, self._section(loop, view))
         assert self._built[1] is not None
         return (self._built[1],)

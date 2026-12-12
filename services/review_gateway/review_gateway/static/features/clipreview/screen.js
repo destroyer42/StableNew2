@@ -47,6 +47,7 @@ const clipLanes = (lists) =>
     .sort((a, b) => a.order - b.order);
 
 // ``label`` is for a button whose words alone do not say what it does; a lane chip is named by its own words.
+const keepHook = (node) => ((node.dataset.hook = "clipreview.keep"), node); // the tests wait on it
 const button = (text, label, onclick, className = "") =>
   el("button", { type: "button", class: className, text, ...(label ? { "aria-label": label } : {}), onclick });
 
@@ -101,7 +102,7 @@ export function renderClip({ item, step, advance, showStatus, chips, showChips }
   const choices = [
     button("Delete", "Delete", () => decide("delete", false), "delete"),
     button("★ Favorite", "Favorite", () => decide("keep", true), "favorite"),
-    button("Keep", "Keep", () => decide("keep", false), "keep"),
+    keepHook(button("Keep", "Keep", () => decide("keep", false), "keep")),
   ];
   const allow = () => {
     ready = true;

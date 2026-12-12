@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from src.ai_assist.contracts import (
+    KEPT_MEASURES,
     MAX_ADVICE,
     MAX_ADVICE_LINE_CHARS,
     MAX_ADVICE_SETTINGS,
@@ -55,6 +56,8 @@ from src.ai_assist.framing import ADVICE_RESERVED_MARKERS
 from src.ai_assist.review_terms import WHOLE_IMAGE
 from src.ai_assist.status import READINESS
 from src.app.phone_control import motion_prompts, pack_ask
+from src.app.phone_control.assist_kept import IMAGE_SUFFIXES as _IMAGE_SUFFIXES
+from src.app.phone_control.assist_kept import Kept, kept_settings
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -142,10 +145,9 @@ _WORKER_AWAY = frozenset(
 )
 #: A text setting longer than an answer's value is offered as words added at its end.
 _ADDED = MAX_ADVICE_VALUE_CHARS
-#: Looks are only made of pictures, so nothing is read for a clip.
-_IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
-#: The start of the line that says a saved finding went into the question; the phone draws the lines that start so.
+#: The starts of the lines saying what went into a question; the phone draws a line that starts "Used what ".
 _USED = "Used what the AI saw: "
+_USED_KEPT = "Used what you keep with this model: "
 _LINE_CHARS = 200  # a summary line the phone is sent
 #: Keys the AI never suggests: how a form works, not what a picture is made with.
 _NOT_OFFERED = frozenset({"mode"})
@@ -327,11 +329,36 @@ def used_lines(findings: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
     def line(parts: list[str]) -> str:
         return f"{_USED}{'; '.join(parts)} (unverified)"
 
+    found = [
+        f"{category.lower()}, {'whole picture' if region == WHOLE_IMAGE else region.replace('_', ' ')}"
+        for category, region in findings
+    ]
+    return _wrapped(found, line)
+
+
+def kept_lines(kept: Kept) -> tuple[str, ...]:
+    """What the operator kept or rated that went into the question."""
+
+    def line(parts: list[str]) -> str:
+        return f"{_USED_KEPT}{'; '.join(parts)} (a tendency, not proof)"
+
+    named = {
+        "sampler": "sampler {}",
+        "scheduler": "scheduler {}",
+        "steps": "{} steps",
+        "cfg": "CFG {}",
+    }
+    found = [
+        f"{named[key].format(value)} {' and '.join(KEPT_MEASURES[measure] for measure in measures)}"
+        for key, value, measures in kept
+    ]
+    return _wrapped(found, line)
+
+
+def _wrapped(found: list[str], line: Callable[[list[str]], str]) -> tuple[str, ...]:
     lines: list[str] = []
     parts: list[str] = []
-    for category, region in findings:
-        place = "whole picture" if region == WHOLE_IMAGE else region.replace("_", " ")
-        part = f"{category.lower()}, {place}"
+    for part in found:
         if parts and len(line([*parts, part])) > _LINE_CHARS:
             lines.append(line(parts))
             parts = []
@@ -599,7 +626,7 @@ class AssistHandler(ControlHandler):
                 with self._lock:
                     self._refused[key] = asked
             raise answer
-        return self._compiled(ask, target, key, said, answer, asked.request.advice_findings)
+        return self._compiled(ask, target, key, said, answer, asked.request)
 
     def _again(
         self,
@@ -694,6 +721,7 @@ class AssistHandler(ControlHandler):
                 goal_text=said if not any(m in said for m in ADVICE_RESERVED_MARKERS) else "",
                 setting_lines=words.lines,
                 advice_findings=saved_findings(context, item),
+                kept_settings=kept_settings(context, target, item[0], words.specs),
             )
         except ValueError as error:
             raise ActionRefused("setting_invalid") from error
@@ -882,7 +910,7 @@ class AssistHandler(ControlHandler):
         key: str,
         said: str,
         answer: Mapping[str, Any],
-        findings: tuple[tuple[str, str], ...] = (),
+        asked: AssistRequest,
     ) -> CompiledAction:
         title = {
             "prompt_rewrite": "Prompt suggestions",
@@ -901,7 +929,8 @@ class AssistHandler(ControlHandler):
             (
                 "Suggestions from the PC's AI.",
                 "Nothing is queued until you do.",
-                *used_lines(findings),
+                *used_lines(asked.advice_findings),
+                *kept_lines(asked.kept_settings),
             ),
             (),
             ("assist", ask, target, key),
