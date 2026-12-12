@@ -64,8 +64,9 @@ from src.utils.thread_registry import get_thread_registry
 
 log = logging.getLogger(__name__)
 
-#: Only the newest pictures are considered, so a long absence of the worker never becomes a backlog.
-MAX_PENDING = 500
+#: Only the newest pictures are considered, so a long absence of the worker never becomes a backlog. The busiest day seen
+#: so far sent about 1,100 stills at once, and all of those must fit.
+MAX_PENDING = 2000
 IDLE_SECONDS = 20.0
 #: The pause after the owner's own ask cancelled or refused a look.
 GIVE_WAY_SECONDS = 5.0

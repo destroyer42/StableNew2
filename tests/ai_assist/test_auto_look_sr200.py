@@ -264,6 +264,20 @@ def test_the_newest_picture_is_first_and_videos_and_unsent_items_are_skipped(sta
     assert rows == [(newer, ARM_DEFAULT), (older, ARM_DEFAULT)]
 
 
+def test_the_first_picture_of_a_day_of_1100_still_gets_its_look(started) -> None:
+    """The busiest day so far: 1,100 newer pictures (here already gone from the disk) must not push it out."""
+
+    first, later = started.publish(minutes=1), datetime.now(UTC) + timedelta(minutes=2)
+    for n in range(1100):
+        at = utc_text(later + timedelta(seconds=n))
+        digest = hashlib.sha256(str(n).encode()).hexdigest()
+        started.ledger.mark_published(
+            f"b{n}", "v", f"gone_{n}.png", digest, "image", "published", at
+        )
+    started.run()
+    assert set(started.looked()) == {(first, ARM_DEFAULT)}
+
+
 def test_an_old_file_sent_to_the_phone_again_is_still_backlog(started) -> None:
     import os
 

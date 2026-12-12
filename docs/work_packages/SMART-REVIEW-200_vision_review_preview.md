@@ -264,7 +264,8 @@ worker-only answer (OD-1) means slices 2 and 6 are not needed now, and slice 5 n
 - **What is looked at.** `auto_look.py` (application scope, one thread) reads the gateway's sent-items ledger, newest
   first. Its place is the ledger's publish time, not its row number: a picture skipped first and sent later keeps its old
   row, and a saved row number would miss it. The first run starts at "now". Videos, files made before that start, rated
-  pictures and digests already asked about are skipped. At most the newest 500 wait.
+  pictures and digests already asked about are skipped. At most the newest 2,000 wait
+  (the busiest day so far sent about 1,100); older ones are dropped. A row is about 0.8 KB.
 - **Giving way.** `AiAssistService.look` has its own seat. An owner's ask cancels it and goes ahead; the look is asked
   again later. A touch-up (`worker_busy`, not wired yet) is checked before each look. An absent worker is retried after
   30 s, rising to 10 min. One line of state text in **AI Preview…** says what it is doing.
