@@ -81,13 +81,14 @@ def test_the_row_stays_at_the_reason_just_tapped(phone, gateway) -> None:
     review_all(phone, 2)
     swipe(phone, -220, 0)
     phone.get_by_label(NOTE).fill("soft")  # the text takes room: the last reasons are further along
-    expect(chip(phone, "Artifacts")).not_to_be_in_viewport(ratio=1)
+    expect(chip(phone, "Artifacts")).not_to_be_in_viewport(ratio=0.5)
     chip(phone, "Artifacts").click()
     expect(chip(phone, "Artifacts")).to_have_attribute("aria-pressed", "true")
-    expect(chip(phone, "Artifacts")).to_be_in_viewport(ratio=1)
+    # Not 1: the browser scrolls by whole pixels, so part of one may be cut off.
+    expect(chip(phone, "Artifacts")).to_be_in_viewport(ratio=0.95)
 
     chip(phone, "Hands").click()  # a new rescue is at the front, where it is seen
-    expect(phone.locator(".chipline .rescue")).to_be_in_viewport(ratio=1)
+    expect(phone.locator(".chipline .rescue")).to_be_in_viewport(ratio=0.95)
 
 
 def test_text_taken_out_again_leaves_a_plain_delete(phone, gateway) -> None:
