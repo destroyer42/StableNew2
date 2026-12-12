@@ -164,8 +164,13 @@ def build_pairs_sitting(
     task_id: str,
     title: str,
     seed: int = SEED,
+    questions: Mapping[str, str] = QUESTIONS,
 ) -> dict[str, Any]:
-    """The pairs folder and its ``rating_set.json`` (x_arm is the sheet's baseline, y_arm its candidate)."""
+    """The pairs folder and its ``rating_set.json`` (x_arm is the sheet's baseline, y_arm its candidate).
+
+    ``questions`` maps each sheet question to the wording the phone shows (CONT-3 asks all five; CONT-4's reach pairs ask
+    two).
+    """
 
     result = build_pairing(
         {case: dict(arms) for case, arms in clips.items()},
@@ -173,7 +178,7 @@ def build_pairs_sitting(
         candidate_arm=y_arm,
         seed=seed,
         out_dir=out_dir,
-        dimensions=tuple(QUESTIONS),
+        dimensions=tuple(questions),
     )
     import csv
 
@@ -190,7 +195,7 @@ def build_pairs_sitting(
     spec["instructions"] = _PAIR_INSTRUCTIONS
     for criterion in spec["criteria"]:
         name = criterion["criterion_id"].removesuffix("_better")
-        criterion["label"] = QUESTIONS[name]
+        criterion["label"] = questions[name]
     validate_spec(spec)
     (out_dir / "rating_set.json").write_text(json.dumps(spec, indent=1), encoding="utf-8")
     return {**result, "task_id": task_id, "spec": str(out_dir / "rating_set.json")}
@@ -205,8 +210,13 @@ def build_same_person_sitting(
     task_id: str = SAME_PERSON_TASK,
     title: str = "Is this still the person in the picture?",
     seed: int = SEED,
+    criteria: Sequence[Mapping[str, Any]] | None = None,
+    instructions: str = _SINGLE_INSTRUCTIONS,
 ) -> dict[str, Any]:
-    """One single-clip question per (case, arm) clip, shuffled; the answers go to ``answers/<task>.json``."""
+    """One single-clip question set per (case, arm) clip, shuffled; the answers go to ``answers/<task>.json``.
+
+    ``criteria`` replaces CONT-3's one Yes / Partly / No question with the caller's (each a full criterion dict).
+    """
 
     if out_dir.exists():
         raise SittingRefused(f"{out_dir} exists; sittings are never rebuilt over their answers")
@@ -235,10 +245,12 @@ def build_same_person_sitting(
         "task_id": task_id,
         "title": title,
         "kind": "scores",
-        "instructions": _SINGLE_INSTRUCTIONS,
+        "instructions": instructions,
         "created_at": _now(),
         "root": str(out_dir.resolve()),
-        "criteria": [
+        "criteria": [dict(item) for item in criteria]
+        if criteria is not None
+        else [
             {
                 "criterion_id": "still_same_person",
                 "label": "By the end, is this still the person in the picture?",
