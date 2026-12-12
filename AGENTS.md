@@ -143,9 +143,10 @@ without an owner file list, and unexpected changes stop publication.
 
 **Standing tool permissions are capability, not authorization.** The owner's
 local Claude Code allow-list lets `git push`, `gh pr create` and `gh pr merge`
-run without a per-command prompt, denies force-push, direct push to `main` and
-remote branch deletion, and keeps `gh pr update-branch` on prompt. Those rules
-remove only the prompt. Once the owner has explicitly told the session in
+run without a per-command prompt and keeps `gh pr update-branch` on prompt; the
+checked-in `.claude/settings.json` denies force-push, direct push to `main`,
+remote branch deletion, history rewrite and `gh pr merge` with `--admin` or
+`--auto`. The allow-list removes only the prompt. Once the owner has explicitly told the session in
 chat to push, publish a PR, or merge a named PR, proceed without asking again;
 without that instruction, do not use the permission. Merge with plain
 `gh pr merge <number>` after the fail-closed checks above, never with `--auto`,
