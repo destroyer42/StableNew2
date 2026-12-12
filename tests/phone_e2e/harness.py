@@ -444,5 +444,5 @@ def ready(phone: Any) -> None:
 
     from playwright.sync_api import expect
 
-    expect(hook(phone, "triage.keep")).to_be_enabled()
+    expect(phone.locator("[data-hook$='.keep']")).to_be_enabled()  # the Keep of whichever item screen shows
     phone.wait_for_timeout(300)
