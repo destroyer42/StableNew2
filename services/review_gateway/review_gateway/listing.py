@@ -71,12 +71,20 @@ scoped AS (
 )"""
 
 
-def _units(scope: str, *, grouped: bool, covers: bool = False, newest: bool = False) -> str:
+def _units(
+    scope: str,
+    *,
+    grouped: bool,
+    covers: bool = False,
+    newest: bool = False,
+    members: str = "1",
+) -> str:
     """``WITH ... units`` over the ready items that match ``scope``: one row per unit, with what its latest-stage
     member says about it, its state, whether it is still to review and how its decision counts.
 
-    ``covers`` adds ``position`` (where the unit is among a run's covers) and ``newest`` adds ``group_latest`` (the
-    newest activity of its batch or run). Each costs a sort of every row, so only the list that needs it asks."""
+    ``covers`` adds ``cover_run`` and ``cover_key`` (where the unit is among a run's covers) and ``newest`` adds
+    ``group_latest`` (the newest activity of its batch or run). Each costs a sort, so only the list that needs it asks.
+    ``members`` limits the rows folded."""
 
     unit = (
         "CASE WHEN stage_group_id IS NOT NULL AND COUNT(*) OVER (PARTITION BY stage_group_id) > 1"
@@ -84,8 +92,8 @@ def _units(scope: str, *, grouped: bool, covers: bool = False, newest: bool = Fa
         if grouped
         else _ITEM_KEY
     )
-    position = (
-        "ROW_NUMBER() OVER (ORDER BY run_id DESC, created_at, library_id, sha256)"
+    cover_first = (
+        "ROW_NUMBER() OVER (PARTITION BY unit ORDER BY run_id DESC, created_at, library_id, sha256)"
         if covers
         else "0"
     )
@@ -97,19 +105,21 @@ member AS (
     SELECT library_id, sha256, run_id, batch_id, batch, source, created_at, ready_at, stage_order, verdict, favorite,
         {_STATE},
         {unit} AS unit,
-        {group_latest} AS group_latest,
-        {position} AS position
-    FROM scoped
+        {group_latest} AS group_latest
+    FROM scoped WHERE {members}
 ),
 ranked AS (
     SELECT *, {_HELD} AS held,
         ROW_NUMBER() OVER (PARTITION BY unit ORDER BY stage_order DESC, library_id DESC, sha256 DESC) AS from_end,
         ROW_NUMBER() OVER (
-            PARTITION BY unit ORDER BY ({_HELD}) DESC, stage_order, library_id, sha256) AS held_first
+            PARTITION BY unit ORDER BY ({_HELD}) DESC, stage_order, library_id, sha256) AS held_first,
+        {cover_first} AS cover_first
     FROM member
 ),
 folded AS (
-    SELECT unit, COUNT(*) AS members, MAX(created_at) AS latest, MAX(ready_at) AS ready, MIN(position) AS position,
+    SELECT unit, COUNT(*) AS members, MAX(created_at) AS latest, MAX(ready_at) AS ready,
+        MAX(CASE WHEN cover_first = 1 THEN run_id END) AS cover_run,
+        MAX(CASE WHEN cover_first = 1 THEN {_ORDER_KEY} END) AS cover_key,
         MIN({_ORDER_KEY}) AS first_key,
         MAX(held) AS held,
         MAX(CASE WHEN held_first = 1 THEN state END) AS first_state,
@@ -132,7 +142,7 @@ folded AS (
     FROM ranked GROUP BY unit
 ),
 units AS (
-    SELECT unit, library_id, sha256, batch_id, batch, source, latest, ready, position, first_key, last_key,
+    SELECT unit, library_id, sha256, batch_id, batch, source, latest, ready, cover_run, cover_key, first_key, last_key,
         group_latest, COALESCE(batch_id, run_id) AS grouping,
         CASE WHEN batch_id IS NULL THEN run_id ELSE 'batch:' || batch_id END AS grp,
         CASE WHEN held THEN first_state ELSE
@@ -144,6 +154,27 @@ units AS (
         CASE WHEN held OR standing < members THEN 0 WHEN members = 1 THEN COALESCE(favorite, 0)
              ELSE COALESCE(kept_favorite, 0) END AS starred
     FROM folded
+)"""
+
+
+def _run_units(scope: str, *, grouped: bool) -> str:
+    """``WITH ... listed``: what a run card needs of each unit. Only stage members are folded (``_units``); every
+    other row is its own unit and is read as it is, so the items are not sorted one by one only to be counted."""
+
+    alone = f"""
+    SELECT CASE WHEN batch_id IS NULL THEN run_id ELSE 'batch:' || batch_id END AS grp, library_id, sha256, batch,
+        created_at AS latest, run_id AS cover_run, {_ORDER_KEY} AS cover_key,
+        CASE WHEN {_HELD} OR {_OPEN} OR state IN ('pending', 'rework') THEN state ELSE 'applied' END AS state,
+        CASE WHEN {_HELD} THEN 'hold' WHEN state <> 'refused' THEN verdict END AS outcome,
+        CASE WHEN verdict IS NULL OR {_HELD} OR state = 'refused' THEN 0 ELSE COALESCE(favorite, 0) END AS starred
+    FROM (SELECT *, {_STATE} FROM scoped WHERE {"stage_group_id IS NULL" if grouped else "1"})"""
+    if not grouped:
+        return f"{_scoped(scope)},\nlisted AS ({alone}\n)"
+    # A group with one member folds to what that member says, so no row has to be counted to know its unit.
+    return f"""{_units(scope, grouped=True, covers=True, members="stage_group_id IS NOT NULL")},
+listed AS (
+    SELECT grp, library_id, sha256, batch, latest, cover_run, cover_key, state, outcome, starred FROM units
+    UNION ALL{alone}
 )"""
 
 
@@ -229,14 +260,14 @@ def runs(
     key = _after(after, 2)
     scope = f"{SOURCE} = :source" if source else "1"
     rows = db.execute(
-        _units(scope, grouped=grouped, covers=True)
+        _run_units(scope, grouped=grouped)
         + """,
 runs AS (
     SELECT grp, COUNT(*) AS total, SUM(state = 'undecided') AS undecided, SUM(outcome IS 'keep') AS "keep",
         SUM(outcome IS 'delete') AS "delete", SUM(starred) AS favorite, SUM(state = 'pending') AS pending,
         SUM(state = 'applied') AS applied, SUM(state = 'refused') AS refused, SUM(state = 'rework') AS rework,
         SUM(outcome IS 'hold') AS held, MAX(latest) AS latest
-    FROM units GROUP BY grp
+    FROM listed GROUP BY grp
 ),
 totals AS (
     SELECT COUNT(*) AS all_runs, COALESCE(SUM(undecided), 0) AS all_undecided,
@@ -248,8 +279,9 @@ page AS (
     ORDER BY latest DESC, grp DESC LIMIT :limit
 ),
 covers AS (
-    SELECT grp, library_id, sha256, batch, ROW_NUMBER() OVER (PARTITION BY grp ORDER BY position) AS n
-    FROM units
+    SELECT grp, library_id, sha256, batch,
+        ROW_NUMBER() OVER (PARTITION BY grp ORDER BY cover_run DESC, cover_key) AS n
+    FROM listed WHERE grp IN (SELECT grp FROM page)
 )
 SELECT totals.*, page.*, covers.library_id, covers.sha256, covers.batch, covers.n
 FROM totals LEFT JOIN page LEFT JOIN covers ON covers.grp = page.grp AND covers.n <= 4
