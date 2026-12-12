@@ -143,6 +143,14 @@ export const LABELS =
       "workflows": "Workflows", "place_open": "{place} ▸",
       "full_resolution": "Full resolution", "loading_full": "Loading full resolution…",
       "full_failed": "Could not load the full-resolution image."
+    },
+    "clips": {
+      "suggested": "Suggested: {list}.",
+      "not_set": "Not set: {list}.",
+      "motion_only": "this PC takes only the motion words",
+      "wait_suggested": "Wait for the PC's answer: the suggested prompts need it.",
+      "helper_first": "choose the first helper to set this",
+      "no_helper": "no helper is chosen there"
     }
   }
   /* labels:end */;
