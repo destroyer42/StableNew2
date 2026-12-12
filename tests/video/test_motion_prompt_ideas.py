@@ -390,3 +390,53 @@ def test_a_star_is_a_real_p5_clip_recipe_listed_by_the_recipes_section(tmp_path:
     [entry] = recipes_section(service).body["recipes"]
     assert (entry["kind"], entry["target"], entry["source"]) == ("clip", "make_video", "desktop")
     assert entry["values"] == {"motion": "the camera pans left"}
+
+
+# -- style examples (MOTION-IDEAS-STYLE) ----------------------------------------------------------------------------
+
+
+def test_style_examples_keep_their_order_once_each_and_within_the_bounds() -> None:
+    offered = [
+        ideas.MotionIdea(text, ideas.SOURCE_SAVED)
+        for text in (
+            "a small  wave",
+            "A small wave",
+            "a <lora:x:1> wave",
+            "the camera [slowly] pans",
+            "y" * 301,
+            "turns to the window",
+        )
+    ]
+    assert ideas.style_examples(offered) == ("a small wave", "turns to the window")
+    many = [ideas.MotionIdea(f"phrase {n}", ideas.SOURCE_KEPT) for n in range(9)]
+    assert ideas.style_examples(many) == tuple(f"phrase {n}" for n in range(6))
+    long = [ideas.MotionIdea(f"{n} " + "z" * 298, ideas.SOURCE_SAVED) for n in range(6)]
+    short = ideas.MotionIdea("no room left", ideas.SOURCE_KEPT)
+    assert ideas.style_examples([*long, short]) == tuple(idea.text for idea in long[:5])
+
+
+def test_examples_are_saved_then_kept_and_a_list_that_fails_is_left_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = ideas.MotionPromptSource(
+        shelf=lambda: None, records_path=lambda: None, repository=lambda: None
+    )
+    saved = [ideas.MotionIdea("a small wave", ideas.SOURCE_SAVED)]
+    kept = [ideas.MotionIdea("turns to the window", ideas.SOURCE_KEPT)]
+
+    def broken() -> list[ideas.MotionIdea]:
+        raise OSError("unreadable")
+
+    monkeypatch.setattr(source, "saved", lambda: saved)
+    monkeypatch.setattr(source, "kept", lambda: kept)
+    assert source.examples() == ("a small wave", "turns to the window")
+    monkeypatch.setattr(source, "saved", broken)
+    assert source.examples() == ("turns to the window",)
+    monkeypatch.setattr(source, "kept", broken)
+    assert source.examples() == ()
+
+
+def test_a_request_carries_its_examples() -> None:
+    assert ideas.ideas_request("i1", "a dog", JPEG).example_phrases == ()
+    request = ideas.ideas_request("i1", "a dog", JPEG, ("a small wave",))
+    assert request.example_phrases == ("a small wave",)

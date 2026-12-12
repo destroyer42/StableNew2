@@ -5,8 +5,9 @@
   A star on the phone saves through P5's ``recipe_save`` (``for: make_video``, ``values: {motion}``); nothing here
   writes.
 * ``assist`` with ``ask: motion_ideas`` (P7's control and its asynchronous answer) asks the AI for 1 to 3 motion
-  phrases for the item: a picture (Make a clip) or a clip's last frame (Again with changes, Continue). The answer is
-  P7's suggestion shape, each ``{values: {motion}}``, checked again here. Nothing is queued.
+  phrases for the item: a picture (Make a clip) or a clip's last frame (Again with changes, Continue), with a few
+  saved and kept phrases as style examples. The answer is P7's suggestion shape, each ``{values: {motion}}``,
+  checked again here. Nothing is queued.
 """
 
 from __future__ import annotations
@@ -102,6 +103,20 @@ def _clip_prompt(context: ControlContext, job_id: str) -> str:
         return ""
 
 
+def _examples(context: ControlContext) -> tuple[str, ...]:
+    """The operator's saved and kept phrases for the ask; none without an app, or when they cannot be read."""
+
+    if context.app is None:
+        return ()
+    from src.app.motion_prompts import source_for
+
+    try:
+        return source_for(context.app).examples()
+    except Exception as error:  # noqa: BLE001 - examples never block an ask
+        log.debug("No example phrases for motion ideas (%s)", type(error).__name__)
+        return ()
+
+
 def question(context: ControlContext, item: tuple[Path, str], request_id: str) -> AssistRequest:
     """The AI request for the item: a picture as it is, a clip by its last frame. Refused when there is no picture."""
 
@@ -125,7 +140,7 @@ def question(context: ControlContext, item: tuple[Path, str], request_id: str) -
         log.info("No picture for motion ideas (%s)", type(error).__name__)
         raise ActionRefused("operation_unsupported") from error
     try:
-        return ideas_request(request_id, prompt, picture)
+        return ideas_request(request_id, prompt, picture, _examples(context))
     except ValueError as error:
         raise ActionRefused("setting_invalid") from error
 

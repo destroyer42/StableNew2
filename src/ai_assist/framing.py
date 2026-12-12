@@ -13,6 +13,7 @@ from src.ai_assist.contracts import (
     MAX_ADVICE,
     MAX_ADVICE_VALUE_CHARS,
     MAX_ADVICE_WHY_CHARS,
+    MAX_MOTION_IDEA_CHARS,
     MAX_MOTION_IDEAS,
     MAX_MOTION_PHRASE_CHARS,
     MAX_PHRASE_SLOTS,
@@ -37,6 +38,7 @@ from src.ai_assist.contracts import (
 BEGIN_MARKER = "=====BEGIN_AUTHORED_DATA====="
 END_MARKER = "=====END_AUTHORED_DATA====="
 _SECTION_MARKERS = ("POSITIVE_PROMPT:", "NEGATIVE_PROMPT:")
+_EXAMPLE_MARKER = "EXAMPLE_PHRASES:"
 _GOAL_MARKER = "GOAL:"
 _SLOT_MARKER = "SLOT:"
 _VALUE_MARKER = "VALUE:"
@@ -138,7 +140,7 @@ _INSTRUCTIONS = {
         "describing what could move: the subject's movement and, if it helps, the camera's. Make them clearly "
         "different from each other (for example a small gesture, a larger action, a camera move). Present tense, "
         "concrete and visible, fitting the picture and the prompt. Do not describe appearance, clothing or style. "
-        f"Each one line of at most {MAX_MOTION_PHRASE_CHARS} characters, with no square or angle brackets."
+        f"Each one line of at most {MAX_MOTION_IDEA_CHARS} characters, with no square or angle brackets."
     ),
     SuggestionKind.PROMPT_REWRITE: (
         "Rewrite the positive and negative image prompts so they read more clearly for the stated target, keeping the "
@@ -273,6 +275,25 @@ PLAN_SELECTED_MODEL_RULE = (
 )
 
 
+#: Sent only with examples (MOTION-IDEAS-STYLE); without them the frame asks as it did before.
+_IDEA_EXAMPLES_RULE = (
+    "The DATA also lists EXAMPLE_PHRASES, one per line, that the user wrote or kept for other pictures. Write in their "
+    "manner: match their length, level of detail and wording style. Do not copy them; every phrase must still fit the "
+    "attached picture and follow the rules above."
+)
+
+
+def _usable_examples(request: AssistRequest) -> list[str]:
+    """The examples that can be framed. One holding a marker is left out: examples never block a request."""
+
+    reserved = (BEGIN_MARKER, END_MARKER, *_SECTION_MARKERS, _EXAMPLE_MARKER)
+    return [
+        phrase
+        for phrase in request.example_phrases
+        if not any(marker in phrase for marker in reserved)
+    ]
+
+
 def _check_text(label: str, text: str) -> None:
     for marker in (BEGIN_MARKER, END_MARKER, *_SECTION_MARKERS):
         if marker in text:
@@ -399,6 +420,7 @@ def _authored_block(request: AssistRequest) -> list[str]:
         request.positive_text,
         "NEGATIVE_PROMPT:",
         request.negative_text,
+        *([_EXAMPLE_MARKER, *examples] if (examples := _usable_examples(request)) else []),
         END_MARKER,
         "",
     ]
@@ -452,6 +474,8 @@ def render_prompt(request: AssistRequest, *, retry_reason: str = "") -> str:
         'Set status to "ok" and use the schema id and kind given above. '
         + _SUCCESS_PAYLOAD[request.kind]
     )
+    if _usable_examples(request):
+        lines.append(_IDEA_EXAMPLES_RULE)
     if retry_reason:
         lines.append(RETRY_INSTRUCTION)
         if retry_reason in RETRY_HINTS:
@@ -596,7 +620,7 @@ def _answer_schema(request: AssistRequest) -> dict[str, Any]:
             "type": "array",
             "minItems": 1,
             "maxItems": MAX_MOTION_IDEAS,
-            "items": {"type": "string", "maxLength": MAX_MOTION_PHRASE_CHARS},
+            "items": {"type": "string", "maxLength": MAX_MOTION_IDEA_CHARS},
         }
         required.append("phrases")
     elif request.kind is SuggestionKind.REWORK_ADVICE:

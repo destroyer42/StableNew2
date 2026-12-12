@@ -83,6 +83,12 @@ MAX_MOTION_PHRASE_CHARS = 160
 MAX_IMAGE_BYTES = 256 * 1024
 #: Motion ideas (MOTION-PROMPTS): a few different motion phrases for one picture, offered as options to pick from.
 MAX_MOTION_IDEAS = 3
+#: An idea may fill the whole Motion field (``src.video.motion_intent.MOTION_PHRASE_MAX``, tied by a test).
+MAX_MOTION_IDEA_CHARS = 300
+#: MOTION-IDEAS-STYLE: a few phrases the owner saved or kept, sent as style examples with a motion-ideas request.
+MAX_IDEA_EXAMPLES = 6
+MAX_IDEA_EXAMPLE_CHARS = 300
+MAX_IDEA_EXAMPLES_CHARS = 1500
 
 #: Rework advice (PHONE-CONTROL P7): what to try next after a rework that did not give the wanted effect. The request
 #: lists the settings the operator's form offers (the closed vocabulary) with what was used; the answer names 1 to 3 of
@@ -234,6 +240,8 @@ class AssistRequest:
     phrase_text: str = ""
     #: ``MOTION_PHRASE`` only: the reduced source picture (``positive_text`` is the video prompt). Never logged.
     image_jpeg: bytes = field(default=b"", repr=False)
+    #: ``MOTION_IDEAS`` only: phrases the operator saved or kept, as style examples (authored data). Never logged.
+    example_phrases: tuple[str, ...] = field(default=(), repr=False)
     #: ``REWORK_ADVICE`` only: the settings the model may name, as ``(key, description)``. The description is code-made
     #: (label, kind, bounds or choices, what the picture used and what was tried); ``goal_text`` is the operator's words.
     setting_lines: tuple[tuple[str, str], ...] = ()
@@ -315,6 +323,7 @@ class AssistRequest:
             raise ValueError("phrase_text belongs to phrase-slot requests only")
         if self.setting_lines and self.kind is not SuggestionKind.REWORK_ADVICE:
             raise ValueError("setting_lines belong to rework-advice requests only")
+        self._check_examples()
         if self.kind is SuggestionKind.PROMPT_REWRITE and not self.positive_text.strip():
             raise ValueError("a rewrite request needs a positive prompt")
         if self.kind is SuggestionKind.TARGET_FIT_ADVICE and not self.allowed_targets:
@@ -505,6 +514,26 @@ class AssistRequest:
         ):
             raise ValueError("a motion-phrase request needs one reduced JPEG picture")
 
+    def _check_examples(self) -> None:
+        examples = self.example_phrases
+        if self.kind is not SuggestionKind.MOTION_IDEAS:
+            if examples != ():
+                raise ValueError("example_phrases belong to motion-ideas requests only")
+            return
+        if not isinstance(examples, tuple) or len(examples) > MAX_IDEA_EXAMPLES:
+            raise ValueError(f"example_phrases must be a tuple of at most {MAX_IDEA_EXAMPLES}")
+        for phrase in examples:
+            if (
+                not isinstance(phrase, str)
+                or not phrase
+                or len(phrase) > MAX_IDEA_EXAMPLE_CHARS
+                or phrase != " ".join(phrase.split())
+                or any(ord(char) < 32 for char in phrase)
+            ):
+                raise ValueError("an example phrase is one short line of text")
+        if sum(len(phrase) for phrase in examples) > MAX_IDEA_EXAMPLES_CHARS:
+            raise ValueError(f"example_phrases hold at most {MAX_IDEA_EXAMPLES_CHARS} characters")
+
     def _check_image_review(self) -> None:
         # The picture is the whole request: no prompt text, because the owner's prompts never go to a model here.
         if (
@@ -571,6 +600,7 @@ class AssistRequest:
             + sum(len(point) for point in self.insertion_points)
             + len(self.phrase_text)
             + sum(len(key) + len(line) for key, line in self.setting_lines)
+            + sum(len(phrase) for phrase in self.example_phrases)
         )
 
     def digest(self) -> str:
@@ -615,6 +645,9 @@ class AssistRequest:
             payload += "" + "".join(self.existing_slot_names)
         if self.kind in PICTURE_KINDS:
             payload += "\x1fimage:" + hashlib.sha256(self.image_jpeg).hexdigest()
+        if self.example_phrases:
+            # Appended only when present, so a request without examples keeps its digest.
+            payload += "\x1fexamples:" + "\x1e".join(self.example_phrases)
         if self.kind is SuggestionKind.REWORK_ADVICE:
             # Appended only for this kind, so every other kind keeps its digest.
             payload += "\x1fadvice:" + "\x1e".join(
@@ -727,7 +760,7 @@ class AssistSuggestion:
     motion_phrase: str | None = None
     #: ``REWORK_ADVICE`` only.
     setting_advice: tuple[SettingAdvice, ...] = ()
-    #: ``MOTION_IDEAS`` only: different single-line motion phrases, each at most ``MAX_MOTION_PHRASE_CHARS``.
+    #: ``MOTION_IDEAS`` only: different single-line motion phrases, each at most ``MAX_MOTION_IDEA_CHARS``.
     motion_ideas: tuple[str, ...] = ()
     #: ``IMAGE_REVIEW`` only.
     image_review: ImageReviewAnswer | None = None
@@ -821,7 +854,11 @@ __all__ = [
     "MAX_GOAL_CHARS",
     "MAX_LABEL_CHARS",
     "MAX_IMAGE_BYTES",
+    "MAX_IDEA_EXAMPLES",
+    "MAX_IDEA_EXAMPLES_CHARS",
+    "MAX_IDEA_EXAMPLE_CHARS",
     "MAX_MOTION_IDEAS",
+    "MAX_MOTION_IDEA_CHARS",
     "MAX_LIST_ITEMS",
     "MAX_MOTION_PHRASE_CHARS",
     "MAX_NAME_CHARS",

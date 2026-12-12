@@ -1576,21 +1576,20 @@ Tested with a fake AI Assist and recipe shelf, in a headless browser. Design: [P
 **One shared list** (`src/video/motion_prompt_ideas.py`, one per app through `src/app/motion_prompts.py`), used by the
 phone and the desktop Video Workflow tab's **Motion ideas ▾**:
 
-- **Saved**: P5's clip recipes that hold motion words. A star saves the words as a `make_video` clip recipe holding
-  only `motion`; saved words are not saved again.
+- **Saved**: P5's clip recipes that hold motion words. A star saves one holding only `motion`, never twice.
 - **From kept clips**: motion phrases of clips kept or rated 4 or 5, read from the Learning evidence file and the
   clip's frozen NJR (`video_workflow.motion_intent.motion_phrase`). Ranked by clips that worked, then
   `(worked + 1) / (tried + 2)`, then the newest verdict; ≤ 30.
-- **Suggested**: the AI Assist kind `motion_ideas` (1-3 one-line phrases of ≤ 160 characters for one reduced
-  picture; needs the remote worker's vision model, like `motion_phrase`).
+- **Suggested**: the AI Assist kind `motion_ideas` (1-3 one-line phrases of ≤ 300 characters for one reduced
+  picture; needs the remote vision model), styled on saved, then kept, phrases (`AI_ASSIST.md` section 14).
 
 **The section** `motion_prompts` (`section_body_motion_prompts`): `{can_save, saved: [{text, name, id, revision}] (≤
 50), kept: [{text, kept, tried, rating?}] (≤ 30)}`, ≤ 60 KiB, built every 60 s, published by the `assist` handler.
 `can_save` is false on a PC without P5's store.
 
 **The AI ask** is section 20's `assist` with `ask: motion_ideas` and `for` one of `make_video`, `rerun_clip`,
-`continue_clip`. The PC reads the item's picture, or a clip's last frame (recorded, else decoded into a removed temp
-folder), and its prompt. Answer, recheck and refusals are section 20's, each suggestion `{values: {motion}, label, why}`.
+`continue_clip`. The PC reads the item's picture, or a clip's last frame (recorded, else decoded), and its prompt.
+Answer, recheck and refusals are section 20's, each suggestion `{values: {motion}, label, why}`.
 
 **The phone** (`static/features/motion/`, order 83) adds **Motion ideas ▸** and **☆** under the three clip forms (no ☆
 on Continue: no motion words). The list opens in the sheet (Saved, Suggested, From kept clips); picking

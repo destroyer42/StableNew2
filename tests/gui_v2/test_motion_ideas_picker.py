@@ -136,6 +136,7 @@ def test_suggest_asks_for_ideas_off_the_tk_thread_and_lists_them(env) -> None:
     [request] = env.ai.requests
     assert request.kind is SuggestionKind.MOTION_IDEAS
     assert request.image_jpeg[:2] == b"\xff\xd8" and request.positive_text == "a barn in a field"
+    assert request.example_phrases == ("a small wave", "turns to the window")
     assert "disabled" in window.suggest_button.state()
     env.ai.ideas("leaves drift past", "the barn door swings open")
     assert window.lists["suggested"].get(0, "end") == (
@@ -144,6 +145,15 @@ def test_suggest_asks_for_ideas_off_the_tk_thread_and_lists_them(env) -> None:
     )
     assert window.current_tab() == "suggested" and "disabled" not in window.suggest_button.state()
     assert env.panel.phrase_var.get() == "", "a suggestion is never applied by itself"
+
+
+def test_an_answer_of_only_owned_phrases_is_said(env) -> None:
+    window = opened(env)
+    window.suggest_button.invoke()
+    settle(env, lambda: bool(env.ai.requests), window.status_var.get())
+    env.ai.ideas()  # every idea repeated an example
+    assert "you already have" in window.status_var.get()
+    assert "disabled" not in window.suggest_button.state()
 
 
 def test_suggest_needs_the_vision_worker_and_a_source(env) -> None:
