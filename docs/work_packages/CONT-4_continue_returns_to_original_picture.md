@@ -349,3 +349,27 @@ Frozen plan digest: `b82f78bcd09eb95b5873fb22cd49a00cbdec167436fb351e78775e056ed
    It decides what goes into the prompt-driven Continue, and whether the Bernini-R models stay on disk.
 
 Both need the owner's approval; neither is started.
+
+## 10. CONT-6: three Continues in a row, 14 clips (built, not run)
+
+Owner approval (2026-12-12): "Set up the 14 clip test using our custom node, tell me and I'll pause the queue." It covers
+this test only: no product code, no downloads, no extra clips. Harness and frozen plan:
+[`tools/qualification/cont6_three_in_a_row/`](../../tools/qualification/cont6_three_in_a_row/README.md).
+
+**Question:** over three Continues with new actions and places, which method keeps the person, and can a motion-driven
+clip follow a clip that changed place?
+
+- **Part A, 12 rated clips:** the four CONT-5 pictures and parents x `today` (the control), `redraw`, `bernini_hold` B.
+  The three share each hop's prompt and seed; every hop ends facing the camera. A hop continues its own method's last.
+- **Part B, 2 rated clips:** `motion` after a CONT-5 clip that ended in a new place (`adolin_half` from its
+  `bernini_hold` clip, `jasnah_portrait` from its `redraw` clip), original as reference. If the old place comes back, the
+  second clip repeats the first parent with the face-corrected hand-off frame as the reference.
+- **Redraw, changed from CONT-5 before the run:** the head is found by a detector, a failed edit is retried once, and the
+  paste also searches scale and matches tone. Beard and eyebrows are what the edit draws; no paste changes them.
+
+**Sittings:** blind; part A as 4 items with clips A to C, part B on its own. Identity (CONT-5's four answers), joins and
+movement (part B: whether the place stays). "Which clip kept the person best?" is left out: the format has no such answer.
+
+**Verdict rule, fixed before the run:** a method passes with "95% or more" on 3 of 4 clips, nothing under 85%, joins
+"Yes" on 3 of 4 and movement "No" on none. It is better than today's only if higher on 3 of 4 pictures and lower on none.
+A `redraw` clip counts only if at least 2 of its 3 hops were corrected. Part B has no pass mark. Nothing is QUALIFIED.
