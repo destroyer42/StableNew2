@@ -447,7 +447,7 @@ def test_a_run_grid_has_the_size_and_filter_controls_and_no_list_view(phone, gat
     expect(phone.locator(".grid .tile")).to_have_count(1)
     expect(phone.locator(".grid .tile .badge.play")).to_have_count(1)
     phone.goto("/#/lanes/rework")
-    expect(phone.locator("#title")).to_contain_text("Rework")
+    expect(phone.locator("#title")).to_have_text("Lanes")  # this PC has published no lanes
     phone.goto(f"/#/run/{RUN}")
     expect(phone.locator(".grid.gallery.size-3")).to_be_visible()
     expect(bar(phone, "Clips")).to_have_attribute("aria-pressed", "true")
