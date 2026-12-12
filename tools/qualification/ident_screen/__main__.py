@@ -11,7 +11,7 @@ pose maps (drawn and pinned), the model files each arm needs and whether the man
 ``extra_model_paths.yaml`` is only read), the graph digest of every job and, when the managed install is present, the check that
 each graph's node classes exist in its source. It starts nothing, contacts nothing and uses no GPU. ``--check-files`` also
 hashes the model files. An arm whose files are not visible is reported "not ready" and skipped by ``--run`` with the reason
-recorded; the YAML is never edited here (owner decision OD-ID2 is not given).
+recorded; the YAML is never edited here (OD-ID2, the one entry the owner approved, was made by hand).
 
 ``--run`` refuses unless ``--plan-digest`` is the digest of this plan, refuses while StableNew (port 47631) or a Forge or a
 ComfyUI listens, and runs the ready arms on one ComfyUI the harness starts and stops itself. It never closes or kills anything
@@ -44,7 +44,6 @@ HOME = Path.home()
 DEFAULT_LABELS = HOME / "qual" / "source_labels" / "source_labels.json"
 DEFAULT_WORKDIR = HOME / "qual" / "identscreen" / "run"
 DEFAULT_SCREEN = HOME / "qual" / "char_lib_cls1" / "run"
-RATING_FOLDER = HOME / "qual" / "identscreen" / "rating"
 EXIT_OK, EXIT_REFUSED, EXIT_STOPPED, EXIT_GUARD, EXIT_INCOMPLETE = 0, 1, 2, 3, 5
 
 
@@ -240,6 +239,14 @@ def report(args: argparse.Namespace, plan: dict[str, Any]) -> int:
     return EXIT_OK
 
 
+def _rating_folder() -> Path:
+    """The folder the app and the phone sync read (not a folder of the harness's own)."""
+
+    from src.app.review_gateway_ratings import default_rating_folder
+
+    return Path(default_rating_folder())
+
+
 def build_sittings(args: argparse.Namespace, plan: dict[str, Any]) -> int:
     work = Path(args.workdir) if args.workdir else DEFAULT_WORKDIR
     out = work / "sittings"
@@ -252,7 +259,7 @@ def build_sittings(args: argparse.Namespace, plan: dict[str, Any]) -> int:
         return EXIT_REFUSED
     print(f"built {built['task_id']}: {built['items']} items ({built['spec']})")
     if args.register:
-        print(f"registered: {sittings_mod.register(Path(built['spec']), RATING_FOLDER)}")
+        print(f"registered: {sittings_mod.register(Path(built['spec']), _rating_folder())}")
     return EXIT_OK
 
 

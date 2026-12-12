@@ -2,10 +2,10 @@
 
 Status: open
 
-**Status:** design only, written 2026-12-08 at `327e2e44`. Nothing downloaded, installed or run; no backend contacted.
+**Status:** designed 2026-12-08; harness built (IDENT-0); files downloaded 2026-12-09; stage I approved 2026-12-11 and run by the orchestrator with the app closed (record below when added).
 Belongs to CHAR-LIB ([design](CHAR-LIB_character_library_design.md), sections 3.7, 3.8 and 5). Shares its Qwen download
 and its ComfyUI edit graph with MODEL-EDIT-800 ([EDIT-CAM research](../research/EDIT-CAM-RESEARCH_qwen_edit_and_wan_camera.md),
-sections 2, 5.1 and 6). **Next action:** the owner answers section 9 (download approval first).
+sections 2, 5.1 and 6). **Next action:** the owner rates the sitting, then `--verdict`.
 
 **Owner request (2026-12-08):** "Is there a prompt drive workflow that can utilize a source image to maintain character
 identity? Research that." then "write the identity screen work package."
@@ -25,15 +25,14 @@ candidate here; fit is inference from file sizes and ComfyUI offloading, and the
   path. 12 clips; no download.
 - **Stage V-L (video, gated, not approved by this package):** LTX-2.3 with the Best-Face-ID LoRA. Needs a custom node, an
   ArcFace projector and a large base download; section 7 says what has to be checked first.
-- **Downloads:** stage I and V-A need **21.3 GB**, the same two files MODEL-EDIT-800 already lists. **Correction to the
-  2026-12-08 research answer ("about 15–30 GB"):** that held for stage I and V-A. Stage V-L adds at least 50 GB (section 7).
+- **Downloads:** stage I and V-A needed 21.3 GB (done, section 6); stage V-L would add at least 50 GB (section 7).
 
 ## 1. What exists (fact, checked 2026-12-08)
 
 | Item | State | Evidence |
 |---|---|---|
 | CL-S1 screen | Run and rated: 60 pictures, 3 characters (`adolin`, `dalinar`, `jasnah`) x 4 cases, one seed per case. Same person Yes: A3 InstantID 10 (+1 partly), A4 Klein 8 (+4), A1 3, A2 1, A0 0. | `C:\Users\rob\qual\char_lib_cls1\run` (`screen.json`, `arms/`, `identity_references/<name>/reference.png`, `sittings/`) |
-| InstantID colour | A3 is over-saturated in 12 of 12. ID-COLOUR GPU run finished 2026-12-07 (colour report written: V4 = CFG 4.5 + adapter 0.6 + keypoints ended at 0.6 brings chroma down most); its blind sitting `idcolour-check` is built; rating not recorded here. | `C:\Users\rob\qual\char_lib_cls1\idcheck\colour_report.md`; [ID-COLOUR](ID-COLOUR_instantid_colour_check.md) |
+| InstantID colour | A3 is over-saturated in 12 of 12. ID-COLOUR run done 2026-12-07 (V4 = CFG 4.5 + adapter 0.6 + keypoints ended at 0.6 lowers chroma most); sitting `idcolour-check` built; rating not recorded here. | `C:\Users\rob\qual\char_lib_cls1\idcheck\colour_report.md`; [ID-COLOUR](ID-COLOUR_instantid_colour_check.md) |
 | Klein 4B edit | Forge only, one reference, 768x1024 or 1024x1024, from Review. Two references are refused by the pinned Forge API. Files: `flux-2-klein-4b-fp8.safetensors`, `qwen_3_4b.safetensors`, `flux2-vae.safetensors`. | `src/image_backends/forge_klein_profile.py:114-132`; PR-IMG-115/116 |
 | Managed ComfyUI | v0.38.0, `custom_nodes: none`. Installed: `qwen_2.5_vl_7b_fp8_scaled` (the 2511 text encoder), Qwen 2.1 int8 base and turbo, Wan 2.2 I2V A14B (fp8 and lightx2v 4-step), LTX-2.5 22B distilled int8 with its Gemma encoder. | `config/managed_comfy_runtime.json`; `E:\Users\rober\ComfyUI\models\diffusion_models`, `text_encoders` |
 | ComfyUI image backend | txt2img only (SDXL, Qwen-Image profiles). No edit graph. | `src/image_backends/comfy_image_backend.py`, `comfy_qwen_image_profile.py` |
@@ -51,9 +50,8 @@ this PC is the evidence that counts.
 | **FLUX.2 Klein 4B** in ComfyUI (Apache-2.0) | Already installed for Forge; up to 4 references in ComfyUI (BFL docs), so the two-reference mode Forge refuses becomes testable. CL-S1 A4 was second (8 yes). | Klein 9B is non-commercial and needs FP8/Q4 plus offload; out of scope. |
 | InstantID (SDXL, Forge) | The baseline: CL-S1 winner. Reused, not re-generated. | Colour; ID-COLOUR decides its settings. |
 
-Left out (research section 10): Kontext dev, PuLID-FLUX, DreamO, InfiniteYou (CC-BY-NC), USO/UNO (FLUX.1-era, superseded);
-Qwen-Image 2.1 multi-reference (non-commercial; MODEL-EDIT-800 keeps it as an arm); GGUF builds (need the `ComfyUI-GGUF`
-custom node, a runtime policy change, EDIT-CAM section 4). Z-Image has no released identity or edit model.
+Left out (research section 10): Kontext dev, PuLID-FLUX, DreamO, InfiniteYou (CC-BY-NC), USO/UNO (superseded); Qwen-Image 2.1
+multi-reference (non-commercial; an arm in MODEL-EDIT-800); GGUF builds (need `ComfyUI-GGUF`, EDIT-CAM section 4).
 
 ## 3. Stage I: the picture screen
 
@@ -105,8 +103,7 @@ Questions: **Same person as the reference** (Yes / Partly / No), **Pose and sett
   at most 3 minutes (the MODEL-EDIT-800 limit).
 - **The pick** is the candidate with the most "keep", then the most `y`; ties go to the faster arm.
 - **No candidate:** InstantID (with the ID-COLOUR result) stays the CL-1 method; stage V-A still runs with A3 frames only.
-- One answer from a threshold is **inconclusive**; nothing re-runs without a new approval. Three people, one seed each: a
-  screen, not a significance test.
+- One answer from a threshold is **inconclusive**; nothing re-runs without approval. Three people, one seed each: a screen.
 
 ## 4. Stage V-A: identity through an A14B clip (after stage I)
 
@@ -123,34 +120,24 @@ Questions: **Same person as the reference** (Yes / Partly / No), **Pose and sett
   end Yes, per frame source.
 - **Reading:** if end-Yes for the pick's frames is at least 9 of 12 and not below A3's, the CL-4 short-clip plan uses
   "fresh first frame per shot from the pick, then A14B" and never chains Continue. Otherwise CL-4 keeps the question open.
-- **GPU time (estimate):** A14B 4-step at 81 frames, inference 3 to 5 min a clip: about 1 hour plus loads.
+- **GPU time (estimate):** about 1 hour plus loads (3 to 5 min a clip).
 
 ## 5. Harness and code (no product behaviour)
 
 - New `tools/qualification/ident_screen/` with a plan (schema `stablenew.ident-screen-plan.v1`, digest over the expanded
   plan as ID-COLOUR does), a runner for stage I, the colour report reuse, the sitting builder, and the stage V-A submitter.
 - **Stage I graph:** the core 2511 blueprint nodes (EDIT-CAM section 2.3) and the core Flux2 Klein reference nodes, posted
-  to a StableNew-owned managed ComfyUI started by the harness, as a qualification harness (precedent `img115`). It does not
-  meet the usable bar; a product edit profile on the `comfyui` image backend is MODEL-EDIT-800 stage B, not this package.
-- **Share with MODEL-EDIT-800:** whichever package runs first builds the 2511 edit graph builder under
-  `tools/qualification/`; the other imports it. One graph, one digest rule.
-- **Klein files in ComfyUI (unknown):** whether the managed ComfyUI's `extra_model_paths.yaml` already sees the Forge
-  folder holding `flux-2-klein-4b-fp8.safetensors` and `qwen_3_4b.safetensors`. The harness's dry run lists what the graph
-  would load and stops if a file is missing; a mapping change is a runtime config change (OD-ID2).
-- Hermetic tests: plan digest and expansion against a synthetic CL-S1 plan, graph shapes for Q1, Q2 and K2, the sitting
-  builder (no prompt text in items, key separate), the refusal when a file or reference hash differs.
+  to a managed ComfyUI the harness starts (precedent `img115`). A product edit profile is MODEL-EDIT-800 stage B.
+- **Share with MODEL-EDIT-800:** one 2511 edit graph builder under `tools/qualification/`; the later package imports it.
+- **Klein files in ComfyUI:** the dry run lists what each graph loads and stops if a file is missing; one mapping line
+  was added (OD-ID2, section 9).
+- Hermetic tests cover the plan digest, graph shapes, the sitting builder (no prompt text in items) and hash refusals.
 
-## 6. Downloads (stage I and V-A)
+## 6. Downloads (done 2026-12-09)
 
-The same two files as EDIT-CAM section 6, items 1 and 2 (pinned revisions and URLs there; not repeated here):
-
-| # | File | Bytes | Licence | Destination |
-|---|---|---:|---|---|
-| 1 | `qwen_image_edit_2511_int8_convrot.safetensors` | 20,499,083,824 | Apache-2.0 | `E:\Users\rober\ComfyUI\models\diffusion_models` |
-| 2 | `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` | 849,608,296 | Apache-2.0 | `...\models\loras` |
-
-**Total 21,348,692,120 bytes (21.3 GB).** One approval serves both packages. Verify each SHA-256 against the repository's
-LFS hash and record it. The VAE is present (hash it first, EDIT-CAM section 2.2). Stage V-A needs nothing new.
+EDIT-CAM section 6, items 1 and 2 (pinned revisions there): `qwen_image_edit_2511_int8_convrot.safetensors` (20,499,083,824
+bytes) in `models\diffusion_models` and the Lightning 4-step bf16 LoRA (849,608,296 bytes) in `models\loras`, both Apache-2.0,
+on `E:`. Sizes and SHA-256 verified by the dry run's `--check-files`. Stage V-A needs nothing new.
 
 ## 7. Stage V-L: LTX-2.3 + Best-Face-ID (gated; what must be checked first)
 
@@ -179,8 +166,8 @@ do not fit) is the fallback candidate and needs the `WanVideoWrapper` custom nod
 
 | Package | Work | Model / effort | Needs |
 |---|---|---|---|
-| IDENT-0 | Harness, plan, graphs, tests, dry run (no GPU) | Sonnet 5.5 High (feature build) | OD-ID1 not needed to build; dry run needs files present to pass |
-| IDENT-1 | Download items 1 and 2, verify hashes; stage I GPU run; sitting build and registration | Sonnet 5.5 Medium | OD-ID1, OD-ID2; idle-GPU queue empty |
+| IDENT-0 | Harness, plan, graphs, tests, dry run (no GPU) | Sonnet 5.5 High | files present for the dry run |
+| IDENT-1 | Stage I report, sitting build and registration (downloads and GPU run done by the orchestrator) | Sonnet 5.5 Medium | stage I run |
 | IDENT-2 | Stage V-A clips and sitting, after the stage I rating | Sonnet 5.5 Medium | stage I result |
 | IDENT-L | V-L research (no download) | Sonnet 5.5 Medium | OD-ID4, only if V-A drift is bad |
 
@@ -189,14 +176,31 @@ owner's own approval naming the downtime (the idle-GPU rule: start only on an em
 
 ## 9. Owner decisions
 
-- **OD-ID1:** approve downloading items 1 and 2 (21.3 GB to `E:`, 97 GiB free on 2026-12-07). This also covers
-  MODEL-EDIT-800's edit download. Recommended: yes.
-- **OD-ID2:** if the managed ComfyUI cannot see the Klein files, allow one `extra_model_paths.yaml` entry for the Forge model
-  folder (no copy, no download). Recommended: yes; the alternative is dropping K2.
-- **OD-ID3:** the stage I pass rule in section 3 (change it now or accept it).
-- **OD-ID4:** stage V-L stays unapproved until V-A reports; then a no-download research step only. Recommended: yes.
+- **OD-ID1: approved** (downloads done 2026-12-09, hashes match; also serves MODEL-EDIT-800).
+- **OD-ID2: approved 2026-12-11.** One line, `text_encoders: models/text_encoder`, added by the orchestrator to the `a111`
+  section of `ComfyRuntime\extra_model_paths.yaml` (backup `qual\identscreen\extra_model_paths.before_OD-ID2.yaml`); Klein's
+  other two files were already visible. The harness never edits the YAML.
+- **OD-ID3:** stage I pass rule (section 3): accepted unchanged.
+- **OD-ID4:** stage V-L stays unapproved until V-A reports.
 - **OD-ID5:** order. Recommended: IDENT-0 before MODEL-EDIT-800's harness, since CL-1 waits on the identity method; the
   edit graph builder is shared either way.
+
+## 9a. Stage I run record (2026-12-11, app closed; harness fixes on `claude/ident-upload-fix`)
+
+Plan digest `3b143c8e...b896b`, base CL-S1 `c26312d1...45ccd`. Three starts: 19:00 stopped before any picture (graph check ran
+before the uploads); 19:04 Q1 and Q2 done, K2 refused (checker did not know ComfyUI 0.38's `["COMBO", {"options": ...}]`
+dropdown), 19:13 `--arms K2` alone, exit 0. The first attempt is kept in `run_stopped_1900`. All 36 pictures completed, 12 per
+arm, 768x1024, none failed or skipped; contact sheets show no blank picture and no stick lines.
+
+| arm | warm s (median) | cold s | arm total s | tree RAM peak MiB | chroma vs A0 (median) |
+|---|---|---|---|---|---|
+| Q1 | 12.1 | 22.3 | 157.7 | 15274 | +2.74 |
+| Q2 | 19.2 | - | 229.7 | 15617 | -0.42 |
+| K2 | 6.2 | 8.1 | 83.5 | 15448 | -3.41 |
+
+Peak VRAM not measured (sampler read 0 for each job). Lowest free RAM 27.6 GB. Scale report: best zooms 0.90 to 1.10. Sitting `ident-screen` ("Identity screen"): 60 items, registered in the app's
+`rating_tasks` folder, **not rated yet**. After the rating:
+`python -m tools.qualification.ident_screen --verdict --workdir C:\Users\rob\qual\identscreen\run`. Nothing is QUALIFIED.
 
 ## 10. Sources
 

@@ -3,7 +3,7 @@
 ComfyUI lists a model by file name from the folders of its model-type: its own ``models/<type>`` and every folder an
 ``extra_model_paths.yaml`` names for that type. This module computes that search list from the YAML text and the install's
 source folder, finds each pinned file in it and compares the size (and, on request, the SHA-256) with the plan. It never edits
-the YAML (owner decision OD-ID2 is not given): a file the runtime cannot see makes its arm *not ready*, and the arm is skipped
+the YAML (OD-ID2, the one entry the owner approved, was made by hand): a file the runtime cannot see makes its arm *not ready*, and the arm is skipped
 with the reason written down instead of the YAML being changed.
 """
 
