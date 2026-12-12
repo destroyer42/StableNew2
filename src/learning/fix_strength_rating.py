@@ -33,6 +33,7 @@ from src.learning import fix_strength_outcome as outcome
 from src.learning.learning_record import evidence_file_lock
 from src.review.review_evidence import file_sha256, normalize_digest
 from src.utils.atomic_io import atomic_write_bytes
+from src.utils.file_cache import FileCache
 from src.video.video_eval_rating_task import (
     SCHEMA,
     RatingConflict,
@@ -211,10 +212,21 @@ def check_identity(spec: RatingSpec) -> None:
 # ------------------------------------------------------------------------------------------------ what is saved
 
 
-def current_answers(records: Path, experiment_id: str) -> dict[str, dict[str, str]]:
-    """``image_ref -> answers`` of this study's latest verdict per picture (read-only, append order)."""
+_CURRENT = FileCache()
 
-    return outcome.answers_from_rows(outcome.read_rows(records, experiment_id))
+
+def current_answers(records: Path, experiment_id: str) -> dict[str, dict[str, str]]:
+    """``image_ref -> answers`` of this study's latest verdict per picture (read-only, append order).
+
+    The log is read again only when it changed.
+    """
+
+    found = _CURRENT.read(
+        records,
+        lambda: outcome.answers_from_rows(outcome.read_rows(records, experiment_id)),
+        experiment_id,
+    )
+    return {image: dict(answers) for image, answers in found.items()}
 
 
 def read_classes(path: Path | None) -> dict[str, dict[str, str]]:

@@ -37,6 +37,7 @@ from src.learning.discovered_review_models import (
 )
 from src.state.output_routing import resolve_output_artifact_path
 from src.utils.atomic_io import atomic_write_text
+from src.utils.file_cache import FileCache
 
 logger = logging.getLogger(__name__)
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -45,6 +46,10 @@ OUTPUT_ROOT = REPO_ROOT / "output"
 _SCAN_INDEX_FILE = "scan_index.json"
 _GROUPS_DIR = "discovered_experiments"
 _SELECTION_EVENTS_FILE = "selection_events.json"
+
+#: What listing needs from each group's files: the parsed ``meta.json``, and the item count and paths.
+_METAS = FileCache()
+_ITEMS = FileCache()
 
 
 class DiscoveredReviewStore:
@@ -152,6 +157,8 @@ class DiscoveredReviewStore:
         group_dir = self._groups_root / group_id
         if group_dir.exists():
             shutil.rmtree(group_dir, ignore_errors=True)
+            _METAS.forget(group_dir / "meta.json")
+            _ITEMS.forget(group_dir / "items.json")
             return True
         return False
 
@@ -354,7 +361,7 @@ class DiscoveredReviewStore:
             if not group_dir.is_dir() or not meta_path.exists():
                 continue
             # Same rule as ``list_handles``: an unreadable meta still names its group by folder.
-            meta = self._read_json(meta_path) or {}
+            meta = self._read_meta(meta_path)
             ids.add(str(meta.get("group_id") or group_dir.name))
         return ids
 
@@ -366,9 +373,10 @@ class DiscoveredReviewStore:
 
         Results are sorted by ``created_at`` ascending (oldest first).
 
-        Each ``items.json`` is parsed once, and a stored path that is still a file is confirmed with one stat. Only
-        a path that no longer exists takes the (slow) output-route repair. The cost is per item, not per group:
-        callers on the Tk thread must run it on a worker.
+        ``meta.json`` and ``items.json`` are read again only when they changed. Whether each item's file is there is
+        asked every time: a stored path that is still a file takes one stat, and only a path that no longer exists
+        takes the (slow) output-route repair. The cost is per item, not per group: callers on the Tk thread must run
+        it on a worker.
         """
         handles: list[DiscoveredReviewHandle] = []
         for group_dir in sorted(self._groups_root.iterdir()):
@@ -377,15 +385,10 @@ class DiscoveredReviewStore:
             meta_path = group_dir / "meta.json"
             if not meta_path.exists():
                 continue
-            meta = self._read_json(meta_path) or {}
+            meta = self._read_meta(meta_path)
             try:
-                raw_items = self._read_json(group_dir / "items.json") or []
-                item_count = len(raw_items) if isinstance(raw_items, list) else 0
-                available_count = sum(
-                    self._artifact_is_available(str(item.get("artifact_path") or ""))
-                    for item in raw_items
-                    if isinstance(item, dict)
-                )
+                item_count, paths = self._read_item_paths(group_dir / "items.json")
+                available_count = sum(map(self._artifact_is_available, paths))
                 handle = DiscoveredReviewHandle(
                     group_id=str(meta.get("group_id") or group_dir.name),
                     display_name=str(meta.get("display_name") or ""),
@@ -405,6 +408,25 @@ class DiscoveredReviewStore:
             if status is None or handle.status == status:
                 handles.append(handle)
         return handles
+
+    def _read_meta(self, path: Path) -> Any:
+        """The parsed ``meta.json`` (``{}`` when unreadable). Shared between calls: do not change it."""
+        return _METAS.read(path, lambda: self._read_json(path)) or {}
+
+    def _read_item_paths(self, path: Path) -> tuple[int, tuple[str, ...]]:
+        """``(item count, each item's artifact path)`` of an ``items.json``."""
+
+        def load() -> tuple[int, tuple[str, ...]] | None:
+            data = self._read_json(path)
+            if data is None:
+                return None
+            raw_items = data or []
+            paths = tuple(
+                str(item.get("artifact_path") or "") for item in raw_items if isinstance(item, dict)
+            )
+            return (len(raw_items) if isinstance(raw_items, list) else 0), paths
+
+        return _ITEMS.read(path, load) or (0, ())
 
     @classmethod
     def _artifact_is_available(cls, raw_path: str) -> bool:
@@ -485,6 +507,8 @@ class DiscoveredReviewStore:
     @staticmethod
     def _write_json(path: Path, data: Any) -> None:
         atomic_write_text(path, json.dumps(data, indent=2, sort_keys=True))
+        _METAS.forget(path)
+        _ITEMS.forget(path)
 
     @staticmethod
     def _read_json(path: Path) -> Any:

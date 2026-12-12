@@ -6,6 +6,7 @@ import copy
 import json
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,6 +14,10 @@ from typing import Any
 
 from src.learning.learning_record import evidence_file_lock
 from src.utils.atomic_io import atomic_publish_json, atomic_write_text
+from src.utils.file_cache import FileCache
+
+#: The text of each session and index as last read. The phone makes a new store for many requests.
+_TEXTS = FileCache()
 
 
 def _utc_now_iso() -> str:
@@ -73,7 +78,7 @@ class LearningExperimentStore:
     ) -> LearningExperimentHandle:
         resolved_id = str(experiment_id or self.create_experiment_id(display_name))
         if not create_only:
-            previous = self.load_session(resolved_id)
+            previous = self._read_json(self.session_path_for(resolved_id))
             payload = self._carry_closure(
                 previous, self._protect_batch_associations(previous, payload)
             )
@@ -84,6 +89,7 @@ class LearningExperimentStore:
             atomic_publish_json(
                 experiment_dir / self.SESSION_FILE, payload, indent=2, sort_keys=True
             )
+            _TEXTS.forget(experiment_dir / self.SESSION_FILE)
 
         meta_path = experiment_dir / self.META_FILE
         previous = self._read_json(meta_path) or {}
@@ -186,8 +192,7 @@ class LearningExperimentStore:
 
     def load_session(self, experiment_id: str) -> dict[str, Any] | None:
         session_path = self.root / str(experiment_id) / self.SESSION_FILE
-        data = self._read_json(session_path)
-        return data if isinstance(data, dict) else None
+        return self._read_unchanged(session_path)
 
     def load_last_session(self) -> tuple[str, dict[str, Any]] | None:
         experiment_id = self.get_last_experiment_id()
@@ -211,7 +216,7 @@ class LearningExperimentStore:
 
     def list_handles(self) -> list[LearningExperimentHandle]:
         handles: list[LearningExperimentHandle] = []
-        index = self._load_index()
+        index = self._load_index(self._read_unchanged)
         entries = index.get("entries", {})
         if not isinstance(entries, dict):
             entries = {}
@@ -233,8 +238,10 @@ class LearningExperimentStore:
     def session_path_for(self, experiment_id: str) -> Path:
         return self.root / str(experiment_id) / self.SESSION_FILE
 
-    def _load_index(self) -> dict[str, Any]:
-        data = self._read_json(self.root / self.INDEX_FILE)
+    def _load_index(
+        self, read: Callable[[Path], dict[str, Any] | None] | None = None
+    ) -> dict[str, Any]:
+        data = (read or self._read_json)(self.root / self.INDEX_FILE)
         if not isinstance(data, dict):
             return {"last_experiment_id": None, "entries": {}}
         data.setdefault("last_experiment_id", None)
@@ -244,16 +251,32 @@ class LearningExperimentStore:
     def _save_index(self, payload: dict[str, Any]) -> None:
         self._write_json(self.root / self.INDEX_FILE, payload)
 
+    @classmethod
+    def _read_unchanged(cls, path: Path) -> dict[str, Any] | None:
+        """``_read_json``, opening the file only when it changed. Each call parses anew: callers edit the result."""
+        return cls._parse(_TEXTS.read(path, lambda: cls._read_text(path)))
+
+    @classmethod
+    def _read_json(cls, path: Path) -> dict[str, Any] | None:
+        """Read the file now; every read that leads to a write uses this."""
+        return cls._parse(cls._read_text(path))
+
     @staticmethod
-    def _read_json(path: Path) -> dict[str, Any] | None:
+    def _read_text(path: Path) -> str | None:
         try:
-            if not path.exists():
-                return None
-            data = json.loads(path.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else None
+            return path.read_text(encoding="utf-8") if path.exists() else None
         except Exception:
             return None
 
     @staticmethod
+    def _parse(text: str | None) -> dict[str, Any] | None:
+        try:
+            data = None if text is None else json.loads(text)
+        except Exception:
+            return None
+        return data if isinstance(data, dict) else None
+
+    @staticmethod
     def _write_json(path: Path, payload: dict[str, Any]) -> None:
         atomic_write_text(path, json.dumps(payload, indent=2, sort_keys=True))
+        _TEXTS.forget(path)
