@@ -208,16 +208,9 @@ def _isolate_process_global_runtime_state():
     original_sys_hook = sys.excepthook
     original_thread_hook = threading.excepthook
     try:
-        from src.services.watchdog_system_v2 import SystemWatchdogV2
-        from src.utils.thread_registry import get_thread_registry
+        from tests.helpers.process_state import reset_process_global_runtime_state
 
-        registry = get_thread_registry()
-        with registry._registry_lock:
-            registry._threads.clear()
-            registry._shutdown_requested = False
-            registry._shutdown_listeners.clear()
-        with SystemWatchdogV2._ACTIVE_LOCK:
-            SystemWatchdogV2._ACTIVE_THREAD = None
+        reset_process_global_runtime_state()
     except Exception:  # pragma: no cover - isolation must never break collection
         pass
     try:

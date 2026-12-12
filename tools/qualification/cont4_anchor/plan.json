@@ -1,0 +1,51 @@
+{
+"schema": "stablenew.cont4-screen-plan.v1",
+"size": [480, 832], "fps": 16, "frames": 81, "smoothing": false,
+"base_plan": "CONT-3, digest 161f873a798cb4d919f9ee32bc387f0f773dfc57e41788a40a027518539de719",
+"reused": "its crops, parent clips and hand-off frames, by SHA-256; a missing or changed file refuses the run",
+"negative_prompt": "the workflow default",
+"prompt_rule": "the case's CONT-3 scene + space + motion",
+"motions": {
+"hop1": "The person slowly turns all the way around, their back to the camera for a moment, and faces the camera again.",
+"hop2": "The person takes a step to one side, looks away over their shoulder, then turns back to the camera.",
+"reach": "The person turns away, takes two slow steps and shows their back."},
+"arms": {
+"A": {"workflow": "wan22_i2v_a14b_4step_full_picture_v1@1.1.0", "end": null},
+"B": {"workflow": "wan22_i2v_a14b_flf_v1@1.1.0", "end": "the case's crop"}},
+"stages": {
+"hop1": "start = the CONT-3 hand-off frame, both arms",
+"hop2": "start = the arm's own hop1 hand-off: sharpest of its last 8 frames (src.video.handoff_frame)",
+"reach": "start = the CONT-3 hand-off frame; the first four cases"},
+"rating_clip": "16 CONT-3 lead frames, hop1 frame 2 to its hand-off, hop2 frames 2-81, at 16 fps",
+"pair_questions": ["same_person", "anatomy", "motion", "artifacts", "keep"],
+"single_questions": {
+"same_person": "Is it the same person as in the picture, all the way through? Yes / Partly / No",
+"natural": "Does the movement look natural, with no snap, morph or pull into a pose? Yes / Partly / No"},
+"pass_rule": {
+"P1": "same_person: w(B) >= 6 and w(A) <= 1",
+"G1": "artifacts: w(A) - w(B) <= 1",
+"G2": "anatomy: w(A) - w(B) <= 2",
+"G3": "motion: w(A) - w(B) <= 2",
+"G4": "keep: w(B) >= w(A)",
+"G5": "single same_person, arm B: yes >= 5 and no <= 1",
+"G6": "single natural, arm B: no <= 2"},
+"inconclusive": [
+"fewer than 7 complete pairs",
+"all guards hold and P1 misses by one answer: w(B) = 5 with w(A) <= 1, or w(B) >= 6 with w(A) = 2",
+"P1 holds and exactly one guard misses by exactly one answer"],
+"otherwise": "P1 and all guards hold: PASS; anything else: NOT SHOWN",
+"reach_is": "described only, never part of the verdict",
+"job_failure": "error or out of memory, crash, over 75 minutes, or wrong size or length; peaks are recorded, never a stop",
+"cases": [
+["subject_a", 4201, 4301, 4401, "b6143a61fdf9", "ffc8e503ffaa", "f386f7953e50"],
+["subject_b", 4202, 4302, 4402, "40fee2c9ea5b", "366e3288cf64", "0696d61637d7"],
+["kaladin_full", 4203, 4303, 4403, "c8c8da118034", "ba112f286a24", "7c8973026fd8"],
+["kaladin_half", 4204, 4304, 4404, "bc2be365001a", "8d1fc051d71e", "2cf4ee57c369"],
+["jasnah_portrait", 4205, 4305, null, "078896aa2b93", "622e03db1522", "40aaa47c6280"],
+["adolin_half", 4206, 4306, null, "0251252b4ba1", "45bb10951c10", "7d7e4fba5167"],
+["dalinar_portrait", 4207, 4307, null, "cd8f433c3827", "9457594024cf", "a138cb1627dd"],
+["staff_bearer", 4208, 4308, null, "d6dc0759c62b", "879bd754a323", "1a356c9528cd"]],
+"case_columns": ["case", "seed hop1", "seed hop2", "seed reach", "crop sha256", "hand-off sha256", "lead sha256"],
+"lead_sha256": "SHA-256 of the 16 lead frames' hex SHA-256 values joined in order",
+"sha_note": "first 12 hex digits; full crop values are in the CONT-3 plan, full hand-off values in its run record"
+}
