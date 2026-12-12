@@ -7,11 +7,13 @@ import { refreshLists } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
 import { queueDecision, releaseHeld } from "../../core/outbox.js";
 import { route, setSection } from "../../core/router.js";
+import { narrow } from "../../core/select.js";
 import { loadScopes } from "../../core/session.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
-import { currentFilter, itemsOf, loadRun, needsReview, setFilter, setGroupName } from "../../core/store.js";
+import { currentFilter, itemsOf, key, loadRun, needsReview, setFilter, setGroupName } from "../../core/store.js";
 import { SECTIONS, runName } from "../../core/text.js";
+import { gallery, noMatch, thumbUrl, typed, viewBar, viewState } from "../../core/view.js";
 import { cancelBatchButton } from "../../core/batchcancel.js";
 import { isSelected, selectBar, selectHeader, selectable, selecting, stepThrough } from "./select.js";
 
@@ -195,7 +197,7 @@ export async function showSection(name, view) {
 
 const STATE_BADGES = { unsent: "…", pending: "⏳", applied: "✓", refused: "!", rejected: "!", rework: "↻" };
 
-function tile(runId, item) {
+function tile(runId, item, look) {
   const decision = unitDecision(item);
   const classes = ["tile"];
   if (decision) classes.push(decision.favorite ? "favorite" : decision.verdict);
@@ -217,7 +219,7 @@ function tile(runId, item) {
     },
     [
       chosen ? el("span", { class: "badge chosen", text: "✓" }) : null,
-      el("img", { src: mediaUrl(item, "thumb"), loading: "lazy", decoding: "async", alt: "" }),
+      el("img", { src: thumbUrl(item, look), loading: "lazy", decoding: "async", alt: "" }),
       item.kind === "video" ? el("span", { class: "badge play", text: "▶" }) : null,
       // LANES-I: a job's stage versions are one tile, its final, with the number of versions.
       isStageGroup(item) ? el("span", { class: "badge versions", text: String(item.group.members.length) }) : null,
@@ -236,7 +238,7 @@ let gridRun = null; // the run whose grid is on screen
 
 // Undo took decisions back: a grid on screen shows them as they were.
 export function gridUndone() {
-  if (gridRun !== null && document.querySelector("#view .grid")) renderGrid(gridRun);
+  if (gridRun !== null && document.querySelector("#view .grid, #view .view-none")) renderGrid(gridRun);
 }
 
 export function leaveGrid() {
@@ -253,18 +255,26 @@ export function renderGrid(runId) {
   const items = itemsOf(runId) || [];
   const choosing = selecting(runId);
   const todo = items.filter(needsReview);
-  const shown = currentFilter() === "todo" && todo.length ? todo : items;
+  const base = currentFilter() === "todo" && todo.length ? todo : items;
+  const look = viewState();
+  const shown = typed(base, items, look); // GALLERY-VIEW: what the type filter leaves; every button below acts on this
+  const keepable = typed(todo, items, look);
   const toggle = (value, text) =>
     el("button", {
       type: "button",
       text,
-      "aria-pressed": String(value === (shown === todo ? "todo" : "all")),
+      "aria-pressed": String(value === (base === todo ? "todo" : "all")),
       onclick: () => {
         setFilter(value);
         renderGrid(runId);
       },
     });
   const y = window.scrollY; // drawn again for each tap in select mode: the grid stays where it was
+  const change = () => {
+    if (choosing) narrow(typed(base, items, viewState()).map(key)); // nothing hidden stays chosen
+    else renderGrid(runId);
+    window.scrollTo(0, y);
+  };
   show(
     runName(runId),
     true,
@@ -287,8 +297,8 @@ export function renderGrid(runId) {
     !choosing && runId.startsWith("batch:") ? batchRow(runId.slice("batch:".length)) : null,
     !choosing && (items.some(needsReview) || items.some(deletable))
       ? el("div", { class: "tools bulk" }, [
-          todo.length
-            ? el("button", { type: "button", text: `Keep the rest (${todo.length})`, onclick: () => decideAll(runId, todo, "keep") })
+          keepable.length
+            ? el("button", { type: "button", text: `Keep the rest (${keepable.length})`, onclick: () => decideAll(runId, keepable, "keep") })
             : null,
           el("span", { class: "grow" }),
           items.some(deletable)
@@ -296,9 +306,12 @@ export function renderGrid(runId) {
             : null,
         ])
       : null,
-    items.length
-      ? el("div", { class: "grid" }, shown.map((item) => tile(runId, item)))
-      : el("p", { class: "muted", text: "Nothing here any more." }),
+    items.length ? viewBar(items, { list: false, change }) : null,
+    !items.length
+      ? el("p", { class: "muted", text: "Nothing here any more." })
+      : shown.length
+        ? gallery(shown.map((item) => tile(runId, item, look)), look, "grid")
+        : noMatch(look, change),
     items.length && !choosing ? el("p", { class: "muted select-hint", text: "Press and hold a picture to select several." }) : null,
     choosing ? selectBar(items, () => renderGrid(runId), shown) : null,
   );

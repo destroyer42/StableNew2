@@ -333,3 +333,21 @@ body:has(.selectbar) #view { padding-bottom: calc(5rem + var(--tabs) + env(safe-
 .do-entry { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.5rem; width: 100%; min-height: 3rem; margin-bottom: 0.4rem; text-align: left; }
 .do-entry[disabled] { opacity: 0.5; }
 .do-note { flex-basis: 100%; font-size: 0.8rem; }
+
+/* GALLERY-VIEW: the viewing options over a list of pictures and clips (core/view.js). One compact line that never wraps
+   (it scrolls sideways before it grows); the buttons keep a finger-sized height. Size 1 is today's look. */
+.view-bar { display: flex; align-items: center; gap: 0.3rem; margin: 0 0 0.6rem; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.view-bar [role="group"] { display: flex; flex: none; gap: 0.15rem; }
+.view-bar button { flex: none; min-width: 2.25rem; min-height: 2.25rem; padding: 0.2rem 0.3rem; font-size: 0.8rem; border-radius: 0.5rem; }
+.view-bar button[aria-pressed="true"] { border-color: var(--accent); background: rgb(76 141 255 / 0.18); }
+.view-bar button:disabled { opacity: 0.4; cursor: default; }
+.view-none { text-align: center; }
+.gallery.list { --thumb: 3rem; }
+.gallery.list.size-0 { --thumb: 2.25rem; }
+.gallery.list.size-2 { --thumb: 5rem; }
+.gallery.list.size-3 { --thumb: 8rem; }
+.gallery.grid { grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); }
+.gallery.grid.size-0 { grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); }
+.gallery.grid.size-2 { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); }
+.gallery.grid.size-3 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+.badge.state.moved { color: var(--favorite); }
