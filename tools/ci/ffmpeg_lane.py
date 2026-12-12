@@ -56,7 +56,10 @@ def _source(function: Any) -> str:
 def guarded(item: Any) -> bool:
     """Whether this collected test skips when FFmpeg is missing."""
 
-    if any("ffmpeg" in str(mark.kwargs.get("reason", "")).lower() for mark in item.iter_markers("skipif")):
+    if any(
+        "ffmpeg" in str(mark.kwargs.get("reason", "")).lower()
+        for mark in item.iter_markers("skipif")
+    ):
         return True
     functions = [getattr(item, "function", None)]
     fixtures = getattr(item, "_fixtureinfo", None)
@@ -67,7 +70,11 @@ def guarded(item: Any) -> bool:
     for function in list(functions):
         code = getattr(function, "__code__", None)
         names = code.co_names if code else ()
-        functions += [h for h in (getattr(function, "__globals__", {}).get(n) for n in names) if inspect.isfunction(h)]
+        functions += [
+            h
+            for h in (getattr(function, "__globals__", {}).get(n) for n in names)
+            if inspect.isfunction(h)
+        ]
     return any(BODY_GUARD.search(_source(function)) for function in functions)
 
 
@@ -80,7 +87,9 @@ def pytest_collection_modifyitems(config: Any, items: list[Any]) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--out-dir", type=Path, required=True)
     args = parser.parse_args(argv)
     files = lane_files()
@@ -93,8 +102,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     xml_path = args.out_dir / "ffmpeg-lane.xml"
     command = [sys.executable, "-m", "pytest", "-p", "ffmpeg_lane", *census_shards.pytest_args()]
     command += [f"--junitxml={xml_path}", f"@{argsfile}"]
-    path = os.pathsep.join(filter(None, [str(Path(__file__).resolve().parent), os.environ.get("PYTHONPATH")]))
-    returncode = subprocess.run(command, cwd=ROOT, env={**os.environ, "PYTHONPATH": path}, check=False).returncode
+    path = os.pathsep.join(
+        filter(None, [str(Path(__file__).resolve().parent), os.environ.get("PYTHONPATH")])
+    )
+    returncode = subprocess.run(
+        command, cwd=ROOT, env={**os.environ, "PYTHONPATH": path}, check=False
+    ).returncode
     if not xml_path.is_file():
         return returncode or 1
     groups = skip_ceiling.load()

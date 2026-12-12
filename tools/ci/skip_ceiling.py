@@ -28,7 +28,10 @@ class Group(NamedTuple):
 
 def load(path: Path = BASELINE) -> list[Group]:
     data = json.loads(path.read_text(encoding="utf-8"))
-    return [Group(g["name"], int(g["ceiling"]), re.compile(g["pattern"], re.IGNORECASE)) for g in data["groups"]]
+    return [
+        Group(g["name"], int(g["ceiling"]), re.compile(g["pattern"], re.IGNORECASE))
+        for g in data["groups"]
+    ]
 
 
 def group_of(reason: str, groups: Sequence[Group]) -> str:

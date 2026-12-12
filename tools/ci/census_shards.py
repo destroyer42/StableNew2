@@ -633,8 +633,18 @@ def main(argv: list[str] | None = None) -> int:
             help="validation plan whose harness_skip files are left out (skipped_by_policy)",
         )
 
-    verify.add_argument("--skip-baseline", type=Path, default=None, help="skip ceilings (tools/ci/skip_baseline.json)")
-    verify.add_argument("--ffmpeg-lane", type=Path, default=None, help="the FFmpeg lane's JUnit (needs --skip-baseline)")
+    verify.add_argument(
+        "--skip-baseline",
+        type=Path,
+        default=None,
+        help="skip ceilings (tools/ci/skip_baseline.json)",
+    )
+    verify.add_argument(
+        "--ffmpeg-lane",
+        type=Path,
+        default=None,
+        help="the FFmpeg lane's JUnit (needs --skip-baseline)",
+    )
 
     sim = sub.add_parser("simulate")
     sim.add_argument("--max-shards", type=int, default=8)

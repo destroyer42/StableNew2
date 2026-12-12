@@ -41,7 +41,9 @@ def test_a_count_may_fall_but_not_rise_and_a_new_reason_has_no_room() -> None:
 
 def test_every_census_ffmpeg_skip_must_have_run_in_the_lane(tmp_path: Path) -> None:
     groups = skip_ceiling.load()
-    census = _junit(tmp_path / "census.xml", {"one": NO_TOOL, "two": NO_TOOL, "other": "Windows job objects"})
+    census = _junit(
+        tmp_path / "census.xml", {"one": NO_TOOL, "two": NO_TOOL, "other": "Windows job objects"}
+    )
 
     ran = _junit(tmp_path / "ran.xml", {"one": None, "two": "Windows job objects"})
     assert skip_ceiling.lane_problems(census, ran, groups) == []
@@ -56,14 +58,17 @@ def test_the_census_verdict_fails_over_a_ceiling(tmp_path: Path) -> None:
     out.mkdir()
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "test_a.py").write_text(
-        "import pytest\n\n@pytest.mark.skip(reason='a broken display')\ndef test_x():\n    pass\n", encoding="utf-8"
+        "import pytest\n\n@pytest.mark.skip(reason='a broken display')\ndef test_x():\n    pass\n",
+        encoding="utf-8",
     )
     (tmp_path / "pyproject.toml").write_text("[tool.pytest.ini_options]\n", encoding="utf-8")
     assert cs.run_shard(1, 0, out, root=tmp_path) == 0
 
     problems, _ = cs.verify_results(1, out, root=tmp_path, timings=None)
     assert problems == []
-    problems, _ = cs.verify_results(1, out, root=tmp_path, timings=None, skip_baseline=skip_ceiling.BASELINE)
+    problems, _ = cs.verify_results(
+        1, out, root=tmp_path, timings=None, skip_baseline=skip_ceiling.BASELINE
+    )
     assert any("skip ceiling" in p and "a broken display" in p for p in problems)
 
 
