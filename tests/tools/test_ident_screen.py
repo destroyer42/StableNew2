@@ -387,6 +387,24 @@ def test_a_full_run_writes_each_arm_with_its_evidence_and_starts_one_runtime_per
     )
 
 
+def test_the_graph_check_runs_after_the_pictures_it_names_are_uploaded(
+    stage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ComfyUI's ``LoadImage`` lists only its input folder, which starts empty in this harness's own runtime."""
+
+    class ListingClient(FakeClient):
+        def get_object_info(self) -> dict[str, Any]:
+            return {"LoadImage": {"images": list(self.uploads)}}
+
+    def unlisted(graph: Mapping[str, Any], info: Mapping[str, Any]) -> list[str]:
+        names = [n["inputs"]["image"] for n in graph.values() if n["class_type"] == "LoadImage"]
+        return [n for n in names if n not in info["LoadImage"]["images"]]
+
+    monkeypatch.setattr(graphs_mod, "graph_problems", unlisted)
+    _workspace_, result = stage(ListingClient())
+    assert result.stopped is None and result.complete
+
+
 def test_an_arm_whose_files_are_not_visible_is_skipped_with_the_reason_recorded(
     stage, plan
 ) -> None:
