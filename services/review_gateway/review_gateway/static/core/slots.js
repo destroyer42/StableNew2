@@ -32,6 +32,7 @@ const NAMES = Object.freeze([
   // REVIEW-LANES.
   "lane.front", // render ({item}): chips before the lanes on the triage's lane line, for the item on screen
   "review.home", // render ({status, sections}): the Review home's rows after the folders (the Lanes row, Review clips)
+  "delete.suggest", // ask ({item}): reason ids to offer on a Delete's chip row, asked once when it is made
   // PHONE-BATCH.
   "select.actions", // render ({items, total, place}): entries {label, applies?, note?, run({items, done})} of the Do ▾ sheet
 ]);

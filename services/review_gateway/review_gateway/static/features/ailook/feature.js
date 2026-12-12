@@ -2,7 +2,8 @@
 // sheet with the findings and one line in "More info". It only shows: nothing here decides, tags, orders or preselects.
 // The PC's "ai_looks" section says what may be shown; a picture the owner has yet to rate is "held_back" and nothing is
 // said of its answer. Only the normal single-picture triage draws the chip and keeps the line, so compares, stage pairs
-// and ratings, where an answer could lead a blind choice, show neither.
+// and ratings, where an answer could lead a blind choice, show neither. A Delete of a picture with findings is offered
+// them as reasons (SR200-8): the triage asks once, when the Delete is made, so a look revealed later is never offered.
 
 import { refreshSection, section } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
@@ -16,6 +17,14 @@ const SHORT = {
   Composition: "composition",
   "Rendering artifact": "artifact",
   "General / local issue": "issue",
+};
+// SMART-REVIEW-200 5.3: the Delete reason a finding stands for; a "General / local issue" matches none.
+const REASON = {
+  Face: "face",
+  Hands: "hands",
+  Anatomy: "anatomy",
+  Composition: "composition",
+  "Rendering artifact": "artifacts",
 };
 const PLACE = {
   top_left: "top left",
@@ -80,6 +89,12 @@ function chip({ item }) {
   return text ? el("button", { type: "button", class: "ailook-chip", text, onclick: () => open(look) }) : null;
 }
 
+function reasons({ item }) {
+  const look = lookFor(item);
+  if (look?.status !== "suggestion") return [];
+  return [...new Set(look.findings.map((one) => REASON[one.category]).filter(Boolean))];
+}
+
 function write(node, look) {
   node.textContent = lineText(look);
   node.hidden = !node.textContent;
@@ -103,6 +118,7 @@ export default {
   order: 82, // after More info (80): the triage keeps the first panel and puts this line in it
   start({ bus, slots }) {
     slots.contribute("lane.front", chip);
+    slots.contribute("delete.suggest", reasons);
     slots.contribute("item.info", line);
     slots.contribute("home.prepare", () => void sync());
     bus.on("app:started", sync);

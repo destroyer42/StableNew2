@@ -43,7 +43,7 @@ const byOrder = (a, b) => a.order - b.order;
 // What the phone offers: not hidden, retired or the system's own ("done"), for any of these media.
 const offered = (entry, media) =>
   !entry.hidden && !entry.retired && !entry.system && [media].flat().some((m) => entry.media.includes(m));
-const reasonsFor = (lists, media, verdict) =>
+export const reasonsFor = (lists, media, verdict) =>
   lists.body.reasons.filter((r) => r.verdict === verdict && offered(r, media)).sort(byOrder);
 const lanesFor = (lists, media) => lists.body.lanes.filter((lane) => offered(lane, media)).sort(byOrder);
 const laneOf = (lists, id) => lists.body.lanes.find((lane) => lane.id === id);
