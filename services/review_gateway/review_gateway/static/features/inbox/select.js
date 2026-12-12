@@ -3,6 +3,7 @@
 // has, and "Apply to N" makes N ordinary decisions that one Undo takes back.
 
 import { el, toast } from "../../core/dom.js";
+import { LABELS, t } from "../../core/labels.js";
 import { finalOf, groupChoices, isHeld, isStageGroup, membersOf } from "../../core/groups.js";
 import { defaultLane, holdLists, keepMembers, standing } from "../../core/lanefree.js";
 import { decisionSheet, mediaOf } from "../../core/lists.js";
@@ -28,8 +29,8 @@ export const stepThrough = (shown) => stepButton(shown.map(finalOf), "grid");
 // The header over a grid in select mode: ``shown`` is what the grid shows, in order.
 export function selectHeader(shown) {
   return selectTools([
-    ["Select all", () => shown.map(key)],
-    ["Select undecided", () => shown.filter(needsReview).map(key)],
+    [LABELS.inbox.select_all, () => shown.map(key), "inbox.select-all"],
+    [LABELS.inbox.select_undecided, () => shown.filter(needsReview).map(key), "inbox.select-undecided"],
   ]);
 }
 
@@ -38,7 +39,7 @@ export function selectHeader(shown) {
 export function selectBar(items, redraw, shown) {
   const open = (verdict) => {
     const chosen = items.filter((item) => isSelected(item) && item.state !== "rework");
-    if (!chosen.length) return toast("Nothing selected");
+    if (!chosen.length) return toast(t("inbox.nothing_selected"));
     const warnings = verdict === "delete" ? slots.ask("delete.warn", { items: chosen.flatMap(membersOf) }).filter(Boolean) : [];
     // LANE-FREE: a Keep with no lane chosen leaves each item in the lane it is in.
     const hold = verdict === "keep" ? holdLists() : null;
@@ -46,7 +47,7 @@ export function selectBar(items, redraw, shown) {
       const { lane } = standing(hold, finalOf(item));
       return isHeld(item) || Boolean(lane && lane.id !== defaultLane(hold, item));
     };
-    if (hold && chosen.some(elsewhere)) warnings.push({ text: "Items already in a lane stay there unless you choose one." });
+    if (hold && chosen.some(elsewhere)) warnings.push({ text: t("inbox.lane_stays") });
     decisionSheet({
       verdict,
       media: [...new Set(chosen.map(mediaOf))],
@@ -66,14 +67,14 @@ export function selectBar(items, redraw, shown) {
           );
         });
         decideUndoably(choices, "batch");
-        toast(`${chosen.length} ${verdict === "keep" ? "kept" : "deleted"}`);
+        toast(t(verdict === "keep" ? "inbox.kept" : "inbox.deleted", { n: chosen.length }));
         leave();
       },
     });
   };
   return el("div", { class: "selectbar" }, [
-    el("button", { type: "button", class: "delete", text: "Delete ▾", onclick: () => open("delete") }),
+    el("button", { type: "button", class: "delete", text: t("inbox.delete_menu"), hook: "inbox.select-delete", onclick: () => open("delete") }),
     doButton(shown.filter(isSelected).map(finalOf), "grid"), // a stage group acts on its final
-    el("button", { type: "button", class: "keep", text: "Keep ▾", onclick: () => open("keep") }),
+    el("button", { type: "button", class: "keep", text: t("inbox.keep_menu"), hook: "inbox.select-keep", onclick: () => open("keep") }),
   ]);
 }

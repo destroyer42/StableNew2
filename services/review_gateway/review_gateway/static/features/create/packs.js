@@ -27,7 +27,7 @@ const metaOf = (pack) => {
 export function packsCard() {
   const count = packs().length;
   if (!count || !canQueue()) return null;
-  return el("button", { type: "button", class: "wide pack-card", onclick: () => (location.hash = "#/create/packs") }, [
+  return el("button", { type: "button", class: "wide pack-card", hook: "create.packs", onclick: () => (location.hash = "#/create/packs") }, [
     el("span", { text: "Prompt packs" }),
     el("span", { class: "muted", text: String(count) }),
   ]);
@@ -43,7 +43,7 @@ export async function showPacks(view) {
   const listed = packs();
   if (!listed.length) return show("Prompt packs", true, el("p", { class: "muted", text: "The PC has not published its packs yet." }));
   const buttons = listed.map((pack) =>
-    el("button", { type: "button", class: "pack-open", onclick: () => (location.hash = `#/create/pack/${pack.id}`) }, [
+    el("button", { type: "button", class: "pack-open", hook: "create.pack", onclick: () => (location.hash = `#/create/pack/${pack.id}`) }, [
       el("span", { class: "pack-name", text: pack.label }),
       el("span", { class: "muted", text: plural(pack.row_count, "row") }),
     ]),

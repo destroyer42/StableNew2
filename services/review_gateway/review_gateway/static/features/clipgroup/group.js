@@ -44,6 +44,7 @@ const marks = new Map();
 // The clips the owner chose to open alone (a clip's own screen), until the page is loaded again.
 const alone = new Set();
 
+const keepHook = (node) => ((node.dataset.hook = "clipgroup.keep"), node); // the tests wait on it
 const button = (text, label, onclick, className = "") =>
   el("button", { type: "button", class: className, text, ...(label ? { "aria-label": label } : {}), onclick });
 
@@ -133,7 +134,7 @@ function render({ item, step, advance, rerender }, id, members) {
   const next = button("›", "Next item", () => step(1));
   next.disabled = index === list.length - 1;
   const drop = button("Delete", "Delete", () => decide("delete"), "delete"); // on the clip shown, as the clip screen's
-  const keep = button("Keep", "Keep", () => decide("keep"), "keep");
+  const keep = keepHook(button("Keep", "Keep", () => decide("keep"), "keep"));
   const rest = button("Best, delete rest", "", bestDeleteRest, "rest");
   const state = el("span", { id: "group-state", role: "status" });
   const alonely = button("Open alone", "", openAlone);
