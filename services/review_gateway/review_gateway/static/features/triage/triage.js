@@ -91,8 +91,9 @@ export function updateTriageStatus() {
 // sight) opens what that lane can do. A deleted item has no lane to give.
 function drawLanes(line, lists, item) {
   const now = standing(lists, item);
+  const front = slots.render("lane.front", { item }); // AI-LOOK's chip
   if (now.verdict === "delete") {
-    line.replaceChildren(el("span", { class: "muted", text: "Deleted · Keep it to give it a lane" }));
+    line.replaceChildren(...front, el("span", { class: "muted", text: "Deleted · Keep it to give it a lane" }));
     return;
   }
   const current = now.lane?.id;
@@ -110,7 +111,7 @@ function drawLanes(line, lists, item) {
     updateTriageStatus();
     openTools(item, lane.id);
   };
-  line.replaceChildren(...[tools, laneChips(lists, mediaOf(item), current, pick)].filter(Boolean));
+  line.replaceChildren(...[...front, tools, laneChips(lists, mediaOf(item), current, pick)].filter(Boolean));
   line.scrollLeft = left;
 }
 
@@ -180,8 +181,8 @@ export function renderItem() {
   if (slots.claim("item.view", { item, ...controls })) return;
 
   const media = mediaElement(item);
-  const [info] = slots.render("item.info", { item });
-  info?.prepend(...slots.render("item.tools", { item, place: "storyboard" })); // PHONE-STORYBOARD
+  const [info, ...notes] = slots.render("item.info", { item }); // notes: lines other features add to "More info"
+  info?.prepend(...slots.render("item.tools", { item, place: "storyboard" }), ...notes); // PHONE-STORYBOARD
   const stage = el("div", { class: "stage" }, [media, info]);
   attachSwipe(stage, media, info, item);
 

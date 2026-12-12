@@ -160,8 +160,8 @@ def test_the_sources_are_the_settings_and_each_packages_own():
     sources = section_sources(ControlContext(), lambda: (), handlers=(Package(sources=(extra,)),))
 
     assert (
-        len(sources) == 5 and sources[4] is extra
-    )  # plain, batched, tweaked, clipped, then the package's
+        len(sources) == 6 and sources[5] is extra
+    )  # plain, batched, tweaked, clipped, the AI's looks, then the package's
 
 
 def test_the_client_sends_a_section_to_its_name_and_refuses_another():

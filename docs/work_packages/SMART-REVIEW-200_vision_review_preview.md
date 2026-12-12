@@ -116,9 +116,8 @@ The remote Qwen arm needs no rule. Its egress is the approved SSH tunnel by desi
   existing Inspect & Improve form (AI-VL-243) with the finding's category and region. The owner still confirms.
 - **Desktop, Review tab.** A small suggestion badge appears on the current image when a suggestion exists. It never
   reorders, filters or auto-discards anything.
-- **Phone (last slice, after the rating loop).** One chip in the existing second chip row, for example **AI: hands?**
-  or **AI: clean**. It never sits over the picture and never adds a third row (REVIEW_GATEWAY §19). Tapping it opens a
-  sheet with the findings. The phone sends no picture. It shows suggestions that the PC computed.
+- **Phone.** One chip at the front of the lane line (the second chip row is about the decision before) and a
+  findings sheet; the PC computes, the phone sends no picture (REVIEW_GATEWAY §64).
 - **Refusals and errors** show as "No suggestion (model declined)" or as the existing availability reason. They are
   never shown as a clean verdict.
 
@@ -183,9 +182,8 @@ The remote Qwen arm needs no rule. Its egress is the approved SSH tunnel by desi
   while any job is RUNNING. With the idle runner keeping the queue busy, Local would rarely run. OD-3 decides whether
   the CPU-only vision arm may run alongside generation at reduced priority. The idle runner's own "GPU busy elsewhere"
   guard is unaffected: an idle Ollama's VRAM never defers a PC batch.
-- **Phone order.** The rating loop ships first. Phone suggestion chips are the last slice, depend on the rating loop's
-  chip rows, and never delay rating work. If chips cost picture height on the e2e height check, they move into the
-  info sheet.
+- **Phone order.** The rating loop ships first; suggestion chips never delay it. If chips cost picture height on
+  the e2e check, they move into the info sheet.
 
 ## 7. Amendment text to propose (not applied)
 
@@ -255,17 +253,15 @@ worker-only answer (OD-1) means slices 2 and 6 are not needed now, and slice 5 n
    and a runbook section with the 4.1 commands. Apply the 7.2 STATUS line and the remaining 7.1 text.
    *Accept:* an enablement mismatch shows as unavailable. The runbook commands match the config hashes. Doc ratchets
    stay green.
-7. **SR200-7 Phone chip.** Add one suggestion chip in the second row and a findings sheet.
-   *Accept:* phone e2e passes the image-height check (at least 75%) with the chip present, the phone sends no picture,
-   and no third chip row appears.
+7. **SR200-7 Phone chip.** Built 2026-12-12 (REVIEW_GATEWAY §64): picture at least 75% with the chip, no third
+   row, no picture sent.
 
 ### As built: SR200-5
 
 - **What is looked at.** `auto_look.py` (application scope, one thread) reads the gateway's sent-items ledger, newest
-  first. Its place is the ledger's publish time, not its row number: a picture skipped first and sent later keeps its old
-  row, and a saved row number would miss it. The first run starts at "now". Videos, files made before that start, rated
-  pictures and digests already asked about are skipped. At most the newest 2,000 wait
-  (the busiest day so far sent about 1,100); older ones are dropped. A row is about 0.8 KB.
+  first. Its place is the publish time, not the row number: a picture skipped first and sent later keeps its old row.
+  The first run starts at "now". Videos, older files, rated pictures and digests already asked about are skipped. At
+  most the newest 2,000 wait (busiest day so far: about 1,100 sent). A row is about 0.8 KB.
 - **Giving way.** `AiAssistService.look` has its own seat. An owner's ask cancels it and goes ahead; the look is asked
   again later. A touch-up (`worker_busy`, not wired yet) is checked before each look. An absent worker is retried after
   30 s, rising to 10 min. One line of state text in **AI Preview…** says what it is doing.

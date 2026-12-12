@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Any
 
-from src.app.phone_control import registry
+from src.app.phone_control import ai_looks, registry
 from src.app.phone_control.plan import ControlContext, ControlHandler, Section, SectionSource
 from src.app.review_gateway_protocol import (
     BATCH_ACTIONS,
@@ -176,6 +176,7 @@ def section_sources(
         batched,
         tweaked,
         clipped,
+        *ai_looks.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
         *(source for handler in found for source in handler.section_sources(context)),
     )
 

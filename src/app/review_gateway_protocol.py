@@ -250,7 +250,7 @@ CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
 #: RECIPES-2; ``motions`` is PHONE-MOTION PM-2.
 SECTION_NAME = re.compile(
     r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist"
-    r"|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
+    r"|ai_looks|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
     r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|recipes/[0-9]{1,3}|recipe_forms"
 )
 _PACK_ID = re.compile(r"[0-9a-f]{16}")
