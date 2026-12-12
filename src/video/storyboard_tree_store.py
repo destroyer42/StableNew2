@@ -22,6 +22,10 @@ from src.video.storyboard_tree import StoryboardTree, StoryboardTreeError, check
 MAX_BYTES = 2 * 1024 * 1024
 UNREADABLE_TITLE = "(unreadable)"
 
+#: ``store folder -> file name -> ((modified ns, size), the tree read then)``. Shared by every store of the folder (the
+#: phone makes one for each request). A tree is immutable, so it can be handed out again.
+_READ: dict[str, dict[str, tuple[tuple[int, int], StoryboardTree]]] = {}
+
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
@@ -114,25 +118,53 @@ class StoryboardTreeStore:
                 atomic_io.atomic_write_json(path, saved.to_dict(), indent=2)
             else:
                 atomic_io.atomic_publish_json(path, saved.to_dict(), indent=2)
+            _READ.get(str(self.root), {}).pop(path.name, None)
         return saved
+
+    def _scan(self) -> tuple[list[StoryboardTree], list[str]]:
+        """``(the readable storyboards, the ids of the unreadable ones)``. One listing of the folder says which files
+        changed since they were last read, and only those are opened: the folder grows with every continued clip."""
+
+        before = _READ.get(str(self.root), {})
+        now: dict[str, tuple[tuple[int, int], StoryboardTree]] = {}
+        unreadable: list[str] = []
+        try:
+            with os.scandir(self.root) as listing:
+                entries = sorted(listing, key=lambda entry: entry.name)
+        except (FileNotFoundError, NotADirectoryError):
+            return [], []
+        for entry in entries:
+            if not entry.name.endswith(".json"):
+                continue
+            try:
+                storyboard_id = check_storyboard_id(entry.name.removesuffix(".json"))
+            except StoryboardTreeError:
+                continue
+            try:
+                # Taken before the file is read, so a save in between shows next time.
+                stat = entry.stat(follow_symlinks=False)
+                stamp = (stat.st_mtime_ns, stat.st_size)
+                known = before.get(entry.name)
+                if known is None or known[0] != stamp:
+                    known = (stamp, self.load(storyboard_id))
+                now[entry.name] = known
+            except (OSError, StoryboardTreeError):
+                unreadable.append(storyboard_id)  # tried again next time
+        # Listed before ``now`` is shared: another thread's save may drop an entry from it.
+        readable = [tree for _stamp, tree in now.values()]
+        _READ[str(self.root)] = now
+        return readable, unreadable
+
+    def trees(self) -> list[StoryboardTree]:
+        """Every readable storyboard, newest first."""
+
+        return sorted(self._scan()[0], key=lambda tree: tree.updated_at, reverse=True)
 
     def list_trees(self) -> list[tuple[str, str, str]]:
         """``(id, title, updated_at)``, newest first. Unreadable files are listed as ``(unreadable)`` and never touched."""
 
-        if not self.root.is_dir():
-            return []
-        readable: list[tuple[str, str, str]] = []
-        unreadable: list[tuple[str, str, str]] = []
-        for path in sorted(self.root.glob("*.json")):
-            try:
-                storyboard_id = check_storyboard_id(path.stem)
-            except StoryboardTreeError:
-                continue
-            try:
-                tree = self.load(storyboard_id)
-            except StoryboardTreeError:
-                unreadable.append((storyboard_id, UNREADABLE_TITLE, ""))
-            else:
-                readable.append((tree.storyboard_id, tree.title, tree.updated_at))
-        readable.sort(key=lambda row: row[2], reverse=True)
-        return readable + unreadable
+        trees, unreadable = self._scan()
+        trees.sort(key=lambda tree: tree.updated_at, reverse=True)
+        return [(tree.storyboard_id, tree.title, tree.updated_at) for tree in trees] + [
+            (storyboard_id, UNREADABLE_TITLE, "") for storyboard_id in unreadable
+        ]
