@@ -538,7 +538,8 @@ class AssistHandler(ControlHandler):
         current: Mapping[str, Any],
     ) -> tuple[AssistRequest, Vocabulary | None]:
         if ask == motion_prompts.ASK:
-            return motion_prompts.question(context, item, "phone-" + _key(request, item)[:32]), None
+            asked_id = "phone-" + _key(request, item)[:32]
+            return motion_prompts.question(context, item, asked_id, target), None
         tried = dict(request.settings)
         picture, prompts = self._picture(context, item[0], target)
         positive = (

@@ -6,39 +6,19 @@ through the real sync API; words are neutral samples."""
 
 from __future__ import annotations
 
-import hashlib
-import json
 from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, wait_for
+from tests.phone_e2e.harness import RUN, pair, wait_for
 from tests.phone_e2e.test_assist import answer
 from tests.phone_e2e.test_batch_clips import controls, open_sheet, result, select, summary
 from tests.phone_e2e.test_batch_continue import do_entry, requests, start
 from tests.phone_e2e.test_batch_continue import summary as clip_summary
-from tests.phone_e2e.test_clip_lab import FULL, engine
+from tests.phone_e2e.test_motion_ideas import publish_line_engines as publish_engines
 from tests.phone_e2e.test_motion_ideas import publish_motion
 
 SHARED = "slow pan across the room"
-
-
-def publish_engines(gateway, *, item_motion: bool = True) -> None:
-    batch: dict[str, Any] = {"max_items": 50}
-    if item_motion:
-        batch["item_motion"] = True
-    body = {"engines": [engine(FULL, "A14B full picture", recommended=True)], "batch": batch}
-    section = {
-        "schema_version": SCHEMA_VERSION,
-        "type": "catalog_section",
-        "name": "engines",
-        "revision": hashlib.sha256(json.dumps(body).encode()).hexdigest(),
-        "published_at": gateway.clock.stamp(),
-        "truncated": False,
-        "body": body,
-    }
-    response = gateway.sync.put("/sync/v1/catalog-sections/engines", json=section)
-    assert response.status_code == 200, response.text
 
 
 def sheet(phone, gateway, count: int = 3, *, item_motion: bool = True):

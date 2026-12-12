@@ -74,6 +74,13 @@ function askWords(item, action) {
   const label = actionLabel(action);
   const input = el("input", { maxlength: "200", placeholder, "aria-label": label, autocomplete: "off" });
   const error = el("p", { class: "error", role: "alert" });
+  // PHONE-BATCH-MOTION: what others offer under the box (Branch take's Motion ideas) fills it; nothing is asked.
+  const tools = slots.render("words.tools", { item, target: action, max: 200 });
+  const applied = (wanted) => {
+    if (!input.isConnected) return bus.off("form:apply", applied);
+    if (wanted.target === action && typeof wanted.values?.motion === "string") input.value = wanted.values.motion;
+  };
+  if (tools.length) bus.on("form:apply", applied);
   const go = () => {
     // One line of plain text: the PC refuses control characters, so they never leave the phone.
     const text = input.value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 200);
@@ -88,6 +95,7 @@ function askWords(item, action) {
     el("h2", { text: label }),
     el("p", { class: "muted", text: hint }),
     input,
+    ...tools,
     error,
     el("div", { class: "sheet-actions" }, [
       el("button", { type: "button", text: "Cancel", onclick: closeSheet }),

@@ -24,6 +24,7 @@ const NAMES = Object.freeze([
   "more.rows", // render: the More tab's rows, after Settings
   "form.tools", // render ({target, descriptors, read, item?, action?}): buttons under a settings form
   "item.result", // render ({item}): lines under a result, beside its original
+  "words.tools", // render ({item, target, max}): under an action's one-line words box; fills it by "form:apply"
   // PHONE-MOTION.
   "movement.tools", // render ({movement}): buttons in the row under a movement's preview (Follow this ▸)
   "clip.modes", // render ({item}): the chips at the top of the Make a clip sheet (From words, Follow a movement; PM-3)
