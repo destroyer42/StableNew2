@@ -15,6 +15,7 @@ import { DONE, laneModel, refreshLanes, suggestion } from "./model.js";
 
 const MAX_AT_ONCE = 500; // the selection's bound, as for a run's grid (design 3.3)
 let drawn = null; // what redraws the lanes screen on show, when a move or a new copy of the section changes it
+const unfolded = new Set(); // lanes whose Finished list is open: the screen is drawn again on every tap and refresh
 const scope = (lane) => `lanes:${lane.id}`; // a lane's list in select mode (core/select.js; PHONE-BATCH PB-1)
 
 export function leaveLanes() {
@@ -136,10 +137,17 @@ function itemRow(model, lane, item) {
   return node;
 }
 
-function group(title, rows, folded = false) {
+function group(title, rows) {
   if (!rows.length) return null;
-  if (!folded) return el("section", { class: "lane-group" }, [el("h2", { class: "section-title", text: title }), ...rows]);
-  return el("details", { class: "lane-group" }, [el("summary", { text: title }), ...rows]);
+  return el("section", { class: "lane-group" }, [el("h2", { class: "section-title", text: title }), ...rows]);
+}
+
+// Folded until it is opened, then open until it is closed: drawing the screen again never closes it.
+function foldedGroup(title, rows, id) {
+  if (!rows.length) return null;
+  const ontoggle = ({ target }) => (target.open ? unfolded.add(id) : unfolded.delete(id));
+  const open = unfolded.has(id) ? { open: "" } : {};
+  return el("details", { class: "lane-group", ontoggle, ...open }, [el("summary", { text: title }), ...rows]);
 }
 
 // The rows as the screen lists them, which is the order Do ▾ takes them in.
@@ -211,7 +219,7 @@ export async function showLane(id, view, again = false) {
       laneOp(model, lane),
       group(lane.system ? "Finished this week" : "Waiting", rows(lane.system ? "done" : "waiting")),
       lane.system ? null : group("Started", rows("started")),
-      lane.system ? null : group(`Finished this week (${lane.done})`, rows("done"), true),
+      lane.system ? null : foldedGroup(`Finished this week (${lane.done})`, rows("done"), id),
       lane.away ? el("p", { class: "muted", text: `${lane.away} more on the desk only.` }) : null,
       lane.items.length ? null : el("p", { class: "muted", text: "Nothing here." }),
       selecting(scope(lane)) ? selectBar(model, lane) : null,
