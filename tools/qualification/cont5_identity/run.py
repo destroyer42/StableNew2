@@ -17,7 +17,7 @@ import subprocess
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -137,6 +137,7 @@ class Step:
     kind: str  # "clip" or "edit"
     case: str
     clip: plan_mod.Clip | None = None
+    setting: str = ""  # the hold arm's "A" or "B"; empty for every other job
 
     @property
     def arm(self) -> str:
@@ -163,14 +164,25 @@ def steps_of(plan: Mapping[str, Any]) -> list[Step]:
         if clip.arm == "redraw" and edits:
             steps += edits
             edits = []
-        steps.append(Step(clip.clip_id, "clip", clip.case, clip))
+        setting = graphs_mod.SETTING_A if clip.arm == plan["join_check"]["arm"] else ""
+        steps.append(Step(clip.clip_id, "clip", clip.case, clip, setting))
     return steps
+
+
+def fallback_steps(plan: Mapping[str, Any]) -> list[Step]:
+    """The hold clips after the join check, as they run when setting A fails it."""
+
+    check = plan["join_check"]
+    hold = [step for step in steps_of(plan) if step.arm == check["arm"]]
+    return [
+        replace(step, setting=graphs_mod.SETTING_B) for step in hold[int(check["after_clips"]) :]
+    ]
 
 
 def graph_for(plan: Mapping[str, Any], step: Step) -> graphs_mod.Graph:
     if step.clip is None:
         return graphs_mod.edit_graph(plan, step.case)
-    return graphs_mod.build_graph(plan, step.clip)
+    return graphs_mod.build_graph(plan, step.clip, step.setting or graphs_mod.SETTING_A)
 
 
 # ------------------------------------------------------------------------------ inputs
@@ -433,9 +445,10 @@ def completed_row(results: Mapping[str, Any], step_id: str) -> Mapping[str, Any]
     return None
 
 
-def arm_dropped(results: Mapping[str, Any], arm: str) -> bool:
-    check = results.get("join_check") or {}
-    return arm == check.get("arm") and check.get("decision") == join_mod.DROP
+def switched(results: Mapping[str, Any]) -> bool:
+    """Whether setting A failed the join check, so the later hold clips run with setting B."""
+
+    return (results.get("join_check") or {}).get("decision") == join_mod.SWITCH
 
 
 # ------------------------------------------------------------------------------ one job
@@ -588,6 +601,7 @@ def run_step(
         "kind": step.kind,
         "case": step.case,
         "arm": step.arm,
+        "setting": step.setting,
         "seed": plan_mod.case_of(plan, step.case)["seed"],
         "frames": step.clip.frames if step.clip else 1,
         "attempt": attempt,
@@ -694,8 +708,8 @@ def check_join(
         "measured": measures,
         "stills": stills,
         "suggested": suggested,
-        "decision": join_mod.DROP if suggested == join_mod.DROP else None,
-        "reason": "the measured rule of the plan" if suggested == join_mod.DROP else "",
+        "decision": join_mod.SWITCH if suggested == join_mod.SWITCH else None,
+        "reason": "the measured rule of the plan" if suggested == join_mod.SWITCH else "",
         "at": _now(),
     }
 
@@ -709,8 +723,8 @@ def record_join(layout: Layout, digest: str, decision: str, reason: str) -> dict
         raise Refused("the join check has not been measured yet")
     if check.get("decision"):
         raise Refused(f"the join check is already decided: {check['decision']}")
-    if decision not in (join_mod.KEEP, join_mod.DROP) or not reason.strip():
-        raise Refused("the decision is keep or drop, with a reason")
+    if decision not in (join_mod.KEEP, join_mod.SWITCH) or not reason.strip():
+        raise Refused("the decision is keep or switch, with a reason")
     check.update(decision=decision, reason=reason.strip(), decided_at=_now())
     save_results(layout, results)
     return check
@@ -745,8 +759,7 @@ def run_study(
     make_sampler = sampler_factory or (lambda pid: Sampler(pid, vram=vram_used_mib))
     max_wait = float(plan["run"]["queue_wait_hours"]) * 3600.0
     steps = steps_of(plan)
-    hold_arm = plan["join_check"]["arm"]
-    held_back = [s for s in steps if s.arm == hold_arm][int(plan["join_check"]["after_clips"]) :]
+    fallbacks = {step.step_id: step for step in fallback_steps(plan)}
 
     def stop_runtime() -> None:
         runtime.stop()
@@ -788,7 +801,9 @@ def run_study(
             client = client_factory(base_url)
             info = client.get_object_info()
             problems: set[str] = set()
-            for other in {s.graph_kind: s for s in steps if s.profile == step.profile}.values():
+            # setting B's graphs are checked now too, not only once the join check has failed
+            wanted = [s for s in [*steps, *fallbacks.values()] if s.profile == step.profile]
+            for other in {(s.graph_kind, s.setting): s for s in wanted}.values():
                 problems.update(graphs_mod.graph_problems(graph_for(plan, other), info))
             if problems:
                 raise RunStopped(
@@ -802,19 +817,19 @@ def run_study(
         for step in steps:
             if completed_row(results, step.step_id) is not None:
                 continue
-            if step in held_back:
+            if step.step_id in fallbacks:
                 if results.get("join_check") is None:
                     stop_runtime()
                     results["join_check"] = join_check(plan, layout, results, parents)
                     save_results(layout, results)
                 if results["join_check"]["decision"] is None:
                     raise JoinLook(
-                        "look at the stills and record keep or drop: "
+                        "look at the stills and record keep or switch: "
                         + ", ".join(results["join_check"]["stills"])
                     )
-            if arm_dropped(results, step.arm):
-                log(f"{step.step_id}: the arm was dropped at the join check; skipped")
-                continue
+                if switched(results):
+                    step = fallbacks[step.step_id]
+                    log(f"{step.step_id}: setting A failed the join check; running setting B")
             if attempts_of(submitted, step.step_id) >= MAX_ATTEMPTS:
                 log(f"{step.step_id}: already attempted {MAX_ATTEMPTS} times; skipped")
                 continue
@@ -864,16 +879,19 @@ def run_study(
 
 
 def summary(plan: Mapping[str, Any], layout: Layout) -> dict[str, Any]:
-    """Which planned clips exist, which were dropped and which are missing."""
+    """Which planned clips exist, which are missing and which setting each hold clip used."""
 
     results = load_results(layout, plan_mod.plan_digest(plan))
     clips = plan_mod.clips_of(plan)
     made = [c.clip_id for c in clips if completed_row(results, c.clip_id) is not None]
-    dropped = [c.clip_id for c in clips if c.clip_id not in made and arm_dropped(results, c.arm)]
     return {
         "made": made,
-        "dropped": dropped,
-        "missing": [c.clip_id for c in clips if c.clip_id not in made and c.clip_id not in dropped],
+        "missing": [c.clip_id for c in clips if c.clip_id not in made],
+        "settings": {
+            row["step_id"]: row["setting"]
+            for row in results["rows"]
+            if row["status"] == "completed" and row.get("setting")
+        },
         "join_check": results.get("join_check"),
         "paste": {
             row["case"]: row["paste"]

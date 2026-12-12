@@ -16,7 +16,14 @@
    "second_reference": "none: the hand-off face may have drifted and would compete with the original",
    "original_background": "kept as it is: the Bernini trial's good new clips used the pictures unchanged, and the held frames already set the old place",
    "recipe": {"clip_type": "wan", "steps": 6, "split_step": 3, "scheduler": "simple", "sampler": "res_multistep", "cfg": 1.0, "lora_strength_high": 3.0, "lora_strength_low": 1.5, "ref_max_size": 848, "batch_size": 1, "low_pass": {"add_noise": false, "noise_seed": 0}, "negative": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"},
-   "prompt": {"system_line": "You are a helpful assistant specialized in subject-to-video generation.", "part_1": "Create a video of the person from image0.", "part_2": "Generate a video where {prompt}"}
+   "prompt": {"system_line": "You are a helpful assistant specialized in subject-to-video generation.", "part_1": "Create a video of the person from image0.", "part_2": "Generate a video where {prompt}"},
+   "setting_b": {
+    "adds": "source_video on BerniniConditioning = the same 5 held pictures, trimmed to their own length (2 latent frames). Node, recipe, seeds and prompts stay as in setting A.",
+    "when": "only if setting A fails the join check: clips 3 and 4 (adolin_half, staff_bearer) then run with it. Never more than 4 clips for this arm.",
+    "why": "Setting A leaves the held frames as pure noise at step 1, and most of the scene is settled before they can be read, so the model may pick its own opening. A source video is read clean at every step, on the held frames' own positions.",
+    "risk": "Untrained use too, and Bernini-R trusts a source video's face, so it may carry a drifted one: that is why it is the fallback and not the first choice.",
+    "prompt_template": "the r2v one, as in setting A: the trial's rv2v template tells the model to keep the source video's framing and background, against prompts that move somewhere new."
+   }
   },
   "motion": {
    "about": "The Animate-2 continuation wan_animate2_drive_continue_i2v_v1 1.0.0: reference_image is the original picture, continue_motion the hand-off frame.",
@@ -133,7 +140,8 @@
   "hold_max": 8.0,
   "step_ratio_max": 2.5,
   "step_floor": 4.0,
-  "rule": "Mean absolute pixel differences on 0 to 255. hold: the clip's last held frame against the hand-off, at most 8. step: the first new frame against the last held frame, at most the larger of 4 and 2.5 times the median step between consecutive new frames of the same clip. The arm is dropped if either clip fails hold, or both fail step. If exactly one fails step, the session's look at the stills decides. The session also looks at the stills and may drop the arm for a visible jump, recording why. Clips already made for a dropped arm are still rated; the arm cannot pass."
+  "step_frames": 4,
+  "rule": "Mean absolute pixel differences on 0 to 255. hold: the clip's last held frame against the hand-off, at most 8. step: the largest of the first 4 steps between consecutive frames after the last held frame, at most the larger of 4 and 2.5 times the median step between consecutive new frames of the same clip. Setting A fails if either clip fails hold, or both fail step. If exactly one fails step, the session's look at the stills decides. The session also looks at the stills and may fail setting A for a visible jump, recording why. If setting A fails, clips 3 and 4 run with setting B; clips 1 and 2 are still rated, and the arm cannot pass."
  },
  "sitting": {
   "task_id": "cont5-identity-2026-12-12",
@@ -150,7 +158,8 @@
   "identity_top_min": 3,
   "identity_forbidden": ["70_to_84", "under_70"],
   "join_yes_min": 3,
-  "rule": "A method passes with '95% or more' on at least 3 of its 4 clips, nothing under 85%, and 'Yes' for the join on at least 3 of 4. A clip that was never made counts against it. Four clips are a screen, not a qualification."
+  "setting_b_follow_up": {"clips": 2, "identity_top_min": 1, "join_yes_min": 2},
+  "rule": "A method passes with '95% or more' on at least 3 of its 4 clips, nothing under 85%, and 'Yes' for the join on at least 3 of 4. A clip that was never made counts against it. Four clips are a screen, not a qualification. If setting B was used, the hold method cannot pass: A and B are reported apart, and B is 'worth a follow-up test' only if both its clips are 85% or more, at least one is '95% or more', and both joins are 'Yes'."
  },
  "run": {"clip_limit_minutes": 75, "port": 8191, "queue_wait_hours": 24}
 }

@@ -3,7 +3,7 @@
     python -m tools.qualification.cont5_identity plan                    # the plan, its digest, the 12 clips and their graphs
     python -m tools.qualification.cont5_identity check                   # inputs, models, driving clips, launch (no GPU)
     python -m tools.qualification.cont5_identity run --plan-digest D     # the whole run; resumable
-    python -m tools.qualification.cont5_identity join --keep|--drop --reason "..."   # the look after the first two hold clips
+    python -m tools.qualification.cont5_identity join --keep|--switch --reason "..."   # the look after the first two hold clips
     python -m tools.qualification.cont5_identity sitting [--register]    # the blind phone sitting from the finished clips
     python -m tools.qualification.cont5_identity read                    # opens the key; only when every answer is in
     python -m tools.qualification.cont5_identity summary                 # clips made, times, paste records (no judgement)
@@ -54,7 +54,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--plan-digest", default="")
     choice = p.add_mutually_exclusive_group()
     choice.add_argument("--keep", action="store_true")
-    choice.add_argument("--drop", action="store_true")
+    choice.add_argument("--switch", action="store_true")
     p.add_argument("--reason", default="")
     p.add_argument("--register", action="store_true")
     return p
@@ -79,11 +79,12 @@ def _parents(plan: dict, args: argparse.Namespace) -> dict[str, Path]:
 
 def cmd_plan(plan: dict) -> int:
     print(f"plan digest {plan_mod.plan_digest(plan)}")
-    for step in run_mod.steps_of(plan):
+    for step in [*run_mod.steps_of(plan), *run_mod.fallback_steps(plan)]:
         graph = run_mod.graph_for(plan, step)
         frames = step.clip.frames if step.clip else 1
         print(
-            f"{step.step_id}: {frames} frames, {step.profile} launch, graph {graphs_mod.graph_digest(graph)[:16]}"
+            f"{step.step_id}{' setting ' + step.setting if step.setting else ''}: {frames} frames, "
+            f"{step.profile} launch, graph {graphs_mod.graph_digest(graph)[:16]}"
         )
     for case in plan["cases"]:
         print(f"{case['case']} (seed {case['seed']}), asks: {case['asks']}")
@@ -153,14 +154,14 @@ def cmd_run(plan: dict, args: argparse.Namespace) -> int:
 
 
 def cmd_join(plan: dict, args: argparse.Namespace) -> int:
-    if not (args.keep or args.drop):
-        print("REFUSED: say --keep or --drop")
+    if not (args.keep or args.switch):
+        print("REFUSED: say --keep or --switch")
         return EXIT_REFUSED
     try:
         check = run_mod.record_join(
             _layout(args),
             plan_mod.plan_digest(plan),
-            "keep" if args.keep else "drop",
+            "keep" if args.keep else "switch",
             args.reason,
         )
     except run_mod.Refused as exc:

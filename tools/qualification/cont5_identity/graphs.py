@@ -1,6 +1,7 @@
 """The four CONT-5 API graphs (pure: the catalog specs are compiled, nothing is sent).
 
-``bernini_hold`` is the Bernini trial's new-clip graph plus the hold-frames node on both models. ``motion`` and the Continue
+``bernini_hold`` is the Bernini trial's new-clip graph plus the hold-frames node on both models; its fallback setting B also
+gives the held pictures to Bernini-R as a source video. ``motion`` and the Continue
 step of ``redraw`` are the product's own catalog specs compiled by the product's compiler. ``redraw`` first runs the Qwen
 still-picture edit. Every uploaded file has a name of this run's own, and each graph has exactly one save node.
 """
@@ -19,6 +20,8 @@ from tools.qualification.qwen_edit_graph import build_qwen_edit_graph, graph_dig
 Graph = dict[str, dict[str, Any]]
 
 HOLD_CLASS = "StableNewHoldStartFrames"
+#: The hold arm's two settings: A is the node alone, B adds the held pictures as ``source_video``.
+SETTING_A, SETTING_B = "A", "B"
 #: The one node whose output is collected, per kind of graph. An input loader also reports files in the history.
 SAVE_CLASS = {
     "bernini_hold": "SaveVideo",
@@ -30,6 +33,8 @@ SAVE_CLASS = {
 __all__ = [
     "HOLD_CLASS",
     "SAVE_CLASS",
+    "SETTING_A",
+    "SETTING_B",
     "Graph",
     "bernini_graph",
     "build_graph",
@@ -78,7 +83,9 @@ def _link(node: str, index: int = 0) -> list[Any]:
 # ------------------------------------------------------------------ bernini_hold
 
 
-def bernini_graph(plan: Mapping[str, Any], clip: plan_mod.Clip) -> Graph:
+def bernini_graph(plan: Mapping[str, Any], clip: plan_mod.Clip, setting: str = SETTING_A) -> Graph:
+    if setting not in (SETTING_A, SETTING_B):
+        raise ValueError(f"the hold arm has settings A and B, not {setting!r}")
     arm, case = plan["arms"]["bernini_hold"], plan_mod.case_of(plan, clip.case)
     prompt = arm["prompt"]
     adapted = {
@@ -133,6 +140,8 @@ def bernini_graph(plan: Mapping[str, Any], clip: plan_mod.Clip) -> Graph:
         }
     graph["16"]["inputs"]["model"] = _link("61")
     graph["17"]["inputs"]["model"] = _link("62")
+    if setting == SETTING_B:
+        graph["12"]["inputs"]["source_video"] = _link(frames)
     return graph
 
 
@@ -257,8 +266,13 @@ def edit_graph(plan: Mapping[str, Any], case_name: str) -> Graph:
     )
 
 
-def build_graph(plan: Mapping[str, Any], clip: plan_mod.Clip) -> Graph:
-    """The graph that makes the clip itself (the redraw arm's still edit is ``edit_graph``)."""
+def build_graph(plan: Mapping[str, Any], clip: plan_mod.Clip, setting: str = SETTING_A) -> Graph:
+    """The graph that makes the clip itself (the redraw arm's still edit is ``edit_graph``).
 
-    builders = {"bernini_hold": bernini_graph, "redraw": continue_graph, "motion": motion_graph}
+    ``setting`` matters for the hold arm only.
+    """
+
+    if clip.arm == "bernini_hold":
+        return bernini_graph(plan, clip, setting)
+    builders = {"redraw": continue_graph, "motion": motion_graph}
     return builders[clip.arm](plan, clip)

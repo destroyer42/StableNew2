@@ -155,10 +155,15 @@ def build(
                 "clips": [{"clip_id": "A", "label": "A", "path": f"clips/{item_id}.mp4"}],
             }
         )
-        key[item_id] = {"case_id": clip.case, "arm": clip.arm}
+        row = run_mod.completed_row(results, clip.clip_id) or {}
+        key[item_id] = {"case_id": clip.case, "arm": clip.arm, "setting": row.get("setting", "")}
     keys_dir.mkdir(parents=True, exist_ok=True)
     (keys_dir / "key.json").write_text(
-        json.dumps({"seed": spec_plan["seed"], "key": key}, indent=1, sort_keys=True),
+        json.dumps(
+            {"seed": spec_plan["seed"], "fallback_used": run_mod.switched(results), "key": key},
+            indent=1,
+            sort_keys=True,
+        ),
         encoding="utf-8",
     )
     spec = {
@@ -220,7 +225,8 @@ def register(spec_path: Path, rating_folder: Path) -> Path:
 def read_answers(answers_file: Path, key_file: Path) -> dict[str, Any]:
     """Open the key and join it to the answers. Call this only when every answer is in."""
 
-    key = json.loads(key_file.read_text(encoding="utf-8"))["key"]
+    opened = json.loads(key_file.read_text(encoding="utf-8"))
+    key = opened["key"]
     answers = json.loads(answers_file.read_text(encoding="utf-8")) if answers_file.is_file() else {}
     rated = {}
     for item in answers.get("answers", []):
@@ -229,14 +235,46 @@ def read_answers(answers_file: Path, key_file: Path) -> dict[str, Any]:
             "values": dict(item.get("values", {})),
             "notes": item.get("notes", ""),
         }
-    return {"items": sorted(key), "rated": rated}
+    fallback = bool(opened.get("fallback_used"))
+    return {"items": sorted(key), "rated": rated, "fallback_used": fallback}
+
+
+def _counts(entries: list[Mapping[str, Any]], marks: Mapping[str, Any]) -> dict[str, int]:
+    identity = [e["values"].get("identity") for e in entries]
+    return {
+        "clips_rated": len(entries),
+        "identity_top": identity.count(marks["identity_top"]),
+        "identity_below_floor": sum(1 for v in identity if v in marks["identity_forbidden"]),
+        "join_yes": sum(1 for e in entries if e["values"].get("join") == "yes"),
+    }
+
+
+def _settings(entries: list[Mapping[str, Any]], marks: Mapping[str, Any]) -> dict[str, Any]:
+    """Settings A and B apart, when the hold method used both: neither can pass on two clips."""
+
+    follow = marks["setting_b_follow_up"]
+    found = {}
+    for setting in (graphs_mod.SETTING_A, graphs_mod.SETTING_B):
+        counts = _counts([e for e in entries if e.get("setting") == setting], marks)
+        result = "does not pass"
+        if setting == graphs_mod.SETTING_B:
+            shown = (
+                counts["clips_rated"] == follow["clips"]
+                and counts["identity_top"] >= follow["identity_top_min"]
+                and counts["identity_below_floor"] == 0
+                and counts["join_yes"] >= follow["join_yes_min"]
+            )
+            result = "worth a follow-up test" if shown else "not shown"
+        found[setting] = {**counts, "result": result}
+    return found
 
 
 def verdict(plan: Mapping[str, Any], tallies: Mapping[str, Any]) -> dict[str, Any]:
     """The plan's pass marks applied to ``read_answers`` output (pure).
 
     A clip that was never made has no answer and counts against its method. With an answer missing the whole verdict is
-    ``incomplete``. A pass is a screen over four clips, never a qualification.
+    ``incomplete``. A pass is a screen over four clips, never a qualification. When the hold method used setting B it cannot
+    pass, and its two settings are reported apart.
     """
 
     marks = plan["pass_marks"]
@@ -251,13 +289,17 @@ def verdict(plan: Mapping[str, Any], tallies: Mapping[str, Any]) -> dict[str, An
     arms = {}
     for arm in plan_mod.ARMS:
         entries = [e for e in rated.values() if e["arm"] == arm]
-        identity = [e["values"].get("identity") for e in entries]
-        counts = {
-            "clips_rated": len(entries),
-            "identity_top": identity.count(marks["identity_top"]),
-            "identity_below_floor": sum(1 for v in identity if v in marks["identity_forbidden"]),
-            "join_yes": sum(1 for e in entries if e["values"].get("join") == "yes"),
-        }
+        if tallies.get("fallback_used") and arm == plan["join_check"]["arm"]:
+            settings = _settings(entries, marks)
+            if unanswered:
+                for found in settings.values():
+                    found["result"] = "incomplete"
+            arms[arm] = {
+                "result": "incomplete" if unanswered else "does not pass",
+                "settings": settings,
+            }
+            continue
+        counts = _counts(entries, marks)
         passed = (
             counts["identity_top"] >= marks["identity_top_min"]
             and counts["identity_below_floor"] == 0

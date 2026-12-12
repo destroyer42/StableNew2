@@ -21,6 +21,16 @@ Known limits of the methods: `motion` carries the original picture's own place i
 `redraw` changes only an ellipse over the head; if the edit moved the head too far to line up, the frame is used unchanged and the
 record says so.
 
+## Setting B of `bernini_hold`
+
+Holding the frames by overwriting each prediction leaves them as pure noise at step 1, and most of the scene is settled
+before the model can read them. So the plan fixes a second setting beforehand: setting A plus the same 5 held pictures as
+`BerniniConditioning.source_video`, which the model reads clean at every step on the held frames' own positions (the
+original picture then becomes the second stream). Clips 1 and 2 run with A. If A passes the join check, so do 3 and 4;
+if it fails, 3 and 4 run with B. It is untrained use too, and Bernini-R trusts a source video's face, so it may carry a
+drifted one. The prompt stays the same: the trial's `rv2v` template asks to keep the source video's framing and
+background, against prompts that move somewhere new.
+
 ## The node
 
 `comfy_node/stablenew_hold_frames.py` patches a model so that after every prediction the held latent frames are the clean
@@ -37,16 +47,19 @@ managed install and the live paths file are never written, so the owner's app ne
 python -m tools.qualification.cont5_identity plan                  # plan, digest, graphs
 python -m tools.qualification.cont5_identity check                 # inputs, models, driving clips, launch; no GPU
 python -m tools.qualification.cont5_identity run --plan-digest D   # everything; resumable
-python -m tools.qualification.cont5_identity join --keep --reason "..."   # or --drop
+python -m tools.qualification.cont5_identity join --keep --reason "..."   # or --switch
 python -m tools.qualification.cont5_identity sitting --register    # blind phone sitting
 python -m tools.qualification.cont5_identity read                  # the verdict, once every answer is in
 ```
 
 The run folder is `~/qual/cont5`. ComfyUI is the harness's own, on port 8191. The queue is checked (read only) before every job;
-with jobs waiting it stops its ComfyUI and waits. After the first two `bernini_hold` clips it measures the join and stops with
-exit code 3 for a look at the stills, unless the measure already drops the method. Then run `join`, then `run` again.
+with jobs waiting it stops its ComfyUI and waits. After the first two `bernini_hold` clips it measures the join (the held
+frame against the hand-off, and the largest of the first 4 steps after it) and stops with exit code 3 for a look at the
+stills, unless the measure already fails setting A. Then run `join`, then `run` again.
 
 ## Pass marks, fixed beforehand
 
 A method passes the screen with "95% or more" on at least 3 of its 4 clips, nothing under 85%, and join "Yes" on at least 3 of 4.
-Four clips per method are a screen, not a qualification.
+Four clips per method are a screen, not a qualification. If setting B was used, `bernini_hold` cannot pass: A and B are
+reported apart, and B is "worth a follow-up test" only if both its clips are 85% or more, at least one is "95% or
+more", and both joins are "Yes". The key records each clip's setting; the sitting never does.

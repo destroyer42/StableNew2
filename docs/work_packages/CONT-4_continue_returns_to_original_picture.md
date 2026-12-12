@@ -302,11 +302,17 @@ The node patches the model so that each prediction keeps the held latent frames 
 sampler maths show the held frames end unchanged, at the right noise level at every step. It is loaded only by the harness's
 own ComfyUI through a private paths file; the managed install and the live paths file are never written.
 
-**Pass marks, fixed before the run:** "95% or more" the same person on at least 3 of 4 clips, none under 85%, and a smooth
-join ("Yes") on at least 3 of 4. Four clips are a screen, not a qualification.
-**Join check:** after the first two `bernini_hold` clips; a measured jump or a visible one drops that method.
+Holding frames this way leaves them as noise at the first step, so `bernini_hold` has a second setting fixed beforehand:
+**B** is the node plus the same 5 pictures as Bernini-R's source video, read clean at every step. Its first two clips run
+without it (A). If A passes the join check, so do the other two; if not, they run with B. Never more than 4 clips.
 
-**Results:** not run yet. Frozen plan digest: `69de9c963ae37b370b4ee26fd34008a400e8a42001be968f91791ee1eb945ff7`.
+**Pass marks, fixed before the run:** "95% or more" the same person on at least 3 of 4 clips, none under 85%, and a smooth
+join ("Yes") on at least 3 of 4. Four clips are a screen, not a qualification. If B was used the method cannot pass, and
+B is only "worth a follow-up test": both clips 85% or more, one of them "95% or more", both joins "Yes".
+**Join check:** after the first two `bernini_hold` clips: the held frame against the hand-off, and the largest of the first
+4 steps after it. A measured jump or a visible one fails setting A.
+
+**Results:** not run yet. Frozen plan digest: `b82f78bcd09eb95b5873fb22cd49a00cbdec167436fb351e78775e056ed3d15e`.
 
 ## 9. After CONT-5
 

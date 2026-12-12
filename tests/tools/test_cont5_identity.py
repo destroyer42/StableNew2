@@ -265,8 +265,33 @@ def test_the_hold_node_sits_on_both_models_with_the_same_latent(plan):
     assert leads[-1] == 15 and len(leads) == 5
 
 
+def test_setting_b_is_setting_a_plus_the_held_pictures_as_one_source_video(plan):
+    for step in run_mod.fallback_steps(plan):
+        first = graphs_mod.build_graph(plan, step.clip)
+        second = run_mod.graph_for(plan, step)
+        video = second["12"]["inputs"].pop("source_video")
+        assert second == first and "source_video" not in first["12"]["inputs"]
+        # the same batch of 5 pictures, in order, that the hold node's latent is encoded from
+        assert video == first["60"]["inputs"]["pixels"]
+        batched, node = [], video[0]
+        while first[node]["class_type"] == "ImageBatch":
+            batched.insert(0, first[first[node]["inputs"]["image2"][0]]["inputs"]["image"])
+            node = first[node]["inputs"]["image1"][0]
+        batched.insert(0, first[node]["inputs"]["image"])
+        assert batched == [
+            graphs_mod.name_of(step.case, f"lead{i:02d}")
+            for i in plan["arms"]["bernini_hold"]["held_lead"]
+        ]
+    assert [(s.case, s.setting) for s in run_mod.fallback_steps(plan)] == [
+        ("adolin_half", "B"),
+        ("staff_bearer", "B"),
+    ]
+    with pytest.raises(ValueError, match="settings A and B"):
+        graphs_mod.build_graph(plan, plan_mod.clips_of(plan)[0], "C")
+
+
 def test_every_step_has_one_save_node_and_only_our_uploads(plan):
-    for step in run_mod.steps_of(plan):
+    for step in [*run_mod.steps_of(plan), *run_mod.fallback_steps(plan)]:
         graph = run_mod.graph_for(plan, step)
         save = graphs_mod.SAVE_CLASS[step.graph_kind]
         assert sum(v["class_type"] == save for v in graph.values()) == 1, step.step_id
@@ -441,9 +466,20 @@ def test_join_measure_and_rule(plan):
     assert not lost["hold_ok"]
     assert join_mod.suggest([smooth, smooth], 2) == "keep"
     assert join_mod.suggest([smooth, jumped], 2) == "look"
-    assert join_mod.suggest([jumped, jumped], 2) == "drop"
-    assert join_mod.suggest([smooth, lost], 2) == "drop"
+    assert join_mod.suggest([jumped, jumped], 2) == "switch"
+    assert join_mod.suggest([smooth, lost], 2) == "switch"
     assert join_mod.suggest([smooth], 2) == "look"
+
+
+@pytest.mark.parametrize("place,caught", [(1, True), (2, True), (4, True), (5, False)])
+def test_the_join_step_looks_at_the_first_four_steps_after_the_held_frames(plan, place, caught):
+    handoff = np.full((4, 4, 3), 60, dtype=np.uint8)
+    values = [60] * 5 + [60 + 2 * i + (20 if i >= place else 0) for i in range(1, 12)]
+    frames = np.stack([np.full((4, 4, 3), v, dtype=np.uint8) for v in values])
+    measured = join_mod.measure(handoff, frames, 5, plan["join_check"])
+    assert measured["step_ok"] is not caught
+    if caught:
+        assert (measured["step"], measured["step_at"]) == (22.0, place)
 
 
 # ------------------------------------------------------------------ the runner
@@ -538,7 +574,7 @@ class _World:
 
     def run(self, *, queue=lambda: 0, suggested="keep"):
         def join_check(*_args, **_kwargs):
-            decision = "drop" if suggested == "drop" else None
+            decision = "switch" if suggested == "switch" else None
             return {"arm": "bernini_hold", "decision": decision, "stills": ["a.png"]}
 
         def encode(_folder, _fps, target):
@@ -577,7 +613,7 @@ def test_the_run_stops_after_two_hold_clips_for_the_look_then_resumes(plan, tmp_
     digest = plan_mod.plan_digest(plan)
     run_mod.record_join(world.layout, digest, "keep", "no visible jump")
     with pytest.raises(run_mod.Refused, match="already decided"):
-        run_mod.record_join(world.layout, digest, "drop", "second thoughts")
+        run_mod.record_join(world.layout, digest, "switch", "second thoughts")
     results = world.run()
     assert world.done(results) == [s.step_id for s in run_mod.steps_of(plan)]
     assert len(world.graphs) == 16
@@ -587,15 +623,46 @@ def test_the_run_stops_after_two_hold_clips_for_the_look_then_resumes(plan, tmp_
     assert len(world.graphs) == 16  # nothing is made twice
 
 
-def test_a_dropped_arm_skips_its_other_two_clips_and_goes_on(plan, tmp_path, monkeypatch):
+def _hold_graphs(world):
+    """``(case, has a source video)`` of every hold-arm prompt that was queued, in order."""
+
+    found = []
+    for graph in world.graphs.values():
+        if any(v["class_type"] == graphs_mod.HOLD_CLASS for v in graph.values()):
+            case = graph["9"]["inputs"]["image"].removeprefix("cont5_").removesuffix("_picture.png")
+            found.append((case, "source_video" in graph["12"]["inputs"]))
+    return found
+
+
+@pytest.mark.parametrize("how", ["keep", "measured", "looked"])
+def test_the_hold_arm_runs_two_more_clips_as_a_or_as_b_and_never_a_fifth(
+    plan, tmp_path, monkeypatch, how
+):
     world = _World(plan, tmp_path, monkeypatch)
-    results = world.run(suggested="drop")
-    assert len(world.done(results)) == 14
-    summary = run_mod.summary(plan, world.layout)
-    assert summary["missing"] == [] and summary["dropped"] == [
-        "adolin_half__bernini_hold",
-        "staff_bearer__bernini_hold",
+    suggested = "switch" if how == "measured" else "keep"
+    if how != "measured":
+        with pytest.raises(run_mod.JoinLook):
+            world.run()
+        decision = "keep" if how == "keep" else "switch"
+        run_mod.record_join(world.layout, plan_mod.plan_digest(plan), decision, "looked")
+    results = world.run(suggested=suggested)
+    world.run(suggested=suggested)
+    fallback = how != "keep"
+    assert _hold_graphs(world) == [
+        ("kaladin_full", False),
+        ("jasnah_portrait", False),
+        ("adolin_half", fallback),
+        ("staff_bearer", fallback),
     ]
+    assert len(world.graphs) == 16 and len(world.done(results)) == 16
+    later = "B" if fallback else "A"
+    summary = run_mod.summary(plan, world.layout)
+    assert summary["missing"] == [] and summary["settings"] == {
+        "kaladin_full__bernini_hold": "A",
+        "jasnah_portrait__bernini_hold": "A",
+        "adolin_half__bernini_hold": later,
+        "staff_bearer__bernini_hold": later,
+    }
 
 
 def test_the_harness_stops_its_comfyui_while_the_app_has_jobs(plan, tmp_path, monkeypatch):
@@ -690,6 +757,33 @@ def test_the_sitting_is_blind_random_and_shows_the_join(plan, tmp_path):
     assert len(key) == 12 and keys not in sitting.parents
 
 
+def test_the_setting_goes_into_the_key_and_never_into_the_sitting(plan, tmp_path):
+    layout = run_mod.Layout(tmp_path / "run")
+    layout.inputs.mkdir(parents=True)
+    for case in CASES:
+        (layout.inputs / graphs_mod.name_of(case, "picture")).write_bytes(case.encode())
+    results = _results(plan, plan["order"][:4])
+    results["join_check"] = {"decision": "switch"}
+    for row, setting in zip(results["rows"], "AABB", strict=True):
+        row["setting"] = setting
+
+    def encode(*args):
+        args[5].write_bytes(b"clip")
+
+    sitting, keys = tmp_path / "run" / "sitting", tmp_path / "run" / "keys"
+    parents = {case: Path(f"{case}_parent.mp4") for case in CASES}
+    sittings_mod.build(plan, layout, results, parents, sitting, keys, encode=encode)
+    opened = sittings_mod.read_answers(sitting / "none.json", keys / "key.json")
+    assert opened["fallback_used"] is True
+    key = json.loads((keys / "key.json").read_text(encoding="utf-8"))["key"]
+    assert sorted(v["setting"] for v in key.values()) == ["A", "A", "B", "B"]
+    spec = json.loads((sitting / "rating_set.json").read_text(encoding="utf-8"))
+    spec.pop("root")  # the folder the sitting lives in; its name is not part of what is shown
+    text = json.dumps(spec)
+    assert "setting" not in text.lower() and "source_video" not in text
+    assert sittings_mod.leak_problems(sitting) == []
+
+
 def test_a_leaking_word_is_found(plan, tmp_path):
     sitting, _keys, _calls = _built(plan, tmp_path, plan["order"][:2])
     (sitting / "clips" / "motion.mp4").write_bytes(b"")
@@ -725,6 +819,32 @@ def test_pass_marks(plan):
     assert result["arms"]["redraw"]["result"] == "does not pass"
     assert result["arms"]["motion"]["result"] == "does not pass"
     assert result["qualified"] is False
+
+
+@pytest.mark.parametrize(
+    "second_b,expected",
+    [
+        (("85_to_94", "yes"), "worth a follow-up test"),
+        (("70_to_84", "yes"), "not shown"),
+        (("95_or_more", "partly"), "not shown"),
+    ],
+)
+def test_with_setting_b_the_hold_arm_cannot_pass_and_is_split(plan, second_b, expected):
+    good = [("95_or_more", "yes")] * 4
+    tallies = _tallies(
+        plan,
+        dict.fromkeys(plan_mod.ARMS, good) | {"bernini_hold": [*good[:3], second_b]},
+    )
+    for item, setting in zip(tallies["items"][:4], "AABB", strict=True):
+        tallies["rated"][item]["setting"] = setting
+    tallies["fallback_used"] = True
+    result = sittings_mod.verdict(plan, tallies)
+    hold = result["arms"]["bernini_hold"]
+    assert hold["result"] == "does not pass"
+    assert hold["settings"]["A"]["result"] == "does not pass"
+    assert hold["settings"]["A"]["clips_rated"] == hold["settings"]["B"]["clips_rated"] == 2
+    assert hold["settings"]["B"]["result"] == expected
+    assert result["arms"]["motion"]["result"] == "passes the screen"
 
 
 def test_a_missing_answer_makes_the_verdict_incomplete(plan):
