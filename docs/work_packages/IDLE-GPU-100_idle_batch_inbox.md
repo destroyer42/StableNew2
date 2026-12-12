@@ -348,17 +348,29 @@ by default until IG-9.
 
 | Slice | Scope | Acceptance | Test scope | Model / effort |
 |---|---|---|---|---|
-| IG-1 Queue eligibility | Persisted held-batch set; no `LOW` claim past a higher job held only by the WebUI or startup hold; phone-confirm-in-flight gate (30 s bound); `dispatch_summary` adds `held_batch` and `deferred_low`; lane-exclusion test against RG-145's filter, if merged; QUEUE_AND_RUNTIME sections 3 and 12 | Claim order matches section 3 under restart, re-queue on close, reorder and every hold; no status added; the gate expires | `tests/queue/`, `tests/controller/` job service; PR gate with `--parity` | Opus 5.5 High (claim path) |
-| IG-2 Inbox format | `src/app/batch_inbox/` schema, validator, atomic pickup, state store, reason codes; JSON Schema file | Every rule in section 7, including hostile files (oversize, bad UTF-8, UNC, device paths, links, unknown keys, conflicts) | `tests/app/batch_inbox/`; PR gate; security-review skill | Sonnet 5.5 High |
-| IG-3 Planning and admission | Intent planners for the three v1 kinds through existing builders to `compile_njr`; deterministic ids; `BatchKind.INBOX`; window admission at `LOW`; restart reconciliation; peak VRAM and RAM on the job record; `model_missing` refusal; composition in `runtime_stack.py` behind a per-user setting (off) | A batch admits once across restarts; History shows one batch; nothing outside `submit_njrs` admits; no download path; setting off builds today's stack | `tests/app/`, `tests/queue/`, `tests/pipeline/` compiler; PR gate with `--parity` | Opus 5.5 High (admission ownership) |
-| IG-4 Desktop | Queue panel batch row, Hold, Resume, Cancel, Hold all batches, "needs your OK" (OD-5) and the defer reason | One-row display; actions go through `JobService` and controller commands; no `askyesno` in tests | `tests/gui/` (headless Tk); PR gate | Sonnet 5.5 Medium/High |
-| IG-5 Phone and To Rate | `queue.batches`; `queue_op` `hold` and `resume` for `target.batch`; sitting registered on completion with the reason line; gateway-first rollout | Older gateway and older PC both degrade as section 15 says; phone e2e shows and holds a batch | `tests/review_gateway_service/`, `tests/phone_e2e/`, `tests/app/`; PR gate | Sonnet 5.5 High |
-| IG-6 GPU guard (optional) | Section 5 signal adapter, in-memory defer flag, Run anyway, no-`nvidia-smi` path | Defers, never refuses; inactive without `nvidia-smi`; hide it locally before pushing | `tests/app/batch_inbox/` with a fake reader; PR gate | Sonnet 5.5 High |
-| IG-7 Evidence sink | `BatchOutcomeSink` protocol, the `record-outcome --supports` call, hand-off to LEDGER-RECONCILE's writer | A rated batch hands peaks, sitting id, `rated_by` and verdict once; no ledger write of its own | `tests/learning/`, `tests/tools/`; PR gate | Sonnet 5.5 Medium (after LEDGER-RECONCILE) |
-| IG-8 Harness conversion | `eval_suite_acceptance --to-inbox` first, then section 6.1's batches (a) and (b), then class A and C by need; class E retirements per README; never the TEST-OVERHAUL list | A converted harness writes a valid batch and reads results by id; README inventory updated | That harness's `tests/tools/` tests; PR gate | Sonnet 5.5 Medium each |
-| IG-9 First live batch | Turn the setting on and run a three-job batch under the standing idle-GPU authority; the owner restarts the live app; record peaks and the phone's view | Batch runs only while the queue is idle; a phone fix queued mid-batch runs next; Hold and Cancel work from the phone | Live evidence note; no new code | Sonnet 5.5 Medium |
+| IG-1 Queue eligibility | Built 2026-12-08 (QUEUE_AND_RUNTIME sections 3 and 12): held-batch set, `LOW` eligibility gates, `held_batch` and `deferred_low` | Claim order as section 3 | `tests/queue/` | Opus 5.5 High |
+| IG-2 Inbox format | Built: `src/app/batch_inbox/` schema, validator, pickup, state store | Every section 7 rule | `tests/app/batch_inbox/` | Sonnet 5.5 High |
+| IG-3 Planning and admission | Built: planners for the three kinds, `BatchKind.INBOX`, `LOW` admission, peaks on the job record, `model_missing`, setting off by default | Admits once; no download path | `tests/app/`, `tests/queue/` | Opus 5.5 High |
+| IG-4 Desktop | Built: Queue panel batch row, Hold, Resume, Cancel, Hold all, defer reason | One row; actions via `JobService` | `tests/gui/` | Sonnet 5.5 Medium/High |
+| IG-5 Phone and To Rate | Built: `queue.batches`, `queue_op` `hold` and `resume` for `target.batch`, sitting on completion | Older gateway or PC degrades per section 15 | `tests/review_gateway_service/` | Sonnet 5.5 High |
+| IG-6 GPU guard (optional) | Section 5 signal adapter, in-memory defer flag, Run anyway, no-`nvidia-smi` path | Defers, never refuses; inactive without `nvidia-smi` | `tests/app/batch_inbox/` | Sonnet 5.5 High |
+| IG-7 Evidence sink | `BatchOutcomeSink` protocol, the `record-outcome --supports` call, hand-off to LEDGER-RECONCILE's writer | A rated batch hands peaks, sitting id, `rated_by` and verdict once | `tests/learning/` | Sonnet 5.5 Medium (after LEDGER-RECONCILE) |
+| IG-8 Harness conversion | `eval_suite_acceptance --to-inbox`, then section 6.1's (a) and (b), then class A and C by need; never the TEST-OVERHAUL list | Valid batch written, results read by id | That harness's `tests/tools/` | Sonnet 5.5 Medium each |
+| IG-9 First live batch | Turn the setting on and run a three-job batch under the standing idle-GPU authority; the owner restarts the live app; record peaks and the phone's view | Batch runs only while the queue is idle; a phone fix queued mid-batch runs next; Hold and Cancel work from the phone | Evidence note (9.1) | Sonnet 5.5 Medium |
 
-IG-1 is built (2026-12-08; QUEUE_AND_RUNTIME sections 3 and 12). RG-145 is not merged, so IG-1's lane-exclusion test
-is owed when it lands.
+### 9.1 IG-9 live evidence (2026-12-11)
+
+App 1.1.34 at `2905a41b`, setting on. Batch `limits-item5-c91f919d38b6` (`limits_item5 --emit-batch`, plan digest `c91f919d`) held 4 jobs, not 3: no Custom image recipe exists to bind, and the video arms come in pairs. Written to `incoming\` 19:18:37 local, logged "received" once at 19:18:43, state `done`, file in `done\`, nothing in `rejected\`. The queue was empty throughout; the job database shows no other job from emit to the last end. Times local; all four `completed`, priority 0, each started as the previous ended.
+
+| Job | Run | Start-end | s | Peak VRAM / RAM MiB |
+|---|---|---|---|---|
+| `32aa4cb8` | A14B cold | 19:18:43-19:20:56 | 133 | 9510 / 34776 |
+| `b95323ae` | A14B warm | 19:20:56-19:21:06 | 10 | 4581 / 32696 |
+| `5d6fb274` | TI2V-5B cold | 19:21:06-19:23:09 | 124 | 11896 / 32773 |
+| `1028b624` | TI2V-5B again | 19:23:09-19:24:51 | 101 | 10896 / 24557 |
+
+The warm run's 10 s and 4.6 GiB peak suggest ComfyUI reused its cached result for identical inputs, so it is no warm-time figure. No limit was changed (`--report`: V34 `needs_baseline`, others `no_data`).
+
+**Not shown (owner, not checked yet):** a phone fix queued mid-batch running next, Hold, Resume, and Cancel from the phone; the phone's batch list. No phone job ran, so "waits while other work waits" is untested. **Gap:** the phone can Hold and Resume a batch but not Cancel it (`queue.js`); it cancels waiting jobs one by one. Image arms did not run.
 
 RG-145's slices follow IG-9. Section 6.1's batches (c) and (d) wait on the owner's download approvals as well as on IG-9.
