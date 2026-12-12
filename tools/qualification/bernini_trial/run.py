@@ -1,7 +1,7 @@
 """The BERNINI-TRIAL runner: one clip at a time on the managed ComfyUI, resumable, with the app's queue checked before every clip.
 
-Order of things for each clip: the app's job queue must be empty (if not, this harness stops its own ComfyUI and waits, then
-starts it again; the owner's phone jobs always go first), the graph is written to disk and its digest recorded, ``submitted.json``
+Order of things for each clip: the app's job queue must be empty, or paused with nothing running (if not, this harness stops its own
+ComfyUI and waits, then starts it again), the graph is written to disk and its digest recorded, ``submitted.json``
 is written BEFORE the prompt is sent, the clip is polled to the end and downloaded, its shape is probed, and the row (wall time,
 cold or warm, peak VRAM, lowest free RAM, seed, graph digest) is saved atomically. A resume skips every finished clip, and a clip
 that was submitted but never finished counts as an attempt. The harness never touches a ComfyUI it did not start, never closes
@@ -10,6 +10,7 @@ the app, and never writes the live ``extra_model_paths.yaml``.
 
 from __future__ import annotations
 
+import json
 import shutil
 import sqlite3
 import subprocess
@@ -42,6 +43,9 @@ __all__ = [
 COMFY_PORT = 8188
 POLL_SECONDS = 2.0
 IDLE_POLL_SECONDS = 30.0
+SETTLED_VRAM_MIB = 2500
+SETTLE_POLL_SECONDS = 10.0
+SETTLE_CHECKS = 18
 MAX_ATTEMPTS = 2
 VIDEO_SUFFIXES = (".mp4", ".webm", ".mkv", ".mov")
 IDLE_STATES = ("completed", "failed", "cancelled")
@@ -123,15 +127,35 @@ def vram_used_mib() -> int | None:
         return None
 
 
+def _queue_paused(connection: sqlite3.Connection) -> bool:
+    """The owner's "Pause queue" setting. A missing or unreadable setting counts as not paused."""
+
+    try:
+        row = connection.execute(
+            "select value from repository_metadata where key = 'queue_paused'"
+        ).fetchone()
+        return row is not None and json.loads(row[0]) is True
+    except (sqlite3.Error, ValueError, TypeError):
+        return False
+
+
 def active_jobs(jobs_db: Path) -> int:
-    """The app's jobs not completed, failed or cancelled (read-only sqlite; the app is never contacted)."""
+    """The app's jobs that keep the card busy (read-only sqlite; the app is never contacted).
+
+    Every job not completed, failed or cancelled counts. While the owner has the queue paused, jobs that are only
+    ``queued`` cannot start, so they do not count; a running or dispatched one still does.
+    """
 
     marks = ",".join("?" for _ in IDLE_STATES)
     uri = f"file:{Path(jobs_db).as_posix()}?mode=ro"
     connection = sqlite3.connect(uri, uri=True, timeout=10)
     try:
+        ignored = IDLE_STATES
+        if _queue_paused(connection):
+            ignored = (*IDLE_STATES, "queued")
+            marks = ",".join("?" for _ in ignored)
         row = connection.execute(
-            f"select count(*) from jobs where status not in ({marks})", IDLE_STATES
+            f"select count(*) from jobs where status not in ({marks})", ignored
         ).fetchone()
     finally:
         connection.close()
@@ -515,8 +539,9 @@ def run_trial(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     max_idle_wait_seconds: float = 6 * 3600.0,
+    vram_probe: Callable[[], int | None] | None = None,
 ) -> dict[str, Any]:
-    """Run ``clips`` in order. Each clip waits for the app's queue to be empty first. Returns the saved results."""
+    """Run ``clips`` in order. Each clip waits for the app's queue to be idle first. Returns the saved results."""
 
     digest = plan_mod.plan_digest(plan)
     results = load_results(layout, digest)
@@ -529,7 +554,7 @@ def run_trial(
         if queue_count() == 0:
             return waited
         log(
-            f"{clip_id}: the app has jobs; stopping the trial's ComfyUI and waiting for an empty queue"
+            f"{clip_id}: the app has jobs; stopping the trial's ComfyUI and waiting for an empty or paused queue"
         )
         runtime.stop()
         state.update(client=None, jobs=0, checked=False)
@@ -541,8 +566,21 @@ def run_trial(
             sleep(IDLE_POLL_SECONDS)
         return round(clock() - began, 1)
 
+    def let_the_card_settle() -> None:
+        """Give the last job's memory up to 3 minutes to be released before this harness loads its own models."""
+
+        read = vram_probe or vram_used_mib
+        used = read()
+        for _ in range(SETTLE_CHECKS):
+            if used is None or used < SETTLED_VRAM_MIB:
+                return
+            sleep(SETTLE_POLL_SECONDS)
+            used = read()
+        log(f"the card still holds {used} MiB; going on")
+
     def client_for_clip() -> Any:
         if state["client"] is None:
+            let_the_card_settle()
             base_url = runtime.start()
             state["client"] = client_factory(base_url)
             state["jobs"] = 0

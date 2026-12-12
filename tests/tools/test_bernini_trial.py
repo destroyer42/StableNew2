@@ -278,7 +278,7 @@ def test_private_yaml_keeps_the_live_text_and_adds_the_trial_folder():
 # ------------------------------------------------------------------ probes
 
 
-def test_vram_probe_asks_only_for_memory_used(monkeypatch):
+def test_vram_probe_asks_only_for_memory_used(monkeypatch, _idle_card):
     seen = []
 
     def fake(cmd, **kwargs):
@@ -286,10 +286,10 @@ def test_vram_probe_asks_only_for_memory_used(monkeypatch):
         return "1289\n"
 
     monkeypatch.setattr(subprocess, "check_output", fake)
-    assert run_mod.vram_used_mib() == 1289
+    assert _idle_card() == 1289
     assert seen == [["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"]]
     monkeypatch.setattr(subprocess, "check_output", lambda *a, **k: "36.45\n")
-    assert run_mod.vram_used_mib() is None  # not a number of MiB: unknown, never 0
+    assert _idle_card() is None  # not a number of MiB: unknown, never 0
 
 
 def test_active_jobs_counts_only_unfinished_jobs(tmp_path):
@@ -301,6 +301,75 @@ def test_active_jobs_counts_only_unfinished_jobs(tmp_path):
             [(1, "completed"), (2, "failed"), (3, "cancelled"), (4, "running"), (5, "queued")],
         )
     assert run_mod.active_jobs(db) == 2
+
+
+def _queue_db(tmp_path: Path, statuses, paused=None) -> Path:
+    db = tmp_path / "jobs.sqlite3"
+    with sqlite3.connect(db) as connection:
+        connection.execute("create table jobs (id integer, status text)")
+        connection.executemany("insert into jobs values (?, ?)", list(enumerate(statuses)))
+        connection.execute(
+            "create table repository_metadata (key text primary key, value text not null)"
+        )
+        if paused is not None:
+            connection.execute(
+                "insert into repository_metadata values ('queue_paused', ?)", (paused,)
+            )
+    connection.close()
+    return db
+
+
+@pytest.mark.parametrize(
+    ("statuses", "paused", "busy"),
+    [
+        (["completed", "queued", "queued"], "true", 0),  # paused with queued jobs: idle
+        (["queued", "running"], "true", 1),  # paused but a job is still running: wait
+        (["queued", "dispatched"], "true", 1),
+        (["queued", "queued"], "false", 2),  # not paused: wait
+        (["queued"], None, 1),  # setting missing: wait
+        (["queued"], "not json", 1),  # setting unreadable: wait
+        (["completed", "cancelled"], "false", 0),
+    ],
+)
+def test_a_paused_queue_counts_as_idle_only_when_nothing_runs(tmp_path, statuses, paused, busy):
+    assert run_mod.active_jobs(_queue_db(tmp_path, statuses, paused)) == busy
+
+
+def test_a_database_without_the_settings_table_is_not_paused(tmp_path):
+    db = tmp_path / "jobs.sqlite3"
+    with sqlite3.connect(db) as connection:
+        connection.execute("create table jobs (id integer, status text)")
+        connection.execute("insert into jobs values (1, 'queued')")
+    connection.close()
+    assert run_mod.active_jobs(db) == 1
+
+
+@pytest.mark.parametrize(("readings", "waits"), [([9000, 9000, 1300], 2), ([9000] * 40, 18)])
+def test_comfy_starts_only_after_the_card_settles_or_after_three_minutes(
+    tmp_path, plan, readings, waits
+):
+    layout = _setup(tmp_path, plan)
+    events: list[str] = []
+    values = iter(readings)
+
+    def pause(seconds: float) -> None:
+        if seconds == run_mod.SETTLE_POLL_SECONDS:
+            events.append("settle")
+
+    run_mod.run_trial(
+        plan,
+        layout,
+        FakeRuntime(events),
+        clips=[plan_mod.smoke_clip(plan)],
+        queue_count=lambda: 0,
+        client_factory=lambda url: FakeClient(events, plan),
+        sampler_factory=_sampler(),
+        probe=_shape(),
+        log=lambda m: None,
+        sleep=pause,
+        vram_probe=lambda: next(values),
+    )
+    assert events[: events.index("start")].count("settle") == waits
 
 
 # ------------------------------------------------------------------ the run: queue gate, resume, failures
@@ -399,6 +468,13 @@ def _setup(tmp_path, plan):
         (layout.inputs / f"bernini_trial_{case}_picture.png").write_bytes(case.encode())
         (layout.inputs / f"bernini_trial_{case}_drifted.mp4").write_bytes(case.encode() + b"d")
     return layout
+
+
+@pytest.fixture(autouse=True)
+def _idle_card(monkeypatch):
+    real = run_mod.vram_used_mib
+    monkeypatch.setattr(run_mod, "vram_used_mib", lambda: 1300)
+    return real
 
 
 def _run(tmp_path, plan, clips, *, queue=None, events=None, client=None, sampler=None, layout=None):
