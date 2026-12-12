@@ -43,7 +43,7 @@ AI Assist adds **no** queue, history, lifecycle, cancellation, process or compil
 - No schema or instruction offers a refusal (ASSIST-FIX, frame `ai_assist.frame/3`). Refusal is still deterministic: an explicit `status: "refused"`, non-JSON text that opens like a refusal, or a suggestion whose rewrite, values or phrase open like one (`refusal_in_content`). Anything else that fails the schema is `MALFORMED`, not a guessed refusal. A refusal is surfaced as `REFUSED_BY_MODEL` and is never turned into a suggestion [P: D5].
 - Plan steps have two schema shapes (an image stage names a model with `workflow` null, the `video` stage the reverse), so the grammar cannot produce a null choice.
 - A remote answer that was received and failed validation is retried **once** with the same request and a tighter instruction that names what was wrong (a fixed sentence chosen by the reason code, never quoting the answer); a refusal, a transport failure and a cancel are never retried. The event log records `attempts` and `first_reason`. A cut-off answer is `remote_truncated`. The local runtime does not retry.
-- A refusal is never retried automatically. After a remote refusal, and only while the uncensored build is also approved, the AI Assist window offers **Try with the uncensored model**: one explicit press resends exactly that request to it (nothing is sent if the authored source changed). The selected model does not change, there is no local fallback for that send, and motion Suggest has no such button (owner, 2026-11-27) [P: D5].
+- A refused text ask is never retried automatically. After a remote refusal, and only while the uncensored build is also approved, the AI Assist window offers **Try with the uncensored model**: one explicit press resends exactly that request to it (nothing is sent if the authored source changed). The selected model does not change, there is no local fallback for that send, and motion Suggest has no such button (owner, 2026-11-27) [P: D5]. The automatic picture look sends a declined picture once to the approved uncensored build (owner, 2026-12-11).
 - Rates: `python -m tools.ai_assist_replay score` (event log), `offline` (mechanics only) and `live` (before and after on cases rebuilt from PromptPacks; needs the owner's OK; `--model` measures an installed model without approving it for the application).
 - Authored text is placed between reserved delimiter lines in a fixed instruction frame and declared to be data. Text containing a delimiter is `INVALID_REQUEST`, not rewritten.
 
@@ -246,7 +246,7 @@ AI-VL-230 adds Google Gemma 4 12B Instruct QAT Q4_0 and its verified projector t
 evaluation driver and pinned CPU archive. The Gemma profile selects the bundled Jinja template and binds its execution,
 case and label digests. Both candidates are unqualified. See the [operator runbook](../../runbooks/ai_visual_evaluation.md).
 
-Smart Review visual Preview (D28; SR200-1 built, the rest open):
+Smart Review visual Preview (D28; the worker's automatic look at new pictures is built, its display is not):
 [SMART-REVIEW-200](../../work_packages/SMART-REVIEW-200_vision_review_preview.md).
 
 ## 14. Remote Preview and provider policy (PR-AI-REMOTE-310)
@@ -274,15 +274,13 @@ Smart Review visual Preview (D28; SR200-1 built, the rest open):
   full digest with Ollama's explicit `:local` source. The UI discloses the transfer and labels the result Remote Preview,
   unqualified. Diagnostics persist short provenance and outcome codes. Operator setup keeps prompt and response
   logging disabled on the worker.
-- **D28 (owner, 2026-12-07; SMART-REVIEW-200).** Visual Preview for Smart Review. An enabled visual candidate in
-  `config/ai_visual_candidates.json` with `image_invocation_approved` may answer Smart Review image-review requests
-  under Preview. Locally that means LFM3-VL-2B on `b11960-cpu-vision`. Remotely it means a model in `VISION_MODELS`
-  through the D23/D27 approval. The visual candidate stays out of `config/ai_model_registry.json` and the text
-  selector. Answers are unverified suggestions in `stablenew.vl220.response/2` enums. They never set `qualified` and
-  never move, rewrite or discard a file. Qualification evidence comes from the owner's keep/discard and inspection
-  records joined to suggestions that were held back until after rating. D12b and the protected ETW canary no longer
-  gate visual or text Preview qualification. For local visual Preview, the D16/D19 firewall attestation is replaced
-  by the owner's outbound block rule for the runtime executable. The app checks for that rule and warns, never
+- **D28 (owner, 2026-12-07 and 2026-12-11; SMART-REVIEW-200).** Visual Preview for Smart Review, on the worker only: an
+  approved model in `REVIEW_VISION_MODELS` (D23/D27) answers image-review requests, also automatically for new pictures
+  while the owner's switch is on. A local candidate (LFM3-VL-2B) stays out of `config/ai_model_registry.json` and the
+  text selector. Answers are unverified closed enums. They never set `qualified` and never move, rewrite or discard a
+  file. Qualification evidence comes from the owner's decisions and inspections joined to suggestions held back until
+  after rating. D12b and the protected ETW canary no longer gate visual or text Preview qualification. For a local
+  visual Preview, the owner's outbound block rule replaces the D16/D19 firewall attestation; the app warns, never
   blocks, when it is absent.
 
 `AiAssistService` owns selection and the shared Shutdown and Cancel fences. `remote.py` owns metadata health,

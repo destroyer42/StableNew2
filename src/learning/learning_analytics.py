@@ -253,6 +253,7 @@ class LearningAnalytics:
                             "learning_proposal_decision",  # LEARN-LOOP: an act on a proposal, not a rating
                             "blind_sitting_outcome",  # LEARN-LOOP LOOP-4: a sitting's result, not a rating
                             "clip_pair_link",  # LEARN-PAIR P1b: a clip's source picture, not a rating
+                            "ai_look",  # SMART-REVIEW-200: an AI's unverified answer, not a rating
                         )
                     ):
                         # PR-REVIEW-LEARN-622: a Review Retain / Discard carries a soft score for the recommendation

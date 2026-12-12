@@ -308,6 +308,9 @@ class AiAssistService:
         self._worker_busy = worker_busy
         self._lock = threading.Lock()
         self._active: tuple[str, AiCancelToken] | None = None
+        #: The automatic look in flight (``look``). It is not the owner's request: it never makes the service ``busy``,
+        #: and an admitted owner request cancels it and goes ahead without waiting for it to unwind.
+        self._look: AiCancelToken | None = None
         self._worker: threading.Thread | None = None
         self._closed = False
         self._swept = False
@@ -394,6 +397,53 @@ class AiAssistService:
             return Submission(False, self._record(request, refused, verification))
         return Submission(True, None, token)
 
+    def look(
+        self, request: AssistRequest, approval: RemoteApproval, *, keep_alive: int = 0
+    ) -> AssistOutcome:
+        """One automatic ``IMAGE_REVIEW`` (SMART-REVIEW-200) on the caller's own background thread. Never raises for an
+        operational failure, and always gives way: it is refused while an owner request runs, and cancelled by one."""
+
+        def refuse(code: OutcomeCode, reason: str) -> AssistOutcome:
+            return AssistOutcome(code, request.request_id, reason)
+
+        if request.kind is not SuggestionKind.IMAGE_REVIEW:
+            return refuse(OutcomeCode.INVALID_REQUEST, "not_an_image_review")
+        token = AiCancelToken()
+        with self._lock:
+            if self._closed or self.remote is None:
+                return refuse(OutcomeCode.UNAVAILABLE, "service_closed")
+            if (
+                self._active is not None
+                or self._look is not None
+                or (self._worker is not None and self._worker.is_alive())
+            ):
+                return refuse(OutcomeCode.BUSY, "another_request_active")
+            settings = self.remote.settings()
+            if not (settings.preferred and approval in settings.approvals):
+                return refuse(OutcomeCode.INTEGRITY_FAILED, "remote_approval_required")
+            refusal = self._review_refusal(request, True)
+            if refusal is not None:
+                return refusal
+            self._look = token
+        try:
+            return self._execute_remote(
+                request,
+                token,
+                replace(settings, selection=approval.model),
+                one_off=True,
+                look_keep_alive=keep_alive,
+            )
+        finally:
+            with self._lock:
+                self._look = None
+
+    def cancel_look(self) -> None:
+        """Cancel the automatic look, if one is running. An owner request is never touched."""
+
+        with self._lock:
+            if self._look is not None:
+                self._look.cancel()
+
     def cancel(self, request_id: str) -> bool:
         """Cancel this AI request only. No job, queue entry or repository row is touched. ``True`` if it was active."""
 
@@ -410,6 +460,8 @@ class AiAssistService:
             self._closed = True
             if self._active is not None:
                 self._active[1].cancel()
+            if self._look is not None:
+                self._look.cancel()
 
         if self.remote is not None:
             self.remote.begin_shutdown()
@@ -430,7 +482,10 @@ class AiAssistService:
         )
         with self._lock:
             return (
-                remote_quiet and self._active is None and (worker is None or not worker.is_alive())
+                remote_quiet
+                and self._active is None
+                and self._look is None
+                and (worker is None or not worker.is_alive())
             )
 
     def _read_activity(self) -> GenerationActivity | None:
@@ -477,6 +532,8 @@ class AiAssistService:
             admitted = settings if settings.preferred else self._admit_local(request)
             if not isinstance(admitted, AssistOutcome):
                 self._active = (request.request_id, token)
+                if self._look is not None:
+                    self._look.cancel()  # the owner's ask goes first; the look is asked again later
             return admitted
 
     @staticmethod
@@ -599,8 +656,12 @@ class AiAssistService:
         token: AiCancelToken,
         settings: RemoteSettings,
         one_off: bool = False,
+        look_keep_alive: int | None = None,
     ) -> AssistOutcome:
         assert self.remote is not None
+        look: dict[str, Any] = (
+            {} if look_keep_alive is None else {"background": True, "keep_alive": look_keep_alive}
+        )
         identity = settings.approval
         if identity is None:
             outcome = AssistOutcome(
@@ -633,6 +694,7 @@ class AiAssistService:
                     self._sampling,
                     retry_reason=first_reason,
                     one_off=one_off,
+                    **look,
                 )
                 # Local fallback is for a connection that failed before anything was generated (D25).
                 # A picture never goes to the local runtime, so a review has nothing to fall back to.
