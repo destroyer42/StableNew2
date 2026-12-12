@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from tests.review_gateway_service.labels_file import label
+
 INFO = {
     "stage_path": "txt2img → ADetailer",
     "model": "photoMomentum",
@@ -81,7 +83,8 @@ def test_info_with_an_unknown_field_is_refused(rig) -> None:
 def test_the_page_has_more_info_on_both_views(rig) -> None:
     triage = (STATIC / "features/triage/triage.js").read_text(encoding="utf-8")
     compare = (STATIC / "features/compare/compare.js").read_text(encoding="utf-8")
-    assert triage.count("· More info`") == 1 and compare.count("· More info`") == 1
+    assert triage.count('t("triage.more_info"') == 1 and compare.count("· More info`") == 1
+    assert label("triage.more_info", n=1, total=2) == "1 / 2 · More info"
     assert 'slots.render("item.info", { item, other: original })' in compare
     version = rig.phone.get("/").text.split("/s/", 1)[1].split("/", 1)[0]
     assert rig.phone.get(f"/s/{version}/features/info/moreinfo.js").status_code == 200

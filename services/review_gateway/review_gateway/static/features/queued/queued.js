@@ -119,7 +119,7 @@ function rowText() {
 // phone cannot ask what it may do.
 const waitingRow = () =>
   canQueue() || pendingCount()
-    ? el("button", { type: "button", class: "wide", id: "waiting-row", text: rowText(), onclick: () => (location.hash = "#/requests") })
+    ? el("button", { type: "button", class: "wide", id: "waiting-row", hook: "queued.waiting", text: rowText(), onclick: () => (location.hash = "#/requests") })
     : null;
 
 function badge() {

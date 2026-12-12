@@ -144,7 +144,7 @@ export async function showUpdate(view) {
     const stale = Date.parse(data.now) - Date.parse(data.received_at) > STATUS_STALE_MS;
     const behind = checkout.commits_behind || 0;
     nodes.push(
-      el("section", { class: "run pc" }, [
+      el("section", { class: "run pc", hook: "status.pc" }, [
         el("p", { class: stale ? "error" : "muted", text: `PC last reported ${ago(data.received_at, data.now)}.` }),
         el("p", { text: `Running main at ${shortSha(checkout.head_sha)}` }),
         el("p", {
@@ -217,5 +217,5 @@ export async function showUpdate(view) {
 // Only a phone paired for remote update is offered it.
 export const updateLink = () =>
   canUpdate()
-    ? el("button", { type: "button", class: "pc-link", text: "Update the PC…", onclick: () => (location.hash = "#/update") })
+    ? el("button", { type: "button", class: "pc-link", hook: "status.update-pc", text: "Update the PC…", onclick: () => (location.hash = "#/update") })
     : null;

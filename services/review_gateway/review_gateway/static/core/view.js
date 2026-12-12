@@ -4,6 +4,7 @@
 // through ``typed`` and ``gallery`` and its one line of controls with ``viewBar``, and draws itself again when asked.
 
 import { el } from "./dom.js";
+import { t } from "./labels.js";
 import { mediaUrl } from "./media.js";
 import { readSetting, writeSetting } from "./settings.js";
 
@@ -52,18 +53,18 @@ export function viewBar(all, { list = true, change }) {
     document.querySelector(`#view [data-view="${id}"]`)?.focus({ preventScroll: true });
   };
   const choice = (text, name, value, id) =>
-    el("button", { type: "button", text, "data-view": id, "aria-pressed": String(state[name] === value), onclick: keep(name, value, id) });
+    el("button", { type: "button", text, "data-view": id, hook: `core.view-${id}`, "aria-pressed": String(state[name] === value), onclick: keep(name, value, id) });
   const step = (text, label, by, id) => {
-    const node = el("button", { type: "button", text, "aria-label": label, "data-view": id, onclick: keep("size", state.size + by, id) });
+    const node = el("button", { type: "button", text, "aria-label": label, "data-view": id, hook: `core.view-${id}`, onclick: keep("size", state.size + by, id) });
     node.disabled = state.size + by < 0 || state.size + by >= STEPS;
     return node;
   };
   const group = (label, ...buttons) => el("div", { role: "group", "aria-label": label }, buttons);
   return el("div", { class: "view-bar" }, [
-    list ? group("View", choice("List", "mode", "list", "list"), choice("Grid", "mode", "grid", "grid")) : null,
-    group("Thumbnail size", step("−", "Smaller thumbnails", -1, "smaller"), step("+", "Larger thumbnails", 1, "larger")),
+    list ? group(t("core.view"), choice(t("core.list"), "mode", "list", "list"), choice(t("core.grid"), "mode", "grid", "grid")) : null,
+    group(t("core.thumbnail_size"), step("−", t("core.smaller_thumbnails"), -1, "smaller"), step("+", t("core.larger_thumbnails"), 1, "larger")),
     holdsBoth(all)
-      ? group("Show", choice("All", "type", "all", "all"), choice("Pictures", "type", "image", "images"), choice("Clips", "type", "clip", "clips"))
+      ? group(t("core.show"), choice(t("core.all"), "type", "all", "all"), choice(t("core.pictures"), "type", "image", "images"), choice(t("core.clips"), "type", "clip", "clips"))
       : null,
   ]);
 }
@@ -75,7 +76,7 @@ export function noMatch(state, change) {
     change();
   };
   return el("div", { class: "view-none", role: "status" }, [
-    el("p", { class: "muted", text: `No ${state.type === "clip" ? "clips" : "pictures"} here.` }),
-    el("button", { type: "button", text: "Show all", onclick }),
+    el("p", { class: "muted", text: t(state.type === "clip" ? "core.no_clips" : "core.no_pictures"), hook: "core.no-match" }),
+    el("button", { type: "button", text: t("core.show_all"), onclick, hook: "core.show-all" }),
   ]);
 }
