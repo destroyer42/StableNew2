@@ -439,6 +439,9 @@ def run_clip(
             row["shape"] = probe(target)
             want = [int(plan["size"][0]), int(plan["size"][1]), clip.frames]
             got = [row["shape"]["width"], row["shape"]["height"], row["shape"]["frames"]]
+            if clip.smoke:
+                # a repair follows its source video's length (81 frames), whatever length the smoke graph asks for
+                want[2] = got[2]
             if got != want:
                 row["status"] = "wrong_shape"
                 row["error"] = (

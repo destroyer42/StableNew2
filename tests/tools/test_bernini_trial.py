@@ -584,6 +584,35 @@ def test_a_clip_of_the_wrong_shape_is_recorded_not_accepted(tmp_path, plan):
     assert results["rows"][-1]["status"] == "wrong_shape"
 
 
+def test_smoke_clip_may_have_the_length_of_its_source_but_not_another_size(tmp_path, plan):
+    layout = _setup(tmp_path, plan)
+    smoke = plan_mod.smoke_clip(plan)
+    args = {"queue_count": lambda: 0, "log": lambda m: None, "sleep": lambda s: None}
+    ok = run_mod.run_trial(
+        plan,
+        layout,
+        FakeRuntime([]),
+        clips=[smoke],
+        client_factory=lambda u: FakeClient([], plan),
+        sampler_factory=_sampler(),
+        probe=lambda p: {"width": 480, "height": 832, "frames": 81, "fps": 16.0},
+        **args,
+    )
+    assert ok["rows"][-1]["status"] == "completed"
+    layout2 = _setup(tmp_path / "b", plan)
+    bad = run_mod.run_trial(
+        plan,
+        layout2,
+        FakeRuntime([]),
+        clips=[smoke],
+        client_factory=lambda u: FakeClient([], plan),
+        sampler_factory=_sampler(),
+        probe=lambda p: {"width": 512, "height": 832, "frames": 81, "fps": 16.0},
+        **args,
+    )
+    assert bad["rows"][-1]["status"] == "wrong_shape"
+
+
 def test_a_first_clip_over_the_stop_limit_stops_for_a_report(tmp_path, plan):
     layout = _setup(tmp_path, plan)
     _run(tmp_path, plan, [plan_mod.smoke_clip(plan)], layout=layout)
