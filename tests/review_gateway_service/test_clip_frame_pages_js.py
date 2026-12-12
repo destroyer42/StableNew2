@@ -191,7 +191,7 @@ def test_a_pc_without_the_again_lane_or_with_it_retired_is_offered_nothing() -> 
 
 
 DELETE = """
-const state = { verdict: "delete", reasons: REASONS, note: "", lane: null, why: false, noting: false };
+const state = { verdict: "delete", reasons: REASONS, note: "", lane: null, why: false };
 const taken = [];
 const options = { change: () => {}, rescue: (found) => taken.push(found), ...OPTIONS };
 const nodes = lists.choiceNodes({ body: BODY, revision: "r1" }, MEDIA, state, options);

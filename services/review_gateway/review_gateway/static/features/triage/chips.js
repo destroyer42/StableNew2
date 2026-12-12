@@ -1,13 +1,13 @@
 // REVIEW-LANES 3.1 to 3.4: the chip row for the item just decided. It stays until the next decision, Undo or ×, and
 // tapping a chip is optional and never holds up the next swipe. Owner, 2026-11-29: "Two thin rows can be devoted to
 // the new chips", and the picture gets three quarters of the screen. The first line says which item and where it went
-// (with the workflow's ▸ once its lane is chosen, and ×); the second holds the chips and scrolls sideways. Why? + and
-// Other… change what that line shows; they add no line. Choosing Rework, Make clip or Continue opens that workflow's
-// sheet (tools.js), where the item's actions now are.
+// (with the workflow's ▸ once its lane is chosen, and ×); the second holds the chips and scrolls sideways. Why? +
+// changes what that line shows and adds no line; a Delete's line has room to type a reason before its chips. Choosing
+// Rework, Make clip or Continue opens that workflow's sheet (tools.js), where the item's actions now are.
 //
-// While the decision is still held for Undo, a chip edits that record in place (the same idempotency key; nothing more
-// is sent) and the hold starts again, up to 30 s. Afterwards a chip sends a new decision for the same item, which the
-// gateway or the PC takes as replacing the first.
+// While the decision is still held for Undo, a chip or a letter typed edits that record in place (the same idempotency
+// key; nothing more is sent) and the hold starts again, up to 30 s. Afterwards it sends a new decision for the same
+// item, which the gateway or the PC takes as replacing the first. So the next swipe never loses what was typed.
 //
 // LANE-FREE: with a PC that takes a hold, the lanes are chips of the item on screen, so this row is one line about the
 // decision before it: its thumbnail, where it went, its reasons (and rescue, which still gives it a lane) and ×.
@@ -26,7 +26,7 @@ import { PLACES, hasTools, openTools } from "./tools.js";
 const BY = "chips"; // how this row's own decisions are told apart from the next one
 const row = el("div", { class: "chiprow", role: "region", "aria-label": "Chips for the last decision", hidden: "" });
 // { item, lists, media, favorite, lane, state, targets: [{item, key, kept, favorite, pair}] }; state: {verdict,
-// reasons, note, lane, why, noting, aside: the Delete reasons of the members set aside}; lane: the chosen lane's id
+// reasons, note, lane, why, aside: the Delete reasons of the members set aside}; lane: the chosen lane's id
 let shown = null;
 
 // The row's node, for the screen showing the next item to hold. A route that is not review keeps none.
@@ -36,8 +36,8 @@ export const chipRow = () => row;
 // is {offer, askWhy}: a rescue the Delete always has ({lane}), and false when the reasons are not to be asked again.
 export function showChips(item, verdict, favorite, held, lists, lane = null, extra = {}) {
   const targets = Array.isArray(held) ? held : [{ item, key: held, kept: verdict === "keep", favorite, pair: undefined }];
-  const aside = { verdict: "delete", reasons: [], note: "", noting: false, open: false };
-  const state = { verdict, reasons: [], note: "", lane, why: false, noting: false, aside };
+  const aside = { verdict: "delete", reasons: [], note: "", open: false };
+  const state = { verdict, reasons: [], note: "", lane, why: false, aside };
   const compact = lists.body.lane_hold === true;
   const { offer = null, askWhy = true } = extra;
   shown = { item, lists, media: mediaOf(item), favorite, state, targets, compact, lane: lane?.id, offer, askWhy };
@@ -62,11 +62,12 @@ const setAside = () => shown.state.verdict === "keep" && shown.targets.some((tar
 
 function nodes() {
   const { lists, media, state } = shown;
+  const asked = { change: () => send(), noted: () => send(null, { typing: true }) };
   if (setAside() && state.aside.open) {
     const back = el("button", { type: "button", "aria-pressed": "true", text: "‹ Lanes", onclick: () => send({ open: false }) });
-    return [el("div", { class: "chips" }, [back]), ...choiceNodes(lists, media, state.aside, { change: () => send() })];
+    return [el("div", { class: "chips" }, [back]), ...choiceNodes(lists, media, state.aside, asked)];
   }
-  const found = choiceNodes(lists, media, state, { change: () => send(), rescue, withLanes: !shown.compact, offer: shown.offer, askWhy: shown.askWhy });
+  const found = choiceNodes(lists, media, state, { ...asked, rescue, withLanes: !shown.compact, offer: shown.offer, askWhy: shown.askWhy });
   if (!setAside() || state.why) return found;
   const others = shown.targets.filter((target) => !target.kept).length;
   const text = others > 1 ? "Why not the others? +" : "Why not the other? +";
@@ -110,8 +111,9 @@ function recordFor(target) {
 }
 
 // The records now say what the chips say: edited while held, else decided again (Keeps first, as LANES-H wants). A lane
-// with a workflow, just chosen, opens its sheet; a rescue only parks the item there (owner decision D3).
-function send(asideChange = null, { parking = false } = {}) {
+// with a workflow, just chosen, opens its sheet; a rescue only parks the item there (owner decision D3). While the
+// owner is typing the row is left as it is.
+function send(asideChange = null, { parking = false, typing = false } = {}) {
   if (asideChange) Object.assign(shown.state.aside, asideChange);
   const before = shown.lane;
   const { targets } = shown;
@@ -134,7 +136,12 @@ function send(asideChange = null, { parking = false } = {}) {
     shown.targets = order.map((i, at) => ({ ...targets[i], key: keys[at] }));
   }
   shown.lane = shown.state.verdict === "keep" ? shown.state.lane?.id : undefined;
+  if (typing) return;
+  const rescued = () => row.querySelector(".rescue")?.textContent;
+  const [offered, at] = [rescued(), row.querySelector(".chipline").scrollLeft];
   draw();
+  // A Delete's row stays where it was, with the reason just tapped in view, unless it has a new rescue at its front.
+  if (shown.state.verdict === "delete" && rescued() === offered) row.querySelector(".chipline").scrollLeft = at;
   if (!parking && shown.lane && shown.lane !== before) openTools(pictured(), shown.lane);
 }
 

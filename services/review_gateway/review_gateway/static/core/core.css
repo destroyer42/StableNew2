@@ -313,7 +313,7 @@ body:has(.triage) #undo {
 .laneline button { flex: none; white-space: nowrap; padding: 0.2rem 0.65rem; font-size: 0.85rem; }
 .laneline > .muted { margin: 0 auto; }
 .note-line { display: flex; gap: 0.4rem; padding: 0.2rem 0; }
-.note-line input { flex: 1; min-width: 0; }
+.note-line input { flex: 1; min-width: 0; padding: 0.2rem 0.65rem; border: 1px solid var(--line); border-radius: 1rem; background: none; }
 
 /* PHONE-BATCH PB-1: select many (core/select.js). The header over a list in select mode, the one-line bar under it and
    the Do ▾ sheet: shared by the run grid and the lanes. A button sizes to its words, so a wide font never wraps one. */

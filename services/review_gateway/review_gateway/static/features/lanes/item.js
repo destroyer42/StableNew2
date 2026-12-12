@@ -39,7 +39,7 @@ export function decideMany(lists, items, lane, chosen = {}) {
 
 // "Move to…": the lane chips (one group at a time), then Move. ``moved`` is called once the decisions are made.
 export function moveSheet(lists, media, items, moved) {
-  const state = { verdict: "keep", reasons: [], note: "", lane: null, why: false, noting: false };
+  const state = { verdict: "keep", reasons: [], note: "", lane: null, why: false };
   const draw = () =>
     sheet(
       el("h2", { text: items.length === 1 ? "Move to…" : `Move ${items.length} to…` }),

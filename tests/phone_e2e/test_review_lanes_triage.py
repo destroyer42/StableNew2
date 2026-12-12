@@ -203,9 +203,7 @@ def test_a_chip_edits_the_held_decision_so_only_one_record_is_sent(phone, gatewa
         "the row covers the next picture, never the choices"
     )
     chip(phone, "Hands").click()
-    chip(phone, "Other…").click()
-    phone.get_by_label("Other reason").fill("extra finger")
-    phone.get_by_role("button", name="Done", exact=True).click()
+    phone.get_by_label("Why it was deleted, in your words").fill("extra finger")
     expect(chip(phone, "Hands")).to_have_attribute("aria-pressed", "true")
     phone.wait_for_timeout(300)
     assert decisions(gateway.outbox()) == [], "still held: a chip sends nothing of its own"
@@ -276,11 +274,14 @@ def test_the_chips_keep_the_picture_as_large_as_before_on_a_small_phone(phone, g
     keep = phone.get_by_role("button", name="Keep", exact=True).bounding_box()
     assert undo["y"] >= keep["y"] + keep["height"], "Undo stays in its strip below the choices"
     assert undo["y"] >= row["y"] + row["height"], "clear of Undo"
-    chip(phone, "Other…").click()
-    expect(phone.get_by_label("Other reason")).to_be_visible()
-    assert phone.locator(".chiprow").bounding_box()["height"] == row["height"], (
-        "the note takes the same line"
+    note = phone.get_by_label("Why it was deleted, in your words")
+    note.click()
+    line, text = phone.locator(".chipline").bounding_box(), note.bounding_box()
+    assert line["y"] <= text["y"] and text["y"] + text["height"] <= line["y"] + line["height"], (
+        "the typed reason takes the same line"
     )
+    assert phone.locator(".chiprow").bounding_box()["height"] == row["height"]
+    assert picture_box(phone) == shown
 
 
 def test_a_chip_restarts_the_hold_up_to_thirty_seconds(phone, gateway) -> None:

@@ -80,7 +80,9 @@ body:has(.selectbar) > .chiprow { display: none; }
 }
 .chipline .chips { display: contents; }
 .chipline button { flex: none; white-space: nowrap; padding: 0.2rem 0.65rem; }
-.chipline .note-line { flex: 1; padding: 0; }
+.chipline .note-line { flex: 0 0 7.25rem; min-width: 0; padding: 0; }
+/* Wider once it has text, not while it has the focus: leaving it must not move the chip being tapped. */
+.chipline .note-line:has(input:not(:placeholder-shown)) { flex-basis: 12rem; }
 .chipline .rescue { margin: 0; padding: 0.2rem 0.65rem; font-size: 0.85rem; }
 /* LANE-FREE: the decision before the item on screen, on one line under that item's lanes (core.css). */
 .chiprow.one { flex-direction: row; align-items: center; gap: 0.4rem; height: 2rem; background: var(--card); }

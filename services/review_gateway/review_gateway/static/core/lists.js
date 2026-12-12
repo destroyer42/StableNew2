@@ -18,6 +18,7 @@ export const TAGS = [
 ];
 const MAX_REASONS = 8; // the schema's bound on a decision's reasons
 const NOTE_MAX = 200;
+const OTHER = "other"; // the reason a typed one is kept under; the phone adds it, so it is no chip
 const RECENT_KEY = "rg.albums"; // the Gallery albums this phone chose last, newest first
 const RECENT = 5;
 const TOLD_KEY = "rg.gallery-told"; // the phone said once that Immich keeps what it was given
@@ -90,13 +91,16 @@ export const rescueText = (lists, rescue) =>
       : RESCUE_WORDS[rescue.lane] || laneOf(lists, rescue.lane)?.label || rescue.lane;
 
 // A decision's members for these choices: only what was chosen, with the revision of the lists it was chosen from. A
-// member that is undefined is not sent (and is taken off a held record).
+// member that is undefined is not sent (and is taken off a held record). Typed text is a reason by itself.
 export function membersFor(lists, { verdict, reasons = [], note = "", lane = null }) {
   const members = { reasons: undefined, note: undefined, lane: undefined, lists_revision: undefined };
-  if (reasons.length) members.reasons = reasons.slice(0, MAX_REASONS);
-  if (note && reasons.includes("other")) members.note = note.slice(0, NOTE_MAX);
+  const typed = note.trim().slice(0, NOTE_MAX);
+  const other = typed && !reasons.includes(OTHER) && lists.body.reasons.some((reason) => reason.id === OTHER && !reason.retired);
+  const given = other ? [...reasons, OTHER] : reasons;
+  if (given.length) members.reasons = given.slice(0, MAX_REASONS);
+  if (typed) members.note = typed;
   if (lane && verdict === "keep") members.lane = lane;
-  if (members.reasons || members.lane) members.lists_revision = lists.revision;
+  if (members.reasons || members.note || members.lane) members.lists_revision = lists.revision;
   return members;
 }
 
@@ -135,14 +139,16 @@ export function laneChips(lists, media, current, pick, cancel = closeSheet) {
   });
 }
 
-// The chips for one decision's ``state`` ({verdict, reasons, note, lane, why, noting}): one group at a time, so the
-// chip row stays one line. Why? + swaps the lanes for the Keep reasons; Other… swaps the reasons for a line of text
-// until Done. Each tap changes the state and calls
-// ``change(state)``; ``rescue(found)`` is offered only where the caller passes it, and ``cancel`` is what backing
-// out of the album picker does. ``withLanes: false`` leaves a Keep only its Why? (LANE-FREE: the lanes are the item's).
+// The chips for one decision's ``state`` ({verdict, reasons, note, lane, why}): one group at a time, so the chip row
+// stays one line. Why? + swaps the lanes for the Keep reasons. Each tap changes the state and calls ``change(state)``;
+// a Delete's reasons have a line of text before them, and each letter typed there calls ``noted()`` instead: drawing
+// the chips again would close the keyboard. ``rescue(found)`` is offered only where the caller passes it, and
+// ``cancel`` is what backing out of the album picker does.
+// ``withLanes: false`` leaves a Keep only its Why? (LANE-FREE: the lanes are the item's).
 // CLIP-REVIEW CR-4: ``offer`` ({lane}) is the rescue a Delete always has when its reasons give none (a clip's "Make
 // again"), and ``askWhy: false`` leaves a Delete only that, for a clip a rating has already explained.
-export function choiceNodes(lists, media, state, { change, rescue = null, cancel = closeSheet, withLanes = true, offer = null, askWhy = true }) {
+export function choiceNodes(lists, media, state, options) {
+  const { change, noted = () => {}, rescue = null, cancel = closeSheet, withLanes = true, offer = null, askWhy = true } = options;
   const set = (values) => change(Object.assign(state, values));
   if (state.verdict === "delete") {
     const extra = offer && laneOf(lists, offer.lane) && offered(laneOf(lists, offer.lane), media) ? offer : null;
@@ -151,15 +157,9 @@ export function choiceNodes(lists, media, state, { change, rescue = null, cancel
       ? el("button", { type: "button", class: "rescue", text: `✚ ${rescueText(lists, found)} instead?`, onclick: () => rescue(found) })
       : null;
     if (!askWhy) return rescueButton ? [rescueButton] : [];
-    const nodes = [
-      rescueButton,
-      chipGroup("Why it was deleted", reasonsFor(lists, media, "delete"), (id) => state.reasons.includes(id), (id) => {
-        const reasons = toggled(state, id);
-        set({ reasons, noting: id === "other" && reasons.includes("other") });
-      }),
-    ];
-    if (state.noting) return [noteLine(state, set)];
-    return nodes.filter(Boolean);
+    const reasons = reasonsFor(lists, media, "delete").filter((reason) => reason.id !== OTHER);
+    const chips = chipGroup("Why it was deleted", reasons, (id) => state.reasons.includes(id), (id) => set({ reasons: toggled(state, id) }));
+    return [rescueButton, noteLine(state, noted), chips].filter(Boolean);
   }
   const fallback = defaultLane(lists, media);
   const lanes = lanesFor(lists, media).map((lane) => (takesAlbum(lane) ? { ...lane, label: `${lane.label} ▾` } : lane));
@@ -180,12 +180,21 @@ export function choiceNodes(lists, media, state, { change, rescue = null, cancel
   return [chipGroup("Where it goes", lanes, pressed, pick), el("div", { class: "chips" }, [why])];
 }
 
-function noteLine(state, set) {
-  const input = el("input", { type: "text", maxlength: String(NOTE_MAX), "aria-label": "Other reason", placeholder: "What else? (optional)" });
-  input.value = state.note || "";
-  const done = () => set({ note: input.value.trim(), noting: false });
-  input.addEventListener("keydown", (event) => event.key === "Enter" && done());
-  return el("div", { class: "note-line" }, [input, el("button", { type: "button", text: "Done", onclick: done })]);
+function noteLine(state, noted) {
+  const input = el("input", {
+    type: "text",
+    maxlength: String(NOTE_MAX),
+    enterkeyhint: "done",
+    "aria-label": "Why it was deleted, in your words",
+    placeholder: "Type a reason…",
+    oninput: () => {
+      state.note = input.value;
+      noted();
+    },
+    onkeydown: (event) => event.key === "Enter" && input.blur(), // closes the keyboard; the text is kept already
+  });
+  input.value = state.note;
+  return el("div", { class: "note-line" }, [input]);
 }
 
 // --- albums (design 3.6) ------------------------------------------------------------------------------------------
