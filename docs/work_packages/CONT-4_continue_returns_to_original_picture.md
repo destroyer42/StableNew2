@@ -314,13 +314,16 @@ frame and has no end picture. It cannot be frozen now, because the editor is not
 
 | Slice | Outcome | Accepted when | Tests | Model / effort |
 |---|---|---|---|---|
-| **0a** Harness | section 7 can be dry-run | dry run prints the digest, 40 jobs and refuses a changed file; both batches validate | plan block equals `plan.json`, stages, verdict at every boundary; gate | Sonnet 5.5 High |
+| **0a** Harness (done) | section 7 can be dry-run | dry run prints the digest, 40 jobs and refuses a changed file; both batches validate | plan block equals `plan.json`, stages, verdict at every boundary; gate | Sonnet 5.5 High |
 | **0b** Run and rate | a recorded verdict | 40 jobs accounted for, sittings on the phone, verdict in this document | none (evidence only) | Sonnet 5.5 Medium |
 | **1** Find the original | resolver and record | every row of section 4, with the four checks | unit tests per root kind, loop and depth guard, changed and missing files | Sonnet 5.5 High |
 | **2** Plan and take | an anchored take compiles, runs, replays and resumes | old plan digests unchanged; V23 lifted for this case only; the next ordinary Continue uses the root engine | plan, admission, executor, replay and Storyboard suites; fake Comfy end to end | Opus 5.5 High |
 | **3** Desktop | the checkbox and picture | off by default; off gives the same NJR as today; reasons shown | view contract and service tests; display test | Sonnet 5.5 High |
 | **4** Phone and batch | the `finish_on` choice | section 6's table holds; batch names refused clips | continue-set, gateway round trip, old-PC and old-page cases | Sonnet 5.5 High |
 | **5** Physical check | one real desktop and one real phone Continue, each continued once more | clip starts on the hand-off frame, the record names the original, peaks and times recorded | none new | Sonnet 5.5 Medium |
+
+Slice 0a is done (`tools/qualification/cont4_anchor/`). Dry run, no GPU:
+`python -m tools.qualification.cont4_anchor --dry-run --plan-digest 035bd2b6103b52250970b5ca0c5e68deb599b9daec52edc60c1c8d0421efdc4c`.
 
 0a and 0b come first; nothing else starts without a PASS. Slices 1 to 5 are serial and each is one PR: 2 needs 1, and 3 and 4
 share the request field. Slice 2 carries the architecture record (an ADR, or the repository's current form of one) for the new
