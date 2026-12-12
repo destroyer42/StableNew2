@@ -16,7 +16,7 @@ Hosted CI proves deterministic behavior on Linux plus an OS-dependent slice on W
 
 ## 2. What CI enforces today
 
-One workflow, `.github/workflows/ci.yml`, named "StableNew CI" [V]. Triggers: `pull_request` (every base, so stacked PRs are covered; default activity types only, so editing a PR body or marking it ready for review never reruns it), `push` to `main`, `workflow_dispatch`, and a cron on Monday/Wednesday/Friday 07:00 UTC. Concurrency is per PR number (or ref); a newer PR head cancels the run in flight, runs for `main` are never cancelled. The token is `contents: read, checks: read`. Every action is pinned to a commit SHA. Python is 3.14 everywhere; the only matrix is the census shard index.
+One workflow, `.github/workflows/ci.yml`, named "StableNew CI" [V]. Triggers: `pull_request` (every base, so stacked PRs are covered; default activity types only, so editing a PR body or marking it ready for review never reruns it), `push` to `main`, `workflow_dispatch`, and a cron on Monday/Wednesday/Friday 07:00 UTC. Concurrency is per PR number (or ref); a newer PR head cancels the run in flight, runs for `main` are never cancelled. The token is `contents: read, checks: read`; `required` adds `actions: read`. Every action is pinned to a commit SHA. Python is 3.14 everywhere; the only matrix is the census shard index.
 
 | Job | Runner / limit | Runs when | Role |
 |---|---|---|---|
@@ -39,13 +39,14 @@ The same workflow set contains three other files that are not gates [V]:
 
 ## 3. The validation plan: docs-only cheap path and evidence reuse
 
-`tools/ci/validation_plan.py` (standard library only) is the one routing policy; the workflow only consumes its outputs `docs_only`, `cheap_path`, `reuse_previous_evidence`, `full_census`, `harness_tests`.
+`tools/ci/validation_plan.py` (standard library only) is the one routing policy; the workflow only consumes its outputs `docs_only`, `cheap_path`, `reuse_previous_evidence`, `full_census`, `reuse_tested_tree`.
 
 - `is_documentation(path)` is true only for prose/media: suffixes `.md .rst .txt .png .jpg .jpeg .gif .svg .pdf`, plus `LICENSE` and `CODEOWNERS`. It is false under `src/ tests/ config/ presets/ packs/ data/ tools/ci/ .github/workflows/ .github/actions/` (a `.md` there may be data), and `.txt` counts only under `docs/` (so `requirements*.txt`, constraints and version files are executable). `.json`, `.yml`, `.ps1`, `.py` are never documentation, wherever they live.
 - A PR whose changed files (merge-base diff `base...head`, deletions included) are all documentation is `docs_only`: no Python environment, no tests. The `required` job then runs only `git diff --check`, `check_repository_completeness.py`, `check_controller_surface.py` and `ci_truth.py` under the runner's system `python3` (section 8).
 - Anything else is executable: the full `required` gate, then the full census and the Windows lane. One smaller selection:
 - Harness skip (`tools/ci/harness_policy.py`, `pull_request` only): a test that imports qualification or acceptance harness code is skipped when no changed file can reach it by import or name. `ALWAYS_RUN`, and any change the graph cannot judge, skip nothing. Shards record the files as `skipped_by_policy` (`--skip-harness`); `verify` checks and lists them.
 - Pushes to `main` classify the direct `before` to `head` delta, including deletions: documentation-only updates take the cheap path. An initial push or unavailable Git history fails closed to full validation. Schedule and manual dispatch always run the census.
+- Tested tree (`tools/ci/tree_evidence.py`): a push whose exact tree passed all three checks on a same-repository PR run in the last 7 days is cheap; skipped harness tests wait for the schedule.
 - Evidence reuse (`tools/ci/previous_evidence.py`, on `pull_request` `synchronize`): a docs-only follow-up over a green head runs only `git diff --check <before> <head>` plus the three cheap checks. It needs a base that moved only in documentation, the latest completed `required` `success`, and `full-suite` and `windows` each `success` or `skipped`; anything unknown, failed or in flight refuses. Contract: `DOCS_ONLY_EVIDENCE_REUSE.md`.
 
 Local classification: `python tools/ci/validation_plan.py --files a.md b.py` prints the plan JSON.
@@ -360,11 +361,10 @@ Environment-dependent patterns to avoid: assuming `%LOCALAPPDATA%`, a Tk geometr
 
 ## 16. Known debt and traps
 
-- Stale comment [V]: `tools/ci/run_required_smoke.py` still says feature behavior "belongs to the affected lanes"; the lane routing was removed. Several `PR-DEVEX-*` records describe that removed design and the earlier "informational full-suite"; the workflow and this file win. A test name `test_ci_is_python_312_only_with_no_version_matrix` actually asserts Python 3.14 only.
+- Stale comment [V]: `tools/ci/run_required_smoke.py` still says feature behavior "belongs to the affected lanes"; the lane routing was removed. Older `PR-DEVEX-*` records still describe it; this file wins. A test name `test_ci_is_python_312_only_with_no_version_matrix` actually asserts Python 3.14 only.
 - The census does not use the pollution-detecting runner; only collection, the required smoke and the Windows lane fingerprint the tree [V]. A leak in a census-only test is caught by the checkout write guard (section 12) in its four folders; elsewhere it shows up, if at all, in the post-job clean check, which ignores ignored files.
 - Some tests still write the checkout's ignored `state/`, `data/learning/`, `reports/` and `logs/` folders (for example `state/ui_state.json`), which in a developer's own checkout is live application state; the write guard does not cover them [V].
 - A test that opens a modal dialog on Linux hangs until the job timeout, because `--timeout` uses the signal method, which cannot interrupt Tk [V].
-- `previous_evidence.py` reuses evidence without checking `windows`; a red Windows lane on the previous head does not block a docs-only follow-up from passing [V].
 - `required` (smoke) runs pytest with `-x`; the census does not. A smoke failure hides later failures; fix and rerun, and run the census to see the whole picture.
 - `--showlocals` from `addopts` plus `--tb=short` makes failure output long; read the `-rfE` short summary and the JUnit summary first.
 - GUI tests are numerous, brittle and Linux/Xvfb only apart from one Windows Tk smoke; many use private attributes and compatibility shims (audit D8) [A]. Prefer testing presenters/view contracts without Tk.
