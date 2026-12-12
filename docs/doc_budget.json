@@ -8,7 +8,7 @@
     "runbook": 15360
   },
   "line_bytes": 400,
-  "total_budget": 7902813,
+  "total_budget": 7929889,
   "records": {
     "STATUS.md": 14204,
     "docs/CODEX_MAP.md": 4937,
@@ -377,5 +377,12 @@
     "docs/work_packages/Z9_bf16_lora_slot.md",
     "docs/work_packages/ZIMAGE-LORA_qualification.md"
   ],
-  "owner_approved": []
+  "owner_approved": [
+    {
+      "item": "total_budget",
+      "value": 7929889,
+      "pr": "#795",
+      "words": "Yes, add the identity picture screen, the Continue that keeps the original picture, (allow expanded docs budget for it), and turn on the idle-batch inbox."
+    }
+  ]
 }
