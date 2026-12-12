@@ -117,6 +117,19 @@ def test_sections_page_by_section_with_totals_over_all_of_them(world) -> None:
     assert totals == {name: sum(entry[name] for entry in whole) for name in ("unreviewed", "new")}
 
 
+def test_a_stage_group_counts_once_in_the_section_of_its_latest_stage(rig) -> None:
+    publish(rig, "stage2", member(2), source="video")
+    publish(rig, "stage1", member(1), source="pipeline")
+    rig.pair()
+
+    def counted(**params) -> list[tuple[str, int, int]]:
+        sections = get(rig, "/api/sections", **params)["sections"]
+        return sorted((entry["id"], entry["total"], entry["unreviewed"]) for entry in sections)
+
+    assert counted(groups=1) == [("video", 1, 1)]
+    assert counted() == [("pipeline", 1, 1), ("video", 1, 1)]
+
+
 @pytest.mark.parametrize(
     ("path", "key"),
     [("/api/runs", "runs"), ("/api/runs/all", "items"), ("/api/sections", "sections")],

@@ -1645,6 +1645,12 @@ def _migrate(db: sqlite3.Connection) -> None:
             db.execute(f"ALTER TABLE item ADD COLUMN {column} TEXT")
     # PHONE-UX-22: a section's review stream, and the queued reworks the lists count as reviewed.
     db.execute("CREATE INDEX IF NOT EXISTS item_source ON item (COALESCE(source, 'other'))")
+    # Covers the section counts, so they read no item row and none of its display text.
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS item_ready ON item"
+        " (stage_group_id, library_id, sha256, ready_at, latest_record_id, source, stage_group, purged_at)"
+        " WHERE ready_at IS NOT NULL AND purged_at IS NULL"
+    )
     db.execute(
         "CREATE INDEX IF NOT EXISTS outbox_action ON outbox (library_id, sha256)"
         " WHERE kind = 'action_request'"

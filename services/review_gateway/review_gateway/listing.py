@@ -43,6 +43,32 @@ _ITEM_KEY = "library_id || char(1) || sha256"
 #: Text that sorts as ``(created_at, library_id, sha256)`` does: ``created_at`` has a fixed width.
 _ORDER_KEY = "created_at || char(1) || library_id || char(1) || sha256"
 _HELD = "verdict IS 'hold' AND state <> 'refused'"
+_OPEN = "state IN ('undecided', 'refused')"
+#: A row's state, from ``_scoped``'s ``sent`` and ``decided`` (``store._item_state``).
+_STATE = (
+    "CASE WHEN sent AND decided IN ('undecided', 'refused') THEN 'rework' ELSE decided END AS state"
+)
+
+
+def _scoped(scope: str) -> str:
+    """``WITH reworked, scoped``: the ready items that match ``scope``, each with what its decision record says."""
+
+    return f"""
+WITH reworked AS ({REWORKED}),
+scoped AS (
+    SELECT item.library_id, item.sha256, item.run_id, item.batch_id, item.batch, item.created_at, item.ready_at,
+        item.stage_group_id, CAST(json_extract(item.stage_group, '$.order') AS INTEGER) AS stage_order,
+        {SOURCE} AS source,
+        CASE WHEN outbox.record_id IS NULL THEN 'undecided' WHEN outbox.status = 'duplicate' THEN 'applied'
+             ELSE outbox.status END AS decided,
+        json_extract(outbox.record, '$.decision.verdict') AS verdict,
+        json_extract(outbox.record, '$.decision.favorite') AS favorite,
+        reworked.library_id IS NOT NULL AS sent
+    FROM item
+    LEFT JOIN outbox ON outbox.record_id = item.latest_record_id
+    LEFT JOIN reworked ON reworked.library_id = item.library_id AND reworked.sha256 = item.sha256
+    WHERE item.ready_at IS NOT NULL AND item.purged_at IS NULL AND {scope}
+)"""
 
 
 def _units(scope: str, *, grouped: bool, covers: bool = False, newest: bool = False) -> str:
@@ -66,25 +92,10 @@ def _units(scope: str, *, grouped: bool, covers: bool = False, newest: bool = Fa
     group_latest = (
         "MAX(created_at) OVER (PARTITION BY COALESCE(batch_id, run_id))" if newest else "''"
     )
-    return f"""
-WITH reworked AS ({REWORKED}),
-scoped AS (
-    SELECT item.library_id, item.sha256, item.run_id, item.batch_id, item.batch, item.created_at, item.ready_at,
-        item.stage_group_id, CAST(json_extract(item.stage_group, '$.order') AS INTEGER) AS stage_order,
-        {SOURCE} AS source,
-        CASE WHEN outbox.record_id IS NULL THEN 'undecided' WHEN outbox.status = 'duplicate' THEN 'applied'
-             ELSE outbox.status END AS decided,
-        json_extract(outbox.record, '$.decision.verdict') AS verdict,
-        json_extract(outbox.record, '$.decision.favorite') AS favorite,
-        reworked.library_id IS NOT NULL AS sent
-    FROM item
-    LEFT JOIN outbox ON outbox.record_id = item.latest_record_id
-    LEFT JOIN reworked ON reworked.library_id = item.library_id AND reworked.sha256 = item.sha256
-    WHERE item.ready_at IS NOT NULL AND item.purged_at IS NULL AND {scope}
-),
+    return f"""{_scoped(scope)},
 member AS (
     SELECT library_id, sha256, run_id, batch_id, batch, source, created_at, ready_at, stage_order, verdict, favorite,
-        CASE WHEN sent AND decided IN ('undecided', 'refused') THEN 'rework' ELSE decided END AS state,
+        {_STATE},
         {unit} AS unit,
         {group_latest} AS group_latest,
         {position} AS position
@@ -104,7 +115,7 @@ folded AS (
         MAX(CASE WHEN held_first = 1 THEN state END) AS first_state,
         MIN(CASE state WHEN 'undecided' THEN 0 WHEN 'refused' THEN 1 WHEN 'pending' THEN 2 WHEN 'rework' THEN 3
                  ELSE 4 END) AS rank,
-        SUM(state IN ('undecided', 'refused')) AS open,
+        SUM({_OPEN}) AS open,
         SUM(verdict IS NOT NULL AND state <> 'refused') AS standing,
         SUM(verdict IS 'keep' AND state <> 'refused') AS kept,
         MAX(CASE WHEN verdict IS 'keep' AND state <> 'refused' THEN favorite ELSE 0 END) AS kept_favorite,
@@ -168,13 +179,32 @@ def _after(cursor: str | None, parts: int) -> list[str] | None:
 def section_counts(
     db: sqlite3.Connection, seen: dict[str, str], *, grouped: bool
 ) -> dict[str, dict[str, int]]:
-    """By section: how many units it holds, how many are left to review and how many arrived since ``seen``."""
+    """By section: how many units it holds, how many are left to review and how many arrived since ``seen``.
 
+    Its own query, without ``_units``' windows: a count needs no unit's place or held member, and only a stage
+    group needs folding. Index ``item_ready`` holds every item column it reads."""
+
+    # A group with one member counts as that member does, so no row has to be counted to know its unit.
+    alone = "stage_group_id IS NULL" if grouped else "1"
+    units = f"SELECT source, ready_at AS ready, NOT held AND open AS todo FROM member WHERE {alone}"
+    if grouped:
+        # The section of a group is its latest stage's; ``order`` is 1 to 4.
+        units += """
+    UNION ALL
+    SELECT substr(MAX(stage_order || library_id || char(1) || sha256 || char(2) || source),
+            instr(MAX(stage_order || library_id || char(1) || sha256 || char(2) || source), char(2)) + 1),
+        MAX(ready_at), NOT MAX(held) AND MAX(open)
+    FROM member WHERE stage_group_id IS NOT NULL GROUP BY stage_group_id"""
     rows = db.execute(
-        _units("1", grouped=grouped)
-        + " SELECT units.source AS id, COUNT(*) AS total, SUM(todo) AS unreviewed,"
-        " SUM(CASE WHEN COALESCE(seen.value, '') = '' THEN todo ELSE units.ready > seen.value END) AS new"
-        " FROM units LEFT JOIN json_each(:seen) AS seen ON seen.key = units.source GROUP BY units.source",
+        f"""{_scoped("1")},
+stated AS (SELECT library_id, sha256, stage_group_id, stage_order, source, ready_at, verdict, {_STATE} FROM scoped),
+member AS (SELECT *, {_HELD} AS held, {_OPEN} AS open FROM stated),
+units AS (
+    {units}
+)
+SELECT units.source AS id, COUNT(*) AS total, SUM(todo) AS unreviewed,
+    SUM(CASE WHEN COALESCE(seen.value, '') = '' THEN todo ELSE units.ready > seen.value END) AS new
+FROM units LEFT JOIN json_each(:seen) AS seen ON seen.key = units.source GROUP BY units.source""",
         {"seen": json.dumps(seen)},
     ).fetchall()
     return {row["id"]: {name: row[name] for name in ("total", "unreviewed", "new")} for row in rows}
