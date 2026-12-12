@@ -99,6 +99,7 @@ def test_the_plan_cli_writes_github_outputs_for_the_workflow(tmp_path: Path) -> 
         "docs_only": "false",
         "cheap_path": "false",
         "reuse_previous_evidence": "false",
+        "reuse_tested_tree": "false",
         "full_census": "true",
     }
 
