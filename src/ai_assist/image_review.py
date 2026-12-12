@@ -22,31 +22,21 @@ from src.ai_assist.contracts import (
     OutcomeCode,
     SuggestionKind,
 )
+from src.ai_assist.review_terms import (
+    CATEGORIES,
+    MAX_ANSWER_FINDINGS,
+    REGIONS,
+    ZONES,
+)
 
 RESPONSE_SCHEMA = "stablenew.image_review.response/2"
 KIND = "image_review"
 
-#: Review's finding categories a model can judge from pixels alone (``Prompt adherence`` needs a prompt, which never leaves).
-CATEGORIES: tuple[str, ...] = (
-    "Face",
-    "Hands",
-    "Anatomy",
-    "Composition",
-    "Rendering artifact",
-    "General / local issue",
-)
-#: A 3 x 3 grid, row-major, plus the whole image.
-ZONES: tuple[str, ...] = (
-    "top_left", "top", "top_right", "left", "center", "right", "bottom_left", "bottom", "bottom_right",
-)  # fmt: skip
-WHOLE_IMAGE = "whole_image"
-REGIONS: tuple[str, ...] = (*ZONES, WHOLE_IMAGE)
 VERDICT_CLEAN = "clean"
 VERDICT_DEFECTIVE = "defective"
 VERDICTS: tuple[str, ...] = (VERDICT_CLEAN, VERDICT_DEFECTIVE)
 SUBJECT_COUNTS: tuple[str, ...] = ("0", "1", "2", "3", "4", "5_or_more")
 REFUSALS: tuple[str, ...] = ("image_unreadable", "declined")
-MAX_ANSWER_FINDINGS = 6
 #: A complete answer is a few hundred bytes; anything this large is not one.
 MAX_RESPONSE_BYTES = 4 * 1024
 

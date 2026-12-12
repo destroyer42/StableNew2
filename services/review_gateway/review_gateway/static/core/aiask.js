@@ -43,6 +43,8 @@ const KEEP_MS = 24 * 60 * 60 * 1000;
 const KEEP_MAX = 20;
 
 const ASKING = "Asking the AI on the PC… This can take a minute. You can close this: the answer is kept.";
+// The start of the PC's line that says a finding it had saved for the picture went into the question.
+const USED = "Used what the AI saw: ";
 
 const button = (text, onclick) => el("button", { type: "button", text, onclick });
 const muted = (text) => el("p", { class: "muted", text });
@@ -147,7 +149,8 @@ async function follow(ask, look, entry) {
     if (answer.state === "pending") return look.done("The PC has not answered. It may be off or busy; ask again later.");
     const result = answer.receipt?.result?.assist;
     if (answer.state === "applied" && (result?.suggestions || result?.variations)?.length) {
-      const answered = { ...entry, result };
+      const used = (answer.receipt.action_summary?.lines || []).filter((line) => line.startsWith(USED));
+      const answered = { ...entry, result: used.length ? { ...result, used } : result };
       keep(answered);
       return drawAnswer(ask, look, answered);
     }

@@ -59,8 +59,9 @@ _PHRASE_MARKER = "PHRASE:"
 #: Every marker the phrase-to-slot data block uses (AI-230g). Authored text containing any of them is refused.
 PHRASE_RESERVED_MARKERS = (*PROPOSAL_RESERVED_MARKERS, _PHRASE_MARKER)
 _SETTING_MARKER = "SETTING:"
+_FINDING_MARKER = "AI_FINDING:"
 #: Every marker the rework-advice data block uses (PHONE-CONTROL P7). Authored text containing any of them is refused.
-ADVICE_RESERVED_MARKERS = (*VARIETY_RESERVED_MARKERS, _SETTING_MARKER)
+ADVICE_RESERVED_MARKERS = (*VARIETY_RESERVED_MARKERS, _SETTING_MARKER, _FINDING_MARKER)
 FRAME_VERSION = "ai_assist.frame/3"
 #: Added for the single retry after a malformed answer (ASSIST-FIX). Same request, tighter wording.
 RETRY_INSTRUCTION = (
@@ -256,6 +257,13 @@ def _phrase_instruction(request: AssistRequest) -> str:
 def _advice_instruction(request: AssistRequest) -> str:
     """Deterministic frame for a rework-advice request (PHONE-CONTROL P7)."""
 
+    findings = (
+        f" The data also lists what an earlier automatic look at this picture reported, one per line after "
+        f"{_FINDING_MARKER} as category and region. These are unverified and may be wrong. The operator's own words "
+        "come first; use a finding only when a listed setting could help with it."
+        if request.advice_findings
+        else ""
+    )
     return (
         "The operator made a picture again with changed settings and did not get the effect they wanted. Suggest what "
         f"to change next. Give 1 to {MAX_ADVICE} suggestions, each one setting listed after {_SETTING_MARKER} in the "
@@ -265,6 +273,7 @@ def _advice_instruction(request: AssistRequest) -> str:
         f"{MAX_ADVICE_WHY_CHARS} characters saying what the change should do to the picture. If the operator said what "
         f"they wanted after {_GOAL_MARKER}, aim at that. Prefer the setting most likely to give that effect. Do not "
         "claim that you have verified the result. These are suggestions a person reviews before anything is made."
+        f"{findings}"
     )
 
 
@@ -397,6 +406,8 @@ def _advice_block(request: AssistRequest) -> list[str]:
     for key, line in request.setting_lines:
         _check_advice_text("setting", line, single_line=True)
         lines.append(f"{_SETTING_MARKER} {key} | {line}")
+    for category, region in request.advice_findings:
+        lines.append(f"{_FINDING_MARKER} {category} | {region}")
     return [*lines, END_MARKER, ""]
 
 
