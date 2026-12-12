@@ -198,8 +198,8 @@ arm, 768x1024, none failed or skipped; contact sheets show no blank picture and 
 | Q2 | 19.2 | - | 229.7 | 15617 | -0.42 |
 | K2 | 6.2 | 8.1 | 83.5 | 15448 | -3.41 |
 
-Peak VRAM was not measured (the sampler read 0 for every job). Lowest free RAM 27.6 GB. Scale report: best zooms 0.90 to 1.10. Sitting `ident-screen` ("Identity screen"): 60 items, registered in
-`qual\identscreen\rating`, **not rated yet**. After the rating:
+Peak VRAM was not measured (the sampler read 0 for every job). Lowest free RAM 27.6 GB. Scale report: best zooms 0.90 to 1.10. Sitting `ident-screen` ("Identity screen"): 60 items, registered in the app's
+`rating_tasks` folder, **not rated yet**. After the rating:
 `python -m tools.qualification.ident_screen --verdict --workdir C:\Users\rob\qual\identscreen\run`. Nothing is QUALIFIED.
 
 ## 10. Sources

@@ -44,7 +44,6 @@ HOME = Path.home()
 DEFAULT_LABELS = HOME / "qual" / "source_labels" / "source_labels.json"
 DEFAULT_WORKDIR = HOME / "qual" / "identscreen" / "run"
 DEFAULT_SCREEN = HOME / "qual" / "char_lib_cls1" / "run"
-RATING_FOLDER = HOME / "qual" / "identscreen" / "rating"
 EXIT_OK, EXIT_REFUSED, EXIT_STOPPED, EXIT_GUARD, EXIT_INCOMPLETE = 0, 1, 2, 3, 5
 
 
@@ -240,6 +239,14 @@ def report(args: argparse.Namespace, plan: dict[str, Any]) -> int:
     return EXIT_OK
 
 
+def _rating_folder() -> Path:
+    """The folder the app and the phone sync read (not a folder of the harness's own)."""
+
+    from src.app.review_gateway_ratings import default_rating_folder
+
+    return Path(default_rating_folder())
+
+
 def build_sittings(args: argparse.Namespace, plan: dict[str, Any]) -> int:
     work = Path(args.workdir) if args.workdir else DEFAULT_WORKDIR
     out = work / "sittings"
@@ -252,7 +259,7 @@ def build_sittings(args: argparse.Namespace, plan: dict[str, Any]) -> int:
         return EXIT_REFUSED
     print(f"built {built['task_id']}: {built['items']} items ({built['spec']})")
     if args.register:
-        print(f"registered: {sittings_mod.register(Path(built['spec']), RATING_FOLDER)}")
+        print(f"registered: {sittings_mod.register(Path(built['spec']), _rating_folder())}")
     return EXIT_OK
 
 

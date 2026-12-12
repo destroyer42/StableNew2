@@ -815,3 +815,30 @@ def test_the_dry_run_reports_ready_and_not_ready_arms_without_a_runtime(
     assert "arm Q1 (qwen, images: character) READY" in out
     assert "arm K2 (klein, images: character, pose) NOT READY" in out
     assert "NOT VISIBLE to the managed ComfyUI" in out and "ready arms: Q1, Q2" in out
+
+
+def test_register_writes_to_the_folder_the_app_reads(
+    plan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import argparse
+
+    import src.app.review_gateway_ratings as ratings
+
+    app_folder = tmp_path / "rating_tasks"
+    monkeypatch.setattr(ratings, "default_rating_folder", lambda: app_folder)
+    monkeypatch.setattr(cli, "_references", lambda *_a, **_k: {})
+    spec = tmp_path / "rating_set.json"
+    monkeypatch.setattr(
+        sittings_mod,
+        "build_sitting",
+        lambda *_a, **_k: {"task_id": "t", "items": 1, "spec": str(spec)},
+    )
+    seen: list[tuple[Path, Path]] = []
+    monkeypatch.setattr(
+        sittings_mod, "register", lambda sp, folder: seen.append((sp, folder)) or folder / "t.json"
+    )
+    args = argparse.Namespace(
+        workdir=str(tmp_path / "run"), screen_dir=str(tmp_path / "screen"), register=True
+    )
+    assert cli.build_sittings(args, plan) == cli.EXIT_OK
+    assert seen == [(spec, app_folder)]
