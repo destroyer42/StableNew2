@@ -891,7 +891,8 @@ class AssistHandler(ControlHandler):
         if second is None:
             failed: Any = _refuse("rework_advice", action, "timed_out")
         elif second.code is OutcomeCode.SUGGESTION:
-            if _answers(then.request, second) and not second.suggestion.setting_advice:
+            named = second.suggestion
+            if named is not None and _answers(then.request, second) and not named.setting_advice:
                 return self._settle(asked, answer, now)  # the sentence named no setting
             failed = self._suggestions(then, second, "rework_advice", action, then.form)
         else:
@@ -899,13 +900,8 @@ class AssistHandler(ControlHandler):
         if not isinstance(failed, ActionRefused):
             answer.update(failed)
             return self._settle(asked, answer, now)
-        answer.update(
-            {
-                name: failed.result[name]
-                for name in ("unavailable", "retry")
-                if name in failed.result
-            }
-        )
+        why = failed.result or {}
+        answer.update({name: why[name] for name in ("unavailable", "retry") if name in why})
         settled = self._settle(asked, answer, now)
         if "retry" in answer and second is not None:  # the one press asks both questions again
             with self._lock:

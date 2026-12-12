@@ -199,7 +199,11 @@ def _without_say(receipt: Any) -> Any:
 
     result = receipt.get("result") if isinstance(receipt, dict) else None
     found = result.get("assist") if isinstance(result, dict) else None
-    if not isinstance(found, dict) or found.get("ask") != "phone_action":
+    if (
+        not isinstance(result, dict)
+        or not isinstance(found, dict)
+        or found.get("ask") != "phone_action"
+    ):
         return receipt
     kept = {name: value for name, value in result.items() if name != "assist"}
     return {**receipt, "result": kept}
