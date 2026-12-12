@@ -272,6 +272,9 @@ class AssistRequest:
     #: ``REWORK_ADVICE`` only: what the operator kept or rated before with this picture's model, as ``(key, value,
     #: measure ids)``. A tendency across different prompts, not proof.
     kept_settings: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
+    #: ``REWORK_ADVICE`` only: the operator is about to run the action for the first time (PHONE-AI-SAY). Only what
+    #: ``goal_text`` asks for is wanted, so an empty answer is one.
+    first_run: bool = False
     #: ``PHONE_ACTION`` only: the actions the model may name, as ``(id, code-made description)`` with ``NO_ACTION``
     #: among them; ``goal_text`` is the operator's sentence.
     action_lines: tuple[tuple[str, str], ...] = ()
@@ -359,6 +362,8 @@ class AssistRequest:
             raise ValueError("advice_findings belong to rework-advice requests only")
         if self.kept_settings and self.kind is not SuggestionKind.REWORK_ADVICE:
             raise ValueError("kept_settings belong to rework-advice requests only")
+        if self.first_run and self.kind is not SuggestionKind.REWORK_ADVICE:
+            raise ValueError("first_run belongs to rework-advice requests only")
         if self.action_lines and self.kind is not SuggestionKind.PHONE_ACTION:
             raise ValueError("action_lines belong to phone-action requests only")
         self._check_examples()
@@ -771,6 +776,9 @@ class AssistRequest:
             payload += "\x1fadvice:" + "\x1e".join(
                 f"{key}\x1d{line}" for key, line in self.setting_lines
             )
+        if self.first_run:
+            # Appended only when set, so every other request keeps its digest.
+            payload += "\x1ffirst_run"
         if self.kind is SuggestionKind.PHONE_ACTION:
             # Appended only for this kind, as above.
             payload += "\x1factions:" + "\x1e".join(

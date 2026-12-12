@@ -91,6 +91,8 @@ def test_a_sentence_picks_an_action_then_fills_its_form_in_one_wait(phone):
         spec.key for spec in SETTINGS["another_model"]
     }
     assert not second.request_id.startswith("phone-"), "a queued job is counted once"
+    assert second.first_run, "asked what the sentence names, not what to fix"
+    assert not second.advice_findings and not second.kept_settings
 
     phone.ai.advise(("cfg", "9", "Follows the words harder."))
     [ack] = phone.acks_for(record)
@@ -110,6 +112,56 @@ def test_a_sentence_picks_an_action_then_fills_its_form_in_one_wait(phone):
     validate_def(found, "control_result_assist")
 
 
+def test_two_settings_from_one_sentence_each_come_as_their_own_entry(phone):
+    record = say(phone)
+    phone.acks_for(record)
+    pick(phone.ai, "another_model")
+    phone.acks_for(record)
+    phone.ai.advise(("cfg", "9", "Follows the words."), ("steps", "40", "More steps."))
+
+    found = answered(phone, record)
+    assert [entry["values"] for entry in found["suggestions"]] == [{"cfg": 9.0}, {"steps": 40}]
+    validate_def(found, "control_result_assist")
+
+
+def test_a_sentence_that_names_no_setting_is_a_full_answer(phone):
+    use_retry_assist(phone)
+    phone.gateway.features = (*phone.gateway.features, ASSIST_SAY_FEATURE)
+    record = say(phone)
+    phone.acks_for(record)
+    pick(phone.ai, "another_model")
+    phone.acks_for(record)
+    phone.ai.advise()
+
+    found = answered(phone, record)
+    assert (found["action"], found["suggestions"]) == ("another_model", [])
+    assert "unavailable" not in found and "retry" not in found
+    validate_def(found, "control_result_assist")
+
+
+def test_both_questions_share_the_one_time_limit(phone):
+    record = say(phone)
+    phone.acks_for(record)
+    phone.ticks.now += ANSWER_SECONDS - 10
+    pick(phone.ai, "another_model")
+    assert phone.acks_for(record) == [] and len(phone.ai.requests) == 2
+
+    phone.ticks.now += 11  # well inside a limit of its own, past the shared one
+    found = answered(phone, record)
+    assert (found["action"], found["unavailable"]) == ("another_model", "timed_out")
+
+
+def test_a_first_answer_at_the_limit_keeps_the_action_and_asks_nothing_more(phone):
+    record = say(phone)
+    phone.acks_for(record)
+    pick(phone.ai, "another_model")
+    phone.ticks.now += ANSWER_SECONDS + 1
+
+    found = answered(phone, record)
+    assert (found["action"], found["unavailable"]) == ("another_model", "timed_out")
+    assert len(phone.ai.requests) == 1
+
+
 def test_settings_that_fail_the_forms_checks_are_dropped_and_the_action_stays(phone):
     record = say(phone)
     phone.acks_for(record)
@@ -119,6 +171,8 @@ def test_settings_that_fail_the_forms_checks_are_dropped_and_the_action_stays(ph
 
     found = answered(phone, record)
     assert (found["action"], found["suggestions"]) == ("another_model", [])
+    assert found["unavailable"] == "nothing_usable"
+    validate_def(found, "control_result_assist")
 
 
 def test_none_of_these_says_what_can_be_done_and_asks_nothing_more(phone):
@@ -205,6 +259,8 @@ def test_a_second_question_that_fails_still_opens_the_form(phone):
 
     found = answered(phone, record)
     assert (found["action"], found["suggestions"]) == ("another_model", [])
+    assert found["unavailable"] == "worker_away" and "retry" not in found
+    validate_def(found, "control_result_assist")
 
 
 def test_a_slow_second_question_is_waited_for_once_then_left(phone):
@@ -219,7 +275,33 @@ def test_a_slow_second_question_is_waited_for_once_then_left(phone):
     found = answered(phone, record)
 
     assert (found["action"], found["suggestions"]) == ("another_model", [])
+    assert found["unavailable"] == "timed_out"
     assert phone.ai.cancelled == [phone.ai.requests[1].request_id]
+
+
+def test_a_refused_second_question_opens_the_form_and_offers_the_one_retry(phone):
+    use_retry_assist(phone)
+    phone.gateway.features = (*phone.gateway.features, ASSIST_SAY_FEATURE)
+    record = say(phone)
+    phone.acks_for(record)
+    pick(phone.ai, "another_model")
+    phone.acks_for(record)
+    phone.ai.decline()
+
+    found = answered(phone, record)
+    assert (found["action"], found["suggestions"]) == ("another_model", [])
+    assert (found["unavailable"], found["retry"]) == ("refused", "uncensored")
+    validate_def(found, "control_result_assist")
+
+    again = say(phone, retry="uncensored")
+    phone.acks_for(again)
+    pick(phone.ai, "another_model")
+    phone.acks_for(again)
+    phone.ai.decline()
+
+    second = answered(phone, again)
+    assert second["unavailable"] == "refused" and "retry" not in second  # one press, never two
+    assert phone.ai.one_offs == [None, None, APPROVAL, APPROVAL]
 
 
 def test_the_one_retry_after_a_refusal_asks_both_questions_of_the_uncensored_model(phone):

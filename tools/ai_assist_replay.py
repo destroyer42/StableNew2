@@ -19,8 +19,10 @@ installed on the worker without approving it for the application. It never print
 answer text, and it works from a temporary AI root, so the owner's event log and settings are only read.
 
 ``actions`` (PHONE-AI-SAY) measures how often the model picks the right phone action for the invented sentences in
-``tests/fixtures/phone_action_sentences.json``. It sends those sentences and the action list only, with the same
-approval, and prints counts and the ids of the wrong cases.
+``tests/fixtures/phone_action_sentences.json``, and, for the sentences that list them, whether the second question
+suggests exactly the settings they name (only forms whose fields are fixed in code; a clip form's come from the PC's
+engines). It sends those sentences with the action or setting lists only, with the same approval, and prints counts and
+the ids of the wrong cases.
 """
 
 from __future__ import annotations
@@ -65,6 +67,8 @@ from src.ai_assist.service import AiAssistService, ServicePolicy
 from src.ai_assist.status import MODEL_REGISTRY_PATH, RUNTIME_MANIFEST_PATH
 from src.ai_assist.validators import validate_output
 from src.app.phone_control import assist_say
+from src.app.phone_control.assist import vocabulary
+from src.app.review_gateway_settings import descriptors
 from src.gui.models.prompt_pack_model import MatrixConfig
 from src.gui_v2.ai_slot_proposal import build_proposal_request
 from src.gui_v2.ai_slot_variety import build_variety_request, judge_variety, matrix_state
@@ -646,6 +650,68 @@ def run_actions(
     }
 
 
+def setting_cases(path: Path = ACTION_SENTENCES) -> list[tuple[str, AssistRequest, frozenset]]:
+    """``(case id, the PC's question about the picked form, the settings the sentence names)``."""
+
+    found = []
+    for case in json.loads(path.read_text(encoding="utf-8"))["cases"]:
+        if "settings" not in case:
+            continue
+        form = descriptors(case["expected"])
+        if form is None:
+            raise ValueError(f"{case['id']}: {case['expected']} has no form fixed in code")
+        words = vocabulary(
+            {"settings": list(form["settings"])}, {}, {}, {"positive": "", "negative": ""}
+        )
+        wanted = frozenset(case["settings"])
+        if not wanted <= {key for key, _line in words.lines}:
+            raise ValueError(f"{case['id']}: a setting its form does not have")
+        question = AssistRequest(
+            f"replay-set-{case['id']}",
+            SuggestionKind.REWORK_ADVICE,
+            content_class="sensitive",
+            goal_text=case["said"],
+            setting_lines=words.lines,
+            first_run=True,
+        )
+        found.append((case["id"], question, wanted))
+    return found
+
+
+def run_settings(
+    cases: Sequence[tuple[str, AssistRequest, frozenset]],
+    ask: Callable[[AssistRequest], AssistOutcome],
+) -> dict[str, Any]:
+    """How often the answer named exactly the settings asked for. Their values are not scored."""
+
+    wrong: list[dict[str, Any]] = []
+    asked = unanswered_in_a_row = 0
+    for case_id, request, wanted in cases:
+        answer = ask(request)
+        unanswered_in_a_row = 0 if answer.code.value in ANSWERED else unanswered_in_a_row + 1
+        if unanswered_in_a_row >= 3:
+            break
+        if answer.code.value not in ANSWERED:
+            continue
+        asked += 1
+        if not answer.ok or answer.suggestion is None:
+            wrong.append({"id": case_id, "got": answer.code.value})
+            continue
+        got = frozenset(entry.key for entry in answer.suggestion.setting_advice)
+        if got != wanted:
+            wrong.append(
+                {"id": case_id, "added": sorted(got - wanted), "missed": sorted(wanted - got)}
+            )
+    return {
+        "cases": len(cases),
+        "answered": asked,
+        "right": asked - len(wrong),
+        "added_unasked": sum(1 for row in wrong if row.get("added")),
+        "missed": sum(1 for row in wrong if row.get("missed")),
+        "wrong": wrong,
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m tools.ai_assist_replay", description=__doc__.split("\n\n")[0]
@@ -727,8 +793,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _actions(args: argparse.Namespace) -> int:
     cases = action_cases(args.cases)
+    settings = setting_cases(args.cases)
     expected = dict(sorted(Counter(wanted for _id, _request, wanted in cases).items()))
-    print(json.dumps({"cases": len(cases), "by_expected": expected}))
+    print(
+        json.dumps({"cases": len(cases), "by_expected": expected, "settings_cases": len(settings)})
+    )
     if not args.owner_approved:
         print("Plan only; nothing was sent. Add --owner-approved after the owner's OK.")
         return 0
@@ -741,6 +810,7 @@ def _actions(args: argparse.Namespace) -> int:
         write_remote_approval(root, identity)
         service = _service(root, RemoteAssist(root, transport=loopback_request))
         report = run_actions(cases, service.run, progress=lambda text: print(text, file=sys.stderr))
+        report["settings"] = run_settings(settings, service.run)
     report["model"] = identity.model
     text = json.dumps(report, indent=2)
     print(text)

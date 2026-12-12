@@ -523,6 +523,7 @@ class _Asked:
     then: _Asked | None = (
         None  # of "say what you want": the question about the picked form's settings
     )
+    since: float | None = None  # of that second question: when the one limit for both began
 
 
 def _key(request: ControlRequest, item: tuple[Path, str] | None, *, retry: bool = True) -> str:
@@ -659,9 +660,7 @@ class AssistHandler(ControlHandler):
                 with self._lock:
                     self._refused[key] = asked
             raise answer
-        # "What went into it" is said of the settings question only when it gave settings.
-        source = asked.then if asked.then is not None and answer.get("suggestions") else asked
-        return self._compiled(ask, target, key, said, answer, source.request)
+        return self._compiled(ask, target, key, said, answer, asked.request)
 
     def _again(
         self,
@@ -821,10 +820,11 @@ class AssistHandler(ControlHandler):
 
         with self._lock:
             outcome = asked.outcome
-        if outcome is None and not asked.submitted:
+        late = now - (asked.started if asked.since is None else asked.since) > ANSWER_SECONDS
+        if outcome is None and not asked.submitted and not late:
             outcome = self._submit(context, asked, now)
         if outcome is None:
-            if now - asked.started > ANSWER_SECONDS:
+            if late:
                 self._cancel(context, asked)
                 return None
             raise StillWorking
@@ -859,7 +859,7 @@ class AssistHandler(ControlHandler):
     ) -> Any:
         """PHONE-AI-SAY: which action, then that form's settings, in one request and one wait on the phone. The ask is
         settled only when both are done, so neither question is sent twice. Settings that cannot be had are left out:
-        the form still opens."""
+        the form still opens, and the answer says why in What next?'s reasons."""
 
         ask, target = assist_say.ASK, assist_say.TARGET
         with self._lock:
@@ -888,11 +888,29 @@ class AssistHandler(ControlHandler):
         if then is None:
             return self._settle(asked, answer, now)
         second = self._outcome(context, then, now)
-        if second is not None and second.code is OutcomeCode.SUGGESTION:
-            found = self._suggestions(then, second, "rework_advice", action, then.form)
-            if not isinstance(found, ActionRefused):
-                answer.update(found)
-        return self._settle(asked, answer, now)
+        if second is None:
+            failed: Any = _refuse("rework_advice", action, "timed_out")
+        elif second.code is OutcomeCode.SUGGESTION:
+            if _answers(then.request, second) and not second.suggestion.setting_advice:
+                return self._settle(asked, answer, now)  # the sentence named no setting
+            failed = self._suggestions(then, second, "rework_advice", action, then.form)
+        else:
+            failed = self._not_answered(context, then, second, "rework_advice", action)
+        if not isinstance(failed, ActionRefused):
+            answer.update(failed)
+            return self._settle(asked, answer, now)
+        answer.update(
+            {
+                name: failed.result[name]
+                for name in ("unavailable", "retry")
+                if name in failed.result
+            }
+        )
+        settled = self._settle(asked, answer, now)
+        if "retry" in answer and second is not None:  # the one press asks both questions again
+            with self._lock:
+                self._refused[key] = replace(asked, outcome=second)
+        return settled
 
     def _settings_question(
         self,
@@ -918,12 +936,21 @@ class AssistHandler(ControlHandler):
             )
         except ActionRefused:
             return None
+        # A first run, not a second try: no earlier look or past ratings, only what the sentence asks for.
+        first = replace(
+            question,
+            request_id="say-" + key[:32],
+            first_run=True,
+            advice_findings=(),
+            kept_settings=(),
+        )
         return _Asked(
-            replace(question, request_id="say-" + key[:32]),
+            first,
             now,
             words=words,
             form=form,
             refused=asked.refused,  # a retry's approval covers both of its questions
+            since=asked.started,
         )
 
     def _submit(self, context: ControlContext, asked: _Asked, now: float) -> AssistOutcome | None:

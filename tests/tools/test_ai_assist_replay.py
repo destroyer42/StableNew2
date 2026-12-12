@@ -192,6 +192,39 @@ def test_scoring_counts_the_right_picks_and_the_two_kinds_of_miss() -> None:
     assert [row["id"] for row in report["wrong"]] == ["p01", "n01"]
 
 
+def test_the_setting_sentences_ask_about_a_first_run() -> None:
+    cases = replay.setting_cases()
+
+    assert len([wanted for _id, _request, wanted in cases if not wanted]) >= 5, "several name none"
+    assert len([wanted for _id, _request, wanted in cases if wanted]) >= 5
+    assert all(request.first_run and request.setting_lines for _id, request, _wanted in cases)
+
+
+def test_scoring_the_settings_counts_what_was_added_and_what_was_missed() -> None:
+    cases = replay.setting_cases()
+    expected = {request.request_id: wanted for _id, request, wanted in cases}
+
+    def ask(request: AssistRequest) -> AssistOutcome:
+        keys = expected[request.request_id]
+        if request.request_id == "replay-set-p04":
+            keys = frozenset({"ad_cfg"})
+        if request.request_id == "replay-set-s01":
+            keys = frozenset()
+        answer = {
+            "schema": SUGGESTION_SCHEMA_ID,
+            "status": "ok",
+            "kind": "rework_advice",
+            "advice": [{"key": key, "value": "1", "why": "Asked for."} for key in sorted(keys)],
+        }
+        checked = validators.validate_output(json.dumps(answer), request)
+        return AssistOutcome(checked.code, request.request_id, suggestion=checked.suggestion)
+
+    report = replay.run_settings(cases, ask)
+
+    assert (report["answered"], report["right"]) == (len(cases), len(cases) - 2)
+    assert (report["added_unasked"], report["missed"]) == (1, 1)
+
+
 def test_the_actions_command_sends_nothing_without_approval(capsys) -> None:
     assert replay.main(["actions"]) == 0
     assert "Plan only" in capsys.readouterr().out

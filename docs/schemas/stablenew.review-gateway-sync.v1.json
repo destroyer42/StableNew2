@@ -4739,7 +4739,7 @@
           "maxLength": 300
         },
         "action": {
-          "description": "PHONE-AI-SAY (phone_action): the action the owner's sentence asks for, or none. The suggestions are then settings for that action's form, and may be empty.",
+          "description": "PHONE-AI-SAY (phone_action): the action the owner's sentence asks for, or none. The suggestions are then settings for that action's form, and may be empty; unavailable (and retry) then say why.",
           "type": "string",
           "pattern": "^[a-z0-9_]{1,40}$"
         },

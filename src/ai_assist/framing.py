@@ -271,9 +271,27 @@ def _phrase_instruction(request: AssistRequest) -> str:
     )
 
 
+def _first_run_instruction() -> str:
+    """The same answer asked before anything was made (PHONE-AI-SAY): nothing to fix, only what the sentence names."""
+
+    return (
+        "The operator is about to run one action for the first time on this picture or clip, and said what they want "
+        f"in their own words after {_GOAL_MARKER}. Give only the settings their sentence asks for, at most "
+        f"{MAX_ADVICE}, each one setting listed after {_SETTING_MARKER} in the data: key copied exactly as listed, a "
+        "different key for each suggestion, value as text in that setting's form (a number within its stated range, "
+        "one of its listed choices exactly, on or off, or for a words setting a few plain words of at most "
+        f"{MAX_ADVICE_VALUE_CHARS} characters), and why: one plain sentence of at most {MAX_ADVICE_WHY_CHARS} "
+        "characters saying which of their words ask for it. Never add a setting they did not ask for. When their "
+        "sentence names none of the listed settings, answer with an empty advice list. Do not claim that you have "
+        "verified the result. These are suggestions a person reviews before anything is made."
+    )
+
+
 def _advice_instruction(request: AssistRequest) -> str:
     """Deterministic frame for a rework-advice request (PHONE-CONTROL P7)."""
 
+    if request.first_run:
+        return _first_run_instruction()
     findings = (
         f" The data also lists what an earlier automatic look at this picture reported, one per line after "
         f"{_FINDING_MARKER} as category and region. These are unverified and may be wrong. The operator's own words "
@@ -675,7 +693,7 @@ def _answer_schema(request: AssistRequest) -> dict[str, Any]:
         # The value is text: the runtime grammar has no number or boolean type, and the PC converts it per setting.
         properties["advice"] = {
             "type": "array",
-            "minItems": 1,
+            "minItems": 0 if request.first_run else 1,
             "maxItems": min(MAX_ADVICE, len(request.setting_lines)),
             "items": {
                 "type": "object",

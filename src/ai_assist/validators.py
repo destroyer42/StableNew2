@@ -319,7 +319,8 @@ def _validate_advice(value: Any, request: AssistRequest) -> tuple[tuple[SettingA
     """Structure and bounds of a rework-advice answer (PHONE-CONTROL P7): each key from the request's closed list, once.
     Whether a value fits its setting is checked by the PC against that setting's own descriptor. Never repairs."""
 
-    if not isinstance(value, list) or not value:
+    # Before a first run the sentence may name no setting, so there an empty list is an answer.
+    if not isinstance(value, list) or not (value or request.first_run):
         return (), "advice_missing"
     if len(value) > MAX_ADVICE:
         return (), "too_many_values"
