@@ -1,14 +1,16 @@
-"""The review screen's room for the picture, in a real browser (owner, 2026-11-29).
+"""The review screen's room for the picture, in a real browser (owner, 2026-11-29; PHONE-UX-07, 2026-12-13).
 
 "I need the images given more space. Two thin rows can be devoted to the new chips, but the old chips should be moved
 to their respective workflow. [...] It should be 3/4 of more devoted to image." At every size in sizes.SIZES, in every
-state of the triage (before deciding, after Delete, after Keep, with a lane chosen), with the PC's lists and without:
+state of the triage (before deciding, after Delete, after Keep, with a lane chosen), with the PC's lists and without,
+the screen is five zones:
 
-- the picture has at least 75% of the height under the header;
-- the band under it is at most two thin lines;
-- the item's old action buttons are not on the screen; they are on the Rework and Make clip sheets;
-- Delete, Favorite and Keep are the last row at the bottom, with only Undo's thin strip under them, and nothing
-  overlaps.
+- no app header; the context strip on top, its controls at least 44px;
+- the stage, at least 75% of the screen's height, with nothing over the picture;
+- the tray, one line;
+- Delete, Favorite and Keep, in that order from the left;
+- the last decision's zone at the bottom, with its chip row and Undo, and nothing overlaps;
+- the item's old action buttons are not on the screen; they are on the Rework and Make clip sheets.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import pair, ready, release_held, swipe, wait_for
+from tests.phone_e2e.harness import hook, pair, ready, release_held, swipe, wait_for
 from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_review_lanes_triage import chip, publish_lists
 
@@ -35,83 +37,90 @@ REWORK = [
 ]
 CLIP = ["Make video"]
 
-#: Every visible control's box, and the band's lines (the distinct middles of what it shows).
+#: The screen's zones, and every visible control: its own size, and the part of it that is in view (a chip scrolled
+#: past its row's end is not).
 LAYOUT = """() => {
   const box = (node) => {
     const r = node.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height, bottom: r.bottom, right: r.right };
   };
+  const inView = (node) => {
+    const r = box(node);
+    for (let up = node.parentElement; up; up = up.parentElement) {
+      if (getComputedStyle(up).overflowX === "visible") continue;
+      const edge = up.getBoundingClientRect();
+      r.x = Math.max(r.x, edge.x);
+      r.right = Math.max(r.x, Math.min(r.right, edge.right));
+    }
+    return r;
+  };
   const seen = (node) => {
     const r = node.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && getComputedStyle(node).visibility !== "hidden";
   };
-  const slot = document.querySelector(".triage .chipslot");
-  const band = slot ? [...slot.querySelectorAll("button, input, img, .chiprow-title")].filter(seen) : [];
-  const middles = [...new Set(band.map((node) => Math.round(box(node).y + box(node).height / 2)))].sort((a, b) => a - b);
-  const lines = middles.filter((m, i) => i === 0 || m - middles[i - 1] > 6).length;
+  const names = ["strip", "stage", "tray", "decisions", "last"];
+  const zones = Object.fromEntries(names.map((name) => [name, document.querySelector(`[data-hook="triage.${name}"]`)]));
   const controls = [...document.querySelectorAll("button, input")].filter(seen).map((node) => ({
     text: node.textContent.trim() || node.getAttribute("aria-label") || node.id,
     id: node.id,
-    choice: Boolean(node.closest(".actions")),
+    hook: node.dataset.hook || "",
+    panel: !!node.closest(".info"),  // Info, opened by a tap
+    zone: names.find((name) => zones[name]?.contains(node)) || "",
+    inView: inView(node),
     ...box(node),
   }));
+  const bar = document.getElementById("bar");
   return {
-    header: box(document.getElementById("bar")).bottom,
-    picture: box(document.querySelector(".triage .stage > img")),
-    band: slot ? box(slot) : null,
-    lines,
-    actions: box(document.querySelector(".triage .actions")),
+    header: seen(bar),
+    zones: Object.fromEntries(names.map((name) => [name, box(zones[name])])),
     controls,
   };
 }"""
 
 
 def overlap(one: dict[str, float], other: dict[str, float]) -> bool:
-    return (
-        one["x"] < other["right"] - 0.5
-        and other["x"] < one["right"] - 0.5
-        and one["y"] < other["bottom"] - 0.5
-        and other["y"] < one["bottom"] - 0.5
-    )
+    across = min(one["right"], other["right"]) - max(one["x"], other["x"])
+    down = min(one["bottom"], other["bottom"]) - max(one["y"], other["y"])
+    return across > 0.5 and down > 0.5
 
 
-def check_room(phone, height: int, state: str) -> dict[str, Any]:
-    """The owner's rule for the screen as it is now."""
+def check_room(
+    phone, height: int, state: str, choices: tuple[str, ...] = ("delete", "favorite", "keep")
+) -> dict[str, Any]:
+    """The five zones as they are now. ``choices`` are the hooks of the decision buttons, from the left."""
 
     layout = phone.evaluate(LAYOUT)
-    below = height - layout["header"]
-    share = layout["picture"]["height"] / below
-    assert share >= 0.75, (
-        f"{state}: the picture has {share:.0%} of the screen under the header: {layout}"
-    )
-    assert layout["lines"] <= 2, f"{state}: the band is {layout['lines']} lines"
-    assert layout["band"]["height"] <= 4.25 * 16, f"{state}: the band is thin: {layout['band']}"
-    assert layout["band"]["bottom"] <= layout["actions"]["y"] + 1, (
-        f"{state}: the band is above the choices"
+    zones, controls = layout["zones"], layout["controls"]
+    layout["picture"] = zones["stage"]  # what the other screens' tests compare between states
+    assert not layout["header"], f"{state}: the app header is on the decide screen"
+    share = zones["stage"]["height"] / height
+    assert share >= 0.75, f"{state}: the stage has {share:.2%} of the screen: {zones}"
+
+    order = ["strip", "stage", "tray", "decisions", "last"]
+    for above, below in zip(order, order[1:], strict=False):
+        assert zones[above]["bottom"] <= zones[below]["y"] + 0.5, f"{state}: {above}, then {below}"
+    assert zones["strip"]["y"] <= 0.5 and height - 1 <= zones["last"]["bottom"] <= height + 0.5, (
+        f"{state}: the screen is used from edge to edge: {zones}"
     )
 
-    choices = [c for c in layout["controls"] if c["choice"]]
-    assert [c["text"] for c in choices] == ["‹", "Delete", "★ Favorite", "Keep", "›"], state
-    lowest = max(c["bottom"] for c in choices)
-    assert lowest >= height - 2.25 * 16, (
-        f"{state}: the choices are at the bottom ({lowest} of {height})"
-    )
-    for other in layout["controls"]:
-        if other["choice"]:
-            continue
-        if other["id"] == "undo":
-            assert other["y"] >= lowest, f"{state}: Undo is in its strip under the choices"
-            assert other["bottom"] <= height, state
-        else:
-            assert other["bottom"] <= min(c["y"] for c in choices) + 1, (
-                f"{state}: nothing but Undo below the choices: {other}"
+    for one in controls:
+        assert min(one["width"], one["height"]) >= 43.5, f"{state}: a small target: {one}"
+        # Nothing lies over the picture until Info is tapped open.
+        assert one["panel"] or not overlap(one["inView"], zones["stage"]), (
+            f"{state}: over the picture: {one}"
+        )
+    middles = {round(c["y"] + c["height"] / 2) for c in controls if c["zone"] == "tray"}
+    assert not middles or max(middles) - min(middles) <= 6, f"{state}: the tray is one line"
+
+    decisions = sorted((c for c in controls if c["zone"] == "decisions"), key=lambda c: c["x"])
+    assert [c["hook"].split(".")[1] for c in decisions] == list(choices), state
+
+    for one in (c for c in controls if c["id"] == "undo"):
+        assert one["y"] >= zones["decisions"]["bottom"] - 0.5, f"{state}: Undo is under the choices"
+        for other in controls:
+            assert other is one or not overlap(one["inView"], other["inView"]), (
+                f"{state}: Undo covers {other['text']}"
             )
-        for choice in choices:
-            assert not overlap(other, choice), f"{state}: {other['text']} covers {choice['text']}"
-    undo = [c for c in layout["controls"] if c["id"] == "undo"]
-    for one in undo:
-        for other in layout["controls"]:
-            assert other is one or not overlap(one, other), f"{state}: Undo covers {other['text']}"
 
     triage = phone.locator(".triage")
     for name in REWORK + CLIP:
@@ -161,12 +170,12 @@ def test_with_the_pcs_lists_the_picture_has_three_quarters_in_every_state(
     chip(phone, "Hands").click()
     expect(phone.locator(".rescue")).to_be_visible()
     shown = check_room(phone, height, "after Delete")
-    assert shown["picture"] == empty["picture"], "the picture does not move when the chips appear"
+    assert shown["zones"] == empty["zones"], "nothing moves when the chips appear"
 
-    phone.get_by_role("button", name="Keep", exact=True).click()
+    hook(phone, "triage.keep").click()
     ready(phone)
     expect(phone.locator(".chiprow-title")).to_have_text("Kept → Gallery (default)")
-    assert check_room(phone, height, "after Keep")["picture"] == empty["picture"]
+    assert check_room(phone, height, "after Keep")["zones"] == empty["zones"]
 
     chip(phone, "Later").click()
     expect(phone.locator(".chiprow-title")).to_have_text("Kept → Later")
@@ -189,27 +198,28 @@ def test_with_the_pcs_lists_the_picture_has_three_quarters_in_every_state(
 
 
 @pytest.mark.parametrize("size", SIZES, ids=lambda size: f"{size[0]}x{size[1]}")
-def test_an_older_pc_gives_the_same_room_and_the_workflows_on_the_second_line(
+def test_an_older_pc_gives_the_same_room_and_the_workflows_after_the_tags(
     phone, gateway, size
 ) -> None:
     open_review(phone, gateway, size, lists=False)
     height = size[1]
-    expect(phone.locator(".tags button")).to_have_count(6)
+    tags = hook(phone, "triage.tags").locator("button")
+    expect(tags).to_have_count(6)
     empty = check_room(phone, height, "before deciding")
 
-    phone.get_by_role("button", name="Rework ▸", exact=True).click()
+    hook(phone, "triage.open-rework").click()
     sheet_offers(phone, "Rework", REWORK, CLIP)
-    phone.get_by_role("button", name="Make clip ▸", exact=True).click()
+    hook(phone, "triage.open-clip").click()
     sheet_offers(phone, "Make clip", CLIP, REWORK)
 
-    phone.get_by_role("button", name="Hands", exact=True).click()
+    hook(phone, "triage.tag-hands").click()
     swipe(phone, -220, 0)
     ready(phone)
-    assert check_room(phone, height, "after Delete")["picture"] == empty["picture"]
-    phone.get_by_role("button", name="Keep", exact=True).click()
+    assert check_room(phone, height, "after Delete")["zones"] == empty["zones"]
+    hook(phone, "triage.keep").click()
     ready(phone)
     expect(phone.locator("#undo")).to_be_visible()
-    assert check_room(phone, height, "after Keep")["picture"] == empty["picture"]
+    assert check_room(phone, height, "after Keep")["zones"] == empty["zones"]
     release_held(phone)
 
 
@@ -217,7 +227,7 @@ def test_the_rework_sheet_acts_on_the_item_the_chips_are_for(phone, gateway) -> 
     """After a Keep the screen shows the next item; Rework's sheet is for the one just kept, as its thumbnail says."""
 
     open_review(phone, gateway, SIZES[0], lists=True)
-    phone.get_by_role("button", name="Keep", exact=True).click()
+    hook(phone, "triage.keep").click()
     ready(phone)
     chip(phone, "Rework").click()
     thumb = phone.locator(".chiprow-head img").get_attribute("src")
@@ -234,6 +244,27 @@ def test_the_rework_sheet_acts_on_the_item_the_chips_are_for(phone, gateway) -> 
     )
     assert prepared[0]["target"]["library_id"] == "lib-n0______"
     assert prepared[0]["action_request"]["action"] == "fix_face"
-    expect(phone.locator(".status button")).to_contain_text(
+    expect(hook(phone, "triage.position")).to_have_text(
         "2 / 5"
     )  # the screen stayed on the next item
+
+
+@pytest.mark.parametrize("size", SIZES, ids=lambda size: f"{size[0]}x{size[1]}")
+def test_the_strip_says_what_is_unsent_and_holds_what_the_header_did(phone, gateway, size) -> None:
+    open_review(phone, gateway, size, lists=False)
+    strip = hook(phone, "triage.strip")
+    expect(strip.locator(".strip-status > *")).to_have_count(0)  # all sent: no chip
+
+    phone.context.set_offline(True)
+    swipe(phone, 220, 0)  # right: keep
+    release_held(phone)
+    expect(strip.locator(".strip-status")).to_have_text("1 unsent")
+    check_room(phone, size[1], "with something unsent")
+
+    hook(phone, "triage.more").click()
+    expect(hook(phone, "triage.full-size")).to_be_visible()
+    hook(phone, "triage.more-close").click()
+    expect(phone.locator(".sheet")).to_have_count(0)
+
+    hook(phone, "triage.close").click()
+    expect(phone.locator("#bar")).to_be_visible()  # off the decide screen the header is back

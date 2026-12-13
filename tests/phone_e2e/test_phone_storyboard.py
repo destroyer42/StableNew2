@@ -12,7 +12,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import pair, wait_for
+from tests.phone_e2e.harness import hook, pair, wait_for
 from tests.phone_e2e.test_clip_review import SIZES, open_clips, room, start
 from tests.phone_e2e.test_continue_clip import REVISION, actions
 from tests.phone_e2e.test_review_lanes_triage import publish_lists
@@ -104,7 +104,7 @@ def test_a_clip_offers_a_storyboard_and_another_take_under_more(phone, gateway, 
     before = room(phone, size[1], "with the Storyboard entries")["clip"]
     take = phone.get_by_role("button", name="Branch take", exact=True)
     expect(take).to_be_hidden()
-    phone.get_by_role("button", name="More", exact=True).click()
+    hook(phone, "triage.info").click()
     expect(
         phone.get_by_role("button", name="Storyboard from this clip", exact=True)
     ).to_be_visible()
@@ -132,7 +132,7 @@ def test_a_clip_offers_a_storyboard_and_another_take_under_more(phone, gateway, 
 def test_a_video_that_is_not_a_take_says_so(phone, gateway) -> None:
     start(phone, gateway, SIZES[1], clips=("a",), source=())
     open_clips(phone, 1)
-    phone.get_by_role("button", name="More", exact=True).click()
+    hook(phone, "triage.info").click()
 
     prepared = asked(phone, gateway, "Branch take", "")
     assert prepared["action_request"]["params"] == {"step": "prepare"}

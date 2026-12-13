@@ -293,9 +293,8 @@ def test_the_picture_keeps_its_three_quarters_with_cards_waiting(phone, gateway)
 
     assert after == before
     expect(phone.locator(".learned-row")).to_have_count(0)
-    bar = phone.locator("#bar").bounding_box()
-    room = PHONE[1] - (bar["y"] + bar["height"])
-    assert after["height"] >= 0.75 * room, f"{after['height']} of {room} px under the header"
+    expect(phone.locator("#bar")).to_be_hidden()
+    assert after["height"] >= 0.75 * PHONE[1], f"{after['height']} of {PHONE[1]} px"
     no_sideways_scroll(phone)
 
 

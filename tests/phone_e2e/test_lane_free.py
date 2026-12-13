@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, decisions, pair, ready, release_held, wait_for
+from tests.phone_e2e.harness import RUN, decisions, hook, pair, ready, release_held, wait_for
 from tests.phone_e2e.sizes import PHONE, SIZES
 from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists
 from tests.phone_e2e.test_review_lanes_view import entry, lane, lib, publish_lanes
@@ -76,7 +76,7 @@ def said(record: dict[str, Any]) -> tuple[str, str, bool, str]:
 
 
 # Wider than any phone's font, so a long status line shows here what only a wide system font showed before.
-WIDE = ".status, .status * { letter-spacing: 0.15em !important; }"
+WIDE = ".tray, .tray * { letter-spacing: 0.15em !important; }"
 
 
 @pytest.mark.parametrize("size", SIZES)
@@ -88,9 +88,9 @@ def test_a_held_items_longer_status_stays_one_thin_line(phone, gateway, size) ->
         "css => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = [s]; }",
         WIDE,
     )
-    row = phone.locator(".triage > .status")
+    row = hook(phone, "triage.tray")
     thin = row.bounding_box()["height"]
-    assert thin <= 2 * 16, thin
+    assert thin <= 3 * 16, thin
     before = check_room(phone, size[1], "before a lane")
 
     lane_chip(phone, "Rework").click()
@@ -98,10 +98,10 @@ def test_a_held_items_longer_status_stays_one_thin_line(phone, gateway, size) ->
 
     expect(phone.locator("#state")).to_contain_text("In Rework · not decided")
     assert row.bounding_box()["height"] == thin
-    assert check_room(phone, size[1], "held")["picture"]["height"] == before["picture"]["height"]
+    assert check_room(phone, size[1], "held")["zones"] == before["zones"]
     # The chips are one line that scrolls sideways, never a second one.
     chips = phone.locator(".laneline")
-    assert chips.bounding_box()["height"] <= 2 * 16
+    assert chips.bounding_box()["height"] <= 3 * 16
     tops = chips.locator("button").evaluate_all("all => all.map((one) => one.offsetTop)")
     assert len(set(tops)) == 1, tops
 

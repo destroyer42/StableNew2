@@ -4,6 +4,7 @@ import { toast } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { PREFETCH, prefetch } from "../../core/media.js";
 import { currentFilter, currentTriage, firstPage, isLast, itemsOf, key, moreOfRun, needsReview, nextOfRun, reviewTotal, runCounts } from "../../core/store.js";
+import { showPlace } from "./zones.js";
 
 export const AHEAD = 12; // the next page is read when this few are left
 
@@ -54,8 +55,8 @@ export function awaitMore(triage, then) {
 
 // The position and ›, of the screen triage.js draws, once a page arrived under it.
 function showPosition(triage) {
-  const position = document.querySelector('[data-hook="triage.position"]');
-  if (position) position.textContent = t("triage.more_info", { n: triage.index + 1, total: reviewTotal() });
+  const position = document.querySelector(".strip-position");
+  if (position) showPlace(position, triage.index, reviewTotal());
   const next = document.querySelector('[data-hook="triage.next"]');
   if (next) next.disabled = isLast(triage.index);
   prefetch(triage.list.slice(triage.index + 1, triage.index + 1 + PREFETCH));

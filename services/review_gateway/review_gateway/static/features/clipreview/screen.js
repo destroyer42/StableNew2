@@ -1,6 +1,6 @@
-// CLIP-REVIEW CR-2: the clip screen. One finished clip, looping and muted, at least three quarters of the height under the
-// header; under it two chip rows (ratings, then Keep-and-then lanes) and Delete, ★, Keep at the bottom. A plain Keep is
-// one swipe. The ratings ride on the ordinary decision (``clip_review``), so Undo, the outbox and a refusal need
+// CLIP-REVIEW CR-2: the clip screen. One finished clip, looping and muted, on the decide screen's five zones
+// (PHONE-UX-07, the triage's): at least three quarters of the screen; the tray holds the ratings and then the
+// Keep-and-then lanes; then Delete, ★, Keep. A plain Keep is one swipe. The ratings ride on the ordinary decision (``clip_review``), so Undo, the outbox and a refusal need
 // nothing of their own.
 //
 // It takes over a clip from the triage (the "item.view" slot) only when the PC says it takes ratings (the lists'
@@ -18,7 +18,7 @@ import { mediaElement } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { canQueue } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
-import { currentTriage, isLast, reviewTotal } from "../../core/store.js";
+import { currentTriage } from "../../core/store.js";
 import { runName } from "../../core/text.js";
 import { frameSheet } from "./frame.js";
 import { attachSwipe } from "./swipe.js";
@@ -47,13 +47,12 @@ const clipLanes = (lists) =>
     .sort((a, b) => a.order - b.order);
 
 // ``label`` is for a button whose words alone do not say what it does; a lane chip is named by its own words.
-const keepHook = (node) => ((node.dataset.hook = "clipreview.keep"), node); // the tests wait on it
+const hooked = (hook, node) => ((node.dataset.hook = hook), node); // the tests find the choices by these
 const button = (text, label, onclick, className = "") =>
   el("button", { type: "button", class: className, text, ...(label ? { "aria-label": label } : {}), onclick });
 
-export function renderClip({ item, step, advance, showStatus, chips, showChips }) {
-  const triage = currentTriage();
-  const { list, index, runId } = triage;
+export function renderClip({ item, advance, showStatus, chips, showChips, screen }) {
+  const { runId } = currentTriage();
   const lists = reviewLists();
   const ratings = ratingsOf(item);
   let ready = false;
@@ -100,9 +99,9 @@ export function renderClip({ item, step, advance, showStatus, chips, showChips }
   }
 
   const choices = [
-    button("Delete", "Delete", () => decide("delete", false), "delete"),
-    button("★ Favorite", "Favorite", () => decide("keep", true), "favorite"),
-    keepHook(button("Keep", "Keep", () => decide("keep", false), "keep")),
+    hooked("triage.delete", button("Delete", "Delete", () => decide("delete", false), "delete")),
+    hooked("triage.favorite", button("★ Favorite", "Favorite", () => decide("keep", true), "favorite")),
+    hooked("clipreview.keep", button("Keep", "Keep", () => decide("keep", false), "keep")),
   ];
   const allow = () => {
     ready = true;
@@ -141,27 +140,11 @@ export function renderClip({ item, step, advance, showStatus, chips, showChips }
     el("div", { class: "cr-row cr-more", role: "group", "aria-label": "Other lanes" }, otherLanes.map(laneButton)),
   );
 
-  const previous = button("‹", "Previous item", () => step(-1));
-  previous.disabled = index === 0;
-  const next = button("›", "Next item", () => step(1));
-  next.disabled = isLast(index);
-
-  show(
-    runName(runId),
-    true,
-    el("div", { class: "triage cr" }, [
-      el("div", { class: "status" }, [
-        el("span", { id: "state", role: "status" }),
-        button(`${index + 1} / ${reviewTotal()} · ⋯ More`, "More", () => (info.hidden = !info.hidden)),
-      ]),
-      stage,
-      el("div", { class: "chipslot cr-band" }, [
-        el("div", { class: "cr-row cr-ratings", role: "group", "aria-label": "Rate this clip" }, categoriesFor(item).map((category) => ratingChip(category, ratings))),
-        el("div", { class: "cr-row cr-then", role: "group", "aria-label": "Keep and then" }, thenNodes),
-        chips(),
-      ]),
-      el("div", { class: "actions" }, [previous, ...choices, next]),
-    ]),
-  );
+  const tray = [
+    el("span", { id: "state", role: "status", hook: "triage.state" }),
+    el("div", { class: "cr-row cr-ratings", role: "group", "aria-label": "Rate this clip" }, categoriesFor(item).map((category) => ratingChip(category, ratings))),
+    el("div", { class: "cr-row cr-then", role: "group", "aria-label": "Keep and then" }, thenNodes),
+  ];
+  show(runName(runId), true, screen({ kind: "cr", info, stage, tray, trayKind: "cr-tray", choices, last: [chips()] }));
   showStatus();
 }

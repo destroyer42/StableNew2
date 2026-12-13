@@ -1,0 +1,100 @@
+// PHONE-UX-07: the decide screen's five zones, top to bottom, the same for a picture and for a clip: the context strip
+// (Close, previous, the position over its progress line, next, what is unsent, Info, More), the stage, the tray (this
+// item only), the decision bar, and the last decision (the chip row of the item before, with Undo over its end). The
+// app header is not shown here (triage.css): the strip says what is unsent and More says the rest of what it said.
+
+import { back, closeSheet, el, sheet } from "../../core/dom.js";
+import { icon } from "../../core/kit/icons.js";
+import { statusChip } from "../../core/kit/status.js";
+import { t } from "../../core/labels.js";
+import { mediaOf } from "../../core/lists.js";
+
+const control = (name, label, onclick, hook) => el("button", { type: "button", "aria-label": label, onclick, hook }, [icon(name)]);
+
+// The outbox writes its two counts into the hidden header; the strip repeats the one that matters most.
+function showUnsent(slot = document.querySelector(".strip-status")) {
+  if (!slot) return;
+  const lost = document.getElementById("rejected");
+  const waiting = document.getElementById("unsent");
+  const says = !lost.hidden ? `failed ${lost.textContent}` : !waiting.hidden ? `waiting ${waiting.textContent}` : "";
+  if (slot.dataset.says === says) return;
+  slot.dataset.says = says;
+  if (!says) return slot.replaceChildren();
+  if (lost.hidden) return slot.replaceChildren(statusChip("waiting", waiting.textContent));
+  const button = el("button", { type: "button", hook: "triage.not-saved", onclick: () => lost.click() }, [statusChip("failed", lost.textContent)]);
+  slot.replaceChildren(button);
+}
+
+let watching = null;
+
+function watchHeader() {
+  if (watching) return;
+  watching = new MutationObserver(() => showUnsent());
+  watching.observe(document.getElementById("bar"), { subtree: true, childList: true, characterData: true, attributes: true });
+}
+
+// What the header said and the strip has no room for, and the picture at full size.
+function openMore(item, title, openViewer) {
+  const shownNode = (id) => {
+    const node = document.getElementById(id);
+    return node && !node.hidden && node.textContent ? node : null;
+  };
+  const waiting = shownNode("waiting");
+  const action = (text, hook, run) => el("button", { type: "button", text, hook, onclick: () => (closeSheet(), run?.()) });
+  sheet(
+    el("h2", { text: title }),
+    ...[shownNode("environment"), shownNode("pc-line")].filter(Boolean).map((node) => el("p", { class: "muted", text: node.textContent })),
+    el(
+      "div",
+      { class: "sheet-actions" },
+      [
+        waiting && action(waiting.textContent, "triage.more-waiting", () => waiting.click()),
+        mediaOf(item) === "image" && action(t("triage.full_size"), "triage.full-size", () => openViewer(item)),
+        action(t("core.close"), "triage.more-close"),
+      ].filter(Boolean),
+    ),
+  );
+}
+
+// Where the item is in its list: the words and the line under them. Again once a page arrives (ahead.js).
+export function showPlace(node, index, total) {
+  node.firstChild.textContent = t("triage.position", { n: index + 1, total });
+  node.lastChild.firstChild.style.width = `${Math.min(100, (100 * (index + 1)) / total)}%`;
+}
+
+function strip({ item, title, index, total, atStart, atEnd, step, info, openViewer }) {
+  const previous = control("previous", t("triage.previous_item"), () => step(-1), "triage.previous");
+  previous.disabled = atStart;
+  const next = control("next", t("triage.next_item"), () => step(1), "triage.next");
+  next.disabled = atEnd;
+  const position = el("div", { class: "strip-position" }, [
+    el("span", { hook: "triage.position" }),
+    el("span", { class: "strip-progress", "aria-hidden": "true" }, [el("span")]),
+  ]);
+  showPlace(position, index, total);
+  return el("div", { class: "strip", hook: "triage.strip" }, [
+    control("close", t("core.close"), () => back.click(), "triage.close"),
+    previous,
+    position,
+    next,
+    el("div", { class: "strip-status" }),
+    control("info", t("triage.info"), () => (info.hidden = !info.hidden), "triage.info"),
+    control("more", t("triage.more"), () => openMore(item, title, openViewer), "triage.more"),
+  ]);
+}
+
+// ``about`` is what the strip needs (the item, its place in the list, how to step); the rest fills the zones below it.
+export function decideScreen(about, { kind = "", info, stage, tray, trayKind = "", choices, last }) {
+  const top = strip({ ...about, info });
+  stage.dataset.hook = "triage.stage";
+  const node = el("div", { class: `triage decide ${kind}`.trim() }, [
+    top,
+    stage,
+    el("div", { class: `tray ${trayKind}`.trim(), hook: "triage.tray" }, tray),
+    el("div", { class: "actions decide-bar", hook: "triage.decisions" }, choices),
+    el("div", { class: "last", hook: "triage.last" }, last),
+  ]);
+  watchHeader();
+  showUnsent(top.querySelector(".strip-status"));
+  return node;
+}

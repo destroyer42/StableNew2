@@ -19,18 +19,37 @@ CHIP_ROW = {
     "chiprow-open",
     "chiprow-close",
     "chipline",
-    "chipslot",
     "one",  # LANE-FREE: the row as one line
 }
-#: Named only as the row's context: where it sits, and what it holds or gives way to.
-CONTEXT = {"stage", "chips", "note-line", "rescue", "selectbar"}
+#: PHONE-UX-07: the decide screen's five zones. The stage is the item screens' own (core.css).
+ZONES = {
+    "decide",
+    "strip",
+    "strip-position",
+    "strip-progress",
+    "strip-status",
+    "tray",
+    "decide-bar",
+    "last",
+    "quiet",
+}
+#: Named only as context: where the row and the zones sit, and what they hold or give way to.
+CONTEXT = {"stage", "chips", "note-line", "rescue", "selectbar"} | {
+    "triage",
+    "updating",
+    "laneline",  # the tray holds the lane line; it is core.css's
+    "muted",
+    "refused",
+}
 
 
 def test_the_triage_stylesheet_has_the_rules_for_what_only_the_triage_draws() -> None:
     moved = set().union(*(styled(one) for one in selectors("features/triage/triage.css")))
-    assert moved == OWN | TOOLS | CHIP_ROW | CONTEXT | {
+    assert moved == OWN | TOOLS | CHIP_ROW | ZONES | CONTEXT | {
         "keep",
         "delete",
         "favorite",
     }  # the hint's three colours
-    assert not [one for one in selectors("core/core.css") if styled(one) & (OWN | TOOLS | CHIP_ROW)]
+    assert not [
+        one for one in selectors("core/core.css") if styled(one) & (OWN | TOOLS | CHIP_ROW | ZONES)
+    ]

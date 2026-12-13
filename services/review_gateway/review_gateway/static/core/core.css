@@ -81,7 +81,7 @@ button {
 }
 
 /* Every target is at least 44px. The item screens' thin bands are the one exception: the picture keeps three quarters of
-   the height there, and PHONE-UX-07 and 08 rebuild them. */
+   the height there. The decide screen's five zones (PHONE-UX-07, triage.css) are full size. */
 button, summary { min-height: var(--target); }
 button { min-width: var(--target); }
 .triage :where(button, summary, input, select) { min-height: 0; min-width: 0; }

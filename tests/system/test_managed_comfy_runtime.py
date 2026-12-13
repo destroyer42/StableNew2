@@ -243,6 +243,19 @@ def test_constraints_pin_the_complete_installed_set_including_torch_and_the_reso
     assert all(re.fullmatch(r"\d+(\.\d+)*(\+cu130)?", version) for version in pinned.values())
 
 
+def test_candidate_constraints_record_their_release_and_keep_the_torch_family() -> None:
+    # VIDEO-01's candidate is built with bootstrap overrides; the manifest does not point at it yet.
+    text = (ROOT / "constraints" / "comfy-windows-py313-cu130-v0.48.2.txt").read_text(encoding="utf-8")
+    pinned = pins.parse_profiles(text).all_pins
+    manifest = _manifest()
+
+    assert "ComfyUI v0.48.2" in text and "d17e3b67206f516a278a7b4b22bd312cdb0ec2ca" in text
+    assert pinned["torch"] == manifest["torch"]["torch"]
+    assert pinned["torchvision"] == manifest["torch"]["torchvision"]
+    assert "torchaudio" not in pinned and "pip" in pinned
+    assert all(re.fullmatch(r"\d+(\.\d+)*(\+cu130)?", version) for version in pinned.values())
+
+
 def test_runtime_dir_check_reports_missing_folders_and_unreadable_model_paths(tmp_path: Path) -> None:
     manifest = _manifest()
     assert len(verifier.check_runtime_dir(manifest, tmp_path)) == 5  # four folders + model paths

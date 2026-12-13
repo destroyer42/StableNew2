@@ -999,6 +999,10 @@ def a14b_launch_attention(spec: WorkflowSpec) -> str | None:
         (WAN_A14B_FLF_ID, WAN_A14B_FLF_LIMITS_VERSION),
         (WAN_A14B_ID, WAN_A14B_LIMITS_VERSION),
         (WAN_A14B_FULL_PICTURE_STANDARD_ID, WAN_A14B_STANDARD_LIMITS_VERSION),
+        # VIDEO-03A motion versions (workflow_catalog_wan_a14b_motion): compared against 1.0.0.
+        (WAN_A14B_ID, "1.6.0"),
+        (WAN_A14B_ID, "1.7.0"),
+        (WAN_A14B_ID, "1.8.0"),
     }:
         return "baseline"
     return None

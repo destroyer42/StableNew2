@@ -203,10 +203,10 @@ def test_a_chip_edits_the_held_decision_so_only_one_record_is_sent(phone, gatewa
     expect(row.locator(".chiprow-title")).to_have_text("Deleted · why?")
     expect(row.get_by_role("button", name="Retired")).to_have_count(0)
     expect(phone.locator(".tags")).to_have_count(0)  # the six tags give way to the chips
-    below = phone.locator(".actions").bounding_box()
+    above = phone.locator(".actions").bounding_box()
     box = row.bounding_box()
-    assert box["y"] + box["height"] <= below["y"] + 1, (
-        "the row covers the next picture, never the choices"
+    assert box["y"] >= above["y"] + above["height"] - 1, (
+        "the row is under the choices, over neither them nor the next picture"
     )
     chip(phone, "Hands").click()
     phone.get_by_label("Why it was deleted, in your words").fill("extra finger")
@@ -237,7 +237,7 @@ def picture_box(phone) -> dict[str, float]:
 def test_the_chips_keep_the_picture_as_large_as_before_on_a_small_phone(phone, gateway) -> None:
     """Owner, 2026-11-28: the picture must not get smaller or crowded; 2026-11-29: "Two thin rows can be devoted to the
     new chips". At 375 x 812 the picture has at least the room it has without the lists (the six tags and the
-    workflows); the chips are two thin full-width lines under it, clear of the choices and of Undo
+    workflows); the chips are one line in the zone under the choices, clear of them and of Undo (PHONE-UX-07)
     (``test_triage_space.py`` holds the three-quarters rule)."""
 
     for index in range(3):
@@ -269,17 +269,18 @@ def test_the_chips_keep_the_picture_as_large_as_before_on_a_small_phone(phone, g
     assert shown == empty, "the picture does not move when the chips appear"
 
     row = phone.locator(".chiprow").bounding_box()
-    assert row["width"] >= PHONE[0] - 1, "the full width"
-    assert row["height"] <= 4 * 16 + 1, "two thin lines"
+    zone = hook(phone, "triage.last").bounding_box()
+    assert zone["width"] >= PHONE[0] - 1, "the full width"
+    assert row["height"] <= 3 * 16 + 1, "one line"
     boxes = [b.bounding_box() for b in phone.locator(".chipline button").all()]
     middles = [box["y"] + box["height"] / 2 for box in boxes if box]
     assert len(middles) > 4 and max(middles) - min(middles) <= 2, f"one line of chips: {middles}"
     choices = phone.locator(".actions").bounding_box()
-    assert row["y"] + row["height"] <= choices["y"] + 1, "clear of Delete, Favorite and Keep"
+    assert row["y"] >= choices["y"] + choices["height"] - 1, "clear of Delete, Favorite and Keep"
     undo = phone.locator("#undo").bounding_box()
     keep = phone.get_by_role("button", name="Keep", exact=True).bounding_box()
-    assert undo["y"] >= keep["y"] + keep["height"], "Undo stays in its strip below the choices"
-    assert undo["y"] >= row["y"] + row["height"], "clear of Undo"
+    assert undo["y"] >= keep["y"] + keep["height"], "Undo stays below the choices"
+    assert undo["x"] >= row["x"] + row["width"] - 1, "the row ends where Undo begins"
     note = phone.get_by_label("Why it was deleted, in your words")
     note.click()
     line, text = phone.locator(".chipline").bounding_box(), note.bounding_box()

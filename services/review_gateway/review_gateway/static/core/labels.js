@@ -150,7 +150,7 @@ export const LABELS =
       "swipe": { "keep": "KEEP", "delete": "DELETE", "favorite": "FAVORITE" },
       "delete": "Delete", "favorite_button": "★ Favorite", "favorite": "Favorite", "keep": "Keep",
       "load_failed": "This item could not be loaded.", "decide_unseen": "Decide without seeing it",
-      "previous_item": "Previous item", "next_item": "Next item", "more_info": "{n} / {total} · More info",
+      "previous_item": "Previous item", "next_item": "Next item", "position": "{n} / {total}", "info": "More info", "more": "More", "full_size": "See it full size",
       "done_favorite": "★ Favorite", "done_keep": "Kept", "done_delete": "Deleted",
       "nothing_more": "Nothing more to review", "end_of_run": "End of this run",
       "deleted": "Deleted", "clip_deleted_why": "Clip deleted · why?", "deleted_why": "Deleted · why?",
