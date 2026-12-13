@@ -373,3 +373,27 @@ movement (part B: whether the place stays). "Which clip kept the person best?" i
 **Verdict rule, fixed before the run:** a method passes with "95% or more" on 3 of 4 clips, nothing under 85%, joins
 "Yes" on 3 of 4 and movement "No" on none. It is better than today's only if higher on 3 of 4 pictures and lower on none.
 A `redraw` clip counts only if at least 2 of its 3 hops were corrected. Part B has no pass mark. Nothing is QUALIFIED.
+
+**Result.** 57 jobs, none failed or rerun; GPU 14:20:50 to 16:38:16. Part B look: `stays`. `read`, as printed:
+
+| Method | Top identity | Under 85% | Joins "Yes" | Movement "No" | Result | Higher / lower than today |
+|---|---|---|---|---|---|---|
+| `today` | 3 of 4 | 0 | 2 of 4 | 0 | does not pass | control |
+| `redraw` | 2 of 2 | 0 | 1 of 2 | 0 | not tested: the correction was used on too few clips | 1 / 0 of 2, not better |
+| `bernini_hold` | 2 of 4 | 1 | 0 of 4 | 0 | does not pass | 1 / 2 of 4, not better |
+
+**Nothing is QUALIFIED.** Corrected `redraw` hops: `adolin_half` 3, `jasnah_portrait` 2, `kaladin_full` 1, `staff_bearer` 0.
+With none applied, `staff_bearer`'s `redraw` and `today` clips are the same file (sha256 `f2e00aa35ddd`); both got
+identical answers.
+
+**Part B:** both clips "95% or more", joins "Yes", new place kept "Yes". The owner noted the camera: in one clip it was
+moving and stopped dead at the join, identity fairly consistent; in the other it moved briefly at the start, then held
+still while the person moved. There was no comparison arm, so this does not show motion-driven beats today's Continue.
+
+**Seen in frames, not rated:** `today` and `redraw` tended to close in on the face; `bernini_hold` mostly kept the waist
+in view, and its `staff_bearer` clip has garbled burned-in text in hops 2 and 3.
+
+**Read with these:** the ComfyUI CK-attention flag was on for `today`, the `redraw` clips and motion, not for
+`bernini_hold` or the face edits; each method picked its own hand-off frame (same sharpness rule); `bernini_hold` adds 76
+frames a hop against 80; faces are small in `kaladin_full` and `staff_bearer`; part B's parents come from different
+methods (`adolin_half` `bernini_hold`, `jasnah_portrait` `redraw`). Four pictures, one seed each.
