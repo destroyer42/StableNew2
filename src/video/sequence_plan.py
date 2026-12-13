@@ -106,6 +106,7 @@ SEGMENT_KEYS: Final = frozenset(
         "fps",
         "seam_blend_frames",
         "helper_loras",
+        "camera_join",
     }
 )
 #: VUX-9b: a driven segment's frozen driver (absent from a segment without one, so older digests are unchanged).
@@ -310,6 +311,14 @@ def _helper_records(value: Any) -> tuple[Mapping[str, Any], ...] | None:
     return tuple(_frozen_json(slot) for slot in value)
 
 
+def strict_switch(value: Any, *, name: str) -> bool:
+    """A JSON true or false; anything else (``1``, ``"false"``) is refused rather than guessed at."""
+
+    if not isinstance(value, bool):
+        raise SequencePlanError(f"{name} must be true or false, got {value!r}")
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class SegmentSpec:
     """Everything one segment needs, concrete."""
@@ -338,6 +347,9 @@ class SegmentSpec:
     #: name, size and SHA-256 included).  ``None``, and no key at all, for a segment without them, so every older plan's
     #: digest stays byte-identical; a stored plan whose segments have none inherits the job's own record (CONT-1).
     helper_loras: tuple[Mapping[str, Any], ...] | None = None
+    #: JOIN-CAM-2: carry the camera of the cut before this segment into its first frames (``join_camera_step``).
+    #: ``False``, and no key at all, for every other segment; an older build refuses a plan that has the key.
+    camera_join: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -363,6 +375,8 @@ class SegmentSpec:
             data["seam_blend_frames"] = self.seam_blend_frames
         if self.helper_loras is not None:
             data["helper_loras"] = [_frozen_json(slot) for slot in self.helper_loras]
+        if self.camera_join:
+            data["camera_join"] = True
         return data
 
     @classmethod
@@ -389,6 +403,7 @@ class SegmentSpec:
                 fps=None if data.get("fps") is None else _strict_int(data["fps"]),
                 seam_blend_frames=_strict_int(data.get("seam_blend_frames", 0)),
                 helper_loras=_helper_records(data.get("helper_loras")),
+                camera_join=strict_switch(data.get("camera_join", False), name="camera_join"),
             )
         except (KeyError, TypeError, ValueError) as exc:
             if isinstance(exc, SequencePlanError):
@@ -917,6 +932,14 @@ class SequencePlan:
             errors.extend(segment.driver.problems(label, segment.frame_count))
         if segment.helper_loras is not None and self.stage != STAGE_VIDEO_WORKFLOW:
             errors.append(f"{label}: only a Comfy workflow segment takes helper LoRAs")
+        if segment.camera_join and (
+            segment.driver is None
+            or self.storyboard is None
+            or (position == 0 and not self._has_lead_in())
+        ):
+            errors.append(
+                f"{label}: only a motion-driven Storyboard take that follows earlier frames carries their camera on"
+            )
         return errors
 
     def _validate_helpers(self) -> list[str]:
@@ -1076,4 +1099,5 @@ __all__ = [
     "StoryboardPlanLink",
     "default_overlap",
     "sanitize_clip_name",
+    "strict_switch",
 ]

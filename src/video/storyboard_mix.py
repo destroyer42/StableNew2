@@ -199,6 +199,8 @@ def take_job(
             segment["driver"] = prepare_driver_window(
                 shot.spec, shot.row.motion, picture=picture, output_root=output_root
             )
+            # It starts from one frame, so without this a moving camera would stop dead at the join.
+            segment["camera_join"] = True
         segments.append(segment)
     first = shots[0]
     job_form = dict(form)

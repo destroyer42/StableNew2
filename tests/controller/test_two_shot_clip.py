@@ -271,6 +271,7 @@ def test_a_split_driver_becomes_one_njr_with_one_frozen_window_per_shot(tmp_path
     ]
     assert all(s.driver and s.driver.controls["pose_prompt"] == "walking" for s in frozen.segments)
     assert [s.overlap_frames for s in frozen.segments] == [0, 1]
+    assert not any(s.camera_join for s in frozen.segments)  # JOIN-CAM-2 is for Storyboard takes
     assert frozen.experimental_opt_in is True and frozen.assembly.clip_name == "two_shot"
 
 
