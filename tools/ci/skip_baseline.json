@@ -1,9 +1,9 @@
 {
- "source": "hosted full-suite run 49029044884 (pull request, whole census, 659 skipped), 2026-12-12; windows only +3 for the AUDIT-14 updater tests",
+ "source": "hosted full-suite run 49029044884 (pull request, whole census, 659 skipped), 2026-12-12; windows only +3 for the AUDIT-14 updater tests; optional dependency +7 for the JOIN-CAM tests that read frames",
  "groups": [
   {"name": "ffmpeg", "ceiling": 342, "pattern": "ffmpeg|ffprobe"},
   {"name": "opt-in or host evidence", "ceiling": 16, "pattern": "opt-in|STABLENEW_|(on|for) this host|ordinary terminal|^collection skipped"},
-  {"name": "optional dependency", "ceiling": 18, "pattern": "could not import|opencv"},
+  {"name": "optional dependency", "ceiling": 25, "pattern": "could not import|opencv"},
   {"name": "windows only", "ceiling": 286, "pattern": "windows|DPAPI|junction|suspended|real widget geometry"}
  ]
 }

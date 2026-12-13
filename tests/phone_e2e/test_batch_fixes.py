@@ -14,7 +14,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, pair, wait_for
 from tests.phone_e2e.test_batch_clips import select
 from tests.phone_e2e.test_batch_select import lane_sections
 from tests.phone_e2e.test_review_lanes_triage import long_press
@@ -100,7 +100,7 @@ def start(phone, gateway, count: int = 4, *, batch: bool = True, present: bool =
 
 
 def open_sheet(phone, action: str, count: int) -> None:
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     phone.locator(".do-entry", has_text=action).click()
     noun = "picture" if count == 1 else "pictures"
     expect(phone.get_by_role("heading", name=f"{action}: {count} {noun}")).to_be_visible()
@@ -126,7 +126,7 @@ def test_fix_hands_for_three_pictures_is_one_sheet_n_prepares_one_summary_and_n_
     _refs, tiles = start(phone, gateway)
     ids = select(phone, tiles, 3)
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     expect(phone.locator(".do-entry", has_text="Fix hands")).to_contain_text("3 of 3")
     phone.locator(".do-entry", has_text="Fix hands").click()
     expect(phone.get_by_role("heading", name="Fix hands: 3 pictures")).to_be_visible()
@@ -285,7 +285,7 @@ def test_a_pc_that_does_not_offer_batches_has_no_fix_entries(phone, gateway) -> 
     tiles.nth(1).click()
 
     expect(phone.locator(".selectbar").get_by_role("button")).to_have_text(["Delete ▾", "Keep ▾"])
-    expect(phone.get_by_role("button", name="Do ▾")).to_have_count(0)
+    expect(hook(phone, "core.do")).to_have_count(0)
 
 
 def test_do_in_a_lane_counts_out_clips_and_models_that_cannot(phone, gateway) -> None:
@@ -313,7 +313,7 @@ def test_do_in_a_lane_counts_out_clips_and_models_that_cannot(phone, gateway) ->
 
     long_press(phone, rows(phone, "Waiting").first)
     phone.get_by_role("button", name="Select all", exact=True).click()
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
 
     hands = phone.locator(".do-entry", has_text="Fix hands")
     expect(hands).to_contain_text("1 of 3")

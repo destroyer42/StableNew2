@@ -14,7 +14,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, pair, wait_for
 from tests.phone_e2e.test_batch_clips import select
 
 QUEUE = ("review", "queue")
@@ -72,7 +72,7 @@ def start(phone, gateway, count: int = 3, *, tweak: bool = True, present: bool =
 
 
 def open_sheet(phone, count: int) -> None:
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     phone.locator(".do-entry", has_text="Tweak prompt").click()
     noun = "picture" if count == 1 else "pictures"
     expect(phone.get_by_role("heading", name=f"Tweak prompt: {count} {noun}")).to_be_visible()
@@ -163,7 +163,7 @@ def test_tweak_prompt_for_three_pictures_is_one_sheet_n_prepares_a_row_each_and_
     tiles = start(phone, gateway)
     ids = select(phone, tiles, 3)
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     expect(phone.locator(".do-entry", has_text="Tweak prompt")).to_contain_text("3 of 3")
     phone.locator(".do-entry", has_text="Tweak prompt").click()
     expect(phone.get_by_role("heading", name="Tweak prompt: 3 pictures")).to_be_visible()
@@ -354,7 +354,7 @@ def test_a_pc_that_does_not_offer_tweak_prompt_has_no_entry_for_it(phone, gatewa
     tiles = start(phone, gateway, 2, tweak=False)
     select(phone, tiles, 2)
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
 
     expect(
         phone.locator(".do-entry", has_text="Fix hands")

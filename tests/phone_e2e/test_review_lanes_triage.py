@@ -17,6 +17,7 @@ from tests.phone_e2e.harness import (
     RUN,
     SCHEMA_VERSION,
     decisions,
+    hook,
     pair,
     ready,
     release_held,
@@ -175,6 +176,10 @@ def review_all(phone, count: int) -> None:
 
 def chip(phone, name: str):
     return phone.locator(".chiprow").get_by_role("button", name=name, exact=True)
+
+
+def gallery_chip(phone):
+    return hook(phone, "chips.choice").and_(phone.locator(".chiprow [data-chip='gallery']"))
 
 
 def sent(gateway, count: int = 1) -> dict[str, dict[str, Any]]:
@@ -413,13 +418,13 @@ def test_the_album_picker_and_keep_reasons(phone, gateway) -> None:
     revision = start(phone, gateway, count=3)
     review_all(phone, 3)
     swipe(phone, 220, 0)
-    chip(phone, "Gallery ▾").click()
+    gallery_chip(phone).click()
     phone.locator(".sheet").get_by_role("button", name="Portraits").click()
     expect(phone.locator(".chiprow-title")).to_have_text("Kept → Gallery · Portraits")
 
     ready(phone)
     swipe(phone, 220, 0)
-    chip(phone, "Gallery ▾").click()
+    gallery_chip(phone).click()
     expect(phone.locator(".sheet .choices button").nth(1)).to_have_text("Portraits")  # used last
     phone.get_by_label("New album name").fill("bad/name")
     phone.get_by_role("button", name="Add album").click()
