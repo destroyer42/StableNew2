@@ -99,6 +99,7 @@ def arm(
     rows = form_rows(form)
     index = slot_index(variable)
     text = str(raw).strip()
+    chosen: dict[str, Any] | None
     if is_strength(variable):
         row = rows[index]
         if not row:

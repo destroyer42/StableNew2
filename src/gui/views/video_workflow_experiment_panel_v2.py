@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
+from functools import partial
 from tkinter import ttk
 from typing import Any
 
@@ -60,7 +61,7 @@ class WorkflowExperimentPanel(ttk.Frame):
         self.bind("<Destroy>", self._on_destroy, add="+")
         self._session = session
         self._form_reader = read_form
-        self._read_helpers = read_helpers or (lambda: None)
+        self._read_helpers: Callable[[], Any] = read_helpers or (lambda: None)
         self._on_queued = on_queued
         self._on_review = on_review
         self._on_change = on_change
@@ -303,7 +304,7 @@ class WorkflowExperimentPanel(ttk.Frame):
                     text,
                     projection=helpers.projection,
                     rows=helpers.rows(),
-                    on_change=lambda raw, i=index: self._on_candidate(i, raw),
+                    on_change=partial(self._on_candidate, index),
                 )
             elif control["kind"] == "text":
                 widget = tk.Text(self.candidates_frame, height=2, wrap="word")

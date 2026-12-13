@@ -40,7 +40,6 @@ def build_helper_value(
             width=30,
         )
         combo.bind("<<ComboboxSelected>>", lambda _e: on_change(ids[variable.get()]), add="+")
-        combo._experiment_var = variable  # keep the variable alive with the widget
         return combo
 
     row = rows[helper_variants.slot_index(control["name"])] or {}
@@ -74,7 +73,6 @@ def build_helper_value(
             state="normal" if _has(half) else "disabled",
         ).grid(row=0, column=2 + 2 * position, sticky="w")
         variable.trace_add("write", changed)
-    frame._experiment_vars = variables
     return frame
 
 
