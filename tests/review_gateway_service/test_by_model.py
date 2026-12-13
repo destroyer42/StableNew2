@@ -1,0 +1,95 @@
+"""LEARNED-FIX-1: pictures for "Test it", looked up by model however old they are."""
+
+from __future__ import annotations
+
+import pytest
+from review_gateway import by_model
+
+from src.utils.checkpoint_identity import checkpoint_key
+from tests.review_gateway_service.test_stage_groups import member, publish
+
+
+def picture(rig, name: str, model: str = "juggernaut", **options) -> dict[str, str]:
+    """Publish one item of ``model``, a minute after the one before."""
+
+    rig.clock.advance(minutes=1)
+    manifest, blobs = rig.manifest(name, **options)
+    manifest["display"]["model"] = model
+    response = rig.sync.post("/sync/v1/items", json=manifest)
+    assert response.status_code == 200, response.text
+    for digest in response.json()["missing"]:
+        assert rig.sync.put(f"/sync/v1/media/{digest}", content=blobs[digest]).is_success
+    return manifest["item"]
+
+
+def found(rig, model: str | None = "juggernaut", **options) -> list[str]:
+    entries = by_model.pictures(rig.gateway.store, model, **options)
+    return [entry["library_id"].removeprefix("lib-").rstrip("_") for entry in entries]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "juggernautXL_v9.safetensors",
+        "SDXL\\sub/Model.ckpt [0a1b2c3d]",
+        "Label [models/inner.sft]",
+        "plain.name.v1",
+        "weights.bin",
+        "[abc]",
+        "a [b] c",
+        "",
+        None,
+    ],
+)
+def test_the_model_key_is_the_one_the_pc_writes(name) -> None:
+    assert by_model.model_key(name) == checkpoint_key(name)
+
+
+def test_old_pictures_are_found_behind_newer_clip_groups(rig) -> None:
+    rig.pair()
+    picture(rig, "old", "XL/JuggerNaut.safetensors [abc123]", run_id="20260101_000000_old")
+    for index in range(32):
+        picture(rig, f"clip{index}", kind="video", run_id=f"20261201_{index:06d}_clips")
+
+    assert found(rig) == ["old"]
+    assert by_model.models(rig.gateway.store) == ["juggernaut"]
+
+
+def test_deleted_left_out_kept_first_then_newest_and_capped(rig) -> None:
+    rig.pair()
+    kept = picture(rig, "kept")
+    gone = picture(rig, "gone")
+    picture(rig, "older")
+    picture(rig, "newer")
+    picture(rig, "other", "dreamshaper")
+    assert rig.decide(kept, "keep").is_success
+    assert rig.decide(gone, "delete").is_success
+
+    assert found(rig) == ["kept", "newer", "older"]
+    assert found(rig, limit=2) == ["kept", "newer"]
+    assert found(rig, None) == ["other", "newer", "older", "kept"]
+    assert found(rig, "nobody") == []
+    assert found(rig, "") == []
+
+
+def test_a_model_with_only_deleted_pictures_is_not_listed(rig) -> None:
+    rig.pair()
+    assert rig.decide(picture(rig, "gone", "lost"), "delete").is_success
+    picture(rig, "here")
+
+    assert by_model.models(rig.gateway.store) == ["juggernaut"]
+
+
+def test_stage_versions_are_one_entry_and_count_once(rig) -> None:
+    rig.pair()
+    for order, name in ((1, "base"), (2, "detail")):
+        publish(rig, name, member(order))
+    picture(rig, "alone")
+
+    entries = by_model.pictures(rig.gateway.store, "juggernaut", limit=2)
+
+    assert len(entries) == 2
+    assert [m["library_id"] for m in entries[1]["group"]["members"]] == [
+        "lib-base____",
+        "lib-detail__",
+    ]
