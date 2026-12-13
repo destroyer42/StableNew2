@@ -98,18 +98,29 @@ class HelperLorasPanel(ttk.Frame):
 
     # ------------------------------------------------------------------ state
 
+    @property
+    def projection(self) -> dict[str, Any]:
+        """The selected workflow's helpers and limits; empty for one that takes none."""
+
+        return self._projection
+
+    def rows(self) -> list[dict[str, str] | None]:
+        """Each row's choice in its own place (``None``: that row is empty)."""
+
+        rows: list[dict[str, str] | None] = []
+        for helper, strengths in zip(self.helper_vars, self.strength_vars, strict=True):
+            item = self._helper(helper.get())
+            rows.append(
+                None
+                if item is None
+                else {"helper": item["id"], **{h: strengths[h].get().strip() for h in _HALVES}}
+            )
+        return rows
+
     def value(self) -> list[dict[str, str]] | None:
         """The chosen slots, or ``None``: nothing chosen, or a workflow without helpers is selected."""
 
-        slots: list[dict[str, str]] = []
-        for helper, strengths in zip(self.helper_vars, self.strength_vars, strict=True):
-            item = self._helper(helper.get())
-            if item is None:
-                continue
-            slots.append(
-                {"helper": item["id"], **{half: strengths[half].get().strip() for half in _HALVES}}
-            )
-        return slots or None
+        return [row for row in self.rows() if row] or None
 
     def restore(self, value: Any) -> None:
         """Show a saved or re-run choice; anything not listed here is left out (the job is rebuilt from the form)."""

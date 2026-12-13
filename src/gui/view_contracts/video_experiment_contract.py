@@ -17,6 +17,7 @@ from typing import Any
 
 from src.gui.view_contracts.background_work import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_control_copy import control_name, plain_message, to_shown
+from src.video import experiment_helper_variants as helper_variants
 
 MAX_CANDIDATES = 3  # mirrors the service limit; the service remains the authority
 
@@ -50,6 +51,21 @@ class QueueWork:
     plan: Any
 
 
+def helper_controls(projection: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """VARY-HELPERS: what Vary also offers on an engine that takes helpers (none for any other)."""
+
+    if not projection:
+        return []
+    return [
+        {
+            "name": name,
+            "label": label,
+            "kind": "helper_strength" if helper_variants.is_strength(name) else "helper",
+        }
+        for name, label in helper_variants.HELPER_VARIABLES.items()
+    ]
+
+
 def format_value(value: Any) -> str:
     if isinstance(value, float):
         return f"{value:g}"
@@ -62,6 +78,7 @@ def _preview_view(
     """The plan with the plain control names and the values as the form shows them (VUX-8)."""
 
     by_name = {str(control["name"]): control for control in controls}
+    baseline = None if variable in helper_variants.HELPER_VARIABLES else 0  # helper clips: none
     name = control_name(by_name[variable]) if variable in by_name else plan.variable_label
     return ExperimentPreviewView(
         experiment_id=plan.experiment_id,
@@ -70,7 +87,7 @@ def _preview_view(
         common_seed="n/a" if plan.common_seed is None else str(plan.common_seed),
         arms=tuple(
             (
-                f"{arm.label} (baseline)" if arm.index == 0 else arm.label,
+                f"{arm.label} (baseline)" if arm.index == baseline else arm.label,
                 f"{name} = {to_shown(variable, format_value(arm.value))}",
             )
             for arm in plan.arms
@@ -126,13 +143,28 @@ class VideoExperimentSession:
     def variable_control(self) -> dict[str, Any] | None:
         return next((c for c in self.controls if c["name"] == self.variable_name), None)
 
+    @property
+    def helper_variable(self) -> bool:
+        """The listed values are all the clips (2 to 4), with no form value beside them."""
+
+        return self.variable_name in helper_variants.HELPER_VARIABLES
+
+    @property
+    def value_limits(self) -> tuple[int, int]:
+        if self.helper_variable:
+            return helper_variants.MIN_HELPER_VALUES, helper_variants.MAX_HELPER_VALUES
+        return 1, MAX_CANDIDATES
+
+    def _blank_values(self) -> list[str]:
+        return [""] * self.value_limits[0]
+
     def apply_controls(self, controls: Sequence[Mapping[str, Any]] | None) -> None:
         declared = [dict(control) for control in controls or []]
         if declared == self.controls:
             return
         self.controls = declared
         self.variable_name = declared[0]["name"] if declared else ""
-        self.candidates = [""]
+        self.candidates = self._blank_values()
         if not declared:
             self.enabled = False
         self._clear_preview("")
@@ -146,18 +178,18 @@ class VideoExperimentSession:
     def select_variable(self, name: str) -> None:
         if name in {control["name"] for control in self.controls} and name != self.variable_name:
             self.variable_name = name
-            self.candidates = [""]
+            self.candidates = self._blank_values()
             self._clear_preview("")
 
     def add_candidate(self) -> bool:
-        if len(self.candidates) >= MAX_CANDIDATES:
+        if len(self.candidates) >= self.value_limits[1]:
             return False
         self.candidates.append("")
         self._clear_preview("")
         return True
 
     def remove_candidate(self, index: int) -> bool:
-        if len(self.candidates) <= 1 or not 0 <= index < len(self.candidates):
+        if len(self.candidates) <= self.value_limits[0] or not 0 <= index < len(self.candidates):
             return False
         del self.candidates[index]
         self._clear_preview("")

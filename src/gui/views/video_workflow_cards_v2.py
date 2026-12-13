@@ -209,6 +209,7 @@ def build_variants_card(tab: Any, body: tk.Misc) -> None:
         on_review=tab._on_open_experiment_review,
         on_change=tab._refresh_queue_gate,
         show_actions=False,
+        read_helpers=lambda: getattr(tab, "helper_loras_panel", None),
     )
     tab.experiment_panel.grid(row=0, column=0, columnspan=4, sticky="ew")
 
