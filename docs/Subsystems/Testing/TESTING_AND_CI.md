@@ -58,12 +58,12 @@ Local classification: `python tools/ci/validation_plan.py --files a.md b.py` pri
 | # | Step | Script / command | What it enforces |
 |---|---|---|---|
 | 1 | Repository completeness | `tools/ci/check_repository_completeness.py` | Every `src/**/*.py` is tracked (no untracked, ignored or missing source), parses, and every statically imported `src.*` module exists. |
-| 2 | Controller surface ratchet | `tools/ci/check_controller_surface.py` | Physical-line ceilings for named top-level controllers (`ceilings`) and other named modules, today the executor (`module_ceilings`), in `tools/ci/controller_surface_baseline.json`; any other top-level `src/controller/*.py` must stay under `new_controller_limit`. Growth, an unlowered ceiling and a deleted target all fail. |
+| 2 | Controller surface ratchet | `tools/ci/check_controller_surface.py` | Line limits for every `src` file (section 7, file size). |
 | 3 | Ruff | `ruff check .` | Raw zero with the `pyproject.toml` rule set (`E W F I B C4 UP`, `E501` ignored). No baseline. |
 | 4 | mypy smoke | `tools/ci/run_mypy_smoke.py` | Ten explicit typed seams in `MYPY_SMOKE_TARGETS`, strict, `--follow-imports=silent`. |
 | 5 | mypy ratchet | `tools/ci/run_mypy_ratchet.py` | Per-file error count over all of `src` may not exceed `tools/ci/mypy_baseline.json`. |
-| 6 | Ruff ratchets | `tools/ci/run_ruff_ratchets.py` | Formatting (files `ruff format` would change) and per-file counts of `BLE001`, `S110`, `S112` in `src`, against `tools/ci/ruff_ratchet_baseline.json`. |
-| 7 | Architecture ratchets | `tools/ci/run_architecture_ratchets.py` | AST counts per `src` file for `daemon_threads`, `raw_threads`, `utils_upward_imports`, `controller_gui_imports` and `ai_assist_forbidden_imports` (`src/ai_assist` may import only `ai_assist`, `utils` and `prompting`; baseline 0) and `non_atomic_writes` (text-mode `open(..., "w")`, `.write_text(` and `json.dump(` in `src` outside `src/utils/atomic_io.py` and the reasoned `NON_ATOMIC_WRITE_ALLOWLIST`; STORE-ATOMIC-913), against `tools/ci/architecture_baseline.json`. |
+| 6 | Ruff ratchets | `tools/ci/run_ruff_ratchets.py` | Formatting, blind/silent excepts and function complexity (section 7). |
+| 7 | Architecture ratchets | `tools/ci/run_architecture_ratchets.py` | AST counts per `src` file (section 7): `daemon_threads`, `raw_threads`, `utils_upward_imports`, `controller_gui_imports`, `ai_assist_forbidden_imports` (`src/ai_assist` may import only `ai_assist`, `utils` and `prompting`; baseline 0), `non_atomic_writes` (STORE-ATOMIC-913) and `broad_excepts`. |
 | 8 | Controller Tk import boundary | `tools/ci/check_controller_tk_boundary.py` | Zero-tolerance AST check: no `src/controller` module's import-time transitive closure reaches `tkinter` (section 7a). |
 | 9 | Isolated collection | `tools/ci/run_collection_gate.py` | `pytest --collect-only` of `tests/` (minus the four excluded trees) in a temp cwd; fails on any collection error or repository change. |
 | 10 | Required smoke | `tools/ci/run_required_smoke.py` | Pytest `-x -q` over the positive lists `REQUIRED_SMOKE_TARGETS` and `CONTRACT_GATE_TARGETS` (below). |
@@ -104,15 +104,16 @@ Desktop pixel/DPI containment is a Windows support contract. The lane also runs
 
 ## 7. Ratchets and how baselines change
 
-A ratchet lets recorded debt shrink and never grow. For the mypy, ruff and architecture ratchets all three outcomes fail the gate: a regression (more than baseline; a file absent from the baseline must have zero), and an improvement that is not recorded (the message says to run `--update`). So a PR that fixes debt must lock it in in the same PR.
+A ratchet lets recorded debt shrink and never grow. For every ratchet all three outcomes fail the gate: a regression (more than baseline; a file absent from the baseline must have zero), and an improvement that is not recorded (the message says to run `--update`). So a PR that fixes debt must lock it in in the same PR.
 
 | Ratchet | Baseline file | Measured | Update |
 |---|---|---|---|
 | mypy | `tools/ci/mypy_baseline.json` | strict errors per `src` file, with `--no-site-packages --platform linux --python-version 3.14`, import errors ignored (counts must not depend on what is installed) | `python tools/ci/run_mypy_ratchet.py --update` |
 | format | `tools/ci/ruff_ratchet_baseline.json` (`format.files`) | files `ruff format --check .` would change; a file outside the list must be formatted | `ruff format <file>` for a new file; `python tools/ci/run_ruff_ratchets.py --update` after formatting a baselined one |
 | blind/silent excepts | same file (`rules.counts`) | per `src` file `BLE001`, `S110`, `S112` (selected only by this script, not by `ruff check .`) | `python tools/ci/run_ruff_ratchets.py --update` |
-| architecture | `tools/ci/architecture_baseline.json` | `daemon=True` threads, `threading.Thread(` outside `src/utils/thread_registry.py`, `src/utils` importing a higher layer, `src/controller` importing `src.gui`, plain truncating file writes outside `atomic_io` | `python tools/ci/run_architecture_ratchets.py --update` |
-| controller surface | `tools/ci/controller_surface_baseline.json` | physical lines of named top-level controllers and of `module_ceilings` files; `new_controller_limit` for other controllers | edit the JSON by hand (no `--update`); lower a ceiling when a controller shrinks |
+| function complexity | same file (`rules.counts`) | functions over complexity 25 (`C901`) per `src` file; `noqa` does not exempt. Split the function | same |
+| architecture | `tools/ci/architecture_baseline.json` | `daemon=True`; `threading.Thread(` outside `src/utils/thread_registry.py`; `src/utils` importing a higher layer; `src/controller` importing `src.gui`; `open(..., "w")`, `.write_text(` and `json.dump(` outside `src/utils/atomic_io.py` and `NON_ATOMIC_WRITE_ALLOWLIST`; `except Exception` and bare `except:` (catch a named exception) | `python tools/ci/run_architecture_ratchets.py --update` |
+| file size | `tools/ci/controller_surface_baseline.json` | physical lines: a ceiling per listed controller and per `src` file that had 1,500 or more; listed files of 801 to 1,499 stay below 1,500; any other `src` file 800 (other controllers `new_controller_limit`). Extract a module | `python tools/ci/check_controller_surface.py --update` (only lowers or drops) |
 
 Policy [V: script messages, `AGENTS.md` section 4]: `--update` is for deliberate improvements. When a count regresses, fix the code ("do not raise the baseline"). Raising a controller ceiling needs explicit architecture approval. A split that only moves lines into a new file is not decomposition (audit C5) [A].
 
