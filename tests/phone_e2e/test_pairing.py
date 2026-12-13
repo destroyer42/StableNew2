@@ -43,7 +43,7 @@ def test_a_revoked_phone_is_sent_back_to_pairing(phone, gateway) -> None:
 
 # --- PHONE-CORE PP-1: the QR's link, "#/pair/<code>" ------------------------------------------------------------------
 
-SCANNED = f"{CODE[:4]}-{CODE[4:]}"  # as the PC shows it, and as its QR link carries it
+SCANNED = f"{CODE[:3]}-{CODE[3:6]}-{CODE[6:]}"  # as the PC shows it, and as its QR link carries it
 
 
 def test_a_scanned_link_fills_the_code_and_leaves_no_trace_of_it_in_history(phone, gateway) -> None:
@@ -62,8 +62,8 @@ def test_a_scanned_link_fills_the_code_and_leaves_no_trace_of_it_in_history(phon
     phone.go_back()
     phone.go_forward()
     expect(phone.locator("#title")).to_have_text("Pair this phone")
-    assert CODE[4:] not in phone.url
-    assert not [url for url in asked if CODE[4:] in url], "the fragment never leaves the phone"
+    assert CODE[6:] not in phone.url
+    assert not [url for url in asked if CODE[6:] in url], "the fragment never leaves the phone"
 
     phone.goto(f"/#/pair/{SCANNED}")
     phone.get_by_role("button", name="Pair this phone").click()

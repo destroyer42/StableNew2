@@ -23,7 +23,7 @@ from tests.review_gateway_service.conftest import SCHEMA_PATH, SCHEMA_VERSION, S
 from tests.review_gateway_service.labels_file import label
 
 RUN = "20261125_101500_pack"
-CODE = "K7QF2M9D"
+CODE = "K7QF2M9DA"
 #: The opening lines of a ``page.evaluate`` that imports the page's own modules: ``await load("slots.js")``.
 LOAD = (
     "const v = document.querySelector('script[type=\"module\"]').src.match(/\\/s\\/([0-9a-f]+)\\//)[1];"
