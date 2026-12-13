@@ -1696,11 +1696,10 @@ would change, why, the evidence count and whether it is from controlled ratings 
 Observed evidence never offers a default (OD-L1). **Undo** under What changed is confirmed too. A journal entry's keep
 rate reads "not enough yet" until 30 decided pictures are on each side.
 
-**Test it** is P6 (`learning_experiment`), not a second test path. The phone offers recent
-pictures made with the card's model, opens the Learning test builder with the card's variable, and names the card in
-the request. The PC refuses another model's picture or more than 16 pictures, then prepares as for any phone test.
-Nothing is queued until **Queue** is confirmed. The queued test is recorded as the card's decision, and the card then
-shows the date. A card that varies something a phone test cannot (a model-level card) leaves the variable to the owner.
+**Test it** is P6 (`learning_experiment`). The gateway finds pictures by model (`/api/test-pictures`, `by_model.py`),
+however old, kept first; a model with none is not offered. **Test a setting** lists recent ones. An older gateway walks
+the newest groups. The PC refuses another model's picture or over 16. Nothing is queued until **Queue** is confirmed;
+the queued test is the card's decision, and the card shows the date. A model-level card leaves the variable to the owner.
 
 **The wire** (additive).
 - Gateway feature `learning_loop`. The PC publishes the catalog section `learned` only to a gateway listing it.
