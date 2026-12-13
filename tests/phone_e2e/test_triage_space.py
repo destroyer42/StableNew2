@@ -1,7 +1,7 @@
 """The review screen's room for the picture, in a real browser (owner, 2026-11-29).
 
 "I need the images given more space. Two thin rows can be devoted to the new chips, but the old chips should be moved
-to their respective workflow. [...] It should be 3/4 of more devoted to image." At 375 x 812 and 412 x 915, in every
+to their respective workflow. [...] It should be 3/4 of more devoted to image." At every size in sizes.SIZES, in every
 state of the triage (before deciding, after Delete, after Keep, with a lane chosen), with the PC's lists and without:
 
 - the picture has at least 75% of the height under the header;
