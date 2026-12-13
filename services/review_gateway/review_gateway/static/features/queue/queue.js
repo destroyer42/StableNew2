@@ -6,6 +6,7 @@ import { api } from "../../core/api.js";
 import { refreshSection, section } from "../../core/catalog.js";
 import { el, show } from "../../core/dom.js";
 import { bus } from "../../core/bus.js";
+import { pace } from "../../core/live.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
@@ -28,6 +29,7 @@ let pages = 1;
 let known = false; // the gateway has said what this phone may do
 let busy = false; // one operation is asked at a time
 let pc = { now: null, age: undefined, offline: false }; // the gateway's last word on the PC; undefined: not yet asked
+let asked = -Infinity; // when the gateway was last asked about the PC
 let drawn = ""; // what is on screen, so an unchanged queue is not redrawn under a finger
 
 export function leave() {
@@ -80,10 +82,19 @@ function elapsed(startedAt) {
 }
 
 async function look(now = false) {
-  await Promise.all([refreshSection("queue", now ? 0 : LOOK_MS - 1000), readPresence()]);
+  const due = now || Date.now() - asked >= pace(LOOK_MS - 1000, asked);
+  if (due) asked = Date.now();
+  await Promise.all([refreshSection("queue", now ? 0 : LOOK_MS - 1000), due && readPresence()]);
   if (!open || !open.alive()) return;
   draw();
   tick();
+}
+
+// PHONE-UX-20: the gateway says the PC is back, or that its state is another.
+export function presenceChanged() {
+  if (!open) return;
+  asked = -Infinity;
+  look();
 }
 
 // The running job's time moves on without the rest being redrawn.

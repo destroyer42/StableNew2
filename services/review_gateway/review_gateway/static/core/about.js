@@ -1,10 +1,12 @@
 // The Settings screen (PHONE-CORE 2.3): which version this is, whether the phone keeps it, and Repair.
 
 import { api } from "./api.js";
+import { bus } from "./bus.js";
 import { el, show } from "./dom.js";
 import { confirmSheet } from "./confirm.js";
 import { row } from "./kit/row.js";
 import { t } from "./labels.js";
+import { isLive } from "./live.js";
 import { mediaStats } from "./media-cache.js";
 import { screenBlock } from "./screen.js";
 import { describe, repair } from "./sw-client.js";
@@ -48,6 +50,13 @@ const pictureLine = (found) =>
     }),
   });
 
+// PHONE-UX-20: whether the gateway tells this phone of changes, or the phone asks on its timers.
+const liveText = () => t(isLive() ? "core.live_on" : "core.live_off");
+bus.on("live:state", () => {
+  const line = document.getElementById("about-live");
+  if (line) line.textContent = liveText();
+});
+
 export async function showSettings(view) {
   const saved = await window.caches?.has(`rg-shell-${pageVersion()}`);
   const pictures = await mediaStats();
@@ -65,6 +74,7 @@ export async function showSettings(view) {
       class: "muted",
       text: t(saved ? "core.saved" : "core.not_saved_yet"),
     }),
+    el("p", { id: "about-live", class: "muted", text: liveText(), hook: "core.live" }),
     pictureLine(pictures),
     kept
       ? null

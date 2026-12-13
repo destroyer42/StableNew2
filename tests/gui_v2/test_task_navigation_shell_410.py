@@ -561,10 +561,11 @@ def test_a_tab_whose_constructor_fails_shows_a_placeholder_and_is_recorded(
     def explode(*_args, **_kwargs):
         raise RuntimeError("svd constructor exploded")
 
-    monkeypatch.setattr("src.gui.main_window_v2.SVDTabFrameV2", explode)
+    monkeypatch.setattr("src.gui.lazy_tabs_v2.SVDTabFrameV2", explode)
     harness = GuiV2Harness(tk_root)
     try:
         window = harness.window
+        assert window.get_tab("svd") is not None  # AUDIT-23C: built when first asked for
         assert "svd constructor exploded" in window.tab_failures()["svd"]
         assert window.get_tab("svd") is not None  # the placeholder really is in the notebook
         assert str(window.get_tab("svd")) in [str(w) for w in window.center_notebook.tabs()]

@@ -21,8 +21,10 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import catalog_sections, paging
+from .by_model import phone_test_picture_routes
 from .deploy_inbox import deployed_commit
 from .errors import GatewayError
+from .event_routes import phone_event_routes
 from .media import is_digest
 from .motion_routes import phone_motion_routes
 from .motion_store import MotionStore
@@ -488,8 +490,10 @@ def build_phone_app(
             Route("/api/admin/updates", update_requests, methods=["POST"]),
             Route("/api/admin/updates/{record_id}", update_request, methods=["GET"]),
             Route("/media/{library_id}/{sha256}/{variant}", media, methods=["GET"]),
+            *phone_test_picture_routes(store, session),
             *phone_rating_routes(ratings, session),
             *phone_timing_routes(timings, session),
+            *phone_event_routes(store, session),
             *(phone_motion_routes(motions, session) if motions is not None else []),
         ],
         middleware=[Middleware(_Guard)],

@@ -148,6 +148,8 @@ class TkPresentationActions:
     def _require_destination(self, tab_name: str, setter: str, label: str, kind: str) -> None:
         if not self._available():
             raise RuntimeError("Presentation actions are detached")
+        if tab_name.removesuffix("_tab") in getattr(self._window, "_deferred_tabs", ()):
+            return  # not built yet: the delivery builds it on the GUI thread
         tab = getattr(self._window, tab_name, None)
         if tab is None:
             raise RuntimeError(f"{label} tab is not available")

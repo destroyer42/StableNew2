@@ -397,6 +397,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `job_history_panel_v2.py`: Compact job history renderer for the Pipeline tab
 - `klein_lora_selection_dialog.py`: One batch review of ordered verified candidates, on the Tk thread only
 - `layout_v2.py`: Apply shared Tk grid rules and reversible compact layout adjustments to workspace widgets
+- `lazy_tabs_v2.py`: AUDIT-23C: rarely used tabs are built on first open
 - `learning_state.py`: Define serializable Learning experiment, variant, and image-reference state
 - `licence_attestation_dialog.py`: The desktop's per-job licence confirmation (VID-CAND-LTX25), asked at Queue and never saved
 - `live_update_dialog.py`: Desktop control for the live update (LAUNCH-UPDATE-1): Update and restart, the remote-update switch, the rece…
@@ -1241,6 +1242,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `comfy_process_manager.py`: Own managed ComfyUI startup, health checks, launch flag evidence, and child process shutdown
 - `comfy_progress.py`: Show what a running ComfyUI prompt is doing (phase, sampling step, ETA), read from its loopback websocket
 - `comfy_runtime_setup.py`: Toolkit-neutral facts about how ComfyUI is configured, what this process is running, and what that means (PR-…
+- `comfy_warm_family.py`: Which held Comfy process a job may reuse across workflows (WARM-FAMILY-64)
 - `comfy_workflow_backend.py`: Execute frozen Comfy video requests and collect artifacts, provenance, and runtime liveness evidence
 - `conditioning_advisories.py`: Advisories for the effective conditioning of a driving clip (PR-VID-MOTION-430)
 - `conditioning_inspection.py`: What the operator should inspect, and which engines a selected motion asset can honestly go to (PR-VID-MOTION…

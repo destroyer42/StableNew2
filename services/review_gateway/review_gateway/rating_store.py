@@ -266,9 +266,8 @@ class RatingStore:
         _check_manifest(manifest)
         task_id, shape, now = manifest["task_id"], _shape(manifest), self._now()
         with self.store.write() as db:
-            row = db.execute(
-                "SELECT shape FROM rating_task WHERE task_id = ?", (task_id,)
-            ).fetchone()
+            listed = "SELECT shape, state, ready_at FROM rating_task WHERE task_id = ?"
+            row = db.execute(listed, (task_id,)).fetchone()
             if row is not None and row["shape"] != shape:
                 used = db.execute(
                     "SELECT 1 FROM rating_answer WHERE task_id = ? UNION ALL"
@@ -306,6 +305,9 @@ class RatingStore:
                     "UPDATE rating_task SET ready_at = COALESCE(ready_at, ?) WHERE task_id = ?",
                     (now, task_id),
                 )
+            current = db.execute(listed, (task_id,)).fetchone()
+        if current["ready_at"] is not None and (row is None or tuple(row) != tuple(current)):
+            self.store.events.raised("lists")  # PHONE-UX-20: Home shows the open tasks
         return ("incomplete" if missing else "ready"), missing
 
     def upload(self, digest: str) -> MediaWriter | None:

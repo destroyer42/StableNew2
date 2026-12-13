@@ -34,7 +34,10 @@ def prepare(
 
 def submit(controller, plan):
     summary = describe_photo_plan(plan)
-    tab = getattr(getattr(controller, "main_window", None), "photo_optimize_tab", None)
+    # Only a tab already built: this may run off the GUI thread.
+    tab = getattr(getattr(controller, "main_window", None), "__dict__", {}).get(
+        "photo_optimize_tab"
+    )
     show = getattr(tab, "show_submission_summary", None)
     if callable(show):
         controller._ui_dispatch(lambda: show(summary))

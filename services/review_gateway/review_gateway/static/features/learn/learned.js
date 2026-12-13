@@ -17,7 +17,7 @@ import { closedView, openView } from "./open.js";
 const TITLE = "Learned";
 const SHOWN = 3; // the rest are behind "More"
 const PICTURES = 24;
-const GROUPS = 30; // the newest groups looked through for a picture of the model
+const GROUPS = 30; // the newest groups looked through, where the gateway cannot look pictures up by model
 // The PC publishes what changed on its next sync cycle, so look again until the section moves.
 const FOLLOW_MS = 2500;
 const FOLLOW_TRIES = 16;
@@ -131,9 +131,34 @@ export async function act(title, request, oneTap, canWait = true, watched = "lea
   await exchange({ step, ...request.params }, oneTap ? "Telling the PC…" : "Asking the PC for a summary…");
 }
 
+// --- pictures to test with ----------------------------------------------------------------------------------------
+
+// LEARNED-FIX-1: the gateway looks pictures up by model, however old they are. ``null``: it could not say (an older
+// gateway, or no answer), and the phone does what it did before.
+async function lookedUp(path, name) {
+  try {
+    const found = (await api(path))[name];
+    return Array.isArray(found) ? found : null;
+  } catch {
+    return null;
+  }
+}
+
+export const storedPictures = (query) => lookedUp(`/api/test-pictures?${new URLSearchParams(query)}`, "items");
+
+// The keys of the models the phone holds a picture of, asked once for all cards.
+export async function testedModels() {
+  const found = await lookedUp("/api/test-pictures/models", "models");
+  return found && new Set(found);
+}
+
+export const testOffered = (card, models) => !models || !card.test || models.has(card.test.model_key);
+
+let withPictures = null;
+
 // --- the screen ---------------------------------------------------------------------------------------------------
 
-function cardActs(card) {
+function cardActs(card, models) {
   const target = { proposal: card.id };
   const about = (name) => ({ act: name, revision: card.revision });
   const isDefault = card.kind === "make_default";
@@ -142,7 +167,7 @@ function cardActs(card) {
     const label = isDefault ? "Accept" : "Noted";
     found.push(button(label, () => act(isDefault ? "Make it the default" : "Note it", { target, params: about("accept") }, !isDefault), true));
   }
-  if (card.acts.includes("test")) {
+  if (card.acts.includes("test") && testOffered(card, models)) {
     found.push(button("Test it", () => (location.hash = `#/learned/test/${card.id}`), true));
   }
   if (card.acts.includes("not_now")) found.push(button("Not now", () => act("Not now", { target, params: about("not_now") }, true)));
@@ -150,7 +175,7 @@ function cardActs(card) {
   return el("div", { class: "learned-acts" }, found);
 }
 
-function cardView(card, scope) {
+export function cardView(card, scope, models = withPictures) {
   return el("article", { class: "learn-card learned-card", "data-card": card.id }, [
     el("h3", { text: card.title }),
     el("p", { text: card.will }),
@@ -163,7 +188,10 @@ function cardView(card, scope) {
       card.kind === "make_default" ? el("p", { class: "muted", text: scope }) : null,
     ]),
     card.open ? openView(card, act) : null,
-    cardActs(card),
+    card.acts.includes("test") && !testOffered(card, models)
+      ? el("p", { class: "muted", text: `This phone has no picture made with ${card.test.model}, so it cannot be tested here.` })
+      : null,
+    cardActs(card, models),
   ]);
 }
 
@@ -223,7 +251,9 @@ async function ready(view, title) {
 }
 
 export async function showLearned(view) {
-  if (await ready(view, TITLE)) draw();
+  if (!(await ready(view, TITLE))) return;
+  withPictures = await testedModels();
+  if (view.alive()) draw();
 }
 
 // --- Test it ------------------------------------------------------------------------------------------------------
@@ -238,7 +268,10 @@ const modelKey = (name) =>
     .replace(/\.(safetensors|ckpt|pt|pth|gguf|bin)$/i, "")
     .toLowerCase();
 
+// ``recent``: only the newest groups could be looked through.
 async function picturesOf(key) {
+  const stored = await storedPictures({ model: key, limit: PICTURES });
+  if (stored) return { pictures: testSources(stored), recent: false };
   const found = [];
   const { runs } = await api("/api/runs");
   for (const run of runs.slice(0, GROUPS)) {
@@ -246,7 +279,7 @@ async function picturesOf(key) {
     found.push(...sources.filter(({ item }) => modelKey(item.display?.model) === key));
     if (found.length >= PICTURES) break;
   }
-  return found.sort((a, b) => b.kept - a.kept).slice(0, PICTURES);
+  return { pictures: found.sort((a, b) => b.kept - a.kept).slice(0, PICTURES), recent: true };
 }
 
 // #/learned/test/:id - pick a picture made with the card's model; the builder then asks the PC.
@@ -261,8 +294,9 @@ export async function showCardTest(id, view) {
     return show(title, true, note("StableNew on the PC does not offer Learning tests now."));
   }
   let pictures = [];
+  let recent = false;
   try {
-    pictures = await picturesOf(card.test.model_key);
+    ({ pictures, recent } = await picturesOf(card.test.model_key));
   } catch {
     return view.alive() && show(title, true, note("The gateway is not reachable from this phone."));
   }
@@ -275,7 +309,7 @@ export async function showCardTest(id, view) {
     note(
       pictures.length
         ? `Pick a picture made with ${card.test.model}. At most 16 pictures are made. Deleted pictures are not shown.`
-        : `No recent picture on this phone that you have not deleted was made with ${card.test.model}.`,
+        : `No ${recent ? "recent " : ""}picture on this phone that you have not deleted was made with ${card.test.model}.`,
     ),
     pictureGrid(pictures, "Test with picture", (item) => openTest(item, "", chosen)),
   );

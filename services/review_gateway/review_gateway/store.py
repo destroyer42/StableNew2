@@ -24,6 +24,7 @@ from typing import Any
 from . import catalog_sections, deferred, lane_policy, listing, stage_groups, upload_queue
 from .contract import SCHEMA_VERSION, Contract, ContractError
 from .errors import GatewayError
+from .events import Events
 from .media import MediaStore, MediaWriter
 from .wakeups import ANSWER_WAITERS, OUTBOX_WAITERS, Wakeup
 
@@ -46,6 +47,8 @@ BATCH_GROUP = "batch:"
 #: CLIP-REVIEW CR-3: the run id that lists one group of clip variants, every member whatever its state (a looked-up
 #: group, not an inbox group: the runs list never has it).
 CLIP_GROUP = "clipgroup:"
+#: PHONE-UX-20: one change that touches more lists than this is told as "some list".
+NAMED_RUNS = 50
 #: PHONE-FAST: not a group but every item still to be reviewed, across all groups (no run folder name looks like it).
 #: ``all:<source>`` is the same within one review section.
 STREAM = "all"
@@ -252,6 +255,8 @@ class Store:
         self.outbox_added = Wakeup(OUTBOX_WAITERS)
         #: PHONE-LATENCY: the PC answered a request (or the phone cancelled one); a phone's waiting read looks again.
         self.answered = Wakeup(ANSWER_WAITERS)
+        #: PHONE-UX-20: what has changed, for the phones' live update streams. Raised after the commit.
+        self.events = Events()
         with self.connection() as db:
             db.executescript(_TABLES)
             _migrate(db)
@@ -313,6 +318,7 @@ class Store:
             ).fetchone()
             if row is not None and row["purged_at"] is not None:
                 return "purged", []
+            before, left = _as_shown(db, key), _shown_in(db, [key])
             run_id = manifest["run_id"]
             batch_id = batch["batch_id"].lower() if batch else None
             batch_text = json.dumps(batch) if batch else None
@@ -400,6 +406,13 @@ class Store:
                     raise GatewayError(422, "size_mismatch")
             if not missing:
                 self._mark_ready(db, key)
+            # The PC publishes an item again when nothing about it is new; that is no news to a phone.
+            ready = db.execute(
+                "SELECT ready_at FROM item WHERE library_id = ? AND sha256 = ?", key
+            ).fetchone()["ready_at"]
+            news = ready is not None and _as_shown(db, key) != before
+            changed = left | _shown_in(db, [key]) if news else set()
+        self.events.raised(*changed)
         return ("incomplete" if missing else "ready"), missing
 
     def _mark_ready(self, db: sqlite3.Connection, key: tuple[str, str]) -> None:
@@ -426,6 +439,7 @@ class Store:
     def stored(self, digest: str) -> None:
         """Show every item that was waiting only for ``digest``."""
 
+        ready: list[tuple[str, str]] = []
         with self.write() as db:
             waiting = db.execute(
                 "SELECT DISTINCT library_id, sha256 FROM item_media JOIN item USING (library_id, sha256)"
@@ -439,6 +453,9 @@ class Store:
                 ).fetchall()
                 if all(self.media.size(row["digest"]) is not None for row in needed):
                     self._mark_ready(db, key)
+                    ready.append(key)
+            changed = _shown_in(db, ready)
+        self.events.raised(*changed)
 
     def withdraw(self, library_ids: list[str]) -> int:
         """Stop showing items that should never have been published (PHONE-FAST). Returns how many.
@@ -466,6 +483,8 @@ class Store:
                 [(now, *key) for key in keys],
             )
             self._release(db, keys)
+            changed = _shown_in(db, keys)
+        self.events.raised(*changed)
         return len(keys)
 
     def _release(self, db: sqlite3.Connection, purged: list[tuple[str, str]]) -> int:
@@ -509,23 +528,23 @@ class Store:
                 "UPDATE item SET source = ? WHERE library_id = ? AND source IS NULL",
                 [(source, library_id) for library_id, source in items],
             ).rowcount
-            db.executemany(
+            staged = db.executemany(
                 "UPDATE item SET stage_group = ?, stage_group_id = ?"
                 " WHERE library_id = ? AND stage_group IS NULL",
                 [
                     (json.dumps(group), group["group"], library_id)
                     for library_id, group in (groups or {}).items()
                 ],
-            )
-            db.executemany(
+            ).rowcount
+            clips = db.executemany(
                 "UPDATE item SET clip_group = ?, clip_group_id = ?"
                 " WHERE library_id = ? AND kind = 'video'"
-                " AND (clip_group_id IS NULL OR clip_group_id = ?)",
+                " AND (clip_group_id IS NULL OR clip_group_id = ?) AND clip_group IS NOT ?",
                 [
-                    (json.dumps(group), group["group"], library_id, group["group"])
+                    (text := json.dumps(group), group["group"], library_id, group["group"], text)
                     for library_id, group in (clip_groups or {}).items()
                 ],
-            )
+            ).rowcount
             # A rework result belongs to its original's section, whatever folder the PC wrote it to.
             db.execute(
                 "UPDATE item SET source = COALESCE((SELECT original.source FROM item AS original"
@@ -533,6 +552,8 @@ class Store:
                 " AND original.sha256 = item.parent_sha256), source)"
                 " WHERE parent_library_id IS NOT NULL"
             )
+        if max(named, staged, clips) > 0:  # the PC names the same items again on every pass
+            self.events.raised("lists", "run")
         return named
 
     def sections(self, seen: dict[str, str], *, groups: bool = False) -> dict[str, Any]:
@@ -866,10 +887,13 @@ class Store:
                 "UPDATE item SET latest_record_id = ? WHERE library_id = ? AND sha256 = ?",
                 (record["record_id"], *key),
             )
+            changed = _shown_in(db, [key])
             if decision["verdict"] == "delete":
                 deferred.cancel_for_delete(db, key, record["created_at"])
+                changed.add("actions")
             self._reconcile_upload(db, key)
         self.outbox_added.notify()
+        self.events.raised(*changed)
         return record["record_id"], "pending"
 
     # --- action requests (RG-140) --------------------------------------------------------------------------------
@@ -1008,6 +1032,7 @@ class Store:
                 ),
             )
         self.outbox_added.notify()
+        self.events.raised("actions")
         return record["record_id"], "pending"
 
     def action_record(self, device_id: str, record_id: str) -> dict[str, Any] | None:
@@ -1041,6 +1066,8 @@ class Store:
         with self.write() as db:
             cancelled = deferred.cancel(db, device_id, record_id, stamp(self.clock()))
         self.answered.notify()
+        if cancelled is not None:
+            self.events.raised("actions")
         return cancelled
 
     def deferred_requests(self, device_id: str) -> dict[str, Any]:
@@ -1054,18 +1081,24 @@ class Store:
 
     def set_choice_catalog(self, catalog: dict[str, Any]) -> None:
         with self.write() as db:
+            previous, _received = deferred.catalog(db)
             deferred.set_catalog(db, catalog, stamp(self.clock()))
+            current, _received = deferred.catalog(db)
+        if _undated(previous) != _undated(current):
+            self.events.raised("catalog/choices", "status")  # the backend's state is in it
 
     def set_catalog_section(self, section: dict[str, Any]) -> None:
         with self.write() as db:
             previous = catalog_sections.get(db, section["name"])
             catalog_sections.put(db, section, stamp(self.clock()))
+            changed = previous is None or previous["revision"] != section["revision"]
             # REVIEW-LANES: a lane's upload rule may have changed, so held and owed uploads follow the new lists.
-            if section["name"] == "review_lists" and (
-                previous is None or previous["revision"] != section["revision"]
-            ):
+            if section["name"] == "review_lists" and changed:
                 for key in lane_policy.unsettled(db):
                     self._reconcile_upload(db, key)
+        if changed:
+            name = section["name"]
+            self.events.raised("queue" if name == "queue" else f"catalog/{name}")
 
     def catalog_section(self, name: str) -> dict[str, Any] | None:
         with self.connection() as db:
@@ -1082,11 +1115,14 @@ class Store:
         """Keep the latest validated ``pc_status``; it is only ever shown to admin phones."""
 
         with self.write() as db:
+            row = db.execute("SELECT payload FROM pc_status WHERE id = 1").fetchone()
             db.execute(
                 "INSERT INTO pc_status VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET"
                 " payload = excluded.payload, received_at = excluded.received_at",
                 (json.dumps(status), stamp(self.clock())),
             )
+        if row is None or _undated(json.loads(row["payload"])) != _undated(status):
+            self.events.raised("status")
 
     def admin_view(self, device_id: str) -> dict[str, Any]:
         """What an admin phone shows: the PC's last status and this phone's recent update requests."""
@@ -1187,6 +1223,7 @@ class Store:
                 ),
             )
         self.outbox_added.notify()
+        self.events.raised("status", "actions")
         return record["record_id"], "pending"
 
     def outbox_undelivered(self) -> bool:
@@ -1207,10 +1244,12 @@ class Store:
 
         self.outbox_added.close()
         self.answered.close()
+        self.events.changed.close()
 
     def open_waiters(self) -> None:
         self.outbox_added.reopen()
         self.answered.reopen()
+        self.events.changed.reopen()
 
     def outbox_page(self, after: int, limit: int, *, last_seen: bool = False) -> dict[str, Any]:
         """``last_seen`` adds ``last_seen_at`` to each device (PHONE-CORE PP-1). Only a PC that asks gets it: an
@@ -1218,22 +1257,26 @@ class Store:
 
         with self.write() as db:
             now = self.clock()
-            deferred.pc_seen(db, now, stamp(now))
+            back = deferred.pc_seen(db, now, stamp(now))
             rows = db.execute(
                 "SELECT seq, record FROM outbox WHERE status = 'pending' AND seq > ?"
                 " ORDER BY seq LIMIT ?",
                 (after, limit + 1),
             ).fetchall()
             page = rows[:limit]
-            db.executemany(
-                "UPDATE outbox SET delivered_at = COALESCE(delivered_at, ?) WHERE seq = ?",
+            delivered = db.executemany(
+                "UPDATE outbox SET delivered_at = ? WHERE seq = ? AND delivered_at IS NULL",
                 [(stamp(self.clock()), row["seq"]) for row in page],
-            )
+            ).rowcount
             devices = db.execute(
                 "SELECT device_id, offer_id, label, enrolled_at, seen_at AS last_seen_at FROM device"
                 " WHERE revoked_at IS NULL ORDER BY enrolled_at DESC LIMIT ?",
                 (MAXIMUM_DEVICES,),
             ).fetchall()
+        if back:
+            self.events.raised("status")
+        if delivered > 0:  # a waiting request now reads as sent to the PC
+            self.events.raised("actions")
         return {
             "schema_version": SCHEMA_VERSION,
             "type": "outbox_page",
@@ -1278,9 +1321,16 @@ class Store:
                     record_id,
                 ),
             )
-            if row["kind"] != "admin_request":  # an admin request names no item
-                self._reconcile_upload(db, (row["library_id"], row["sha256"]))
+            changed = {"actions"}
+            if row["kind"] == "admin_request":  # it names no item
+                changed.add("status")
+            else:
+                key = (row["library_id"], row["sha256"])
+                self._reconcile_upload(db, key)
+                if row["kind"] == "decision":
+                    changed |= _shown_in(db, [key])
         self.answered.notify()
+        self.events.raised(*changed)
         return "recorded"
 
     # --- Immich (D3) --------------------------------------------------------------------------------------------
@@ -1424,7 +1474,15 @@ class Store:
                 "UPDATE device SET revoked_at = COALESCE(revoked_at, ?) WHERE device_id = ?",
                 (stamp(self.clock()), device_id),
             )
+        self.events.changed.notify()  # its live update streams look again, and end
         return True
+
+    def enrolled(self, device_id: str) -> bool:
+        with self.connection() as db:
+            row = db.execute(
+                "SELECT 1 FROM device WHERE device_id = ? AND revoked_at IS NULL", (device_id,)
+            ).fetchone()
+        return row is not None
 
     def devices(self) -> list[dict[str, Any]]:
         with self.connection() as db:
@@ -1515,6 +1573,8 @@ class Store:
             size = _cached_bytes(db)
             # If this stops before the commit, the same items are simply purged again next time.
             removed = self._release(db, expired)
+            changed = _shown_in(db, expired)
+        self.events.raised(*changed)
         if self.cache_warn_bytes and size > self.cache_warn_bytes:
             _LOG.warning(
                 "the media cache holds %d MB, over its %d MB warning level",
@@ -1546,6 +1606,41 @@ class Store:
                 (before, before, before),
             )
         ]
+
+
+def _as_shown(db: sqlite3.Connection, key: tuple[str, str]) -> list[tuple[Any, ...]]:
+    """Everything kept about one item, to tell whether publishing it again changed anything (PHONE-UX-20)."""
+
+    return [
+        tuple(row)
+        for table in ("item", "item_media")
+        for row in db.execute(
+            f"SELECT * FROM {table} WHERE library_id = ? AND sha256 = ? ORDER BY 1, 2, 3", key
+        )
+    ]
+
+
+def _shown_in(db: sqlite3.Connection, keys: list[tuple[str, str]]) -> set[str]:
+    """The event topics of a change to these items: the review lists, and each list that holds one (PHONE-UX-20)."""
+
+    topics = set()
+    for key in keys:
+        row = db.execute(
+            "SELECT run_id, batch_id FROM item WHERE library_id = ? AND sha256 = ?", key
+        ).fetchone()
+        if row is not None:
+            topics.add(f"run/{BATCH_GROUP + row['batch_id'] if row['batch_id'] else row['run_id']}")
+    if len(topics) > NAMED_RUNS:
+        topics = {"run"}
+    return topics | {"lists"} if topics else topics
+
+
+def _undated(message: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A PC message without when it was made, so that a repeat reads as one (PHONE-UX-20)."""
+
+    if message is None:
+        return None
+    return {k: v for k, v in message.items() if k not in ("published_at", "models_as_of")}
 
 
 def _decided(db: sqlite3.Connection, key: tuple[str, str]) -> bool:

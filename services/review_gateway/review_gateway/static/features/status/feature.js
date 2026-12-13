@@ -11,12 +11,13 @@ const fetchLine = () =>
 export default {
   id: "status",
   order: 50,
-  routes: [{ pattern: "#/update", tab: "more", render: update, refresh: update }],
+  routes: [{ pattern: "#/update", tab: "more", render: update, refresh: update, live: () => ["status", "actions"] }],
   start({ bus, slots }) {
     slots.contribute("home.top", ({ status }) => statusLines(status));
     slots.contribute("home.bottom", () => updateLink());
     slots.contribute("more.rows", () => updateLink());
     bus.on("app:started", () => location.hash.replace(/^#\/?/, "") && fetchLine());
     bus.on("app:refresh", fetchLine);
+    bus.on("live:changed", (topics) => (topics.includes("status") || topics.includes("actions")) && fetchLine());
   },
 };

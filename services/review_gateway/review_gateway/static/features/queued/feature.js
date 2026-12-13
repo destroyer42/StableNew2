@@ -31,6 +31,7 @@ export default {
       returns: true, // the header's "waiting for PC" opens it from any screen
       back: () => "#/queue",
       render: (params, view) => show(view),
+      live: () => ["actions"],
       // Not redrawn under an open sheet.
       refresh: async (params, view) => {
         if (!document.getElementById("sheet")) await show(view);
@@ -50,5 +51,6 @@ export default {
     bus.on("outbox:sent", sent);
     bus.on("app:started", sync);
     bus.on("app:refresh", sync);
+    bus.on("live:changed", (topics) => (topics.includes("actions") || topics.includes("catalog/choices")) && sync());
   },
 };

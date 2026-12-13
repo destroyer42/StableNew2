@@ -1,6 +1,7 @@
 // The home screen, the sections and the run grids.
 
 import { LABELS } from "../../core/labels.js";
+import { runTopic } from "../../core/live.js";
 import { leaving } from "../../core/router.js";
 import { SECTIONS } from "../../core/text.js";
 import { gridUndone, leaveGrid, renderGrid, showHome, showRun, showSection } from "./inbox.js";
@@ -13,9 +14,16 @@ export default {
   id: "inbox",
   order: 10,
   routes: [
-    { pattern: "#/", render: home, refresh: home },
-    { pattern: "#/run/:run", list: true, render: run, refresh: run, back: ({ run }) => leaving(decodeURIComponent(run), false) },
-    { pattern: "#/section/:id", list: true, accepts: ({ id }) => Boolean(SECTIONS[id]), render: section, refresh: section },
+    { pattern: "#/", render: home, refresh: home, live: () => ["lists"] },
+    {
+      pattern: "#/run/:run",
+      list: true,
+      render: run,
+      refresh: run,
+      live: ({ run }) => [runTopic(decodeURIComponent(run))],
+      back: ({ run }) => leaving(decodeURIComponent(run), false),
+    },
+    { pattern: "#/section/:id", list: true, accepts: ({ id }) => Boolean(SECTIONS[id]), render: section, refresh: section, live: () => ["lists"] },
   ],
   start({ bus, slots }) {
     slots.contribute("nav.tabs", () => ({ id: "review", label: LABELS.inbox.tab, order: 10, hash: "#/" }));

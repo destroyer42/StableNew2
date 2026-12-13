@@ -22,7 +22,7 @@ import logging
 import os
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -46,7 +46,7 @@ from src.learning.intelligence_contracts import (
     digest,
 )
 from src.learning.intelligence_sources import read_rating_log
-from src.learning.library_status import library_outcomes
+from src.learning.library_status import library_outcomes, ratings_by_experiment
 from src.learning.profile_publication import LIMITATION as CONTROLLED_LIMITATION
 from src.learning.profile_publication import ProfilePublicationService, PublicationProposal
 from src.learning.sitting_outcomes import SittingOutcome, describe, read_outcomes
@@ -198,6 +198,8 @@ class ExperimentEntry:
     outcome: ExperimentOutcome
     #: Every variant's job has ended, so the experiment can be closed (``closure_blocker``).
     ended: bool
+    #: What to add when unrated picture files are gone (``phone_open.pictures_note``).
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -766,7 +768,7 @@ def _experiments(inputs: DigestInputs) -> tuple[list[DigestFinding], list[Propos
             title=f"Finish or close {len(open_work)} open experiment(s)",
             reasons=(
                 f"{awaiting} await ratings; {len(open_work) - awaiting} finished and were left open.",
-                *(f"{e.name}: {e.outcome.label}." for e in open_work),
+                *(f"{e.name}: {e.outcome.label}. {e.note}".rstrip() for e in open_work),
             ),
             changes=(
                 "Opens Learning Review, or closes an experiment as it stands. Each close is confirmed; "
@@ -842,10 +844,24 @@ def _load_experiments(
     if unreadable:
         problems.append(f"{unreadable} saved experiment(s) could not be read.")
     outcomes = library_outcomes(payloads, records_path)
-    return tuple(
-        ExperimentEntry(key, names[key], outcomes[key], not closure_blocker(payload))
-        for key, payload in payloads.items()
-    )
+    ratings = ratings_by_experiment(records_path)
+    entries: list[ExperimentEntry] = []
+    for key, saved in payloads.items():
+        entry = ExperimentEntry(key, names[key], outcomes[key], not closure_blocker(saved))
+        if is_open_work(entry) and entry.outcome.code == OUTCOME_AWAITING_RATINGS:
+            entry = replace(entry, note=_pictures_note(saved, ratings.get(key, {}), entry.outcome))
+        entries.append(entry)
+    return tuple(entries)
+
+
+def _pictures_note(
+    payload: Mapping[str, Any], ratings: Mapping[str, Any], outcome: ExperimentOutcome
+) -> str:
+    from src.learning import phone_open  # it imports this module
+
+    unrated = int(outcome.unrated or 0)
+    left = phone_open.pictures_left(payload, ratings) if unrated else 0
+    return phone_open.pictures_note(unrated, left)
 
 
 def _load_sitting_outcomes(records: Path, problems: list[str]) -> tuple[SittingOutcome, ...]:

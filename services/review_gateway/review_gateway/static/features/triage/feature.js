@@ -1,5 +1,6 @@
 // The triage stream, its item view and the full-resolution viewer.
 
+import { runTopic } from "../../core/live.js";
 import { leaving } from "../../core/router.js";
 import { startChips } from "./chips.js";
 import {
@@ -21,6 +22,7 @@ export default {
       pattern: "#/triage/:run/:item?",
       render: ({ run, item }, view) => showTriage(decodeURIComponent(run), item, view),
       refresh: (params, view) => refreshTriage(view),
+      live: ({ run }) => [runTopic(decodeURIComponent(run))],
       back: ({ run }) => leaving(decodeURIComponent(run), true),
     },
   ],
