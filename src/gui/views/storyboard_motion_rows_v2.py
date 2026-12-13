@@ -129,7 +129,7 @@ class StoryboardMotionRows:
         if self.picker is not None and self.picker.winfo_exists():
             self.picker.destroy()  # it was choosing for another row, or for this one again
         app = self._tab.app_controller
-        select = getattr(getattr(app, "main_window", None), "select_tab", None)
+        select: Any = getattr(getattr(app, "main_window", None), "select_tab", None)
 
         def open_library() -> None:
             select(MOTION_LIBRARY_TAB_ID)
