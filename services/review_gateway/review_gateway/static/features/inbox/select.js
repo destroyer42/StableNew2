@@ -8,7 +8,7 @@ import { finalOf, groupChoices, isHeld, isStageGroup, membersOf } from "../../co
 import { defaultLane, holdLists, keepMembers, standing } from "../../core/lanefree.js";
 import { decisionSheet, mediaOf } from "../../core/lists.js";
 import { decideUndoably } from "../../core/outbox.js";
-import { doButton, isChosen, leave, pressable, selectTools, selecting as selectingIn, stepButton } from "../../core/select.js";
+import { begin, doButton, isChosen, leave, pressable, selectTools, selecting as selectingIn, stepButton } from "../../core/select.js";
 import { slots } from "../../core/slots.js";
 import { key, needsReview } from "../../core/store.js";
 
@@ -22,6 +22,9 @@ export const isSelected = (item) => isChosen(key(item));
 export function selectable(node, runId, item, open, redraw) {
   pressable(node, { scope: scope(runId), key: key(item), open, redraw });
 }
+
+// The grid's Select button: select mode with nothing chosen yet, as on the Lanes screen. A long press starts it too.
+export const startSelecting = (runId, redraw) => begin(scope(runId), undefined, redraw);
 
 // PB-4: "Step through ›" over what the grid shows (its first 50), a stage group as its final; null when the PC offers nothing.
 export const stepThrough = (shown) => stepButton(shown.map(finalOf), "grid");

@@ -177,6 +177,7 @@ export async function askPc(place, { control, target, params, confirmText, done,
       done(result);
       void follow(control, result);
     }, true);
+    if (control === "recipe_delete") go.className = "kit-button kit-delete"; // PHONE-UX-06: a delete confirm is red
     place.replaceChildren(...summaryView(summary).filter(Boolean), el("div", { class: "sheet-actions" }, [go]));
   } catch (error) {
     if (alive()) place.replaceChildren(el("p", { class: "error", text: `Not sent: ${error.code || "no connection"}.` }));

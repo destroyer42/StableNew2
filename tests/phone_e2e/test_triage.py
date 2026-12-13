@@ -93,6 +93,7 @@ def test_the_run_grid_keeps_the_rest(phone, gateway) -> None:
     expect(phone.locator(".grid .tile")).to_have_count(3)
     hook(phone, "inbox.keep-rest").click()
     expect(hook(phone, "core.toast")).to_have_text(label("inbox.kept", n=3))
+    release_held(phone)
 
     sent = wait_for(
         lambda: len(decisions(gateway.outbox())) == 3 and gateway.outbox(), what="three keeps"
@@ -114,6 +115,7 @@ def test_deleting_a_run_asks_first(phone, gateway) -> None:
     expect(hook(phone, "inbox.delete-title")).to_have_text(label("inbox.delete_question", n=2))
     assert decisions(gateway.outbox()) == [], "nothing is deleted before the owner confirms"
     hook(phone, "inbox.delete-confirm").click()
+    release_held(phone)
     sent = wait_for(
         lambda: len(decisions(gateway.outbox())) == 2 and gateway.outbox(), what="two deletes"
     )

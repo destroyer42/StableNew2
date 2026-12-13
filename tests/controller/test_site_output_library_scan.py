@@ -57,7 +57,7 @@ def complete(catalog):
 
 
 def test_cold_snapshot_progress_and_single_worker_with_warm_reopen(tmp_path, monkeypatch):
-    for source in ("Learning", "Pipeline", "movie_clips"):
+    for source in ("Learning", "Pipeline", "Reprocess"):
         folder = tmp_path / source
         folder.mkdir()
         _png(folder / "image.png", metadata=True)
