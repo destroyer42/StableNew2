@@ -530,6 +530,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `status_banner_contract.py`: Status banner contract independent of toolkit widgets
 - `storyboard_contract.py`: Toolkit-neutral capture and dirty-state for the existing sequence editor; no executable state
 - `storyboard_import_contract.py`: Tk-free state of the Storyboard clip picker and of the media-visibility preferences (PR-VID-STORY-IMPORT)
+- `storyboard_motion_contract.py`: Tk-free words and rules of a Continue row's kind: prompt-driven or motion-driven (STORY-MIX-2)
 - `storyboard_tree_contract.py`: Tk-free state of the Storyboard tab (PR-VID-STORY-380, spec 7.2)
 - `task_navigation_contract.py`: Task-first navigation contract (PR-GUI-410)
 - `video_batch_contract.py`: Toolkit-neutral state for the Video Workflow multi-source batch section (PR-VID-BATCH-200)
@@ -610,6 +611,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `stage_cards_panel.py`: Re-export the V2 stage cards panel at the existing GUI import path
 - `stage_cards_panel_v2.py`: Compose the Pipeline stage cards and project overrides, resource updates, and dependent dimensions
 - `storyboard_compare_window_v2.py`: Compare-only synchronized playback of sibling takes' own clips (PR-VID-STORY-380, spec 7.2)
+- `storyboard_motion_rows_v2.py`: The Storyboard tab's motion-driven Continue rows (STORY-MIX-2): the lengths that fit the cut, the driving cli…
 - `storyboard_panel_actions.py`: Storyboard actions for the existing sequence panel; all disk work uses the shared UI work runner
 - `storyboard_tab_frame_v2.py`: The Storyboard tab: a tree of takes as shot columns, a cut viewer and a Continue panel (PR-VID-STORY-380)
 - `svd_tab_frame_v2.py`: Present Native SVD settings, source and folder selection, and queued submission controls
@@ -680,6 +682,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `scrollable_frame_v2.py`: Provide a vertically scrollable Tk frame with shared wheel routing and focus visibility
 - `storyboard_columns_v2.py`: Shot columns with take cards for the Storyboard tab (PR-VID-STORY-380)
 - `storyboard_continue_rows_v2.py`: The Continue panel's rows for the Storyboard tab (PR-VID-STORY-IMPORT)
+- `storyboard_motion_row_v2.py`: One Continue row's kind control and, when Motion-driven, its driving clip, start, length and Advanced values…
 - `storyboard_viewer_v2.py`: Frame viewer with a whole-cut slider and join ticks for the Storyboard tab (PR-VID-STORY-380)
 - `submission_notice_v2.py`: Inline, non-modal submission feedback (PR-VID-UX-313)
 - `tab_overview_panel_v2.py`: Render workspace overviews with optional expanded help for each major tab
