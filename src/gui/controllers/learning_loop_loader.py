@@ -1,29 +1,65 @@
 """LEARN-LOOP LOOP-2: the sources behind the Suggestions and What changed panes, and the owner's acts on them.
 
 Beside ``keep_rates_loader``. Tk-free. ``load``, ``accept``, ``dismiss`` and ``undo`` block and belong on a worker;
-``capture`` reads the Pipeline tab's resource lists and belongs on the GUI thread. Loading writes nothing; the acts
-write only what ``src/learning/proposal_decisions.py`` says.
+``capture`` reads the Pipeline tab's resource lists and the Learning baseline and belongs on the GUI thread. Loading
+writes nothing; the acts write only what ``src/learning/proposal_decisions.py`` says.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import cache
 from pathlib import Path
 from typing import Any
 
+from src.assets.checkpoint_structure import checkpoint_variant_from_metadata
+from src.assets.registry import AssetKind, AssetRegistry
+from src.generation_profiles.evidence_catalog import load_operator_catalog
 from src.generation_profiles.service import GenerationProfileService
 from src.gui.controllers.clip_pairs_loader import load_clip_pair_report
 from src.learning import decision_rates as rates
 from src.learning import proposal_decisions as acts
+from src.learning.baseline_authoring import without_hash
 from src.learning.clip_pair_tables import ClipPairReport
+from src.learning.evidence_intelligence import IntelligenceSources, assess, load_sources
+from src.learning.experiment_store import LearningExperimentStore
+from src.learning.intelligence_contracts import NextActionSet
 from src.learning.intelligence_sources import read_rating_log
 from src.learning.learning_digest import Digest, DigestFinding, Proposal, load_digest
 from src.learning.learning_journal import JournalEntry, load_journal
 from src.learning.learning_record import LearningRecordWriter
+from src.learning.phone_experiment import planning_context
 from src.learning.profile_publication import ProfilePublicationService
 from src.queue.job_repository import JobRepository
+from src.utils.checkpoint_identity import same_checkpoint
 from src.utils.experiment_snapshot_ref import SnapshotLookup
+
+logger = logging.getLogger(__name__)
+
+
+def _checkpoint_variants() -> Mapping[str, str]:
+    """Checkpoint hash to the variant (turbo) its own metadata declares, from the saved registry. Never hashes."""
+
+    records = AssetRegistry().cached_snapshot().records_for(AssetKind.CHECKPOINT)
+    return {
+        record.sha256: variant
+        for record in records
+        if (variant := checkpoint_variant_from_metadata(record.embedded_metadata))
+    }
+
+
+def _listed_name(model_name: str, resources: Mapping[str, Sequence[Any]]) -> str:
+    """The model list's own name for a card's model, which the keep rates give without its extension; the planner
+    finds a model only by that name. Unlisted or ambiguous names stay as they are and get no suggested test."""
+
+    listed = {
+        without_hash(entry)
+        for entry in resources.get("models") or ()
+        if same_checkpoint(entry, model_name)
+    }
+    return listed.pop() if len(listed) == 1 else model_name
 
 
 @dataclass(frozen=True)
@@ -48,6 +84,7 @@ class LearningLoop:
         snapshot_lookup: SnapshotLookup | None = None,
         catalogs: Callable[[], Mapping[str, Any]] | None = None,
         app_root: Path | None = None,
+        learning: Any = None,
     ) -> None:
         self._records = Path(records_path)
         self._repository = repository_path
@@ -58,11 +95,24 @@ class LearningLoop:
         #: LEARN-PAIR P1c: with the app's folder the digest also lists clip-pair findings (read-only).
         self._app_root = app_root
         self._captured: Mapping[str, Any] = {}
+        #: The Learning controller: its baseline and resources are what a suggested test is planned with.
+        self._learning = learning
+        self._planning: tuple[Mapping[str, Any], Mapping[str, Sequence[Any]]] | None = None
 
     def capture(self) -> None:
-        """GUI thread: the sampler, scheduler and VAE lists publication checks values against."""
+        """GUI thread: the sampler, scheduler and VAE lists publication checks values against, and the baseline
+        and resources suggested tests are planned with."""
 
         self._captured = dict(self._catalogs()) if self._catalogs else {}
+        self._planning = None
+        if self._learning is None:
+            return
+        from src.gui.controllers.model_evidence_proposals import capture_baseline, capture_resources
+
+        try:
+            self._planning = (capture_baseline(self._learning), capture_resources(self._learning))
+        except Exception:  # noqa: BLE001 - the cards stay, without a suggested test
+            logger.warning("Suggested tests are unavailable: no planning baseline", exc_info=True)
 
     # -- sources ------------------------------------------------------------------------------------------------
 
@@ -79,15 +129,55 @@ class LearningLoop:
             return {}
         return JobRepository.read_created_at_for_jobs(self._repository, job_ids)  # type: ignore[arg-type]
 
+    def _next_actions(
+        self, publication: ProfilePublicationService
+    ) -> Callable[[str], NextActionSet] | None:
+        """One digest's reader of the planner's ranked actions; the shared sources are read once for all models."""
+
+        if self._planning is None:
+            return None
+        baseline, resources = self._planning
+        catalog = cache(load_operator_catalog)
+        variants = cache(_checkpoint_variants)
+        shared: IntelligenceSources | None = None
+
+        def actions_for(model_name: str) -> NextActionSet:
+            nonlocal shared
+            context = planning_context(
+                _listed_name(model_name, resources),
+                baseline,
+                resources,
+                catalog=catalog(),
+                resolver=self._profiles,
+            )
+            # Without the variant the planner would suggest a test it blocks for a turbo checkpoint.
+            variant = variants().get(context.target.identity.sha256 or "", "")
+            context = replace(context, variant=variant)
+            if shared is None:
+                root = self._experiments_root
+                shared = load_sources(
+                    context,
+                    records_path=self._records,
+                    # Opening a store creates its folder, and loading writes nothing.
+                    store=LearningExperimentStore(root) if root and root.is_dir() else None,
+                    publication_service=publication,
+                    snapshot_lookup=self._snapshot_lookup,
+                )
+            return assess(replace(shared, context=context)).actions
+
+        return actions_for
+
     def _digest(self) -> Digest:
+        publication = ProfilePublicationService(
+            self._profiles.store,
+            self._profiles,  # type: ignore[arg-type]  # it resolves names, as the evidence views use it
+        )
         return load_digest(
             self._records,
             self._snapshots,
             experiments_root=self._experiments_root,
-            publication_service=ProfilePublicationService(
-                self._profiles.store,
-                self._profiles,  # type: ignore[arg-type]  # it resolves names, as the evidence views use it
-            ),
+            publication_service=publication,
+            next_actions_for=self._next_actions(publication),
             catalogs=self._captured,
             snapshot_lookup=self._snapshot_lookup,
             clip_pair_report=self._clip_pairs if self._app_root is not None else None,
