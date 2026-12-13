@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from src.app import live_update as lu
+from src.app.live_update_service import LiveUpdateService
 from src.gui import live_update_dialog as ui
 
 OLD = "a" * 40
@@ -35,7 +39,7 @@ class FakeService:
         return SimpleNamespace(status="restarting", old_sha=OLD, target_sha=NEW)
 
     def mark_started(self, head):
-        pass
+        return True
 
     def collect_result(self):
         return None
@@ -96,3 +100,97 @@ def test_dialog_switch_and_confirmed_update(tk_root, tmp_path, monkeypatch):
     assert dialog._vars["message"].get().startswith("Update available")
     dialog.close()
     control.shutdown()
+
+
+# -- the updater's health marker -----------------------------------------------------------------------------------
+
+
+def _starting(tmp_path, monkeypatch, *, head_sha=lambda: OLD, pending=True):
+    """A control over the real service and store, as at the first start after an update. No Tk is used."""
+
+    store = lu.LiveUpdateStore(tmp_path)
+    if pending:
+        store.write("intent.json", {"update_id": "u1", "old_sha": OLD, "target_sha": NEW})
+    service = LiveUpdateService(
+        store=store,
+        preflight=lambda _sha: None,
+        queue=None,
+        busy=lambda: False,
+        launch_updater=lambda _launch: None,
+        repo_root=tmp_path,
+        pid=1,
+    )
+    monkeypatch.setattr(ui, "_MARKER_RETRY_S", 0.0)
+    monkeypatch.setattr(ui, "_RESULT_POLLS", 0)  # the receipt is not under test
+    return ui.LiveUpdateControl(None, service, lambda _reason: None, head_sha), store
+
+
+def _fail_writes(monkeypatch, store, times, then=lambda: None):
+    real, attempts = store.write, []
+
+    def write(name, payload):
+        attempts.append(name)
+        if len(attempts) <= times:
+            then()
+            raise PermissionError("locked")
+        real(name, payload)
+
+    monkeypatch.setattr(store, "write", write)
+    return attempts
+
+
+def test_a_failed_marker_write_is_tried_again(tmp_path, monkeypatch):
+    control, store = _starting(tmp_path, monkeypatch)
+    attempts = _fail_writes(monkeypatch, store, 1)
+
+    control._collect_previous()
+
+    marker = store.read("started.json")
+    assert (marker["update_id"], marker["head_sha"]) == ("u1", OLD)
+    assert attempts == ["started.json"] * 3  # failed, written, then the commit added
+
+
+def test_an_intent_unreadable_once_still_gets_its_marker(tmp_path, monkeypatch):
+    control, store = _starting(tmp_path, monkeypatch)
+    real, failures = Path.read_text, []
+
+    def read_text(path, *args, **kwargs):
+        if path.name == "intent.json" and not failures:
+            failures.append(path)
+            raise PermissionError("locked")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+
+    control._collect_previous()
+
+    assert failures and store.read("started.json")["update_id"] == "u1"
+
+
+def test_a_version_lookup_that_raises_does_not_hold_back_the_marker(tmp_path, monkeypatch):
+    def head_sha():
+        raise RuntimeError("no git")
+
+    control, store = _starting(tmp_path, monkeypatch, head_sha=head_sha)
+
+    control._collect_previous()
+
+    assert store.read("started.json")["update_id"] == "u1"
+
+
+def test_without_a_pending_update_there_is_no_marker_and_no_retry(tmp_path, monkeypatch):
+    control, store = _starting(tmp_path, monkeypatch, pending=False)
+    monkeypatch.setattr(control._stop, "wait", lambda _timeout: pytest.fail("waited to retry"))
+
+    control._collect_previous()
+
+    assert not (tmp_path / "started.json").exists() and control.head == OLD
+
+
+def test_closing_the_app_ends_the_retries(tmp_path, monkeypatch):
+    control, store = _starting(tmp_path, monkeypatch)
+    attempts = _fail_writes(monkeypatch, store, 1000, then=control.shutdown)
+
+    control._collect_previous()
+
+    assert attempts == ["started.json"] and store.read("started.json") is None

@@ -683,11 +683,11 @@ not acknowledged. After the restart, the new app answers it from `last_result.js
 
 **Receipt.** `receipt.update` holds `status` (`applied`, `refused`, `already_current`), `reason_code`, `old_sha`,
 `new_sha`, `target_sha` and `health`. Git and launcher text never cross; the desktop dialog still shows it. `health`
-is the updater's start check of the new app:
+is the updater's start check:
 
-- `confirmed`: the new app reported in;
-- `unconfirmed`: the app was started but did not report within 180 s, so the phone says to check it;
-- `exited`: a launch ended early (shown with `rolled_back`).
+- `confirmed`: the app reported in;
+- `unconfirmed`: a relaunched old app was silent for 180 s; the phone says to check it;
+- `exited`: a launch ended early. A new app silent for 900 s is ended and rolled back.
 
 Refusal codes are the LAUNCH-UPDATE ones (`target_moved`, `environment_drift`, `busy_timeout`, `rolled_back` and the
 others in `update_reason`), plus `request_expired` and `update_unavailable` (no update service on this PC).
