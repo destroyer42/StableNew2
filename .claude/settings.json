@@ -153,6 +153,17 @@
             "onFailure": "block"
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "input=$(cat); case \"$input\" in *push*) ;; *) exit 0;; esac; for p in python3 python py; do \"$p\" -c \"import sys; sys.exit(sys.version_info < (3, 10))\" >/dev/null 2>&1 || continue; printf '%s' \"$input\" | \"$p\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_push.py\" && exit 0; exit 2; done; echo 'Blocked: guard_push needs Python 3.10 or newer on PATH (python3, python or py).' >&2; exit 2",
+            "timeout": 30
+          }
+        ]
       }
     ]
   }

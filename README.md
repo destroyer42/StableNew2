@@ -66,7 +66,7 @@ or downloaded at import time.
 
 ```text
 python tools/ci/check_repository_completeness.py
-python tools/ci/run_ruff_baseline.py
+ruff check .
 python tools/ci/run_mypy_smoke.py
 python tools/ci/run_collection_gate.py
 python tools/ci/run_required_smoke.py
