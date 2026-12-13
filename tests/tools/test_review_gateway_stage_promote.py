@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from src.app import review_gateway_protocol as protocol
 from src.app.review_gateway_client import GatewayClient, Response
 from tests.review_gateway_service.conftest import SCHEMA_PATH, SECRET
 from tools import review_gateway_promote as promote
@@ -297,7 +298,8 @@ def test_pair_prints_a_code_that_pairs_a_phone(local, capsys) -> None:
 
     assert stage.main(["pair"], client=local.sync, phone_store=Url()) == stage.EXIT_OK
     out = capsys.readouterr().out
-    code = re.search(r"^ {4}([0-9A-Z]{4}-[0-9A-Z]{4})$", out, re.MULTILINE)[1]
+    code = re.search(r"^ {4}(\S+)$", out, re.MULTILINE)[1]
+    assert code == protocol.display_code(code), "shown as the PC app shows it"
     phone = promote.Phone(local.url)
 
     phone.json("POST", "/api/pair", {"code": code, "label": "phone"})

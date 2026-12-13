@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import time
+
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import CODE, pair
+from tests.phone_e2e.harness import CODE, hook, label, pair, wait_for
 
 
 def test_an_unpaired_phone_sees_the_pairing_screen_and_a_wrong_code_is_refused(
@@ -41,7 +43,7 @@ def test_a_revoked_phone_is_sent_back_to_pairing(phone, gateway) -> None:
 
 # --- PHONE-CORE PP-1: the QR's link, "#/pair/<code>" ------------------------------------------------------------------
 
-SCANNED = f"{CODE[:4]}-{CODE[4:]}"  # as the PC shows it, and as its QR link carries it
+SCANNED = f"{CODE[:3]}-{CODE[3:6]}-{CODE[6:]}"  # as the PC shows it, and as its QR link carries it
 
 
 def test_a_scanned_link_fills_the_code_and_leaves_no_trace_of_it_in_history(phone, gateway) -> None:
@@ -60,8 +62,8 @@ def test_a_scanned_link_fills_the_code_and_leaves_no_trace_of_it_in_history(phon
     phone.go_back()
     phone.go_forward()
     expect(phone.locator("#title")).to_have_text("Pair this phone")
-    assert CODE[4:] not in phone.url
-    assert not [url for url in asked if CODE[4:] in url], "the fragment never leaves the phone"
+    assert CODE[6:] not in phone.url
+    assert not [url for url in asked if CODE[6:] in url], "the fragment never leaves the phone"
 
     phone.goto(f"/#/pair/{SCANNED}")
     phone.get_by_role("button", name="Pair this phone").click()
@@ -121,3 +123,37 @@ def test_typing_the_code_still_pairs_after_a_link_expired(phone, gateway) -> Non
     phone.get_by_label("Pairing code").fill(SCANNED.lower())
     phone.get_by_role("button", name="Pair this phone").click()
     expect(phone.locator("#title")).to_have_text("Review")
+
+
+# --- PHONE-UX-28: look-alikes and the quiet renewal -------------------------------------------------------------------
+
+
+def test_look_alikes_typed_for_each_other_still_pair(phone, gateway) -> None:
+    gateway.offer(code="K2F58M6Q7")
+    phone.goto("/")
+
+    hook(phone, "pairing.code").fill("kze-sbm-gq7")
+    hook(phone, "pairing.pair").click()
+
+    expect(hook(phone, "core.title")).to_have_text(label("core.review"))
+
+
+def test_a_phone_in_use_gets_its_cookie_again_without_pairing(phone, gateway) -> None:
+    pair(phone, gateway)
+    (device,) = [d["device_id"] for d in gateway.outbox_page()["enrolled_devices"]]
+
+    def session() -> dict:
+        return next(c for c in phone.context.cookies() if c["name"] == "rg_session")
+
+    cookie = session()
+    soon = time.time() + 5 * 86400
+    phone.context.add_cookies([{**cookie, "expires": soon}])
+    with gateway.store.write() as db:
+        db.execute("UPDATE device SET cookie_at = ?", (gateway.clock.stamp(days=-31),))
+
+    phone.reload()
+
+    wait_for(lambda: session()["expires"] > soon + 300 * 86400, what="the new cookie", page=phone)
+    assert {**session(), "expires": 0} == {**cookie, "expires": 0}, "all else is as it was"
+    expect(hook(phone, "core.title")).to_have_text(label("core.review"))
+    assert [d["device_id"] for d in gateway.outbox_page()["enrolled_devices"]] == [device]
