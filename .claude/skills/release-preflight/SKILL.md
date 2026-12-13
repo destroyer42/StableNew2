@@ -16,6 +16,5 @@ Follow `AGENTS.md`.
 9. When authorized, push the feature branch and open the PR.
 10. Report required CI and remaining review state.
 
-Never merge, direct-push to `main`, force-push shared history, publish a
-release, deploy externally, or mutate production secrets without explicit owner
-approval.
+For merge, push, release, deployment and secrets authority, follow
+`AGENTS.md` section 5.
