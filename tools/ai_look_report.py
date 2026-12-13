@@ -4,7 +4,11 @@ Read-only: it opens the evidence file for reading, prints counts and percentages
 picture, path, digest or prompt. Accuracy comes from held-back answers only; answers the owner could see first are
 reported apart, as usefulness. No number here qualifies a model (the gate values, OD-5, are the owner's to set)::
 
-    python -m tools.ai_look_report --app-root C:/path/to/app
+    python -m tools.ai_look_report --app-root C:/path/to/app [--since 2026-12-12] [--until 2026-12-26]
+
+It first says which UTC days the looks cover and ends with "Enough to decide: yes" once there are two weeks of looks and
+200 rated held-back pictures. It reads only the evidence file, which is append-only; the AI event log, which is rotated by
+size, plays no part.
 
 Design: ``docs/work_packages/SMART-REVIEW-200_vision_review_preview.md`` section 5.3.
 """
@@ -13,7 +17,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Iterable
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -22,7 +26,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 if TYPE_CHECKING:
-    from src.review.ai_look_join import ArmReport
+    from src.review.ai_look_join import ArmReport, LookSummary
 
 _WIDTH = 24
 
@@ -88,13 +92,26 @@ def _arm_lines(report: ArmReport) -> list[str]:
     return lines
 
 
-def render(reports: Iterable[ArmReport]) -> str:
-    lines = ["AI look report", ""]
-    for report in reports:
+def render(summary: LookSummary) -> str:
+    from src.review.ai_look_join import DAYS_TARGET, RATED_TARGET
+
+    if summary.first is None:
+        period = "Period: no looks"
+    else:
+        period = (
+            f"Period: first look {summary.first}, last look {summary.last} (UTC):"
+            f" {summary.days_covered} days covered, looks on {summary.days_with_looks} of them"
+        )
+    lines = ["AI look report", period, ""]
+    for report in summary.arms:
         lines += [*_arm_lines(report), ""]
-    lines.append(
-        "These answers are unverified suggestions. No figure here marks a model as qualified."
-    )
+    lines += [
+        f"Held-back pictures rated: {summary.held_back_rated} of the {RATED_TARGET} that OD-5 names as one option before"
+        f" setting gates ({summary.held_back_compared} of them can be compared for accuracy)",
+        "These answers are unverified suggestions. No figure here marks a model as qualified.",
+        f"Enough to decide: {'yes' if summary.enough else 'no'} (needs {DAYS_TARGET} days covered and {RATED_TARGET}"
+        f" rated held-back pictures; has {summary.days_covered} and {summary.held_back_rated})",
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -104,7 +121,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--records", type=Path, help="default <app-root>/data/learning/learning_records.jsonl"
     )
+    parser.add_argument(
+        "--since", type=date.fromisoformat, help="count looks from this UTC date, YYYY-MM-DD"
+    )
+    parser.add_argument(
+        "--until", type=date.fromisoformat, help="count looks up to this UTC date, YYYY-MM-DD"
+    )
     args = parser.parse_args(argv)
+    if args.since and args.until and args.since > args.until:
+        parser.error("--since is after --until")
     if args.records is None and args.app_root is None:
         parser.error("give --app-root or --records")
     records = args.records or args.app_root / "data" / "learning" / "learning_records.jsonl"
@@ -112,14 +137,14 @@ def main(argv: list[str] | None = None) -> int:
         print("No evidence file was found there.")
         return 1
 
-    from src.review.ai_look_join import build_reports
+    from src.review.ai_look_join import build_summary
 
     try:
-        reports = build_reports(records)
+        summary = build_summary(records, args.since, args.until)
     except OSError as error:
         print(f"The evidence file could not be read ({type(error).__name__}).")
         return 1
-    print(render(reports), end="")
+    print(render(summary), end="")
     return 0
 
 

@@ -19,9 +19,9 @@ from __future__ import annotations
 import math
 import os
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +69,9 @@ _REWORK_CATEGORIES: Mapping[str, tuple[str, ...]] = {
 _ALL = frozenset(CATEGORIES)
 #: The row of the per-category table for "does the picture have any defect".
 ANY_DEFECT = "Any defect"
+#: What "enough to decide" takes: the held-back rows OD-5 names as one option before setting gates, and two weeks.
+RATED_TARGET = 200
+DAYS_TARGET = 14
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,14 +237,38 @@ class ArmReport:
         return ordered[max(0, math.ceil(percent / 100 * len(ordered)) - 1)]
 
 
-def _score_held_back(report: ArmReport, look: AiLook, owner: _Owner | None) -> None:
+@dataclass(frozen=True, slots=True)
+class LookSummary:
+    """The arms, the UTC dates of the looks counted, and the held-back pictures the owner has rated (each picture once)."""
+
+    arms: list[ArmReport]
+    first: date | None = None
+    last: date | None = None
+    days_with_looks: int = 0
+    held_back_rated: int = 0
+    held_back_compared: int = 0
+
+    @property
+    def days_covered(self) -> int:
+        """Calendar days from the first look to the last, both counted."""
+
+        return (self.last - self.first).days + 1 if self.first and self.last else 0
+
+    @property
+    def enough(self) -> bool:
+        return self.held_back_rated >= RATED_TARGET and self.days_covered >= DAYS_TARGET
+
+
+def _score_held_back(report: ArmReport, look: AiLook, owner: _Owner | None) -> str:
+    """Count one held-back answer and say what became of it."""
+
     report.held_back += 1
     if owner is None or (not owner.decisions and owner.inspection is None):
         report.held_back_unrated += 1
-        return
+        return "unrated"
     if owner.stars_first:
         report.held_back_seen += 1
-        return
+        return "seen"
     # The first decision: a later one may have been made with the answer in view.
     word = (
         word_of_inspection(owner.inspection)
@@ -250,7 +277,7 @@ def _score_held_back(report: ArmReport, look: AiLook, owner: _Owner | None) -> N
     )
     if not word.says_something:
         report.held_back_taste += 1
-        return
+        return "taste"
     report.held_back_compared += 1
     report.held_back_inspected += owner.inspection is not None
     named = {category for category, _region in look.findings}
@@ -259,6 +286,7 @@ def _score_held_back(report: ArmReport, look: AiLook, owner: _Owner | None) -> N
         if truth is not None:
             ai = look.verdict == VERDICT_DEFECTIVE if category == ANY_DEFECT else category in named
             score.add(ai, truth)
+    return "compared"
 
 
 def _score_shown(report: ArmReport, look: AiLook, owner: _Owner | None) -> None:
@@ -286,31 +314,69 @@ def _score_shown(report: ArmReport, look: AiLook, owner: _Owner | None) -> None:
     report.shown_followed.update(followed)
 
 
-def build_reports(records_path: str | os.PathLike[str]) -> list[ArmReport]:
-    """One report per model arm, in ``ARMS`` order. Raises ``OSError`` when the records exist but cannot be read."""
+def build_summary(
+    records_path: str | os.PathLike[str], since: date | None = None, until: date | None = None
+) -> LookSummary:
+    """The looks made from ``since`` to ``until`` (UTC dates, both included), with one report per model arm in ``ARMS``
+    order. The owner's rows are read whole. Raises ``OSError`` when the records exist but cannot be read."""
 
     path = Path(records_path)
-    looks: Iterable[AiLook] = read_looks(path).values()
+    looks: list[AiLook] = []
+    days: set[date] = set()
+    for look in read_looks(path).values():
+        moment = _moment(look.looked_at)
+        if moment is None:
+            continue
+        day = moment.date()
+        if (since is None or day >= since) and (until is None or day <= until):
+            looks.append(look)
+            days.add(day)
     owners = _read_owner(path, frozenset(look.file_sha256 for look in looks))
     reports = {arm: ArmReport(arm) for arm in ARMS}
+    rated: set[str] = set()
+    compared: set[str] = set()
     for look in looks:
         report = reports[look.arm]
         report.outcomes[look.outcome] += 1
         if look.outcome != OUTCOME_SUGGESTION:
             continue
         report.latencies_ms.append(look.latency_ms)
-        score = _score_held_back if look.held_back else _score_shown
-        score(report, look, owners.get(look.file_sha256))
-    return list(reports.values())
+        owner = owners.get(look.file_sha256)
+        if not look.held_back:
+            _score_shown(report, look, owner)
+            continue
+        became = _score_held_back(report, look, owner)
+        if became != "unrated":
+            rated.add(look.file_sha256)
+        if became == "compared":
+            compared.add(look.file_sha256)
+    return LookSummary(
+        list(reports.values()),
+        min(days, default=None),
+        max(days, default=None),
+        len(days),
+        len(rated),
+        len(compared),
+    )
+
+
+def build_reports(records_path: str | os.PathLike[str]) -> list[ArmReport]:
+    """The arm reports of every look on record."""
+
+    return build_summary(records_path).arms
 
 
 __all__: Sequence[str] = (
     "ANY_DEFECT",
+    "DAYS_TARGET",
+    "RATED_TARGET",
     "REASON_CATEGORY",
     "ArmReport",
     "CategoryScore",
+    "LookSummary",
     "OwnerWord",
     "build_reports",
+    "build_summary",
     "word_of_decision",
     "word_of_inspection",
 )
