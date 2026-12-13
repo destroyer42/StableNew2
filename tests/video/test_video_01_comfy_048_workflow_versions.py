@@ -1,0 +1,77 @@
+"""VIDEO-01 part B: the v0.48.2 versions add an identity and change nothing that is chosen by default."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+
+import pytest
+
+from src.video.workflow_catalog_comfy_048 import (
+    COMFY_048_REVISION,
+    COMFY_048_VERSION,
+    COMFY_048_VERSIONS,
+)
+from src.video.workflow_registry import (
+    WorkflowLookupError,
+    build_default_workflow_registry,
+    latest_spec_per_workflow,
+)
+
+REGISTRY = build_default_workflow_registry()
+NEW = {(workflow_id, version) for workflow_id, _base, version in COMFY_048_VERSIONS}
+ALL = [
+    REGISTRY.get_offerable(workflow_id, version)
+    for workflow_id in REGISTRY.list_workflow_ids()
+    for version in REGISTRY.list_versions(workflow_id)
+]
+OLD = [spec for spec in ALL if spec.registry_key not in NEW]
+
+
+def _picks(specs):
+    return {spec.workflow_id: spec.workflow_version for spec in latest_spec_per_workflow(specs)}
+
+
+def test_every_wan_workflow_but_the_single_version_pose_one_gets_one_new_version() -> None:
+    wan = {i for i in REGISTRY.list_workflow_ids() if i.startswith(("wan22_", "wan_animate2_"))}
+    assert sorted(i for i, _b, _v in COMFY_048_VERSIONS) == sorted(
+        wan - {"wan22_fun_control_5b_pose_i2v_v1"}
+    )
+
+
+def test_picker_version_of_every_workflow_is_unchanged() -> None:
+    assert _picks(ALL) == _picks(OLD)
+
+
+def test_lookup_without_a_version_is_unchanged() -> None:
+    for workflow_id in REGISTRY.list_workflow_ids():
+        versions = [s.workflow_version for s in OLD if s.workflow_id == workflow_id]
+        if len(versions) == 1:
+            assert REGISTRY.get_offerable(workflow_id).workflow_version == versions[0]
+        else:
+            with pytest.raises(WorkflowLookupError):
+                REGISTRY.get_offerable(workflow_id)
+
+
+@pytest.mark.parametrize(("workflow_id", "base", "version"), COMFY_048_VERSIONS)
+def test_only_identity_provenance_governance_and_picker_flag_differ(
+    workflow_id: str, base: str, version: str
+) -> None:
+    old = asdict(REGISTRY.get_offerable(workflow_id, base))
+    new = asdict(REGISTRY.get_offerable(workflow_id, version))
+    assert new["governance_state"] == "experimental"
+    assert new["pinned_revision"] == f"catalog:{workflow_id}@{version}"
+    assert new["backend_defaults"].pop("picker_default") is False
+    old["backend_defaults"].pop("picker_default", None)
+    provenance = new["backend_defaults"].pop("provenance")
+    before = old["backend_defaults"].pop("provenance")
+    assert provenance["comfyui_version"] == COMFY_048_VERSION
+    assert provenance["comfyui_revision"] == COMFY_048_REVISION
+    assert provenance["qualification"].startswith("NOT QUALIFIED")
+    changed = {"qualification", "comfyui_version", "comfyui_revision"}
+    assert {k: v for k, v in provenance.items() if k not in changed} == {
+        k: v for k, v in before.items() if k not in changed
+    }
+    for field in ("workflow_version", "governance_state", "pinned_revision", "governance_notes"):
+        old.pop(field)
+        new.pop(field)
+    assert new == old
