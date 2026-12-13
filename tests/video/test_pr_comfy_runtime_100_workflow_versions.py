@@ -54,6 +54,10 @@ EXPECTED_GOVERNANCE = {
     (A14B_ID, "1.1.0"): "experimental",
     (A14B_ID, "1.2.0"): "experimental",
     (A14B_ID, "1.3.0"): "experimental",
+    # VIDEO-03A motion versions (1.5.0 is reserved for VIDEO-01 part B).
+    (A14B_ID, "1.6.0"): "experimental",
+    (A14B_ID, "1.7.0"): "experimental",
+    (A14B_ID, "1.8.0"): "experimental",
     **{
         (workflow_id, version): "experimental"
         for workflow_id in (WAN_ANIMATE2_PROMPT_ID, WAN_ANIMATE2_DRIVE_ID)

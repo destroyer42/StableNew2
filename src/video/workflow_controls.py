@@ -6,6 +6,7 @@ A workflow opts into an operator-visible control by declaring BOTH an input bind
 
     {"name": "pose_strength", "kind": "number", "label": "Pose Strength",
      "default": 1.0, "minimum": 0.0, "maximum": 10.0, "step": 0.01, "help": "..."}
+    # "integer": true refuses a value that is not whole and freezes it as an int.
     {"name": "pose_prompt", "kind": "text", "label": "Motion Prompt",
      "fallback_field": "prompt", "help": "..."}
 
@@ -61,6 +62,8 @@ def operator_controls(spec: Any) -> list[dict[str, Any]]:
                     maximum=float(entry["maximum"]),
                     step=float(entry.get("step") or 0.0),
                 )
+                if entry.get("integer") is True:
+                    control["integer"] = True
             except (KeyError, TypeError, ValueError):
                 continue
             if control["minimum"] > control["maximum"] or not (
@@ -129,7 +132,7 @@ def resolve_operator_controls(spec: Any, form_data: Mapping[str, Any]) -> dict[s
             resolved[name] = text
             continue
         if not text:
-            resolved[name] = control["default"]
+            resolved[name] = int(control["default"]) if control.get("integer") else control["default"]
             continue
         try:
             number = float(text)
@@ -140,7 +143,9 @@ def resolve_operator_controls(spec: Any, form_data: Mapping[str, Any]) -> dict[s
                 f"{label} must be between {_format_number(control['minimum'])} and "
                 f"{_format_number(control['maximum'])} (default {_format_number(control['default'])})."
             )
-        resolved[name] = number
+        if control.get("integer") and not number.is_integer():
+            raise ValueError(f"{label} must be a whole number.")
+        resolved[name] = int(number) if control.get("integer") else number
     for first, second in ordered_pairs(spec):
         if first in resolved and second in resolved and resolved[first] > resolved[second]:
             labels = {control["name"]: control["label"] for control in controls}

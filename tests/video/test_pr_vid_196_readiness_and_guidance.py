@@ -690,6 +690,10 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan22_i2v_a14b_4step_full_picture_standard_v1@1.1.0": "08f376d95f6dfe756d44345c8fa930d6cf5a5dbb3603956163451ffcceb870ed",
         "wan22_i2v_a14b_4step_full_picture_v1@1.2.0": "18b10f989155a0a67c54bc7bbeb5ec33d522ee6184d9a32ffd620cbf7df162f8",
         "wan22_i2v_a14b_4step_v1@1.4.0": "5f303d7e2c1e27fab8675050b3fbda4faacc58da83371d1a3873a605888e53be",
+        # VIDEO-03A experimental motion versions.
+        "wan22_i2v_a14b_4step_v1@1.6.0": "49a97557a7decffd278cc59150007f8b2e3d28de0b82b9c9fd193618ba796ddf",
+        "wan22_i2v_a14b_4step_v1@1.7.0": "581ef0ead898f8f58b9bf6041d8dc86cd41edb163ebb71b36a947a152eb6312a",
+        "wan22_i2v_a14b_4step_v1@1.8.0": "5d827fef8a242792466caeddf91eccdaa8c739290eb81b4ffce4b9ac94db30e8",
         "wan22_i2v_a14b_flf_v1@1.2.0": "2fdbce329103f522fa8d86755b4b4b682630fb4be1b5d4147da52cdd9a0f2d67",
         "wan22_i2v_a14b_svi@1.4.0": "53ada9d04d801577db20022cd30971ef4172c770ba3e277f3282f2ec07185128",
         "wan22_ti2v_5b_i2v_720p_v1@1.1.0": "31817bf45137e9eb91fb8b62f2305b150eb48bf8d04b157c8bad21e23a8325da",

@@ -420,6 +420,21 @@
     {
       "kind": "video_workflow",
       "id": "wan22_i2v_a14b_4step_v1",
+      "version": "1.8.0",
+      "runtime": "comfyui",
+      "requalify": "host-ram-64gb-2026-12-12",
+      "pins_basis": "inferred: declared after the managed-runtime adoption of 2026-10-03; not run",
+      "evidence": {"ref": "src/video/workflow_catalog_wan_a14b_motion.py", "date": "2026-12-13", "kind": "code_reading", "note": "VIDEO-03A: experimental, not run."},
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "limits": [
+        {"id": "V1", "limit": "Length as 1.0.0: 17 to 121 frames, advisory above 81.", "origin": "qualification", "behaviour": "refusal", "refusal_reason": {"reason": "Inherited unchanged from the approved 1.0.0 graph: this experimental version is compared with it at the same lengths and sizes.", "ref": "src/video/workflow_catalog_wan_a14b_motion.py"}},
+        {"id": "V1g", "limit": "Frame count must be 4n+1.", "origin": "model", "behaviour": "refusal"},
+        {"id": "V9", "limit": "Two sizes, 480x832 and 832x480.", "origin": "qualification", "behaviour": "refusal", "refusal_reason": {"reason": "Inherited unchanged from the approved 1.0.0 graph: this experimental version is compared with it at the same lengths and sizes.", "ref": "src/video/workflow_catalog_wan_a14b_motion.py"}}
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_i2v_a14b_4step_v1",
       "version": "1.4.0",
       "runtime": "comfyui",
       "requalify": "host-ram-64gb-2026-12-12",
