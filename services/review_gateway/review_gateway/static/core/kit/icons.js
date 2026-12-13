@@ -1,7 +1,8 @@
 // PHONE-UX-03: the app's one drawn icon set, one icon for each meaning, drawn from path data on a 24 by 24 field.
 // An icon is decoration: the control it sits in says what it does in words or with aria-label.
 
-const SVG = "http://www.w3.org/2000/svg";
+// The SVG namespace is read off the <svg> index.html keeps for this, so that no script holds an address.
+const space = () => document.getElementById("svg-seed").content.firstElementChild.namespaceURI;
 
 export const ICONS = {
   open: "M9 5l7 7-7 7", // opens something: a sheet, a picker, a screen
@@ -25,10 +26,11 @@ export const ICONS = {
 
 export function icon(name) {
   if (!Object.hasOwn(ICONS, name)) throw new Error(`no icon called ${name}`);
-  const picture = document.createElementNS(SVG, "svg");
+  const svg = space();
+  const picture = document.createElementNS(svg, "svg");
   const marks = { class: "kit-icon", viewBox: "0 0 24 24", "aria-hidden": "true", focusable: "false", "data-icon": name };
   for (const [key, value] of Object.entries(marks)) picture.setAttribute(key, value);
-  const line = document.createElementNS(SVG, "path");
+  const line = document.createElementNS(svg, "path");
   line.setAttribute("d", ICONS[name]);
   picture.append(line);
   return picture;
