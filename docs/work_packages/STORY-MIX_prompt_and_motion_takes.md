@@ -103,5 +103,5 @@ with no clip is sent as motion-driven and refused.
 ## Not shown, and what to run on the GPU
 
 Tests use fake backends and a fake RIFE. Not shown: how a 24 to 16 fps motion take looks beside its 16 fps neighbours; a
-prompt take after a motion take; a chain that mixes kinds; a driven root. The camera can stop dead at the join (CONT-6
-part B): JOIN-CAM studies that. The clips to run first are in the package's report.
+prompt take after a motion take; a chain that mixes kinds; a driven root. Nor a new clip with the camera carried on
+from the clip before (JOIN-CAM-2, `tools/qualification/join_camera/README.md`).
