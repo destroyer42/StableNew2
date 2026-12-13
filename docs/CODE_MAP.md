@@ -139,6 +139,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clip_helpers.py`: PHONE-HELPERS: the phone's Wan2.2 helper LoRA choice (WAN-LORA), beside the clip settings
 - `clip_sets.py`: PHONE-CONTROL P4: the clip settings, their descriptor sets and the one check of what a phone asked
 - `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS): the clip lab
+- `continue_motion.py`: STORY-MIX-2 (phone): a continuation as a motion-driven take (``docs/work_packages/STORY-MIX_prompt_and_motion…
 - `continue_sets.py`: CONT-EDIT: the Continue sheet's settings (``docs/work_packages/CONT-EDIT_continue_sheet_design.md``)
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
 - `engine_info.py`: PHONE-ENGINE: the ``engine_info`` catalog section, what the phone's engine sheet says about each video engine

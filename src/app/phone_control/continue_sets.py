@@ -68,8 +68,10 @@ def continue_set(
     version: int,
     own: Mapping[str, str] | None = None,
     hint: str = "",
+    offer: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any]:
-    """The set of ``continue_clip``; with ``own`` (a clip's words) it fills the sheet."""
+    """The set of ``continue_clip``; with ``own`` (a clip's words) it fills the sheet, and ``offer`` adds what a
+    prepare says of this clip's kinds of take."""
 
     words = [
         entry(name, WORD_LABELS[name], "text", max_length=limit)
@@ -86,7 +88,11 @@ def continue_set(
     )
     at = entry("frame_s", "Moment", "number", minimum=0, maximum=FRAME_S_MAX, step=0.01, unit="s")
     return setting_set(
-        ACTION, [*words, frame, at, length], version=version, hint=hint[:200], action=ACTION
+        ACTION,
+        [*words, frame, at, length, *offer],
+        version=version,
+        hint=hint[:200],
+        action=ACTION,
     )
 
 

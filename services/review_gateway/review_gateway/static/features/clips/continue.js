@@ -10,6 +10,7 @@ import { recipesEditable, refusalText, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { mediaPath, shownTime } from "../../core/media.js";
+import { kindPicker } from "./continue_motion.js";
 import { chipRow, cleanLine, field, SETTINGS_VERSION, SHORT } from "./form.js";
 import { helperPicker } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
@@ -112,6 +113,9 @@ export function continueSheet(item, frame) {
   const catalog = recipesEditable() ? section("engines")?.body?.helper_loras : null;
   const was = item.info?.helpers?.length ? item.info.helpers : null;
   const helpers = helperPicker(was || catalog?.workflows.includes(item.info?.model_name) ? catalog : null, { keep: true, was });
+  // STORY-MIX-2: a motion-driven take has its own length and runs without helpers.
+  const extras = el("div", { hook: "clips.continue-extras" }, [field("Length to add", length.node), helpers.node].filter(Boolean));
+  const kind = kindPicker((motion) => (extras.hidden = motion));
   let needsAnswer = ""; // why nothing can be asked before the PC's own words are here
   const status = el("p", { class: "muted", role: "status", text: "Asking the PC for this clip's prompts…" });
   const more = el("div", {}, [words.prompt.node, words.negative.node, field("Start from", start.node, seen?.picture)]);
@@ -137,6 +141,7 @@ export function continueSheet(item, frame) {
     }
     more.hidden = false;
     status.hidden = true;
+    kind.offer(found);
     fit();
     return true;
   };
@@ -173,7 +178,9 @@ export function continueSheet(item, frame) {
       }
       return { params: { ...(text ? { text } : {}), ...asParams({ ...asked(), ...helpers.settings() }) } };
     }
-    const settings = { ...asked(), ...helpers.settings() };
+    const driven = kind.settings();
+    if (driven.problem) return driven;
+    const settings = kind.motion() ? driven.settings : { ...asked(), ...helpers.settings() };
     for (const [key, box] of Object.entries(words)) {
       const now = cleanLine(box.input.value);
       if (!box.input.readOnly && now !== cleanLine(own[key])) settings[key] = now;
@@ -184,8 +191,8 @@ export function continueSheet(item, frame) {
   };
   // What a recipe holds: every field as it stands (not a prompt shown cut, and not the moment on screen).
   const held = () => {
-    if (!recipesEditable()) return asked();
-    const found = { ...asked(), ...helpers.all() };
+    if (!recipesEditable()) return kind.motion() ? {} : asked();
+    const found = kind.motion() ? {} : { ...asked(), ...helpers.all() };
     for (const [key, box] of Object.entries(words)) {
       const now = cleanLine(box.input.value);
       if (now && !box.input.readOnly) found[key] = now;
@@ -224,7 +231,7 @@ export function continueSheet(item, frame) {
   };
   // MOTION-PROMPTS: a picked motion idea fills what happens next.
   const fill = { motion: (value) => words.motion.set(value) };
-  const fields = [words.motion.node, status, more, field("Length to add", length.node), helpers.node].filter(Boolean);
+  const fields = [kind.node, words.motion.node, status, more, extras];
   frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} }, fill, { values: held, apply, shown: fit });
   askForWords();
 }
