@@ -6,7 +6,7 @@
     Enables debug shutdown logging plus file-access tracing, then executes the
     shutdown/no-leak test. Useful for reproducing failures outside pytest or for
     collecting additional artifacts.
->
+#>
 param(
     [int]$Attempts = 3,
     [double]$UptimeSeconds = 5,

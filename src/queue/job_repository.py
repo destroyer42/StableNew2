@@ -480,6 +480,26 @@ class JobRepository(JobHistoryStore):
         with self._lock:
             self._connection.close()
 
+    def close_leaving_interrupted(self, running: Job) -> None:
+        """Close for a forced exit, leaving a job whose worker never stopped the way a crash leaves it.
+
+        ``running`` is the job as it was before the application close re-queued it. Its row goes back to ``running``,
+        so the next start records it with ``recover_interrupted_jobs`` like any crash. Both writes happen under the
+        repository lock, so a worker that returns late finds the database closed.
+        """
+
+        with self._lock:
+            try:
+                with self.transaction() as connection:
+                    self._apply_transition(
+                        connection, running, JobStatus.RUNNING, expected_status=JobStatus.QUEUED
+                    )
+            except JobStatusChanged:
+                pass  # it finished or was cancelled after all: that record stands
+            except Exception:  # noqa: BLE001 - the database is still closed, and the process still ends
+                logger.exception("Cannot record %s as interrupted; it stays queued", running.job_id)
+            self._connection.close()
+
     @classmethod
     def open_read_only(cls, path: str | Path) -> JobRepository:
         """An existing repository for lookups only: ``mode=ro``, so no schema change and no write (DATA-HOLES)."""

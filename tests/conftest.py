@@ -253,6 +253,8 @@ def _pin_host_runtime_autostart_off(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STABLENEW_COMFY_AUTOSTART", "0")
     # PR-QUEUE-GPU-180: the queue's GPU device-loss assessment never runs the host's ``nvidia-smi`` under pytest.
     monkeypatch.setenv("STABLENEW_GPU_HOST_PROBE", "0")
+    # AUDIT-14: a shutdown that overruns here would end the whole test run. The hard-exit tests opt back in.
+    monkeypatch.setenv("STABLENEW_HARD_EXIT_ON_SHUTDOWN_HANG", "0")
     # The app-session GPU recorder (a sampling thread that runs the host's ``nvidia-smi``) is off under pytest.
     monkeypatch.setenv("STABLENEW_GPU_SESSION_TELEMETRY", "0")
     try:
