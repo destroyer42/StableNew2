@@ -10,6 +10,7 @@ Display is 1-based; every stored index is 0-based.
 
 from __future__ import annotations
 
+import ntpath
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
@@ -80,6 +81,25 @@ def _excerpt(text: str) -> str:
     return flat if len(flat) <= EXCERPT_LIMIT else flat[: EXCERPT_LIMIT - 1] + "…"
 
 
+def preview_text(preview: Any) -> str:
+    """What a Preview found (a ``ContinuePreview``): the jobs, the cut's length and the service's own notes."""
+
+    jobs = (
+        "one chained job"
+        if preview.jobs == 1 and preview.segments > 1
+        else f"{preview.jobs} job(s)"
+    )
+    seconds = f" ({preview.total_cut_frames / preview.fps:.1f} s)" if preview.fps else ""
+    each = " each" if preview.jobs > 1 else ""
+    notes = "".join(f" {note}" for note in preview.notes)
+    return (
+        f"Preview: {jobs}, {preview.segments} segment(s) · lead-in {preview.lead_in_frames} frames · "
+        f"cut {preview.total_cut_frames} frames{seconds}{each} at {preview.fps} fps · "
+        f"{preview.workflow_id} {preview.workflow_version} · seeds {', '.join(preview.seeds)}."
+        f"{notes} Nothing was queued."
+    )
+
+
 class StoryboardTreeContract:
     def __init__(
         self,
@@ -101,6 +121,14 @@ class StoryboardTreeContract:
 
     def label(self, node_id: str) -> str:
         return self.tree.label(node_id)
+
+    def motion_clip(self, node_id: str) -> str:
+        """The file name a motion-driven take follows; empty for the root and a prompt-driven take."""
+
+        take = self._takes.get(node_id)
+        if take is None or take.motion is None:
+            return ""
+        return ntpath.basename(take.motion.driver_path) or take.motion.driver_path
 
     def path_to(self, node_id: str) -> tuple[str, ...]:
         """Node ids from the root down to ``node_id`` (the root is ``ROOT_PARENT``)."""
@@ -159,6 +187,8 @@ class StoryboardTreeContract:
             text += " · not encoded"
         if take.replay_of is not None:
             text += f" · replay of {self.label(take.replay_of)}"
+        if clip := self.motion_clip(take.take_id):
+            text += f" · motion-driven · follows {clip}"
         return text
 
     def _card(self, take: Take, path: set[str]) -> Card:

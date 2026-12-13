@@ -36,9 +36,11 @@ from src.gui.view_contracts.storyboard_tree_contract import (
     SEED_FIXED,
     SEED_RANDOM,
     StoryboardTreeContract,
+    preview_text,
 )
 from src.gui.views.clip_row_recipes_v2 import storyboard_row_bar
 from src.gui.views.storyboard_compare_window_v2 import StoryboardCompareWindowV2
+from src.gui.views.storyboard_motion_rows_v2 import StoryboardMotionRows
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui.widgets.storyboard_columns_v2 import StoryboardColumnsV2
 from src.gui.widgets.storyboard_continue_rows_v2 import ContinueRowFields, ContinueRowsV2
@@ -120,6 +122,7 @@ class StoryboardTabFrameV2(ttk.Frame):
         #: The native file browser; tests replace it.
         self.ask_open_file: Callable[..., str] = filedialog.askopenfilename
         self.runner = build_edit_work_runner(self)
+        self.motion_rows = StoryboardMotionRows(self)
         self.cache = FrameCache()
         self.tree: StoryboardTree | None = None
         self.views: dict[str, TakeView] = {}
@@ -768,7 +771,10 @@ class StoryboardTabFrameV2(ttk.Frame):
         scrolled = self.continue_scroll.inner
         scrolled.columnconfigure(0, weight=1)
         self.rows_widget = ContinueRowsV2(
-            scrolled, on_change=self._rows_changed, recipe_bar=self._row_recipe_bar
+            scrolled,
+            on_change=self._rows_changed,
+            recipe_bar=self._row_recipe_bar,
+            motion=self.motion_rows.build,
         )
         self.rows_frame = self.rows_widget
         self.rows_widget.grid(row=0, column=0, sticky="ew")
@@ -860,6 +866,7 @@ class StoryboardTabFrameV2(ttk.Frame):
     def _rows_changed(self) -> None:
         self.add_row_button.configure(state="disabled" if self.rows_widget.full else "normal")
         self._refresh_queue_label()
+        self._sync_experimental()
 
     def _refresh_queue_label(self) -> None:
         self.queue_button.configure(
@@ -878,7 +885,9 @@ class StoryboardTabFrameV2(ttk.Frame):
             if problem:
                 problems.append(problem)
                 seed = SEED_RANDOM.lower()  # judged once, above
-            rows.append(ContinueRow(row.prompt_var.get(), row.negative_var.get(), seed))
+            motion, found = (None, []) if row.motion is None else row.motion.choice(number)
+            problems.extend(found)
+            rows.append(ContinueRow(row.prompt_var.get(), row.negative_var.get(), seed, motion))
         return tuple(rows), problems
 
     def _set_target(self, node_id: str, handoff_index: int | None) -> None:
@@ -923,6 +932,7 @@ class StoryboardTabFrameV2(ttk.Frame):
         state = "normal" if allowed and not self._busy else "disabled"
         self.preview_button.configure(state=state)
         self.queue_button.configure(state=state)
+        self.motion_rows.refresh()
         self._sync_experimental()
 
     def _banner_text(self) -> str:
@@ -932,15 +942,17 @@ class StoryboardTabFrameV2(ttk.Frame):
             return NO_TARGET_TEXT
         owner, handoff = self.target
         where = "the still image" if handoff is None else f"frame {handoff + 1}"
-        return f"Continuing from: {self.contract.label(owner)} · {where}"
+        text = f"Continuing from: {self.contract.label(owner)} · {where}"
+        clip = self.contract.motion_clip(owner)
+        return f"{text} · that take is motion-driven, following {clip}" if clip else text
 
     def _sync_experimental(self) -> None:
         tree = self.tree
         if tree is None:
             return
-        needs = bool(
-            getattr(self._service(), "needs_experimental_opt_in", lambda _tree: False)(tree)
-        )
+        if self.contract is not None:
+            self.engine_var.set(self.motion_rows.engine_line(self.contract.engine_line()))
+        needs = self.motion_rows.needs_opt_in(tree)
         # The opt-in follows the warning shown now; it is never restored from the file.
         self.experimental_var.set(needs)
         if needs:
@@ -977,17 +989,7 @@ class StoryboardTabFrameV2(ttk.Frame):
         self._work("preview", lambda: service.preview(request), self._show_preview)
 
     def _show_preview(self, preview: Any) -> None:
-        jobs = (
-            "one chained job"
-            if preview.jobs == 1 and preview.segments > 1
-            else f"{preview.jobs} job(s)"
-        )
-        self._say(
-            f"Preview: {jobs}, {preview.segments} segment(s) · lead-in {preview.lead_in_frames} frames · "
-            f"cut {preview.total_cut_frames} frames at {preview.fps} fps · "
-            f"{preview.workflow_id} {preview.workflow_version} · seeds {', '.join(preview.seeds)}. "
-            "Nothing was queued."
-        )
+        self._say(preview_text(preview))
 
     def queue(self) -> None:
         if self._busy:
@@ -1197,13 +1199,17 @@ class StoryboardTabFrameV2(ttk.Frame):
         controller = self.app_controller.get_video_workflow_controller()
         action = getattr(controller, method)
         storyboard_id = self.tree.storyboard_id if self.tree else ""
+        clip = self.contract.motion_clip(take_id) if self.contract else ""
+        followed = f" It is motion-driven and follows {clip}." if clip else ""
 
         def work() -> _State:
             new_job = action(job_id, ledger_path=ledger)
             state = self._load_state(
                 storyboard_id
             )  # reconcile adopts the new job (a resume joins the take)
-            return replace(state, notice=f"Queued {method.split('_')[0]} as job {new_job}.")
+            return replace(
+                state, notice=f"Queued {method.split('_')[0]} as job {new_job}.{followed}"
+            )
 
         self._work("sequence", work, lambda state: self._apply_state(state, keep_selection=True))
 
