@@ -111,7 +111,8 @@ class LearningLoop:
 
         try:
             self._planning = (capture_baseline(self._learning), capture_resources(self._learning))
-        except Exception:  # noqa: BLE001 - the cards stay, without a suggested test
+        # What the Pipeline read and the saved settings can raise; the cards stay, without a suggested test.
+        except (AttributeError, KeyError, TypeError, ValueError, RuntimeError, OSError):
             logger.warning("Suggested tests are unavailable: no planning baseline", exc_info=True)
 
     # -- sources ------------------------------------------------------------------------------------------------
