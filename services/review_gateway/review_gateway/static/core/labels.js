@@ -132,7 +132,7 @@ export const LABELS =
       "undecided_state": "not decided", "versions": ", {n} versions", "selected_state": ", selected",
       "grid_todo": "To review ({n})", "grid_all": "All ({n})", "keep_rest": "Keep the rest ({n})",
       "delete_run": "Delete this run…", "hold_hint": "Press and hold a picture to select several.",
-      "select_all": "Select all", "select_undecided": "Select undecided", "nothing_selected": "Nothing selected",
+      "select": "Select", "select_all": "Select all", "select_undecided": "Select undecided", "nothing_selected": "Nothing selected",
       "lane_stays": "Items already in a lane stay there unless you choose one.",
       "run_changed": "This run has changed. Check the number and tap again.",
       "delete_menu": "Delete ▾", "keep_menu": "Keep ▾"
@@ -201,6 +201,14 @@ export const LABELS =
       "no_movements": "The PC's Motion Library shows no movement to follow.",
       "movement_seconds": "{name} is {seconds} s long.", "choose_movement": "Choose a movement.",
       "bad_start": "Start in the movement at 0 seconds or later."
+    },
+    "rating": {
+      "submit_title": "Submit ratings", "submit": "Submit",
+      "submit_confirm": "Submit is final. The PC then records your answers. Submit now?"
+    },
+    "status": {
+      "update_title": "Update the PC", "update": "Update", "after_job": "after the running job", "now": "now",
+      "update_confirm": "Update the PC to {sha} and restart StableNew {where}? Queued jobs resume after the restart. Nothing is installed."
     }
   }
   /* labels:end */;

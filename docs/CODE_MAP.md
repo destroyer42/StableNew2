@@ -63,6 +63,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: Shared application bootstrap and capability helpers
 - `bootstrap.py`: Build the shared GUI and CLI application kernel with injected configuration and runtime adapters
+- `clip_frames.py`: Which files beside a video are its frames: the Output index leaves them out and the phone is never sent one
 - `clip_recipe_library.py`: RECIPES-3 RC-0: the one write path for clip recipes and their order, on the desktop and the phone
 - `clip_recipe_transfer.py`: RECIPES-3 RC-5: export clip recipes to one ``stablenew.clip_recipes.v1`` file and import such a file
 - `frame_retention_service.py`: Run the video frame retention sweep in the background while the queue is empty (VID-FRAME, KEEP-SPACE)
@@ -1213,6 +1214,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `single_instance.py`: Simple localhost socket lock to enforce single StableNew V2 instance
 - `snapshot_builder_v2.py`: Snapshot helpers for Phase 9: Job Snapshotting + Deterministic Replay
 - `stack_sites.py`: Describe stack frames as short ``file:line in function`` strings without reading any source file
+- `startup_timing.py`: Log how long StableNew took from process start to its window appearing and to the first idle moment
 - `system_info_v2.py`: Collect a lightweight system snapshot for diagnostics bundles
 - `thread_registry.py`: Thread Registry for Centralized Thread Lifecycle Management
 - `watchdog_v2.py`: Watch an external job process for configured runtime and resource limit violations

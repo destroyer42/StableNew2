@@ -139,7 +139,11 @@ tree, newest folders first. A full scan reads at most 500,000 media files and
 1,000,000 folder entries: a limit leaves out the oldest, logs one warning with
 the counts, and the phone publisher does not count itself caught up while it
 holds. Rows are pruned for folders read and folders deleted, in batches.
-A brief settling interval avoids publishing actively written files.
+A clip's frames are not indexed (`src/app/clip_frames.py`), so neither Library
+page shows them: images under `movie_clips`, and those a run folder's video
+manifest lists as frames or poster; also those of eight runs of 2026-11-29 that
+wrote no manifest, by run id. The phone holds a new frame-named image
+while a job runs, until that manifest says what it is. A brief settling interval avoids publishing actively written files.
 In-place external changes may wait for periodic reconciliation. Speculative
 preparation targets the newest 200 indexed artifacts and pauses while native
 generation is active. Videos are probed (FFprobe, CPU only) only while no job

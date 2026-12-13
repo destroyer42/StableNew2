@@ -82,6 +82,19 @@ def test_keep_the_rest_covers_what_was_not_loaded(phone, gateway) -> None:
     wait_for(lambda: len(decisions(gateway.outbox())) == ITEMS, what="every item kept", page=phone)
 
 
+def test_one_undo_takes_back_keep_the_rest_past_what_was_loaded(phone, gateway) -> None:
+    long_run(gateway)
+    pair(phone, gateway)
+    phone.goto(f"/#/run/{RUN}")
+    expect(tiles(phone)).to_have_count(PAGE)
+
+    hook(phone, "inbox.keep-rest").click()
+    hook(phone, "core.undo").click()
+    expect(hook(phone, "inbox.keep-rest")).to_have_text(label("inbox.keep_rest", n=ITEMS))
+    release_held(phone)
+    assert decisions(gateway.outbox()) == []
+
+
 def test_a_section_shows_its_runs_a_page_at_a_time(phone, gateway) -> None:
     for number in range(RUNS):
         gateway.publish(f"r{number:03d}", run_id=f"20261125_1000{number:02d}_run")

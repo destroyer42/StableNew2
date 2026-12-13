@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import decisions, pair, ready, release_held, wait_for
+from tests.phone_e2e.harness import decisions, hook, pair, ready, release_held, wait_for
 from tests.review_gateway_service.rating_samples import choice_task
 
 HEAD = "1" * 40
@@ -91,8 +91,8 @@ def test_the_to_rate_tab_saves_an_answer_and_submits(phone, gateway) -> None:
     phone.locator("button[data-value='hy12']").click()
     submit = phone.locator("#rt-submit")
     expect(submit).to_have_text("Submit ratings")
-    phone.once("dialog", lambda dialog: dialog.accept())
     submit.click()
+    hook(phone, "rating.submit-confirm").click()
     expect(phone.locator("#toast")).to_contain_text("Submitted")
 
     (submission,) = wait_for(gateway.rating_submissions, what="the submission")

@@ -168,11 +168,11 @@ function undo() {
   undoable = null;
   showUndo(false);
   changeList(QUEUE_KEY, (list) => list.filter((entry) => !keys.includes(entry.idempotency_key)));
-  bus.emit("decision:undone", keys);
   for (const [copy, decision, state, reason] of before) {
     Object.assign(copy, { decision, state, reason_code: reason });
   }
   noteDecided(before.map(([copy]) => copy));
+  bus.emit("decision:undone", keys); // once the items are back: a listener draws from them
   toast(t("core.undone"));
   flush();
   const index = triage && at ? triage.list.findIndex((item) => item.library_id === at.libraryId) : -1;

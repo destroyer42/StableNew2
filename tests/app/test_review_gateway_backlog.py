@@ -13,7 +13,7 @@ from PIL import Image
 from src.app.review_gateway_client import GatewayClient
 from src.app.review_gateway_publish import GatewayPublisher
 from src.app.runtime_stack import build_review_gateway_sync
-from src.app.site_output_library import key_for
+from src.app.site_output_library import OutputLibrary, key_for
 from tests.app.test_review_gateway_sync import RUN, Env
 from tests.helpers.review_gateway_fakes import SECRET
 
@@ -39,16 +39,54 @@ def image(env, name: str, *, age_s: float = 0) -> str:
     return key_for(f"{RUN}/{name}")
 
 
-def indexed(env, count: int) -> None:
-    env.library.start(refresh=True)
-    deadline = time.monotonic() + 30
-    while True:
-        with env.library.store.connection() as db:
-            ready = db.execute("SELECT count(*) FROM media WHERE enriched = 1").fetchone()[0]
-        if ready >= count:
-            return
-        assert time.monotonic() < deadline, "the index did not see the files"
-        time.sleep(0.02)
+def indexed(env, count: int, *, quiet_s: float = 30.0) -> None:
+    """Index until ``count`` files are ready.
+
+    Fails at once when the index worker raises or stops, and otherwise only after ``quiet_s`` with no new row,
+    ready file or index revision: a busy PC may be slow, as long as it keeps moving.
+    """
+
+    store = env.library.store
+    failures: list[BaseException] = []
+    reconcile = OutputLibrary._reconcile
+
+    def watched(index, cancel) -> None:
+        try:
+            reconcile(index, cancel)
+        except (
+            BaseException
+        ) as error:  # the worker only logs it, so keep it for the failure message
+            failures.append(error)
+            raise
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(OutputLibrary, "_reconcile", staticmethod(watched))
+        env.library.start(refresh=True)
+        seen = None
+        moved = time.monotonic()
+        while True:
+            running = (
+                store.running
+            )  # read before ``failures``: the worker records its error, then stops
+            with store.connection() as db:
+                progress = db.execute(
+                    "SELECT count(*), coalesce(sum(enriched), 0), (SELECT revision FROM status) FROM media"
+                ).fetchone()
+            listed, ready = progress[0], progress[1]
+            tally = f"{ready} of {count} files ready ({listed} listed), worker_error={store.worker_error}"
+            if failures:
+                raise AssertionError(
+                    f"the index worker raised {failures[0]!r}: {tally}"
+                ) from failures[0]
+            if ready >= count:
+                return
+            assert running, f"the index worker stopped: {tally}"
+            if tuple(progress) != seen:
+                seen, moved = tuple(progress), time.monotonic()
+            assert time.monotonic() - moved < quiet_s, (
+                f"the index made no progress for {quiet_s}s: {tally}"
+            )
+            time.sleep(0.02)
 
 
 def publish(env, publisher=None, *, limit: int = 8, **options):
@@ -80,6 +118,23 @@ def stale_index(env, monkeypatch, count: int) -> None:
     if cancel is not None:
         cancel.set()
     stop_indexing(env, monkeypatch)
+
+
+def test_indexed_fails_at_once_with_the_error_of_the_index_worker(env, monkeypatch):
+    def broken(_store, _cancel):
+        raise OSError("disk went away")
+
+    monkeypatch.setattr(OutputLibrary, "_reconcile", staticmethod(broken))
+    with pytest.raises(AssertionError, match="raised OSError.*disk went away.*0 of 1 files ready"):
+        indexed(env, 1)
+
+
+def test_indexed_gives_up_when_nothing_progresses(env, monkeypatch):
+    monkeypatch.setattr(
+        OutputLibrary, "_reconcile", staticmethod(lambda _store, cancel: cancel.wait(30))
+    )
+    with pytest.raises(AssertionError, match="no progress for 0.2s: 0 of 1 files ready"):
+        indexed(env, 1, quiet_s=0.2)
 
 
 def test_rows_whose_file_is_gone_are_marked_and_never_block_older_rows(env, monkeypatch):

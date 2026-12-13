@@ -20,7 +20,7 @@ Status 2026-12-07: code done; **the GPU check passed** (mechanics only; run reco
 
 ## The GPU check
 
-`tools/qualification/zimage_bf16_lora/`. Eight txt2img pictures at 1024x1024 through `JobService` and the canonical
+Harness retired 2026-12-13 (source at `a8e99404`). Eight txt2img pictures at 1024x1024 through `JobService` and the canonical
 runner on **one** managed Forge:
 
 | Arm (run order) | LoRA tags | Pictures |
@@ -53,18 +53,6 @@ Run offline from the work branch: 8 jobs compiled and admitted on `z_image_turbo
 VAE and both LoRA files are on disk at their pinned sizes (hashes are checked by the backend at dispatch).
 
 Plan digest: `d654b49d46f393e4fc2c3936d64a4664744c630f6448723a6009988f1a1657ef`
-
-### Run command
-
-Close StableNew and any Forge or ComfyUI, confirm the GPU link width, then from a checkout that holds this code:
-
-```powershell
-C:\Users\rob\projects\StableNew-main\.venv\Scripts\python.exe -m tools.qualification.zimage_bf16_lora --run --plan-digest d654b49d46f393e4fc2c3936d64a4664744c630f6448723a6009988f1a1657ef
-```
-
-It writes `results.json`, `report.md`, `report.json`, `telemetry\` and `forge_logs\` into
-`C:\Users\rob\qual\z9\study` and exits 0 on a pass, 5 on a failed check, 2 if it stopped early, 3 at the guards and 1 on
-a refusal. `--report` rebuilds the report. Retire the harness once its result is recorded here.
 
 ## Run record 2026-12-07: PASS
 

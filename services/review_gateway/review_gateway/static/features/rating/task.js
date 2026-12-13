@@ -2,6 +2,8 @@
 
 import { api, idempotencyKey } from "../../core/api.js";
 import { el, show, toast } from "../../core/dom.js";
+import { confirmSheet } from "../../core/confirm.js";
+import { t } from "../../core/labels.js";
 import { flush, keep, unitKey, unsent, waitingFor } from "./answers.js";
 import { answerControls, notesBox } from "./controls.js";
 import { gridComplete, gridNodes, isGrid } from "./grid.js";
@@ -172,7 +174,8 @@ function go(next) {
 }
 
 async function submit(button) {
-  if (!window.confirm("Submit is final. The PC then records your answers. Submit now?")) return;
+  const ask = { title: t("rating.submit_title"), text: t("rating.submit_confirm"), confirm: t("rating.submit"), hook: "rating.submit" };
+  if (!(await confirmSheet(ask))) return;
   button.disabled = true;
   try {
     document.querySelectorAll(".rt-notes").forEach((box) => box.dispatchEvent(new Event("change")));
