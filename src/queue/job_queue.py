@@ -157,11 +157,19 @@ class JobQueue:
         self._state_listeners: list[Callable[[], None]] = []
         self._state_notifications_suppressed = 0
         self._state_notifications_pending = False
+        # The job the application close re-queued, as it was while running (see ``requeued_on_close``).
+        self._requeued_on_close: Job | None = None
         self._restore_repository_projection()
 
     @property
     def repository(self) -> JobRepository:
         return self._repository
+
+    @property
+    def requeued_on_close(self) -> Job | None:
+        """A forced exit needs this when that job's worker never stopped: it was then no normal close."""
+
+        return self._requeued_on_close
 
     def _restore_repository_projection(self) -> None:
         for job in self._repository.load_runnable_jobs(recover_interrupted=True):
@@ -775,6 +783,7 @@ class JobQueue:
                 if job is None:
                     return None
                 front = min((counter for _p, counter, _j in self._queue), default=self._counter) - 1
+                as_running = self._candidate(job)
                 candidate = self._candidate(
                     job,
                     progress=0.0,
@@ -798,6 +807,7 @@ class JobQueue:
                 )
             except JobStatusChanged:
                 return None
+            self._requeued_on_close = as_running
         logger.info(
             "QUEUE_JOB_REQUEUED_ON_CLOSE | %s was interrupted and will run again on the next start",
             job_id,

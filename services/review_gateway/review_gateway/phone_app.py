@@ -20,7 +20,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from . import catalog_sections
+from . import catalog_sections, paging
 from .deploy_inbox import deployed_commit
 from .errors import GatewayError
 from .media import is_digest
@@ -225,7 +225,14 @@ def build_phone_app(
         if source is not None and source not in SOURCES:
             raise GatewayError(422, "invalid_request")
         grouped = _groups_asked(request)
-        return JSONResponse({"runs": await run_in_threadpool(store.runs, source, groups=grouped)})
+        page = paging.asked(request)
+        if page is None:
+            listed = await run_in_threadpool(store.runs, source, groups=grouped)
+            return JSONResponse({"runs": listed})
+        body = await run_in_threadpool(
+            store.runs_page, source, groups=grouped, after=page.after, limit=page.limit
+        )
+        return page.answer(body)
 
     async def sections(request: Request) -> Response:
         await session(request)
@@ -235,19 +242,25 @@ def build_phone_app(
             if name in SOURCES and _STAMP.fullmatch(value)
         }
         grouped = _groups_asked(request)
-        return JSONResponse(await run_in_threadpool(store.sections, seen, groups=grouped))
+        page = paging.asked(request)
+        body = await run_in_threadpool(store.sections, seen, groups=grouped)
+        if page is None:
+            return JSONResponse(body)
+        return page.answer(paging.section_page(body["sections"], SOURCES, page), now=body["now"])
 
     async def run(request: Request) -> Response:
         await session(request)
         run_id = request.path_params["run_id"]
         grouped = _groups_asked(request)
-        return JSONResponse(
-            {
-                "run_id": run_id,
-                "name": await run_in_threadpool(store.group_name, run_id),
-                "items": await run_in_threadpool(store.run_items, run_id, groups=grouped),
-            }
+        page = paging.asked(request)
+        head = {"run_id": run_id, "name": await run_in_threadpool(store.group_name, run_id)}
+        if page is None:
+            items = await run_in_threadpool(store.run_items, run_id, groups=grouped)
+            return JSONResponse({**head, "items": items})
+        body = await run_in_threadpool(
+            store.run_items_page, run_id, groups=grouped, after=page.after, limit=page.limit
         )
+        return page.answer({**head, **body})
 
     async def status(request: Request) -> Response:
         device = await session(request)

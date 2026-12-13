@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import census_summary  # noqa: E402
 import census_weights  # noqa: E402
+import skip_ceiling  # noqa: E402
 from census_weights import Timings, TimingsError, normalize_path  # noqa: E402,F401
 from run_collection_gate import DEFAULT_COLLECTION_EXCLUDES  # noqa: E402
 
@@ -327,11 +328,14 @@ def verify_results(
     active: Iterable[str] | None = None,
     timings: Any = _LOAD,
     skip: Sequence[str] = (),
+    skip_baseline: Path | None = None,
+    ffmpeg_lane: Path | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """Aggregate gate. Returns (problems, evidence). ``problems`` empty means the census is complete and consistent.
 
     ``skip`` is the validation plan's harness skip list. Every shard must report exactly it, and it may name only files
-    the harness policy is allowed to skip.
+    the harness policy is allowed to skip. ``skip_baseline`` applies the skip ceilings and ``ffmpeg_lane`` is the
+    FFmpeg lane's JUnit, which must hold every test skipped here for FFmpeg (hosted CI passes both).
     """
 
     all_files = sorted(active) if active is not None else active_test_files(root)
@@ -413,6 +417,11 @@ def verify_results(
         summary = census_summary.summarize(merged)
         walls = [r["pytest_wall_seconds"] for r in results]
         no_record = sorted(set(active_files) - junit_files(merged))
+        if skip_baseline is not None:
+            groups = skip_ceiling.load(skip_baseline)
+            problems += skip_ceiling.ceiling_problems(summary["skipped_reasons"], groups)
+            if ffmpeg_lane is not None:
+                problems += skip_ceiling.lane_problems(merged, ffmpeg_lane, groups)
         evidence.update(
             {
                 "summary": summary,
@@ -624,6 +633,19 @@ def main(argv: list[str] | None = None) -> int:
             help="validation plan whose harness_skip files are left out (skipped_by_policy)",
         )
 
+    verify.add_argument(
+        "--skip-baseline",
+        type=Path,
+        default=None,
+        help="skip ceilings (tools/ci/skip_baseline.json)",
+    )
+    verify.add_argument(
+        "--ffmpeg-lane",
+        type=Path,
+        default=None,
+        help="the FFmpeg lane's JUnit (needs --skip-baseline)",
+    )
+
     sim = sub.add_parser("simulate")
     sim.add_argument("--max-shards", type=int, default=8)
 
@@ -691,7 +713,11 @@ def _dispatch(args: argparse.Namespace) -> int:
         )  # type: ignore[arg-type]
         return 0
     problems, evidence = verify_results(
-        args.shards, args.results_dir, skip=skip_list(args.skip_harness)
+        args.shards,
+        args.results_dir,
+        skip=skip_list(args.skip_harness),
+        skip_baseline=args.skip_baseline,
+        ffmpeg_lane=args.ffmpeg_lane,
     )
     sys.stdout.write(render_aggregate(problems, evidence))
     if args.json:
