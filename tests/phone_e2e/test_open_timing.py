@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import CONTROLLED, pair, png, ready, release_held, wait_for
+from tests.phone_e2e.harness import CONTROLLED, hook, pair, png, ready, release_held, wait_for
 
 #: True once the service worker has saved the rendition at ``url`` as fetched ahead: the row it labels views by, which
 #: is written after the cached copy, so the cache alone is not yet the signal.
@@ -89,10 +89,10 @@ def test_an_item_fetched_ahead_or_seen_before_is_not_counted_as_network(phone, g
     ready(phone)
     fetched_ahead(phone, second)
     phone.get_by_role("button", name="Next item").click()
-    expect(phone.locator(".status button")).to_contain_text("2 / 2")
+    expect(hook(phone, "triage.position")).to_contain_text("2 / 2")
     ready(phone)
     phone.get_by_role("button", name="Previous item").click()
-    expect(phone.locator(".status button")).to_contain_text("1 / 2")
+    expect(hook(phone, "triage.position")).to_contain_text("1 / 2")
     ready(phone)
     release_held(phone)
 
@@ -116,7 +116,7 @@ def test_with_the_worker_in_control_a_saved_picture_is_labelled_as_what_it_was(
     ready(phone)
     fetched_ahead(phone, second)
     phone.get_by_role("button", name="Next item").click()
-    expect(phone.locator(".status button")).to_contain_text("2 / 2")
+    expect(hook(phone, "triage.position")).to_contain_text("2 / 2")
     ready(phone)
     release_held(phone)
     first = sent(gateway, 2)
@@ -143,7 +143,7 @@ def test_a_picture_fetched_ahead_before_a_reload_still_counts_as_fetched_ahead(
     assert phone.evaluate(CONTROLLED)
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
-    expect(phone.locator(".status button")).to_contain_text("1 / 2")
+    expect(hook(phone, "triage.position")).to_contain_text("1 / 2")
     fetched_ahead(phone, second)
     release_held(phone)
     sent(gateway, 1, page=phone)
@@ -151,7 +151,7 @@ def test_a_picture_fetched_ahead_before_a_reload_still_counts_as_fetched_ahead(
     phone.reload()
     ready(phone)
     phone.get_by_role("button", name="Next item").click()
-    expect(phone.locator(".status button")).to_contain_text("2 / 2")
+    expect(hook(phone, "triage.position")).to_contain_text("2 / 2")
     ready(phone)
     release_held(phone)
 

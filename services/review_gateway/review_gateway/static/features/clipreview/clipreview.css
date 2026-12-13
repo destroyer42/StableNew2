@@ -1,6 +1,5 @@
-/* CLIP-REVIEW CR-2: the clip screen's two chip rows. The band keeps the picture screen's four rem (triage.css), so the
-   clip has the same room. After a Delete with no bad rating the picture screen's reason row takes the second line (a
-   compact row) or both (the older two-line row), and goes with its ×. */
+/* CLIP-REVIEW CR-2: the clip screen's chip rows. One clip has them side by side in the decide screen's tray
+   (PHONE-UX-07); a group of clips stacks two in a band of its own (clipgroup.css). */
 .cr-row {
   display: flex;
   align-items: center;
@@ -20,8 +19,7 @@
 .cr-ratings button[data-value="partly"] { background: var(--favorite); border-color: var(--favorite); color: var(--on-favorite); }
 .cr-ratings button[data-value="bad"], .cr-ratings button[data-value="no"] { background: var(--delete); color: var(--on-fill); border-color: var(--delete); }
 .cr-then button { border-color: var(--accent); }
-.cr-band:has(> .chiprow:not([hidden])) > .cr-then { display: none; }
-.cr-band:has(> .chiprow:not(.one):not([hidden])) > .cr-ratings { display: none; }
+.cr-tray > .cr-row { height: auto; padding: 0; overflow: visible; }
 .cr-more { flex-wrap: wrap; height: auto; padding: var(--s1) 0; }
 
 /* CLIP-REVIEW CR-4: the Frame sheet. Last frame and This frame side by side; the PC's summary under them. */

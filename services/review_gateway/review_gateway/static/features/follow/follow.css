@@ -36,6 +36,8 @@
 .follow-controls { display: flex; gap: var(--s2); flex: none; height: 2.5rem; padding: 0 var(--s2); overflow-x: auto; scrollbar-width: none; }
 .follow-controls button { flex: none; padding: 0 var(--s3); font-size: var(--text-s); white-space: nowrap; }
 .actions.follow-actions { grid-template-columns: 1fr; padding-top: var(--s1); }
+/* A little lower than other screens' choices: the picture keeps three quarters of a 750px screen (PHONE-UX-07). */
+.actions.follow-actions button { min-height: var(--target-large); }
 
 .follow-varied { flex-wrap: wrap; }
 .follow-modes { margin-bottom: var(--s2); }

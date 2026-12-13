@@ -56,7 +56,7 @@ def test_a_review_goes_on_past_the_first_page_in_the_grids_order(phone, gateway)
     seen = []
     for number in range(1, ITEMS + 1):
         expect(hook(phone, "triage.position")).to_have_text(
-            label("triage.more_info", n=number, total=ITEMS)
+            label("triage.position", n=number, total=ITEMS)
         )
         seen.append(unquote(phone.url.rsplit("/", 1)[1]))
         if number < ITEMS:

@@ -10,7 +10,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, open_action, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, open_action, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_assist import SUGGESTION_ID, answer, asked
 from tests.phone_e2e.test_clip_lab import FULL, engine, paired, publish_engines
@@ -223,7 +223,7 @@ def branch_box(phone, gateway, *, item_motion: bool = True):
     start(phone, gateway, PHONE, clips=("a",), source=())
     gateway.outbox_page()  # the PC is there
     open_clips(phone, 1)
-    phone.get_by_role("button", name="More", exact=True).click()
+    hook(phone, "triage.info").click()
     phone.get_by_role("button", name="Branch take", exact=True).click()
     phone.get_by_role("button", name="Motion ideas ▸").click()
     return phone.get_by_role("textbox", name="Branch take", exact=True)

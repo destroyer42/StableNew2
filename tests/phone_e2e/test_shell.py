@@ -158,9 +158,9 @@ def test_the_tab_bar_makes_way_for_an_item_and_for_pairing(phone, gateway) -> No
     ready(phone)
     expect(phone.locator("#tabs")).to_be_hidden()
     # The decision buttons reach the bottom of the screen, as before the tab bar.
-    box = phone.locator(".actions").bounding_box()
+    box = hook(phone, "triage.last").bounding_box()  # the zone under the choices is the last
     assert box and abs(box["y"] + box["height"] - phone.viewport_size["height"]) <= 1
-    hook(phone, "core.back").click()
+    hook(phone, "triage.close").click()
     expect(phone.locator("#tabs")).to_be_visible()
 
 

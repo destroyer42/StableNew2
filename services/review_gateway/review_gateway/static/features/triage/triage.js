@@ -1,26 +1,27 @@
 // The triage stream: one item at a time, swipes, reason tags (or, with the PC's lists, the chip row) and the three
-// choices. Owner, 2026-11-29: the picture has at least three quarters of the screen under the header; the band under
-// it is two thin lines, the item's actions are in their workflow's sheet (tools.js), and the choices are at the bottom.
-// LANE-FREE: with a PC that takes a hold, the band's first line is the lanes of the item on screen, decided or not, and
-// its second the chips of the decision before it.
+// choices. Owner, 2026-11-29: the picture has at least three quarters of the screen, the item's actions are in their
+// workflow's sheet (tools.js) and the choices are near the bottom. PHONE-UX-07: the screen is five zones (zones.js);
+// the tray (tray.js) is the item on screen, with a PC's hold its lanes, and the zone under the choices is the chips of
+// the decision before it (LANE-FREE).
 
 import { bus } from "../../core/bus.js";
 import { el, show, toast } from "../../core/dom.js";
-import { groupDecided, isStageGroup, memberHeld, membersOf } from "../../core/groups.js";
 import { LABELS, t } from "../../core/labels.js";
-import { chooseLane, holdLists, keepMembers, standing, waitsText } from "../../core/lanefree.js";
-import { TAGS, laneChips, laneText, mediaOf, refreshLists, reviewLists } from "../../core/lists.js";
+import { holdLists, keepMembers, waitsText } from "../../core/lanefree.js";
+import { refreshLists, reviewLists } from "../../core/lists.js";
 import { PREFETCH, mediaElement, prefetch } from "../../core/media.js";
-import { NOT_SAVED, decideUndoably, queueDecision } from "../../core/outbox.js";
+import { decideUndoably, queueDecision } from "../../core/outbox.js";
 import { leaving } from "../../core/router.js";
 import { loadScopes } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
 import { currentFilter, currentTriage, firstPage, isLast, key, needsReview, nextOfRun, reviewTotal, runCounts, setTriage } from "../../core/store.js";
-import { REASONS, isStream, runName } from "../../core/text.js";
+import { isStream, runName } from "../../core/text.js";
 import { AHEAD, awaitMore, keepAhead, readAhead, readTo } from "./ahead.js";
 import { chipRow, showChips } from "./chips.js";
-import { PLACES, hasTools, openTools, toolLine } from "./tools.js";
+import { toolLine } from "./tools.js";
+import { drawLanes, showState, tagRow } from "./tray.js";
 import { doubleTaps, openViewer } from "./viewer.js";
+import { decideScreen } from "./zones.js";
 
 // --- triage -------------------------------------------------------------------------------------------------------
 
@@ -45,80 +46,15 @@ export async function showTriage(runId, libraryId, view) {
   if (view.alive() && currentTriage() === triage) renderItem();
 }
 
-// "In Rework · not decided", and what became of the record; a hold that was not taken says why.
-function heldText(member) {
-  if (member.state === "refused" || member.state === "rejected") return `${t("triage.lane")}${progress(member)}`;
-  const lists = reviewLists();
-  const where = lists && member.decision.lane ? laneText(lists, member.decision.lane, mediaOf(member)) : t("triage.a_lane");
-  return `${t("triage.in_lane", { where })}${member.state === "applied" ? "" : progress(member)}`;
-}
-
-function statusText(item) {
-  const held = membersOf(item).find(memberHeld);
-  if (held) return heldText(held);
-  if (item.state === "rework") return t("triage.sent_for_rework");
-  if (isStageGroup(item)) {
-    // LANES-I: a job's stage versions; the line says what the group decision kept, and the final's progress.
-    const decided = groupDecided(item);
-    if (!decided) return t("triage.which_to_keep"); // short: the status line stays one thin line on a small phone
-    return `${decided}${progress(item)}`;
-  }
-  if (!item.decision) {
-    if (item.original_missing) return t("triage.no_original");
-    if (!item.compare) return t("triage.not_decided");
-    return t(item.compare.desk ? "triage.reprocess_result" : "triage.rework_result");
-  }
-  if (item.decision.verdict === "hold") return heldText(item);
-  const choice = LABELS.triage[item.decision.favorite ? "favorite" : item.decision.verdict === "keep" ? "keep" : "delete"];
-  return `${choice}${progress(item)}`;
-}
-
-function progress(item) {
-  if (item.state === "unsent") return t("triage.sending");
-  if (item.state === "pending") return t("triage.waiting");
-  if (item.state === "refused") return t("triage.refused", { reason: REASONS[item.reason_code] || t("triage.no_reason") });
-  if (item.state === "rejected") return t("triage.not_saved", { reason: NOT_SAVED[item.reason_code] || t("triage.not_accepted") });
-  return t("triage.applied");
-}
-
 export function updateTriageStatus() {
   const node = document.getElementById("state");
   const triage = currentTriage();
   if (!triage || !node) return;
   const item = triage.list[triage.index];
-  node.textContent = statusText(item) + slots.render("item.status", { item }).join("");
-  node.className = item.state === "refused" || item.state === "rejected" ? "refused" : "";
+  showState(node, item);
   const line = document.querySelector(".triage .laneline");
   const lists = line && holdLists();
-  if (lists) drawLanes(line, lists, item);
-}
-
-// LANE-FREE: the lanes of the item on screen. Choosing one stays on the item; its workflow's ▸ (first, so it is in
-// sight) opens what that lane can do. A deleted item has no lane to give.
-function drawLanes(line, lists, item) {
-  const now = standing(lists, item);
-  const front = slots.render("lane.front", { item }); // AI-LOOK's chip
-  if (now.verdict === "delete") {
-    line.replaceChildren(...front, el("span", { class: "muted", text: t("triage.deleted_no_lane"), hook: "triage.deleted-note" }));
-    return;
-  }
-  const current = now.lane?.id;
-  const left = line.scrollLeft;
-  const tools =
-    current && hasTools(item, current)
-      ? el("button", { type: "button", class: "chiprow-open", hook: "triage.lane-tools", text: PLACES[current].open, onclick: () => openTools(item, current) })
-      : null;
-  const pick = (lane) => {
-    const triage = currentTriage();
-    if (!triage || triage.list[triage.index] !== item || Date.now() < triage.lockedUntil) return;
-    if (!triage.ready) return toast(t("triage.still_loading"));
-    if (lane.id === current && !lane.album && hasTools(item, current)) return openTools(item, current);
-    if (!chooseLane(item, lane)) return;
-    updateTriageStatus();
-    openTools(item, lane.id);
-  };
-  line.replaceChildren(...[...front, tools, laneChips(lists, mediaOf(item), current, pick)].filter(Boolean));
-  line.scrollLeft = left;
+  if (lists) drawLanes(line, lists, item, node, updateTriageStatus);
 }
 
 function attachSwipe(stage, media, info, item) {
@@ -182,9 +118,11 @@ export function renderItem() {
   triage.tags = new Set(item.decision ? item.decision.tags : []);
   keepAhead(triage);
   history.replaceState(null, "", `#/triage/${encodeURIComponent(runId)}/${item.library_id}`);
-  // Another feature may show this item its own way (a compare); it gets the triage's controls to do it with, and the
-  // chip row of the decision before it to hold (REVIEW-LANES).
-  const controls = { step, advance, rerender: renderItem, showStatus: updateTriageStatus, doubleTaps, openViewer, chips: chipRow, showChips };
+  // Another feature may show this item its own way (a compare, a clip); it gets the triage's controls to do it with,
+  // the chip row of the decision before it to hold (REVIEW-LANES) and the decide screen's zones (PHONE-UX-07).
+  const about = { item, title: runName(runId), index, total: reviewTotal(), atStart: index === 0, atEnd: isLast(index), step, openViewer };
+  const screen = (zones) => decideScreen(about, zones);
+  const controls = { step, advance, rerender: renderItem, showStatus: updateTriageStatus, doubleTaps, openViewer, chips: chipRow, showChips, screen };
   if (slots.claim("item.view", { item, ...controls })) return;
 
   const media = mediaElement(item);
@@ -193,28 +131,9 @@ export function renderItem() {
   const stage = el("div", { class: "stage" }, [media, info]);
   attachSwipe(stage, media, info, item);
 
-  // The band under the picture keeps its two lines whatever it holds, so the picture never changes size. With the PC's
-  // lists the reasons come after the decision, on the chip row. Without them, these tags come first, on one line, and
-  // the second line opens the item's workflows.
-  const tags = reviewLists() ? null : el(
-    "div",
-    { class: "tags", role: "group", "aria-label": t("core.reason_tags"), hook: "triage.tags" },
-    TAGS.map(([value, text]) => {
-      const button = el("button", {
-        type: "button",
-        text,
-        "data-tag": value,
-        hook: `triage.tag-${value}`,
-        "aria-pressed": String(triage.tags.has(value)),
-      });
-      button.addEventListener("click", () => {
-        const { tags } = currentTriage();
-        if (!tags.delete(value)) tags.add(value);
-        button.setAttribute("aria-pressed", String(tags.has(value)));
-      });
-      return button;
-    }),
-  );
+  // With the PC's lists the reasons come after the decision, on the chip row. Without them they are tags in the tray,
+  // chosen before it, with the item's workflows after them.
+  const tags = reviewLists() ? null : tagRow();
   const action = (className, text, label, onclick, hook) =>
     el("button", { type: "button", class: className, text, "aria-label": label, onclick, hook });
   const lanes = !tags && holdLists() ? el("div", { class: "laneline" }) : null;
@@ -245,28 +164,9 @@ export function renderItem() {
     { once: true },
   );
 
-  const previous = action("", "‹", t("triage.previous_item"), () => step(-1), "triage.previous");
-  previous.disabled = index === 0;
-  const next = action("", "›", t("triage.next_item"), () => step(1), "triage.next");
-  next.disabled = isLast(index);
-
-  show(
-    runName(runId),
-    true,
-    el("div", { class: "triage" }, [
-      el("div", { class: "status" }, [
-        el("span", { id: "state", role: "status", hook: "triage.state" }),
-        el("button", { type: "button", text: t("triage.more_info", { n: index + 1, total: reviewTotal() }), hook: "triage.position", onclick: () => (info.hidden = !info.hidden) }),
-      ]),
-      stage,
-      el("div", { class: "chipslot" }, tags ? [tags, toolLine(item)] : [lanes, chipRow()].filter(Boolean)),
-      el("div", { class: "actions" }, [
-        previous,
-        ...choices,
-        next,
-      ]),
-    ]),
-  );
+  const state = el("span", { id: "state", role: "status", hook: "triage.state" });
+  const tray = [state, ...(tags ? [tags, toolLine(item)] : [lanes].filter(Boolean))];
+  show(runName(runId), true, screen({ info, stage, tray, choices, last: [chipRow()] }));
   updateTriageStatus();
   prefetch(list.slice(index + 1, index + 1 + PREFETCH));
 }

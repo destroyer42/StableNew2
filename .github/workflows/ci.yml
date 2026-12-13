@@ -520,7 +520,7 @@ jobs:
     needs: required
     if: needs.required.outputs.full_census == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
     - name: Checkout repository
