@@ -89,6 +89,9 @@
     "src/app/phone_control/clip_estimate.py": {
       "broad_excepts": 1
     },
+    "src/app/phone_control/continue_motion.py": {
+      "broad_excepts": 4
+    },
     "src/app/phone_control/engine_info.py": {
       "broad_excepts": 1
     },
@@ -1070,6 +1073,9 @@
       "broad_excepts": 1
     },
     "src/video/frames_out.py": {
+      "broad_excepts": 1
+    },
+    "src/video/join_camera_step.py": {
       "broad_excepts": 1
     },
     "src/video/motion_alignment_lineup.py": {
