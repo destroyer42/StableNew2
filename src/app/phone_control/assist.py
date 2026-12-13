@@ -937,8 +937,7 @@ class AssistHandler(ControlHandler):
             )
         except ActionRefused:
             return None
-        done_by = dict(asked.request.action_lines)[action]
-        first = assist_say.first_run(question, "say-" + key[:32], done_by)
+        first = assist_say.first_run(question, "say-" + key[:32], action)
         return _Asked(
             first,
             now,

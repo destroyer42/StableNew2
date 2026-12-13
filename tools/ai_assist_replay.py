@@ -19,10 +19,10 @@ installed on the worker without approving it for the application. It never print
 answer text, and it works from a temporary AI root, so the owner's event log and settings are only read.
 
 ``actions`` (PHONE-AI-SAY) measures how often the model picks the right phone action for the invented sentences in
-``tests/fixtures/phone_action_sentences.json``, and, for the sentences that list them, whether the second question
-suggests exactly the settings they name (only forms whose fields are fixed in code; a clip form's come from the PC's
-engines). It sends those sentences with the action or setting lists only, with the same approval, and prints counts and
-the ids of the wrong cases.
+``tests/fixtures/phone_action_sentences.json`` and, for the sentences that list them, what the second question suggests
+for that action's form: ``settings`` names exactly the settings the sentence asks for, ``fills`` the ones where any
+will do and nothing else may appear. It sends those sentences with the action or setting lists and an invented picture
+prompt, with the same approval, and prints counts and the ids and setting keys of the wrong cases, never a value.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from src.ai_assist import framing
 from src.ai_assist.argv import RunLimits, Sampling
@@ -66,7 +66,7 @@ from src.ai_assist.remote_transport import Transport, loopback_request
 from src.ai_assist.service import AiAssistService, ServicePolicy
 from src.ai_assist.status import MODEL_REGISTRY_PATH, RUNTIME_MANIFEST_PATH
 from src.ai_assist.validators import asked_settings, validate_output
-from src.app.phone_control import assist_say
+from src.app.phone_control import assist_say, clip_sets
 from src.app.phone_control.assist import advice_suggestions, vocabulary
 from src.app.review_gateway_settings import descriptors
 from src.gui.models.prompt_pack_model import MatrixConfig
@@ -650,54 +650,82 @@ def run_actions(
     }
 
 
-def _form_words(form: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
-    """The vocabulary and current descriptors the PC would use for a form of a picture that recorded nothing."""
-
-    words = vocabulary(
-        {"settings": list(form["settings"])}, {}, {}, {"positive": "", "negative": ""}
-    )
-    return words, {spec["key"]: spec for spec in form["settings"] if "key" in spec}
+#: A picture's recorded prompts, invented: its form offers what adds to or replaces them. A clip records none.
+_PICTURE_PROMPTS = {"positive": "a dog on a lawn in soft light", "negative": "blurry, low quality"}
 
 
-def setting_cases(path: Path = ACTION_SENTENCES) -> list[tuple[str, AssistRequest, frozenset, str]]:
-    """``(case id, the PC's question about the picked form, the settings the sentence names, the form)``."""
+class SettingCase(NamedTuple):
+    case_id: str
+    request: AssistRequest  #: the PC's question about the picked action's form
+    wanted: frozenset[str]
+    action: str
+    fills: bool  #: right when any of ``wanted`` is suggested and nothing else is; otherwise all of it exactly
 
-    descriptions = dict((*assist_say.PICTURE_ACTIONS, *assist_say.CLIP_ACTIONS))
+
+def _form(action: str) -> dict[str, Any] | None:
+    """The form the PC asks about after picking ``action``, or ``None`` where it has none: from the two places the app
+    takes it, the forms fixed in code and the clip handler's sets (built from the installed engine catalog)."""
+
+    fixed = descriptors(action)
+    if fixed is not None:
+        return fixed
+    return next((found for found in clip_sets.published_sets() if found["target"] == action), None)
+
+
+def _form_words(action: str) -> tuple[Any, dict[str, Any], dict[str, str]]:
+    """The vocabulary, current descriptors and prompts the PC would use for ``action``'s form."""
+
+    form = _form(action)
+    assert form is not None
+    picture = action in dict(assist_say.PICTURE_ACTIONS)
+    prompts = dict(_PICTURE_PROMPTS) if picture else {"positive": "", "negative": ""}
+    words = vocabulary({"settings": list(form["settings"])}, {}, {}, prompts)
+    return words, {spec["key"]: spec for spec in form["settings"] if "key" in spec}, prompts
+
+
+def setting_cases(path: Path = ACTION_SENTENCES) -> list[SettingCase]:
+    """The sentences that say what the second question should suggest, each with that question."""
+
     found = []
     for case in json.loads(path.read_text(encoding="utf-8"))["cases"]:
-        if "settings" not in case:
+        exact, fills = case.get("settings"), case.get("fills")
+        if exact is None and fills is None:
             continue
-        form = descriptors(case["expected"])
-        if form is None:
-            raise ValueError(f"{case['id']}: {case['expected']} has no form fixed in code")
-        words, _current = _form_words(form)
-        wanted = frozenset(case["settings"])
+        case_id, action = case["id"], case["expected"]
+        if exact is not None and fills is not None:
+            raise ValueError(f"{case_id}: give settings or fills, not both")
+        if _form(action) is None:
+            raise ValueError(f"{case_id}: {action} has no settings form in the app")
+        words, _current, prompts = _form_words(action)
+        wanted = frozenset(fills if exact is None else exact)
+        if fills is not None and not wanted:
+            raise ValueError(f"{case_id}: fills names no setting")
         if not wanted <= {key for key, _line in words.lines}:
-            raise ValueError(f"{case['id']}: a setting its form does not have")
+            raise ValueError(f"{case_id}: a setting its form does not offer")
         question = AssistRequest(
-            f"replay-set-{case['id']}",
+            f"replay-set-{case_id}",
             SuggestionKind.REWORK_ADVICE,
             content_class="sensitive",
             goal_text=case["said"],
+            positive_text=prompts["positive"],
+            negative_text=prompts["negative"],
             setting_lines=words.lines,
         )
-        done_by = descriptions[case["expected"]]
-        question = assist_say.first_run(question, question.request_id, done_by)
-        found.append((case["id"], question, wanted, case["expected"]))
+        question = assist_say.first_run(question, question.request_id, action)
+        found.append(SettingCase(case_id, question, wanted, action, fills is not None))
     return found
 
 
 def run_settings(
-    cases: Sequence[tuple[str, AssistRequest, frozenset, str]],
-    ask: Callable[[AssistRequest], AssistOutcome],
+    cases: Sequence[SettingCase], ask: Callable[[AssistRequest], AssistOutcome]
 ) -> dict[str, Any]:
-    """How often exactly the settings asked for were named, two ways: in the model's answer, and in what the operator
-    would be shown after the PC's checks. Their values are not scored."""
+    """How often the expected settings were suggested, two ways: in the model's answer, and in what the operator would
+    be shown after the PC's checks. Their values are not scored."""
 
     wrong: dict[str, list[dict[str, Any]]] = {"model": [], "shown": []}
     asked = unanswered_in_a_row = 0
-    for case_id, request, wanted, target in cases:
-        answer = ask(request)
+    for case in cases:
+        answer = ask(case.request)
         unanswered_in_a_row = 0 if answer.code.value in ANSWERED else unanswered_in_a_row + 1
         if unanswered_in_a_row >= 3:
             break
@@ -706,18 +734,21 @@ def run_settings(
         asked += 1
         if not answer.ok or answer.suggestion is None:
             for rows in wrong.values():
-                rows.append({"id": case_id, "got": answer.code.value})
+                rows.append({"id": case.case_id, "got": answer.code.value})
             continue
         advice = answer.suggestion.setting_advice
-        words, current = _form_words(descriptors(target))
-        shown = advice_suggestions(words, asked_settings(request, advice), current)
+        words, current, _prompts = _form_words(case.action)
+        shown = advice_suggestions(words, asked_settings(case.request, advice), current)
         for name, got in (
             ("model", frozenset(entry.key for entry in advice)),
             ("shown", frozenset(key for entry in shown for key in entry["values"])),
         ):
-            if got != wanted:
-                added, missed = sorted(got - wanted), sorted(wanted - got)
-                wrong[name].append({"id": case_id, "added": added, "missed": missed})
+            added = sorted(got - case.wanted)
+            unmet = not (got & case.wanted) if case.fills else not case.wanted <= got
+            missed = sorted(case.wanted - got) if unmet else []
+            if added or missed:
+                row = {"id": case.case_id, "keys": sorted(got), "added": added, "missed": missed}
+                wrong[name].append(row)
     return {
         "cases": len(cases),
         "answered": asked,
@@ -816,9 +847,12 @@ def _actions(args: argparse.Namespace) -> int:
     cases = action_cases(args.cases)
     settings = setting_cases(args.cases)
     expected = dict(sorted(Counter(wanted for _id, _request, wanted in cases).items()))
-    print(
-        json.dumps({"cases": len(cases), "by_expected": expected, "settings_cases": len(settings)})
-    )
+    groups = {
+        "settings": [case for case in settings if not case.fills],
+        "fills": [case for case in settings if case.fills],
+    }
+    counts = {f"{name}_cases": len(chosen) for name, chosen in groups.items()}
+    print(json.dumps({"cases": len(cases), "by_expected": expected, **counts}))
     if not args.owner_approved:
         print("Plan only; nothing was sent. Add --owner-approved after the owner's OK.")
         return 0
@@ -831,7 +865,8 @@ def _actions(args: argparse.Namespace) -> int:
         write_remote_approval(root, identity)
         service = _service(root, RemoteAssist(root, transport=loopback_request))
         report = run_actions(cases, service.run, progress=lambda text: print(text, file=sys.stderr))
-        report["settings"] = run_settings(settings, service.run)
+        for name, chosen in groups.items():  # apart, so one cannot hide the other
+            report[name] = run_settings(chosen, service.run)
     report["model"] = identity.model
     text = json.dumps(report, indent=2)
     print(text)

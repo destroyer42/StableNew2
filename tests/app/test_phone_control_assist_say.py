@@ -149,7 +149,7 @@ def test_the_phone_gets_only_the_settings_the_sentences_words_asked_for(phone):
     pick(phone.ai, "another_model")
     phone.acks_for(record)
     second = phone.ai.requests[1]
-    assert second.done_by == dict(assist_say.PICTURE_ACTIONS)["another_model"]
+    assert second.done_by == assist_say.DONE_BY["another_model"]
     phone.ai.advise(
         ("cfg", "9", "Follows the words.", QUOTE),
         ("steps", "40", "More steps.", "take more care"),
@@ -171,6 +171,37 @@ def test_entries_nothing_in_the_sentence_asked_for_leave_a_full_answer(phone):
     found = answered(phone, record)
     assert (found["action"], found["suggestions"]) == ("another_model", [])
     assert "unavailable" not in found and "retry" not in found
+
+
+def test_every_action_says_what_it_does_left_alone():
+    offered = dict((*assist_say.PICTURE_ACTIONS, *assist_say.CLIP_ACTIONS))
+
+    assert set(assist_say.DONE_BY) == set(offered)
+    assert all(line.isprintable() and len(line) <= 300 for line in assist_say.DONE_BY.values())
+    assert all(assist_say.DONE_BY[name] != line for name, line in offered.items())
+
+
+@pytest.mark.parametrize(
+    ("said", "action", "key", "value"),
+    [
+        ("animate it so the reeds sway", "make_video", "motion", "the reeds sway"),
+        ("another model, with a tin kettle on the sill", "another_model", "prompt_extra", None),
+    ],
+)
+def test_words_the_sentence_wants_added_reach_the_phones_answer(phone, said, action, key, value):
+    quote = "the reeds sway" if action == "make_video" else "a tin kettle on the sill"
+    record = say(phone, said)
+    phone.acks_for(record)
+    pick(phone.ai, action)
+    assert phone.acks_for(record) == []
+    second = phone.ai.requests[1]
+    assert second.done_by == assist_say.DONE_BY[action]
+    assert key in {name for name, _line in second.setting_lines}
+
+    phone.ai.advise((key, value or quote, "What the sentence asks for.", quote))
+    found = answered(phone, record)
+
+    assert [entry["values"] for entry in found["suggestions"]] == [{key: value or quote}]
 
 
 def test_both_questions_share_the_one_time_limit(phone):

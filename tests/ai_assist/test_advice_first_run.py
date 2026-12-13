@@ -106,7 +106,7 @@ def test_ordinary_advice_is_never_filtered():
 def test_a_first_run_is_told_what_the_picked_action_already_does():
     named = replace(FIRST, done_by="Repair the sky.")
 
-    assert "by itself it does this: Repair the sky." in framing.render_prompt(named)
+    assert "chosen from those words. Repair the sky." in framing.render_prompt(named)
     assert "action is already chosen" not in framing.render_prompt(FIRST)
     assert named.digest() != FIRST.digest()
     assert named.input_chars() == FIRST.input_chars() + len("Repair the sky.")

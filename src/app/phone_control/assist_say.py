@@ -8,9 +8,10 @@ asks the ``rework_advice`` question for that action's form, with the same senten
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from src.ai_assist.contracts import NO_ACTION, AssistRequest, SuggestionKind
 from src.ai_assist.framing import ADVICE_RESERVED_MARKERS
@@ -77,6 +78,39 @@ NONE_LINE = (
     "playing it backwards, trimming it or changing its sound.",
 )
 
+#: What each action does when its form is left as it opens, told to the settings question: only what the sentence asks
+#: beyond this is a setting. Not the picking description above. Where an action adds no words, movement or length of
+#: its own, its line must say so, or what the sentence asks for is read as "just the action" and lost.
+_NO_SETTING = "The usual answer is an empty advice list."
+DONE_BY: Final[Mapping[str, str]] = {
+    "fix_face": "Left as it is, it repairs the face with its usual strength, so naming the face, a part of it or what "
+    f"is wrong with it asks for no setting. {_NO_SETTING}",
+    "fix_hands": "Left as it is, it repairs the hands and fingers with its usual strength, so naming them or what is "
+    f"wrong with them asks for no setting. {_NO_SETTING}",
+    "fix_both": "Left as it is, it repairs the face and hands with its usual strength, so naming them or what is wrong "
+    f"with them asks for no setting. {_NO_SETTING}",
+    "more_like_this": "Left as it is, it makes new pictures close to this one, so asking only for more of them needs "
+    f"no setting. {_NO_SETTING}",
+    "another_model": "Left as it is, it redoes this picture with a different model and adds nothing to its prompt. "
+    "Asking only for another model needs no setting; anything the sentence wants added has to go into a setting.",
+    "aspect_ratio": "Left as it is, it gives this picture the new shape and adds no particular thing to the new space. "
+    "Asking only for the shape needs no setting; a thing the sentence wants there has to go into a setting.",
+    "prompt_tweak": "On its own it changes nothing and adds no words, so what the sentence asks to add or change has "
+    "to go into a setting.",
+    "make_video": "Left as it is, it makes a clip from this picture but adds no words, movement or length of its own: "
+    "what the sentence says should move, how, or for how long has to go into a listed setting.",
+    "storyboard_from_image": "Left as it is, it starts a storyboard from this picture, so asking only for that needs "
+    f"no setting. {_NO_SETTING}",
+    "continue_clip": "Left as it is, it makes the next part of this clip but adds no words, movement or length of its "
+    "own: what the sentence asks about them has to go into a listed setting, where one fits.",
+    "rerun_clip": "Left as it is, it makes this clip again but adds no words, movement or length of its own: a change "
+    "the sentence asks for has to go into a listed setting, where one fits.",
+    "storyboard_from_clip": "Left as it is, it starts a storyboard with this clip, so asking only for that needs no "
+    f"setting. {_NO_SETTING}",
+    "branch_take": "On its own it makes a new take of this shot and adds no words, movement or length, so what the "
+    "sentence asks to change has to go into a setting.",
+}
+
 
 def action_lines(context: ControlContext, path: Path) -> Lines:
     """What may be picked for this item. The PC alone decides it: the phone sends the item and the sentence."""
@@ -119,15 +153,15 @@ def question(request_id: str, said: str, lines: Lines) -> AssistRequest:
         raise ActionRefused("setting_invalid") from error
 
 
-def first_run(question: AssistRequest, request_id: str, done_by: str) -> AssistRequest:
+def first_run(question: AssistRequest, request_id: str, action: str) -> AssistRequest:
     """The settings question for the picked action's form: a first run, not a second try. No earlier look or past
-    ratings, only what the sentence asks beyond what the action does by itself."""
+    ratings, only what the sentence asks beyond what ``action`` does by itself."""
 
     return replace(
         question,
         request_id=request_id,
         first_run=True,
-        done_by=done_by,
+        done_by=DONE_BY[action],
         advice_findings=(),
         kept_settings=(),
     )
@@ -149,6 +183,7 @@ def answer(action: str, lines: Lines, details: Any) -> dict[str, Any]:
 __all__ = [
     "ASK",
     "CLIP_ACTIONS",
+    "DONE_BY",
     "NONE_LINE",
     "PICTURE_ACTIONS",
     "TARGET",

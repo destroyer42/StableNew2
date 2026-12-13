@@ -282,16 +282,16 @@ def _first_run_instruction(request: AssistRequest) -> str:
     the action already picked, each entry backed by the operator's own words."""
 
     done = (
-        f" The action is already chosen from those words, and by itself it does this: {request.done_by}"
+        f" The action is already chosen from those words. {request.done_by}"
         if request.done_by
         else ""
     )
     return (
         "The operator is about to run one action for the first time on this picture or clip, and said what they want "
-        f"in their own words after {_GOAL_MARKER}.{done} Most sentences only ask for that action, say what is wrong "
-        "now or say what the result is for. None of that asks for a setting, so the usual answer is an empty advice "
-        "list: answer with an empty advice list unless some words ask for more than the action does by itself. When "
-        "words do ask how a listed setting should be, more or less of it, or for something to add, give it. At most "
+        f"in their own words after {_GOAL_MARKER}.{done} Words that only ask for the action, say what is wrong now "
+        "or say what the result is for ask for no setting: answer with an empty advice list unless some words ask for "
+        "more than the action does by itself. When words do ask how a listed setting should be, more or less of it, "
+        "or for something to add or to happen, give it. At most "
         f"{MAX_ADVICE} entries, each with quote: those words, copied from their sentence exactly and in the same "
         f"order; key: one setting listed after {_SETTING_MARKER} in the data, copied exactly, a different key for "
         "each entry; value as text in that setting's form (a number within its stated range, one of its listed "
