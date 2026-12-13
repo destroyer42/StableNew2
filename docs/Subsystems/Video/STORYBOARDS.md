@@ -93,19 +93,19 @@ still image and stay exactly as they are; the shared word is a known wording ove
   root; nothing is queued. A job the tab cannot root (not a completed Comfy video job, a missing frame) is refused in the
   tab's status line.
 
-### Prompt-driven and motion-driven takes (STORY-MIX-1: core only, no controls yet)
+### Prompt-driven and motion-driven takes (STORY-MIX)
 
 A take is prompt-driven (the default) unless its record has a `motion` block. A motion-driven take starts on the same
 hand-off frame but runs `wan_animate2_drive_continue_i2v_v1` 1.0.0 (experimental, so per-job opt-in): it follows a driving
 clip and reads the Storyboard's original picture again. Parallel rows and chains mix both kinds. The cut keeps its root's
 rate (121 frames at 24 fps join a 16 fps cut as 81). Motion shots take no helper LoRAs. A clip that followed a driving
-video can be a root; its prompt takes run `wan22_i2v_a14b_4step_full_picture_v1` 1.1.0. Contract, refusals and what is not
-shown: `docs/work_packages/STORY-MIX_prompt_and_motion_takes.md`.
+video can be a root; its prompt takes run `wan22_i2v_a14b_4step_full_picture_v1` 1.1.0. Each Continue row on the PC picks
+the kind. Controls, refusals and what is not shown: `docs/work_packages/STORY-MIX_prompt_and_motion_takes.md`.
 
 Acceptance boundary: deterministic tests only (Tk-free contract and projection tests, Tk tests with a fake service and real
 PNG frames, the gate). **On hardware:** only the V1-6 harness run of 2026-11-28 (A14B 1.0.0 continuation takes with stitched cuts, unrated; `docs/work_packages/V1_motion_controls.md` section 15). **NOT TESTED:** live use of the tab.
-Rob's first live use is the demonstration: one clip, three parallel takes, then one take continued with a two-row
-sequential run. Nothing here is a qualification claim.
+Rob's first live use is the demonstration: one clip, three parallel takes, then one continued for two rows. Nothing here
+is a qualification claim.
 
 ## Proposed later contract: verified suffix regeneration
 

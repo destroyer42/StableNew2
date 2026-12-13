@@ -3,7 +3,7 @@
 Status: open
 
 Owner approval (2026-12-12): build the choice for each Storyboard clip ("Yes and yes."). **STORY-MIX-1** is the core, no
-screens. **STORY-MIX-2** is the PC and phone controls (last section). Evidence: CONT-5 and CONT-6 in
+screens. **STORY-MIX-2** is the PC and phone controls. Evidence: CONT-5 and CONT-6 in
 [CONT-4](CONT-4_continue_returns_to_original_picture.md), sections 8 and 10. Nothing is QUALIFIED.
 
 | Kind | Engine | What it follows | Time |
@@ -71,19 +71,21 @@ a take on that prompt engine, no longer a separate clip from its last frame.
 Replay repeats the frozen plan. The new sibling take copies the `motion` block. Again and branching pass the block on, so
 the driving clip, window, controls, length and engine stay; a driving clip that changed or is gone is refused by name.
 
-## What STORY-MIX-2 needs
+## STORY-MIX-2: the controls and refusals
 
-| Control | Field it sets |
+Built on the PC (the Storyboard tab's Continue rows); the phone's are a separate change.
+
+| Control, per row | Field it sets |
 |---|---|
-| Kind, per row: "Words" / "Follow a driving clip" | `ContinueRow.motion`: `None` or a `MotionTake` |
-| Driving clip (Motion Library or file) | `MotionTake.driver_path`, `driver_sha256`, `asset` |
-| Start in the clip | `MotionTake.start` (seconds; the length decides the end) |
-| Length | `MotionTake.frame_count`; offer `lengths_on_cut(spec, cut_fps)` only |
-| Advanced: pose strength, pose start and end, picture strength | `MotionTake.operator_controls` |
-| Opt-in | `ContinueRequest.experimental_opt_in`; ask when `StoryboardSubmissionService.opt_in_needed(request)` |
+| **Prompt-driven** (default) or **Motion-driven** | `ContinueRow.motion`: `None` or a `MotionTake` |
+| Driving clip: Library… or File… | `driver_path`, `driver_sha256`, `asset` (library only) |
+| Start (s) | `start` |
+| Length | `frame_count`: `lengths_on_cut` only, default `default_length_on_cut` |
+| Advanced: pose strength, pose start and end, picture strength | `operator_controls` |
 
-`MotionTake.for_clip(path, ...)` fills the hash and the defaults. `ContinuePreview.notes` holds the sentences to show
-before queueing: helpers dropped, picture copy used. `ContinuePreview.total_cut_frames` is at the cut's rate.
+The warning line follows `opt_in_needed` for the rows as they are. Preview shows `notes` and the total length. Tree,
+Continue banner and replay notice name the clip. The tab saves no rows, so a new window starts prompt-driven. A motion row
+with no clip is sent as motion-driven and refused.
 
 | Refusal | Sentence |
 |---|---|
