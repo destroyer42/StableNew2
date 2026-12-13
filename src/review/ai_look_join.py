@@ -69,7 +69,8 @@ _REWORK_CATEGORIES: Mapping[str, tuple[str, ...]] = {
 _ALL = frozenset(CATEGORIES)
 #: The row of the per-category table for "does the picture have any defect".
 ANY_DEFECT = "Any defect"
-#: What "enough to decide" takes: the held-back rows OD-5 names as one option before setting gates, and two weeks.
+#: Keeping or cutting the look takes two weeks of looks. The rated rows OD-5 names as one option before setting
+#: qualification gates are a separate matter: the report counts towards them and decides nothing with them.
 RATED_TARGET = 200
 DAYS_TARGET = 14
 
@@ -256,7 +257,7 @@ class LookSummary:
 
     @property
     def enough(self) -> bool:
-        return self.held_back_rated >= RATED_TARGET and self.days_covered >= DAYS_TARGET
+        return self.days_covered >= DAYS_TARGET
 
 
 def _score_held_back(report: ArmReport, look: AiLook, owner: _Owner | None) -> str:

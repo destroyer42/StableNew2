@@ -11,7 +11,7 @@ import pytest
 from src.ai_assist.events import EventLog
 from src.ai_assist.image_review import CATEGORIES
 from src.learning.learning_record import LearningRecordWriter
-from src.review import ai_look_join, review_evidence
+from src.review import review_evidence
 from src.review.ai_look_join import (
     ANY_DEFECT,
     REASON_CATEGORY,
@@ -295,18 +295,10 @@ def test_the_period_the_window_and_each_rated_picture_once(owner, capsys) -> Non
         ai_look_report.main([*records, "--since", "2026-12-20", "--until", "2026-12-19"])
 
 
-@pytest.mark.parametrize(
-    ("rated", "last", "verdict"), [(2, 25, "yes"), (1, 25, "no"), (2, 24, "no")]
-)
-def test_enough_needs_two_weeks_and_the_rated_target(
-    owner, capsys, monkeypatch, rated, last, verdict
-) -> None:
-    monkeypatch.setattr(ai_look_join, "RATED_TARGET", 2)
-    for index, day in enumerate((12, last)):
-        digest = owner.picture(True)
-        append_look(owner.records, hands(digest, looked_at=at(day)))
-        if index < rated:
-            owner.decide(digest, "retain")
+@pytest.mark.parametrize(("last", "verdict"), [(25, "yes"), (24, "no")])
+def test_enough_needs_two_weeks_whatever_has_been_rated(owner, capsys, last, verdict) -> None:
+    for day in (12, last):
+        append_look(owner.records, hands(owner.picture(True), looked_at=at(day)))
     assert ai_look_report.main(["--records", str(owner.records)]) == 0
     assert capsys.readouterr().out.splitlines()[-1].startswith(f"Enough to decide: {verdict} ")
 

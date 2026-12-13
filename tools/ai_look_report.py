@@ -6,8 +6,8 @@ reported apart, as usefulness. No number here qualifies a model (the gate values
 
     python -m tools.ai_look_report --app-root C:/path/to/app [--since 2026-12-12] [--until 2026-12-26]
 
-It first says which UTC days the looks cover and ends with "Enough to decide: yes" once there are two weeks of looks and
-200 rated held-back pictures. It reads only the evidence file, which is append-only; the AI event log, which is rotated by
+It first says which UTC days the looks cover and ends with "Enough to decide: yes" once there are two weeks of looks.
+The count of rated held-back pictures towards OD-5's 200 is shown apart and does not change that answer. It reads only the evidence file, which is append-only; the AI event log, which is rotated by
 size, plays no part.
 
 Design: ``docs/work_packages/SMART-REVIEW-200_vision_review_preview.md`` section 5.3.
@@ -107,10 +107,10 @@ def render(summary: LookSummary) -> str:
         lines += [*_arm_lines(report), ""]
     lines += [
         f"Held-back pictures rated: {summary.held_back_rated} of the {RATED_TARGET} that OD-5 names as one option before"
-        f" setting gates ({summary.held_back_compared} of them can be compared for accuracy)",
+        f" setting qualification gates ({summary.held_back_compared} of them can be compared for accuracy)",
         "These answers are unverified suggestions. No figure here marks a model as qualified.",
-        f"Enough to decide: {'yes' if summary.enough else 'no'} (needs {DAYS_TARGET} days covered and {RATED_TARGET}"
-        f" rated held-back pictures; has {summary.days_covered} and {summary.held_back_rated})",
+        f"Enough to decide: {'yes' if summary.enough else 'no'} (needs {DAYS_TARGET} days covered; has"
+        f" {summary.days_covered})",
     ]
     return "\n".join(lines) + "\n"
 
