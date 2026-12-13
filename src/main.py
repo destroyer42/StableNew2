@@ -44,6 +44,7 @@ from .app_factory import build_v2_app
 from .controller.job_service_outage import arm_runtime_handoff
 from .utils import setup_logging
 from .utils.file_access_log_v2_5_2025_11_26 import FileAccessLogger
+from .utils.startup_timing import log_startup_timings
 from .video.comfy_process_manager import get_global_comfy_process_manager
 
 # Used by tests and entrypoint contract
@@ -716,6 +717,7 @@ def main() -> None:
         webui_manager=webui_manager,
         threaded=True,
     )
+    log_startup_timings(root)
 
     site_connection = None
     review_gateway = None

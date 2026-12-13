@@ -1211,6 +1211,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `single_instance.py`: Simple localhost socket lock to enforce single StableNew V2 instance
 - `snapshot_builder_v2.py`: Snapshot helpers for Phase 9: Job Snapshotting + Deterministic Replay
 - `stack_sites.py`: Describe stack frames as short ``file:line in function`` strings without reading any source file
+- `startup_timing.py`: Log how long StableNew took from process start to its window appearing and to the first idle moment
 - `system_info_v2.py`: Collect a lightweight system snapshot for diagnostics bundles
 - `thread_registry.py`: Thread Registry for Centralized Thread Lifecycle Management
 - `watchdog_v2.py`: Watch an external job process for configured runtime and resource limit violations
