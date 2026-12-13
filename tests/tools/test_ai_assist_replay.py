@@ -271,7 +271,10 @@ def test_a_fills_case_needs_one_of_its_settings_and_no_other() -> None:
         for case in cases
     }
     given["replay-set-p02"] = (frozenset(), "")  # nothing filled: missed
-    given["replay-set-c04"] = (frozenset({"motion", "seed"}), given["replay-set-c04"][1])
+    given["replay-set-c04"] = (
+        frozenset({"motion", "duration_seconds"}),
+        given["replay-set-c04"][1],
+    )
     given["replay-set-c05"] = (frozenset({"less_motion"}), "words it never said")
 
     report = replay.run_settings(cases, _answers(given))
@@ -281,7 +284,12 @@ def test_a_fills_case_needs_one_of_its_settings_and_no_other() -> None:
     assert (shown["right"], shown["added_unasked"], shown["missed"]) == (len(cases) - 3, 1, 2)
     assert model["wrong"] == [
         {"id": "p02", "keys": [], "added": [], "missed": ["motion"]},
-        {"id": "c04", "keys": ["motion", "seed"], "added": ["seed"], "missed": []},
+        {
+            "id": "c04",
+            "keys": ["duration_seconds", "motion"],
+            "added": ["duration_seconds"],
+            "missed": [],
+        },
     ]
     assert [row["id"] for row in shown["wrong"]] == ["p02", "c04", "c05"]
 

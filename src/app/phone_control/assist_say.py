@@ -36,7 +36,10 @@ PICTURE_ACTIONS: Lines = (
         "Repair the face in this picture, or any part of it such as the eyes or the mouth.",
     ),
     ("fix_hands", "Repair the hands or fingers in this picture."),
-    ("fix_both", "Repair both the face and the hands in this picture."),
+    (
+        "fix_both",
+        "Repair both the face and the hands, only when the sentence speaks of hands or fingers as well as the face.",
+    ),
     ("more_like_this", "Make more pictures like this one, with the same prompt and new seeds."),
     ("another_model", "Make this picture again with a different checkpoint model."),
     (
@@ -74,37 +77,42 @@ CLIP_ACTIONS: Lines = (
 )
 NONE_LINE = (
     NO_ACTION,
-    "None of these: no action above does what the sentence asks. Editing the finished file is one such thing: "
-    "playing it backwards, trimming it or changing its sound.",
+    "None of these: no action above does what the sentence asks. Editing the finished file as it stands is one such "
+    "thing: playing it backwards, trimming it or changing its sound. Wanting it longer, faster, slower or steadier "
+    "is not: an action above makes the clip that way.",
 )
 
 #: What each action does when its form is left as it opens, told to the settings question: only what the sentence asks
 #: beyond this is a setting. Not the picking description above. Where an action adds no words, movement or length of
-#: its own, its line must say so, or what the sentence asks for is read as "just the action" and lost.
+#: its own, its line must say so, or what the sentence asks for is read as "just the action" and lost. How much a
+#: redraw may change, and how fast or steadily something moves, are asked for too.
 _NO_SETTING = "The usual answer is an empty advice list."
+_REDRAW = "How much the redraw may change does ask for one."
+_PACE = "how fast or steadily"
 DONE_BY: Final[Mapping[str, str]] = {
-    "fix_face": "Left as it is, it repairs the face with its usual strength, so naming the face, a part of it or what "
-    f"is wrong with it asks for no setting. {_NO_SETTING}",
-    "fix_hands": "Left as it is, it repairs the hands and fingers with its usual strength, so naming them or what is "
-    f"wrong with them asks for no setting. {_NO_SETTING}",
-    "fix_both": "Left as it is, it repairs the face and hands with its usual strength, so naming them or what is wrong "
-    f"with them asks for no setting. {_NO_SETTING}",
+    "fix_face": "Left as it is, it repairs the face at its usual strength, so naming the face, a part of it or its "
+    f"fault asks for no setting. {_REDRAW} {_NO_SETTING}",
+    "fix_hands": "Left as it is, it repairs the hands and fingers at its usual strength, so naming them or their fault "
+    f"asks for no setting. {_REDRAW} {_NO_SETTING}",
+    "fix_both": "Left as it is, it repairs the face and hands at its usual strength, so naming them or their fault "
+    f"asks for no setting. {_REDRAW} {_NO_SETTING}",
     "more_like_this": "Left as it is, it makes new pictures close to this one, so asking only for more of them needs "
     f"no setting. {_NO_SETTING}",
     "another_model": "Left as it is, it redoes this picture with a different model and adds nothing to its prompt. "
-    "Asking only for another model needs no setting; anything the sentence wants added has to go into a setting.",
+    "Asking only for another model needs no setting; what the sentence wants added, or how much the redraw may "
+    "change, has to go into a setting.",
     "aspect_ratio": "Left as it is, it gives this picture the new shape and adds no particular thing to the new space. "
     "Asking only for the shape needs no setting; a thing the sentence wants there has to go into a setting.",
     "prompt_tweak": "On its own it changes nothing and adds no words, so what the sentence asks to add or change has "
     "to go into a setting.",
     "make_video": "Left as it is, it makes a clip from this picture but adds no words, movement or length of its own: "
-    "what the sentence says should move, how, or for how long has to go into a listed setting.",
+    f"what should move, {_PACE}, or for how long has to go into a listed setting.",
     "storyboard_from_image": "Left as it is, it starts a storyboard from this picture, so asking only for that needs "
     f"no setting. {_NO_SETTING}",
     "continue_clip": "Left as it is, it makes the next part of this clip but adds no words, movement or length of its "
-    "own: what the sentence asks about them has to go into a listed setting, where one fits.",
-    "rerun_clip": "Left as it is, it makes this clip again but adds no words, movement or length of its own: a change "
-    "the sentence asks for has to go into a listed setting, where one fits.",
+    f"own: what moves, {_PACE}, or for how long has to go into a listed setting, where one fits.",
+    "rerun_clip": "Left as it is, it makes this clip again but adds no words, movement or length of its own: what "
+    f"moves, {_PACE}, or for how long has to go into a listed setting, where one fits.",
     "storyboard_from_clip": "Left as it is, it starts a storyboard with this clip, so asking only for that needs no "
     f"setting. {_NO_SETTING}",
     "branch_take": "On its own it makes a new take of this shot and adds no words, movement or length, so what the "

@@ -204,6 +204,22 @@ def test_words_the_sentence_wants_added_reach_the_phones_answer(phone, said, act
     assert [entry["values"] for entry in found["suggestions"]] == [{key: value or quote}]
 
 
+@pytest.mark.parametrize(
+    ("said", "presets"), [("make the reeds sway", []), ("a subtle sway", ["subtle"])]
+)
+def test_a_preset_reaches_the_phone_only_when_the_words_name_it(phone, said, presets):
+    record = say(phone, said)
+    phone.acks_for(record)
+    pick(phone.ai, "make_video")
+    phone.acks_for(record)
+    phone.ai.advise(("motion", "sway", "Asked for.", "sway"), ("preset", "subtle", "Gentle.", said))
+
+    found = answered(phone, record)
+
+    values = [entry["values"] for entry in found["suggestions"]]
+    assert values == [{"motion": "sway"}, *({"preset": name} for name in presets)]
+
+
 def test_both_questions_share_the_one_time_limit(phone):
     record = say(phone)
     phone.acks_for(record)

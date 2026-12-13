@@ -13,6 +13,7 @@ import json
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -362,23 +363,73 @@ def _spoken(text: str) -> list[str]:
     return [word for part in parts if (word := _WORD_EDGES.sub("", part))]
 
 
+def _choices(spec: Mapping[str, Any]) -> list[tuple[Any, str]]:
+    """A choice setting's ``(id, label)`` pairs, whichever of the two list shapes it uses."""
+
+    return [
+        (item, str(item))
+        if isinstance(item, str)
+        else (item.get("id"), str(item.get("label", item.get("id"))))
+        for item in spec.get("choices", ())
+    ]
+
+
+def choice_named(spec: Mapping[str, Any], text: str) -> tuple[Any, str] | None:
+    """The ``(id, label)`` of the choice ``text`` writes out, by its id or its label, or ``None``."""
+
+    wanted = text.strip().casefold()
+    for choice_id, label in _choices(spec):
+        if wanted in (str(choice_id).casefold(), label.casefold()):
+            return choice_id, label
+    return None
+
+
+#: Words of a choice's label that name nothing: "a sampler" must not name the one called "Euler a".
+_NAMES_NOTHING = frozenset("a an and at in of on the this to with".split())
+_SEED_WORDS = frozenset({"seed", "seeds"})
+
+
+def _named(spec: Mapping[str, Any], value: str, words: list[str]) -> bool:
+    """Whether the quoted ``words`` name the value itself, which a closed choice and a seed need. A sentence can
+    describe a movement or a look; it does not imply which preset, engine or seed."""
+
+    kind = spec.get("kind")
+    if kind == "seed":
+        number = value.strip()
+        return not _SEED_WORDS.isdisjoint(words) or (number.isdigit() and number in words)
+    if kind == "choice":
+        chosen = choice_named(spec, value)
+        if chosen is None:
+            return False
+        labels = [set(_spoken(label)) for _id, label in _choices(spec)]
+        # a word every choice carries names none of them
+        shared = set.intersection(*labels) if len(labels) > 1 else set()
+        return not (set(_spoken(chosen[1])) - shared - _NAMES_NOTHING).isdisjoint(words)
+    return True
+
+
 def asked_settings(
-    request: AssistRequest, advice: tuple[SettingAdvice, ...]
+    request: AssistRequest,
+    advice: tuple[SettingAdvice, ...],
+    specs: Mapping[str, Mapping[str, Any]],
 ) -> tuple[SettingAdvice, ...]:
     """The entries the operator's sentence asked for (PHONE-AI-SAY). Before a first run an entry counts only when its
-    quote is consecutive words of that sentence; any other request keeps all of them. Drops, never repairs."""
+    quote is consecutive words of that sentence and, for a choice or a seed in ``specs`` (the form's descriptors by
+    key), those words name the value; any other request keeps all of them. Drops, never repairs."""
 
     if not request.first_run:
         return advice
     said = _spoken(request.goal_text)
 
-    def quoted(words: list[str]) -> bool:
+    def asked(entry: SettingAdvice) -> bool:
+        words = _spoken(entry.quote)
         size = len(words)
-        return size > 0 and any(
+        quoted = size > 0 and any(
             said[start : start + size] == words for start in range(len(said) - size + 1)
         )
+        return quoted and _named(specs.get(entry.key, {}), entry.value, words)
 
-    return tuple(entry for entry in advice if quoted(_spoken(entry.quote)))
+    return tuple(entry for entry in advice if asked(entry))
 
 
 def _validate_motion_ideas(value: Any, owned: tuple[str, ...]) -> tuple[tuple[str, ...], str]:

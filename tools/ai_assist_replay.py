@@ -738,7 +738,7 @@ def run_settings(
             continue
         advice = answer.suggestion.setting_advice
         words, current, _prompts = _form_words(case.action)
-        shown = advice_suggestions(words, asked_settings(case.request, advice), current)
+        shown = advice_suggestions(words, asked_settings(case.request, advice, current), current)
         for name, got in (
             ("model", frozenset(entry.key for entry in advice)),
             ("shown", frozenset(key for entry in shown for key in entry["values"])),
