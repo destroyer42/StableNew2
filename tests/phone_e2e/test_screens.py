@@ -153,9 +153,17 @@ def differences(browser: Any, saved: bytes, taken: bytes) -> dict[str, Any]:
         context.close()
 
 
+#: In a whole-page picture the fixed tab bar would be drawn across the middle of the page, over what is there.
+#: Invisible rather than removed, so that nothing else moves. Set on the element: the page's content security policy
+#: refuses an added style sheet.
+HIDE_TAB_BAR = "() => { document.querySelector('#tabs').style.visibility = 'hidden'; }"
+
+
 def steady_shot(phone: Any, *, whole_page: bool) -> bytes:
     """A picture of the screen once two in a row are the same."""
 
+    if whole_page:
+        phone.evaluate(HIDE_TAB_BAR)
     last = b""
     for _ in range(20):
         phone.evaluate(SETTLED)
