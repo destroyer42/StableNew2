@@ -93,7 +93,7 @@ class Movement:
 
     @property
     def trusted(self) -> bool:
-        whole = speed(*self.velocity, self.width, self.height)
+        whole = speed(self.velocity, self.width, self.height)
         allowed = max(JUMP_FLOOR * self.width / REFERENCE_WIDTH, MAX_SPREAD_SHARE * whole)
         return (
             self.fitted >= MIN_FITTED_SHARE
@@ -141,9 +141,12 @@ def measure_step(first: np.ndarray, second: np.ndarray) -> Step | None:
     corners = _features(a)
     if len(corners) < MIN_INLIERS:
         return None
-    options = {"winSize": (21, 21), "maxLevel": 3}
-    forward, found, _ = cv2.calcOpticalFlowPyrLK(a, b, corners, None, **options)
-    back, found_back, _ = cv2.calcOpticalFlowPyrLK(b, a, forward, None, **options)
+    forward, found, _ = cv2.calcOpticalFlowPyrLK(
+        a, b, corners, corners.copy(), winSize=(21, 21), maxLevel=3
+    )
+    back, found_back, _ = cv2.calcOpticalFlowPyrLK(
+        b, a, forward, forward.copy(), winSize=(21, 21), maxLevel=3
+    )
     drift = np.linalg.norm((back - corners).reshape(-1, 2), axis=1)
     good = (found.ravel() == 1) & (found_back.ravel() == 1) & (drift < 0.5)
     if int(good.sum()) < MIN_INLIERS:
@@ -166,9 +169,11 @@ def measure_step(first: np.ndarray, second: np.ndarray) -> Step | None:
     )
 
 
-def speed(pan: float, tilt: float, zoom: float, roll: float, width: int, height: int) -> float:
-    """One number for a movement: the root mean square speed of the picture's points, in pixels per second."""
+def speed(velocity: Sequence[float], width: int, height: int) -> float:
+    """One number for a movement (``pan, tilt, zoom, roll``): the root mean square speed of the picture's points, in
+    pixels per second."""
 
+    pan, tilt, zoom, roll = velocity
     radius_squared = (width * width + height * height) / 12.0
     return math.sqrt(pan * pan + tilt * tilt + (zoom * zoom + roll * roll) * radius_squared)
 
@@ -185,7 +190,7 @@ def measure(frames: Sequence[np.ndarray], fps: float) -> Movement | None:
     values = np.array([[s.dx, s.dy, s.log_scale, s.roll] for s in fits]) * fps
     pan, tilt, zoom, roll = (float(v) for v in np.median(values, axis=0))
     height, width = frames[0].shape[:2]
-    off = [speed(*(row - (pan, tilt, zoom, roll)), width, height) for row in values]
+    off = [speed(row - (pan, tilt, zoom, roll), width, height) for row in values]
     return Movement(
         pan=pan,
         tilt=tilt,
@@ -265,7 +270,7 @@ def plan_treatment(before: Movement | None, after: Movement | None, fps: float) 
     width, height = before.width, before.height
     plan.update(width=width, height=height)
     change = [b - a for b, a in zip(before.velocity, after.velocity, strict=True)]
-    jump = speed(*change, width, height)
+    jump = speed(change, width, height)
     plan["jump"] = round(jump, 2)
     floor = JUMP_FLOOR * width / REFERENCE_WIDTH
     if jump < floor:
@@ -284,7 +289,7 @@ def plan_treatment(before: Movement | None, after: Movement | None, fps: float) 
             continue
         dx, dy, scale, turn = path[1]
         shown = (dx * fps, dy * fps, math.log(scale) * fps, turn * fps)
-        left = speed(*(c - s for c, s in zip(change, shown, strict=True)), width, height)
+        left = speed([c - s for c, s in zip(change, shown, strict=True)], width, height)
         if best is None or left < best[0]:
             best = (left, share, ease, path[-1][2])
     if best is None or jump - best[0] < floor:

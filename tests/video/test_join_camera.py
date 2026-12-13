@@ -85,7 +85,7 @@ def test_a_still_clip_after_a_moving_camera_carries_the_movement_on_and_stops() 
     stopped = jc.measure(shown[30:], FPS)
     assert start is not None and stopped is not None
     assert start.pan > 0 and start.tilt < 0 and start.zoom > 0
-    assert jc.speed(*stopped.velocity, WIDTH, HEIGHT) < 1.0
+    assert jc.speed(stopped.velocity, WIDTH, HEIGHT) < 1.0
     assert json.loads(json.dumps(plan)) == plan
 
 
