@@ -146,7 +146,7 @@ function confirmDelete(proceed) {
       button("Cancel", closeSheet),
       el("button", {
         type: "button",
-        class: "primary",
+        class: "kit-button kit-delete",
         text: "Delete",
         onclick: () => {
           closeSheet();

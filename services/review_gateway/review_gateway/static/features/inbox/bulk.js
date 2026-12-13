@@ -5,7 +5,7 @@
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
 import { groupChoices, isHeld, isStageGroup, memberNeedsReview, membersOf, unitDecision } from "../../core/groups.js";
 import { t } from "../../core/labels.js";
-import { queueDecision, releaseHeld } from "../../core/outbox.js";
+import { decideUndoably } from "../../core/outbox.js";
 import { slots } from "../../core/slots.js";
 import { itemsOf, loadRun, needsReview } from "../../core/store.js";
 import { typed, viewState } from "../../core/view.js";
@@ -16,19 +16,17 @@ const isDeleted = (item) => unitDecision(item)?.verdict === "delete" && item.sta
 // LANE-FREE: an item waiting in a lane is not swept up with the rest of its run.
 const deletable = (item) => !isKept(item) && !isDeleted(item) && !isHeld(item) && item.state !== "rework";
 
+// PHONE-UX-06: the whole batch is held under one Undo, and nothing is sent until the hold ends.
 function decideAll(items, verdict, redraw) {
-  releaseHeld();
-  for (const item of items) {
+  const choices = items.flatMap((item) => {
     if (isStageGroup(item)) {
-      const choices = groupChoices(item, verdict === "keep" ? "final" : "neither");
-      for (const [member, chosen, favorite, tags, extra] of choices.filter(([member]) => memberNeedsReview(member))) {
-        queueDecision(member, chosen, favorite, tags, 0, extra);
-      }
-      continue;
+      const members = groupChoices(item, verdict === "keep" ? "final" : "neither");
+      return members.filter(([member]) => memberNeedsReview(member));
     }
     const tags = item.decision ? item.decision.tags : [];
-    queueDecision(item, verdict, false, verdict === "keep" ? tags : tags.filter((tag) => tag !== "needs_fix"));
-  }
+    return [[item, verdict, false, verdict === "keep" ? tags : tags.filter((tag) => tag !== "needs_fix")]];
+  });
+  if (choices.length) decideUndoably(choices, "batch");
   toast(t(verdict === "keep" ? "inbox.kept" : "inbox.deleted", { n: items.length }));
   redraw();
 }
@@ -56,7 +54,7 @@ function confirmDeleteRun(items, redraw) {
       el("button", { type: "button", text: t("core.cancel"), onclick: closeSheet, hook: "inbox.delete-cancel" }),
       el("button", {
         type: "button",
-        class: "primary",
+        class: "kit-button kit-delete",
         text: t("inbox.delete_button", { n: targets.length }),
         hook: "inbox.delete-confirm",
         onclick: () => {

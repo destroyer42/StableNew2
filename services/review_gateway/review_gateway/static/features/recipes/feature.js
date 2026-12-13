@@ -25,10 +25,11 @@ export default {
   id: "recipes",
   order: 72,
   routes: [
-    { pattern: "#/recipes", tab: "more", render: showList, back: () => "#/more" },
-    { pattern: "#/recipes/:id", tab: "more", render: showRecipe, back: () => "#/recipes" },
-    { pattern: "#/recipes/new/:target", tab: "more", render: showNew, back: () => "#/recipes" },
-    { pattern: "#/recipes/:id/copy", tab: "more", render: showCopy, back: (p) => `#/recipes/${encodeURIComponent(p.id)}` },
+    // Opened from More or from Create: the tab and the list's Back stay with the one it was opened from.
+    { pattern: "#/recipes", tab: "more", follows: true, returns: true, render: showList, back: () => "#/more" },
+    { pattern: "#/recipes/:id", tab: "more", follows: true, render: showRecipe, back: () => "#/recipes" },
+    { pattern: "#/recipes/new/:target", tab: "more", follows: true, render: showNew, back: () => "#/recipes" },
+    { pattern: "#/recipes/:id/copy", tab: "more", follows: true, render: showCopy, back: (p) => `#/recipes/${encodeURIComponent(p.id)}` },
   ],
   start({ bus, slots }) {
     slots.contribute("more.rows", moreRow);
