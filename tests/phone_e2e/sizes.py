@@ -10,10 +10,14 @@ from __future__ import annotations
 DEVICE = "Pixel 7"
 
 SMALL = (360, 740)
-PHONE = (375, 812)  # the owner's check size
+PHONE = (375, 812)  # the check size before the owner's phone was measured
 LARGE = (412, 915)
+#: The owner's phone, read off the installed app's "This screen" block on 2026-12-13 (pixel ratio 2.813).
+OWNER = (384, 750)
+#: Its safe areas, in CSS pixels. Both are 0, which the test browser also gives, so no test sets them.
+OWNER_SAFE_AREA = {"top": 0, "bottom": 0}
 
-SIZES = [PHONE, LARGE]
+SIZES = [PHONE, LARGE, OWNER]
 
 
 def viewport(size: tuple[int, int]) -> dict[str, int]:
