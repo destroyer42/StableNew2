@@ -230,7 +230,7 @@ def test_a_seam_blend_is_bounded(segment_one: dict[str, Any], needle: str) -> No
     assert any(needle in error for error in plan.validate()), plan.validate()
 
 
-def test_segment_zero_never_blends_and_a_storyboard_take_is_never_joined() -> None:
+def test_segment_zero_never_blends_and_a_storyboard_take_is_joined_but_never_blended() -> None:
     plan = _joined_plan(seam_blend_frames=2)
     assert any("only a segment that carries" in e for e in plan.validate())
     take = replace(
@@ -238,7 +238,11 @@ def test_segment_zero_never_blends_and_a_storyboard_take_is_never_joined() -> No
         policy_version=SEQUENCE_POLICY_VERSION_V2,
         storyboard=StoryboardPlanLink("sb", "root", ("t0", "t1"), None),
     )
-    assert any("storyboard take keeps every frame exact" in e for e in take.validate())
+    assert any("starts on its exact hand-off frame" in e for e in take.validate())
+    exact = replace(
+        take, segments=(take.segments[0], replace(take.segments[1], seam_blend_frames=0))
+    )
+    assert exact.validate() == []  # STORY-MIX: a take's cut may be joined to its root's rate
 
 
 # ----------------------------------------------------------------------------- admission
@@ -343,8 +347,20 @@ def test_without_rife_the_join_takes_the_nearest_native_frame() -> None:
 def test_a_join_that_would_lose_the_hand_off_frame_is_refused() -> None:
     with pytest.raises(SequenceAssemblyError, match="does not fall on a 24 fps frame"):
         frame_rate_join_sources(80, 16, 24, rife_factor=4)
-    with pytest.raises(SequenceAssemblyError, match="cannot be raised"):
+    with pytest.raises(SequenceAssemblyError, match="does not fall on a 16 fps frame"):
         frame_rate_join_sources(81, 24, 16, rife_factor=4)
+    with pytest.raises(SequenceAssemblyError, match="cannot be brought to"):
+        frame_rate_join_sources(81, 24, 24, rife_factor=4)
+
+
+def test_121_frames_at_24_fps_become_81_at_16_with_both_ends_native() -> None:
+    """STORY-MIX: a motion take joins a 16 fps cut; its last frame, the next hand-off, is never an in-between."""
+
+    sources = frame_rate_join_sources(121, 24, 16, rife_factor=4)
+
+    assert len(sources) == 81
+    assert sources[0] == (SOURCE_NATIVE, 0) and sources[-1] == (SOURCE_NATIVE, 120)
+    assert all(sources[2 * m] == (SOURCE_NATIVE, 3 * m) for m in range(41))
 
 
 # ----------------------------------------------------------------------------- the join, on files

@@ -115,6 +115,8 @@ DRIVER_KEYS: Final = frozenset(
 ASSEMBLY_KEYS: Final = frozenset({"enabled", "clip_name", "quality", "codec", "fps_conversion"})
 COLOR_KEYS: Final = frozenset({"enabled", "algorithm", "reference"})
 SOURCE_KEYS: Final = frozenset({"path", "sha256"})
+#: STORY-MIX: the original picture as it is uploaded (``path``, ``sha256``) and the file it was cut from.
+IDENTITY_KEYS: Final = frozenset({"path", "sha256", "original_path", "original_sha256"})
 PLAN_KEYS: Final = frozenset(
     {
         "schema",
@@ -135,6 +137,7 @@ PLAN_KEYS: Final = frozenset(
         "target_width",
         "target_height",
         "storyboard",
+        "identity",
     }
 )
 LEAD_IN_KEYS: Final = frozenset(
@@ -586,6 +589,9 @@ class SequencePlan:
     schema: str = SEQUENCE_PLAN_SCHEMA
     #: The storyboard link of a v2 plan; ``None`` (and absent from the digest) for every v1 plan.
     storyboard: StoryboardPlanLink | None = None
+    #: STORY-MIX: the picture a motion-driven take re-reads, ``IDENTITY_KEYS``: the Storyboard's original picture cut to
+    #: the plan's size, and where it came from.  ``None``, and no key at all, when no segment reads one.
+    identity: Mapping[str, Any] | None = None
 
     @property
     def total_frames(self) -> int:
@@ -669,6 +675,8 @@ class SequencePlan:
             ):
                 errors.append("the sequence source needs a path and a SHA-256")
         max_seed = MAX_SEED_SVD if self.stage == STAGE_SVD_NATIVE else MAX_SEED_WORKFLOW
+        if self.identity is not None:
+            errors.extend(self._validate_identity())
         if self.policy_version == SEQUENCE_POLICY_VERSION_V2:
             errors.extend(self._validate_storyboard())
         elif self.storyboard is not None:
@@ -690,10 +698,8 @@ class SequencePlan:
                 f"the plan declares the {conversion} frame-rate conversion, but every segment plays at "
                 f"{self.fps} fps"
             )
-        if (mixed or blended) and self.policy_version == SEQUENCE_POLICY_VERSION_V2:
-            errors.append(
-                "a storyboard take keeps every frame exact, so it is not converted between frame rates or blended"
-            )
+        if blended and self.policy_version == SEQUENCE_POLICY_VERSION_V2:
+            errors.append("a storyboard take starts on its exact hand-off frame, so it is not blended")
         if (mixed or blended) and not self.assembly.enabled:
             errors.append(
                 "the frame-rate join and the seam blend happen when the movie is assembled, so it must be assembled"
@@ -721,10 +727,13 @@ class SequencePlan:
                     f"{label} plays at {native} fps but this sequence plays at {self.fps}, and the plan "
                     "declares no frame-rate conversion"
                 )
-            elif not native < self.fps <= native * FPS_CONVERSION_FACTOR:
+            elif not self._convertible(native):
                 errors.append(
                     f"{label} plays at {native} fps, which {conversion} cannot raise to {self.fps} fps "
                     f"(up to {FPS_CONVERSION_FACTOR}x, never down)"
+                    if self.storyboard is None
+                    else f"{label} plays at {native} fps, which {conversion} cannot turn into {self.fps} fps "
+                    f"(at most {FPS_CONVERSION_FACTOR}x apart)"
                 )
             elif (segment.frame_count - 1) * self.fps % native:
                 errors.append(
@@ -753,6 +762,28 @@ class SequencePlan:
                     f"{label} seam_blend_frames ({blend}) must be below the {kept} frames it keeps"
                 )
         return errors
+
+    def _convertible(self, native: int) -> bool:
+        """The join raises a slower segment; a storyboard take's may also lower a faster one to its cut's rate."""
+
+        if native < self.fps:
+            return self.fps <= native * FPS_CONVERSION_FACTOR
+        return self.storyboard is not None and native <= self.fps * FPS_CONVERSION_FACTOR
+
+    def _validate_identity(self) -> list[str]:
+        """STORY-MIX: only a storyboard take names its original picture, by path and SHA-256, prepared and original."""
+
+        identity = dict(self.identity or {})
+        if self.policy_version != SEQUENCE_POLICY_VERSION_V2:
+            return ["only a storyboard take names the original picture its segments read"]
+        if (
+            set(identity) != IDENTITY_KEYS
+            or not all(str(identity[key] or "").strip() for key in IDENTITY_KEYS)
+            or not _SHA256.match(str(identity["sha256"]))
+            or not _SHA256.match(str(identity["original_sha256"]))
+        ):
+            return ["the original picture needs its path and SHA-256, as prepared and as it was"]
+        return []
 
     def _has_lead_in(self) -> bool:
         return (
@@ -887,18 +918,28 @@ class SequencePlan:
         return errors
 
     def _validate_helpers(self) -> list[str]:
-        """LIM-SEQ: one helper block for the whole job, so a plan that names it names it on every segment alike."""
+        """LIM-SEQ: one helper block for the whole job, so a plan that names it names it on every segment alike.
+
+        STORY-MIX: a storyboard chain may mix in shots that follow a driving clip; their engine takes no helpers."""
 
         blocks = [segment.helper_loras for segment in self.segments]
-        if all(block is None for block in blocks):
+        stated = [block for block in blocks if block is not None]
+        if not stated:
             return []
-        missing = [str(i) for i, block in enumerate(blocks) if block is None]
+        missing = [
+            str(i)
+            for i, segment in enumerate(self.segments)
+            if segment.helper_loras is None
+            and (self.storyboard is None or segment.driver is None)
+        ]
         if missing:
             return [
                 "helper LoRAs are frozen into every segment or none; segment(s) "
                 f"{', '.join(missing)} state none"
             ]
-        different = [str(i) for i, block in enumerate(blocks) if block != blocks[0]]
+        different = [
+            str(i) for i, block in enumerate(blocks) if block is not None and block != stated[0]
+        ]
         if different:
             return [
                 "every segment carries the same helper LoRA block; segment(s) "
@@ -934,6 +975,8 @@ class SequencePlan:
         # Only a v2 plan has the key at all, so every v1 digest stays byte-identical to what it always was.
         if self.storyboard is not None:
             content["storyboard"] = self.storyboard.to_dict()
+        if self.identity is not None:
+            content["identity"] = dict(self.identity)
         return content
 
     def plan_sha256(self) -> str:
@@ -979,6 +1022,7 @@ class SequencePlan:
                 storyboard=None
                 if data.get("storyboard") is None
                 else StoryboardPlanLink.from_dict(data["storyboard"]),
+                identity=_optional_mapping(data.get("identity"), kind="original picture"),
             )
         except (KeyError, TypeError, ValueError) as exc:
             if isinstance(exc, SequencePlanError):

@@ -602,14 +602,25 @@ def _sequence_ref_pad_hash(spec: Any, stage_config: Mapping[str, Any]) -> tuple[
 
     The pad (VID-A14B-SVI-375) and the identity image (ANIM-LONG) are segment 0's prepared source; a sequence plan
     records that file's SHA-256, so a later segment (or a resume) never uses an image that changed after admission.
-    A single clip uses its own, runner-verified input."""
+    A single clip uses its own, runner-verified input.
+
+    STORY-MIX: a storyboard take's plan names its original picture, and an identity image is that file or nothing:
+    segment 0's source is the hand-off frame there, which would silently turn re-reading the original off."""
 
     if not any(
         binding.binding_name in _SEQUENCE_SOURCE_BINDINGS for binding in spec.input_bindings
     ):
         return None
     path = str(_mapping_dict(stage_config.get("source_preparation")).get("prepared_image_path") or "")
-    source = _mapping_dict(_mapping_dict(stage_config.get("sequence_metadata")).get("source"))
+    plan = _mapping_dict(stage_config.get("sequence_metadata"))
+    identity = _mapping_dict(plan.get("identity"))
+    if identity and any(binding.binding_name == "identity_image" for binding in spec.input_bindings):
+        if path != str(identity.get("path") or ""):
+            raise ValueError(
+                "This take re-reads the storyboard's original picture, but the job names another file for it."
+            )
+        return path, str(identity.get("sha256") or "")
+    source = _mapping_dict(plan.get("source"))
     if not path or not source.get("sha256") or str(source.get("path") or "") != path:
         return None
     return path, str(source["sha256"])

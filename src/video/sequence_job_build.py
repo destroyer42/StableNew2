@@ -104,8 +104,12 @@ def build_sequence_njr(
     check_plan: Callable[[SequencePlan], None] | None = None,
     lead_in_smoothed: Mapping[str, Any] | None = None,
     lineage: Mapping[str, Any] | None = None,
+    original: Mapping[str, str] | None = None,
 ) -> VideoWorkflowBuild:
     """Freeze the first segment's inputs and the typed plan, and build the one NJR; nothing is queued.
+
+    ``original`` (STORY-MIX) is ``{"path", "sha256"}`` of the storyboard's original picture: it is cut to the plan's
+    size here and frozen into the plan as the picture every segment that re-reads the original is given.
 
     ``check_frozen`` runs right after segment 0's inputs are frozen and ``check_plan`` right after the plan is frozen,
     both before the NJR is built; a caller with its own agreement checks (the linear Storyboard editor) raises there.
@@ -155,6 +159,13 @@ def build_sequence_njr(
         if dimensions.get("width") and dimensions.get("height")
         else None
     )
+    identity = None
+    if original is not None:
+        if target is None:
+            raise SequencePlanError(
+                f"workflow {spec.workflow_id} declares no picture size, so the original picture cannot be matched to it"
+            )
+        identity = njr_builder.prepare_original_picture(original, target)
     plan = freeze_sequence_plan(
         sequence_intent,
         stage=STAGE_VIDEO_WORKFLOW,
@@ -174,10 +185,12 @@ def build_sequence_njr(
         storyboard=storyboard,
         freeze_driver=_driver_freezer(njr_builder, driver_form),
         helper_slots=helper_slots,
+        identity=identity,
     )
     if check_plan is not None:
         check_plan(plan)
-    if helper_slots:
+    # STORY-MIX: a chain that starts with a driven shot has no helpers at the job's level; its later shots state theirs.
+    if helper_slots and plan.segments[0].helper_loras is not None:
         form[HELPER_LORAS_KEY] = helper_slots
     return njr_builder.build_job(
         form,

@@ -695,6 +695,33 @@ class VideoWorkflowNjrBuilder:
             "target_dimensions": target,
         }
 
+    def prepare_original_picture(
+        self, original: Mapping[str, str], target: tuple[int, int]
+    ) -> dict[str, str]:
+        """STORY-MIX: a storyboard's original picture at a take's size, with the transform a first frame gets.
+
+        ``original`` is ``{"path", "sha256"}``; a picture that is no longer that file is refused."""
+
+        size = {"width": int(target[0]), "height": int(target[1])}
+        path = Path(original["path"]).expanduser()
+        self._verify_files([("storyboard's original picture", str(path), original["sha256"])])
+        prepared = prepare_declared_workflow_source(
+            source_path=path,
+            output_root=self._output_dir(),
+            policy={
+                "resize_policy": "cover_resize_center_crop",
+                "portrait_target": size,
+                "landscape_target": size,
+                "square_orientation": "portrait",
+            },
+        )
+        return {
+            "path": prepared.prepared_image_path,
+            "sha256": sha256_file(prepared.prepared_image_path),
+            "original_path": str(path),
+            "original_sha256": str(original["sha256"]),
+        }
+
     @staticmethod
     def _verify_files(checks: list[tuple[str, str, str]]) -> None:
         for label, path, expected in checks:
@@ -788,6 +815,18 @@ class VideoWorkflowNjrBuilder:
         return frozen
 
     # ------------------------------------------------------------------ building
+
+    def _other_shot_specs(self, spec: Any, plan: Mapping[str, Any]) -> list[Any]:
+        """STORY-MIX: the workflows a mixed storyboard chain runs besides its first shot's, once each."""
+
+        seen = {(spec.workflow_id, spec.workflow_version)}
+        others: list[Any] = []
+        for segment in plan.get("segments") or ():
+            key = (str(segment.get("workflow_id")), str(segment.get("workflow_version")))
+            if key not in seen:
+                seen.add(key)
+                others.append(self._workflow_registry.get(*key))
+        return others
 
     def build_job(
         self,
@@ -934,6 +973,8 @@ class VideoWorkflowNjrBuilder:
             if resolved_executable is None:
                 smoothing_warning = smoothing_unavailable_warning(subject, rife_found=False)
             source_fps = (length_policy or {}).get("fps")
+            if sequence_plan is not None and sequence_plan.get("storyboard"):
+                source_fps = sequence_plan["fps"]  # STORY-MIX: the cut's rate, not the first shot's
             frozen_interpolation = {
                 "enabled": True,
                 "multiplier": smoothing.multiplier
@@ -1072,6 +1113,9 @@ class VideoWorkflowNjrBuilder:
                 spec, opted_in=extra_metadata["video_workflow"]["experimental_opt_in"] is True
             )
         )
+        if sequence_plan is not None and sequence_plan.get("storyboard"):
+            for other in self._other_shot_specs(spec, sequence_plan):
+                accepted.extend(accepted_workflow_warnings(other, opted_in=True))
         size = (source_preparation or {}).get("source_dimensions")
         if size:
             crop = source_crop_warning(spec, size["width"], size["height"])
