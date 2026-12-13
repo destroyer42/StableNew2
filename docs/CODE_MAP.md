@@ -62,6 +62,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: Shared application bootstrap and capability helpers
 - `bootstrap.py`: Build the shared GUI and CLI application kernel with injected configuration and runtime adapters
+- `clip_frames.py`: Which files beside a video are its frames: the Output index leaves them out and the phone is never sent one
 - `clip_recipe_library.py`: RECIPES-3 RC-0: the one write path for clip recipes and their order, on the desktop and the phone
 - `clip_recipe_transfer.py`: RECIPES-3 RC-5: export clip recipes to one ``stablenew.clip_recipes.v1`` file and import such a file
 - `frame_retention_service.py`: Run the video frame retention sweep in the background while the queue is empty (VID-FRAME, KEEP-SPACE)
