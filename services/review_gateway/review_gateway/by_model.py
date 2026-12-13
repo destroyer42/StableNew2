@@ -9,9 +9,16 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Awaitable, Callable
 from typing import Any
 
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
 from . import stage_groups
+from .errors import GatewayError
 from .store import _ITEMS_WITH_STATE, _OLDEST_FIRST, _WANTED, Store, _outcome
 
 #: As many pictures as the largest picker shows.
@@ -122,4 +129,28 @@ def pictures(store: Store, model: str | None, limit: int = LIMIT_MAX) -> list[di
     return stage_groups.group_items(items, rows)
 
 
-__all__ = ["LIMIT_MAX", "model_key", "models", "pictures"]
+def phone_test_picture_routes(
+    store: Store, session: Callable[[Request], Awaitable[Any]]
+) -> list[Route]:
+    """``/api/test-pictures?model=&limit=`` (no ``model``: recent ones) and ``/api/test-pictures/models``."""
+
+    async def listed(request: Request) -> Response:
+        await session(request)
+        limit = request.query_params.get("limit", str(LIMIT_MAX))
+        if not (limit.isascii() and limit.isdigit() and 1 <= int(limit) <= LIMIT_MAX):
+            raise GatewayError(422, "invalid_request")
+        model = request.query_params.get("model")
+        found = await run_in_threadpool(pictures, store, model, int(limit))
+        return JSONResponse({"items": found})
+
+    async def offered(request: Request) -> Response:
+        await session(request)
+        return JSONResponse({"models": await run_in_threadpool(models, store)})
+
+    return [
+        Route("/api/test-pictures", listed, methods=["GET"]),
+        Route("/api/test-pictures/models", offered, methods=["GET"]),
+    ]
+
+
+__all__ = ["LIMIT_MAX", "model_key", "models", "phone_test_picture_routes", "pictures"]

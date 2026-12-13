@@ -93,3 +93,20 @@ def test_stage_versions_are_one_entry_and_count_once(rig) -> None:
         "lib-base____",
         "lib-detail__",
     ]
+
+
+def test_the_phone_asks_by_model_and_for_the_list(rig) -> None:
+    assert rig.phone.get("/api/test-pictures/models").status_code == 401
+    rig.pair()
+    picture(rig, "mine")
+    picture(rig, "theirs", "dreamshaper")
+
+    body = rig.phone.get("/api/test-pictures", params={"model": "juggernaut", "limit": 24}).json()
+
+    assert [item["library_id"] for item in body["items"]] == ["lib-mine____"]
+    assert "thumb" in body["items"][0]["variants"]
+    assert len(rig.phone.get("/api/test-pictures").json()["items"]) == 2
+    assert rig.phone.get("/api/test-pictures/models").json() == {
+        "models": ["dreamshaper", "juggernaut"]
+    }
+    assert rig.phone.get("/api/test-pictures", params={"limit": "31"}).status_code == 422
