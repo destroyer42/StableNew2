@@ -10,25 +10,18 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from src.ai_assist.remote_transport import HOST, PORT
+from src.ai_assist.worker_pins import (
+    DEFAULT_MODEL,
+    MODEL_LABELS,
+    RUNTIME_VERSION,
+    UNCENSORED_MODEL,
+)
 from src.utils.atomic_io import atomic_write_json
 from src.utils.file_writer_lock import file_writer_lock
 
 SETTINGS_NAME = "remote_preview.json"
 ENDPOINT = f"http://{HOST}:{PORT}"
-#: The only place the worker's Ollama version and model names are written. Read once at import: a missing or damaged
-#: file fails the import, so no identity is ever accepted unpinned.
-WORKER_MANIFEST = Path(__file__).resolve().parents[2] / "config" / "ai_worker_manifest.json"
-_PINS = json.loads(WORKER_MANIFEST.read_text(encoding="utf-8"))
-RUNTIME_VERSION: str = _PINS["ollama"]["version"]
-#: In manifest order, which is the order approvals are read in.
-MODEL_LABELS: dict[str, str] = {entry["name"]: entry["label"] for entry in _PINS["models"]}
 MODELS = tuple(MODEL_LABELS)
-_ROLES: dict[str, str] = {entry["role"]: entry["name"] for entry in _PINS["models"]}
-DEFAULT_MODEL = _ROLES["default"]
-COMPARISON_MODEL = _ROLES["comparison"]
-#: A third-party build of the default model with its refusal behaviour removed. Never active unless the operator
-#: approves it and picks it, or approved it and an image review was declined (SMART-REVIEW-200 OD-6).
-UNCENSORED_MODEL = _ROLES["uncensored"]
 #: Approved models that accept a picture (ASSIST-FIX motion phrase). Any other model is never sent one.
 VISION_MODELS = frozenset({DEFAULT_MODEL})
 #: Approved models that accept an ``IMAGE_REVIEW`` picture: motion ideas stay with ``VISION_MODELS``.

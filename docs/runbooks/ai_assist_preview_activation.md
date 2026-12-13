@@ -175,7 +175,7 @@ authentication and strict host-key checking enabled. The Windows listener is par
 Loopback HTTP cannot authenticate individual local processes. StableNew sends request content through the encrypted
 SSH connection, so use local-only mode for work that must stay on the desktop.
 
-`config/ai_worker_manifest.json` holds the Ollama version, the model names and their roles (`default`, `comparison`).
+`src/ai_assist/worker_pins.py` holds the Ollama version, the model names and their roles (`default`, `comparison`).
 Before approval, verify that the Windows listener belongs to the expected SSH instance and that your worker is running
 that Ollama version with prompt and response logging disabled. Verify the worker limits are one loaded model and one
 concurrent inference (`OLLAMA_MAX_LOADED_MODELS=1` and `OLLAMA_NUM_PARALLEL=1`). Verify the full installed model manifest
@@ -192,8 +192,8 @@ Choosing a model records the selection. Ollama handles loading on the next expli
 
 ### Check the worker against the repository
 
-That file records the worker's intended state: also the two limits and each model's
-manifest digest. A read-only check compares the worker with it through the same tunnel. It sends only `GET /api/version`
+`config/ai_worker_manifest.json` records the rest of the worker's intended state: the two limits
+and each model's manifest digest, by role. A read-only check compares the worker with it through the same tunnel. It sends only `GET /api/version`
 and `GET /api/tags`, and it changes nothing on the PC or the worker:
 
 ```powershell
@@ -209,8 +209,8 @@ python -m tools.ai_worker_check
 
 The limits are not visible through the API. The report prints the console line that shows them on the Proxmox host
 (`pct exec 110 -- systemctl show ollama --property=Environment`). Changing Ollama's version or settings, or pulling a model,
-stays an owner step on the worker, followed by a pull request that updates the manifest and, for a new digest, a new
-approval below.
+stays an owner step on the worker, followed by a pull request that updates that module or the manifest and, for a new
+digest, a new approval below.
 
 When an approved tag reports a different digest or Ollama reports a different version, check the identity before
 reapproving. To revoke just one model, use its exact name. If it was selected, choose one of the remaining approved models

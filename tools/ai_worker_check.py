@@ -24,10 +24,11 @@ from typing import Any
 
 from src.ai_assist.contracts import AiCancelToken
 from src.ai_assist.remote_transport import TransportFailure, loopback_request
+from src.ai_assist.worker_pins import MODELS_BY_ROLE, RUNTIME_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "config" / "ai_worker_manifest.json"
-SCHEMA = "stablenew.ai-worker-manifest.v1"
+SCHEMA = "stablenew.ai-worker-manifest.v2"
 #: The only settings the manifest may declare: the limits AI Assist's Remote Preview relies on.
 ENVIRONMENT_KEYS = frozenset({"OLLAMA_MAX_LOADED_MODELS", "OLLAMA_NUM_PARALLEL"})
 LIMITS_COMMAND = "pct exec 110 -- systemctl show ollama --property=Environment"
@@ -64,18 +65,14 @@ class Report:
 
 
 def load_manifest(path: Path) -> Manifest:
-    """Parse and validate; a ``ValueError`` names what is wrong."""
+    """Parse, validate and add the version and names from ``worker_pins``; a ``ValueError`` names what is wrong."""
 
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or raw.get("schema") != SCHEMA:
         raise ValueError(f"{path} is not a {SCHEMA} document")
     ollama = raw.get("ollama")
-    if (
-        not isinstance(ollama, dict)
-        or not isinstance(ollama.get("version"), str)
-        or not ollama["version"]
-    ):
-        raise ValueError("ollama.version must be a version string")
+    if not isinstance(ollama, dict):
+        raise ValueError("ollama must be an object")
     environment = ollama.get("environment")
     if (
         not isinstance(environment, dict)
@@ -90,22 +87,20 @@ def load_manifest(path: Path) -> Manifest:
         raise ValueError("models must be a non-empty list")
     pins: list[ModelPin] = []
     for entry in models:
-        if (
-            not isinstance(entry, dict)
-            or not isinstance(entry.get("name"), str)
-            or not entry["name"]
-        ):
-            raise ValueError("every model needs a name")
+        role = entry.get("role") if isinstance(entry, dict) else None
+        if not isinstance(role, str) or role not in MODELS_BY_ROLE:
+            raise ValueError(f"every model needs a role: one of {sorted(MODELS_BY_ROLE)}")
+        name = MODELS_BY_ROLE[role]
         digest = entry.get("digest")
         if digest is not None and (not isinstance(digest, str) or not _DIGEST.fullmatch(digest)):
             raise ValueError(
-                f"{entry['name']}: digest must be 64 lowercase hexadecimal characters or null"
+                f"{name}: digest must be 64 lowercase hexadecimal characters or null"
             )
-        pins.append(ModelPin(entry["name"], digest))
+        pins.append(ModelPin(name, digest))
     names = [pin.name.casefold() for pin in pins]
     if len(set(names)) != len(names):
         raise ValueError("a model is listed twice")
-    return Manifest(ollama["version"], dict(environment), tuple(pins))
+    return Manifest(RUNTIME_VERSION, dict(environment), tuple(pins))
 
 
 def _get(transport: Transport, path: str) -> dict[str, Any]:

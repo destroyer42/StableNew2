@@ -7,7 +7,7 @@ import json
 import re
 from typing import Any
 
-from src.ai_assist.remote_preview import COMPARISON_MODEL, DEFAULT_MODEL
+from src.ai_assist.worker_pins import COMPARISON_MODEL, DEFAULT_MODEL
 from tools.qualification.ai111.baselines import ARMS
 from tools.qualification.ai111.corpus import corpus_digest, stage_a_subset
 from tools.qualification.ai111.final_plan import final_corpus, final_plan
