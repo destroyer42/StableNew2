@@ -1919,7 +1919,7 @@ class AppController:
             processed_asset_ids.append(asset_id)
 
         if processed_asset_ids and self.main_window is not None:
-            tab = getattr(self.main_window, "photo_optimize_tab", None)
+            tab = vars(self.main_window).get("photo_optimize_tab")
             refresh = getattr(tab, "on_assets_updated", None)
             if callable(refresh):
                 self._ui_dispatch(lambda: refresh(processed_asset_ids))

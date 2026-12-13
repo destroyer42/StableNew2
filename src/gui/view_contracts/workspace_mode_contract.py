@@ -2,8 +2,8 @@
 
 Simple (the default) opens on the Generate workspace and shows a short list of tabs; Advanced shows every tab and
 option that exists, as before. The mode only decides what navigation and a few panels *show*: every tab is still
-built, registered and selectable (a handoff to a hidden tab still opens it), every study and stored record still
-loads, and nothing is refused (warn, don't block; ``AGENTS.md`` section 2).
+registered and selectable, built no later than its first open (a handoff to a hidden tab still opens it), every
+study and stored record still loads, and nothing is refused (warn, don't block; ``AGENTS.md`` section 2).
 
 The mode is persisted in the UI state file as ``{"workspace": {"mode": "simple" | "advanced"}}``. A missing or
 unknown value means Simple. No Tk calls live here; ``task_navigation_contract`` reads the tab set from this module.

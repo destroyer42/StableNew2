@@ -18,6 +18,7 @@ from src.gui.app_state_v2 import AppStateV2
 from src.gui.dropdown_loader_v2 import DropdownLoader as DropdownLoaderV2
 from src.gui.engine_settings_dialog import EngineSettingsDialog
 from src.gui.layout_v2 import configure_root_grid
+from src.gui.lazy_tabs_v2 import LazyTab, add_lazy_tabs, build_tab
 from src.gui.log_trace_panel_v2 import LogTracePanelV2
 from src.gui.panels_v2.operator_readiness_panel_v2 import (
     OperatorReadinessPanelV2,
@@ -55,17 +56,13 @@ from src.gui.view_contracts.workspace_mode_contract import (
     workspace_mode_from_state,
     workspace_state_payload,
 )
-from src.gui.views.character_training_frame import CharacterTrainingFrame
 from src.gui.views.generate_tab_frame_v2 import GenerateTabFrameV2
 from src.gui.views.learning_tab_frame_v2 import LearningTabFrame
 from src.gui.views.motion_library_tab_v2 import MotionLibraryTabFrameV2
-from src.gui.views.movie_clips_tab_frame_v2 import MovieClipsTabFrameV2
-from src.gui.views.photo_optimize_tab_frame_v2 import PhotoOptimizeTabFrame
 from src.gui.views.prompt_tab_frame_v2 import PromptTabFrame
 from src.gui.views.recipes_tab_v2 import RecipesTabFrameV2
 from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 from src.gui.views.storyboard_tab_frame_v2 import StoryboardTabFrameV2
-from src.gui.views.svd_tab_frame_v2 import SVDTabFrameV2
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.gui.widgets.task_navigation_bar_v2 import (
     TaskNavigationBar,
@@ -277,6 +274,11 @@ class BottomZone(ttk.Frame):
 class MainWindowV2:
     """Minimal V2 spine used by legacy controllers and new app entrypoint."""
 
+    photo_optimize_tab = LazyTab("photo_optimize")
+    movie_clips_tab = LazyTab("movie_clips")
+    character_training_tab = LazyTab("character_training")
+    svd_tab = LazyTab("svd")
+
     def __init__(
         self,
         root: tk.Tk,
@@ -415,54 +417,7 @@ class MainWindowV2:
             "review", self._support_tab_title("review", "Review"), _make_review
         )
 
-        def _make_photo_optimize(parent):
-            return PhotoOptimizeTabFrame(
-                parent,
-                app_controller=self.app_controller,
-                app_state=self.app_state,
-            )
-
-        self.photo_optimize_tab = self.add_tab(
-            "photo_optimize",
-            self._support_tab_title("photo_optimize", "Photo Optimize"),
-            _make_photo_optimize,
-        )
-        self._restore_photo_optimize_tab_state()
-
-        def _make_movie_clips(parent):
-            return MovieClipsTabFrameV2(
-                parent,
-                app_controller=self.app_controller,
-                app_state=self.app_state,
-            )
-
-        self.movie_clips_tab = self.add_tab(
-            "movie_clips", self._support_tab_title("movie_clips", "Movie Clips"), _make_movie_clips
-        )
-        self._restore_movie_clips_tab_state()
-
-        def _make_character_training(parent):
-            return CharacterTrainingFrame(
-                parent,
-                app_controller=self.app_controller,
-                app_state=self.app_state,
-            )
-
-        self.character_training_tab = self.add_tab(
-            "character_training",
-            "Character Training - HOLD",
-            _make_character_training,
-        )
-
-        def _make_svd(parent):
-            return SVDTabFrameV2(
-                parent,
-                app_controller=self.app_controller,
-                app_state=self.app_state,
-            )
-
-        self.svd_tab = self.add_tab("svd", self._support_tab_title("svd", "SVD Img2Vid"), _make_svd)
-        self._restore_svd_tab_state()
+        add_lazy_tabs(self)
 
         def _make_video_workflow(parent):
             return VideoWorkflowTabFrameV2(
@@ -887,12 +842,13 @@ class MainWindowV2:
         )
 
     def _readiness_source_image_path(self) -> str | None:
-        svd_tab = getattr(self, "svd_tab", None)
-        getter = getattr(svd_tab, "get_svd_state", None)
-        if not callable(getter):
-            return None
+        # A tab not opened yet answers with the state it will restore: this runs at startup and must not build it.
+        tab = vars(self).get("svd_tab")
         try:
-            state = getter()
+            if tab is None:
+                state = (get_ui_state_store().load_state() or {}).get("svd")
+            else:
+                state = tab.get_svd_state()
         except Exception:
             return None
         if not isinstance(state, dict):
@@ -958,7 +914,19 @@ class MainWindowV2:
         """Add a tab only if not already present. Accepts a frame instance or a factory(parent)->frame."""
         if tab_id in self._tab_registry:
             return self._tab_registry[tab_id]
-        # Create the frame if a factory was provided
+        frame = self._build_tab_frame(tab_id, title, frame_or_factory)
+        try:
+            self.center_notebook.add(frame, text=title)
+        except tk.TclError as exc:
+            # Not in the notebook, so not registered: get_tab() must not report a tab the operator cannot reach.
+            logger.exception("Tab %r could not be added to the notebook", tab_id)
+            self._record_tab_failure(tab_id, exc)
+            return frame
+        self._tab_registry[tab_id] = frame
+        return frame
+
+    def _build_tab_frame(self, tab_id: str, title: str, frame_or_factory: Any) -> tk.Widget:
+        """The frame (or what the factory builds); a failed build gives a placeholder that says so."""
         try:
             if callable(frame_or_factory):
                 frame = frame_or_factory(self.center_notebook)
@@ -979,18 +947,10 @@ class MainWindowV2:
                 ).pack(anchor="nw", padx=16, pady=16)
             except Exception:
                 frame = tk.Frame(self.center_notebook)
-        try:
-            self.center_notebook.add(frame, text=title)
-        except tk.TclError as exc:
-            # Not in the notebook, so not registered: get_tab() must not report a tab the operator cannot reach.
-            logger.exception("Tab %r could not be added to the notebook", tab_id)
-            self._record_tab_failure(tab_id, exc)
-            return frame
-        self._tab_registry[tab_id] = frame
         return frame
 
     def get_tab(self, tab_id: str) -> Any:
-        return self._tab_registry.get(tab_id)
+        return build_tab(self, tab_id) or self._tab_registry.get(tab_id)
 
     def _record_tab_failure(self, tab_id: str, exc: BaseException) -> None:
         failures = getattr(self, "_tab_failures", None)
@@ -1031,7 +991,7 @@ class MainWindowV2:
     def select_tab(self, tab_id: str) -> bool:
         """Show the registered tab ``tab_id`` in the notebook; False when it is unknown or cannot be selected."""
 
-        widget = self._tab_registry.get(tab_id)
+        widget = self.get_tab(tab_id)
         if widget is None:
             return False
         try:
@@ -1071,6 +1031,7 @@ class MainWindowV2:
 
     def _on_notebook_tab_changed(self, event: tk.Event) -> None:
         if event.widget is self.center_notebook:
+            build_tab(self, self._current_tab_id())  # selected directly on the notebook
             self._sync_task_navigation()
 
     def _sync_task_navigation(self) -> None:
@@ -1079,7 +1040,7 @@ class MainWindowV2:
         if bar is not None and tab_id is not None:
             bar.show_selected(tab_id)
 
-    # N6: Simple / Advanced workspace. Presentation only: hidden tabs stay built, registered and selectable.
+    # N6: Simple / Advanced workspace. Presentation only: hidden tabs stay registered and selectable.
     def set_workspace_mode(self, mode: str) -> None:
         """Show the Simple or Advanced workspace, persist the choice and leave a tab the mode no longer shows."""
 
@@ -1221,7 +1182,7 @@ class MainWindowV2:
                 self.review_tab.app_controller = controller
             except Exception:
                 pass
-        if hasattr(self, "photo_optimize_tab"):
+        if "photo_optimize_tab" in vars(self):
             try:
                 self.photo_optimize_tab.app_controller = controller
                 bind_app_state = getattr(self.photo_optimize_tab, "bind_app_state", None)
@@ -1231,7 +1192,7 @@ class MainWindowV2:
                     self.photo_optimize_tab.app_state = self.app_state
             except Exception:
                 pass
-        if hasattr(self, "character_training_tab"):
+        if "character_training_tab" in vars(self):
             try:
                 self.character_training_tab.app_controller = controller
                 self.character_training_tab.app_state = self.app_state
@@ -1252,7 +1213,7 @@ class MainWindowV2:
         if isinstance(storyboard_tab, StoryboardTabFrameV2):
             storyboard_tab.app_controller = controller
             storyboard_tab.app_state = self.app_state
-        if hasattr(self, "movie_clips_tab"):
+        if "movie_clips_tab" in vars(self):
             try:
                 self.movie_clips_tab.app_controller = controller
                 self.movie_clips_tab.app_state = self.app_state
@@ -1582,8 +1543,8 @@ class MainWindowV2:
             getattr(self, "prompt_tab", None),
             getattr(self, "review_tab", None),
             getattr(self, "learning_tab", None),
-            getattr(self, "photo_optimize_tab", None),
-            getattr(self, "movie_clips_tab", None),
+            vars(self).get("photo_optimize_tab"),
+            vars(self).get("movie_clips_tab"),
             getattr(self, "video_workflow_tab", None),
             getattr(self, "motion_library_tab", None),
             getattr(self, "recipes_tab", None),
@@ -2009,7 +1970,9 @@ class MainWindowV2:
                 if "learning" not in existing_state:
                     state["learning"] = {}
             try:
-                photo_tab = getattr(self, "photo_optimize_tab", None)
+                photo_tab = vars(self).get(
+                    "photo_optimize_tab"
+                )  # never opened: its saved state stays
                 photo_getter = getattr(photo_tab, "get_photo_optimize_state", None)
                 if callable(photo_getter):
                     photo_state = photo_getter()
@@ -2021,7 +1984,7 @@ class MainWindowV2:
                 if "photo_optimize" not in existing_state:
                     state["photo_optimize"] = {}
             try:
-                clips_tab = getattr(self, "movie_clips_tab", None)
+                clips_tab = vars(self).get("movie_clips_tab")  # never opened: its saved state stays
                 clips_getter = getattr(clips_tab, "get_movie_clips_state", None)
                 if callable(clips_getter):
                     clips_state = clips_getter()
@@ -2033,7 +1996,7 @@ class MainWindowV2:
                 if "movie_clips" not in existing_state:
                     state["movie_clips"] = {}
             try:
-                svd_tab = getattr(self, "svd_tab", None)
+                svd_tab = vars(self).get("svd_tab")  # never opened: its saved state stays
                 svd_getter = getattr(svd_tab, "get_svd_state", None)
                 if callable(svd_getter):
                     svd_state = svd_getter()
