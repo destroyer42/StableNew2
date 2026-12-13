@@ -1,4 +1,5 @@
-"""PHONE-AI-SAY in a real browser: type what you want, and the chosen action's own form opens filled in.
+"""PHONE-AI-SAY in a real browser: type what you want, and the chosen action's own form opens with its
+suggestions as cards. Nothing is put into the form without a tap.
 
 The PC (and its AI) is played through the sync API. Asking queues nothing; only the form's own summary does.
 """
@@ -18,6 +19,7 @@ from tests.phone_e2e.test_rework_settings import FIX_FACE, actions, summary, una
 from tests.review_gateway_service.labels_file import label
 
 SENTENCE = "make this a slow 3-second clip"
+TWO = {"ad_denoise": 0.55, "prompt_extra": "softer light"}
 
 
 def publish_say(gateway, *, say: bool = True) -> None:
@@ -69,7 +71,13 @@ def ask(phone, place: str, words: str) -> None:
 
 
 def chosen(
-    gateway, record, action: str, offered: list[str], values: dict[str, Any], **extra: Any
+    gateway,
+    record,
+    action: str,
+    offered: list[str],
+    values: dict[str, Any],
+    clamped: str = "",
+    **extra: Any,
 ) -> None:
     answer(
         gateway,
@@ -77,7 +85,12 @@ def chosen(
         "say",
         # One entry for each setting, as the PC sends rework-advice.
         *(
-            {"values": {key: value}, "label": "Suggested", "why": "From your words."}
+            {
+                "values": {key: value},
+                "label": f"Change {key}",
+                "why": "From your words.",
+                **({"note": "clamped"} if key == clamped else {}),
+            }
             for key, value in values.items()
         ),
         ask="phone_action",
@@ -87,7 +100,41 @@ def chosen(
     )
 
 
-def test_a_sentence_opens_the_chosen_form_filled_and_only_the_owner_queues(phone, gateway) -> None:
+def cards(phone):
+    return hook(phone, "say.suggestion")
+
+
+def use(phone, index: int):
+    return hook(cards(phone).nth(index), "say.use")
+
+
+def unused(phone, index: int) -> None:
+    expect(use(phone, index)).to_be_enabled()
+    expect(use(phone, index)).to_have_text(label("say.use"))
+
+
+def used(phone, index: int) -> None:
+    expect(use(phone, index)).to_be_disabled()
+    expect(use(phone, index)).to_have_text(label("say.used"))
+
+
+def prepared(gateway, record, **receipt: Any) -> None:
+    gateway.acknowledge(record["record_id"], receipt=receipt)
+
+
+def fix_face_form(phone, gateway, values: dict[str, Any]) -> dict[str, Any]:
+    """Say something, and answer the chosen Fix face form; returns the request that opened it."""
+
+    picture(phone, gateway)
+    ask(phone, "rework", "fix the face, change it more")
+    chosen(gateway, asked(gateway), "fix_face", ["fix_face"], values)
+    first = unanswered(gateway, "prepare")
+    prepared(gateway, first, action_summary=summary(gateway, "a" * 64), settings=FIX_FACE)
+    expect(cards(phone)).to_have_count(len(values))
+    return first
+
+
+def test_a_sentence_opens_the_form_unfilled_and_a_tap_fills_only_that_card(phone, gateway) -> None:
     item = picture(phone, gateway)
     expect(phone.locator("[data-hook='say.open']:visible")).to_have_count(
         0
@@ -107,53 +154,108 @@ def test_a_sentence_opens_the_chosen_form_filled_and_only_the_owner_queues(phone
     }
     assert not actions(gateway, "prepare")
 
-    two = {"ad_denoise": 0.55, "prompt_extra": "softer light"}
-    chosen(gateway, record, "fix_face", ["fix_face", "make_video"], two)
+    chosen(gateway, record, "fix_face", ["fix_face", "make_video"], TWO)
     first = unanswered(gateway, "prepare")  # the action's own form, opened the usual way
-    gateway.acknowledge(
-        first["record_id"],
-        receipt={"action_summary": summary(gateway, "a" * 64), "settings": FIX_FACE},
-    )
+    prepared(gateway, first, action_summary=summary(gateway, "a" * 64), settings=FIX_FACE)
 
-    expect(phone.locator(".sheet .setting-from")).to_have_text(["suggested", "suggested"])
+    expect(cards(phone)).to_have_count(2)
+    expect(cards(phone).first).to_be_visible()  # with "Adjust settings" still folded away
+    expect(cards(phone).first).to_contain_text("Change ad_denoise")
+    expect(cards(phone).first).to_contain_text("From your words.")
+    expect(phone.locator("#sheet .adjust")).to_have_js_property("open", False)
+    expect(phone.locator(".sheet .setting-from")).to_have_count(0)
+
+    use(phone, 0).click()
+    expect(phone.locator("#sheet .adjust")).to_have_js_property("open", True)
+    expect(phone.locator(".sheet .setting-from")).to_have_text(["suggested"])
+    used(phone, 0)
+    unused(phone, 1)
+
     phone.locator("#sheet button.primary:visible").click()  # Check the changes
     second = unanswered(gateway, "prepare")
     assert second["action_request"]["params"] == {
         "step": "prepare",
-        "settings": two,
+        "settings": {"ad_denoise": TWO["ad_denoise"]},
         "assist": {"suggestion_id": SUGGESTION_ID},
     }
+    prepared(gateway, second, action_summary=summary(gateway, "b" * 64), settings=FIX_FACE)
+
+    expect(cards(phone)).to_have_count(2)  # the form is drawn again, and so are its cards
+    used(phone, 0)
+    unused(phone, 1)
+    fits(phone)
     assert not actions(gateway, "confirm")
 
 
-def test_a_sentence_fills_a_clip_form_and_its_job_names_the_suggestion(phone, gateway) -> None:
+def test_a_form_queued_without_a_tap_sends_no_suggestion(phone, gateway) -> None:
+    first = fix_face_form(phone, gateway, {**TWO, "sampler": "other"})
+    params = first["action_request"]["params"]
+    assert "settings" not in params and "assist" not in params
+
+    queue = phone.locator("#sheet .sheet-actions button.primary:visible")
+    queue.scroll_into_view_if_needed()  # three cards, and the sheet still reaches its button
+    expect(queue).to_be_in_viewport()
+    fits(phone)
+    queue.click()
+
+    assert unanswered(gateway, "confirm")["action_request"]["params"] == {
+        "step": "confirm",
+        "prepared_record": first["record_id"],
+        "summary_revision": "a" * 64,
+    }
+    assert not actions(gateway, "prepare")
+
+
+def test_a_clip_form_takes_only_the_tapped_cards_and_keeps_them_after_back(phone, gateway) -> None:
     gateway.publish("one")
     publish_engines(gateway)
     publish_say(gateway)
     paired(phone, gateway)
+    phone.set_viewport_size({"width": 375, "height": 812})
     hook(phone, "inbox.review-all").click()
     ready(phone)
 
     ask(phone, "clip", SENTENCE)
     record = asked(gateway)
-    chosen(
-        gateway,
-        record,
-        "make_video",
-        ["make_video"],
-        {"duration_seconds": 3.1, "motion": "she turns slowly", "no_such_setting": 1},
-    )
+    wanted = {"duration_seconds": 3.1, "motion": "she turns slowly", "no_such_setting": 1}
+    chosen(gateway, record, "make_video", ["make_video"], wanted, clamped="duration_seconds")
 
     note = hook(phone, "clips.suggested")
-    expect(note).to_be_visible()
-    expect(note).to_contain_text("motion words")
+    ask_pc = phone.locator("#sheet .sheet-actions button.primary")
+    buttons = phone.locator("#sheet .sheet-actions button")
+    clip_summary = {**summary(gateway, "a" * 64), "action": "make_video", "title": "Make a clip"}
+
+    def asked_for_a_clip() -> dict[str, Any]:
+        ask_pc.click()
+        found = unanswered(gateway, "prepare")
+        prepared(gateway, found, action_summary=clip_summary)
+        expect(buttons).to_have_count(2)  # the summary: Back, then Queue (waiting has one button)
+        buttons.first.click()  # Back
+        return found["action_request"]["params"]
+
+    expect(cards(phone)).to_have_count(3)
+    expect(cards(phone).first).to_contain_text(label("say.kept").strip())
+    expect(note).not_to_be_visible()
     expect(hook(phone, "say.why")).to_have_count(0)
     assert not actions(gateway, "prepare"), "only Ask the PC asks for the clip"
-    phone.locator("#sheet .sheet-actions button.primary").click()
-    params = unanswered(gateway, "prepare")["action_request"]["params"]
-    assert params["settings"] == {"duration_seconds": 3.0625, "motion": "she turns slowly"}
+
+    untouched = asked_for_a_clip()
+    assert not untouched.get("settings") and "assist" not in untouched
+
+    expect(cards(phone)).to_have_count(3)
+    unused(phone, 0)
+    use(phone, 0).click()
+    use(phone, 2).click()  # a setting this form does not have
+    expect(note).to_be_visible()
+    fits(phone)
+
+    params = asked_for_a_clip()
+    assert params["settings"] == {"duration_seconds": 3.0625}
     assert params["assist"] == {"suggestion_id": SUGGESTION_ID}
-    assert "recipe" not in params and "no_such_setting" not in params["settings"]
+    assert "recipe" not in params
+
+    used(phone, 0)
+    unused(phone, 1)
 
 
 def test_a_sentence_that_names_no_setting_opens_the_plain_form(phone, gateway) -> None:
@@ -168,6 +270,7 @@ def test_a_sentence_that_names_no_setting_opens_the_plain_form(phone, gateway) -
     )
 
     expect(phone.locator("#sheet .adjust")).to_be_visible()
+    expect(cards(phone)).to_have_count(0)
     expect(hook(phone, "say.why")).to_have_count(0)
     expect(hook(phone, "say.retry")).to_have_count(0)
     expect(phone.locator(".sheet .setting-from")).to_have_count(0)

@@ -17,6 +17,8 @@ export const LABELS =
       "opened": "{action}: opened from what you said. Check it before you queue.",
       "use_words": "Use my words", "last": "Last answer ({age}) ▸",
       "no_settings_why": "No settings were suggested. {why}",
+      "suggested": "Suggested from what you said. Tap the ones you want.",
+      "use": "Use", "used": "Used", "kept": " (kept in range)",
       "retry": "Try with the uncensored model"
     },
     "core": {

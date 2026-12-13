@@ -1262,9 +1262,9 @@ keys from those lines). No picture is sent; `ai_assist.submit` (single-flight) s
 generation.
 
 **Say what you want** (`assist_say.py`): the PC lists the item's actions, less what its model cannot do, plus `none`;
-the model picks one id, else failure, and `rework_advice` (`first_run`) adds settings it quotes (`asked_settings`),
-maybe none, both in 300 s. The answer adds `action`, `offered`, 0 to 3 `suggestions` and, if the second question
-fails, `unavailable`. Asking changes nothing.
+one id is picked, else failure; `rework_advice` (`first_run`) may add settings it quotes (`asked_settings`), all in
+300 s. The answer adds `action`, `offered`, 0-3 `suggestions` (cards: a tap fills) and, if the second
+question fails, `unavailable`. Asking changes nothing.
 
 **The saved look** (SR200-9): `advice_findings` adds the picture's saved findings its owner may see as unverified closed `(category, region)` pairs, no new look; hidden, refused, missing
 or clean looks, clips and unreadable records add nothing. `action_summary.lines` then says "Used what the AI saw: hands,

@@ -1,6 +1,7 @@
 // PHONE-AI-SAY: the owner says what they want done with one picture or clip. The PC's AI picks one of the actions the PC
-// lists for it and suggests that action's settings. The action opens the way its own button opens it, and the
-// suggested values are put into its form ("form:apply"). Nothing here queues.
+// lists for it and suggests that action's settings. The action opens the way its own button opens it, with its form
+// unfilled: each suggestion is a card, and only a press on it puts its value into the form ("form:apply"). Nothing
+// here queues.
 
 import { aiState, askAi, keptAge, keptAsk, resumeAi, whyNot } from "../../core/aiask.js";
 import { bus } from "../../core/bus.js";
@@ -21,7 +22,7 @@ const muted = (text) => el("p", { class: "muted", text });
 // Why the question about the settings gave none, in What next?'s words; nothing where no such question was asked.
 const noSettings = ({ unavailable }) => (unavailable ? t("say.no_settings_why", { why: whyNot(unavailable) }) : "");
 
-// The action just opened from what was said, and what its form is still to be filled with. It lasts as long as that
+// The action just opened from what was said, and what was suggested for its form. It lasts as long as that
 // action's sheets do: once they are closed, the same action opens as it always does.
 let pending = null;
 const closed = new MutationObserver(() => {
@@ -38,8 +39,8 @@ function openChosen(item, answer) {
   pending = {
     action: answer.action,
     sha256: item.sha256,
-    // Each suggestion holds one setting; the form is filled with all of them at once.
-    values: answer.suggestions?.length ? Object.assign({}, ...answer.suggestions.map((found) => found.values)) : null,
+    suggestions: answer.suggestions || [], // one setting each
+    used: new Set(), // which of them the owner has pressed, kept for a form that is drawn again
     suggestion: answer.suggestion_id,
     said: answer.said || "",
     why: noSettings(answer),
@@ -51,26 +52,49 @@ function openChosen(item, answer) {
   toast(t("say.opened", { action: actionLabel(answer.action) }));
 }
 
-// A form that was not filled says so, so that it is not read as a finished answer.
-function emptyNote() {
-  if (!pending.why) return null;
-  const node = el("p", { class: "muted setting-from", role: "status", hook: "say.why", text: pending.why });
-  setTimeout(() => node.closest("details")?.before(node), 0); // a settings form keeps its tools folded away
+// A settings form keeps its tools folded away: what goes above them is seen without unfolding it.
+function unfolded(node) {
+  setTimeout(() => node.closest("details")?.before(node), 0);
   return node;
 }
 
-// "form.tools": the action's form is being drawn. It is filled once, so what the owner changes afterwards stays.
+// A form with nothing to offer says why, so that it is not read as a finished answer.
+const emptyNote = () =>
+  pending.why
+    ? unfolded(el("p", { class: "muted setting-from", role: "status", hook: "say.why", text: pending.why }))
+    : null;
+
+// One suggestion, drawn to look as "What next?" draws one. Its button stays used while this action's sheets live.
+function card(target, found, index) {
+  const { suggestion, used } = pending;
+  const press = el("button", {
+    type: "button",
+    hook: "say.use",
+    text: t(used.has(index) ? "say.used" : "say.use"),
+    onclick: () => {
+      used.add(index);
+      press.disabled = true;
+      press.textContent = t("say.used");
+      bus.emit("form:apply", { target, values: found.values, note: "from_ai", suggestion });
+      const adjust = document.querySelector("#sheet .adjust");
+      if (adjust) adjust.open = true; // what changed must be seen
+    },
+  });
+  press.disabled = used.has(index);
+  const kept = found.note === "clamped" ? t("say.kept") : "";
+  return el("div", { class: "say-card", hook: "say.suggestion" }, [
+    el("p", { class: "say-change", text: `✦ ${found.label}${kept}` }),
+    el("p", { class: "muted", text: found.why }),
+    el("div", { class: "say-use" }, [press]),
+  ]);
+}
+
+// "form.tools": the action's form is being drawn. Nothing is filled: what was suggested waits to be pressed.
 export function fillForm({ item, target }) {
   if (!meant(item, target)) return null;
-  if (!pending.values) return emptyNote();
-  const { values, suggestion } = pending;
-  pending.values = null;
-  setTimeout(() => {
-    bus.emit("form:apply", { target, values, note: "from_ai", suggestion }); // the form is on the page now
-    const adjust = document.querySelector("#sheet .adjust");
-    if (adjust) adjust.open = true; // what was suggested must be seen
-  }, 0);
-  return null;
+  if (!pending.suggestions.length) return emptyNote();
+  const cards = pending.suggestions.map((found, index) => card(target, found, index));
+  return unfolded(el("div", { class: "say-cards" }, [muted(t("say.suggested")), ...cards]));
 }
 
 // "words.tools": a words box opened this way can take the owner's own sentence. Nothing is filled without the press.
