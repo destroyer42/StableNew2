@@ -11,6 +11,7 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.review_gateway_service.rating_samples import publish, score_task
 
 REVISION = "cd" * 32
@@ -100,7 +101,7 @@ def publish_learning(gateway, found: dict[str, Any]) -> None:
 
 
 def paired(phone, gateway) -> None:
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     pair(phone, gateway, scopes=("review", "queue"))
     wait_for(
         lambda: phone.evaluate("localStorage.getItem('rg.section.learning') !== null"),
@@ -295,7 +296,7 @@ def test_with_the_gateway_out_of_reach_the_test_waits_for_the_pc(phone, gateway)
 def test_the_picture_view_is_unchanged_by_learning(phone, gateway) -> None:
     gateway.publish("one")
     paired_without = phone
-    paired_without.set_viewport_size({"width": 375, "height": 812})
+    paired_without.set_viewport_size(viewport(PHONE))
     pair(phone, gateway, scopes=("review", "queue"))
     phone.get_by_role("button", name="Review all (1)").click()
     ready(phone)

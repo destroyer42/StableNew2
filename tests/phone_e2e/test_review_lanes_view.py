@@ -23,6 +23,7 @@ from tests.phone_e2e.harness import (
     swipe,
     wait_for,
 )
+from tests.phone_e2e.sizes import PHONE, SIZES, viewport
 from tests.phone_e2e.test_review_lanes_triage import publish_lists, sent
 
 REVISION = "cd" * 32
@@ -399,7 +400,7 @@ def test_the_lane_item_gives_the_picture_three_quarters_of_the_screen(phone, gat
     one row at the bottom, clear of Undo. At 375 x 812 and 412 x 915; Review home's lanes stay one short line."""
 
     start(phone, gateway)
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     # The row re-lays out after the resize (and after the lanes section arrives): wait for it before measuring.
     expect(phone.locator(".lanes-home")).to_be_visible()
     home = wait_for(lambda: phone.locator(".lanes-home").bounding_box(), page=phone)
@@ -407,7 +408,7 @@ def test_the_lane_item_gives_the_picture_three_quarters_of_the_screen(phone, gat
     chips = [b.bounding_box() for b in phone.locator(".lane-chips button").all()]
     assert len({round(box["y"]) for box in chips if box}) == 1, "one row of lane chips"
 
-    for width, height in ((375, 812), (412, 915)):
+    for width, height in SIZES:
         found = lane_item_boxes(phone, width, height)
         picture, choices = found["picture"], found["choices"]
         assert picture["height"] >= 0.75 * found["below"], (width, height, found)
@@ -417,18 +418,18 @@ def test_the_lane_item_gives_the_picture_three_quarters_of_the_screen(phone, gat
         )
         assert all(box["y"] + box["height"] <= height for box in choices), "on screen"
 
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     phone.goto(f"/#/triage/{RUN}/{lib('n0')}")
     ready(phone)
     swipe(phone, -220, 0)  # a decision held for Undo while the lane item is open
-    found = lane_item_boxes(phone, 375, 812)
+    found = lane_item_boxes(phone, *PHONE)
     undo = phone.locator("#undo")
     expect(undo).to_be_visible()
     box = undo.bounding_box()
     assert all(box["y"] >= choice["y"] + choice["height"] for choice in found["choices"]), (
         "Undo stays in its strip below the choices"
     )
-    assert box["y"] + box["height"] <= 812, "on screen"
+    assert box["y"] + box["height"] <= PHONE[1], "on screen"
 
 
 REWORK_ACTIONS = (
@@ -468,7 +469,7 @@ def test_every_rework_picture_opens_the_rework_sheet_and_greys_what_its_model_ca
         what="the lanes on the phone",
         page=phone,
     )
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     sheet = phone.locator("#sheet")
     for ref, blocked in ((sdxl, ()), (desk, ()), (zimage, Z_IMAGE_REFUSED)):
         phone.goto("/#/lanes/rework")
@@ -481,7 +482,10 @@ def test_every_rework_picture_opens_the_rework_sheet_and_greys_what_its_model_ca
         picture = phone.locator(".lane-view .stage img").bounding_box()
         header = phone.locator("#bar").bounding_box()
         assert picture and header
-        assert picture["height"] >= 0.75 * (812 - header["y"] - header["height"]), (picture, header)
+        assert picture["height"] >= 0.75 * (PHONE[1] - header["y"] - header["height"]), (
+            picture,
+            header,
+        )
         assert len({round(b.bounding_box()["y"]) for b in choices.all()}) == 1, "one row"
         phone.locator(".lane-actions").get_by_role("button", name="Rework ▸").click()
         for name in REWORK_ACTIONS:

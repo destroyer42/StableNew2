@@ -11,6 +11,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import pair, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_recipe_editor import (
     box,
     clip,
@@ -40,7 +41,7 @@ REFRESH = (
 
 @pytest.fixture(autouse=True)
 def _narrow_phone(phone) -> None:
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
 
 
 def pc_sends(phone, gateway, *pages: list[dict[str, Any]]) -> None:

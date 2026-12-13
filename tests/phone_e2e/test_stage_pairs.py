@@ -15,6 +15,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import RUN, decisions, pair, release_held, swipe, wait_for
+from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_review_lanes_triage import long_press, publish_lists
 
 TWO = ("txt2img", "adetailer")
@@ -281,7 +282,7 @@ def box_of(phone, selector: str) -> dict[str, float]:
     return found
 
 
-@pytest.mark.parametrize("size", [(375, 812), (412, 915)])
+@pytest.mark.parametrize("size", SIZES)
 def test_a_group_gives_its_pictures_three_quarters_of_a_phone_screen(phone, gateway, size) -> None:
     """Owner, 2026-11-28 and 2026-11-29: the pictures get at least 75% of the height under the header; the choices are
     one compact row at the bottom, as tall as Delete, Favorite and Keep; a member strip adds no line; the per-item

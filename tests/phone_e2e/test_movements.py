@@ -21,8 +21,8 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, pair, png, sha, wait_for
+from tests.phone_e2e.sizes import PHONE, SIZES, viewport
 
-SIZES = [(375, 812), (412, 915)]
 POSTER = png(48, 64, (90, 140, 200))
 
 
@@ -90,7 +90,7 @@ def playing(phone) -> int:
 
 
 def test_the_grid_has_two_columns_and_at_most_four_tiles_play(phone, gateway) -> None:
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     publish_motions(gateway, 12)
     open_grid(phone, gateway)
     expect(phone.locator(".movement-tile")).to_have_count(12)
@@ -114,7 +114,7 @@ def test_the_grid_has_two_columns_and_at_most_four_tiles_play(phone, gateway) ->
 
 
 def test_scrolling_hands_the_loops_to_the_tiles_now_on_screen(phone, gateway) -> None:
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     publish_motions(gateway, 12)
     open_grid(phone, gateway)
     wait_for(lambda: playing(phone) == 4, what="four tiles looping", page=phone)
@@ -184,7 +184,7 @@ def test_a_phone_that_asks_for_reduced_motion_plays_nothing(phone, gateway) -> N
 
 
 def test_a_movement_without_a_preview_shows_its_name_and_says_so(phone, gateway) -> None:
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     publish_motions(gateway, 3, previews=False)
     open_grid(phone, gateway)
     expect(phone.locator(".movement-none")).to_have_count(3)

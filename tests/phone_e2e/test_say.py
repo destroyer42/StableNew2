@@ -12,6 +12,7 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, ready
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_assist import SUGGESTION_ID, answer, asked, assists
 from tests.phone_e2e.test_clip_lab import paired, publish_engines
 from tests.phone_e2e.test_rework_settings import FIX_FACE, actions, summary, unanswered
@@ -44,7 +45,7 @@ def picture(phone, gateway, *, say: bool = True) -> dict[str, str]:
     item = gateway.publish("one")
     publish_say(gateway, say=say)
     pair(phone, gateway, scopes=("review", "queue"))
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     hook(phone, "inbox.review-all").click()
     ready(phone)
     return item
@@ -58,7 +59,7 @@ def in_sheet(phone):
 
 def fits(phone) -> None:
     width = phone.evaluate("document.documentElement.scrollWidth")
-    assert width <= 375, f"no sideways scrolling: {width}"
+    assert width <= PHONE[0], f"no sideways scrolling: {width}"
 
 
 def ask(phone, place: str, words: str) -> None:

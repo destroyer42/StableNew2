@@ -17,6 +17,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import hook, label, pair, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_lab import publish_engines
 from tests.phone_e2e.test_review_lanes_view import start as start_lanes
 from tests.phone_e2e.test_run_pack import publish_pack
@@ -105,7 +106,7 @@ def test_rate_is_under_more_and_still_opens_from_there_and_from_its_address(phon
 def test_create_shows_a_prompt_packs_card_that_opens_the_whole_list(phone, gateway) -> None:
     publish_pack(gateway)
     publish_engines(gateway)
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     pair(phone, gateway, scopes=("review", "queue"))
     wait_for(
         lambda: phone.evaluate(
@@ -190,7 +191,7 @@ def test_the_pcs_state_is_one_small_line_inside_the_header(phone, gateway, size)
 
 def test_a_long_pc_line_is_cut_short_not_wrapped(phone, gateway) -> None:
     gateway.pc_status(HEAD, MAIN)
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     pair(phone, gateway, scopes=("review", "queue"))
     line = hook(phone, "core.pc-line")
     expect(line).to_be_visible()

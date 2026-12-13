@@ -11,6 +11,7 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, open_action, pair, ready, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_lab import FULL, publish_engines
 from tests.phone_e2e.test_rework_settings import FIX_FACE, publish_catalog, summary, unanswered
 
@@ -311,7 +312,7 @@ def test_more_lists_renames_and_deletes_recipes(phone, gateway) -> None:
 
 
 def test_a_clip_sheet_is_filled_from_a_clip_recipe_at_phone_width(phone, gateway) -> None:
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     gateway.publish("one")
     publish_engines(gateway)
     publish_recipes(gateway, [WAVE, SOFT])
@@ -341,7 +342,7 @@ def test_a_clip_sheet_is_filled_from_a_clip_recipe_at_phone_width(phone, gateway
         "[document.documentElement.scrollWidth, ...[...document.querySelectorAll('.recipe-tools button')]"
         ".map((b) => b.getBoundingClientRect().right)]"
     )
-    assert widths[0] <= 375 and all(right <= 375 for right in widths[1:]), widths
+    assert widths[0] <= PHONE[0] and all(right <= PHONE[0] for right in widths[1:]), widths
 
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
     asked = wait_for(

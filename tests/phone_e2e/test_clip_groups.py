@@ -31,10 +31,10 @@ from tests.phone_e2e.harness import (
     sha,
     wait_for,
 )
+from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists, reason
 
 GROUP = "0123456789abcdef"
-SIZES = [(375, 812), (412, 915)]
 #: The PC's lists as CR-3 leaves them: ratings, and "Too similar" for clips as well.
 GROUP_LISTS: dict[str, Any] = {
     **LISTS,

@@ -65,6 +65,12 @@ export const LABELS =
       "saved": "Saved on this phone: it opens without the gateway.",
       "not_saved_yet": "Not saved on this phone yet: it needs the gateway to open.",
       "may_clear": "This phone may clear saved work under storage pressure. Install the app in Chrome to keep it.",
+      "screen": {
+        "title": "This screen", "size": "{width} × {height} CSS px", "ratio": "pixel ratio {ratio}",
+        "safe": "safe area top {top}, bottom {bottom}", "installed": "installed app", "tab": "browser tab",
+        "picture": "first picture {ms} ms", "no_picture": "first picture: open a run first",
+        "copy": "Copy", "copied": "Copied", "not_copied": "Not copied: hold a line to select it"
+      },
       "repair": "Repair", "repair_app": "Repair this app",
       "repair_explained": "Removes the saved copy of the app and fetches it again. Pairing, unsent work and settings stay.",
       "not_saved": {

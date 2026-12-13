@@ -17,13 +17,14 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import RUN, decisions, pair, ready, release_held, wait_for
+from tests.phone_e2e.sizes import PHONE, SIZES
 from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists
 from tests.phone_e2e.test_review_lanes_view import entry, lane, lib, publish_lanes
 from tests.phone_e2e.test_stage_pairs import group_ready, publish_group
 from tests.phone_e2e.test_triage_space import check_room
 
 HOLD_LISTS: dict[str, Any] = {**LISTS, "lane_hold": True}
-SIZE = (375, 812)
+SIZE = PHONE
 
 
 def start(phone, gateway) -> None:
@@ -78,7 +79,7 @@ def said(record: dict[str, Any]) -> tuple[str, str, bool, str]:
 WIDE = ".status, .status * { letter-spacing: 0.15em !important; }"
 
 
-@pytest.mark.parametrize("size", [(375, 812), (412, 915)])
+@pytest.mark.parametrize("size", SIZES)
 def test_a_held_items_longer_status_stays_one_thin_line(phone, gateway, size) -> None:
     review(phone, gateway)
     phone.set_viewport_size({"width": size[0], "height": size[1]})

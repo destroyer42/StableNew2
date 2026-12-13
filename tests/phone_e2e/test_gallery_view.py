@@ -16,6 +16,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import RUN, decisions, hook, pair, release_held, wait_for
+from tests.phone_e2e.sizes import LARGE, PHONE, SMALL
 from tests.phone_e2e.test_batch_select import (
     QUEUE,
     contribute,
@@ -32,7 +33,7 @@ from tests.phone_e2e.test_review_lanes_view import (
     rows,
 )
 
-WIDTHS = [(360, 740), (375, 812), (412, 915)]
+WIDTHS = [SMALL, PHONE, LARGE]
 REFRESH_S = 22  # the phone's timed refresh is 20 s
 
 # The one line of controls: where its buttons sit and whether it had to scroll sideways.

@@ -13,6 +13,7 @@ from playwright.sync_api import expect
 
 from tests.helpers.clip_recipe_cases import expected, load_cases
 from tests.phone_e2e.harness import open_action, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_helpers import (
     TAKES,
     again_sheet,
@@ -36,7 +37,7 @@ OPENER = re.compile(r"^Recipes \(\d+\) ▾$")
 
 @pytest.fixture(autouse=True)
 def _narrow_phone(phone) -> None:
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
 
 
 def table() -> list[dict[str, Any]]:
@@ -128,7 +129,7 @@ def test_a_summary_line_says_what_was_filled_and_what_was_not(phone, gateway) ->
     expect(phone.locator(".recipe-lines li[data-key='frame']")).to_contain_text(
         "Not applied, Start from: this form has no start frame"
     )
-    assert phone.evaluate("document.documentElement.scrollWidth") <= 375
+    assert phone.evaluate("document.documentElement.scrollWidth") <= PHONE[0]
 
 
 def test_any_length_applies_on_again_and_is_sent_as_it_is(phone, gateway) -> None:
@@ -158,7 +159,7 @@ def test_any_length_applies_on_continue_without_a_third_chip_row(phone, gateway)
         "[...document.querySelectorAll('.sheet .clip-chips')].filter((row) => row.getClientRects().length)"
         ".map((row) => row.getBoundingClientRect().right)"
     )
-    assert len(rows) <= 2 and all(right <= 375 for right in rows), rows
+    assert len(rows) <= 2 and all(right <= PHONE[0] for right in rows), rows
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
     fresh = wait_for(
         lambda: [
