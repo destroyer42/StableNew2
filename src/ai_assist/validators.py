@@ -71,6 +71,7 @@ _ALLOWED_KEYS = frozenset(
         "phrase",
         "advice",
         "phrases",
+        "action",
     }
 )
 _ADVICE_ENTRY_KEYS = frozenset({"key", "value", "why"})
@@ -318,7 +319,8 @@ def _validate_advice(value: Any, request: AssistRequest) -> tuple[tuple[SettingA
     """Structure and bounds of a rework-advice answer (PHONE-CONTROL P7): each key from the request's closed list, once.
     Whether a value fits its setting is checked by the PC against that setting's own descriptor. Never repairs."""
 
-    if not isinstance(value, list) or not value:
+    # Before a first run the sentence may name no setting, so there an empty list is an answer.
+    if not isinstance(value, list) or not (value or request.first_run):
         return (), "advice_missing"
     if len(value) > MAX_ADVICE:
         return (), "too_many_values"
@@ -446,6 +448,9 @@ def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResul
         return _malformed("unexpected_advice_field")
     if "phrases" in document and request.kind is not SuggestionKind.MOTION_IDEAS:
         return _malformed("unexpected_phrases_field")
+    action = document.get("action")
+    if "action" in document and request.kind is not SuggestionKind.PHONE_ACTION:
+        return _malformed("unexpected_action_field")
     setting_advice: tuple[SettingAdvice, ...] = ()
     motion_ideas: tuple[str, ...] = ()
     if request.kind is SuggestionKind.MOTION_IDEAS:
@@ -554,6 +559,17 @@ def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResul
             return _malformed("unexpected_text_field")
         if not isinstance(target, str) or target not in request.allowed_targets:
             return _malformed("target_not_in_closed_list")
+    elif request.kind is SuggestionKind.PHONE_ACTION:
+        if (
+            positive is not None
+            or negative is not None
+            or target is not None
+            or workflow is not None
+        ):
+            return _malformed("unexpected_text_field")
+        # Exactly one of the listed ids: nothing is matched to a near name (PHONE-AI-SAY).
+        if not isinstance(action, str) or action not in [n for n, _line in request.action_lines]:
+            return _malformed("action_not_in_closed_list")
     else:
         if positive is not None or negative is not None or target is not None:
             return _malformed("unexpected_text_field")
@@ -576,6 +592,7 @@ def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResul
         motion_phrase=motion_phrase,
         setting_advice=setting_advice,
         motion_ideas=motion_ideas,
+        action=action if request.kind is SuggestionKind.PHONE_ACTION else None,
     )
     if _refusal_in_content(suggestion, request):
         return ValidationResult(OutcomeCode.REFUSED_BY_MODEL, "refusal_in_content")

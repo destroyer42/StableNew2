@@ -2,6 +2,7 @@
 // strengths. Names, defaults and bounds are the "engines" section's helper_loras; the PC checks every value again.
 
 import { el } from "../../core/dom.js";
+import { t } from "../../core/labels.js";
 import { field, selectBox } from "./form.js";
 import { isHelperKey } from "../../core/applied.js";
 
@@ -29,7 +30,7 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
   if (!catalog?.helpers?.length) {
     const none = { key: "helpers", label: "Helper LoRAs", reason: "this PC offers no helper LoRAs here" };
     const set = (wanted) => ({ filled: false, skipped: Object.keys(wanted).some(isHelperKey) ? [none] : [] });
-    return { node: null, show: () => {}, settings: () => ({}), all: () => ({}), set };
+    return { node: null, show: () => {}, settings: () => ({}), all: () => ({}), set, suggest: set };
   }
   const unknown = keep && !was;
   const known = (id) => catalog.helpers.find((helper) => helper.id === id);
@@ -145,5 +146,23 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
     draw();
     return { filled: applied > 0, skipped };
   };
-  return { node, show: (visible) => (node.hidden = !visible), settings, all, set };
+  // A suggestion names only what it changes, so the rest of the choice stays (a recipe replaces the whole choice).
+  const suggest = (wanted) => {
+    const given = Object.keys(wanted).filter(isHelperKey);
+    if (!given.length || node.hidden) return set(wanted);
+    const merged = all(); // nothing while it is "As it was"
+    for (const key of given) {
+      // Another helper in a place takes its own strengths, not the last one's.
+      if (/^helper_\d+$/.test(key) && wanted[key] !== merged[key]) for (const [half] of HALVES) delete merged[`${key}_${half}`];
+    }
+    for (const key of given) merged[key] = wanted[key];
+    const lost = (key, reason) => ({ key, label: `Helper ${SLOT.exec(key)[1]}`, reason });
+    if (!merged.helper_1) return { filled: false, skipped: [lost("helper_1", t("clips.helper_first"))] };
+    // A strength with no helper to have it.
+    const loose = given.filter((key) => (merged[`helper_${SLOT.exec(key)[1]}`] || NONE) === NONE && !/^helper_\d+$/.test(key));
+    const found = set(merged);
+    const only = loose.length === given.length;
+    return { filled: found.filled && !only, skipped: [...found.skipped, ...loose.map((key) => lost(key, t("clips.no_helper")))] };
+  };
+  return { node, show: (visible) => (node.hidden = !visible), settings, all, set, suggest };
 }

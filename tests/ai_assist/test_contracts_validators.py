@@ -103,6 +103,8 @@ def test_suggestion_has_no_executable_field_and_diagnostics_hold_no_text() -> No
         "motion_ideas",
         # SR200-1: closed-enum Smart Review answer (verdict, categories, regions); no free text.
         "image_review",
+        # PHONE-AI-SAY: one id from the closed list of the question; it opens a form and runs nothing.
+        "action",
     }
     from src.ai_assist.contracts import SettingAdvice
 
