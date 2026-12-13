@@ -63,7 +63,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
   workflows; all completed, peak VRAM 11.7 GB or less.
 - Fun Control Canny and Pose are experimental; in blind rating pose beat Canny and Animate-2 beat both.
 - LTX-2.5 (silent) is an option, never the default; each Queue asks to confirm the content is not sexually explicit (licence). HunyuanVideo 1.5 is retired. SVI stays experimental (ranked last).
-- Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`. Motion-driven takes: PC controls built, not run on the GPU; phone controls next ([STORY-MIX](docs/work_packages/STORY-MIX_prompt_and_motion_takes.md)).
+- Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`. Motion-driven takes: PC and phone controls built, not run on the GPU ([STORY-MIX](docs/work_packages/STORY-MIX_prompt_and_motion_takes.md)).
 - Smoothing (RIFE) is on by default for every job; an explicit off wins. Trim, loop and SeedVR2 upscale are off by default.
 - Limits warn (LIMITS-VIDEO): TI2V-5B, A14B, SVI and LTX-2.5 take up to 241 frames, Animate-2 121, and a batch over 25 sources queues.
 - Up to two helper LoRAs on A14B single clips; the phone's Continue can change or clear them (none means none), and a phone pack run can set the global prompts for that run only. Motion Library, Harvest Motion and conditioning preview. A phone run can add per-row prompt variations, by hand or AI, for that run only (GW 21).

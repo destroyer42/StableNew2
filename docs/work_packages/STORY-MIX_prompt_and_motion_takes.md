@@ -73,7 +73,8 @@ the driving clip, window, controls, length and engine stay; a driving clip that 
 
 ## STORY-MIX-2: the controls and refusals
 
-Built on the PC (the Storyboard tab's Continue rows); the phone's are a separate change.
+Built on the PC (the Storyboard tab's Continue rows) and on the phone (Continue on one clip; several at once stays
+prompt-driven).
 
 | Control, per row | Field it sets |
 |---|---|
@@ -99,6 +100,11 @@ with no clip is sent as motion-driven and refused.
 | other picture sizes | A motion-driven take is made at 480x832 or 832x480, and this Storyboard is *W*x*H*. |
 | length off the grid | N frames at 24 fps do not land on a 16 fps cut. The nearest lengths that do are A and B. |
 | no opt-in | the existing experimental-engine sentence, naming the workflow |
+
+**Phone.** Settings `kind`, `motion_asset`, `motion_sha256` (Motion Library only), `driver_start`, `driver_frames`; strength
+controls stay at the tested defaults. The PC's refusals are reworded without paths; a gone or changed movement says to
+choose it again. Helper LoRAs and an added length are not sent for a motion-driven take. Branch and Again keep the take's
+`motion` block.
 
 ## Not shown, and what to run on the GPU
 
