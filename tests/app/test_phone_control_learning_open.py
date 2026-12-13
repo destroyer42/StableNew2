@@ -21,7 +21,7 @@ from src.app.phone_control.sections import SectionPublisher, envelope
 from src.learning import experiment_outcome as eo
 from src.learning import learning_rating
 from src.learning import phone_open as work
-from src.learning.learning_digest import KIND_FINISH_OR_CLOSE, proposal_id_for
+from src.learning.learning_digest import KIND_FINISH_OR_CLOSE, load_digest, proposal_id_for
 from src.video.video_eval_rating_task import apply_answers, load_rating_specs
 from tests.app.test_phone_control_learned import LoopEnv, _Client, why
 from tests.app.test_phone_control_learning import answers, refused
@@ -44,6 +44,10 @@ class OpenEnv(LoopEnv):
     def block(self) -> dict[str, Any]:
         [card] = [c for c in self.open_section()["cards"] if c["kind"] == "finish_or_close"]
         return card["open"]
+
+    def card(self) -> dict[str, Any]:
+        [card] = [c for c in self.open_section()["cards"] if c["kind"] == "finish_or_close"]
+        return card
 
     def item(self, experiment_id: str) -> dict[str, Any]:
         return next(row for row in self.block()["items"] if row["id"] == experiment_id)
@@ -530,3 +534,85 @@ def test_the_learning_sections_rate_button_follows_the_newest_sitting(env, tmp_p
     env.open_act("queue", "rate", experiment="wait-1", revision=env.item("wait-1")["revision"])
 
     assert section(env)["experiments"][0]["rate"] == learning.task_id_for("wait-1")
+
+
+# -- experiments whose picture files are gone ----------------------------------------------------------------------
+
+
+def lose(data: dict[str, Any], keep: int = 0) -> None:
+    """Delete the experiment's picture files from the test's own folder, leaving ``keep`` of them."""
+
+    refs = [ref for variant in data["plan"] for ref in variant["image_refs"]]
+    for ref in refs[keep:]:
+        Path(ref).unlink()
+
+
+def waiting(env, tmp_path: Path, name: str = "wait-1") -> dict[str, Any]:
+    return desktop_experiment(env, tmp_path, name, per=2, days=30)
+
+
+@pytest.mark.parametrize(
+    ("keep", "rate", "words"),
+    [(0, "none", "Its pictures are gone."), (2, "offer", "2 can be rated."), (6, "offer", "")],
+)
+def test_the_card_offers_rating_only_for_picture_files_that_exist(env, tmp_path, keep, rate, words):
+    lose(waiting(env, tmp_path), keep)
+
+    row = env.item("wait-1")
+
+    assert row["rate"] == rate and env.block()["offer"] == int(rate == "offer")
+    if words:
+        assert row["label"].endswith(words)
+    else:
+        assert "gone" not in row["label"] and "can be rated" not in row["label"]
+
+
+def test_one_whose_pictures_are_gone_refuses_to_send_and_still_closes(env, tmp_path):
+    lose(waiting(env, tmp_path))
+    revision = env.item("wait-1")["revision"]
+
+    _record, ack = env.open_act("queue", "rate", experiment="wait-1", revision=revision)
+
+    assert refused(ack) == "choice_unavailable" and "no picture left" in why(ack)
+    assert env.specs() == []
+    prepared, ack = env.open_act("prepare", "close", experiment="wait-1", revision=revision)
+    env.confirmed(prepared, ack)
+    assert env.closure("wait-1")["note"] == work.CLOSE_NOTE_UNRATED
+
+
+def test_send_all_that_sends_nothing_is_refused_not_done(env, tmp_path):
+    data = waiting(env, tmp_path)
+    prepared, ack = env.open_act("prepare", "rate_all", revision=env.block()["rate_revision"])
+    lose(data)
+
+    done = env.confirmed(prepared, ack)
+
+    assert refused(done) == "choice_unavailable"
+    assert env.specs() == []
+
+
+def test_a_gateway_without_learning_open_gets_the_card_as_it_was_when_pictures_are_gone(
+    env, tmp_path
+):
+    lose(waiting(env, tmp_path))
+
+    [found] = learned.LearnedSectionSource(env.context, learned.HANDLER)()
+
+    payload = envelope(found, datetime(2026, 12, 5, tzinfo=UTC))
+    validate_def(payload, "catalog_section")
+    assert all("open" not in card for card in payload["body"]["cards"])
+
+
+def test_the_pc_card_says_which_pictures_are_gone(env, tmp_path):
+    lose(waiting(env, tmp_path))
+    lose(waiting(env, tmp_path, "wait-2"), keep=1)
+    waiting(env, tmp_path, "wait-3")
+
+    parts = learning_open.parts(env.context)
+    digest = load_digest(parts.records, lambda _ids: {}, experiments_root=Path(env.store.root))
+    [card] = [p for p in digest.proposals if p.kind == KIND_FINISH_OR_CLOSE]
+    reasons = card.reasons
+
+    text = "\n".join(reasons)
+    assert "Its pictures are gone." in text and "1 can be rated." in text
+    assert [line for line in reasons if "wait-3" in line and "gone" in line] == []

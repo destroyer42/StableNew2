@@ -42,7 +42,7 @@ KIND_LABELS = {
 #: What the desktop cannot do from a card yet.
 _NOT_HERE = {
     KIND_TEST_THIS: "Preparing the test from this card is not built yet; use the Learning tab's Design step.",
-    KIND_FINISH_OR_CLOSE: "Rate or close these in the Learning tab.",
+    KIND_FINISH_OR_CLOSE: "Rate or close these in the Learning tab; one whose pictures are gone can only be closed.",
 }
 _MAX_REASONS = 6
 

@@ -2575,18 +2575,19 @@ wire, the manifest, the gateway, the phone page, `admit_phone_records`, the cano
 ## 49. Rate and close the open Learning experiments from the phone (LEARN-PHONE-OPEN)
 
 The Learned screen's **Finish or close N open experiment(s)** card lists them (supersedes the last row of section 31's
-table). Closure rules: `docs/Subsystems/Learning/LEARNING.md` and `src/learning/phone_open.py`. Nothing is sent unasked:
-a tap per experiment, or **Send all N to To rate**.
+table). Closure rules: `docs/Subsystems/Learning/LEARNING.md` and `src/learning/phone_open.py`. Nothing is sent unasked;
+one tap each, or **Send all N**.
 
 | Case | Behaviour |
 |---|---|
 | The card | Counts, **Send all**, **Close all M finished**, at most 60 collapsed rows. A finished one is only closed. |
+| Files gone | No unrated picture file: said on card, row and PC, close only. Some: how many. Nothing sent is refused. |
 | Rate on phone | One tap (`queue`): an RG-170 `scores` sitting over the **unrated** pictures, shuffled, the varied value kept off the phone. **Preparing...** until the gateway lists it, then **Open in To rate**. |
-| Answers | The `learning_rating` adapter, through `LearningController.record_rating`, all or nothing; it refuses a changed picture or a different score. There is no second rating path. |
+| Answers | The `learning_rating` adapter, through `LearningController.record_rating`, all or nothing; it refuses a changed picture or a different score. |
 | Rounds | No second sitting while one is unanswered. A longer experiment gets the next round (`id#n`, at most 8). |
 | Close | Per experiment or all finished: the PC's summary, then Confirm (no one-tap `queue`, no waiting for an away PC). Only the `closure` block is written. An unrated one closes only by **Close without rating...** (insufficient evidence); **Close all** skips it. |
 | Undo | The last 10 closes made here; one made at the desk cannot. |
-| Stale | A tap on an old list (each experiment carries a revision of its evidence) is refused; nothing changes. |
+| Stale | A tap on an old list (by its evidence revision) is refused; nothing changes. |
 
 **Wire** (additive). Feature `learning_open`, paired `feature`/`without` section sources. The finish card may carry
 `open {awaiting, finished, offer, rate_revision, close_revision, items[<=60], more}`, the body `closed[<=10]`. Control
@@ -2598,8 +2599,8 @@ is the finish card's proposal id, the answer `receipt.result.learned.message` or
 ### 49.1 Every "Ready to rate" row can be acted on (LEARN-PHONE-RATE)
 
 Each **Learning tests** row says what it can do: **Rate** (sitting listed) or **Preparing...**; **Send to To rate**
-(none yet: the `rate` act above); the PC's sentence for a study rated only there; or **Closed**. Automatic registration
-stays recent-only. A **Model Comparison** or probe is never registered unasked and is not offered on the finish card. A
+(none yet: the `rate` act above); the PC's sentence for a study rated only there; or **Closed**. Registration unasked is
+recent-only. A **Model Comparison** or probe is never registered unasked and is not offered on the finish card. A
 comparison is a blind sitting of 16 a round, saved as `learning_model_comparison_rating` (not causal), the model files
 named only in the reveal.
 

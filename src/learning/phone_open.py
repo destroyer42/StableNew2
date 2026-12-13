@@ -7,6 +7,7 @@ ordinary RG-170 sitting, answered through Learning's own ``record_rating``), and
 
 This module is the pure Learning side, with no Tk, network or GPU, and no rating path of its own:
 
+* Rating is offered only while an unrated picture's file still exists (``pictures_left``); otherwise only closing is.
 * ``survey`` reads the saved sessions once and says, for each experiment the card offers, whether it still awaits
   ratings or finished, what the evidence is (a revision the phone names, so a stale tap is refused) and whether a
   sitting can be made for it. It uses the digest's own rule (``learning_digest.is_open_work``), so the phone's list is
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -59,6 +61,7 @@ CHANGED = (
 )
 NOT_FROM_PHONE = "That experiment was not closed from the phone. Reopen it in the Learning tab, in the Experiment Library."
 NOT_OFFERED = "That experiment is not one of the open experiments offered here."
+PICTURES_GONE = "Its pictures are gone."
 
 
 class OpenRefused(ValueError):
@@ -78,8 +81,10 @@ class OpenItem:
     #: The evidence the item was derived from (24 hex); an act names it and a changed one is refused.
     revision: str
     study: str
-    #: A blind sitting can be made for it (an ordinary or local study with unrated pictures).
+    #: A blind sitting can be made for it (an ordinary or local study with unrated picture files).
     rateable: bool
+    #: Unrated pictures whose files still exist.
+    left: int
 
 
 @dataclass(frozen=True)
@@ -116,8 +121,34 @@ def plan_revision(items: Sequence[OpenItem]) -> str:
     return hashlib.sha256(json.dumps(covered).encode()).hexdigest()[:24]
 
 
+def pictures_left(payload: Mapping[str, Any], ratings: Mapping[str, Any]) -> int:
+    """How many unrated pictures a sitting could still show: the sitting's own rule, their files existing."""
+
+    return len(
+        phone.sitting_pictures(
+            payload,
+            ratings,
+            sys.maxsize,
+            lambda ref: Path(ref).is_file(),
+            completed_only=not phone.is_phone_test(payload),
+        )
+    )
+
+
+def pictures_note(unrated: int, left: int) -> str:
+    """What to add to an experiment that awaits ratings when some or all of its unrated picture files are gone."""
+
+    if not unrated or left >= unrated:
+        return ""
+    return f"{left} can be rated." if left else PICTURES_GONE
+
+
 def _item(
-    experiment_id: str, name: str, payload: Mapping[str, Any], outcome: ExperimentOutcome
+    experiment_id: str,
+    name: str,
+    payload: Mapping[str, Any],
+    ratings: Mapping[str, Any],
+    outcome: ExperimentOutcome,
 ) -> OpenItem | None:
     """The open item for one saved experiment, or ``None`` when the card does not offer it."""
 
@@ -125,6 +156,7 @@ def _item(
     if not is_open_work(entry):
         return None
     awaiting = outcome.code == OUTCOME_AWAITING_RATINGS
+    left = pictures_left(payload, ratings) if outcome.unrated else 0
     return OpenItem(
         experiment_id,
         name,
@@ -133,7 +165,8 @@ def _item(
         int(outcome.unrated or 0),
         revision_of(outcome),
         outcome.study,
-        rateable=not phone.sitting_blocker(payload) and int(outcome.unrated or 0) > 0,
+        rateable=not phone.sitting_blocker(payload) and left > 0,
+        left=left,
     )
 
 
@@ -159,11 +192,14 @@ def rate_item_of(store: Any, records_path: Path | None, experiment_id: str) -> O
     ratings = ratings_by_experiment(records_path).get(experiment_id, {})
     outcome = derive_outcome(payload, ratings)
     name = _name(store, experiment_id)
-    found = _item(experiment_id, name, payload, outcome)
+    found = _item(experiment_id, name, payload, ratings, outcome)
     if not rate_revision(payload, outcome):
         return found
     if found is not None:
-        return replace(found, rateable=True)  # a probe: the list sends it, the card does not
+        return replace(
+            found, rateable=found.left > 0
+        )  # a probe: the list sends it, the card does not
+    left = pictures_left(payload, ratings)
     return OpenItem(
         experiment_id,
         name,
@@ -172,7 +208,8 @@ def rate_item_of(store: Any, records_path: Path | None, experiment_id: str) -> O
         int(outcome.unrated or 0),
         revision_of(outcome),
         outcome.study,
-        rateable=True,
+        rateable=left > 0,
+        left=left,
     )
 
 
@@ -200,10 +237,12 @@ def survey(store: Any, records_path: Path | None) -> Survey:
         if isinstance(payload, dict) and payload.get("current_experiment"):
             payloads[handle.experiment_id] = payload
     outcomes = library_outcomes(payloads, records_path)
+    ratings = ratings_by_experiment(records_path)
     items: list[OpenItem] = []
     closed: list[ClosedItem] = []
     for identity, payload in payloads.items():
-        found = _item(identity, names[identity], payload, outcomes[identity])
+        saved = ratings.get(identity, {})
+        found = _item(identity, names[identity], payload, saved, outcomes[identity])
         if found is not None:
             items.append(found)
         when = closed_from_phone(payload)
@@ -221,7 +260,7 @@ def item_of(store: Any, records_path: Path | None, experiment_id: str) -> OpenIt
         return None
     ratings = ratings_by_experiment(records_path).get(experiment_id, {})
     outcome = derive_outcome(payload, ratings)
-    return _item(experiment_id, _name(store, experiment_id), payload, outcome)
+    return _item(experiment_id, _name(store, experiment_id), payload, ratings, outcome)
 
 
 def _name(store: Any, experiment_id: str) -> str:
@@ -252,7 +291,7 @@ def close_one(
         return "already"
     ratings = ratings_by_experiment(records_path).get(experiment_id, {})
     outcome = derive_outcome(payload, ratings)
-    found = _item(experiment_id, _name(store, experiment_id), payload, outcome)
+    found = _item(experiment_id, _name(store, experiment_id), payload, ratings, outcome)
     if found is None:
         raise OpenRefused(NOT_OFFERED)
     if found.revision != revision:
@@ -337,6 +376,7 @@ __all__ = [
     "MAX_CLOSED",
     "NOT_FROM_PHONE",
     "NOT_OFFERED",
+    "PICTURES_GONE",
     "STATE_AWAITING",
     "STATE_FINISHED",
     "ClosedItem",
@@ -348,6 +388,8 @@ __all__ = [
     "close_one",
     "closed_from_phone",
     "item_of",
+    "pictures_left",
+    "pictures_note",
     "plan_revision",
     "reopen_one",
     "revision_of",

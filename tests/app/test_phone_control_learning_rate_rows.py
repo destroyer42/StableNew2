@@ -196,3 +196,17 @@ def test_the_finish_card_still_lists_only_what_it_did(env, tmp_path):
 
     assert work.item_of(found.store, found.records, "study") is None  # envelope: not the card's
     assert work.rate_item_of(found.store, found.records, "study").rateable
+
+
+@pytest.mark.parametrize(
+    ("keep", "words"), [(0, "Its pictures are gone."), (2, "2 can be rated."), (6, "")]
+)
+def test_a_row_offers_sending_only_for_picture_files_that_exist(env, tmp_path, keep, words):
+    data = desktop_experiment(env, tmp_path, "old-1", per=2, days=30)
+    for ref in [ref for variant in data["plan"] for ref in variant["image_refs"]][keep:]:
+        Path(ref).unlink()
+
+    entry = row(env, "old-1")
+
+    assert ("send" in entry) == bool(keep)
+    assert entry.get("pc", "") == words

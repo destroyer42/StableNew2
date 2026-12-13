@@ -680,7 +680,9 @@ class LearningSectionSource:
         from src.learning import phone_open
         from src.learning.experiment_outcome import closure_of
         from src.learning.learning_digest import KIND_FINISH_OR_CLOSE, proposal_id_for
+        from src.learning.library_status import ratings_by_experiment
 
+        ratings = ratings_by_experiment(records)
         body["finish"] = proposal_id_for(KIND_FINISH_OR_CLOSE)
         folder = rating_folder(self._context)
         parts = (
@@ -700,10 +702,17 @@ class LearningSectionSource:
             row["rate"] = learning_open.open_task(parts, row["id"])
             if row["state"] != "review" or row["rate"] or row["rated"] >= row["images"]:
                 continue
+            unrated = int(outcome.unrated or 0) if outcome is not None else 0
+            left = phone_open.pictures_left(payload, ratings.get(row["id"], {})) if unrated else 0
+            if unrated and not left:
+                row["pc"] = phone_open.PICTURES_GONE
+                continue
             revision = phone_open.rate_revision(payload, outcome) if outcome is not None else ""
             probe = phone.study_of(payload) == PROBE_STUDY
             if revision and (self._probes or not probe):
                 row["send"] = revision
+                if note := phone_open.pictures_note(unrated, left):
+                    row["pc"] = note  # some are gone: how many the sitting can still show
             elif probe:
                 row["pc"] = PC_ONLY_PROBE
             else:
