@@ -18,6 +18,8 @@ QUEUE_STEP = "queue"
 ANSWERED_SHOWN = timedelta(days=7)
 #: The PC asks for the outbox every few seconds; its "last seen" time is written no more often than this.
 _SEEN_EVERY = timedelta(seconds=15)
+#: The PC asks at least every 25 seconds or so; the phone calls it away after about three minutes.
+_BACK_AFTER = timedelta(seconds=90)
 _LIST_LIMIT = 1200
 
 _TABLE = """
@@ -55,12 +57,14 @@ def _note(db: sqlite3.Connection, name: str) -> sqlite3.Row | None:
     return db.execute("SELECT payload, received_at FROM pc_note WHERE name = ?", (name,)).fetchone()
 
 
-def pc_seen(db: sqlite3.Connection, now: datetime, text: str) -> None:
-    """The PC has just asked for the outbox."""
+def pc_seen(db: sqlite3.Connection, now: datetime, text: str) -> bool:
+    """The PC has just asked for the outbox. ``True`` when it is back after a time away (PHONE-UX-20)."""
 
     row = _note(db, "seen")
-    if row is None or now - _stamped(row["received_at"]) >= _SEEN_EVERY:
+    age = now - _stamped(row["received_at"]) if row is not None else None
+    if age is None or age >= _SEEN_EVERY:
         db.execute(_UPSERT, ("seen", "", text))
+    return age is None or age >= _BACK_AFTER
 
 
 def set_catalog(db: sqlite3.Connection, catalog: dict[str, Any], text: str) -> None:

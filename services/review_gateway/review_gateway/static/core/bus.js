@@ -4,6 +4,9 @@ const TOPICS = Object.freeze([
   "app:started", // the first screen is on its way
   "app:refresh", // the periodic, or back-on-the-page, refresh
   "route:start", // a new screen is about to be drawn
+  // PHONE-UX-20.
+  "live:changed", // (topics) the gateway says these changed: "lists", "run/<list id>", "catalog/<section>", ...
+  "live:state", // (on) live updates started or stopped
   "session:lost", // the gateway no longer knows this phone
   "items:changed", // item rows changed under the screen
   "item:restored", // Undo put the triage back on an item

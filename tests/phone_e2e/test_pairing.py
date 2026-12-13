@@ -148,10 +148,12 @@ def test_a_phone_in_use_gets_its_cookie_again_without_pairing(phone, gateway) ->
     cookie = session()
     soon = time.time() + 5 * 86400
     phone.context.add_cookies([{**cookie, "expires": soon}])
+    # The old page goes first: one request gets the renewal, and the PC's visit above has live updates ask for the status.
+    phone.goto("about:blank")
     with gateway.store.write() as db:
         db.execute("UPDATE device SET cookie_at = ?", (gateway.clock.stamp(days=-31),))
 
-    phone.reload()
+    phone.goto("/")
 
     wait_for(lambda: session()["expires"] > soon + 300 * 86400, what="the new cookie", page=phone)
     assert {**session(), "expires": 0} == {**cookie, "expires": 0}, "all else is as it was"

@@ -64,7 +64,8 @@ export function leaving(runId, fromTriage = true) {
 
 // --- the route table ----------------------------------------------------------------------------------------------
 // A feature's route is {pattern: "#/page/word/:name/:optional?", render(params, view), accepts?(params), list?: true
-// (the scroll place is kept), refresh?(params, view) (false: leave the scroll alone), back?(params), returns?: true
+// (the scroll place is kept), refresh?(params, view) (false: leave the scroll alone), live?(params) (the live update
+// topics that refresh it at once, PHONE-UX-20), back?(params), returns?: true
 // (back to wherever it was opened from), tab?: the tab it belongs to ("review" if not said), follows?: true (the tab
 // of the screen it was opened from instead)}. A word in a pattern must be in the address, so a feature can own a page under
 // another's. The most particular pattern wins; the same pattern registered again replaces the earlier one. "#/" is
@@ -178,14 +179,31 @@ export async function refresh() {
   flush();
   if (view.querySelector(".pair")) return;
   bus.emit("app:refresh");
+  await redraw(match(location.hash));
+}
+
+// PHONE-UX-20: the gateway says these changed. Only a screen that shows one of them is read again. A topic without its
+// name stands for every one of its kind.
+export async function refreshFor(topics) {
+  if (topics.includes("catalog")) return refresh(); // any of the PC's lists: every feature looks at its own
+  if (document.hidden || view.querySelector(".pair")) return;
   const found = match(location.hash);
+  const shown = found?.entry.live?.(found.params) || [];
+  if (shown.some((topic) => topics.some((told) => topic === told || topic.startsWith(`${told}/`)))) await redraw(found);
+}
+
+async function redraw(found) {
   const serial = renderSerial;
-  const scroll = window.scrollY;
+  let scroll = window.scrollY;
+  const follow = () => (scroll = window.scrollY); // scrolled on while the gateway was asked: that place is kept
+  window.addEventListener("scroll", follow, { passive: true });
   try {
     if (found?.entry.refresh && (await found.entry.refresh(found.params, viewOf(serial))) !== false) {
       window.scrollTo(0, scroll);
     }
   } catch (error) {
     if (error.status === 401) bus.emit("session:lost");
+  } finally {
+    window.removeEventListener("scroll", follow);
   }
 }

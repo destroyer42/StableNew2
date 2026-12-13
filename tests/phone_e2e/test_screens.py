@@ -327,6 +327,8 @@ SCREENS: dict[str, Screen] = {
     "request-3-summary": request_summary,
     "request-4-queued": request_queued,
 }
+#: Where the PC has been to the gateway, so the header's line says so; on every other screen it has not.
+PC_SEEN = {"queue", "request-2-asking", "request-3-summary", "request-4-queued"}
 #: The kit page is the list of every component, so all of it is in the picture, not only the first screenful.
 WHOLE_PAGE = {"kit"}
 
@@ -339,6 +341,10 @@ def test_the_screen_looks_as_saved(
     phone.clock.install(time=START)
     phone.set_viewport_size(viewport(size))
     SCREENS[name](phone, gateway, size)
+    # The header's line arrives after the screen does; a picture taken before it has no line.
+    expect(hook(phone, "core.pc-line")).to_contain_text(
+        "PC last seen just now" if name in PC_SEEN else "PC not seen yet"
+    )
     shot = steady_shot(phone, whole_page=name in WHOLE_PAGE)
 
     where = Path(f"{size[0]}x{size[1]}") / f"{name}.png"
