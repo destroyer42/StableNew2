@@ -12,17 +12,17 @@
     "unknown": "Find the origin first (read the vendor card and the first qualification record), then classify the limit."
   },
   "requalification_lists": {
-    "audit-2026-11-30": {
+    "host-ram-64gb-2026-12-12": {
       "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
-      "listed_on": "2026-12-05",
-      "note": "Every limit measured before the 2026-11-29 RAM change, or on a pin that is not today's, or with no recorded evidence is listed here as 'not re-confirmed since the audit'. Sections 4 and 6 of the audit rank the re-qualification packages; the record stays listed until someone confirms it (confirmed_on) or a later list replaces this one.",
+      "listed_on": "2026-12-13",
+      "note": "The host went from 48 to 64 GB of RAM on 2026-12-12. Every limit that depends on the host RAM class is listed here as 'not re-confirmed on 64 GB'. This list replaces audit-2026-11-30, so it also carries what that list held: limits measured before the 2026-11-29 RAM change, on a pin that is not today's, or with no recorded evidence. measured_on still says which host each one was measured on. Section 6 item 5 of the audit has the first 64 GB figures; they settle no limit. A record stays listed until someone confirms it (confirmed_on) or a later list replaces this one.",
       "against": {
         "forge_revision": "d70373ebcf1a96d210b78cd6f77196459e783e2a",
         "forge_torch": "2.13.0+cu130",
         "comfyui_version": "0.38.0",
         "comfy_torch": "2.14.0+cu130",
         "gpu": "rtx_4070_ti_12gb",
-        "ram": "ram_48gb"
+        "ram": "ram_64gb"
       }
     }
   },
@@ -32,7 +32,7 @@
       "id": "z_image_turbo_fp8_scaled",
       "version": 7,
       "runtime": "forge",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-MODELS-155_ZImage_Turbo_FP8_Forge_Enablement.md",
         "date": "2026-10-11",
@@ -163,7 +163,7 @@
             "note": "0.4 to 1.0 holds both authors' recommended strengths; 1.4 combined is 'the strongest pair planned', not a measured edge. The GPU run showed Forge applies the LoRAs; the anatomy comparison was not run."
           },
           "measured_on": {"ram": "ram_48gb"},
-          "requalify": null
+          "requalify": "host-ram-64gb-2026-12-12"
         },
         {
           "id": "Z10",
@@ -184,7 +184,7 @@
       "id": "z_image_turbo_bf16",
       "version": 6,
       "runtime": "forge",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-MODELS-155_ZImage_Turbo_FP8_Forge_Enablement.md",
         "date": "2026-10-11",
@@ -303,7 +303,7 @@
             "note": "The FP8 line's bounds, copied to full precision v5 (audit Z9). The run was on the FP8 file; the full-precision check is ready and not run (docs/work_packages/Z9_bf16_lora_slot.md)."
           },
           "measured_on": {"ram": "ram_48gb"},
-          "requalify": null
+          "requalify": "host-ram-64gb-2026-12-12"
         },
         {
           "id": "Z10",
@@ -329,7 +329,7 @@
             "note": "Audit Z11 gives the run; the run's own record is not cited there."
           },
           "measured_on": {"ram": "ram_48gb"},
-          "requalify": null
+          "requalify": "host-ram-64gb-2026-12-12"
         }
       ]
     },
@@ -338,7 +338,7 @@
       "id": "flux2_klein_4b_fp8",
       "version": 2,
       "runtime": "forge",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-115_FLUX2_Klein_4B_FP8_Target_Hardware_Qualification.md",
         "date": "2026-10-04",
@@ -412,7 +412,7 @@
       "source": "src/image_backends/forge_klein_readiness.py",
       "version": null,
       "runtime": "forge",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-MODELS-151_Klein_Base_9B_Feasibility.md",
         "date": "2026-10-04",
@@ -434,7 +434,7 @@
       "id": "flux1_dev_gguf",
       "version": 2,
       "runtime": "forge",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-FLUX-130_Generic_FLUX_Families.md",
         "date": "2026-11-20",
@@ -496,7 +496,7 @@
       "id": "flux1_schnell",
       "version": 2,
       "runtime": "forge",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-FLUX-130_Generic_FLUX_Families.md",
         "date": "2026-11-20",
@@ -552,7 +552,7 @@
       "id": "ideogram4_nf4_diffusers",
       "version": 4,
       "runtime": "diffusers",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-110R_Ideogram4_Requalification.md",
         "date": "2026-09-21",
@@ -665,7 +665,7 @@
       "id": "qwen_image_20b_fp8",
       "version": 4,
       "runtime": "comfyui",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-COMFY-100_Comfy_Still_Image_Backend.md",
         "date": "2026-11-19",
@@ -724,7 +724,7 @@
       "id": "qwen_image_21_int8_comfy",
       "version": 2,
       "runtime": "comfyui",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-COMFY-100_Comfy_Still_Image_Backend.md",
         "date": "2026-11-19",
@@ -778,7 +778,7 @@
       "id": "qwen_image_21_turbo_int8_comfy",
       "version": 2,
       "runtime": "comfyui",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-COMFY-100_Comfy_Still_Image_Backend.md",
         "date": "2026-11-19",
@@ -833,7 +833,7 @@
       "source": "src/image_backends/comfy_sdxl_profile.py",
       "version": null,
       "runtime": "comfyui",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "docs/work_packages/IMG-COMFY-381_SDXL_on_Comfy_Backend_Toggle_and_Forge_Comparison.md",
         "date": "2026-11-22",
@@ -864,7 +864,7 @@
       "source": "src/conditioning/controlnet.py",
       "version": null,
       "runtime": "forge",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "docs/Subsystems/Image/PR-IMG-CNET-210_SDXL_OpenPose_ControlNet.md",
         "date": "2026-10-12",
@@ -887,7 +887,7 @@
       "source": "docs/Subsystems/GUI/PHOTO_REVIEW_REPROCESS.md",
       "version": null,
       "runtime": "forge",
-      "requalify": "audit-2026-11-30",
+      "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
         "ref": "unknown",
         "date": "unknown",
