@@ -83,6 +83,10 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
     assert (
         {key for key, state in states.items() if state == "experimental"}
         == {
+            # VIDEO-03A motion versions.
+            ("wan22_i2v_a14b_4step_v1", "1.6.0"),
+            ("wan22_i2v_a14b_4step_v1", "1.7.0"),
+            ("wan22_i2v_a14b_4step_v1", "1.8.0"),
             ("wan22_fun_control_5b_canny_i2v_v1", "1.0.0"),
             # Owner-authorized trial of the identical graph under an enforced VRAM floor (still experimental).
             ("wan22_fun_control_5b_canny_i2v_v1", "1.1.0"),
@@ -139,7 +143,7 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             (WAN_ANIMATE2_PROMPT_ID, "1.3.0"),
         }
     )
-    assert len(states) == 56
+    assert len(states) == 59
 
 
 def test_only_approved_versions_are_runnable_without_opt_in() -> None:
@@ -161,7 +165,7 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         APPROVED_FRAMES_OUT,
         TI2V_LONGER,
     ]
-    assert len(registry.list_offerable_specs("comfy")) == 56
+    assert len(registry.list_offerable_specs("comfy")) == 59
 
 
 def test_registry_runs_the_approved_version_without_opt_in_and_keeps_older_ones_gated() -> None:
