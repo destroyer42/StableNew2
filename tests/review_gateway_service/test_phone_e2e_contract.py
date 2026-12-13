@@ -54,7 +54,7 @@ def test_full_suite_waits_for_phone_e2e_and_fails_when_it_failed() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     full_suite = workflow[workflow.index("  full-suite:") : workflow.index("  windows-shard:")]
     job = workflow[workflow.index("  phone-e2e:") :]
-    assert "needs: [required, full-suite-shard, phone-e2e]" in full_suite
+    assert "needs: [required, full-suite-shard, phone-e2e, ffmpeg-lane]" in full_suite
     assert 'test "$PHONE_E2E" = "success"' in full_suite
     assert "pip install --require-hashes -r tests/phone_e2e/requirements-e2e.txt" in job
     assert 'STABLENEW_PHONE_E2E: "1"' in job
