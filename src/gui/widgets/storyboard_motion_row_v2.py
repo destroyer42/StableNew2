@@ -83,20 +83,20 @@ class MotionRowFields:
         on_file: Callable[[MotionRowFields], None],
     ) -> None:
         line = ttk.Frame(self.panel, style="Panel.TFrame")
-        line.grid(row=0, column=0, sticky="ew")
-        line.columnconfigure(1, weight=1)
-        ttk.Label(line, text="Driving clip", style="Dark.TLabel").grid(row=0, column=0)
-        self.clip_label = ttk.Label(line, text=NO_CLIP, style="Dark.TLabel")
-        self.clip_label.grid(row=0, column=1, sticky="w", padx=6)
-        self.clip_tip = attach_tooltip(self.clip_label, "The clip this row's motion follows.")
+        line.grid(row=0, column=0, sticky="w")
+        ttk.Label(line, text="Driving clip", style="Dark.TLabel").pack(side="left")
         self.library_button = ttk.Button(
             line, text="Library…", style="Dark.TButton", command=lambda: on_library(self)
         )
-        self.library_button.grid(row=0, column=2, padx=2)
+        self.library_button.pack(side="left", padx=(6, 2))
         self.file_button = ttk.Button(
             line, text="File…", style="Dark.TButton", command=lambda: on_file(self)
         )
-        self.file_button.grid(row=0, column=3, padx=2)
+        self.file_button.pack(side="left", padx=2)
+        # Last, so a narrow window or wide text cuts the clip's name (its tip has it whole) and never a button.
+        self.clip_label = ttk.Label(line, text=NO_CLIP, style="Dark.TLabel")
+        self.clip_label.pack(side="left", padx=6)
+        self.clip_tip = attach_tooltip(self.clip_label, "The clip this row's motion follows.")
 
     def _build_window_line(self) -> None:
         line = ttk.Frame(self.panel, style="Panel.TFrame")
@@ -109,14 +109,15 @@ class MotionRowFields:
         attach_tooltip(self.start_entry, "Where in the driving clip to start, in seconds.")
         ttk.Label(line, text="Length", style="Dark.TLabel").pack(side="left")
         self.length_box = self._combobox(line, self.length_var, (), 19)
-        self.length_box.pack(side="left", padx=(4, 10))
+        self.length_box.pack(side="left", padx=4)
         self.length_box.bind("<<ComboboxSelected>>", lambda _event: self._remember_length())
-        self.advanced_button = ttk.Button(
-            line, text="Advanced ▸", style="Dark.TButton", command=self.toggle_advanced
-        )
-        self.advanced_button.pack(side="left")
 
     def _build_advanced(self) -> None:
+        # On a line of its own, so wide text in a narrow window never pushes it out of view.
+        self.advanced_button = ttk.Button(
+            self.panel, text="Advanced ▸", style="Dark.TButton", command=self.toggle_advanced
+        )
+        self.advanced_button.grid(row=2, column=0, sticky="w", pady=(2, 0))
         self.advanced = ttk.Frame(self.panel, style="Panel.TFrame")
         self.control_entries: dict[str, ttk.Entry] = {}
         for index, (key, label) in enumerate(ADVANCED_FIELDS):
@@ -162,7 +163,7 @@ class MotionRowFields:
     def toggle_advanced(self) -> None:
         self.advanced_open = not self.advanced_open
         if self.advanced_open:
-            self.advanced.grid(row=2, column=0, sticky="w", pady=(2, 0))
+            self.advanced.grid(row=3, column=0, sticky="w", pady=(2, 0))
         else:
             self.advanced.grid_remove()
         self.advanced_button.configure(text="Advanced ▾" if self.advanced_open else "Advanced ▸")
@@ -186,7 +187,7 @@ class MotionRowFields:
         """``grid_row`` is the row's first grid line."""
 
         self.kind_box.grid(
-            row=grid_row + 1, column=3, columnspan=2, sticky="e", padx=2, pady=(0, 4)
+            row=grid_row + 1, column=3, columnspan=2, sticky="w", padx=2, pady=(0, 4)
         )
         if self.is_motion:
             self.panel.grid(

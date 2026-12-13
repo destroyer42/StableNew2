@@ -27,7 +27,8 @@ from src.gui.widgets.scrollable_frame_v2 import forward_wheel
 from src.gui.widgets.storyboard_motion_row_v2 import MotionRowFields
 from src.video.storyboard_tree import MAX_ROWS
 
-PROMPT_MINSIZE = 140
+#: The least a prompt column keeps in a narrow window, so the seed and remove controls beside it stay in view.
+PROMPT_MINSIZE = 90
 SEED_CHOICES = (SEED_RANDOM, SEED_FIXED)
 
 

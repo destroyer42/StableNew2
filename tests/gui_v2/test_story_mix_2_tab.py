@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from tkinter import font as tkfont
 from typing import Any
 
 import pytest
@@ -141,6 +142,24 @@ def _overflow(tab: Any, row: Any) -> list[str]:
     ]
 
 
+@pytest.fixture(params=[0, 180], ids=["own-text", "wide-text"])
+def text_width(request: Any, tab: Any) -> Any:
+    """The machine's own text, then text half as wide again as Windows draws it (20 digits reach 180 pixels)."""
+
+    names = ("TkDefaultFont", "TkTextFont", "TkHeadingFont")
+    fonts = [tkfont.nametofont(name, root=tab) for name in names]
+    sizes = [font.cget("size") for font in fonts]
+    for font in fonts:
+        for size in range(8, 25):
+            if font.measure("0" * 20) >= request.param:
+                break
+            font.configure(size=size)
+    yield request.param
+    for font, size in zip(fonts, sizes, strict=True):
+        font.configure(size=size)
+
+
+@pytest.mark.usefixtures("text_width")
 @pytest.mark.parametrize(("width", "height"), [(900, 520), (1100, 600)])
 def test_a_motion_row_with_advanced_open_is_not_clipped_in_a_narrow_window(
     tab: Any, tmp_path: Path, width: int, height: int
