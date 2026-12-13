@@ -245,12 +245,19 @@ def lane_item(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
     expect(phone.locator(".triage .stage > img")).to_be_visible()
 
 
+def header_settled(phone: Any) -> None:
+    """Wait for the header's live line, which first says the PC has not been seen."""
+
+    expect(hook(phone, "core.pc-line")).to_contain_text("PC last seen just now")
+
+
 def queue(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
     gateway.outbox_page()  # the PC has just been there
     publish_queue(gateway, snapshot())
     hook(phone, "tabs.queue").click()
     expect(phone.locator(".queue-heading").first).to_be_visible()
+    header_settled(phone)
 
 
 def create(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
@@ -285,6 +292,7 @@ def request_asking(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
     hook(phone, "triage.tool-sheet").locator(".fixes button").first.click()  # Fix face
     wait_for(lambda: actions(gateway, "prepare"), what="the prepare request", page=phone)
     expect(phone.locator(".sheet p.muted")).to_be_visible()
+    header_settled(phone)
 
 
 def request_summary(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
@@ -292,6 +300,7 @@ def request_summary(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
     (prepared,) = actions(gateway, "prepare")
     gateway.acknowledge(prepared["record_id"], receipt={"action_summary": summary(gateway)})
     expect(phone.locator(".sheet .sheet-actions button.primary:visible")).to_be_visible()  # Queue
+    header_settled(phone)
 
 
 def request_queued(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
@@ -306,6 +315,7 @@ def request_queued(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
         receipt={"job_ids": ["a" * 32], "action_summary": summary(gateway)},
     )
     expect(phone.locator(".sheet .sheet-actions button.primary:visible")).to_be_visible()
+    header_settled(phone)
 
 
 Screen = Callable[[Any, Any, tuple[int, int]], None]
