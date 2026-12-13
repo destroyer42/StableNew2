@@ -13,7 +13,7 @@ from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
 from src.app import site_library_reconcile
-from src.app.clip_frames import recorded_frames
+from src.app.clip_frames import is_unrecorded_run_frame, recorded_frames
 from src.app.site_library_reconcile import Reconciliation
 from src.app.site_output_library import LibraryItem
 from tests.app.test_review_gateway_sources import absolute, publish, state, write_manifest
@@ -58,6 +58,27 @@ def clip(library, folder: str, *frames: str, poster: str = "") -> None:
 
 def in_folder(library, folder: str) -> set[str]:
     return {path.rsplit("/", 1)[1] for path in library.paths() if path.startswith(folder + "/")}
+
+
+def test_a_scan_leaves_out_the_frames_of_a_run_that_recorded_nothing_and_keeps_a_batch(library):
+    """OUTPUT-INDEX-OLD-FRAMES: eight runs of 2026-11-29 have an empty manifests folder."""
+
+    run, batch = "Reprocess/20261129_005619_clip", "Reprocess/20261129_201402_batch"
+    frame = "wan_a14b_e4acedc8db85674e078cda7448c7b641_00001_.png"
+    library.add(f"{run}/{frame}")
+    library.add(f"{batch}/01-1_txt2img_model_a1b2.png")
+    library.add(f"{batch}/wan_a14b_{'0' * 32}_00001_.png")
+    (library.root / run / "manifests").mkdir()
+
+    assert library.inventory(full=True) == "complete"
+
+    assert in_folder(library, run) == set()
+    assert in_folder(library, batch) == {
+        "01-1_txt2img_model_a1b2.png",
+        f"wan_a14b_{'0' * 32}_00001_.png",
+    }
+    assert is_unrecorded_run_frame(frame.upper())
+    assert not is_unrecorded_run_frame(frame.replace("_00001_", "_copy"))
 
 
 def test_a_scan_leaves_out_the_frames_and_poster_of_a_clip_and_keeps_the_pictures(library):

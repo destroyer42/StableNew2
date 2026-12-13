@@ -47,7 +47,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from src.app.clip_frames import is_frame_route, names_of, recorded_frames
+from src.app.clip_frames import is_frame_route, is_unrecorded_run_frame, names_of, recorded_frames
 from src.app.review_gateway_protocol import RUN_ID
 from src.app.site_media_files import SiteOutputError, inside, open_scoped
 from src.app.site_output_library import LibraryItem
@@ -318,7 +318,7 @@ class SourceFilter:
             return ""
         if self.is_eval_output(rel_path):
             return EVAL
-        if kind == "image" and is_frame_route(parts[0]):
+        if kind == "image" and (is_frame_route(parts[0]) or is_unrecorded_run_frame(parts[-1])):
             return FRAME
         frames, retained, _jobs = self._recorded((self._root / rel_path).parent / "manifests")
         name = parts[-1].casefold()
