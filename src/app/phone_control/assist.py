@@ -55,7 +55,7 @@ from src.ai_assist.contracts import (
 from src.ai_assist.framing import ADVICE_RESERVED_MARKERS
 from src.ai_assist.review_terms import WHOLE_IMAGE
 from src.ai_assist.status import READINESS
-from src.app.phone_control import motion_prompts, pack_ask
+from src.app.phone_control import assist_say, motion_prompts, pack_ask
 from src.app.phone_control.assist_kept import IMAGE_SUFFIXES as _IMAGE_SUFFIXES
 from src.app.phone_control.assist_kept import Kept, kept_settings
 from src.app.phone_control.plan import (
@@ -78,7 +78,9 @@ from src.review.ai_looks import SUGGESTION, LookIndex
 
 log = logging.getLogger(__name__)
 
-ASKS = frozenset({"prompt_rewrite", "slot_proposal", "rework_advice", motion_prompts.ASK})
+ASKS = frozenset(
+    {"prompt_rewrite", "slot_proposal", "rework_advice", motion_prompts.ASK, assist_say.ASK}
+)
 #: The owner's words (design 9: 300 characters).
 MAX_WORDS = 300
 MAX_WHY = 300
@@ -92,6 +94,7 @@ KEEP_SECONDS = 60.0
 MAX_KEPT = 64
 #: The gateway feature of the ``assist`` section and of ``worker_away``.
 READY_FEATURE = "assist_ready"
+SAY_FEATURE = "assist_say"
 #: The one word the phone sends to ask a refused question of the uncensored model; it never names a model.
 RETRY = "uncensored"
 #: The asks a refusal may be retried for: motion Suggest has no such button (owner, 2026-11-27).
@@ -488,6 +491,18 @@ def rewrite_suggestions(
     return [{"values": values, "label": "Suggested prompt", "why": why}]
 
 
+def _answers(asked: AssistRequest, outcome: AssistOutcome) -> bool:
+    """Whether this outcome holds a suggestion for this very question."""
+
+    suggestion = outcome.suggestion
+    return (
+        suggestion is not None
+        and outcome.request_id == asked.request_id
+        and suggestion.request_id == asked.request_id
+        and suggestion.kind is asked.kind
+    )
+
+
 # -- the handler --------------------------------------------------------------------------------------------------
 
 
@@ -505,6 +520,10 @@ class _Asked:
         default_factory=dict
     )  # the descriptors the question was built on
     refused: AssistOutcome | None = None  # of a retry: the refusal it answers
+    then: _Asked | None = (
+        None  # of "say what you want": the question about the picked form's settings
+    )
+    since: float | None = None  # of that second question: when the one limit for both began
 
 
 def _key(request: ControlRequest, item: tuple[Path, str] | None, *, retry: bool = True) -> str:
@@ -548,7 +567,13 @@ class AssistHandler(ControlHandler):
                 build_every=60.0,
             ),
             SectionSource(
-                lambda: (Section("assist", {"state": readiness(app)}),), feature=READY_FEATURE
+                lambda: (Section("assist", {"state": readiness(app)}),),
+                feature=READY_FEATURE,
+                without=SAY_FEATURE,
+            ),
+            SectionSource(  # PHONE-AI-SAY: the same, saying this PC takes a sentence
+                lambda: (Section("assist", {"state": readiness(app), "say": True}),),
+                feature=SAY_FEATURE,
             ),
         )
 
@@ -586,6 +611,11 @@ class AssistHandler(ControlHandler):
             if target not in motion_prompts.TARGETS:
                 raise ActionRefused("choice_unavailable")
             current = {"motion": motion_prompts.MOTION_SPEC}
+        elif ask == assist_say.ASK:
+            if target != assist_say.TARGET:
+                raise ActionRefused("choice_unavailable")
+            assert item is not None
+            current = dict(assist_say.action_lines(context, item[0]))  # what may be picked
         else:
             found = self._descriptor_set(context, target)
             if found is None:
@@ -620,7 +650,11 @@ class AssistHandler(ControlHandler):
                 self._asked[key] = asked
                 if not retry:
                     self._refused.pop(key, None)  # asked anew: an older refusal is over
-        answer = self._drive(context, asked, ask, target, current, now)
+        if ask == assist_say.ASK:
+            assert item is not None
+            answer = self._say(context, asked, item, request, said, key, current, now)
+        else:
+            answer = self._drive(context, asked, ask, target, current, now)
         if isinstance(answer, ActionRefused):
             if answer.result and "retry" in answer.result:
                 with self._lock:
@@ -681,6 +715,9 @@ class AssistHandler(ControlHandler):
         if ask == motion_prompts.ASK:
             asked_id = "phone-" + _key(request, item)[:32]
             return motion_prompts.question(context, item, asked_id, target), None
+        if ask == assist_say.ASK:
+            asked_id = "phone-" + _key(request, item)[:32]
+            return assist_say.question(asked_id, said, tuple(current.items())), None
         tried = dict(request.settings)
         picture, prompts = self._picture(context, item[0], target)
         positive = (
@@ -769,27 +806,148 @@ class AssistHandler(ControlHandler):
         with self._lock:
             if asked.answered_at is not None:
                 return asked.answer
+        outcome = self._outcome(context, asked, now)
+        if outcome is None:
+            answer: Any = _refuse(ask, target, "timed_out")
+        elif outcome.code is OutcomeCode.SUGGESTION:
+            answer = self._suggestions(asked, outcome, ask, target, current)
+        else:
+            answer = self._not_answered(context, asked, outcome, ask, target)
+        return self._settle(asked, answer, now)
+
+    def _outcome(self, context: ControlContext, asked: _Asked, now: float) -> AssistOutcome | None:
+        """The worker's outcome; ``None`` once it took too long; ``StillWorking`` raised while it has it."""
+
+        with self._lock:
             outcome = asked.outcome
-        if outcome is None and not asked.submitted:
+        late = now - (asked.started if asked.since is None else asked.since) > ANSWER_SECONDS
+        if outcome is None and not asked.submitted and not late:
             outcome = self._submit(context, asked, now)
         if outcome is None:
-            if now - asked.started > ANSWER_SECONDS:
+            if late:
                 self._cancel(context, asked)
-                return self._settle(asked, _refuse(ask, target, "timed_out"), now)
+                return None
             raise StillWorking
-        if outcome.code is OutcomeCode.SUGGESTION:
-            answer = self._suggestions(asked, outcome, ask, target, current)
-        elif asked.refused is not None and outcome.reason in (_GONE, "remote_approval_required"):
-            answer = _refuse(ask, target, _GONE)
-        else:
-            # A retry that is refused too is never offered again.
-            retry = (
-                ask in RETRYABLE
-                and asked.refused is None
-                and _approval(getattr(context.app, "ai_assist", None), outcome) is not None
+        return outcome
+
+    @staticmethod
+    def _not_answered(
+        context: ControlContext, asked: _Asked, outcome: AssistOutcome, ask: str, target: str
+    ) -> ActionRefused:
+        if asked.refused is not None and outcome.reason in (_GONE, "remote_approval_required"):
+            return _refuse(ask, target, _GONE)
+        # A retry that is refused too is never offered again.
+        retry = (
+            ask in RETRYABLE
+            and asked.refused is None
+            and _approval(getattr(context.app, "ai_assist", None), outcome) is not None
+        )
+        return _refuse(ask, target, _why_not(outcome), retry)
+
+    # -- say what you want ----------------------------------------------------------------------------------------
+
+    def _say(
+        self,
+        context: ControlContext,
+        asked: _Asked,
+        item: tuple[Path, str],
+        request: ControlRequest,
+        said: str,
+        key: str,
+        current: Mapping[str, Any],
+        now: float,
+    ) -> Any:
+        """PHONE-AI-SAY: which action, then that form's settings, in one request and one wait on the phone. The ask is
+        settled only when both are done, so neither question is sent twice. Settings that cannot be had are left out:
+        the form still opens, and the answer says why in What next?'s reasons."""
+
+        ask, target = assist_say.ASK, assist_say.TARGET
+        with self._lock:
+            if asked.answered_at is not None:
+                return asked.answer
+        outcome = self._outcome(context, asked, now) if asked.then is None else asked.outcome
+        if outcome is None:
+            return self._settle(asked, _refuse(ask, target, "timed_out"), now)
+        if outcome.code is not OutcomeCode.SUGGESTION:
+            return self._settle(
+                asked, self._not_answered(context, asked, outcome, ask, target), now
             )
-            answer = _refuse(ask, target, _why_not(outcome), retry)
-        return self._settle(asked, answer, now)
+        if not _answers(asked.request, outcome):
+            return self._settle(asked, _refuse(ask, target, "no_answer"), now)
+        assert outcome.suggestion is not None
+        action = outcome.suggestion.action
+        if action not in dict(asked.request.action_lines):  # the list this question carried
+            return self._settle(asked, _refuse(ask, target, "no_answer"), now)
+        answer = assist_say.answer(action, asked.request.action_lines, outcome.details)
+        if asked.then is None:
+            asked.outcome = outcome  # kept while the second question is with the worker
+            asked.then = self._settings_question(
+                context, asked, action, item, request, said, key, now
+            )
+        then = asked.then
+        if then is None:
+            return self._settle(asked, answer, now)
+        second = self._outcome(context, then, now)
+        if second is None:
+            failed: Any = _refuse("rework_advice", action, "timed_out")
+        elif second.code is OutcomeCode.SUGGESTION:
+            named = second.suggestion
+            if named is not None and _answers(then.request, second) and not named.setting_advice:
+                return self._settle(asked, answer, now)  # the sentence named no setting
+            failed = self._suggestions(then, second, "rework_advice", action, then.form)
+        else:
+            failed = self._not_answered(context, then, second, "rework_advice", action)
+        if not isinstance(failed, ActionRefused):
+            answer.update(failed)
+            return self._settle(asked, answer, now)
+        why = failed.result or {}
+        answer.update({name: why[name] for name in ("unavailable", "retry") if name in why})
+        settled = self._settle(asked, answer, now)
+        if "retry" in answer and second is not None:  # the one press asks both questions again
+            with self._lock:
+                self._refused[key] = replace(asked, outcome=second)
+        return settled
+
+    def _settings_question(
+        self,
+        context: ControlContext,
+        asked: _Asked,
+        action: str,
+        item: tuple[Path, str],
+        request: ControlRequest,
+        said: str,
+        key: str,
+        now: float,
+    ) -> _Asked | None:
+        """The ``rework_advice`` question for the picked action's form, or ``None`` when it has none. Its request id is
+        not the phone's suggestion id, so a queued job is counted once, under the question that picked the action."""
+
+        found = self._descriptor_set(context, action)
+        if found is None:
+            return None
+        form = {spec["key"]: spec for spec in found.get("settings", ()) if "key" in spec}
+        try:
+            question, words = self._question(
+                context, "rework_advice", action, item, request, said, form
+            )
+        except ActionRefused:
+            return None
+        # A first run, not a second try: no earlier look or past ratings, only what the sentence asks for.
+        first = replace(
+            question,
+            request_id="say-" + key[:32],
+            first_run=True,
+            advice_findings=(),
+            kept_settings=(),
+        )
+        return _Asked(
+            first,
+            now,
+            words=words,
+            form=form,
+            refused=asked.refused,  # a retry's approval covers both of its questions
+            since=asked.started,
+        )
 
     def _submit(self, context: ControlContext, asked: _Asked, now: float) -> AssistOutcome | None:
         service = getattr(context.app, "ai_assist", None)
@@ -849,12 +1007,7 @@ class AssistHandler(ControlHandler):
         """The worker's answer checked against the form as the PC describes it now."""
 
         suggestion = outcome.suggestion
-        if (
-            suggestion is None
-            or outcome.request_id != asked.request.request_id
-            or suggestion.request_id != asked.request.request_id
-            or suggestion.kind is not asked.request.kind
-        ):
+        if suggestion is None or not _answers(asked.request, outcome):
             return _refuse(ask, target, "no_answer")
         if asked.pack is not None:
             found = pack_ask.variations(asked.pack, suggestion)
@@ -916,6 +1069,7 @@ class AssistHandler(ControlHandler):
             "prompt_rewrite": "Prompt suggestions",
             "slot_proposal": "Variation ideas",
             motion_prompts.ASK: "Motion ideas",
+            assist_say.ASK: assist_say.TITLE,
         }.get(ask, "What next?")
         result = {
             "ask": ask,
@@ -950,6 +1104,7 @@ __all__ = [
     "BUSY_SECONDS",
     "HANDLER",
     "READY_FEATURE",
+    "SAY_FEATURE",
     "UNAVAILABLE",
     "AssistHandler",
     "Vocabulary",

@@ -105,6 +105,8 @@ PAGE_LIMIT = 500
 #: ``engines`` section's ``batch.item_motion``.
 #: ``assist_retry`` (PHONE-AI-RETRY): the ``assist`` control's ``retry``, ``result.assist.retry`` and the reason
 #: ``retry_gone``.
+#: ``assist_say`` (PHONE-AI-SAY): the ``assist`` control's ``phone_action`` ask, ``result.assist.action`` and
+#: ``offered``, and the ``assist`` section's ``say``.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -152,6 +154,7 @@ FEATURES = (
     "ai_looks",
     "clip_motion",
     "assist_retry",
+    "assist_say",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

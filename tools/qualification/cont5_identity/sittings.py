@@ -14,7 +14,7 @@ import json
 import re
 import shutil
 import subprocess
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -58,7 +58,15 @@ def joined_filter(index: int, tail: int, drop_first: int, fps: int) -> str:
 def encode_joined(
     parent: Path, index: int, tail: int, clip: Path, drop_first: int, target: Path, fps: int
 ) -> None:
-    """One sitting clip: the same H.264 encode for every item, no audio, no metadata, no chapters."""
+    """One sitting clip: the parent's end and then the new clip."""
+
+    encode_filtered([parent, clip], joined_filter(index, tail, drop_first, fps), target, fps)
+
+
+def encode_filtered(sources: Sequence[Path], graph: str, target: Path, fps: int) -> None:
+    """``sources`` through ``graph`` (its output is ``[out]``): the same H.264 encode for every sitting clip, no audio,
+    no metadata, no chapters.
+    """
 
     target.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
@@ -67,12 +75,9 @@ def encode_joined(
             "-y",
             "-v",
             "error",
-            "-i",
-            str(parent),
-            "-i",
-            str(clip),
+            *[part for source in sources for part in ("-i", str(source))],
             "-filter_complex",
-            joined_filter(index, tail, drop_first, fps),
+            graph,
             "-map",
             "[out]",
             "-map_metadata",

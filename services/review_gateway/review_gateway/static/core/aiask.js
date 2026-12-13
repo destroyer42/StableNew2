@@ -39,6 +39,9 @@ const UNAVAILABLE = {
     "The PC can no longer retry that ask: it is too old, something changed, or the uncensored model is not approved. Nothing was sent. Ask again.",
 };
 
+// The same words for a page that says why something was not suggested.
+export const whyNot = (reason) => (Object.hasOwn(UNAVAILABLE, reason) ? UNAVAILABLE[reason] : "");
+
 // Asks of the last day, newest first: {key, id, at, words?, retry?, result?}. ``result`` is there once the answer has
 // been shown; ``retry`` marks an ask of the uncensored model. The name makes the end of the pairing wipe them with the PC's sections (core/api.js).
 const KEPT = "rg.section.ai-answers";
@@ -159,7 +162,7 @@ async function follow(ask, look, entry) {
     if (!answer || !look.alive()) return;
     if (answer.state === "pending") return look.done("The PC has not answered. It may be off or busy; ask again later.");
     const result = answer.receipt?.result?.assist;
-    if (answer.state === "applied" && (result?.suggestions || result?.variations)?.length) {
+    if (answer.state === "applied" && ((result?.suggestions || result?.variations)?.length || result?.action)) {
       const used = (answer.receipt.action_summary?.lines || []).filter((line) => line.startsWith(USED));
       const answered = { ...entry, result: used.length ? { ...result, used } : result };
       keep(answered);
