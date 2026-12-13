@@ -299,7 +299,7 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
         frames_wanted, clamped = choice.frames, bool(choice.clamped)
     record = tuple(item for item in stage.get(HELPER_LORAS_KEY) or () if isinstance(item, Mapping))
     slots, dropped = carry_helper_loras(spec, record)
-    rate = (declared or {}).get("fps")
+    rate: int | float | None = (declared or {}).get("fps")
     if found is not None:
         rate = found[0].root.fps
     elif followed:
