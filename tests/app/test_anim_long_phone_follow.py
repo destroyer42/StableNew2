@@ -13,6 +13,7 @@ import pytest
 
 from src.app.phone_control.sections_follow import follow_set
 from src.pipeline.njr_core_v26 import thaw_json
+from src.video import pose_cache_default as host_default
 from src.video.follow_clip import follow_engine
 from src.video.sequence_plan import SequencePlan
 from src.video.workflow_catalog_wan_animate2 import (
@@ -32,6 +33,16 @@ from tests.app.test_phone_follow import (
 from tests.app.test_phone_follow import env as _env  # noqa: F401 - the fixture
 
 env = _env  # the VUX fixture, under this module's name
+
+
+@pytest.fixture
+def ram_class() -> str:
+    return "ram_48gb"  # the pose cache starts off; the 64 GB default has its own tests below
+
+
+@pytest.fixture(autouse=True)
+def _declared_host(monkeypatch, ram_class: str) -> None:
+    monkeypatch.setattr(host_default, "declared_ram_class", lambda _file=None: ram_class)
 
 
 def _long(env: Env) -> str:
@@ -180,3 +191,26 @@ def test_a_blend_above_the_bound_is_clamped_and_said(env: Env) -> None:
     assert outcome.outcome == "applied", outcome.receipt
     changes = {entry["key"]: entry for entry in outcome.receipt["action_summary"]["changes"]}
     assert changes["join_blend"]["note"] == "clamped"
+
+
+@pytest.mark.parametrize("ram_class", ["ram_64gb"])
+def test_on_a_64gb_pc_the_phone_offers_the_cache_on(isolated) -> None:  # noqa: F811
+    from src.controller.video_workflow_controller import VideoWorkflowController
+
+    engine = follow_engine(VideoWorkflowController(app_controller=None))
+    assert engine is not None
+    found = {entry["key"]: entry for entry in follow_set(engine)["settings"]}
+
+    assert found["pose_cache"]["default"] is True
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("ram_class", ["ram_64gb"])
+def test_on_a_64gb_pc_nothing_sent_runs_the_cache_and_an_off_choice_does_not(env: Env) -> None:
+    summary, job = _queued(env, align="none")
+    assert stage(job)["workflow_version"] == "1.5.0"
+    assert any("Pose cache on" in line for line in summary["lines"])
+
+    summary, job = _queued(env, align="none", pose_cache=False)
+    assert stage(job)["workflow_version"] == "1.4.0"
+    assert not any("Pose cache on" in line for line in summary["lines"])

@@ -98,15 +98,14 @@ Source read: `comfy_extras/nodes_wan.py` (`WanAnimate2Cache`) and `comfy/ldm/wan
 - **Where.** `device` = `cpu` (system RAM; `gpu` would need VRAM the model already uses) and `dtype` = `default` (the model's compute dtype;
   `int8`/`int4` are lossy and are not used). RAM is about 12.5 GB at 480x832 and 81 frames (node description) and scales with resolution and
   length: expect more at 121 frames. LIM-LONG saw host RAM as low as 4.9 GB at 121 frames without the cache, so a PC with other applications open
-  can run out; this is why the cache is off by default and the version warns below 32 GB free.
+  can run out, hence the warning below 32 GB free.
 - **What it should not change.** `pose_strength` is applied to V after the cache read (`v_pose * pose_strength`), and `pose_start/end_percent`
   window the pose influence through the conditioning's timestep range, so these controls work the same with the cache. With `dtype: default` the
   cached input is the value the uncached run computes, so the output is **expected to match at the same seed**; the harness records whether it
   does (file bytes and every decoded frame's MD5). That is an expectation from the source, not a result.
 - **Cautions (unverified).** The slot key is the pose latents only: the pose prompt and the CLIP features are not in it, so in a **long-lived warm
-  ComfyUI process** a second job with identical pose latents and a different motion prompt could read the first job's cache. StableNew's own
-  runtime is released after a job and the harness runs one job at a time, so this does not arise there; it is why the option stays experimental.
-  The node is `is_experimental=True` upstream.
+  ComfyUI process** a second job with identical pose latents and a different motion prompt could read the first job's cache. StableNew never
+  holds a cache-version runtime warm, so this does not arise there. The node is `is_experimental=True` upstream.
 
 ## 4. Existing controls, and what the arms vary
 
@@ -228,8 +227,8 @@ differ between blend 0 and blend 4; nobody has rated them. The product's result 
 
 **Whole-driver wall time:** 1,034 and 1,086 s for three parts, 1,114 and 1,122 s for two (the phone estimates 7 min per part).
 
-- **Follows:** keep the default reference strength and pose end. Offering the cache more widely is an owner decision that
-  trades 17% time for the RAM. Fix the harness to take the joined movie, then rebuild the blend sitting from the existing
+- **Follows:** keep the default reference strength and pose end. The cache is on by default on a 64 GB host since
+  13 Dec: 17% faster for 18-19 GB more RAM (peak 38.7-41.2 GB). Fix the harness to take the joined movie, then rebuild the blend sitting from the existing
   outputs (no GPU run); that sitting is also the first look at identity and continuity across the joins.
 - **Shown:** the continuation graph and 2- and 3-part jobs run to completion; 1.4.0 at 121 frames runs for `a_armor_wave` after
   the upload fix; the cache reproduces the frames, faster, at a higher RAM cost, on three cases and one seed.

@@ -5,10 +5,11 @@ Presentation only.  Shown on the Follow a driving video task for an engine that 
 * "Follow the whole driving video" (off): the driver's length up to about 20 s is followed as parts of at most 121
   frames, each started from the last frame of the one before and re-anchored on the picture;
 * "Blend across joins": a few frames of dissolve at each join (0 = hard cut);
-* "Use the pose cache" (off): the same engine with the WanAnimate2Cache node, for a single clip or every part.
+* "Use the pose cache" (on where the PC has 64 GB, ``pose_cache_default``): the same engine with the
+  WanAnimate2Cache node, for a single clip or every part.
 
 The planner is ``src/video/whole_driver_plan.py``; the tab queues (``_queue_whole_driver``) and swaps the engine
-version for the cache.  Nothing here builds a job or talks to a backend.  The choice lasts while the task does.
+version for the cache.  Nothing here builds a job or talks to a backend.  A choice lasts while the task does.
 """
 
 from __future__ import annotations
@@ -28,7 +29,9 @@ from src.gui.view_contracts.video_driver_card_contract import (
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.video.motion_alignment_lineup import ALIGNED_MAX_PART_FRAMES
+from src.video.pose_cache_default import pose_cache_default
 from src.video.whole_driver_plan import MAX_JOIN_BLEND_FRAMES
+from src.video.workflow_catalog_wan_animate2 import cache_variant, is_cache_version
 
 
 class WholeDriverOption(ttk.Frame):
@@ -42,7 +45,8 @@ class WholeDriverOption(ttk.Frame):
         #: Test seam: the runner that prepares the parts and queues the job off the Tk thread.
         self.runner: BackgroundWorkRunner | None = None
         self.enabled_var = tk.BooleanVar(tab, value=False)
-        self.cache_var = tk.BooleanVar(tab, value=False)
+        self.cache_default = pose_cache_default()
+        self.cache_var = tk.BooleanVar(tab, value=self.cache_default)
         self.blend_var = tk.StringVar(tab, value="0")
         self.line_var = tk.StringVar(tab, value="")
         self.advisory_var = tk.StringVar(tab, value="")
@@ -113,12 +117,69 @@ class WholeDriverOption(ttk.Frame):
             return -1
 
     def reset(self) -> None:
-        """Leaving the task, a restore or a re-run: nothing becomes a long clip or a cache run by itself."""
+        """Leaving the task, a restore or a re-run: nothing becomes a long clip by itself, and the pose cache
+        goes back to this PC's default."""
 
         self.enabled_var.set(False)
-        self.cache_var.set(False)
+        self.cache_var.set(self.cache_default)
         self.blend_var.set("0")
         self.refresh()
+
+    # ------------------------------------------------------------------ the pose cache's engine version
+
+    def adopt_recorded(self, workflow_id: str, workflow_version: str) -> None:
+        """A re-run keeps the choice its job recorded as its engine version; an engine that never offered the
+        cache recorded none, so the default stands."""
+
+        cached = is_cache_version(workflow_id, workflow_version)
+        if cached or cache_variant(workflow_id, workflow_version) is not None:
+            self.cache_var.set(cached)
+            self.apply_cache_variant()
+
+    def _two_shot_on(self) -> bool:
+        """Two shots are chosen and offered: that clip runs without the cache (its version has no pairing)."""
+
+        card = getattr(self._tab, "driver_card", None)
+        return bool(
+            card is not None and card.two_shot.enabled_var.get() and self._tab._two_shot_pairings()
+        )
+
+    def apply_cache_variant(self) -> None:
+        """Show the selected engine's pose-cache version in the form while the cache is wanted (and its own otherwise).
+
+        The cache runs the same graph with the WanAnimate2Cache node in a version the picker never lists; the form's
+        engine is swapped for it, so the driver is prepared for it and the single clip is queued as it.  A
+        whole-driver clip runs its own cache versions and does not need the swap, but the swap is harmless to it."""
+
+        tab = self._tab
+        controller = tab._experiment_controller()
+        if controller is None:
+            return
+        current = tab.workflow_var.get().strip()
+        offered = tab._whole_driver_offers()[1]
+        wanted = offered and self.cache_wanted and not self._two_shot_on()
+        changed = False
+        for workflow_id in list(tab._cache_base):
+            if workflow_id != current or not wanted:
+                tab._workflow_map[workflow_id] = tab._cache_base.pop(workflow_id)
+                changed = True
+        if wanted and current not in tab._cache_base:
+            base = tab._workflow_map.get(current)
+            target = (
+                None
+                if base is None
+                else cache_variant(str(base.get("workflow_id")), str(base.get("workflow_version")))
+            )
+            if base is not None and target is not None:
+                tab._cache_base[current] = base
+                tab._workflow_map[current] = controller.workflow_record(*target)
+                changed = True
+        if not changed:
+            return
+        # The form takes the new engine's choices now: taken later, they would reset a driver's planned length.
+        tab._refresh_workspace_summary()
+        if tab._driver_host is not None:
+            tab._driver_host.replan()  # the driver is prepared for the new engine
 
     def work_runner(self) -> BackgroundWorkRunner:
         if self.runner is None:
@@ -146,7 +207,7 @@ class WholeDriverOption(ttk.Frame):
             plan, refusal = self._plan()
         self.view = whole_driver_view(
             offered=offered,
-            cache_offered=cache_offered,
+            cache_offered=cache_offered and not self._two_shot_on(),
             enabled=enabled,
             cache=bool(self.cache_var.get()),
             blend_frames=self.join_blend_frames,

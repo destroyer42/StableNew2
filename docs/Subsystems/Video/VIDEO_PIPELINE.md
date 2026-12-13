@@ -668,7 +668,7 @@ only a checkpoint artifact. Backends are native SVD XT (`svd_native`) and approv
   with the cache): the original picture is the identity reference again (admission's `identity_image` input) and the carried frame is the node's
   `continue_motion` (`driving_frame_consumption` accepts it for that graph only), each segment with its own prepared driver window and the job's own
   operator controls. An optional join blend (0 to 8 frames; the VUX-9c `seam_blend_frames` on each later segment) is part of the frozen plan. Offered on
-  the desktop Driving video card and the phone follow flow; experimental, default off, none of the new versions is the picker's version. Deterministic
+  the desktop Driving video card and the phone follow flow; experimental, opt-in, none of the new versions is the picker's version. Deterministic
   tests with a fake backend; no GPU run (the harness is `tools/qualification/anim_long/`).
 - **Not here**: selective middle-shot rerender or suffix reuse, first-last-frame anchors (FLF-322), crossfades that overlap segments (the VUX-9c seam blend dissolves in place), new Wan models. `PR-VID-SEQ-330_Acceptance.md` is the physical procedure (runs A-C passed on the RTX 4070 Ti on 2026-10-22; native SVD was not run),
   `tools/acceptance/seq330_sequence_acceptance.py` drives it and `tools/acceptance/seq330_sequence_verification.py` re-verifies a finished run's ledger and

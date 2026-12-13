@@ -1271,6 +1271,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `movie_assembly_compiler.py`: Admission for Movie Clips assembly (PR-VID-ASM-332): intent -> frozen spec -> NJR
 - `movie_assembly_engine.py`: Execution of a frozen Movie Clips assembly (PR-VID-ASM-332)
 - `movie_assembly_models.py`: The frozen Movie Clips assembly contract (PR-VID-ASM-332)
+- `pose_cache_default.py`: Whether the Animate-2 "Pose cache" choice starts on, for the desktop and the phone alike
 - `recent_video_outputs.py`: Recent video outputs recovered from canonical persisted jobs (PR-VID-UX-314)
 - `review_preview.py`: Bounded, read-only review previews of existing video outputs (PR-VID-QUALITY-211)
 - `rife_runtime.py`: Locate the external ``rife-ncnn-vulkan`` runtime and choose its model and factor (PR-VID-SMOOTH-302)

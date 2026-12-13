@@ -9,21 +9,30 @@ from __future__ import annotations
 import pytest
 
 from src.pipeline.njr_core_v26 import thaw_json
+from src.video import pose_cache_default as host_default
 from src.video.sequence_plan import SequencePlan
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_CONTINUE_CACHE_VERSION,
     WAN_ANIMATE2_CONTINUE_ID,
     WAN_ANIMATE2_CONTINUE_VERSION,
     WAN_ANIMATE2_DRIVE_ID,
+    is_cache_version,
 )
 from tests.gui_v2.test_vux7_driver_card import _choose_driver, _tab
+from tests.gui_v2.test_vux9f_two_shot_option import _driver as _two_shot_driver
 from tests.gui_v2.test_vux9f_two_shot_option import _facts_fields, _plan_of, _summary
 
 pytestmark = pytest.mark.gui
 
 
 @pytest.fixture
-def env(tk_root, tmp_path, monkeypatch):
+def ram_class() -> str:
+    return "ram_48gb"  # the pose cache starts off; the 64 GB default has its own tests below
+
+
+@pytest.fixture
+def env(tk_root, tmp_path, monkeypatch, ram_class):
+    monkeypatch.setattr(host_default, "declared_ram_class", lambda _file=None: ram_class)
     built = _tab(tk_root, tmp_path, monkeypatch)
     built.card.whole_driver.runner = built.runner
     yield built
@@ -203,3 +212,77 @@ def test_a_line_up_that_cannot_be_read_queues_the_whole_driver_clip_unaligned(
     [njr] = env.service.submitted
     assert njr.extra_metadata["video_workflow"]["motion_alignment"]["outcome"] == "failed_fallback"
     assert "The movement was not lined up" in tab.status_var.get()
+
+
+roomy = pytest.mark.parametrize("ram_class", ["ram_64gb"])
+
+
+def _version(env) -> str:
+    return env.tab._workflow_map[WAN_ANIMATE2_DRIVE_ID]["workflow_version"]
+
+
+@roomy
+def test_on_a_64gb_pc_the_cache_starts_on_and_an_off_choice_is_what_runs(env) -> None:
+    tab, option = env.tab, env.card.whole_driver
+    _driver(env, 4.0)
+    assert option.cache_var.get() and _version(env) == "1.5.0"
+    tab._on_queue()
+    env.runner.drain()
+    assert _stage(env.service.submitted[-1])["workflow_version"] == "1.5.0"
+
+    option.cache_toggle.invoke()
+    env.runner.drain()
+    tab._on_queue()
+    env.runner.drain()
+    assert _stage(env.service.submitted[-1])["workflow_version"] == "1.4.0"
+
+    assert tab.select_task("animate") and tab.select_task("follow_clip")
+    env.runner.drain()
+    assert option.cache_var.get() and _version(env) == "1.5.0"  # back to this PC's default
+
+
+@roomy
+def test_on_a_64gb_pc_every_part_of_a_whole_driver_clip_uses_the_cache(env) -> None:
+    _driver(env)
+    _on(env)
+    env.tab._on_queue()
+    env.runner.drain()
+    plan = _plan_of(env.service.submitted[0])
+    assert [s.workflow_version for s in plan.segments] == [
+        "1.5.0",
+        WAN_ANIMATE2_CONTINUE_CACHE_VERSION,
+    ]
+    assert plan.plan_origin["pose_cache"] is True
+
+
+@roomy
+def test_on_a_64gb_pc_two_shots_are_still_offered_and_run_without_the_cache(env) -> None:
+    option, two = env.card.whole_driver, env.card.two_shot
+    _two_shot_driver(env)
+    assert two.toggle.winfo_manager() and option.cache_toggle.winfo_manager()
+
+    two.toggle.invoke()
+    env.runner.drain()
+    assert two.enabled_var.get() and _version(env) == "1.4.0"
+    assert not option.cache_toggle.winfo_manager()
+    env.tab._on_queue()
+    env.runner.drain()
+    plan = _plan_of(env.service.submitted[0])
+    assert not any(is_cache_version(s.workflow_id, s.workflow_version) for s in plan.segments)
+
+    two.toggle.invoke()
+    env.runner.drain()
+    assert _version(env) == "1.5.0" and option.cache_toggle.winfo_manager()
+
+
+@pytest.mark.parametrize("ram_class", ["ram_48gb", "ram_64gb"])
+def test_a_rerun_keeps_the_cache_choice_its_job_recorded(env) -> None:
+    option = env.card.whole_driver
+    _driver(env, 4.0)
+    for recorded, cached in (("1.4.0", False), ("1.5.0", True), ("1.4.0", False)):
+        option.adopt_recorded(WAN_ANIMATE2_DRIVE_ID, recorded)
+        env.runner.drain()
+        assert option.cache_var.get() is cached and _version(env) == recorded
+    option.reset()
+    option.adopt_recorded(WAN_ANIMATE2_DRIVE_ID, "1.0.0")  # offered no cache: nothing recorded
+    assert option.cache_var.get() is option.cache_default

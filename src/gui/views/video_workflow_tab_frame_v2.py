@@ -2052,7 +2052,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             return ()
         if self._experiment_controller() is None:
             return ()
-        meta = self._workflow_map.get(self.workflow_var.get().strip(), {})
+        current = self.workflow_var.get().strip()
+        meta = self._cache_base.get(current) or self._workflow_map.get(current, {})
         return offered_pairings(
             str(meta.get("workflow_id") or ""), str(meta.get("workflow_version") or "")
         )
@@ -2068,6 +2069,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             card.whole_driver.enabled_var.set(
                 False
             )  # ANIM-LONG: one long clip or two shots, not both
+        self._apply_cache_variant()  # two shots run without the pose cache
         self._refresh_queue_gate()
 
     # ------------------------------------------------------------------ the whole driving video (ANIM-LONG)
@@ -2100,37 +2102,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self._refresh_queue_gate()
 
     def _apply_cache_variant(self) -> None:
-        """Show the selected engine's pose-cache version in the form while the cache is wanted (and its own otherwise).
-
-        The cache runs the same graph with the WanAnimate2Cache node in a version the picker never lists; the form's
-        engine is swapped for it, so the driver is prepared for it and the single clip is queued as it.  A whole-driver
-        clip runs its own cache versions and does not need the swap, but the swap is harmless to it."""
-
         card = getattr(self, "driver_card", None)
-        controller = self._experiment_controller()
-        if card is None or controller is None:
-            return
-        current = self.workflow_var.get().strip()
-        offered = self._whole_driver_offers()[1]
-        wanted = offered and card.whole_driver.cache_wanted
-        changed = False
-        for workflow_id in list(self._cache_base):
-            if workflow_id != current or not wanted:
-                self._workflow_map[workflow_id] = self._cache_base.pop(workflow_id)
-                changed = True
-        if wanted and current not in self._cache_base:
-            base = self._workflow_map.get(current)
-            target = (
-                None
-                if base is None
-                else cache_variant(str(base.get("workflow_id")), str(base.get("workflow_version")))
-            )
-            if base is not None and target is not None:
-                self._cache_base[current] = base
-                self._workflow_map[current] = controller.workflow_record(*target)
-                changed = True
-        if changed and self._driver_host is not None:
-            self._driver_host.replan()  # cheap unless the engine changed: then the driver is prepared for the new one
+        if card is not None:
+            card.whole_driver.apply_cache_variant()
 
     def _queue_whole_driver(self, source_image_path: str, view: WholeDriverView) -> None:
         """One sequence job through the whole-driver facade; the driver's parts are prepared off the Tk thread."""
@@ -2528,7 +2502,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 self._driver_host.release()
             self.driver_card.two_shot.reset()
             self.driver_card.whole_driver.reset()
-            self._apply_cache_variant()
         if task_id == TASK_FOLLOW_CLIP:
             if previous != TASK_FOLLOW_CLIP and self._driver_host is not None:
                 self._driver_host.requested_seconds = preset_duration_seconds(
@@ -2572,6 +2545,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self._sync_batch_strip()
         self._sync_engine_choices()
         self._sync_cards()
+        self._apply_cache_variant()  # the task decides whether the cache is offered
         self._refresh_queue_gate()
         readiness = getattr(self, "motion_readiness_panel", None)
         if readiness is not None:
@@ -3172,6 +3146,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.select_view(VIEW_CREATE)
         self.submission_notice.clear()
         self.restore_video_workflow_state(dict(opening.form))
+        self.driver_card.whole_driver.adopt_recorded(
+            opening.snapshot.workflow_id, opening.snapshot.workflow_version
+        )
         self.note_source_origin(f"re-run of job {opening.snapshot.job_id[:8]}")
         self._rerun = opening
         message = (

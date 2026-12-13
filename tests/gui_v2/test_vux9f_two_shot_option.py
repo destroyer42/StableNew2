@@ -17,6 +17,7 @@ from src.gui.view_contracts.video_driver_card_contract import (
 )
 from src.gui.views.video_workflow_run_summary_v2 import two_shot_summary
 from src.pipeline.njr_core_v26 import thaw_json
+from src.video import pose_cache_default as host_default
 from src.video.sequence_plan import SequencePlan
 from src.video.two_shot_plan import (
     OFFERED_PAIRINGS,
@@ -40,6 +41,8 @@ LONGEST = "3.4 s (longest)"
 
 @pytest.fixture
 def env(tk_root, tmp_path, monkeypatch):
+    # These cases start with the pose cache off; the 64 GB default is pinned with the whole-driver tests.
+    monkeypatch.setattr(host_default, "declared_ram_class", lambda _file=None: "ram_48gb")
     built = _tab(tk_root, tmp_path, monkeypatch)
     yield built
     built.tab.destroy()
