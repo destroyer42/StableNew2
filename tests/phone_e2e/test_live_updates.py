@@ -294,3 +294,18 @@ def test_a_page_on_its_way_out_asks_for_nothing(phone, gateway) -> None:
 
     expect(hook(phone, "core.title")).to_have_text(label("core.review"))
     assert asked(old) == before
+
+
+def test_an_unpaired_phone_stays_on_the_screen_it_opened(phone, gateway) -> None:
+    """The refused stream says nothing new to a phone that was never let in: Settings and Repair work without pairing."""
+    phone.goto("/")
+    expect(hook(phone, "pairing.pair")).to_be_visible()
+    to_settings(phone)
+    expect(hook(phone, "core.repair")).to_be_visible()
+
+    with phone.expect_response("**/api/events"):
+        phone.evaluate("location.hash = '#/kit'")
+
+    phone.wait_for_timeout(500)  # whatever the refusal leads to
+    expect(hook(phone, "pairing.pair")).to_have_count(0)
+    expect(hook(phone, "core.title")).to_have_text(label("core.kit_page"))

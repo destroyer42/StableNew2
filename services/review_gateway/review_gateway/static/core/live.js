@@ -95,9 +95,12 @@ async function read(body, alive) {
   }
 }
 
-// The gateway does not know this phone: the ordinary way there wipes what it kept and shows the pairing screen.
+// The gateway no longer knows this phone: the ordinary way there wipes what it kept and shows the pairing screen. One
+// it never let in stays where it is: Settings and Repair work without pairing.
 async function signedOut() {
-  if (view.querySelector(".pair")) return;
+  const wasIn = known !== null;
+  known = null;
+  if (!wasIn || view.querySelector(".pair")) return;
   await api("/api/session").catch((error) => error.status === 401 && bus.emit("session:lost"));
 }
 
