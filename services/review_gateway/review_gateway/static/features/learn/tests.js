@@ -9,12 +9,12 @@ import { canQueue, loadScopes } from "../../core/session.js";
 import { loadRun } from "../../core/store.js";
 import { askTest } from "./ask.js";
 import { openTest, pictureGrid, testSources } from "./builder.js";
-import { act } from "./learned.js";
+import { act, storedPictures } from "./learned.js";
 import { listedTasks } from "./open.js";
 
 const TITLE = "Learning tests";
 const PICTURES = 30;
-const GROUPS = 8; // the newest groups looked through
+const GROUPS = 8; // the newest groups looked through, where the gateway cannot list recent pictures
 const STATES = {
   draft: "Not queued",
   queued: "Queued",
@@ -126,7 +126,10 @@ function draw() {
   );
 }
 
+// LEARNED-FIX-1: the gateway's recent pictures are there even when the newest groups are all clips.
 async function recentPictures() {
+  const stored = await storedPictures({ limit: PICTURES });
+  if (stored) return testSources(stored);
   const found = [];
   const { runs } = await api("/api/runs");
   for (const run of runs.slice(0, GROUPS)) {
