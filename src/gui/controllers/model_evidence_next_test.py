@@ -16,6 +16,8 @@ from src.learning.next_test_pick import NextTestServices
 from src.learning.next_test_pick import derive as assess_model
 from src.learning.profile_publication import ProfilePublicationService
 
+__all__ = ["assess_model", "capture_services", "revalidate"]
+
 
 def capture_services(owner: Any) -> NextTestServices:
     controller = getattr(owner, "learning_controller", None)
