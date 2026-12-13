@@ -1254,57 +1254,59 @@ Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md
 
 | `params` | Meaning |
 |---|---|
-| `ask` | `rework_advice` (**What next?**), `prompt_rewrite` (**Suggest**) or `motion_ideas` (section 26); `slot_proposal` is about a pack row (section 21). |
-| `for` | The form's descriptor set (`fix_face`, `prompt_edit`, `make_video`, `rerun_clip`, …); the AI may suggest only its settings. |
-| `text` | The owner's words, one plain line of at most 300 characters (`rework_advice` only); a file tag is `setting_invalid`. |
-| `settings` | What the form shows changed (and the prompt editor's edited prompts). |
+| `ask` | `rework_advice` (**What next?**), `prompt_rewrite` (**Suggest**) or `motion_ideas` (section 26); `slot_proposal`: a pack row (section 21). |
+| `for` | The form's descriptor set (`fix_face`, `make_video`, …); only its settings may be suggested. |
+| `text` | The owner's words (`rework_advice` only): one plain line, 300 characters at most; a file tag is `setting_invalid`. |
+| `settings` | The form's changed values (and edited prompts). |
 
-**On the PC** (`src/app/phone_control/assist.py`). For **What next?** each setting the form offers becomes one code-made
-line (label, bounds or choices, recorded and tried value; a prompt is "words to add at its end", only when its text is
-known). These, the prompts and the owner's words make `rework_advice` (`src/ai_assist/contracts.py`: `setting_lines` in,
-1 to 3 `{key, value, why}` out, keys from that closed list). **Suggest** uses `prompt_rewrite`. Pictures are never sent
-(Q7). Requests use `AppController.ai_assist.submit` (the desktop's single-flight path) and yield to generation.
+**On the PC** (`src/app/phone_control/assist.py`). For **What next?** each offered setting becomes a code-made line
+(label, bounds or choices, recorded and tried value; a known prompt as "words to add at its end"). With the prompts and
+owner's words these make `rework_advice` (`src/ai_assist/contracts.py`: `setting_lines` in; 1 to 3 `{key, value, why}`
+out, keys from those lines). **Suggest** is `prompt_rewrite`. No picture is sent (Q7); `AppController.ai_assist.submit`
+(the desktop's single-flight path) sends, yielding to generation.
 
-**The saved look** (SR200-9, owner 2026-12-12). `advice_findings` adds the picture's saved findings its owner may see
-(`LookIndex.look_for`), as closed `(category, region)` pairs marked unverified, after the owner's words. Read once, as
-the question is built; no look is made. A hidden, refused, missing or clean look, a clip or unreadable records add
-nothing and leave no trace. When one went in, `action_summary.lines` gets "Used what the AI saw: hands, bottom left
-(unverified)", shown with the answer.
+**The saved look** (SR200-9, owner 2026-12-12). `advice_findings` appends the picture's saved findings its
+owner may see (`LookIndex.look_for`) as unverified closed `(category, region)` pairs, read once, no new look. Hidden,
+refused, missing or clean looks, clips and unreadable records add nothing. Else `action_summary.lines` says
+"Used what the AI saw: hands, bottom left (unverified)".
 
-**Checked again** at answer time against the form's descriptors: an unknown key, a disallowed value, one equal to what is
-used and several numbers ("7 to 9") are dropped; a number out of bounds is clamped and marked; text is one plain line (a
-file tag drops it). A rewrite becomes one suggestion for `positive` (and `negative` when changed).
+**What you keep.** `assist_kept.py` adds up to six closed sampler, steps and CFG lines about an image's model,
+from the last-built digest (memory only), on same-model forms.
 
-**Timing.** While the worker runs the record stays unanswered (RG-160 not-ready), asked again each sync cycle. Another AI
-request is waited for 90 s, the worker's answer 300 s, then cancelled. The same ask within a minute gets the same
-suggestions without asking again; a refusal is not kept.
+Answers are **checked again** against the form's descriptors: unknown keys, disallowed or unchanged values and several
+numbers ("7 to 9") are dropped, out-of-bounds numbers clamped and marked, text kept to one plain line (a file tag drops
+it). A rewrite suggests `positive` (and a changed `negative`).
+
+**Timing.** Until the worker answers, the record stays unanswered (RG-160 not-ready), asked again each
+sync cycle. Another AI request is waited for 90 s, the answer 300 s, then cancelled. Within a minute the same ask gets
+the same suggestions; a refusal is not reused.
+
+**After a refusal** (never by itself; not `motion_ideas`): where the desktop would offer one (`refusal_retry_model`) and
+the gateway lists `assist_retry`, `result.assist.retry` is `uncensored`. The press sends it as `params.retry`; the PC
+resends that request under a new id, approval rechecked, no local fallback. A forgotten (15 minutes, memory only),
+changed or unapproved ask ends `retry_gone`: nothing is sent.
 
 **The answer** is `applied`, `job_count` 0, `queue_position` `none`, with `receipt.result.assist`
 `{ask, for, suggestion_id, said?, suggestions: [{values, label, why, note?}] (1 to 3), by, preview}`. **Nothing is
-queued** (no confirm step). A failed ask is `action_unavailable` / `assist_unavailable` with
+queued**. A failed ask is `action_unavailable` / `assist_unavailable` with
 `result.assist.unavailable`: `not_set_up` (no service, not installed or enabled, integrity or outbound attestation),
-`cannot_load` (memory), `generating` (a job is running, or it yielded to one), `busy`, `timed_out`, `worker_away` (no
-answer from the worker, or it was lost; `timed_out` to a gateway without `assist_ready`), `no_answer` (malformed or
+`cannot_load` (memory), `generating` (a job runs, or it yielded to one), `busy`, `timed_out`, `worker_away`
+(lost or silent; `timed_out` without `assist_ready`), `no_answer` (malformed or
 unframeable), `refused` (by the model) or `nothing_usable`.
 
-**Whether the AI would answer** is section `assist` (`section_body_assist`: `{state}`), built every 15 s from the app's
-own monitor and queue for a gateway listing `assist_ready`; the worker is not asked. `state`: `ready`, `working` (an ask
-is running), `checking`, `generating` (only the PC's own AI, which yields to the queue), `pc_only` (worker away; the
-PC's own AI answers and reads no pictures), `away` or `off`. A hint only: the buttons stay.
+**Whether the AI would answer** is section `assist` (`{state}`), built every 15 s from the app's monitor and queue (worker not asked) for a gateway listing `assist_ready`. `state`: `ready`, `working` (an ask
+runs), `checking`, `generating` (only the PC's own AI, which yields), `pc_only` (worker away; the PC's AI answers, reading no pictures), `away` or `off`. A hint; buttons stay.
 
 **The phone** (`static/features/assist/`) adds **What next? ✦** under each settings form about a picture or clip and
-**Suggest ✦** in the prompt editor, inside **Adjust settings**; the review screen gets nothing. The answer is drawn under
-the form, never over a picture: each suggestion's change, why and **Apply**, which fills the form (`form:apply`,
-`note: from_ai`, marked "suggested"). The owner checks the summary and queues as always; that request carries
-`assist: {suggestion_id}`, recorded in `phone_control` provenance. With the PC away nothing is sent.
+**Suggest ✦** in the prompt editor (**Adjust settings**), none on the review screen. Answers draw under the form,
+never over a picture: each change, why and **Apply**, which fills the form (`form:apply`, `note: from_ai`, marked
+"suggested"). Queueing records `assist: {suggestion_id}` in `phone_control` provenance. **Try with the
+uncensored model** sits beside **Ask again**; wait and answer name it. With the PC away nothing is sent.
 
-**Asking and keeping** (`static/core/aiask.js`, shared with Motion ideas). A short line by the buttons says the section's
-state or "PC away", or nothing without a section. The AI keeps working when a sheet is closed: the phone keeps each form
-and picture's last ask (`rg.section.ai-answers`: 20, 24 h, wiped when the pairing ends), draws an answer not yet seen on
-reopening, and puts a seen one behind **Last answer (5 min ago) ▸**. **Clear**, **Stop waiting** and a read refusal
-forget it.
-
-**Rollout.** Gateway, then app restart. An older PC answers `control_unavailable` ("not offered yet"), no state.
+**Asking and keeping** (`static/core/aiask.js`, shared with Motion ideas). A line by the buttons gives the section's
+state or "PC away". Closing a sheet stops nothing: the phone keeps each form and picture's last ask
+(`rg.section.ai-answers`: 20, 24 h, wiped with the pairing), shows an unseen answer on reopening and a seen one behind
+**Last answer (5 min ago) ▸**. **Clear**, **Stop waiting** and a read refusal forget it.
 
 ## 21. Running a pack from the phone (PHONE-CONTROL P3)
 

@@ -267,6 +267,47 @@ def test_job_facts_name_the_pack_row_of_a_prompt_pack_job() -> None:
     assert job_facts(snapshot()).pack_row == ""
 
 
+def test_a_finding_carries_its_value_without_changing_what_it_says(tmp_path: Path) -> None:
+    """PHONE-AI-RESULTS: two data fields. Ids, fingerprints, statements and cards are those of before them."""
+
+    observed = ld.build_digest(_two_options(FACTOR_STEPS, "20", "30").inputs())
+
+    assert [(f.finding_id, f.fingerprint, f.statement) for f in observed.findings] == [
+        (
+            "fnd-cbd56ee9869097a6",
+            "e3757818650d667a577cab40",
+            "Alpha, Steps 20: kept 40% of 100; kept -50 pts (-62 to -34).",
+        ),
+        (
+            "fnd-b7cb66fa7dc9f1ee",
+            "18bb584726da7b3d57ee0111",
+            "Alpha, Steps 30: kept 90% of 100; kept +50 pts (+34 to +62).",
+        ),
+    ]
+    assert [(p.proposal_id, p.fingerprint) for p in observed.proposals] == [
+        ("prp-ed7e014793b0085f", "05d6080a5682e3351d7a2c80")
+    ]
+    assert [(f.value, f.signals) for f in observed.findings] == [
+        ("20", (("kept", -1),)),
+        ("30", (("kept", 1),)),
+    ]
+
+    _service, publication = _controlled(tmp_path, rating_rows("exp-1"))
+    tested = ld.build_digest(_model_inputs(Evidence(), publication))
+    [finding] = tested.findings
+    assert (finding.finding_id, finding.fingerprint) == (
+        "fnd-4e96c63c52d1f924",
+        "c9b28058f8a8741a8c3e5f08",
+    )
+    assert [(p.proposal_id, p.fingerprint) for p in tested.proposals] == [
+        ("prp-31dd9a6e219f656c", "c33ca6e2ff271b6b0ff1c430")
+    ]
+    assert (finding.value, finding.signals) == (40, (("rated", 1),))
+
+    named = ld.build_digest(_two_options(FACTOR_LORA, "a @ 1", "b @ 1").inputs())
+    assert all(f.value is None and f.signals == () for f in named.findings)
+
+
 # -- controlled evidence ------------------------------------------------------------------------------------------
 
 

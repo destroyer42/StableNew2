@@ -10,7 +10,7 @@ licenses, and reproducible target-hardware evidence where possible.
 Evaluate only dimensions relevant to the decision, typically:
 - capability/quality for the requested use case;
 - Windows/local execution viability;
-- RTX 4070 Ti 12 GB VRAM / 32 GB RAM target fit when applicable;
+- RTX 4070 Ti 12 GB VRAM / 48 GB RAM target fit when applicable;
 - dependency/runtime footprint;
 - Comfy/native/Diffusers integration fit;
 - backend neutrality and StableNew contract fit;

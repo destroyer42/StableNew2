@@ -4,21 +4,21 @@
   top: 1rem;
   left: 50%;
   transform: translateX(-50%);
-  padding: 0.3rem 1rem;
+  padding: var(--s1) var(--s4);
   border-radius: 0.6rem;
   font-weight: 700;
   pointer-events: none;
 }
-.hint.keep { background: var(--keep); }
-.hint.delete { background: var(--delete); }
-.hint.favorite { background: var(--favorite); }
+.hint.keep { background: var(--keep); color: var(--on-fill); }
+.hint.delete { background: var(--delete); color: var(--on-fill); }
+.hint.favorite { background: var(--favorite); color: var(--on-favorite); }
 /* Without the PC's lists: the six tags on the band's first line (centred while they fit, else scrolling sideways) and
    the item's workflows on its second. */
-.tags { display: flex; align-items: center; gap: 0.35rem; height: 2rem; padding: 0 0.5rem; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+.tags { display: flex; align-items: center; gap: var(--s2); height: 2rem; padding: 0 var(--s2); overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
 .tags > :first-child { margin-left: auto; }
 .tags > :last-child { margin-right: auto; }
-.tags button { flex: none; padding: 0.2rem 0.65rem; font-size: 0.85rem; border-radius: 1rem; white-space: nowrap; }
-.tags button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.tags button { flex: none; padding: var(--s1) var(--s3); font-size: var(--text-s); border-radius: 1rem; white-space: nowrap; }
+.tags button[aria-pressed="true"] { background: var(--accent); color: var(--on-fill); border-color: var(--accent); }
 
 /* PHONE-FAST: the full-resolution original; its zoom and pan are the page's own. */
 .viewer {
@@ -29,7 +29,7 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: #000;
+  background: var(--picture);
   touch-action: none;
   user-select: none;
 }
@@ -54,48 +54,50 @@
   flex-direction: column;
   width: 100%;
   height: 4rem;
-  padding: 0 0.4rem;
+  padding: 0 var(--s2);
   background: var(--bg);
   border-top: 1px solid var(--line);
-  font-size: 0.85rem;
+  font-size: var(--text-s);
 }
-.stage > .chiprow { position: absolute; inset: auto 0 0 0; z-index: 4; background: rgb(16 18 22 / 0.92); }
+.stage > .chiprow { position: absolute; inset: auto 0 0 0; z-index: 4; background: var(--bg-veil); }
 body > .chiprow { position: fixed; inset: auto 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0; z-index: 4; }
 body:has(.selectbar) > .chiprow { display: none; }
-.chiprow-head { display: flex; align-items: center; gap: 0.4rem; height: 1.85rem; flex: none; }
+/* The row is a thin band wherever it sits (core.css has the item screen's exception to the 44px target). */
+.chiprow button, .chiprow input { min-height: 0; min-width: 0; }
+.chiprow-head { display: flex; align-items: center; gap: var(--s2); height: 1.85rem; flex: none; }
 .chiprow-head > img { width: 1.5rem; height: 1.5rem; flex: none; object-fit: cover; border-radius: 0.25rem; }
 .chiprow-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.chiprow.delete .chiprow-title { color: #ff8a84; }
-.chiprow-open { flex: none; padding: 0.1rem 0.7rem; border-color: var(--accent); font-weight: 600; }
-.chiprow-close { flex: none; padding: 0.1rem 0.7rem; }
+.chiprow.delete .chiprow-title { color: var(--danger-text); }
+.chiprow-open { flex: none; padding: 0 var(--s3); border-color: var(--accent); font-weight: 600; }
+.chiprow-close { flex: none; padding: 0 var(--s3); }
 .chipline {
   display: flex;
   flex: 1;
   min-height: 0;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--s2);
   overflow-x: auto;
   scrollbar-width: none;
   touch-action: pan-x;
 }
 .chipline .chips { display: contents; }
-.chipline button { flex: none; white-space: nowrap; padding: 0.2rem 0.65rem; }
+.chipline button { flex: none; white-space: nowrap; padding: var(--s1) var(--s3); }
 .chipline .note-line { flex: 0 0 7.25rem; min-width: 0; padding: 0; }
 /* Wider once it has text, not while it has the focus: leaving it must not move the chip being tapped. */
 .chipline .note-line:has(input:not(:placeholder-shown)) { flex-basis: 12rem; }
-.chipline .rescue { margin: 0; padding: 0.2rem 0.65rem; font-size: 0.85rem; }
+.chipline .rescue { margin: 0; padding: var(--s1) var(--s3); font-size: var(--text-s); }
 /* LANE-FREE: the decision before the item on screen, on one line under that item's lanes (core.css). */
-.chiprow.one { flex-direction: row; align-items: center; gap: 0.4rem; height: 2rem; background: var(--card); }
+.chiprow.one { flex-direction: row; align-items: center; gap: var(--s2); height: 2rem; background: var(--card); }
 .chiprow.one > img { width: 1.5rem; height: 1.5rem; flex: none; object-fit: cover; border-radius: 0.25rem; }
 .chiprow.one > .chiprow-title { flex: 0 1 auto; max-width: 40%; }
 .chiprow.one > .chipline { align-self: stretch; }
-.stage > .chiprow.one { background: rgb(16 18 22 / 0.92); }
-.toolline { display: flex; align-items: center; justify-content: center; gap: 0.5rem; height: 2rem; padding: 0 0.5rem; }
-.toolline button { padding: 0.15rem 0.9rem; font-size: 0.85rem; border-color: var(--accent); }
+.stage > .chiprow.one { background: var(--bg-veil); }
+.toolline { display: flex; align-items: center; justify-content: center; gap: var(--s2); height: 2rem; padding: 0 var(--s2); }
+.toolline button { padding: var(--s1) var(--s4); font-size: var(--text-s); border-color: var(--accent); }
 
 /* The workflow's sheet: the item's thumbnail, then its actions one under the other. */
-.tool-sheet-head { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.5rem; }
+.tool-sheet-head { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s2); }
 .tool-sheet-head img { width: 2.5rem; height: 2.5rem; object-fit: cover; border-radius: 0.3rem; }
 .tool-sheet-head h2 { margin: 0; }
-.tool-sheet > div { display: flex; flex-direction: column; gap: 0.35rem; margin: 0 0 0.35rem; padding: 0; }
-.tool-sheet > div > button { width: 100%; min-height: 2.75rem; font-size: 1rem; text-align: left; }
+.tool-sheet > div { display: flex; flex-direction: column; gap: var(--s2); margin: 0 0 var(--s1); padding: 0; }
+.tool-sheet > div > button { width: 100%; min-height: var(--target); font-size: var(--text-m); text-align: left; }

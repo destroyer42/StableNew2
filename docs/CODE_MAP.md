@@ -64,6 +64,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clip_recipe_library.py`: RECIPES-3 RC-0: the one write path for clip recipes and their order, on the desktop and the phone
 - `clip_recipe_transfer.py`: RECIPES-3 RC-5: export clip recipes to one ``stablenew.clip_recipes.v1`` file and import such a file
 - `frame_retention_service.py`: Run the video frame retention sweep in the background while the queue is empty (VID-FRAME, KEEP-SPACE)
+- `job_database_care.py`: Check the job database after startup and back it up while no job is running (AUDIT-02)
 - `live_update.py`: Update the live checkout to an approved ``origin/main`` commit and restart (LAUNCH-UPDATE-1)
 - `live_update_remote.py`: The phone side of a live update, on the PC (LAUNCH-UPDATE-2): the ``pc_status`` publish and ``admin_request``
 - `live_update_service.py`: The running app's side of a live update (LAUNCH-UPDATE-1): switch, rate limit, drain, hand-off and receipt
@@ -130,6 +131,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `__init__.py`: PHONE-CONTROL: the PC side of the phone app's control layer (docs/work_packages/PHONE-CONTROL_phone_control_l…
 - `ai_looks.py`: AI-AUTO-LOOK (SR200-7): the ``ai_looks`` section - what the PC's AI said about the pictures sent lately
 - `assist.py`: PHONE-CONTROL P7 (CTL-ASSIST): the ``assist`` control (design section 8, W8; owner decision Q7)
+- `assist_kept.py`: What you keep with this picture's model, as closed values for **What next?** (PHONE-AI-RESULTS)
 - `clip_assembly.py`: PHONE-CONTROL P4: compiled clips as one ``CompiledAction``: the summary, each clip's record of what was set,…
 - `clip_batch.py`: PHONE-BATCH PB-2: the ``clip_batch`` control, Make clips
 - `clip_estimate.py`: PHONE-BATCH PB-2: how long a batch of clips would take, from the PC's own recent history
@@ -439,7 +441,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clip_pairs_loader.py`: LEARN-PAIR P1c: compose the read-only sources of the Clip pairs pane
 - `history_compare_service.py`: Read-only "Compare with Parent" (PR-HISTORY-610B): resolve and assess ONE direct parent/child pair
 - `history_iterate_service.py`: Glue for "Iterate from History" (PR-HISTORY-610A): re-reads the canonical record, then hands off - never queu…
-- `keep_rates_loader.py`: LEARN-JOIN: compose the three read-only sources of the keep-rates report
+- `keep_rates_loader.py`: LEARN-JOIN: compose the read-only sources of the keep-rates report
 - `learning_controller.py`: Coordinate Learning experiment design, plan construction, execution, review, and ratings
 - `learning_loop_loader.py`: LEARN-LOOP LOOP-2: the sources behind the Suggestions and What changed panes, and the owner's acts on them
 - `learning_profile_publication.py`: Small UI adapter for explicit publication, using existing background/record/profile owners
@@ -888,6 +890,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `staged_recommendations.py`: Non-mutating recommendation patches for staged-curation derived jobs
 - `study_catalog.py`: One declarative catalog of the Learning study types: data and references, no behaviour
 - `study_eligibility.py`: What the Learning baseline's model can be tested with, before the operator picks a study form (LEARN-NAV-871)
+- `suggestion_outcomes.py`: Were the pictures and clips made from an AI suggestion kept or deleted? (PHONE-AI-RESULTS)
 - `two_axis_grid.py`: Two-axis (CFG Scale / Steps / LoRA Strength) exploratory comparison: plan once, materialize frozen cells
 - `value_identity.py`: Deterministic grouping identity for JSON-like Learning variant values
 - `variable_metadata.py`: Variable metadata registry for learning experiments
@@ -1037,11 +1040,13 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `gpu_loss_assessment.py`: Classify one failed job against host GPU evidence
 - `history_query.py`: Read-only, paged and filtered history queries over the ``jobs`` table
 - `idle_batch_eligibility.py`: Eligibility pieces for ``LOW`` idle-batch work; the queue's claim path stays the only decider
+- `job_database_backup.py`: Verified copies of the job database, and the check of the database on open (AUDIT-02)
 - `job_history_store.py`: History projection contracts implemented by the SQLite job repository
 - `job_hygiene_report.py`: Read-only hygiene report for the job repository: where the space is and what a prune could remove
 - `job_model.py`: Job model for single-node execution
 - `job_queue.py`: Thread-safe runnable projection with priority + FIFO behavior
 - `job_repository.py`: Transactional SQLite authority for StableNew job lifecycle state
+- `reliability_report.py`: Read-only reliability report for the job repository: how often jobs finish, fail or are cancelled, and why
 - `resource_peaks.py`: Peak VRAM and RAM of a job, recorded on its result; never a decision input
 - `result_blocks.py`: Store each prompt-optimizer record of a job result once, by hash (KEEP-SPACE, forward only)
 - `single_node_runner.py`: Single-node job runner that executes jobs from an in-memory queue
@@ -1215,7 +1220,6 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: Video utilities package for StableNew v2.6
 - `alignment_gestures.py`: Pure gesture mapping for the inline "Line up the movement" card (VUX-5)
-- `assembly_models.py`: Typed models for stitched and interpolated assembled-video outputs
 - `auto_fit.py`: Fit the driver's person over yours from detected points (VUX-10; VIDEO-UX 7.2)
 - `auto_fit_detection.py`: Run the detectors behind "Fit to my subject" and cache what DWPose found (VUX-10; VIDEO-UX 7.2)
 - `clip_finishing.py`: Optional finishing of a finished clip: trim, then loop (VID-FINISH)
@@ -1376,7 +1380,6 @@ deliberately no module total here, so parallel branches that add or remove modul
 ## src/video/motion_conversion/
 
 - `__init__.py`: Motion asset inventory, Blender conversion and conditioning preview (PR-VID-MOTION-354)
-- `archive_extract.py`: Explicit, bounded extraction of a motion-asset zip into a new empty folder (PR-VID-MOTION-354)
 - `batch.py`: Batch conversion of a folder of mocap files into verified driving videos (PR-VID-MOTION-356)
 - `blender.py`: Optional, operator-selected Blender executable (PR-VID-MOTION-354)
 - `conditioning_preview.py`: Advisory preview of what a Canny control video would look like (PR-VID-MOTION-354)

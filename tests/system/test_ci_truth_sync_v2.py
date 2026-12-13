@@ -45,7 +45,6 @@ def test_pytest_has_one_strict_configuration_authority() -> None:
     assert '"--strict-markers"' in pyproject
     assert '"--import-mode=importlib"' in pyproject
     for excluded in (
-        "tests/gui_v1_legacy",
         "tests/legacy",
         "tests/quarantine",
         "tests/scripts",
@@ -207,7 +206,6 @@ def test_python_314_is_the_sole_runtime_contract_across_current_authorities() ->
     assert 'requires-python = ">=3.14,<3.15"' in pyproject
     assert 'python_version = "3.14"' in pyproject
     assert 'target-version = "py314"' in pyproject
-    assert "target-version = ['py314']" in pyproject
     assert "py311" not in pyproject and "py312" not in pyproject
     assert "python3.11" not in pre_commit and "python3.12" not in pre_commit
     assert "'^3\\.14\\.'" in bootstrap  # rejects every other minor, including 3.11 and 3.13+

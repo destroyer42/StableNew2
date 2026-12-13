@@ -102,6 +102,18 @@ MAX_ADVICE_LINE_CHARS = 300
 MAX_ADVICE_VALUE_CHARS = 400
 MAX_ADVICE_WHY_CHARS = 300
 MAX_ADVICE_GOAL_CHARS = 300
+#: What the operator kept or rated with this picture's model (PHONE-AI-RESULTS): a setting from a fixed list, its
+#: value, and how it did, in words the PC chose.
+MAX_KEPT_SETTINGS = 6
+MAX_KEPT_VALUE_CHARS = 80
+KEPT_KEYS: tuple[str, ...] = ("sampler", "scheduler", "steps", "cfg")
+KEPT_MEASURES: dict[str, str] = {
+    "kept_more": "kept more often",
+    "kept_less": "kept less often",
+    "favourite_more": "made a favourite more often",
+    "favourite_less": "made a favourite less often",
+    "rated_higher": "rated higher in a test",
+}
 _ADVICE_KEY = re.compile(r"^[a-z0-9_]{1,40}$")
 
 VARIETY_FOCUS_DIRECT = "direct"
@@ -250,6 +262,9 @@ class AssistRequest:
     #: ``REWORK_ADVICE`` only: what an earlier automatic look reported about this picture, as ``(category, region)`` pairs
     #: from the closed lists. Unverified, and only what the owner may see now.
     advice_findings: tuple[tuple[str, str], ...] = ()
+    #: ``REWORK_ADVICE`` only: what the operator kept or rated before with this picture's model, as ``(key, value,
+    #: measure ids)``. A tendency across different prompts, not proof.
+    kept_settings: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
     #: ``IMAGE_REVIEW`` only: whether the caller's answer is still wanted (the Smart Review ticket and epoch still current).
     #: Read before anything is sent and again when the answer arrives; ``False`` drops the request or the result. The
     #: caller owns the epoch, so no review code is imported here. An error from it counts as "no longer wanted".
@@ -330,6 +345,8 @@ class AssistRequest:
             raise ValueError("setting_lines belong to rework-advice requests only")
         if self.advice_findings and self.kind is not SuggestionKind.REWORK_ADVICE:
             raise ValueError("advice_findings belong to rework-advice requests only")
+        if self.kept_settings and self.kind is not SuggestionKind.REWORK_ADVICE:
+            raise ValueError("kept_settings belong to rework-advice requests only")
         self._check_examples()
         if self.kind is SuggestionKind.PROMPT_REWRITE and not self.positive_text.strip():
             raise ValueError("a rewrite request needs a positive prompt")
@@ -592,6 +609,7 @@ class AssistRequest:
             ):
                 raise ValueError("a setting description must be one short printable line")
         self._check_findings()
+        self._check_kept()
 
     def _check_findings(self) -> None:
         found = self.advice_findings
@@ -607,6 +625,33 @@ class AssistRequest:
                 raise ValueError("a finding is a (category, region) pair from the closed lists")
         if len(set(found)) != len(found):
             raise ValueError("advice_findings holds no finding twice")
+
+    def _check_kept(self) -> None:
+        kept = self.kept_settings
+        if not isinstance(kept, tuple) or len(kept) > MAX_KEPT_SETTINGS:
+            raise ValueError(f"kept_settings is a tuple of at most {MAX_KEPT_SETTINGS} entries")
+        seen: set[tuple[str, str]] = set()
+        for entry in kept:
+            if not isinstance(entry, tuple) or len(entry) != 3:
+                raise ValueError("a kept setting is (key, value, measures)")
+            key, value, measures = entry
+            if key not in KEPT_KEYS or not (
+                isinstance(value, str)
+                and value.strip()
+                and len(value) <= MAX_KEPT_VALUE_CHARS
+                and value.isprintable()
+            ):
+                raise ValueError("a kept setting is a listed key with one short printable value")
+            if not (
+                isinstance(measures, tuple)
+                and measures
+                and all(measure in KEPT_MEASURES for measure in measures)
+                and len(set(measures)) == len(measures)
+            ):
+                raise ValueError("measures come from the closed list, each once")
+            if (key, value) in seen:
+                raise ValueError("kept_settings holds no value twice")
+            seen.add((key, value))
 
     def matrix_chars(self) -> int:
         return sum(
@@ -624,6 +669,7 @@ class AssistRequest:
             + len(self.phrase_text)
             + sum(len(key) + len(line) for key, line in self.setting_lines)
             + sum(len(category) + len(region) for category, region in self.advice_findings)
+            + sum(len(k) + len(v) + len("".join(m)) for k, v, m in self.kept_settings)
             + sum(len(phrase) for phrase in self.example_phrases)
         )
 
@@ -681,6 +727,11 @@ class AssistRequest:
             # Appended only when present, so a request without a finding keeps its digest.
             payload += "\x1ffindings:" + "\x1e".join(
                 f"{category}\x1d{region}" for category, region in self.advice_findings
+            )
+        if self.kept_settings:
+            # Appended only when present, as above.
+            payload += "\x1fkept:" + "\x1e".join(
+                "\x1d".join((key, value, *measures)) for key, value, measures in self.kept_settings
             )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
 
@@ -881,6 +932,10 @@ __all__ = [
     "MAX_ADVICE_VALUE_CHARS",
     "MAX_ADVICE_WHY_CHARS",
     "MAX_GOAL_CHARS",
+    "KEPT_KEYS",
+    "KEPT_MEASURES",
+    "MAX_KEPT_SETTINGS",
+    "MAX_KEPT_VALUE_CHARS",
     "MAX_LABEL_CHARS",
     "MAX_IMAGE_BYTES",
     "MAX_IDEA_EXAMPLES",

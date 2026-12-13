@@ -9,6 +9,7 @@ export function el(tag, options = {}, children = []) {
   for (const [name, value] of Object.entries(options)) {
     if (name === "text") node.textContent = value;
     else if (name === "class") node.className = value;
+    else if (name === "hook") value && (node.dataset.hook = value); // data-hook: how the tests find it
     else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
     else node.setAttribute(name, value);
   }
@@ -34,7 +35,7 @@ export function show(heading, canGoBack, ...nodes) {
 // A notice under the header with one button. It stays until the page is loaded again.
 export function banner(text, label, onclick) {
   const node = document.getElementById("update");
-  node.replaceChildren(el("span", { text }), el("button", { type: "button", class: "primary", text: label, onclick }));
+  node.replaceChildren(el("span", { text }), el("button", { type: "button", class: "primary", text: label, onclick, hook: "core.banner-action" }));
   node.hidden = false;
   document.body.classList.add("updating");
 }
@@ -46,7 +47,7 @@ export function closeSheet() {
 
 export function sheet(...nodes) {
   closeSheet();
-  const node = el("div", { id: "sheet", class: "sheet", role: "dialog", "aria-modal": "true" }, [
+  const node = el("div", { id: "sheet", class: "sheet", role: "dialog", "aria-modal": "true", hook: "core.sheet" }, [
     el("div", { class: "sheet-body" }, nodes),
   ]);
   node.addEventListener("click", (event) => {

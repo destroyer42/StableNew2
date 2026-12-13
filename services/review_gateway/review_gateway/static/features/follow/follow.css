@@ -9,34 +9,34 @@
   height: auto;
   max-height: 32%;
   object-fit: contain;
-  border: 1px solid rgb(255 255 255 / 0.55);
+  border: 1px solid var(--outline);
   border-radius: 0.4rem;
-  background: #000;
+  background: var(--picture);
   pointer-events: none;
 }
-.follow-error { flex: none; margin: 0; padding: 0 0.75rem; font-size: 0.85rem; }
+.follow-error { flex: none; margin: 0; padding: 0 var(--s3); font-size: var(--text-s); }
 .follow-error:empty { display: none; }
 
 /* row 1: the movements, as moving posters (sideways when there are more than fit) */
-.follow-movements { display: flex; gap: 0.4rem; flex: none; height: 3rem; padding: 0.25rem 0.5rem; overflow-x: auto; scrollbar-width: none; }
+.follow-movements { display: flex; gap: var(--s2); flex: none; height: 3rem; padding: var(--s1) var(--s2); overflow-x: auto; scrollbar-width: none; }
 .follow-movement {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--s2);
   max-width: 11rem;
-  padding: 0.1rem 0.5rem 0.1rem 0.15rem;
-  font-size: 0.85rem;
+  padding: 0 var(--s2) 0 var(--s1);
+  font-size: var(--text-s);
 }
-.follow-movement img { height: 2.3rem; width: 1.75rem; object-fit: cover; border-radius: 0.25rem; background: #000; }
+.follow-movement img { height: 2.3rem; width: 1.75rem; object-fit: cover; border-radius: 0.25rem; background: var(--picture); }
 .follow-movement span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .follow-movement[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
 
 /* row 2: line up, length, words, seed, variants (and for a clip, which frame starts) */
-.follow-controls { display: flex; gap: 0.35rem; flex: none; height: 2.5rem; padding: 0 0.5rem; overflow-x: auto; scrollbar-width: none; }
-.follow-controls button { flex: none; padding: 0 0.7rem; font-size: 0.85rem; white-space: nowrap; }
-.actions.follow-actions { grid-template-columns: 1fr; padding-top: 0.25rem; }
+.follow-controls { display: flex; gap: var(--s2); flex: none; height: 2.5rem; padding: 0 var(--s2); overflow-x: auto; scrollbar-width: none; }
+.follow-controls button { flex: none; padding: 0 var(--s3); font-size: var(--text-s); white-space: nowrap; }
+.actions.follow-actions { grid-template-columns: 1fr; padding-top: var(--s1); }
 
 .follow-varied { flex-wrap: wrap; }
-.follow-modes { margin-bottom: 0.6rem; }
+.follow-modes { margin-bottom: var(--s2); }
 .follow-open button { width: 100%; }

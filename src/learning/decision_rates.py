@@ -67,6 +67,8 @@ FACTOR_MODEL = "Model"
 FACTOR_BATCH = "Batch"
 FACTOR_LORA = "LoRA"
 FACTOR_EMBEDDING = "Embedding"
+#: Between the two names of a Sampler option that recorded both.
+SAMPLER_SCHEDULER_SEPARATOR = " / "
 FACTOR_SAMPLER = "Sampler"
 FACTOR_STEPS = "Steps"
 FACTOR_CFG = "CFG"
@@ -191,6 +193,8 @@ class Report:
     reworks: ReworkCounts = field(default_factory=ReworkCounts)
     #: CR-5: the clip ratings tallied (``clip_review_tallies``); ``None`` when none were read.
     clip_reviews: Any = None
+    #: PHONE-AI-RESULTS: ready lines on jobs made from an AI suggestion (``suggestion_outcomes``).
+    suggestions: tuple[str, ...] = ()
 
     @property
     def joined(self) -> int:
@@ -474,7 +478,8 @@ def job_facts(snapshot: Mapping[str, Any]) -> JobFacts:
 
     sampler = str(stage.get("sampler_name") or config.get("sampler_name") or "")
     scheduler = str(stage.get("scheduler") or "")
-    add(FACTOR_SAMPLER, f"{sampler} / {scheduler}" if sampler and scheduler else sampler)
+    pair = f"{sampler}{SAMPLER_SCHEDULER_SEPARATOR}{scheduler}"
+    add(FACTOR_SAMPLER, pair if sampler and scheduler else sampler)
     add(FACTOR_STEPS, _number(stage.get("steps")))
     add(FACTOR_CFG, _number(stage.get("cfg_scale")))
     pack_row = ""
@@ -991,7 +996,7 @@ def summary_lines(report: Report) -> list[str]:
             f"cancelled; {made.decided_sources} of the pictures had a decision first). Their results: "
             f"kept {made.kept}, deleted {made.deleted}, not decided {made.undecided}."
         )
-    return lines
+    return [*lines, *report.suggestions]
 
 
 def reason_labels(lists: Any) -> dict[str, str]:

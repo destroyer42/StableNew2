@@ -12,6 +12,7 @@ from src.controller.job_service import JobService
 from src.controller.pipeline_controller import PipelineController
 from src.gui.panels_v2.running_job_panel_v2 import RunningJobPanelV2
 from src.pipeline.executor import Pipeline
+from src.queue import job_queue
 from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
@@ -37,7 +38,10 @@ class _AppState:
         self.statuses.append(status)
 
 
-def test_txt2img_progress_is_monotonic_durable_and_cleared_at_completion(tmp_path) -> None:
+def test_txt2img_progress_is_monotonic_durable_and_cleared_at_completion(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(job_queue, "PROGRESS_WRITE_INTERVAL_S", 0.0)  # every report reaches the row
     repository = JobRepository(tmp_path / "jobs.sqlite3")
     queue = JobQueue(repository=repository)
     controller = JobExecutionController(

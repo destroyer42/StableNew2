@@ -1,17 +1,17 @@
 /* PHONE-CONTROL P2: the button under a picture and the prompt editor on the sheet. */
-.prompt-open { display: flex; justify-content: center; padding: 0.35rem 0.5rem 0; }
-.prompt-open button { font-size: 0.85rem; padding: 0.35rem 0.7rem; }
-.prompt-modes { display: flex; gap: 0.35rem; margin: 0.5rem 0; }
+.prompt-open { display: flex; justify-content: center; padding: var(--s1) var(--s2) 0; }
+.prompt-open button { font-size: var(--text-s); padding: var(--s1) var(--s3); }
+.prompt-modes { display: flex; gap: var(--s2); margin: var(--s2) 0; }
 .prompt-modes button { flex: 1; }
 .prompt-modes button[aria-pressed="true"] { border-color: var(--favorite); }
-.prompt-field { display: block; margin: 0.6rem 0; }
+.prompt-field { display: block; margin: var(--s2) 0; }
 .prompt-field textarea {
   width: 100%;
   box-sizing: border-box;
-  margin: 0.4rem 0;
-  padding: 0.4rem;
+  margin: var(--s2) 0;
+  padding: var(--s2);
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
 }

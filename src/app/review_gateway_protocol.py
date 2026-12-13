@@ -200,7 +200,7 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "recipe_order": frozenset({"order", "order_revision"}),
     "learning_experiment": frozenset({"variable", "values", "images_per_value", "card"}),
     "learning_proposal": frozenset(),
-    "assist": frozenset({"ask", "for", "text", "row", "settings"}),
+    "assist": frozenset({"ask", "for", "text", "row", "settings", "retry"}),
     "queue_op": frozenset({"op"}),
     "lane_op": frozenset({"op", "action", "settings", "settings_version", "recipe"}),
     # LEARN-PHONE-OPEN: ``experiment`` names the open experiment a rate, close or reopen is about.

@@ -22,6 +22,8 @@ no change and no confirm step, and the owner still sees the summary of what they
   so the phone can show it beside the AI buttons before the owner asks.
 * ``slot_proposal`` is about a row of a pack, not a picture (design 8): the target is the pack and its digest, and
   the answer is ``result.assist.variations``. ``phone_control.pack_ask`` builds and judges it.
+* A refusal that the desktop would offer to retry says so (``result.assist.retry``). The same ask with ``retry``
+  sends exactly the refused question to the uncensored model, once, and only when the owner presses for it.
 """
 
 from __future__ import annotations
@@ -34,11 +36,12 @@ import re
 import threading
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from src.ai_assist.contracts import (
+    KEPT_MEASURES,
     MAX_ADVICE,
     MAX_ADVICE_LINE_CHARS,
     MAX_ADVICE_SETTINGS,
@@ -53,6 +56,8 @@ from src.ai_assist.framing import ADVICE_RESERVED_MARKERS
 from src.ai_assist.review_terms import WHOLE_IMAGE
 from src.ai_assist.status import READINESS
 from src.app.phone_control import motion_prompts, pack_ask
+from src.app.phone_control.assist_kept import IMAGE_SUFFIXES as _IMAGE_SUFFIXES
+from src.app.phone_control.assist_kept import Kept, kept_settings
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -87,6 +92,15 @@ KEEP_SECONDS = 60.0
 MAX_KEPT = 64
 #: The gateway feature of the ``assist`` section and of ``worker_away``.
 READY_FEATURE = "assist_ready"
+#: The one word the phone sends to ask a refused question of the uncensored model; it never names a model.
+RETRY = "uncensored"
+#: The asks a refusal may be retried for: motion Suggest has no such button (owner, 2026-11-27).
+RETRYABLE = ASKS - {motion_prompts.ASK}
+#: How long a refused question is held for that press, and how many; in memory only.
+REFUSED_SECONDS = 15 * 60.0
+MAX_REFUSED = 16
+#: A retry that sends nothing: not held, the form or pack is not what it was, or the approval is gone.
+_GONE = "retry_gone"
 #: Why the AI could not answer (``result.assist.unavailable``): closed, never service text.
 UNAVAILABLE = frozenset(
     {
@@ -99,6 +113,7 @@ UNAVAILABLE = frozenset(
         "refused",
         "nothing_usable",
         "worker_away",
+        _GONE,
     }
 )
 _REASONS = {
@@ -130,10 +145,9 @@ _WORKER_AWAY = frozenset(
 )
 #: A text setting longer than an answer's value is offered as words added at its end.
 _ADDED = MAX_ADVICE_VALUE_CHARS
-#: Looks are only made of pictures, so nothing is read for a clip.
-_IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
-#: The start of the line that says a saved finding went into the question; the phone draws the lines that start so.
+#: The starts of the lines saying what went into a question; the phone draws a line that starts "Used what ".
 _USED = "Used what the AI saw: "
+_USED_KEPT = "Used what you keep with this model: "
 _LINE_CHARS = 200  # a summary line the phone is sent
 #: Keys the AI never suggests: how a form works, not what a picture is made with.
 _NOT_OFFERED = frozenset({"mode"})
@@ -177,10 +191,22 @@ def _why_not(outcome: AssistOutcome) -> str:
     return reason
 
 
-def _refuse(ask: str, target: str, reason: str) -> ActionRefused:
+def _refuse(ask: str, target: str, reason: str, retry: bool = False) -> ActionRefused:
+    offer = {"retry": RETRY} if retry else {}
     return ActionRefused(
-        "assist_unavailable", result={"ask": ask, "for": target, "unavailable": reason}
+        "assist_unavailable",
+        result={"ask": ask, "for": target, "unavailable": reason, **offer},
     )
+
+
+def _approval(service: Any, outcome: AssistOutcome) -> Any:
+    """What a refused question may be sent with now, by the desktop's own rule; ``None``: no retry."""
+
+    try:
+        return service.refusal_retry_model(outcome)
+    except Exception as error:  # noqa: BLE001 - without an answer there is no retry
+        log.debug("The retry could not be judged (%s)", type(error).__name__)
+        return None
 
 
 def _shown(value: Any) -> str:
@@ -303,11 +329,36 @@ def used_lines(findings: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
     def line(parts: list[str]) -> str:
         return f"{_USED}{'; '.join(parts)} (unverified)"
 
+    found = [
+        f"{category.lower()}, {'whole picture' if region == WHOLE_IMAGE else region.replace('_', ' ')}"
+        for category, region in findings
+    ]
+    return _wrapped(found, line)
+
+
+def kept_lines(kept: Kept) -> tuple[str, ...]:
+    """What the operator kept or rated that went into the question."""
+
+    def line(parts: list[str]) -> str:
+        return f"{_USED_KEPT}{'; '.join(parts)} (a tendency, not proof)"
+
+    named = {
+        "sampler": "sampler {}",
+        "scheduler": "scheduler {}",
+        "steps": "{} steps",
+        "cfg": "CFG {}",
+    }
+    found = [
+        f"{named[key].format(value)} {' and '.join(KEPT_MEASURES[measure] for measure in measures)}"
+        for key, value, measures in kept
+    ]
+    return _wrapped(found, line)
+
+
+def _wrapped(found: list[str], line: Callable[[list[str]], str]) -> tuple[str, ...]:
     lines: list[str] = []
     parts: list[str] = []
-    for category, region in findings:
-        place = "whole picture" if region == WHOLE_IMAGE else region.replace("_", " ")
-        part = f"{category.lower()}, {place}"
+    for part in found:
         if parts and len(line([*parts, part])) > _LINE_CHARS:
             lines.append(line(parts))
             parts = []
@@ -450,12 +501,18 @@ class _Asked:
     answer: Any = None  # the result, or the ActionRefused it ended in
     words: Vocabulary | None = None
     pack: pack_ask.PackAsk | None = None
+    form: Mapping[str, Any] = field(
+        default_factory=dict
+    )  # the descriptors the question was built on
+    refused: AssistOutcome | None = None  # of a retry: the refusal it answers
 
 
-def _key(request: ControlRequest, item: tuple[Path, str] | None) -> str:
+def _key(request: ControlRequest, item: tuple[Path, str] | None, *, retry: bool = True) -> str:
+    """One ask; ``retry=False`` names the ask a retry is of."""
+
     material = json.dumps(
         [
-            dict(request.params),
+            {name: value for name, value in request.params.items() if retry or name != "retry"},
             list(request.settings),
             item[1] if item else sorted(dict(request.target).items()),
         ],
@@ -472,6 +529,7 @@ class AssistHandler(ControlHandler):
         self._clock = clock
         self._lock = threading.Lock()
         self._asked: dict[str, _Asked] = {}
+        self._refused: dict[str, _Asked] = {}  # refused questions a retry may still send
 
     # -- the section ----------------------------------------------------------------------------------------------
 
@@ -513,6 +571,9 @@ class AssistHandler(ControlHandler):
             raise ActionRefused("control_unavailable")
         if not isinstance(target, str) or not re.fullmatch(r"[a-z0-9_]{1,40}", target):
             raise ActionRefused("choice_unavailable")
+        retry = params.get("retry")
+        if retry not in (None, RETRY):
+            raise ActionRefused("choice_unavailable")
         try:
             said, _cut = plain_words(params.get("text", ""), MAX_WORDS)
         except SettingError as error:
@@ -528,30 +589,64 @@ class AssistHandler(ControlHandler):
         else:
             found = self._descriptor_set(context, target)
             if found is None:
-                raise ActionRefused("choice_unavailable")
+                raise _refuse(ask, target, _GONE) if retry else ActionRefused("choice_unavailable")
             current = {spec["key"]: spec for spec in found.get("settings", ()) if "key" in spec}
         key = _key(request, item)
-        # Checked on every try, so an edited or withdrawn pack is never answered about.
-        row = (
-            pack_ask.question(context, request, said, "phone-" + key[:32]) if row_of_pack else None
-        )
+        row = None
+        if row_of_pack:
+            # Checked on every try, so an edited or withdrawn pack is never answered about.
+            try:
+                row = pack_ask.question(context, request, said, "phone-" + key[:32])
+            except ActionRefused as error:
+                if not retry:
+                    raise
+                raise _refuse(ask, target, _GONE) from error
         now = self._clock()
         with self._lock:
             self._forget(now)
             asked = self._asked.get(key)
         if asked is None:
-            if row is not None:
+            if retry:
+                asked = self._again(_key(request, item, retry=False), key, row, current, now)
+                if asked is None:
+                    raise _refuse(ask, target, _GONE)
+            elif row is not None:
                 asked = _Asked(row.request, now, pack=row)
             else:
                 assert item is not None  # only a pack ask names no picture, and it has its row
                 question, words = self._question(context, ask, target, item, request, said, current)
-                asked = _Asked(question, now, words=words)
+                asked = _Asked(question, now, words=words, form=current)
             with self._lock:
                 self._asked[key] = asked
+                if not retry:
+                    self._refused.pop(key, None)  # asked anew: an older refusal is over
         answer = self._drive(context, asked, ask, target, current, now)
         if isinstance(answer, ActionRefused):
+            if answer.result and "retry" in answer.result:
+                with self._lock:
+                    self._refused[key] = asked
             raise answer
-        return self._compiled(ask, target, key, said, answer, asked.request.advice_findings)
+        return self._compiled(ask, target, key, said, answer, asked.request)
+
+    def _again(
+        self,
+        original: str,
+        key: str,
+        row: pack_ask.PackAsk | None,
+        current: Mapping[str, Any],
+        now: float,
+    ) -> _Asked | None:
+        """The refused question under a new request id, taken once; ``None`` when it is not held, or the form or the
+        pack is not what it was."""
+
+        with self._lock:
+            held = self._refused.pop(original, None)
+        if held is None or held.form != current:
+            return None
+        question = replace(held.request, request_id="phone-" + key[:32])
+        if row is not None and row.request != question:
+            return None
+        return _Asked(question, now, words=held.words, pack=row, form=current, refused=held.outcome)
 
     def _descriptor_set(self, context: ControlContext, target: str) -> Mapping[str, Any] | None:
         from src.app.phone_control import registry  # registry imports this module
@@ -626,6 +721,7 @@ class AssistHandler(ControlHandler):
                 goal_text=said if not any(m in said for m in ADVICE_RESERVED_MARKERS) else "",
                 setting_lines=words.lines,
                 advice_findings=saved_findings(context, item),
+                kept_settings=kept_settings(context, target, item[0], words.specs),
             )
         except ValueError as error:
             raise ActionRefused("setting_invalid") from error
@@ -683,8 +779,16 @@ class AssistHandler(ControlHandler):
             raise StillWorking
         if outcome.code is OutcomeCode.SUGGESTION:
             answer = self._suggestions(asked, outcome, ask, target, current)
+        elif asked.refused is not None and outcome.reason in (_GONE, "remote_approval_required"):
+            answer = _refuse(ask, target, _GONE)
         else:
-            answer = _refuse(ask, target, _why_not(outcome))
+            # A retry that is refused too is never offered again.
+            retry = (
+                ask in RETRYABLE
+                and asked.refused is None
+                and _approval(getattr(context.app, "ai_assist", None), outcome) is not None
+            )
+            answer = _refuse(ask, target, _why_not(outcome), retry)
         return self._settle(asked, answer, now)
 
     def _submit(self, context: ControlContext, asked: _Asked, now: float) -> AssistOutcome | None:
@@ -696,8 +800,14 @@ class AssistHandler(ControlHandler):
             with self._lock:
                 asked.outcome = outcome
 
+        one_off: dict[str, Any] = {}
+        if asked.refused is not None:  # the approval is checked again at the moment of sending
+            approval = _approval(service, asked.refused)
+            if approval is None:
+                return AssistOutcome(OutcomeCode.UNAVAILABLE, asked.request.request_id, _GONE)
+            one_off = {"one_off": approval}
         try:
-            submission = service.submit(asked.request, done)
+            submission = service.submit(asked.request, done, **one_off)
         except Exception as error:  # noqa: BLE001 - the phone is answered, never left waiting
             log.warning(
                 "An AI ask from the phone could not be submitted (%s)", type(error).__name__
@@ -770,8 +880,17 @@ class AssistHandler(ControlHandler):
         }
 
     def _forget(self, now: float) -> None:
-        """Answers kept past their time, and the oldest beyond the bound (the caller holds the lock)."""
+        """Answers and refusals kept past their time, and the oldest beyond the bound (the caller holds the lock)."""
 
+        for key in [
+            key
+            for key, asked in self._refused.items()
+            if now - (asked.answered_at or asked.started) > REFUSED_SECONDS
+        ]:
+            del self._refused[key]
+        while len(self._refused) > MAX_REFUSED:
+            oldest = min(self._refused, key=lambda key: self._refused[key].answered_at or 0.0)
+            del self._refused[oldest]
         for key in [
             key
             for key, asked in self._asked.items()
@@ -791,7 +910,7 @@ class AssistHandler(ControlHandler):
         key: str,
         said: str,
         answer: Mapping[str, Any],
-        findings: tuple[tuple[str, str], ...] = (),
+        asked: AssistRequest,
     ) -> CompiledAction:
         title = {
             "prompt_rewrite": "Prompt suggestions",
@@ -810,7 +929,8 @@ class AssistHandler(ControlHandler):
             (
                 "Suggestions from the PC's AI.",
                 "Nothing is queued until you do.",
-                *used_lines(findings),
+                *used_lines(asked.advice_findings),
+                *kept_lines(asked.kept_settings),
             ),
             (),
             ("assist", ask, target, key),

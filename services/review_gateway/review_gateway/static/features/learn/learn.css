@@ -1,40 +1,40 @@
 /* PHONE-CONTROL P6: Learning tests. Full width cards; the picture grid uses the whole screen. */
-.learn-card { border: 1px solid var(--line, #444); border-radius: 0.6rem; padding: 0.6rem 0.75rem; margin: 0.5rem 0; }
-.learn-card h3 { margin: 0 0 0.25rem; font-size: 1rem; }
-.learn-card p { margin: 0 0 0.4rem; }
-.learn-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.learn-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line, #444); }
+.learn-card { border: 1px solid var(--line); border-radius: 0.6rem; padding: var(--s2) var(--s3); margin: var(--s2) 0; }
+.learn-card h3 { margin: 0 0 var(--s1); font-size: var(--text-m); }
+.learn-card p { margin: 0 0 var(--s2); }
+.learn-card-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.learn-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
 .learn-row-text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-.learn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; }
+.learn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
 .learn-pick { position: relative; padding: 0; aspect-ratio: 1; overflow: hidden; }
-.learn-pick span { position: absolute; left: 0; right: 0; bottom: 0; padding: 0.1rem 0.25rem; font-size: 0.75rem; background: rgba(0, 0, 0, 0.65); color: #fff; }
+.learn-pick span { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 var(--s1); font-size: var(--text-xs); background: var(--shade); color: var(--on-fill); }
 .learn-pick img { width: 100%; height: 100%; object-fit: cover; }
-.learn-source { display: flex; gap: 0.6rem; align-items: center; margin: 0.25rem 0 0.5rem; }
+.learn-source { display: flex; gap: var(--s2); align-items: center; margin: var(--s1) 0 var(--s2); }
 .learn-source img { width: 4.5rem; height: 4.5rem; object-fit: cover; border-radius: 0.4rem; flex: none; }
 .learn-source p { margin: 0; }
-.learn-field { display: flex; flex-direction: column; gap: 0.2rem; margin: 0.35rem 0; }
-.learn-range { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
+.learn-field { display: flex; flex-direction: column; gap: var(--s1); margin: var(--s1) 0; }
+.learn-range { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
 .learn-range input { width: 100%; }
-.learn-choices { display: flex; flex-direction: column; gap: 0.25rem; max-height: 40vh; overflow: auto; margin: 0.3rem 0; }
-.sheet-body .learn-tick { display: flex; gap: 0.6rem; align-items: center; }
+.learn-choices { display: flex; flex-direction: column; gap: var(--s1); max-height: 40vh; overflow: auto; margin: var(--s1) 0; }
+.sheet-body .learn-tick { display: flex; gap: var(--s2); align-items: center; }
 .sheet-body .learn-tick input { width: 1.4rem; height: 1.4rem; flex: none; margin: 0; }
-.learn-count { margin: 0.3rem 0; }
+.learn-count { margin: var(--s1) 0; }
 
 /* LOOP-3: Learned. A list of its own; buttons side by side, each a thumb's height. */
 .learned-card, .learned-change { overflow-wrap: anywhere; }
-.learned-card p, .learned-change p { margin: 0 0 0.4rem; }
+.learned-card p, .learned-change p { margin: 0 0 var(--s2); }
 .learned-evidence, .learned-keep, .learned-tested { font-weight: 600; }
-.learned-card details, .learned-change details { margin: 0.2rem 0 0.4rem; }
-.learned-acts { display: flex; gap: 0.4rem; }
-.learned-acts button { flex: 1; min-height: 2.75rem; }
+.learned-card details, .learned-change details { margin: var(--s1) 0 var(--s2); }
+.learned-acts { display: flex; gap: var(--s2); }
+.learned-acts button { flex: 1; min-height: var(--target); }
 
 /* LEARN-PHONE-OPEN: the finish-or-close card's experiments. A row stacks its text above its buttons so a long name
    never pushes them off a 375 px screen. */
-.learned-open { margin: 0.3rem 0 0.5rem; }
-.open-bulk { flex-wrap: wrap; margin: 0.3rem 0; }
-.open-list > summary { min-height: 2.75rem; display: flex; align-items: center; font-weight: 600; }
+.learned-open { margin: var(--s1) 0 var(--s2); }
+.open-bulk { flex-wrap: wrap; margin: var(--s1) 0; }
+.open-list > summary { min-height: var(--target); display: flex; align-items: center; font-weight: 600; }
 .open-row { flex-direction: column; align-items: stretch; }
 .open-row .learned-acts { flex-wrap: wrap; }
-.learned-closed p { margin-bottom: 0.4rem; }
+.learned-closed p { margin-bottom: var(--s2); }
 /* LEARN-PHONE-RATE: a Learning tests row keeps its button whole beside the text. */
 .learn-row-acts { flex: none; }
