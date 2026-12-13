@@ -136,3 +136,19 @@ def test_frames_sent_before_their_clip_was_recorded_are_withdrawn(env):
     record(env, "still", f"{RUN}/portrait.png")
     withdraw(env)
     assert env.gateway.withdrawn == ["early-frame"]
+
+
+def test_frames_of_the_runs_that_recorded_nothing_are_withdrawn_and_a_batch_stays(env):
+    """OUTPUT-INDEX-OLD-FRAMES: a PC whose v5 sweep finished withdraws the frames of 2026-11-29 and nothing else."""
+
+    env.gateway.features = ["item_withdraw"]
+    env.ledger.set_meta({"sources_withdrawn_v5": "done", "sources_withdraw_cursor_v5": "999"})
+    run = "Reprocess/20261129_005619_clip"
+    record(env, "old-frame", f"{run}/wan_a14b_e4acedc8db85674e078cda7448c7b641_00001_.png")
+    record(env, "old-movie", f"{run}/wan_a14b_e4acedc8db85674e078cda7448c7b641.mp4", "video")
+    batch = "Reprocess/20261129_201402_batch"
+    record(env, "batch-1", f"{batch}/01-1_txt2img+adetailer_model_a1b2.png")
+    record(env, "batch-2", f"{batch}/01-2_txt2img+adetailer_model_c3d4.png")
+    record(env, "other-run", f"{batch}/wan_a14b_{'0' * 32}_00001_.png")
+    withdraw(env)
+    assert env.gateway.withdrawn == ["old-frame"]

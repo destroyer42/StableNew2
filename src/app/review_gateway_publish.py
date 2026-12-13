@@ -109,9 +109,9 @@ WITHDRAW_PAGE = 500
 WITHDRAW_PAGES = 10
 #: Ledger keys of that sweep. They are renamed when the source filter excludes more (RG-170: eval outputs), so a PC
 #: that already swept looks through its ledger once again (v4, BUG-CONTINUE-PUBLISH: smoothing frames, segment clips;
-#: v5, OUTPUT-INDEX-FRAMES: frames sent before their clip's manifest was written).
-_SWEEP_DONE = "sources_withdrawn_v5"
-_SWEEP_CURSOR = "sources_withdraw_cursor_v5"
+#: v5, OUTPUT-INDEX-FRAMES: frames sent before their clip's manifest was written; v6: of clips that wrote none).
+_SWEEP_DONE = "sources_withdrawn_v6"
+_SWEEP_CURSOR = "sources_withdraw_cursor_v6"
 #: REVIEW-LANES: the one labelling of stage groups on items published before manifests carried them. Each image is
 #: read for its metadata, so fewer pages go per pass than for the sections.
 _GROUPS_LABELLED = "stage_groups_labelled"

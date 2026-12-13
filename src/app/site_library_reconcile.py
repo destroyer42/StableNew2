@@ -14,7 +14,12 @@ from threading import Event
 from time import time_ns
 from typing import Any
 
-from src.app.clip_frames import FRAME_MIME_TYPES, is_frame_route, recorded_frames
+from src.app.clip_frames import (
+    FRAME_MIME_TYPES,
+    is_frame_route,
+    is_unrecorded_run_frame,
+    recorded_frames,
+)
 from src.app.site_library_index import LibraryIndex
 from src.app.site_media_files import (
     MEDIA_TYPES,
@@ -413,7 +418,7 @@ class Reconciliation:
             return set()
         if is_frame_route(folder_key.partition("/")[0]):
             return {name.casefold() for name in images}
-        found: set[str] = set()
+        found = {name.casefold() for name in images if is_unrecorded_run_frame(name)}
         video = any(
             MEDIA_TYPES.get(Path(entry.name).suffix.lower(), "").startswith("video/")
             for entry in entries
