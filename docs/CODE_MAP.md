@@ -397,6 +397,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `job_history_panel_v2.py`: Compact job history renderer for the Pipeline tab
 - `klein_lora_selection_dialog.py`: One batch review of ordered verified candidates, on the Tk thread only
 - `layout_v2.py`: Apply shared Tk grid rules and reversible compact layout adjustments to workspace widgets
+- `lazy_tabs_v2.py`: AUDIT-23C: rarely used tabs are built on first open
 - `learning_state.py`: Define serializable Learning experiment, variant, and image-reference state
 - `licence_attestation_dialog.py`: The desktop's per-job licence confirmation (VID-CAND-LTX25), asked at Queue and never saved
 - `live_update_dialog.py`: Desktop control for the live update (LAUNCH-UPDATE-1): Update and restart, the remote-update switch, the rece…
