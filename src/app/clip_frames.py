@@ -8,7 +8,7 @@ Output Library, so its index and the publisher can both use it.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from pathlib import Path
+from pathlib import PureWindowsPath
 from typing import Any
 
 from src.state.output_routing import OUTPUT_ROUTE_MOVIE_CLIPS
@@ -18,11 +18,15 @@ FRAME_MIME_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
 
 
 def names_of(values: Any) -> set[str]:
-    """The casefolded file names in a manifest's list of paths."""
+    """The casefolded file names in a manifest's list of paths. The PC wrote them, with either slash."""
 
     if not isinstance(values, list):
         return set()
-    return {Path(value).name.casefold() for value in values if isinstance(value, str) and value}
+    return {
+        PureWindowsPath(value).name.casefold()
+        for value in values
+        if isinstance(value, str) and value
+    }
 
 
 def is_frame_route(top_folder: str) -> bool:
