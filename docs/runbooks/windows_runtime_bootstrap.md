@@ -141,7 +141,8 @@ processor used by SVD conditioning) at their pinned `+cu130` builds from the
 official PyTorch CUDA index (default `https://download.pytorch.org/whl/cu130`;
 PyPI is an extra index only for their ordinary dependencies), and then installs
 `requirements.txt` followed by `requirements-svd.txt`. Pass `-WithPostprocess`
-to also install `requirements-postprocess.txt`. A CPU-only Torch cannot satisfy
+to also install `requirements-postprocess.txt`. The bootstrap installs no test tools;
+to run tests in that environment, also install `requirements-dev.txt`. A CPU-only Torch cannot satisfy
 or replace the pinned CUDA build. It then runs `pip check` and
 `tools/runtime/verify_runtime_pins.py` (a stdlib comparison of installed
 distributions against the constraints, which ignores unpinned extras) in both

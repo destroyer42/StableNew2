@@ -5,8 +5,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: minmax(0, 1fr);
-  gap: 0.3rem;
-  padding: 0 0.3rem;
+  gap: var(--s2);
+  padding: 0 var(--s1);
   align-items: stretch; /* the stage centres what it holds; a clip's cell is the row it is in, whatever its own size */
   align-content: stretch;
 }
@@ -32,10 +32,10 @@
   top: 0.25rem;
   left: 0.25rem;
   max-width: calc(100% - 0.5rem);
-  padding: 0.05rem 0.4rem;
+  padding: 0 var(--s2);
   border-radius: 0.6rem;
-  background: rgb(0 0 0 / 0.6);
-  font-size: 0.75rem;
+  background: var(--shade);
+  font-size: var(--text-xs);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -44,12 +44,12 @@
 
 /* The second chip row: the numbers of the clips, ⇆ and ★ Best. */
 .cr-members { justify-content: center; }
-.cr-members .cg-pick { padding: 0.2rem 0.55rem; }
-.cr-members .cg-pick[aria-pressed="true"], .cr-members [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.cr-members .cg-pick { padding: var(--s1) var(--s2); }
+.cr-members .cg-pick[aria-pressed="true"], .cr-members [aria-pressed="true"] { background: var(--accent); color: var(--on-fill); border-color: var(--accent); }
 .cr-members .cg-pick.decided { opacity: 0.55; }
-.cr-members .cg-best[aria-pressed="true"] { background: var(--favorite); border-color: var(--favorite); color: #1b1500; }
+.cr-members .cg-best[aria-pressed="true"] { background: var(--favorite); border-color: var(--favorite); color: var(--on-favorite); }
 .cr-members button:disabled { opacity: 0.35; }
 
 /* The choices: Delete, Keep, and the button that says what it does, in as many words as fit on two lines. */
 .crg .actions { grid-template-columns: 3rem 1fr 1fr 1.5fr 3rem; }
-.crg .actions .rest { background: var(--accent); border-color: var(--accent); font-size: 0.78rem; line-height: 1.1; }
+.crg .actions .rest { background: var(--accent); color: var(--on-fill); border-color: var(--accent); font-size: var(--text-xs); line-height: 1.1; }
