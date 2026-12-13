@@ -83,6 +83,7 @@ from src.video.follow_clip import (
     cached_engine,
     follow_engine,
     follow_form,
+    pose_cache_offered,
     prepare_follow,
     prepare_follow_whole,
 )
@@ -94,6 +95,7 @@ from src.video.motion_presets import (
     preset_by_id,
     preset_duration_seconds,
 )
+from src.video.pose_cache_default import pose_cache_default
 from src.video.workflow_warnings import accepted_workflow_warnings
 
 log = logging.getLogger(__name__)
@@ -169,6 +171,7 @@ class _Ask:
     whole: bool = False
     blend: int = 0
     cache: bool = False
+    cache_default: bool = False
 
 
 def _seeded(values: dict[str, Any], seed: int) -> tuple[int, int | None]:
@@ -216,7 +219,8 @@ def _checked(
     chosen_seed, explicit = _seeded(values, seed)
     whole = values.get(KEY_WHOLE_DRIVER) is True
     blend = int(values.get(KEY_JOIN_BLEND) or 0)
-    cache = values.get(KEY_POSE_CACHE) is True
+    cache_default = pose_cache_offered(engine) and pose_cache_default()  # a choice sent wins
+    cache = values.get(KEY_POSE_CACHE, cache_default) is True
     if blend and not whole:
         raise ActionRefused("setting_invalid")  # a blend belongs to the whole-movement clip
     seconds = values.get("duration_seconds")
@@ -238,6 +242,7 @@ def _checked(
         whole,
         blend,
         cache,
+        cache_default,
     )
     return ask, chosen_seed, outcome.clamped
 
@@ -608,7 +613,7 @@ class FollowHandler(ControlHandler):
             ("smooth", "on" if values.get("smooth", True) else "off", "on"),
             (KEY_WHOLE_DRIVER, "on" if ask.whole else "off", "off"),
             (KEY_JOIN_BLEND, f"{ask.blend} frames", "0 frames"),
-            (KEY_POSE_CACHE, "on" if ask.cache else "off", "off"),
+            (KEY_POSE_CACHE, "on" if ask.cache else "off", "on" if ask.cache_default else "off"),
             ("prompt", short(values.get("prompt", "")), ""),
         ):
             plain = key == "align" and ask.align == ALIGN_FIT and vary != "align"

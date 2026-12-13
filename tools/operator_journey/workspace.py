@@ -41,6 +41,8 @@ _COMMITTED_READ_ONLY = frozenset(
         # NAME-INFO's checked-in stage and model display names (src/pipeline/output_naming.py). The owner's untracked
         # config/output_model_names.local.json override is operator data and stays protected.
         "config/output_model_names.json",
+        # The checked-in host declaration: its RAM class sets the Pose cache default (pose_cache_default.py).
+        "config/declared_host.json",
     }
 )
 _ENV_KEYS = (

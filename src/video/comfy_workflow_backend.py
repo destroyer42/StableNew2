@@ -114,6 +114,7 @@ from src.video.wan_helper_loras import (
     verified_record,
 )
 from src.video.workflow_asset_integrity import configured_asset_issues, model_folders
+from src.video.workflow_catalog_wan_animate2 import is_cache_version
 from src.video.workflow_compiler import WorkflowCompiler
 from src.video.workflow_frame_count import (
     frame_count_policy,
@@ -151,14 +152,13 @@ def _release_owned_runtime_after_job(spec: Any) -> bool:
 
 def _keep_warm_seconds(spec: Any) -> float:
     """Idle grace (seconds) a release-after-job workflow keeps its owned runtime warm for the next job; 0 = none."""
-
     policy = (getattr(spec, "backend_defaults", None) or {}).get("runtime_policy")
-    if not isinstance(policy, Mapping):
+    key = (getattr(spec, "workflow_id", ""), getattr(spec, "workflow_version", ""))
+    if not isinstance(policy, Mapping) or is_cache_version(*key):  # cache slot = pose only
         return 0.0
     value = policy.get("keep_warm_between_jobs_seconds")
-    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
-        return 0.0
-    return float(value)
+    number = value if isinstance(value, int | float) and not isinstance(value, bool) else 0
+    return float(number) if number > 0 else 0.0
 
 
 def _output_stem(request: VideoExecutionRequest) -> str:

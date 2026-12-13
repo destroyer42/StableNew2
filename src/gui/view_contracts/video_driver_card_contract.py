@@ -147,7 +147,7 @@ WHOLE_DRIVER_NOTE: Final = (
 )
 POSE_CACHE_NOTE: Final = (
     "Pose cache: works out the movement part of each step once and reuses it, so a clip can be faster. "
-    "Needs about 32 GB of free RAM; off by default."
+    "Needs about 32 GB of free RAM; on by default on a 64 GB PC."
 )
 
 

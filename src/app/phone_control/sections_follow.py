@@ -23,6 +23,7 @@ from src.video.follow_clip import (
 )
 from src.video.motion_presets import NO_PRESET_ID, NO_PRESET_LABEL, PRESETS
 from src.video.motion_rerun import PROMPT_MAX, SEED_RANDOM
+from src.video.pose_cache_default import pose_cache_default
 from src.video.whole_driver_plan import MAX_JOIN_BLEND_FRAMES
 
 ACTION: Final = "follow_motion"
@@ -133,7 +134,7 @@ def follow_set(engine: FollowEngine) -> dict[str, Any]:
                 KEY_POSE_CACHE,
                 "Pose cache",
                 "toggle",
-                default=False,
+                default=pose_cache_default(),
                 group="advanced",
                 help="Works out the movement part of each step once and reuses it: faster, but needs about 32 GB of free RAM.",
             )
