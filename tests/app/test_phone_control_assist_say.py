@@ -40,6 +40,8 @@ from tests.app.test_phone_control_assist_retry import APPROVAL, use_retry_assist
 from tests.helpers.review_gateway_fakes import validate_def
 
 SENTENCE = "try it with a different model and follow my words harder"
+#: The words of it that ask for a setting, as a first-run answer quotes them.
+QUOTE = "follow my words harder"
 
 
 @pytest.fixture
@@ -81,6 +83,7 @@ def test_a_sentence_picks_an_action_then_fills_its_form_in_one_wait(phone):
     assert first.kind is SuggestionKind.PHONE_ACTION and first.goal_text == SENTENCE
     offered = [name for name, _line in first.action_lines]
     assert offered == [name for name, _ in assist_say.PICTURE_ACTIONS] + [NO_ACTION]
+    assert first.action_lines[-1] == assist_say.PICTURE_NONE
     assert not first.positive_text and not first.image_jpeg and not first.setting_lines
 
     pick(phone.ai, "another_model")
@@ -94,7 +97,7 @@ def test_a_sentence_picks_an_action_then_fills_its_form_in_one_wait(phone):
     assert second.first_run, "asked what the sentence names, not what to fix"
     assert not second.advice_findings and not second.kept_settings
 
-    phone.ai.advise(("cfg", "9", "Follows the words harder."))
+    phone.ai.advise(("cfg", "9", "Follows the words harder.", QUOTE))
     [ack] = phone.acks_for(record)
 
     summary = ack["receipt"]["action_summary"]
@@ -117,7 +120,9 @@ def test_two_settings_from_one_sentence_each_come_as_their_own_entry(phone):
     phone.acks_for(record)
     pick(phone.ai, "another_model")
     phone.acks_for(record)
-    phone.ai.advise(("cfg", "9", "Follows the words."), ("steps", "40", "More steps."))
+    phone.ai.advise(
+        ("cfg", "9", "Follows the words.", QUOTE), ("steps", "40", "More steps.", "harder")
+    )
 
     found = answered(phone, record)
     assert [entry["values"] for entry in found["suggestions"]] == [{"cfg": 9.0}, {"steps": 40}]
@@ -137,6 +142,83 @@ def test_a_sentence_that_names_no_setting_is_a_full_answer(phone):
     assert (found["action"], found["suggestions"]) == ("another_model", [])
     assert "unavailable" not in found and "retry" not in found
     validate_def(found, "control_result_assist")
+
+
+def test_the_phone_gets_only_the_settings_the_sentences_words_asked_for(phone):
+    record = say(phone)
+    phone.acks_for(record)
+    pick(phone.ai, "another_model")
+    phone.acks_for(record)
+    second = phone.ai.requests[1]
+    assert second.done_by == assist_say.DONE_BY["another_model"]
+    phone.ai.advise(
+        ("cfg", "9", "Follows the words.", QUOTE),
+        ("steps", "40", "More steps.", "take more care"),
+        ("seed", "new", "A new seed."),
+    )
+
+    found = answered(phone, record)
+    assert [entry["values"] for entry in found["suggestions"]] == [{"cfg": 9.0}]
+    validate_def(found, "control_result_assist")
+
+
+def test_entries_nothing_in_the_sentence_asked_for_leave_a_full_answer(phone):
+    record = say(phone)
+    phone.acks_for(record)
+    pick(phone.ai, "another_model")
+    phone.acks_for(record)
+    phone.ai.advise(("cfg", "9", "Follows the words."), ("steps", "40", "More.", "extra care"))
+
+    found = answered(phone, record)
+    assert (found["action"], found["suggestions"]) == ("another_model", [])
+    assert "unavailable" not in found and "retry" not in found
+
+
+def test_every_action_says_what_it_does_left_alone():
+    offered = dict((*assist_say.PICTURE_ACTIONS, *assist_say.CLIP_ACTIONS))
+
+    assert set(assist_say.DONE_BY) == set(offered)
+    assert all(line.isprintable() and len(line) <= 300 for line in assist_say.DONE_BY.values())
+    assert all(assist_say.DONE_BY[name] != line for name, line in offered.items())
+
+
+@pytest.mark.parametrize(
+    ("said", "action", "key", "value"),
+    [
+        ("animate it so the reeds sway", "make_video", "motion", "the reeds sway"),
+        ("another model, with a tin kettle on the sill", "another_model", "prompt_extra", None),
+    ],
+)
+def test_words_the_sentence_wants_added_reach_the_phones_answer(phone, said, action, key, value):
+    quote = "the reeds sway" if action == "make_video" else "a tin kettle on the sill"
+    record = say(phone, said)
+    phone.acks_for(record)
+    pick(phone.ai, action)
+    assert phone.acks_for(record) == []
+    second = phone.ai.requests[1]
+    assert second.done_by == assist_say.DONE_BY[action]
+    assert key in {name for name, _line in second.setting_lines}
+
+    phone.ai.advise((key, value or quote, "What the sentence asks for.", quote))
+    found = answered(phone, record)
+
+    assert [entry["values"] for entry in found["suggestions"]] == [{key: value or quote}]
+
+
+@pytest.mark.parametrize(
+    ("said", "presets"), [("make the reeds sway", []), ("a subtle sway", ["subtle"])]
+)
+def test_a_preset_reaches_the_phone_only_when_the_words_name_it(phone, said, presets):
+    record = say(phone, said)
+    phone.acks_for(record)
+    pick(phone.ai, "make_video")
+    phone.acks_for(record)
+    phone.ai.advise(("motion", "sway", "Asked for.", "sway"), ("preset", "subtle", "Gentle.", said))
+
+    found = answered(phone, record)
+
+    values = [entry["values"] for entry in found["suggestions"]]
+    assert values == [{"motion": "sway"}, *({"preset": name} for name in presets)]
 
 
 def test_both_questions_share_the_one_time_limit(phone):
@@ -167,7 +249,7 @@ def test_settings_that_fail_the_forms_checks_are_dropped_and_the_action_stays(ph
     phone.acks_for(record)
     pick(phone.ai, "another_model")
     phone.acks_for(record)
-    phone.ai.advise(("no_such_setting", "1", "x"), ("sampler", "not a sampler", "x"))
+    phone.ai.advise(("no_such_setting", "1", "x", QUOTE), ("sampler", "not a sampler", "x", QUOTE))
 
     found = answered(phone, record)
     assert (found["action"], found["suggestions"]) == ("another_model", [])
@@ -222,6 +304,9 @@ def test_a_clip_is_offered_the_clip_actions_only():
     names = [name for name, _ in assist_say.action_lines(context, Path("a clip.mp4"))]
 
     assert names == [name for name, _ in assist_say.CLIP_ACTIONS] + [NO_ACTION]
+    # Only a clip's way out speaks of the finished file; a picture cannot be played backwards.
+    assert assist_say.action_lines(context, Path("a clip.mp4"))[-1] == assist_say.CLIP_NONE
+    assert "backwards" not in assist_say.PICTURE_NONE[1]
 
 
 @pytest.mark.parametrize(
@@ -317,7 +402,7 @@ def test_the_one_retry_after_a_refusal_asks_both_questions_of_the_uncensored_mod
     phone.acks_for(again)
     pick(phone.ai, "another_model")
     phone.acks_for(again)
-    phone.ai.advise(("cfg", "9", "Follows the words harder."))
+    phone.ai.advise(("cfg", "9", "Follows the words harder.", QUOTE))
 
     assert answered(phone, again)["action"] == "another_model"
     assert phone.ai.one_offs == [None, APPROVAL, APPROVAL]
