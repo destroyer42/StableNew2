@@ -256,8 +256,7 @@ from **movie_clips** and **SVD** appear first in the Videos view. Use **Source f
 Reprocess, movie_clips, SVD, video_eval, or other Output folders. Nested folders are included. **Video Review** uses
 the reports in video_eval for clip evaluation and CSV ratings.
 
-A full scan reads at most 500,000 media files and 1,000,000 folder entries, newest folders first, so a limit leaves
-out only the oldest files and the app log says so. Prompt, tag, and seed indexing has a
+Full scans are bounded to 500,000 media files and 1,000,000 entries. Prompt, tag, and seed indexing has a
 separate 128 MiB metadata budget. A visible limit or scan error preserves available results. **Refresh Output**
 restarts a completed or failed scan. Filename browsing and image previews are available while metadata is indexed.
 The paired Site resumes scan refreshes when the operator returns to the library. Original media stays in Output.
