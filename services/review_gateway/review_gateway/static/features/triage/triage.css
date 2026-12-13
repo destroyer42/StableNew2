@@ -147,5 +147,8 @@ body:has(.decide) #update { top: env(safe-area-inset-top); }
 .last .chiprow input { min-height: var(--target); }
 /* A shorter reason box until something is typed, so a first reason is in sight beside it even with Undo. */
 .last .chipline .note-line { flex-basis: 6rem; }
-body:has(.decide) #undo { bottom: env(safe-area-inset-bottom); right: var(--s2); min-height: var(--target); }
+/* A rescue wider than the line wraps inside it, so all of it is seen whatever the font (PHONE-UX-07). */
+.last .chipline .rescue { max-width: 100%; white-space: normal; line-height: 1.15; }
+/* A set width, inside the room the row leaves: the font must not push Undo onto the row. */
+body:has(.decide) #undo { bottom: env(safe-area-inset-bottom); right: var(--s2); width: 4.75rem; min-height: var(--target); padding: 0; }
 body:has(#undo:not([hidden])) .decide > .last { padding-right: 5.25rem; }
