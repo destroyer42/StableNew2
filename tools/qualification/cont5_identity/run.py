@@ -548,7 +548,7 @@ def _collect(
         return
     clip = step.clip
     target = layout.clip_path(clip.clip_id)
-    if graphs_mod.SAVE_CLASS[clip.arm] == "SaveVideo":
+    if graphs_mod.SAVE_CLASS[step.graph_kind] == "SaveVideo":
         _download(client, items[0], target)
         if plan_mod.file_sha256(target) in input_digests:
             row["error"] = "the saved clip is byte for byte one of its own inputs"
@@ -588,13 +588,16 @@ def run_step(
     encode: Callable[[Path, int, Path], Path] = encode_frames,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
+    build: Callable[..., graphs_mod.Graph] = graph_for,
+    names: Callable[..., dict[str, str]] = input_names,
+    collect: Callable[..., None] = _collect,
 ) -> dict[str, Any]:
     """Run one job; the returned row is what ``results.json`` keeps. Raises ``RunStopped`` where the run must stop."""
 
     from src.api.http_transport import DispatchOutcomeUnknown, HttpTransportError
 
     limit = float(plan["run"]["clip_limit_minutes"]) * 60.0
-    graph = graph_for(plan, step)
+    graph = build(plan, step)
     digest = graphs_mod.graph_digest(graph)
     row: dict[str, Any] = {
         "step_id": step.step_id,
@@ -619,7 +622,7 @@ def run_step(
     try:
         with sampler:
             input_digests = set()
-            row["inputs"] = input_names(plan, step)
+            row["inputs"] = names(plan, step)
             for name in row["inputs"].values():
                 path = layout.inputs / name
                 input_digest = plan_mod.file_sha256(path)
@@ -658,7 +661,7 @@ def run_step(
             if not items:
                 row["error"] = "the history entry has no saved result"
                 return row
-            _collect(client, plan, layout, step, items, input_digests, row, probe, encode)
+            collect(client, plan, layout, step, items, input_digests, row, probe, encode)
     except RunStopped:
         raise
     except HttpTransportError as exc:
@@ -733,6 +736,13 @@ def record_join(layout: Layout, digest: str, decision: str, reason: str) -> dict
 # ------------------------------------------------------------------------------ the run
 
 
+def _needs_corrected_frame(step: Step, results: Mapping[str, Any]) -> str | None:
+    if step.kind == "clip" and step.arm == "redraw":
+        if completed_row(results, f"{step.case}__edit") is None:
+            return "its corrected frame was never made"
+    return None
+
+
 def run_study(
     plan: Mapping[str, Any],
     layout: Layout,
@@ -749,17 +759,27 @@ def run_study(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     vram_probe: Callable[[], int | None] = vram_used_mib,
+    steps: Sequence[Step] | None = None,
+    before_step: Callable[[Step, dict[str, Any]], str | None] = _needs_corrected_frame,
+    build: Callable[..., graphs_mod.Graph] = graph_for,
+    names: Callable[..., dict[str, str]] = input_names,
+    collect: Callable[..., None] = _collect,
+    digest: str = "",
 ) -> dict[str, Any]:
-    """Run every job that is not finished, in order. Returns the saved results."""
+    """Run every job that is not finished, in order. Returns the saved results.
 
-    digest = plan_mod.plan_digest(plan)
+    A later study passes its own ``steps`` (which have no join check), how to build, feed and collect each one, its plan
+    digest, and ``before_step``: it readies a job's inputs and returns why the job is skipped, or ``None``.
+    """
+
+    digest = digest or plan_mod.plan_digest(plan)
     results = load_results(layout, digest)
     submitted = load_submitted(layout)
     state: dict[str, Any] = {"client": None}
     make_sampler = sampler_factory or (lambda pid: Sampler(pid, vram=vram_used_mib))
     max_wait = float(plan["run"]["queue_wait_hours"]) * 3600.0
-    steps = steps_of(plan)
-    fallbacks = {step.step_id: step for step in fallback_steps(plan)}
+    fallbacks = {} if steps is not None else {s.step_id: s for s in fallback_steps(plan)}
+    steps = steps_of(plan) if steps is None else list(steps)
 
     def stop_runtime() -> None:
         runtime.stop()
@@ -803,8 +823,8 @@ def run_study(
             problems: set[str] = set()
             # setting B's graphs are checked now too, not only once the join check has failed
             wanted = [s for s in [*steps, *fallbacks.values()] if s.profile == step.profile]
-            for other in {(s.graph_kind, s.setting): s for s in wanted}.values():
-                problems.update(graphs_mod.graph_problems(graph_for(plan, other), info))
+            for other in {(s.arm, s.graph_kind, s.setting): s for s in wanted}.values():
+                problems.update(graphs_mod.graph_problems(build(plan, other), info))
             if problems:
                 raise RunStopped(
                     "the graphs do not match this ComfyUI: " + "; ".join(sorted(problems))
@@ -833,10 +853,10 @@ def run_study(
             if attempts_of(submitted, step.step_id) >= MAX_ATTEMPTS:
                 log(f"{step.step_id}: already attempted {MAX_ATTEMPTS} times; skipped")
                 continue
-            if step.kind == "clip" and step.arm == "redraw":
-                if completed_row(results, f"{step.case}__edit") is None:
-                    log(f"{step.step_id}: its corrected frame was never made; skipped")
-                    continue
+            skip = before_step(step, results)
+            if skip:
+                log(f"{step.step_id}: {skip}; skipped")
+                continue
             while True:
                 waited = gate(step.step_id)
                 client = client_for(step)
@@ -854,6 +874,9 @@ def run_study(
                     encode=encode,
                     sleep=sleep,
                     clock=clock,
+                    build=build,
+                    names=names,
+                    collect=collect,
                 )
                 row["queue_waited_seconds"] = waited
                 row["error_class"] = classify_error(row["error"]) if row["error"] else ""
