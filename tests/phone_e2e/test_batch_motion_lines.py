@@ -10,7 +10,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, pair, wait_for
+from tests.phone_e2e.harness import RUN, hook, pair, wait_for
 from tests.phone_e2e.test_assist import answer
 from tests.phone_e2e.test_batch_clips import controls, open_sheet, result, select, summary
 from tests.phone_e2e.test_batch_continue import do_entry, requests, start
@@ -223,7 +223,7 @@ def clip_sheet(phone, gateway, entry: str) -> list[str]:
     tiles = start(phone, gateway)
     phone.set_viewport_size({"width": 375, "height": 812})
     ids = select(phone, tiles, 2)
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     do_entry(phone, entry).click()
     phone.get_by_role("button", name="Motion ideas ▸").click()
     phone.get_by_role("tab", name="Each clip").click()

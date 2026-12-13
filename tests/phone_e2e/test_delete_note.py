@@ -119,6 +119,7 @@ def test_text_typed_after_the_hold_is_not_lost_by_the_next_swipe(phone, gateway)
     swipe(phone, 220, 0)  # a swipe takes no focus from the text: nothing says it is finished
     expect(phone.locator(".chiprow-title")).to_have_text("Kept → Gallery (default)")
     release_held(phone)
+    wait_for(lambda: not unsent(phone), what="both sent", page=phone)  # read as the PC only then
 
     records = sent(gateway, 2)
     assert records["lib-n0______"]["decision"] == deleted(revision, ["other"], "too dark")

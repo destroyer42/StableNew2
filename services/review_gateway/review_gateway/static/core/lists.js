@@ -3,7 +3,9 @@
 // as before, with the six reason tags and no lanes (design 3.8), so a new phone works with an older PC.
 
 import { actionLabel, refreshSection, section } from "./catalog.js";
-import { closeSheet, el, sheet, toast } from "./dom.js";
+import { closeSheet, el, toast } from "./dom.js";
+import { icon } from "./kit/icons.js";
+import { openSheet } from "./kit/sheet.js";
 import { LABELS, t } from "./labels.js";
 import { canQueue } from "./session.js";
 import { readSetting, writeSetting } from "./settings.js";
@@ -110,7 +112,7 @@ function chipGroup(hook, label, entries, pressed, onTap) {
         hook: "chips.choice",
         "aria-pressed": String(pressed(entry.id)),
         onclick: () => onTap(entry.id),
-      }),
+      }, [entry.opens ? icon("open") : null]),
     ),
   );
 }
@@ -127,7 +129,7 @@ function toggled(state, id) {
 // LANE-FREE: the lanes as chips for one item, ``current`` pressed. ``pick`` gets the lane member ({id, album?}); a lane
 // with albums asks which one first.
 export function laneChips(lists, media, current, pick, cancel = closeSheet) {
-  const lanes = lanesFor(lists, media).map((lane) => (takesAlbum(lane) ? { ...lane, label: `${lane.label} ▾` } : lane));
+  const lanes = lanesFor(lists, media).map((lane) => (takesAlbum(lane) ? { ...lane, opens: true } : lane));
   return chipGroup("chips.lanes", t("core.lane_for_item"), lanes, (id) => id === current, (id) => {
     if (!takesAlbum(laneOf(lists, id))) return pick({ id });
     pickAlbum(lists, (album) => pick(album ? { id, album: albumMember(album) } : { id }), cancel);
@@ -157,7 +159,7 @@ export function choiceNodes(lists, media, state, options) {
     return [rescueButton, noteLine(state, noted), chips].filter(Boolean);
   }
   const fallback = defaultLane(lists, media);
-  const lanes = lanesFor(lists, media).map((lane) => (takesAlbum(lane) ? { ...lane, label: `${lane.label} ▾` } : lane));
+  const lanes = lanesFor(lists, media).map((lane) => (takesAlbum(lane) ? { ...lane, opens: true } : lane));
   const pick = (id) => {
     const lane = laneOf(lists, id);
     const chosen = (album) => set({ lane: album ? { id, album: albumMember(album) } : id === fallback ? null : { id } });
@@ -222,8 +224,8 @@ export function pickAlbum(lists, onPick, onCancel = closeSheet) {
     const listedAlready = listed.find((album) => album.label === name);
     choose(listedAlready ? { id: listedAlready.id, label: listedAlready.label } : { name });
   };
-  sheet(
-    el("h2", { text: t("core.gallery_album") }),
+  openSheet(
+    { title: t("core.gallery_album") },
     el("p", { class: "muted", text: t("core.album_also") }),
     el("div", { class: "choices" }, [
       el("button", { type: "button", text: t("core.run_album_only"), hook: "album.run-only", onclick: () => choose(null) }),
@@ -273,8 +275,8 @@ export function decisionSheet({ verdict, media, count, max, warnings = [], apply
       },
     });
     go.disabled = tooMany || count === 0;
-    sheet(
-      el("h2", { text: t(verdict === "keep" ? "core.keep_n" : "core.delete_n", { n: count }) }),
+    openSheet(
+      { title: t(verdict === "keep" ? "core.keep_n" : "core.delete_n", { n: count }) },
       lists && verdict === "keep" ? el("p", { class: "muted", text: t("core.to_lane", { lane: laneText(lists, state.lane, media) }) }) : null,
       ...chips,
       ...warnings.map((text) => el("p", { text })),

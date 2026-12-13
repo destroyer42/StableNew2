@@ -15,7 +15,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, decisions, pair, release_held, wait_for
+from tests.phone_e2e.harness import RUN, decisions, hook, pair, release_held, wait_for
 from tests.phone_e2e.test_batch_select import (
     QUEUE,
     contribute,
@@ -311,7 +311,7 @@ def test_select_all_select_waiting_and_do_act_only_on_what_is_shown(phone, gatew
     phone.get_by_role("button", name="Select waiting", exact=True).click()
     expect(status(phone)).to_have_text("3 selected")
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     phone.locator(".do-entry").click()
     expect(phone.locator(".select-tools")).to_have_count(0)
     assert phone.evaluate("window.queued") == ids[:3]

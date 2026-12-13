@@ -28,8 +28,9 @@ const node = (tag) => ({
   setAttribute(name, value) { this.attrs[name] = value; },
   addEventListener(name, listener) { this.listeners[name] = listener; },
   remove() {},
+  content: { firstElementChild: { namespaceURI: "svg" } }, // index.html's #svg-seed
 });
-globalThis.document = { getElementById: () => node("div"), createElement: node, body: node("body") };
+globalThis.document = { getElementById: () => node("div"), createElement: node, createElementNS: (_space, tag) => node(tag), body: node("body") };
 const store = new Map();
 globalThis.localStorage = {
   getItem: (name) => (store.has(name) ? store.get(name) : null),

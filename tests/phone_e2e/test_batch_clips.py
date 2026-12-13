@@ -12,7 +12,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, pair, wait_for
 from tests.phone_e2e.test_clip_lab import FULL, engine
 from tests.phone_e2e.test_recipe_editor import clip, publish_editor
 from tests.phone_e2e.test_review_lanes_triage import long_press
@@ -85,7 +85,7 @@ def select(phone, tiles, count: int) -> list[str]:
 
 
 def open_sheet(phone, count: int) -> None:
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     phone.locator(".do-entry", has_text="Make clips").click()
     expect(phone.get_by_role("heading", name=f"Make {count} clips")).to_be_visible()
 
@@ -353,4 +353,4 @@ def test_a_pc_that_does_not_offer_batches_has_no_make_clips(phone, gateway) -> N
     tiles.nth(1).click()
 
     expect(phone.locator(".selectbar").get_by_role("button")).to_have_text(["Delete ▾", "Keep ▾"])
-    expect(phone.get_by_role("button", name="Do ▾")).to_have_count(0)
+    expect(hook(phone, "core.do")).to_have_count(0)

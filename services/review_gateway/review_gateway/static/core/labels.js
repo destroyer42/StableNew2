@@ -20,6 +20,7 @@ export const LABELS =
       "retry": "Try with the uncensored model"
     },
     "core": {
+      "app_title": "StableNew Review", "page_title": "{screen} · StableNew Review", "kit_page": "Component kit",
       "review": "Review", "cancel": "Cancel", "close": "Close", "try_again": "Try again", "batch": "Batch",
       "and": " and ", "show_more": "Show more",
       "reason": {
@@ -55,7 +56,7 @@ export const LABELS =
       "show": "Show", "all": "All", "pictures": "Pictures", "clips": "Clips",
       "no_pictures": "No pictures here.", "no_clips": "No clips here.", "show_all": "Show all",
       "nothing_to_select": "Nothing to select", "selected": "{n} selected", "stop_selecting": "Stop selecting",
-      "do": "Do ▾", "do_with": "Do with {n} selected",
+      "do": "Do", "do_with": "Do with {n} selected",
       "do_limit": "Actions take {max} at a time: the first {max} in screen order.", "applies": "{n} of {total}",
       "settings": "Settings", "unknown": "unknown",
       "repair_confirm": "The gateway cannot be reached. Repair removes the saved app, so it will not open until the gateway is back. Continue?",
@@ -157,6 +158,25 @@ export const LABELS =
       "workflows": "Workflows", "place_open": "{place} ▸",
       "full_resolution": "Full resolution", "loading_full": "Loading full resolution…",
       "full_failed": "Could not load the full-resolution image."
+    },
+    "kit": {
+      "title": "Component kit", "tapped": "Tapped", "undo": "Undo", "put_back": "Put back", "close": "Close",
+      "part": {
+        "button": "Buttons", "chip": "Chips", "row": "Rows", "card": "Card", "tile": "Tiles", "decisions": "Decision bar",
+        "segmented": "Segmented control", "status": "Status chips", "sheet": "Sheets", "snackbar": "Snackbar",
+        "empty": "Empty state", "icons": "Icons"
+      },
+      "kind": {"plain": "Plain", "primary": "Primary", "keep": "Keep", "delete": "Delete", "favorite": "Favorite", "quiet": "Quiet"},
+      "state": {"waiting": "Waiting", "running": "Running", "done": "Done", "failed": "Failed"},
+      "view": {"list": "List", "grid": "Grid", "large": "Large"},
+      "off": "Not available", "more": "More", "large": "Large button", "chip": "Choice", "chip_on": "Chosen",
+      "chip_opens": "Opens a picker", "row": "A row", "row_opens": "A row that opens a sheet", "detail": "Second line of sample words",
+      "card": "A card", "tile": "Picture", "tile_new": "New picture", "tile_chosen": "Chosen picture", "badge": "3",
+      "open_half": "Half sheet", "open_full": "Full sheet", "open_fit": "Fitted sheet",
+      "sheet_title": {"half": "Half-height sheet", "full": "Full-height sheet", "fit": "Fitted sheet"},
+      "sheet_text": "Back, Escape or a tap outside closes this.", "field": "A field", "sheet_next": "Next sheet",
+      "delete_sample": "Delete a sample", "deleted": "1 sample deleted",
+      "empty": "Nothing here", "empty_text": "Sample pictures show up here.", "try_sample": "Try again"
     },
     "clips": {
       "suggested": "Suggested: {list}.",
