@@ -112,3 +112,38 @@ def test_end_to_end_a_new_unformatted_module_that_swallows_an_exception_fails_th
         assert "S110 REGRESSION: src/_p1_5_probe_swallow.py" in joined
     finally:
         probe.unlink()
+
+
+def test_complexity_counts_are_ratcheted_per_file_in_both_directions() -> None:
+    problems = ratchets.compare_rules(
+        {"src/a.py": {"C901": 2}, "src/clean.py": {"C901": 1}},
+        {"src/a.py": {"C901": 1}, "src/b.py": {"C901": 1}},
+    )
+    assert [p.split(":")[0:2] for p in problems] == [
+        ["C901 REGRESSION", " src/a.py"],
+        ["C901 IMPROVED", " src/b.py"],
+        ["C901 REGRESSION", " src/clean.py"],
+    ]
+    assert "split the function" in problems[0] and "--update" in problems[1]
+
+
+def test_end_to_end_a_new_function_over_complexity_25_fails_even_with_noqa() -> None:
+    """Real ruff: 24 branches is complexity 25 and passes; 25 branches is 26 and is counted despite ``noqa``."""
+
+    def function(name: str, branches: int) -> str:
+        body = "".join(f"    if x == {i}:\n        return {i}\n" for i in range(branches))
+        return f"def {name}(x):  # noqa: C901\n{body}    return -1\n"
+
+    probe = ROOT / "src" / "_audit_03_probe_complexity.py"
+    probe.write_text(function("at_the_limit", 24) + "\n\n" + function("over", 25), encoding="utf-8")
+    try:
+        _files, counts = ratchets.collect()
+        _base_files, base_counts = ratchets.load_baseline()
+        assert counts["src/_audit_03_probe_complexity.py"] == {"C901": 1}
+        problems = ratchets.compare_rules(counts, base_counts)
+        assert [p for p in problems if "_audit_03_probe_complexity" in p][0].startswith(
+            "C901 REGRESSION: src/_audit_03_probe_complexity.py: 1 finding(s), baseline 0"
+        )
+        assert [p for p in problems if "_audit_03_probe_complexity" not in p] == []
+    finally:
+        probe.unlink()

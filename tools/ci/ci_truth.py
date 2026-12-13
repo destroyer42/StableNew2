@@ -118,6 +118,8 @@ def ratchet_figures(root: Path = ROOT) -> dict[str, int] | None:
             "utils importing upward": rule_total(arch_counts, "utils_upward_imports"),
             "controller importing the GUI": rule_total(arch_counts, "controller_gui_imports"),
             "non-atomic writes": rule_total(arch_counts, "non_atomic_writes"),
+            "broad excepts": rule_total(arch_counts, "broad_excepts"),
+            "functions over complexity 25": rule_total(rule_counts, "C901"),
         }
     except (KeyError, TypeError, AttributeError, ValueError):
         return None

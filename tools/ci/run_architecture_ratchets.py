@@ -20,6 +20,8 @@ must have none, and an improvement must be locked in with ``--update``.
   torn or empty file when the host dies mid-write, so a persisted store goes through ``atomic_io``. A site that is
   deliberately not atomic (an operator-chosen export, a file that already stages a temp file and replaces it, an
   exclusive create) is allowlisted with its reason; every other remaining site is recorded debt that may only shrink.
+* **broad_excepts** - ``except Exception`` (alone or in a tuple) and bare ``except:`` handlers in ``src`` (AUDIT-03),
+  counted from the syntax tree, so a ``noqa`` comment, a log call or a re-raise does not exempt one.
 
 Pure ``ast`` (no imports of application code), so it is instant and identical on every platform.
 
@@ -76,7 +78,10 @@ RULES = (
     "controller_gui_imports",
     "ai_assist_forbidden_imports",
     "non_atomic_writes",
+    "broad_excepts",
 )
+#: What a regression message tells the author to do, for the rules where one instruction fits every case.
+RULE_ADVICE = {"broad_excepts": "catch a named exception"}
 
 
 def _relative(path: Path) -> str:
@@ -133,6 +138,19 @@ def _is_non_atomic_write(call: ast.Call) -> bool:
     return _is_write_open(call)
 
 
+def _is_broad_except(caught: ast.expr | None) -> bool:
+    """A bare ``except:``, or one that names ``Exception`` itself or inside a tuple."""
+
+    if caught is None:
+        return True
+    names = caught.elts if isinstance(caught, ast.Tuple) else [caught]
+    return any(
+        (isinstance(name, ast.Name) and name.id == "Exception")
+        or (isinstance(name, ast.Attribute) and ast.unparse(name) == "builtins.Exception")
+        for name in names
+    )
+
+
 def _imported_src_packages(node: ast.AST) -> list[str]:
     """First package below ``src`` for each absolute ``src.<pkg>`` import in this statement."""
 
@@ -169,6 +187,9 @@ def scan_source(relative: str, source: str) -> dict[str, int]:
                 counts["raw_threads"] += 1
             if not atomic_exempt and _is_non_atomic_write(node):
                 counts["non_atomic_writes"] += 1
+        elif isinstance(node, ast.ExceptHandler):
+            if _is_broad_except(node.type):
+                counts["broad_excepts"] += 1
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             packages = _imported_src_packages(node)
             if in_utils and any(p in UTILS_UPWARD_PACKAGES for p in packages):
@@ -202,7 +223,8 @@ def compare(current: dict[str, dict[str, int]], baseline: dict[str, dict[str, in
             have, allowed = current.get(path, {}).get(rule, 0), baseline.get(path, {}).get(rule, 0)
             if have > allowed:
                 problems.append(
-                    f"{rule} REGRESSION: {path}: {have} (baseline {allowed}); see the rule in tools/ci/run_architecture_ratchets.py"
+                    f"{rule} REGRESSION: {path}: {have} (baseline {allowed}); "
+                    + RULE_ADVICE.get(rule, "see the rule in tools/ci/run_architecture_ratchets.py")
                 )
             elif have < allowed:
                 problems.append(

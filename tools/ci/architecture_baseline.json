@@ -1,98 +1,1019 @@
 {
   "schema_version": 1,
   "counts": {
+    "src/ai_assist/host.py": {
+      "broad_excepts": 1
+    },
+    "src/ai_assist/observe.py": {
+      "broad_excepts": 1
+    },
+    "src/ai_assist/remote.py": {
+      "broad_excepts": 1
+    },
     "src/ai_assist/runtime.py": {
       "non_atomic_writes": 2
     },
+    "src/ai_assist/service.py": {
+      "broad_excepts": 11
+    },
+    "src/api/client.py": {
+      "broad_excepts": 35
+    },
+    "src/api/forge_client.py": {
+      "broad_excepts": 1
+    },
+    "src/api/healthcheck.py": {
+      "broad_excepts": 4
+    },
+    "src/api/http_transport.py": {
+      "broad_excepts": 2
+    },
+    "src/api/webui_api.py": {
+      "broad_excepts": 7
+    },
+    "src/api/webui_identity_attestation.py": {
+      "broad_excepts": 1
+    },
     "src/api/webui_process_manager.py": {
-      "daemon_threads": 2
+      "daemon_threads": 2,
+      "broad_excepts": 41
+    },
+    "src/api/webui_resource_service.py": {
+      "broad_excepts": 4
+    },
+    "src/api/webui_resources.py": {
+      "broad_excepts": 5
+    },
+    "src/api/webui_runtime_identity.py": {
+      "broad_excepts": 5
+    },
+    "src/app/batch_inbox/controls.py": {
+      "broad_excepts": 3
+    },
+    "src/app/batch_inbox/pickup.py": {
+      "broad_excepts": 1
+    },
+    "src/app/batch_inbox/rating_sitting.py": {
+      "broad_excepts": 1
+    },
+    "src/app/batch_inbox/service.py": {
+      "broad_excepts": 9
+    },
+    "src/app/frame_retention_service.py": {
+      "broad_excepts": 1
+    },
+    "src/app/job_database_care.py": {
+      "broad_excepts": 2
+    },
+    "src/app/live_update.py": {
+      "broad_excepts": 1
+    },
+    "src/app/live_update_remote.py": {
+      "broad_excepts": 5
+    },
+    "src/app/optional_dependency_probes.py": {
+      "broad_excepts": 1
+    },
+    "src/app/phone_control/assist.py": {
+      "broad_excepts": 8
+    },
+    "src/app/phone_control/assist_kept.py": {
+      "broad_excepts": 1
+    },
+    "src/app/phone_control/assist_say.py": {
+      "broad_excepts": 1
+    },
+    "src/app/phone_control/clip_batch.py": {
+      "broad_excepts": 1
+    },
+    "src/app/phone_control/clip_estimate.py": {
+      "broad_excepts": 1
+    },
+    "src/app/phone_control/engine_info.py": {
+      "broad_excepts": 1
+    },
+    "src/app/phone_control/follow.py": {
+      "broad_excepts": 3
+    },
+    "src/app/phone_control/frame_still.py": {
+      "broad_excepts": 1
+    },
+    "src/app/phone_control/learned.py": {
+      "broad_excepts": 1
+    },
+    "src/app/phone_control/learning.py": {
+      "broad_excepts": 1
+    },
+    "src/app/phone_control/motion_harvest.py": {
+      "broad_excepts": 2
+    },
+    "src/app/phone_control/motion_prompts.py": {
+      "broad_excepts": 2
+    },
+    "src/app/phone_control/prep_worker.py": {
+      "broad_excepts": 1
+    },
+    "src/app/phone_control/prompt_edit.py": {
+      "broad_excepts": 3
+    },
+    "src/app/phone_control/queue_depth.py": {
+      "broad_excepts": 2
+    },
+    "src/app/phone_control/queue_ops.py": {
+      "broad_excepts": 3
+    },
+    "src/app/phone_control/recipes.py": {
+      "broad_excepts": 2
+    },
+    "src/app/phone_control/replay_job.py": {
+      "broad_excepts": 1
+    },
+    "src/app/phone_control/run_pack.py": {
+      "broad_excepts": 2
+    },
+    "src/app/phone_control/sections.py": {
+      "broad_excepts": 1
+    },
+    "src/app/phone_control/sections_queue.py": {
+      "broad_excepts": 2
+    },
+    "src/app/review_gateway_actions.py": {
+      "broad_excepts": 8
+    },
+    "src/app/review_gateway_catalog.py": {
+      "broad_excepts": 3
+    },
+    "src/app/review_gateway_lanes.py": {
+      "broad_excepts": 2
+    },
+    "src/app/review_gateway_origin.py": {
+      "broad_excepts": 1
+    },
+    "src/app/review_gateway_publish.py": {
+      "broad_excepts": 7
+    },
+    "src/app/review_gateway_scrub.py": {
+      "broad_excepts": 1
+    },
+    "src/app/review_gateway_sync.py": {
+      "broad_excepts": 3
+    },
+    "src/app/runtime_stack.py": {
+      "broad_excepts": 3
+    },
+    "src/app/site_phone_admission.py": {
+      "broad_excepts": 2
+    },
+    "src/app/site_phone_eval.py": {
+      "broad_excepts": 1
+    },
+    "src/app/site_phone_followup.py": {
+      "broad_excepts": 1
+    },
+    "src/app/site_phone_preview_host.py": {
+      "broad_excepts": 1
+    },
+    "src/app/site_queue_bridge.py": {
+      "broad_excepts": 1
+    },
+    "src/cli.py": {
+      "broad_excepts": 1
     },
     "src/conditioning/reference_map/providers.py": {
       "non_atomic_writes": 1
     },
     "src/conditioning/reference_map/worker.py": {
-      "non_atomic_writes": 1
+      "non_atomic_writes": 1,
+      "broad_excepts": 1
+    },
+    "src/config/app_config.py": {
+      "broad_excepts": 18
     },
     "src/controller/app_controller.py": {
       "daemon_threads": 1,
-      "controller_gui_imports": 3
+      "controller_gui_imports": 3,
+      "broad_excepts": 78
+    },
+    "src/controller/app_controller_services/ai_assist_integration.py": {
+      "broad_excepts": 10
+    },
+    "src/controller/app_controller_services/application_runtime_coordinator.py": {
+      "broad_excepts": 4
+    },
+    "src/controller/app_controller_services/auto_look.py": {
+      "broad_excepts": 3
+    },
+    "src/controller/app_controller_services/background_task_coordinator.py": {
+      "broad_excepts": 2
+    },
+    "src/controller/app_controller_services/batch_inbox_actions.py": {
+      "broad_excepts": 1
+    },
+    "src/controller/app_controller_services/diagnostics_coordinator.py": {
+      "broad_excepts": 5
+    },
+    "src/controller/app_controller_services/diagnostics_read_model.py": {
+      "broad_excepts": 21
+    },
+    "src/controller/app_controller_services/dispatch_hold_status.py": {
+      "broad_excepts": 1
+    },
+    "src/controller/app_controller_services/learning_completion_router.py": {
+      "broad_excepts": 1
+    },
+    "src/controller/app_controller_services/pack_draft_service.py": {
+      "broad_excepts": 4
+    },
+    "src/controller/app_controller_services/pack_model_batch_recipes.py": {
+      "broad_excepts": 2
+    },
+    "src/controller/app_controller_services/pack_model_batch_service.py": {
+      "broad_excepts": 5
+    },
+    "src/controller/app_controller_services/pack_settings_apply_service.py": {
+      "broad_excepts": 1
+    },
+    "src/controller/app_controller_services/queue_projection.py": {
+      "broad_excepts": 2
+    },
+    "src/controller/app_controller_services/queue_removal.py": {
+      "broad_excepts": 1
+    },
+    "src/controller/app_controller_services/run_submission_service.py": {
+      "broad_excepts": 3
+    },
+    "src/controller/app_controller_services/shutdown_coordinator.py": {
+      "broad_excepts": 9
+    },
+    "src/controller/app_controller_services/video_actions.py": {
+      "broad_excepts": 4
+    },
+    "src/controller/batch_operations_service.py": {
+      "broad_excepts": 4
+    },
+    "src/controller/batch_output_resolution.py": {
+      "broad_excepts": 1
     },
     "src/controller/core_pipeline_controller.py": {
-      "controller_gui_imports": 1
+      "controller_gui_imports": 1,
+      "broad_excepts": 13
+    },
+    "src/controller/generation_profile_controller.py": {
+      "broad_excepts": 3
+    },
+    "src/controller/global_prompt_policy_service.py": {
+      "broad_excepts": 1
+    },
+    "src/controller/gpu_loss_coordinator.py": {
+      "broad_excepts": 4
+    },
+    "src/controller/job_execution_controller.py": {
+      "broad_excepts": 6
+    },
+    "src/controller/job_history_service.py": {
+      "broad_excepts": 5
+    },
+    "src/controller/job_lifecycle_logger.py": {
+      "broad_excepts": 1
+    },
+    "src/controller/job_service.py": {
+      "broad_excepts": 15
+    },
+    "src/controller/movie_clips_submission_service.py": {
+      "broad_excepts": 1
+    },
+    "src/controller/pipeline_controller.py": {
+      "broad_excepts": 45
+    },
+    "src/controller/pipeline_controller_services/history_handoff_service.py": {
+      "broad_excepts": 1
+    },
+    "src/controller/pipeline_controller_services/queue_commands.py": {
+      "broad_excepts": 3
     },
     "src/controller/process_auto_scanner_service.py": {
-      "raw_threads": 1
+      "raw_threads": 1,
+      "broad_excepts": 13
     },
     "src/controller/prompt_pack_preflight.py": {
-      "controller_gui_imports": 1
+      "controller_gui_imports": 1,
+      "broad_excepts": 1
+    },
+    "src/controller/review_batch_service.py": {
+      "broad_excepts": 1
+    },
+    "src/controller/runtime_admission_hold.py": {
+      "broad_excepts": 2
+    },
+    "src/controller/runtime_state.py": {
+      "broad_excepts": 2
+    },
+    "src/controller/svd_controller.py": {
+      "broad_excepts": 2
+    },
+    "src/controller/video_motion_alignment_controller.py": {
+      "broad_excepts": 3
+    },
+    "src/controller/video_motion_library_controller.py": {
+      "broad_excepts": 1
+    },
+    "src/controller/webui_connection_controller.py": {
+      "broad_excepts": 7
+    },
+    "src/controller/webui_outage_coordinator.py": {
+      "broad_excepts": 10
+    },
+    "src/controller/webui_runtime_handoff.py": {
+      "broad_excepts": 6
+    },
+    "src/controller/webui_runtime_handoff_gate.py": {
+      "broad_excepts": 3
+    },
+    "src/controller/webui_runtime_probe.py": {
+      "broad_excepts": 1
+    },
+    "src/controller/whole_driver_clip.py": {
+      "broad_excepts": 1
+    },
+    "src/generation_profiles/identity.py": {
+      "broad_excepts": 2
+    },
+    "src/generation_profiles/store.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/api_status_panel.py": {
+      "broad_excepts": 4
+    },
+    "src/gui/app_state_v2.py": {
+      "broad_excepts": 8
+    },
+    "src/gui/base_generation_panel_v2.py": {
+      "broad_excepts": 21
+    },
+    "src/gui/batch_model_picker.py": {
+      "broad_excepts": 3
+    },
+    "src/gui/controllers/history_compare_service.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/controllers/history_iterate_service.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/controllers/learning_controller.py": {
+      "broad_excepts": 36
+    },
+    "src/gui/controllers/learning_stored_drafts.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/controllers/video_workspace_handoff.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/dropdown_loader_v2.py": {
+      "broad_excepts": 9
+    },
+    "src/gui/engine_settings_dialog.py": {
+      "broad_excepts": 4
+    },
+    "src/gui/generation_profile_strip.py": {
+      "broad_excepts": 5
+    },
+    "src/gui/gui_invoker.py": {
+      "broad_excepts": 3
+    },
+    "src/gui/history_browser_panel_v2.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/job_history_panel_v2.py": {
+      "broad_excepts": 13
+    },
+    "src/gui/live_update_dialog.py": {
+      "broad_excepts": 4
+    },
+    "src/gui/log_trace_panel_v2.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/main_window.py": {
+      "broad_excepts": 5
+    },
+    "src/gui/main_window_v2.py": {
+      "broad_excepts": 101
     },
     "src/gui/model_comparison_readiness.py": {
       "daemon_threads": 1,
-      "raw_threads": 1
+      "raw_threads": 1,
+      "broad_excepts": 1
+    },
+    "src/gui/model_list_adapter_v2.py": {
+      "broad_excepts": 3
+    },
+    "src/gui/model_policy_panel_projection.py": {
+      "broad_excepts": 6
+    },
+    "src/gui/model_readiness_presenter.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/models/prompt_pack_model.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/output_settings_panel_v2.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/panels_v2/api_failure_visualizer_v2.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/panels_v2/debug_hub_panel_v2.py": {
+      "broad_excepts": 11
+    },
+    "src/gui/panels_v2/job_explanation_panel_v2.py": {
+      "broad_excepts": 3
+    },
+    "src/gui/panels_v2/operator_readiness_panel_v2.py": {
+      "broad_excepts": 3
+    },
+    "src/gui/panels_v2/queue_panel_v2.py": {
+      "broad_excepts": 17
+    },
+    "src/gui/panels_v2/reprocess_panel_v2.py": {
+      "broad_excepts": 4
+    },
+    "src/gui/panels_v2/running_job_panel_v2.py": {
+      "broad_excepts": 5
+    },
+    "src/gui/pipeline_panel_v2.py": {
+      "broad_excepts": 6
+    },
+    "src/gui/presentation_actions.py": {
+      "broad_excepts": 3
+    },
+    "src/gui/preview_panel_v2.py": {
+      "broad_excepts": 12
+    },
+    "src/gui/prompt_ai_suggestions.py": {
+      "broad_excepts": 25
+    },
+    "src/gui/prompt_pack_adapter_v2.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/prompt_target_presenter.py": {
+      "broad_excepts": 4
+    },
+    "src/gui/prompt_workspace_state.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/randomizer_panel_v2.py": {
+      "broad_excepts": 7
+    },
+    "src/gui/review_batch_dialog.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/scrolling.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/settings_actions_presenter.py": {
+      "broad_excepts": 3
+    },
+    "src/gui/sidebar_panel_v2.py": {
+      "broad_excepts": 26
+    },
+    "src/gui/site_connection_dialog.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/smart_review_dialog.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/stage_cards_v2/adetailer_stage_card_v2.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/stage_cards_v2/advanced_img2img_stage_card_v2.py": {
+      "broad_excepts": 6
+    },
+    "src/gui/stage_cards_v2/advanced_txt2img_stage_card_v2.py": {
+      "broad_excepts": 16
+    },
+    "src/gui/stage_cards_v2/advanced_upscale_stage_card_v2.py": {
+      "broad_excepts": 4
+    },
+    "src/gui/status_bar_v2.py": {
+      "broad_excepts": 7
+    },
+    "src/gui/theme_v2.py": {
+      "broad_excepts": 9
+    },
+    "src/gui/tooltip.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/ui_dispatcher.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/utils/display_helpers.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/view_contracts/background_work.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/view_contracts/batch_operations_contract.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/view_contracts/motion_harvest_contract.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/view_contracts/review_workspace_contract.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/view_contracts/storyboard_import_contract.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/view_contracts/video_batch_contract.py": {
+      "broad_excepts": 3
+    },
+    "src/gui/view_contracts/video_experiment_contract.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/view_contracts/video_motion_readiness_contract.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/view_contracts/video_runtime_readiness_contract.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/views/character_training_frame.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/views/clip_pairs_pane.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/views/diagnostics_dashboard_v2.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/views/discovered_review_table.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/views/error_modal_v2.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/views/experiment_design_panel.py": {
+      "broad_excepts": 8
+    },
+    "src/gui/views/keep_rates_window.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/views/learning_analytics_panel.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/views/learning_loop_panes.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/views/learning_review_panel.py": {
+      "broad_excepts": 7
+    },
+    "src/gui/views/learning_tab_frame_v2.py": {
+      "broad_excepts": 21
+    },
+    "src/gui/views/model_evidence_window.py": {
+      "broad_excepts": 5
+    },
+    "src/gui/views/movie_clips_tab_frame_v2.py": {
+      "broad_excepts": 8
+    },
+    "src/gui/views/photo_optimize_tab_frame_v2.py": {
+      "broad_excepts": 10
+    },
+    "src/gui/views/pipeline_tab_frame_v2.py": {
+      "broad_excepts": 28
+    },
+    "src/gui/views/prompt_tab_frame_v2.py": {
+      "broad_excepts": 32
+    },
+    "src/gui/views/recipes_tab_v2.py": {
+      "broad_excepts": 5
+    },
+    "src/gui/views/review_tab_frame_v2.py": {
+      "broad_excepts": 9
+    },
+    "src/gui/views/stage_cards_panel_v2.py": {
+      "broad_excepts": 23
+    },
+    "src/gui/views/svd_tab_frame_v2.py": {
+      "broad_excepts": 20
+    },
+    "src/gui/views/video_eval_panel_v2.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/views/video_workflow_batch_panel_v2.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/views/video_workflow_experiment_panel_v2.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/views/video_workflow_motion_readiness_panel_v2.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/views/video_workflow_recipe_host.py": {
+      "broad_excepts": 5
+    },
+    "src/gui/views/video_workflow_runtime_strip_v2.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/views/video_workflow_tab_frame_v2.py": {
+      "broad_excepts": 5
+    },
+    "src/gui/widgets/action_explainer_panel_v2.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/widgets/config_sweep_widget_v2.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/widgets/controlnet_units_panel.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/widgets/embedding_picker_panel.py": {
+      "broad_excepts": 3
+    },
+    "src/gui/widgets/lora_picker_panel.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/widgets/matrix_helper_widget.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/widgets/matrix_tab_panel.py": {
+      "broad_excepts": 1
     },
     "src/gui/widgets/openpose_picker_panel.py": {
       "daemon_threads": 2,
-      "raw_threads": 1
+      "raw_threads": 1,
+      "broad_excepts": 3
+    },
+    "src/gui/widgets/reference_map_browser.py": {
+      "broad_excepts": 1
+    },
+    "src/gui/widgets/tab_overview_panel_v2.py": {
+      "broad_excepts": 2
+    },
+    "src/gui/zimage_optional_control_projection.py": {
+      "broad_excepts": 1
+    },
+    "src/gui_v2/adapters/learning_adapter_v2.py": {
+      "broad_excepts": 6
+    },
+    "src/gui_v2/ai_plan_advice.py": {
+      "broad_excepts": 1
+    },
+    "src/gui_v2/history_compare_model.py": {
+      "broad_excepts": 1
+    },
+    "src/gui_v2/history_iterate_model.py": {
+      "broad_excepts": 1
+    },
+    "src/gui_v2/recommendation_targets.py": {
+      "broad_excepts": 1
+    },
+    "src/gui_v2/reference_map_flow.py": {
+      "broad_excepts": 2
+    },
+    "src/history/observed_execution.py": {
+      "broad_excepts": 3
+    },
+    "src/image_backends/backend_capabilities.py": {
+      "broad_excepts": 1
+    },
+    "src/image_backends/comfy_image_backend.py": {
+      "broad_excepts": 9
+    },
+    "src/image_backends/comfy_sdxl_assets.py": {
+      "broad_excepts": 2
+    },
+    "src/image_backends/diffusers_backend.py": {
+      "broad_excepts": 5
+    },
+    "src/image_backends/diffusers_ideogram4_worker.py": {
+      "broad_excepts": 1
+    },
+    "src/image_backends/diffusers_residency.py": {
+      "broad_excepts": 1
+    },
+    "src/image_backends/forge_flux1_profile.py": {
+      "broad_excepts": 1
+    },
+    "src/image_backends/forge_identity_files.py": {
+      "broad_excepts": 1
+    },
+    "src/image_backends/forge_klein_readiness.py": {
+      "broad_excepts": 1
+    },
+    "src/image_backends/forge_webui_backend.py": {
+      "broad_excepts": 4
+    },
+    "src/image_backends/image_backend_types.py": {
+      "broad_excepts": 1
+    },
+    "src/image_backends/model_backend_routing.py": {
+      "broad_excepts": 1
+    },
+    "src/image_backends/model_inventory_reconcile.py": {
+      "broad_excepts": 1
+    },
+    "src/image_backends/model_policy.py": {
+      "broad_excepts": 1
+    },
+    "src/image_backends/model_readiness_probe.py": {
+      "broad_excepts": 2
+    },
+    "src/image_backends/sdxl_target.py": {
+      "broad_excepts": 1
+    },
+    "src/image_backends/webui_family_backend.py": {
+      "broad_excepts": 1
+    },
+    "src/learning/discovered_review_store.py": {
+      "broad_excepts": 5
+    },
+    "src/learning/draft_commit.py": {
+      "broad_excepts": 1
+    },
+    "src/learning/execution_controller.py": {
+      "broad_excepts": 4
+    },
+    "src/learning/experiment_reconciliation.py": {
+      "broad_excepts": 2
+    },
+    "src/learning/experiment_store.py": {
+      "broad_excepts": 1
+    },
+    "src/learning/feedback_save.py": {
+      "broad_excepts": 1
+    },
+    "src/learning/learning_analytics.py": {
+      "broad_excepts": 1
+    },
+    "src/learning/learning_record.py": {
+      "broad_excepts": 4
+    },
+    "src/learning/learning_record_builder.py": {
+      "broad_excepts": 1
+    },
+    "src/learning/lora_variable_service.py": {
+      "broad_excepts": 2
+    },
+    "src/learning/model_profiles.py": {
+      "broad_excepts": 2
+    },
+    "src/learning/output_scanner.py": {
+      "broad_excepts": 6
+    },
+    "src/learning/qualification_batch.py": {
+      "broad_excepts": 1
+    },
+    "src/learning/recommendation_engine.py": {
+      "broad_excepts": 2
+    },
+    "src/learning/video_quality_review.py": {
+      "broad_excepts": 1
     },
     "src/main.py": {
-      "daemon_threads": 2
+      "daemon_threads": 2,
+      "broad_excepts": 24
     },
     "src/migrations/sqlite_job_importer.py": {
-      "non_atomic_writes": 1
+      "non_atomic_writes": 1,
+      "broad_excepts": 2
     },
     "src/photo_optimize/migration.py": {
       "non_atomic_writes": 2
     },
+    "src/photo_optimize/store.py": {
+      "broad_excepts": 1
+    },
+    "src/pipeline/adetailer_effectiveness.py": {
+      "broad_excepts": 1
+    },
+    "src/pipeline/executor.py": {
+      "broad_excepts": 44
+    },
+    "src/pipeline/image_performance.py": {
+      "broad_excepts": 1
+    },
+    "src/pipeline/klein_edit_reprocess.py": {
+      "broad_excepts": 1
+    },
+    "src/pipeline/last_run_store_v2_5.py": {
+      "broad_excepts": 2
+    },
+    "src/pipeline/model_synchronizer.py": {
+      "broad_excepts": 2
+    },
+    "src/pipeline/openpose_compile.py": {
+      "broad_excepts": 1
+    },
+    "src/pipeline/pipeline_runner.py": {
+      "broad_excepts": 21
+    },
+    "src/pipeline/prompt_pack_job_builder.py": {
+      "broad_excepts": 5
+    },
+    "src/pipeline/replay_engine.py": {
+      "broad_excepts": 1
+    },
+    "src/pipeline/reprocess_config.py": {
+      "broad_excepts": 3
+    },
+    "src/pipeline/run_stage_handlers.py": {
+      "broad_excepts": 1
+    },
+    "src/pipeline/runtime_admission.py": {
+      "broad_excepts": 9
+    },
+    "src/pipeline/stage_artifact_writer.py": {
+      "broad_excepts": 6
+    },
     "src/pipeline/video.py": {
-      "non_atomic_writes": 1
+      "non_atomic_writes": 1,
+      "broad_excepts": 3
+    },
+    "src/pipeline/video_sequence_executor.py": {
+      "broad_excepts": 2
+    },
+    "src/prompting/pack_lora_evidence.py": {
+      "broad_excepts": 1
+    },
+    "src/prompting/pack_lora_selection.py": {
+      "broad_excepts": 1
     },
     "src/prompting/prompt_optimizer_registry.py": {
       "non_atomic_writes": 3
     },
+    "src/prompting/prompt_optimizer_service.py": {
+      "broad_excepts": 2
+    },
+    "src/promptpacks/storage.py": {
+      "broad_excepts": 1
+    },
+    "src/queue/batch_projection.py": {
+      "broad_excepts": 1
+    },
+    "src/queue/job_queue.py": {
+      "broad_excepts": 10
+    },
+    "src/queue/job_repository.py": {
+      "broad_excepts": 6
+    },
+    "src/queue/resource_peaks.py": {
+      "broad_excepts": 2
+    },
     "src/queue/single_node_runner.py": {
-      "raw_threads": 1
+      "raw_threads": 1,
+      "broad_excepts": 14
+    },
+    "src/refinement/detectors/opencv_face_detector.py": {
+      "broad_excepts": 3
+    },
+    "src/refinement/quality_metrics.py": {
+      "broad_excepts": 2
+    },
+    "src/refinement/subject_scale_policy_service.py": {
+      "broad_excepts": 1
+    },
+    "src/review/archive.py": {
+      "broad_excepts": 3
+    },
+    "src/review/assist/firewall_probe.py": {
+      "broad_excepts": 4
+    },
+    "src/review/assist/providers.py": {
+      "broad_excepts": 1
+    },
+    "src/review/clip_frames.py": {
+      "broad_excepts": 3
+    },
+    "src/review/clip_review.py": {
+      "broad_excepts": 1
+    },
+    "src/review/review_evidence.py": {
+      "broad_excepts": 2
+    },
+    "src/review/workspace_io.py": {
+      "broad_excepts": 1
+    },
+    "src/services/diagnostics_service_v2.py": {
+      "broad_excepts": 2
+    },
+    "src/services/duration_stats_service.py": {
+      "broad_excepts": 1
+    },
+    "src/services/operator_readiness_service.py": {
+      "broad_excepts": 5
     },
     "src/services/persistence_worker.py": {
       "daemon_threads": 1,
-      "raw_threads": 1
+      "raw_threads": 1,
+      "broad_excepts": 3
+    },
+    "src/services/queue_idle_report.py": {
+      "broad_excepts": 1
+    },
+    "src/services/runtime_transition_service.py": {
+      "broad_excepts": 10
+    },
+    "src/services/runtime_warm_hold.py": {
+      "broad_excepts": 4
+    },
+    "src/services/ui_state_store.py": {
+      "broad_excepts": 2
     },
     "src/services/watchdog_system_v2.py": {
-      "raw_threads": 1
+      "raw_threads": 1,
+      "broad_excepts": 10
+    },
+    "src/state/output_routing.py": {
+      "broad_excepts": 4
     },
     "src/training/character_embedder.py": {
       "daemon_threads": 1,
-      "raw_threads": 1
+      "raw_threads": 1,
+      "broad_excepts": 3
+    },
+    "src/training/lora_manager.py": {
+      "broad_excepts": 1
+    },
+    "src/training/style_lora_manager.py": {
+      "broad_excepts": 2
+    },
+    "src/utils/api_failure_store_v2.py": {
+      "broad_excepts": 2
+    },
+    "src/utils/bounded_work_pool.py": {
+      "broad_excepts": 1
+    },
+    "src/utils/cgroup_v2.py": {
+      "broad_excepts": 7
     },
     "src/utils/config.py": {
-      "utils_upward_imports": 2
+      "utils_upward_imports": 2,
+      "broad_excepts": 12
+    },
+    "src/utils/config_helpers.py": {
+      "broad_excepts": 1
+    },
+    "src/utils/contention_lock.py": {
+      "broad_excepts": 1
+    },
+    "src/utils/debug_shutdown_inspector.py": {
+      "broad_excepts": 2
     },
     "src/utils/diagnostics_bundle_v2.py": {
       "raw_threads": 1,
       "utils_upward_imports": 2,
-      "non_atomic_writes": 1
+      "non_atomic_writes": 1,
+      "broad_excepts": 15
+    },
+    "src/utils/file_access_log_v2_5_2025_11_26.py": {
+      "broad_excepts": 1
     },
     "src/utils/file_io.py": {
       "utils_upward_imports": 2,
-      "non_atomic_writes": 1
+      "non_atomic_writes": 1,
+      "broad_excepts": 9
     },
     "src/utils/gpu_device_health.py": {
       "daemon_threads": 1,
-      "raw_threads": 1
+      "raw_threads": 1,
+      "broad_excepts": 1
+    },
+    "src/utils/gpu_survivor_telemetry.py": {
+      "broad_excepts": 10
     },
     "src/utils/graceful_exit.py": {
-      "utils_upward_imports": 1
+      "utils_upward_imports": 1,
+      "broad_excepts": 6
     },
     "src/utils/image_metadata.py": {
-      "utils_upward_imports": 1
+      "utils_upward_imports": 1,
+      "broad_excepts": 11
+    },
+    "src/utils/image_utils.py": {
+      "broad_excepts": 1
     },
     "src/utils/logger.py": {
-      "non_atomic_writes": 2
+      "non_atomic_writes": 2,
+      "broad_excepts": 12
+    },
+    "src/utils/logging_helpers_v2.py": {
+      "broad_excepts": 1
+    },
+    "src/utils/lora_keyword_detector.py": {
+      "broad_excepts": 4
     },
     "src/utils/managed_process.py": {
-      "daemon_threads": 1
+      "daemon_threads": 1,
+      "broad_excepts": 9
+    },
+    "src/utils/process_container_v2.py": {
+      "broad_excepts": 2
+    },
+    "src/utils/process_inspector_v2.py": {
+      "broad_excepts": 10
     },
     "src/utils/prompt_pack_utils.py": {
-      "utils_upward_imports": 1
+      "utils_upward_imports": 1,
+      "broad_excepts": 1
     },
     "src/utils/prompt_packs.py": {
       "utils_upward_imports": 2
@@ -101,16 +1022,130 @@
       "utils_upward_imports": 2
     },
     "src/utils/single_instance.py": {
-      "daemon_threads": 1
+      "daemon_threads": 1,
+      "broad_excepts": 4
     },
     "src/utils/snapshot_builder_v2.py": {
-      "utils_upward_imports": 4
+      "utils_upward_imports": 4,
+      "broad_excepts": 3
+    },
+    "src/utils/system_info_v2.py": {
+      "broad_excepts": 3
+    },
+    "src/utils/thread_registry.py": {
+      "broad_excepts": 1
     },
     "src/utils/watchdog_v2.py": {
-      "utils_upward_imports": 1
+      "utils_upward_imports": 1,
+      "broad_excepts": 4
+    },
+    "src/utils/webui_discovery.py": {
+      "broad_excepts": 2
+    },
+    "src/utils/webui_resource_names.py": {
+      "broad_excepts": 1
+    },
+    "src/video/comfy_api_client.py": {
+      "broad_excepts": 1
+    },
+    "src/video/comfy_healthcheck.py": {
+      "broad_excepts": 4
+    },
+    "src/video/comfy_process_manager.py": {
+      "broad_excepts": 5
+    },
+    "src/video/comfy_progress.py": {
+      "broad_excepts": 1
+    },
+    "src/video/comfy_workflow_backend.py": {
+      "broad_excepts": 14
+    },
+    "src/video/container_metadata.py": {
+      "broad_excepts": 4
+    },
+    "src/video/depth_map_resolver.py": {
+      "broad_excepts": 4
+    },
+    "src/video/driving_video_inspection.py": {
+      "broad_excepts": 1
+    },
+    "src/video/frames_out.py": {
+      "broad_excepts": 1
+    },
+    "src/video/motion_alignment_lineup.py": {
+      "broad_excepts": 1
+    },
+    "src/video/motion_conversion/batch.py": {
+      "broad_excepts": 1
     },
     "src/video/motion_conversion/conversion_service.py": {
       "non_atomic_writes": 2
+    },
+    "src/video/motion_conversion/diagnostics.py": {
+      "broad_excepts": 1
+    },
+    "src/video/motion_library/harvest_service.py": {
+      "broad_excepts": 1
+    },
+    "src/video/motion_prompt_ideas.py": {
+      "broad_excepts": 5
+    },
+    "src/video/motion_source_preparation.py": {
+      "broad_excepts": 1
+    },
+    "src/video/restoration/codeformer.py": {
+      "broad_excepts": 1
+    },
+    "src/video/sequence_admission.py": {
+      "broad_excepts": 1
+    },
+    "src/video/sequence_frames.py": {
+      "broad_excepts": 2
+    },
+    "src/video/svd_capabilities.py": {
+      "broad_excepts": 4
+    },
+    "src/video/svd_portable_provenance.py": {
+      "broad_excepts": 3
+    },
+    "src/video/svd_postprocess.py": {
+      "broad_excepts": 2
+    },
+    "src/video/svd_postprocess_worker.py": {
+      "broad_excepts": 3
+    },
+    "src/video/svd_preprocess.py": {
+      "broad_excepts": 3
+    },
+    "src/video/svd_runner.py": {
+      "broad_excepts": 9
+    },
+    "src/video/svd_service.py": {
+      "broad_excepts": 18
+    },
+    "src/video/video_eval_identity.py": {
+      "broad_excepts": 1
+    },
+    "src/video/video_eval_run.py": {
+      "broad_excepts": 1
+    },
+    "src/video/video_export.py": {
+      "broad_excepts": 1
+    },
+    "src/video/video_review_group.py": {
+      "broad_excepts": 2
+    },
+    "src/video/video_workflow_batch.py": {
+      "broad_excepts": 5
+    },
+    "src/video/video_workflow_njr_builder.py": {
+      "broad_excepts": 2
+    },
+    "src/video/workflow_preflight.py": {
+      "broad_excepts": 3
+    },
+    "src/video/workflow_source_preparation.py": {
+      "broad_excepts": 2
     }
   }
 }

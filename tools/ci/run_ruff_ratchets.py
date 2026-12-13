@@ -1,15 +1,17 @@
-"""Ruff-based ratchets: formatting and blind/silent exception handling (audit P1-5).
+"""Ruff-based ratchets: formatting, blind/silent exception handling and function complexity (audit P1-5, AUDIT-03).
 
 A big-bang reformat of ~400 files would conflict with every in-flight branch, and 2,000+ broad or silent ``except`` blocks
-cannot be fixed at once, so both are ratchets over a checked-in baseline (``tools/ci/ruff_ratchet_baseline.json``):
+cannot be fixed at once, so these are ratchets over a checked-in baseline (``tools/ci/ruff_ratchet_baseline.json``):
 
 * **format** - a file that ``ruff format`` would change may not be added to the set; a file outside the baseline must be
   formatted. A baselined file that becomes formatted must be removed (``--update``), so formatting only spreads inward.
 * **rules** - per ``src`` file and rule, the number of ``BLE001`` (blind ``except Exception``), ``S110`` (``except: pass``) and
   ``S112`` (``except: continue``) findings may not exceed the baseline. New code cannot add a swallowed failure; fixing one
   must be locked in.
+* **complexity** - per ``src`` file, the number of functions over McCabe complexity 25 (``C901``) may not grow, and a
+  file with none may not gain one. ``noqa`` comments do not exempt a function.
 
-Both use the pinned ruff (requirements-dev.txt) and the project's configuration, so results are the same on every machine.
+All use the pinned ruff (requirements-dev.txt) and the project's configuration, so results are the same on every machine.
 
     python tools/ci/run_ruff_ratchets.py            # check
     python tools/ci/run_ruff_ratchets.py --update   # rewrite the baseline after a deliberate improvement
@@ -27,7 +29,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE_PATH = ROOT / "tools" / "ci" / "ruff_ratchet_baseline.json"
 SCHEMA_VERSION = 1
-RULES = ("BLE001", "S110", "S112")
+EXCEPTION_RULES = ("BLE001", "S110", "S112")
+COMPLEXITY_RULE = "C901"
+MAX_COMPLEXITY = 25
+RULES = (*EXCEPTION_RULES, COMPLEXITY_RULE)
 RULE_SCOPE = "src"
 
 _WOULD_REFORMAT = re.compile(r"^Would reformat: (?P<path>.+?)\s*$")
@@ -48,11 +53,11 @@ def parse_unformatted(output: str) -> list[str]:
     return sorted(files)
 
 
-def parse_rule_counts(raw_json: str) -> dict[str, dict[str, int]]:
+def parse_rule_counts(*raw_json: str) -> dict[str, dict[str, int]]:
     """``{file: {rule: count}}`` from ``ruff check --output-format json`` (paths made repo-relative POSIX)."""
 
     counts: dict[str, dict[str, int]] = {}
-    for item in json.loads(raw_json or "[]"):
+    for item in [item for raw in raw_json for item in json.loads(raw or "[]")]:
         code = item.get("code")
         if code not in RULES:
             continue
@@ -87,8 +92,13 @@ def compare_rules(
         for rule in RULES:
             have, allowed = current.get(path, {}).get(rule, 0), baseline.get(path, {}).get(rule, 0)
             if have > allowed:
+                advice = (
+                    f"split the function (complexity over {MAX_COMPLEXITY})"
+                    if rule == COMPLEXITY_RULE
+                    else "handle the specific exception or log it"
+                )
                 problems.append(
-                    f"{rule} REGRESSION: {path}: {have} finding(s), baseline {allowed}; handle the specific exception or log it"
+                    f"{rule} REGRESSION: {path}: {have} finding(s), baseline {allowed}; {advice}"
                 )
             elif have < allowed:
                 problems.append(
@@ -103,19 +113,24 @@ def collect() -> tuple[list[str], dict[str, dict[str, int]]]:
         raise RuntimeError(
             f"ruff format failed (exit {formatted.returncode}):\n{formatted.stdout}\n{formatted.stderr}"
         )
-    checked = _ruff(
-        "check",
-        RULE_SCOPE,
-        "--select",
-        ",".join(RULES),
-        "--output-format",
-        "json",
-        "--no-cache",
-        "--exit-zero",
-    )
-    if checked.returncode != 0:
-        raise RuntimeError(f"ruff check failed (exit {checked.returncode}):\n{checked.stderr}")
-    return parse_unformatted(formatted.stdout + formatted.stderr), parse_rule_counts(checked.stdout)
+    report = ("--output-format", "json", "--no-cache", "--exit-zero")
+    outputs = []
+    for selection in (
+        ("--select", ",".join(EXCEPTION_RULES)),
+        # A second run: ignoring noqa here must not change what the exception rules count.
+        (
+            "--select",
+            COMPLEXITY_RULE,
+            "--config",
+            f"lint.mccabe.max-complexity={MAX_COMPLEXITY}",
+            "--ignore-noqa",
+        ),
+    ):
+        checked = _ruff("check", RULE_SCOPE, *selection, *report)
+        if checked.returncode != 0:
+            raise RuntimeError(f"ruff check failed (exit {checked.returncode}):\n{checked.stderr}")
+        outputs.append(checked.stdout)
+    return parse_unformatted(formatted.stdout + formatted.stderr), parse_rule_counts(*outputs)
 
 
 def load_baseline(path: Path = BASELINE_PATH) -> tuple[list[str], dict[str, dict[str, int]]]:
@@ -138,7 +153,11 @@ def write_baseline(
             "metric": "files `ruff format --check` would reformat",
             "files": files,
         },
-        "rules": {"metric": f"findings per {RULE_SCOPE} file", "counts": counts},
+        "rules": {
+            "metric": f"findings per {RULE_SCOPE} file; {COMPLEXITY_RULE} counts functions over "
+            f"complexity {MAX_COMPLEXITY}",
+            "counts": counts,
+        },
     }
     path.write_text(
         json.dumps(payload, indent=2, sort_keys=False) + "\n", encoding="utf-8", newline="\n"

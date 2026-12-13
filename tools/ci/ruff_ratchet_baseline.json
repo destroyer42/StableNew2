@@ -338,10 +338,17 @@
     ]
   },
   "rules": {
-    "metric": "findings per src file",
+    "metric": "findings per src file; C901 counts functions over complexity 25",
     "counts": {
+      "src/ai_assist/contracts.py": {
+        "C901": 1
+      },
+      "src/ai_assist/validators.py": {
+        "C901": 1
+      },
       "src/api/client.py": {
         "BLE001": 23,
+        "C901": 1,
         "S110": 4
       },
       "src/api/healthcheck.py": {
@@ -365,14 +372,30 @@
         "BLE001": 5,
         "S110": 4
       },
+      "src/app/job_database_care.py": {
+        "C901": 1
+      },
       "src/app/optional_dependency_probes.py": {
         "BLE001": 1
+      },
+      "src/app/phone_control/recipes.py": {
+        "C901": 1
+      },
+      "src/app/site_library_reconcile.py": {
+        "C901": 1
+      },
+      "src/app/site_queue_bridge.py": {
+        "C901": 1
+      },
+      "src/assets/registry.py": {
+        "C901": 1
       },
       "src/config/app_config.py": {
         "BLE001": 18
       },
       "src/controller/app_controller.py": {
         "BLE001": 59,
+        "C901": 1,
         "S110": 26,
         "S112": 2
       },
@@ -383,6 +406,9 @@
       "src/controller/app_controller_services/run_submission_service.py": {
         "BLE001": 1,
         "S110": 1
+      },
+      "src/controller/app_controller_services/shutdown_coordinator.py": {
+        "C901": 1
       },
       "src/controller/core_pipeline_controller.py": {
         "BLE001": 13,
@@ -408,6 +434,7 @@
       },
       "src/controller/pipeline_controller.py": {
         "BLE001": 40,
+        "C901": 1,
         "S110": 21
       },
       "src/controller/pipeline_controller_services/history_handoff_service.py": {
@@ -421,6 +448,9 @@
       },
       "src/controller/prompt_pack_preflight.py": {
         "BLE001": 1
+      },
+      "src/controller/review_batch_service.py": {
+        "C901": 1
       },
       "src/controller/runtime_state.py": {
         "BLE001": 2
@@ -447,6 +477,7 @@
       },
       "src/gui/controllers/learning_controller.py": {
         "BLE001": 31,
+        "C901": 1,
         "S110": 8,
         "S112": 3
       },
@@ -479,6 +510,7 @@
       },
       "src/gui/main_window_v2.py": {
         "BLE001": 98,
+        "C901": 3,
         "S110": 66,
         "S112": 1
       },
@@ -529,6 +561,7 @@
       },
       "src/gui/preview_panel_v2.py": {
         "BLE001": 11,
+        "C901": 1,
         "S110": 3
       },
       "src/gui/prompt_pack_adapter_v2.py": {
@@ -562,6 +595,7 @@
       },
       "src/gui/stage_cards_v2/advanced_txt2img_stage_card_v2.py": {
         "BLE001": 16,
+        "C901": 1,
         "S110": 8,
         "S112": 1
       },
@@ -612,6 +646,7 @@
       },
       "src/gui/views/experiment_design_panel.py": {
         "BLE001": 8,
+        "C901": 1,
         "S110": 3
       },
       "src/gui/views/learning_analytics_panel.py": {
@@ -641,6 +676,7 @@
       },
       "src/gui/views/prompt_tab_frame_v2.py": {
         "BLE001": 32,
+        "C901": 1,
         "S110": 14
       },
       "src/gui/views/review_tab_frame_v2.py": {
@@ -703,17 +739,29 @@
         "BLE001": 6,
         "S112": 1
       },
+      "src/image_backends/comfy_qwen_image_profile.py": {
+        "C901": 1
+      },
+      "src/image_backends/diffusers_ideogram4_profile.py": {
+        "C901": 1
+      },
       "src/image_backends/forge_klein_readiness.py": {
         "BLE001": 1
       },
       "src/image_backends/forge_webui_backend.py": {
         "BLE001": 2
       },
+      "src/image_backends/forge_zimage_profile.py": {
+        "C901": 1
+      },
       "src/learning/discovered_review_store.py": {
         "BLE001": 5
       },
       "src/learning/experiment_store.py": {
         "BLE001": 1
+      },
+      "src/learning/fix_strength.py": {
+        "C901": 1
       },
       "src/learning/learning_analytics.py": {
         "BLE001": 1,
@@ -730,17 +778,24 @@
         "BLE001": 2,
         "S110": 2
       },
+      "src/learning/model_comparison.py": {
+        "C901": 1
+      },
       "src/learning/model_profiles.py": {
         "BLE001": 2
       },
       "src/learning/output_scanner.py": {
         "BLE001": 6
       },
+      "src/learning/qualification_review.py": {
+        "C901": 1
+      },
       "src/learning/recommendation_engine.py": {
         "BLE001": 2
       },
       "src/main.py": {
         "BLE001": 19,
+        "C901": 1,
         "S110": 9
       },
       "src/migrations/sqlite_job_importer.py": {
@@ -749,8 +804,12 @@
       "src/photo_optimize/store.py": {
         "BLE001": 1
       },
+      "src/pipeline/config_merger_v2.py": {
+        "C901": 1
+      },
       "src/pipeline/executor.py": {
-        "BLE001": 36
+        "BLE001": 36,
+        "C901": 4
       },
       "src/pipeline/last_run_store_v2_5.py": {
         "BLE001": 2
@@ -759,7 +818,8 @@
         "BLE001": 2
       },
       "src/pipeline/pipeline_runner.py": {
-        "BLE001": 16
+        "BLE001": 16,
+        "C901": 1
       },
       "src/pipeline/prompt_pack_job_builder.py": {
         "BLE001": 5
@@ -870,6 +930,9 @@
         "BLE001": 4,
         "S110": 4
       },
+      "src/utils/managed_process.py": {
+        "C901": 1
+      },
       "src/utils/process_container_v2.py": {
         "BLE001": 2
       },
@@ -908,19 +971,39 @@
         "BLE001": 2
       },
       "src/video/comfy_workflow_backend.py": {
-        "BLE001": 2
+        "BLE001": 2,
+        "C901": 1
       },
       "src/video/container_metadata.py": {
         "BLE001": 4
       },
       "src/video/driving_video_inspection.py": {
-        "BLE001": 1
+        "BLE001": 1,
+        "C901": 1
+      },
+      "src/video/motion_alignment_compatibility.py": {
+        "C901": 1
+      },
+      "src/video/motion_library/harvest.py": {
+        "C901": 1
+      },
+      "src/video/motion_library/search.py": {
+        "C901": 1
+      },
+      "src/video/motion_source_preparation.py": {
+        "C901": 1
       },
       "src/video/restoration/codeformer.py": {
         "BLE001": 1
       },
+      "src/video/sequence_admission.py": {
+        "C901": 1
+      },
       "src/video/svd_capabilities.py": {
         "BLE001": 4
+      },
+      "src/video/svd_history.py": {
+        "C901": 1
       },
       "src/video/svd_portable_provenance.py": {
         "BLE001": 2
@@ -938,6 +1021,7 @@
       },
       "src/video/svd_runner.py": {
         "BLE001": 3,
+        "C901": 1,
         "S110": 1
       },
       "src/video/svd_service.py": {
@@ -949,7 +1033,8 @@
         "S112": 1
       },
       "src/video/video_workflow_njr_builder.py": {
-        "BLE001": 1
+        "BLE001": 1,
+        "C901": 1
       }
     }
   }
