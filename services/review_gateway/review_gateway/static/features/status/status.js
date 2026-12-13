@@ -4,6 +4,7 @@ import { ApiError, api, idempotencyKey } from "../../core/api.js";
 import { el, show, toast } from "../../core/dom.js";
 import { confirmSheet } from "../../core/confirm.js";
 import { t } from "../../core/labels.js";
+import { pace } from "../../core/live.js";
 import { refresh, route } from "../../core/router.js";
 import { canUpdate, loadScopes } from "../../core/session.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
@@ -213,7 +214,7 @@ export async function showUpdate(view) {
   if (pending || (status && status.update.state === "in_progress")) {
     updateTimer = setTimeout(() => {
       if (view.alive() && !document.hidden) refresh();
-    }, UPDATE_POLL_MS);
+    }, pace(UPDATE_POLL_MS, Date.now()));
   }
 }
 

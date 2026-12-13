@@ -4,6 +4,7 @@
 import { api } from "./api.js";
 import { bus } from "./bus.js";
 import { el } from "./dom.js";
+import { pace } from "./live.js";
 import { readSetting, writeSetting } from "./settings.js";
 import { REASONS } from "./text.js";
 
@@ -197,25 +198,40 @@ const SECTION = "rg.section.";
 const SECTION_NAME =
   /^(settings|engines|packs|recipes|recipes\/[0-9]{1,3}|recipe_forms|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|ai_looks|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3})$/;
 const asked = new Map(); // name -> when the gateway was last asked for it
+const unanswered = new Set(); // the names it gave no answer for that time
 
 // The copy kept on this phone, or null.
 export const section = (name) => readSetting(SECTION + name, null);
 
 // Reads the section again, at most once in ``maxAgeMs``. No answer, or any refusal but "there is none", keeps the copy.
 export async function refreshSection(name, maxAgeMs = 60000) {
-  if (!SECTION_NAME.test(name) || Date.now() - (asked.get(name) ?? -Infinity) < maxAgeMs) return;
+  const at = asked.get(name) ?? -Infinity;
+  const age = maxAgeMs && pace(maxAgeMs, unanswered.has(name) ? -Infinity : at); // 0: ask now
+  if (!SECTION_NAME.test(name) || Date.now() - at < age) return;
   asked.set(name, Date.now());
+  unanswered.add(name);
   let found = null;
   try {
     found = await api(`/api/catalog/${name}`);
   } catch (error) {
     if (error.status !== 404) return; // 404: an older PC or gateway has none, so the screens are as before
   }
+  unanswered.delete(name);
   const kept = section(name);
   if ((kept?.revision ?? null) === (found?.revision ?? null)) return;
   writeSetting(SECTION + name, found);
   bus.emit("catalog:changed", name);
 }
+
+// PHONE-UX-20: a section this phone uses is read again as soon as the gateway says it changed. When it cannot say which
+// one did, all of them are due at the refresh that follows (router.js).
+bus.on("live:changed", (topics) => {
+  for (const topic of topics) {
+    const name = topic === "queue" ? topic : topic.replace(/^catalog\//, "");
+    if (topic === "catalog") for (const one of asked.keys()) asked.set(one, -Infinity);
+    else if (asked.has(name)) refreshSection(name, 0);
+  }
+});
 
 // RECIPES-2: a PC (and gateway) that keeps the recipes' order also takes whole recipes, a negative prompt on the
 // clip sheets and helpers on Continue. An older one gets none of those.

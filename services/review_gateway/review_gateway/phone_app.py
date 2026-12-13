@@ -23,6 +23,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from . import catalog_sections, paging
 from .deploy_inbox import deployed_commit
 from .errors import GatewayError
+from .event_routes import phone_event_routes
 from .media import is_digest
 from .motion_routes import phone_motion_routes
 from .motion_store import MotionStore
@@ -490,6 +491,7 @@ def build_phone_app(
             Route("/media/{library_id}/{sha256}/{variant}", media, methods=["GET"]),
             *phone_rating_routes(ratings, session),
             *phone_timing_routes(timings, session),
+            *phone_event_routes(store, session),
             *(phone_motion_routes(motions, session) if motions is not None else []),
         ],
         middleware=[Middleware(_Guard)],

@@ -66,6 +66,7 @@ export const LABELS =
       "about": "About", "version": "Version {version} · commit {commit}",
       "saved": "Saved on this phone: it opens without the gateway.",
       "not_saved_yet": "Not saved on this phone yet: it needs the gateway to open.",
+      "live_on": "Live updates: on", "live_off": "Live updates: fallback. This phone asks for changes on a timer.",
       "may_clear": "This phone may clear saved work under storage pressure. Install the app in Chrome to keep it.",
       "screen": {
         "title": "This screen", "size": "{width} × {height} CSS px", "ratio": "pixel ratio {ratio}",
