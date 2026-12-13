@@ -34,7 +34,13 @@ ZONES = {
     "quiet",
 }
 #: Named only as context: where the row and the zones sit, and what they hold or give way to.
-CONTEXT = {"stage", "chips", "note-line", "rescue", "selectbar"}
+CONTEXT = {"stage", "chips", "note-line", "rescue", "selectbar"} | {
+    "triage",
+    "updating",
+    "laneline",  # the tray holds the lane line; it is core.css's
+    "muted",
+    "refused",
+}
 
 
 def test_the_triage_stylesheet_has_the_rules_for_what_only_the_triage_draws() -> None:
