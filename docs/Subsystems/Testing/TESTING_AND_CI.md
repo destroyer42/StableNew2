@@ -39,13 +39,13 @@ The same workflow set contains three other files that are not gates [V]:
 
 ## 3. The validation plan: docs-only cheap path and evidence reuse
 
-`tools/ci/validation_plan.py` (standard library only) is the one routing policy; the workflow only consumes its outputs `docs_only`, `cheap_path`, `reuse_previous_evidence`, `full_census`, `reuse_tested_tree`.
+`tools/ci/validation_plan.py` (standard library only) is the one routing policy; the workflow only consumes its outputs.
 
-- `is_documentation(path)` is true only for prose/media: suffixes `.md .rst .txt .png .jpg .jpeg .gif .svg .pdf`, plus `LICENSE` and `CODEOWNERS`. It is false under `src/ tests/ config/ presets/ packs/ data/ tools/ci/ .github/workflows/ .github/actions/` (a `.md` there may be data), and `.txt` counts only under `docs/` (so `requirements*.txt`, constraints and version files are executable). `.json`, `.yml`, `.ps1`, `.py` are never documentation, wherever they live.
+- `is_documentation(path)` is true only for prose/media: suffixes `.md .rst .txt .png .jpg .jpeg .gif .svg .pdf`, plus `LICENSE` and `CODEOWNERS`. It is false under `src/ tests/ config/ presets/ packs/ data/ tools/ci/ .github/workflows/ .github/actions/` (a `.md` there may be data), and `.txt` counts only under `docs/` (so `requirements*.txt`, constraints and version files are executable).
 - A PR whose changed files (merge-base diff `base...head`, deletions included) are all documentation is `docs_only`: no Python environment, no tests. The `required` job then runs only `git diff --check`, `check_repository_completeness.py`, `check_controller_surface.py` and `ci_truth.py` under the runner's system `python3` (section 8).
-- Anything else is executable: the full `required` gate, then the full census and the Windows lane. One smaller selection:
+- Anything else is executable: the full `required` gate, then the full census and the Windows lane.
 - Harness skip (`tools/ci/harness_policy.py`, `pull_request` only): a test that imports qualification or acceptance harness code is skipped when no changed file can reach it by import or name. `ALWAYS_RUN`, and any change the graph cannot judge, skip nothing. Shards record the files as `skipped_by_policy` (`--skip-harness`); `verify` checks and lists them.
-- Pushes to `main` classify the direct `before` to `head` delta, including deletions: documentation-only updates take the cheap path. An initial push or unavailable Git history fails closed to full validation. Schedule and manual dispatch always run the census.
+- Pushes to `main` classify the delta, deletions included, from the newest earlier commit that passed the full tests there (`tools/ci/main_evidence.py`; reused tree included), not from `before`, whose run GitHub may have cancelled. Docs-only delta: cheap path. None found or any error: full tests. Schedule and manual dispatch always run the census.
 - Tested tree (`tools/ci/tree_evidence.py`): a push whose exact tree passed all three checks on a same-repository PR run in the last 7 days is cheap; skipped harness tests wait for the schedule.
 - Evidence reuse (`tools/ci/previous_evidence.py`, on `pull_request` `synchronize`): a docs-only follow-up over a green head runs only `git diff --check <before> <head>` plus the three cheap checks. It needs a base that moved only in documentation, the latest completed `required` `success`, and `full-suite` and `windows` each `success` or `skipped`; anything unknown, failed or in flight refuses. Contract: `DOCS_ONLY_EVIDENCE_REUSE.md`.
 

@@ -10,7 +10,7 @@ scripts, JSON, ``.py``, ``requirements*.txt`` ...) never is. Standard library on
 installed).
 
     python tools/ci/validation_plan.py --base <sha> --head <sha> [--event pull_request] [--github-output $GITHUB_OUTPUT]
-    python tools/ci/validation_plan.py --event push --before <sha> --head <sha> [--tree-green]
+    python tools/ci/validation_plan.py --event push --before <last tested main sha> --head <sha> [--tree-green]
     python tools/ci/validation_plan.py --files a.py b.md        # classify an explicit list (tests/local use)
 
 TEST-OVERHAUL W1 adds one exception to "every test runs": with ``--harness`` a pull request's plan also lists the
@@ -212,7 +212,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--event", default="pull_request")
     parser.add_argument(
-        "--before", default="", help="previous PR head SHA (synchronize events) for evidence reuse"
+        "--before",
+        default="",
+        help="pull_request: previous head, for evidence reuse; push: last tested main commit (main_evidence.py)",
     )
     parser.add_argument(
         "--previous-green",
