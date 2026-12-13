@@ -36,6 +36,7 @@ from src.gui.view_contracts.video_motion_prep_contract import (
 from src.gui.views import video_workflow_alignment_host as alignment_host
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.pipeline.video import resolve_ffmpeg_executable
+from src.video import pose_cache_default as host_default
 from src.video import video_workflow_njr_builder as builder
 from src.video.driving_video_inspection import PreviewFrame
 from src.video.motion_alignment_lineup import LineUp
@@ -536,6 +537,8 @@ def test_closing_the_tab_cancels_a_running_preparation(tk_root, tmp_path, monkey
 @pytest.mark.gui
 @pytest.mark.skipif(FFMPEG is None, reason="FFmpeg is not installed")
 def test_prepare_preview_and_queue_use_the_same_file_end_to_end(tk_root, tmp_path, monkeypatch):
+    # Starts with the pose cache off; the 64 GB default is pinned with the whole-driver tests.
+    monkeypatch.setattr(host_default, "declared_ram_class", lambda _file=None: "ram_48gb")
     tab, panel, runner, service, messages, clip = _tab(
         tk_root, tmp_path, monkeypatch, clip_bytes=None
     )
