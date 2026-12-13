@@ -13,7 +13,7 @@ from __future__ import annotations
 import tkinter as tk
 from collections.abc import Callable
 from tkinter import ttk
-from typing import Any
+from typing import Any, cast
 
 from src.gui.views.character_training_frame import CharacterTrainingFrame
 from src.gui.views.movie_clips_tab_frame_v2 import MovieClipsTabFrameV2
@@ -77,9 +77,11 @@ def build_tab(window: Any, tab_id: str | None) -> tk.Widget | None:
     def factory(parent: tk.Misc) -> tk.Widget:
         # A controller connected after construction wins, as it does for the tabs already built.
         controller = getattr(window, "controller", None) or window.app_controller
-        return constructor(parent, app_controller=controller, app_state=window.app_state)
+        return cast(
+            "tk.Widget", constructor(parent, app_controller=controller, app_state=window.app_state)
+        )
 
-    frame = window._build_tab_frame(tab_id, title, factory)
+    frame = cast("tk.Widget", window._build_tab_frame(tab_id, title, factory))
     notebook = window.center_notebook
     selected = str(notebook.select()) == str(holder)
     notebook.insert(holder, frame, text=title, state=str(notebook.tab(holder, "state")))
