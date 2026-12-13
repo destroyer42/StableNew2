@@ -6,6 +6,8 @@ card's scripted preparation and the recording ``JobService`` stand-in.  No GPU, 
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from src.pipeline.njr_core_v26 import thaw_json
@@ -275,14 +277,18 @@ def test_on_a_64gb_pc_two_shots_are_still_offered_and_run_without_the_cache(env)
     assert _version(env) == "1.5.0" and option.cache_toggle.winfo_manager()
 
 
+def _job(version: str) -> SimpleNamespace:
+    return SimpleNamespace(workflow_id=WAN_ANIMATE2_DRIVE_ID, workflow_version=version)
+
+
 @pytest.mark.parametrize("ram_class", ["ram_48gb", "ram_64gb"])
 def test_a_rerun_keeps_the_cache_choice_its_job_recorded(env) -> None:
     option = env.card.whole_driver
     _driver(env, 4.0)
     for recorded, cached in (("1.4.0", False), ("1.5.0", True), ("1.4.0", False)):
-        option.adopt_recorded(WAN_ANIMATE2_DRIVE_ID, recorded)
+        option.adopt_recorded(_job(recorded))
         env.runner.drain()
         assert option.cache_var.get() is cached and _version(env) == recorded
     option.reset()
-    option.adopt_recorded(WAN_ANIMATE2_DRIVE_ID, "1.0.0")  # offered no cache: nothing recorded
+    option.adopt_recorded(_job("1.0.0"))  # offered no cache: nothing recorded
     assert option.cache_var.get() is option.cache_default

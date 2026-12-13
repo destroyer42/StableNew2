@@ -29,7 +29,7 @@
     "src/gui/views/review_tab_frame_v2.py": 4084,
     "src/gui/views/storyboard_tab_frame_v2.py": 1551,
     "src/gui/views/svd_tab_frame_v2.py": 1927,
-    "src/gui/views/video_workflow_tab_frame_v2.py": 4057,
+    "src/gui/views/video_workflow_tab_frame_v2.py": 4055,
     "src/image_backends/forge_webui_backend.py": 1544,
     "src/image_backends/forge_zimage_profile.py": 1580,
     "src/pipeline/pipeline_runner.py": 2120,

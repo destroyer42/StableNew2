@@ -127,10 +127,12 @@ class WholeDriverOption(ttk.Frame):
 
     # ------------------------------------------------------------------ the pose cache's engine version
 
-    def adopt_recorded(self, workflow_id: str, workflow_version: str) -> None:
+    def adopt_recorded(self, snapshot: object) -> None:
         """A re-run keeps the choice its job recorded as its engine version; an engine that never offered the
         cache recorded none, so the default stands."""
 
+        workflow_id = str(getattr(snapshot, "workflow_id", ""))
+        workflow_version = str(getattr(snapshot, "workflow_version", ""))
         cached = is_cache_version(workflow_id, workflow_version)
         if cached or cache_variant(workflow_id, workflow_version) is not None:
             self.cache_var.set(cached)
@@ -177,7 +179,8 @@ class WholeDriverOption(ttk.Frame):
         if not changed:
             return
         # The form takes the new engine's choices now: taken later, they would reset a driver's planned length.
-        tab._refresh_workspace_summary()
+        with tab._pins.applying():  # a swap is not an engine choice: it never brings a task with it
+            tab._refresh_workspace_summary()
         if tab._driver_host is not None:
             tab._driver_host.replan()  # the driver is prepared for the new engine
 

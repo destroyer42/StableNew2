@@ -3146,9 +3146,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.select_view(VIEW_CREATE)
         self.submission_notice.clear()
         self.restore_video_workflow_state(dict(opening.form))
-        self.driver_card.whole_driver.adopt_recorded(
-            opening.snapshot.workflow_id, opening.snapshot.workflow_version
-        )
+        self.driver_card.whole_driver.adopt_recorded(opening.snapshot)
         self.note_source_origin(f"re-run of job {opening.snapshot.job_id[:8]}")
         self._rerun = opening
         message = (
