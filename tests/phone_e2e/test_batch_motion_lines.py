@@ -11,6 +11,7 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import RUN, hook, pair, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_assist import answer
 from tests.phone_e2e.test_batch_clips import controls, open_sheet, result, select, summary
 from tests.phone_e2e.test_batch_continue import do_entry, requests, start
@@ -32,7 +33,7 @@ def sheet(phone, gateway, count: int = 3, *, item_motion: bool = True):
     publish_motion(gateway)
     gateway.outbox_page()  # the PC has just been there
     pair(phone, gateway, scopes=("review", "queue"))
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     wait_for(
         lambda: phone.evaluate("localStorage.getItem('rg.section.engines') !== null"),
         what="the engines list on the phone",
@@ -127,9 +128,9 @@ def test_one_ask_at_a_time_a_refused_picture_is_named_and_typed_words_stay(phone
     expect(line(phone, 4)).to_have_value("the lamp flickers")
     assert phone.locator(".sheet b").count() == 0  # the AI's words are text
     expect(phone.get_by_text("3 pictures have their own motion line", exact=False)).to_be_visible()
-    assert phone.evaluate("document.documentElement.scrollWidth") <= 375
+    assert phone.evaluate("document.documentElement.scrollWidth") <= PHONE[0]
     box = phone.locator(".sheet .motion-lines").bounding_box()
-    assert box and box["x"] >= 0 and box["x"] + box["width"] <= 375, box
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= PHONE[0], box
     assert not controls(gateway, "prepare") and not controls(gateway, "confirm"), "nothing queued"
 
     phone.get_by_role(
@@ -221,7 +222,7 @@ def clip_sheet(phone, gateway, entry: str) -> list[str]:
     """The Continue or Again sheet for two clips; returns their ids in the selection's order."""
 
     tiles = start(phone, gateway)
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     ids = select(phone, tiles, 2)
     hook(phone, "core.do").click()
     do_entry(phone, entry).click()
@@ -260,7 +261,7 @@ def test_continue_a_clips_own_line_is_its_motion_words_and_the_summary_lists_it(
     phone.get_by_label("Motion", exact=True).fill(SHARED)
     phone.get_by_label("Motion line for clip 2").fill("the tide comes in")
     expect(phone.get_by_text("1 clip has its own motion line", exact=False)).to_be_visible()
-    assert phone.evaluate("document.documentElement.scrollWidth") <= 375
+    assert phone.evaluate("document.documentElement.scrollWidth") <= PHONE[0]
 
     asked = prepared(phone, gateway, "continue_clip")
     params = {key: record["action_request"]["params"] for key, record in asked.items()}

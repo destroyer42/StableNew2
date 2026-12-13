@@ -22,6 +22,7 @@ from tests.phone_e2e.harness import (
     swipe,
     wait_for,
 )
+from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_lane_free import HOLD_LISTS
 from tests.phone_e2e.test_rating_kinds import open_task
 from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists
@@ -183,7 +184,7 @@ def test_a_section_that_arrives_shows_on_the_picture_already_on_screen(phone, ga
     expect(panel.locator(".ailook-line")).to_have_text("AI look: Face (top) (unverified)")
 
 
-@pytest.mark.parametrize("size", [(375, 812), (412, 915)], ids=lambda s: f"{s[0]}x{s[1]}")
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
 def test_the_picture_keeps_its_room_with_the_chip_there(phone, gateway, size) -> None:
     items = [gateway.publish(f"n{index}", colour=index) for index in range(2)]
     phone.set_viewport_size({"width": size[0], "height": size[1]})

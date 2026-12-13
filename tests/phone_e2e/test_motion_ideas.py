@@ -11,6 +11,7 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, open_action, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_assist import SUGGESTION_ID, answer, asked
 from tests.phone_e2e.test_clip_lab import FULL, engine, paired, publish_engines
 from tests.phone_e2e.test_clip_review import open_clips, start
@@ -83,7 +84,7 @@ def make_clip_sheet(phone, gateway) -> dict[str, str]:
     publish_engines(gateway)
     publish_motion(gateway)
     paired(phone, gateway)
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     phone.get_by_role("button", name="Review all (1)").click()
     expect(phone.locator(".motion-tool")).to_have_count(
         0
@@ -94,9 +95,9 @@ def make_clip_sheet(phone, gateway) -> dict[str, str]:
 
 def fits_the_phone(phone) -> None:
     width = phone.evaluate("document.documentElement.scrollWidth")
-    assert width <= 375, f"no sideways scrolling: {width}"
+    assert width <= PHONE[0], f"no sideways scrolling: {width}"
     box = phone.locator(".sheet .motion-tool").bounding_box()
-    assert box and box["x"] >= 0 and box["x"] + box["width"] <= 375, box
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= PHONE[0], box
 
 
 def test_saved_and_kept_motion_words_fill_the_make_clip_sheet(phone, gateway) -> None:
@@ -190,7 +191,7 @@ def test_continue_fills_what_happens_next_and_has_no_star(phone, gateway) -> Non
     publish_engines(gateway)
     publish_motion(gateway)
     paired(phone, gateway)
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     phone.get_by_role("button", name="Review all (1)").click()
     open_action(phone, "Continue clip")
 
@@ -219,7 +220,7 @@ def branch_box(phone, gateway, *, item_motion: bool = True):
 
     publish_line_engines(gateway, item_motion=item_motion)
     publish_motion(gateway)
-    start(phone, gateway, (375, 812), clips=("a",), source=())
+    start(phone, gateway, PHONE, clips=("a",), source=())
     gateway.outbox_page()  # the PC is there
     open_clips(phone, 1)
     phone.get_by_role("button", name="More", exact=True).click()

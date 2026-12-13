@@ -19,6 +19,7 @@ from tests.phone_e2e.harness import (
     swipe,
     wait_for,
 )
+from tests.phone_e2e.sizes import PHONE, SIZES
 from tests.phone_e2e.test_ai_look_chip import arrived, publish_looks, suggestion
 from tests.phone_e2e.test_clip_review import open_clips
 from tests.phone_e2e.test_clip_review import start as start_clips
@@ -311,7 +312,7 @@ def test_a_stage_group_is_offered_nothing(phone, gateway) -> None:
 
 def test_a_clip_is_offered_nothing(phone, gateway) -> None:
     publish_looks(gateway, {"sha256": "0" * 64, "status": "held_back"})
-    start_clips(phone, gateway, (375, 812))
+    start_clips(phone, gateway, PHONE)
     open_clips(phone, 3)
     swipe(phone, -220, 0)
     expect(phone.locator(".chiprow")).to_be_visible()
@@ -319,7 +320,7 @@ def test_a_clip_is_offered_nothing(phone, gateway) -> None:
     release_held(phone)
 
 
-@pytest.mark.parametrize("size", [(375, 812), (412, 915)], ids=lambda s: f"{s[0]}x{s[1]}")
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
 def test_the_picture_keeps_its_room_with_the_offers(phone, gateway, size) -> None:
     phone.set_viewport_size({"width": size[0], "height": size[1]})
     begin(phone, gateway, [[("Hands", "left"), ("Composition", "top")], None, None])

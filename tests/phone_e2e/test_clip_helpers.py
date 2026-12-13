@@ -11,6 +11,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, open_action, pair, png, sha, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_lab import FULL, LTX, TICK, engine, latest
 from tests.phone_e2e.test_continue_clip import actions
 
@@ -32,7 +33,7 @@ CATALOG = {
 
 @pytest.fixture(autouse=True)
 def _narrow_phone(phone) -> None:
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
 
 
 def publish_engines(gateway, *, helpers: bool = True) -> None:
@@ -126,7 +127,9 @@ def asked(phone, gateway) -> dict[str, Any]:
 
 
 def fits(phone) -> None:
-    assert phone.evaluate("document.documentElement.scrollWidth") <= 375, "no sideways scrolling"
+    assert phone.evaluate("document.documentElement.scrollWidth") <= PHONE[0], (
+        "no sideways scrolling"
+    )
     sheet = phone.locator(".sheet-body")
     assert sheet.evaluate("node => node.scrollWidth <= node.clientWidth"), "the sheet fits"
 

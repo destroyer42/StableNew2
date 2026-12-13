@@ -12,6 +12,7 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, pair, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 
 PACK = "0123456789abcdef"
 DIGEST = "d" * 64
@@ -156,7 +157,7 @@ def controls(gateway, step: str) -> list[dict[str, Any]]:
 
 
 def open_pack(phone, gateway) -> None:
-    phone.set_viewport_size({"width": 375, "height": 812})  # the owner's check size
+    phone.set_viewport_size(viewport(PHONE))  # the owner's check size
     pair(phone, gateway, scopes=("review", "queue"))
     wait_for(
         lambda: phone.evaluate("localStorage.getItem('rg.section.packs') !== null"),

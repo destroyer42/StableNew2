@@ -11,6 +11,7 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import wait_for
+from tests.phone_e2e.sizes import PHONE
 from tests.phone_e2e.test_learned import (
     card,
     learned_body,
@@ -314,4 +315,4 @@ def test_the_screen_keeps_its_buttons_on_the_screen_with_forty_experiments(phone
     expect(phone.locator(".open-row")).to_have_count(40)
     no_sideways_scroll(phone)
     box = row(phone, 1).get_by_role("button", name="Rate on phone").bounding_box()
-    assert box is not None and box["x"] >= 0 and box["x"] + box["width"] <= 375
+    assert box is not None and box["x"] >= 0 and box["x"] + box["width"] <= PHONE[0]

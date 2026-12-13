@@ -32,9 +32,9 @@ from tests.phone_e2e.harness import (
     swipe,
     wait_for,
 )
+from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists
 
-SIZES = [(375, 812), (412, 915)]
 RATING_LISTS: dict[str, Any] = {**LISTS, "clip_ratings": True}
 HOLD_RATING_LISTS: dict[str, Any] = {**RATING_LISTS, "lane_hold": True}
 

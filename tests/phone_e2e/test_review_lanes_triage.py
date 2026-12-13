@@ -24,6 +24,7 @@ from tests.phone_e2e.harness import (
     swipe,
     wait_for,
 )
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_continue_clip import publish_clip
 
 ALBUM_ID = "0123456789abcdef"
@@ -242,7 +243,7 @@ def test_the_chips_keep_the_picture_as_large_as_before_on_a_small_phone(phone, g
     for index in range(3):
         gateway.publish(f"n{index}", colour=index)
     pair(phone, gateway, scopes=("review", "queue"))  # with the action row, as on the owner's phone
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     phone.get_by_role("button", name="Review all (3)").click()
     ready(phone)
     expect(phone.locator(".tags button")).to_have_count(6)
@@ -268,7 +269,7 @@ def test_the_chips_keep_the_picture_as_large_as_before_on_a_small_phone(phone, g
     assert shown == empty, "the picture does not move when the chips appear"
 
     row = phone.locator(".chiprow").bounding_box()
-    assert row["width"] >= 375 - 1, "the full width"
+    assert row["width"] >= PHONE[0] - 1, "the full width"
     assert row["height"] <= 4 * 16 + 1, "two thin lines"
     boxes = [b.bounding_box() for b in phone.locator(".chipline button").all()]
     middles = [box["y"] + box["height"] / 2 for box in boxes if box]

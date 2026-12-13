@@ -19,10 +19,9 @@ from playwright.sync_api import expect
 
 from tests.phone_e2e.engine_info_fixture import engine_info_body
 from tests.phone_e2e.harness import SCHEMA_VERSION, wait_for
+from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_clip_lab import publish_engines
 from tests.phone_e2e.test_follow import ready
-
-SIZES = [(375, 812), (412, 915)]
 
 
 def publish_engine_info(gateway) -> None:

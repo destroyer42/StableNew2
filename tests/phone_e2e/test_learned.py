@@ -13,6 +13,7 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, release_held, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_learning_tests import (
     body as learning_body,
 )
@@ -86,7 +87,7 @@ def publish_learned(gateway, found: dict[str, Any]) -> None:
 
 
 def paired(phone, gateway) -> None:
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     pair(phone, gateway, scopes=("review", "queue"))
     wait_for(
         lambda: phone.evaluate("localStorage.getItem('rg.section.learned') !== null"),
@@ -140,7 +141,7 @@ def test_the_home_row_appears_when_the_section_arrives_after_home_is_drawn(phone
         route.continue_()
 
     phone.route("**/api/catalog/learned", late)
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     pair(phone, gateway, scopes=("review", "queue"))
 
     expect(phone.locator("#title")).to_have_text("Review")
@@ -251,7 +252,7 @@ def test_test_it_picks_a_picture_of_the_model_and_the_builder_names_the_card(
 
 def test_without_the_section_nothing_is_offered(phone, gateway) -> None:
     gateway.publish("one")
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     pair(phone, gateway, scopes=("review", "queue"))
 
     expect(phone.get_by_role("button", name="Review all (1)")).to_be_visible()
@@ -264,7 +265,7 @@ def test_without_the_section_nothing_is_offered(phone, gateway) -> None:
 
 def test_the_picture_keeps_its_three_quarters_with_cards_waiting(phone, gateway) -> None:
     gateway.publish("one")
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     pair(phone, gateway, scopes=("review", "queue"))
     phone.get_by_role("button", name="Review all (1)").click()
     ready(phone)
@@ -284,7 +285,7 @@ def test_the_picture_keeps_its_three_quarters_with_cards_waiting(phone, gateway)
     assert after == before
     expect(phone.locator(".learned-row")).to_have_count(0)
     bar = phone.locator("#bar").bounding_box()
-    room = 812 - (bar["y"] + bar["height"])
+    room = PHONE[1] - (bar["y"] + bar["height"])
     assert after["height"] >= 0.75 * room, f"{after['height']} of {room} px under the header"
     no_sideways_scroll(phone)
 

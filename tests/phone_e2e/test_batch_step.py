@@ -12,6 +12,7 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import RUN, hook, wait_for
+from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_batch_clips import controls, publish_engines
 from tests.phone_e2e.test_batch_clips import select as select_tiles
 from tests.phone_e2e.test_batch_fixes import fixes
@@ -160,7 +161,7 @@ def test_the_picture_has_at_least_three_quarters_of_the_screen_at_both_phone_siz
 ) -> None:
     start(phone, gateway, 3)
     open_step(phone, 3)
-    for width, height in ((375, 812), (412, 915)):
+    for width, height in SIZES:
         phone.set_viewport_size({"width": width, "height": height})
         picture = phone.locator(".step-picture")
         expect(picture).to_be_visible()

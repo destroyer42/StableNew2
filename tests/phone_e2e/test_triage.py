@@ -22,6 +22,7 @@ from tests.phone_e2e.harness import (
     swipe,
     wait_for,
 )
+from tests.phone_e2e.sizes import LARGE, SMALL
 
 
 def by_item(records) -> dict[str, dict]:
@@ -128,7 +129,7 @@ def overlaps(one: dict[str, float], other: dict[str, float]) -> bool:
     )
 
 
-@pytest.mark.parametrize("width", (412, 360))
+@pytest.mark.parametrize("width", (LARGE[0], SMALL[0]))
 def test_undo_sits_below_the_choices_and_covers_no_tag(phone, gateway, width) -> None:
     gateway.publish("one")
     gateway.publish("two", colour=1)
