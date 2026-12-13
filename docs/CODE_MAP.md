@@ -1246,6 +1246,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `handoff_frame.py`: CONT-EDIT: which frame a continuation starts from (``docs/work_packages/CONT-EDIT_continue_sheet_design.md``)
 - `history_media_projection.py`: Read-only media-selection decisions over existing Job History entries
 - `join_camera.py`: JOIN-CAM: the camera movement on each side of a clip join, and how to carry it into the next clip
+- `join_camera_step.py`: JOIN-CAM-2: carry the camera of the cut so far into a finished motion-driven segment, before the segment is r…
 - `licence_attestation.py`: The per-job licence attestation (owner decision 2026-11-28, VID-CAND-LTX25)
 - `loop_export.py`: Loop and ping-pong frame sequences for export (PR-VID-LOOP-303)
 - `make_modes.py`: The shared table of Make modes: what the desktop Video Workflow and the phone show for each (VIDEO-UX, VUX-1)
