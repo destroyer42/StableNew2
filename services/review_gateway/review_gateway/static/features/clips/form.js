@@ -143,9 +143,10 @@ export function variantPicker(keys, choices, changed, extra = null) {
     changed();
   };
   vary.addEventListener("change", build);
+  vary.dataset.hook = "clips.vary";
   area.addEventListener("input", changed);
   area.addEventListener("change", changed);
-  const node = el("details", { class: "clip-variants" }, [el("summary", { text: "Try variants" }), field("Vary", vary), area]);
+  const node = el("details", { class: "clip-variants" }, [el("summary", { text: "Try variants", hook: "clips.variants" }), field("Vary", vary), area]);
   const offer = (on) => {
     if (!extra || on === offered) return;
     offered = on;

@@ -121,10 +121,12 @@ function makeSheet(item, batch = null, done = () => {}) {
   const standard = all.find((engine) => engine.recommended) || all[0];
   const picker = selectBox("Engine", []);
   const showAll = tickBox("Show experimental");
+  picker.dataset.hook = "clips.engine";
+  showAll.input.dataset.hook = "clips.show-experimental";
   const chosen = () => all.find((engine) => engine.id === picker.value) || standard;
   const warnings = el("div", {});
   const line = el("p", { class: "muted" });
-  const total = el("p", { class: "muted" });
+  const total = el("p", { class: "muted", hook: "clips.total" });
   const attest = confirmation(many);
   const length = chipRow("Length", () => refresh());
   const preset = selectBox("Motion preset", presets(standard));

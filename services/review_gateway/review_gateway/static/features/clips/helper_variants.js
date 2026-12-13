@@ -8,7 +8,8 @@ import { HALVES, strengths } from "./helpers.js";
 
 const WHICH = "helper_1";
 const STRENGTH = "helper_strength"; // the choice in the Vary list; the sent key names the helper's place
-const note = (text) => el("p", { class: "muted", text });
+const note = (text) => el("p", { class: "muted", text, hook: "clips.vary-note" });
+const hooked = (node, name) => ((node.dataset.hook = name), node);
 
 // ``helpers`` is the sheet's picker. Returns what ``variantPicker`` needs for its two extra choices.
 export function helperVariants(helpers, catalog) {
@@ -18,6 +19,7 @@ export function helperVariants(helpers, catalog) {
   const which = () => {
     const options = [["none", "None"], ...catalog.helpers.map((helper) => [helper.id, helper.label])];
     const boxes = options.map(([value, text]) => [value, tickBox(text)]);
+    boxes.forEach(([value, box]) => hooked(box.input, `clips.vary-pick-${value}`));
     return {
       nodes: [
         note("Each helper runs at its own default strengths. A second helper stays on every clip."),
@@ -32,8 +34,11 @@ export function helperVariants(helpers, catalog) {
     const held = helpers.slots();
     if (!held.length) return { nodes: [note("Choose a helper first.")], read: () => [], key: () => "helper_1_strength" };
     const pick =
-      held.length > 1 ? selectBox("Vary the strength of", held.map((slot, i) => [String(i), slot.label])) : null;
+      held.length > 1
+        ? hooked(selectBox("Vary the strength of", held.map((slot, i) => [String(i), slot.label])), "clips.vary-slot")
+        : null;
     const many = selectBox("How many strengths", [["2", "2 strengths"], ["3", "3 strengths"], ["4", "4 strengths"]]);
+    hooked(many, "clips.vary-count");
     const area = el("div", {});
     const place = () => (pick ? Number(pick.value) : 0);
     let rows = [];
@@ -47,6 +52,7 @@ export function helperVariants(helpers, catalog) {
             `Value ${n + 1} ${half} strength`,
             values.map((value) => [String(value), value ? String(value) : "Off"]),
           );
+          hooked(input, `clips.vary-value-${n + 1}-${half}`);
           input.disabled = !slot.halves.includes(half);
           input.value = String(slot[half]);
           return { input, node: el("label", {}, [el("span", { text }), input]) };
