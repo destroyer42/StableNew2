@@ -11,12 +11,18 @@ passed and its queue finished the running job. The app then exits. This script:
 2. Re-checks the checkout: branch main, upstream origin/main, no staged or modified tracked files, HEAD still -OldSha,
    origin/main still -TargetSha, and -OldSha an ancestor of -TargetSha.
 3. Runs "git merge --ff-only <TargetSha>". Only tracked files that differ between the two commits change.
-4. Starts scripts\launch_stablenew.ps1 minimized and waits up to -HealthSeconds for the new app's started marker.
-   If the launch exits first (for example exit 11, an environment the launcher refuses), it moves local main back with
-   "git reset --keep <OldSha>" (owner decision D7; origin is never touched) and relaunches the old code.
+4. Starts scripts\launch_stablenew.ps1 minimized and waits up to -NewBuildHealthSeconds for the new app's started
+   marker. If the launch exits first (for example exit 11, an environment the launcher refuses), or the marker is still
+   missing at the deadline, it moves local main back with "git reset --keep <OldSha>" (owner decision D7; origin is
+   never touched) and relaunches the old code.
 5. Writes <StateDir>\result.json for the app to report.
 
-Whenever the old app has exited, the app is relaunched, so a refusal never leaves the PC without StableNew. Nothing is
+At the deadline it looks at the marker once more and only then ends the copy it started itself: that launcher and the
+"python -m src.main" that came from it, and nothing else. If they will not end, or a StableNew still holds the
+single-instance lock, nothing more is changed and the result is rollback_failed. The old code, once relaunched, is never
+ended: -HealthSeconds only decides whether its start is reported as confirmed.
+
+Whenever the old app has exited, the app is relaunched, so a refusal does not leave the PC without StableNew. Nothing is
 installed, fetched, pushed or deleted here. Git is called with argument lists only; both SHAs are validated first.
 #>
 
@@ -28,7 +34,11 @@ param(
     [Parameter(Mandatory = $true)][string]$OldSha,
     [Parameter(Mandatory = $true)][string]$TargetSha,
     [int]$ExitWaitSeconds = 120,
-    [int]$HealthSeconds = 180
+    [int]$HealthSeconds = 180,
+    # A slow start is not a hang: the slowest logged start of this app took 389 s, a typical one under 30 s.
+    [int]$NewBuildHealthSeconds = 900,
+    # The application's single-instance mutex (src/utils/instance_guard.py).
+    [string]$InstanceLockName = "Local\StableNew.SingleInstance.47631"
 )
 
 Set-StrictMode -Version Latest
@@ -86,39 +96,118 @@ function Invoke-Git {
     return [pscustomobject]@{ ExitCode = $code; Text = (@($output) -join "`n").Trim() }
 }
 
+function Test-Started {
+    # True once the app launched at $Since has written the started marker for this update.
+    param([Parameter(Mandatory = $true)][datetime]$Since)
+
+    try {
+        if (-not (Test-Path -LiteralPath $MarkerPath -PathType Leaf)) {
+            return $false
+        }
+        if ((Get-Item -LiteralPath $MarkerPath).LastWriteTimeUtc -lt $Since.AddSeconds(-1)) {
+            return $false
+        }
+        return [string]((Get-Content -LiteralPath $MarkerPath -Raw | ConvertFrom-Json).update_id) -eq $UpdateId
+    } catch {
+        return $false  # half written: the caller looks again
+    }
+}
+
+function Find-StartedApp {
+    # The "python -m src.main" processes that a process held here started. Found by parent id, then held, then checked
+    # against the start times, so an id that Windows has given to another process is never taken for the app.
+    param([Parameter(Mandatory = $true)][System.Diagnostics.Process]$Parent)
+
+    [datetime]$parentStarted = $Parent.StartTime  # a time that cannot be read throws here, never compares as zero
+    foreach ($row in @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($Parent.Id)")) {
+        if ($row.CommandLine -notmatch '\s-m\s+src\.main(\s|$)') {
+            continue
+        }
+        $child = Get-Process -Id $row.ProcessId -ErrorAction SilentlyContinue
+        if ($null -eq $child) {
+            continue
+        }
+        $null = $child.Handle  # while this is held, the id cannot be given to another process
+        if ($child.HasExited) {
+            continue  # it went with its parent
+        }
+        [datetime]$childStarted = $child.StartTime
+        if ([math]::Abs(($childStarted - $row.CreationDate).TotalMilliseconds) -gt 10) {
+            continue
+        }
+        if ($childStarted -ge $parentStarted) {
+            $child
+        }
+    }
+}
+
+function Stop-LaunchedCopy {
+    # The only place this script ends a process: the launcher it started and the app that came from it. True once all of
+    # them are gone and no StableNew holds the single-instance lock.
+    param([Parameter(Mandatory = $true)][System.Diagnostics.Process]$Launched)
+
+    try {
+        $held = @($Launched)
+        while ($held.Count -gt 0) {
+            $process = $held[0]
+            try { $process.Kill() } catch { }  # already ending: the wait below decides
+            if (-not $process.WaitForExit(60000)) {
+                return $false
+            }
+            # Listed only once the parent is gone, so the parent can start nothing that is missed here.
+            $held = @($held | Select-Object -Skip 1) + @(Find-StartedApp -Parent $process)
+        }
+        for ($look = 0; $look -lt 20; $look++) {
+            $lock = $null
+            if (-not [System.Threading.Mutex]::TryOpenExisting($InstanceLockName, [ref]$lock)) {
+                return $true
+            }
+            $lock.Dispose()
+            Start-Sleep -Milliseconds 500
+        }
+        return $false
+    } catch {
+        return $false
+    }
+}
+
 function Start-App {
-    # Launches the canonical launcher minimized; returns "confirmed", "exited:<code>" or "unconfirmed".
+    # Launches the canonical launcher minimized; returns "confirmed", "exited:<code>" or "unconfirmed". With
+    # -EndIfSilent (only the new build) a copy still silent after -Seconds is ended instead: "hung" once it is gone,
+    # "stuck" when it would not end.
+    param([int]$Seconds = $HealthSeconds, [switch]$EndIfSilent)
+
     $launchedAt = (Get-Date).ToUniversalTime()
     $process = Start-Process -FilePath $Shell -WindowStyle Minimized -PassThru -WorkingDirectory $RepoRoot `
         -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$Launcher`"")
     $null = $process.Handle  # keeps the exit code readable after the process ends
-    $deadline = (Get-Date).AddSeconds($HealthSeconds)
+    $deadline = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $deadline) {
-        if (Test-Path -LiteralPath $MarkerPath -PathType Leaf) {
-            $marker = Get-Item -LiteralPath $MarkerPath
-            if ($marker.LastWriteTimeUtc -ge $launchedAt.AddSeconds(-1)) {
-                try {
-                    $markerId = [string]((Get-Content -LiteralPath $MarkerPath -Raw | ConvertFrom-Json).update_id)
-                } catch {
-                    $markerId = ""
-                }
-                if ($markerId -eq $UpdateId) {
-                    return "confirmed"
-                }
-            }
+        if (Test-Started -Since $launchedAt) {
+            return "confirmed"
         }
         if ($process.HasExited) {
             # A clean exit may still have written the marker just before it ended.
             Start-Sleep -Milliseconds 200
-            if ((Test-Path -LiteralPath $MarkerPath -PathType Leaf) -and
-                (Get-Item -LiteralPath $MarkerPath).LastWriteTimeUtc -ge $launchedAt.AddSeconds(-1)) {
+            if (Test-Started -Since $launchedAt) {
                 return "confirmed"
             }
             return "exited:$($process.ExitCode)"
         }
         Start-Sleep -Milliseconds 500
     }
-    return "unconfirmed"
+    # Without this update's id no marker could ever match, so silence would say nothing about the app.
+    if (-not $EndIfSilent -or -not $UpdateId) {
+        return "unconfirmed"
+    }
+    # Looked at once more right before anything is ended: a build that has reported by now keeps running.
+    if (Test-Started -Since $launchedAt) {
+        return "confirmed"
+    }
+    if (Stop-LaunchedCopy -Launched $process) {
+        return "hung"
+    }
+    return "stuck"
 }
 
 function Stop-Refused {
@@ -181,18 +270,26 @@ if ($merge.ExitCode -ne 0) {
     Stop-Refused -Reason "merge_failed" -Detail $merge.Text
 }
 
-# 4. Start the new build; roll back locally if it does not come up.
-$health = Start-App
-if ($health -like "exited:*") {
+# 4. Start the new build; roll back locally if it does not come up or does not report in.
+$health = Start-App -Seconds $NewBuildHealthSeconds -EndIfSilent
+$silent = "did not report healthy within $NewBuildHealthSeconds s"
+if ($health -eq "stuck") {
+    # Something may still be running from this checkout: move nothing and start nothing.
+    Write-Result -Status "refused" -Reason "rollback_failed" -NewSha $TargetSha `
+        -Detail "new build $TargetSha $silent; it would not end or StableNew is still running; nothing more was changed"
+    exit 0
+}
+if ($health -eq "hung" -or $health -like "exited:*") {
+    $failure = if ($health -eq "hung") { "$silent and was ended" } else { $health }
     $reset = Invoke-Git @("reset", "--keep", $OldSha)
     if ($reset.ExitCode -ne 0) {
         Write-Result -Status "refused" -Reason "rollback_failed" -NewSha $TargetSha `
-            -Detail "new build $health; git reset --keep failed: $($reset.Text)"
+            -Detail "new build $failure; git reset --keep failed: $($reset.Text)"
         exit 0
     }
     $relaunch = Start-App
     Write-Result -Status "refused" -Reason "rolled_back" -NewSha $OldSha -Health $relaunch `
-        -Detail "new build $TargetSha $health; local main moved back to $OldSha"
+        -Detail "new build $TargetSha $failure; local main moved back to $OldSha"
     exit 0
 }
 

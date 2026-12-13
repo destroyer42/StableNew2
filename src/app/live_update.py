@@ -90,9 +90,9 @@ REASON_TEXT = {
     "old_app_did_not_exit": "StableNew did not exit, so nothing was changed.",
     "checkout_changed": "The checkout changed after the check; it was left as it was.",
     "merge_failed": "The fast-forward failed; the checkout was left as it was.",
-    "rolled_back": "The new version did not start; local main was moved back and the previous version restarted.",
+    "rolled_back": "The new version did not start or report in; local main was moved back and the previous one restarted.",
     UPDATER_LOST: "The updater stopped without a result; check the checkout at the desk.",
-    "rollback_failed": "The new version did not start and the rollback failed; fix it at the desk.",
+    "rollback_failed": "The new version did not start or report in and was not rolled back; fix it at the desk.",
 }
 
 EXPECTED_ORIGIN = "https://github.com/destroyer42/StableNew2.git"
