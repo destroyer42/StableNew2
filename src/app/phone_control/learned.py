@@ -96,6 +96,7 @@ def loop_for(context: ControlContext) -> LearningLoop:
         experiments_root=Path(root) if root else get_learning_experiments_root(create=False),
         snapshot_lookup=getattr(controller, "lookup_experiment_snapshot", None),
         catalogs=getattr(profiles, "catalogs", None),
+        learning=controller,
     )
     on_ui(app, loop.capture)
     return loop

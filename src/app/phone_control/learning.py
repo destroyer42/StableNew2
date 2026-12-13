@@ -159,19 +159,9 @@ def _resources(tab: Any) -> dict[str, list[str]]:
 
 
 def _baseline(tab: Any) -> dict[str, Any]:
-    """The Learning baseline the desktop catalog plans with (``ModelEvidenceWindow._capture_planning_inputs``)."""
+    from src.gui.controllers.model_evidence_proposals import capture_baseline
 
-    controller = tab.learning_controller
-    baseline = copy.deepcopy(controller.authoring_baseline() or controller._get_baseline_config())
-    getter = getattr(
-        getattr(controller, "app_controller", None), "get_current_global_prompt_policy", None
-    )
-    policy = getter() if callable(getter) else None
-    if isinstance(policy, dict):
-        from src.pipeline.global_prompt_policy import apply_global_prompt_policy
-
-        baseline = apply_global_prompt_policy(baseline, **policy)
-    return dict(baseline)
+    return capture_baseline(tab.learning_controller)
 
 
 def _prompt(tab: Any, proposal_id: str) -> tuple[str, str, dict[str, Any]] | None:

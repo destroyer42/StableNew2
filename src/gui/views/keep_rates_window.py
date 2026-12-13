@@ -353,6 +353,7 @@ def open_keep_rates(owner: Any) -> KeepRatesWindow:
             experiments_root=get_learning_experiments_root(create=False),
             snapshot_lookup=getattr(learning, "lookup_experiment_snapshot", None),
             catalogs=profiles.catalogs,
+            learning=learning,
             app_root=workspace_paths.root,
         )
     window = KeepRatesWindow(

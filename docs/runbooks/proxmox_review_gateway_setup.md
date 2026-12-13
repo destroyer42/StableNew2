@@ -280,7 +280,7 @@ phone entered on the gateway page. Two Keeps from the phone then appeared in Imm
 run, which proves the whole path: PC, gateway, phone and Immich.
 
 Each code allows 5 attempts in total, across all tries. The first code was refused after 5 tries that did not
-match, most likely because a character was misread (2/Z, 5/S, 8/B, 6/G and E/F are all valid code characters). A
+match, most likely because a character was misread (2/Z, 5/S, 8/B, 6/G, E/F; codes now use one of each pair). A
 fresh code typed once worked.
 
 Immich is plain `http` on the LAN, so the key crosses the home network unencrypted. That is accepted for this home

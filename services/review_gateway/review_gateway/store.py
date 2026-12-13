@@ -37,6 +37,10 @@ DISCARD_UNDO = timedelta(hours=48)
 KEEP_AFTER_ANSWER = timedelta(days=14)
 STALE_FILE_S = 24 * 3600
 _SEEN_RESOLUTION = timedelta(hours=1)
+#: PHONE-UX-28: the length of the PC's pairing codes, and the characters they leave out with the look-alike they hold
+#: instead (``PAIRING_ALPHABET`` in the PC's ``review_gateway_protocol``).
+PAIRING_CODE_LENGTH = 9
+MISREAD = {"Z": "2", "S": "5", "B": "8", "G": "6", "E": "F"}
 #: The phone inbox's group key for a named batch (N5); every other group is an output run folder name.
 BATCH_GROUP = "batch:"
 #: CLIP-REVIEW CR-3: the run id that lists one group of clip variants, every member whatever its state (a looked-up
@@ -178,6 +182,8 @@ class Device:
     device_id: str
     label: str | None
     scopes: tuple[str, ...]
+    #: When this phone was last given its cookie: at pairing, or at the last renewal (PHONE-UX-28).
+    cookie_at: datetime
 
 
 def utc_now() -> datetime:
@@ -211,9 +217,17 @@ def _hash(value: str) -> str:
 
 
 def normalize_code(code: str) -> str:
-    """The form the desktop hashes: uppercase, without the spaces and hyphens shown for reading."""
+    """The form the desktop hashes: uppercase, without the spaces and hyphens shown for reading.
 
-    return "".join(code.split()).replace("-", "").upper()
+    A look-alike the PC's codes leave out is read as the one they hold (PHONE-UX-28). An 8-character code comes from a
+    PC app older than that, whose codes held both, so it is compared as typed. The length test can go once the PC app
+    in use makes 9-character codes.
+    """
+
+    value = "".join(code.split()).replace("-", "").upper()
+    if len(value) == PAIRING_CODE_LENGTH:
+        value = value.translate(str.maketrans(MISREAD))
+    return value
 
 
 class Store:
@@ -1314,7 +1328,8 @@ class Store:
         """Exchange a live single-use code for a new device and its secret token."""
 
         normalized = normalize_code(code)
-        now = stamp(self.clock())
+        moment = self.clock()
+        now = stamp(moment)
         with self.write() as db:
             live = db.execute(
                 "SELECT * FROM offer WHERE used_at IS NULL AND expires_at > ?"
@@ -1344,6 +1359,7 @@ class Store:
                 new_device_id(),
                 match["label"] or label,
                 tuple(json.loads(match["scopes"])),
+                moment,
             )
             db.execute("UPDATE offer SET used_at = ? WHERE offer_id = ?", (now, match["offer_id"]))
             db.execute(
@@ -1376,7 +1392,26 @@ class Store:
                     "UPDATE device SET seen_at = ? WHERE device_id = ?",
                     (stamp(now), row["device_id"]),
                 )
-        return Device(row["device_id"], row["label"], tuple(json.loads(row["scopes"])))
+        return Device(
+            row["device_id"],
+            row["label"],
+            tuple(json.loads(row["scopes"])),
+            _instant(row["cookie_at"] or row["enrolled_at"]),
+        )
+
+    def renew_cookie(self, device_id: str, before: datetime) -> bool:
+        """Claim the renewal of a cookie given before ``before``: one of several requests at once gets it.
+
+        Checked again inside the write, so a phone revoked since it was authenticated gets nothing.
+        """
+
+        with self.write() as db:
+            claimed = db.execute(
+                "UPDATE device SET cookie_at = ? WHERE device_id = ? AND revoked_at IS NULL"
+                " AND COALESCE(cookie_at, enrolled_at) < ?",
+                (stamp(self.clock()), device_id, stamp(before)),
+            )
+        return claimed.rowcount == 1
 
     def revoke_device(self, device_id: str) -> bool:
         with self.write() as db:
@@ -1610,6 +1645,9 @@ def _migrate(db: sqlite3.Connection) -> None:
     if "created_at" not in columns:
         db.execute("ALTER TABLE outbox ADD COLUMN created_at TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS outbox_device_kind ON outbox (device_id, kind, seq)")
+    # PHONE-UX-28: when the phone was last given its cookie; none yet means when it was paired.
+    if "cookie_at" not in {row[1] for row in db.execute("PRAGMA table_info(device)")}:
+        db.execute("ALTER TABLE device ADD COLUMN cookie_at TEXT")
     item_columns = {row[1] for row in db.execute("PRAGMA table_info(item)")}
     # NAME-INFO: what "More info" shows; items published before it have none.
     if "info" not in item_columns:

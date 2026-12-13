@@ -15,13 +15,15 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from PIL import Image
 
 from src.controller.continue_clip import branch_take, branch_view, inspect_continuation
 from src.controller.storyboard_submission_service import ContinueRequest, ContinueRow
 from src.pipeline import video_sequence_executor
 from src.pipeline.njr_core_v26 import thaw_json
 from src.queue.job_model import JobStatus
-from src.video import storyboard_mix, storyboard_root
+from src.video import join_camera_step, storyboard_mix, storyboard_root
+from src.video.join_camera import Movement
 from src.video.licence_attestation import workflow_ids_of
 from src.video.sequence_assembly import convert_segment_frame_rate
 from src.video.sequence_ledger import sha256_of
@@ -257,6 +259,7 @@ def test_a_chain_mixes_kinds_in_any_order_in_one_job(
         assert segment.prompt == row.prompt
         assert (segment.driver is not None) == driven
         assert (segment.helper_loras is None) == driven  # helpers go to the prompt shots only
+        assert segment.camera_join == driven  # only a motion shot stops a moving camera
         assert segment.frame_count == (121 if driven else 81)
         assert plan.output_frame_count(segment) == 81
         if not driven:
@@ -444,6 +447,22 @@ def test_a_motion_take_of_a_driven_root_needs_its_own_clip_and_is_not_converted(
 
 
 @pytest.fixture
+def moving_camera(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The camera pans before every join and stands still after it (made up), and a moved frame is the negative."""
+
+    read = {"tilt": 0.0, "zoom": 0.0, "roll": 0.0, "fitted": 1.0, "agreement": 1.0, "spread": 0.0}
+    before, after = (
+        Movement(pan=pan, width=A14B_SIZE[0], height=A14B_SIZE[1], **read) for pan in (60.0, 0.0)
+    )
+    monkeypatch.setattr(join_camera_step, "measure_join", lambda *_args: (before, after))
+    monkeypatch.setattr(
+        join_camera_step,
+        "apply_treatment",
+        lambda frames, _plan: [frames[0], *(255 - frame for frame in frames[1:])],
+    )
+
+
+@pytest.fixture
 def finished_motion_take(
     service: RecordingService, clip_tree: StoryboardTree, tmp_path: Path, rife: Any
 ) -> tuple[StoryboardTree, str]:
@@ -540,6 +559,7 @@ def test_the_runner_sends_the_original_picture_to_each_motion_shot(
 @needs_ffmpeg
 def test_the_next_take_starts_from_a_converted_frame_and_still_finds_the_original(
     service: RecordingService,
+    moving_camera: None,
     finished_motion_take: tuple[StoryboardTree, str],
     tmp_path: Path,
 ) -> None:
@@ -550,6 +570,9 @@ def test_the_next_take_starts_from_a_converted_frame_and_still_finds_the_origina
     assert (
         parent.fps == 16 and len(parent.frames) == 78 + 16
     )  # 25 at 24 fps, less the hand-off frame
+    # What a take continues is what was shown: the frames with the camera carried on, not the engine's own.
+    with Image.open(parent.frames[-1].path) as shown:
+        assert shown.convert("RGB").getpixel((0, 0)) == (255 - 25, 255 - 30, 255 - 60)
 
     service.submit(
         _ask(tree, _drives(tmp_path), parent_id=take.take_id, handoff_index=90)

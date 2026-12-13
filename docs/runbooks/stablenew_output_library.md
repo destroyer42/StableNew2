@@ -135,7 +135,11 @@ and per-record overhead. SQLite allocation and journal space contribute
 additional disk overhead.
 
 Discovery polls known directory changes and periodically reconciles the full
-tree. A brief settling interval avoids publishing actively written files.
+tree, newest folders first. A full scan reads at most 500,000 media files and
+1,000,000 folder entries: a limit leaves out the oldest, logs one warning with
+the counts, and the phone publisher does not count itself caught up while it
+holds. Rows are pruned for folders read and folders deleted, in batches.
+A brief settling interval avoids publishing actively written files.
 In-place external changes may wait for periodic reconciliation. Speculative
 preparation targets the newest 200 indexed artifacts and pauses while native
 generation is active. Videos are probed (FFprobe, CPU only) only while no job

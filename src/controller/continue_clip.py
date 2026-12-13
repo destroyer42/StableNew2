@@ -350,9 +350,12 @@ def continue_clip(
     licence_attestation: Mapping[str, Any] | None = None,
     smooth: bool = True,
     recipe: Mapping[str, Any] | None = None,
+    motion: MotionTake | None = None,
 ) -> ContinueResult:
     """Queue one take that continues ``clip`` from its last frame, ``frame_index`` (0-based) or a chosen ``handoff``,
     which also records how it was picked.
+
+    ``motion`` makes it a motion-driven take (STORY-MIX), with that take's own engine and length.
 
     ``prompt`` is the scene and ``motion_phrase`` what happens next; a caller keeping the clip's scene passes
     ``clip.prompt``. A blank ``seed`` draws a new one. A ``frame_count`` of ``None``, a blank ``negative_prompt`` and
@@ -382,7 +385,7 @@ def continue_clip(
     if handoff is not None:
         frame_index = handoff.index
     index = len(cut.frames) - 1 if frame_index is None else frame_index
-    if frame_count is None and clip.policy is not None and clip.frame_count:
+    if frame_count is None and motion is None and clip.policy is not None and clip.frame_count:
         frame_count = clip.frame_count
     if motion_intent is None:
         motion_intent = _said(clip, motion_phrase, "continued")
@@ -395,7 +398,7 @@ def continue_clip(
             parent_id=parent_id,
             handoff_index=index,
             mode="sequential",
-            rows=(ContinueRow(prompt=text, negative_prompt=negative, seed=seed),),
+            rows=(ContinueRow(prompt=text, negative_prompt=negative, seed=seed, motion=motion),),
             experimental_opt_in=experimental_opt_in,
             frame_count=frame_count,
             motion_intent=motion_intent,

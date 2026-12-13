@@ -73,6 +73,27 @@ class MotionLibraryPorts:
     plan_handoff: Callable[[str, str, str, threading.Event], HandoffPlan]
 
 
+def motion_library_ports(lib: Callable[[], Any]) -> MotionLibraryPorts:
+    """The ports over the video workflow controller ``lib`` returns, looked up on each call."""
+
+    return MotionLibraryPorts(
+        snapshot=lambda: lib().motion_library_snapshot(),
+        inspect=lambda asset_id, cancel: lib().inspect_motion_asset(asset_id, cancel),
+        import_file=lambda path, mode, notes, cancel: lib().import_motion_video(
+            path, mode=mode, annotations=notes, cancel=cancel
+        ),
+        import_folder=lambda folder, mode, notes, cancel: lib().import_motion_folder(
+            folder, mode=mode, annotations=notes, cancel=cancel
+        ),
+        annotate=lambda asset_id, changes: lib().annotate_motion_asset(asset_id, changes),
+        relink=lambda asset_id, path, cancel: lib().relink_motion_asset(asset_id, path, cancel),
+        configure=lambda root: lib().configure_motion_library(root),
+        plan_handoff=lambda asset_id, workflow_id, version, cancel: (
+            lib().plan_motion_library_handoff(asset_id, workflow_id, version, cancel)
+        ),
+    )
+
+
 @dataclass(frozen=True)
 class LibraryRow:
     asset_id: str

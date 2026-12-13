@@ -319,8 +319,11 @@ MAX_ENROLLED_DEVICES = 50
 MAX_PAGE_BYTES = 4 * 1024 * 1024
 MAX_MEDIA_BYTES = 4294967296
 
-PAIRING_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
-PAIRING_CODE_LENGTH = 8
+#: PHONE-UX-28: one of each pair that is misread for the other (2/Z, 5/S, 8/B, 6/G, F/E), and no 0, 1, I, L, O or U.
+#: 25 characters at 9 places are 3.8e12 codes; the 30 characters at 8 places before it were 6.6e11. The gateway reads a
+#: typed Z, S, B, G or E as its twin (``store.normalize_code``), by this length: change both together.
+PAIRING_ALPHABET = "23456789ACDFHJKMNPQRTVWXY"
+PAIRING_CODE_LENGTH = 9
 PAIRING_TTL_SECONDS = 300
 PAIRING_MAX_ATTEMPTS = 5
 
@@ -1510,7 +1513,7 @@ def canonical_code(code: str) -> str:
 
 def display_code(code: str) -> str:
     value = canonical_code(code)
-    return f"{value[:4]}-{value[4:]}"
+    return "-".join(value[start : start + 3] for start in range(0, len(value), 3))
 
 
 def code_hash(salt: str, code: str) -> str:
