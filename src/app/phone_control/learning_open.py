@@ -126,6 +126,8 @@ def rate_state(item: work.OpenItem, task: str) -> str:
         return RATE_NONE
     if item.rateable:
         return RATE_OFFER
+    if item.unrated and not item.left:
+        return RATE_NONE  # its pictures are gone: closing is all that is left
     # A compatibility probe is sent from its Learning tests row, so the card does not say where it is rated.
     return RATE_NONE if item.study == "compatibility_probe" else RATE_PC
 
@@ -179,11 +181,13 @@ def register(found: Parts, item: work.OpenItem) -> tuple[str, bool]:
 
 def entry(item: work.OpenItem, found: Parts) -> dict[str, Any]:
     task = open_task(found, item.experiment_id)
+    note = work.pictures_note(item.unrated, item.left) if item.state == work.STATE_AWAITING else ""
+    label = f"{item.label}. {note}" if note else item.label
     return {
         "id": item.experiment_id,
         "name": learning.plain(item.name, 120),
         "state": item.state,
-        "label": learning.plain(item.label, 120),
+        "label": learning.plain(label, 120),
         "unrated": item.unrated,
         "revision": item.revision,
         "rate": rate_state(item, task),
@@ -302,6 +306,8 @@ def _already_closed(experiment_id: str) -> OpenPlan:
 def _rate(found: Parts, item: work.OpenItem, written: Callable[[], None]) -> OpenPlan:
     if not item.unrated:
         raise _refused("That experiment is not waiting for ratings.", "operation_unsupported")
+    if not item.left:
+        raise _refused(NO_PICTURES)
     if not item.rateable:
         raise _refused(NOT_RATEABLE, "operation_unsupported")
 
@@ -396,6 +402,8 @@ def _rate_all(
                     left.append(item.name)
         finally:
             written()
+        if not sent:
+            raise _refused(NO_PICTURES)  # nothing was sent, so this is not done
         text = f"Sent {sent} experiment(s) to To rate. They are prepared for the phone in a few minutes."
         if left:
             text += f" {len(left)} had no picture left to rate."

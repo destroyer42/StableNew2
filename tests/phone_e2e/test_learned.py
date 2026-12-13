@@ -109,6 +109,7 @@ def of(phone, number: int):
 
 def test_the_home_row_opens_three_cards_with_their_evidence_and_more(phone, gateway) -> None:
     cards = [card(1), card(2, "test_this"), card(3, "prompt_note"), card(4)]
+    gateway.publish("one")  # "Test it" needs a picture made with the card's model
     publish_learned(gateway, learned_body(cards, [CHANGE_ENTRY]))
     paired(phone, gateway)
 
@@ -129,6 +130,14 @@ def test_the_home_row_opens_three_cards_with_their_evidence_and_more(phone, gate
 
     phone.get_by_role("button", name="More (1)").click()
     expect(phone.locator(".learned-card")).to_have_count(4)
+    no_sideways_scroll(phone)
+
+
+def test_a_model_with_no_picture_on_the_phone_offers_no_test(phone, gateway) -> None:
+    opened(phone, gateway, [card(2, "test_this")])
+
+    expect(of(phone, 2)).to_contain_text("This phone has no picture made with juggernaut")
+    expect(of(phone, 2).locator(".learned-acts button")).to_have_text(["Not now", "Never"])
     no_sideways_scroll(phone)
 
 
@@ -310,11 +319,11 @@ def test_test_it_offers_the_kept_stage_of_each_picture_and_never_a_deleted_one(
 
     tiles = phone.locator(".learn-pick")
     expect(tiles).to_have_count(2)  # neither of the third was kept: its files are gone from the PC
-    expect(tiles.locator("span")).to_have_text(["Kept +ADetailer", "Kept"])
+    expect(tiles.locator("span")).to_have_text(["Kept", "Kept +ADetailer"])  # newest first
     expect(phone.get_by_text("Deleted pictures are not shown.")).to_be_visible()
     no_sideways_scroll(phone)
 
-    phone.get_by_role("button", name="Test with picture 2").click()
+    phone.get_by_role("button", name="Test with picture 1").click()
     phone.get_by_role("button", name="Ask the PC").click()
     base = latest(gateway, "learning_experiment", "prepare", phone)
     assert base["control_request"]["target"] == {"item": kept_base[0]}
@@ -328,7 +337,7 @@ def test_test_it_offers_the_kept_stage_of_each_picture_and_never_a_deleted_one(
     ).to_be_visible()
     phone.get_by_role("button", name="Cancel").click()
 
-    phone.get_by_role("button", name="Test with picture 1").click()
+    phone.get_by_role("button", name="Test with picture 2").click()
     phone.get_by_role("button", name="Ask the PC").click()
     final = latest(
         gateway, "learning_experiment", "prepare", phone
