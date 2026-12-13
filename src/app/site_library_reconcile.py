@@ -14,8 +14,20 @@ from threading import Event
 from time import time_ns
 from typing import Any
 
+from src.app.clip_frames import (
+    FRAME_MIME_TYPES,
+    is_frame_route,
+    is_unrecorded_run_frame,
+    recorded_frames,
+)
 from src.app.site_library_index import LibraryIndex
-from src.app.site_media_files import MEDIA_TYPES, SiteOutputError, inside, is_link
+from src.app.site_media_files import (
+    MEDIA_TYPES,
+    SiteOutputError,
+    inside,
+    is_link,
+    open_scoped,
+)
 
 #: What one full scan reads, newest folders first, so only the oldest files can be left out. Not the paging bound
 #: (``SEARCH_LIMIT``): a scan that stopped at 100,000 files never reached the newest run folders (OUTPUT-INDEX-LIMIT).
@@ -25,6 +37,13 @@ _SETTLE_NS = 800_000_000
 _BATCH_SIZE = 128
 #: Rows deleted per transaction, and folders named per delete, so no other use of the index waits for all of them.
 _PRUNE_BATCH = 1000
+_MANIFEST_LIMIT = 8 * 1024 * 1024
+#: A generated picture's second record (``stage_artifact_writer``). Never a video's manifest, and there is one
+#: for most pictures, so opening them made a full scan three times as long.
+_PICTURE_RECORD = ".prompt_optimizer_v3"
+#: How a picture stage names its manifest. Such a record stays when its picture is deleted (tens of thousands
+#: of them), so without a video file in the folder it is not opened either.
+_PICTURE_STAGES = ("txt2img_", "img2img_", "adetailer_", "upscale_")
 _PRUNE_FOLDERS = 500
 #: For a full scan's connection only. The index is a rebuildable cache, so a commit need not reach the disk before
 #: the next one, and a later checkpoint writes a page once for many batches instead of once per batch.
@@ -182,6 +201,7 @@ class Reconciliation:
                     ):
                         # A limit falls inside this folder: leave out its oldest.
                         entries.sort(key=_modified, reverse=True)
+                    frames = self._frames(folder, folder_key, entries, sidecars)
                     for entry in entries:
                         if cancel.is_set():
                             return "incomplete"
@@ -198,6 +218,10 @@ class Reconciliation:
                             continue
                         mime = MEDIA_TYPES.get(Path(entry.name).suffix.lower())
                         if mime is None or _temporary(entry.name):
+                            continue
+                        if mime in FRAME_MIME_TYPES and entry.name.casefold() in frames:
+                            # Not indexed: the prune below drops a row made before the clip was recorded.
+                            self.unsettled.pop(Path(entry.path).relative_to(root).as_posix(), None)
                             continue
                         if full and count >= _MEDIA_LIMIT:
                             limited = True
@@ -375,6 +399,45 @@ class Reconciliation:
                 cancel,
                 ensure_active,
             )
+
+    def _frames(
+        self,
+        folder: Path,
+        folder_key: str,
+        entries: list[os.DirEntry[str]],
+        sidecars: dict[str, str],
+    ) -> set[str]:
+        """The casefolded names of the clip frames among ``entries`` (``src.app.clip_frames``)."""
+
+        images = [
+            entry.name
+            for entry in entries
+            if MEDIA_TYPES.get(Path(entry.name).suffix.lower()) in FRAME_MIME_TYPES
+        ]
+        if not images:
+            return set()
+        if is_frame_route(folder_key.partition("/")[0]):
+            return {name.casefold() for name in images}
+        found = {name.casefold() for name in images if is_unrecorded_run_frame(name)}
+        video = any(
+            MEDIA_TYPES.get(Path(entry.name).suffix.lower(), "").startswith("video/")
+            for entry in entries
+        )
+        # A video's manifest is named after its movie or its workflow, never after an image of the folder, so the
+        # images' own manifests (most of them) are not opened.
+        for stem in sidecars.keys() - {os.path.normcase(Path(name).stem) for name in images}:
+            if stem.endswith(_PICTURE_RECORD) or (not video and stem.startswith(_PICTURE_STAGES)):
+                continue
+            try:
+                path = folder / "manifests" / (stem + ".json")
+                with open_scoped(self.index.root, path) as stream:
+                    raw = stream.read(_MANIFEST_LIMIT + 1)
+                payload = json.loads(raw) if len(raw) <= _MANIFEST_LIMIT else None
+            except (OSError, SiteOutputError, ValueError, RecursionError):
+                continue  # unreadable: nothing is left out on its account
+            if isinstance(payload, dict):
+                found |= recorded_frames(payload)
+        return found
 
     @staticmethod
     def _sidecars(folder: Path) -> dict[str, str]:

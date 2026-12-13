@@ -64,8 +64,9 @@ export function leaving(runId, fromTriage = true) {
 
 // --- the route table ----------------------------------------------------------------------------------------------
 // A feature's route is {pattern: "#/page/word/:name/:optional?", render(params, view), accepts?(params), list?: true
-// (the scroll place is kept), refresh?(params, view) (false: leave the scroll alone), back?(params), tab?: the tab it
-// belongs to ("review" if not said)}. A word in a pattern must be in the address, so a feature can own a page under
+// (the scroll place is kept), refresh?(params, view) (false: leave the scroll alone), back?(params), returns?: true
+// (back to wherever it was opened from), tab?: the tab it belongs to ("review" if not said), follows?: true (the tab
+// of the screen it was opened from instead)}. A word in a pattern must be in the address, so a feature can own a page under
 // another's. The most particular pattern wins; the same pattern registered again replaces the earlier one. "#/" is
 // home, and whatever matches nothing shows it.
 
@@ -74,6 +75,21 @@ const routes = new Map(); // pattern -> entry
 const TAB_ROOTS = new Set(["#/lanes", "#/create", "#/queue", "#/rate", "#/more"]);
 let current = ""; // the address on screen
 let previous = ""; // and the one before it
+// PHONE-UX-06: the addresses that led here, a tab's own screen first. Going to one of them again is going back to it.
+let trail = [];
+const TRAIL_MAX = 30;
+
+const pageOf = (hash) => hash.split("/")[1] || "";
+
+function walked(hash) {
+  const at = trail.lastIndexOf(hash);
+  if (!pageOf(hash) || TAB_ROOTS.has(hash)) trail = [hash];
+  else if (at >= 0) trail.length = at + 1;
+  else trail = [...trail.slice(1 - TRAIL_MAX), hash];
+}
+
+// The screen this one was opened from: the last one on the way here that is another page's. None for a link into it.
+const openedFrom = (hash) => trail.findLast((one) => pageOf(one) !== pageOf(hash));
 
 export function register(entry) {
   const [, page, ...parts] = entry.pattern.split("/");
@@ -109,11 +125,19 @@ function match(hash) {
   return best;
 }
 
-export const tabOf = (hash) => match(hash)?.entry.tab || "review";
+// The tab of the screen at ``hash``, the one being looked at. A screen that ``follows`` belongs to the tab of the screen
+// it was opened from.
+export function tabOf(hash) {
+  const own = match(hash)?.entry;
+  const from = own?.follows ? trail.findLast((one) => match(one) && !match(one).entry.follows) : undefined;
+  return (from === undefined ? own : match(from).entry)?.tab || "review";
+}
 
+// ``returns``: back goes to the screen it was opened from, and only a link into it falls back on ``back``.
 export const backTarget = () => {
   const found = match(location.hash);
-  return found?.entry.back?.(found.params) || (TAB_ROOTS.has(previous) ? previous : "#/");
+  const from = found?.entry.returns ? openedFrom(location.hash) : undefined;
+  return from ?? (found?.entry.back?.(found.params) || (TAB_ROOTS.has(previous) ? previous : "#/"));
 };
 
 register({ pattern: "#/rejected", render: () => showRejected() });
@@ -123,6 +147,7 @@ export async function route() {
   const [, page] = location.hash.split("/");
   const name = listName(location.hash);
   if (location.hash !== current) [previous, current] = [current, location.hash];
+  walked(location.hash);
   savePlace();
   listed = null;
   setTriage(null);

@@ -266,7 +266,7 @@ export function decisionSheet({ verdict, media, count, max, warnings = [], apply
     const tooMany = count > max;
     const go = el("button", {
       type: "button",
-      class: "primary",
+      class: verdict === "delete" ? "kit-button kit-delete" : "primary",
       text: tooMany ? t("core.at_most_at_once", { max }) : t("core.apply_to", { n: count }),
       hook: "decide.apply",
       onclick: () => {

@@ -27,6 +27,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `image.py`: The one way a picture is prepared for a request: reduced, re-encoded and stripped of every metadata field
 - `image_review.py`: The ``IMAGE_REVIEW`` answer contract: ``stablenew.image_review.response/2`` with closed enums (SMART-REVIEW-2…
 - `manifests.py`: Pinned runtime manifest, provenance-gated model registry, local import and integrity verification
+- `next_test_frame.py`: The parts of the next-test pick request (AUDIT-22D): its bounds, its words, its answer shape and their checks
 - `observe.py`: Consume only the read capability minted by run_bounded for this request (F2)
 - `paths.py`: Where the offline AI runtime, weights and records live
 - `preview.py`: AI Assist Preview: the operator-recorded enablement of an unqualified candidate (owner decision D13, 2026-11-…
@@ -62,6 +63,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: Shared application bootstrap and capability helpers
 - `bootstrap.py`: Build the shared GUI and CLI application kernel with injected configuration and runtime adapters
+- `clip_frames.py`: Which files beside a video are its frames: the Output index leaves them out and the phone is never sent one
 - `clip_recipe_library.py`: RECIPES-3 RC-0: the one write path for clip recipes and their order, on the desktop and the phone
 - `clip_recipe_transfer.py`: RECIPES-3 RC-5: export clip recipes to one ``stablenew.clip_recipes.v1`` file and import such a file
 - `frame_retention_service.py`: Run the video frame retention sweep in the background while the queue is empty (VID-FRAME, KEEP-SPACE)
@@ -588,6 +590,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `motion_harvest_dialog.py`: Tk workspace for Harvest Motion (PR-VID-MOTION-400)
 - `motion_library_tab_v2.py`: The Motion Library tab (VUX-4, decision D3): a Motion-group tab beside Video Workflow, SVD Img2Vid and Movie…
 - `movie_clips_tab_frame_v2.py`: Movie Clips tab frame for StableNew v2.6
+- `next_test_ai_host.py`: PC wiring for "Ask AI which to do first" (AUDIT-22D): the button, the re-derivation and the mark
 - `next_test_dialog.py`: Compact "What Should I Test Next?" dialog
 - `photo_optimize_editors.py`: Scoped Photo Optimize editing and review widgets; no store writes or queue authority
 - `photo_optimize_handoff.py`: Managed Photo Set hand-offs for the Photo Optimize tab (PR-GUI-UX-580)
@@ -862,6 +865,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `model_run_history.py`: Per-checkpoint summary of past queue jobs, for display in the Model Evidence Catalog
 - `model_triage.py`: Likely causes for a checkpoint that does not work (MEC-904), from facts StableNew already holds
 - `next_actions.py`: Deterministic gap classification and ranking of suggested next actions
+- `next_test_pick.py`: The one "What Should I Test Next?" list and the one AI pick, shared by the PC window and the phone (AUDIT-22D)
 - `ordinary_njr.py`: Materialise one ordinary (single-variable) Learning variant into the canonical NJR
 - `ordinary_prompt_freeze.py`: Ordinary Learning executor-base freeze and explicit saved-preview admission
 - `ordinary_snapshot.py`: The frozen snapshot of an ordinary (single-variable) Learning experiment
@@ -1054,7 +1058,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `job_repository.py`: Transactional SQLite authority for StableNew job lifecycle state
 - `reliability_report.py`: Read-only reliability report for the job repository: how often jobs finish, fail or are cancelled, and why
 - `resource_peaks.py`: Peak VRAM and RAM of a job, recorded on its result; never a decision input
-- `result_blocks.py`: Store each prompt-optimizer record of a job result once, by hash (KEEP-SPACE, forward only)
+- `result_blocks.py`: Store a job result's repeated records once, by hash (KEEP-SPACE, forward only)
 - `single_node_runner.py`: Single-node job runner that executes jobs from an in-memory queue
 - `stub_runner.py`: Test stub runner that satisfies SingleNodeJobRunner interface without execution
 - `video_backend_failure.py`: A ComfyUI video job whose backend would not start, or stopped answering, is not an ordinary job failure
@@ -1210,6 +1214,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `single_instance.py`: Simple localhost socket lock to enforce single StableNew V2 instance
 - `snapshot_builder_v2.py`: Snapshot helpers for Phase 9: Job Snapshotting + Deterministic Replay
 - `stack_sites.py`: Describe stack frames as short ``file:line in function`` strings without reading any source file
+- `startup_timing.py`: Log how long StableNew took from process start to its window appearing and to the first idle moment
 - `system_info_v2.py`: Collect a lightweight system snapshot for diagnostics bundles
 - `thread_registry.py`: Thread Registry for Centralized Thread Lifecycle Management
 - `watchdog_v2.py`: Watch an external job process for configured runtime and resource limit violations

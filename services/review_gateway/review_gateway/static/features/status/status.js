@@ -2,6 +2,8 @@
 
 import { ApiError, api, idempotencyKey } from "../../core/api.js";
 import { el, show, toast } from "../../core/dom.js";
+import { confirmSheet } from "../../core/confirm.js";
+import { t } from "../../core/labels.js";
 import { refresh, route } from "../../core/router.js";
 import { canUpdate, loadScopes } from "../../core/session.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
@@ -176,18 +178,19 @@ export async function showUpdate(view) {
       behind > 0;
     if (ready) {
       const sha = checkout.origin_main_sha;
-      const where = status.queue.state === "running" ? "after the running job" : "now";
+      const where = t(status.queue.state === "running" ? "status.after_job" : "status.now");
       nodes.push(
         el("button", {
           type: "button",
           class: "primary",
+          hook: "status.update-run",
           text: `Update to ${shortSha(sha)} (${behind} commit${behind === 1 ? "" : "s"})`,
           onclick: async (event) => {
-            const question =
-              `Update the PC to ${shortSha(sha)} and restart StableNew ${where}? ` +
-              "Queued jobs resume after the restart. Nothing is installed.";
-            if (!window.confirm(question)) return;
-            event.currentTarget.disabled = true;
+            const control = event.currentTarget; // gone from the event once the question has been answered
+            const text = t("status.update_confirm", { sha: shortSha(sha), where });
+            const ask = { title: t("status.update_title"), text, confirm: t("status.update"), hook: "status.update" };
+            if (!(await confirmSheet(ask))) return;
+            control.disabled = true;
             try {
               await sendUpdate(sha);
               toast("Sent to the PC");

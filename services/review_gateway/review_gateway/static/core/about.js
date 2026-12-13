@@ -2,6 +2,7 @@
 
 import { api } from "./api.js";
 import { el, show } from "./dom.js";
+import { confirmSheet } from "./confirm.js";
 import { row } from "./kit/row.js";
 import { t } from "./labels.js";
 import { mediaStats } from "./media-cache.js";
@@ -27,7 +28,8 @@ async function repairAsked(button) {
     (response) => response.ok,
     () => false,
   );
-  if (!reachable && !window.confirm(t("core.repair_confirm"))) return;
+  const ask = { title: t("core.repair_app"), text: t("core.repair_confirm"), confirm: t("core.repair"), hook: "core.repair" };
+  if (!reachable && !(await confirmSheet(ask))) return;
   button.disabled = true;
   await repair();
 }

@@ -47,7 +47,7 @@ Compile first, then admit once: `ExperimentAdmissionService.compile_all` builds 
 | Study catalog and outcome (LEARN-OUTCOME-870) | `study_catalog.py` (one frozen `StudyDescriptor` per study: objective, evidence class, eligibility/target-check/conclusion/exclusion references, objective group and navigation tier, rating record kind, feeds-recommendations flag, plus `OBJECTIVES`; data and references only); `experiment_outcome.py` (`derive_outcome`, `closure_blocker`, `build_closure`, `close_experiment`, `reopen_experiment`: a pure derivation that delegates to each study's own rule, plus the operator's closure); section 3.17 |
 | Digest and proposals (LEARN-LOOP LOOP-1; read-only) | `learning_digest.py` (`build_digest`, `load_digest`, `Digest`, `Proposal`, `DigestFinding`); `decision_rates.matched_model_rows`; section 3.22 |
 | Sitting outcomes (LEARN-LOOP LOOP-4; `record-outcome`) | `sitting_outcomes.py`, `video_eval_rating_task.sitting_outcome`, `tools/review_gateway_rating.py`; section 3.25 |
-| Evidence intelligence (AI-LEARN-830; read-only) | `evidence_intelligence.py` (`assess`, `load_sources`), `intelligence_contracts.py` (finding/action/report values), `intelligence_sources.py` (tolerant rating-log and experiment loaders), `intelligence_findings.py`, `preference_evidence.py`, `next_actions.py` (classification and ranking), `ai_evidence_summary.py` (bounded AI-facing summary); section 3.16 |
+| Evidence intelligence (AI-LEARN-830; read-only) | `evidence_intelligence.py` (`assess`, `load_sources`), `intelligence_contracts.py` (finding/action/report values), `intelligence_sources.py` (tolerant rating-log and experiment loaders), `intelligence_findings.py`, `preference_evidence.py`, `next_actions.py` (classification and ranking), `ai_evidence_summary.py` (bounded AI-facing summary), `next_test_pick.py` (shared list and AI pick); section 3.16 |
 | Evidence records and ratings | `learning_record.py` (`LearningRecord`, `LearningRecordWriter`, `extract_rating_detail`); `rating_schema.py`; `learning_record_builder.py` (record from a pipeline run result); `learning_profile_sidecar.py` |
 | Recommendations | `recommendation_engine.py` (`RecommendationEngine.recommend`, `RecommendationSet`, evidence tiers); `staged_recommendations.py` (`build_derived_recommendation_patch`, `apply_derived_recommendation_patch`); `model_profiles.py` (style priors, not `ModelPolicy`; the name-substring GUI defaults and `model_defaults_resolver.py` were removed. Generation recommendations now live in `src/generation_profiles/`, whose `GenerationProfileStore.publish_learning_profile` is the narrow seam a later Learning package uses to publish immutable Learning profile revisions) |
 | Persistence | `experiment_store.py` (`LearningExperimentStore`), `discovered_review_store.py` (`DiscoveredReviewStore`), `learning_paths.py`, `learning_controller_services/experiment_persistence.py` (resume payload helpers), `experiment_lifecycle.py` (Draft/Queued/Review Needed/Complete classification), `library_status.py` (the Library's read-only projection of saved open jobs by exact ID; section 5) |
@@ -647,15 +647,15 @@ as `problems` in the report, the dialog notice and the AI summary (`degraded`).
 **AI-ready summary** (`ai_evidence_summary.py`, `stablenew.learning-evidence-summary.v1`): versioned, deterministic and
 at most 12 KiB. Every string must be a short lowercase token (`validate_ai_summary`), so prompts, notes, paths and image
 names cannot be represented; candidates are opaque (`cand-...`) with reason codes, not prose. It is not a trust grant: an
-AI answer must pass `resolve_ai_candidate` against a freshly derived set. Nothing in `src/` calls it yet; AI Assist
-integration needs its own package and the `src/ai_assist` import rules (`docs/Subsystems/AiAssist/AI_ASSIST.md`) still apply.
+AI answer must pass `resolve_ai_candidate` against a freshly derived set. Its caller is `next_test_pick.py`, the one list
+and one AI pick for PC and phone (`docs/Subsystems/AiAssist/AI_ASSIST.md` section 12).
 
 **Surface.** **What Should I Test Next?** is in the Model Evidence Catalog (beside Proposed Experiments) and in the Learning
-header (it opens the catalog on the current experiment's checkpoint). `src/gui_v2/next_test_view.py` builds one primary
-action, up to three alternatives, a readiness line and optional evidence details; `src/gui/views/next_test_dialog.py` renders
-it and owns no worker; `ModelEvidenceWindow` reuses its bounded worker, generation and close/cancel handling. Routes use
-existing flows only: Proposed Experiments or the Experiment Library; Learning Review through `_restore_from_store_payload`; the
-Recommendations view (Apply still confirms); and for identity or research, guidance text.
+header (opening the current experiment's checkpoint). `gui_v2/next_test_view.py` builds one primary
+action, up to three alternatives, a readiness line and optional evidence details; `gui/views/next_test_dialog.py` renders
+it, with **Ask AI which to do first**, and owns no worker; `ModelEvidenceWindow` reuses its bounded worker, generation and close/cancel handling. Routes use
+existing flows: Proposed Experiments or the Experiment Library; Learning Review through `_restore_from_store_payload`; the
+Recommendations view (Apply still confirms); else guidance.
 
 ### 3.17 Study catalog, derived outcome and closure (LEARN-OUTCOME-870)
 

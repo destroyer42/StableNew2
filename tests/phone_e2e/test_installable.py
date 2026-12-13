@@ -11,7 +11,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import CONTROLLED, decisions, pair, ready, wait_for
+from tests.phone_e2e.harness import CONTROLLED, decisions, hook, label, pair, ready, wait_for
 
 NEXT_COMMIT = "abcdef0" + "1" * 33
 
@@ -282,19 +282,13 @@ def test_repair_without_the_gateway_asks_first(phone, gateway) -> None:
     phone.goto("/")
     version = saved(phone)
     phone.evaluate("location.hash = '#/settings'")
-    expect(phone.get_by_role("button", name="Repair this app")).to_be_visible()
+    expect(hook(phone, "core.repair")).to_be_visible()
     gateway.stop()
-    questions: list[str] = []
+    hook(phone, "core.repair").click()
 
-    def refuse(dialog: Any) -> None:
-        questions.append(dialog.message)
-        dialog.dismiss()
-
-    phone.on("dialog", refuse)
-    phone.get_by_role("button", name="Repair this app").click()
-
-    wait_for(lambda: questions, what="the question", page=phone)
-    assert "will not open until the gateway is back" in questions[0]
+    expect(hook(phone, "core.repair-text")).to_have_text(label("core.repair_confirm"))
+    hook(phone, "core.repair-cancel").click()
+    expect(hook(phone, "core.sheet")).to_have_count(0)
     assert phone.evaluate(STORED).keys() == {f"rg-shell-{version}"}
     gateway.start()
 

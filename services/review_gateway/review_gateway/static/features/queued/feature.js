@@ -28,6 +28,8 @@ export default {
     {
       pattern: "#/requests",
       tab: "queue",
+      returns: true, // the header's "waiting for PC" opens it from any screen
+      back: () => "#/queue",
       render: (params, view) => show(view),
       // Not redrawn under an open sheet.
       refresh: async (params, view) => {

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.ai_assist import next_test_frame
 from src.ai_assist.contracts import (
     CHANGE_CODES,
     KEPT_MEASURES,
@@ -137,6 +138,7 @@ _SUCCESS_PAYLOAD = {
         "Put the suggestions in advice. Each needs key copied exactly from a SETTING line, value as text, and why."
     ),
     SuggestionKind.PHONE_ACTION: "Set action to one id copied exactly from the Actions list.",
+    SuggestionKind.NEXT_TEST_PICK: next_test_frame.PAYLOAD,
 }
 #: A first run quotes the sentence for each entry (PHONE-AI-SAY).
 _FIRST_RUN_PAYLOAD = (
@@ -146,6 +148,7 @@ _FIRST_RUN_PAYLOAD = (
 
 
 _INSTRUCTIONS = {
+    SuggestionKind.NEXT_TEST_PICK: next_test_frame.INSTRUCTION,
     SuggestionKind.MOTION_PHRASE: (
         "A short video will start from the attached picture. Suggest one phrase describing what moves: the subject's "
         "movement and, if it helps, the camera's. Present tense, concrete and visible, fitting the picture and the "
@@ -480,6 +483,8 @@ def _authored_block(request: AssistRequest) -> list[str]:
     if request.kind is SuggestionKind.PHONE_ACTION:
         _check_advice_text("goal_text", request.goal_text, single_line=True)
         return [BEGIN_MARKER, _GOAL_MARKER, request.goal_text, END_MARKER, ""]
+    if request.kind is SuggestionKind.NEXT_TEST_PICK:
+        return [BEGIN_MARKER, request.evidence_text, END_MARKER, ""]
     if request.kind is SuggestionKind.PHRASE_SLOT:
         return _phrase_block(request)
     if request.kind is SuggestionKind.SLOT_PROPOSAL:
@@ -549,6 +554,8 @@ def render_prompt(request: AssistRequest, *, retry_reason: str = "") -> str:
         lines += _selected_model_lines(request)
     if request.action_lines:
         lines += ["Actions:", *(f"- {name}: {line}" for name, line in request.action_lines)]
+    if request.pick_ids:
+        lines.append("Candidates: " + " | ".join(request.pick_ids))
     lines.append(
         'Set status to "ok" and use the schema id and kind given above. '
         + (_FIRST_RUN_PAYLOAD if request.first_run else _SUCCESS_PAYLOAD[request.kind])
@@ -616,6 +623,9 @@ def _answer_schema(request: AssistRequest) -> dict[str, Any]:
     elif request.kind is SuggestionKind.PHONE_ACTION:
         properties["action"] = {"enum": [name for name, _line in request.action_lines]}
         required.append("action")
+    elif request.kind is SuggestionKind.NEXT_TEST_PICK:
+        properties.update(next_test_frame.schema_properties(request.pick_ids))
+        required += ["candidate", "reason"]
     elif request.kind is SuggestionKind.PLAN_PROPOSAL:
         properties["steps"] = {
             "type": "array",

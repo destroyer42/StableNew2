@@ -58,6 +58,7 @@ from src.gui.views.model_evidence_proposals_dialog import (
     ModelEvidenceProposalsDialog,
     choose_prompt_context,
 )
+from src.gui.views.next_test_ai_host import wire_ai_pick
 from src.gui.views.next_test_dialog import NextTestDialog
 from src.gui.views.probe_verdict_dialog import ProbeVerdictDialog
 from src.gui_v2.next_test_view import build_view, route_for
@@ -82,6 +83,7 @@ from src.learning.intelligence_contracts import (
     IntelligenceReport,
 )
 from src.learning.model_run_history import ModelRunSummary, read_run_history
+from src.learning.next_test_pick import planning_context_for
 from src.learning.probe_verdict import (
     ProbeVerdict,
     VerdictStore,
@@ -1213,17 +1215,14 @@ class ModelEvidenceWindow(tk.Toplevel):
         row, baseline, resources, catalog, resolver = inputs
         if load_operator_catalog().revision != catalog.revision:
             raise ValueError("Evidence catalog changed; reopen the window to revalidate findings.")
-        target = resolver.resolve(Path(row["relative"]).name)
-        baseline = copy.deepcopy(baseline)
-        baseline["backend_options"] = normalize_image_backend_options(
-            baseline.get("backend_options"), model_name=target.identity.display_name
-        )
-        return ProposalPlanningContext(
-            target,
-            catalog,
+        variant = (row.get("header") or {}).get("checkpoint_variant") or ""
+        return planning_context_for(
+            row["relative"],
             baseline,
             resources,
-            variant=(row.get("header") or {}).get("checkpoint_variant") or "",
+            variant=variant,
+            catalog=catalog,
+            resolver=resolver,
         )
 
     def _plan(self, *, open_dialog: bool = True) -> None:
@@ -1330,6 +1329,7 @@ class ModelEvidenceWindow(tk.Toplevel):
             )
             if geometry:
                 self._next_dialog.geometry(geometry)
+            wire_ai_pick(self, self._next_dialog, report, inputs[0])
             self._keep_in_front(self._next_dialog)
             self.status.set(
                 "What Should I Test Next? is ready and follows your selection. Nothing was started."

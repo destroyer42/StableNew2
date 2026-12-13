@@ -1,22 +1,28 @@
-"""Store each prompt-optimizer record of a job result once, by hash (KEEP-SPACE, forward only).
+"""Store a job result's repeated records once, by hash (KEEP-SPACE, forward only).
 
-A job result carries the same ``prompt_optimizer_v3`` record several times (the variant, the replay descriptor, the
-diagnostics descriptor and its replay copy). When ``JobRepository`` writes a result, every copy becomes a reference and
-the body is stored once in its ``result_blocks`` table, in the same transaction; reading puts the body back, so callers
-see the result they stored. Rows written before this keep their embedded records and read as they are.
+A job result carries the same ``prompt_optimizer_v3``, ``replay_descriptor`` and ``prompt_optimizer_analysis`` records
+more than once. When ``JobRepository`` writes a result, every copy becomes a reference and the body is stored once in its
+``result_blocks`` table, in the same transaction; reading puts the body back, so callers see the result they stored. A
+stored body may itself hold references (a replay descriptor holds the optimizer record); reading follows them. Rows
+written before this keep their embedded records and read as they are.
 
 The pattern is LEARN-SNAPSHOT-914's: content-addressed by the SHA-256 of the canonical JSON, insert-or-ignore, verified
-on every read. Only ``JobRepository`` uses this module.
+on every read. ``JobRepository`` writes and reads through this module; a tool that reads ``result_json`` itself calls
+``restore_from``.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 from collections.abc import Callable
 from typing import Any, Final
 
-BLOCK_KEY: Final = "prompt_optimizer_v3"
+#: The result keys whose objects are stored once.
+BLOCK_KEYS: Final = frozenset(
+    {"prompt_optimizer_v3", "replay_descriptor", "prompt_optimizer_analysis"}
+)
 REFERENCE_KEY: Final = "$stored_block_sha256"
 #: A stored result without this text refers to nothing, so reading it costs nothing extra.
 REFERENCE_MARKER: Final = f'"{REFERENCE_KEY}"'
@@ -40,7 +46,7 @@ def externalize(result: Any) -> tuple[Any, dict[str, str]]:
             return [visit(item, None) for item in value]
         else:
             return value
-        if key != BLOCK_KEY:
+        if key not in BLOCK_KEYS:
             return copied
         body = _dumps(copied)
         if len(body) < MIN_BLOCK_CHARS:
@@ -81,19 +87,37 @@ def restore(
             return [visit(item, None) for item in value]
         if not isinstance(value, dict):
             return value
-        if key == BLOCK_KEY and set(value) == {REFERENCE_KEY}:
+        if key in BLOCK_KEYS and set(value) == {REFERENCE_KEY}:
             body = body_of(str(value[REFERENCE_KEY]))
-            return value if body is None else json.loads(body)  # a fresh object for every copy
+            if body is None:
+                return value
+            value = json.loads(body)  # a fresh object for every copy; it may hold references too
         return {name: visit(item, name) for name, item in value.items()}
 
     return visit(result, None)
 
 
+def restore_from(result: Any, connection: sqlite3.Connection) -> Any:
+    """``restore`` for a tool that parsed ``result_json`` itself, over its own (read-only) connection.
+
+    A missing or altered body leaves its reference in place; a tool has no integrity log to report it to.
+    """
+
+    def lookup(digest: str) -> str | None:
+        row = connection.execute(
+            "SELECT block_json FROM result_blocks WHERE sha256 = ?", (digest,)
+        ).fetchone()
+        return None if row is None else str(row[0])
+
+    return restore(result, lookup, lambda _digest, _reason: None)
+
+
 __all__ = [
-    "BLOCK_KEY",
+    "BLOCK_KEYS",
     "MIN_BLOCK_CHARS",
     "REFERENCE_KEY",
     "REFERENCE_MARKER",
     "externalize",
     "restore",
+    "restore_from",
 ]

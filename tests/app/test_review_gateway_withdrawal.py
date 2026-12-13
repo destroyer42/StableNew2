@@ -8,6 +8,7 @@ from threading import Event
 import pytest
 
 from src.app.review_gateway_client import GatewayClient
+from tests.app.test_review_gateway_sources import write_manifest
 from tests.app.test_review_gateway_sync import RUN, Env
 from tests.helpers.review_gateway_fakes import SECRET
 
@@ -123,3 +124,31 @@ def test_smoothing_frames_and_segment_clips_published_earlier_are_withdrawn(env)
     record(env, "still", f"{RUN}/portrait.png")
     withdraw(env)
     assert sorted(env.gateway.withdrawn) == ["segment-clip", "smoothing-frame"]
+
+
+def test_frames_sent_before_their_clip_was_recorded_are_withdrawn(env):
+    """OUTPUT-INDEX-FRAMES: a PC whose v4 sweep finished looks again for the frames a running job sent."""
+
+    env.gateway.features = ["item_withdraw"]
+    env.ledger.set_meta({"sources_withdrawn_v4": "done", "sources_withdraw_cursor_v4": "999"})
+    write_manifest(env, RUN, video_path=f"{RUN}/clip.mp4", frame_paths=[f"{RUN}/early_00080_.png"])
+    record(env, "early-frame", f"{RUN}/early_00080_.png")
+    record(env, "still", f"{RUN}/portrait.png")
+    withdraw(env)
+    assert env.gateway.withdrawn == ["early-frame"]
+
+
+def test_frames_of_the_runs_that_recorded_nothing_are_withdrawn_and_a_batch_stays(env):
+    """OUTPUT-INDEX-OLD-FRAMES: a PC whose v5 sweep finished withdraws the frames of 2026-11-29 and nothing else."""
+
+    env.gateway.features = ["item_withdraw"]
+    env.ledger.set_meta({"sources_withdrawn_v5": "done", "sources_withdraw_cursor_v5": "999"})
+    run = "Reprocess/20261129_005619_clip"
+    record(env, "old-frame", f"{run}/wan_a14b_e4acedc8db85674e078cda7448c7b641_00001_.png")
+    record(env, "old-movie", f"{run}/wan_a14b_e4acedc8db85674e078cda7448c7b641.mp4", "video")
+    batch = "Reprocess/20261129_201402_batch"
+    record(env, "batch-1", f"{batch}/01-1_txt2img+adetailer_model_a1b2.png")
+    record(env, "batch-2", f"{batch}/01-2_txt2img+adetailer_model_c3d4.png")
+    record(env, "other-run", f"{batch}/wan_a14b_{'0' * 32}_00001_.png")
+    withdraw(env)
+    assert env.gateway.withdrawn == ["old-frame"]

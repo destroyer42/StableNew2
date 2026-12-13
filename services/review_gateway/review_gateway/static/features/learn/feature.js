@@ -40,9 +40,11 @@ export default {
       render: (params, view) => showPicker(view),
       back: () => "#/create/tests",
     },
-    { pattern: "#/learned", render: (params, view) => showLearned(view) },
+    // Opened from Review or from More: the tab and Back stay with the one it was opened from.
+    { pattern: "#/learned", follows: true, returns: true, render: (params, view) => showLearned(view) },
     {
       pattern: "#/learned/test/:id",
+      follows: true,
       accepts: ({ id }) => /^prp-[0-9a-f]{16}$/.test(id),
       render: ({ id }, view) => showCardTest(id, view),
       back: () => "#/learned",

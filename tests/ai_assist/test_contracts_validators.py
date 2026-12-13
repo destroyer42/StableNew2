@@ -105,6 +105,9 @@ def test_suggestion_has_no_executable_field_and_diagnostics_hold_no_text() -> No
         "image_review",
         # PHONE-AI-SAY: one id from the closed list of the question; it opens a form and runs nothing.
         "action",
+        # AUDIT-22D: one id from the offered next tests and the model's one-line reason; it only marks a card.
+        "candidate",
+        "candidate_reason",
     }
     from src.ai_assist.contracts import SettingAdvice
 
