@@ -137,8 +137,7 @@ def test_a_model_with_no_picture_on_the_phone_offers_no_test(phone, gateway) -> 
     opened(phone, gateway, [card(2, "test_this")])
 
     expect(of(phone, 2)).to_contain_text("This phone has no picture made with juggernaut")
-    expect(of(phone, 2).get_by_role("button", name="Test it")).to_have_count(0)
-    expect(of(phone, 2).get_by_role("button", name="Not now")).to_be_visible()
+    expect(of(phone, 2).locator(".learned-acts button")).to_have_text(["Not now", "Never"])
     no_sideways_scroll(phone)
 
 
@@ -324,7 +323,7 @@ def test_test_it_offers_the_kept_stage_of_each_picture_and_never_a_deleted_one(
     expect(phone.get_by_text("Deleted pictures are not shown.")).to_be_visible()
     no_sideways_scroll(phone)
 
-    phone.get_by_role("button", name="Test with picture 2").click()
+    phone.get_by_role("button", name="Test with picture 1").click()
     phone.get_by_role("button", name="Ask the PC").click()
     base = latest(gateway, "learning_experiment", "prepare", phone)
     assert base["control_request"]["target"] == {"item": kept_base[0]}
@@ -338,7 +337,7 @@ def test_test_it_offers_the_kept_stage_of_each_picture_and_never_a_deleted_one(
     ).to_be_visible()
     phone.get_by_role("button", name="Cancel").click()
 
-    phone.get_by_role("button", name="Test with picture 1").click()
+    phone.get_by_role("button", name="Test with picture 2").click()
     phone.get_by_role("button", name="Ask the PC").click()
     final = latest(
         gateway, "learning_experiment", "prepare", phone
