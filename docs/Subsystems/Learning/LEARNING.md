@@ -856,7 +856,7 @@ other study types. LoRA strength is offered since LOOP-5b (section 3.26). Contra
 It is derived, never stored: it writes nothing, adds no rule or threshold, submits no job, changes no
 setting and calls no backend or model. `build_digest` is pure; `load_digest` (worker thread only) reads the evidence
 file, job snapshots through an injected read-only reader, saved experiments, and the publication rule and favourites
-through an injected `ProfilePublicationService`. A next-action set per model is injected too (nothing builds one yet).
+through an injected `ProfilePublicationService`. `LearningLoop` injects a next-action set per model too.
 Proposals: desktop (section 3.23), phone LOOP-3
 ([`LEARN-LOOP`](../../work_packages/LEARN-LOOP_closing_the_loop_design.md) section 6).
 
