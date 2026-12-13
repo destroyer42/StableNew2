@@ -1,11 +1,13 @@
 // PHONE-BATCH PB-1 (design 3.1): select many, the same way on every screen that has a list of pictures. One selection
-// at a time. A long press starts it, a tap adds or takes away, ✕, Escape and the header's back button end it, and so
+// at a time. A long press starts it, a tap adds or takes away, the close button, Escape and the header's back button end it, and so
 // does taking the last one away. It ends with its screen (route:start). A screen supplies the scope it selects in and
 // draws itself again when asked; "Do ▾" is whatever the features contribute to the select.actions slot, so with no
 // contribution there is no button.
 
 import { bus } from "./bus.js";
-import { closeSheet, el, sheet, toast } from "./dom.js";
+import { closeSheet, el, toast } from "./dom.js";
+import { icon } from "./kit/icons.js";
+import { openSheet } from "./kit/sheet.js";
 import { t } from "./labels.js";
 import { canQueue } from "./session.js";
 import { slots } from "./slots.js";
@@ -136,12 +138,12 @@ export function pressable(node, { scope, key, open, redraw, skip }) {
   }
 }
 
-// The header over a list in select mode: the count (or ``note``), the screen's own choosers as [text, () => keys], and ✕.
+// The header over a list in select mode: the count (or ``note``), the screen's own choosers as [text, () => keys], and close.
 export function selectTools(choosers, note = "") {
   return el("div", { class: "tools select-tools" }, [
     el("span", { class: "grow", role: "status", text: note || t("core.selected", { n: chosenCount() }), hook: "core.selected-count" }),
     ...choosers.map(([text, keys, hook]) => el("button", { type: "button", text, hook, onclick: () => choose(keys()) })),
-    el("button", { type: "button", text: "✕", "aria-label": t("core.stop_selecting"), onclick: () => leave(), hook: "core.stop-selecting" }),
+    el("button", { type: "button", "aria-label": t("core.stop_selecting"), onclick: () => leave(), hook: "core.stop-selecting" }, [icon("close")]),
   ]);
 }
 
@@ -161,8 +163,8 @@ export function doButton(ordered, place) {
     leave();
   };
   const open = () =>
-    sheet(
-      el("h2", { text: t("core.do_with", { n: context.total }) }),
+    openSheet(
+      { title: t("core.do_with", { n: context.total }) },
       context.total > MAX_ACTION
         ? el("p", { class: "muted", text: t("core.do_limit", { max: MAX_ACTION }) })
         : null,
@@ -178,7 +180,7 @@ export function doButton(ordered, place) {
       }),
       el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: t("core.cancel"), onclick: closeSheet, hook: "core.sheet-cancel" })]),
     );
-  return el("button", { type: "button", class: "do", text: t("core.do"), onclick: open, hook: "core.do" });
+  return el("button", { type: "button", class: "do", text: t("core.do"), onclick: open, hook: "core.do" }, [icon("open")]);
 }
 
 // PB-4: "Step through ›" on a screen with nothing selected: the first MAX_ACTION of ``ordered`` in screen order. It is the

@@ -1245,6 +1245,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `frames_out.py`: Frames-out Comfy workflows: StableNew encodes the PNG frames Comfy saved (PR-VID-WAN-324)
 - `handoff_frame.py`: CONT-EDIT: which frame a continuation starts from (``docs/work_packages/CONT-EDIT_continue_sheet_design.md``)
 - `history_media_projection.py`: Read-only media-selection decisions over existing Job History entries
+- `join_camera.py`: JOIN-CAM: the camera movement on each side of a clip join, and how to carry it into the next clip
 - `licence_attestation.py`: The per-job licence attestation (owner decision 2026-11-28, VID-CAND-LTX25)
 - `loop_export.py`: Loop and ping-pong frame sequences for export (PR-VID-LOOP-303)
 - `make_modes.py`: The shared table of Make modes: what the desktop Video Workflow and the phone show for each (VIDEO-UX, VUX-1)
@@ -1285,6 +1286,9 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `storyboard_frame_cache.py`: Bounded cache of downscaled storyboard frames and thumbnails (PR-VID-STORY-380, spec 7.2)
 - `storyboard_history.py`: Create new authoring intent only from a canonical frozen sequence snapshot, never from artifacts
 - `storyboard_import.py`: Start a Storyboard from an MP4 file the operator picked (PR-VID-STORY-IMPORT)
+- `storyboard_mix.py`: How the prompt-driven and motion-driven rows of one Continue become sequence segments (STORY-MIX; Tk-free)
+- `storyboard_motion.py`: A motion-driven Storyboard take (STORY-MIX, ``docs/work_packages/STORY-MIX_prompt_and_motion_takes.md``)
+- `storyboard_original.py`: The Storyboard's original picture: what a motion-driven take re-reads (STORY-MIX; read-only)
 - `storyboard_projection.py`: Read-only projection of a storyboard's takes from the repository (PR-VID-STORY-380, spec 7.7)
 - `storyboard_readiness.py`: Read-only source identity and workflow projections for editable Storyboards; admission stays authoritative
 - `storyboard_reconcile.py`: Adopt a repository job into a storyboard tree by the storyboard link its plan carries (PR-VID-STORY-380, spec…

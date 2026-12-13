@@ -145,7 +145,7 @@ def _whole(value: Any, *, label: str, field: str) -> int:
     return number
 
 
-def _target_sizes(spec: Any) -> frozenset[tuple[int, int]] | None:
+def declared_target_sizes(spec: Any) -> frozenset[tuple[int, int]] | None:
     """Every size ``spec``'s declared source preparation can frame a source to (``None`` without a policy)."""
 
     policy = (getattr(spec, "backend_defaults", None) or {}).get("source_preparation")
@@ -189,12 +189,19 @@ def takes_identity_image(spec: Any) -> bool:
     )
 
 
-def _continuation_errors(spec: Any, name: str, position: int, anchor_policy: str) -> list[str]:
-    """A workflow that takes the carried frame as ``continue_motion`` starts no sequence and needs a carried anchor."""
+def _continuation_errors(
+    spec: Any, name: str, position: int, anchor_policy: str, *, has_lead_in: bool = False
+) -> list[str]:
+    """A workflow that takes the carried frame as ``continue_motion`` starts no sequence and needs a carried anchor.
+
+    STORY-MIX: a storyboard take with a lead-in is the one exception.  Its segment 0 starts from the hand-off frame,
+    which ``verify_lead_in`` pins by SHA-256 to the parent's cut manifest: as exact a carried frame as any."""
 
     if not takes_identity_image(spec):
         return []
     errors: list[str] = []
+    if position == 0 and has_lead_in:
+        return errors
     if position == 0:
         errors.append(
             f"{name} continues from the frame before it, so it cannot be the first segment of a sequence"
@@ -277,11 +284,11 @@ def workflow_segment_errors(
                 "every segment must share one frame rate unless the plan declares a frame-rate conversion"
             )
     # VUX-9b: only segment 0's source is prepared; every later segment starts from a frame of the plan's frozen size.
-    sizes = _target_sizes(spec)
+    sizes = declared_target_sizes(spec)
     if target_size is not None and sizes is not None:
         same_size = tuple(target_size) in sizes
     else:
-        same_size = sizes == _target_sizes(base_spec)
+        same_size = sizes == declared_target_sizes(base_spec)
     if not same_size:
         errors.append(
             f"{name} prepares its source differently from the sequence's first workflow "
@@ -415,6 +422,7 @@ def freeze_sequence_plan(
     storyboard: StoryboardPlanLink | None = None,
     freeze_driver: DriverFreezer | None = None,
     helper_slots: Any = None,
+    identity: Mapping[str, Any] | None = None,
 ) -> SequencePlan:
     """Validate ``intent`` and return the plan the NJR freezes. Raises ``SequencePlanError`` for anything wrong.
 
@@ -431,7 +439,11 @@ def freeze_sequence_plan(
 
     ``helper_slots`` (LIM-SEQ) are the operator's helper LoRA slots, as the Video Workflow form states them.  They are
     validated against the pins once and the same frozen block goes into every segment; a segment on an engine that
-    takes no helpers refuses the whole plan, naming it (nothing is dropped).
+    takes no helpers refuses the whole plan, naming it (nothing is dropped).  In a storyboard take a shot that follows
+    a driving clip has none (STORY-MIX; the Preview says so).
+
+    ``identity`` (STORY-MIX, ``IDENTITY_KEYS``) is the storyboard's original picture, prepared at the plan's size.  A
+    take with a segment that re-reads the original is refused without it: segment 0's source is the hand-off frame.
     """
 
     if not isinstance(intent, Mapping):
@@ -542,11 +554,15 @@ def freeze_sequence_plan(
             errors.extend(
                 f"{label}: {text}"
                 for text in _continuation_errors(
-                    spec, f"{spec.workflow_id} {spec.workflow_version}", position, policy
+                    spec,
+                    f"{spec.workflow_id} {spec.workflow_version}",
+                    position,
+                    policy,
+                    has_lead_in=has_lead_in,
                 )
             )
             segment_fps = _workflow_fps(spec, fps)
-            if helper_slots:
+            if helper_slots and not (storyboard is not None and driver is not None):
                 if accepts_helper_loras(spec):
                     if helper_block is None:
                         # Spec-independent once accepted; a bad choice raises with the reason, as for a single clip.
@@ -611,7 +627,9 @@ def freeze_sequence_plan(
                 driver=driver,
                 fps=segment_fps,
                 seam_blend_frames=blend,
-                helper_loras=helper_block if helper_slots and not helpless else None,
+                helper_loras=helper_block
+                if helper_slots and not helpless and (storyboard is None or driver is None)
+                else None,
             )
         )
     if helpless:
@@ -630,6 +648,10 @@ def freeze_sequence_plan(
             intent, assembly, storyboard, target_size=target_size, fps=fps, hash_file=hash_file
         )
         policy_version = SEQUENCE_POLICY_VERSION_V2
+        if identity is None and any(takes_identity_image(spec) for _label, spec in workflow_specs):
+            errors.append(
+                "a take that follows a driving clip reads the storyboard's original picture, and none was found"
+            )
     plan = SequencePlan(
         sequence_id=str(intent.get("sequence_id") or uuid.uuid4().hex).strip(),
         stage=stage,
@@ -647,11 +669,34 @@ def freeze_sequence_plan(
         target_height=None if target_size is None else int(target_size[1]),
         policy_version=policy_version,
         storyboard=storyboard,
+        identity=_checked_identity(identity, target_size=target_size, hash_file=hash_file),
     )
     errors.extend(plan.validate())
     if errors:
         raise SequencePlanError("; ".join(dict.fromkeys(errors)))
     return plan
+
+
+def _checked_identity(
+    identity: Mapping[str, Any] | None,
+    *,
+    target_size: tuple[int, int] | None,
+    hash_file: FileHasher,
+) -> dict[str, Any] | None:
+    """The original picture as the plan freezes it: on disk, unchanged, and exactly the plan's size."""
+
+    if identity is None:
+        return None
+    path = Path(str(identity.get("path") or ""))
+    size = read_still_size(path, label="the storyboard's original picture")
+    if target_size is not None and size != tuple(target_size):
+        raise SequencePlanError(
+            f"the storyboard's original picture was prepared at {size[0]}x{size[1]}, but this take is "
+            f"{target_size[0]}x{target_size[1]}"
+        )
+    if hash_file(path) != identity.get("sha256"):
+        raise SequencePlanError(f"the storyboard's original picture changed: {path}")
+    return dict(identity)
 
 
 def _workflow_fps(spec: Any, plan_fps: int) -> int | None:
@@ -770,6 +815,20 @@ def verify_plan_source(
         raise SequencePlanError(f"the sequence's source image changed since it was queued: {path}")
 
 
+def verify_plan_identity(plan: SequencePlan, *, hash_file: FileHasher = sha256_file) -> None:
+    """Refuse when the original picture a driven take reads is missing or changed (STORY-MIX)."""
+
+    if plan.identity is None:
+        return
+    path = Path(str(plan.identity["path"]))
+    if not path.is_file():
+        raise SequencePlanError(f"the storyboard's original picture is missing: {path}")
+    if hash_file(path) != plan.identity["sha256"]:
+        raise SequencePlanError(
+            f"the storyboard's original picture changed since it was queued: {path}"
+        )
+
+
 def verify_provided_anchors(
     plan: SequencePlan, *, hash_file: FileHasher = sha256_file, from_segment: int = 0
 ) -> None:
@@ -801,6 +860,7 @@ __all__ = [
     "sanitize_clip_name",
     "sha256_file",
     "takes_identity_image",
+    "verify_plan_identity",
     "verify_plan_source",
     "verify_provided_anchors",
     "verify_segment_drivers",

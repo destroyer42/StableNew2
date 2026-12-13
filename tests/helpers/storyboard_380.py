@@ -335,11 +335,12 @@ def frames_out_job(
     size: tuple[int, int] = A14B_SIZE,
     smoothed_fps: int | None = None,
     form: Mapping[str, Any] | None = None,
+    fps: int = A14B_FPS,
 ) -> tuple[FakeRepository, str, list[Path]]:
     """A finished A14B frames-out clip: Comfy's PNGs, StableNew's encode and, when smoothed, the RIFE clip leading."""
 
     settings = dict(form or a14b_settings(frame_count=count))
-    _smoothing(settings, tmp_path, smoothed_fps, A14B_FPS)
+    _smoothing(settings, tmp_path, smoothed_fps, fps)
     njr = clip_njr(tmp_path, settings)
     folder = run_dir(tmp_path, njr.job_id)
     frames = [
@@ -350,7 +351,7 @@ def frames_out_job(
     encoded = _clip(folder / f"{WAN_A14B_ID}_{njr.job_id}.mp4").resolve()
     record = FramesOutRecord(
         video_path=str(encoded),
-        fps=A14B_FPS,
+        fps=fps,
         frame_count=count,
         expected_frame_count=count,
         first_frame_path=str(frames[0]),
@@ -366,7 +367,7 @@ def frames_out_job(
     if smoothed_fps is not None:
         smooth = _clip(folder / f"{encoded.stem}_smooth.mp4").resolve()
         provenance["interpolation"] = _interpolation(
-            source=str(folder), smooth=smooth, frames=count, fps=A14B_FPS, smoothed_fps=smoothed_fps
+            source=str(folder), smooth=smooth, frames=count, fps=fps, smoothed_fps=smoothed_fps
         )
         outputs = [smooth, encoded]
     manifest = _backend_manifest(
@@ -692,6 +693,15 @@ def refused_job(tmp_path: Path, kind: str) -> tuple[FakeRepository, str]:
             "prompt": "the person dances",
             "frame_count": 17,
             "pose_video_path": str(pose),
+            "experimental_opt_in": True,
+        }
+        return repo, repo.add(clip_njr(tmp_path, form), result={"success": True, "metadata": {}})
+    if kind == "own_controls":
+        form = {
+            "workflow_id": "wan_animate2_prompt_i2v_v1",
+            "workflow_version": "1.3.0",
+            "prompt": "the person dances",
+            "frame_count": 17,
             "experimental_opt_in": True,
         }
         return repo, repo.add(clip_njr(tmp_path, form), result={"success": True, "metadata": {}})

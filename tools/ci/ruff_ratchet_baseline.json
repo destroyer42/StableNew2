@@ -113,7 +113,6 @@
       "src/video/restoration/upscaler.py",
       "src/video/svd_preprocess.py",
       "src/video/workflow_controls.py",
-      "src/video/workflow_source_preparation.py",
       "tests/api/test_forge_client.py",
       "tests/api/test_forge_production_selection.py",
       "tests/api/test_healthcheck_v2.py",

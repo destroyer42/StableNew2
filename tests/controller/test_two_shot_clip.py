@@ -20,6 +20,7 @@ from src.controller.two_shot_clip import (
 )
 from src.controller.video_workflow_controller import VideoWorkflowController
 from src.video.sequence_plan import FPS_CONVERSION_RIFE_X4_NEAREST, SequencePlan
+from src.video.storyboard_root import StoryboardRootError, check_clip_job
 from src.video.two_shot_plan import (
     ORDER_DRIVEN_ONLY,
     ORDER_PROMPT_THEN_DRIVEN,
@@ -27,6 +28,7 @@ from src.video.two_shot_plan import (
     plan_two_shot,
     shot_engine,
 )
+from tests.helpers.storyboard_380 import FakeRepository
 from tests.video.test_vux9b_driven_segments import driver_file, prepared_record
 
 ANIMATE = ("wan_animate2_drive_i2v_v1", "1.3.0")
@@ -210,6 +212,12 @@ def test_the_a14b_then_driven_clip_is_one_njr_with_a_16_fps_first_segment(tmp_pa
     assert [s.seam_blend_frames for s in frozen.segments] == [0, 4]
     assert frozen.assembly.fps_conversion == FPS_CONVERSION_RIFE_X4_NEAREST
     assert frozen.assembled_frames == plan.total_frames
+
+    # Its saved frames play at two rates, so a Continue is told before it starts and offers the last frame instead.
+    repo = FakeRepository()
+    job_id = repo.add(built.njr, result={"success": True, "metadata": {}})
+    with pytest.raises(StoryboardRootError, match="made at different frame rates"):
+        check_clip_job(repo, job_id, controller._workflow_registry)
 
 
 def test_plans_this_package_cannot_run_are_refused(tmp_path: Path) -> None:

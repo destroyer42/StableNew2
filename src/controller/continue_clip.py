@@ -17,7 +17,7 @@ All functions read and write files; call them from a worker thread, never from T
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final
 
@@ -41,6 +41,7 @@ from src.video.motion_intent import (
     split_composed_prompt,
 )
 from src.video.sequence_plan import ROOT_PARENT, STAGE_VIDEO_WORKFLOW
+from src.video.storyboard_motion import PROMPT_ENGINE_FOR_DRIVEN_ROOT, MotionTake
 from src.video.storyboard_root import (
     StoryboardRootError,
     check_clip_job,
@@ -97,6 +98,8 @@ class ClipContinuation:
     fps: float = 0.0
     trim_start: float = 0.0
     looped: bool = False
+    #: STORY-MIX, on :func:`branch_view` only: the driving clip another version of a motion-driven take follows again.
+    motion: MotionTake | None = None
 
     @property
     def takes_storyboard(self) -> bool:
@@ -240,6 +243,10 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
     njr, stage = _read_clip(repository, job_id)
     found = find_clip_in_storyboards(service, job_id)
     settings: Mapping[str, Any] = stage if found is None else found[0].root.to_dict()["settings"]
+    if found is None and stage.get("pose_video_path"):  # STORY-MIX: what its Storyboard would run
+        settings = dict(
+            zip(("workflow_id", "workflow_version"), PROMPT_ENGINE_FOR_DRIVEN_ROOT, strict=True)
+        )
     workflow_id = str(settings.get("workflow_id") or "")
     version = str(settings.get("workflow_version") or "")
     try:
@@ -262,13 +269,18 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
     segments = _mapping(stage.get("sequence_metadata")).get("segments") or ()
     own = _mapping(segments[-1]) if segments else stage
     prompt = str(own.get("prompt") or "")
+    # A driven engine's negative prompt says nothing about the engine that continues it: the Storyboard's is used.
+    followed = bool(own.get("driver") if segments else stage.get("pose_video_path"))
+    negative = "" if followed else str(own.get("negative_prompt") or "")
     frames: tuple[str, ...] = ()
     storyboard_id, parent_id = "", ROOT_PARENT
     if found is not None:
         tree, parent_id = found
         storyboard_id = tree.storyboard_id
         if parent_id != ROOT_PARENT:
-            prompt = next(take.prompt for take in tree.takes if take.take_id == parent_id)
+            take = next(take for take in tree.takes if take.take_id == parent_id)
+            prompt = take.prompt
+            negative = take.negative_prompt if followed else negative
         cut = service.parent_cut(tree, parent_id)
         frames = () if cut is None else tuple(frame.path for frame in cut.frames)
     elif not segments:
@@ -287,7 +299,11 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
         frames_wanted, clamped = choice.frames, bool(choice.clamped)
     record = tuple(item for item in stage.get(HELPER_LORAS_KEY) or () if isinstance(item, Mapping))
     slots, dropped = carry_helper_loras(spec, record)
-    rate = found[0].root.fps if found is not None else (declared or {}).get("fps")
+    rate: int | float | None = (declared or {}).get("fps")
+    if found is not None:
+        rate = found[0].root.fps
+    elif followed:
+        rate = own.get("fps") or stage.get("fps") or rate
     trim_start, looped = _finishing(stage)
     return ClipContinuation(
         job_id=job_id,
@@ -304,7 +320,7 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
         parent_id=parent_id,
         frame_paths=frames,
         storyboard_title="" if found is None else str(found[0].title or ""),
-        negative_prompt=str(own.get("negative_prompt") or ""),
+        negative_prompt=negative,
         helper_record=record,
         helper_loras=tuple(slots),
         helpers_dropped=dropped,
@@ -409,6 +425,38 @@ def branched_take(
     return tree, take
 
 
+def branch_view(
+    service: StoryboardSubmissionService, clip: ClipContinuation, take: Take
+) -> ClipContinuation:
+    """``clip`` as a branch of ``take`` runs it: a motion-driven take's own engine, length and driving clip (STORY-MIX).
+
+    A prompt-driven take's branch runs the Storyboard's engine, so ``clip`` comes back as it is."""
+
+    motion = take.motion
+    if motion is None:
+        return clip
+    try:
+        spec = service.registry.get(motion.workflow_id, motion.workflow_version)
+    except KeyError as exc:
+        raise ContinueRefused(
+            f"{motion.workflow_id} {motion.workflow_version} is not available on this PC."
+        ) from exc
+    declared = frame_count_policy(spec)
+    return replace(
+        clip,
+        workflow_id=motion.workflow_id,
+        workflow_version=motion.workflow_version,
+        workflow_label=str(getattr(spec, "display_name", "") or motion.workflow_id),
+        experimental=bool(getattr(spec, "is_experimental", False)),
+        policy=None if declared is None else length_policy(declared),
+        frame_count=motion.frame_count,
+        negative_prompt=take.negative_prompt,
+        helper_loras=(),
+        helpers_dropped="",
+        motion=motion,
+    )
+
+
 def branch_take(
     service: StoryboardSubmissionService,
     clip: ClipContinuation,
@@ -422,10 +470,13 @@ def branch_take(
     """Queue an alternative of the take that made ``clip``: a sibling from the same frame of the same parent.
 
     Without ``motion_phrase`` the take's prompt is used as it is; with one, it replaces only the motion words. The
-    clip's negative prompt, length and helper LoRAs go with it; a blank ``seed`` draws a new one.
+    clip's negative prompt, length and helper LoRAs go with it; a blank ``seed`` draws a new one. A motion-driven take's
+    branch follows the same driving clip, which must be unchanged.
     """
 
     tree, take = branched_take(service, clip)
+    clip = branch_view(service, clip, take)
+    own_length = clip.motion is None and clip.policy is not None and clip.frame_count
     index, _ = _branch_start(service, tree, take)
     phrase = " ".join(str(motion_phrase or "").split())
     return service.submit(
@@ -440,10 +491,11 @@ def branch_take(
                     prompt=branch_prompt(clip, take, phrase),
                     negative_prompt=clip.negative_prompt,
                     seed=seed,
+                    motion=clip.motion,
                 ),
             ),
             experimental_opt_in=experimental_opt_in,
-            frame_count=clip.frame_count if clip.policy is not None and clip.frame_count else None,
+            frame_count=clip.frame_count if own_length else None,
             motion_intent=_said(clip, phrase or clip.motion_phrase, "branched"),
             helper_loras=clip.helper_loras,
             licence_attestation=licence_attestation,
@@ -500,6 +552,7 @@ __all__ = [
     "ContinueRefused",
     "branch_prompt",
     "branch_take",
+    "branch_view",
     "branched_take",
     "choose_handoff",
     "continuation_frames",
