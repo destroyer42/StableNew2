@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, open_action, pair, ready, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, open_action, pair, ready, wait_for
 
 
 def publish_catalog(gateway, *, image_backend_ready: bool = True) -> None:
@@ -77,7 +77,7 @@ def test_a_rework_queued_while_the_pc_is_away_moves_on_to_the_next_item(phone, g
     )
     phone.get_by_role("button", name="Queue when the PC is back").click()
 
-    expect(phone.locator(".status button")).to_contain_text("2 / 2")
+    expect(hook(phone, "triage.position")).to_contain_text("2 / 2")
     expect(phone.locator(".sheet")).to_have_count(0)
 
 

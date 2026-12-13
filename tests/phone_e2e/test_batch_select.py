@@ -187,7 +187,7 @@ def test_leaving_selection_stays_on_the_grid_and_back_still_goes_back(phone, gat
 
     tiles.nth(0).click()  # a picture opens; its back button returns to the grid
     expect(phone.locator(".triage")).to_be_visible()
-    phone.get_by_role("button", name="Back").click()
+    hook(phone, "triage.close").click()
     expect(tiles).to_have_count(3)
     assert phone.evaluate("location.hash") == f"#/run/{RUN}"
 
@@ -195,9 +195,7 @@ def test_leaving_selection_stays_on_the_grid_and_back_still_goes_back(phone, gat
     expect(phone.locator("#title")).to_have_text("Review")
     phone.get_by_role("button", name="Review all (3)").click()
     expect(phone.locator("#title")).to_have_text("To review")
-    phone.get_by_role(
-        "button", name="Back"
-    ).click()  # "To review" leads out, as it did before selecting existed
+    hook(phone, "triage.close").click()  # "To review" leads out, as it did before selecting existed
     expect(phone.locator("#title")).to_have_text("Review")
     assert phone.evaluate("location.hash") == "#/"
 

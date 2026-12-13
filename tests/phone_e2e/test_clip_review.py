@@ -1,8 +1,8 @@
 """CLIP-REVIEW CR-2 in a real browser: the clip screen, at 375 x 812 and 412 x 915.
 
 - the Review home has "Review clips (N)", and it opens the review stream of the clips on the clip screen;
-- the clip box has at least 75% of the height under the header, with at most two chip rows, and keeps it after a Delete,
-  with a lane chosen and with the older, two-line reason row;
+- the stage has at least 75% of the screen's height on the decide screen's five zones, and keeps it after a Delete,
+  with a lane chosen and with the older PC's reason row;
 - a plain Keep is one swipe and sends no rating; ratings go with the decision as ``clip_review``;
 - Same person is there only for a clip made from a source image;
 - Undo takes the decision and its ratings back together; offline decisions are sent once;
@@ -24,6 +24,7 @@ from tests.phone_e2e.harness import (
     RUN,
     SCHEMA_VERSION,
     decisions,
+    hook,
     pair,
     png,
     ready,
@@ -34,31 +35,10 @@ from tests.phone_e2e.harness import (
 )
 from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists
+from tests.phone_e2e.test_triage_space import check_room
 
 RATING_LISTS: dict[str, Any] = {**LISTS, "clip_ratings": True}
 HOLD_RATING_LISTS: dict[str, Any] = {**RATING_LISTS, "lane_hold": True}
-
-LAYOUT = """() => {
-  const box = (node) => {
-    const r = node.getBoundingClientRect();
-    return { x: r.x, y: r.y, width: r.width, height: r.height, bottom: r.bottom, right: r.right };
-  };
-  const seen = (node) => {
-    const r = node.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && getComputedStyle(node).visibility !== "hidden";
-  };
-  const band = document.querySelector(".cr-band");
-  const inBand = [...band.querySelectorAll("button, input, img, .chiprow-title")].filter(seen);
-  const middles = [...new Set(inBand.map((node) => Math.round(box(node).y + box(node).height / 2)))].sort((a, b) => a - b);
-  const lines = middles.filter((m, i) => i === 0 || m - middles[i - 1] > 6).length;
-  return {
-    header: box(document.getElementById("bar")).bottom,
-    clip: box(document.querySelector(".triage .stage > video")),
-    band: box(band),
-    lines,
-    actions: box(document.querySelector(".triage .actions")),
-  };
-}"""
 
 
 def publish_video(gateway, name: str, *, source_image: bool = False) -> dict[str, str]:
@@ -139,18 +119,12 @@ def sent(gateway, count: int = 1) -> list[dict[str, Any]]:
 
 
 def room(phone, height: int, state: str) -> dict[str, Any]:
-    layout = phone.evaluate(LAYOUT)
-    below = height - layout["header"]
-    share = layout["clip"]["height"] / below
-    assert share >= 0.75, (
-        f"{state}: the clip has {share:.0%} of the screen under the header: {layout}"
-    )
-    assert layout["lines"] <= 2, f"{state}: the band is {layout['lines']} lines"
-    assert layout["band"]["height"] <= 4.25 * 16, f"{state}: the band is thin: {layout['band']}"
-    assert layout["band"]["bottom"] <= layout["actions"]["y"] + 1, (
-        f"{state}: the band is above the choices"
-    )
-    return layout
+    """The five zones (test_triage_space), and the clip fills the stage."""
+
+    layout = check_room(phone, height, state)
+    video = phone.locator(".triage .stage > video").bounding_box()
+    assert video["height"] >= layout["zones"]["stage"]["height"] - 0.5, f"{state}: {video}"
+    return {**layout, "clip": video}
 
 
 # --- the entry -----------------------------------------------------------------------------------------------------
@@ -175,7 +149,7 @@ def test_an_older_pc_has_no_clips_button_and_a_clip_looks_as_before(phone, gatew
     expect(phone.get_by_role("button", name=re.compile("^Review clips"))).to_have_count(0)
     phone.get_by_role("button", name="Review all (3)").click()
     expect(phone.locator(".triage .stage > video")).to_be_visible()
-    expect(phone.locator(".cr-band")).to_have_count(0)
+    expect(phone.locator(".cr-ratings")).to_have_count(0)
 
 
 # --- the room ------------------------------------------------------------------------------------------------------
@@ -195,17 +169,17 @@ def test_the_clip_has_three_quarters_of_the_screen_in_every_state(
     chip(phone, "Motion").click()
     chip(phone, "Same person").click()
     chip(phone, "Action").click()
-    assert room(phone, height, "rated")["clip"] == empty["clip"]
+    assert room(phone, height, "rated")["zones"] == empty["zones"]
 
     swipe(phone, -220, 0)  # no bad rating given: the reasons are asked, in the same band
     ready(phone)
     expect(phone.locator(".chiprow")).to_be_visible()
-    assert room(phone, height, "after a Delete with no bad rating")["clip"] == empty["clip"]
+    assert room(phone, height, "after a Delete with no bad rating")["zones"] == empty["zones"]
     phone.locator(".chiprow-close").click()
 
     swipe(phone, 220, 0)
     ready(phone)
-    assert room(phone, height, "after Keep")["clip"] == empty["clip"]
+    assert room(phone, height, "after Keep")["zones"] == empty["zones"]
     release_held(phone)
 
 
@@ -342,11 +316,11 @@ def test_a_lane_chip_is_a_keep_into_that_lane_and_moves_on(phone, gateway) -> No
     expect(phone.locator(".cr-then").get_by_role("button")).to_have_text(["Continue", "Later"])
 
 
-def test_the_other_lanes_are_under_more_and_rate_is_not_one_of_them(phone, gateway) -> None:
+def test_the_other_lanes_are_under_info_and_rate_is_not_one_of_them(phone, gateway) -> None:
     start(phone, gateway, SIZES[0])
     open_clips(phone, 3)
 
-    phone.get_by_role("button", name="More", exact=True).click()
+    hook(phone, "triage.info").click()
 
     more = phone.locator(".cr-more")
     expect(more).to_be_visible()

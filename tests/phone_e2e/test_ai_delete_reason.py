@@ -336,7 +336,7 @@ def test_the_picture_keeps_its_room_with_the_offers(phone, gateway, size) -> Non
     assert with_offers["picture"] == without["picture"], (
         "the offers take none of the picture's room"
     )
-    assert with_offers["band"]["height"] == without["band"]["height"]
+    assert with_offers["zones"] == without["zones"]
     release_held(phone)
 
 

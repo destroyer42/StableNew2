@@ -18,7 +18,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, ready, wait_for
 from tests.phone_e2e.sizes import SIZES
 
 REVISION = "d" * 64
@@ -267,8 +267,8 @@ def test_the_picture_keeps_three_quarters_of_the_screen(phone, gateway, size) ->
     phone.set_viewport_size({"width": size[0], "height": size[1]})
     open_review(phone, gateway)
 
-    header = phone.locator("#bar").bounding_box()
-    picture = phone.locator(".stage").bounding_box()
-    assert picture["height"] >= 0.75 * (size[1] - header["y"] - header["height"]), picture
+    expect(phone.locator("#bar")).to_be_hidden()
+    picture = hook(phone, "triage.stage").bounding_box()
+    assert picture["height"] >= 0.75 * size[1], picture
     phone.get_by_role("button", name="Rework ▸", exact=True).click()
     expect(phone.locator(".tool-sheet").get_by_role("button", name="Run again")).to_be_visible()

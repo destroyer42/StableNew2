@@ -10,7 +10,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import CONTROLLED, pair, png, ready, wait_for
+from tests.phone_e2e.harness import CONTROLLED, hook, pair, png, ready, wait_for
 
 CAP = "rg.media.cap"  # bytes
 DAYS = "rg.media.days"
@@ -128,7 +128,7 @@ def review(phone: Any, count: int) -> None:
 
 
 def at(phone: Any, position: int, count: int) -> None:
-    expect(phone.locator(".status button")).to_contain_text(f"{position} / {count}")
+    expect(hook(phone, "triage.position")).to_contain_text(f"{position} / {count}")
     ready(phone)
 
 

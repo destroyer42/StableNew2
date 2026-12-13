@@ -365,7 +365,7 @@ def test_a_words_box_takes_the_sentence_only_on_a_press_and_only_this_time(phone
 
 def test_more_info_offers_the_box_too(phone, gateway) -> None:
     picture(phone, gateway)
-    hook(phone, "triage.position").click()
+    hook(phone, "triage.info").click()
     hook(phone, "say.open").click()
     expect(hook(phone, "say.words")).to_be_visible()
     fits(phone)

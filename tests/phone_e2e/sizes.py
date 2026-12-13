@@ -17,8 +17,8 @@ OWNER = (384, 750)
 #: Its safe areas, in CSS pixels. Both are 0, which the test browser also gives, so no test sets them.
 OWNER_SAFE_AREA = {"top": 0, "bottom": 0}
 
-#: OWNER is not in SIZES yet: PHONE-UX-07 adds it once the decide screen meets 75% of the height at this size.
-SIZES = [PHONE, LARGE]
+#: OWNER is last, so that ``SIZES[0]``, which the tests of one size use, stays PHONE.
+SIZES = [PHONE, LARGE, OWNER]
 
 
 def viewport(size: tuple[int, int]) -> dict[str, int]:

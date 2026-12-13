@@ -15,7 +15,7 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, pair
+from tests.phone_e2e.harness import RUN, hook, pair
 from tests.phone_e2e.test_continue_clip import publish_clip
 
 CLIP = "lib-clip____"
@@ -51,7 +51,7 @@ def test_back_from_the_review_stream_leaves_it_for_a_picture_and_a_clip(
     expect(phone.locator("#title")).to_have_text("To review")
     to_item(phone, "clip" if kind == "clip" else "image")
 
-    phone.get_by_role("button", name="Back").click()
+    hook(phone, "triage.close").click()
 
     expect(phone.locator("#title")).to_have_text("Review")
     expect(phone.get_by_role("button", name="Back")).to_be_hidden()
@@ -72,7 +72,7 @@ def test_back_from_an_item_opened_in_a_grid_returns_to_the_grid_at_that_tile(
     tile.click()
     expect(phone.locator(".triage")).to_be_visible()
 
-    phone.get_by_role("button", name="Back").click()
+    hook(phone, "triage.close").click()
 
     expect(grid).to_be_visible()
     assert phone.evaluate("location.hash") == f"#/run/{RUN}"

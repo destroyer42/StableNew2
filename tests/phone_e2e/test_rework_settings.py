@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, open_action, pair, ready, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, open_action, pair, ready, wait_for
 
 LINE = "Denoise 0.31 → 0.55"
 
@@ -188,7 +188,7 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
         },
     )
     expect(phone.get_by_role("heading", name="Fix face: queued")).to_be_visible()
-    phone.get_by_role("button", name="Close", exact=True).click()
+    phone.locator(".sheet").get_by_role("button", name="Close", exact=True).click()
 
     # The next item is asked with the values last used; a PC that refuses them offers the way out.
     ready(phone)
@@ -241,7 +241,8 @@ def test_a_rework_made_offline_keeps_its_settings_and_sends_them_later(phone, ga
         "step": "queue",
         "settings": {"ad_denoise": 0.7, "seed": 12345, "prompt_extra": "golden hour"},
     }
-    phone.locator("#waiting").click()
+    hook(phone, "triage.more").click()  # the header's "waiting for PC" is under More here
+    hook(phone, "triage.more-waiting").click()
     expect(
         phone.get_by_text("Denoise 0.7 · Seed 12345 · Add to prompt golden hour")
     ).to_be_visible()

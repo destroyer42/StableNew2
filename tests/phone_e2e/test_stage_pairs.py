@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, decisions, pair, release_held, swipe, wait_for
+from tests.phone_e2e.harness import RUN, decisions, hook, pair, release_held, swipe, wait_for
 from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_review_lanes_triage import long_press, publish_lists
 
@@ -304,9 +304,13 @@ def test_a_group_gives_its_pictures_three_quarters_of_a_phone_screen(phone, gate
             for b in (one.bounding_box() for one in phone.locator(".actions button").all())
         ]
         assert max(middles) - min(middles) <= 1, f"one row of choices: {middles}"
+        last = hook(
+            phone, "triage.last"
+        )  # one item has the zone for the last decision under its choices
+        under = last.bounding_box()["height"] if last.count() else 0
         return {
             "stage": box_of(phone, ".stage")["height"],
-            "row": box_of(phone, ".actions")["height"],
+            "row": box_of(phone, ".actions")["height"] + under,
             "modes": box_of(phone, ".modes")["height"] if phone.locator(".modes").count() else 0,
         }
 
@@ -406,7 +410,7 @@ def test_an_ungrouped_gateway_shows_separate_items(phone, gateway) -> None:
     phone.get_by_role("button", name="Review all (2)").click()
     expect(phone.get_by_role("button", name="Keep", exact=True)).to_be_enabled()
     expect(phone.locator(".compare")).to_have_count(0)
-    expect(phone.get_by_role("button", name="1 / 2 · More info")).to_be_visible()
+    expect(hook(phone, "triage.position")).to_have_text("1 / 2")
 
 
 def test_a_rework_pair_gains_neither(phone, gateway) -> None:
