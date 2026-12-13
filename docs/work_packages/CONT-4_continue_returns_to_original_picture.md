@@ -348,9 +348,9 @@ Frozen plan digest: `b82f78bcd09eb95b5873fb22cd49a00cbdec167436fb351e78775e056ed
 2. **Several Continues in a row, blind:** today's Continue against `redraw` and `bernini_hold` B, the face in view at the end.
    It decides what goes into the prompt-driven Continue, and whether the Bernini-R models stay on disk.
 
-Both need the owner's approval; neither is started.
+Both need the owner's approval. Item 2 is CONT-6 (section 10); item 1 is not started.
 
-## 10. CONT-6: three Continues in a row, 14 clips (built, not run)
+## 10. CONT-6: three Continues in a row, 14 clips (rated 2026-12-12)
 
 Owner approval (2026-12-12): "Set up the 14 clip test using our custom node, tell me and I'll pause the queue." It covers
 this test only: no product code, no downloads, no extra clips. Harness and frozen plan:
