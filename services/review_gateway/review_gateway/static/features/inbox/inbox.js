@@ -17,7 +17,7 @@ import { SECTIONS, runName } from "../../core/text.js";
 import { gallery, noMatch, thumbUrl, typed, viewBar, viewState } from "../../core/view.js";
 import { cancelBatchButton } from "../../core/batchcancel.js";
 import { bulkBar } from "./bulk.js";
-import { isSelected, selectBar, selectHeader, selectable, selecting, stepThrough } from "./select.js";
+import { isSelected, selectBar, selectHeader, selectable, selecting, startSelecting, stepThrough } from "./select.js";
 
 const SEEN_KEY = "rg.seen"; // section -> the gateway's time when this phone last opened it
 const COUNT_KEY = "rg.count"; // "new" shows what arrived since then; otherwise what is left to review
@@ -264,6 +264,9 @@ export function renderGrid(runId) {
       toggle("all", t("inbox.grid_all", { n: counts.all })),
       el("span", { class: "grow" }),
       items.length ? stepThrough(shown) : null,
+      items.length
+        ? el("button", { type: "button", text: t("inbox.select"), hook: "inbox.grid-select", onclick: () => startSelecting(runId, () => renderGrid(runId)) })
+        : null,
       items.length
         ? el("button", {
             type: "button",
