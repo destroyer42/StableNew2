@@ -22,6 +22,7 @@ from src.learning.experiment_execution import ExperimentAdmissionService
 from src.learning.experiment_store import LearningExperimentStore
 from src.learning.preview_summary import build_preview_summary
 from src.learning.resource_access import get_resource_choices
+from src.pipeline.global_prompt_policy import apply_global_prompt_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 
 
@@ -55,6 +56,18 @@ def compile_qualification_state(
         .records
     )
     return records, build_preview_summary(experiment, state.plan, show_model_names=True)
+
+
+def capture_baseline(controller: Any) -> dict[str, Any]:
+    """The Learning baseline the desktop catalog plans with, with the global prompt policy; UI thread."""
+    baseline = copy.deepcopy(controller.authoring_baseline() or controller._get_baseline_config())
+    getter = getattr(
+        getattr(controller, "app_controller", None), "get_current_global_prompt_policy", None
+    )
+    policy = getter() if callable(getter) else None
+    if isinstance(policy, dict):
+        baseline = apply_global_prompt_policy(baseline, **policy)
+    return dict(baseline)
 
 
 def capture_resources(controller: Any) -> dict[str, list[str]]:

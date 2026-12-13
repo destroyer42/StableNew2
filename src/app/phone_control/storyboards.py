@@ -13,7 +13,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import clip_helpers
+from src.app.phone_control import clip_helpers, continue_motion
+from src.app.phone_control.clip_sets import SETTINGS_VERSION
+from src.app.phone_control.descriptors import setting_set
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -168,26 +170,58 @@ def _from_clip(
     )
 
 
+def _told(refusal: continue_motion.MotionRefused) -> ActionRefused:
+    """``refusal`` with its sentence, which the phone reads from the settings' hint."""
+
+    hint = refusal.why[:200]
+    said = setting_set("branch_take", [], version=SETTINGS_VERSION, hint=hint, action="branch_take")
+    return ActionRefused(refusal.detail, settings=said)
+
+
 def _branch(
-    service: StoryboardSubmissionService, path: Path, digest: str, text: str, seed: int
+    service: StoryboardSubmissionService,
+    path: Path,
+    digest: str,
+    text: str,
+    seed: int,
+    video: Any,
 ) -> CompiledAction:
     clip = _clip(service, path)
     if not clip.takes_storyboard:
         raise ActionRefused("operation_unsupported")
     try:
         tree, take = branched_take(service, clip)
-        # STORY-MIX: a motion-driven take runs its own engine again, so the summary and its digest name that one.
-        clip = branch_view(service, clip, take)
     except ContinueRefused as exc:
         raise ActionRefused("not_a_take") from exc
+    try:
+        # STORY-MIX: a motion-driven take runs its own engine again, so the summary and its digest name that one.
+        clip = branch_view(service, clip, take)
+    except ContinueRefused as exc:  # only a motion-driven take's own engine can be missing here
+        missing = continue_motion.refused("video_unavailable", continue_motion.NO_ENGINE)
+        raise _told(missing) from exc
     prompt = branch_prompt(clip, take, text)
     if not prompt.strip():
         raise ActionRefused("prompt_required")
     spec = service.registry.get(clip.workflow_id, clip.workflow_version or None)
+    motion = clip.motion
+    moved: tuple[str, ...] = ()
+    if motion is not None:
+        try:
+            moved = continue_motion.branch_lines(service, clip, take, video, prompt=prompt)
+        except continue_motion.MotionRefused as refusal:
+            raise _told(refusal) from refusal
     # VID-CAND-LTX25: the phone's confirm of a summary that states the sentence is the operator's attestation.
     attestation = declared_attestation(clip.workflow_id)
 
     def build(admit: AdmitRecords) -> list[str]:
+        try:
+            return queued(admit)
+        except (ValueError, OSError) as exc:
+            if motion is None:
+                raise
+            raise _told(continue_motion.plain_refusal(exc)) from exc
+
+    def queued(admit: AdmitRecords) -> list[str]:
         result = branch_take(
             service,
             inspect_continuation(service, clip.job_id),
@@ -205,15 +239,11 @@ def _branch(
         (
             f'Another take of this shot in "{tree.title}", from the same frame.',
             " · ".join(part for part in (clip.workflow_label, length, "new seed") if part),
-            *(
-                ()
-                if clip.motion is None
-                else (f"Follows the same driving clip: {Path(clip.motion.driver_path).name}",)
-            ),
+            *moved,
             f"Prompt: {shown_prompt(prompt, text or clip.motion_phrase)}",
             *carried_lines(
                 clip,
-                length=length,
+                length="" if moved else length,
                 helpers=clip.helper_loras,
                 dropped=clip.helpers_dropped,
             ),
@@ -235,6 +265,7 @@ def _branch(
             clip.negative_prompt,
             clip_helpers.text(clip.helper_loras),
             digest,
+            *(() if motion is None else (motion.driver_sha256, str(motion.start))),
             *(() if attestation is None else (attestation.version,)),
         ),
         reprocess=False,
@@ -269,7 +300,7 @@ class StoryboardHandler(ControlHandler):
                 return _from_image(context, service, root, path, digest, text)
             if action == "storyboard_from_clip":
                 return _from_clip(context, service, root, path, digest, text)
-            return _branch(service, path, digest, text, seeds[0])
+            return _branch(service, path, digest, text, seeds[0], context.video)
         except ActionRefused:
             raise
         except SiteOutputError as exc:

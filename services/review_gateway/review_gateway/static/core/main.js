@@ -10,6 +10,7 @@ import { sendLimits } from "./media-cache.js";
 import { buildTabs, registerTabScreens } from "./nav.js";
 import { flush, releaseHeld, showBadges } from "./outbox.js";
 import { backTarget, refresh, register, route } from "./router.js";
+import { watchFirstPicture } from "./screen.js";
 import { goBack } from "./select.js";
 import { slots } from "./slots.js";
 import { applyUpdate, onUpdate, register as registerWorker } from "./sw-client.js";
@@ -42,6 +43,7 @@ function keepSaved() {
 // Every feature is in place before the first screen. If one cannot be loaded, the page keeps its fallback text.
 async function start() {
   keepSaved();
+  watchFirstPicture(bus);
   register({ pattern: "#/settings", tab: "more", render: (params, view) => showSettings(view) });
   register({ pattern: "#/kit", tab: "more", back: () => "#/settings", render: () => showKit() });
   registerTabScreens();

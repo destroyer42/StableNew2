@@ -20,6 +20,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, pair, wait_for
+from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_review_lanes_triage import long_press, publish_lists
 from tests.phone_e2e.test_review_lanes_view import entry, lane, lib, publish_lanes, rows
 from tests.phone_e2e.test_stage_pairs import TWO, publish_group
@@ -62,8 +63,6 @@ BAR = """() => {
     clipped: buttons.filter((button) => button.scrollWidth > button.clientWidth).map((button) => button.textContent),
   };
 }"""
-
-SIZES = [(375, 812), (412, 915)]
 
 
 def status(phone):

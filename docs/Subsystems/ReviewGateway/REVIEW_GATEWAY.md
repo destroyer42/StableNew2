@@ -528,25 +528,25 @@ the same sampling values, at the size of its own canvas. An operation the checkp
   I2V-A14B 4-step) at its default length. The motion prompt is the owner's optional words, or else the image's own
   prompt.
 
-- **Continue clip** (V1-6, video items only, the one action a video has): the desktop's *Continue a clip*, from the
-  clip's last generated frame, with a new seed. The owner's optional words say what happens next: they **replace only
-  the clip's motion words**, and the clip's scene prompt stays (a clip with no recorded motion words keeps its whole
-  prompt and gets the words after it; no words means the clip's own prompt). The clip's own negative prompt, helper
-  LoRAs and length go with it (CONT-1, `docs/work_packages/CONT-1_continue_keeps_identity.md`): a Storyboard take's
-  own values, not the Storyboard's first clip's. A length the phone asks for still wins. The summary shows the whole
-  prompt, shortened in its scene part when long, then `Carried from this clip: …` and, when something cannot go,
-  `Not carried: …` with the reason. The PC looks only at the jobs the file or its run folder is named after (a job id or part of one: primary-key
-  lookups, however old the job, no history read). A completed one must have recorded this very file or, for a copy
-  such as a curation folder, a file of the same name with identical bytes (SHA-256) that is still on disk
-  (`resolve_published_clip`). It queues one take in the clip's Storyboard, creating it when needed; preparing writes
-  and queues nothing. A clip whose engine cannot make takes is offered as a Make Video of its last frame, with the
-  same prompt rule, negative prompt and length (the nearest the Make Video engine has) and with its helpers where that
-  engine takes them, and the summary says so. Frames recycled by retention do not stop it (the clip is decoded). A video that cannot be continued
-  says why: `clip_job_unfinished` (its job did not finish), `clip_job_unknown` (a run that is not in the job history,
-  such as an evaluation), `clip_not_generated` (no job: an input or evaluation file, or one added by hand) or
-  `provenance_unverified` (its job finished but did not record this file). A gateway without the `clip_refusals`
-  feature is sent `provenance_unverified` for the first three. It is never left waiting for an away PC (no `queue`
-  step). Update the gateway before the phone offers it. Code: `src/app/site_phone_continue.py`.
+- **Continue clip** (V1-6, video items only): the desktop's *Continue a clip*, from the clip's last generated frame,
+  with a new seed. Optional words **replace only the clip's motion words**; the scene prompt stays (with no recorded
+  motion words they follow the whole prompt; no words keeps the clip's own). The negative prompt, helper LoRAs and
+  length go with it (`docs/work_packages/CONT-1_continue_keeps_identity.md`): a Storyboard take's own values, not the
+  first clip's. An asked length wins. The summary shows the whole prompt (scene part shortened when long), `Carried
+  from this clip: …` and any `Not carried: …` with the reason. The PC looks only at jobs the file or its run folder is
+  named after (job id or part of one: primary-key lookups, no history read). A completed one must have recorded this
+  file or, for a copy, a same-named file of identical SHA-256 still on disk (`resolve_published_clip`). It queues one
+  take in the clip's Storyboard, made when needed; preparing writes and queues nothing. A clip whose engine cannot
+  make takes is offered as a Make Video of its last frame (same prompt rule and negative, nearest length, helpers
+  where taken), and the summary says so. Frame retention does not stop it (the clip is decoded). Refusals:
+  `clip_job_unfinished`, `clip_job_unknown` (a run not in job history), `clip_not_generated` (an input, evaluation or
+  hand-added file) or `provenance_unverified` (the finished job did not record it; a gateway without `clip_refusals`
+  gets this for all). Never left waiting for an away PC. Update the gateway before the phone offers it.
+  **Motion-driven** (STORY-MIX-2): offered only when the prepare answer's `kind` has `motion`; an older PC refuses
+  `kind`. The movement is `motion_asset` with `motion_sha256`, never a path; refusals are sentences in
+  `receipt.settings.hint`. Queue on the warned summary is the opt-in; strength controls stay at tested defaults.
+  Branch and Again keep kind, movement, window and length. Code: `src/app/site_phone_continue.py`,
+  `phone_control/continue_motion.py`.
 
 `rerun_clip` (N8) stays reserved and is refused (`invalid_record`). It will call V1's shared functions.
 

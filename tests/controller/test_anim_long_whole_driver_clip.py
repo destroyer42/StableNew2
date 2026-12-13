@@ -228,6 +228,7 @@ def test_a_whole_driver_clip_is_one_njr_with_a_continuation_per_later_segment(
         (360, 481),
     ]
     assert [s.overlap_frames for s in frozen.segments] == [0, 1, 1, 1]
+    assert not any(s.camera_join for s in frozen.segments)  # JOIN-CAM-2 is for Storyboard takes
     assert [s.seam_blend_frames for s in frozen.segments] == [0, 4, 4, 4]
     assert [s.anchor_policy for s in frozen.segments] == [
         "source",

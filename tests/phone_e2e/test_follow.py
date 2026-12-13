@@ -17,10 +17,10 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, pair, wait_for
+from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_continue_clip import actions, publish_clip
 from tests.phone_e2e.test_movements import publish_motions
 
-SIZES = [(375, 812), (412, 915)]
 REVISION = "ef" * 32
 WARNING = "Experimental: Wan-Animate-2 driving video has not been proven on this PC."
 ENGINE = {

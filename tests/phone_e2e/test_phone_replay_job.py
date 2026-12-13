@@ -19,9 +19,9 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, wait_for
+from tests.phone_e2e.sizes import SIZES
 
 REVISION = "d" * 64
-SIZES = [(375, 812), (412, 915)]
 
 
 def descriptors() -> dict:

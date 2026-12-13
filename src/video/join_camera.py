@@ -5,8 +5,8 @@ at the join. :func:`measure` reads the background's movement from a run of frame
 sides of a join into plain recordable data, and :func:`apply_treatment` moves and enlarges the new clip's frames to
 match. The first frame is never changed. Deterministic for fixed frames; nothing here reads or writes a file.
 Frames are 8-bit arrays, grey or BGR, all of one size. OpenCV is an optional extra (``svd``), so only reading and
-moving frames loads it; planning needs NumPy alone. Nothing imports this module yet (see
-``tools/qualification/join_camera/README.md`` for where it would be wired in).
+moving frames loads it; planning needs NumPy alone. ``join_camera_step`` runs it on a finished segment
+(measured results: ``tools/qualification/join_camera/README.md``).
 
 Movement is the background's movement *in the picture*: ``pan`` is positive when the content moves right, ``tilt`` when
 it moves down, ``zoom`` when it grows, ``roll`` when it turns clockwise. All are per second, so clips at different frame

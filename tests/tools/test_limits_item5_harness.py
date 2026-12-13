@@ -312,6 +312,9 @@ def test_setting_verdicts(plan: dict[str, Any]) -> None:
 def test_report_renders_and_changes_nothing(plan: dict[str, Any]) -> None:
     report = report_mod.build_report(plan, "d", [_obs("I8-IDEOGRAM", "cold", 50, 5000, 9000)], HOST)
     text = report_mod.render_markdown(report)
+    assert text.startswith("# LIMITS-AUDIT item 5: 48 GB host re-baseline")
+    report["host"]["total_ram_mib"] = round(63.8 * 1024)
+    assert "item 5: 64 GB host re-baseline" in report_mod.render_markdown(report)
     assert "I8-ideogram" in text and "no limit, catalog version or setting is edited" in text
     assert report["runs"][0]["lowest_free_vram_mib"] == 12282 - 5000
 

@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import date
 from pathlib import Path
 
 import pytest
 
+from src.ai_assist.events import EventLog
 from src.ai_assist.image_review import CATEGORIES
 from src.learning.learning_record import LearningRecordWriter
 from src.review import review_evidence
-from src.review.ai_look_join import ANY_DEFECT, REASON_CATEGORY, build_reports, word_of_decision
+from src.review.ai_look_join import (
+    ANY_DEFECT,
+    REASON_CATEGORY,
+    build_reports,
+    build_summary,
+    word_of_decision,
+)
 from src.review.ai_looks import (
     ARM_UNCENSORED,
     OUTCOME_DECLINED,
@@ -241,3 +249,67 @@ def test_the_report_of_an_absent_or_empty_file(tmp_path, capsys) -> None:
     assert ai_look_report.main(["--records", str(empty)]) == 0
     assert capsys.readouterr().out.count("Pictures asked about: 0") == 2
     assert ai_look_report.share(0, 0) == "none yet"
+
+
+# ------------------------------------------------------------------------------------------------- period and retention
+
+
+def at(day: int) -> str:
+    return f"2026-12-{day:02d}T23:30:00.000000"
+
+
+def test_the_period_the_window_and_each_rated_picture_once(owner, capsys) -> None:
+    early, both_arms, unrated, starred, shown = (
+        owner.picture(True),
+        owner.picture(True),
+        owner.picture(True),
+        owner.picture(True),
+        owner.picture(False),
+    )
+    append_look(owner.records, hands(early, looked_at=at(12)))
+    append_look(owner.records, hands(both_arms, looked_at=at(20)))
+    append_look(owner.records, hands(both_arms, looked_at=at(20), arm=ARM_UNCENSORED))
+    append_look(owner.records, hands(unrated, looked_at=at(20)))
+    append_look(owner.records, hands(starred, looked_at=at(25)))
+    append_look(owner.records, hands(shown, looked_at=at(25)))
+    owner.stars(starred, 3)
+    for digest in (early, both_arms, starred, shown):
+        owner.decide(digest, "discard", ["hands"])
+
+    whole = build_summary(owner.records)
+    assert (whole.first, whole.last) == (date(2026, 12, 12), date(2026, 12, 25))
+    assert (whole.days_covered, whole.days_with_looks) == (14, 3)
+    assert (whole.held_back_rated, whole.held_back_compared) == (3, 2)
+    window = build_summary(owner.records, date(2026, 12, 13), date(2026, 12, 20))
+    assert (window.first, window.last, window.days_covered) == (
+        date(2026, 12, 20),
+        date(2026, 12, 20),
+        1,
+    )
+    assert (window.held_back_rated, window.arms[0].asked, window.arms[1].asked) == (1, 2, 1)
+
+    records = ["--records", str(owner.records)]
+    assert ai_look_report.main([*records, "--since", "2027-01-01"]) == 0
+    assert "Period: no looks" in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        ai_look_report.main([*records, "--since", "2026-12-20", "--until", "2026-12-19"])
+
+
+@pytest.mark.parametrize(("last", "verdict"), [(25, "yes"), (24, "no")])
+def test_enough_needs_two_weeks_whatever_has_been_rated(owner, capsys, last, verdict) -> None:
+    for day in (12, last):
+        append_look(owner.records, hands(owner.picture(True), looked_at=at(day)))
+    assert ai_look_report.main(["--records", str(owner.records)]) == 0
+    assert capsys.readouterr().out.splitlines()[-1].startswith(f"Enough to decide: {verdict} ")
+
+
+def test_a_rotating_event_log_takes_nothing_from_the_report(owner, tmp_path) -> None:
+    digest = owner.picture(True)
+    append_look(owner.records, hands(digest, looked_at=at(12)))
+    owner.decide(digest, "discard", ["hands"])
+    before = ai_look_report.render(build_summary(owner.records))
+    events = EventLog(tmp_path / "events.jsonl", max_bytes=200)
+    for number in range(20):
+        assert events.append({"request_id": str(number), "outcome": "suggestion"})
+    assert (tmp_path / "events.jsonl.1").exists() and len(events.tail(100)) < 20
+    assert ai_look_report.render(build_summary(owner.records)) == before

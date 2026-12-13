@@ -33,6 +33,7 @@ from typing import Any, Final
 from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.artifact_contract import OUTPUT_ROLE_PRIMARY, OUTPUT_ROLE_RETAINED_SOURCE
 from src.video.container_metadata import write_video_container_metadata
+from src.video.join_camera_step import CAMERA_JOIN_FOLDER, carry_camera
 from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
 from src.video.rife_runtime import default_rife_multiplier
 from src.video.sequence_admission import (
@@ -512,6 +513,8 @@ class VideoSequenceExecutor:
                     decode_clip=self._decode_clip,
                     cancel_token=self._cancel_token,
                 )
+                if segment.camera_join:
+                    artifacts = self._carry_camera(segment, artifacts)
                 self._outputs[segment.index] = [str(item) for item in run.output_paths]
                 self._ledger.segments.append(self._record(segment, artifacts, anchor))
                 self._compare_with_reference(self._ledger.segments[-1])
@@ -533,6 +536,30 @@ class VideoSequenceExecutor:
             assembled_path=assembled_path,
             assembly_manifest_path=manifest_path,
             segment_outputs=self._segment_outputs(),
+        )
+
+    def _carry_camera(self, segment: SegmentSpec, artifacts: SegmentArtifacts) -> SegmentArtifacts:
+        """JOIN-CAM-2: the segment with the camera of the cut before it carried on, at the segment's own rate.
+
+        The cut before it is the segment before it at that one's own rate, else the lead-in."""
+
+        if segment.index:
+            previous = self._ledger.segments[segment.index - 1]
+            kept = trim_overlap(previous.frames, previous.overlap_frames)
+            before = [Path(record.path) for record in kept]
+            rate = self._plan.segment_fps(self._plan.segments[previous.index])
+        else:
+            assert self._lead_in_cut is not None  # the plan admits no other first segment
+            before = [Path(frame.path) for frame in self._lead_in_cut.frames]
+            rate = self._lead_in_cut.fps
+        return carry_camera(
+            artifacts,
+            cut_frames=before,
+            cut_fps=rate,
+            fps=self._plan.segment_fps(segment),
+            overlap_frames=segment.overlap_frames,
+            segment_index=segment.index,
+            run_dir=self._run_dir,
         )
 
     def _input_for(self, segment: SegmentSpec, source_image_path: str) -> tuple[str, InputAnchor]:
@@ -706,6 +733,7 @@ class VideoSequenceExecutor:
         base = self._run_dir / "sequence"
         for folder in (
             base / "decoded" / name,
+            base / CAMERA_JOIN_FOLDER / name,
             base / "color_matched" / name,
             base / "converted" / name,
             base / "blended" / name,

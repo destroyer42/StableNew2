@@ -15,11 +15,11 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import pair, wait_for
+from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_continue_clip import publish_clip
 from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists
 from tests.phone_e2e.test_review_lanes_view import entry, lane, publish_lanes
 
-SIZES = [(375, 812), (412, 915)]
 REVISION = "ef" * 32
 ASSET = "ma-0123456789abcdef"
 # A position the test can read and set on a video that cannot play.

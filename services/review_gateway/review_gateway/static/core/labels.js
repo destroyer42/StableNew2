@@ -67,6 +67,12 @@ export const LABELS =
       "saved": "Saved on this phone: it opens without the gateway.",
       "not_saved_yet": "Not saved on this phone yet: it needs the gateway to open.",
       "may_clear": "This phone may clear saved work under storage pressure. Install the app in Chrome to keep it.",
+      "screen": {
+        "title": "This screen", "size": "{width} × {height} CSS px", "ratio": "pixel ratio {ratio}",
+        "safe": "safe area top {top}, bottom {bottom}", "installed": "installed app", "tab": "browser tab",
+        "picture": "first picture {ms} ms", "no_picture": "first picture: open a run first",
+        "copy": "Copy", "copied": "Copied", "not_copied": "Not copied: hold a line to select it"
+      },
       "repair": "Repair", "repair_app": "Repair this app",
       "repair_explained": "Removes the saved copy of the app and fetches it again. Pairing, unsent work and settings stay.",
       "not_saved": {
@@ -186,7 +192,15 @@ export const LABELS =
       "motion_only": "this PC takes only the motion words",
       "wait_suggested": "Wait for the PC's answer: the suggested prompts need it.",
       "helper_first": "choose the first helper to set this",
-      "no_helper": "no helper is chosen there"
+      "no_helper": "no helper is chosen there",
+      "kind": "Kind",
+      "line_prompt": "Prompt-driven: the scene can change, about 1.5 minutes.",
+      "line_motion": "Motion-driven: holds the face and the place by following a movement, about 10 minutes.",
+      "movement": "Movement", "movement_start": "Start in the movement (seconds)",
+      "length": "Length", "movement_length": "Movement length",
+      "no_movements": "The PC's Motion Library shows no movement to follow.",
+      "movement_seconds": "{name} is {seconds} s long.", "choose_movement": "Choose a movement.",
+      "bad_start": "Start in the movement at 0 seconds or later."
     }
   }
   /* labels:end */;

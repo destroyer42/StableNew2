@@ -19,6 +19,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, open_action, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_assist import answer, answer_summary, asked, assists, fits_the_phone
 from tests.phone_e2e.test_clip_lab import paired, publish_engines
 from tests.phone_e2e.test_motion_ideas import publish_motion
@@ -57,7 +58,7 @@ def clip_sheet(phone, gateway, *, state: str = "") -> None:
     if state:
         publish_ready(gateway, state)
     paired(phone, gateway)
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     phone.get_by_role("button", name="Review all (1)").click()
     gateway.outbox_page()
     expect(phone.locator(".ai-state")).to_have_count(0)
