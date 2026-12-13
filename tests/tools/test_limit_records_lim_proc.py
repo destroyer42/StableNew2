@@ -14,6 +14,7 @@ mechanical:
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -153,6 +154,30 @@ def test_the_records_are_well_formed_and_honest(loaded) -> None:
     records, headers = loaded
     assert records, "no limit records were loaded"
     assert lr.structure_problems(records, headers, ROOT) == []
+
+
+def _refuse_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    keys = [key for key, _ in pairs]
+    duplicates = sorted({key for key in keys if keys.count(key) > 1})
+    if duplicates:
+        raise ValueError(f"duplicate keys {duplicates} in {dict(pairs).get('id')!r}")
+    return dict(pairs)
+
+
+@pytest.mark.parametrize("relative", [lr.IMAGE_RECORDS, lr.VIDEO_RECORDS])
+def test_no_record_repeats_a_key(relative) -> None:
+    """``json.loads`` keeps the last copy of a repeated key, so an edit to the first copy would be silently ignored."""
+
+    text = (ROOT / relative).read_text(encoding="utf-8")
+    json.loads(text, object_pairs_hook=_refuse_duplicate_keys)
+
+
+def test_the_duplicate_key_check_catches_a_repeated_key() -> None:
+    with pytest.raises(ValueError, match="requalify"):
+        json.loads(
+            '{"id": "x", "requalify": "a", "requalify": "a"}',
+            object_pairs_hook=_refuse_duplicate_keys,
+        )
 
 
 def test_every_record_names_a_published_version_that_is_on_main(loaded) -> None:
