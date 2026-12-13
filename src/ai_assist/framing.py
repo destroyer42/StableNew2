@@ -12,6 +12,7 @@ from src.ai_assist.contracts import (
     CHANGE_CODES,
     KEPT_MEASURES,
     MAX_ADVICE,
+    MAX_ADVICE_GOAL_CHARS,
     MAX_ADVICE_VALUE_CHARS,
     MAX_ADVICE_WHY_CHARS,
     MAX_MOTION_IDEA_CHARS,
@@ -137,6 +138,11 @@ _SUCCESS_PAYLOAD = {
     ),
     SuggestionKind.PHONE_ACTION: "Set action to one id copied exactly from the Actions list.",
 }
+#: A first run quotes the sentence for each entry (PHONE-AI-SAY).
+_FIRST_RUN_PAYLOAD = (
+    "Put the suggestions in advice, which is often empty. Each needs quote copied from the sentence, key copied "
+    "exactly from a SETTING line, value as text, and why."
+)
 
 
 _INSTRUCTIONS = {
@@ -271,19 +277,29 @@ def _phrase_instruction(request: AssistRequest) -> str:
     )
 
 
-def _first_run_instruction() -> str:
-    """The same answer asked before anything was made (PHONE-AI-SAY): nothing to fix, only what the sentence names."""
+def _first_run_instruction(request: AssistRequest) -> str:
+    """The same answer asked before anything was made (PHONE-AI-SAY): nothing to fix, only what the sentence asks beyond
+    the action already picked, each entry backed by the operator's own words."""
 
+    done = (
+        f" The action is already chosen from those words, and by itself it does this: {request.done_by}"
+        if request.done_by
+        else ""
+    )
     return (
         "The operator is about to run one action for the first time on this picture or clip, and said what they want "
-        f"in their own words after {_GOAL_MARKER}. Give only the settings their sentence asks for, at most "
-        f"{MAX_ADVICE}, each one setting listed after {_SETTING_MARKER} in the data: key copied exactly as listed, a "
-        "different key for each suggestion, value as text in that setting's form (a number within its stated range, "
-        "one of its listed choices exactly, on or off, or for a words setting a few plain words of at most "
-        f"{MAX_ADVICE_VALUE_CHARS} characters), and why: one plain sentence of at most {MAX_ADVICE_WHY_CHARS} "
-        "characters saying which of their words ask for it. Never add a setting they did not ask for. When their "
-        "sentence names none of the listed settings, answer with an empty advice list. Do not claim that you have "
-        "verified the result. These are suggestions a person reviews before anything is made."
+        f"in their own words after {_GOAL_MARKER}.{done} Most sentences only ask for that action, say what is wrong "
+        "now or say what the result is for. None of that asks for a setting, so the usual answer is an empty advice "
+        "list: answer with an empty advice list unless some words ask for more than the action does by itself. When "
+        "words do ask how a listed setting should be, more or less of it, or for something to add, give it. At most "
+        f"{MAX_ADVICE} entries, each with quote: those words, copied from their sentence exactly and in the same "
+        f"order; key: one setting listed after {_SETTING_MARKER} in the data, copied exactly, a different key for "
+        "each entry; value as text in that setting's form (a number within its stated range, one of its listed "
+        "choices exactly, on or off, or for a words setting a few plain words of at most "
+        f"{MAX_ADVICE_VALUE_CHARS} characters); and why: one plain sentence of at most {MAX_ADVICE_WHY_CHARS} "
+        "characters saying what the setting will do. Never add a setting they did not ask for. Do not add one "
+        "because it might help. Do not claim that you have verified the result. These are suggestions a person "
+        "reviews before anything is made."
     )
 
 
@@ -291,7 +307,7 @@ def _advice_instruction(request: AssistRequest) -> str:
     """Deterministic frame for a rework-advice request (PHONE-CONTROL P7)."""
 
     if request.first_run:
-        return _first_run_instruction()
+        return _first_run_instruction(request)
     findings = (
         f" The data also lists what an earlier automatic look at this picture reported, one per line after "
         f"{_FINDING_MARKER} as category and region. These are unverified and may be wrong. The operator's own words "
@@ -535,7 +551,7 @@ def render_prompt(request: AssistRequest, *, retry_reason: str = "") -> str:
         lines += ["Actions:", *(f"- {name}: {line}" for name, line in request.action_lines)]
     lines.append(
         'Set status to "ok" and use the schema id and kind given above. '
-        + _SUCCESS_PAYLOAD[request.kind]
+        + (_FIRST_RUN_PAYLOAD if request.first_run else _SUCCESS_PAYLOAD[request.kind])
     )
     if _usable_examples(request):
         lines.append(_IDEA_EXAMPLES_RULE)
@@ -691,6 +707,12 @@ def _answer_schema(request: AssistRequest) -> dict[str, Any]:
         required.append("phrases")
     elif request.kind is SuggestionKind.REWORK_ADVICE:
         # The value is text: the runtime grammar has no number or boolean type, and the PC converts it per setting.
+        # A first run quotes the sentence first, so the words are found before a setting is named (PHONE-AI-SAY).
+        quote = (
+            {"quote": {"type": "string", "maxLength": MAX_ADVICE_GOAL_CHARS}}
+            if request.first_run
+            else {}
+        )
         properties["advice"] = {
             "type": "array",
             "minItems": 0 if request.first_run else 1,
@@ -698,11 +720,12 @@ def _answer_schema(request: AssistRequest) -> dict[str, Any]:
             "items": {
                 "type": "object",
                 "properties": {
+                    **quote,
                     "key": {"enum": [key for key, _line in request.setting_lines]},
                     "value": {"type": "string", "maxLength": MAX_ADVICE_VALUE_CHARS},
                     "why": {"type": "string", "maxLength": MAX_ADVICE_WHY_CHARS},
                 },
-                "required": ["key", "value", "why"],
+                "required": [*quote, "key", "value", "why"],
                 "additionalProperties": False,
             },
         }

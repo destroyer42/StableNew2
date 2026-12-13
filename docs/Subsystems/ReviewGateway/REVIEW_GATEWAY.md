@@ -1262,7 +1262,7 @@ keys from those lines). No picture is sent; `ai_assist.submit` (single-flight) s
 generation.
 
 **Say what you want** (`assist_say.py`): the PC lists the item's actions, less what its model cannot do, plus `none`;
-the model picks one id, else failure, and `rework_advice` (`first_run`) suggests only form settings the words name,
+the model picks one id, else failure, and `rework_advice` (`first_run`) adds only form settings quoting them,
 maybe none, both in 300 s. The answer adds `action`, `offered`, 0 to 3 `suggestions` and, if the second question
 fails, `unavailable`. Asking changes nothing.
 

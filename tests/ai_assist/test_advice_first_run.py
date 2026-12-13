@@ -15,7 +15,7 @@ from src.ai_assist.contracts import (
     OutcomeCode,
     SuggestionKind,
 )
-from src.ai_assist.validators import validate_output
+from src.ai_assist.validators import asked_settings, validate_output
 
 from .test_advice_kept import PLAIN
 
@@ -38,6 +38,80 @@ def test_what_next_is_asked_exactly_as_before():
     text = framing.render_prompt(PLAIN)
     assert hashlib.sha256(text.encode("utf-8")).hexdigest()[:16] == "399d317d40548b47"
     assert framing.build_json_schema(PLAIN)["properties"]["advice"]["minItems"] == 1
+
+
+def entry(quote: object = None, key: str = "cfg") -> dict:
+    found = {"key": key, "value": "9", "why": "Asked for."}
+    return found if quote is None else {"quote": quote, **found}
+
+
+#: A first run whose sentence has punctuation and capitals to be forgiven.
+ASKED = replace(
+    FIRST,
+    goal_text="Make the sky darker, and keep it CRISP.",
+    setting_lines=(("cfg", "CFG"), ("steps", "Steps"), ("denoise", "Denoise")),
+)
+
+
+def kept(*advice: dict) -> list[str]:
+    found = validate_output(answer(*advice), ASKED)
+    assert found.code is OutcomeCode.SUGGESTION, found.reason
+    return [item.key for item in asked_settings(ASKED, found.suggestion.setting_advice)]
+
+
+@pytest.mark.parametrize(
+    "quote", ["keep it crisp", "Keep  it CRISP.", "“the sky darker”", "darker and keep", "sky"]
+)
+def test_words_of_the_sentence_keep_their_entry(quote):
+    assert kept(entry(quote)) == ["cfg"]
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "",
+        "...",
+        "keep it sharp",
+        "darker sky",
+        "keep crisp",
+        "cris",
+        "make the sky darker and keep it crisp now",
+    ],
+)
+def test_an_entry_without_the_sentences_words_is_dropped_and_the_others_stay(quote):
+    assert kept(entry(quote), entry("darker", "steps")) == ["steps"]
+
+
+@pytest.mark.parametrize("quote", [None, 7, ["darker"]])
+def test_a_missing_or_odd_quote_costs_that_entry_not_the_answer(quote):
+    assert kept(entry(quote), entry("darker", "steps")) == ["steps"]
+
+
+def test_the_quote_is_asked_first_and_only_of_a_first_run():
+    items = framing.build_json_schema(FIRST)["properties"]["advice"]["items"]
+    assert list(items["properties"]) == items["required"] == ["quote", "key", "value", "why"]
+
+    plain = framing.build_json_schema(PLAIN)["properties"]["advice"]["items"]
+    assert list(plain["properties"]) == plain["required"] == ["key", "value", "why"]
+    assert validate_output(answer(entry("contrast")), PLAIN).reason == "advice_fields_invalid"
+    assert validate_output(answer(entry()), PLAIN).code is OutcomeCode.SUGGESTION
+
+
+def test_ordinary_advice_is_never_filtered():
+    advice = validate_output(answer(entry()), PLAIN).suggestion.setting_advice
+
+    assert asked_settings(PLAIN, advice) == advice
+
+
+def test_a_first_run_is_told_what_the_picked_action_already_does():
+    named = replace(FIRST, done_by="Repair the sky.")
+
+    assert "by itself it does this: Repair the sky." in framing.render_prompt(named)
+    assert "action is already chosen" not in framing.render_prompt(FIRST)
+    assert named.digest() != FIRST.digest()
+    assert named.input_chars() == FIRST.input_chars() + len("Repair the sky.")
+    with pytest.raises(ValueError, match="done_by"):
+        replace(PLAIN, done_by="Repair the sky.")
 
 
 def test_a_first_run_asks_only_for_what_the_sentence_names():

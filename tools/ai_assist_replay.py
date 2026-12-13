@@ -65,9 +65,9 @@ from src.ai_assist.remote_preview import (
 from src.ai_assist.remote_transport import Transport, loopback_request
 from src.ai_assist.service import AiAssistService, ServicePolicy
 from src.ai_assist.status import MODEL_REGISTRY_PATH, RUNTIME_MANIFEST_PATH
-from src.ai_assist.validators import validate_output
+from src.ai_assist.validators import asked_settings, validate_output
 from src.app.phone_control import assist_say
-from src.app.phone_control.assist import vocabulary
+from src.app.phone_control.assist import advice_suggestions, vocabulary
 from src.app.review_gateway_settings import descriptors
 from src.gui.models.prompt_pack_model import MatrixConfig
 from src.gui_v2.ai_slot_proposal import build_proposal_request
@@ -650,9 +650,19 @@ def run_actions(
     }
 
 
-def setting_cases(path: Path = ACTION_SENTENCES) -> list[tuple[str, AssistRequest, frozenset]]:
-    """``(case id, the PC's question about the picked form, the settings the sentence names)``."""
+def _form_words(form: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
+    """The vocabulary and current descriptors the PC would use for a form of a picture that recorded nothing."""
 
+    words = vocabulary(
+        {"settings": list(form["settings"])}, {}, {}, {"positive": "", "negative": ""}
+    )
+    return words, {spec["key"]: spec for spec in form["settings"] if "key" in spec}
+
+
+def setting_cases(path: Path = ACTION_SENTENCES) -> list[tuple[str, AssistRequest, frozenset, str]]:
+    """``(case id, the PC's question about the picked form, the settings the sentence names, the form)``."""
+
+    descriptions = dict((*assist_say.PICTURE_ACTIONS, *assist_say.CLIP_ACTIONS))
     found = []
     for case in json.loads(path.read_text(encoding="utf-8"))["cases"]:
         if "settings" not in case:
@@ -660,9 +670,7 @@ def setting_cases(path: Path = ACTION_SENTENCES) -> list[tuple[str, AssistReques
         form = descriptors(case["expected"])
         if form is None:
             raise ValueError(f"{case['id']}: {case['expected']} has no form fixed in code")
-        words = vocabulary(
-            {"settings": list(form["settings"])}, {}, {}, {"positive": "", "negative": ""}
-        )
+        words, _current = _form_words(form)
         wanted = frozenset(case["settings"])
         if not wanted <= {key for key, _line in words.lines}:
             raise ValueError(f"{case['id']}: a setting its form does not have")
@@ -672,21 +680,23 @@ def setting_cases(path: Path = ACTION_SENTENCES) -> list[tuple[str, AssistReques
             content_class="sensitive",
             goal_text=case["said"],
             setting_lines=words.lines,
-            first_run=True,
         )
-        found.append((case["id"], question, wanted))
+        done_by = descriptions[case["expected"]]
+        question = assist_say.first_run(question, question.request_id, done_by)
+        found.append((case["id"], question, wanted, case["expected"]))
     return found
 
 
 def run_settings(
-    cases: Sequence[tuple[str, AssistRequest, frozenset]],
+    cases: Sequence[tuple[str, AssistRequest, frozenset, str]],
     ask: Callable[[AssistRequest], AssistOutcome],
 ) -> dict[str, Any]:
-    """How often the answer named exactly the settings asked for. Their values are not scored."""
+    """How often exactly the settings asked for were named, two ways: in the model's answer, and in what the operator
+    would be shown after the PC's checks. Their values are not scored."""
 
-    wrong: list[dict[str, Any]] = []
+    wrong: dict[str, list[dict[str, Any]]] = {"model": [], "shown": []}
     asked = unanswered_in_a_row = 0
-    for case_id, request, wanted in cases:
+    for case_id, request, wanted, target in cases:
         answer = ask(request)
         unanswered_in_a_row = 0 if answer.code.value in ANSWERED else unanswered_in_a_row + 1
         if unanswered_in_a_row >= 3:
@@ -695,20 +705,31 @@ def run_settings(
             continue
         asked += 1
         if not answer.ok or answer.suggestion is None:
-            wrong.append({"id": case_id, "got": answer.code.value})
+            for rows in wrong.values():
+                rows.append({"id": case_id, "got": answer.code.value})
             continue
-        got = frozenset(entry.key for entry in answer.suggestion.setting_advice)
-        if got != wanted:
-            wrong.append(
-                {"id": case_id, "added": sorted(got - wanted), "missed": sorted(wanted - got)}
-            )
+        advice = answer.suggestion.setting_advice
+        words, current = _form_words(descriptors(target))
+        shown = advice_suggestions(words, asked_settings(request, advice), current)
+        for name, got in (
+            ("model", frozenset(entry.key for entry in advice)),
+            ("shown", frozenset(key for entry in shown for key in entry["values"])),
+        ):
+            if got != wanted:
+                added, missed = sorted(got - wanted), sorted(wanted - got)
+                wrong[name].append({"id": case_id, "added": added, "missed": missed})
     return {
         "cases": len(cases),
         "answered": asked,
-        "right": asked - len(wrong),
-        "added_unasked": sum(1 for row in wrong if row.get("added")),
-        "missed": sum(1 for row in wrong if row.get("missed")),
-        "wrong": wrong,
+        **{
+            name: {
+                "right": asked - len(rows),
+                "added_unasked": sum(1 for row in rows if row.get("added")),
+                "missed": sum(1 for row in rows if row.get("missed")),
+                "wrong": rows,
+            }
+            for name, rows in wrong.items()
+        },
     }
 
 

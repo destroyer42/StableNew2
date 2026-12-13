@@ -40,6 +40,8 @@ from tests.app.test_phone_control_assist_retry import APPROVAL, use_retry_assist
 from tests.helpers.review_gateway_fakes import validate_def
 
 SENTENCE = "try it with a different model and follow my words harder"
+#: The words of it that ask for a setting, as a first-run answer quotes them.
+QUOTE = "follow my words harder"
 
 
 @pytest.fixture
@@ -94,7 +96,7 @@ def test_a_sentence_picks_an_action_then_fills_its_form_in_one_wait(phone):
     assert second.first_run, "asked what the sentence names, not what to fix"
     assert not second.advice_findings and not second.kept_settings
 
-    phone.ai.advise(("cfg", "9", "Follows the words harder."))
+    phone.ai.advise(("cfg", "9", "Follows the words harder.", QUOTE))
     [ack] = phone.acks_for(record)
 
     summary = ack["receipt"]["action_summary"]
@@ -117,7 +119,9 @@ def test_two_settings_from_one_sentence_each_come_as_their_own_entry(phone):
     phone.acks_for(record)
     pick(phone.ai, "another_model")
     phone.acks_for(record)
-    phone.ai.advise(("cfg", "9", "Follows the words."), ("steps", "40", "More steps."))
+    phone.ai.advise(
+        ("cfg", "9", "Follows the words.", QUOTE), ("steps", "40", "More steps.", "harder")
+    )
 
     found = answered(phone, record)
     assert [entry["values"] for entry in found["suggestions"]] == [{"cfg": 9.0}, {"steps": 40}]
@@ -137,6 +141,36 @@ def test_a_sentence_that_names_no_setting_is_a_full_answer(phone):
     assert (found["action"], found["suggestions"]) == ("another_model", [])
     assert "unavailable" not in found and "retry" not in found
     validate_def(found, "control_result_assist")
+
+
+def test_the_phone_gets_only_the_settings_the_sentences_words_asked_for(phone):
+    record = say(phone)
+    phone.acks_for(record)
+    pick(phone.ai, "another_model")
+    phone.acks_for(record)
+    second = phone.ai.requests[1]
+    assert second.done_by == dict(assist_say.PICTURE_ACTIONS)["another_model"]
+    phone.ai.advise(
+        ("cfg", "9", "Follows the words.", QUOTE),
+        ("steps", "40", "More steps.", "take more care"),
+        ("seed", "new", "A new seed."),
+    )
+
+    found = answered(phone, record)
+    assert [entry["values"] for entry in found["suggestions"]] == [{"cfg": 9.0}]
+    validate_def(found, "control_result_assist")
+
+
+def test_entries_nothing_in_the_sentence_asked_for_leave_a_full_answer(phone):
+    record = say(phone)
+    phone.acks_for(record)
+    pick(phone.ai, "another_model")
+    phone.acks_for(record)
+    phone.ai.advise(("cfg", "9", "Follows the words."), ("steps", "40", "More.", "extra care"))
+
+    found = answered(phone, record)
+    assert (found["action"], found["suggestions"]) == ("another_model", [])
+    assert "unavailable" not in found and "retry" not in found
 
 
 def test_both_questions_share_the_one_time_limit(phone):
@@ -167,7 +201,7 @@ def test_settings_that_fail_the_forms_checks_are_dropped_and_the_action_stays(ph
     phone.acks_for(record)
     pick(phone.ai, "another_model")
     phone.acks_for(record)
-    phone.ai.advise(("no_such_setting", "1", "x"), ("sampler", "not a sampler", "x"))
+    phone.ai.advise(("no_such_setting", "1", "x", QUOTE), ("sampler", "not a sampler", "x", QUOTE))
 
     found = answered(phone, record)
     assert (found["action"], found["suggestions"]) == ("another_model", [])
@@ -317,7 +351,7 @@ def test_the_one_retry_after_a_refusal_asks_both_questions_of_the_uncensored_mod
     phone.acks_for(again)
     pick(phone.ai, "another_model")
     phone.acks_for(again)
-    phone.ai.advise(("cfg", "9", "Follows the words harder."))
+    phone.ai.advise(("cfg", "9", "Follows the words harder.", QUOTE))
 
     assert answered(phone, again)["action"] == "another_model"
     assert phone.ai.one_offs == [None, APPROVAL, APPROVAL]

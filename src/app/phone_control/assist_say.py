@@ -8,6 +8,7 @@ asks the ``rework_advice`` question for that action's form, with the same senten
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -29,16 +30,23 @@ Lines = tuple[tuple[str, str], ...]
 #: The phone's actions for a picture, and what each does in the words the model reads. An action the phone offers but
 #: this list leaves out cannot be asked for by a sentence.
 PICTURE_ACTIONS: Lines = (
-    ("fix_face", "Repair the face in this picture."),
-    ("fix_hands", "Repair the hands in this picture."),
+    (
+        "fix_face",
+        "Repair the face in this picture, or any part of it such as the eyes or the mouth.",
+    ),
+    ("fix_hands", "Repair the hands or fingers in this picture."),
     ("fix_both", "Repair both the face and the hands in this picture."),
     ("more_like_this", "Make more pictures like this one, with the same prompt and new seeds."),
     ("another_model", "Make this picture again with a different checkpoint model."),
-    ("aspect_ratio", "Change the shape of the picture: portrait, landscape, square or wider."),
+    (
+        "aspect_ratio",
+        "Change the shape of the picture: portrait, landscape, square or wider. The sentence may also say what to "
+        "put in the new space.",
+    ),
     (
         "prompt_tweak",
-        "Change what the picture shows, by adding words to its prompt: expression, lighting, colour, clothing, "
-        "background or style.",
+        "Add, remove or change something the picture shows, by changing the words of its prompt: a thing or a detail "
+        "in it, an expression, the lighting, a colour, clothing, the background or the style.",
     ),
     ("make_video", "Animate this picture into a short video clip in which something moves."),
     ("storyboard_from_image", "Start a storyboard, a planned series of clips, from this picture."),
@@ -47,19 +55,27 @@ PICTURE_ACTIONS: Lines = (
 CLIP_ACTIONS: Lines = (
     (
         "continue_clip",
-        "Make what happens next: a new clip that carries on from where this one ends.",
+        "Make what happens next: a new clip that carries on from where this one ends. This is also how a clip is "
+        "made longer.",
     ),
     (
         "rerun_clip",
-        "Make this same clip again with changed motion words, preset or other settings.",
+        "Make this same clip again with changed motion words, preset or other settings, when no new take is asked for.",
     ),
     (
         "storyboard_from_clip",
         "Start a storyboard, a planned series of clips, that begins with this clip.",
     ),
-    ("branch_take", "Make another version of this storyboard take."),
+    (
+        "branch_take",
+        "Make a new take: another version of this shot, kept beside this one in its storyboard.",
+    ),
 )
-NONE_LINE = (NO_ACTION, "None of these: the sentence asks for something no action above does.")
+NONE_LINE = (
+    NO_ACTION,
+    "None of these: no action above does what the sentence asks. Editing the finished file is one such thing: "
+    "playing it backwards, trimming it or changing its sound.",
+)
 
 
 def action_lines(context: ControlContext, path: Path) -> Lines:
@@ -103,6 +119,20 @@ def question(request_id: str, said: str, lines: Lines) -> AssistRequest:
         raise ActionRefused("setting_invalid") from error
 
 
+def first_run(question: AssistRequest, request_id: str, done_by: str) -> AssistRequest:
+    """The settings question for the picked action's form: a first run, not a second try. No earlier look or past
+    ratings, only what the sentence asks beyond what the action does by itself."""
+
+    return replace(
+        question,
+        request_id=request_id,
+        first_run=True,
+        done_by=done_by,
+        advice_findings=(),
+        kept_settings=(),
+    )
+
+
 def answer(action: str, lines: Lines, details: Any) -> dict[str, Any]:
     """The phone's answer before any settings: the action, and what could have been picked."""
 
@@ -125,5 +155,6 @@ __all__ = [
     "TITLE",
     "action_lines",
     "answer",
+    "first_run",
     "question",
 ]

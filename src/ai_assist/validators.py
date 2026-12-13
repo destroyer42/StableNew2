@@ -327,8 +327,10 @@ def _validate_advice(value: Any, request: AssistRequest) -> tuple[tuple[SettingA
     keys = {key for key, _line in request.setting_lines}
     seen: set[str] = set()
     entries: list[SettingAdvice] = []
+    # A first run also quotes the sentence. A missing or odd quote costs that entry only, in ``asked_settings``.
+    extra = {"quote"} if request.first_run else set()
     for item in value:
-        if not isinstance(item, dict) or set(item) != _ADVICE_ENTRY_KEYS:
+        if not isinstance(item, dict) or set(item) - extra != _ADVICE_ENTRY_KEYS:
             return (), "advice_fields_invalid"
         key = item["key"]
         if not isinstance(key, str) or key not in keys:
@@ -344,8 +346,39 @@ def _validate_advice(value: Any, request: AssistRequest) -> tuple[tuple[SettingA
         why, problem = _text_field(item["why"], "why", limit=MAX_ADVICE_WHY_CHARS)
         if problem or why is None or not why.strip():
             return (), problem or "why_missing"
-        entries.append(SettingAdvice(key, text.strip(), " ".join(why.split())))
+        quote = item.get("quote")
+        quote = " ".join(quote.split()) if isinstance(quote, str) else ""
+        entries.append(SettingAdvice(key, text.strip(), " ".join(why.split()), quote))
     return tuple(entries), ""
+
+
+_WORD_EDGES = re.compile(r"^[\W_]+|[\W_]+$")
+
+
+def _spoken(text: str) -> list[str]:
+    """The words of a sentence without case, spacing or the punctuation at their edges."""
+
+    parts = text.casefold().replace("\u2019", "'").split()
+    return [word for part in parts if (word := _WORD_EDGES.sub("", part))]
+
+
+def asked_settings(
+    request: AssistRequest, advice: tuple[SettingAdvice, ...]
+) -> tuple[SettingAdvice, ...]:
+    """The entries the operator's sentence asked for (PHONE-AI-SAY). Before a first run an entry counts only when its
+    quote is consecutive words of that sentence; any other request keeps all of them. Drops, never repairs."""
+
+    if not request.first_run:
+        return advice
+    said = _spoken(request.goal_text)
+
+    def quoted(words: list[str]) -> bool:
+        size = len(words)
+        return size > 0 and any(
+            said[start : start + size] == words for start in range(len(said) - size + 1)
+        )
+
+    return tuple(entry for entry in advice if quoted(_spoken(entry.quote)))
 
 
 def _validate_motion_ideas(value: Any, owned: tuple[str, ...]) -> tuple[tuple[str, ...], str]:
