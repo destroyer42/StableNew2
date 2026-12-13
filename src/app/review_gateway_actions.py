@@ -691,7 +691,11 @@ class GatewayActions:
         except StillWorking:
             raise  # PHONE-MOTION: a background harvest has not ended; the record stays unanswered
         except ActionRefused as refusal:
-            why = {"result": {ask.name: dict(refusal.result)}} if refusal.result else {}
+            why: dict[str, Any] = (
+                {"result": {ask.name: dict(refusal.result)}} if refusal.result else {}
+            )
+            if refusal.settings:  # its hint says why, as for a refusal at prepare
+                why["settings"] = _receipt_settings(refusal.settings)
             return _refused(ADMISSION_REFUSED, detail=refusal.detail, **why)
         except (SiteOutputError, ValueError, OSError) as error:
             log.info("A phone action was not admitted (%s)", detail_of(error))

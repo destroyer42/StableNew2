@@ -26,7 +26,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import clip_helpers
+from src.app.phone_control import clip_helpers, continue_motion
 from src.app.phone_control.clip_assembly import (
     GROUP_NAME,
     Clip,
@@ -620,21 +620,25 @@ def _rerun_shown(
 # -- Continue ----------------------------------------------------------------------------------------------------------
 
 
-def _continue_ask(options: ActionInput) -> tuple[ContinueAsk, float | None, frozenset[str]]:
-    """``(the words, hand-off and helpers asked, the length in seconds, the keys moved to a bound)``."""
+def _continue_ask(
+    options: ActionInput,
+) -> tuple[ContinueAsk, float | None, frozenset[str], continue_motion.MotionAsk | None]:
+    """``(the words, hand-off and helpers asked, the length in seconds, the keys moved to a bound, the movement of a
+    motion-driven take or None)``."""
 
     requested, slots = clip_helpers.split(dict(options.settings))
     # Taken out before the check: an emptied motion box means something, and the generic check drops empty text.
     words = {name: requested.pop(name) for name in WORD_LIMITS if name in requested}
     found = continue_set(length_entry(0.5, DURATION_MAX_SECONDS), version=SETTINGS_VERSION)
     try:
+        motion = continue_motion.take_ask(requested)
         outcome = validate_settings(found, requested, options.settings_version)
     except SettingError as refused:
         raise ActionRefused(refused.code) from refused
     pick = str(outcome.values.get("frame", DEFAULT_PICK))
     at = outcome.values.get("frame_s") if pick == PICK_AT else None
     ask = ContinueAsk(words, pick, None if at is None else float(at), slots)
-    return ask, outcome.values.get("duration_seconds"), outcome.clamped
+    return ask, outcome.values.get("duration_seconds"), outcome.clamped, motion
 
 
 def _continue_clip(
@@ -647,14 +651,24 @@ def _continue_clip(
     root = context.output_root
     if root is None:
         raise ActionRefused("video_unavailable")
-    ask, seconds, clamped = _continue_ask(options)
+
+    def shown(
+        own: Mapping[str, str] | None = None,
+        hint: str = "",
+        offer: Sequence[dict[str, Any]] = (),
+    ) -> dict[str, Any]:
+        length = length_entry(0.5, DURATION_MAX_SECONDS)
+        return continue_set(length, version=SETTINGS_VERSION, own=own, hint=hint, offer=offer)
+
+    def told(refusal: continue_motion.MotionRefused) -> ActionRefused:
+        return ActionRefused(refusal.detail, settings=shown(hint=refusal.why))
+
+    try:
+        ask, seconds, clamped, motion = _continue_ask(options)
+    except continue_motion.MotionRefused as refusal:
+        raise told(refusal) from refusal
     jobs = context.app
     service = phone_storyboard_service(context.repository, root, lambda: jobs.job_service)
-
-    def shown(own: Mapping[str, str] | None = None, hint: str = "") -> dict[str, Any]:
-        length = length_entry(0.5, DURATION_MAX_SECONDS)
-        return continue_set(length, version=SETTINGS_VERSION, own=own, hint=hint)
-
     try:
         done = compile_continuation(
             service,
@@ -666,9 +680,14 @@ def _continue_clip(
             video=gateway_make_video,
             seconds=seconds,
             ask=ask,
+            motion=motion,
+            library=context.video,
         )
     except ContinueNeedsPrompt as empty:
-        raise ActionRefused("prompt_required", settings=shown(empty.own)) from empty
+        asking = shown(empty.own, offer=empty.offer)
+        raise ActionRefused("prompt_required", settings=asking) from empty
+    except continue_motion.MotionRefused as refusal:
+        raise told(refusal) from refusal
     except HandoffError as unplaced:
         raise ActionRefused("setting_invalid", settings=shown(hint=str(unplaced))) from unplaced
     except SettingError as refused:
@@ -694,10 +713,17 @@ def _continue_clip(
         "changes": changes,
         "settings": values,
         "settings_version": SETTINGS_VERSION,
-        "adjustable": shown(done.own),
+        "adjustable": shown(done.own, offer=done.offer),
     }
-    if done.build is not None:
-        return CompiledAction((), lines, done.warnings, done.identity, build=done.build, **common)
+    if (make := done.build) is not None:
+
+        def build(admit: Any) -> list[str]:
+            try:
+                return make(admit)
+            except continue_motion.MotionRefused as refusal:  # found when its window is cut
+                raise told(refusal) from refusal
+
+        return CompiledAction((), lines, done.warnings, done.identity, build=build, **common)
     return CompiledAction(
         tuple(done.video.records),
         lines,
