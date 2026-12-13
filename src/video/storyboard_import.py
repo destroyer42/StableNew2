@@ -331,6 +331,15 @@ def _named_jobs(repository: Any, source: Path) -> dict[str, str]:
     return dict(finder(_path_tokens(source))) if callable(finder) else {}
 
 
+def jobs_named_by(repository: Any, path: str | Path) -> tuple[str, ...]:
+    """The ids of the jobs whose id, or its start, is in the name of ``path`` or of its folder (read only)."""
+
+    try:
+        return tuple(_named_jobs(repository, Path(path)))
+    except (OSError, ValueError, RuntimeError, sqlite3.Error):
+        return ()
+
+
 def _named_outputs(repository: Any, source: Path, jobs: Mapping[str, str]) -> list[tuple[str, str]]:
     """``(job, recorded path)`` of files with ``source``'s name recorded by the completed jobs among ``jobs``.
 

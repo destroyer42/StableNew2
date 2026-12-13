@@ -699,7 +699,9 @@ class SequencePlan:
                 f"{self.fps} fps"
             )
         if blended and self.policy_version == SEQUENCE_POLICY_VERSION_V2:
-            errors.append("a storyboard take starts on its exact hand-off frame, so it is not blended")
+            errors.append(
+                "a storyboard take starts on its exact hand-off frame, so it is not blended"
+            )
         if (mixed or blended) and not self.assembly.enabled:
             errors.append(
                 "the frame-rate join and the seam blend happen when the movie is assembled, so it must be assembled"
@@ -929,8 +931,7 @@ class SequencePlan:
         missing = [
             str(i)
             for i, segment in enumerate(self.segments)
-            if segment.helper_loras is None
-            and (self.storyboard is None or segment.driver is None)
+            if segment.helper_loras is None and (self.storyboard is None or segment.driver is None)
         ]
         if missing:
             return [

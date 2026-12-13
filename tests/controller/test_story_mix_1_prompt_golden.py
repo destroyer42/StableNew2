@@ -36,7 +36,14 @@ _ID = re.compile(
 #: A run folder is named after a digest of its output root.
 _RUN = re.compile(r"(_video_)[0-9a-f]{12}")
 #: A clock value or a digest over the folder names: the content they cover is compared instead.
-_VARIES = {"created_ts", "created_at", "updated_at", "plan_digest", "plan_sha256", "manifest_sha256"}
+_VARIES = {
+    "created_ts",
+    "created_at",
+    "updated_at",
+    "plan_digest",
+    "plan_sha256",
+    "manifest_sha256",
+}
 
 
 def _clean(value: Any, root: str, ids: dict[str, str]) -> Any:

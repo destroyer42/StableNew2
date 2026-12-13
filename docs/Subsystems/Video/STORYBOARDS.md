@@ -16,7 +16,7 @@ In Video Workflow, expand Advanced → Multi-shot sequence. A Storyboard is edit
    Missing files can stay in a saved draft. A changed source/anchor blocks queueing until **Accept Current Media** explicitly records the current bytes;
    save again to retain that acceptance. The button links existing files and never edits them.
 6. Reopened drafts retain their exact workflow version. **Use Selected Workflow** explicitly adopts the version currently selected in the main form.
-   Experimental authorization is per job and is never restored from a draft. Fun Control/driving-video workflows remain incompatible with this editor; a driven sequence segment (VUX-9b) is built only by `src/controller/two_shot_clip.py`, never from a Storyboard form.
+   Experimental authorization is per job and is never restored from a draft. Fun Control/driving-video workflows remain incompatible with this editor; driven segments come only from `src/controller/two_shot_clip.py` (VUX-9b) and motion-driven takes (below).
 7. **Queue Sequence** submits the displayed snapshot/order through existing sequence admission to one immutable NJR and one queue row. Refusals are inline,
    before any submission. Later edits affect only the authoring draft. **Unsaved changes** remains visible until the current draft is saved.
 
@@ -92,6 +92,15 @@ still image and stay exactly as they are; the shared word is a known wording ove
   call `route_job_to_storyboard` (`src/gui/controllers/video_workspace_handoff.py`), which selects the tab and starts the
   root; nothing is queued. A job the tab cannot root (not a completed Comfy video job, a missing frame) is refused in the
   tab's status line.
+
+### Prompt-driven and motion-driven takes (STORY-MIX-1: core only, no controls yet)
+
+A take is prompt-driven (the default) unless its record has a `motion` block. A motion-driven take starts on the same
+hand-off frame but runs `wan_animate2_drive_continue_i2v_v1` 1.0.0 (experimental, so per-job opt-in): it follows a driving
+clip and reads the Storyboard's original picture again. Parallel rows and chains mix both kinds. The cut keeps its root's
+rate (121 frames at 24 fps join a 16 fps cut as 81). Motion shots take no helper LoRAs. A clip that followed a driving
+video can be a root; its prompt takes run `wan22_i2v_a14b_4step_full_picture_v1` 1.1.0. Contract, refusals and what is not
+shown: `docs/work_packages/STORY-MIX_prompt_and_motion_takes.md`.
 
 Acceptance boundary: deterministic tests only (Tk-free contract and projection tests, Tk tests with a fake service and real
 PNG frames, the gate). **On hardware:** only the V1-6 harness run of 2026-11-28 (A14B 1.0.0 continuation takes with stitched cuts, unrated; `docs/work_packages/V1_motion_controls.md` section 15). **NOT TESTED:** live use of the tab.

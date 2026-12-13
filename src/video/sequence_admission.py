@@ -145,7 +145,7 @@ def _whole(value: Any, *, label: str, field: str) -> int:
     return number
 
 
-def _target_sizes(spec: Any) -> frozenset[tuple[int, int]] | None:
+def declared_target_sizes(spec: Any) -> frozenset[tuple[int, int]] | None:
     """Every size ``spec``'s declared source preparation can frame a source to (``None`` without a policy)."""
 
     policy = (getattr(spec, "backend_defaults", None) or {}).get("source_preparation")
@@ -284,11 +284,11 @@ def workflow_segment_errors(
                 "every segment must share one frame rate unless the plan declares a frame-rate conversion"
             )
     # VUX-9b: only segment 0's source is prepared; every later segment starts from a frame of the plan's frozen size.
-    sizes = _target_sizes(spec)
+    sizes = declared_target_sizes(spec)
     if target_size is not None and sizes is not None:
         same_size = tuple(target_size) in sizes
     else:
-        same_size = sizes == _target_sizes(base_spec)
+        same_size = sizes == declared_target_sizes(base_spec)
     if not same_size:
         errors.append(
             f"{name} prepares its source differently from the sequence's first workflow "

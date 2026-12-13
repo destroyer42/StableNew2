@@ -129,7 +129,7 @@ def test_encoded_only_root_decodes_the_unsmoothed_file(tmp_path):
     [
         ("svd", "native SVD"),
         ("not_completed", "has not completed"),
-        ("driving_video", "driving video"),
+        ("own_controls", "declares operator controls"),
         ("missing_frames", "frame is missing"),
     ],
 )
@@ -381,8 +381,8 @@ def test_a_smoothed_frames_out_job_whose_frames_are_gone_but_unsmoothed_clip_kep
         )
 
 
-def test_the_driving_video_refusal_reads_plainly(tmp_path: Path) -> None:
-    repo, job_id = _refused_job(tmp_path, "driving_video")
+def test_an_engine_a_take_cannot_run_is_refused_plainly(tmp_path: Path) -> None:
+    repo, job_id = _refused_job(tmp_path, "own_controls")
     with pytest.raises(StoryboardRootError) as caught:
         prepare_clip_root(
             repository=repo, job_id=job_id, storyboard_id=SID, output_root=tmp_path, registry=REG

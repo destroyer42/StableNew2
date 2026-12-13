@@ -41,7 +41,8 @@ its plan has a key that build does not know. The release note must say so.
 - **Where the original comes from** (`src/video/storyboard_original.py`): an image root's picture; else the picture the root
   clip's job was made from. If that job is itself a Storyboard take, its plan's `identity`, else its own Storyboard's root,
   and so on back (at most 12 steps, never the same twice). A picture that is missing or has changed is replaced only by the
-  job's own prepared copy of it, when that still matches its recorded hash, and the preview says so. Otherwise the take is
+  job's own prepared copy of it, when that still matches its recorded hash, and the preview says so (also when no hash
+  was recorded, so a change cannot be seen). Otherwise the take is
   refused. The hand-off frame never stands in for it.
 - **Frame rate.** The cut keeps its root's rate. The frame-rate join already raises a slower shot; for a Storyboard take it
   may now also lower a faster one (24 to 16: frame k is native 1.5k, every second one exact, the others from RIFE x4). The
@@ -62,7 +63,8 @@ its plan has a key that build does not know. The release note must say so.
 
 A clip that followed a driving video can now be a root. Its cut keeps its own rate (24 fps). Its prompt takes run
 `wan22_i2v_a14b_4step_full_picture_v1` 1.1.0, raised to that rate, and are offered at the lengths that fit. Its motion takes
-need a driving clip named: the old one is not reused silently.
+need a driving clip named: the old one is not reused silently. On the PC and the phone, Continue on such a clip now makes
+a take on that prompt engine, no longer a separate clip from its last frame.
 
 ## Replay, Again, branch
 
@@ -76,7 +78,7 @@ the driving clip, window, controls, length and engine stay; a driving clip that 
 | Kind, per row: "Words" / "Follow a driving clip" | `ContinueRow.motion`: `None` or a `MotionTake` |
 | Driving clip (Motion Library or file) | `MotionTake.driver_path`, `driver_sha256`, `asset` |
 | Start in the clip | `MotionTake.start` (seconds; the length decides the end) |
-| Length | `MotionTake.frame_count`; offer `motion_lengths(fps)` only |
+| Length | `MotionTake.frame_count`; offer `lengths_on_cut(spec, cut_fps)` only |
 | Advanced: pose strength, pose start and end, picture strength | `MotionTake.operator_controls` |
 | Opt-in | `ContinueRequest.experimental_opt_in`; ask when `StoryboardSubmissionService.opt_in_needed(request)` |
 
@@ -92,6 +94,7 @@ before queueing: helpers dropped, picture copy used. `ContinuePreview.total_cut_
 | picture missing / changed | The original picture is missing or was changed: *path*. A motion-driven take needs it. |
 | clip made from words only | The first clip of this Storyboard was not made from a picture, so a motion-driven take has nothing to keep the person by. |
 | still-image root, first shot | A motion-driven take continues a clip, so it cannot be the first one after a still picture. |
+| other picture sizes | A motion-driven take is made at 480x832 or 832x480, and this Storyboard is *W*x*H*. |
 | length off the grid | N frames at 24 fps do not land on a 16 fps cut. The nearest lengths that do are A and B. |
 | no opt-in | the existing experimental-engine sentence, naming the workflow |
 
