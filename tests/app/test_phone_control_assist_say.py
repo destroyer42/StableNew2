@@ -83,6 +83,7 @@ def test_a_sentence_picks_an_action_then_fills_its_form_in_one_wait(phone):
     assert first.kind is SuggestionKind.PHONE_ACTION and first.goal_text == SENTENCE
     offered = [name for name, _line in first.action_lines]
     assert offered == [name for name, _ in assist_say.PICTURE_ACTIONS] + [NO_ACTION]
+    assert first.action_lines[-1] == assist_say.PICTURE_NONE
     assert not first.positive_text and not first.image_jpeg and not first.setting_lines
 
     pick(phone.ai, "another_model")
@@ -303,6 +304,9 @@ def test_a_clip_is_offered_the_clip_actions_only():
     names = [name for name, _ in assist_say.action_lines(context, Path("a clip.mp4"))]
 
     assert names == [name for name, _ in assist_say.CLIP_ACTIONS] + [NO_ACTION]
+    # Only a clip's way out speaks of the finished file; a picture cannot be played backwards.
+    assert assist_say.action_lines(context, Path("a clip.mp4"))[-1] == assist_say.CLIP_NONE
+    assert "backwards" not in assist_say.PICTURE_NONE[1]
 
 
 @pytest.mark.parametrize(

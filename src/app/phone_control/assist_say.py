@@ -75,7 +75,9 @@ CLIP_ACTIONS: Lines = (
         "Make a new take: another version of this shot, kept beside this one in its storyboard.",
     ),
 )
-NONE_LINE = (
+#: The way out offered with each list. A picture's is bare: playing backwards and length only concern a clip.
+PICTURE_NONE = (NO_ACTION, "None of these: no action above does what the sentence asks.")
+CLIP_NONE = (
     NO_ACTION,
     "None of these: no action above does what the sentence asks. Editing the finished file as it stands is one such "
     "thing: playing it backwards, trimming it or changing its sound. Wanting it longer, faster, slower or steadier "
@@ -85,17 +87,17 @@ NONE_LINE = (
 #: What each action does when its form is left as it opens, told to the settings question: only what the sentence asks
 #: beyond this is a setting. Not the picking description above. Where an action adds no words, movement or length of
 #: its own, its line must say so, or what the sentence asks for is read as "just the action" and lost. How much a
-#: redraw may change, and how fast or steadily something moves, are asked for too.
+#: redraw may change, how much work goes into it, and how fast or steadily something moves are asked for too.
 _NO_SETTING = "The usual answer is an empty advice list."
-_REDRAW = "How much the redraw may change does ask for one."
+_REPAIR = (
+    "so saying only what to repair or what is wrong needs no setting. How much the redraw may change, or how much "
+    "work goes into it, has to go into a setting."
+)
 _PACE = "how fast or steadily"
 DONE_BY: Final[Mapping[str, str]] = {
-    "fix_face": "Left as it is, it repairs the face at its usual strength, so naming the face, a part of it or its "
-    f"fault asks for no setting. {_REDRAW} {_NO_SETTING}",
-    "fix_hands": "Left as it is, it repairs the hands and fingers at its usual strength, so naming them or their fault "
-    f"asks for no setting. {_REDRAW} {_NO_SETTING}",
-    "fix_both": "Left as it is, it repairs the face and hands at its usual strength, so naming them or their fault "
-    f"asks for no setting. {_REDRAW} {_NO_SETTING}",
+    "fix_face": f"Left as it is, it repairs the face at its usual strength, {_REPAIR}",
+    "fix_hands": f"Left as it is, it repairs the hands and fingers at its usual strength, {_REPAIR}",
+    "fix_both": f"Left as it is, it repairs the face and hands at its usual strength, {_REPAIR}",
     "more_like_this": "Left as it is, it makes new pictures close to this one, so asking only for more of them needs "
     f"no setting. {_NO_SETTING}",
     "another_model": "Left as it is, it redoes this picture with a different model and adds nothing to its prompt. "
@@ -124,9 +126,9 @@ def action_lines(context: ControlContext, path: Path) -> Lines:
     """What may be picked for this item. The PC alone decides it: the phone sends the item and the sentence."""
 
     if path.suffix.lower() not in IMAGE_SUFFIXES:
-        return (*CLIP_ACTIONS, NONE_LINE)
+        return (*CLIP_ACTIONS, CLIP_NONE)
     refused = _refused(context, path)
-    return (*(line for line in PICTURE_ACTIONS if line[0] not in refused), NONE_LINE)
+    return (*(line for line in PICTURE_ACTIONS if line[0] not in refused), PICTURE_NONE)
 
 
 def _refused(context: ControlContext, path: Path) -> tuple[str, ...]:
@@ -191,9 +193,10 @@ def answer(action: str, lines: Lines, details: Any) -> dict[str, Any]:
 __all__ = [
     "ASK",
     "CLIP_ACTIONS",
+    "CLIP_NONE",
     "DONE_BY",
-    "NONE_LINE",
     "PICTURE_ACTIONS",
+    "PICTURE_NONE",
     "TARGET",
     "TITLE",
     "action_lines",

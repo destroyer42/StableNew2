@@ -318,7 +318,8 @@ def _validate_phrase_slots(
 
 def _validate_advice(value: Any, request: AssistRequest) -> tuple[tuple[SettingAdvice, ...], str]:
     """Structure and bounds of a rework-advice answer (PHONE-CONTROL P7): each key from the request's closed list, once.
-    Whether a value fits its setting is checked by the PC against that setting's own descriptor. Never repairs."""
+    Before a first run a key named twice does not cost the answer: the entry with the longer quote is kept. Whether a
+    value fits its setting is checked by the PC against that setting's own descriptor. Never repairs."""
 
     # Before a first run the sentence may name no setting, so there an empty list is an answer.
     if not isinstance(value, list) or not (value or request.first_run):
@@ -326,8 +327,7 @@ def _validate_advice(value: Any, request: AssistRequest) -> tuple[tuple[SettingA
     if len(value) > MAX_ADVICE:
         return (), "too_many_values"
     keys = {key for key, _line in request.setting_lines}
-    seen: set[str] = set()
-    entries: list[SettingAdvice] = []
+    entries: dict[str, SettingAdvice] = {}  # by key, in the order each was first named
     # A first run also quotes the sentence. A missing or odd quote costs that entry only, in ``asked_settings``.
     extra = {"quote"} if request.first_run else set()
     for item in value:
@@ -336,9 +336,8 @@ def _validate_advice(value: Any, request: AssistRequest) -> tuple[tuple[SettingA
         key = item["key"]
         if not isinstance(key, str) or key not in keys:
             return (), "setting_not_in_closed_list"
-        if key in seen:
+        if key in entries and not request.first_run:
             return (), "setting_repeated"
-        seen.add(key)
         text, problem = _text_field(item["value"], "value", limit=MAX_ADVICE_VALUE_CHARS)
         if problem or text is None or not text.strip():
             return (), problem or "value_missing"
@@ -349,8 +348,9 @@ def _validate_advice(value: Any, request: AssistRequest) -> tuple[tuple[SettingA
             return (), problem or "why_missing"
         quote = item.get("quote")
         quote = " ".join(quote.split()) if isinstance(quote, str) else ""
-        entries.append(SettingAdvice(key, text.strip(), " ".join(why.split()), quote))
-    return tuple(entries), ""
+        if key not in entries or len(quote) > len(entries[key].quote):
+            entries[key] = SettingAdvice(key, text.strip(), " ".join(why.split()), quote)
+    return tuple(entries.values()), ""
 
 
 _WORD_EDGES = re.compile(r"^[\W_]+|[\W_]+$")
@@ -384,8 +384,8 @@ def choice_named(spec: Mapping[str, Any], text: str) -> tuple[Any, str] | None:
     return None
 
 
-#: Words of a choice's label that name nothing: "a sampler" must not name the one called "Euler a".
-_NAMES_NOTHING = frozenset("a an and at in of on the this to with".split())
+#: Words that name nothing on their own: "a sampler" must not name the choice called "Euler a".
+_LITTLE_WORDS = frozenset("a an and at in of on the this to with".split())
 _SEED_WORDS = frozenset({"seed", "seeds"})
 
 
@@ -404,8 +404,26 @@ def _named(spec: Mapping[str, Any], value: str, words: list[str]) -> bool:
         labels = [set(_spoken(label)) for _id, label in _choices(spec)]
         # a word every choice carries names none of them
         shared = set.intersection(*labels) if len(labels) > 1 else set()
-        return not (set(_spoken(chosen[1])) - shared - _NAMES_NOTHING).isdisjoint(words)
+        return not (set(_spoken(chosen[1])) - shared - _LITTLE_WORDS).isdisjoint(words)
     return True
+
+
+def _same_word(one: str, other: str) -> bool:
+    """One word, or a longer form of it (slow, slower). Short words must match exactly."""
+
+    short, long = sorted((one, other), key=len)
+    return short == long or (len(short) >= 4 and long.startswith(short))
+
+
+def _in_their_words(spec: Mapping[str, Any], value: str, said: list[str]) -> bool:
+    """For a words setting, whether at least half of the value's words, little ones aside, are the operator's: what
+    was not said is not written for them. Any other kind passes."""
+
+    if spec.get("kind") != "text":
+        return True
+    words = [word for word in _spoken(value) if word not in _LITTLE_WORDS]
+    theirs = sum(any(_same_word(word, spoken) for spoken in said) for word in words)
+    return bool(words) and 2 * theirs >= len(words)
 
 
 def asked_settings(
@@ -413,23 +431,35 @@ def asked_settings(
     advice: tuple[SettingAdvice, ...],
     specs: Mapping[str, Mapping[str, Any]],
 ) -> tuple[SettingAdvice, ...]:
-    """The entries the operator's sentence asked for (PHONE-AI-SAY). Before a first run an entry counts only when its
-    quote is consecutive words of that sentence and, for a choice or a seed in ``specs`` (the form's descriptors by
-    key), those words name the value; any other request keeps all of them. Drops, never repairs."""
+    """The entries the operator's sentence asked for (PHONE-AI-SAY). Any request but a first run keeps all of them.
+    Before a first run, with ``specs`` as the form's descriptors by key:
+
+    - the quote is consecutive words of the sentence;
+    - for a choice or a seed, those words name the value;
+    - one quote asks for one setting: the first entry to pass the two checks above takes it;
+    - a words setting is written mostly in the sentence's own words. An entry that fails only this has still taken
+      its quote.
+
+    Drops, never repairs."""
 
     if not request.first_run:
         return advice
     said = _spoken(request.goal_text)
-
-    def asked(entry: SettingAdvice) -> bool:
+    taken: set[tuple[str, ...]] = set()
+    kept: list[SettingAdvice] = []
+    for entry in advice:
         words = _spoken(entry.quote)
         size = len(words)
         quoted = size > 0 and any(
             said[start : start + size] == words for start in range(len(said) - size + 1)
         )
-        return quoted and _named(specs.get(entry.key, {}), entry.value, words)
-
-    return tuple(entry for entry in advice if asked(entry))
+        spec = specs.get(entry.key, {})
+        if not quoted or tuple(words) in taken or not _named(spec, entry.value, words):
+            continue
+        taken.add(tuple(words))
+        if _in_their_words(spec, entry.value, said):
+            kept.append(entry)
+    return tuple(kept)
 
 
 def _validate_motion_ideas(value: Any, owned: tuple[str, ...]) -> tuple[tuple[str, ...], str]:

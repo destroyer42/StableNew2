@@ -221,18 +221,22 @@ def test_the_clip_forms_are_asked_about_as_the_app_offers_them() -> None:
 
 
 def _answers(keys_by_id: dict[str, tuple[frozenset[str], str]]):
-    """A model that answers each question with these keys, all quoting the second item."""
+    """A model that answers each question with these keys. The first entry quotes the second item and each later one
+    a shorter tail of it, since one quote asks for one setting; a words setting is answered in the quoted words."""
 
     def ask(request: AssistRequest) -> AssistOutcome:
         keys, quote = keys_by_id[request.request_id]
+        spoken = quote.split()
+        entries = []
+        for number, key in enumerate(sorted(keys)):
+            part = " ".join(spoken[number:])
+            value = part if key in _WORD_KEYS else _VALUES.get(key, "1")
+            entries.append({"quote": part, "key": key, "value": value, "why": "Asked for."})
         answer = {
             "schema": SUGGESTION_SCHEMA_ID,
             "status": "ok",
             "kind": "rework_advice",
-            "advice": [
-                {"quote": quote, "key": key, "value": _VALUES.get(key, "1"), "why": "Asked for."}
-                for key in sorted(keys)
-            ],
+            "advice": entries,
         }
         checked = validators.validate_output(json.dumps(answer), request)
         return AssistOutcome(checked.code, request.request_id, suggestion=checked.suggestion)
@@ -240,8 +244,9 @@ def _answers(keys_by_id: dict[str, tuple[frozenset[str], str]]):
     return ask
 
 
-#: A value each setting takes where "1" is not one.
-_VALUES = {"motion": "leaves blowing", "less_motion": "on", "duration_seconds": "5"}
+#: A value each setting takes where "1" is not one, and the settings whose value is words.
+_VALUES = {"less_motion": "on", "duration_seconds": "5"}
+_WORD_KEYS = frozenset({"motion", "prompt_extra"})
 
 
 def test_scoring_the_settings_counts_what_was_added_and_what_was_missed() -> None:

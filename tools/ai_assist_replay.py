@@ -586,8 +586,8 @@ def action_cases(path: Path = ACTION_SENTENCES) -> list[tuple[str, AssistRequest
     """``(case id, the question the PC would ask, the expected action)`` for each sentence."""
 
     lines = {
-        "picture": (*assist_say.PICTURE_ACTIONS, assist_say.NONE_LINE),
-        "clip": (*assist_say.CLIP_ACTIONS, assist_say.NONE_LINE),
+        "picture": (*assist_say.PICTURE_ACTIONS, assist_say.PICTURE_NONE),
+        "clip": (*assist_say.CLIP_ACTIONS, assist_say.CLIP_NONE),
     }
     found = []
     for case in json.loads(path.read_text(encoding="utf-8"))["cases"]:
@@ -608,7 +608,7 @@ def run_actions(
 ) -> dict[str, Any]:
     """How often each sentence got its action. A refusal or a malformed answer counts as not right."""
 
-    none = assist_say.NONE_LINE[0]
+    none = assist_say.CLIP_NONE[0]
     by_expected: dict[str, Counter] = {}
     outcomes: Counter = Counter()
     wrong: list[dict[str, str]] = []

@@ -9,6 +9,7 @@ from dataclasses import replace
 import pytest
 
 from src.ai_assist import framing
+from src.ai_assist.argv import Sampling
 from src.ai_assist.contracts import (
     SUGGESTION_SCHEMA_ID,
     AssistRequest,
@@ -17,7 +18,10 @@ from src.ai_assist.contracts import (
 )
 from src.ai_assist.validators import asked_settings, validate_output
 
+from .conftest import Install, request_for
 from .test_advice_kept import PLAIN
+from .test_remote_preview import Worker, service_for
+from .test_service_runtime import SpawnSpy, make_service
 
 FIRST = replace(PLAIN, first_run=True)
 
@@ -145,6 +149,145 @@ def test_a_choice_and_a_seed_count_only_when_the_words_name_them(key, value, quo
     shown = asked_settings(NAMED, found.suggestion.setting_advice, NAMED_SPECS)
 
     assert [item.key for item in shown] == ([key] if kept_ else [])
+
+
+#: A form with two words settings and two others, and a sentence that describes more than one thing.
+WORDS_SPECS = {
+    "look": {"kind": "text"},
+    "sound": {"kind": "text"},
+    "steps": {"kind": "integer"},
+    "preset": {"kind": "choice", "choices": [{"id": "g", "label": "Gentle drift"}]},
+}
+WORDS = replace(
+    FIRST,
+    goal_text="Let the lanterns sway slower, with fog over the lake.",
+    setting_lines=tuple((key, key) for key in WORDS_SPECS),
+)
+
+
+def shown(*advice: tuple[str, str, str]) -> list[tuple[str, str]]:
+    """``(key, value)`` of the ``(key, value, quote)`` entries a first run keeps."""
+
+    entries = [{"quote": q, "key": k, "value": v, "why": "Asked for."} for k, v, q in advice]
+    found = validate_output(answer(*entries), WORDS)
+    assert found.code is OutcomeCode.SUGGESTION, found.reason
+    kept_ = asked_settings(WORDS, found.suggestion.setting_advice, WORDS_SPECS)
+    return [(item.key, item.value) for item in kept_]
+
+
+def test_one_quote_asks_for_one_setting():
+    assert shown(
+        ("look", "fog", "with fog over the lake"), ("steps", "9", "With fog over the LAKE.")
+    ) == [("look", "fog")]
+    assert shown(("look", "fog", "fog over the lake"), ("steps", "9", "sway slower")) == [
+        ("look", "fog"),
+        ("steps", "9"),
+    ]
+
+
+def test_a_choice_its_words_do_not_name_leaves_the_quote_to_the_next_entry():
+    assert shown(("preset", "g", "sway slower"), ("sound", "slower sway", "sway slower")) == [
+        ("sound", "slower sway")
+    ]
+
+
+def test_words_that_are_not_theirs_still_take_the_quote():
+    assert shown(("look", "cinematic haze", "sway slower"), ("steps", "9", "sway slower")) == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "lanterns sway",
+        "slow lanterns",  # a longer form of the word was said
+        "lanterns drifting",  # half
+        "a mist on the lake",  # little words aside: one of two
+        "FOG!",
+    ],
+)
+def test_a_words_setting_in_their_own_words_is_kept(value):
+    assert shown(("look", value, "sway slower")) == [("look", value)]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "cinematic lighting",
+        "warm glowing lanterns",  # one of three
+        "letter",  # "let" is too short to stand for a longer word
+        "of the",  # nothing but little words
+    ],
+)
+def test_a_words_setting_written_for_them_is_dropped(value):
+    assert shown(("look", value, "sway slower")) == []
+
+
+def test_only_a_words_setting_must_use_their_words():
+    assert shown(("steps", "40", "sway slower")) == [("steps", "40")]
+
+
+@pytest.mark.parametrize("quotes", [("fog", "fog over the lake"), ("fog over the lake", "fog")])
+def test_a_key_named_twice_before_a_first_run_keeps_the_longer_quote(quotes):
+    advice = [("look", quote, quote) for quote in quotes]
+
+    assert shown(*advice, ("steps", "9", "sway slower")) == [
+        ("look", "fog over the lake"),
+        ("steps", "9"),
+    ]
+
+
+def test_ordinary_advice_still_refuses_a_key_named_twice():
+    found = validate_output(answer(entry(), entry()), PLAIN)
+
+    assert (found.code, found.reason) == (OutcomeCode.MALFORMED, "setting_repeated")
+
+
+#: The two questions that turn a sentence into a form, and two that are sampled as before.
+ACTION_QUESTION = AssistRequest(
+    "say-action",
+    SuggestionKind.PHONE_ACTION,
+    goal_text="Let the lanterns sway.",
+    action_lines=(("make_video", "Make a clip."), ("none", "None of these.")),
+)
+SAMPLED = [
+    (ACTION_QUESTION, (0.0, 0.0)),
+    (FIRST, (0.0, 0.0)),
+    (PLAIN, (0.7, 1.5)),
+    (request_for(), (0.7, 1.5)),
+]
+SAMPLED_IDS = ["action", "first-run", "what-next", "rewrite"]
+
+
+@pytest.mark.parametrize(("request_", "expected"), SAMPLED, ids=SAMPLED_IDS)
+def test_the_worker_is_asked_the_sentence_questions_without_chance(
+    installation: Install, request_, expected
+):
+    worker = Worker()
+    service, _spy, _remote = service_for(installation, worker)
+
+    service.run(request_)
+
+    sent = [json.loads(body)["options"] for path, body in worker.calls if path == "/api/generate"]
+    assert sent
+    for options in sent:
+        assert (options["temperature"], options["presence_penalty"]) == expected
+        assert (options["seed"], options["top_k"]) == (Sampling().seed, Sampling().top_k)
+
+
+@pytest.mark.parametrize(("request_", "expected"), SAMPLED, ids=SAMPLED_IDS)
+def test_the_local_runtime_gets_the_same_sampling(installation: Install, request_, expected):
+    commands: list[list[str]] = []
+    spy = SpawnSpy()
+
+    def run(command, **kwargs):
+        commands.append(list(command))
+        return spy(command, **kwargs)
+
+    make_service(installation, runner=run).run(request_)
+
+    (argv,) = commands
+    sampled = (argv[argv.index("--temp") + 1], argv[argv.index("--presence-penalty") + 1])
+    assert tuple(map(float, sampled)) == expected
 
 
 def test_a_first_run_is_told_what_the_picked_action_already_does():
