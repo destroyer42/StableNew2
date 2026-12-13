@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 SHUTDOWN_BUDGET_SECONDS = 14.0
 REPOSITORY_FINALIZE_FLOOR_SECONDS = 1.0  # granted even when an earlier step spent the budget
 QUEUE_QUIESCE_TIMEOUT_SECONDS = 10.0
+FORCED_EXIT_DRAIN_SECONDS = 5.0  # queued file writes, which atexit would wait for without a limit
+FORCED_EXIT_RELEASE_SECONDS = 10.0  # then, to stop what StableNew launched
 
 
 @dataclass(slots=True)
@@ -142,27 +144,117 @@ def finish_webui(manager: Any, seconds: float) -> str:
     return "failed" if result is False or (callable(running) and running()) else "released"
 
 
+def stuck_threads(job_service: Any) -> list[tuple[threading.Thread, str]]:
+    """Live threads that keep this process from ending: non-daemon ones, and the file writer atexit waits for."""
+    skip = (threading.current_thread(), threading.main_thread())
+    queue = queue_workers(job_service)
+    stuck = [
+        (thread, "queue execution" if thread in queue else "blocks process exit")
+        for thread in threading.enumerate()
+        if thread not in skip and not thread.daemon
+    ]
+    stuck.sort(key=lambda item: item[1] != "queue execution")  # the stack log is capped
+    writer = active_persistence_thread()
+    if writer is not None and writer.is_alive():
+        stuck.append((writer, "persistence drain"))
+    return stuck
+
+
+def close_repository_for_forced_exit(job_service: Any) -> bool:
+    """Close the job repository before the process is ended; ``False`` keeps the process running.
+
+    The close path re-queued the running job as soon as it cancelled it. A worker still inside that job at the
+    deadline makes this no normal close: the job is left as a crash leaves it, so the next start records it as
+    interrupted and does not run it again by itself. A worker holding the repository lock makes this wait, so the
+    process is never ended before the database is closed.
+    """
+    store = getattr(job_service, "history_store", None)
+    if store is None:
+        return True
+    requeued = getattr(getattr(job_service, "job_queue", None), "requeued_on_close", None)
+    current = getattr(getattr(job_service, "runner", None), "current_job", None)
+    requeued_id = getattr(requeued, "job_id", None)
+    hung = (
+        requeued_id is not None
+        and getattr(current, "job_id", None) == requeued_id
+        and bool(queue_workers(job_service))
+    )
+    logger.error("[shutdown] Closing the job repository before the forced exit")
+    try:
+        if hung:
+            logger.error("[shutdown] Job %s never stopped: left interrupted", requeued_id)
+            store.close_leaving_interrupted(requeued)
+        else:
+            (getattr(store, "close", None) or store.shutdown)()
+    except Exception:
+        logger.exception("[shutdown] Job repository NOT closed: the process is left running")
+        return False
+    return True
+
+
+def release_before_forced_exit(controller: Any) -> None:
+    """``os._exit`` runs no atexit: write what is queued and stop what StableNew launched, for a limited time."""
+
+    def guarded(name: str, step: Callable[[], Any]) -> Callable[[], None]:
+        def run() -> None:
+            try:
+                step()
+            except Exception:
+                logger.exception("[shutdown] %s failed before the forced exit", name)
+
+        return run
+
+    steps: tuple[tuple[str, Callable[[], Any]], ...] = (
+        ("persistence", lambda: shutdown_persistence_worker(timeout=FORCED_EXIT_DRAIN_SECONDS)),
+        ("comfy-release", lambda: release_owned_comfy(FORCED_EXIT_RELEASE_SECONDS)),
+        ("webui-release", lambda: controller._shutdown_webui(FORCED_EXIT_RELEASE_SECONDS)),
+    )
+    deadline = time.monotonic() + FORCED_EXIT_RELEASE_SECONDS
+    workers = [
+        controller._thread_registry.spawn_shutdown_step(guarded(name, step), phase=f"forced-{name}")
+        for name, step in steps
+    ]
+    for worker in workers:
+        worker.join(max(0.0, deadline - time.monotonic()))
+
+
 def watch_shutdown(controller: Any) -> None:
-    timeout = float(os.environ.get("STABLENEW_SHUTDOWN_WATCHDOG_DELAY", "15"))
-    hard_exit = os.environ.get("STABLENEW_HARD_EXIT_ON_SHUTDOWN_HANG", "0") == "1"
-    if not hard_exit:
-        timeout = max(timeout, SHUTDOWN_BUDGET_SECONDS + 1.0)
-    expires = time.monotonic() + max(0.0, timeout)
-    if controller._shutdown_finished.wait(max(0.0, timeout)):
-        if not hard_exit or controller._shutdown_completed:
+    """Watch the shutdown deadline; a worker still stuck at it ends the process.
+
+    The order is fixed: log the stacks, close the job repository, stop what StableNew launched, ``os._exit``.
+    ``STABLENEW_HARD_EXIT_ON_SHUTDOWN_HANG=0`` only reports the hang.
+    """
+    hard_exit = os.environ.get("STABLENEW_HARD_EXIT_ON_SHUTDOWN_HANG") != "0"
+    # Never before the coordinator has had its whole budget, whatever the variable says.
+    timeout = max(
+        float(os.environ.get("STABLENEW_SHUTDOWN_WATCHDOG_DELAY", "15")),
+        SHUTDOWN_BUDGET_SECONDS + REPOSITORY_FINALIZE_FLOOR_SECONDS + 1.0,
+    )
+    expires = time.monotonic() + timeout
+    returned = controller._shutdown_finished.wait(timeout)
+    if returned:
+        if controller._shutdown_completed or not hard_exit:
             return
-        # Opt-in only. Give live workers the same configured hang threshold.
-        threading.Event().wait(max(0.0, expires - time.monotonic()))
+        # Something was left over. It has until the same deadline, and then one bounded drain of queued writes.
+        time.sleep(max(0.0, expires - time.monotonic()))
+        shutdown_persistence_worker(timeout=FORCED_EXIT_DRAIN_SECONDS)
+    stuck = stuck_threads(controller.job_service)
+    if returned and not stuck:
+        return  # nothing keeps the process alive, so it ends by itself
     logger.error(
         "[shutdown] Watchdog deadline after %.1fs, phase=%s", timeout, controller._shutdown_phase
     )
-    log_worker_stacks(
-        ((thread, "queue execution") for thread in queue_workers(controller.job_service)),
-        phase="watchdog",
-    )
-    if hard_exit:
-        logger.error("Hard exit forced due to shutdown hang.")
-        os._exit(1)
+    if not returned:
+        stuck.insert(0, (threading.main_thread(), "application shutdown"))
+    log_worker_stacks(stuck, phase="watchdog")
+    if not hard_exit or not close_repository_for_forced_exit(controller.job_service):
+        return
+    try:
+        release_before_forced_exit(controller)
+    except Exception:
+        logger.exception("[shutdown] Cleanup before the forced exit failed")
+    logger.error("Hard exit forced due to shutdown hang.")
+    os._exit(1)
 
 
 def shutdown_app(controller: Any, reason: str) -> ShutdownOutcome:

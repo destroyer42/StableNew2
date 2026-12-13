@@ -51,6 +51,9 @@ def test_shutdown_relaunch_leaves_no_processes() -> None:
             "STABLENEW_COMFY_AUTOSTART": "0",
             "STABLENEW_WEBUI_BASE_URL": "http://127.0.0.1:9",
             "STABLENEW_COMFY_BASE_URL": "http://127.0.0.1:9",
+            # The app's own default (the test suite pins it off). The forced exit needs 16 s or more after
+            # the close: with a shorter timeout buffer a hang ends as this harness's timeout instead.
+            "STABLENEW_HARD_EXIT_ON_SHUTDOWN_HANG": "1",
         }
         if os.environ.get("STABLENEW_FILE_ACCESS_LOG") == "1":
             extra_env["STABLENEW_FILE_ACCESS_LOG"] = "1"

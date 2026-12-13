@@ -8,7 +8,8 @@ older phone keeps seeing separate items. In a grouped list:
   ``group`` object listing every member in stage order (each with its own state and decision);
 * an ungrouped result shown beside its original (``compare``: a phone rework or a desk job's input) is a two-member
   group of ``kind`` ``parent``;
-* the review stream lists an entry while any member is still to review, and the run list counts an entry once.
+* the review stream lists an entry while any member is still to review, and the run list counts an entry once
+  (``listing``, which folds the same rules in SQL).
 
 A group decision arrives as one ordinary decision record per member, so nothing here touches the outbox. Pure: no I/O.
 
@@ -20,14 +21,12 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 Key = tuple[str, str]
 STAGE = "stage"
 PARENT = "parent"
-#: An entry's state from its members' states: the first that any member is in.
-_UNIT_STATES = ("undecided", "refused", "pending", "rework", "applied")
 TODO = ("undecided", "refused")
 
 
@@ -138,47 +137,6 @@ def to_review(outcomes: Sequence[Outcome]) -> bool:
     return not _held(outcomes) and any(state in TODO for state, _d, _r in outcomes)
 
 
-def units(rows: Sequence[sqlite3.Row]) -> list[list[sqlite3.Row]]:
-    """The run list's units: a present stage group's rows together (in stage order), every other row alone, in the
-    order of each unit's first row."""
-
-    groups = _present_groups(rows)
-    order = {key: index for members in groups.values() for index, (_o, key) in enumerate(members)}
-    found: dict[str, list[sqlite3.Row]] = {}
-    for row in rows:
-        member = member_of(row)
-        group = str(member["group"]) if member else ""
-        name = group if group in groups else f"item:{row['library_id']}:{row['sha256']}"
-        found.setdefault(name, []).append(row)
-    for name, listed in found.items():
-        if not name.startswith("item:"):
-            listed.sort(key=lambda row: order[(row["library_id"], row["sha256"])])
-    return list(found.values())
-
-
-def unit_outcome(
-    rows: Sequence[sqlite3.Row],
-    state_of: Callable[[sqlite3.Row], tuple[str, dict[str, Any] | None, str | None]],
-) -> tuple[str, dict[str, Any] | None]:
-    """``(state, decision)`` of one unit: the first state any member is in, and a decision when every member has
-    one that stands: Keep (a favourite if any is) when any member is kept, else Delete. A unit with a held member is
-    held, in that member's state."""
-
-    outcomes = [state_of(row) for row in rows]
-    if _held(outcomes):
-        state = next(s for s, d, _r in outcomes if d and d["verdict"] == "hold" and s != "refused")
-        return state, {"verdict": "hold", "favorite": False}
-    states = {state for state, _decision, _reason in outcomes}
-    state = next((name for name in _UNIT_STATES if name in states), outcomes[0][0])
-    standing = [decision for found, decision, _r in outcomes if decision and found != "refused"]
-    if len(standing) != len(outcomes):
-        return state, None
-    kept = [decision for decision in standing if decision["verdict"] == "keep"]
-    if kept:
-        return state, {"verdict": "keep", "favorite": any(d["favorite"] for d in kept)}
-    return state, {"verdict": "delete", "favorite": False}
-
-
 __all__ = [
     "PARENT",
     "STAGE",
@@ -187,6 +145,4 @@ __all__ = [
     "is_todo",
     "member_of",
     "parent_group_id",
-    "unit_outcome",
-    "units",
 ]

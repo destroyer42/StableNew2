@@ -250,6 +250,8 @@ class GoldenRun:
 
         thread_registry._global_registry = None
         thread_registry.ThreadRegistry._instance = None
+        # One process boots many apps and keeps the evidence: an earlier app's shutdown watchdog must not end it.
+        os.environ.setdefault("STABLENEW_HARD_EXIT_ON_SHUTDOWN_HANG", "0")
         root = create_root()
         self.root = root
         if self.config.hide_window:

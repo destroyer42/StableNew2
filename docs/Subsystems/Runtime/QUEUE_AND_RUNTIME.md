@@ -117,9 +117,9 @@ drained last. It reports "not drained" only while a write is pending; writes tha
 are logged with their job ids.
 
 The shutdown result records quiescence, repository closure, persistence drain, owned runtime release
-and surviving workers. A timeout produces bounded stack samples of the remaining workers. Normal
-GUI shutdown returns to the interpreter after Tk teardown. A surviving non-daemon worker can delay
-process exit. Forced exit remains an explicit shutdown-watchdog opt-in.
+and surviving workers. A timeout logs bounded stack samples of those workers. If one still holds the
+process at the watchdog deadline, the watchdog closes SQLite, leaves a hung job to crash recovery and
+exits (`STABLENEW_HARD_EXIT_ON_SHUTDOWN_HANG=0` turns that off).
 
 ## 7. Managed WebUI runtime
 
@@ -258,7 +258,7 @@ Related (B9, fixed in P3-5) [V]: `_json_loads` still returns the default for a c
 6. Only a process a manager launched is ever stopped, restarted or killed. External A1111/Forge/Comfy processes are never adopted, restarted or killed; an occupied endpoint refuses launch. No port discovery.
 7. Forge work needs a positively identified Forge (live, or same-session attestation of the owned process) before every stage's first dispatch; mismatch is refused with no backend fallback.
 8. Readiness epochs and manager READY events are triggers. Releasing a hold needs a fresh readiness plus identity proof.
-9. Shutdown order is fence -> cancel (the running job is re-queued) -> teardown -> quiescence -> repository close. Never close the repository under a live worker. Re-queue on close is the one case where a job whose generation may have been dispatched runs again without an operator Replay; a crash, kill or power loss still does not.
+9. Shutdown order is fence -> cancel (the running job is re-queued) -> teardown -> quiescence -> repository close. Only the forced exit closes under a live worker. Re-queue on close is the one case where a possibly dispatched job runs again without operator Replay; a crash, kill, power loss or hang at exit does not.
 10. Each process manager owns its own anonymous container; never name or share a job object.
 11. Persisted state goes through the repository or `src/utils/atomic_io.py`.
 12. The owner resolved device loss on 2026-11-22 (section 13). The device-loss quarantine remains in effect on recurrence. Protected actions need owner approval (`AGENTS.md` section 5).
@@ -285,7 +285,7 @@ Configuration is `pyproject.toml` only. Run `python tools/ci/run_pr_gate.py` for
 |---|---|---|
 | Repository, queue, claims, fence, atomic admission | `tests/queue/` (`test_job_repository_sqlite.py`, `test_job_queue_basic.py`, `test_batch_admission_atomicity.py`, `test_dispatch_fence_unit_140.py`) | `JobRepository(":memory:")`, `src/queue/stub_runner.py`, `tests/helpers/njr_queue_harness.py` |
 | Transition atomicity, dispatch certainty | `tests/queue/test_transition_atomicity.py`, `test_cancel_return_dispatch_certainty.py`, `test_return_evidence_gate.py` | `tests/helpers/queue_choreography.py` (`GatedRepository` seams around the commit, `ObservableLock`, events; no sleeps) |
-| Worker and shutdown | `tests/queue/test_single_node_runner.py`, `test_queue_shutdown_lifecycle.py`, `test_shutdown_admission_fence_140.py`; `tests/controller/test_shutdown_*_140.py`, `test_app_controller_shutdown_v2.py` | stub run callables, thread joins |
+| Worker and shutdown | `tests/queue/test_single_node_runner.py`, `test_queue_shutdown_lifecycle.py`, `test_shutdown_admission_fence_140.py`; `tests/controller/test_shutdown_*.py`, `test_app_controller_shutdown_v2.py` | stub run callables, thread joins |
 | Outage hold, dead-endpoint cascade | `tests/queue/test_webui_outage_containment_171.py`, `test_dead_forge_cascade_172.py` | injected `probe`, `manager_getter`, `clock` on `WebUIOutageCoordinator` |
 | GPU quarantine | `tests/queue/test_gpu_loss_assessment_180.py`, `test_gpu_quarantine_queue_180.py`, `test_gpu_loss_containment_180.py`, `tests/services/test_operator_readiness_gpu_180.py`, `tests/queue/test_gpu_loss_hold_comfy.py` | injected host probe |
 | JobService, production wiring | `tests/controller/test_job_service_*.py`, `test_production_wiring_startup_gate.py`, `test_auto_run_worker_lifecycle_v2.py` | injected runner/service; `AppController(None, threaded=False)` for wiring |
