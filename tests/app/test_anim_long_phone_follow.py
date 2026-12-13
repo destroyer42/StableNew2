@@ -139,12 +139,24 @@ def test_a_movement_that_fits_one_clip_is_queued_as_an_ordinary_clip(env: Env) -
 
 
 @needs_ffmpeg
-def test_the_pose_cache_runs_the_cache_version_of_a_single_clip(env: Env) -> None:
+def test_the_pose_cache_runs_the_cache_version_of_a_single_clip(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
     summary, job = _queued(env, align="none", pose_cache=True)
 
     assert stage(job)["workflow_version"] == "1.5.0" and "sequence_metadata" not in stage(job)
     assert any("Pose cache" in line for line in summary["lines"])
     assert meta(job)["experimental_opt_in"] is True
+
+    # On a 64 GB PC: nothing sent runs the cache, and an explicit off does not.
+    monkeypatch.setattr(host_default, "declared_ram_class", lambda _file=None: "ram_64gb")
+    summary, job = _queued(env, align="none")
+    assert stage(job)["workflow_version"] == "1.5.0"
+    assert any("Pose cache on" in line for line in summary["lines"])
+
+    summary, job = _queued(env, align="none", pose_cache=False)
+    assert stage(job)["workflow_version"] == "1.4.0"
+    assert not any("Pose cache on" in line for line in summary["lines"])
 
 
 @needs_ffmpeg
@@ -202,15 +214,3 @@ def test_on_a_64gb_pc_the_phone_offers_the_cache_on(isolated) -> None:  # noqa: 
     found = {entry["key"]: entry for entry in follow_set(engine)["settings"]}
 
     assert found["pose_cache"]["default"] is True
-
-
-@needs_ffmpeg
-@pytest.mark.parametrize("ram_class", ["ram_64gb"])
-def test_on_a_64gb_pc_nothing_sent_runs_the_cache_and_an_off_choice_does_not(env: Env) -> None:
-    summary, job = _queued(env, align="none")
-    assert stage(job)["workflow_version"] == "1.5.0"
-    assert any("Pose cache on" in line for line in summary["lines"])
-
-    summary, job = _queued(env, align="none", pose_cache=False)
-    assert stage(job)["workflow_version"] == "1.4.0"
-    assert not any("Pose cache on" in line for line in summary["lines"])
