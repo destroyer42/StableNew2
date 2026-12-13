@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from src.ai_assist import framing, validators
 from src.ai_assist.contracts import (
     SUGGESTION_SCHEMA_ID,
@@ -13,6 +15,7 @@ from src.ai_assist.contracts import (
     SuggestionKind,
 )
 from src.ai_assist.remote_preview import DEFAULT_MODEL, ENDPOINT, RUNTIME_VERSION, RemoteApproval
+from src.app.phone_control import assist_say
 from tools import ai_assist_replay as replay
 
 CANARY = "zzcanary"
@@ -194,35 +197,123 @@ def test_scoring_counts_the_right_picks_and_the_two_kinds_of_miss() -> None:
 
 def test_the_setting_sentences_ask_about_a_first_run() -> None:
     cases = replay.setting_cases()
+    exact = [case for case in cases if not case.fills]
 
-    assert len([wanted for _id, _request, wanted in cases if not wanted]) >= 5, "several name none"
-    assert len([wanted for _id, _request, wanted in cases if wanted]) >= 5
-    assert all(request.first_run and request.setting_lines for _id, request, _wanted in cases)
+    assert len([case for case in exact if not case.wanted]) >= 5, "several name none"
+    assert len([case for case in exact if case.wanted]) >= 5
+    assert all(case.request.first_run and case.request.setting_lines for case in cases)
+    assert all(case.request.done_by == assist_say.DONE_BY[case.action] for case in cases)
 
 
-def test_scoring_the_settings_counts_what_was_added_and_what_was_missed() -> None:
-    cases = replay.setting_cases()
-    expected = {request.request_id: wanted for _id, request, wanted in cases}
+def test_the_clip_forms_are_asked_about_as_the_app_offers_them() -> None:
+    cases = {case.case_id: case for case in replay.setting_cases() if case.fills}
+    offered = {
+        case.action: {key for key, _line in case.request.setting_lines} for case in cases.values()
+    }
+
+    assert set(offered) == {"make_video", "rerun_clip", "continue_clip"}
+    assert {"motion", "duration_seconds", "negative"} <= offered["make_video"]
+    assert {"motion", "more_motion", "less_motion"} <= offered["rerun_clip"]
+    assert "duration_seconds" in offered["continue_clip"]
+    # A words box that only adds to recorded words is not offered where nothing is recorded.
+    assert "prompt" not in offered["make_video"] | offered["rerun_clip"] | offered["continue_clip"]
+    assert cases["p02"].request.positive_text and not cases["c04"].request.positive_text
+
+
+def _answers(keys_by_id: dict[str, tuple[frozenset[str], str]]):
+    """A model that answers each question with these keys. The first entry quotes the second item and each later one
+    a shorter tail of it, since one quote asks for one setting; a words setting is answered in the quoted words."""
 
     def ask(request: AssistRequest) -> AssistOutcome:
-        keys = expected[request.request_id]
-        if request.request_id == "replay-set-p04":
-            keys = frozenset({"ad_cfg"})
-        if request.request_id == "replay-set-s01":
-            keys = frozenset()
+        keys, quote = keys_by_id[request.request_id]
+        spoken = quote.split()
+        entries = []
+        for number, key in enumerate(sorted(keys)):
+            part = " ".join(spoken[number:])
+            value = part if key in _WORD_KEYS else _VALUES.get(key, "1")
+            entries.append({"quote": part, "key": key, "value": value, "why": "Asked for."})
         answer = {
             "schema": SUGGESTION_SCHEMA_ID,
             "status": "ok",
             "kind": "rework_advice",
-            "advice": [{"key": key, "value": "1", "why": "Asked for."} for key in sorted(keys)],
+            "advice": entries,
         }
         checked = validators.validate_output(json.dumps(answer), request)
         return AssistOutcome(checked.code, request.request_id, suggestion=checked.suggestion)
 
-    report = replay.run_settings(cases, ask)
+    return ask
 
-    assert (report["answered"], report["right"]) == (len(cases), len(cases) - 2)
-    assert (report["added_unasked"], report["missed"]) == (1, 1)
+
+#: A value each setting takes where "1" is not one, and the settings whose value is words.
+_VALUES = {"less_motion": "on", "duration_seconds": "5"}
+_WORD_KEYS = frozenset({"motion", "prompt_extra"})
+
+
+def test_scoring_the_settings_counts_what_was_added_and_what_was_missed() -> None:
+    cases = [case for case in replay.setting_cases() if not case.fills]
+    given = {case.request.request_id: (case.wanted, case.request.goal_text) for case in cases}
+    given["replay-set-p04"] = (
+        frozenset({"ad_cfg"}),
+        given["replay-set-p04"][1],
+    )  # added, shown too
+    given["replay-set-p06"] = (frozenset({"ad_hands_confidence"}), "words it never said")
+    given["replay-set-s01"] = (frozenset(), "")
+
+    report = replay.run_settings(cases, _answers(given))
+
+    assert report["answered"] == len(cases)
+    model, shown = report["model"], report["shown"]
+    assert (model["right"], model["added_unasked"], model["missed"]) == (len(cases) - 3, 2, 1)
+    assert (shown["right"], shown["added_unasked"], shown["missed"]) == (len(cases) - 2, 1, 1)
+    assert [row["id"] for row in model["wrong"]] == ["p04", "p06", "s01"]
+    assert [row["id"] for row in shown["wrong"]] == ["p04", "s01"]
+
+
+def test_a_fills_case_needs_one_of_its_settings_and_no_other() -> None:
+    cases = [case for case in replay.setting_cases() if case.fills]
+    given = {
+        case.request.request_id: (frozenset({min(case.wanted)}), case.request.goal_text)
+        for case in cases
+    }
+    given["replay-set-p02"] = (frozenset(), "")  # nothing filled: missed
+    given["replay-set-c04"] = (
+        frozenset({"motion", "duration_seconds"}),
+        given["replay-set-c04"][1],
+    )
+    given["replay-set-c05"] = (frozenset({"less_motion"}), "words it never said")
+
+    report = replay.run_settings(cases, _answers(given))
+
+    model, shown = report["model"], report["shown"]
+    assert (model["right"], model["added_unasked"], model["missed"]) == (len(cases) - 2, 1, 1)
+    assert (shown["right"], shown["added_unasked"], shown["missed"]) == (len(cases) - 3, 1, 2)
+    assert model["wrong"] == [
+        {"id": "p02", "keys": [], "added": [], "missed": ["motion"]},
+        {
+            "id": "c04",
+            "keys": ["duration_seconds", "motion"],
+            "added": ["duration_seconds"],
+            "missed": [],
+        },
+    ]
+    assert [row["id"] for row in shown["wrong"]] == ["p02", "c04", "c05"]
+
+
+@pytest.mark.parametrize(
+    ("case", "why"),
+    [
+        ({"expected": "prompt_tweak", "fills": ["positive"]}, "no settings form"),
+        ({"expected": "make_video", "fills": ["prompt"]}, "does not offer"),
+        ({"expected": "make_video", "fills": []}, "names no setting"),
+        ({"expected": "fix_face", "fills": ["ad_cfg"], "settings": []}, "not both"),
+    ],
+)
+def test_a_case_the_app_could_not_be_asked_about_is_refused(tmp_path, case, why) -> None:
+    path = tmp_path / "cases.json"
+    path.write_text(json.dumps({"cases": [{"id": "x1", "said": "words", **case}]}), "utf-8")
+
+    with pytest.raises(ValueError, match=why):
+        replay.setting_cases(path)
 
 
 def test_the_actions_command_sends_nothing_without_approval(capsys) -> None:

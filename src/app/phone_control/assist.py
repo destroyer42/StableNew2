@@ -55,6 +55,7 @@ from src.ai_assist.contracts import (
 from src.ai_assist.framing import ADVICE_RESERVED_MARKERS
 from src.ai_assist.review_terms import WHOLE_IMAGE
 from src.ai_assist.status import READINESS
+from src.ai_assist.validators import asked_settings, choice_named
 from src.app.phone_control import assist_say, motion_prompts, pack_ask
 from src.app.phone_control.assist_kept import IMAGE_SUFFIXES as _IMAGE_SUFFIXES
 from src.app.phone_control.assist_kept import Kept, kept_settings
@@ -387,12 +388,8 @@ def _converted(spec: Mapping[str, Any], text: str, base: str) -> Any:
             return None
         return int(round(number)) if kind == "integer" else number
     if kind == "choice":
-        for item in spec.get("choices", ()):
-            choice_id = item if isinstance(item, str) else item.get("id")
-            label = choice_id if isinstance(item, str) else item.get("label", choice_id)
-            if lowered in (str(choice_id).casefold(), str(label).casefold()):
-                return choice_id
-        return None
+        chosen = choice_named(spec, words)
+        return None if chosen is None else chosen[0]
     if kind == "toggle":
         return True if lowered in _ON else False if lowered in _OFF else None
     if kind == "seed":
@@ -892,8 +889,12 @@ class AssistHandler(ControlHandler):
             failed: Any = _refuse("rework_advice", action, "timed_out")
         elif second.code is OutcomeCode.SUGGESTION:
             named = second.suggestion
-            if named is not None and _answers(then.request, second) and not named.setting_advice:
-                return self._settle(asked, answer, now)  # the sentence named no setting
+            if (
+                named is not None
+                and _answers(then.request, second)
+                and not asked_settings(then.request, named.setting_advice, then.form)
+            ):
+                return self._settle(asked, answer, now)  # the sentence asked for no setting
             failed = self._suggestions(then, second, "rework_advice", action, then.form)
         else:
             failed = self._not_answered(context, then, second, "rework_advice", action)
@@ -932,14 +933,7 @@ class AssistHandler(ControlHandler):
             )
         except ActionRefused:
             return None
-        # A first run, not a second try: no earlier look or past ratings, only what the sentence asks for.
-        first = replace(
-            question,
-            request_id="say-" + key[:32],
-            first_run=True,
-            advice_findings=(),
-            kept_settings=(),
-        )
+        first = assist_say.first_run(question, "say-" + key[:32], action)
         return _Asked(
             first,
             now,
@@ -1020,7 +1014,8 @@ class AssistHandler(ControlHandler):
                 {"positive": asked.request.positive_text, "negative": asked.request.negative_text},
             )
         elif asked.words is not None:
-            found = advice_suggestions(asked.words, suggestion.setting_advice, current)
+            advice = asked_settings(asked.request, suggestion.setting_advice, current)
+            found = advice_suggestions(asked.words, advice, current)
         else:
             found = []
         if not found:

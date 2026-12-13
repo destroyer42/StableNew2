@@ -1,0 +1,6 @@
+/* PHONE-AI-SAY: one card for each suggestion, looking as "What next?" draws its own (features/assist). */
+.say-cards { flex-basis: 100%; min-width: 0; }
+.say-card { border-left: 3px solid currentColor; padding: var(--s1) 0 var(--s1) var(--s2); margin: var(--s2) 0; }
+.say-card p { margin: var(--s1) 0; overflow-wrap: anywhere; }
+.say-change { font-weight: 600; }
+.say-use { display: flex; justify-content: flex-end; }

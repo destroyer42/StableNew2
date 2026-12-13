@@ -275,6 +275,8 @@ class AssistRequest:
     #: ``REWORK_ADVICE`` only: the operator is about to run the action for the first time (PHONE-AI-SAY). Only what
     #: ``goal_text`` asks for is wanted, so an empty answer is one.
     first_run: bool = False
+    #: A first run only: what the action already picked does by itself (code-made). Words asking no more name no setting.
+    done_by: str = ""
     #: ``PHONE_ACTION`` only: the actions the model may name, as ``(id, code-made description)`` with ``NO_ACTION``
     #: among them; ``goal_text`` is the operator's sentence.
     action_lines: tuple[tuple[str, str], ...] = ()
@@ -364,6 +366,12 @@ class AssistRequest:
             raise ValueError("kept_settings belong to rework-advice requests only")
         if self.first_run and self.kind is not SuggestionKind.REWORK_ADVICE:
             raise ValueError("first_run belongs to rework-advice requests only")
+        if self.done_by and not (
+            self.first_run
+            and self.done_by.isprintable()
+            and len(self.done_by) <= MAX_ADVICE_LINE_CHARS
+        ):
+            raise ValueError("done_by is one short printable line of a first run")
         if self.action_lines and self.kind is not SuggestionKind.PHONE_ACTION:
             raise ValueError("action_lines belong to phone-action requests only")
         self._check_examples()
@@ -724,6 +732,7 @@ class AssistRequest:
             + sum(len(k) + len(v) + len("".join(m)) for k, v, m in self.kept_settings)
             + sum(len(phrase) for phrase in self.example_phrases)
             + sum(len(name) + len(line) for name, line in self.action_lines)
+            + len(self.done_by)
         )
 
     def digest(self) -> str:
@@ -779,6 +788,8 @@ class AssistRequest:
         if self.first_run:
             # Appended only when set, so every other request keeps its digest.
             payload += "\x1ffirst_run"
+        if self.done_by:
+            payload += "\x1fdone_by:" + self.done_by
         if self.kind is SuggestionKind.PHONE_ACTION:
             # Appended only for this kind, as above.
             payload += "\x1factions:" + "\x1e".join(
@@ -858,6 +869,8 @@ class SettingAdvice:
     key: str
     value: str
     why: str
+    #: A first run only: the words of the operator's sentence that the model says ask for this (``asked_settings``).
+    quote: str = ""
 
 
 @dataclass(frozen=True, slots=True)
