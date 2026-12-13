@@ -4,7 +4,8 @@ A motion-driven clip starts from one carried frame, so it cannot know the camera
 at the join. :func:`measure` reads the background's movement from a run of frames, :func:`plan_treatment` turns the two
 sides of a join into plain recordable data, and :func:`apply_treatment` moves and enlarges the new clip's frames to
 match. The first frame is never changed. Deterministic for fixed frames; nothing here reads or writes a file.
-Frames are 8-bit arrays, grey or BGR, all of one size. Nothing imports this module yet (see
+Frames are 8-bit arrays, grey or BGR, all of one size. OpenCV is an optional extra (``svd``), so only reading and
+moving frames loads it; planning needs NumPy alone. Nothing imports this module yet (see
 ``tools/qualification/join_camera/README.md`` for where it would be wired in).
 
 Movement is the background's movement *in the picture*: ``pan`` is positive when the content moves right, ``tilt`` when
@@ -19,7 +20,6 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, Final
 
-import cv2
 import numpy as np
 
 PLAN_SCHEMA: Final = "stablenew.join_camera.v1"
@@ -103,6 +103,8 @@ class Movement:
 
 
 def _grey(frame: np.ndarray) -> np.ndarray:
+    import cv2
+
     return frame if frame.ndim == 2 else cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
 
 
@@ -117,6 +119,8 @@ def background_mask(height: int, width: int) -> np.ndarray:
 
 def _features(grey: np.ndarray) -> np.ndarray:
     """The strongest corners at the sides of the picture, spread over it; shaped as optical flow wants them."""
+
+    import cv2
 
     found = cv2.goodFeaturesToTrack(grey, 3000, 0.005, 5, mask=background_mask(*grey.shape))
     kept: list[np.ndarray] = []
@@ -135,6 +139,8 @@ def measure_step(first: np.ndarray, second: np.ndarray) -> Step | None:
     Corners at the sides of the picture are followed forwards and back again; a shift, turn and enlargement is fitted to
     those that come home, and the points that disagree (the person, mostly) are voted out.
     """
+
+    import cv2
 
     a, b = _grey(first), _grey(second)
     height, width = a.shape
@@ -342,6 +348,8 @@ def apply_treatment(frames: Sequence[np.ndarray], plan: dict[str, Any]) -> list[
             continue
         if frame.shape[:2] != (plan["height"], plan["width"]):
             raise ValueError("The frames are not the size the plan was made for.")
+        import cv2
+
         size = (plan["width"], plan["height"])
         found.append(
             cv2.warpAffine(
