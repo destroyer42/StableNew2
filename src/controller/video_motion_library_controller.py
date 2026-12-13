@@ -53,7 +53,7 @@ from src.video.motion_library.verification import FileCheck, quick_check
 
 
 class VideoMotionLibraryControllerMixin:
-    """Requires ``list_workflow_specs`` and ``_job_service`` on the host controller."""
+    """Requires ``list_workflow_specs``, ``workflow_record`` and ``_job_service`` on the host controller."""
 
     # ------------------------------------------------------------------ opening
 
@@ -234,6 +234,12 @@ class VideoMotionLibraryControllerMixin:
             ):
                 meta = spec
                 break
+        if meta is None and workflow_version:
+            # A version the picker does not list: the Storyboard's continuation workflow is sequence-only.
+            try:
+                meta = self.workflow_record(workflow_id, workflow_version)  # type: ignore[attr-defined]
+            except KeyError:
+                pass  # not registered: refused below as no workflow selected
         return plan_driving_handoff(self.motion_library(), asset_id, meta, cancel=cancel)
 
     # ------------------------------------------------------------------ Harvest Motion (PR-VID-MOTION-400)

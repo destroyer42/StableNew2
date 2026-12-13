@@ -1,7 +1,7 @@
 # JOIN-CAM: the camera at a join into a motion-driven clip
 
 Six existing joins (parents and clips of `cont5_identity`, `cont6_three_in_a_row`), CPU only. Code:
-`src/video/join_camera.py`, not imported by anything yet. Nothing here is qualified; the owner has not watched it.
+`src/video/join_camera.py`. The owner watched b1 and b2 and prefers the treated side in both. Nothing is qualified.
 
 ## Method
 
@@ -42,20 +42,19 @@ Dropped:
 - **Slow the parent's end** (not rendered): retiming halts the person too, moving the stop earlier; steadying the camera
   instead means enlarging an already approved take.
 
-## Wiring in (not done)
+## Wired in (JOIN-CAM-2)
 
-`VideoSequenceExecutor._run_all` (`src/pipeline/video_sequence_executor.py`), after `collect_segment_artifacts` and
-before `_record`, for a driven segment following another: `measure_join(previous cut frames, their fps,
-frames[overlap:], segment fps)`, `plan_treatment`, `apply_treatment`. The treated PNGs must become the segment's frames
-**and** its final frame: the cut manifest is built from them, so treating only in `_assemble_movie` would miss the tab's
-viewer and child takes. Freeze an on/off switch in the segment plan and record the returned plan in the segment's
-`processing["camera_join"]`. The segment's own MP4 stays untreated.
+`src/video/join_camera_step.py`, called by `VideoSequenceExecutor._run_all` before a segment is recorded and before any
+frame-rate conversion. Only for a segment whose plan has `camera_join` (motion-driven Storyboard takes; older plans,
+prompt takes, two-shot and whole-driver clips never do). The moved PNGs (`sequence/camera_join/seg_XX`) are the segment's
+frames and final frame, so the cut, the movie and child takes show them; the segment's own MP4 stays untreated. The plan,
+or `failed` with the reason, is in the ledger's `processing["camera_join"]`; a failure never fails the clip.
 
-Cost per 120-frame clip at 480x832, 4 threads: about 1 s to plan, 2 s to apply, 3 s to read and write PNGs.
+Cost: 5 to 5.5 s per 121 frames at 480x832. Sharpness (Laplacian) after one, two and three treated takes in a row, made-up
+pictures: 72, 57, 47% at 48 px/s; 65, 46, 34% at 96 px/s.
 
 ## Not shown
 
-Playback judgement by a person; other sizes or landscape; a parent raised 16 to 24 fps by RIFE or nearest frames;
-quality after several takes continue from treated (softer) frames; a camera that pulls back (refused: the first frame
-would have to be enlarged); whether prompting the driven clip could move its camera. Trust limits and the floor are
-chosen from these six joins, not validated on others.
+Playback of a new clip with it on; real landscape or 16 to 24 fps joins (made-up pictures only); how three treated takes
+look; a camera that pulls back (refused: it would enlarge the first frame); whether a prompt could move the driven
+clip's camera. Trust limits and the floor are chosen from these six joins, not validated on others.

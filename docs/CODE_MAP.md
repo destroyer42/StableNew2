@@ -139,6 +139,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clip_helpers.py`: PHONE-HELPERS: the phone's Wan2.2 helper LoRA choice (WAN-LORA), beside the clip settings
 - `clip_sets.py`: PHONE-CONTROL P4: the clip settings, their descriptor sets and the one check of what a phone asked
 - `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS): the clip lab
+- `continue_motion.py`: STORY-MIX-2 (phone): a continuation as a motion-driven take (``docs/work_packages/STORY-MIX_prompt_and_motion…
 - `continue_sets.py`: CONT-EDIT: the Continue sheet's settings (``docs/work_packages/CONT-EDIT_continue_sheet_design.md``)
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
 - `engine_info.py`: PHONE-ENGINE: the ``engine_info`` catalog section, what the phone's engine sheet says about each video engine
@@ -529,6 +530,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `status_banner_contract.py`: Status banner contract independent of toolkit widgets
 - `storyboard_contract.py`: Toolkit-neutral capture and dirty-state for the existing sequence editor; no executable state
 - `storyboard_import_contract.py`: Tk-free state of the Storyboard clip picker and of the media-visibility preferences (PR-VID-STORY-IMPORT)
+- `storyboard_motion_contract.py`: Tk-free words and rules of a Continue row's kind: prompt-driven or motion-driven (STORY-MIX-2)
 - `storyboard_tree_contract.py`: Tk-free state of the Storyboard tab (PR-VID-STORY-380, spec 7.2)
 - `task_navigation_contract.py`: Task-first navigation contract (PR-GUI-410)
 - `video_batch_contract.py`: Toolkit-neutral state for the Video Workflow multi-source batch section (PR-VID-BATCH-200)
@@ -609,6 +611,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `stage_cards_panel.py`: Re-export the V2 stage cards panel at the existing GUI import path
 - `stage_cards_panel_v2.py`: Compose the Pipeline stage cards and project overrides, resource updates, and dependent dimensions
 - `storyboard_compare_window_v2.py`: Compare-only synchronized playback of sibling takes' own clips (PR-VID-STORY-380, spec 7.2)
+- `storyboard_motion_rows_v2.py`: The Storyboard tab's motion-driven Continue rows (STORY-MIX-2): the lengths that fit the cut, the driving cli…
 - `storyboard_panel_actions.py`: Storyboard actions for the existing sequence panel; all disk work uses the shared UI work runner
 - `storyboard_tab_frame_v2.py`: The Storyboard tab: a tree of takes as shot columns, a cut viewer and a Continue panel (PR-VID-STORY-380)
 - `svd_tab_frame_v2.py`: Present Native SVD settings, source and folder selection, and queued submission controls
@@ -679,6 +682,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `scrollable_frame_v2.py`: Provide a vertically scrollable Tk frame with shared wheel routing and focus visibility
 - `storyboard_columns_v2.py`: Shot columns with take cards for the Storyboard tab (PR-VID-STORY-380)
 - `storyboard_continue_rows_v2.py`: The Continue panel's rows for the Storyboard tab (PR-VID-STORY-IMPORT)
+- `storyboard_motion_row_v2.py`: One Continue row's kind control and, when Motion-driven, its driving clip, start, length and Advanced values…
 - `storyboard_viewer_v2.py`: Frame viewer with a whole-cut slider and join ticks for the Storyboard tab (PR-VID-STORY-380)
 - `submission_notice_v2.py`: Inline, non-modal submission feedback (PR-VID-UX-313)
 - `tab_overview_panel_v2.py`: Render workspace overviews with optional expanded help for each major tab
@@ -1246,6 +1250,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `handoff_frame.py`: CONT-EDIT: which frame a continuation starts from (``docs/work_packages/CONT-EDIT_continue_sheet_design.md``)
 - `history_media_projection.py`: Read-only media-selection decisions over existing Job History entries
 - `join_camera.py`: JOIN-CAM: the camera movement on each side of a clip join, and how to carry it into the next clip
+- `join_camera_step.py`: JOIN-CAM-2: carry the camera of the cut so far into a finished motion-driven segment, before the segment is r…
 - `licence_attestation.py`: The per-job licence attestation (owner decision 2026-11-28, VID-CAND-LTX25)
 - `loop_export.py`: Loop and ping-pong frame sequences for export (PR-VID-LOOP-303)
 - `make_modes.py`: The shared table of Make modes: what the desktop Video Workflow and the phone show for each (VIDEO-UX, VUX-1)

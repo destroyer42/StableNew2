@@ -47,7 +47,7 @@ function suggestedLine({ filled, skipped }) {
 function frame(item, action, title, fields, read, attest, fill = {}, hooks = {}) {
   const { values = () => ({}), apply = () => {}, shown = () => {}, context = {} } = hooks;
   const ask = hooks.ask || ((params, back) => askClip(item, action, params, back));
-  const error = el("p", { class: "error", role: "alert" });
+  const error = el("p", { class: "error", role: "alert", hook: "clips.problem" });
   const said = el("p", { class: "muted setting-from", role: "status", hook: "clips.suggested" });
   said.hidden = true;
   let recipe = null;
@@ -104,7 +104,7 @@ function frame(item, action, title, fields, read, attest, fill = {}, hooks = {})
       error,
       el("div", { class: "sheet-actions" }, [
         el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
-        el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: send }),
+        el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: send, hook: "clips.ask" }),
       ]),
     );
     shown();
