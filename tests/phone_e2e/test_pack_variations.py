@@ -9,6 +9,7 @@ from __future__ import annotations
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import pair, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_run_pack import (
     DIGEST,
     PACK,
@@ -73,7 +74,7 @@ def publish_slot_pack(gateway, *, plain: int = 2) -> None:
 
 
 def edit_row_one(phone, gateway) -> None:
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     pair(phone, gateway, scopes=("review", "queue"))
     wait_for(
         lambda: phone.evaluate("localStorage.getItem('rg.section.packs') !== null"),

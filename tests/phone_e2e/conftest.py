@@ -21,6 +21,8 @@ from typing import Any
 
 import pytest
 
+from tests.phone_e2e.sizes import DEVICE
+
 ENABLED = os.environ.get("STABLENEW_PHONE_E2E") == "1"
 
 if not ENABLED:
@@ -48,7 +50,7 @@ def browser(playwright: Any) -> Iterator[Any]:
 def phone_device(playwright: Any) -> dict[str, Any]:
     """A Pixel-class phone: viewport, device scale, mobile user agent and touch."""
 
-    return dict(playwright.devices["Pixel 7"])
+    return dict(playwright.devices[DEVICE])
 
 
 @pytest.fixture

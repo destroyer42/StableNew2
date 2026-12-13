@@ -13,7 +13,7 @@ Longer earlier map: `git show 68d10d53:docs/CODEX_MAP.md`.
 | NJR and compilers | `src/pipeline/njr_compiler.py` (`compile_njr` / `derive_njr` only), `src/pipeline/njr_core_v26.py` |
 | Running a job | `src/pipeline/pipeline_runner.py` → `src/pipeline/executor.py` → `src/api/client.py` |
 | Operator Site, Output Library | `src/app/site_queue_bridge.py`; [Site](runbooks/stablenew_operator_site.md), [Library](runbooks/stablenew_output_library.md) |
-| Phone gateway (never imports `src/`) | `services/review_gateway/`, [living doc](Subsystems/ReviewGateway/REVIEW_GATEWAY.md), [runbook](runbooks/review_gateway.md) |
+| Phone gateway (never imports `src/`) | `services/review_gateway/`, [living doc](Subsystems/ReviewGateway/REVIEW_GATEWAY.md), [runbook](runbooks/review_gateway.md), [real-phone checks](runbooks/phone_real_device_checklist.md) |
 | Phone: PC side, tests, deploy | `src/app/phone_control/`, `src/app/review_gateway_sync.py`, `tests/phone_e2e/`, `tools/review_gateway_promote.py` |
 | Update and restart | `src/app/live_update.py`, `scripts/update_and_restart.ps1` |
 | PromptPacks, matrix | `docs/Subsystems/PromptPacks/PROMPTPACKS_AND_PROMPTING.md`; `src/pipeline/prompt_pack_job_builder.py`, `src/randomizer/` |
@@ -23,7 +23,7 @@ Longer earlier map: `git show 68d10d53:docs/CODEX_MAP.md`.
 | ControlNet, ADetailer | `src/conditioning/`, `src/pipeline/controlnet_compile.py`, `src/pipeline/adetailer_contract.py`; identity: [screen](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md) |
 | WebUI process, GPU loss | `docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`; `src/api/webui_process_manager.py`, `src/controller/gpu_loss_coordinator.py` |
 | Video workflows | `docs/Subsystems/Video/VIDEO_PIPELINE.md`; `src/video/workflow_catalog.py` (widened versions: `workflow_catalog_limit_revisions.py`) → `src/video/video_workflow_njr_builder.py`; phase/ETA: `src/video/comfy_progress.py` |
-| Storyboards, sequences | `docs/Subsystems/Video/STORYBOARDS.md`; `src/controller/video_sequence_controller.py`, `src/video/storyboard_tree.py` |
+| Storyboards, sequences | `docs/Subsystems/Video/STORYBOARDS.md`, [prompt or motion takes](work_packages/STORY-MIX_prompt_and_motion_takes.md); `src/controller/video_sequence_controller.py`, `src/video/storyboard_tree.py` |
 | Video evaluation, clip recipes | `docs/runbooks/video_eval_kit.md`; `src/video/video_eval_catalog.py`, `src/app/clip_recipe_library.py` |
 | Motion Library, driving video | `docs/Subsystems/Video/MOTION_LIBRARY.md`; `src/video/motion_library/`, `src/video/motion_conversion/`, `src/video/motion_alignment.py` |
 | Movie Clips assembly | `src/controller/movie_clips_submission_service.py` → `src/video/movie_assembly_engine.py` |

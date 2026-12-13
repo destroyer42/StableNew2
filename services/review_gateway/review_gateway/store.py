@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import catalog_sections, deferred, lane_policy, stage_groups, upload_queue
+from . import catalog_sections, deferred, lane_policy, listing, stage_groups, upload_queue
 from .contract import SCHEMA_VERSION, Contract, ContractError
 from .errors import GatewayError
 from .media import MediaStore, MediaWriter
@@ -37,6 +37,10 @@ DISCARD_UNDO = timedelta(hours=48)
 KEEP_AFTER_ANSWER = timedelta(days=14)
 STALE_FILE_S = 24 * 3600
 _SEEN_RESOLUTION = timedelta(hours=1)
+#: PHONE-UX-28: the length of the PC's pairing codes, and the characters they leave out with the look-alike they hold
+#: instead (``PAIRING_ALPHABET`` in the PC's ``review_gateway_protocol``).
+PAIRING_CODE_LENGTH = 9
+MISREAD = {"Z": "2", "S": "5", "B": "8", "G": "6", "E": "F"}
 #: The phone inbox's group key for a named batch (N5); every other group is an output run folder name.
 BATCH_GROUP = "batch:"
 #: CLIP-REVIEW CR-3: the run id that lists one group of clip variants, every member whatever its state (a looked-up
@@ -47,7 +51,6 @@ CLIP_GROUP = "clipgroup:"
 STREAM = "all"
 #: PHONE-FAST review sections, in the order the phone lists them. An item without one counts as "other".
 SOURCES = ("pipeline", "learning", "reprocess", "video", "testing", "other")
-_SOURCE = "COALESCE(item.source, 'other')"
 #: The item actions taken from a phone. The PC refuses anything it does not implement, so an older PC answers a newer
 #: request with ``invalid_record``; PHONE-CONTROL reserves ``prompt_edit`` and ``rerun_clip`` for their packages.
 PHONE_ACTIONS = frozenset(
@@ -101,9 +104,6 @@ VIDEO_CONTROLS = frozenset({"motion_harvest", "use_frame"})
 MAX_PENDING_ACTIONS = 1000
 #: RG-140 slice 1. The schema reserves the others for later slices; the PC refuses anything it does not implement.
 SLICE_ONE_ACTIONS = frozenset({"fix_face", "fix_hands", "fix_both", "more_like_this"})
-#: PHONE-FAST: actions that make one replacement of an image (the PC's ``REWORK_ACTIONS``). Once one is queued the
-#: original counts as reviewed until the owner compares the two.
-REWORK_ACTIONS = ("fix_face", "fix_hands", "fix_both", "another_model", "aspect_ratio")
 _VARIANT_NAMES = {"thumb_320": "thumb", "preview_1080": "preview", "mobile_video": "video"}
 #: LAUNCH-UPDATE-2: how many of its own update requests an admin phone is shown.
 ADMIN_HISTORY = 5
@@ -154,6 +154,27 @@ SELECT item.*, outbox.record, outbox.status, outbox.acknowledgement
 FROM item LEFT JOIN outbox ON outbox.record_id = item.latest_record_id
 WHERE item.ready_at IS NOT NULL AND item.purged_at IS NULL
 """
+#: The items named by ``:keys``, a JSON list of ``[library_id, sha256]``.
+_WANTED = (
+    "(item.library_id, item.sha256) IN"
+    " (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(:keys))"
+)
+#: A run's own order: oldest first.
+_OLDEST_FIRST = " ORDER BY item.created_at, item.library_id, item.sha256"
+#: For each ``[library_id, sha256, input_library_id, input_sha256]`` in ``:wanted``, the sha256 the input is held
+#: under (``found``): the one the PC named when it is here, else the newest of that library id.
+_DESK_INPUTS = """
+SELECT library_id, sha256, input_library_id, found FROM (
+    SELECT json_extract(wanted.value, '$[0]') AS library_id, json_extract(wanted.value, '$[1]') AS sha256,
+        held.library_id AS input_library_id, held.sha256 AS found,
+        ROW_NUMBER() OVER (
+            PARTITION BY wanted.key
+            ORDER BY held.sha256 = json_extract(wanted.value, '$[3]') DESC, held.ready_at DESC) AS n
+    FROM json_each(:wanted) AS wanted
+    JOIN item AS held ON held.library_id = json_extract(wanted.value, '$[2]')
+        AND held.ready_at IS NOT NULL AND held.purged_at IS NULL
+) WHERE n = 1
+"""
 
 
 @dataclass(frozen=True)
@@ -161,6 +182,8 @@ class Device:
     device_id: str
     label: str | None
     scopes: tuple[str, ...]
+    #: When this phone was last given its cookie: at pairing, or at the last renewal (PHONE-UX-28).
+    cookie_at: datetime
 
 
 def utc_now() -> datetime:
@@ -194,9 +217,17 @@ def _hash(value: str) -> str:
 
 
 def normalize_code(code: str) -> str:
-    """The form the desktop hashes: uppercase, without the spaces and hyphens shown for reading."""
+    """The form the desktop hashes: uppercase, without the spaces and hyphens shown for reading.
 
-    return "".join(code.split()).replace("-", "").upper()
+    A look-alike the PC's codes leave out is read as the one they hold (PHONE-UX-28). An 8-character code comes from a
+    PC app older than that, whose codes held both, so it is compared as typed. The length test can go once the PC app
+    in use makes 9-character codes.
+    """
+
+    value = "".join(code.split()).replace("-", "").upper()
+    if len(value) == PAIRING_CODE_LENGTH:
+        value = value.translate(str.maketrans(MISREAD))
+    return value
 
 
 class Store:
@@ -236,6 +267,17 @@ class Store:
             # Per connection, not stored in the file: a decision is on disk before the phone is told so.
             db.execute("PRAGMA synchronous=FULL")
             yield db
+
+    @contextmanager
+    def snapshot(self) -> Iterator[sqlite3.Connection]:
+        """A connection whose reads all see the gateway at one moment."""
+
+        with self.connection() as db:
+            db.execute("BEGIN")
+            try:
+                yield db
+            finally:
+                db.execute("COMMIT")
 
     @contextmanager
     def write(self) -> Iterator[sqlite3.Connection]:
@@ -499,17 +541,7 @@ class Store:
         ``groups`` (REVIEW-LANES LANES-I) counts a job's stage versions of one picture once, as ``runs`` does."""
 
         with self.connection() as db:
-            rows = db.execute(_ITEMS_WITH_STATE).fetchall()
-            reworked = _reworked(db)
-        counts: dict[str, dict[str, int]] = {}
-        for unit in stage_groups.units(rows) if groups else [[row] for row in rows]:
-            source = unit[-1]["source"] or "other"
-            count = counts.setdefault(source, {"total": 0, "unreviewed": 0, "new": 0})
-            todo = stage_groups.to_review([_item_state(row, reworked) for row in unit])
-            count["total"] += 1
-            count["unreviewed"] += todo
-            since = seen.get(source)
-            count["new"] += any(row["ready_at"] > since for row in unit) if since else todo
+            counts = listing.section_counts(db, seen, grouped=groups)
         return {
             "now": stamp(self.clock()),
             "sections": [{"id": name, **counts[name]} for name in SOURCES if name in counts],
@@ -523,51 +555,20 @@ class Store:
         ``groups`` (REVIEW-LANES) counts a job's stage versions of one picture once, by its latest stage.
         """
 
-        where, values = (f" AND {_SOURCE} = ?", (source,)) if source else ("", ())
         with self.connection() as db:
-            rows = db.execute(
-                _ITEMS_WITH_STATE
-                + where
-                + " ORDER BY item.run_id DESC, item.created_at, item.library_id",
-                values,
-            ).fetchall()
-            reworked = _reworked(db)
-        runs: dict[str, dict[str, Any]] = {}
-        latest: dict[str, str] = {}
-        for unit in stage_groups.units(rows) if groups else [[row] for row in rows]:
-            row = unit[-1]
-            batch = json.loads(row["batch"]) if row["batch_id"] else None
-            group = f"{BATCH_GROUP}{row['batch_id']}" if batch else row["run_id"]
-            run = runs.setdefault(
-                group,
-                {
-                    "run_id": group,
-                    "kind": "batch" if batch else "run",
-                    "name": batch["name"] if batch else None,
-                    **dict.fromkeys(("total", "undecided", "keep", "delete", "favorite"), 0),
-                    **dict.fromkeys(("pending", "applied", "refused", "rework"), 0),
-                    "covers": [],
-                },
+            return listing.runs(db, source, grouped=groups)[0]
+
+    def runs_page(
+        self, source: str | None, *, groups: bool, after: str | None, limit: int
+    ) -> dict[str, Any]:
+        """``runs`` a page at a time (PHONE-UX-22): ``runs``, ``next`` (``None`` at the end) and ``totals`` over the
+        whole list."""
+
+        with self.connection() as db:
+            found, following, totals = listing.runs(
+                db, source, grouped=groups, after=after, limit=limit
             )
-            latest[group] = max(latest.get(group, ""), *(member["created_at"] for member in unit))
-            if len(unit) > 1:
-                state, decision = stage_groups.unit_outcome(
-                    unit, lambda member: _item_state(member, reworked)
-                )
-            else:
-                state, decision, _reason = _item_state(row, reworked)
-            run["total"] += 1
-            run[state] += 1
-            if decision is not None and state != "refused" and decision["verdict"] == "hold":
-                run["held"] = run.get("held", 0) + 1  # LANE-FREE: listed only when there are some
-            elif decision is not None and state != "refused":
-                run[decision["verdict"]] += 1
-                run["favorite"] += decision["favorite"]
-            if len(run["covers"]) < 4:
-                run["covers"].append({"library_id": row["library_id"], "sha256": row["sha256"]})
-        return sorted(
-            runs.values(), key=lambda run: (latest[run["run_id"]], run["run_id"]), reverse=True
-        )
+        return {"runs": found, "next": following, "totals": totals}
 
     def group_name(self, run_id: str) -> str | None:
         """The batch name of a ``batch:<id>`` group (``None`` for a run folder or an unknown batch)."""
@@ -587,43 +588,56 @@ class Store:
         """A run's items, or the review stream (``all``, ``all:<section>``). ``groups`` (REVIEW-LANES): a job's stage
         versions of one picture are one entry, and a result beside its original is one too (``stage_groups``)."""
 
-        batch_id = run_id.removeprefix(BATCH_GROUP)
-        stream, _, source = run_id.partition(":")
-        if run_id == STREAM:
-            where, value = "? = ''", ""
-        elif stream == STREAM:
-            where, value = f"{_SOURCE} = ?", source
-        elif batch_id != run_id:
-            where, value = "item.batch_id = ?", batch_id.lower()
-        elif run_id.startswith(CLIP_GROUP):
-            where, value = "item.clip_group_id = ?", run_id.removeprefix(CLIP_GROUP).lower()
-        else:
-            where, value = "item.run_id = ? AND item.batch_id IS NULL", run_id
-        with self.connection() as db:
+        scope, value = _scope(run_id)
+        with self.snapshot() as db:
             rows = db.execute(
-                _ITEMS_WITH_STATE + f" AND {where} ORDER BY item.created_at, item.library_id",
-                (value,),
+                _ITEMS_WITH_STATE + f" AND {scope}" + _OLDEST_FIRST, {"scope": value}
             ).fetchall()
-            variants = db.execute(
-                "SELECT item_media.library_id, item_media.sha256, variant, digest FROM item_media"
-                f" JOIN item USING (library_id, sha256) WHERE {where}",
-                (value,),
+            items = self._items(db, rows)
+        if groups:
+            entries = stage_groups.group_items(items, rows)
+            return _stream(entries, rows, stage_groups.is_todo) if _is_stream(run_id) else entries
+        return _stream(items, rows) if _is_stream(run_id) else items
+
+    def run_items_page(
+        self, run_id: str, *, groups: bool, after: str | None, limit: int
+    ) -> dict[str, Any]:
+        """``run_items`` a page at a time (PHONE-UX-22): ``items`` in the same order, ``next`` (``None`` at the end)
+        and ``totals`` (``all`` entries of the list, and how many of them are ``todo``)."""
+
+        scope, value = _scope(run_id)
+        with self.snapshot() as db:
+            page = listing.entry_page(
+                db,
+                scope,
+                value,
+                grouped=groups,
+                stream=_is_stream(run_id),
+                after=after,
+                limit=limit,
+            )
+            rows = db.execute(
+                _ITEMS_WITH_STATE + f" AND {_WANTED}" + _OLDEST_FIRST,
+                {"keys": json.dumps(page.members)},
             ).fetchall()
-            reworked = _reworked(db)
-            waiting = deferred.waiting_actions(db)
-            originals = {
-                (row["library_id"], row["sha256"]): self._original(
-                    db, row["parent_library_id"], row["parent_sha256"], reworked, waiting
-                )
-                for row in rows
-                if row["parent_library_id"]
-            }
-            for row in rows:
-                if row["input_library_id"] and not row["parent_library_id"]:
-                    originals[(row["library_id"], row["sha256"])] = self._input_of(
-                        db, row, reworked, waiting
-                    )
-        available = self._available(variants)
+            items = self._items(db, rows)
+        entries = stage_groups.group_items(items, rows) if groups else items
+        found = {(entry["library_id"], entry["sha256"]): entry for entry in entries}
+        return {
+            "items": [found[key] for key in page.entries],
+            "next": page.next,
+            "totals": page.totals,
+        }
+
+    def _items(self, db: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
+        """What the phone is told about each row, in the same order. A fixed number of queries, however many rows."""
+
+        available = self._available(
+            self._variants(db, [(row["library_id"], row["sha256"]) for row in rows])
+        )
+        reworked = _reworked(db)
+        waiting = deferred.waiting_actions(db)
+        originals = self._originals(db, rows, reworked, waiting)
         items = []
         for row in rows:
             state, decision, reason = _item_state(row, reworked)
@@ -649,11 +663,6 @@ class Store:
                     "original_missing": open_result and had_input and original is None,
                 }
             )
-        if groups:
-            entries = stage_groups.group_items(items, rows)
-            return _stream(entries, rows, stage_groups.is_todo) if stream == STREAM else entries
-        if stream == STREAM:
-            return _stream(items, rows)
         return items
 
     def phone_status(self, device_id: str = "") -> dict[str, Any]:
@@ -689,64 +698,64 @@ class Store:
                 available.setdefault(key, []).append(name)
         return available
 
-    def _original(
-        self,
-        db: sqlite3.Connection,
-        library_id: str,
-        sha256: str,
-        reworked: set[tuple[str, str]],
-        waiting: dict[tuple[str, str], list[str]],
-    ) -> dict[str, Any] | None:
-        """A result's original while it is still on the gateway and not deleted."""
-
-        key = (library_id, sha256)
-        row = db.execute(
-            _ITEMS_WITH_STATE + " AND item.library_id = ? AND item.sha256 = ?", key
-        ).fetchone()
-        if row is None:
-            return None
-        state, decision, _reason = _item_state(row, reworked)
-        if decision is not None and decision["verdict"] == "delete" and state != "refused":
-            return None
-        variants = db.execute(
-            "SELECT library_id, sha256, variant, digest FROM item_media"
-            " WHERE library_id = ? AND sha256 = ?",
-            key,
+    def _variants(self, db: sqlite3.Connection, keys: list[tuple[str, str]]) -> list[sqlite3.Row]:
+        return db.execute(
+            "SELECT library_id, sha256, variant, digest FROM item_media WHERE (library_id, sha256) IN"
+            " (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(:keys))",
+            {"keys": json.dumps(keys)},
         ).fetchall()
-        return {
-            "library_id": library_id,
-            "sha256": sha256,
-            "kind": row["kind"],
-            "created_at": row["created_at"],
-            "duration_s": row["duration_s"],
-            **_described(row),
-            "variants": sorted(self._available(variants).get(key, [])),
-            "state": state,
-            "decision": decision,
-            "waiting": waiting.get(
-                key, []
-            ),  # RG-160: "Keep rework" deletes it, so the phone warns first
-        }
 
-    def _input_of(
+    def _originals(
         self,
         db: sqlite3.Connection,
-        row: sqlite3.Row,
+        rows: list[sqlite3.Row],
         reworked: set[tuple[str, str]],
         waiting: dict[tuple[str, str], list[str]],
-    ) -> dict[str, Any] | None:
-        """The image a desk job made this one from, as ``_original``. The PC may name it by its file's digest when
-        it was sent as other bytes (metadata paths removed), so the library id then finds it."""
+    ) -> dict[tuple[str, str], dict[str, Any] | None]:
+        """By result: its original while that is still on the gateway and not deleted. A desk job's result has the
+        image the job made it from (``desk``); the PC may name that by its file's digest when it was sent as other
+        bytes (metadata paths removed), so the library id then finds it."""
 
-        found = db.execute(
-            "SELECT sha256 FROM item WHERE library_id = ? AND ready_at IS NOT NULL AND purged_at IS NULL"
-            " ORDER BY sha256 = ? DESC, ready_at DESC LIMIT 1",
-            (row["input_library_id"], row["input_sha256"]),
-        ).fetchone()
-        if found is None:
-            return None
-        original = self._original(db, row["input_library_id"], found["sha256"], reworked, waiting)
-        return {**original, "desk": True} if original else None
+        parents = {
+            (row["library_id"], row["sha256"]): (row["parent_library_id"], row["parent_sha256"])
+            for row in rows
+            if row["parent_library_id"]
+        }
+        desk_rows = [
+            [row[name] for name in ("library_id", "sha256", "input_library_id", "input_sha256")]
+            for row in rows
+            if row["input_library_id"] and not row["parent_library_id"]
+        ]
+        inputs = {
+            (row["library_id"], row["sha256"]): (row["input_library_id"], row["found"])
+            for row in db.execute(_DESK_INPUTS, {"wanted": json.dumps(desk_rows)})
+        }
+        wanted = list({*parents.values(), *inputs.values()})
+        available = self._available(self._variants(db, wanted))
+        present: dict[tuple[str, str], dict[str, Any]] = {}
+        for row in db.execute(_ITEMS_WITH_STATE + f" AND {_WANTED}", {"keys": json.dumps(wanted)}):
+            key = (row["library_id"], row["sha256"])
+            state, decision, _reason = _item_state(row, reworked)
+            if decision is not None and decision["verdict"] == "delete" and state != "refused":
+                continue
+            present[key] = {
+                "library_id": row["library_id"],
+                "sha256": row["sha256"],
+                "kind": row["kind"],
+                "created_at": row["created_at"],
+                "duration_s": row["duration_s"],
+                **_described(row),
+                "variants": sorted(available.get(key, [])),
+                "state": state,
+                "decision": decision,
+                # RG-160: "Keep rework" deletes it, so the phone warns first.
+                "waiting": waiting.get(key, []),
+            }
+        found = {child: present.get(parent) for child, parent in parents.items()}
+        for child, source in inputs.items():
+            original = present.get(source)
+            found[child] = {**original, "desk": True} if original else None
+        return found
 
     def media_file(self, library_id: str, sha256: str, variant: str) -> tuple[Path, str]:
         with self.connection() as db:
@@ -1319,7 +1328,8 @@ class Store:
         """Exchange a live single-use code for a new device and its secret token."""
 
         normalized = normalize_code(code)
-        now = stamp(self.clock())
+        moment = self.clock()
+        now = stamp(moment)
         with self.write() as db:
             live = db.execute(
                 "SELECT * FROM offer WHERE used_at IS NULL AND expires_at > ?"
@@ -1349,6 +1359,7 @@ class Store:
                 new_device_id(),
                 match["label"] or label,
                 tuple(json.loads(match["scopes"])),
+                moment,
             )
             db.execute("UPDATE offer SET used_at = ? WHERE offer_id = ?", (now, match["offer_id"]))
             db.execute(
@@ -1381,7 +1392,26 @@ class Store:
                     "UPDATE device SET seen_at = ? WHERE device_id = ?",
                     (stamp(now), row["device_id"]),
                 )
-        return Device(row["device_id"], row["label"], tuple(json.loads(row["scopes"])))
+        return Device(
+            row["device_id"],
+            row["label"],
+            tuple(json.loads(row["scopes"])),
+            _instant(row["cookie_at"] or row["enrolled_at"]),
+        )
+
+    def renew_cookie(self, device_id: str, before: datetime) -> bool:
+        """Claim the renewal of a cookie given before ``before``: one of several requests at once gets it.
+
+        Checked again inside the write, so a phone revoked since it was authenticated gets nothing.
+        """
+
+        with self.write() as db:
+            claimed = db.execute(
+                "UPDATE device SET cookie_at = ? WHERE device_id = ? AND revoked_at IS NULL"
+                " AND COALESCE(cookie_at, enrolled_at) < ?",
+                (stamp(self.clock()), device_id, stamp(before)),
+            )
+        return claimed.rowcount == 1
 
     def revoke_device(self, device_id: str) -> bool:
         with self.write() as db:
@@ -1529,6 +1559,25 @@ def _decided(db: sqlite3.Connection, key: tuple[str, str]) -> bool:
     return row is not None and json.loads(row["record"])["decision"]["verdict"] != "hold"
 
 
+def _is_stream(run_id: str) -> bool:
+    return run_id.partition(":")[0] == STREAM
+
+
+def _scope(run_id: str) -> tuple[str, str]:
+    """The items of a run or of the review stream, as a condition on ``item`` and the value of its ``:scope``."""
+
+    batch_id = run_id.removeprefix(BATCH_GROUP)
+    if run_id == STREAM:
+        return ":scope = ''", ""
+    if _is_stream(run_id):
+        return f"{listing.SOURCE} = :scope", run_id.partition(":")[2]
+    if batch_id != run_id:
+        return "item.batch_id = :scope", batch_id.lower()
+    if run_id.startswith(CLIP_GROUP):
+        return "item.clip_group_id = :scope", run_id.removeprefix(CLIP_GROUP).lower()
+    return "item.run_id = :scope AND item.batch_id IS NULL", run_id
+
+
 def _todo(item: dict[str, Any]) -> bool:
     return item["state"] in ("undecided", "refused")
 
@@ -1596,6 +1645,9 @@ def _migrate(db: sqlite3.Connection) -> None:
     if "created_at" not in columns:
         db.execute("ALTER TABLE outbox ADD COLUMN created_at TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS outbox_device_kind ON outbox (device_id, kind, seq)")
+    # PHONE-UX-28: when the phone was last given its cookie; none yet means when it was paired.
+    if "cookie_at" not in {row[1] for row in db.execute("PRAGMA table_info(device)")}:
+        db.execute("ALTER TABLE device ADD COLUMN cookie_at TEXT")
     item_columns = {row[1] for row in db.execute("PRAGMA table_info(item)")}
     # NAME-INFO: what "More info" shows; items published before it have none.
     if "info" not in item_columns:
@@ -1629,6 +1681,18 @@ def _migrate(db: sqlite3.Connection) -> None:
     ):
         if column not in item_columns:
             db.execute(f"ALTER TABLE item ADD COLUMN {column} TEXT")
+    # PHONE-UX-22: a section's review stream, and the queued reworks the lists count as reviewed.
+    db.execute("CREATE INDEX IF NOT EXISTS item_source ON item (COALESCE(source, 'other'))")
+    # Covers the section counts, so they read no item row and none of its display text.
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS item_ready ON item"
+        " (stage_group_id, library_id, sha256, ready_at, latest_record_id, source, stage_group, purged_at)"
+        " WHERE ready_at IS NOT NULL AND purged_at IS NULL"
+    )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS outbox_action ON outbox (library_id, sha256)"
+        " WHERE kind = 'action_request'"
+    )
 
 
 def _action_view(row: sqlite3.Row) -> dict[str, Any]:
@@ -1688,18 +1752,9 @@ def _action_state(row: sqlite3.Row) -> str:
 
 
 def _reworked(db: sqlite3.Connection) -> set[tuple[str, str]]:
-    """Items with a queued rework: a confirm (or a one-step ``queue``, RG-160) the PC has not refused and the phone has
-    not cancelled. Derived from the outbox, so an older PC counts."""
+    """Items with a queued rework (``listing.REWORKED``)."""
 
-    marks = ",".join("?" * len(REWORK_ACTIONS))
-    rows = db.execute(
-        "SELECT library_id, sha256 FROM outbox WHERE kind = 'action_request'"
-        " AND status NOT IN ('refused', 'superseded')"
-        " AND json_extract(record, '$.action_request.params.step') IN ('confirm', 'queue')"
-        f" AND json_extract(record, '$.action_request.action') IN ({marks})",
-        REWORK_ACTIONS,
-    ).fetchall()
-    return {(row["library_id"], row["sha256"]) for row in rows}
+    return {(row["library_id"], row["sha256"]) for row in db.execute(listing.REWORKED)}
 
 
 def _item_state(

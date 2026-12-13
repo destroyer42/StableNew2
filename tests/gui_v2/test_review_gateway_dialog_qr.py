@@ -13,7 +13,7 @@ from src.gui.review_gateway_dialog import ReviewGatewayDialog
 from src.utils.qr_code import qr_modules
 
 ADDRESS = "https://review.example.test"
-CODE = "ABCD-EFGH"
+CODE = "K7Q-F2M-9DA"
 
 
 class FakeSync:

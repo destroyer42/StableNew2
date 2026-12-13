@@ -1,16 +1,51 @@
 :root {
+  /* colour: the only literals in the phone's stylesheets (tests/review_gateway_service/test_design_tokens.py) */
   --bg: #101216;
   --card: #1a1d24;
-  --line: #2b303a;
+  --raised: #333947; /* the toast */
+  --picture: #000; /* true black behind pictures */
+  --line: #2b303a; /* dividers, quiet fills */
+  --border: #5c6575; /* the edge of a control */
   --text: #eef0f4;
   --muted: #9aa2b1;
-  --keep: #22a35a;
-  --delete: #d0453e;
+  --danger-text: #ff8a84;
+  --keep: #1a7f45;
+  --delete: #c43a33;
+  --accent: #2f6fe6;
+  --accent-text: #4c8dff; /* the accent as words or a thin line on the dark ground */
+  --accent-soft: rgb(47 111 230 / 0.25);
+  --accent-mid: rgb(47 111 230 / 0.55);
   --favorite: #e0a100;
-  --accent: #4c8dff;
+  --on-fill: #fff; /* words on Keep, Delete and Primary */
+  --on-favorite: #1b1500;
+  --outline: rgb(255 255 255 / 0.55);
+  --shade: rgb(0 0 0 / 0.65);
+  --shade-strong: rgb(0 0 0 / 0.9);
+  --bg-veil: rgb(16 18 22 / 0.92);
+  /* type: five sizes in rem against a 16px root, so a text size setting can scale them */
+  --text-xs: 0.75rem;
+  --text-s: 0.875rem;
+  --text-m: 1rem;
+  --text-l: 1.125rem;
+  --text-xl: 1.375rem;
+  /* space, in steps of 4px */
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s5: 1.25rem;
+  --s8: 2rem;
+  /* targets: 44px at least; a decision 56px */
+  --target: 2.75rem;
+  --target-large: 3rem;
+  --decision: 3.5rem;
   --bar: 3rem;
-  --banner: 2.75rem;
+  --banner: 3rem;
   --tabs: 4rem;
+  /* motion: 120 to 220ms; reduced motion turns it off (kit/kit.css) */
+  --motion-fast: 120ms;
+  --motion: 180ms;
+  --motion-slow: 220ms;
 }
 
 * { box-sizing: border-box; }
@@ -21,7 +56,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: var(--text-m)/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: contain;
 }
@@ -30,12 +65,27 @@ button, input { font: inherit; color: inherit; }
 
 button {
   background: var(--card);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 0.6rem;
-  padding: 0.55rem 0.9rem;
+  padding: var(--s2) var(--s3);
   cursor: pointer;
   touch-action: manipulation;
 }
+
+:where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  color: inherit;
+  min-height: var(--target);
+}
+
+/* Every target is at least 44px. The item screens' thin bands are the one exception: the picture keeps three quarters of
+   the height there, and PHONE-UX-07 and 08 rebuild them. */
+button, summary { min-height: var(--target); }
+button { min-width: var(--target); }
+.triage :where(button, summary, input, select) { min-height: 0; min-width: 0; }
+.triage .info :where(button, summary) { min-height: var(--target); }
 
 #bar {
   position: sticky;
@@ -43,32 +93,32 @@ button {
   z-index: 3;
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--s2);
   height: calc(var(--bar) + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) 0.75rem 0;
+  padding: env(safe-area-inset-top) var(--s3) 0;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
 
-#back { border: 0; background: none; font-size: 1.8rem; line-height: 1; padding: 0 0.5rem; }
+#back { border: 0; background: none; font-size: var(--text-xl); line-height: 1; padding: 0 var(--s2); }
 
 /* the title, with the PC's one-line state under it (status.css): together no taller than the bar */
 #heading { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 
 #title {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: var(--text-m);
   line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-#unsent { color: var(--favorite); font-size: 0.85rem; }
-#rejected { background: var(--delete); border-color: var(--delete); font-size: 0.8rem; padding: 0.2rem 0.5rem; }
+#unsent { color: var(--favorite); font-size: var(--text-s); }
+#rejected { background: var(--delete); color: var(--on-fill); border-color: var(--delete); font-size: var(--text-xs); padding: var(--s1) var(--s2); }
 
 /* the way to Settings, at the end of the home screen and of a screen that could not load */
-.settings-link { display: block; margin: 1rem auto 0; background: none; color: var(--muted); }
+.settings-link { display: block; margin: var(--s4) auto 0; background: none; color: var(--muted); }
 
 /* PHONE-CORE: "Update available", over the top of whatever screen is shown, which moves down to make room */
 #update {
@@ -78,17 +128,17 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.6rem;
+  gap: var(--s2);
   height: var(--banner);
-  padding: 0 0.75rem;
+  padding: 0 var(--s3);
   background: var(--card);
   border-bottom: 1px solid var(--accent);
 }
-#update button { padding: 0.25rem 0.9rem; }
-.updating #view { padding-top: calc(var(--banner) + 0.75rem); }
+#update button { padding: var(--s1) var(--s4); }
+.updating #view { padding-top: calc(var(--banner) + var(--s3)); }
 .updating .triage { top: calc(var(--bar) + env(safe-area-inset-top) + var(--banner)); }
 
-#view { padding: 0.75rem 0.75rem calc(1rem + var(--tabs) + env(safe-area-inset-bottom)); }
+#view { padding: var(--s3) var(--s3) calc(var(--s4) + var(--tabs) + env(safe-area-inset-bottom)); }
 
 /* PHONE-CONTROL: the bottom tab bar. It makes way for the item screen (and for pairing, in pairing.css). */
 #tabs {
@@ -103,14 +153,14 @@ button {
   background: var(--bg);
   border-top: 1px solid var(--line);
 }
-#tabs a { display: flex; align-items: center; justify-content: center; color: var(--muted); text-decoration: none; font-size: 0.85rem; }
+#tabs a { display: flex; align-items: center; justify-content: center; color: var(--muted); text-decoration: none; font-size: var(--text-s); }
 #tabs .tab-count {
-  margin-left: 0.3rem;
-  padding: 0 0.35rem;
+  margin-left: var(--s1);
+  padding: 0 var(--s1);
   border-radius: 0.6rem;
   background: var(--card);
   border: 1px solid var(--line);
-  font-size: 0.7rem;
+  font-size: var(--text-xs);
   font-weight: 400;
 }
 #tabs a[aria-current="page"] { color: var(--text); font-weight: 700; box-shadow: inset 0 2px 0 var(--accent); }
@@ -124,46 +174,47 @@ body:has(.triage) #tabs { display: none; }
   transform: translateX(-50%);
   z-index: 5;
   max-width: 90vw;
-  padding: 0.5rem 0.9rem;
-  background: #333947;
+  padding: var(--s2) var(--s4);
+  background: var(--raised);
   border-radius: 0.6rem;
   text-align: center;
 }
 
 .muted { color: var(--muted); }
-.error { color: #ff8a84; min-height: 1.4em; }
+.error { color: var(--danger-text); min-height: 1.4em; }
 
 /* the main button: shared */
-.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.primary { background: var(--accent); color: var(--on-fill); border-color: var(--accent); font-weight: 600; }
 
 /* cards, chips and covers: shared */
 .run {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 0.8rem;
-  padding: 0.75rem;
-  margin-bottom: 0.75rem;
+  padding: var(--s3);
+  margin-bottom: var(--s3);
   cursor: pointer;
 }
-.run h2 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
-.counts { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0; font-size: 0.8rem; }
-.chip { padding: 0.1rem 0.5rem; border-radius: 1rem; background: var(--line); }
-.chip.todo { background: var(--accent); }
-.chip.refused { background: var(--delete); }
-.covers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.3rem; }
+.run h2 { margin: 0; font-size: var(--text-m); overflow-wrap: anywhere; }
+.counts { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) 0; font-size: var(--text-xs); }
+.chip { padding: 0 var(--s2); border-radius: 1rem; background: var(--line); }
+.chip.todo { background: var(--accent); color: var(--on-fill); }
+.chip.refused { background: var(--delete); color: var(--on-fill); }
+.covers { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); }
 .covers img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 0.4rem; background: var(--line); }
 
-.wide { width: 100%; min-height: 3rem; margin-bottom: 0.75rem; }
+.wide { width: 100%; min-height: var(--target-large); margin-bottom: var(--s3); }
 
 /* toolbars and badges: shared */
-.tools { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+.tools { display: flex; gap: var(--s2); margin-bottom: var(--s3); }
 .tools .grow { flex: 1; }
 .tools button[aria-pressed="true"] { border-color: var(--accent); }
 .badge {
   position: absolute;
-  padding: 0 0.3rem;
-  font-size: 0.75rem;
-  background: rgb(0 0 0 / 0.7);
+  padding: 0 var(--s1);
+  font-size: var(--text-xs);
+  color: var(--on-fill);
+  background: var(--shade);
   border-radius: 0.3rem;
 }
 
@@ -177,15 +228,16 @@ body:has(.triage) #tabs { display: none; }
   flex-direction: column;
   background: var(--bg);
 }
-.status { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.1rem 0.75rem; font-size: 0.85rem; }
-.status button { flex: none; padding: 0.1rem 0.6rem; }
+.status { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: 0 var(--s3); font-size: var(--text-s); }
+.status button { flex: none; padding: var(--s1) var(--s2); }
 /* One row whatever it says and however wide the phone's font is: a long status is cut short and never squeezes a
    button's label onto a second line, which would take the room from the picture. A refusal's reason has two lines. */
 .status > * { white-space: nowrap; }
 .status > [role="status"] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.status .refused { color: #ff8a84; }
+.status .refused { color: var(--danger-text); }
 .status > .refused { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.15; }
 .stage {
+  background: var(--picture);
   position: relative;
   flex: 1;
   min-height: 0;
@@ -204,30 +256,31 @@ body:has(.triage) #tabs { display: none; }
   inset: auto 0 0 0;
   max-height: 55%;
   overflow: auto;
-  padding: 0.75rem;
-  background: rgb(0 0 0 / 0.93);
-  font-size: 0.85rem;
+  padding: var(--s3);
+  background: var(--shade-strong);
+  font-size: var(--text-s);
   overflow-wrap: anywhere;
   touch-action: pan-y;
 }
-.info button { margin-right: 0.5rem; }
+.info button { margin-right: var(--s2); }
 .actions {
   display: grid;
   grid-template-columns: 3rem 1fr 1fr 1fr 3rem;
-  gap: 0.4rem;
-  padding: 0.3rem 0.5rem calc(1.9rem + env(safe-area-inset-bottom));
+  gap: var(--s2);
+  padding: var(--s1) var(--s2) calc(var(--s8) + env(safe-area-inset-bottom));
 }
-.actions button { min-height: 3rem; font-weight: 600; padding: 0.3rem; }
-.actions .delete { background: var(--delete); border-color: var(--delete); }
-.actions .keep { background: var(--keep); border-color: var(--keep); }
-.actions .favorite { background: var(--favorite); border-color: var(--favorite); color: #1b1500; }
+.actions button { min-height: var(--decision); font-weight: 600; padding: var(--s1); }
+.actions .delete { background: var(--delete); color: var(--on-fill); border-color: var(--delete); }
+.actions .keep { background: var(--keep); color: var(--on-fill); border-color: var(--keep); }
+.actions .favorite { background: var(--favorite); border-color: var(--favorite); color: var(--on-favorite); }
 .actions button:disabled { opacity: 0.35; }
 /* On the item screen Undo sits in the strip under the choices, so it covers nothing. The strip is always there, so the
    choices do not move when Undo appears. Other screens keep Undo where #undo puts it, below. */
 body:has(.triage) #undo {
+  min-height: 0; /* the strip under the choices is thin */
   bottom: calc(0.25rem + env(safe-area-inset-bottom));
-  padding: 0.15rem 1.4rem;
-  font-size: 0.8rem;
+  padding: var(--s1) var(--s5);
+  font-size: var(--text-xs);
 }
 
 /* the sheet, its choices and the PC's warnings: shared */
@@ -237,47 +290,47 @@ body:has(.triage) #undo {
   z-index: 20;
   display: flex;
   align-items: flex-end;
-  background: rgb(0 0 0 / 60%);
+  background: var(--shade);
 }
 .sheet-body {
   width: 100%;
   max-height: 85vh;
   overflow-y: auto;
-  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  padding: var(--s4) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom));
   background: var(--card);
   border-top: 1px solid var(--line);
   border-radius: 0.8rem 0.8rem 0 0;
   overflow-wrap: anywhere;
 }
-.sheet-body h2 { margin: 0 0 0.5rem; font-size: 1.1rem; }
-.sheet-body p { margin: 0.35rem 0; }
-.sheet-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.8rem; }
-.sheet-body input { width: 100%; box-sizing: border-box; margin: 0.4rem 0; }
-.choices { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.5rem 0; }
+.sheet-body h2 { margin: 0 0 var(--s2); font-size: var(--text-l); }
+.sheet-body p { margin: var(--s1) 0; }
+.sheet-actions { display: flex; gap: var(--s2); justify-content: flex-end; margin-top: var(--s3); }
+.sheet-body input { width: 100%; box-sizing: border-box; margin: var(--s2) 0; }
+.choices { display: flex; flex-direction: column; gap: var(--s2); margin: var(--s2) 0; }
 .choices button { text-align: left; overflow-wrap: anywhere; }
 .choices button[aria-pressed="true"] { border-color: var(--favorite); }
-.warning { margin: 0.6rem 0; padding: 0.5rem 0.6rem; border-left: 3px solid var(--favorite); background: var(--bg); }
+.warning { margin: var(--s2) 0; padding: var(--s2) var(--s2); border-left: 3px solid var(--favorite); background: var(--bg); }
 .warning-title { font-weight: 600; color: var(--favorite); }
 
 /* PHONE-REWORK-KNOBS: the rework's adjustable settings, on the sheet and the waiting list: shared */
-.adjust { margin: 0.6rem 0; }
-.adjust summary { cursor: pointer; padding: 0.4rem 0; font-weight: 600; }
-.setting { margin: 0.6rem 0; }
+.adjust { margin: var(--s2) 0; }
+.adjust summary { cursor: pointer; padding: var(--s2) 0; font-weight: 600; }
+.setting { margin: var(--s2) 0; }
 .setting-name { display: block; }
-.setting select, .setting textarea { width: 100%; box-sizing: border-box; margin: 0.4rem 0; }
-.setting textarea { padding: 0.4rem; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); }
+.setting select, .setting textarea { width: 100%; box-sizing: border-box; margin: var(--s2) 0; }
+.setting textarea { padding: var(--s2); font: inherit; }
 .sheet-body .setting input[type="checkbox"], .setting input[type="checkbox"] { width: 1.5rem; height: 1.5rem; display: block; }
-.setting-from { color: var(--accent); }
-.form-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+.setting-from { color: var(--accent-text); }
+.form-tools { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) 0; }
 .more-settings summary { font-weight: 400; }
-.setting p { font-size: 0.8rem; }
-.setting-hint { border-left: 3px solid var(--line); padding-left: 0.6rem; }
+.setting p { font-size: var(--text-xs); }
+.setting-hint { border-left: 3px solid var(--line); padding-left: var(--s2); }
 .sheet-body .change { font-weight: 600; }
-.adjust button.link { padding: 0.4rem 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }
+.adjust button.link { padding: var(--s2) 0; border: 0; background: none; color: var(--accent-text); text-decoration: underline; }
 
 /* a screen's main button and its section headings: shared */
-#view > .primary { width: 100%; min-height: 3rem; }
-.section-title { font-size: 1rem; margin: 1rem 0 0.25rem; }
+#view > .primary { width: 100%; min-height: var(--target-large); }
+.section-title { font-size: var(--text-m); margin: var(--s4) 0 var(--s1); }
 
 /* PHONE-FAST: the last decision can be taken back for a few seconds */
 #undo {
@@ -285,35 +338,35 @@ body:has(.triage) #undo {
   right: 0.75rem;
   bottom: calc(12.5rem + env(safe-area-inset-bottom));
   z-index: 6;
-  background: var(--accent);
+  background: var(--accent); color: var(--on-fill);
   border-color: var(--accent);
   font-weight: 600;
 }
 #undo[hidden] { display: none; }
 
 /* REVIEW-LANES: reason and lane chips, on the chip row and on a selection's sheet: shared */
-.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.3rem 0; }
-.chips button { padding: 0.3rem 0.65rem; font-size: 0.85rem; border-radius: 1rem; }
-.chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
-.rescue { margin-top: 0.3rem; padding: 0.3rem 0.8rem; border-radius: 1rem; border-color: var(--keep); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s1) 0; }
+.chips button { padding: var(--s1) var(--s3); font-size: var(--text-s); border-radius: 1rem; }
+.chips button[aria-pressed="true"] { background: var(--accent); color: var(--on-fill); border-color: var(--accent); }
+.rescue { margin-top: var(--s1); padding: var(--s1) var(--s3); border-radius: 1rem; border-color: var(--keep); font-weight: 600; }
 /* LANE-FREE: the on-screen item's lanes one line under its picture: the triage's band and a lane item's screen: shared. */
 .laneline {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--s2);
   height: 2rem;
   flex: none;
-  padding: 0 0.4rem;
+  padding: 0 var(--s2);
   overflow-x: auto;
   scrollbar-width: none;
   touch-action: pan-x;
-  font-size: 0.85rem;
+  font-size: var(--text-s);
 }
 .laneline .chips { display: contents; }
-.laneline button { flex: none; white-space: nowrap; padding: 0.2rem 0.65rem; font-size: 0.85rem; }
+.laneline button { flex: none; white-space: nowrap; padding: var(--s1) var(--s3); font-size: var(--text-s); }
 .laneline > .muted { margin: 0 auto; }
-.note-line { display: flex; gap: 0.4rem; padding: 0.2rem 0; }
-.note-line input { flex: 1; min-width: 0; padding: 0.2rem 0.65rem; border: 1px solid var(--line); border-radius: 1rem; background: none; }
+.note-line { display: flex; gap: var(--s2); padding: var(--s1) 0; }
+.note-line input { flex: 1; min-width: 0; padding: var(--s1) var(--s3); border: 1px solid var(--border); border-radius: 1rem; background: none; }
 
 /* PHONE-BATCH PB-1: select many (core/select.js). The header over a list in select mode, the one-line bar under it and
    the Do ▾ sheet: shared by the run grid and the lanes. A button sizes to its words, so a wide font never wraps one. */
@@ -323,23 +376,24 @@ body:has(.triage) #undo {
   inset: auto 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0;
   z-index: 4;
   display: flex;
-  gap: 0.35rem;
-  padding: 0.5rem 0.75rem;
+  gap: var(--s2);
+  padding: var(--s1) var(--s3);
   background: var(--bg);
   border-top: 1px solid var(--line);
 }
-.selectbar button { flex: 1 1 auto; min-width: 0; min-height: 3rem; padding: 0.4rem 0.5rem; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
-body:has(.selectbar) #view { padding-bottom: calc(5rem + var(--tabs) + env(safe-area-inset-bottom)); }
-.do-entry { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.5rem; width: 100%; min-height: 3rem; margin-bottom: 0.4rem; text-align: left; }
+.selectbar button { flex: 1 1 auto; min-width: 0; min-height: var(--decision); padding: var(--s2); font-size: var(--text-s); font-weight: 600; white-space: nowrap; }
+body:has(.selectbar) #view { padding-bottom: calc(var(--s8) + var(--tabs) + env(safe-area-inset-bottom)); }
+.do-entry { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s2); width: 100%; min-height: var(--target-large); margin-bottom: var(--s2); text-align: left; }
 .do-entry[disabled] { opacity: 0.5; }
-.do-note { flex-basis: 100%; font-size: 0.8rem; }
+.do-note { flex-basis: 100%; font-size: var(--text-xs); }
 
 /* GALLERY-VIEW: the viewing options over a list of pictures and clips (core/view.js). One compact line that never wraps
-   (it scrolls sideways before it grows); the buttons keep a finger-sized height. Size 1 is today's look. */
-.view-bar { display: flex; align-items: center; gap: 0.3rem; margin: 0 0 0.6rem; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
-.view-bar [role="group"] { display: flex; flex: none; gap: 0.15rem; }
-.view-bar button { flex: none; min-width: 2.25rem; min-height: 2.25rem; padding: 0.2rem 0.3rem; font-size: 0.8rem; border-radius: 0.5rem; }
-.view-bar button[aria-pressed="true"] { border-color: var(--accent); background: rgb(76 141 255 / 0.18); }
+   (it scrolls sideways before it grows); its buttons are 44px tall and, so that seven fit a 360px phone, only 36px wide
+   at least. Size 1 is today's look. */
+.view-bar { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s2); overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.view-bar [role="group"] { display: flex; flex: none; gap: var(--s1); }
+.view-bar button { flex: none; min-width: 2.25rem; min-height: var(--target); padding: var(--s1); font-size: var(--text-xs); border-radius: 0.5rem; }
+.view-bar button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .view-bar button:disabled { opacity: 0.4; cursor: default; }
 .view-none { text-align: center; }
 .gallery.list { --thumb: 3rem; }

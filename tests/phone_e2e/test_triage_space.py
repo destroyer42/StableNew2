@@ -19,9 +19,9 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import pair, ready, release_held, swipe, wait_for
+from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_review_lanes_triage import chip, publish_lists
 
-SIZES = [(375, 812), (412, 915)]
 #: The per-item actions that used to sit under the picture, by the workflow that holds them now.
 REWORK = [
     "Fix face",

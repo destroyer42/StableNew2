@@ -24,7 +24,10 @@ from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.licence_attestation_dialog import NOT_CONFIRMED, ask_licence_attestation
 from src.gui.tooltip import attach_tooltip
-from src.gui.view_contracts.motion_library_contract import MotionLibraryPorts
+from src.gui.view_contracts.motion_library_contract import (
+    MotionLibraryPorts,
+    motion_library_ports,
+)
 from src.gui.view_contracts.pipeline_layout_contract import build_form_column_specs
 from src.gui.view_contracts.video_batch_contract import VideoBatchSession
 from src.gui.view_contracts.video_control_copy import VIDEO_WORKFLOW_CONTROL_COPY
@@ -3448,25 +3451,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         return controller
 
     def _motion_library_ports(self) -> MotionLibraryPorts:
-        def lib() -> Any:
-            return self._library_controller()
-
-        return MotionLibraryPorts(
-            snapshot=lambda: lib().motion_library_snapshot(),
-            inspect=lambda asset_id, cancel: lib().inspect_motion_asset(asset_id, cancel),
-            import_file=lambda path, mode, notes, cancel: lib().import_motion_video(
-                path, mode=mode, annotations=notes, cancel=cancel
-            ),
-            import_folder=lambda folder, mode, notes, cancel: lib().import_motion_folder(
-                folder, mode=mode, annotations=notes, cancel=cancel
-            ),
-            annotate=lambda asset_id, changes: lib().annotate_motion_asset(asset_id, changes),
-            relink=lambda asset_id, path, cancel: lib().relink_motion_asset(asset_id, path, cancel),
-            configure=lambda root: lib().configure_motion_library(root),
-            plan_handoff=lambda asset_id, workflow_id, version, cancel: (
-                lib().plan_motion_library_handoff(asset_id, workflow_id, version, cancel)
-            ),
-        )
+        return motion_library_ports(self._library_controller)
 
     def _open_motion_conversion(self) -> None:
         """PR-VID-MOTION-354: the non-modal Convert Motion dialog (Blender, CPU only); queues nothing."""

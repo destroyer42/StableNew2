@@ -349,7 +349,9 @@ def resolve_declared_target(
     landscape_target = _dimensions(policy.get("landscape_target"), "landscape_target")
     square_orientation = str(policy.get("square_orientation") or "portrait").strip().lower()
     if square_orientation not in {"portrait", "landscape"}:
-        raise ValueError("Workflow source preparation square_orientation must be portrait or landscape.")
+        raise ValueError(
+            "Workflow source preparation square_orientation must be portrait or landscape."
+        )
     orientation = "landscape" if width > height else "portrait"
     if width == height:
         orientation = square_orientation
@@ -382,6 +384,16 @@ def prepared_source_destination(
     )
 
 
+def prepared_source_hash_prefix(prepared: str | Path) -> str:
+    """The first digits of the original picture's SHA-256, read from a prepared PNG's own name; "" for any other file."""
+
+    name = Path(prepared).name
+    digits = name.split("_", 1)[0]
+    if not name.endswith(f"_{_COVER_CENTER_CROP}.png") or len(digits) != 20:
+        return ""
+    return digits if set(digits) <= set("0123456789abcdef") else ""
+
+
 def _dimensions(value: Any, field_name: str) -> dict[str, int]:
     if not isinstance(value, Mapping):
         raise ValueError(f"Workflow source preparation requires {field_name} dimensions.")
@@ -389,7 +401,9 @@ def _dimensions(value: Any, field_name: str) -> dict[str, int]:
         width = int(value["width"])
         height = int(value["height"])
     except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError(f"Workflow source preparation requires valid {field_name} dimensions.") from exc
+        raise ValueError(
+            f"Workflow source preparation requires valid {field_name} dimensions."
+        ) from exc
     if width <= 0 or height <= 0:
         raise ValueError(f"Workflow source preparation {field_name} dimensions must be positive.")
     return {"width": width, "height": height}
@@ -407,6 +421,7 @@ __all__ = [
     "passthrough_declared_workflow_source",
     "prepare_declared_workflow_source",
     "prepared_source_destination",
+    "prepared_source_hash_prefix",
     "preview_declared_workflow_source",
     "resolve_declared_target",
     "transform_declared_workflow_source",

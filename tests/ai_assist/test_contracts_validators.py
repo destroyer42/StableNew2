@@ -103,10 +103,12 @@ def test_suggestion_has_no_executable_field_and_diagnostics_hold_no_text() -> No
         "motion_ideas",
         # SR200-1: closed-enum Smart Review answer (verdict, categories, regions); no free text.
         "image_review",
+        # PHONE-AI-SAY: one id from the closed list of the question; it opens a form and runs nothing.
+        "action",
     }
     from src.ai_assist.contracts import SettingAdvice
 
-    assert set(SettingAdvice.__slots__) == {"key", "value", "why"}
+    assert set(SettingAdvice.__slots__) == {"key", "value", "why", "quote"}
     # AI-213: a proposal names a new slot, its values and a closed-list index; display text only.
     from src.ai_assist.contracts import SlotProposal
 

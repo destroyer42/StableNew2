@@ -26,7 +26,7 @@ AUTHORIZATION = {
     "reference": "owner standing idle-GPU rule 2026-12-07",
 }
 LABEL = "LIMITS-AUDIT item 5 re-baseline"
-REASON = "limit re-baseline: peaks, cold and warm times on the 48 GB host (V34, V35, I8, Q8)"
+REASON = "limit re-baseline: peaks, cold and warm times on this host (V34, V35, I8, Q8)"
 
 
 @dataclass(frozen=True)

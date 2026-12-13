@@ -6,9 +6,25 @@
 export const LABELS =
   /* labels:begin */
   {
+    "say": {
+      "open": "Say what you want ✦", "title": "Say what you want",
+      "placeholder": "e.g. make this a slow 5-second clip", "box": "What do you want done?",
+      "about_picture": "The AI on the PC picks one action for this picture and suggests its settings. It does not see the picture. Nothing is queued until you do.",
+      "about_clip": "The AI on the PC picks one action for this clip and suggests its settings. It does not see the clip. Nothing is queued until you do.",
+      "ask": "Ask the AI", "empty": "Type what you want first.", "you_said": "You said: {said}",
+      "none": "The phone can't do that from here.", "can": "It can:", "open_action": "Open {action}",
+      "by": "From {by}{preview}.", "local": "the PC's AI", "remote": "the PC's remote AI", "preview": " (Preview)",
+      "opened": "{action}: opened from what you said. Check it before you queue.",
+      "use_words": "Use my words", "last": "Last answer ({age}) ▸",
+      "no_settings_why": "No settings were suggested. {why}",
+      "suggested": "Suggested from what you said. Tap the ones you want.",
+      "use": "Use", "used": "Used", "kept": " (kept in range)",
+      "retry": "Try with the uncensored model"
+    },
     "core": {
+      "app_title": "StableNew Review", "page_title": "{screen} · StableNew Review", "kit_page": "Component kit",
       "review": "Review", "cancel": "Cancel", "close": "Close", "try_again": "Try again", "batch": "Batch",
-      "and": " and ",
+      "and": " and ", "show_more": "Show more",
       "reason": {
         "digest_mismatch": "the file changed on the PC",
         "unknown_item": "the PC no longer has this item",
@@ -42,7 +58,7 @@ export const LABELS =
       "show": "Show", "all": "All", "pictures": "Pictures", "clips": "Clips",
       "no_pictures": "No pictures here.", "no_clips": "No clips here.", "show_all": "Show all",
       "nothing_to_select": "Nothing to select", "selected": "{n} selected", "stop_selecting": "Stop selecting",
-      "do": "Do ▾", "do_with": "Do with {n} selected",
+      "do": "Do", "do_with": "Do with {n} selected",
       "do_limit": "Actions take {max} at a time: the first {max} in screen order.", "applies": "{n} of {total}",
       "settings": "Settings", "unknown": "unknown",
       "repair_confirm": "The gateway cannot be reached. Repair removes the saved app, so it will not open until the gateway is back. Continue?",
@@ -51,6 +67,12 @@ export const LABELS =
       "saved": "Saved on this phone: it opens without the gateway.",
       "not_saved_yet": "Not saved on this phone yet: it needs the gateway to open.",
       "may_clear": "This phone may clear saved work under storage pressure. Install the app in Chrome to keep it.",
+      "screen": {
+        "title": "This screen", "size": "{width} × {height} CSS px", "ratio": "pixel ratio {ratio}",
+        "safe": "safe area top {top}, bottom {bottom}", "installed": "installed app", "tab": "browser tab",
+        "picture": "first picture {ms} ms", "no_picture": "first picture: open a run first",
+        "copy": "Copy", "copied": "Copied", "not_copied": "Not copied: hold a line to select it"
+      },
       "repair": "Repair", "repair_app": "Repair this app",
       "repair_explained": "Removes the saved copy of the app and fetches it again. Pairing, unsent work and settings stay.",
       "not_saved": {
@@ -112,6 +134,7 @@ export const LABELS =
       "delete_run": "Delete this run…", "hold_hint": "Press and hold a picture to select several.",
       "select_all": "Select all", "select_undecided": "Select undecided", "nothing_selected": "Nothing selected",
       "lane_stays": "Items already in a lane stay there unless you choose one.",
+      "run_changed": "This run has changed. Check the number and tap again.",
       "delete_menu": "Delete ▾", "keep_menu": "Keep ▾"
     },
     "triage": {
@@ -143,6 +166,41 @@ export const LABELS =
       "workflows": "Workflows", "place_open": "{place} ▸",
       "full_resolution": "Full resolution", "loading_full": "Loading full resolution…",
       "full_failed": "Could not load the full-resolution image."
+    },
+    "kit": {
+      "title": "Component kit", "tapped": "Tapped", "undo": "Undo", "put_back": "Put back", "close": "Close",
+      "part": {
+        "button": "Buttons", "chip": "Chips", "row": "Rows", "card": "Card", "tile": "Tiles", "decisions": "Decision bar",
+        "segmented": "Segmented control", "status": "Status chips", "sheet": "Sheets", "snackbar": "Snackbar",
+        "empty": "Empty state", "icons": "Icons"
+      },
+      "kind": {"plain": "Plain", "primary": "Primary", "keep": "Keep", "delete": "Delete", "favorite": "Favorite", "quiet": "Quiet"},
+      "state": {"waiting": "Waiting", "running": "Running", "done": "Done", "failed": "Failed"},
+      "view": {"list": "List", "grid": "Grid", "large": "Large"},
+      "off": "Not available", "more": "More", "large": "Large button", "chip": "Choice", "chip_on": "Chosen",
+      "chip_opens": "Opens a picker", "row": "A row", "row_opens": "A row that opens a sheet", "detail": "Second line of sample words",
+      "card": "A card", "tile": "Picture", "tile_new": "New picture", "tile_chosen": "Chosen picture", "badge": "3",
+      "open_half": "Half sheet", "open_full": "Full sheet", "open_fit": "Fitted sheet",
+      "sheet_title": {"half": "Half-height sheet", "full": "Full-height sheet", "fit": "Fitted sheet"},
+      "sheet_text": "Back, Escape or a tap outside closes this.", "field": "A field", "sheet_next": "Next sheet",
+      "delete_sample": "Delete a sample", "deleted": "1 sample deleted",
+      "empty": "Nothing here", "empty_text": "Sample pictures show up here.", "try_sample": "Try again"
+    },
+    "clips": {
+      "suggested": "Suggested: {list}.",
+      "not_set": "Not set: {list}.",
+      "motion_only": "this PC takes only the motion words",
+      "wait_suggested": "Wait for the PC's answer: the suggested prompts need it.",
+      "helper_first": "choose the first helper to set this",
+      "no_helper": "no helper is chosen there",
+      "kind": "Kind",
+      "line_prompt": "Prompt-driven: the scene can change, about 1.5 minutes.",
+      "line_motion": "Motion-driven: holds the face and the place by following a movement, about 10 minutes.",
+      "movement": "Movement", "movement_start": "Start in the movement (seconds)",
+      "length": "Length", "movement_length": "Movement length",
+      "no_movements": "The PC's Motion Library shows no movement to follow.",
+      "movement_seconds": "{name} is {seconds} s long.", "choose_movement": "Choose a movement.",
+      "bad_start": "Start in the movement at 0 seconds or later."
     }
   }
   /* labels:end */;

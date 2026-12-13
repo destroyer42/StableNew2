@@ -8,7 +8,8 @@ frame before it encodes, honours the job's cancel token and removes any partial 
 VUX-9c adds two steps before the frames are handed over, both only for a plan that asks for them:
 
 * the frame-rate join (:func:`convert_segment_frame_rate`): a segment made at a lower rate (A14B at 16 fps) is raised to
-  the plan's rate (24 fps) with RIFE x4, then the frame nearest in time to each output frame.  An output frame that
+  the plan's rate (24 fps) with RIFE x4, then the frame nearest in time to each output frame (a storyboard take also
+  lowers a 24 fps shot to its cut's 16, the same way).  An output frame that
   falls exactly on a native frame is a byte copy of it, so both ends (the carried frame and the hand-off frame) are
   kept exactly.  Without RIFE, or when RIFE fails, the nearest native frame is used and a judder warning is recorded;
 * the seam blend (:func:`blend_seam`): a segment's first N kept frames dissolve from the hand-off frame before them.
@@ -71,16 +72,16 @@ def _nearest(value: Fraction) -> int:
 def frame_rate_join_sources(
     native_frames: int, native_fps: int, output_fps: int, *, rife_factor: int | None
 ) -> list[tuple[str, int]]:
-    """Where each output frame of a segment raised from ``native_fps`` to ``output_fps`` comes from (pure).
+    """Where each output frame of a segment brought from ``native_fps`` to ``output_fps`` comes from (pure).
 
     Output frame ``k`` plays at ``k / output_fps`` s, native frame ``i`` at ``i / native_fps`` s and RIFE output ``j`` at
     ``j / (rife_factor * native_fps)`` s.  Each output frame takes the source nearest in time; one that falls exactly on
     a native frame takes that frame itself.  Without RIFE (``rife_factor`` ``None``) every frame is a native frame.
     Raises ``SequenceAssemblyError`` unless the last native frame falls exactly on an output frame."""
 
-    if native_frames < 1 or not 0 < native_fps < output_fps:
+    if native_frames < 1 or native_fps < 1 or output_fps < 1 or native_fps == output_fps:
         raise SequenceAssemblyError(
-            f"a {native_frames}-frame segment at {native_fps} fps cannot be raised to {output_fps} fps"
+            f"a {native_frames}-frame segment at {native_fps} fps cannot be brought to {output_fps} fps"
         )
     span = Fraction((native_frames - 1) * output_fps, native_fps)
     if span.denominator != 1:
@@ -148,7 +149,7 @@ def convert_segment_frame_rate(
     interpolate_frames: FrameInterpolator | None = None,
     find_rife: Callable[[str | None], Any] | None = None,
 ) -> FrameRateJoin:
-    """Raise ``frames`` (one segment, native rate) to ``output_fps`` as PNGs in ``out_dir`` (VUX-9c).
+    """Bring ``frames`` (one segment, native rate) to ``output_fps`` as PNGs in ``out_dir`` (VUX-9c, STORY-MIX).
 
     RIFE x4 makes the in-between frames when a RIFE runtime resolves (``request`` names its executable and models);
     otherwise, or when it fails, the nearest native frames are used and the join records a judder warning.  A cancel
@@ -161,6 +162,7 @@ def convert_segment_frame_rate(
     base = request or VideoInterpolationRequest()
     rife_request = replace(base, multiplier=FPS_CONVERSION_FACTOR)
     method, warning, rife = FPS_CONVERSION_RIFE_X4_NEAREST, None, None
+    moved = "raised" if native_fps < output_fps else "lowered"
     shutil.rmtree(out_dir, ignore_errors=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     scratch = out_dir.with_name(f"{out_dir.name}_rife")
@@ -168,7 +170,7 @@ def convert_segment_frame_rate(
         if locate(rife_request.executable_path) is None:
             method = JOIN_NEAREST_FALLBACK
             warning = (
-                f"RIFE was not found, so this segment was raised from {native_fps} to {output_fps} fps with the "
+                f"RIFE was not found, so this segment was {moved} from {native_fps} to {output_fps} fps with the "
                 "nearest frames, which judders."
             )
         else:
@@ -193,7 +195,7 @@ def convert_segment_frame_rate(
                 method = JOIN_NEAREST_FALLBACK
                 detail = f"{type(exc).__name__}: {exc}"[:300]
                 warning = (
-                    f"RIFE failed ({detail}), so this segment was raised from {native_fps} to {output_fps} fps "
+                    f"RIFE failed ({detail}), so this segment was {moved} from {native_fps} to {output_fps} fps "
                     "with the nearest frames, which judders."
                 )
         sources = frame_rate_join_sources(

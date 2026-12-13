@@ -10,21 +10,25 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from src.ai_assist.remote_transport import HOST, PORT
+
+# The "as" form re-exports them: callers import these from here.
+from src.ai_assist.worker_pins import (
+    DEFAULT_MODEL as DEFAULT_MODEL,
+)
+from src.ai_assist.worker_pins import (
+    MODEL_LABELS as MODEL_LABELS,
+)
+from src.ai_assist.worker_pins import (
+    RUNTIME_VERSION as RUNTIME_VERSION,
+)
+from src.ai_assist.worker_pins import (
+    UNCENSORED_MODEL as UNCENSORED_MODEL,
+)
 from src.utils.atomic_io import atomic_write_json
 from src.utils.file_writer_lock import file_writer_lock
 
 SETTINGS_NAME = "remote_preview.json"
 ENDPOINT = f"http://{HOST}:{PORT}"
-RUNTIME_VERSION = "0.40.16"
-DEFAULT_MODEL = "qwen3.5:4b-q4_K_M"
-#: A third-party build of the default model with its refusal behaviour removed. Never active unless the operator
-#: approves it and picks it, or approved it and an image review was declined (SMART-REVIEW-200 OD-6).
-UNCENSORED_MODEL = "huihui_ai/qwen3.5-abliterated:4B"
-MODEL_LABELS = {
-    DEFAULT_MODEL: "Qwen3.5-4B (default)",
-    "lfm3:1.7b": "LFM3-1.7B",
-    UNCENSORED_MODEL: "Qwen3.5-4B uncensored",
-}
 MODELS = tuple(MODEL_LABELS)
 #: Approved models that accept a picture (ASSIST-FIX motion phrase). Any other model is never sent one.
 VISION_MODELS = frozenset({DEFAULT_MODEL})

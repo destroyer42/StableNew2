@@ -1,0 +1,1220 @@
+{
+ "chain": {
+  "njrs": [
+   {
+    "config": {
+     "pipeline": {
+      "output_route": "Reprocess",
+      "video_workflow_enabled": true
+     },
+     "video_workflow": {
+      "backend_id": "comfy",
+      "enabled": true,
+      "fps": 16,
+      "frame_count": 49,
+      "helper_loras": [
+       {
+        "files": {
+         "high": {
+          "name": "DR34ML4Y_I2V_14B_HIGH_V2.safetensors",
+          "sha256": "d9931756c202bd8d4946c0d163c1269231a6352b51bb4235f6a19894c9ad8c68",
+          "size_bytes": 306807976
+         },
+         "low": {
+          "name": "DR34ML4Y_I2V_14B_LOW_V2.safetensors",
+          "sha256": "066ee4bfafb685c85f08174c8283cd11bc6d36f4845347f20d633ab44581601f",
+          "size_bytes": 306807976
+         }
+        },
+        "helper": "dr34ml4y-i2v-v2",
+        "high": 0.6,
+        "low": 0.4
+       }
+      ],
+      "negative_prompt": "blurry, watermark",
+      "prompt": "the person turns",
+      "seed": 11,
+      "sequence_metadata": {
+       "assembly": {
+        "clip_name": "sequence",
+        "codec": "libx264",
+        "enabled": true,
+        "quality": "balanced"
+       },
+       "backend": "comfy",
+       "color_match": {
+        "algorithm": "per_channel_histogram_lut.v1",
+        "enabled": false,
+        "reference": "segment0_first_frame"
+       },
+       "continuity": null,
+       "experimental_opt_in": true,
+       "fps": 16,
+       "model_id": null,
+       "plan_digest": "<varies>",
+       "plan_origin": null,
+       "policy_version": "stablenew.video_sequence_policy.v2",
+       "schema": "stablenew.video_sequence_plan.v1",
+       "segments": [
+        {
+         "anchor_path": null,
+         "anchor_policy": "source",
+         "anchor_sha256": null,
+         "frame_count": 49,
+         "helper_loras": [
+          {
+           "files": {
+            "high": {
+             "name": "DR34ML4Y_I2V_14B_HIGH_V2.safetensors",
+             "sha256": "d9931756c202bd8d4946c0d163c1269231a6352b51bb4235f6a19894c9ad8c68",
+             "size_bytes": 306807976
+            },
+            "low": {
+             "name": "DR34ML4Y_I2V_14B_LOW_V2.safetensors",
+             "sha256": "066ee4bfafb685c85f08174c8283cd11bc6d36f4845347f20d633ab44581601f",
+             "size_bytes": 306807976
+            }
+           },
+           "helper": "dr34ml4y-i2v-v2",
+           "high": 0.6,
+           "low": 0.4
+          }
+         ],
+         "index": 0,
+         "negative_prompt": "grain",
+         "overlap_frames": 1,
+         "prompt": "the person turns",
+         "seed": 11,
+         "workflow_id": "wan22_i2v_a14b_4step_v1",
+         "workflow_version": "1.0.0"
+        },
+        {
+         "anchor_path": null,
+         "anchor_policy": "carry_last_frame",
+         "anchor_sha256": null,
+         "frame_count": 49,
+         "helper_loras": [
+          {
+           "files": {
+            "high": {
+             "name": "DR34ML4Y_I2V_14B_HIGH_V2.safetensors",
+             "sha256": "d9931756c202bd8d4946c0d163c1269231a6352b51bb4235f6a19894c9ad8c68",
+             "size_bytes": 306807976
+            },
+            "low": {
+             "name": "DR34ML4Y_I2V_14B_LOW_V2.safetensors",
+             "sha256": "066ee4bfafb685c85f08174c8283cd11bc6d36f4845347f20d633ab44581601f",
+             "size_bytes": 306807976
+            }
+           },
+           "helper": "dr34ml4y-i2v-v2",
+           "high": 0.6,
+           "low": 0.4
+          }
+         ],
+         "index": 1,
+         "negative_prompt": "blurry, watermark",
+         "overlap_frames": 1,
+         "prompt": "the person sits",
+         "seed": 501,
+         "workflow_id": "wan22_i2v_a14b_4step_v1",
+         "workflow_version": "1.0.0"
+        }
+       ],
+       "sequence_id": "<id0>",
+       "source": {
+        "path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
+        "sha256": "<wan22_i2v_a14b_4step_v1_00081_>"
+       },
+       "stage": "video_workflow",
+       "storyboard": {
+        "handoff_index": 80,
+        "lead_in": {
+         "frame_count": 81,
+         "handoff_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
+         "handoff_sha256": "<wan22_i2v_a14b_4step_v1_00081_>",
+         "manifest_path": "<tmp>/storyboards/<id1>/leadins/<id2>.json",
+         "manifest_sha256": "<varies>"
+        },
+        "parent_id": "root",
+        "storyboard_id": "<id1>",
+        "take_ids": [
+         "<id3>",
+         "<id4>"
+        ]
+       },
+       "target_height": 480,
+       "target_width": 832
+      },
+      "source_preparation": {
+       "orientation": "landscape",
+       "orientation_rule": "landscape when source width is greater than height; otherwise portrait",
+       "original_source_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
+       "policy": "exact_size_passthrough.v1",
+       "prepared_dimensions": {
+        "height": 480,
+        "width": 832
+       },
+       "prepared_image_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
+       "source_dimensions": {
+        "height": 480,
+        "width": 832
+       },
+       "target_dimensions": {
+        "height": 480,
+        "width": 832
+       }
+      },
+      "video_execution": {
+       "backend_id": "comfy",
+       "controls": [
+        "negative_prompt",
+        "prompt_text",
+        "source_image"
+       ],
+       "experimental_opt_in": false,
+       "task": "image_to_video",
+       "workflow_id": "wan22_i2v_a14b_4step_v1",
+       "workflow_version": "1.0.0"
+      },
+      "workflow_id": "wan22_i2v_a14b_4step_v1",
+      "workflow_version": "1.0.0"
+     }
+    },
+    "extra_metadata": {
+     "original_image_count": 1,
+     "reprocess": {
+      "input_count": 1,
+      "input_image_paths": [
+       "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png"
+      ],
+      "requested_stages": [
+       "video_workflow"
+      ],
+      "schema": "stablenew.reprocess.v2.6",
+      "source": "video_workflow"
+     },
+     "reprocess_mode": true,
+     "reprocess_stages": [
+      "video_workflow"
+     ],
+     "submission_source": "video_workflow",
+     "video_workflow": {
+      "approximate_seconds": 3.1,
+      "backend_id": "comfy",
+      "display_name": "Wan2.2 I2V-A14B 4-step",
+      "experimental_opt_in": false,
+      "fps": 16,
+      "frame_count": 49,
+      "governance_state": "approved",
+      "helper_loras": [
+       {
+        "files": {
+         "high": {
+          "name": "DR34ML4Y_I2V_14B_HIGH_V2.safetensors",
+          "sha256": "d9931756c202bd8d4946c0d163c1269231a6352b51bb4235f6a19894c9ad8c68",
+          "size_bytes": 306807976
+         },
+         "low": {
+          "name": "DR34ML4Y_I2V_14B_LOW_V2.safetensors",
+          "sha256": "066ee4bfafb685c85f08174c8283cd11bc6d36f4845347f20d633ab44581601f",
+          "size_bytes": 306807976
+         }
+        },
+        "helper": "dr34ml4y-i2v-v2",
+        "high": 0.6,
+        "low": 0.4
+       }
+      ],
+      "output_route": "Reprocess",
+      "seed": 11,
+      "sequence": {
+       "segments": 2,
+       "sequence_id": "<id0>"
+      },
+      "source_preparation": {
+       "orientation": "landscape",
+       "orientation_rule": "landscape when source width is greater than height; otherwise portrait",
+       "original_source_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
+       "policy": "exact_size_passthrough.v1",
+       "prepared_dimensions": {
+        "height": 480,
+        "width": 832
+       },
+       "prepared_image_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
+       "source_dimensions": {
+        "height": 480,
+        "width": 832
+       },
+       "target_dimensions": {
+        "height": 480,
+        "width": 832
+       }
+      },
+      "workflow_id": "wan22_i2v_a14b_4step_v1",
+      "workflow_version": "1.0.0"
+     }
+    },
+    "inputs": [
+     "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png"
+    ],
+    "negative": "blurry, watermark",
+    "prompt": "the person turns",
+    "seed": null,
+    "stages": [
+     {
+      "extra": {
+       "backend_id": "comfy",
+       "enabled": true,
+       "fps": 16,
+       "frame_count": 49,
+       "helper_loras": [
+        {
+         "files": {
+          "high": {
+           "name": "DR34ML4Y_I2V_14B_HIGH_V2.safetensors",
+           "sha256": "d9931756c202bd8d4946c0d163c1269231a6352b51bb4235f6a19894c9ad8c68",
+           "size_bytes": 306807976
+          },
+          "low": {
+           "name": "DR34ML4Y_I2V_14B_LOW_V2.safetensors",
+           "sha256": "066ee4bfafb685c85f08174c8283cd11bc6d36f4845347f20d633ab44581601f",
+           "size_bytes": 306807976
+          }
+         },
+         "helper": "dr34ml4y-i2v-v2",
+         "high": 0.6,
+         "low": 0.4
+        }
+       ],
+       "negative_prompt": "blurry, watermark",
+       "prompt": "the person turns",
+       "seed": 11,
+       "sequence_metadata": {
+        "assembly": {
+         "clip_name": "sequence",
+         "codec": "libx264",
+         "enabled": true,
+         "quality": "balanced"
+        },
+        "backend": "comfy",
+        "color_match": {
+         "algorithm": "per_channel_histogram_lut.v1",
+         "enabled": false,
+         "reference": "segment0_first_frame"
+        },
+        "continuity": null,
+        "experimental_opt_in": true,
+        "fps": 16,
+        "model_id": null,
+        "plan_digest": "<varies>",
+        "plan_origin": null,
+        "policy_version": "stablenew.video_sequence_policy.v2",
+        "schema": "stablenew.video_sequence_plan.v1",
+        "segments": [
+         {
+          "anchor_path": null,
+          "anchor_policy": "source",
+          "anchor_sha256": null,
+          "frame_count": 49,
+          "helper_loras": [
+           {
+            "files": {
+             "high": {
+              "name": "DR34ML4Y_I2V_14B_HIGH_V2.safetensors",
+              "sha256": "d9931756c202bd8d4946c0d163c1269231a6352b51bb4235f6a19894c9ad8c68",
+              "size_bytes": 306807976
+             },
+             "low": {
+              "name": "DR34ML4Y_I2V_14B_LOW_V2.safetensors",
+              "sha256": "066ee4bfafb685c85f08174c8283cd11bc6d36f4845347f20d633ab44581601f",
+              "size_bytes": 306807976
+             }
+            },
+            "helper": "dr34ml4y-i2v-v2",
+            "high": 0.6,
+            "low": 0.4
+           }
+          ],
+          "index": 0,
+          "negative_prompt": "grain",
+          "overlap_frames": 1,
+          "prompt": "the person turns",
+          "seed": 11,
+          "workflow_id": "wan22_i2v_a14b_4step_v1",
+          "workflow_version": "1.0.0"
+         },
+         {
+          "anchor_path": null,
+          "anchor_policy": "carry_last_frame",
+          "anchor_sha256": null,
+          "frame_count": 49,
+          "helper_loras": [
+           {
+            "files": {
+             "high": {
+              "name": "DR34ML4Y_I2V_14B_HIGH_V2.safetensors",
+              "sha256": "d9931756c202bd8d4946c0d163c1269231a6352b51bb4235f6a19894c9ad8c68",
+              "size_bytes": 306807976
+             },
+             "low": {
+              "name": "DR34ML4Y_I2V_14B_LOW_V2.safetensors",
+              "sha256": "066ee4bfafb685c85f08174c8283cd11bc6d36f4845347f20d633ab44581601f",
+              "size_bytes": 306807976
+             }
+            },
+            "helper": "dr34ml4y-i2v-v2",
+            "high": 0.6,
+            "low": 0.4
+           }
+          ],
+          "index": 1,
+          "negative_prompt": "blurry, watermark",
+          "overlap_frames": 1,
+          "prompt": "the person sits",
+          "seed": 501,
+          "workflow_id": "wan22_i2v_a14b_4step_v1",
+          "workflow_version": "1.0.0"
+         }
+        ],
+        "sequence_id": "<id0>",
+        "source": {
+         "path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
+         "sha256": "<wan22_i2v_a14b_4step_v1_00081_>"
+        },
+        "stage": "video_workflow",
+        "storyboard": {
+         "handoff_index": 80,
+         "lead_in": {
+          "frame_count": 81,
+          "handoff_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
+          "handoff_sha256": "<wan22_i2v_a14b_4step_v1_00081_>",
+          "manifest_path": "<tmp>/storyboards/<id1>/leadins/<id2>.json",
+          "manifest_sha256": "<varies>"
+         },
+         "parent_id": "root",
+         "storyboard_id": "<id1>",
+         "take_ids": [
+          "<id3>",
+          "<id4>"
+         ]
+        },
+        "target_height": 480,
+        "target_width": 832
+       },
+       "source_preparation": {
+        "orientation": "landscape",
+        "orientation_rule": "landscape when source width is greater than height; otherwise portrait",
+        "original_source_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
+        "policy": "exact_size_passthrough.v1",
+        "prepared_dimensions": {
+         "height": 480,
+         "width": 832
+        },
+        "prepared_image_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
+        "source_dimensions": {
+         "height": 480,
+         "width": 832
+        },
+        "target_dimensions": {
+         "height": 480,
+         "width": 832
+        }
+       },
+       "video_execution": {
+        "backend_id": "comfy",
+        "controls": [
+         "negative_prompt",
+         "prompt_text",
+         "source_image"
+        ],
+        "experimental_opt_in": false,
+        "task": "image_to_video",
+        "workflow_id": "wan22_i2v_a14b_4step_v1",
+        "workflow_version": "1.0.0"
+       },
+       "workflow_id": "wan22_i2v_a14b_4step_v1",
+       "workflow_version": "1.0.0"
+      },
+      "type": "video_workflow"
+     }
+    ]
+   }
+  ],
+  "tree": {
+   "created_at": "<varies>",
+   "revision": 5,
+   "root": {
+    "fps": 16,
+    "height": 480,
+    "image_path": "",
+    "image_sha256": "",
+    "job_id": "<id0>",
+    "kind": "clip",
+    "manifest_path": "<tmp>/storyboards/<id1>/root/root_cut.json",
+    "manifest_sha256": "<varies>",
+    "settings": {
+     "frame_count": 81,
+     "negative_prompt": "blurry, watermark",
+     "output_route": "Reprocess",
+     "workflow_id": "wan22_i2v_a14b_4step_v1",
+     "workflow_version": "1.0.0"
+    },
+    "smoothing_text": "",
+    "width": 832
+   },
+   "schema": "stablenew.storyboard-tree.v1",
+   "storyboard_id": "<id1>",
+   "takes": [
+    {
+     "attempts": [
+      "<id2>"
+     ],
+     "batch_id": "<id3>",
+     "chain_position": 0,
+     "created_at": "<varies>",
+     "handoff_index": 77,
+     "mark": "none",
+     "mode": "parallel",
+     "negative_prompt": "",
+     "parent_id": "root",
+     "prompt": "the person turns",
+     "replay_of": null,
+     "seed_intent": "",
+     "segment_index": 0,
+     "take_id": "<id4>"
+    },
+    {
+     "attempts": [
+      "<id5>"
+     ],
+     "batch_id": "<id6>",
+     "chain_position": 0,
+     "created_at": "<varies>",
+     "handoff_index": 80,
+     "mark": "none",
+     "mode": "sequential",
+     "negative_prompt": "grain",
+     "parent_id": "root",
+     "prompt": "the person turns",
+     "replay_of": null,
+     "seed_intent": "11",
+     "segment_index": 0,
+     "take_id": "<id7>"
+    },
+    {
+     "attempts": [
+      "<id5>"
+     ],
+     "batch_id": "<id6>",
+     "chain_position": 1,
+     "created_at": "<varies>",
+     "handoff_index": null,
+     "mark": "none",
+     "mode": "sequential",
+     "negative_prompt": "",
+     "parent_id": "<id7>",
+     "prompt": "the person sits",
+     "replay_of": null,
+     "seed_intent": "",
+     "segment_index": 1,
+     "take_id": "<id8>"
+    }
+   ],
+   "title": "Scene",
+   "updated_at": "<varies>"
+  }
+ },
+ "still_chain": {
+  "njrs": [
+   {
+    "config": {
+     "pipeline": {
+      "output_route": "Reprocess",
+      "video_workflow_enabled": true
+     },
+     "video_workflow": {
+      "backend_id": "comfy",
+      "enabled": true,
+      "fps": 16,
+      "frame_count": 81,
+      "negative_prompt": "blurry, watermark",
+      "prompt": "waves",
+      "seed": 502,
+      "sequence_metadata": {
+       "assembly": {
+        "clip_name": "sequence",
+        "codec": "libx264",
+        "enabled": true,
+        "quality": "balanced"
+       },
+       "backend": "comfy",
+       "color_match": {
+        "algorithm": "per_channel_histogram_lut.v1",
+        "enabled": false,
+        "reference": "segment0_first_frame"
+       },
+       "continuity": null,
+       "experimental_opt_in": false,
+       "fps": 16,
+       "model_id": null,
+       "plan_digest": "<varies>",
+       "plan_origin": null,
+       "policy_version": "stablenew.video_sequence_policy.v2",
+       "schema": "stablenew.video_sequence_plan.v1",
+       "segments": [
+        {
+         "anchor_path": null,
+         "anchor_policy": "source",
+         "anchor_sha256": null,
+         "frame_count": 81,
+         "index": 0,
+         "negative_prompt": "blurry, watermark",
+         "overlap_frames": 0,
+         "prompt": "waves",
+         "seed": 502,
+         "workflow_id": "wan22_i2v_a14b_4step_v1",
+         "workflow_version": "1.0.0"
+        },
+        {
+         "anchor_path": null,
+         "anchor_policy": "carry_last_frame",
+         "anchor_sha256": null,
+         "frame_count": 81,
+         "index": 1,
+         "negative_prompt": "blurry, watermark",
+         "overlap_frames": 1,
+         "prompt": "sits",
+         "seed": 7,
+         "workflow_id": "wan22_i2v_a14b_4step_v1",
+         "workflow_version": "1.0.0"
+        }
+       ],
+       "sequence_id": "<id0>",
+       "source": {
+        "path": "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png",
+        "sha256": "<still>"
+       },
+       "stage": "video_workflow",
+       "storyboard": {
+        "handoff_index": null,
+        "lead_in": null,
+        "parent_id": "root",
+        "storyboard_id": "<id1>",
+        "take_ids": [
+         "<id2>",
+         "<id3>"
+        ]
+       },
+       "target_height": 480,
+       "target_width": 832
+      },
+      "source_preparation": {
+       "orientation": "landscape",
+       "orientation_rule": "landscape when source width is greater than height; otherwise portrait",
+       "original_source_path": "<tmp>/sources/still.png",
+       "policy": "cover_resize_center_crop",
+       "prepared_dimensions": {
+        "height": 480,
+        "width": 832
+       },
+       "prepared_image_path": "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png",
+       "source_dimensions": {
+        "height": 480,
+        "width": 832
+       },
+       "target_dimensions": {
+        "height": 480,
+        "width": 832
+       }
+      },
+      "video_execution": {
+       "backend_id": "comfy",
+       "controls": [
+        "negative_prompt",
+        "prompt_text",
+        "source_image"
+       ],
+       "experimental_opt_in": false,
+       "task": "image_to_video",
+       "workflow_id": "wan22_i2v_a14b_4step_v1",
+       "workflow_version": "1.0.0"
+      },
+      "workflow_id": "wan22_i2v_a14b_4step_v1",
+      "workflow_version": "1.0.0"
+     }
+    },
+    "extra_metadata": {
+     "original_image_count": 1,
+     "reprocess": {
+      "input_count": 1,
+      "input_image_paths": [
+       "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png"
+      ],
+      "requested_stages": [
+       "video_workflow"
+      ],
+      "schema": "stablenew.reprocess.v2.6",
+      "source": "video_workflow"
+     },
+     "reprocess_mode": true,
+     "reprocess_stages": [
+      "video_workflow"
+     ],
+     "submission_source": "video_workflow",
+     "video_workflow": {
+      "approximate_seconds": 5.1,
+      "backend_id": "comfy",
+      "display_name": "Wan2.2 I2V-A14B 4-step",
+      "experimental_opt_in": false,
+      "fps": 16,
+      "frame_count": 81,
+      "governance_state": "approved",
+      "output_route": "Reprocess",
+      "seed": 502,
+      "sequence": {
+       "segments": 2,
+       "sequence_id": "<id0>"
+      },
+      "source_preparation": {
+       "orientation": "landscape",
+       "orientation_rule": "landscape when source width is greater than height; otherwise portrait",
+       "original_source_path": "<tmp>/sources/still.png",
+       "policy": "cover_resize_center_crop",
+       "prepared_dimensions": {
+        "height": 480,
+        "width": 832
+       },
+       "prepared_image_path": "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png",
+       "source_dimensions": {
+        "height": 480,
+        "width": 832
+       },
+       "target_dimensions": {
+        "height": 480,
+        "width": 832
+       }
+      },
+      "workflow_id": "wan22_i2v_a14b_4step_v1",
+      "workflow_version": "1.0.0"
+     }
+    },
+    "inputs": [
+     "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png"
+    ],
+    "negative": "blurry, watermark",
+    "prompt": "waves",
+    "seed": null,
+    "stages": [
+     {
+      "extra": {
+       "backend_id": "comfy",
+       "enabled": true,
+       "fps": 16,
+       "frame_count": 81,
+       "negative_prompt": "blurry, watermark",
+       "prompt": "waves",
+       "seed": 502,
+       "sequence_metadata": {
+        "assembly": {
+         "clip_name": "sequence",
+         "codec": "libx264",
+         "enabled": true,
+         "quality": "balanced"
+        },
+        "backend": "comfy",
+        "color_match": {
+         "algorithm": "per_channel_histogram_lut.v1",
+         "enabled": false,
+         "reference": "segment0_first_frame"
+        },
+        "continuity": null,
+        "experimental_opt_in": false,
+        "fps": 16,
+        "model_id": null,
+        "plan_digest": "<varies>",
+        "plan_origin": null,
+        "policy_version": "stablenew.video_sequence_policy.v2",
+        "schema": "stablenew.video_sequence_plan.v1",
+        "segments": [
+         {
+          "anchor_path": null,
+          "anchor_policy": "source",
+          "anchor_sha256": null,
+          "frame_count": 81,
+          "index": 0,
+          "negative_prompt": "blurry, watermark",
+          "overlap_frames": 0,
+          "prompt": "waves",
+          "seed": 502,
+          "workflow_id": "wan22_i2v_a14b_4step_v1",
+          "workflow_version": "1.0.0"
+         },
+         {
+          "anchor_path": null,
+          "anchor_policy": "carry_last_frame",
+          "anchor_sha256": null,
+          "frame_count": 81,
+          "index": 1,
+          "negative_prompt": "blurry, watermark",
+          "overlap_frames": 1,
+          "prompt": "sits",
+          "seed": 7,
+          "workflow_id": "wan22_i2v_a14b_4step_v1",
+          "workflow_version": "1.0.0"
+         }
+        ],
+        "sequence_id": "<id0>",
+        "source": {
+         "path": "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png",
+         "sha256": "<still>"
+        },
+        "stage": "video_workflow",
+        "storyboard": {
+         "handoff_index": null,
+         "lead_in": null,
+         "parent_id": "root",
+         "storyboard_id": "<id1>",
+         "take_ids": [
+          "<id2>",
+          "<id3>"
+         ]
+        },
+        "target_height": 480,
+        "target_width": 832
+       },
+       "source_preparation": {
+        "orientation": "landscape",
+        "orientation_rule": "landscape when source width is greater than height; otherwise portrait",
+        "original_source_path": "<tmp>/sources/still.png",
+        "policy": "cover_resize_center_crop",
+        "prepared_dimensions": {
+         "height": 480,
+         "width": 832
+        },
+        "prepared_image_path": "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png",
+        "source_dimensions": {
+         "height": 480,
+         "width": 832
+        },
+        "target_dimensions": {
+         "height": 480,
+         "width": 832
+        }
+       },
+       "video_execution": {
+        "backend_id": "comfy",
+        "controls": [
+         "negative_prompt",
+         "prompt_text",
+         "source_image"
+        ],
+        "experimental_opt_in": false,
+        "task": "image_to_video",
+        "workflow_id": "wan22_i2v_a14b_4step_v1",
+        "workflow_version": "1.0.0"
+       },
+       "workflow_id": "wan22_i2v_a14b_4step_v1",
+       "workflow_version": "1.0.0"
+      },
+      "type": "video_workflow"
+     }
+    ]
+   }
+  ],
+  "tree": {
+   "created_at": "<varies>",
+   "revision": 3,
+   "root": {
+    "fps": 16,
+    "height": 480,
+    "image_path": "<tmp>/sources/still.png",
+    "image_sha256": "<still>",
+    "job_id": "",
+    "kind": "image",
+    "manifest_path": "",
+    "manifest_sha256": "<varies>",
+    "settings": {
+     "frame_count": 81,
+     "negative_prompt": "blurry, watermark",
+     "output_route": "Reprocess",
+     "workflow_id": "wan22_i2v_a14b_4step_v1",
+     "workflow_version": "1.0.0"
+    },
+    "smoothing_text": "",
+    "width": 832
+   },
+   "schema": "stablenew.storyboard-tree.v1",
+   "storyboard_id": "<id0>",
+   "takes": [
+    {
+     "attempts": [
+      "<id1>"
+     ],
+     "batch_id": "<id2>",
+     "chain_position": 0,
+     "created_at": "<varies>",
+     "handoff_index": null,
+     "mark": "none",
+     "mode": "sequential",
+     "negative_prompt": "",
+     "parent_id": "root",
+     "prompt": "waves",
+     "replay_of": null,
+     "seed_intent": "",
+     "segment_index": 0,
+     "take_id": "<id3>"
+    },
+    {
+     "attempts": [
+      "<id1>"
+     ],
+     "batch_id": "<id2>",
+     "chain_position": 1,
+     "created_at": "<varies>",
+     "handoff_index": null,
+     "mark": "none",
+     "mode": "sequential",
+     "negative_prompt": "",
+     "parent_id": "<id3>",
+     "prompt": "sits",
+     "replay_of": null,
+     "seed_intent": "7",
+     "segment_index": 1,
+     "take_id": "<id4>"
+    }
+   ],
+   "title": "Still",
+   "updated_at": "<varies>"
+  }
+ },
+ "take": {
+  "njrs": [
+   {
+    "config": {
+     "pipeline": {
+      "output_route": "Reprocess",
+      "video_workflow_enabled": true
+     },
+     "video_workflow": {
+      "backend_id": "comfy",
+      "enabled": true,
+      "fps": 16,
+      "frame_count": 81,
+      "negative_prompt": "blurry, watermark",
+      "prompt": "the person turns",
+      "seed": 500,
+      "sequence_metadata": {
+       "assembly": {
+        "clip_name": "sequence",
+        "codec": "libx264",
+        "enabled": true,
+        "quality": "balanced"
+       },
+       "backend": "comfy",
+       "color_match": {
+        "algorithm": "per_channel_histogram_lut.v1",
+        "enabled": false,
+        "reference": "segment0_first_frame"
+       },
+       "continuity": null,
+       "experimental_opt_in": false,
+       "fps": 16,
+       "model_id": null,
+       "plan_digest": "<varies>",
+       "plan_origin": null,
+       "policy_version": "stablenew.video_sequence_policy.v2",
+       "schema": "stablenew.video_sequence_plan.v1",
+       "segments": [
+        {
+         "anchor_path": null,
+         "anchor_policy": "source",
+         "anchor_sha256": null,
+         "frame_count": 81,
+         "index": 0,
+         "negative_prompt": "blurry, watermark",
+         "overlap_frames": 1,
+         "prompt": "the person turns",
+         "seed": 500,
+         "workflow_id": "wan22_i2v_a14b_4step_v1",
+         "workflow_version": "1.0.0"
+        }
+       ],
+       "sequence_id": "<id0>",
+       "source": {
+        "path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
+        "sha256": "<wan22_i2v_a14b_4step_v1_00078_>"
+       },
+       "stage": "video_workflow",
+       "storyboard": {
+        "handoff_index": 77,
+        "lead_in": {
+         "frame_count": 78,
+         "handoff_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
+         "handoff_sha256": "<wan22_i2v_a14b_4step_v1_00078_>",
+         "manifest_path": "<tmp>/storyboards/<id1>/leadins/<id2>.json",
+         "manifest_sha256": "<varies>"
+        },
+        "parent_id": "root",
+        "storyboard_id": "<id1>",
+        "take_ids": [
+         "<id3>"
+        ]
+       },
+       "target_height": 480,
+       "target_width": 832
+      },
+      "source_preparation": {
+       "orientation": "landscape",
+       "orientation_rule": "landscape when source width is greater than height; otherwise portrait",
+       "original_source_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
+       "policy": "exact_size_passthrough.v1",
+       "prepared_dimensions": {
+        "height": 480,
+        "width": 832
+       },
+       "prepared_image_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
+       "source_dimensions": {
+        "height": 480,
+        "width": 832
+       },
+       "target_dimensions": {
+        "height": 480,
+        "width": 832
+       }
+      },
+      "video_execution": {
+       "backend_id": "comfy",
+       "controls": [
+        "negative_prompt",
+        "prompt_text",
+        "source_image"
+       ],
+       "experimental_opt_in": false,
+       "task": "image_to_video",
+       "workflow_id": "wan22_i2v_a14b_4step_v1",
+       "workflow_version": "1.0.0"
+      },
+      "workflow_id": "wan22_i2v_a14b_4step_v1",
+      "workflow_version": "1.0.0"
+     }
+    },
+    "extra_metadata": {
+     "original_image_count": 1,
+     "reprocess": {
+      "input_count": 1,
+      "input_image_paths": [
+       "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png"
+      ],
+      "requested_stages": [
+       "video_workflow"
+      ],
+      "schema": "stablenew.reprocess.v2.6",
+      "source": "video_workflow"
+     },
+     "reprocess_mode": true,
+     "reprocess_stages": [
+      "video_workflow"
+     ],
+     "submission_source": "video_workflow",
+     "video_workflow": {
+      "approximate_seconds": 5.1,
+      "backend_id": "comfy",
+      "display_name": "Wan2.2 I2V-A14B 4-step",
+      "experimental_opt_in": false,
+      "fps": 16,
+      "frame_count": 81,
+      "governance_state": "approved",
+      "output_route": "Reprocess",
+      "seed": 500,
+      "sequence": {
+       "segments": 1,
+       "sequence_id": "<id0>"
+      },
+      "source_preparation": {
+       "orientation": "landscape",
+       "orientation_rule": "landscape when source width is greater than height; otherwise portrait",
+       "original_source_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
+       "policy": "exact_size_passthrough.v1",
+       "prepared_dimensions": {
+        "height": 480,
+        "width": 832
+       },
+       "prepared_image_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
+       "source_dimensions": {
+        "height": 480,
+        "width": 832
+       },
+       "target_dimensions": {
+        "height": 480,
+        "width": 832
+       }
+      },
+      "workflow_id": "wan22_i2v_a14b_4step_v1",
+      "workflow_version": "1.0.0"
+     }
+    },
+    "inputs": [
+     "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png"
+    ],
+    "negative": "blurry, watermark",
+    "prompt": "the person turns",
+    "seed": null,
+    "stages": [
+     {
+      "extra": {
+       "backend_id": "comfy",
+       "enabled": true,
+       "fps": 16,
+       "frame_count": 81,
+       "negative_prompt": "blurry, watermark",
+       "prompt": "the person turns",
+       "seed": 500,
+       "sequence_metadata": {
+        "assembly": {
+         "clip_name": "sequence",
+         "codec": "libx264",
+         "enabled": true,
+         "quality": "balanced"
+        },
+        "backend": "comfy",
+        "color_match": {
+         "algorithm": "per_channel_histogram_lut.v1",
+         "enabled": false,
+         "reference": "segment0_first_frame"
+        },
+        "continuity": null,
+        "experimental_opt_in": false,
+        "fps": 16,
+        "model_id": null,
+        "plan_digest": "<varies>",
+        "plan_origin": null,
+        "policy_version": "stablenew.video_sequence_policy.v2",
+        "schema": "stablenew.video_sequence_plan.v1",
+        "segments": [
+         {
+          "anchor_path": null,
+          "anchor_policy": "source",
+          "anchor_sha256": null,
+          "frame_count": 81,
+          "index": 0,
+          "negative_prompt": "blurry, watermark",
+          "overlap_frames": 1,
+          "prompt": "the person turns",
+          "seed": 500,
+          "workflow_id": "wan22_i2v_a14b_4step_v1",
+          "workflow_version": "1.0.0"
+         }
+        ],
+        "sequence_id": "<id0>",
+        "source": {
+         "path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
+         "sha256": "<wan22_i2v_a14b_4step_v1_00078_>"
+        },
+        "stage": "video_workflow",
+        "storyboard": {
+         "handoff_index": 77,
+         "lead_in": {
+          "frame_count": 78,
+          "handoff_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
+          "handoff_sha256": "<wan22_i2v_a14b_4step_v1_00078_>",
+          "manifest_path": "<tmp>/storyboards/<id1>/leadins/<id2>.json",
+          "manifest_sha256": "<varies>"
+         },
+         "parent_id": "root",
+         "storyboard_id": "<id1>",
+         "take_ids": [
+          "<id3>"
+         ]
+        },
+        "target_height": 480,
+        "target_width": 832
+       },
+       "source_preparation": {
+        "orientation": "landscape",
+        "orientation_rule": "landscape when source width is greater than height; otherwise portrait",
+        "original_source_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
+        "policy": "exact_size_passthrough.v1",
+        "prepared_dimensions": {
+         "height": 480,
+         "width": 832
+        },
+        "prepared_image_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
+        "source_dimensions": {
+         "height": 480,
+         "width": 832
+        },
+        "target_dimensions": {
+         "height": 480,
+         "width": 832
+        }
+       },
+       "video_execution": {
+        "backend_id": "comfy",
+        "controls": [
+         "negative_prompt",
+         "prompt_text",
+         "source_image"
+        ],
+        "experimental_opt_in": false,
+        "task": "image_to_video",
+        "workflow_id": "wan22_i2v_a14b_4step_v1",
+        "workflow_version": "1.0.0"
+       },
+       "workflow_id": "wan22_i2v_a14b_4step_v1",
+       "workflow_version": "1.0.0"
+      },
+      "type": "video_workflow"
+     }
+    ]
+   }
+  ],
+  "tree": {
+   "created_at": "<varies>",
+   "revision": 3,
+   "root": {
+    "fps": 16,
+    "height": 480,
+    "image_path": "",
+    "image_sha256": "",
+    "job_id": "<id0>",
+    "kind": "clip",
+    "manifest_path": "<tmp>/storyboards/<id1>/root/root_cut.json",
+    "manifest_sha256": "<varies>",
+    "settings": {
+     "frame_count": 81,
+     "negative_prompt": "blurry, watermark",
+     "output_route": "Reprocess",
+     "workflow_id": "wan22_i2v_a14b_4step_v1",
+     "workflow_version": "1.0.0"
+    },
+    "smoothing_text": "",
+    "width": 832
+   },
+   "schema": "stablenew.storyboard-tree.v1",
+   "storyboard_id": "<id1>",
+   "takes": [
+    {
+     "attempts": [
+      "<id2>"
+     ],
+     "batch_id": "<id3>",
+     "chain_position": 0,
+     "created_at": "<varies>",
+     "handoff_index": 77,
+     "mark": "none",
+     "mode": "parallel",
+     "negative_prompt": "",
+     "parent_id": "root",
+     "prompt": "the person turns",
+     "replay_of": null,
+     "seed_intent": "",
+     "segment_index": 0,
+     "take_id": "<id4>"
+    }
+   ],
+   "title": "Scene",
+   "updated_at": "<varies>"
+  }
+ }
+}

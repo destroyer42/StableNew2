@@ -1,9 +1,9 @@
 /* NAME-INFO: what "More info" lists. The panel itself (.info) is core/core.css's: triage and compare use it too. */
-.moreinfo a { color: var(--accent); }
-.moreinfo h2 { font-size: 0.95rem; margin: 0.6rem 0 0.2rem; }
+.moreinfo a { color: var(--accent-text); }
+.moreinfo h2 { font-size: var(--text-m); margin: var(--s2) 0 var(--s1); }
 /* MORE-INFO-2: the full prompt and settings, each prompt with Copy. */
-.moreinfo h3 { font-size: 0.9rem; margin: 0.6rem 0 0.2rem; }
-.fullinfo-label { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0.4rem 0 0.1rem; }
+.moreinfo h3 { font-size: var(--text-s); margin: var(--s2) 0 var(--s1); }
+.fullinfo-label { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin: var(--s2) 0 0; }
 .fullinfo-label span { color: var(--muted); }
 .fullinfo-text { margin: 0; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
-.fullinfo .recipes-tool { margin-top: 0.5rem; }
+.fullinfo .recipes-tool { margin-top: var(--s2); }

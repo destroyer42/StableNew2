@@ -60,6 +60,8 @@ needs_ffmpeg = pytest.mark.skipif(
 @pytest.fixture(autouse=True)
 def _no_ambient_rife(monkeypatch):
     monkeypatch.delenv("STABLENEW_RIFE_EXE", raising=False)
+    # An empty PATH hides an ambient RIFE; FFmpeg is named directly, or Linux could not find it.
+    monkeypatch.setenv("STABLENEW_FFMPEG_PATH", str(resolve_ffmpeg_executable() or ""))
     monkeypatch.setenv("PATH", "")
 
 

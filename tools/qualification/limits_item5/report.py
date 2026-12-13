@@ -241,8 +241,9 @@ def _cell(value: Any, unit: str = "") -> str:
 
 
 def render_markdown(report: Mapping[str, Any]) -> str:
+    ram_gib = round(report["host"]["total_ram_mib"] / MIB_PER_GIB)
     lines = [
-        "# LIMITS-AUDIT item 5: 48 GB host re-baseline",
+        f"# LIMITS-AUDIT item 5: {ram_gib} GB host re-baseline",
         "",
         f"Plan digest `{report['plan_digest']}`. {report['changes_made']}.",
         "",

@@ -528,25 +528,25 @@ the same sampling values, at the size of its own canvas. An operation the checkp
   I2V-A14B 4-step) at its default length. The motion prompt is the owner's optional words, or else the image's own
   prompt.
 
-- **Continue clip** (V1-6, video items only, the one action a video has): the desktop's *Continue a clip*, from the
-  clip's last generated frame, with a new seed. The owner's optional words say what happens next: they **replace only
-  the clip's motion words**, and the clip's scene prompt stays (a clip with no recorded motion words keeps its whole
-  prompt and gets the words after it; no words means the clip's own prompt). The clip's own negative prompt, helper
-  LoRAs and length go with it (CONT-1, `docs/work_packages/CONT-1_continue_keeps_identity.md`): a Storyboard take's
-  own values, not the Storyboard's first clip's. A length the phone asks for still wins. The summary shows the whole
-  prompt, shortened in its scene part when long, then `Carried from this clip: …` and, when something cannot go,
-  `Not carried: …` with the reason. The PC looks only at the jobs the file or its run folder is named after (a job id or part of one: primary-key
-  lookups, however old the job, no history read). A completed one must have recorded this very file or, for a copy
-  such as a curation folder, a file of the same name with identical bytes (SHA-256) that is still on disk
-  (`resolve_published_clip`). It queues one take in the clip's Storyboard, creating it when needed; preparing writes
-  and queues nothing. A clip whose engine cannot make takes is offered as a Make Video of its last frame, with the
-  same prompt rule, negative prompt and length (the nearest the Make Video engine has) and with its helpers where that
-  engine takes them, and the summary says so. Frames recycled by retention do not stop it (the clip is decoded). A video that cannot be continued
-  says why: `clip_job_unfinished` (its job did not finish), `clip_job_unknown` (a run that is not in the job history,
-  such as an evaluation), `clip_not_generated` (no job: an input or evaluation file, or one added by hand) or
-  `provenance_unverified` (its job finished but did not record this file). A gateway without the `clip_refusals`
-  feature is sent `provenance_unverified` for the first three. It is never left waiting for an away PC (no `queue`
-  step). Update the gateway before the phone offers it. Code: `src/app/site_phone_continue.py`.
+- **Continue clip** (V1-6, video items only): the desktop's *Continue a clip*, from the clip's last generated frame,
+  with a new seed. Optional words **replace only the clip's motion words**; the scene prompt stays (with no recorded
+  motion words they follow the whole prompt; no words keeps the clip's own). The negative prompt, helper LoRAs and
+  length go with it (`docs/work_packages/CONT-1_continue_keeps_identity.md`): a Storyboard take's own values, not the
+  first clip's. An asked length wins. The summary shows the whole prompt (scene part shortened when long), `Carried
+  from this clip: …` and any `Not carried: …` with the reason. The PC looks only at jobs the file or its run folder is
+  named after (job id or part of one: primary-key lookups, no history read). A completed one must have recorded this
+  file or, for a copy, a same-named file of identical SHA-256 still on disk (`resolve_published_clip`). It queues one
+  take in the clip's Storyboard, made when needed; preparing writes and queues nothing. A clip whose engine cannot
+  make takes is offered as a Make Video of its last frame (same prompt rule and negative, nearest length, helpers
+  where taken), and the summary says so. Frame retention does not stop it (the clip is decoded). Refusals:
+  `clip_job_unfinished`, `clip_job_unknown` (a run not in job history), `clip_not_generated` (an input, evaluation or
+  hand-added file) or `provenance_unverified` (the finished job did not record it; a gateway without `clip_refusals`
+  gets this for all). Never left waiting for an away PC. Update the gateway before the phone offers it.
+  **Motion-driven** (STORY-MIX-2): offered only when the prepare answer's `kind` has `motion`; an older PC refuses
+  `kind`. The movement is `motion_asset` with `motion_sha256`, never a path; refusals are sentences in
+  `receipt.settings.hint`. Queue on the warned summary is the opt-in; strength controls stay at tested defaults.
+  Branch and Again keep kind, movement, window and length. Code: `src/app/site_phone_continue.py`,
+  `phone_control/continue_motion.py`.
 
 `rerun_clip` (N8) stays reserved and is refused (`invalid_record`). It will call V1's shared functions.
 
@@ -683,11 +683,11 @@ not acknowledged. After the restart, the new app answers it from `last_result.js
 
 **Receipt.** `receipt.update` holds `status` (`applied`, `refused`, `already_current`), `reason_code`, `old_sha`,
 `new_sha`, `target_sha` and `health`. Git and launcher text never cross; the desktop dialog still shows it. `health`
-is the updater's start check of the new app:
+is the updater's start check:
 
-- `confirmed`: the new app reported in;
-- `unconfirmed`: the app was started but did not report within 180 s, so the phone says to check it;
-- `exited`: a launch ended early (shown with `rolled_back`).
+- `confirmed`: the app reported in;
+- `unconfirmed`: a relaunched old app was silent for 180 s; the phone says to check it;
+- `exited`: a launch ended early. A new app silent for 900 s is ended and rolled back.
 
 Refusal codes are the LAUNCH-UPDATE ones (`target_moved`, `environment_drift`, `busy_timeout`, `rolled_back` and the
 others in `update_reason`), plus `request_expired` and `update_unavailable` (no update service on this PC).
@@ -1248,65 +1248,65 @@ album", to a gateway listing `catalog_sections` and `review_lanes`.
 
 ## 20. AI help on the phone (PHONE-CONTROL P7)
 
-Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 8 (W8), decision Q7.
+Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) 8 (W8), Q7.
 
-**The ask.** `control: "assist"`, target `{item}`, prepare only, never saved for an away PC:
+**Ask**: `control: "assist"`, target `{item}`, prepare only, never saved for an away PC. `params`: `ask`
+(`rework_advice`, **What next?**; `prompt_rewrite`, **Suggest**; `motion_ideas`, section 26; `phone_action`, **Say what
+you want**; `slot_proposal`, section 21), `for` (the form's descriptor set, all that may be suggested, or `say`),
+`settings` (changed values, edited prompts) and `text` (the owner's words, `rework_advice` and `phone_action` only: one
+plain line, 300 characters; a file tag is `setting_invalid`).
 
-| `params` | Meaning |
-|---|---|
-| `ask` | `rework_advice` (**What next?**), `prompt_rewrite` (**Suggest**) or `motion_ideas` (section 26); `slot_proposal`: a pack row (section 21). |
-| `for` | The form's descriptor set (`fix_face`, `make_video`, …); only its settings may be suggested. |
-| `text` | The owner's words (`rework_advice` only): one plain line, 300 characters at most; a file tag is `setting_invalid`. |
-| `settings` | The form's changed values (and edited prompts). |
+**On the PC** (`assist.py`): code makes a line per offered setting (label, bounds or choices, recorded and tried value;
+a known prompt as "words to add at its end"). These, the prompts and owner's words make `rework_advice` (1 to 3 changes,
+keys from those lines). No picture is sent; `ai_assist.submit` (single-flight) sends, yielding to
+generation.
 
-**On the PC** (`src/app/phone_control/assist.py`). For **What next?** each offered setting becomes a code-made line
-(label, bounds or choices, recorded and tried value; a known prompt as "words to add at its end"). With the prompts and
-owner's words these make `rework_advice` (`src/ai_assist/contracts.py`: `setting_lines` in; 1 to 3 `{key, value, why}`
-out, keys from those lines). **Suggest** is `prompt_rewrite`. No picture is sent (Q7); `AppController.ai_assist.submit`
-(the desktop's single-flight path) sends, yielding to generation.
+**Say what you want** (`assist_say.py`): the PC lists the item's actions, less what its model cannot do, plus `none`;
+one id is picked, else failure; `rework_advice` (`first_run`) may add settings it quotes (`asked_settings`), all in
+300 s. The answer adds `action`, `offered`, 0-3 `suggestions` (cards: a tap fills) and, if the second
+question fails, `unavailable`. Asking changes nothing.
 
-**The saved look** (SR200-9, owner 2026-12-12). `advice_findings` appends the picture's saved findings its
-owner may see (`LookIndex.look_for`) as unverified closed `(category, region)` pairs, read once, no new look. Hidden,
-refused, missing or clean looks, clips and unreadable records add nothing. Else `action_summary.lines` says
-"Used what the AI saw: hands, bottom left (unverified)".
+**The saved look** (SR200-9): `advice_findings` adds the picture's saved findings its owner may see as unverified closed `(category, region)` pairs, no new look; hidden, refused, missing
+or clean looks, clips and unreadable records add nothing. `action_summary.lines` then says "Used what the AI saw: hands,
+bottom left (unverified)". **What you keep** (`assist_kept.py`): up to six closed sampler, steps and CFG lines about an
+image's model, from the last-built digest (memory only), on same-model forms.
 
-**What you keep.** `assist_kept.py` adds up to six closed sampler, steps and CFG lines about an image's model,
-from the last-built digest (memory only), on same-model forms.
+Answers are **checked** against descriptors: unknown keys, disallowed or unchanged values and several numbers
+("7 to 9") are dropped, out-of-bounds numbers clamped and marked, text kept to one plain line (a file tag drops it). A
+rewrite suggests `positive` (and a changed `negative`).
 
-Answers are **checked again** against the form's descriptors: unknown keys, disallowed or unchanged values and several
-numbers ("7 to 9") are dropped, out-of-bounds numbers clamped and marked, text kept to one plain line (a file tag drops
-it). A rewrite suggests `positive` (and a changed `negative`).
+**Timing.** An unanswered record is asked again each sync. Another AI request gets 90 s, the answer 300 s,
+then cancel. The same ask within a minute repeats its suggestions, never a refusal.
 
-**Timing.** Until the worker answers, the record stays unanswered (RG-160 not-ready), asked again each
-sync cycle. Another AI request is waited for 90 s, the answer 300 s, then cancelled. Within a minute the same ask gets
-the same suggestions; a refusal is not reused.
+**After a refusal** (never by itself; not `motion_ideas`): where the desktop would offer one and
+the gateway lists `assist_retry`, `result.assist.retry` is `uncensored`. The press sends `params.retry`; the PC resends
+that request under a new id, approval rechecked, no local fallback. A forgotten (15 minutes), changed or
+unapproved ask ends `retry_gone`: nothing is sent.
 
-**After a refusal** (never by itself; not `motion_ideas`): where the desktop would offer one (`refusal_retry_model`) and
-the gateway lists `assist_retry`, `result.assist.retry` is `uncensored`. The press sends it as `params.retry`; the PC
-resends that request under a new id, approval rechecked, no local fallback. A forgotten (15 minutes, memory only),
-changed or unapproved ask ends `retry_gone`: nothing is sent.
+**Answer**: `applied`, `job_count` 0, `queue_position` `none`, with `receipt.result.assist`
+(`control_result_assist`). **Nothing is queued**. A failure is `action_unavailable` / `assist_unavailable` with
+`unavailable`: `not_set_up` (no service, not installed or enabled, integrity or outbound attestation), `cannot_load`
+(memory), `generating` (a job runs, or it yielded to one), `busy`, `timed_out`, `worker_away` (lost or silent;
+`timed_out` without `assist_ready`), `no_answer` (malformed or unframeable), `refused` (by the model) or
+`nothing_usable`.
 
-**The answer** is `applied`, `job_count` 0, `queue_position` `none`, with `receipt.result.assist`
-`{ask, for, suggestion_id, said?, suggestions: [{values, label, why, note?}] (1 to 3), by, preview}`. **Nothing is
-queued**. A failed ask is `action_unavailable` / `assist_unavailable` with
-`result.assist.unavailable`: `not_set_up` (no service, not installed or enabled, integrity or outbound attestation),
-`cannot_load` (memory), `generating` (a job runs, or it yielded to one), `busy`, `timed_out`, `worker_away`
-(lost or silent; `timed_out` without `assist_ready`), `no_answer` (malformed or
-unframeable), `refused` (by the model) or `nothing_usable`.
+**AI readiness** is section `assist` (`{state, say?}`), built every 15 s from the app's monitor and queue
+for a gateway listing `assist_ready`; `say: true` (the box) needs `assist_say`. `state`: `ready`,
+`working` (an ask runs), `checking`, `generating` (only the PC's own AI, which yields), `pc_only` (worker away; the
+PC's AI answers, reading no pictures), `away` or `off`; buttons stay.
 
-**Whether the AI would answer** is section `assist` (`{state}`), built every 15 s from the app's monitor and queue (worker not asked) for a gateway listing `assist_ready`. `state`: `ready`, `working` (an ask
-runs), `checking`, `generating` (only the PC's own AI, which yields), `pc_only` (worker away; the PC's AI answers, reading no pictures), `away` or `off`. A hint; buttons stay.
+**The phone** (`features/assist/`): **What next? ✦** under each settings form about a picture or clip and
+**Suggest ✦** in the prompt editor, none on the review screen. Answers draw under the form, never over a picture: each
+change, why and **Apply** (`form:apply`, `note: from_ai`, marked "suggested"; a one-item clip form sets all it has and
+names what it cannot). Queueing records `assist: {suggestion_id}` in `phone_control` provenance. **Try with the
+uncensored model** sits beside **Ask again**; wait and answer name it. With the PC away nothing is sent. **Say what you
+want ✦** (`features/say/`, workflow sheets and **More info**) opens the picked action's own form, filled the same way
+(words-only forms: **Use my words**; nothing suggested: it says why); `none` lists what the phone can do.
 
-**The phone** (`static/features/assist/`) adds **What next? ✦** under each settings form about a picture or clip and
-**Suggest ✦** in the prompt editor (**Adjust settings**), none on the review screen. Answers draw under the form,
-never over a picture: each change, why and **Apply**, which fills the form (`form:apply`, `note: from_ai`, marked
-"suggested"). Queueing records `assist: {suggestion_id}` in `phone_control` provenance. **Try with the
-uncensored model** sits beside **Ask again**; wait and answer name it. With the PC away nothing is sent.
-
-**Asking and keeping** (`static/core/aiask.js`, shared with Motion ideas). A line by the buttons gives the section's
-state or "PC away". Closing a sheet stops nothing: the phone keeps each form and picture's last ask
-(`rg.section.ai-answers`: 20, 24 h, wiped with the pairing), shows an unseen answer on reopening and a seen one behind
-**Last answer (5 min ago) ▸**. **Clear**, **Stop waiting** and a read refusal forget it.
+**Keeping** (`core/aiask.js`): a line by the buttons gives the state or "PC away". Closing
+a sheet stops nothing: the phone keeps each form and picture's last ask (20, 24 h, wiped with the pairing), shows an
+unseen answer on reopening and a seen one behind **Last answer ▸**. **Clear**, **Stop waiting** and a read refusal forget
+it.
 
 ## 21. Running a pack from the phone (PHONE-CONTROL P3)
 

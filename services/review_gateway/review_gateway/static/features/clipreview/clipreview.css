@@ -4,25 +4,25 @@
 .cr-row {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--s2);
   height: 2rem;
   flex: none;
-  padding: 0 0.4rem;
+  padding: 0 var(--s2);
   overflow-x: auto;
   scrollbar-width: none;
   touch-action: pan-x;
-  font-size: 0.85rem;
+  font-size: var(--text-s);
 }
-.cr-row button { flex: none; white-space: nowrap; padding: 0.2rem 0.65rem; font-size: 0.85rem; border-radius: 1rem; }
+.cr-row button { flex: none; white-space: nowrap; padding: var(--s1) var(--s3); font-size: var(--text-s); border-radius: 1rem; }
 .cr-ratings > :first-child { margin-left: auto; }
 .cr-ratings > :last-child { margin-right: auto; }
-.cr-ratings button[data-value="good"], .cr-ratings button[data-value="yes"] { background: var(--keep); border-color: var(--keep); }
-.cr-ratings button[data-value="partly"] { background: var(--favorite); border-color: var(--favorite); color: #1b1500; }
-.cr-ratings button[data-value="bad"], .cr-ratings button[data-value="no"] { background: var(--delete); border-color: var(--delete); }
+.cr-ratings button[data-value="good"], .cr-ratings button[data-value="yes"] { background: var(--keep); color: var(--on-fill); border-color: var(--keep); }
+.cr-ratings button[data-value="partly"] { background: var(--favorite); border-color: var(--favorite); color: var(--on-favorite); }
+.cr-ratings button[data-value="bad"], .cr-ratings button[data-value="no"] { background: var(--delete); color: var(--on-fill); border-color: var(--delete); }
 .cr-then button { border-color: var(--accent); }
 .cr-band:has(> .chiprow:not([hidden])) > .cr-then { display: none; }
 .cr-band:has(> .chiprow:not(.one):not([hidden])) > .cr-ratings { display: none; }
-.cr-more { flex-wrap: wrap; height: auto; padding: 0.3rem 0; }
+.cr-more { flex-wrap: wrap; height: auto; padding: var(--s1) 0; }
 
 /* CLIP-REVIEW CR-4: the Frame sheet. Last frame and This frame side by side; the PC's summary under them. */
 .frame-choices { flex-wrap: nowrap; }

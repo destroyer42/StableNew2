@@ -8,7 +8,9 @@ import { idempotencyKey } from "../../core/api.js";
 import { sendRequest, waitFor } from "../../core/ask.js";
 import { recipesEditable, refusalText, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
+import { t } from "../../core/labels.js";
 import { mediaPath, shownTime } from "../../core/media.js";
+import { kindPicker } from "./continue_motion.js";
 import { chipRow, cleanLine, field, SETTINGS_VERSION, SHORT } from "./form.js";
 import { helperPicker } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
@@ -111,7 +113,10 @@ export function continueSheet(item, frame) {
   const catalog = recipesEditable() ? section("engines")?.body?.helper_loras : null;
   const was = item.info?.helpers?.length ? item.info.helpers : null;
   const helpers = helperPicker(was || catalog?.workflows.includes(item.info?.model_name) ? catalog : null, { keep: true, was });
-  let filledByRecipe = false;
+  // STORY-MIX-2: a motion-driven take has its own length and runs without helpers.
+  const extras = el("div", { hook: "clips.continue-extras" }, [field("Length to add", length.node), helpers.node].filter(Boolean));
+  const kind = kindPicker((motion) => (extras.hidden = motion));
+  let needsAnswer = ""; // why nothing can be asked before the PC's own words are here
   const status = el("p", { class: "muted", role: "status", text: "Asking the PC for this clip's prompts…" });
   const more = el("div", {}, [words.prompt.node, words.negative.node, field("Start from", start.node, seen?.picture)]);
   more.hidden = true;
@@ -136,6 +141,7 @@ export function continueSheet(item, frame) {
     }
     more.hidden = false;
     status.hidden = true;
+    kind.offer(found);
     fit();
     return true;
   };
@@ -164,7 +170,7 @@ export function continueSheet(item, frame) {
     Object.keys(settings).length ? { settings, settings_version: SETTINGS_VERSION } : {};
   const asked = () => (length.value() ? { duration_seconds: Number(length.value()) } : {});
   const read = () => {
-    if (own === null && filledByRecipe) return { problem: "Wait for the PC's answer: the recipe's prompts need it." };
+    if (own === null && needsAnswer) return { problem: needsAnswer };
     if (!own) {
       const text = cleanLine(words.motion.input.value);
       if (text.length > ONE_BOX) {
@@ -172,7 +178,9 @@ export function continueSheet(item, frame) {
       }
       return { params: { ...(text ? { text } : {}), ...asParams({ ...asked(), ...helpers.settings() }) } };
     }
-    const settings = { ...asked(), ...helpers.settings() };
+    const driven = kind.settings();
+    if (driven.problem) return driven;
+    const settings = kind.motion() ? driven.settings : { ...asked(), ...helpers.settings() };
     for (const [key, box] of Object.entries(words)) {
       const now = cleanLine(box.input.value);
       if (!box.input.readOnly && now !== cleanLine(own[key])) settings[key] = now;
@@ -183,8 +191,8 @@ export function continueSheet(item, frame) {
   };
   // What a recipe holds: every field as it stands (not a prompt shown cut, and not the moment on screen).
   const held = () => {
-    if (!recipesEditable()) return asked();
-    const found = { ...asked(), ...helpers.all() };
+    if (!recipesEditable()) return kind.motion() ? {} : asked();
+    const found = kind.motion() ? {} : { ...asked(), ...helpers.all() };
     for (const [key, box] of Object.entries(words)) {
       const now = cleanLine(box.input.value);
       if (now && !box.input.readOnly) found[key] = now;
@@ -193,7 +201,7 @@ export function continueSheet(item, frame) {
     return found;
   };
   // RC-4: any length (one more chip, which the PC moves to the engine's nearest), what is cut or not applied is said.
-  const apply = (wanted, report) => {
+  const apply = (wanted, report, suggested = false) => {
     const asked = wanted.duration_seconds;
     if (typeof asked === "number" && asked > 0) {
       length.add(String(asked), seconds(asked));
@@ -201,9 +209,15 @@ export function continueSheet(item, frame) {
     } else if (asked !== undefined) report.skip("duration_seconds", "not a length in seconds");
     for (const [key, box] of Object.entries(words)) {
       if (typeof wanted[key] !== "string") continue;
+      if (suggested && own === false && key !== "motion") {
+        report.skip(key, t("clips.motion_only"));
+        continue;
+      }
       const [text, note] = cut(wanted[key], box.input.maxLength);
       box.replace(text);
-      filledByRecipe = true;
+      // Before the PC answers, only the motion words can travel on their own (as the request's text).
+      if (!suggested) needsAnswer = "Wait for the PC's answer: the recipe's prompts need it.";
+      else if (key !== "motion") needsAnswer = t("clips.wait_suggested");
       report.fill(key, "", note);
     }
     if (wanted.frame !== undefined) {
@@ -211,13 +225,13 @@ export function continueSheet(item, frame) {
       else report.skip("frame", "not a hand-off this sheet offers");
     }
     for (const [key, why] of SKIPPED) if (wanted[key] !== undefined) report.skip(key, why);
-    report.helpers(helpers.set(wanted));
-    if (own === null && filledByRecipe) more.hidden = false;
+    report.helpers(suggested ? helpers.suggest(wanted) : helpers.set(wanted));
+    if (own === null && needsAnswer) more.hidden = false;
     fit();
   };
   // MOTION-PROMPTS: a picked motion idea fills what happens next.
   const fill = { motion: (value) => words.motion.set(value) };
-  const fields = [words.motion.node, status, more, field("Length to add", length.node), helpers.node].filter(Boolean);
+  const fields = [kind.node, words.motion.node, status, more, extras];
   frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} }, fill, { values: held, apply, shown: fit });
   askForWords();
 }

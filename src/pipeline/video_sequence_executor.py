@@ -33,9 +33,11 @@ from typing import Any, Final
 from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.artifact_contract import OUTPUT_ROLE_PRIMARY, OUTPUT_ROLE_RETAINED_SOURCE
 from src.video.container_metadata import write_video_container_metadata
+from src.video.join_camera_step import CAMERA_JOIN_FOLDER, carry_camera
 from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
 from src.video.rife_runtime import default_rife_multiplier
 from src.video.sequence_admission import (
+    verify_plan_identity,
     verify_plan_source,
     verify_provided_anchors,
     verify_segment_drivers,
@@ -136,6 +138,9 @@ ALLOWED_OVERRIDES: dict[str, frozenset[str]] = {
             "operator_controls",
             # LIM-SEQ: the pinned helper LoRA block a segment of a plan that froze one chains into its graph.
             "helper_loras",
+            # STORY-MIX: only a driven shot of a storyboard take sets these: it re-reads the storyboard's original picture.
+            "source_preparation.prepared_image_path",
+            "source_preparation.original_source_path",
         }
     ),
     STAGE_SVD_NATIVE: frozenset({"inference.seed", "inference.num_frames", "output.save_frames"}),
@@ -216,6 +221,14 @@ def segment_overrides(
         # LIM-SEQ: the segment's own frozen record (the same block on every segment of the plan).  A plan stored
         # before this field has none, and its segments keep inheriting the job's record unchanged.
         overrides["helper_loras"] = _deep_copy(segment.helper_loras)
+    elif any(item.helper_loras is not None for item in plan.segments):
+        # STORY-MIX: a driven shot among helper shots states none, so it never inherits the job's record.
+        overrides["helper_loras"] = None
+    if plan.identity is not None and segment.driver is not None:
+        overrides["source_preparation"] = {
+            "prepared_image_path": str(plan.identity["path"]),
+            "original_source_path": str(plan.identity["original_path"]),
+        }
     if not plan.has_drivers:
         return overrides
     driver = segment.driver
@@ -346,6 +359,8 @@ class VideoSequenceExecutor:
         #: A take's lead-in: the pinned parent manifest cut to its first K frames (set by ``_begin``).
         self._lead_in_cut: CutManifest | None = None
         self._first_frame_size: tuple[int, int] | None = None
+        #: The segments already brought to the plan's rate, so a take's cut manifest and its movie share one conversion.
+        self._joins: dict[int, FrameRateJoin] = {}
 
     # ------------------------------------------------------------------ public
 
@@ -382,6 +397,7 @@ class VideoSequenceExecutor:
             verify_plan_source(self._plan, source_image_path, hash_file=self._hash_file)
         verify_provided_anchors(self._plan, hash_file=self._hash_file, from_segment=start)
         verify_segment_drivers(self._plan, hash_file=self._hash_file, from_segment=start)
+        verify_plan_identity(self._plan, hash_file=self._hash_file)
         # A take's lead-in is referenced, never copied, so it is checked at every start: fresh, resume or replay.
         self._verify_lead_in()
         self._load_replay_reference()
@@ -497,6 +513,8 @@ class VideoSequenceExecutor:
                     decode_clip=self._decode_clip,
                     cancel_token=self._cancel_token,
                 )
+                if segment.camera_join:
+                    artifacts = self._carry_camera(segment, artifacts)
                 self._outputs[segment.index] = [str(item) for item in run.output_paths]
                 self._ledger.segments.append(self._record(segment, artifacts, anchor))
                 self._compare_with_reference(self._ledger.segments[-1])
@@ -518,6 +536,30 @@ class VideoSequenceExecutor:
             assembled_path=assembled_path,
             assembly_manifest_path=manifest_path,
             segment_outputs=self._segment_outputs(),
+        )
+
+    def _carry_camera(self, segment: SegmentSpec, artifacts: SegmentArtifacts) -> SegmentArtifacts:
+        """JOIN-CAM-2: the segment with the camera of the cut before it carried on, at the segment's own rate.
+
+        The cut before it is the segment before it at that one's own rate, else the lead-in."""
+
+        if segment.index:
+            previous = self._ledger.segments[segment.index - 1]
+            kept = trim_overlap(previous.frames, previous.overlap_frames)
+            before = [Path(record.path) for record in kept]
+            rate = self._plan.segment_fps(self._plan.segments[previous.index])
+        else:
+            assert self._lead_in_cut is not None  # the plan admits no other first segment
+            before = [Path(frame.path) for frame in self._lead_in_cut.frames]
+            rate = self._lead_in_cut.fps
+        return carry_camera(
+            artifacts,
+            cut_frames=before,
+            cut_fps=rate,
+            fps=self._plan.segment_fps(segment),
+            overlap_frames=segment.overlap_frames,
+            segment_index=segment.index,
+            run_dir=self._run_dir,
         )
 
     def _input_for(self, segment: SegmentSpec, source_image_path: str) -> tuple[str, InputAnchor]:
@@ -569,7 +611,9 @@ class VideoSequenceExecutor:
     def _write_cut_manifest(self) -> None:
         """Rewrite a take's cut manifest from its committed segments and record it in the ledger (v2 only).
 
-        The lead-in comes first, then each segment's frames after its overlap, labelled with that segment's take id."""
+        The lead-in comes first, then each segment's frames after its overlap, labelled with that segment's take id.
+        STORY-MIX: a segment made at another rate is listed at the cut's rate, so the next take can start from any frame.
+        It is converted here, right after its commit, and a cancel waits for it: the segment is finished work."""
 
         link = self._storyboard()
         committed = self._ledger.segments
@@ -581,7 +625,7 @@ class VideoSequenceExecutor:
             segments=[
                 (
                     link.take_ids[segment.index],
-                    segment.frames,
+                    self._cut_frames(segment),
                     self._plan.segments[segment.index].overlap_frames,
                     segment.final_frame.basis,
                 )
@@ -594,6 +638,18 @@ class VideoSequenceExecutor:
         )
         written = write_cut_manifest(self._run_dir / CUT_MANIFEST_FILE_NAME, manifest)
         self._ledger.cut_manifest = {"path": written.path, "sha256": written.sha256}
+
+    def _cut_frames(self, segment: LedgerSegment) -> tuple[FileRecord, ...]:
+        """``segment``'s frames at the plan's rate: its own records, or those of its frame-rate join."""
+
+        join = self._join_frame_rate(
+            self._plan.segments[segment.index],
+            [Path(record.path) for record in segment.frames],
+            cancel_token=None,
+        )
+        if join is None:
+            return tuple(segment.frames)
+        return tuple(FileRecord.of(frame, hash_file=self._hash_file) for frame in join.frames)
 
     def _take_size(self) -> tuple[int, int]:
         """The cut's pixel size: the lead-in's, else the plan's frozen target size, else the first committed frame's."""
@@ -677,6 +733,7 @@ class VideoSequenceExecutor:
         base = self._run_dir / "sequence"
         for folder in (
             base / "decoded" / name,
+            base / CAMERA_JOIN_FOLDER / name,
             base / "color_matched" / name,
             base / "converted" / name,
             base / "blended" / name,
@@ -705,7 +762,7 @@ class VideoSequenceExecutor:
         for position, ledger_segment in enumerate(self._ledger.segments):
             spec = self._plan.segments[ledger_segment.index]
             originals = [Path(record.path) for record in ledger_segment.frames]
-            join = self._join_frame_rate(spec, originals)
+            join = self._join_frame_rate(spec, originals, cancel_token=self._cancel_token)
             if join is not None:
                 originals = list(join.frames)
             kept = trim_overlap(originals, spec.overlap_frames)
@@ -795,15 +852,17 @@ class VideoSequenceExecutor:
         return str(self._ledger.assembly["output_path"]), str(outcome.manifest_path)
 
     def _join_frame_rate(
-        self, spec: SegmentSpec, originals: Sequence[Path]
+        self, spec: SegmentSpec, originals: Sequence[Path], *, cancel_token: CancelToken | None
     ) -> FrameRateJoin | None:
-        """VUX-9c: ``spec``'s frames raised to the plan's rate, or ``None`` when it is made at the plan's rate.
+        """VUX-9c: ``spec``'s frames brought to the plan's rate, or ``None`` when it is made at the plan's rate.
 
         RIFE is the job's own (the cut smoothing block's executable and models, else the default search)."""
 
         native = self._plan.segment_fps(spec)
         if native == self._plan.fps:
             return None
+        if spec.index in self._joins:
+            return self._joins[spec.index]
         settings = self._smoothing or {}
         join: FrameRateJoin = self._convert_rate(
             originals,
@@ -814,7 +873,7 @@ class VideoSequenceExecutor:
                 executable_path=settings.get("executable_path") or None,
                 model_dir=settings.get("model_dir") or None,
             ),
-            cancel_token=self._cancel_token,
+            cancel_token=cancel_token,
         )
         if len(join.frames) != self._plan.output_frame_count(spec):
             raise SequenceAssemblyError(
@@ -823,6 +882,7 @@ class VideoSequenceExecutor:
             )
         if join.warning:
             logger.warning("Segment %s frame-rate join: %s", spec.index, join.warning)
+        self._joins[spec.index] = join
         return join
 
     def _reusable_parent_smoothing(self, lead_in: StoryboardLeadIn) -> list[Path] | str:

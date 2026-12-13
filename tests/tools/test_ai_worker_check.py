@@ -15,20 +15,17 @@ QWEN = "a" * 64
 LFM = "b" * 64
 
 
-def write_manifest(
-    path: Path, *, qwen: str | None = QWEN, lfm: str | None = LFM, version: str = "0.40.16"
-) -> Path:
+def write_manifest(path: Path, *, qwen: str | None = QWEN, lfm: str | None = LFM) -> Path:
     path.write_text(
         json.dumps(
             {
-                "schema": "stablenew.ai-worker-manifest.v1",
+                "schema": "stablenew.ai-worker-manifest.v2",
                 "ollama": {
-                    "version": version,
                     "environment": {"OLLAMA_MAX_LOADED_MODELS": "1", "OLLAMA_NUM_PARALLEL": "1"},
                 },
                 "models": [
-                    {"name": "qwen3.5:4b-q4_K_M", "digest": qwen},
-                    {"name": "lfm3:1.7b", "digest": lfm},
+                    {"role": "default", "digest": qwen},
+                    {"role": "comparison", "digest": lfm},
                 ],
             }
         ),
@@ -164,9 +161,9 @@ def test_an_unreachable_worker_is_its_own_outcome(tmp_path: Path, down: bool) ->
 @pytest.mark.parametrize(
     "change",
     [
-        lambda m: m["ollama"].update(version=""),
         lambda m: m["models"][0].update(digest="ABC"),
-        lambda m: m["models"][0].update(name=""),
+        lambda m: m["models"][0].update(role="other"),
+        lambda m: m["models"][0].pop("role"),
         lambda m: m["ollama"]["environment"].update(OLLAMA_HOST="0.0.0.0:11434"),
         lambda m: m.update(schema="other"),
         lambda m: m["models"].append(dict(m["models"][0])),

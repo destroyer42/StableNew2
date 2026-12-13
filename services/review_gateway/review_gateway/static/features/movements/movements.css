@@ -1,16 +1,16 @@
 /* PHONE-MOTION PM-2: Create > Movements. The card, a two-column grid of looping previews, and one movement full screen
    (core.css's item screen, .triage: the preview takes at least three quarters of the height under the header). */
-.movement-card { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
+.movement-card { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
 
-.movement-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; margin-bottom: 0.75rem; }
+.movement-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); margin-bottom: var(--s3); }
 .movement-tile {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: var(--s2);
   min-width: 0;
-  padding: 0.3rem;
+  padding: var(--s1);
   text-align: left;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 0.5rem;
   background: var(--card);
 }
@@ -22,13 +22,13 @@
   aspect-ratio: 3 / 4;
   overflow: hidden;
   border-radius: 0.35rem;
-  background: #000;
+  background: var(--picture);
 }
 .movement-picture { width: 100%; height: 100%; object-fit: contain; }
-.movement-none { padding: 0.5rem; font-size: 0.8rem; text-align: center; color: var(--muted); }
-.movement-caption { display: flex; justify-content: space-between; align-items: baseline; gap: 0.4rem; min-width: 0; font-size: 0.85rem; }
+.movement-none { padding: var(--s2); font-size: var(--text-xs); text-align: center; color: var(--muted); }
+.movement-caption { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); min-width: 0; font-size: var(--text-s); }
 .movement-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.movement-caption .muted { flex: none; font-size: 0.8rem; }
+.movement-caption .muted { flex: none; font-size: var(--text-xs); }
 
 /* one movement: the preview, then one thin row, then (when another feature adds buttons) one more */
 .movement .stage { cursor: pointer; }
@@ -37,12 +37,12 @@
 .movement-info {
   flex: none;
   margin: 0;
-  padding: 0.35rem 0.75rem;
+  padding: var(--s1) var(--s3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.85rem;
+  font-size: var(--text-s);
 }
-.movement-info:last-child { padding-bottom: calc(0.6rem + env(safe-area-inset-bottom)); }
-.movement-tools { display: flex; gap: 0.4rem; flex: none; padding: 0 0.5rem calc(0.5rem + env(safe-area-inset-bottom)); }
-.movement-tools button { flex: 1; min-height: 3rem; }
+.movement-info:last-child { padding-bottom: calc(var(--s2) + env(safe-area-inset-bottom)); }
+.movement-tools { display: flex; gap: var(--s2); flex: none; padding: 0 var(--s2) calc(var(--s2) + env(safe-area-inset-bottom)); }
+.movement-tools button { flex: 1; min-height: var(--target-large); }

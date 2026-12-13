@@ -88,9 +88,16 @@ the gateway's only side effect is the Immich upload (5).
    upstream, origin URL, `origin/main == expected_sha`, ancestry), runs `git merge --ff-only <expected_sha>`, and starts
    `scripts\launch_stablenew.bat` minimized, the same launcher the shortcuts use. All git calls are argument lists, never a
    shell string, with `GIT_TERMINAL_PROMPT=0` and a timeout. It writes a result file next to the intent.
-7. **Health and rollback.** The new app writes a started marker once its sync worker is running. If the launcher exits
-   with 10, 11 or 12, or the app exits within 180 s without the marker, the updater moves local `main` back to the old SHA
-   with `git reset --keep <old>` (origin is never touched; the tree was clean) and relaunches the old code (decision 7).
+7. **Health and rollback.** The new app writes a started marker (`started.json`, with the update id) once its window
+   runs. If the launch exits without it (for example 10, 11 or 12), or it is still missing after 900 s, the updater
+   moves local `main` back to the old SHA with `git reset --keep <old>` (origin is never touched; the tree was clean)
+   and relaunches the old code (decision 7). At 900 s it reads the marker once more, then ends only what it started
+   (owner decision 2026-12-12): the launcher it holds and the `python -m src.main` below it, matched by parent id and
+   start time. Windows job objects end that copy's own WebUI and ComfyUI with it, as after a crash; a backend started
+   elsewhere is not touched. If that copy will not end, or the single-instance lock is still held, nothing more
+   changes (`rollback_failed`). The old code, relaunched, is never ended. 900 s because the slowest logged start of
+   the app took 389 s. The script that runs is the previous build's, so this protects the updates after the one that
+   installs it, and every later build must keep writing the marker in a form that script reads.
 8. **Receipt.** On start, the app that is now running reads the result file, records the outcome in the sync ledger and
    acknowledges the record through the existing acknowledgement path: `applied` with `{old_sha, new_sha}`, or `refused`
    with a reason (`rolled_back`, `checkout_changed`, `old_app_did_not_exit`, …). The desktop shows the same line. The
@@ -118,10 +125,10 @@ that is not the owner's phone; anyone able to land a commit on `origin/main`.
 | U2 | Forged admin request from a compromised gateway | The attacker controls the gateway container | The gateway can impersonate an enrolled admin device (records are not signed by the phone). It still cannot choose code (U1), the PC-local switch can stay off, the rate limit holds, and every run is reported on the desktop. | A compromised gateway can make the PC update to the current merged `main` and restart when idle. Owner decision 4. |
 | U3 | Lost or stolen phone | The phone holds an `admin` grant | `admin` is a separate grant issued only from a dedicated desktop pairing offer; revocation on the gateway and the desktop (S11); the app confirms the tap; Tailscale membership is the outer layer (D9). | Same as U2 until revoked. |
 | U4 | Malicious or broken code on `origin/main` | A bad merge | Unchanged trust anchor: only merged `main` is ever run. Remote update removes the owner's desk checkpoint between merge and execution, which the owner accepts by using the feature. Optional: require GitHub's signature on the target commit (decision 4). | Equal to what the next manual restart would run. |
-| U5 | Update leaves the app down while the owner is away | Dependency change, crash on start | Preflight refuses environment drift before touching the tree; never installs; automatic local rollback on a failed start (decision 7). | A new build that starts, then fails later, is not rolled back. |
+| U5 | Update leaves the app down while the owner is away | Dependency change, crash on start | Preflight refuses environment drift before touching the tree; never installs; automatic local rollback on a failed or silent start (decision 7). | A new build that reports in, then fails or hangs, is not rolled back. |
 | U6 | Lost work or outputs | Restart during generation | Never interrupts a running job; drains first; queue state persists; fast-forward touches only tracked files that changed. | A job submitted in the seconds between drain and shutdown is queued, not lost. |
 | U7 | Replay or duplicate taps | A record re-sent | Existing idempotency key and ledger outcome; one update at a time; 10-minute rate limit. | None. |
-| U8 | Process ownership | The updater outlives the app | The updater is the one detached child the app starts for this purpose; it waits for the old PID and never kills it; it starts the app only through the canonical launcher. No adoption of any other process. | None. |
+| U8 | Process ownership | The updater outlives the app | The updater is the one detached child the app starts for this purpose; it waits for the old PID and never kills it; it starts the app only through the canonical launcher, and can end only the new copy it launched, only when that copy has not reported in by the deadline. No adoption of any other process. | A start slower than 900 s is ended and rolled back. |
 | U9 | Local tampering (hooks, remote URL) | Attacker already able to write the checkout's `.git` | Out of scope: such an attacker already runs code as the owner. The preflight still refuses an unexpected `origin` URL. | Accepted. |
 
 ## Owner decisions

@@ -17,12 +17,14 @@ from tests.phone_e2e.harness import (
     RUN,
     SCHEMA_VERSION,
     decisions,
+    hook,
     pair,
     ready,
     release_held,
     swipe,
     wait_for,
 )
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_continue_clip import publish_clip
 
 ALBUM_ID = "0123456789abcdef"
@@ -177,6 +179,10 @@ def chip(phone, name: str):
     return phone.locator(".chiprow").get_by_role("button", name=name, exact=True)
 
 
+def gallery_chip(phone):
+    return hook(phone, "chips.choice").and_(phone.locator(".chiprow [data-chip='gallery']"))
+
+
 def sent(gateway, count: int = 1) -> dict[str, dict[str, Any]]:
     try:
         found = wait_for(
@@ -237,7 +243,7 @@ def test_the_chips_keep_the_picture_as_large_as_before_on_a_small_phone(phone, g
     for index in range(3):
         gateway.publish(f"n{index}", colour=index)
     pair(phone, gateway, scopes=("review", "queue"))  # with the action row, as on the owner's phone
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     phone.get_by_role("button", name="Review all (3)").click()
     ready(phone)
     expect(phone.locator(".tags button")).to_have_count(6)
@@ -263,7 +269,7 @@ def test_the_chips_keep_the_picture_as_large_as_before_on_a_small_phone(phone, g
     assert shown == empty, "the picture does not move when the chips appear"
 
     row = phone.locator(".chiprow").bounding_box()
-    assert row["width"] >= 375 - 1, "the full width"
+    assert row["width"] >= PHONE[0] - 1, "the full width"
     assert row["height"] <= 4 * 16 + 1, "two thin lines"
     boxes = [b.bounding_box() for b in phone.locator(".chipline button").all()]
     middles = [box["y"] + box["height"] / 2 for box in boxes if box]
@@ -413,13 +419,13 @@ def test_the_album_picker_and_keep_reasons(phone, gateway) -> None:
     revision = start(phone, gateway, count=3)
     review_all(phone, 3)
     swipe(phone, 220, 0)
-    chip(phone, "Gallery ▾").click()
+    gallery_chip(phone).click()
     phone.locator(".sheet").get_by_role("button", name="Portraits").click()
     expect(phone.locator(".chiprow-title")).to_have_text("Kept → Gallery · Portraits")
 
     ready(phone)
     swipe(phone, 220, 0)
-    chip(phone, "Gallery ▾").click()
+    gallery_chip(phone).click()
     expect(phone.locator(".sheet .choices button").nth(1)).to_have_text("Portraits")  # used last
     phone.get_by_label("New album name").fill("bad/name")
     phone.get_by_role("button", name="Add album").click()

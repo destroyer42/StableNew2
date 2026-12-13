@@ -9,7 +9,7 @@ import { PREFETCH, mediaUrl, prefetch } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
-import { currentTriage } from "../../core/store.js";
+import { currentTriage, isLast, reviewTotal } from "../../core/store.js";
 import { runName } from "../../core/text.js";
 
 // --- the pictures and their three views (PHONE-FAST) -----------------------------------------------------------------
@@ -182,7 +182,7 @@ export function showCompare({ item, step, showStatus, stage, toggles, strip = []
   const previous = button("‹", "Previous item", () => step(-1));
   previous.disabled = index === 0;
   const next = button("›", "Next item", () => step(1));
-  next.disabled = index === list.length - 1;
+  next.disabled = isLast(index);
   show(
     runName(runId),
     true,
@@ -191,7 +191,7 @@ export function showCompare({ item, step, showStatus, stage, toggles, strip = []
         el("span", { id: "state", role: "status" }),
         lane,
         more,
-        el("button", { type: "button", text: `${index + 1} / ${list.length} · More info`, onclick: () => (info.hidden = !info.hidden) }),
+        el("button", { type: "button", text: `${index + 1} / ${reviewTotal()} · More info`, onclick: () => (info.hidden = !info.hidden) }),
       ]),
       el("div", { class: "modes", role: "group", "aria-label": "Compare view" }, [...toggles, ...strip]),
       stage,

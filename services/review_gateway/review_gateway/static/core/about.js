@@ -2,8 +2,10 @@
 
 import { api } from "./api.js";
 import { el, show } from "./dom.js";
+import { row } from "./kit/row.js";
 import { t } from "./labels.js";
 import { mediaStats } from "./media-cache.js";
+import { screenBlock } from "./screen.js";
 import { describe, repair } from "./sw-client.js";
 
 const pageVersion = () => document.querySelector('meta[name="rg-version"]').content;
@@ -68,6 +70,8 @@ export async function showSettings(view) {
           class: "muted",
           text: t("core.may_clear"),
         }),
+    screenBlock(),
+    row({ title: t("core.kit_page"), hook: "core.kit-page", onClick: () => (location.hash = "#/kit") }),
     el("h2", { class: "section-title", text: t("core.repair") }),
     el("p", {
       class: "muted",

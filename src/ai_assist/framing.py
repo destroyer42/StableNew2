@@ -12,6 +12,7 @@ from src.ai_assist.contracts import (
     CHANGE_CODES,
     KEPT_MEASURES,
     MAX_ADVICE,
+    MAX_ADVICE_GOAL_CHARS,
     MAX_ADVICE_VALUE_CHARS,
     MAX_ADVICE_WHY_CHARS,
     MAX_MOTION_IDEA_CHARS,
@@ -29,6 +30,7 @@ from src.ai_assist.contracts import (
     MAX_VARIETY_VALUE_CHARS,
     MIN_PHRASE_VALUES,
     MIN_PROPOSAL_VALUES,
+    NO_ACTION,
     SUGGESTION_SCHEMA_ID,
     VARIETY_FOCUS_EXPLORE,
     VIDEO_STAGE,
@@ -92,6 +94,7 @@ RETRY_HINTS = {
     "stage_not_in_closed_list": _COPY_IDENTIFIER,
     "target_not_in_closed_list": _COPY_IDENTIFIER,
     "workflow_not_in_closed_list": _COPY_IDENTIFIER,
+    "action_not_in_closed_list": _COPY_IDENTIFIER,
     "not_json": _SHORTER,
     "remote_truncated": _SHORTER,
     "too_many_values": "A list held more values than allowed: give fewer.",
@@ -133,7 +136,13 @@ _SUCCESS_PAYLOAD = {
     SuggestionKind.REWORK_ADVICE: (
         "Put the suggestions in advice. Each needs key copied exactly from a SETTING line, value as text, and why."
     ),
+    SuggestionKind.PHONE_ACTION: "Set action to one id copied exactly from the Actions list.",
 }
+#: A first run quotes the sentence for each entry (PHONE-AI-SAY).
+_FIRST_RUN_PAYLOAD = (
+    "Put the suggestions in advice, which is often empty. Each needs quote copied from the sentence, key copied "
+    "exactly from a SETTING line, value as text, and why."
+)
 
 
 _INSTRUCTIONS = {
@@ -167,6 +176,13 @@ _INSTRUCTIONS = {
         f"model, the {VIDEO_STAGE} stage names one allowed workflow. Give a small count of images or clips per step "
         f"(1 to {MAX_STEP_COUNT}) and a short rationale (at most {MAX_RATIONALE_CHARS} characters). This is advice for "
         "a person to read, not a job."
+    ),
+    SuggestionKind.PHONE_ACTION: (
+        "The operator wrote one sentence, the GOAL, about one picture or video clip they already have. Choose the one "
+        "action from the Actions list whose description covers what the sentence asks for. Do not choose the closest "
+        f"one: if no description covers it, or the sentence asks for nothing, choose {NO_ACTION}. If it asks for two "
+        "listed actions, choose the one it names first. A wanted length, speed or strength is set later on the "
+        "action's own form and does not change which action fits."
     ),
 }
 
@@ -261,9 +277,37 @@ def _phrase_instruction(request: AssistRequest) -> str:
     )
 
 
+def _first_run_instruction(request: AssistRequest) -> str:
+    """The same answer asked before anything was made (PHONE-AI-SAY): nothing to fix, only what the sentence asks beyond
+    the action already picked, each entry backed by the operator's own words."""
+
+    done = (
+        f" The action is already chosen from those words. {request.done_by}"
+        if request.done_by
+        else ""
+    )
+    return (
+        "The operator is about to run one action for the first time on this picture or clip, and said what they want "
+        f"in their own words after {_GOAL_MARKER}.{done} Words that only ask for the action, say what is wrong now "
+        "or say what the result is for ask for no setting: answer with an empty advice list unless some words ask for "
+        "more than the action does by itself. When words do ask how a listed setting should be, more or less of it, "
+        "or for something to add or to happen, give it. At most "
+        f"{MAX_ADVICE} entries, each with quote: those words, copied from their sentence exactly and in the same "
+        f"order; key: one setting listed after {_SETTING_MARKER} in the data, copied exactly, a different key for "
+        "each entry; value as text in that setting's form (a number within its stated range, one of its listed "
+        "choices exactly, on or off, or for a words setting a few plain words of at most "
+        f"{MAX_ADVICE_VALUE_CHARS} characters); and why: one plain sentence of at most {MAX_ADVICE_WHY_CHARS} "
+        "characters saying what the setting will do. Never add a setting they did not ask for. Do not add one "
+        "because it might help. Do not claim that you have verified the result. These are suggestions a person "
+        "reviews before anything is made."
+    )
+
+
 def _advice_instruction(request: AssistRequest) -> str:
     """Deterministic frame for a rework-advice request (PHONE-CONTROL P7)."""
 
+    if request.first_run:
+        return _first_run_instruction(request)
     findings = (
         f" The data also lists what an earlier automatic look at this picture reported, one per line after "
         f"{_FINDING_MARKER} as category and region. These are unverified and may be wrong. The operator's own words "
@@ -433,6 +477,9 @@ def _advice_block(request: AssistRequest) -> list[str]:
 def _authored_block(request: AssistRequest) -> list[str]:
     if request.kind is SuggestionKind.REWORK_ADVICE:
         return _advice_block(request)
+    if request.kind is SuggestionKind.PHONE_ACTION:
+        _check_advice_text("goal_text", request.goal_text, single_line=True)
+        return [BEGIN_MARKER, _GOAL_MARKER, request.goal_text, END_MARKER, ""]
     if request.kind is SuggestionKind.PHRASE_SLOT:
         return _phrase_block(request)
     if request.kind is SuggestionKind.SLOT_PROPOSAL:
@@ -500,9 +547,11 @@ def render_prompt(request: AssistRequest, *, retry_reason: str = "") -> str:
         lines.append("Allowed stages: " + " | ".join(request.allowed_stages))
     if request.kind is SuggestionKind.PLAN_PROPOSAL and request.current_target:
         lines += _selected_model_lines(request)
+    if request.action_lines:
+        lines += ["Actions:", *(f"- {name}: {line}" for name, line in request.action_lines)]
     lines.append(
         'Set status to "ok" and use the schema id and kind given above. '
-        + _SUCCESS_PAYLOAD[request.kind]
+        + (_FIRST_RUN_PAYLOAD if request.first_run else _SUCCESS_PAYLOAD[request.kind])
     )
     if _usable_examples(request):
         lines.append(_IDEA_EXAMPLES_RULE)
@@ -564,6 +613,9 @@ def _answer_schema(request: AssistRequest) -> dict[str, Any]:
     elif request.kind is SuggestionKind.TARGET_FIT_ADVICE:
         properties["target"] = {"enum": list(request.allowed_targets)}
         required.append("target")
+    elif request.kind is SuggestionKind.PHONE_ACTION:
+        properties["action"] = {"enum": [name for name, _line in request.action_lines]}
+        required.append("action")
     elif request.kind is SuggestionKind.PLAN_PROPOSAL:
         properties["steps"] = {
             "type": "array",
@@ -655,18 +707,25 @@ def _answer_schema(request: AssistRequest) -> dict[str, Any]:
         required.append("phrases")
     elif request.kind is SuggestionKind.REWORK_ADVICE:
         # The value is text: the runtime grammar has no number or boolean type, and the PC converts it per setting.
+        # A first run quotes the sentence first, so the words are found before a setting is named (PHONE-AI-SAY).
+        quote = (
+            {"quote": {"type": "string", "maxLength": MAX_ADVICE_GOAL_CHARS}}
+            if request.first_run
+            else {}
+        )
         properties["advice"] = {
             "type": "array",
-            "minItems": 1,
+            "minItems": 0 if request.first_run else 1,
             "maxItems": min(MAX_ADVICE, len(request.setting_lines)),
             "items": {
                 "type": "object",
                 "properties": {
+                    **quote,
                     "key": {"enum": [key for key, _line in request.setting_lines]},
                     "value": {"type": "string", "maxLength": MAX_ADVICE_VALUE_CHARS},
                     "why": {"type": "string", "maxLength": MAX_ADVICE_WHY_CHARS},
                 },
-                "required": ["key", "value", "why"],
+                "required": [*quote, "key", "value", "why"],
                 "additionalProperties": False,
             },
         }

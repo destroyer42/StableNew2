@@ -11,7 +11,8 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, wait_for
+from tests.phone_e2e.harness import RUN, hook, wait_for
+from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_batch_clips import controls, publish_engines
 from tests.phone_e2e.test_batch_clips import select as select_tiles
 from tests.phone_e2e.test_batch_fixes import fixes
@@ -30,7 +31,7 @@ def open_step(phone, count: int) -> None:
     """Select the first ``count`` tiles, Do ▾ > Step through."""
 
     select_tiles(phone, phone.locator(".grid .tile"), count)
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     phone.locator(".do-entry", has_text="Step through").click()
     expect(phone.locator(".step")).to_be_visible()
 
@@ -160,7 +161,7 @@ def test_the_picture_has_at_least_three_quarters_of_the_screen_at_both_phone_siz
 ) -> None:
     start(phone, gateway, 3)
     open_step(phone, 3)
-    for width, height in ((375, 812), (412, 915)):
+    for width, height in SIZES:
         phone.set_viewport_size({"width": width, "height": height})
         picture = phone.locator(".step-picture")
         expect(picture).to_be_visible()
@@ -223,9 +224,7 @@ def test_a_pc_that_offers_nothing_has_no_step_through(phone, gateway) -> None:
     expect(phone.locator(".grid .tile")).to_have_count(3)
     expect(phone.get_by_role("button", name="Step through ›")).to_have_count(0)
     select_tiles(phone, phone.locator(".grid .tile"), 2)
-    expect(phone.get_by_role("button", name="Do ▾")).to_have_count(
-        0
-    )  # nothing contributes: no button
+    expect(hook(phone, "core.do")).to_have_count(0)  # nothing contributes: no button
 
 
 def test_clip_marks_reach_make_clips_with_exactly_their_pictures_and_clips_are_left_out(

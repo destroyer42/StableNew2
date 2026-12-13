@@ -161,7 +161,7 @@ def test_the_window_rolls_once_the_publisher_has_caught_up(env):
 def test_the_window_reaches_back_to_the_last_time_it_caught_up(env):
     now = datetime.now(UTC)
     _meta(env, "publish_since", now - timedelta(days=40))
-    _meta(env, "publish_caught_up_at", now - timedelta(days=10))
+    _meta(env, "publish_caught_up_at_v2", now - timedelta(days=10))
     assert env.publisher.window_start() == int((now - timedelta(days=11)).timestamp() * 1_000_000)
 
 

@@ -20,7 +20,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from . import catalog_sections
+from . import catalog_sections, paging
 from .deploy_inbox import deployed_commit
 from .errors import GatewayError
 from .media import is_digest
@@ -37,6 +37,9 @@ from .web import EXCEPTION_HANDLERS, read_json, refusal
 
 COOKIE = "rg_session"
 COOKIE_AGE_S = 365 * 24 * 3600
+#: PHONE-UX-28: a phone in use gets its cookie again, for another COOKIE_AGE_S, once it is older than this.
+COOKIE_RENEW_AGE = timedelta(days=30)
+_RENEW = "review_gateway.renew_cookie"  # in a request's scope: the token whose cookie goes out with the answer
 REQUIRED_HEADER = "x-review-gateway"
 FAILED_PAIRINGS = 20
 FAILED_PAIRING_WINDOW = timedelta(minutes=10)
@@ -81,6 +84,25 @@ _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 _STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T[0-9:.]{8,15}(Z|\+00:00)")
 
 
+def _session_cookie(token: str) -> str:
+    """The ``Set-Cookie`` value for a phone's token, at pairing and at each renewal."""
+
+    response = Response()
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=COOKIE_AGE_S,
+        path="/",
+        secure=True,
+        httponly=True,
+        # Lax, not Strict: opening the page from a link in another app (a notification, a chat) must
+        # arrive paired. Forged requests stay blocked: every JSON API requires REQUIRED_HEADER, which a
+        # cross-site form or link cannot send, and Lax never sends the cookie on cross-site POSTs.
+        samesite="lax",
+    )
+    return response.headers["set-cookie"]
+
+
 def _groups_asked(request: Request) -> bool:
     """REVIEW-LANES: ``?groups=1`` asks for stage groups as one entry; any other value is the ungrouped list."""
 
@@ -106,6 +128,8 @@ class _Guard:
                 for name, value in _SECURITY_HEADERS.items():
                     headers[name] = value
                 headers.setdefault("Cache-Control", "no-store")
+                if _RENEW in scope:
+                    headers.append("Set-Cookie", _session_cookie(scope[_RENEW]))
             await send(message)
 
         names = {name for name, _value in scope["headers"]}
@@ -134,11 +158,29 @@ def build_phone_app(
     prefix = f'const VERSION = "{site.version}", COMMIT = "{commit[:12]}";\n'
     worker = prefix.encode() + site.worker
 
+    async def renew(request: Request, device: Device, token: str) -> None:
+        """PHONE-UX-28: give a phone in use its cookie again before it runs out, with the same token.
+
+        The token does not rotate: a phone that missed the one answer with a new token would be signed out, and
+        revocation, read on every request, is what ends a token. Only an ordinary API answer carries the cookie: a
+        picture is cached with its headers, and a held read can end after the phone has paired anew, when the old
+        cookie would replace the new one.
+        """
+
+        before = clock() - COOKIE_RENEW_AGE
+        if device.cookie_at >= before:
+            return
+        if not request.url.path.startswith("/api/") or "wait" in request.query_params:
+            return
+        if await run_in_threadpool(store.renew_cookie, device.device_id, before):
+            request.scope[_RENEW] = token
+
     async def session(request: Request, *, review: bool = True) -> Device:
         token = request.cookies.get(COOKIE, "")
         device = await run_in_threadpool(store.authenticate, token) if token else None
         if device is None:
             raise GatewayError(401, "not_enrolled")
+        await renew(request, device, token)
         if review and "review" not in device.scopes:
             raise GatewayError(403, "not_granted")
         return device
@@ -193,18 +235,7 @@ def build_phone_app(
             raise GatewayError(403, "invalid_code")
         device, token = enrolled
         response = JSONResponse({"device_id": device.device_id, "scopes": list(device.scopes)})
-        response.set_cookie(
-            COOKIE,
-            token,
-            max_age=COOKIE_AGE_S,
-            path="/",
-            secure=True,
-            httponly=True,
-            # Lax, not Strict: opening the page from a link in another app (a notification, a chat) must
-            # arrive paired. Forged requests stay blocked: every JSON API requires REQUIRED_HEADER, which a
-            # cross-site form or link cannot send, and Lax never sends the cookie on cross-site POSTs.
-            samesite="lax",
-        )
+        response.headers.append("Set-Cookie", _session_cookie(token))
         return response
 
     async def whoami(request: Request) -> Response:
@@ -225,7 +256,14 @@ def build_phone_app(
         if source is not None and source not in SOURCES:
             raise GatewayError(422, "invalid_request")
         grouped = _groups_asked(request)
-        return JSONResponse({"runs": await run_in_threadpool(store.runs, source, groups=grouped)})
+        page = paging.asked(request)
+        if page is None:
+            listed = await run_in_threadpool(store.runs, source, groups=grouped)
+            return JSONResponse({"runs": listed})
+        body = await run_in_threadpool(
+            store.runs_page, source, groups=grouped, after=page.after, limit=page.limit
+        )
+        return page.answer(body)
 
     async def sections(request: Request) -> Response:
         await session(request)
@@ -235,19 +273,25 @@ def build_phone_app(
             if name in SOURCES and _STAMP.fullmatch(value)
         }
         grouped = _groups_asked(request)
-        return JSONResponse(await run_in_threadpool(store.sections, seen, groups=grouped))
+        page = paging.asked(request)
+        body = await run_in_threadpool(store.sections, seen, groups=grouped)
+        if page is None:
+            return JSONResponse(body)
+        return page.answer(paging.section_page(body["sections"], SOURCES, page), now=body["now"])
 
     async def run(request: Request) -> Response:
         await session(request)
         run_id = request.path_params["run_id"]
         grouped = _groups_asked(request)
-        return JSONResponse(
-            {
-                "run_id": run_id,
-                "name": await run_in_threadpool(store.group_name, run_id),
-                "items": await run_in_threadpool(store.run_items, run_id, groups=grouped),
-            }
+        page = paging.asked(request)
+        head = {"run_id": run_id, "name": await run_in_threadpool(store.group_name, run_id)}
+        if page is None:
+            items = await run_in_threadpool(store.run_items, run_id, groups=grouped)
+            return JSONResponse({**head, "items": items})
+        body = await run_in_threadpool(
+            store.run_items_page, run_id, groups=grouped, after=page.after, limit=page.limit
         )
+        return page.answer({**head, **body})
 
     async def status(request: Request) -> Response:
         device = await session(request)

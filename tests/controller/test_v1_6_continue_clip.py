@@ -27,6 +27,7 @@ from src.queue.job_model import JobStatus
 from src.video.motion_intent import compose_prompt
 from src.video.sequence_ledger import sha256_of
 from src.video.sequence_plan import ROOT_PARENT
+from src.video.storyboard_motion import PROMPT_ENGINE_FOR_DRIVEN_ROOT
 from src.video.storyboard_root import StoryboardRootError, clip_last_frame
 from src.video.storyboard_tree_store import StoryboardTreeStore
 from tests.helpers.storyboard_380 import (
@@ -165,16 +166,31 @@ def test_a_clip_already_in_a_storyboard_extends_it(tmp_path: Path) -> None:
     assert found is not None and found[1] == first.take_ids[0]
 
 
-def test_a_driving_video_clip_cannot_be_a_storyboard_take(tmp_path: Path) -> None:
-    repo, job_id = refused_job(tmp_path, "driving_video")
+def test_an_engine_with_its_own_controls_cannot_make_a_storyboard_take(tmp_path: Path) -> None:
+    repo, job_id = refused_job(tmp_path, "own_controls")
     service, jobs = _service(tmp_path, repo)
 
     clip = inspect_continuation(service, job_id)
 
-    assert not clip.takes_storyboard and "driving video" in clip.reason
-    with pytest.raises(ContinueRefused, match="driving video"):
+    assert not clip.takes_storyboard and "declares operator controls" in clip.reason
+    with pytest.raises(ContinueRefused, match="declares operator controls"):
         continue_clip(service, clip, prompt="on")
     assert service.store.list_trees() == [] and jobs.njrs == []
+
+
+def test_a_clip_that_followed_a_driving_video_continues_on_the_prompt_engine(
+    tmp_path: Path,
+) -> None:
+    """STORY-MIX: its own engine cannot run from words alone, so the Continue names the one that will run."""
+
+    repo, job_id = refused_job(tmp_path, "driving_video")
+    service, _jobs = _service(tmp_path, repo)
+
+    clip = inspect_continuation(service, job_id)
+
+    assert clip.takes_storyboard and clip.reason == ""
+    assert (clip.workflow_id, clip.workflow_version) == PROMPT_ENGINE_FOR_DRIVEN_ROOT
+    assert not clip.experimental and clip.fps == 24 and clip.negative_prompt == ""
 
 
 @pytest.mark.parametrize("kind", ["svd", "not_completed"])

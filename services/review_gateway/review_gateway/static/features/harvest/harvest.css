@@ -6,17 +6,17 @@
   inset: auto 0 0 0;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  background: rgb(0 0 0 / 0.85);
-  font-size: 0.85rem;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  background: var(--shade-strong);
+  font-size: var(--text-s);
 }
 .harvest-note[hidden] { display: none; }
 .harvest-note span { flex: 1; }
-.harvest-note button { flex: none; padding: 0.2rem 0.65rem; }
+.harvest-note button { flex: none; padding: var(--s1) var(--s3); }
 
 /* row 1: the scrub bar with the chosen part */
-.harvest-scrub { display: flex; align-items: center; gap: 0.5rem; height: 2rem; flex: none; padding: 0 0.6rem; }
+.harvest-scrub { display: flex; align-items: center; gap: var(--s2); height: 2rem; flex: none; padding: 0 var(--s2); }
 .harvest-track { position: relative; display: flex; flex: 1; align-items: center; min-width: 0; }
 .harvest-track input { position: relative; width: 100%; margin: 0; }
 .harvest-part {
@@ -25,18 +25,18 @@
   height: 0.8rem;
   transform: translateY(-50%);
   border-radius: 0.2rem;
-  background: rgb(76 141 255 / 0.55);
+  background: var(--accent-mid);
   pointer-events: none;
 }
 .harvest-part[hidden] { display: none; }
-.harvest-span { flex: none; font-size: 0.8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.harvest-span { flex: none; font-size: var(--text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* row 2: one frame back, Start, End, one frame on */
-.harvest-marks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; height: 2.5rem; flex: none; padding: 0 0.5rem; }
-.harvest-marks button { padding: 0; font-size: 0.85rem; white-space: nowrap; }
+.harvest-marks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); height: 2.5rem; flex: none; padding: 0 var(--s2); }
+.harvest-marks button { padding: 0; font-size: var(--text-s); white-space: nowrap; }
 .harvest-marks button[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
 .harvest-marks button:disabled { opacity: 0.35; }
-.actions.harvest-actions { grid-template-columns: 1fr; padding-top: 0.25rem; }
+.actions.harvest-actions { grid-template-columns: 1fr; padding-top: var(--s1); }
 
 /* the sheet */
 .harvest-motions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }

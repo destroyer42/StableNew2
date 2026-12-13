@@ -113,6 +113,7 @@ def test_the_page_names_its_features_and_links_their_styles_in_that_order(rig) -
     version = version_of(rig)
     assert re.findall(r'<link rel="stylesheet" href="([^"]+)">', index) == [
         f"/s/{version}/core/core.css",
+        f"/s/{version}/core/kit/kit.css",  # PHONE-UX-03: the component kit
         *(
             f"/s/{version}/features/{name}/{name}.css"
             for name in names

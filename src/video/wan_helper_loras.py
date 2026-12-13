@@ -217,9 +217,20 @@ def check_sequence_helpers(plan: Mapping[str, Any], frozen: Any) -> None:
     The plan must have frozen that same record into every segment (``freeze_sequence_plan`` does, and refuses a
     segment on an engine without helpers, naming it); a plan that does not carry it is refused, never queued with the
     helpers dropped.  (A Storyboard take stored by CONT-1 has the job's record only and is never built again: it
-    replays from its stored plan, where each segment inherits that record.)"""
+    replays from its stored plan, where each segment inherits that record.)
 
-    segments = list(plan.get("segments") or ())
+    STORY-MIX: a storyboard shot that follows a driving clip takes no helpers and states none; the others must."""
+
+    segments = [
+        segment
+        for segment in plan.get("segments") or ()
+        if not (
+            plan.get("storyboard")
+            and isinstance(segment, Mapping)
+            and segment.get("driver")
+            and not segment.get("helper_loras")
+        )
+    ]
     wanted = [dict(slot) for slot in frozen or ()]
     carried = [
         [dict(slot) for slot in segment.get("helper_loras") or ()]

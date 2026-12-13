@@ -28,6 +28,8 @@ SAVE_CLASS = {
     "motion": "SaveVideo",
     "redraw": "SaveImage",
     "edit": "SaveImage",
+    # any graph that was made to save frames where its kind saves a video (CONT-6)
+    "frames": "SaveImage",
 }
 
 __all__ = [
@@ -175,8 +177,8 @@ def _dimensions(plan: Mapping[str, Any]) -> dict[str, int]:
     return {"width": int(plan["size"][0]), "height": int(plan["size"][1])}
 
 
-def continue_graph(plan: Mapping[str, Any], clip: plan_mod.Clip) -> Graph:
-    """Today's Continue from the redrawn frame (saves frames, not a video file)."""
+def continue_graph(plan: Mapping[str, Any], clip: plan_mod.Clip, image: str | None = None) -> Graph:
+    """Today's Continue from the redrawn frame, or from ``image`` (saves frames, not a video file)."""
 
     from src.video.workflow_catalog_wan_a14b import (
         WAN_A14B_DEFAULT_NEGATIVE,
@@ -192,7 +194,7 @@ def continue_graph(plan: Mapping[str, Any], clip: plan_mod.Clip) -> Graph:
     request = _request(
         clip,
         stage_config,
-        name_of(clip.case, "redrawn"),
+        image or name_of(clip.case, "redrawn"),
         case["prompt"],
         WAN_A14B_DEFAULT_NEGATIVE,
     )
@@ -209,7 +211,11 @@ def animate_spec(plan: Mapping[str, Any]) -> Any:
     raise KeyError(f"the catalog has no workflow {wanted}")
 
 
-def motion_graph(plan: Mapping[str, Any], clip: plan_mod.Clip) -> Graph:
+def motion_graph(
+    plan: Mapping[str, Any], clip: plan_mod.Clip, reference: str | None = None
+) -> Graph:
+    """The motion-driven clip; ``reference`` names an upload other than the original picture."""
+
     from src.video.workflow_catalog_wan_animate2 import WAN_ANIMATE2_DEFAULT_NEGATIVE
 
     arm, case = plan["arms"]["motion"], plan_mod.case_of(plan, clip.case)
@@ -224,7 +230,7 @@ def motion_graph(plan: Mapping[str, Any], clip: plan_mod.Clip) -> Graph:
         "pose_video_path": name_of(case["driver"], "driver", ".mp4"),
         "source_preparation": {
             "target_dimensions": _dimensions(plan),
-            "prepared_image_path": name_of(clip.case, "picture"),
+            "prepared_image_path": reference or name_of(clip.case, "picture"),
         },
     }
     request = _request(

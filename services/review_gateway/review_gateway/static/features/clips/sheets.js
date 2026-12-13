@@ -4,6 +4,7 @@
 import { bus } from "../../core/bus.js";
 import { recipesEditable, section, settingsFor } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { t } from "../../core/labels.js";
 import { slots } from "../../core/slots.js";
 import { againSheet } from "./again.js";
 import { againBatchSheet } from "./again_batch.js";
@@ -23,9 +24,22 @@ import { applyReport, cut, nearest, seconds } from "../../core/applied.js";
 const frameSeconds = (engine, index) => engine.length.presets_frames[index] / engine.length.fps;
 const lengthText = (engine, index) => `${engine.length.presets_s[index].toFixed(1)} s`;
 
+// What a suggestion set and what this form could not take, in one line each.
+function suggestedLine({ filled, skipped }) {
+  const list = (items, why, join) =>
+    items.map((item) => `${item.label.toLowerCase()}${item[why] ? ` (${item[why]})` : ""}`).join(join);
+  return [
+    filled.length ? t("clips.suggested", { list: list(filled, "detail", ", ") }) : "",
+    skipped.length ? t("clips.not_set", { list: list(skipped, "reason", "; ") }) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 // The sheet around a form: shown again after "Back" or a refusal, with what the owner had chosen. "form:apply" fills
-// it: ``fill`` sets a field from a suggestion by the PC's setting key (PHONE-CONTROL P7); a recipe goes to
-// ``apply(values)``, which also sets the length, the seed and an experimental engine, and is named in the request
+// it. A recipe or an AI suggestion goes to ``apply(values, report, suggested)``, which sets every setting this form has
+// and reports what it could not; a suggestion changes only what it names, and its id goes with the request. ``fill``
+// sets a field from anything else (a saved motion idea) by the PC's setting key. A recipe is named in the request
 // (P5). ``values()`` is what the sheet holds, for "Save as recipe"; ``shown()`` runs each time the form is drawn.
 // RECIPES-2: a recipe holds everything the form holds, so ``values`` is not only what a request would send.
 // PB-2: a sheet about many pictures has no ``item``; its ``ask(params, back)`` and ``context`` (``batch``: how many)
@@ -33,11 +47,16 @@ const lengthText = (engine, index) => `${engine.length.presets_s[index].toFixed(
 function frame(item, action, title, fields, read, attest, fill = {}, hooks = {}) {
   const { values = () => ({}), apply = () => {}, shown = () => {}, context = {} } = hooks;
   const ask = hooks.ask || ((params, back) => askClip(item, action, params, back));
-  const error = el("p", { class: "error", role: "alert" });
+  const error = el("p", { class: "error", role: "alert", hook: "clips.problem" });
+  const said = el("p", { class: "muted setting-from", role: "status", hook: "clips.suggested" });
+  said.hidden = true;
   let recipe = null;
-  const applied = ({ target, values: wanted = {}, recipe: named, name = "" }) => {
+  let suggestion = ""; // as core/controls.js keeps it: every later fill replaces it
+  const applied = ({ target, values: wanted = {}, recipe: named, suggestion: from, name = "" }) => {
     if (!fields[0].isConnected) return bus.off("form:apply", applied);
     if (target !== action) return;
+    suggestion = typeof from === "string" ? from : "";
+    said.hidden = true;
     if (named) {
       // RC-4: the form says what it set and what it could not (never a refusal); the Recipes tool shows it.
       const report = applyReport(name);
@@ -47,7 +66,19 @@ function frame(item, action, title, fields, read, attest, fill = {}, hooks = {})
       bus.emit("form:applied", { target, ...report });
       return;
     }
-    for (const [key, value] of Object.entries(wanted)) fill[key]?.(value);
+    if (!suggestion) {
+      for (const [key, value] of Object.entries(wanted)) fill[key]?.(value);
+      return;
+    }
+    // A movement step that is off changes nothing, so it is not something the form failed to set.
+    const changes = Object.fromEntries(
+      Object.entries(wanted).filter(([key, value]) => value !== false || !["more_motion", "less_motion"].includes(key)),
+    );
+    const report = applyReport();
+    apply(changes, report, true);
+    report.rest(changes);
+    said.textContent = suggestedLine(report);
+    said.hidden = !said.textContent;
   };
   bus.on("form:apply", applied);
   const send = () => {
@@ -57,7 +88,8 @@ function frame(item, action, title, fields, read, attest, fill = {}, hooks = {})
       error.textContent = found.problem;
       return;
     }
-    ask(recipe ? { ...found.params, recipe } : found.params, show);
+    const assist = suggestion ? { suggestion_id: suggestion } : null;
+    ask({ ...found.params, ...(recipe ? { recipe } : {}), ...(assist ? { assist } : {}) }, show);
   };
   const show = (refusal) => {
     attest.reset(refusal && refusal.tick);
@@ -68,10 +100,11 @@ function frame(item, action, title, fields, read, attest, fill = {}, hooks = {})
       el("h2", { text: title }),
       ...fields,
       tools.length ? el("div", { class: "form-tools" }, tools) : null,
+      said,
       error,
       el("div", { class: "sheet-actions" }, [
         el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
-        el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: send }),
+        el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: send, hook: "clips.ask" }),
       ]),
     );
     shown();
@@ -203,7 +236,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   const offers = (select, value) => typeof value === "string" && [...select.options].some((option) => option.value === value);
   // A recipe's engine (shown even when it is experimental), length, preset, words, seed and smoothing.
   // RC-4: what the recipe holds and this sheet can use is set; ``report`` names the rest (the desktop's rule).
-  const apply = (wanted, report) => {
+  const apply = (wanted, report, suggested = false) => {
     if (wanted.workflow_id !== undefined) {
       const engine = all.find((candidate) => candidate.id === wanted.workflow_id);
       if (!engine) report.skip("workflow_id", `engine “${wanted.workflow_id}” is not offered by this PC`);
@@ -251,7 +284,7 @@ function makeSheet(item, batch = null, done = () => {}) {
       if (wanted[key] !== undefined) report.skip(key, key === "frame" ? "this form has no start frame" : "only Again with changes moves the movement by a step");
     }
     refresh();
-    report.helpers(helpers.set(wanted));
+    report.helpers(suggested ? helpers.suggest(wanted) : helpers.set(wanted));
   };
   const fields = [
     ...(batch ? [] : slots.render("clip.modes", { item })), // PM-3: From words | Follow a movement

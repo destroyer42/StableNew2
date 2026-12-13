@@ -16,7 +16,7 @@ In Video Workflow, expand Advanced → Multi-shot sequence. A Storyboard is edit
    Missing files can stay in a saved draft. A changed source/anchor blocks queueing until **Accept Current Media** explicitly records the current bytes;
    save again to retain that acceptance. The button links existing files and never edits them.
 6. Reopened drafts retain their exact workflow version. **Use Selected Workflow** explicitly adopts the version currently selected in the main form.
-   Experimental authorization is per job and is never restored from a draft. Fun Control/driving-video workflows remain incompatible with this editor; a driven sequence segment (VUX-9b) is built only by `src/controller/two_shot_clip.py`, never from a Storyboard form.
+   Experimental authorization is per job and is never restored from a draft. Fun Control/driving-video workflows remain incompatible with this editor; driven segments come only from `src/controller/two_shot_clip.py` (VUX-9b) and motion-driven takes (below).
 7. **Queue Sequence** submits the displayed snapshot/order through existing sequence admission to one immutable NJR and one queue row. Refusals are inline,
    before any submission. Later edits affect only the authoring draft. **Unsaved changes** remains visible until the current draft is saved.
 
@@ -35,7 +35,7 @@ The **Storyboard** tab (Motion group, after Video Workflow) grows a scene from f
 the linear **Storyboard** drafts above (the Multi-shot sequence form under Video Workflow > Advanced): those start from a
 still image and stay exactly as they are; the shared word is a known wording overlap until the tab covers the same ground.
 
-- **From Video Workflow (V1-6):** **Continue this clip** (Recent outputs, Job History) queues one take from a finished clip's last frame without opening this tab. It extends the Storyboard that holds the clip, or creates one titled *Continued: …*; everything below then applies to it (`docs/Subsystems/Video/VIDEO_PIPELINE.md` section 4). The take keeps the continued clip's scene prompt (new motion words replace only its motion phrase), negative prompt, length and helper LoRAs (CONT-1). A Continue made in the Storyboard tab itself is as before: its rows say the prompt and negative, and it carries no helpers. Keeping the person over several Continues: [CONT-5](../../work_packages/CONT-4_continue_returns_to_original_picture.md), not built.
+- **From Video Workflow (V1-6):** **Continue this clip** (Recent outputs, Job History) queues one take from a finished clip's last frame without opening this tab. It extends the Storyboard that holds the clip, or creates one titled *Continued: …*; everything below then applies to it (`docs/Subsystems/Video/VIDEO_PIPELINE.md` section 4). The take keeps the continued clip's scene prompt (new motion words replace only its motion phrase), negative prompt, length and helper LoRAs (CONT-1). A Continue made in the Storyboard tab itself is as before: its rows say the prompt and negative, and it carries no helpers. Keeping the person over several Continues: a motion-driven take, below.
 - **Start (PR-VID-STORY-IMPORT):** **New from clip or image…** opens a non-modal picker with **Browse for video clip…** and
   **Browse for still image…** (no job id is typed). The clip browser is the operating system's file dialog; it opens in the
   output root's `movie_clips` folder (the output root itself, or the home folder, when that is missing), filters `*.mp4` and
@@ -79,7 +79,7 @@ still image and stay exactly as they are; the shared word is a known wording ove
   under the rows says which). Seed is **Random** (a seed is drawn when the row is queued; this is the default) or **Fixed**
   (a whole number 0-2147483647, the existing seed contract; anything else is refused inline before anything is submitted).
   Hovering the headers, the seed controls and Parallel/Sequential explains them. **Parallel** queues one single-clip job per row; **Sequential**
-  queues one chained job. The engine line is inherited and read-only. **Preview** submits nothing. A take whose frames are
+  queues one chained job. The engine line shows the root's engine and is read-only. **Preview** submits nothing. A take whose frames are
   missing or changed cannot be continued (its existing stitched MP4 still plays). **Write with AI…** is present and disabled
   with its reason.
 - **Compare these side by side** plays the finished siblings' own clips in synchronized playback (no ratings).
@@ -93,10 +93,19 @@ still image and stay exactly as they are; the shared word is a known wording ove
   root; nothing is queued. A job the tab cannot root (not a completed Comfy video job, a missing frame) is refused in the
   tab's status line.
 
+### Prompt-driven and motion-driven takes (STORY-MIX)
+
+A take is prompt-driven (the default) unless its record has a `motion` block. A motion-driven take starts on the same
+hand-off frame but runs `wan_animate2_drive_continue_i2v_v1` 1.0.0 (experimental, so per-job opt-in): it follows a driving
+clip, reads the Storyboard's original picture again and carries on the camera before it. Rows and chains mix both kinds.
+The cut keeps its root's rate (121 frames at 24 fps join a 16 fps cut as 81). Motion shots take no helpers. A driven clip
+can be a root; its prompt takes run `wan22_i2v_a14b_4step_full_picture_v1` 1.1.0. Each Continue row on the PC picks
+the kind. Controls, refusals and what is not shown: `docs/work_packages/STORY-MIX_prompt_and_motion_takes.md`.
+
 Acceptance boundary: deterministic tests only (Tk-free contract and projection tests, Tk tests with a fake service and real
 PNG frames, the gate). **On hardware:** only the V1-6 harness run of 2026-11-28 (A14B 1.0.0 continuation takes with stitched cuts, unrated; `docs/work_packages/V1_motion_controls.md` section 15). **NOT TESTED:** live use of the tab.
-Rob's first live use is the demonstration: one clip, three parallel takes, then one take continued with a two-row
-sequential run. Nothing here is a qualification claim.
+Rob's first live use is the demonstration: one clip, three parallel takes, then one continued for two rows. Nothing here
+is a qualification claim.
 
 ## Proposed later contract: verified suffix regeneration
 

@@ -11,6 +11,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, open_action, pair, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_helpers import (
     TAKES,
     make_sheet,
@@ -33,7 +34,7 @@ LONG = "blurry, watermark, extra fingers, " * 12
 
 @pytest.fixture(autouse=True)
 def _narrow_phone(phone) -> None:
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
 
 
 def clip(number: int, name: str, target: str = "make_video", **values: Any) -> dict[str, Any]:
@@ -158,7 +159,7 @@ def test_a_recipe_is_edited_whole_and_saved_after_the_summary(phone, gateway) ->
     expect(box(phone, "Negative prompt")).to_have_value(LONG.strip())
     hidden = box(phone, "Negative prompt").evaluate("node => node.scrollHeight - node.clientHeight")
     assert hidden <= 1, "all of a long prompt is on screen"
-    assert phone.evaluate("document.documentElement.scrollWidth") <= 375
+    assert phone.evaluate("document.documentElement.scrollWidth") <= PHONE[0]
 
     box(phone, "Motion words").fill("bows")
     box(phone, "Negative prompt").fill("")  # no longer in the recipe

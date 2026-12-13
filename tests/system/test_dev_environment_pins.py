@@ -50,21 +50,32 @@ def test_the_ruff_pin_is_identical_in_every_place_it_is_declared() -> None:
 
     pyproject = tomllib.loads(_read("pyproject.toml"))
     assert f"ruff=={version}" in pyproject["project"]["optional-dependencies"]["dev"]
-    assert (
-        f"rev: v{version}"
-        in _read(".pre-commit-config.yaml").split("astral-sh/ruff-pre-commit")[1][:80]
-    )
 
 
-def test_the_pytest_pin_does_not_contradict_the_runtime_constraints() -> None:
-    dev = next(
-        r for r in _requirements("requirements-dev.txt") if canonicalize_name(r.name) == "pytest"
-    )
-    pinned = next(iter(dev.specifier)).version
-    constraint_lines = _read("constraints/windows-py314-cu130.txt").splitlines()
-    assert f"pytest=={pinned}" in constraint_lines, (
-        "dev pytest and the Windows runtime pin must agree"
-    )
+def test_pre_commit_runs_lint_and_types_the_way_the_pr_gate_does() -> None:
+    config = _read(".pre-commit-config.yaml")
+    gate = _read("tools/ci/run_pr_gate.py")
+
+    assert "entry: python -m ruff check ." in config
+    for script in ("run_ruff_ratchets.py", "run_mypy_smoke.py", "run_mypy_ratchet.py"):
+        assert f"entry: python tools/ci/{script}" in config
+        assert f"tools/ci/{script}" in gate
+    # A separately versioned mirror would be a second, drifting copy of the gate's tools.
+    assert "ruff-pre-commit" not in config and "mirrors-mypy" not in config
+
+
+def test_test_only_tools_are_pinned_in_the_dev_file_and_absent_from_the_runtime() -> None:
+    test_only = {"pytest", "pytest-cov", "requests-mock"}
+    dev = {canonicalize_name(r.name): r for r in _requirements("requirements-dev.txt")}
+    runtime = {canonicalize_name(r.name) for rel in REQUIREMENT_FILES for r in _requirements(rel)}
+    constrained = {
+        canonicalize_name(r.name) for r in _requirements("constraints/windows-py314-cu130.txt")
+    }
+
+    for name in test_only:
+        assert [s.operator for s in dev[name].specifier] == ["=="], f"{name} must be pinned with =="
+    assert not test_only & runtime
+    assert not test_only & constrained
 
 
 def test_workflows_install_the_dev_lock_instead_of_unpinned_tools() -> None:
@@ -107,7 +118,7 @@ IMPORT_TO_DISTRIBUTION = {
     "spandrel_extra_arches": "spandrel-extra-arches",
 }
 #: Provided transitively by a declared tool (documented here so a new entry needs a conscious decision).
-TRANSITIVE = {"packaging": "installed with pytest"}
+TRANSITIVE = {"packaging": "installed with onnxruntime"}
 LOCAL_ROOTS = {"src", "tools", "scripts", "tests", "__future__"}
 
 

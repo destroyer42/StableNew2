@@ -37,10 +37,16 @@ from src.video.sequence_plan import (
     StoryboardPlanLink,
     default_overlap,
 )
-from src.video.storyboard import timestamp
 from src.video.storyboard_cut import CutManifest
 from src.video.storyboard_cuts import read_job, root_cut, take_cut, write_lead_in
 from src.video.storyboard_import import ClipImporter, ClipImportPlan
+from src.video.storyboard_mix import Shot, checked_shots, resolve_shots, take_job
+from src.video.storyboard_motion import MotionTakeError
+from src.video.storyboard_original import (
+    OriginalPicture,
+    OriginalPictureError,
+    resolve_original_picture,
+)
 from src.video.storyboard_projection import TakeView, first_missing_frame, project_storyboard
 from src.video.storyboard_reconcile import adopt_job
 from src.video.storyboard_requests import (
@@ -49,6 +55,9 @@ from src.video.storyboard_requests import (
     ContinueResult,
     ContinueRow,
     Mode,
+    check_rows,
+    draw_seeds,
+    pending_takes,
 )
 from src.video.storyboard_root import (
     PreparedRoot,
@@ -57,7 +66,6 @@ from src.video.storyboard_root import (
 )
 from src.video.storyboard_smoothing import smoothed_lead_in
 from src.video.storyboard_tree import (
-    MAX_ROWS,
     StoryboardTree,
     StoryboardTreeError,
     Take,
@@ -65,7 +73,7 @@ from src.video.storyboard_tree import (
     check_storyboard_id,
 )
 from src.video.storyboard_tree_store import StoryboardTreeStore
-from src.video.video_workflow_intent import EXPERIMENTAL_OPT_IN_FIELD, parse_seed_input
+from src.video.video_workflow_intent import EXPERIMENTAL_OPT_IN_FIELD
 from src.video.video_workflow_njr_builder import (
     FrozenVideoInputs,
     VideoWorkflowBuild,
@@ -73,7 +81,6 @@ from src.video.video_workflow_njr_builder import (
 )
 from src.video.wan_helper_loras import HELPER_LORAS_KEY
 from src.video.workflow_contracts import WORKFLOW_GOVERNANCE_EXPERIMENTAL
-from src.video.workflow_frame_count import parse_frame_count
 
 #: How many of the newest repository jobs reconciliation reads (a bounded read; no new table or index).
 RECONCILE_WINDOW: Final = 200
@@ -232,27 +239,71 @@ class StoryboardSubmissionService:
             return False
         return getattr(spec, "governance_state", None) == WORKFLOW_GOVERNANCE_EXPERIMENTAL
 
+    def opt_in_needed(self, request: ContinueRequest) -> bool:
+        """True when any take of ``request`` runs an experimental engine (STORY-MIX: a motion-driven one does)."""
+
+        tree = self.store.load(request.storyboard_id)
+        try:
+            shots = self._shots(tree, request, request.rows)
+        except (KeyError, ValueError):
+            return self.needs_experimental_opt_in(tree)
+        return any(bool(getattr(shot.spec, "is_experimental", False)) for shot in shots)
+
+    def original_picture(self, tree: StoryboardTree) -> OriginalPicture:
+        """The picture a motion-driven take of ``tree`` re-reads (read only); refused in plain words when there is none."""
+
+        try:
+            return resolve_original_picture(tree.root, self._repo(), self.store.load)
+        except OriginalPictureError as exc:
+            raise StoryboardTreeError(str(exc)) from exc
+
     def output_root(self) -> str:
         return self._output_root()
+
+    # ------------------------------------------------------------------------------------------ engines
+
+    def _shots(
+        self, tree: StoryboardTree, request: ContinueRequest, rows: Sequence[ContinueRow]
+    ) -> tuple[Shot, ...]:
+        """Each row's engine and length on the cut (``src/video/storyboard_mix.py``)."""
+
+        return resolve_shots(rows, self._form(tree, request), tree.root, self._njr_builder.spec_for)
+
+    def _checked_shots(
+        self, tree: StoryboardTree, request: ContinueRequest, *, after_still: bool
+    ) -> tuple[tuple[Shot, ...], tuple[str, ...]]:
+        """The shots of a Continue and what to tell the operator; raises for one that cannot be made."""
+
+        form = self._form(tree, request)
+        try:
+            shots, notes = checked_shots(
+                request, form, tree.root, self._njr_builder.spec_for, after_still=after_still
+            )
+        except MotionTakeError as exc:
+            raise StoryboardTreeError(str(exc)) from exc
+        if any(shot.row.motion is not None for shot in shots):
+            note = self.original_picture(tree).note
+            notes += (note,) if note else ()
+        return shots, notes
 
     # ------------------------------------------------------------------------------------------ preview
 
     def preview(self, request: ContinueRequest) -> ContinuePreview:
         """The frozen summary of a Continue; nothing is drawn, written or submitted."""
 
-        rows = _check_rows(request)
+        rows = check_rows(request)
         tree = self.store.load(request.storyboard_id)
         cut = self._lead_in_cut(tree, request)
-        form = self._form(tree, request)
-        spec = self._njr_builder.spec_for(form)
-        frames = parse_frame_count(spec, form.get("frame_count"))
+        shots, notes = self._checked_shots(tree, request, after_still=cut is None)
+        spec = shots[0].spec
         lead_in = 0 if cut is None else len(cut.frames)
-        first = frames - (LEAD_IN_OVERLAP if cut is not None else 0)
-        if request.mode == "parallel":
-            jobs, total = len(rows), lead_in + first
+        own = LEAD_IN_OVERLAP if cut is not None else 0
+        if request.mode == "parallel":  # one job per row; the longest, when their lengths differ
+            jobs, total = len(rows), lead_in + max(shot.on_cut for shot in shots) - own
         else:
-            later = sum(frames - default_overlap(ANCHOR_CARRY, i) for i in range(1, len(rows)))
-            jobs, total = 1, lead_in + first + later
+            rest = enumerate(shots[1:], start=1)
+            later = sum(shot.on_cut - default_overlap(ANCHOR_CARRY, i) for i, shot in rest)
+            jobs, total = 1, lead_in + shots[0].on_cut - own + later
         return ContinuePreview(
             jobs=jobs,
             segments=len(rows),
@@ -262,6 +313,7 @@ class StoryboardSubmissionService:
             workflow_id=str(spec.workflow_id),
             workflow_version=str(spec.workflow_version),
             seeds=tuple(row.seed.strip() or "random" for row in rows),
+            notes=notes,
         )
 
     # ------------------------------------------------------------------------------------------ submit
@@ -279,13 +331,14 @@ class StoryboardSubmissionService:
         raise only when nothing was admitted.
         """
 
-        rows = _check_rows(request)
+        rows = check_rows(request)
         tree = self.store.load(request.storyboard_id)
         if tree.revision != request.expected_revision:
             raise StoryboardTreeError(
                 "Revision conflict: the storyboard changed since it was shown; reopen it. Nothing queued."
             )
         cut = self._lead_in_cut(tree, request)
+        self._checked_shots(tree, request, after_still=cut is None)  # before anything is written
         batch_id = self._new_id()
         lead_in = (
             None
@@ -293,8 +346,8 @@ class StoryboardSubmissionService:
             else write_lead_in(self._output_root(), tree.storyboard_id, batch_id, cut)
         )
         smoothed = smoothed_lead_in(self._repo(), tree, request, lead_in, self._output_root())
-        seeds = self._draw_seeds(rows)
-        takes = self._pending_takes(request, rows, batch_id)
+        seeds = draw_seeds(rows, self._draw_seed)
+        takes = pending_takes(request, rows, batch_id, self._new_id)
         pending = tree
         for take in takes:
             pending = pending.with_take(take)
@@ -350,14 +403,20 @@ class StoryboardSubmissionService:
         """Build job ``position``'s NJR (one per row in parallel, one for a chain); nothing is queued."""
 
         form = self._form(tree, request)
-        frames = parse_frame_count(self._njr_builder.spec_for(form), form.get("frame_count"))
-        segments: list[dict[str, Any]] = []
-        for row, seed in zip(rows, seeds, strict=True):
-            segment: dict[str, Any] = {"frame_count": frames, "prompt": row.prompt, "seed": seed}
-            if row.negative_prompt.strip():
-                segment["negative_prompt"] = row.negative_prompt
-            segments.append(segment)
-        form.update({"prompt": rows[0].prompt, "seed": seeds[0]})
+        shots = self._shots(tree, request, rows)
+        source = tree.root.image_path if lead_in is None else lead_in.handoff_path
+        form, intent = take_job(
+            shots,
+            seeds,
+            form,
+            tree.root.fps,
+            negative_for=self._njr_builder.resolved_negative_prompt,
+            picture=source,
+            output_root=self._output_root(),
+        )
+        original = None
+        if any(row.motion is not None for row in rows):
+            original = self.original_picture(tree).to_source()
         link = StoryboardPlanLink(
             storyboard_id=tree.storyboard_id,
             parent_id=request.parent_id,
@@ -365,22 +424,17 @@ class StoryboardSubmissionService:
             handoff_index=request.handoff_index,
             lead_in=lead_in,
         )
-        check_frozen = None
-        if lead_in is None:
-            source = tree.root.image_path
-            check_frozen = _still_unchanged(tree.root)
-        else:
-            source = lead_in.handoff_path
         return build_sequence_njr(
             njr_builder=self._njr_builder,
             registry=self._registry,
             source_image_path=source,
             form_data=form,
-            sequence_intent={"segments": segments},
+            sequence_intent=intent,
             storyboard=link,
             exact_source=lead_in is not None,
-            check_frozen=check_frozen,
+            check_frozen=_still_unchanged(tree.root) if lead_in is None else None,
             lead_in_smoothed=lead_in_smoothed,
+            original=original,
         )
 
     def _form(self, tree: StoryboardTree, request: ContinueRequest) -> dict[str, Any]:
@@ -400,50 +454,6 @@ class StoryboardSubmissionService:
         if request.helper_loras is not None:  # CONT-1: each Continue says its own, even none
             form[HELPER_LORAS_KEY] = [dict(slot) for slot in request.helper_loras]
         return form
-
-    def _draw_seeds(self, rows: tuple[ContinueRow, ...]) -> tuple[str, ...]:
-        """Blank or ``random`` rows draw a seed, redrawn until it differs from every other seed in the batch."""
-
-        used = {row.seed.strip() for row in rows if row.seed.strip().lower() not in ("", "random")}
-        seeds: list[str] = []
-        for row in rows:
-            text = row.seed.strip()
-            if text.lower() in ("", "random"):
-                text = str(self._draw_seed())
-                while text in used:
-                    text = str(self._draw_seed())
-                used.add(text)
-            seeds.append(text)
-        return tuple(seeds)
-
-    def _pending_takes(
-        self, request: ContinueRequest, rows: tuple[ContinueRow, ...], batch_id: str
-    ) -> tuple[Take, ...]:
-        now = timestamp()
-        takes: list[Take] = []
-        for position, row in enumerate(rows):
-            chained = request.mode == "sequential" and position > 0
-            takes.append(
-                Take.from_dict(
-                    {
-                        "take_id": self._new_id(),
-                        "parent_id": takes[-1].take_id if chained else request.parent_id,
-                        "handoff_index": None if chained else request.handoff_index,
-                        "mode": request.mode,
-                        "batch_id": batch_id,
-                        "chain_position": position if request.mode == "sequential" else 0,
-                        "segment_index": position if request.mode == "sequential" else 0,
-                        "prompt": row.prompt,
-                        "negative_prompt": row.negative_prompt,
-                        "seed_intent": row.seed.strip(),
-                        "attempts": [],
-                        "replay_of": None,
-                        "mark": "none",
-                        "created_at": now,
-                    }
-                )
-            )
-        return tuple(takes)
 
     @staticmethod
     def _groups(
@@ -542,22 +552,6 @@ class StoryboardSubmissionService:
 def _check_title(title: str) -> None:
     if not isinstance(title, str) or not title.strip():
         raise StoryboardTreeError("A storyboard needs a title.")
-
-
-def _check_rows(request: ContinueRequest) -> tuple[ContinueRow, ...]:
-    rows = tuple(request.rows)
-    if not 1 <= len(rows) <= MAX_ROWS:
-        raise StoryboardTreeError(f"A Continue has 1 to {MAX_ROWS} rows, not {len(rows)}.")
-    if request.mode not in ("parallel", "sequential"):
-        raise StoryboardTreeError("A Continue is parallel or sequential.")
-    for number, row in enumerate(rows, start=1):
-        if not row.prompt.strip():
-            raise StoryboardTreeError(f"Row {number} needs a positive prompt.")
-        try:
-            parse_seed_input(row.seed)
-        except ValueError as exc:
-            raise StoryboardTreeError(f"Row {number}: {exc}") from exc
-    return rows
 
 
 def _find(tree: StoryboardTree, take_id: str) -> Take:

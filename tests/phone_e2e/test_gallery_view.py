@@ -15,7 +15,8 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, decisions, pair, release_held, wait_for
+from tests.phone_e2e.harness import RUN, decisions, hook, pair, release_held, wait_for
+from tests.phone_e2e.sizes import LARGE, PHONE, SMALL
 from tests.phone_e2e.test_batch_select import (
     QUEUE,
     contribute,
@@ -32,7 +33,7 @@ from tests.phone_e2e.test_review_lanes_view import (
     rows,
 )
 
-WIDTHS = [(360, 740), (375, 812), (412, 915)]
+WIDTHS = [SMALL, PHONE, LARGE]
 REFRESH_S = 22  # the phone's timed refresh is 20 s
 
 # The one line of controls: where its buttons sit and whether it had to scroll sideways.
@@ -311,7 +312,7 @@ def test_select_all_select_waiting_and_do_act_only_on_what_is_shown(phone, gatew
     phone.get_by_role("button", name="Select waiting", exact=True).click()
     expect(status(phone)).to_have_text("3 selected")
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     phone.locator(".do-entry").click()
     expect(phone.locator(".select-tools")).to_have_count(0)
     assert phone.evaluate("window.queued") == ids[:3]

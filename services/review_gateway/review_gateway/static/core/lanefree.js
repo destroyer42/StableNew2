@@ -4,7 +4,8 @@
 // gateway must take too); without that the page works as before.
 
 import { section } from "./catalog.js";
-import { closeSheet, el, sheet, toast } from "./dom.js";
+import { closeSheet, el, toast } from "./dom.js";
+import { openSheet } from "./kit/sheet.js";
 import { t } from "./labels.js";
 import { laneChips, laneText, mediaOf, membersFor, noteLeavingAlbum, reviewLists } from "./lists.js";
 import { decideUndoably } from "./outbox.js";
@@ -98,8 +99,8 @@ export function laneSheet(item, title, chosen) {
   if (!lists) return;
   const now = standing(lists, item);
   if (now.verdict === "delete") return toast(t("core.keep_to_lane"));
-  sheet(
-    el("h2", { text: title }),
+  openSheet(
+    { title },
     laneChips(lists, mediaOf(item), now.lane?.id, (lane) => {
       closeSheet();
       if (chooseLane(item, lane)) chosen(lane);

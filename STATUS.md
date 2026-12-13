@@ -63,7 +63,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
   workflows; all completed, peak VRAM 11.7 GB or less.
 - Fun Control Canny and Pose are experimental; in blind rating pose beat Canny and Animate-2 beat both.
 - LTX-2.5 (silent) is an option, never the default; each Queue asks to confirm the content is not sexually explicit (licence). HunyuanVideo 1.5 is retired. SVI stays experimental (ranked last).
-- Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`.
+- Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`. Motion-driven takes: PC and phone controls built, not run on the GPU ([STORY-MIX](docs/work_packages/STORY-MIX_prompt_and_motion_takes.md)).
 - Smoothing (RIFE) is on by default for every job; an explicit off wins. Trim, loop and SeedVR2 upscale are off by default.
 - Limits warn (LIMITS-VIDEO): TI2V-5B, A14B, SVI and LTX-2.5 take up to 241 frames, Animate-2 121, and a batch over 25 sources queues.
 - Up to two helper LoRAs on A14B single clips; the phone's Continue can change or clear them (none means none), and a phone pack run can set the global prompts for that run only. Motion Library, Harvest Motion and conditioning preview. A phone run can add per-row prompt variations, by hand or AI, for that run only (GW 21).
@@ -101,12 +101,12 @@ Retire walk:
 
 ## Next
 
-- IMG-BAKEOFF analysed ([stage B results](docs/work_packages/IMG-BAKEOFF_stage_B_results.md)); its extra screens await the owner. ANIM-LONG join sitting is invalid ([result](docs/work_packages/ANIM-LONG_follow_whole_driver.md)); CONT-3 not shown; [CONT-4](docs/work_packages/CONT-4_continue_returns_to_original_picture.md) rejected; CONT-5 (section 8): driven clips pass, the rest needs more testing.
+- IMG-BAKEOFF analysed ([stage B results](docs/work_packages/IMG-BAKEOFF_stage_B_results.md)); its extra screens await the owner. ANIM-LONG join sitting is invalid ([result](docs/work_packages/ANIM-LONG_follow_whole_driver.md)); CONT-3 not shown; [CONT-4](docs/work_packages/CONT-4_continue_returns_to_original_picture.md) rejected; CONT-5: driven clips pass; CONT-6 (section 10): none passed.
 - CL-1 character record on InstantID; InstantID colour check; IDENT-SCREEN (stage I rated: Qwen-Edit Q1; A14B clips harness built, run next); helper screen D rating; LIM-VIDEO contact sheets.
 - GPU checks: Klein two-reference edit (needs a package first); Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
-- LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (harness built, run pending), LIM-IDEO part 2.
+- LEARN-LOOP remainder. Not run: LIM-IDEO part 2. LIMITS-AUDIT item 5: A14B and TI2V-5B measured at 64 GB RAM (2026-12-13); open: LTX, TI2V keep-warm, pinned memory, image floors, owner's free-RAM warning level (16 GiB; 20 proposed).
 - LEARN-PHONE-RATE/PROBE (REVIEW_GATEWAY 49.1-49.2): live since the 2026-12-11 deploy and restart; browser tests CI-only.
-- Limit register: 87 listed of 165 records (`python -m tools.diagnostics.limit_records`).
+- Limit register: 129 listed of 190 records; 127 depend on host RAM and wait for a 64 GB check (`python -m tools.diagnostics.limit_records`).
 - Qualification ledger (`tools/qualification/system840/ledger.v1.json`): 4 of 59 capabilities USABLE (a canonical-path run with VRAM and RAM peaks plus an owner PASS or keep). Tools write it; count with `python -m
   tools.qualification.system840 usable`.
 - Roadmaps: `docs/audits/2026-10-26_product_capability_roadmap.md`, `docs/audits/2026-10-20_video_experience_roadmap.md`. Structural phases 4 and 5 remain candidates; each needs a contract check and an owner decision.

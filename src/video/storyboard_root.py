@@ -80,6 +80,7 @@ from src.video.storyboard_cut import (
     read_cut_manifest,
     write_cut_manifest,
 )
+from src.video.storyboard_motion import PROMPT_ENGINE_FOR_DRIVEN_ROOT, default_length_on_cut
 from src.video.workflow_frame_count import frame_count_policy, parse_frame_count
 
 ROOT_SETTING_KEYS: Final = frozenset(
@@ -158,7 +159,10 @@ class _ClipJob:
     result: Any
     stage: dict[str, Any]
     spec: Any
+    #: The rate the clip's frames play at: its frozen plan's, else its workflow's.
     fps: int
+    #: STORY-MIX: the engine a prompt-driven take of a clip that followed a driving video runs; ``None`` keeps ``spec``.
+    prompt_spec: Any = None
 
 
 #: ``(staging folder, final root folder) -> manifest``; frame paths always name the final folder.
@@ -324,15 +328,23 @@ def _load_clip_job(repository: Any, job_id: str, registry: Any) -> _ClipJob:
     workflow_version = str(stage.get("workflow_version") or "") or None
     name = f"{workflow_id} {workflow_version or ''}".strip()
     problems: list[str] = []
-    if stage.get("pose_video_path"):
-        problems.append(f"{name} follows a driving video, which a storyboard take cannot supply")
+    driven = bool(stage.get("pose_video_path"))
     spec: Any = None
     try:
         spec = registry.get(workflow_id, workflow_version)
     except KeyError as exc:
         problems.append(_lookup_text(exc))
     policy = None if spec is None else frame_count_policy(spec)
-    if spec is not None:
+    prompt_spec: Any = None
+    if driven and spec is not None:
+        # STORY-MIX: this engine never makes a take from words alone, so only the clip's own frames and rate matter.
+        if policy is None:
+            problems.append(f"{name} declares no frame rate")
+        try:
+            prompt_spec = registry.get(*PROMPT_ENGINE_FOR_DRIVEN_ROOT)
+        except KeyError as exc:
+            problems.append(_lookup_text(exc))
+    elif spec is not None:
         execution = stage.get("video_execution")
         opt_in = isinstance(execution, Mapping) and execution.get("experimental_opt_in") is True
         frame_count: Any = stage.get("frame_count")  # validated by parse_frame_count inside
@@ -349,13 +361,18 @@ def _load_clip_job(repository: Any, job_id: str, registry: Any) -> _ClipJob:
         raise StoryboardRootError(
             f"Job {job_id} cannot start a storyboard: {'; '.join(dict.fromkeys(problems))}"
         )
-    return _ClipJob(job_id, njr, job.result, stage, spec, int(policy["fps"]))
+    frozen = stage.get(PLAN_KEY)
+    planned = frozen.get("fps") if isinstance(frozen, Mapping) else None
+    fps = int(planned or policy["fps"])
+    return _ClipJob(job_id, njr, job.result, stage, spec, fps, prompt_spec)
 
 
 def check_clip_job(repository: Any, job_id: str, registry: Any) -> None:
     """Whether the finished job ``job_id`` can start a storyboard; reads only. Raises :class:`StoryboardRootError`."""
 
-    _load_clip_job(repository, job_id, registry)
+    job = _load_clip_job(repository, job_id, registry)
+    if job.stage.get(PLAN_KEY):
+        _one_rate_plan(job)
 
 
 def recorded_clip_frames(repository: Any, job_id: str) -> tuple[str, ...]:
@@ -447,6 +464,18 @@ def _clip_settings(job: _ClipJob) -> dict[str, Any]:
     settings: dict[str, Any] = {
         key: job.stage[key] for key in _STAGE_SETTING_KEYS if key in job.stage
     }
+    if job.prompt_spec is not None:
+        # The driven engine's length, negative prompt and motion profile say nothing about the prompt engine's.
+        settings = {
+            "workflow_id": job.prompt_spec.workflow_id,
+            "workflow_version": job.prompt_spec.workflow_version,
+            "frame_count": default_length_on_cut(job.prompt_spec, job.fps),
+        }
+        if settings["frame_count"] is None:
+            raise StoryboardRootError(
+                f"Job {job.job_id} plays at {job.fps} fps, and {job.prompt_spec.workflow_id} cannot join a clip of "
+                "that rate"
+            )
     pipeline = thaw_json(getattr(job.njr, "config", None) or {}).get("pipeline")
     if isinstance(pipeline, Mapping) and pipeline.get("output_route"):
         settings["output_route"] = str(pipeline["output_route"])
@@ -461,6 +490,18 @@ def _plan(job: _ClipJob) -> SequencePlan:
         return plan_from_njr(job.njr, STAGE_VIDEO_WORKFLOW)
     except SequenceResumeError as exc:
         raise StoryboardRootError(f"Job {job.job_id}: {exc}") from exc
+
+
+def _one_rate_plan(job: _ClipJob) -> SequencePlan:
+    """The clip's plan, refused when its parts play at different rates (a storyboard take's frames are its cut's)."""
+
+    plan = _plan(job)
+    if plan.storyboard is None and plan.has_frame_rate_join:
+        raise StoryboardRootError(
+            f"the parts of job {job.job_id} were made at different frame rates, so its saved frames are not the "
+            "frames of one clip; import its video instead"
+        )
+    return plan
 
 
 def _ledger(job: _ClipJob, output_root: Path) -> SequenceLedger:
@@ -746,6 +787,7 @@ def prepare_clip_root(
     plan = _clip_root_plan(
         repository, job_id, output_root, registry, hash_file, decode_clip, cancel_token
     )
+    settings = _clip_settings(plan.job)
     pinned, manifest = publish_root(folder, plan.build)
     return PreparedRoot(
         kind="clip",
@@ -753,7 +795,7 @@ def prepare_clip_root(
         image_path=None,
         image_sha256=None,
         manifest=pinned,
-        settings=_clip_settings(plan.job),
+        settings=settings,
         fps=plan.job.fps,
         width=manifest.width,
         height=manifest.height,
@@ -814,7 +856,7 @@ def _clip_root_plan(
     smoothed_fps: int | None = None
     build: RootBuild
     if job.stage.get(PLAN_KEY):
-        root_of = _take_root if _plan(job).storyboard is not None else _sequence_root
+        root_of = _take_root if _one_rate_plan(job).storyboard is not None else _sequence_root
 
         def build_sequence(staging: Path, final: Path) -> CutManifest:
             return root_of(job, output, hash_file=hash_file, cancel_token=cancel_token)

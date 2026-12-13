@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "ci"))
 
@@ -231,3 +233,48 @@ def test_the_converted_stores_no_longer_contain_a_truncating_write() -> None:
     baseline = arch.load_baseline()
     for path in converted:
         assert "non_atomic_writes" not in baseline.get(path, {}), path
+
+
+@pytest.mark.parametrize(
+    "clause",
+    [
+        "except:",
+        "except Exception:",
+        "except Exception as exc:  # noqa: BLE001",
+        "except (ValueError, Exception):",
+        "except builtins.Exception:",
+    ],
+)
+def test_a_broad_handler_is_counted_from_the_syntax_tree(clause: str) -> None:
+    source = f"try:\n    f()\n{clause}\n    raise\n"
+    assert arch.scan_source("src/services/x.py", source) == {"broad_excepts": 1}
+
+
+def test_named_handlers_are_not_broad() -> None:
+    source = (
+        "try:\n    f()\nexcept ValueError:\n    pass\nexcept (OSError, mod.Exception):\n    pass\n"
+        "except BaseException:\n    raise\n"
+    )
+    assert arch.scan_source("src/services/x.py", source) == {}
+
+
+def test_broad_handlers_are_ratcheted_in_both_directions() -> None:
+    problems = arch.compare(
+        {"src/a.py": {"broad_excepts": 2}}, {"src/a.py": {"broad_excepts": 1}}
+    ) + arch.compare({"src/a.py": {"broad_excepts": 1}}, {"src/a.py": {"broad_excepts": 2}})
+    assert problems[0].startswith("broad_excepts REGRESSION: src/a.py")
+    assert "catch a named exception" in problems[0]
+    assert problems[1].startswith("broad_excepts IMPROVED: src/a.py") and "--update" in problems[1]
+
+
+def test_end_to_end_a_new_broad_handler_in_a_clean_module_fails_the_real_check() -> None:
+    probe = ROOT / "src" / "_audit_03_probe_except.py"
+    probe.write_text(
+        "try:\n    print()\nexcept Exception:  # noqa: BLE001\n    raise\n", encoding="utf-8"
+    )
+    try:
+        problems = arch.compare(arch.collect(), arch.load_baseline())
+        assert len(problems) == 1
+        assert problems[0].startswith("broad_excepts REGRESSION: src/_audit_03_probe_except.py: 1 ")
+    finally:
+        probe.unlink()

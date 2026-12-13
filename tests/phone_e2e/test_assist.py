@@ -8,6 +8,7 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import open_action, pair, ready, wait_for
+from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_lab import paired, publish_engines
 from tests.phone_e2e.test_prompt_edit import POSITIVE, prepared, publish_sections
 from tests.phone_e2e.test_rework_settings import FIX_FACE, actions, summary, unanswered
@@ -65,7 +66,7 @@ def rework_sheet(phone, gateway) -> dict[str, str]:
     item = gateway.publish("one")
     gateway.publish("two", colour=1)
     pair(phone, gateway, scopes=("review", "queue"))
-    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.set_viewport_size(viewport(PHONE))
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
     expect(phone.locator(".assist")).to_have_count(
@@ -83,9 +84,9 @@ def rework_sheet(phone, gateway) -> dict[str, str]:
 
 def fits_the_phone(phone) -> None:
     width = phone.evaluate("document.documentElement.scrollWidth")
-    assert width <= 375, f"no sideways scrolling: {width}"
+    assert width <= PHONE[0], f"no sideways scrolling: {width}"
     box = phone.locator(".sheet .assist").bounding_box()
-    assert box and box["x"] >= 0 and box["x"] + box["width"] <= 375, box
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= PHONE[0], box
 
 
 def test_what_next_fills_the_rework_form_and_only_the_owner_queues(phone, gateway) -> None:

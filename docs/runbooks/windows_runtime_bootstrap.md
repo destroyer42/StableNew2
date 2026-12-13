@@ -141,7 +141,8 @@ processor used by SVD conditioning) at their pinned `+cu130` builds from the
 official PyTorch CUDA index (default `https://download.pytorch.org/whl/cu130`;
 PyPI is an extra index only for their ordinary dependencies), and then installs
 `requirements.txt` followed by `requirements-svd.txt`. Pass `-WithPostprocess`
-to also install `requirements-postprocess.txt`. A CPU-only Torch cannot satisfy
+to also install `requirements-postprocess.txt`. The bootstrap installs no test tools;
+to run tests in that environment, also install `requirements-dev.txt`. A CPU-only Torch cannot satisfy
 or replace the pinned CUDA build. It then runs `pip check` and
 `tools/runtime/verify_runtime_pins.py` (a stdlib comparison of installed
 distributions against the constraints, which ignores unpinned extras) in both
@@ -228,8 +229,9 @@ owner decisions D1–D10: `docs/work_packages/LAUNCH-UPDATE_remote_restart.md`.
   3. starts `scripts\update_and_restart.ps1` and closes StableNew normally. The script waits for the app to exit (it
      never kills it), checks the checkout again, runs `git merge --ff-only`, and starts
      `scripts\launch_stablenew.ps1` minimized. Queued jobs resume as after any restart;
-  4. if the new version does not start (the launcher exits, for example with 11 for a drifted `.venv`), moves local
-     `main` back with `git reset --keep <old commit>` and starts the old version again. `origin` is never changed.
+  4. if the new version does not start (the launcher exits, for example with 11 for a drifted `.venv`) or is silent
+     for 15 minutes (that copy alone is then ended), moves local `main` back with `git reset --keep <old commit>`
+     and starts the old version again. `origin` is never changed.
 - The dialog shows the last result: old and new commit, or the reason it was refused or rolled back.
 - **Allow remote update** (off by default) is the PC-side switch for phone requests (LAUNCH-UPDATE-2, below).
   Update and restart from the desktop works with the switch off.
@@ -246,12 +248,12 @@ Then, away from the desk, the phone's inbox shows **Update the PC…**. The scre
 (fetched by the PC at most every 15 minutes), how many commits that is, and the queue. **Update to `<sha>`** asks for
 confirmation and sends exactly that commit. The PC refuses `target_moved` if `origin/main` has moved, then runs the
 same preflight, wait, update, restart and rollback as the desktop button. The phone shows the result, including
-"health unconfirmed" when StableNew was started but did not report in within 180 s. Untick **Allow remote update** or
+"health unconfirmed" when the old version, started again, did not report in within 180 s. Untick **Allow remote update** or
 revoke the phone to turn it off.
 
 State lives in `%LOCALAPPDATA%\StableNew\live-update` (`intent.json`, `result.json`, `started.json`,
 `last_result.json`, `settings.json`, and the copy of the updater that ran), outside the checkout. Output, logs, packs,
 presets, `data\` and the `.venv` are not touched: a fast-forward changes only tracked files that differ between the
 two commits. If something goes wrong away from the desk, the result file says which step stopped. A `rollback_failed`
-result leaves the checkout at the new commit with StableNew stopped; at the desk, run
+result leaves the checkout at the new commit with StableNew stopped or stuck; at the desk, end it, run
 `git reset --keep <old_sha from result.json>` and start StableNew again.

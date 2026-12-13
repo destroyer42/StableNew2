@@ -284,10 +284,10 @@ def test_the_window_is_read_whole_again_now_and_then(world):
 def test_a_window_that_reaches_further_back_is_read_whole(world):
     publisher = world.publisher()
     old = world.put("old.png", age=10 * DAY)
-    publisher._ledger.set_meta({"publish_caught_up_at": str(world.micro())})
+    publisher._ledger.set_meta({"publish_caught_up_at_v2": str(world.micro())})
     assert keys(publisher) == []
 
-    publisher._ledger.set_meta({"publish_caught_up_at": str(world.micro(-11 * DAY))})
+    publisher._ledger.set_meta({"publish_caught_up_at_v2": str(world.micro(-11 * DAY))})
 
     assert keys(publisher) == [old]
 
@@ -449,9 +449,71 @@ def test_every_look_finds_what_reading_the_whole_window_finds(world, monkeypatch
             for p in sides
         ]
         assert states[0] == states[1], f"step {step}"
-        marks = [p._ledger.get_meta("publish_caught_up_at") for p in sides]
+        marks = [p._ledger.get_meta("publish_caught_up_at_v2") for p in sides]
         assert marks[0] == marks[1], f"step {step}"
 
     assert quiet_looks > 20  # the comparison is not only of whole reads
     if reread == float("inf"):  # the long waits of the other runs make every such look a whole read
         assert looked_again
+
+
+# -- OUTPUT-INDEX-LIMIT ------------------------------------------------------------------------------------------------
+
+
+def _limited(world, value: int) -> None:
+    with world.index.connection() as db:
+        db.execute("UPDATE status SET limited = ?", (value,))
+
+
+def test_a_limited_index_is_never_caught_up(world):
+    publisher = world.publisher()
+    _limited(world, 1)
+    assert keys(publisher) == []
+    assert publisher.window_start() == publisher.publish_since()
+
+    _limited(world, 0)
+    world.wait(publishing.QUIET_REREAD_S)
+    assert keys(publisher) == []
+
+    assert publisher.window_start() == world.micro(-publishing.BACKFILL_DAYS * DAY)
+
+
+def test_a_mark_from_before_is_not_trusted_and_nothing_goes_twice(world):
+    publisher = world.publisher()
+    world.put("sent.png", age=8 * DAY)
+    assert len(sent(world, publisher)) == 1
+    newer = world.put("newer.png", age=5 * DAY)
+    found_late = world.put("late.png", age=6 * DAY)
+    # The mark the earlier version wrote while its index was limited.
+    publisher._ledger.set_meta(
+        {"publish_caught_up_at": str(world.micro()), "publish_caught_up_at_v2": ""}
+    )
+
+    assert keys(publisher) == [newer, found_late]
+
+
+def test_the_first_catch_up_waits_for_videos_still_to_be_read(world):
+    publisher = world.publisher()
+    item = LibraryItem("run/clip.mp4", "video/mp4", (1, 2, 1, 3, 4), recorded_at=world.micro(-DAY))
+    with world.index.connection() as db:
+        world.index.write_rows(db, [item.row("", enriched=False)])
+
+    assert keys(publisher) == []
+    assert publisher.window_start() == publisher.publish_since()
+
+    with world.index.connection() as db:
+        world.index.write_rows(db, [item.row("", enriched=True)])
+    (world.root / item.path).write_bytes(b"x")
+    assert len(sent(world, publisher)) == 1
+    world.wait(5)
+    assert keys(publisher) == []
+    assert publisher.window_start() > publisher.publish_since()
+
+    # From then on a video waiting for an idle queue holds nothing back, as before.
+    later = LibraryItem("run/later.mp4", "video/mp4", (1, 2, 1, 3, 4), recorded_at=world.micro())
+    with world.index.connection() as db:
+        world.index.write_rows(db, [later.row("", enriched=False)])
+    before = publisher._ledger.get_meta("publish_caught_up_at_v2")
+    world.wait(publishing.QUIET_REREAD_S)
+    assert keys(publisher) == []
+    assert publisher._ledger.get_meta("publish_caught_up_at_v2") != before

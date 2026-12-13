@@ -20,9 +20,10 @@ policy, Ideogram non-commercial), exact asset identity, and the 12 GB card.
 Two facts that change how to read older records:
 
 - **The GPU is 12 GB** (RTX 4070 Ti, 12,282 MiB, read with `nvidia-smi` for this audit), not about 16 GB.
-- **Host RAM is now 47.8 GiB.** Records before 2026-11-29 were made on a 32 GB host. Since owner decision
-  2026-11-28, VRAM and RAM figures warn and never refuse (`IMAGE_PIPELINE.md` invariant 13), so stale RAM figures
-  now cost misleading warnings and conservative runtime settings, not refused jobs.
+- **Host RAM is now 47.8 GiB** (63.8 GiB since 2026-12-12; section 6 item 5). Records before
+  2026-11-29 were made on a 32 GB host. Since owner decision 2026-11-28, VRAM and RAM figures warn and never refuse
+  (`IMAGE_PIPELINE.md` invariant 13), so stale RAM figures now cost misleading warnings and conservative runtime
+  settings, not refused jobs.
 
 ## 2. How to read the tables
 
@@ -196,10 +197,10 @@ under `src/video/`.
 | ID | Limit | Origin | Verdict |
 |---|---|---|---|
 | V30 | LTX per-job non-explicit attestation; never default | (d) licence and owner; stability floor missed in the rematch | Keep **2026-12-08 (LIMITS-VIDEO):** kept. |
-| V31 | No automatic downloads; hashes verified; no custom ComfyUI nodes | (d) supply-chain choice | Keep. The node rule also blocks SVI Pro and third-party long-video nodes: an owner decision if ever wanted **2026-12-08 (LIMITS-VIDEO):** kept. **2026-12-12 (CONT-5):** owner exception for our own node, in that test only. |
+| V31 | No automatic downloads; hashes verified; no custom ComfyUI nodes | (d) supply-chain choice | Keep. The node rule also blocks SVI Pro and third-party long-video nodes: an owner decision if ever wanted **2026-12-08 (LIMITS-VIDEO):** kept. **2026-12-12 (CONT-5):** owner exception for our own node, in that test only; extended to the CONT-6 test only. |
 | V32 | Experimental workflows need a per-job opt-in | (d) N1 warn, don't block | Keep **2026-12-08 (LIMITS-VIDEO):** kept. |
 | V33 | VRAM floors 8,600 to 10,000 MiB (LTX 9,500 unmeasured), warn only | (e) | Fine; GPU unchanged **2026-12-08 (LIMITS-VIDEO):** kept. |
-| V34 | RAM advisories 16 GB (LTX 24 GB, unmeasured), warn only | (e) 32 GB host | **Stale** **2026-12-08 (LIMITS-VIDEO):** GPU test pending. (RAM re-baseline; warnings only today). |
+| V34 | RAM advisories 16 GB (LTX 24 GB, unmeasured), warn only | (e) 32 GB host | **Stale** **2026-12-08 (LIMITS-VIDEO):** GPU test pending. (RAM re-baseline; warnings only today). **2026-12-13 (64 GB host):** 16 GB measured, LTX not; see section 6 item 5. |
 | V35 | `--disable-pinned-memory`; owned runtime released after jobs; **TI2V-5B has no keep-warm** (reloads every job) | (b)/(e) PR-VID-184R and 190, 32 GB | Re-test; speed value; G **2026-12-08 (LIMITS-VIDEO):** GPU test pending. |
 | V36 | History timeouts 600 to 3,600 s | (e) measured | Revisit with any longer or larger package **2026-12-08 (LIMITS-VIDEO):** raised with the new versions: TI2V 1,800 s and 3,600 s (720p), A14B 2,400 s, LTX 3,600 s, Animate prompt 1,800 s. |
 | V37 | Driver preparation: 512 frames, 256 MiB, 40 MP, upload about 99 MiB, Fun input long edge 832; Align 96 frames, 9 MP | (b)/(e)/? | Low **2026-12-08 (LIMITS-VIDEO):** kept. |
@@ -266,6 +267,23 @@ each changed setting shows a gain or is left alone; no `nvlddmkm` event.
 `--emit-batch --plan-digest D --bindings F` (recipes and one still), then `--report --jobs-db state/jobs.sqlite3
 --baseline-vram-mib N --baseline-ram-mib N`. LTX-2.5, pinned memory on and the TI2V keep-warm trial cannot use the inbox:
 `--run-direct` (live executor not wired). No limit value is changed.
+*Status (2026-12-13): partly run, on the 64 GB host (63.8 GiB since 2026-12-12); item stays open.* 81 frames, A14B
+1.2.0 and TI2V-5B 1.6.0; idle 576 MiB VRAM and 20,149 MiB RAM; every job completed; no `nvlddmkm` event since the
+2026-12-12 boot. The first four rows are the batch (plan digest `c91f919d...`), the last two are owner-queued jobs.
+
+| Run | Wall s | Peak VRAM MiB | Peak RAM MiB | Lowest free RAM MiB |
+|---|---|---|---|---|
+| A14B cold | 128.7 | 9,713 | 35,593 | 29,738 |
+| A14B second run, same seed (probably cached, so not a warm time) | 8.9 | 5,011 | 36,249 | 29,082 |
+| TI2V-5B cold | 93.9 | 11,413 | 36,047 | 29,284 |
+| TI2V-5B cold again | 90.3 | 11,308 | 25,582 | 39,749 |
+| A14B cold (job `9b4dffb1`) | 122.0 | 9,414 | 36,423 | - |
+| **A14B warm, new seed (job `c04d4e07`)** | **76.6** | 10,507 | 37,070 | - |
+
+V34: the batch needed 16,100 MiB over idle, so the report says 16 GiB holds and proposes 19 GiB. The warm job, which
+the report does not read, needed 16,921 MiB, just over 16 GiB; the same rule (15% margin, next whole GiB) gives
+20 GiB. The advisory stays at 16 GiB until the owner decides. Not run: LTX-2.5, TI2V keep-warm, pinned memory on,
+I8 and Q8. Every RAM-dependent limit record is now on the list `host-ram-64gb-2026-12-12`; none is re-confirmed.
 
 **6. Qwen-Image 20B at its own envelope (Q2, Q3, Q4). C + G.** New profile version: the card's sizes, a real
 negative prompt wired into the graph, and optionally selectable steps. It is also the model's first physical run.

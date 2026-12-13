@@ -88,6 +88,10 @@ MOBILE_EDGE = 1280
 BACKFILL_DAYS = 3
 #: Overlap kept behind the last catch-up, for rows the index adds late.
 CAUGHT_UP_MARGIN_DAYS = 1
+#: Ledger key of the last catch-up. Renamed (OUTPUT-INDEX-LIMIT): a mark written while the Output index was limited
+#: hid the pictures it found late, so the window reaches back to ``publish_since`` once more. The ledger keeps what
+#: was sent from going again.
+_CAUGHT_UP = "publish_caught_up_at_v2"
 #: A row whose file was gone is looked at again after this long.
 MISSING_RETRY_S = 86400
 #: Longest a row that keeps failing is set aside.
@@ -628,7 +632,7 @@ class GatewayPublisher:
         """Where a look begins: the rolling window, or earlier while a backlog since the last catch-up remains."""
 
         floor = self.publish_since()
-        stored = self._ledger.get_meta("publish_caught_up_at")
+        stored = self._ledger.get_meta(_CAUGHT_UP)
         if not stored.isdigit():
             return floor
         caught_up = int(stored) - CAUGHT_UP_MARGIN_DAYS * 86400 * 1_000_000
@@ -792,13 +796,19 @@ class GatewayPublisher:
         return age >= timedelta(seconds=MISSING_RETRY_S)
 
     def _note_caught_up(self, since: int) -> None:
+        """Move the window on, unless a limited index may still find older files, or rows in it are unread. Videos
+        are read when the queue is idle, so they count only until the first catch-up: the window then reaches back."""
+
+        first = not self._ledger.get_meta(_CAUGHT_UP).isdigit()
+        images = "" if first else " AND kind = 'image'"
         with self._library.store.connection() as db:
+            limited = db.execute("SELECT limited FROM status").fetchone()[0]
             unread = db.execute(
-                "SELECT 1 FROM media WHERE enriched = 0 AND kind = 'image' AND timestamp >= ? LIMIT 1",
+                f"SELECT 1 FROM media WHERE enriched = 0{images} AND timestamp >= ? LIMIT 1",
                 (since,),
             ).fetchone()
-        if unread is None:
-            self._ledger.set_meta({"publish_caught_up_at": str(self._microseconds())})
+        if not limited and unread is None:
+            self._ledger.set_meta({_CAUGHT_UP: str(self._microseconds())})
 
     def defer(self, key: str, version: str, seconds: float | None = None) -> None:
         """Pass this row over for a while: ``seconds``, or longer each time it fails again."""
