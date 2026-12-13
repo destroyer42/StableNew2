@@ -27,7 +27,7 @@ _PYTHON_EXECUTABLES = {
     "python3",
     "python3.exe",
 }
-_KNOWN_SCRIPT_NAMES = {"a1111_upscale_folder.py", "gui_run_packs.py", "launch_webui.py"}
+_KNOWN_SCRIPT_NAMES = {"gui_run_packs.py", "launch_webui.py"}
 _ENV_PREFIX = "STABLENEW_"
 _SIGNIFICANT_MAIN_PROCESS_RSS_MB = 64.0
 _PROCESS_SCAN_LOCK = threading.RLock()

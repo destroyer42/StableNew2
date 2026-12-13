@@ -158,7 +158,7 @@ def test_iter_stablenew_like_processes_filters(monkeypatch) -> None:
         pid=2,
         parent_pid=1,
         name="python",
-        cmdline=("python", "a1111_upscale_folder.py"),
+        cmdline=("python", "launch_webui.py"),
         cwd="/usr/bin",
         create_time=0.0,
         rss_mb=8.0,
