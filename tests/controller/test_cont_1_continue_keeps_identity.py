@@ -360,7 +360,7 @@ def test_the_identity_covers_what_is_carried(tmp_path: Path) -> None:
 
 def test_the_last_frame_fallback_gets_the_clips_prompt_negative_and_length(tmp_path: Path) -> None:
     env = _setup(tmp_path)
-    driven, driven_id = refused_job(tmp_path, "driving_video")
+    driven, driven_id = refused_job(tmp_path, "own_controls")
     env.repository.jobs.update(driven.jobs)
     driven_clip = env.clip.with_name(f"{WAN_A14B_ID}_{driven_id}.mp4")
     env.clip.rename(driven_clip)

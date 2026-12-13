@@ -35,6 +35,7 @@ from src.controller.continue_clip import (
     ContinueRefused,
     branch_prompt,
     branch_take,
+    branch_view,
     branched_take,
     inspect_continuation,
 )
@@ -175,6 +176,8 @@ def _branch(
         raise ActionRefused("operation_unsupported")
     try:
         tree, take = branched_take(service, clip)
+        # STORY-MIX: a motion-driven take runs its own engine again, so the summary and its digest name that one.
+        clip = branch_view(service, clip, take)
     except ContinueRefused as exc:
         raise ActionRefused("not_a_take") from exc
     prompt = branch_prompt(clip, take, text)
@@ -202,6 +205,11 @@ def _branch(
         (
             f'Another take of this shot in "{tree.title}", from the same frame.',
             " · ".join(part for part in (clip.workflow_label, length, "new seed") if part),
+            *(
+                ()
+                if clip.motion is None
+                else (f"Follows the same driving clip: {Path(clip.motion.driver_path).name}",)
+            ),
             f"Prompt: {shown_prompt(prompt, text or clip.motion_phrase)}",
             *carried_lines(
                 clip,

@@ -135,9 +135,11 @@ def test_the_same_request_has_the_same_identity_and_new_words_change_it(tmp_path
     assert compile_words("a", 1).identity != compile_words("b", 1).identity
 
 
-def test_a_driving_video_clip_is_offered_as_a_video_of_its_last_frame(tmp_path: Path) -> None:
+def test_a_clip_of_an_engine_with_its_own_controls_is_offered_as_a_video_of_its_last_frame(
+    tmp_path: Path,
+) -> None:
     env = _setup(tmp_path)
-    driven, driven_id = refused_job(tmp_path, "driving_video")
+    driven, driven_id = refused_job(tmp_path, "own_controls")
     env.repository.jobs.update(driven.jobs)
     driven_clip = env.clip.with_name(f"{WAN_A14B_ID}_{driven_id}.mp4")
     env.clip.rename(driven_clip)

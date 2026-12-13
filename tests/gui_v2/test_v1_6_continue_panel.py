@@ -141,12 +141,12 @@ def test_the_chosen_frame_and_length_reach_the_take(env):
 
 def test_a_clip_that_cannot_be_a_take_offers_prompt_only_motion(env):
     tab = env.tab
-    driven, driven_id = refused_job(env.tmp, "driving_video")
-    env.repository.jobs.update(driven.jobs)
-    env.repository.jobs[driven_id].result = env.repository.jobs[env.job_id].result
+    refused, refused_id = refused_job(env.tmp, "own_controls")
+    env.repository.jobs.update(refused.jobs)
+    env.repository.jobs[refused_id].result = env.repository.jobs[env.job_id].result
 
-    tab.open_continue(driven_id)
-    assert "driving video" in tab.continue_panel.clip_var.get()
+    tab.open_continue(refused_id)
+    assert "declares operator controls" in tab.continue_panel.clip_var.get()
     assert tab.continue_panel.prompt_only_button.winfo_manager()
     tab._on_submit()
     assert env.jobs.njrs == [] and "prompt-only" in tab.status_var.get()

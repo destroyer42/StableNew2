@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from src.video.sequence_plan import ROOT_PARENT
 from src.video.storyboard import StoryboardError, check_id, timestamp
+from src.video.storyboard_motion import MotionTake, MotionTakeError
 
 TREE_SCHEMA: Final = "stablenew.storyboard-tree.v1"
 #: Rows (takes) one Continue may add.
@@ -247,9 +248,12 @@ class Take:
     replay_of: str | None
     mark: Literal["none", "kept", "dropped"]
     created_at: str
+    #: STORY-MIX: the driving clip, engine and controls of a motion-driven take; ``None`` is a prompt-driven one, which
+    #: writes the same fields as ever. An app from before STORY-MIX refuses a file holding one and leaves it untouched.
+    motion: MotionTake | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "take_id": self.take_id,
             "parent_id": self.parent_id,
             "handoff_index": self.handoff_index,
@@ -265,10 +269,22 @@ class Take:
             "mark": self.mark,
             "created_at": self.created_at,
         }
+        if self.motion is not None:
+            data["motion"] = self.motion.to_dict()
+        return data
 
     @classmethod
     def from_dict(cls, data: Any) -> Take:
-        raw = _fields(data, set(cls.__dataclass_fields__), "take")
+        fields = set(cls.__dataclass_fields__)
+        if not isinstance(data, dict) or "motion" not in data:
+            fields.discard("motion")
+        raw = _fields(data, fields, "take")
+        motion = None
+        if "motion" in raw:
+            try:
+                motion = MotionTake.from_dict(raw["motion"])
+            except MotionTakeError as exc:
+                raise StoryboardTreeError(f"{exc} File left untouched.") from exc
         take_id = _text(raw["take_id"], "Take id", 64)
         if not _TAKE_ID.fullmatch(take_id) or take_id == ROOT_PARENT:
             raise StoryboardTreeError(f"Invalid take id {take_id!r}.")
@@ -301,6 +317,7 @@ class Take:
             replay_of=replay_of,
             mark=raw["mark"],
             created_at=_stamp(raw["created_at"], "take created_at"),
+            motion=motion,
         )
 
 
