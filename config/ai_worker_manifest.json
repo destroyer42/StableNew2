@@ -1,6 +1,6 @@
 {
   "schema": "stablenew.ai-worker-manifest.v1",
-  "_comment": "Desired state of the AI worker (CT 110). Checked read-only by python -m tools.ai_worker_check; changed only by a reviewed pull request. A null digest is not recorded yet: the check prints the installed one.",
+  "_comment": "Desired state of the AI worker (CT 110). Checked read-only by python -m tools.ai_worker_check; changed only by a reviewed pull request. The one source of the version and model names: AI Assist and the AI-111 plan read them, roles and labels from here. A null digest is not recorded yet: the check prints the installed one.",
   "ollama": {
     "version": "0.40.16",
     "environment": {
@@ -9,8 +9,8 @@
     }
   },
   "models": [
-    {"name": "qwen3.5:4b-q4_K_M", "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04"},
-    {"name": "lfm3:1.7b", "digest": "b36a103fe2f8fbe9df2ceec88b9cfdf842dc04aaabe2b4677d1acf8e16570b5d"},
-    {"name": "huihui_ai/qwen3.5-abliterated:4B", "digest": "9acbd90c2645120ea1e4a5fe7ec9c4fe000e547ccebc8a24f950315d582003e6"}
+    {"name": "qwen3.5:4b-q4_K_M", "role": "default", "label": "Qwen3.5-4B (default)", "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04"},
+    {"name": "lfm3:1.7b", "role": "comparison", "label": "LFM3-1.7B", "digest": "b36a103fe2f8fbe9df2ceec88b9cfdf842dc04aaabe2b4677d1acf8e16570b5d"},
+    {"name": "huihui_ai/qwen3.5-abliterated:4B", "role": "uncensored", "label": "Qwen3.5-4B uncensored", "digest": "9acbd90c2645120ea1e4a5fe7ec9c4fe000e547ccebc8a24f950315d582003e6"}
   ]
 }
