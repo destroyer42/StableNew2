@@ -10,11 +10,19 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from src.ai_assist.remote_transport import HOST, PORT
+
+# The "as" form re-exports them: callers import these from here.
 from src.ai_assist.worker_pins import (
-    DEFAULT_MODEL,
-    MODEL_LABELS,
-    RUNTIME_VERSION,
-    UNCENSORED_MODEL,
+    DEFAULT_MODEL as DEFAULT_MODEL,
+)
+from src.ai_assist.worker_pins import (
+    MODEL_LABELS as MODEL_LABELS,
+)
+from src.ai_assist.worker_pins import (
+    RUNTIME_VERSION as RUNTIME_VERSION,
+)
+from src.ai_assist.worker_pins import (
+    UNCENSORED_MODEL as UNCENSORED_MODEL,
 )
 from src.utils.atomic_io import atomic_write_json
 from src.utils.file_writer_lock import file_writer_lock
