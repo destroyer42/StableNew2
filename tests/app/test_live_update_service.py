@@ -214,14 +214,23 @@ def test_remote_updates_are_rate_limited(parts):
 def test_started_marker_is_written_only_while_an_update_is_pending(parts):
     make, store, _queue, _launched, _busy, _clock = parts
     service = make()
-    service.mark_started(NEW)
+    assert service.mark_started(NEW) is True  # nothing pending, so nothing to try again
     assert store.read("started.json") is None
 
     store.write("intent.json", {"update_id": "u1", "old_sha": OLD, "target_sha": NEW})
-    service.mark_started(NEW)
+    assert service.mark_started(NEW) is True
 
     marker = store.read("started.json")
     assert marker["update_id"] == "u1" and marker["head_sha"] == NEW and marker["pid"] == 4242
+
+
+def test_an_intent_that_cannot_be_read_is_not_taken_for_no_update(parts):
+    make, store, _queue, _launched, _busy, _clock = parts
+    store.directory.mkdir(parents=True)
+    (store.directory / "intent.json").write_text("{half", encoding="utf-8")
+
+    assert make().mark_started(NEW) is False
+    assert store.read("started.json") is None
 
 
 def test_collect_result_turns_the_updater_result_into_the_receipt(parts):

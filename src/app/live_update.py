@@ -412,6 +412,17 @@ class LiveUpdateStore:
             return None
         return value if isinstance(value, dict) else None
 
+    def missing(self, name: str) -> bool:
+        """True only when there is no such file: one that cannot be read is not a missing one."""
+
+        try:
+            self._path(name).stat()
+        except FileNotFoundError:
+            return True
+        except OSError:
+            pass
+        return False
+
     def write(self, name: str, payload: dict[str, Any]) -> None:
         self.directory.mkdir(parents=True, exist_ok=True)
         atomic_write_json(self._path(name), payload)

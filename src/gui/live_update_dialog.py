@@ -7,6 +7,7 @@ the restart, the timer calls the window's normal graceful exit (the only Tk-thre
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import threading
 import tkinter as tk
@@ -21,6 +22,7 @@ from src.utils.thread_registry import get_thread_registry
 log = logging.getLogger(__name__)
 
 _TICK_MS = 1000
+_MARKER_RETRY_S = 2.0
 _RESULT_POLLS = 150  # 2 s apart: the updater confirms health within its 180 s window
 
 
@@ -98,18 +100,41 @@ class LiveUpdateControl:
 
     def _collect_previous(self) -> None:
         try:
+            # The marker comes first: the updater ends a new build that never writes it, and reads only the
+            # update id, so neither a slow version lookup nor one failed attempt may hold it back.
+            if not self._report_started():
+                return
             self.head = self._head_sha()
-            self.service.mark_started(self.head)
+            if self.head:
+                with contextlib.suppress(OSError):  # the marker is in place; this adds the commit
+                    self.service.mark_started(self.head)
             for _ in range(_RESULT_POLLS):
                 receipt = self.service.collect_result()
                 if receipt is not None:
                     self.receipt = receipt
                     self.message = describe(receipt)
                     return
-                if self.service.store.read("intent.json") is None or self._stop.wait(2.0):
+                if self.service.store.missing("intent.json") or self._stop.wait(2.0):
                     return
         except Exception:  # noqa: BLE001 - a receipt problem must never stop the app from starting
             log.exception("Live update: the previous update's receipt could not be read")
+
+    def _report_started(self) -> bool:
+        """Retry the updater's health marker until it reads back; False if the app is closing first."""
+
+        warned = False
+        while True:
+            try:
+                if self.service.mark_started(""):
+                    return True
+                problem = "the pending update could not be read back"
+            except Exception as error:  # noqa: BLE001 - giving up here gets a healthy app ended
+                problem = str(error)
+            if not warned:
+                log.warning("Live update: the started marker is not written yet: %s", problem)
+                warned = True
+            if self._stop.wait(_MARKER_RETRY_S):
+                return False
 
     def check(self) -> None:
         self.message = "Checking origin/main..."
