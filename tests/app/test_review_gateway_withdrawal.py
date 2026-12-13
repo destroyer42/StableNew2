@@ -8,6 +8,7 @@ from threading import Event
 import pytest
 
 from src.app.review_gateway_client import GatewayClient
+from tests.app.test_review_gateway_sources import write_manifest
 from tests.app.test_review_gateway_sync import RUN, Env
 from tests.helpers.review_gateway_fakes import SECRET
 
@@ -123,3 +124,15 @@ def test_smoothing_frames_and_segment_clips_published_earlier_are_withdrawn(env)
     record(env, "still", f"{RUN}/portrait.png")
     withdraw(env)
     assert sorted(env.gateway.withdrawn) == ["segment-clip", "smoothing-frame"]
+
+
+def test_frames_sent_before_their_clip_was_recorded_are_withdrawn(env):
+    """OUTPUT-INDEX-FRAMES: a PC whose v4 sweep finished looks again for the frames a running job sent."""
+
+    env.gateway.features = ["item_withdraw"]
+    env.ledger.set_meta({"sources_withdrawn_v4": "done", "sources_withdraw_cursor_v4": "999"})
+    write_manifest(env, RUN, video_path=f"{RUN}/clip.mp4", frame_paths=[f"{RUN}/early_00080_.png"])
+    record(env, "early-frame", f"{RUN}/early_00080_.png")
+    record(env, "still", f"{RUN}/portrait.png")
+    withdraw(env)
+    assert env.gateway.withdrawn == ["early-frame"]

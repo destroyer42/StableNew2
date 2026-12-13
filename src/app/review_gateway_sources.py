@@ -47,6 +47,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.app.clip_frames import is_frame_route, names_of, recorded_frames
 from src.app.review_gateway_protocol import RUN_ID
 from src.app.site_media_files import SiteOutputError, inside, open_scoped
 from src.app.site_output_library import LibraryItem
@@ -60,7 +61,6 @@ from src.review.stage_groups import (
 )
 from src.state.output_routing import (
     KNOWN_OUTPUT_ROUTE_DIRS,
-    OUTPUT_ROUTE_MOVIE_CLIPS,
     OUTPUT_ROUTE_PHOTO_OPTIMIZE,
 )
 from src.video.video_eval_run import EVAL_OUTPUT_FOLDER, RUN_MANIFEST_NAME
@@ -98,16 +98,22 @@ _MANIFEST_LIMIT = 8 * 1024 * 1024
 _CACHED_FOLDERS = 256
 #: How Comfy's ``SaveImage`` names a file (``name_00001_.png``).
 _NUMBERED_FRAME = re.compile(r"_\d{5}_?\.(png|jpe?g|webp)$", re.IGNORECASE)
+#: A clip's manifest follows its frames by the time smoothing takes: about a minute, never half an hour.
+_FRAME_HOLD_US = 30 * 60 * 1_000_000
 
 
-def may_be_unrecorded_frame(item: LibraryItem) -> bool:
-    """An image that could be a running video job's frame: no StableNew metadata, and named as Comfy names frames."""
+def may_be_unrecorded_frame(item: LibraryItem, now_us: int) -> bool:
+    """An image that could be a running video job's frame: named as Comfy names frames, with no StableNew metadata.
 
-    return (
-        item.kind == "image"
-        and item.provenance == "unknown"
-        and _NUMBERED_FRAME.search(item.path) is not None
-    )
+    Comfy writes its graph into each frame's ``prompt`` text chunk, which the index reads as ``legacy`` text, so
+    such an image counts while it is new (OUTPUT-INDEX-FRAMES: held as ``unknown`` only, every clip sent one).
+    """
+
+    if item.kind != "image" or _NUMBERED_FRAME.search(item.path) is None:
+        return False
+    if item.provenance == "unknown":
+        return True
+    return item.provenance == "legacy" and now_us - item.effective_time < _FRAME_HOLD_US
 
 
 #: Job states after which a job writes nothing more.
@@ -169,12 +175,6 @@ def job_stage_reader(repository: Any) -> StageOf:
     return read
 
 
-def _names(values: Any) -> set[str]:
-    if not isinstance(values, list):
-        return set()
-    return {Path(value).name.casefold() for value in values if isinstance(value, str) and value}
-
-
 def _is_working(parts: tuple[str, ...]) -> bool:
     """Whether this Output-relative path is in one of StableNew's working folders."""
 
@@ -229,7 +229,7 @@ def _sequence_retained(payload: Mapping[str, Any]) -> set[str]:
     native = assembly.get("native")
     if isinstance(native, Mapping):
         clips.append(native.get("output_path"))
-    return _names(clips) - _names([assembly.get("output_path")])
+    return names_of(clips) - names_of([assembly.get("output_path")])
 
 
 def _listed(payload: Mapping[str, Any]) -> tuple[set[str], set[str]]:
@@ -238,14 +238,11 @@ def _listed(payload: Mapping[str, Any]) -> tuple[set[str], set[str]]:
     if not payload.get("video_path"):
         return set(), set()
     artifact = payload.get("artifact")
-    retained = _names(artifact.get("retained_paths")) if isinstance(artifact, Mapping) else set()
+    retained = names_of(artifact.get("retained_paths")) if isinstance(artifact, Mapping) else set()
     videos = payload.get("video_paths")
     if payload.get("interpolation") and isinstance(videos, list):
-        retained |= _names(videos[1:])
-    posters = [payload.get("thumbnail_path")]
-    if isinstance(artifact, Mapping):
-        posters.append(artifact.get("thumbnail_path"))
-    return _names(payload.get("frame_paths")) | _names(posters), retained
+        retained |= names_of(videos[1:])
+    return recorded_frames(payload), retained
 
 
 def _job_ids(value: Any, depth: int = 0) -> set[str]:
@@ -264,14 +261,14 @@ def _job_ids(value: Any, depth: int = 0) -> set[str]:
 def _output_names(payload: Mapping[str, Any]) -> set[str]:
     artifact = payload.get("artifact")
     artifact = artifact if isinstance(artifact, Mapping) else {}
-    names = _names([payload.get("video_path"), payload.get("path"), artifact.get("primary_path")])
+    names = names_of([payload.get("video_path"), payload.get("path"), artifact.get("primary_path")])
     for listed in (
         payload.get("video_paths"),
         payload.get("output_paths"),
         payload.get("gif_paths"),
         artifact.get("output_paths"),
     ):
-        names |= _names(listed)
+        names |= names_of(listed)
     return names
 
 
@@ -321,7 +318,7 @@ class SourceFilter:
             return ""
         if self.is_eval_output(rel_path):
             return EVAL
-        if kind == "image" and parts[0].casefold() == OUTPUT_ROUTE_MOVIE_CLIPS.casefold():
+        if kind == "image" and is_frame_route(parts[0]):
             return FRAME
         frames, retained, _jobs = self._recorded((self._root / rel_path).parent / "manifests")
         name = parts[-1].casefold()
