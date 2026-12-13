@@ -21,11 +21,11 @@ import shutil
 import tempfile
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import clip_helpers
+from src.app.phone_control import clip_helpers, continue_motion
 from src.app.phone_control.clip_sets import SETTINGS_VERSION
 from src.app.phone_control.continue_sets import ContinueAsk, ask_changes, resolve_words
 from src.app.site_media_files import SiteOutputError, inside
@@ -90,6 +90,8 @@ class PhoneContinuation:
     own: Mapping[str, str] = field(default_factory=dict)
     changes: tuple[Mapping[str, str], ...] = ()
     values: Mapping[str, Any] = field(default_factory=dict)
+    #: STORY-MIX-2: the sheet's entries for the kinds of take this clip can have (``continue_motion.offer``).
+    offer: Sequence[dict[str, Any]] = ()
 
 
 class ContinueNeedsPrompt(SiteOutputError):
@@ -98,6 +100,7 @@ class ContinueNeedsPrompt(SiteOutputError):
     def __init__(self, own: Mapping[str, str]) -> None:
         super().__init__("prompt_required")
         self.own = own
+        self.offer: Sequence[dict[str, Any]] = ()
 
 
 def phone_storyboard_service(
@@ -243,6 +246,8 @@ def compile_continuation(
     video: MakeVideo,
     seconds: float | None = None,
     ask: ContinueAsk | None = None,
+    motion: continue_motion.MotionAsk | None = None,
+    library: Any = None,
 ) -> PhoneContinuation:
     """Continue the clip at ``path`` (already re-hashed as ``digest``): its scene prompt with ``text`` or the edited
     words of ``ask``, from the frame ``ask`` chooses.
@@ -250,6 +255,9 @@ def compile_continuation(
     ``seconds`` asks for another length than the clip's own: the engine's nearest legal one (V1 5.3). Raises
     ``SiteOutputError`` (:class:`ContinueNeedsPrompt` when there are no words), ``HandoffError`` when the frame asked
     for cannot be placed, and ``SettingError`` for words that may not be used.
+
+    ``motion`` makes it a motion-driven take that follows one of ``library``'s (the video lane) movements; it is never
+    made prompt-driven instead, and what stops it is raised as an ``ActionRefused`` that says why.
     """
 
     repository = service.job_repository()
@@ -259,7 +267,12 @@ def compile_continuation(
     except ContinueRefused as exc:
         raise SiteOutputError("operation_unsupported") from exc
     ask = ask or ContinueAsk()
-    plan = _plan(clip, text, ask)
+    offer = continue_motion.offer(service.registry, clip, library)
+    try:
+        plan = _plan(clip, text, ask)
+    except ContinueNeedsPrompt as empty:
+        empty.offer = offer
+        raise
     with tempfile.TemporaryDirectory(prefix="stablenew-continue-") as scratch:
         # A clip not yet in a Storyboard is read for this only; preparing publishes and queues nothing.
         frames = continuation_frames(service, clip, scratch)
@@ -268,11 +281,31 @@ def compile_continuation(
             frame_digest = _digest(frames, handoff)
         except OSError as exc:
             raise SiteOutputError("operation_unsupported") from exc
+        if motion is not None:
+            if not clip.takes_storyboard:
+                raise continue_motion.refused(
+                    "operation_unsupported", continue_motion.NO_STORYBOARD
+                )
+            frame = "" if handoff.index is None else frames[handoff.index]
+            driven = _motion_driven(
+                service,
+                plan,
+                motion,
+                library,
+                handoff,
+                frame,
+                seed=seed,
+                text=text,
+                ask=ask,
+                digests=(digest, frame_digest),
+            )
+            return replace(driven, offer=offer)
         if not clip.takes_storyboard:
             chosen = None if handoff.index is None else Path(frames[handoff.index])
-            return _from_frame(
+            fresh = _from_frame(
                 service, root, plan, handoff, chosen, Path(scratch), seed, video, seconds
             )
+            return replace(fresh, offer=offer)
     asked = None
     if seconds is not None and clip.policy is not None:
         asked = frames_for_duration(seconds, clip.policy)
@@ -348,6 +381,100 @@ def compile_continuation(
         own=plan.own,
         changes=changes,
         values=values,
+        offer=offer,
+    )
+
+
+def _motion_driven(
+    service: StoryboardSubmissionService,
+    plan: _Plan,
+    wanted: continue_motion.MotionAsk,
+    library: Any,
+    handoff: Handoff,
+    frame: str,
+    *,
+    seed: int,
+    text: str,
+    ask: ContinueAsk,
+    digests: tuple[str, str],
+) -> PhoneContinuation:
+    """The motion-driven take of ``plan``'s clip (STORY-MIX-2). ``frame`` is the frame it continues from, if it is
+    read; ``digests`` are the clip's and that frame's."""
+
+    clip = plan.clip
+    if plan.helpers is not None:
+        raise continue_motion.refused("setting_invalid", continue_motion.NO_HELPERS)
+    spec = continue_motion.motion_spec(service.registry)
+    found = continue_motion.movement(library, wanted)
+    take = continue_motion.take(spec, wanted, found, int(clip.fps))
+    notes = continue_motion.preview_notes(
+        service,
+        clip,
+        take,
+        prompt=plan.prompt,
+        negative=plan.negative,
+        frame_index=handoff.index,
+        frame=frame,
+    )
+    attestation = declared_attestation(take.workflow_id)
+
+    def build(admit: AdmitRecords) -> list[str]:
+        fresh = inspect_continuation(service, clip.job_id)
+        now = _plan(fresh, text, ask)
+        try:
+            result = continue_clip(
+                service,
+                fresh,
+                prompt=now.scene,
+                motion_phrase=now.motion,
+                negative_prompt=now.negative,
+                seed=str(seed),
+                handoff=handoff,
+                experimental_opt_in=True,  # the summary showed the warning; this Queue is the opt-in
+                admit=admit,
+                licence_attestation=None
+                if attestation is None
+                else attestation_record(attestation),
+                motion=take,
+            )
+        except (ValueError, OSError) as exc:  # the driven window is cut now; say what stopped it
+            raise continue_motion.plain_refusal(exc) from exc
+        return list(result.job_ids)
+
+    length = f"{take.end - take.start:.1f} s"
+    where = "its Storyboard" if clip.storyboard_id else "a new Storyboard"
+    changes, values = continue_motion.recorded(clip, wanted, take)
+    return PhoneContinuation(
+        lines=(
+            continue_motion.follows(found.name, take),
+            f"Continues from {handoff.describe()}, in {where}.",
+            f"{spec.display_name} · {length} · new seed",
+            f"Prompt: {shown_prompt(plan.prompt, plan.motion)}",
+            *carried_lines(clip, length="", helpers=(), dropped="", replaced=plan.replaced),
+            *notes,
+            *(() if attestation is None else (attestation.text,)),
+        ),
+        warnings=accepted_workflow_warnings(spec, opted_in=True),
+        identity=(
+            "continue_clip",
+            clip.job_id,
+            take.workflow_id,
+            take.workflow_version,
+            str(take.frame_count),
+            f"{take.start:g}",
+            take.driver_sha256,
+            plan.prompt,
+            plan.negative,
+            digests[0],
+            handoff.pick,
+            str(handoff.index),
+            digests[1],
+            *(() if attestation is None else (attestation.version,)),
+        ),
+        build=build,
+        own=plan.own,
+        changes=(*changes, *plan.changes),
+        values={**plan.values, **values},
     )
 
 

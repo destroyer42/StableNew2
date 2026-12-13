@@ -56,6 +56,7 @@ from src.video.sequence_plan import (
     StoryboardPlanLink,
     default_overlap,
     sanitize_clip_name,
+    strict_switch,
 )
 from src.video.storyboard_cut import verify_lead_in
 from src.video.wan_helper_loras import accepts_helper_loras, resolve_helper_loras
@@ -73,6 +74,7 @@ SEGMENT_INTENT_KEYS: Final = frozenset(
         "overlap_frames",
         "driver",
         "seam_blend_frames",
+        "camera_join",
     }
 )
 #: VUX-9b: a driven segment's intent.  The window places it on the two-shot plan's driven timeline (end exclusive).
@@ -630,6 +632,7 @@ def freeze_sequence_plan(
                 helper_loras=helper_block
                 if helper_slots and not helpless and (storyboard is None or driver is None)
                 else None,
+                camera_join=strict_switch(raw.get("camera_join", False), name="camera_join"),
             )
         )
     if helpless:
