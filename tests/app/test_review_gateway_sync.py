@@ -107,7 +107,7 @@ class Env:
     def pair(self) -> str:
         code = self.sync.create_pairing("Pixel")
         assert self.sync.status().pairing_code == code  # shown at once, before the worker runs
-        assert len(code) == 9 and set(code.replace("-", "")) <= set(PAIRING_ALPHABET)
+        assert len(code) == 11 and set(code.replace("-", "")) <= set(PAIRING_ALPHABET)
         self.sync.run_cycle()
         device = self.gateway.enroll(self.gateway.offers[-1])
         self.sync.run_cycle()  # the PC binds the device from the next outbox page
