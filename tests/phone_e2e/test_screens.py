@@ -245,19 +245,12 @@ def lane_item(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
     expect(phone.locator(".triage .stage > img")).to_be_visible()
 
 
-def header_settled(phone: Any) -> None:
-    """Wait for the header's live line, which first says the PC has not been seen."""
-
-    expect(hook(phone, "core.pc-line")).to_contain_text("PC last seen just now")
-
-
 def queue(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
     gateway.outbox_page()  # the PC has just been there
     publish_queue(gateway, snapshot())
     hook(phone, "tabs.queue").click()
     expect(phone.locator(".queue-heading").first).to_be_visible()
-    header_settled(phone)
 
 
 def create(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
@@ -292,7 +285,6 @@ def request_asking(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
     hook(phone, "triage.tool-sheet").locator(".fixes button").first.click()  # Fix face
     wait_for(lambda: actions(gateway, "prepare"), what="the prepare request", page=phone)
     expect(phone.locator(".sheet p.muted")).to_be_visible()
-    header_settled(phone)
 
 
 def request_summary(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
@@ -300,7 +292,6 @@ def request_summary(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
     (prepared,) = actions(gateway, "prepare")
     gateway.acknowledge(prepared["record_id"], receipt={"action_summary": summary(gateway)})
     expect(phone.locator(".sheet .sheet-actions button.primary:visible")).to_be_visible()  # Queue
-    header_settled(phone)
 
 
 def request_queued(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
@@ -315,7 +306,6 @@ def request_queued(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
         receipt={"job_ids": ["a" * 32], "action_summary": summary(gateway)},
     )
     expect(phone.locator(".sheet .sheet-actions button.primary:visible")).to_be_visible()
-    header_settled(phone)
 
 
 Screen = Callable[[Any, Any, tuple[int, int]], None]
@@ -337,6 +327,8 @@ SCREENS: dict[str, Screen] = {
     "request-3-summary": request_summary,
     "request-4-queued": request_queued,
 }
+#: Where the PC has been to the gateway, so the header's line says so; on every other screen it has not.
+PC_SEEN = {"queue", "request-2-asking", "request-3-summary", "request-4-queued"}
 #: The kit page is the list of every component, so all of it is in the picture, not only the first screenful.
 WHOLE_PAGE = {"kit"}
 
@@ -349,6 +341,10 @@ def test_the_screen_looks_as_saved(
     phone.clock.install(time=START)
     phone.set_viewport_size(viewport(size))
     SCREENS[name](phone, gateway, size)
+    # The header's line arrives after the screen does; a picture taken before it has no line.
+    expect(hook(phone, "core.pc-line")).to_contain_text(
+        "PC last seen just now" if name in PC_SEEN else "PC not seen yet"
+    )
     shot = steady_shot(phone, whole_page=name in WHOLE_PAGE)
 
     where = Path(f"{size[0]}x{size[1]}") / f"{name}.png"
