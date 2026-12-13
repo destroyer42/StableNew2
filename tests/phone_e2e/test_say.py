@@ -234,6 +234,9 @@ def test_a_clip_form_takes_only_the_tapped_cards_and_keeps_them_after_back(phone
         return found["action_request"]["params"]
 
     expect(cards(phone)).to_have_count(3)
+    expect(cards(phone).first).to_be_in_viewport(
+        ratio=1
+    )  # seen as the form opens, above its default values
     expect(cards(phone).first).to_contain_text(label("say.kept").strip())
     expect(note).not_to_be_visible()
     expect(hook(phone, "say.why")).to_have_count(0)
@@ -243,6 +246,7 @@ def test_a_clip_form_takes_only_the_tapped_cards_and_keeps_them_after_back(phone
     assert not untouched.get("settings") and "assist" not in untouched
 
     expect(cards(phone)).to_have_count(3)
+    expect(cards(phone).first).to_be_in_viewport(ratio=1)  # and again after Back
     unused(phone, 0)
     use(phone, 0).click()
     use(phone, 2).click()  # a setting this form does not have

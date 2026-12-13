@@ -52,9 +52,14 @@ function openChosen(item, answer) {
   toast(t("say.opened", { action: actionLabel(answer.action) }));
 }
 
-// A settings form keeps its tools folded away: what goes above them is seen without unfolding it.
+// What was suggested is seen first: above the folded settings where a form has them, and under the sheet's title
+// on a form whose fields are all open (the clip form). A words box keeps the line where it was drawn.
 function unfolded(node) {
-  setTimeout(() => node.closest("details")?.before(node), 0);
+  setTimeout(() => {
+    const folded = node.closest("details");
+    if (folded) folded.before(node);
+    else if (node.closest(".form-tools")) node.closest(".sheet-body")?.querySelector("h2")?.after(node);
+  }, 0);
   return node;
 }
 
