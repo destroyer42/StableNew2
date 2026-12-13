@@ -158,3 +158,43 @@ def test_the_choice_travels_to_the_pc_and_its_reason_back(rig) -> None:
     )
     assert answer.status_code == 200, answer.text
     assert rig.phone.get(f"/api/actions/{record_id}").json()["receipt"]["settings"]["hint"] == why
+
+
+# -- VARY-HELPERS ----------------------------------------------------------------------------------------------------
+
+
+def test_a_pc_that_can_vary_helpers_says_so_in_its_section(rig) -> None:
+    body = copy.deepcopy(BODY)
+    body["engines"][0]["supports"] = [*body["engines"][0]["supports"], "vary_helpers"]
+    queueing(rig)
+
+    assert put_engines(rig, body).status_code == 200
+    assert (
+        "vary_helpers"
+        in rig.phone.get("/api/catalog/engines").json()["body"]["engines"][0]["supports"]
+    )
+
+
+@pytest.mark.parametrize(
+    "variants",
+    [
+        {"key": "helper_1", "values": ["none", "helper-a"]},
+        {"key": "helper_2_strength", "values": ["0.9/0.6", "0/0.5"]},
+    ],
+)
+def test_helper_variants_travel_to_the_pc(rig, variants) -> None:
+    item = queueing(rig, kind="video")
+
+    response = rig.phone.post(
+        "/api/actions",
+        json={
+            **item,
+            "action": "rerun_clip",
+            "params": {"step": "prepare", "variants": variants},
+            "idempotency_key": uuid.uuid4().hex,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    (record,) = rig.outbox()["records"]
+    assert record["action_request"]["params"]["variants"] == variants

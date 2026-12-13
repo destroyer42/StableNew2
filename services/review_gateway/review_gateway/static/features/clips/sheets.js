@@ -15,8 +15,9 @@ import { continueSheet } from "./continue.js";
 import { continueBatchSheet } from "./continue_batch.js";
 import {
   chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, presets, put, ready, seedControl, selectBox, tickBox,
-  variantPicker, wordsInput,
+  variantPicker, variesHelpers, wordsInput,
 } from "./form.js";
+import { helperVariants } from "./helper_variants.js";
 import { helperPicker } from "./helpers.js";
 import { motionLines } from "./lines.js";
 import { applyReport, cut, nearest, seconds } from "../../core/applied.js";
@@ -149,7 +150,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     return chosen().length.presets_frames.map((_, index) => [frameSeconds(chosen(), index), lengthText(chosen(), index)]);
   };
   const tries = batch
-    ? { node: null, key: () => "", values: () => [], rebuild: () => {} } // OD-B2: no variants across many pictures
+    ? { node: null, key: () => "", values: () => [], rebuild: () => {}, offer: () => {}, sync: () => {} } // OD-B2: no variants across many pictures
     : variantPicker(
         [
           ["workflow_id", "Engine"],
@@ -162,6 +163,7 @@ function makeSheet(item, batch = null, done = () => {}) {
         ],
         choices,
         () => refresh(),
+        helperCatalog() && helperVariants(helpers, helperCatalog()),
       );
 
   const fillEngines = () => {
@@ -191,6 +193,8 @@ function makeSheet(item, batch = null, done = () => {}) {
     const taking = (running.length ? running : [engine]).filter((candidate) => candidate?.helpers).length;
     const allTake = taking === (running.length || 1);
     helpers.show(allTake);
+    tries.offer(allTake && variesHelpers(engine));
+    tries.sync();
     noHelpers.hidden = allTake || !taking || tries.key() !== "workflow_id";
     total.textContent = count(batch ? many : tries.key() ? Math.max(tries.values().length, 1) : 1);
   }
@@ -205,6 +209,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   });
   fillEngines();
   refresh();
+  helpers.node?.addEventListener("change", () => tries.sync());
 
   const values = () => {
     const engine = chosen();
@@ -223,7 +228,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   // PHONE-BATCH-MOTION: only with a PC and gateway that take a line for each picture.
   const lines = batch && section("engines")?.body?.batch?.item_motion === true ? motionLines(batch, "make_video", "picture") : null;
   const read = () => {
-    const found = ready({ ...values(), ...helpers.settings() }, tries, attest);
+    const found = ready({ ...values(), ...helpers.settings(tries.key() === "helper_1") }, tries, attest);
     const own = (lines?.entries() || []).map(({ item, words }) => ({ library_id: item.library_id, sha256: item.sha256, motion: words }));
     if (own.length && found.params) found.params.item_motion = own;
     return found;
@@ -285,6 +290,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     }
     refresh();
     report.helpers(suggested ? helpers.suggest(wanted) : helpers.set(wanted));
+    tries.sync();
   };
   const fields = [
     ...(batch ? [] : slots.render("clip.modes", { item })), // PM-3: From words | Follow a movement

@@ -346,6 +346,158 @@ def test_again_variants_all_carry_the_helpers(env) -> None:
     assert [helpers_of(job) for job in jobs] == [helpers_of(parent)] * 2
 
 
+# -- VARY-HELPERS: variants that differ in a helper -------------------------------------------------------------------
+
+GENERAL_NAME = "WAN General NSFW v0.08a"
+DR_NAME = "DR34ML4Y I2V v2"
+
+
+def test_the_engines_that_take_helpers_say_they_can_vary_them() -> None:
+    body = engines_section(helpers=True).body
+    validate_def(dict(body), "section_body_engines")
+    assert {e["id"]: "vary_helpers" in e["supports"] for e in body["engines"]} == {
+        e["id"]: e["helpers"] for e in body["engines"]
+    }
+    assert all("vary_helpers" not in e["supports"] for e in engines_section().body["engines"])
+
+
+def seeds_of(jobs: Any) -> set[Any]:
+    return {job.seed for job in jobs}
+
+
+def lines_of(jobs: Any) -> list[str]:
+    return [job.extra_metadata["phone_settings_changes"][0] for job in jobs]
+
+
+def test_which_helper_varies_the_first_place_at_each_defaults(env) -> None:
+    summary, answer = env.queue(
+        "make_video",
+        settings={**TWO, "helper_2": K3NK, "helper_2_high": 0.3, "helper_2_low": 0.2},
+        variants={"key": "helper_1", "values": ["none", GENERAL, DR]},
+    )
+
+    assert answer.outcome == "applied", answer.receipt
+    (jobs,) = env.submitted
+    kept = {"helper": K3NK, "high": 0.3, "low": 0.2}
+    assert [helpers_of(job) for job in jobs] == [
+        desktop_record(jobs[0], [kept]),
+        desktop_record(jobs[0], [{"helper": GENERAL}, kept]),
+        desktop_record(jobs[0], [{"helper": DR}, kept]),
+    ]
+    assert len(seeds_of(jobs)) == 1
+    assert lines_of(jobs)[0] == "Helper None"
+    assert lines_of(jobs)[1].startswith(f"Helper {GENERAL_NAME} ")
+    assert any(line.startswith("Varies: Helper None") for line in summary["lines"])
+    assert [item["key"] for item in summary["changes"]] == ["helpers"]
+    assert jobs[0].extra_metadata["batch"]["name"] == "Clip variants: Helper"
+
+
+def test_which_helper_alone_has_no_other_settings_and_a_one_half_helper_runs(env) -> None:
+    _summary, answer = env.queue("make_video", variants={"key": "helper_1", "values": ["none", DR]})
+
+    assert answer.outcome == "applied", answer.receipt
+    (jobs,) = env.submitted
+    assert [helpers_of(job) is None for job in jobs] == [True, False]
+    assert all(job.extra_metadata["phone_settings"] for job in jobs)
+
+
+@pytest.mark.parametrize("slot", [1, 2])
+def test_helper_strength_varies_one_place_and_keeps_the_other(env, slot) -> None:
+    key = f"helper_{slot}_strength"
+    summary, answer = env.queue(
+        "make_video",
+        settings={**TWO, "helper_2_low": 0},
+        variants={"key": key, "values": ["0.5/0.4", "0.6/0.2"]},
+    )
+
+    assert answer.outcome == "applied", answer.receipt
+    (jobs,) = env.submitted
+    wanted = []
+    for high, low in ((0.5, 0.4), (0.6, 0.2)):
+        slots = [dict(item) for item in TWO_SLOTS]
+        slots[slot - 1].update(high=high, low=low)
+        wanted.append(desktop_record(jobs[0], slots))
+    assert [helpers_of(job) for job in jobs] == wanted
+    assert len(seeds_of(jobs)) == 1
+    name = GENERAL_NAME if slot == 1 else DR_NAME
+    label = "Helper strength" if slot == 1 else "Helper 2 strength"
+    assert lines_of(jobs) == [f"{label} {name} 0.5/0.4", f"{label} {name} 0.6/0.2"]
+    assert any(f"{name} 0.5/0.4" in line for line in summary["lines"])
+
+
+def test_a_strength_may_leave_one_half_off(env) -> None:
+    _summary, answer = env.queue(
+        "make_video",
+        settings={"helper_1": DR},
+        variants={"key": "helper_1_strength", "values": ["0.4/0", "0/0.7"]},
+    )
+
+    assert answer.outcome == "applied", answer.receipt
+    (jobs,) = env.submitted
+    found = [(helpers_of(job)[0]["high"], helpers_of(job)[0]["low"]) for job in jobs]
+    assert found == [(0.4, 0.0), (0.0, 0.7)]
+
+
+@pytest.mark.parametrize(
+    ("settings", "key", "values", "detail", "why"),
+    [
+        (TWO, "helper_1_strength", ["0.5/0.4", "0.5/0.4"], "no_change", ""),
+        ({}, "helper_1", [DR, DR], "no_change", ""),
+        (
+            {**TWO, "helper_2_high": 0.7},
+            "helper_1_strength",
+            ["1/1", "0.5/0.4"],
+            "setting_invalid",
+            "add to",
+        ),
+        (TWO, "helper_1_strength", ["0/0", "0.5/0.4"], "setting_invalid", "both strengths at 0"),
+        (TWO, "helper_1_strength", ["a/b", "0.5/0.4"], "setting_invalid", "must be a number"),
+        (TWO, "helper_1_strength", [0.5, 0.4], "setting_invalid", "must be a number"),
+        ({}, "helper_1_strength", ["0.5/0.4", "0.6/0.4"], "setting_invalid", "Choose a helper"),
+        (TWO, "helper_1", [DR, GENERAL], "setting_invalid", "chosen twice"),
+    ],
+)
+def test_a_refused_helper_variant_queues_nothing(env, settings, key, values, detail, why) -> None:
+    _record, outcome = env.ask(
+        "make_video", settings={**settings, **TICK}, variants={"key": key, "values": values}
+    )
+
+    assert (outcome.outcome, outcome.receipt["detail"]) == ("refused", detail), outcome.receipt
+    if why:
+        assert why in refusal(outcome)
+    assert env.submitted == []
+
+
+def test_again_as_it_was_starts_from_the_clips_own_helpers(env) -> None:
+    parent, clip = finished(env, TWO)
+
+    summary, answer = env.queue(
+        "rerun_clip", path=clip, variants={"key": "helper_1", "values": ["none", K3NK]}
+    )
+
+    assert answer.outcome == "applied", answer.receipt
+    (jobs,) = env.submitted
+    kept = TWO_SLOTS[1]
+    assert [helpers_of(job) for job in jobs] == [
+        desktop_record(jobs[0], [kept]),
+        desktop_record(jobs[0], [{"helper": K3NK}, kept]),
+    ]
+    assert len(seeds_of(jobs)) == 1
+    assert lines_of(jobs)[0] == "Helper None"
+    assert not any(line.startswith("Helpers: ") for line in summary["lines"])
+    env.submitted.clear()
+
+    _summary, answer = env.queue(
+        "rerun_clip",
+        path=clip,
+        variants={"key": "helper_1_strength", "values": ["0.6/0.5", "0.4/0.5"]},
+    )
+    assert answer.outcome == "applied", answer.receipt
+    (jobs,) = env.submitted
+    assert [helpers_of(job)[0]["high"] for job in jobs] == [0.6, 0.4]
+    assert [helpers_of(job)[1] for job in jobs] == [helpers_of(parent)[1]] * 2
+
+
 # -- what the finished clip says, for the Again sheet's pre-fill -------------------------------------------------------
 
 

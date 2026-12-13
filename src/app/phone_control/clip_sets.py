@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
+from src.app.phone_control.clip_helpers import VARIED_LABELS
+from src.app.phone_control.clip_helpers import arms as helper_arms
 from src.app.phone_control.continue_sets import continue_set
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.plan import ActionRefused
@@ -50,6 +52,7 @@ LABELS: Final[Mapping[str, str]] = {
     "whole_driver": "Whole movement",  # ANIM-LONG: Follow a movement
     "join_blend": "Join blend",
     "pose_cache": "Pose cache",
+    **VARIED_LABELS,
 }
 #: What variants may differ in.
 VARY: Final[Mapping[str, tuple[str, ...]]] = {
@@ -61,8 +64,9 @@ VARY: Final[Mapping[str, tuple[str, ...]]] = {
         "prompt",
         "seed",
         "smooth",
+        *VARIED_LABELS,
     ),
-    "rerun_clip": ("duration_seconds", "preset", "motion", "prompt", "seed"),
+    "rerun_clip": ("duration_seconds", "preset", "motion", "prompt", "seed", *VARIED_LABELS),
 }
 
 
@@ -210,8 +214,11 @@ def checked(
     return applied, outcome.clamped
 
 
-def arms(action: str, options: ActionInput) -> tuple[str, list[dict[str, Any]]]:
-    """``(the varied key or "", one value mapping per clip)``."""
+def arms(
+    action: str, options: ActionInput, helpers: Sequence[Mapping[str, Any]] = ()
+) -> tuple[str, list[dict[str, Any]]]:
+    """``(the varied key or "", one value mapping per clip)``. ``helpers``: the slots a helper variable starts from
+    when the phone said nothing about helpers."""
 
     base = dict(options.settings)
     if options.variants is None:
@@ -219,6 +226,8 @@ def arms(action: str, options: ActionInput) -> tuple[str, list[dict[str, Any]]]:
     key, values = options.variants
     if key not in VARY.get(action, ()):
         raise ActionRefused("setting_unknown")
+    if key in VARIED_LABELS:
+        return key, helper_arms(action, base, key, values, helpers, SETTINGS_VERSION)
     return key, [{**base, key: value} for value in values]
 
 

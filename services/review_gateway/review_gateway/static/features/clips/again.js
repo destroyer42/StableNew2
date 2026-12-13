@@ -5,8 +5,9 @@ import { recipesEditable } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import {
   chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, presets, put, ready, seedControl, selectBox, SHORT,
-  variantPicker, wordsInput,
+  variantPicker, variesHelpers, wordsInput,
 } from "./form.js";
+import { helperVariants } from "./helper_variants.js";
 import { helperPicker } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 
@@ -41,7 +42,10 @@ export function againSheet(item, frame) {
     ],
     choices,
     () => (total.textContent = count(tries?.key() ? Math.max(tries.values().length, 1) : 1)),
+    takes && catalog ? helperVariants(helpers, catalog) : null,
   );
+  tries.offer(takes && engines().some(variesHelpers));
+  helpers.node?.addEventListener("change", () => tries.sync());
   const values = () => {
     const settings = {};
     put(settings, "preset", preset.value);
@@ -58,7 +62,7 @@ export function againSheet(item, frame) {
     if (step.value() && (preset.value || tries.key() === "preset")) {
       return { problem: "Choose a motion preset or a motion step, not both." };
     }
-    return ready({ ...values(), ...helpers.settings() }, tries, attest);
+    return ready({ ...values(), ...helpers.settings(tries.key() === "helper_1") }, tries, attest);
   };
   const held = () => (recipesEditable() ? { ...values(), ...helpers.all() } : values());
 
@@ -101,6 +105,7 @@ export function againSheet(item, frame) {
     if (asked?.why) report.skip("seed", asked.why);
     else if (asked) report.fill("seed", asked.shown);
     report.helpers(suggested ? helpers.suggest(wanted) : helpers.set(wanted));
+    tries.sync();
   };
   const fields = [
     el("p", { class: "muted", text: "Starts from this clip's own picture and settings." }),

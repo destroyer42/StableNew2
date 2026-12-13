@@ -170,6 +170,10 @@ def engines_section(
     if found is not None:
         for entry, item in zip(entries, catalog.engines, strict=True):
             entry["helpers"] = accepts_helper_loras(item.spec)
+            if entry[
+                "helpers"
+            ]:  # VARY-HELPERS: said in an existing list, so no new contract member
+                entry["supports"] = [*entry["supports"], clip_helpers.VARY_TOKEN]
         body["helper_loras"] = found
     if batch:
         body["batch"] = {"max_items": MAX_BATCH_ITEMS}

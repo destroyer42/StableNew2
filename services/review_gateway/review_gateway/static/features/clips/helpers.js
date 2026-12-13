@@ -8,11 +8,11 @@ import { isHelperKey } from "../../core/applied.js";
 
 const AS_IT_WAS = "";
 const NONE = "none";
-const HALVES = [["high", "High"], ["low", "Low"]];
+export const HALVES = [["high", "High"], ["low", "Low"]];
 const SLOT = /^helper_(\d+)/;
 
 // 0 (that half unused), then the PC's minimum to its maximum in its steps.
-function strengths({ minimum, maximum, step }) {
+export function strengths({ minimum, maximum, step }) {
   const found = [0];
   for (let n = 0; minimum + n * step <= maximum + 1e-9; n += 1) found.push(Math.round((minimum + n * step) * 100) / 100);
   return found;
@@ -30,7 +30,7 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
   if (!catalog?.helpers?.length) {
     const none = { key: "helpers", label: "Helper LoRAs", reason: "this PC offers no helper LoRAs here" };
     const set = (wanted) => ({ filled: false, skipped: Object.keys(wanted).some(isHelperKey) ? [none] : [] });
-    return { node: null, show: () => {}, settings: () => ({}), all: () => ({}), set, suggest: set };
+    return { node: null, show: () => {}, settings: () => ({}), all: () => ({}), slots: () => [], set, suggest: set };
   }
   const unknown = keep && !was;
   const known = (id) => catalog.helpers.find((helper) => helper.id === id);
@@ -124,7 +124,24 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
   // The whole choice as it stands (what a recipe holds); nothing while it is "As it was" or not offered.
   const all = () => (node.hidden || value() === null ? {} : keys(value()));
   // Unchanged says nothing: the PC keeps a source clip's own, and a new clip has none.
-  const settings = () => (JSON.stringify(value()) === start ? {} : all());
+  // VARY-HELPERS: ``places`` keeps each helper in its own place (an empty first one says "none"), for variants of the
+  // first place.
+  const settings = (places = false) => {
+    if (JSON.stringify(value()) === start) return {};
+    const found = all();
+    if (!places || node.hidden || rows.length < 2 || rows[0].held() || !rows[1].held()) return found;
+    const moved = Object.entries(found).map(([key, each]) => [key.replace(/^helper_1/, "helper_2"), each]);
+    return { helper_1: NONE, ...Object.fromEntries(moved) };
+  };
+  // VARY-HELPERS: the helpers held, in the order they are sent.
+  const slots = () =>
+    node.hidden
+      ? []
+      : (value() || []).map((slot) => ({
+          ...slot,
+          label: known(slot.id)?.label || slot.id,
+          halves: known(slot.id)?.halves || HALVES.map(([half]) => half),
+        }));
   // RC-4: ``{filled, skipped}``: what a recipe's helpers did, and why a slot or the whole choice was not applied.
   const set = (wanted) => {
     const given = Object.keys(wanted).filter(isHelperKey);
@@ -164,5 +181,5 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
     const only = loose.length === given.length;
     return { filled: found.filled && !only, skipped: [...found.skipped, ...loose.map((key) => lost(key, t("clips.no_helper")))] };
   };
-  return { node, show: (visible) => (node.hidden = !visible), settings, all, set, suggest };
+  return { node, show: (visible) => (node.hidden = !visible), settings, all, slots, set, suggest };
 }

@@ -74,6 +74,18 @@ def _varied(clip: Clip, vary: str) -> str:
     return clip.shown.get(vary, "as before")
 
 
+def _varies(label: str, texts: Sequence[str]) -> tuple[str, ...]:
+    """``Varies: …`` in as few summary lines as hold every clip's value uncut (helper names are long)."""
+
+    lines = [f"Varies: {label} {texts[0]}"]
+    for found in texts[1:]:
+        if len(lines[-1]) + len(found) + 3 > _SHOWN:
+            lines.append(found)
+        else:
+            lines[-1] = f"{lines[-1]} · {found}"
+    return tuple(lines)
+
+
 def assemble(
     clips: Sequence[Clip], vary: str, tail: Sequence[str], *, title: str = ""
 ) -> CompiledAction:
@@ -111,11 +123,7 @@ def assemble(
     headline = first.headline
     if vary:
         headline = f"{len(clips)} clips, differing only in {LABELS[vary].lower()}."
-    varies = (
-        (f"Varies: {LABELS[vary]} " + " · ".join(_varied(clip, vary) for clip in clips),)
-        if vary
-        else ()
-    )
+    varies = _varies(LABELS[vary], [_varied(clip, vary) for clip in clips]) if vary else ()
     sentences = tuple(dict.fromkeys(c.attestation_text for c in clips if c.attestation_text))
     arrives = (
         "The clips arrive as one group; compare them there."
