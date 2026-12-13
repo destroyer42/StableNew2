@@ -43,6 +43,8 @@ _FROZEN_MARKER = '"frozen_experiment"'
 STORAGE_KEY = "snapshot_storage"
 STORAGE_JOB_REPOSITORY = "job_repository"
 _BY_REFERENCE_MARKER = f'"{STORAGE_KEY}":"{STORAGE_JOB_REPOSITORY}"'
+# The reference marker of ``src.queue.result_blocks`` (KEEP-SPACE), copied for the same reason and kept equal too.
+_RESULT_BLOCK_MARKER = '"$stored_block_sha256"'
 _TOP = 10
 
 
@@ -197,6 +199,24 @@ def _experiment_snapshots(connection: sqlite3.Connection) -> dict[str, Any]:
         rows, stored = int(row["n"]), int(row["b"])
     by_reference = connection.execute(
         "SELECT COUNT(*) AS n FROM jobs WHERE instr(njr_snapshot, ?) > 0", (_BY_REFERENCE_MARKER,)
+    ).fetchone()["n"]
+    return {"rows": rows, "bytes": stored, "jobs_by_reference": int(by_reference)}
+
+
+def _result_blocks(connection: sqlite3.Connection) -> dict[str, Any]:
+    """The result records stored once by hash (KEEP-SPACE) and the rows that refer to them; zero on an older file."""
+
+    exists = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'result_blocks'"
+    ).fetchone()
+    rows = stored = 0
+    if exists is not None:
+        row = connection.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(block_json)), 0) AS b FROM result_blocks"
+        ).fetchone()
+        rows, stored = int(row["n"]), int(row["b"])
+    by_reference = connection.execute(
+        "SELECT COUNT(*) AS n FROM jobs WHERE instr(result_json, ?) > 0", (_RESULT_BLOCK_MARKER,)
     ).fetchone()["n"]
     return {"rows": rows, "bytes": stored, "jobs_by_reference": int(by_reference)}
 
@@ -576,6 +596,7 @@ def build_report(
         "database": _database_section(connection, path),
         "jobs": _jobs_section(connection),
         "column_bytes": _column_bytes(connection),
+        "result_blocks": _result_blocks(connection),
         "duplicated_snapshots": _duplicated_snapshots(connection),
         "experiment_snapshots": _experiment_snapshots(connection),
         "prune": _prune_section(connection, options),
@@ -594,6 +615,7 @@ def _mb(value: int | float) -> str:
 def format_report(report: dict[str, Any]) -> str:
     db, jobs, columns = report["database"], report["jobs"], report["column_bytes"]
     dup, prune = report["duplicated_snapshots"], report["prune"]
+    blocks = report["result_blocks"]
     lines = [
         "Job repository hygiene report (read-only; nothing was changed)",
         "",
@@ -609,6 +631,8 @@ def format_report(report: dict[str, Any]) -> str:
             f"  {name:<20} {_mb(size):>12}"
             for name, size in sorted(columns.items(), key=lambda kv: -kv[1])
         ),
+        f"  result records stored once by hash, outside those columns: {blocks['rows']:,}, {_mb(blocks['bytes'])}; "
+        f"jobs referring by hash: {blocks['jobs_by_reference']:,}",
         "",
         "Duplicated Learning snapshots (what externalizing by hash would save):",
         f"  jobs carrying a frozen snapshot: {dup['jobs_with_frozen_snapshot']:,}; distinct snapshots: {dup['distinct_snapshots']:,}; copies stored: {dup['copies']:,}",
