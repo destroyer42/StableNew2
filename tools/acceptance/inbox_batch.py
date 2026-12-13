@@ -22,6 +22,7 @@ from src.app.batch_inbox.planning import inbox_job_id
 from src.app.batch_inbox.schema import BATCH_SUFFIX, SCHEMA, BatchFile
 from src.app.batch_inbox.store import default_inbox_root
 from src.app.batch_inbox.validator import parse_batch_bytes
+from src.queue.result_blocks import restore_from
 
 STANDING_AUTHORIZATION = {"kind": "standing_idle_gpu", "reference": "owner rule 2026-12-07"}
 #: Where a batch file can be after the app took it (``incoming`` before, ``state`` while running, ``done`` after).
@@ -138,14 +139,15 @@ def read_results(jobs_db: str | os.PathLike[str], job_ids: Sequence[str]) -> lis
             for row in connection.execute(
                 f"SELECT {_RESULT_COLUMNS} FROM jobs WHERE job_id IN ({marks})", chunk
             ):
+                result = restore_from(_loads(row["result_json"]), connection)
                 rows[row["job_id"]] = {
                     "job_id": row["job_id"],
                     "status": row["status"],
                     "started_at": row["started_at"],
                     "completed_at": row["completed_at"],
                     "error_message": row["error_message"],
-                    "result": _loads(row["result_json"]),
-                    "peaks": _peaks(_loads(row["result_json"])),
+                    "result": result,
+                    "peaks": _peaks(result),
                 }
     finally:
         connection.close()

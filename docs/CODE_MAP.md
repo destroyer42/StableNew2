@@ -1055,7 +1055,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `job_repository.py`: Transactional SQLite authority for StableNew job lifecycle state
 - `reliability_report.py`: Read-only reliability report for the job repository: how often jobs finish, fail or are cancelled, and why
 - `resource_peaks.py`: Peak VRAM and RAM of a job, recorded on its result; never a decision input
-- `result_blocks.py`: Store each prompt-optimizer record of a job result once, by hash (KEEP-SPACE, forward only)
+- `result_blocks.py`: Store a job result's repeated records once, by hash (KEEP-SPACE, forward only)
 - `single_node_runner.py`: Single-node job runner that executes jobs from an in-memory queue
 - `stub_runner.py`: Test stub runner that satisfies SingleNodeJobRunner interface without execution
 - `video_backend_failure.py`: A ComfyUI video job whose backend would not start, or stopped answering, is not an ordinary job failure

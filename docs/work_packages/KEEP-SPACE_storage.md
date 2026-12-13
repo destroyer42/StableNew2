@@ -56,7 +56,7 @@ Consequences to know:
 - A large backlog is many small bin items; the first move may take a long time (not measured). Explorer's Recycle Bin
   window is slow with about 100,000 items.
 
-## 2. Job database: store each prompt-optimizer record once
+## 2. Job database: store each repeated record once
 
 Read-only analysis of a copy of the live `jobs.sqlite3` (5.04 GB, 58,192 jobs, opened with `mode=ro`): `result_json`
 3.0 GB, `njr_snapshot` 1.8 GB. Repeats in the last two weeks (14-day simulation, saving if stored once):
@@ -64,25 +64,24 @@ Read-only analysis of a copy of the live `jobs.sqlite3` (5.04 GB, 58,192 jobs, o
 | Block | Saving | Note |
 |---|---|---|
 | `result_json` `prompt_optimizer_v3` (about four copies per job) | 276 MB | **implemented** |
-| `result_json` `replay_descriptor` (two copies) | 108 MB | not done; 23 MB more on top of the first |
+| `result_json` `replay_descriptor` (two copies) | 108 MB | **implemented**; 23 MB on top of the first |
 | `result_json` `frame_paths` lists (video jobs, five copies) | 72 MB | not done; operator tools read paths from the raw column |
-| `result_json` `prompt_optimizer_analysis` | 34 MB more on top of the first | not done |
+| `result_json` `prompt_optimizer_analysis` | 34 MB more on top of the first | **implemented** |
 | `njr_snapshot` `frozen_experiment.snapshot` | - | already stored once (LEARN-SNAPSHOT-914) |
 
 Implementation (`src/queue/result_blocks.py`, `JobRepository`), following LEARN-SNAPSHOT-914:
 
 - New table `result_blocks(sha256, block_json, created_at)`, `CREATE TABLE IF NOT EXISTS`; no schema-version change, no
   existing row touched, no backfill, nothing deleted.
-- On every result write, each `prompt_optimizer_v3` object of 256 characters or more becomes
-  `{"$stored_block_sha256": ...}`; the body is inserted once, in the same transaction.
+- On every result write, each object of 256 characters or more under those three keys becomes
+  `{"$stored_block_sha256": ...}`; the body (which may hold references) is inserted once, in the same transaction.
 - Every read puts the body back and verifies its SHA-256, so callers see the result they wrote. A missing or altered body
   is reported as a repository integrity error and the reference is left in place; the job still loads.
-- Compatibility: a StableNew build from before this change shows the reference instead of the record for jobs written
-  afterwards (diagnostic data only; nothing is replayed from it). Tools that read `result_json` directly see the
-  reference too; none of them reads this record.
+- Compatibility: an older build shows the reference instead of the record for newer jobs (display and export only;
+  nothing is replayed from it). Tools that need a whole raw `result_json` call `restore_from`.
 - Undo: `DROP TABLE result_blocks` only while no row refers to it.
 
-**Measured saving** (the shipped functions run over the copy's rows, written to scratch SQLite files and compared; every
+**Measured saving** (`prompt_optimizer_v3` alone; the shipped functions run over the copy's rows, written to scratch SQLite files and compared; every
 result round-tripped equal, 0 mismatches in 29,534 jobs):
 
 | Window | DB growth before | Saved per week |
@@ -191,5 +190,5 @@ The `refs/keep-space/*` refs can be deleted later, when nothing dropped is wante
 ## Not done
 
 - No backfill, prune or deletion of existing job rows (open owner decision 9 in `STATUS.md`).
-- The remaining repeated blocks in the table above.
+- The `frame_paths` lists in the table above.
 - A real frame sweep of the live output folder, and any check in the live app.

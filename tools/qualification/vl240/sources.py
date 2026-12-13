@@ -330,6 +330,8 @@ def job_with_paths(
 ) -> tuple[JobFacts, list[str]] | None:
     """One job's facts and the image paths its record names (result paths, and the frozen request when asked)."""
 
+    from src.queue.result_blocks import restore_from
+
     try:
         row = connection.execute(
             "SELECT job_id, parent_job_id, parent_artifact_id, status, njr_snapshot, result_json, "
@@ -341,9 +343,11 @@ def job_with_paths(
     if row is None:
         return None
     facts, snapshot = _facts(row)
-    paths = image_strings(_loads(row["result_json"])) + image_strings(
-        _loads(row["artifact_references"])
-    )
+    try:
+        result = restore_from(_loads(row["result_json"]), connection)
+    except sqlite3.Error:
+        raise Refused("job_repository_unreadable") from None
+    paths = image_strings(result) + image_strings(_loads(row["artifact_references"]))
     if include_snapshot:
         paths += image_strings(snapshot)
     return facts, list(dict.fromkeys(paths))
