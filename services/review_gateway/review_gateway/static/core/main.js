@@ -17,6 +17,7 @@ import { slots } from "./slots.js";
 import { applyUpdate, onUpdate, register as registerWorker } from "./sw-client.js";
 
 const REFRESH_MS = 20000;
+const FELL_MS = 1000;
 // What a feature is handed to register itself with. Everything else it imports from core/.
 const core = Object.freeze({ bus, slots });
 
@@ -72,7 +73,9 @@ async function start() {
   // Half a step early, so a tick that comes a little soon still counts.
   setInterval(() => Date.now() - refreshed > pace(REFRESH_MS, refreshed) - REFRESH_MS / 2 && refresh(), REFRESH_MS);
   bus.on("live:changed", refreshFor);
-  bus.on("live:state", (on) => on || refresh()); // it fell: whatever it did not tell is asked for now
+  // It fell: whatever it did not tell is asked for. Not at once: a reload ends the stream too, and the answers to a page
+  // on its way out are lost, a renewed cookie among them.
+  bus.on("live:state", (on) => on || setTimeout(refresh, FELL_MS));
 
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   view.replaceChildren(); // the page's fallback text goes once the modules have loaded

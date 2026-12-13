@@ -266,3 +266,31 @@ def test_deciding_quickly_does_not_read_the_run_again_for_every_decision(phone, 
         events.raised("lists", f"run/{RUN}")
         phone.wait_for_timeout(500)
     assert 2 <= gateway.requests.count(f"/api/runs/{RUN}") - before <= 5
+
+
+# What each page asked for, kept across a reload.
+ASKED = """const own = window.fetch;
+window.fetch = (url, ...rest) => {
+  const all = JSON.parse(sessionStorage.getItem("asked") || "[]");
+  sessionStorage.setItem("asked", JSON.stringify([...all, [performance.timeOrigin, String(url)]]));
+  return own(url, ...rest);
+};"""
+
+
+def test_a_page_on_its_way_out_asks_for_nothing(phone, gateway) -> None:
+    """A reload ends the stream as well. The answers to the old page would be lost (a renewed cookie: PHONE-UX-28)."""
+    phone.add_init_script(ASKED)
+    pair(phone, gateway)
+    live(phone, gateway)
+    phone.wait_for_timeout(500)  # the screen's own requests
+
+    def asked(page: float) -> list[str]:
+        everything = phone.evaluate("JSON.parse(sessionStorage.getItem('asked'))")
+        return [url for origin, url in everything if origin == page]
+
+    old = phone.evaluate("performance.timeOrigin")
+    before = asked(old)
+    phone.reload()
+
+    expect(hook(phone, "core.title")).to_have_text(label("core.review"))
+    assert asked(old) == before
