@@ -1,59 +1,59 @@
 /* PHONE-CONTROL P3: the Prompt packs card on Create, the packs screen and one pack's screen. Cards, sheets and the
    settings form are core's. */
-.pack-card { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
-.pack-list { margin-bottom: 0.75rem; }
-.pack-list input[type="search"] { width: 100%; box-sizing: border-box; margin: 0 0 0.5rem; padding: 0.5rem; }
+.pack-card { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+.pack-list { margin-bottom: var(--s3); }
+.pack-list input[type="search"] { width: 100%; box-sizing: border-box; margin: 0 0 var(--s2); padding: var(--s2); }
 .pack-open {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 0.75rem;
+  gap: var(--s2);
   width: 100%;
-  min-height: 3rem;
-  margin-bottom: 0.4rem;
+  min-height: var(--target-large);
+  margin-bottom: var(--s2);
   text-align: left;
 }
 .pack-open[hidden] { display: none; }
 .pack-name { overflow-wrap: anywhere; font-weight: 600; }
-.pack-open .muted { flex: none; font-size: 0.85rem; }
+.pack-open .muted { flex: none; font-size: var(--text-s); }
 
-.pack-rows { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.5rem 0; }
+.pack-rows { display: flex; flex-direction: column; gap: var(--s2); margin: var(--s2) 0; }
 .pack-row {
   display: flex;
-  gap: 0.6rem;
+  gap: var(--s2);
   align-items: flex-start;
-  padding: 0.5rem 0.6rem;
+  padding: var(--s2) var(--s2);
   border: 1px solid var(--line);
   border-radius: 0.5rem;
 }
 .pack-row.edited { border-color: var(--accent); }
-.pack-row input[type="checkbox"] { width: 1.5rem; height: 1.5rem; flex: none; margin: 0.1rem 0 0; }
+.pack-row input[type="checkbox"] { width: 1.5rem; height: 1.5rem; flex: none; margin: 0 0 0; }
 .pack-row-body { min-width: 0; flex: 1; }
 .pack-row-text { margin: 0; overflow-wrap: anywhere; }
-.pack-row p { margin: 0.15rem 0; }
-.pack-row button.link { padding: 0.3rem 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }
+.pack-row p { margin: var(--s1) 0; }
+.pack-row button.link { padding: var(--s1) 0; border: 0; background: none; color: var(--accent-text); text-decoration: underline; }
 .pack-row button.link:disabled { color: var(--muted); text-decoration: none; }
 
-.pack-settings .setting input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; margin: 0.4rem 0; }
-.pack-count { font-weight: 600; margin: 0.6rem 0; }
-.pack-field { display: block; margin: 0.6rem 0; }
+.pack-settings .setting input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; margin: var(--s2) 0; }
+.pack-count { font-weight: 600; margin: var(--s2) 0; }
+.pack-field { display: block; margin: var(--s2) 0; }
 .pack-field textarea {
   width: 100%;
   box-sizing: border-box;
-  margin: 0.4rem 0;
-  padding: 0.4rem;
+  margin: var(--s2) 0;
+  padding: var(--s2);
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
 }
 
 /* PHONE-PACK-VARIATIONS: slots, their values and the AI's ideas, inside the row's sheet. */
-.variations h3 { margin: 0.8rem 0 0.3rem; font-size: 1rem; }
-.variation-slot { min-width: 0; margin: 0.6rem 0; padding: 0.4rem 0.6rem; border: 1px solid var(--line); }
+.variations h3 { margin: var(--s3) 0 var(--s1); font-size: var(--text-m); }
+.variation-slot { min-width: 0; margin: var(--s2) 0; padding: var(--s2) var(--s2); border: 1px solid var(--line); }
 .variation-slot legend { overflow-wrap: anywhere; }
 .variations .chips button { max-width: 100%; overflow-wrap: anywhere; }
-.variation-add { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.variation-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .sheet-body .variation-add input { flex: 1 1 10rem; width: auto; min-width: 0; }
-.variations input { padding: 0.45rem; background: var(--bg); border: 1px solid var(--line); }
-.variation-idea { margin: 0.6rem 0; overflow-wrap: anywhere; }
+.variations input { padding: var(--s2); background: var(--bg); border: 1px solid var(--border); }
+.variation-idea { margin: var(--s2) 0; overflow-wrap: anywhere; }
