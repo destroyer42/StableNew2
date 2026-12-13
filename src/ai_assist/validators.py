@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from src.ai_assist import next_test_frame
 from src.ai_assist.contracts import (
     CHANGE_CODES,
     MAX_ADVICE,
@@ -73,6 +74,8 @@ _ALLOWED_KEYS = frozenset(
         "advice",
         "phrases",
         "action",
+        "candidate",
+        "reason",
     }
 )
 _ADVICE_ENTRY_KEYS = frozenset({"key", "value", "why"})
@@ -119,6 +122,7 @@ def _refusal_in_content(suggestion: AssistSuggestion, request: AssistRequest) ->
 
     texts: list[str] = [suggestion.motion_phrase] if suggestion.motion_phrase else []
     texts.extend(suggestion.motion_ideas)
+    texts.extend([suggestion.candidate_reason] if suggestion.candidate_reason else [])
     if suggestion.positive_text and not looks_like_refusal(request.positive_text):
         texts.append(suggestion.positive_text)
     for entry in suggestion.slot_values:
@@ -567,6 +571,9 @@ def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResul
         return _malformed("unexpected_action_field")
     setting_advice: tuple[SettingAdvice, ...] = ()
     motion_ideas: tuple[str, ...] = ()
+    is_pick = request.kind is SuggestionKind.NEXT_TEST_PICK
+    if not is_pick and ("candidate" in document or "reason" in document):
+        return _malformed("unexpected_candidate_field")
     if request.kind is SuggestionKind.MOTION_IDEAS:
         if (
             positive is not None
@@ -684,6 +691,14 @@ def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResul
         # Exactly one of the listed ids: nothing is matched to a near name (PHONE-AI-SAY).
         if not isinstance(action, str) or action not in [n for n, _line in request.action_lines]:
             return _malformed("action_not_in_closed_list")
+    elif is_pick:
+        if any(value is not None for value in (positive, negative, target, workflow)):
+            return _malformed("unexpected_text_field")
+        problem = next_test_frame.check_answer(
+            document.get("candidate"), document.get("reason"), request.pick_ids
+        )
+        if problem:
+            return _malformed(problem)
     else:
         if positive is not None or negative is not None or target is not None:
             return _malformed("unexpected_text_field")
@@ -707,6 +722,8 @@ def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResul
         setting_advice=setting_advice,
         motion_ideas=motion_ideas,
         action=action if request.kind is SuggestionKind.PHONE_ACTION else None,
+        candidate=document.get("candidate"),
+        candidate_reason=document.get("reason"),
     )
     if _refusal_in_content(suggestion, request):
         return ValidationResult(OutcomeCode.REFUSED_BY_MODEL, "refusal_in_content")

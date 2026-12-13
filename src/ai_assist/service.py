@@ -280,7 +280,7 @@ def _sampling_for(request: AssistRequest, configured: Sampling) -> Sampling:
     action it asks for, and which settings before that action's first run. The same sentence then gets the same
     answer. Every other request is sampled as configured."""
 
-    if request.kind is SuggestionKind.PHONE_ACTION or request.first_run:
+    if request.pick_ids or request.kind is SuggestionKind.PHONE_ACTION or request.first_run:
         return replace(configured, temperature=0.0, presence_penalty=0.0)
     return configured
 

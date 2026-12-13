@@ -2,7 +2,8 @@
 
 Renders a prepared ``NextTestView``: one recommended action, a few alternatives, a short explanation and
 optional evidence details. It owns no worker, timer or navigation: choosing an action calls back into the
-owning Model Evidence window, which revalidates against current evidence and uses existing workflows.
+owning Model Evidence window, which revalidates against current evidence and uses existing workflows. "Ask AI
+which to do first" only calls ``on_ask``; the answer marks one card and changes nothing else.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from tkinter.scrolledtext import ScrolledText
 from typing import Any
 
 from src.gui_v2.next_test_view import NextTestCard, NextTestView
+from src.learning.next_test_pick import Pick
 
 
 class NextTestDialog(tk.Toplevel):
@@ -38,6 +40,8 @@ class NextTestDialog(tk.Toplevel):
         self.cards: list[NextTestCard] = [c for c in (view.primary, *view.alternatives) if c]
         self._closed = False
         self._stale = False
+        self.pick: Pick | None = None
+        self.on_ask: Callable[[], None] | None = None  # set by the owner
         self.status = tk.StringVar(value=view.status)
         self.message = tk.StringVar(value=view.notice)
         ttk.Label(
@@ -67,6 +71,8 @@ class NextTestDialog(tk.Toplevel):
         self.choices.bind("<Return>", lambda _event: self._open())
         self.card_text = tk.Text(body, height=9, wrap="word", state="disabled", relief="flat")
         self.card_text.grid(row=1, column=0, sticky="nsew", pady=(6, 0))
+        self.ask_button = ttk.Button(body, text="Ask AI which to do first", command=self._ask)
+        self.ask_button.grid(row=2, column=0, sticky="w", pady=(6, 0))
         self.details = ScrolledText(self, height=10, wrap="word", state="disabled")
         self.details_shown = False
         actions = ttk.Frame(self, padding=10)
@@ -119,6 +125,9 @@ class NextTestDialog(tk.Toplevel):
         if card is None:
             return
         lines = [card.purpose, "", card.readiness]
+        if self.pick is not None and card.action_id == self.pick.action_id:
+            label = f" [{self.pick.provider_label}]" if self.pick.provider_label else ""
+            lines[:0] = [f"AI's pick, in the model's own words{label}: {self.pick.reason}", ""]
         if card.workload:
             lines.append(f"Workload: {card.workload}")
         lines.append(f"Reduces uncertainty about: {card.addresses}")
@@ -161,8 +170,29 @@ class NextTestDialog(tk.Toplevel):
         if not self._closed:
             self.message.set(text)
 
+    def _ask(self) -> None:
+        if self.on_ask is not None and not self._stale and not self._closed:
+            self.on_ask()
+
+    def set_asking(self, asking: bool) -> None:
+        if not self._closed:
+            self.ask_button.configure(state="disabled" if asking or self._stale else "normal")
+
+    def show_pick(self, pick: Pick) -> None:
+        """Mark the one card AI chose. The order, the first choice and the buttons stay as they are."""
+        if self._closed or self._stale:
+            return
+        self.pick = pick
+        for index, card in enumerate(self.cards):
+            prefix = "Recommended: " if index == 0 else ""
+            if card.action_id == pick.action_id:
+                prefix = "AI's pick · " + prefix
+            self.choices.item(str(index), text=prefix + card.title)
+        self._render_card()
+
     def mark_stale(self, text: str) -> None:
         """The evidence changed under this suggestion: keep it readable, but make it inert."""
         self._stale = True
         self.show_message(text)
         self.open_button.configure(state="disabled")
+        self.ask_button.configure(state="disabled")

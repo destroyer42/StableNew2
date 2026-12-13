@@ -126,6 +126,12 @@ ACTION = AssistRequest(
         ("none", "None of these."),
     ),
 )
+PICK = AssistRequest(
+    request_id="s12",
+    kind=SuggestionKind.NEXT_TEST_PICK,
+    pick_ids=("cand-aaaaaaaaaaaaaaaa", "cand-bbbbbbbbbbbbbbbb"),
+    evidence_text='{"candidates":[]}',
+)
 REQUESTS = {
     r.kind: r
     for r in (
@@ -140,6 +146,7 @@ REQUESTS = {
         IDEAS,
         ADVICE,
         ACTION,
+        PICK,
     )
 }
 
@@ -152,6 +159,13 @@ ACCEPTED: dict[SuggestionKind, dict[str, Any]] = {
         "advice": [
             {"key": "cfg", "value": "9", "why": "A higher CFG follows the prompt more strongly."}
         ],
+    },
+    SuggestionKind.NEXT_TEST_PICK: {
+        "schema": SUGGESTION_SCHEMA_ID,
+        "status": "ok",
+        "kind": "next_test_pick",
+        "candidate": "cand-aaaaaaaaaaaaaaaa",
+        "reason": "It answers the open question first.",
     },
     SuggestionKind.PHONE_ACTION: {
         "schema": SUGGESTION_SCHEMA_ID,
@@ -263,6 +277,7 @@ SCHEMA_STRICTER_THAN_VALIDATOR = {
     SuggestionKind.MOTION_IDEAS: set(),
     SuggestionKind.REWORK_ADVICE: set(),
     SuggestionKind.PHONE_ACTION: set(),
+    SuggestionKind.NEXT_TEST_PICK: set(),
 }
 
 
