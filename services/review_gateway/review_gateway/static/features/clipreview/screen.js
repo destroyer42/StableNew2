@@ -18,7 +18,7 @@ import { mediaElement } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { canQueue } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
-import { currentTriage } from "../../core/store.js";
+import { currentTriage, isLast, reviewTotal } from "../../core/store.js";
 import { runName } from "../../core/text.js";
 import { frameSheet } from "./frame.js";
 import { attachSwipe } from "./swipe.js";
@@ -144,7 +144,7 @@ export function renderClip({ item, step, advance, showStatus, chips, showChips }
   const previous = button("‹", "Previous item", () => step(-1));
   previous.disabled = index === 0;
   const next = button("›", "Next item", () => step(1));
-  next.disabled = index === list.length - 1;
+  next.disabled = isLast(index);
 
   show(
     runName(runId),
@@ -152,7 +152,7 @@ export function renderClip({ item, step, advance, showStatus, chips, showChips }
     el("div", { class: "triage cr" }, [
       el("div", { class: "status" }, [
         el("span", { id: "state", role: "status" }),
-        button(`${index + 1} / ${list.length} · ⋯ More`, "More", () => (info.hidden = !info.hidden)),
+        button(`${index + 1} / ${reviewTotal()} · ⋯ More`, "More", () => (info.hidden = !info.hidden)),
       ]),
       stage,
       el("div", { class: "chipslot cr-band" }, [
