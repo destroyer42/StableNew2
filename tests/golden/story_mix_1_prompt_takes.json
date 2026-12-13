@@ -124,7 +124,7 @@
        "sequence_id": "<id0>",
        "source": {
         "path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
-        "sha256": "9ac39697e92ec09c12920f46039e9ef7ad047a3cb7d0eee83dbab49f735dd244"
+        "sha256": "<wan22_i2v_a14b_4step_v1_00081_>"
        },
        "stage": "video_workflow",
        "storyboard": {
@@ -132,7 +132,7 @@
         "lead_in": {
          "frame_count": 81,
          "handoff_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
-         "handoff_sha256": "9ac39697e92ec09c12920f46039e9ef7ad047a3cb7d0eee83dbab49f735dd244",
+         "handoff_sha256": "<wan22_i2v_a14b_4step_v1_00081_>",
          "manifest_path": "<tmp>/storyboards/<id1>/leadins/<id2>.json",
          "manifest_sha256": "<varies>"
         },
@@ -380,7 +380,7 @@
         "sequence_id": "<id0>",
         "source": {
          "path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
-         "sha256": "9ac39697e92ec09c12920f46039e9ef7ad047a3cb7d0eee83dbab49f735dd244"
+         "sha256": "<wan22_i2v_a14b_4step_v1_00081_>"
         },
         "stage": "video_workflow",
         "storyboard": {
@@ -388,7 +388,7 @@
          "lead_in": {
           "frame_count": 81,
           "handoff_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00081_.png",
-          "handoff_sha256": "9ac39697e92ec09c12920f46039e9ef7ad047a3cb7d0eee83dbab49f735dd244",
+          "handoff_sha256": "<wan22_i2v_a14b_4step_v1_00081_>",
           "manifest_path": "<tmp>/storyboards/<id1>/leadins/<id2>.json",
           "manifest_sha256": "<varies>"
          },
@@ -592,8 +592,8 @@
        ],
        "sequence_id": "<id0>",
        "source": {
-        "path": "<tmp>/prepared_video_sources/4de74beb10af79fb504c_832x480_cover_resize_center_crop.png",
-        "sha256": "4de74beb10af79fb504c8cc048714becd8394e9c937ffd7b1b4c81178bea5b19"
+        "path": "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png",
+        "sha256": "<still>"
        },
        "stage": "video_workflow",
        "storyboard": {
@@ -618,7 +618,7 @@
         "height": 480,
         "width": 832
        },
-       "prepared_image_path": "<tmp>/prepared_video_sources/4de74beb10af79fb504c_832x480_cover_resize_center_crop.png",
+       "prepared_image_path": "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png",
        "source_dimensions": {
         "height": 480,
         "width": 832
@@ -649,7 +649,7 @@
      "reprocess": {
       "input_count": 1,
       "input_image_paths": [
-       "<tmp>/prepared_video_sources/4de74beb10af79fb504c_832x480_cover_resize_center_crop.png"
+       "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png"
       ],
       "requested_stages": [
        "video_workflow"
@@ -685,7 +685,7 @@
         "height": 480,
         "width": 832
        },
-       "prepared_image_path": "<tmp>/prepared_video_sources/4de74beb10af79fb504c_832x480_cover_resize_center_crop.png",
+       "prepared_image_path": "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png",
        "source_dimensions": {
         "height": 480,
         "width": 832
@@ -700,7 +700,7 @@
      }
     },
     "inputs": [
-     "<tmp>/prepared_video_sources/4de74beb10af79fb504c_832x480_cover_resize_center_crop.png"
+     "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png"
     ],
     "negative": "blurry, watermark",
     "prompt": "waves",
@@ -766,8 +766,8 @@
         ],
         "sequence_id": "<id0>",
         "source": {
-         "path": "<tmp>/prepared_video_sources/4de74beb10af79fb504c_832x480_cover_resize_center_crop.png",
-         "sha256": "4de74beb10af79fb504c8cc048714becd8394e9c937ffd7b1b4c81178bea5b19"
+         "path": "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png",
+         "sha256": "<still>"
         },
         "stage": "video_workflow",
         "storyboard": {
@@ -792,7 +792,7 @@
          "height": 480,
          "width": 832
         },
-        "prepared_image_path": "<tmp>/prepared_video_sources/4de74beb10af79fb504c_832x480_cover_resize_center_crop.png",
+        "prepared_image_path": "<tmp>/prepared_video_sources/<still>_832x480_cover_resize_center_crop.png",
         "source_dimensions": {
          "height": 480,
          "width": 832
@@ -829,7 +829,7 @@
     "fps": 16,
     "height": 480,
     "image_path": "<tmp>/sources/still.png",
-    "image_sha256": "4de74beb10af79fb504c8cc048714becd8394e9c937ffd7b1b4c81178bea5b19",
+    "image_sha256": "<still>",
     "job_id": "",
     "kind": "image",
     "manifest_path": "",
@@ -943,7 +943,7 @@
        "sequence_id": "<id0>",
        "source": {
         "path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
-        "sha256": "9b768555c74a8e07b04ab699728a7f169259a8f8991787747d714bdbb005d4cd"
+        "sha256": "<wan22_i2v_a14b_4step_v1_00078_>"
        },
        "stage": "video_workflow",
        "storyboard": {
@@ -951,7 +951,7 @@
         "lead_in": {
          "frame_count": 78,
          "handoff_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
-         "handoff_sha256": "9b768555c74a8e07b04ab699728a7f169259a8f8991787747d714bdbb005d4cd",
+         "handoff_sha256": "<wan22_i2v_a14b_4step_v1_00078_>",
          "manifest_path": "<tmp>/storyboards/<id1>/leadins/<id2>.json",
          "manifest_sha256": "<varies>"
         },
@@ -1109,7 +1109,7 @@
         "sequence_id": "<id0>",
         "source": {
          "path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
-         "sha256": "9b768555c74a8e07b04ab699728a7f169259a8f8991787747d714bdbb005d4cd"
+         "sha256": "<wan22_i2v_a14b_4step_v1_00078_>"
         },
         "stage": "video_workflow",
         "storyboard": {
@@ -1117,7 +1117,7 @@
          "lead_in": {
           "frame_count": 78,
           "handoff_path": "<tmp>/Reprocess/20261121_120000_video_<run>/wan22_i2v_a14b_4step_v1_00078_.png",
-          "handoff_sha256": "9b768555c74a8e07b04ab699728a7f169259a8f8991787747d714bdbb005d4cd",
+          "handoff_sha256": "<wan22_i2v_a14b_4step_v1_00078_>",
           "manifest_path": "<tmp>/storyboards/<id1>/leadins/<id2>.json",
           "manifest_sha256": "<varies>"
          },

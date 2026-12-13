@@ -1,8 +1,9 @@
 """STORY-MIX-1: a prompt-only take, a prompt-only chain and their Storyboard file are what they were before takes had kinds.
 
 ``tests/golden/story_mix_1_prompt_takes.json`` was written by this file's ``snapshot`` on c03dfa3a, before any take kind
-existed. Every NJR is compared whole (stage config and frozen plan included), with folders, generated ids and times
-replaced by stable names. Regenerate only for a deliberate change: run this module as a script.
+existed. Every NJR is compared whole (stage config and frozen plan included), with folders, generated ids, times and
+the digests of the pictures this test draws replaced by stable names (a PNG's bytes depend on the image library).
+Regenerate only for a deliberate change: run this module as a script.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from src.controller.storyboard_submission_service import (
 )
 from src.pipeline.njr_core_v26 import thaw_json
 from src.queue.job_model import JobStatus
+from src.video.sequence_ledger import sha256_of
 from src.video.sequence_plan import ROOT_PARENT
 from src.video.storyboard_tree_store import StoryboardTreeStore
 from tests.helpers.storyboard_380 import REG, builder, frames_out_job, png
@@ -44,6 +46,21 @@ _VARIES = {
     "plan_sha256",
     "manifest_sha256",
 }
+
+
+def _name_pictures(found: Any, root: str) -> Any:
+    """``found`` with each drawn picture's SHA-256, and the 20 digits a prepared picture is named after, by file name."""
+
+    text = json.dumps(found)
+    for picture in sorted(
+        Path(root).rglob("*.png"), reverse=True
+    ):  # a source before its prepared copy
+        digest = sha256_of(picture)
+        if digest in text:
+            text = text.replace(digest, f"<{picture.stem}>").replace(
+                digest[:20], f"<{picture.stem}>"
+            )
+    return json.loads(text)
 
 
 def _clean(value: Any, root: str, ids: dict[str, str]) -> Any:
@@ -146,7 +163,7 @@ def snapshot(tmp_path: Path) -> dict[str, Any]:
         str(png(tmp_path / "sources" / "still.png")), clip.root.to_dict()["settings"], "Still"
     )
     run("still_chain", still, None, "sequential", [("waves", "", ""), ("sits", "", "7")])
-    return cases
+    return _name_pictures(cases, root)
 
 
 def test_prompt_only_takes_and_chains_are_unchanged(tmp_path: Path) -> None:
