@@ -9,9 +9,9 @@
     "host_class": "rtx_4070_ti_12gb"
   },
   "ram": {
-    "installed_gib": 47.8,
-    "host_class": "ram_48gb",
-    "previous_host_class": "ram_32gb",
-    "changed_on": "2026-11-29"
+    "installed_gib": 63.8,
+    "host_class": "ram_64gb",
+    "previous_host_class": "ram_48gb",
+    "changed_on": "2026-12-12"
   }
 }
