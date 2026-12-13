@@ -157,8 +157,8 @@ def _keep_warm_seconds(spec: Any) -> float:
     if not isinstance(policy, Mapping) or is_cache_version(*key):  # cache slot = pose only
         return 0.0
     value = policy.get("keep_warm_between_jobs_seconds")
-    usable = isinstance(value, int | float) and not isinstance(value, bool) and value > 0
-    return float(value) if usable else 0.0
+    number = value if isinstance(value, int | float) and not isinstance(value, bool) else 0
+    return float(number) if number > 0 else 0.0
 
 
 def _output_stem(request: VideoExecutionRequest) -> str:
