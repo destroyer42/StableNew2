@@ -10,7 +10,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, pair, wait_for
+from tests.phone_e2e.harness import RUN, hook, pair, wait_for
 from tests.phone_e2e.test_batch_clips import result, summary
 from tests.phone_e2e.test_batch_clips import select as select_tiles
 from tests.phone_e2e.test_batch_clips import start as clips_start
@@ -66,7 +66,7 @@ def wait_queue_section(phone) -> None:
 def queue_clips(phone, gateway, refs, ids) -> None:
     """Make clips for the selected pictures, answered as the PC answers; leaves the receipt on screen."""
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     phone.locator(".do-entry", has_text="Make clips").click()
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
     [prepared] = wait_for(
@@ -160,7 +160,7 @@ def test_the_receipt_of_a_batched_fix_names_the_batch_the_phone_made(phone, gate
     _refs, tiles = fixes_start(phone, gateway, 3)
     wait_queue_section(phone)
     ids = select_tiles(phone, tiles, 2)
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     phone.locator(".do-entry", has_text="Fix hands").click()
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
     prepares = wait_for(

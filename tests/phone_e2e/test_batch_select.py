@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, pair, wait_for
 from tests.phone_e2e.test_review_lanes_triage import long_press, publish_lists
 from tests.phone_e2e.test_review_lanes_view import entry, lane, lib, publish_lanes, rows
 from tests.phone_e2e.test_stage_pairs import TWO, publish_group
@@ -245,7 +245,7 @@ def test_do_is_hidden_with_no_contribution_and_without_the_queue_grant(phone, ga
     contribute(phone)
     tiles.nth(1).click()  # drawn again: the bar now asks the slot
     expect(phone.locator(".selectbar").get_by_role("button")).to_have_text(
-        ["Delete ▾", "Do ▾", "Keep ▾"]
+        ["Delete ▾", "Do", "Keep ▾"]
     )
 
 
@@ -278,7 +278,7 @@ def test_do_in_a_grid_is_given_the_selection_in_screen_order_and_a_group_as_its_
     assert members[-1]["library_id"] in shown and members[0]["library_id"] not in shown
     assert last_seen(phone) == {"total": 3, "place": "grid", "ids": shown}
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     sheet = phone.locator(".sheet")
     expect(sheet.locator("h2")).to_have_text("Do with 3 selected")
     expect(sheet.locator(".do-entry")).to_contain_text("Try this")
@@ -287,7 +287,7 @@ def test_do_in_a_grid_is_given_the_selection_in_screen_order_and_a_group_as_its_
     expect(sheet).to_have_count(0)
     expect(status(phone)).to_have_text("3 selected")  # a cancelled sheet keeps the selection
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     phone.locator(".do-entry").click()
     expect(phone.locator(".select-tools")).to_have_count(0)  # an answered action ends it
     expect(phone.locator("#sheet")).to_have_count(0)
@@ -299,9 +299,9 @@ def test_the_grid_bar_is_one_line_at_both_phone_widths(phone, gateway) -> None:
     contribute(phone)
     long_press(phone, tiles.nth(0))
     tiles.nth(1).click()
-    expect(phone.get_by_role("button", name="Do ▾")).to_be_visible()
+    expect(hook(phone, "core.do")).to_be_visible()
 
-    assert_one_line(phone, ["Delete ▾", "Do ▾", "Keep ▾"])
+    assert_one_line(phone, ["Delete ▾", "Do", "Keep ▾"])
 
 
 # --- a lane ------------------------------------------------------------------------------------------------------
@@ -424,9 +424,9 @@ def test_the_lane_bar_is_one_line_at_both_phone_widths(phone, gateway) -> None:
     contribute(phone)
     long_press(phone, rows(phone, "Waiting").first)
     rows(phone, "Waiting").nth(1).click()
-    expect(phone.get_by_role("button", name="Do ▾")).to_be_visible()
+    expect(hook(phone, "core.do")).to_be_visible()
 
-    assert_one_line(phone, ["Move to…", "Do ▾", "Mark done", "Delete"])
+    assert_one_line(phone, ["Move to…", "Do", "Mark done", "Delete"])
 
 
 def test_do_in_a_lane_counts_what_it_can_do_in_screen_order(phone, gateway) -> None:
@@ -439,7 +439,7 @@ def test_do_in_a_lane_counts_what_it_can_do_in_screen_order(phone, gateway) -> N
     screen = [lib("n0"), lib("n1"), lib("n3"), lib("n2"), lib("n4")]
     assert last_seen(phone) == {"total": 5, "place": "lane", "ids": screen}
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     entry_row = phone.locator(".sheet .do-entry")
     expect(entry_row).to_contain_text("4 of 5")
     expect(entry_row).to_contain_text("1 is a clip")
@@ -447,7 +447,7 @@ def test_do_in_a_lane_counts_what_it_can_do_in_screen_order(phone, gateway) -> N
     expect(phone.locator("#sheet")).to_have_count(0)
     expect(status(phone)).to_have_text("5 selected")
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     phone.locator(".do-entry").click()
     expect(phone.locator(".select-tools")).to_have_count(0)
     assert phone.evaluate("window.queued") == screen
@@ -472,7 +472,7 @@ def test_actions_take_fifty_at_a_time_and_say_so(phone, gateway) -> None:
     seen = last_seen(phone)
     assert seen["total"] == 52 and seen["ids"] == [ref["library_id"] for ref in fakes[:50]]
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     sheet = phone.locator(".sheet")
     expect(sheet.locator("h2")).to_have_text("Do with 52 selected")
     expect(sheet).to_contain_text("Actions take 50 at a time")

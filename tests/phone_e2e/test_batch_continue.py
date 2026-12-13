@@ -13,7 +13,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, png, sha, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, pair, png, sha, wait_for
 from tests.phone_e2e.test_batch_clips import select
 from tests.phone_e2e.test_clip_helpers import publish_engines as publish_engines_with_helpers
 from tests.phone_e2e.test_clip_lab import FULL, publish_engines
@@ -133,7 +133,7 @@ def test_do_on_two_clips_offers_continue_and_again_and_hides_what_is_for_picture
     tiles = start(phone, gateway)
     select(phone, tiles, 2)
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     expect(do_entry(phone, "Continue")).to_contain_text("2 of 2")
     expect(do_entry(phone, "Again with changes")).to_contain_text("2 of 2")
     # Hidden, not greyed: nothing here is for a picture.
@@ -147,7 +147,7 @@ def test_a_mixed_selection_counts_each_kind_and_a_pc_without_it_shows_no_clip_ac
     tiles = start(phone, gateway, clips=2, pictures=3)
     select(phone, tiles, 5)
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     expect(do_entry(phone, "Continue")).to_contain_text("2 of 5")
     expect(do_entry(phone, "Continue")).to_contain_text("3 are pictures")
     expect(do_entry(phone, "Fix face")).to_contain_text("3 of 5")
@@ -158,7 +158,7 @@ def test_an_older_pc_shows_no_clip_actions(phone, gateway) -> None:
     tiles = start(phone, gateway, clips=2, pictures=1, actions=FIXES)
     select(phone, tiles, 3)
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     expect(do_entry(phone, "Fix face")).to_contain_text("1 of 3")
     expect(do_entry(phone, "Continue")).to_have_count(0)
     expect(do_entry(phone, "Again with changes")).to_have_count(0)
@@ -170,7 +170,7 @@ def test_continue_for_two_clips_is_one_sheet_n_prepares_one_summary_and_a_receip
     tiles = start(phone, gateway)
     ids = select(phone, tiles, 2)
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     do_entry(phone, "Continue").click()
     expect(phone.get_by_role("heading", name="Continue 2 clips")).to_be_visible()
     phone.get_by_label("Motion").fill("slowly raises one hand")
@@ -239,7 +239,7 @@ def test_a_clip_the_pc_cannot_continue_is_named_with_its_reason_and_the_other_go
     tiles = start(phone, gateway)
     ids = select(phone, tiles, 2)
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     do_entry(phone, "Continue").click()
     phone.get_by_role(
         "button", name="Ask the PC", exact=True
@@ -280,7 +280,7 @@ def test_again_with_changes_for_two_clips_is_one_sheet_with_the_batch_reference(
     tiles = start(phone, gateway)
     ids = select(phone, tiles, 2)
 
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     do_entry(phone, "Again with changes").click()
     expect(phone.get_by_role("heading", name="Again with changes: 2 clips")).to_be_visible()
     phone.get_by_role("textbox", name="Motion words").fill("waves harder")
@@ -319,7 +319,7 @@ NON_HELPER = {"model_name": "ltx25_distilled_i2v_v1 1.0.0"}
 def open_batch_sheet(phone, gateway, entry: str, *, infos=None) -> None:
     tiles = start(phone, gateway, helpers=True, infos=infos)
     select(phone, tiles, 2)
-    phone.get_by_role("button", name="Do ▾").click()
+    hook(phone, "core.do").click()
     do_entry(phone, entry).click()
 
 

@@ -1,0 +1,131 @@
+/* PHONE-UX-03: the component kit. Colours, sizes, space and times are the tokens of core.css. */
+
+/* --- how a control answers: pressed, focused and moving, written once ------------------------------------------- */
+:where(button, summary, a[href], [role="button"], input) {
+  transition: filter var(--motion-fast), background-color var(--motion-fast), border-color var(--motion-fast);
+}
+:where(button, summary, a[href], [role="button"], input[type="checkbox"], input[type="radio"]):active:not(:disabled) {
+  filter: brightness(1.4);
+}
+:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.kit-icon {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -0.2em;
+}
+/* an icon after a control's words */
+.do .kit-icon, [data-chip] .kit-icon { margin-left: var(--s1); }
+
+/* --- button, chip ------------------------------------------------------------------------------------------------ */
+.kit-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); }
+.kit-primary { background: var(--accent); border-color: var(--accent); color: var(--on-fill); font-weight: 600; }
+.kit-keep { background: var(--keep); border-color: var(--keep); color: var(--on-fill); }
+.kit-delete { background: var(--delete); border-color: var(--delete); color: var(--on-fill); }
+.kit-favorite { background: var(--favorite); border-color: var(--favorite); color: var(--on-favorite); }
+.kit-quiet { background: none; border-color: transparent; color: var(--muted); }
+.kit-large { width: 100%; min-height: var(--target-large); }
+.kit-button:disabled, .kit-chip:disabled { opacity: 0.5; cursor: default; }
+.kit-chip { display: inline-flex; align-items: center; gap: var(--s1); border-radius: 1.5rem; background: var(--line); }
+.kit-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-text); }
+
+/* --- row, card, tile --------------------------------------------------------------------------------------------- */
+.kit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--target-large);
+  margin-bottom: var(--s2);
+  padding: var(--s2) var(--s3);
+  text-align: left;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+button.kit-row { border-color: var(--border); }
+.kit-row-words { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.kit-card { margin-bottom: var(--s3); padding: var(--s3); background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; }
+.kit-card h3 { margin: 0 0 var(--s1); font-size: var(--text-l); }
+.kit-card p { margin: var(--s1) 0; }
+.kit-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
+.kit-tile { position: relative; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.kit-tile[aria-pressed="true"] { border-color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-text); }
+.kit-tile-picture { display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1; color: var(--muted); background: var(--picture); }
+.kit-tile-words { align-self: stretch; padding: var(--s1); font-size: var(--text-s); overflow-wrap: anywhere; }
+.kit-tile-badge, .kit-tile-tick { position: absolute; top: var(--s1); padding: 0 var(--s1); border-radius: 0.4rem; font-size: var(--text-xs); }
+.kit-tile-badge { left: var(--s1); color: var(--on-fill); background: var(--shade); }
+.kit-tile-tick { right: var(--s1); color: var(--on-fill); background: var(--accent); }
+
+/* --- decision bar, segmented control, status chip, empty state --------------------------------------------------- */
+.kit-decisions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); }
+.kit-decisions button { min-height: var(--decision); }
+.kit-segmented { display: flex; gap: var(--s1); padding: var(--s1); border: 1px solid var(--border); border-radius: 0.75rem; }
+.kit-segmented button { flex: 1; min-width: 0; border-color: transparent; background: none; }
+.kit-segmented button[aria-pressed="true"] { background: var(--accent); color: var(--on-fill); }
+.kit-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s1) var(--s2);
+  border-radius: 1rem;
+  background: var(--line);
+  font-size: var(--text-s);
+}
+.kit-status-failed { color: var(--danger-text); }
+.kit-empty { display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding: var(--s5) var(--s3); text-align: center; }
+.kit-empty .kit-icon { width: 2rem; height: 2rem; color: var(--muted); }
+.kit-empty h3, .kit-empty p { margin: 0; }
+
+/* --- sheet ------------------------------------------------------------------------------------------------------- */
+.kit-sheet .sheet-body { box-sizing: border-box; }
+.kit-sheet .sheet-body:focus { outline: none; }
+.kit-sheet-half .sheet-body { height: 50dvh; }
+.kit-sheet-full .sheet-body { height: calc(100dvh - env(safe-area-inset-top)); max-height: none; }
+.kit-sheet-rise .sheet-body { animation: kit-rise var(--motion) ease-out; }
+@keyframes kit-rise {
+  from { transform: translateY(var(--s8)); opacity: 0.4; }
+}
+
+/* --- snackbar ---------------------------------------------------------------------------------------------------- */
+#snackbar {
+  position: fixed;
+  left: var(--s2);
+  right: var(--s2);
+  bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + var(--s2));
+  z-index: 25;
+}
+.kit-snackbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  background: var(--raised);
+  border-radius: 0.6rem;
+  animation: kit-rise var(--motion-slow) ease-out;
+}
+.kit-snackbar button { flex: none; min-height: var(--target); }
+.kit-count { min-width: 1.5ch; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* --- the kit page ------------------------------------------------------------------------------------------------ */
+.kit-part { padding: 0 var(--s3); margin-bottom: var(--s4); }
+.kit-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-bottom: var(--s2); }
+.kit-icons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
+.kit-icons span { display: flex; flex-direction: column; align-items: center; gap: var(--s1); font-size: var(--text-xs); }
+.kit-icons .kit-icon { width: 1.5rem; height: 1.5rem; }

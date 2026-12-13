@@ -1,5 +1,7 @@
 // The header, the view, the toast and the sheet. Text only: nothing here takes markup.
 
+import { t } from "./labels.js";
+
 export const view = document.getElementById("view");
 const title = document.getElementById("title");
 export const back = document.getElementById("back");
@@ -28,6 +30,7 @@ export function toast(message) {
 
 export function show(heading, canGoBack, ...nodes) {
   title.textContent = heading;
+  document.title = heading ? t("core.page_title", { screen: heading }) : t("core.app_title");
   back.hidden = !canGoBack;
   view.replaceChildren(...nodes.filter(Boolean)); // as in el(): a part that is not there is null, never text
 }
@@ -42,7 +45,9 @@ export function banner(text, label, onclick) {
 
 export function closeSheet() {
   const sheet = document.getElementById("sheet");
-  if (sheet) sheet.remove();
+  if (!sheet) return;
+  sheet.remove();
+  sheet.dispatchEvent(new Event("sheetclosed")); // the kit's sheet puts the focus and Back right (kit/sheet.js)
 }
 
 export function sheet(...nodes) {

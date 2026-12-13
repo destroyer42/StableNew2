@@ -42,6 +42,10 @@
   --bar: 3rem;
   --banner: 3rem;
   --tabs: 4rem;
+  /* motion: 120 to 220ms; reduced motion turns it off (kit/kit.css) */
+  --motion-fast: 120ms;
+  --motion: 180ms;
+  --motion-slow: 220ms;
 }
 
 * { box-sizing: border-box; }

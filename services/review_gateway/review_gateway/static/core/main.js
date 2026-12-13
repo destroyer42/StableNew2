@@ -4,6 +4,7 @@
 import { settingsLink, showSettings } from "./about.js";
 import { bus } from "./bus.js";
 import { back, banner, view } from "./dom.js";
+import { showKit } from "./kit/page.js";
 import { t } from "./labels.js";
 import { sendLimits } from "./media-cache.js";
 import { buildTabs, registerTabScreens } from "./nav.js";
@@ -42,6 +43,7 @@ function keepSaved() {
 async function start() {
   keepSaved();
   register({ pattern: "#/settings", tab: "more", render: (params, view) => showSettings(view) });
+  register({ pattern: "#/kit", tab: "more", back: () => "#/settings", render: () => showKit() });
   registerTabScreens();
   for (const feature of await loadFeatures()) {
     for (const entry of feature.routes || []) register(entry);
