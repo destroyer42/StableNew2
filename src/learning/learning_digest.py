@@ -849,9 +849,7 @@ def _load_experiments(
     for key, saved in payloads.items():
         entry = ExperimentEntry(key, names[key], outcomes[key], not closure_blocker(saved))
         if is_open_work(entry) and entry.outcome.code == OUTCOME_AWAITING_RATINGS:
-            entry = replace(
-                entry, note=_pictures_note(saved, ratings.get(key, {}), entry.outcome)
-            )
+            entry = replace(entry, note=_pictures_note(saved, ratings.get(key, {}), entry.outcome))
         entries.append(entry)
     return tuple(entries)
 
