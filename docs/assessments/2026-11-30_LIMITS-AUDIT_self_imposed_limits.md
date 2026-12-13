@@ -200,7 +200,7 @@ under `src/video/`.
 | V31 | No automatic downloads; hashes verified; no custom ComfyUI nodes | (d) supply-chain choice | Keep. The node rule also blocks SVI Pro and third-party long-video nodes: an owner decision if ever wanted **2026-12-08 (LIMITS-VIDEO):** kept. **2026-12-12 (CONT-5):** owner exception for our own node, in that test only; extended to the CONT-6 test only. |
 | V32 | Experimental workflows need a per-job opt-in | (d) N1 warn, don't block | Keep **2026-12-08 (LIMITS-VIDEO):** kept. |
 | V33 | VRAM floors 8,600 to 10,000 MiB (LTX 9,500 unmeasured), warn only | (e) | Fine; GPU unchanged **2026-12-08 (LIMITS-VIDEO):** kept. |
-| V34 | RAM advisories 16 GB (LTX 24 GB, unmeasured), warn only | (e) 32 GB host | **Stale** **2026-12-08 (LIMITS-VIDEO):** GPU test pending. (RAM re-baseline; warnings only today). **2026-12-13 (64 GB host):** 16 GB measured, LTX not; see section 6 item 5. |
+| V34 | RAM advisories 16 GB (LTX 24 GB, unmeasured), warn only | (e) 32 GB host | **Stale** **2026-12-08 (LIMITS-VIDEO):** GPU test pending. (RAM re-baseline; warnings only today). **2026-12-13 (64 GB host):** 16 GB measured, LTX not; A14B raised to 20 GB (owner); see section 6 item 5. |
 | V35 | `--disable-pinned-memory`; owned runtime released after jobs; **TI2V-5B has no keep-warm** (reloads every job) | (b)/(e) PR-VID-184R and 190, 32 GB | Re-test; speed value; G **2026-12-08 (LIMITS-VIDEO):** GPU test pending. |
 | V36 | History timeouts 600 to 3,600 s | (e) measured | Revisit with any longer or larger package **2026-12-08 (LIMITS-VIDEO):** raised with the new versions: TI2V 1,800 s and 3,600 s (720p), A14B 2,400 s, LTX 3,600 s, Animate prompt 1,800 s. |
 | V37 | Driver preparation: 512 frames, 256 MiB, 40 MP, upload about 99 MiB, Fun input long edge 832; Align 96 frames, 9 MP | (b)/(e)/? | Low **2026-12-08 (LIMITS-VIDEO):** kept. |
@@ -282,7 +282,9 @@ each changed setting shows a gain or is left alone; no `nvlddmkm` event.
 
 V34: the batch needed 16,100 MiB over idle, so the report says 16 GiB holds and proposes 19 GiB. The warm job, which
 the report does not read, needed 16,921 MiB, just over 16 GiB; the same rule (15% margin, next whole GiB) gives
-20 GiB. The advisory stays at 16 GiB until the owner decides. Not run: LTX-2.5, TI2V keep-warm, pinned memory on,
+20 GiB. *Correction and decision (2026-12-13):* the report compares in GiB, but the app's setting is in GB (1e9
+bytes): 16 is 15,259 MiB, so both A14B needs were already over it. The owner raised A14B's setting to 20 (19,073 MiB,
+about 13% over the warm job's need); every other workflow keeps its figure. Not run: LTX-2.5, TI2V keep-warm, pinned memory on,
 I8 and Q8. Every RAM-dependent limit record is now on the list `host-ram-64gb-2026-12-12`; none is re-confirmed.
 
 **6. Qwen-Image 20B at its own envelope (Q2, Q3, Q4). C + G.** New profile version: the card's sizes, a real
