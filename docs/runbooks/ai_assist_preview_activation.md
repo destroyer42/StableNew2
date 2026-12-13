@@ -175,15 +175,14 @@ authentication and strict host-key checking enabled. The Windows listener is par
 Loopback HTTP cannot authenticate individual local processes. StableNew sends request content through the encrypted
 SSH connection, so use local-only mode for work that must stay on the desktop.
 
+`src/ai_assist/worker_pins.py` holds the Ollama version, the model names and their roles (`default`, `comparison`).
 Before approval, verify that the Windows listener belongs to the expected SSH instance and that your worker is running
-Ollama 0.40.16 with prompt and response logging disabled. Verify the worker limits are one loaded model and one
-concurrent inference (`OLLAMA_MAX_LOADED_MODELS=1` and `OLLAMA_NUM_PARALLEL=1`). Verify the full installed model manifest digest using a trusted
-operator session on the worker. The default candidate is `qwen3.5:4b-q4_K_M`. The comparison candidate is `lfm3:1.7b`.
-Supply each exact verified digest in its own approval command.
+that Ollama version with prompt and response logging disabled. Verify the worker limits are one loaded model and one
+concurrent inference (`OLLAMA_MAX_LOADED_MODELS=1` and `OLLAMA_NUM_PARALLEL=1`). Verify the full installed model manifest
+digest using a trusted operator session on the worker. Approve each model with its own command and exact verified digest:
 
 ```powershell
-python -m tools.ai_assist_admin approve-remote-preview --endpoint http://127.0.0.1:11435 --version 0.40.16 --model qwen3.5:4b-q4_K_M --digest VERIFIED_QWEN_SHA256 --accept-ssh-transfer
-python -m tools.ai_assist_admin approve-remote-preview --endpoint http://127.0.0.1:11435 --version 0.40.16 --model lfm3:1.7b --digest VERIFIED_LFM3_SHA256 --accept-ssh-transfer
+python -m tools.ai_assist_admin approve-remote-preview --endpoint http://127.0.0.1:11435 --version VERSION --model MODEL_NAME --digest VERIFIED_SHA256 --accept-ssh-transfer
 ```
 
 Open **Prompt → AI Preview…** and choose an approved model under **Remote Ollama model**. Qwen is the default on a new
@@ -193,8 +192,8 @@ Choosing a model records the selection. Ollama handles loading on the next expli
 
 ### Check the worker against the repository
 
-`config/ai_worker_manifest.json` records the worker's intended state: the Ollama version, the two limits and each model's
-manifest digest. A read-only check compares the worker with it through the same tunnel. It sends only `GET /api/version`
+`config/ai_worker_manifest.json` records the rest of the worker's intended state: the two limits
+and each model's manifest digest, by role. A read-only check compares the worker with it through the same tunnel. It sends only `GET /api/version`
 and `GET /api/tags`, and it changes nothing on the PC or the worker:
 
 ```powershell
@@ -210,15 +209,15 @@ python -m tools.ai_worker_check
 
 The limits are not visible through the API. The report prints the console line that shows them on the Proxmox host
 (`pct exec 110 -- systemctl show ollama --property=Environment`). Changing Ollama's version or settings, or pulling a model,
-stays an owner step on the worker, followed by a pull request that updates the manifest and, for a new digest, a new
-approval below.
+stays an owner step on the worker, followed by a pull request that updates that module or the manifest and, for a new
+digest, a new approval below.
 
 When an approved tag reports a different digest or Ollama reports a different version, check the identity before
 reapproving. To revoke just one model, use its exact name. If it was selected, choose one of the remaining approved models
 before requesting remote inference.
 
 ```powershell
-python -m tools.ai_assist_admin revoke-remote-preview --model lfm3:1.7b
+python -m tools.ai_assist_admin revoke-remote-preview --model MODEL_NAME
 python -m tools.ai_assist_admin disable-remote-preview
 python -m tools.ai_assist_admin enable-remote-preview
 ```

@@ -39,6 +39,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `service.py`: Single-flight admission, yielding and outcome mapping for one AI request at a time
 - `status.py`: Read-only installation status for the Operator Readiness window
 - `validators.py`: Pure, deterministic validation of model output
+- `worker_pins.py`: The AI worker's Ollama version and model names, written here and nowhere else
 
 ## src/api/
 

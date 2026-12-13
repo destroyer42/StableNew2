@@ -7,6 +7,7 @@ import json
 import re
 from typing import Any
 
+from src.ai_assist.worker_pins import COMPARISON_MODEL, DEFAULT_MODEL
 from tools.qualification.ai111.baselines import ARMS
 from tools.qualification.ai111.corpus import corpus_digest, stage_a_subset
 from tools.qualification.ai111.final_plan import final_corpus, final_plan
@@ -14,7 +15,7 @@ from tools.qualification.ai111.lfm3_contract import QWEN_FROZEN, STAGE_A_CASES, 
 from tools.qualification.ai111.plan import digest
 
 STAGES = ("pilot", "full")
-MODEL_NAMES = ("qwen3.5:4b-q4_K_M", "lfm3:1.7b")
+MODEL_NAMES = (DEFAULT_MODEL, COMPARISON_MODEL)
 SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
