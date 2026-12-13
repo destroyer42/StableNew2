@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+import uuid
+from datetime import datetime, timedelta
 
 import pytest
 from review_gateway.contract import Contract
 from review_gateway.errors import GatewayError
 
-from tests.review_gateway_service.conftest import SCHEMA_PATH, SCHEMA_VERSION, sha
+from tests.review_gateway_service.conftest import SCHEMA_PATH, SCHEMA_VERSION, Rig, sha
 
 
 def database(rig) -> bytes:
@@ -249,3 +250,147 @@ def test_the_pc_is_told_when_a_phone_was_last_seen_only_when_it_asks(rig) -> Non
     assert rig.phone.get("/api/session").status_code == 200
     [device] = rig.outbox(asking)["enrolled_devices"]
     assert datetime.fromisoformat(device["last_seen_at"]) == rig.clock()
+
+
+# --- PHONE-UX-28: codes without look-alikes ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "typed",
+    ["2586FK7QM", "258-6fk-7qm", "ZSBGEK7QM", "zsb-gek-7qm", "Z5B6EK7QM"],
+)
+def test_a_misread_look_alike_still_pairs(rig, typed) -> None:
+    offer(rig, code="2586FK7QM")
+
+    assert enter(rig.phone, typed).status_code == 200
+
+
+def test_any_other_wrong_character_is_still_refused_and_charged(rig) -> None:
+    offer(rig, code="2586FK7QM", max_attempts=2)
+
+    assert enter(rig.phone, "2586FK7QN").status_code == 403
+    assert enter(rig.phone, "ZSBGEK7QN").status_code == 403
+
+    assert enter(rig.phone, "2586FK7QM").status_code == 403
+
+
+def test_a_code_from_an_older_pc_app_works_as_it_was_shown(rig) -> None:
+    """Its eight characters may hold either of two look-alikes, so nothing is read for another."""
+
+    offer(rig, code="ZSBGE258")
+
+    assert enter(rig.phone, "25868258").status_code == 403
+    assert enter(rig.phone, "zsbg-e258").status_code == 200
+
+
+def test_the_gateway_reads_exactly_what_the_pcs_codes_leave_out() -> None:
+    """The two sides share no code, so their rules are compared here."""
+
+    from review_gateway.store import MISREAD, PAIRING_CODE_LENGTH, normalize_code
+
+    from src.app import review_gateway_protocol as pc
+
+    assert PAIRING_CODE_LENGTH == pc.PAIRING_CODE_LENGTH
+    assert not MISREAD.keys() & set(pc.PAIRING_ALPHABET)
+    assert set(MISREAD.values()) <= set(pc.PAIRING_ALPHABET)
+    for _ in range(50):
+        code = pc.new_pairing_code()
+        assert normalize_code(pc.display_code(code).lower()) == code
+
+
+# --- PHONE-UX-28: the cookie is renewed while the phone is in use -----------------------------------------------------
+
+
+def set_cookies(response) -> list[str]:
+    return response.headers.get_list("set-cookie")
+
+
+def test_a_cookie_is_renewed_once_it_is_more_than_thirty_days_old(rig) -> None:
+    device_id = rig.pair()
+    token = rig.phone.cookies["rg_session"]
+
+    rig.clock.advance(days=30)
+    assert set_cookies(rig.phone.get("/api/session")) == []
+
+    rig.clock.advance(seconds=1)
+    response = rig.phone.get("/api/session")
+    [cookie] = set_cookies(response)
+    assert cookie.startswith(f"rg_session={token};"), "the token does not rotate"
+    for attribute in ("httponly", "secure", "samesite=lax", "path=/", f"max-age={365 * 24 * 3600}"):
+        assert attribute in cookie.lower()
+    assert response.json()["device_id"] == device_id
+    assert [device["device_id"] for device in rig.outbox()["enrolled_devices"]] == [device_id]
+
+    assert set_cookies(rig.phone.get("/api/session")) == []  # and not again until
+    rig.clock.advance(days=30, seconds=1)  # the new one is as old
+    assert len(set_cookies(rig.phone.get("/api/runs"))) == 1  # any API answer may carry it
+
+
+def test_a_revoked_phone_is_never_renewed(rig) -> None:
+    device_id = rig.pair()
+    rig.clock.advance(days=31)
+    rig.gateway.store.revoke_device(device_id)
+
+    response = rig.phone.get("/api/session")
+
+    assert response.status_code == 401
+    assert set_cookies(response) == []
+    # Revoked between the check and the renewal: the write looks again.
+    assert rig.gateway.store.renew_cookie(device_id, rig.clock()) is False
+
+
+def test_one_of_several_requests_at_once_renews(rig) -> None:
+    device_id = rig.pair()
+    rig.clock.advance(days=31)
+    before = rig.clock() - timedelta(days=30)
+
+    claims = [rig.gateway.store.renew_cookie(device_id, before) for _ in range(3)]
+
+    assert claims == [True, False, False]
+
+
+def test_a_picture_and_a_held_read_never_carry_the_cookie(rig) -> None:
+    """A picture is cached with its headers; a held read may end after the phone has paired anew."""
+
+    item = rig.publish()
+    rig.pair(scopes=("review", "queue"))
+    rig.clock.advance(days=31)
+
+    picture = rig.phone.get(f"/media/{item['library_id']}/{item['sha256']}/thumb")
+    held = rig.phone.get(f"/api/actions/{uuid.uuid4()}?wait=1")
+
+    assert picture.status_code == 200 and set_cookies(picture) == []
+    assert held.status_code == 404 and set_cookies(held) == []
+    assert len(set_cookies(rig.phone.get("/api/session"))) == 1
+
+
+def test_an_unknown_token_is_given_no_cookie(rig) -> None:
+    rig.pair()
+    rig.clock.advance(days=31)
+
+    response = rig.new_phone().get("/api/session", headers={"Cookie": "rg_session=forged-token"})
+
+    assert response.status_code == 401
+    assert set_cookies(response) == []
+
+
+def test_a_phone_paired_before_renewal_existed_is_renewed_from_its_pairing_date(
+    tmp_path, clock
+) -> None:
+    rig = Rig(tmp_path, clock)
+    try:
+        device_id = rig.pair()
+        cookie = {"Cookie": f"rg_session={rig.phone.cookies['rg_session']}"}
+        with rig.gateway.store.write() as db:  # the database an older gateway leaves
+            db.execute("ALTER TABLE device DROP COLUMN cookie_at")
+    finally:
+        rig.close()
+
+    clock.advance(days=40)
+    rig = Rig(tmp_path, clock)
+    try:
+        response = rig.phone.get("/api/session", headers=cookie)
+        assert response.json()["device_id"] == device_id
+        assert len(set_cookies(response)) == 1
+    finally:
+        rig.close()
