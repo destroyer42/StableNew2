@@ -27,6 +27,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `image.py`: The one way a picture is prepared for a request: reduced, re-encoded and stripped of every metadata field
 - `image_review.py`: The ``IMAGE_REVIEW`` answer contract: ``stablenew.image_review.response/2`` with closed enums (SMART-REVIEW-2…
 - `manifests.py`: Pinned runtime manifest, provenance-gated model registry, local import and integrity verification
+- `next_test_frame.py`: The parts of the next-test pick request (AUDIT-22D): its bounds, its words, its answer shape and their checks
 - `observe.py`: Consume only the read capability minted by run_bounded for this request (F2)
 - `paths.py`: Where the offline AI runtime, weights and records live
 - `preview.py`: AI Assist Preview: the operator-recorded enablement of an unqualified candidate (owner decision D13, 2026-11-…
@@ -588,6 +589,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `motion_harvest_dialog.py`: Tk workspace for Harvest Motion (PR-VID-MOTION-400)
 - `motion_library_tab_v2.py`: The Motion Library tab (VUX-4, decision D3): a Motion-group tab beside Video Workflow, SVD Img2Vid and Movie…
 - `movie_clips_tab_frame_v2.py`: Movie Clips tab frame for StableNew v2.6
+- `next_test_ai_host.py`: PC wiring for "Ask AI which to do first" (AUDIT-22D): the button, the re-derivation and the mark
 - `next_test_dialog.py`: Compact "What Should I Test Next?" dialog
 - `photo_optimize_editors.py`: Scoped Photo Optimize editing and review widgets; no store writes or queue authority
 - `photo_optimize_handoff.py`: Managed Photo Set hand-offs for the Photo Optimize tab (PR-GUI-UX-580)
@@ -862,6 +864,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `model_run_history.py`: Per-checkpoint summary of past queue jobs, for display in the Model Evidence Catalog
 - `model_triage.py`: Likely causes for a checkpoint that does not work (MEC-904), from facts StableNew already holds
 - `next_actions.py`: Deterministic gap classification and ranking of suggested next actions
+- `next_test_pick.py`: The one "What Should I Test Next?" list and the one AI pick, shared by the PC window and the phone (AUDIT-22D)
 - `ordinary_njr.py`: Materialise one ordinary (single-variable) Learning variant into the canonical NJR
 - `ordinary_prompt_freeze.py`: Ordinary Learning executor-base freeze and explicit saved-preview admission
 - `ordinary_snapshot.py`: The frozen snapshot of an ordinary (single-variable) Learning experiment

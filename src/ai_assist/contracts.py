@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from src.ai_assist import next_test_frame
 from src.ai_assist.review_terms import CATEGORIES, MAX_ANSWER_FINDINGS, REGIONS
 
 SUGGESTION_SCHEMA_ID = "ai_assist.suggestion/1"
@@ -157,6 +158,9 @@ class SuggestionKind(str, Enum):
     #: Which one of the phone's actions the operator's sentence asks for (PHONE-AI-SAY), from the request's closed list.
     #: The words are all it reads; the phone opens that action's form and the owner still queues.
     PHONE_ACTION = "phone_action"
+    #: Which offered "What Should I Test Next?" candidate to do first, and one line why (AUDIT-22D). It reads a
+    #: token-only evidence summary; the answer marks a card and nothing else.
+    NEXT_TEST_PICK = "next_test_pick"
 
 
 #: The kinds that carry one reduced picture (and need a vision model on the remote worker).
@@ -280,6 +284,9 @@ class AssistRequest:
     #: ``PHONE_ACTION`` only: the actions the model may name, as ``(id, code-made description)`` with ``NO_ACTION``
     #: among them; ``goal_text`` is the operator's sentence.
     action_lines: tuple[tuple[str, str], ...] = ()
+    #: ``NEXT_TEST_PICK`` only: the offered candidate ids and the token-only evidence summary (never authored text).
+    pick_ids: tuple[str, ...] = ()
+    evidence_text: str = ""
     #: ``IMAGE_REVIEW`` only: whether the caller's answer is still wanted (the Smart Review ticket and epoch still current).
     #: Read before anything is sent and again when the answer arrives; ``False`` drops the request or the result. The
     #: caller owns the epoch, so no review code is imported here. An error from it counts as "no longer wanted".
@@ -333,6 +340,7 @@ class AssistRequest:
             self._check_action()
         elif self.goal_text or self.allowed_stages:
             raise ValueError("goal_text and allowed_stages belong to plan requests only")
+        next_test_frame.check_request(self, is_pick=self.kind is SuggestionKind.NEXT_TEST_PICK)
         self._check_current_target()
         if self.image_jpeg and self.kind not in PICTURE_KINDS:
             raise ValueError("an image belongs to motion-phrase and image-review requests only")
@@ -733,6 +741,7 @@ class AssistRequest:
             + sum(len(phrase) for phrase in self.example_phrases)
             + sum(len(name) + len(line) for name, line in self.action_lines)
             + len(self.done_by)
+            + len(self.evidence_text)
         )
 
     def digest(self) -> str:
@@ -795,6 +804,8 @@ class AssistRequest:
             payload += "\x1factions:" + "\x1e".join(
                 f"{name}\x1d{line}" for name, line in self.action_lines
             )
+        if self.kind is SuggestionKind.NEXT_TEST_PICK:
+            payload += "\x1fpick:" + "|".join(self.pick_ids) + "\x1f" + self.evidence_text
         if self.advice_findings:
             # Appended only when present, so a request without a finding keeps its digest.
             payload += "\x1ffindings:" + "\x1e".join(
@@ -920,6 +931,9 @@ class AssistSuggestion:
     image_review: ImageReviewAnswer | None = None
     #: ``PHONE_ACTION`` only: one of the request's action ids (``NO_ACTION`` when the sentence asks for none of them).
     action: str | None = None
+    #: ``NEXT_TEST_PICK`` only: one of the request's candidate ids, and the model's own one-line reason.
+    candidate: str | None = None
+    candidate_reason: str | None = None
 
     def to_diagnostics(self) -> dict[str, Any]:
         """Content-free view (kind, counts, codes) safe for logs and the event record."""
