@@ -93,4 +93,4 @@ def test_another_kind_carries_neither_field() -> None:
 
 def test_the_pick_is_sampled_without_chance_and_identified_by_its_evidence() -> None:
     assert _sampling_for(request(), Sampling()).temperature == 0.0
-    assert request().digest != request(evidence_text=EVIDENCE + " ").digest
+    assert request().digest() != request(evidence_text=EVIDENCE + " ").digest()

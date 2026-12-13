@@ -237,7 +237,8 @@ class NextTestPicks:
     ) -> None:
         """Answer from the kept pick, join the open request, or send exactly one. ``on_answer`` is always called.
 
-        ``ai`` is the app's AI Assist integration, so ``on_answer`` arrives on the thread ``recheck`` calls back on.
+        Call it on the UI thread. ``ai`` is the app's AI Assist integration; ``on_answer`` runs at once (a kept
+        pick or a refusal) or later on the thread ``recheck`` calls back on.
         """
 
         kept = self.pick_for(report)
@@ -296,6 +297,10 @@ class NextTestPicks:
         assert suggestion is not None and suggestion.candidate is not None
         if fresh is None:
             self._finish(key, PickAnswer(None, RECHECK_FAILED))
+            return
+        if (fresh.model_ref, fresh.fingerprint) != key:
+            # AI answered about other evidence, even if the action it named is still offered.
+            self._finish(key, PickAnswer(None, NOT_USABLE))
             return
         try:
             action = resolve_ai_candidate(suggestion.candidate, prepared.issued, fresh.actions)

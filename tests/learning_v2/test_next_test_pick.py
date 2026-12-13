@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 
 import pytest
 
@@ -206,3 +207,17 @@ def test_the_shared_context_carries_the_checkpoint_variant():
     )
 
     assert context.variant == "turbo" and context.target.identity.sha256
+
+
+def test_evidence_that_changed_while_ai_answered_marks_nothing_even_if_the_action_survives(
+    tmp_path,
+):
+    picks, ai = NextTestPicks(), FakeAi()
+    report = reader(tmp_path)
+    fresh = replace(report, fingerprint="other-evidence")
+    answers = []
+    picks.ask(ai, report, recheck=lambda then: then(fresh), on_answer=answers.append)
+    ai.reply()
+
+    assert answers[0].pick is None and answers[0].message == pick_module.NOT_USABLE
+    assert picks.pick_for(fresh) is None and picks.pick_for(report) is None
