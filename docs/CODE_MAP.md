@@ -1242,6 +1242,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `comfy_process_manager.py`: Own managed ComfyUI startup, health checks, launch flag evidence, and child process shutdown
 - `comfy_progress.py`: Show what a running ComfyUI prompt is doing (phase, sampling step, ETA), read from its loopback websocket
 - `comfy_runtime_setup.py`: Toolkit-neutral facts about how ComfyUI is configured, what this process is running, and what that means (PR-…
+- `comfy_warm_family.py`: Which held Comfy process a job may reuse across workflows (WARM-FAMILY-64)
 - `comfy_workflow_backend.py`: Execute frozen Comfy video requests and collect artifacts, provenance, and runtime liveness evidence
 - `conditioning_advisories.py`: Advisories for the effective conditioning of a driving clip (PR-VID-MOTION-430)
 - `conditioning_inspection.py`: What the operator should inspect, and which engines a selected motion asset can honestly go to (PR-VID-MOTION…

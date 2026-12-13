@@ -50,6 +50,7 @@ from src.video.comfy_progress import (
     progress_socket,
     prompt_progress,
 )
+from src.video.comfy_warm_family import claim_key
 from src.video.container_metadata import write_video_container_metadata
 from src.video.depth_map_resolver import DepthMapResolver
 from src.video.frames_out import (
@@ -765,14 +766,14 @@ class ComfyWorkflowVideoBackend:
             interpolation_source_fps(spec, stage_config)
         # VID-FINISH: a bad loop/trim request, or an upscale that cannot run, also fails before anything starts.
         upscale = self._require_finishing(spec, stage_config)
-        # VID-WARM-373: take the process-wide warm hold before anything touches the runtime. The same workflow on
-        # the very owned process that served the previous job reuses it; anything else held is released first,
-        # so this job starts exactly as it would have without the hold (including the launch-flag check below,
-        # which then judges a fresh launch rather than another workflow's held process).
+        # VID-WARM-373: claim the hold before anything touches the runtime. A held process whose models and launch match
+        # is reused (WARM-FAMILY-64); any other is released first, so the launch-flag check below judges a fresh launch.
         _raise_if_cancelled(request.cancel_token, "before claiming the runtime")
         warm_key = (str(spec.workflow_id), str(spec.workflow_version))
         claim = self._warm_hold.claim(
-            runtime=RUNTIME_COMFY, key=warm_key, current_pid=self._owned_running_pid
+            runtime=RUNTIME_COMFY,
+            key=claim_key(spec, self._warm_hold, self._workflow_registry),
+            current_pid=self._owned_running_pid,
         )
         if claim.status != "none":
             logger.info("Workflow '%s' warm-hold claim: %s", spec.workflow_id, claim.to_dict())
@@ -1245,8 +1246,7 @@ class ComfyWorkflowVideoBackend:
                 and self._owned_running_pid() == warm_claim.pid
             )
             # The model the owned process already holds is not another program's memory (it counts almost none
-            # of it as PyTorch's), so a verified reuse for the same workflow skips the GPU check: a claimed hold
-            # (standalone job or a sequence's first segment) or the sequence's own previous segment.
+            # of it as PyTorch's), so a verified same-model reuse skips the GPU check: a claimed hold or a sequence's own.
             readiness = self._readiness.evaluate(
                 spec,
                 system_stats=system_stats,
