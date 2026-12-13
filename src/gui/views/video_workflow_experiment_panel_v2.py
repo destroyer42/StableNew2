@@ -111,7 +111,9 @@ class WorkflowExperimentPanel(ttk.Frame):
         )
         self.add_button.grid(row=2, column=1, sticky="w", pady=(4, 0))
         self.limit_var = tk.StringVar(value="")
-        ttk.Label(self.detail, textvariable=self.limit_var, style="Muted.TLabel").grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Label(self.detail, textvariable=self.limit_var, style="Muted.TLabel").grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=(4, 0)
+        )
 
         actions = ttk.Frame(self.detail, style="Panel.TFrame")
         if show_actions:
@@ -272,7 +274,9 @@ class WorkflowExperimentPanel(ttk.Frame):
 
         helpers = self._read_helpers()
         name = self._session.variable_name
-        if helpers is None or not (self._session.helper_variable and helper_variants.is_strength(name)):
+        if helpers is None or not (
+            self._session.helper_variable and helper_variants.is_strength(name)
+        ):
             return None
         return [row and row["helper"] for row in helpers.rows()]
 
