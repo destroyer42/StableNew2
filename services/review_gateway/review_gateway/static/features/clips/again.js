@@ -74,7 +74,7 @@ export function againSheet(item, frame) {
       }
     }
   };
-  const apply = (wanted, report) => {
+  const apply = (wanted, report, suggested = false) => {
     if (wanted.workflow_id !== undefined) report.skip("workflow_id", "this clip keeps its own engine");
     if (wanted.smooth !== undefined) report.skip("smooth", "this form has no such setting");
     if (wanted.frame !== undefined) report.skip("frame", "this form has no start frame");
@@ -100,7 +100,7 @@ export function againSheet(item, frame) {
     const asked = seed.set(wanted.seed);
     if (asked?.why) report.skip("seed", asked.why);
     else if (asked) report.fill("seed", asked.shown);
-    report.helpers(helpers.set(wanted));
+    report.helpers(suggested ? helpers.suggest(wanted) : helpers.set(wanted));
   };
   const fields = [
     el("p", { class: "muted", text: "Starts from this clip's own picture and settings." }),

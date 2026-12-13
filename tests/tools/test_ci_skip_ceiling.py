@@ -1,0 +1,87 @@
+"""AUDIT-05: the skip ceilings fail the census verdict, and the FFmpeg lane covers what the census skips."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from xml.sax.saxutils import quoteattr
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "ci"))
+
+import census_shards as cs  # noqa: E402
+import ffmpeg_lane  # noqa: E402
+import skip_ceiling  # noqa: E402
+
+NO_TOOL = "FFmpeg is not installed"
+
+
+def _junit(path: Path, cases: dict[str, str | None]) -> Path:
+    body = "".join(
+        f'<testcase classname="tests.test_a" name="{name}">'
+        + ("" if reason is None else f"<skipped message={quoteattr(reason)}/>")
+        + "</testcase>"
+        for name, reason in cases.items()
+    )
+    path.write_text(f"<testsuites><testsuite>{body}</testsuite></testsuites>", encoding="utf-8")
+    return path
+
+
+def test_a_count_may_fall_but_not_rise_and_a_new_reason_has_no_room() -> None:
+    groups = skip_ceiling.load()
+    ceiling = next(g.ceiling for g in groups if g.name == "ffmpeg")
+
+    assert skip_ceiling.ceiling_problems([(NO_TOOL, ceiling - 1)], groups) == []
+    assert skip_ceiling.ceiling_problems([(NO_TOOL, ceiling)], groups) == []
+    (over,) = skip_ceiling.ceiling_problems([(NO_TOOL, ceiling + 1)], groups)
+    assert f"ceiling {ceiling}" in over and NO_TOOL in over
+    (unlisted,) = skip_ceiling.ceiling_problems([("no display name and no $DISPLAY", 1)], groups)
+    assert skip_ceiling.UNLISTED in unlisted
+
+
+def test_every_census_ffmpeg_skip_must_have_run_in_the_lane(tmp_path: Path) -> None:
+    groups = skip_ceiling.load()
+    census = _junit(
+        tmp_path / "census.xml", {"one": NO_TOOL, "two": NO_TOOL, "other": "Windows job objects"}
+    )
+
+    ran = _junit(tmp_path / "ran.xml", {"one": None, "two": "Windows job objects"})
+    assert skip_ceiling.lane_problems(census, ran, groups) == []
+    for cases in ({"one": None}, {"one": None, "two": NO_TOOL}):
+        (problem,) = skip_ceiling.lane_problems(census, _junit(tmp_path / "bad.xml", cases), groups)
+        assert "tests.test_a::two" in problem
+    assert skip_ceiling.lane_problems(census, tmp_path / "absent.xml", groups)
+
+
+def test_the_census_verdict_fails_over_a_ceiling(tmp_path: Path) -> None:
+    out = tmp_path / "results"
+    out.mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_a.py").write_text(
+        "import pytest\n\n@pytest.mark.skip(reason='a broken display')\ndef test_x():\n    pass\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "pyproject.toml").write_text("[tool.pytest.ini_options]\n", encoding="utf-8")
+    assert cs.run_shard(1, 0, out, root=tmp_path) == 0
+
+    problems, _ = cs.verify_results(1, out, root=tmp_path, timings=None)
+    assert problems == []
+    problems, _ = cs.verify_results(
+        1, out, root=tmp_path, timings=None, skip_baseline=skip_ceiling.BASELINE
+    )
+    assert any("skip ceiling" in p and "a broken display" in p for p in problems)
+
+
+def test_the_lane_selects_guarded_files_and_ci_passes_both_checks() -> None:
+    selected = set(ffmpeg_lane.lane_files())
+    assert {
+        "tests/review/test_clip_frame_keep.py",
+        "tests/pipeline/test_video.py",
+        "tests/app/test_review_gateway_video_privacy.py",
+        "tests/tools/test_vid192_qualification.py",
+    } <= selected
+
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "--skip-baseline tools/ci/skip_baseline.json" in workflow
+    assert "--ffmpeg-lane ffmpeg-lane-results/ffmpeg-lane.xml" in workflow
+    assert 'test "$FFMPEG_LANE" = "success"' in workflow

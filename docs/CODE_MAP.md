@@ -132,6 +132,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `ai_looks.py`: AI-AUTO-LOOK (SR200-7): the ``ai_looks`` section - what the PC's AI said about the pictures sent lately
 - `assist.py`: PHONE-CONTROL P7 (CTL-ASSIST): the ``assist`` control (design section 8, W8; owner decision Q7)
 - `assist_kept.py`: What you keep with this picture's model, as closed values for **What next?** (PHONE-AI-RESULTS)
+- `assist_say.py`: PHONE-AI-SAY: the owner says what they want done with one picture or clip, and the right form opens
 - `clip_assembly.py`: PHONE-CONTROL P4: compiled clips as one ``CompiledAction``: the summary, each clip's record of what was set,…
 - `clip_batch.py`: PHONE-BATCH PB-2: the ``clip_batch`` control, Make clips
 - `clip_estimate.py`: PHONE-BATCH PB-2: how long a batch of clips would take, from the PC's own recent history

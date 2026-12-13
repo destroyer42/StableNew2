@@ -117,9 +117,30 @@ ADVICE = AssistRequest(
         ("denoise", "Denoise, 0 to 1"),
     ),
 )
+ACTION = AssistRequest(
+    request_id="s11",
+    kind=SuggestionKind.PHONE_ACTION,
+    goal_text="make it a slow clip",
+    action_lines=(
+        ("make_video", "Animate this picture."),
+        ("none", "None of these."),
+    ),
+)
 REQUESTS = {
     r.kind: r
-    for r in (REWRITE, TARGET, WORKFLOW, PLAN, VARIETY, PROPOSAL, PHRASE, MOTION, IDEAS, ADVICE)
+    for r in (
+        REWRITE,
+        TARGET,
+        WORKFLOW,
+        PLAN,
+        VARIETY,
+        PROPOSAL,
+        PHRASE,
+        MOTION,
+        IDEAS,
+        ADVICE,
+        ACTION,
+    )
 }
 
 #: One document the validator accepts for each kind (``changes`` omitted: it is the only optional field).
@@ -131,6 +152,12 @@ ACCEPTED: dict[SuggestionKind, dict[str, Any]] = {
         "advice": [
             {"key": "cfg", "value": "9", "why": "A higher CFG follows the prompt more strongly."}
         ],
+    },
+    SuggestionKind.PHONE_ACTION: {
+        "schema": SUGGESTION_SCHEMA_ID,
+        "status": "ok",
+        "kind": "phone_action",
+        "action": "make_video",
     },
     SuggestionKind.MOTION_PHRASE: {
         "schema": SUGGESTION_SCHEMA_ID,
@@ -235,6 +262,7 @@ SCHEMA_STRICTER_THAN_VALIDATOR = {
     SuggestionKind.MOTION_PHRASE: set(),
     SuggestionKind.MOTION_IDEAS: set(),
     SuggestionKind.REWORK_ADVICE: set(),
+    SuggestionKind.PHONE_ACTION: set(),
 }
 
 
@@ -345,6 +373,7 @@ def test_the_schema_requires_what_the_validator_requires(kind: SuggestionKind) -
         "steps": [],
         "slots": [],
         "phrase_slots": [],
+        "action": "make_video",
     }
     for key, value in foreign.items():
         if key in ok_branch["properties"]:
