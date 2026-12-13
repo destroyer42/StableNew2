@@ -265,12 +265,15 @@ WAN_A14B_REQUIRED_LAUNCH_FLAGS = ("--disable-pinned-memory",)
 # still releases it. The graph's ModelSamplingSD3 shift is a constant, so a reused process never sees another one.
 WAN_A14B_KEEP_WARM_SECONDS = 120
 # 321F: peak whole-GPU VRAM 9,596 MiB of 12,282 with 1,420 MiB in use before the run, i.e. a footprint of
-# about 8,176 MiB; the floor adds ~5 % margin.  The host-RAM figure is advisory only: the session started
-# with 16.4 GiB free and dipped to 4.8 GiB while loading about 36 GB of weights.
+# about 8,176 MiB; the floor adds ~5 % margin.
+# The host-RAM figure is a warning only, in GB of 1e9 bytes (the unit the readiness check measures in).
+# Raised from 16 to 20 by the owner, 2026-12-13: on the 64 GB host a warm 81-frame 1.2.0 job needed
+# 16,921 MiB (17.7 GB) over idle (LIMITS-AUDIT item 5), so 20 leaves about 13 % margin.  The 321F session,
+# on the 32 GB host, started with 16.4 GiB free and dipped to 4.8 GiB while loading about 36 GB of weights.
 WAN_A14B_RESOURCE_READINESS = {
     "policy": "wan22_i2v_a14b_4step",
     "min_available_to_comfy_vram_mib": 8600,
-    "min_available_ram_gb": 16.0,
+    "min_available_ram_gb": 20.0,
 }
 
 

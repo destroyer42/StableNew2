@@ -614,6 +614,9 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
     TI2V-5B 1.2.0 was re-recorded by PR-VID-GOV-316 (promotion to ``approved``): only its governance
     state, display name, description and notes changed; its graph digest is pinned separately in
     ``test_pr_comfy_runtime_100_workflow_versions.py``.
+
+    Every A14B entry was re-recorded on 2026-12-13: the owner raised its free-RAM warning from 16 to 20 GB
+    (``min_available_ram_gb``); nothing else in those specs moved.
     """
 
     expected = {
@@ -635,29 +638,29 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan22_fun_control_5b_canny_i2v_v1@1.1.0": "ed7b2ec74ff8971a3276d8510be0e28b47a19754b5cc115bdb1493b91640fed9",
         # FUN-POSE: the pose-map trial beside the Canny workflow (a separate id; the Canny entries above are unchanged).
         "wan22_fun_control_5b_pose_i2v_v1@1.0.0": "f7c150b7694c8e373535e9041ffc6c7c693bbb549c71ebdd08caf2f3b91b2c6d",
-        "wan22_i2v_a14b_4step_ck_v1@1.0.0": "a8fa85df6368981879c65153deb740b3bb4ec606193723e45b276d4b529fc50a",
+        "wan22_i2v_a14b_4step_ck_v1@1.0.0": "907c23b6c353b8b36a58a38b961d2856e26b1d0f5a43d960b769e2a92e0c6200",
         # VID-WARM-373 changed the runtime policy only; VID-A14B-SPEED-374 raised the frame-count maximum to 121 and
         # added advisory_above 81. The graph digest is pinned separately and did not move.
-        "wan22_i2v_a14b_4step_v1@1.0.0": "32bc46097860820580a48dc31ecb22963deb8a3982b5a9992b1b0cc667913bdb",
+        "wan22_i2v_a14b_4step_v1@1.0.0": "ed8bce7662d391e2fedf5c5577e6888df376c68697da5790633646d0a95f29de",
         # VID-A14B-SPEED-374 experimental speed arms, pinned from their first registration.
-        "wan22_i2v_a14b_4step_v1@1.1.0": "8237d6b3a8dde7e24ae3c139451ad1484157b6c118ec3cb148b609141b037c84",
-        "wan22_i2v_a14b_4step_v1@1.2.0": "defa17ec3d6b8b29b79e0f8146c652d36d8539e0e92cd8a714bc3d896c2d4b27",
-        "wan22_i2v_a14b_4step_v1@1.3.0": "1a21bfa93c2d6b51d45df50f363fe3d540f47cbbc3d891532f1704d2a8847982",
+        "wan22_i2v_a14b_4step_v1@1.1.0": "7e8e920e757d1c2e4f17977eb7e420409664353454b4d1398991409e4cf6c86b",
+        "wan22_i2v_a14b_4step_v1@1.2.0": "c54b2dc356f242e7ec16b5c8d84df96b287bcd3682f1c105d2fcc02cf6afaff6",
+        "wan22_i2v_a14b_4step_v1@1.3.0": "7a670de17d8df9b3b7b0508838f88b76a0913d0b1926cd2372a4747c5ed140d2",
         # VID-FRAME: full-picture sizes on the 1.0.0 graph; re-pinned with A14B 1.0.0 when the default moved (2026-11-27).
-        "wan22_i2v_a14b_4step_full_picture_v1@1.0.0": "3d792330076f24520746a8ccd5ac357f3c01f3be5976ad4eace3f44d54b43090",
+        "wan22_i2v_a14b_4step_full_picture_v1@1.0.0": "f083418b88667fa79f27945d4254ae916024163b3affbcf3f853faf06847250d",
         # 2026-11-28: the CK-attention default (same graph and sizes) and the standard-attention entry.
-        "wan22_i2v_a14b_4step_full_picture_v1@1.1.0": "d4c067a04af46cb763d2d420c9ed6ef8a23f1a5fd34c103cdd6ce33b788ce3e3",
-        "wan22_i2v_a14b_4step_full_picture_standard_v1@1.0.0": "4f26e2de8068ece62d7805f3a40acdebcb97cf54631e4c0b8ef57ec3d00a174c",
+        "wan22_i2v_a14b_4step_full_picture_v1@1.1.0": "f8049b6c2631294cbca83c1662a28d50c71ceab35f0135a4c8543a4b4cb6711b",
+        "wan22_i2v_a14b_4step_full_picture_standard_v1@1.0.0": "34e1429eded5b1588d1abbed94e2c5b77cec6e7175aae9550a29b2fff863cd87",
         # V1 end frame: the start-and-end-image workflow, pinned from its first registration.
-        "wan22_i2v_a14b_flf_v1@1.0.0": "e8b526579e251eea38921ac86ae8e5fd7d66d4aca32da48a21dd10328bfc502e",
+        "wan22_i2v_a14b_flf_v1@1.0.0": "e80f3f053b6d7e8ec49e8d1c081875eea2a198ea2bbb52fa51df6d240f29d41d",
         # LIM-VIDEO: 1.0.0 with the full-picture size family, pinned from its first registration.
-        "wan22_i2v_a14b_flf_v1@1.1.0": "637eb4bde6deba63b1ad1216f7cc454c69cfa4823e5137153985a6fca84f3c5d",
+        "wan22_i2v_a14b_flf_v1@1.1.0": "8630d8485fc2a1b00ae034d0b1041470c72c46a8006a20abaf73376fa4215f0c",
         # VID-A14B-SVI-375: the three experimental SVI 2.0 versions.
-        "wan22_i2v_a14b_svi@1.0.0": "13d874535e83ae50d154ced688aedb17e4c2aa679edcc74bc7c8040e393b9ba8",
-        "wan22_i2v_a14b_svi@1.1.0": "be48344756f8ccdc264553c7aabce75e45d74745c4251f42e2cba1ab88c8f770",
-        "wan22_i2v_a14b_svi@1.2.0": "0153ff2b7be56cc011911c391df8b73ac158675b8efc3e0d8f3640657d2a4774",
+        "wan22_i2v_a14b_svi@1.0.0": "49ebec36faa0b6f7db5e513ad982ec133892aa2c63c4bd25123de5ab0d1f20a8",
+        "wan22_i2v_a14b_svi@1.1.0": "b4491104e621b053f1595673a07f63c5bda1975b18f4ff0ae577a93475b0cb2c",
+        "wan22_i2v_a14b_svi@1.2.0": "f0cee33053a0c4ab5d2f42367e7c7755fdbbcea23e463f7f2c91fb2f7fb27245",
         # LIM-VIDEO: 1.0.0's recipe with the full-picture size family, pinned from its first registration.
-        "wan22_i2v_a14b_svi@1.3.0": "ea841acb8dbc05d8a91aba39594d6bc85c6b1a27cf2fd964353fbe881fd7d7e7",
+        "wan22_i2v_a14b_svi@1.3.0": "e8ea3b049abecc1eb59edd2dd0ffb7b6e3701dbc350c1ac62ebe8a272cb92ecf",
         "wan22_ti2v_5b_i2v_720p_v1@1.0.0": "00a676cfe01120df98e24d1ccebb5a14084a6cb5181f759cb0b84b5a15da766e",  # VID-CLIP-372
         # LIM-LONG: the 1.3.0 graph with 121 frames and `picker_default: false`, pinned from its first registration (re-pinned before merge).
         "wan22_ti2v_5b_i2v_v1@1.5.0": "13f1000e1449e46a2f03b0bd471bdc4ba2d0c9094917ae5b15542d032377b931",
@@ -683,12 +686,12 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "ltx25_distilled_flf_v1@1.1.0": "45aa7b8d854058368d0d6a39ee72ba58e8e42638b307eb7fa78c4e832e93de41",
         "ltx25_distilled_i2v_audio_v1@1.2.0": "14b085e1949fa0409165dde476bf003fb8d22c03963a249a513cac38709e8847",
         "ltx25_distilled_i2v_v1@1.2.0": "82166cbec9de950ac29a8b73ab1826da819b60205930e439b9f4384a75876de3",
-        "wan22_i2v_a14b_4step_ck_v1@1.1.0": "71cc80d4de7f0122127e52cf543745c1daa2c30f4b3f70de3c06418db54271c0",
-        "wan22_i2v_a14b_4step_full_picture_standard_v1@1.1.0": "8d49ac6133c77159202715c6ea83db798d5c696f7d472a5d4a4ea4424bcdc518",
-        "wan22_i2v_a14b_4step_full_picture_v1@1.2.0": "4312bcd93a1b00daaf21b3919f2fdcfd9a56a5dd0c8007c053b15cdf27b9e62e",
-        "wan22_i2v_a14b_4step_v1@1.4.0": "8269e5bd83a9429910be105649d04168e3d427089c3d8b8a9e2c35c86273943f",
-        "wan22_i2v_a14b_flf_v1@1.2.0": "c2be8f8c7b4bc2a351ec887bd3b289a076e148378b07609be999c5d63ff265d6",
-        "wan22_i2v_a14b_svi@1.4.0": "e050efe967b53abd3ba8e8cb8190e20f483a58fd0a68c9b16632fdbe55e55a06",
+        "wan22_i2v_a14b_4step_ck_v1@1.1.0": "2935d2e7871135a2016be8783e1183fbd9f30ad2e583331358e4a3599f8d3916",
+        "wan22_i2v_a14b_4step_full_picture_standard_v1@1.1.0": "08f376d95f6dfe756d44345c8fa930d6cf5a5dbb3603956163451ffcceb870ed",
+        "wan22_i2v_a14b_4step_full_picture_v1@1.2.0": "18b10f989155a0a67c54bc7bbeb5ec33d522ee6184d9a32ffd620cbf7df162f8",
+        "wan22_i2v_a14b_4step_v1@1.4.0": "5f303d7e2c1e27fab8675050b3fbda4faacc58da83371d1a3873a605888e53be",
+        "wan22_i2v_a14b_flf_v1@1.2.0": "2fdbce329103f522fa8d86755b4b4b682630fb4be1b5d4147da52cdd9a0f2d67",
+        "wan22_i2v_a14b_svi@1.4.0": "53ada9d04d801577db20022cd30971ef4172c770ba3e277f3282f2ec07185128",
         "wan22_ti2v_5b_i2v_720p_v1@1.1.0": "31817bf45137e9eb91fb8b62f2305b150eb48bf8d04b157c8bad21e23a8325da",
         "wan22_ti2v_5b_i2v_v1@1.6.0": "8a24a4103343a3b316c3f031caa3875e11308434e107ab44e96b0d0ba8769180",
         "wan_animate2_prompt_i2v_v1@1.3.0": "511f75856520132e0353c101dc808af5117801935bcad93b7d094f5861923d8a",

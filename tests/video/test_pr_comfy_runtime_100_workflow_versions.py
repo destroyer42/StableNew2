@@ -85,11 +85,13 @@ HISTORICAL_SPEC_SHA256 = {
     # keep_warm_between_jobs_seconds; the graph is untouched (the template digest below did not move).
     # VID-A14B-SPEED-374 re-pinned it deliberately again (owner request 2026-11-21): its frame_count_policy maximum
     # rose from 81 to 121 and gained advisory_above 81 (default stays 81); the template digest did not move.
-    (A14B_ID, "1.0.0"): "20426f17318e80f941e3758979b511a35b12987c1a5e1a60e66c07e02c8fd00d",
+    # 2026-12-13: all four A14B entries re-pinned deliberately (owner request): the free-RAM warning rose from 16 to
+    # 20 GB (min_available_ram_gb); the template digests did not move.
+    (A14B_ID, "1.0.0"): "501829831568914fc6b7481e8c5c76d36b009a53052f637cb1bab04fae2d67ca",
     # VID-A14B-SPEED-374: the three experimental speed arms, pinned from their first registration.
-    (A14B_ID, "1.1.0"): "3026fb782f05e9f7f889246ec756b05cb7fa70f2f43e3aaab84f797f260aa022",
-    (A14B_ID, "1.2.0"): "0ede358d4ed8c318f44d1c6d18d500775cc732ad528429b96f40e99a4e10fc5e",
-    (A14B_ID, "1.3.0"): "ad3beade6f7f5ff94a5fbe4616f41defc9fd799c56bccc9a9ea9282883019bd7",
+    (A14B_ID, "1.1.0"): "525b85ec4f90cf468a86e1d647e0a8fa2bf9acda05423662049c8c303e76f18d",
+    (A14B_ID, "1.2.0"): "2fc52d38eccda059fed8cc5257b4bf64e849ba2840202ce04ca8e00e62ea4b88",
+    (A14B_ID, "1.3.0"): "213278139b5ef66ba60e9b69abb724c951a385536f98fa74635cac89d988d4ec",
 }
 HISTORICAL_TEMPLATE_SHA256 = {
     (WAN_ID, "1.0.0"): "116e980387bc763c5a598641b81ead80201a2615ad19cdc625b4eb4da1484154",
