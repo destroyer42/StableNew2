@@ -1,8 +1,9 @@
 """LAUNCH-UPDATE-1: ``scripts/update_and_restart.ps1`` against disposable repositories (Windows).
 
 The live checkout is a clone of a temporary bare ``origin``; its ``scripts/launch_stablenew.ps1`` is a stub that writes
-the started marker the real app writes and exits with the code stored in the commit. The "old app" is a short-lived
-Python process the test owns. No real checkout, launcher or StableNew process is involved.
+the started marker the real app writes and exits with the code stored in the commit, or (for the health deadline) starts
+a stand-in ``python -m src.main`` from that temporary checkout. The "old app" is a short-lived Python process the test
+owns. No real checkout, launcher or StableNew process is involved.
 """
 
 from __future__ import annotations
@@ -14,10 +15,14 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
+import psutil
 import pytest
 
+from src.app.live_update_service import STALE_INTENT_SECONDS
+from src.utils.instance_guard import OsInstanceLock, os_lock_name
 from tests.helpers.live_update_repos import git, make_repos
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,6 +55,44 @@ Set-Content -LiteralPath (Join-Path $root "src\main.py") -Value "written by the 
 exit 11
 """
 
+# A launcher that does what the real one ends with: it runs ``python -m src.main`` and returns its exit code.
+RUNNING_LAUNCHER = r"""
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+$head = (& git -C $root rev-parse HEAD).Trim()
+Add-Content -LiteralPath (Join-Path $env:STABLENEW_LIVE_UPDATE_DIR "launches.log") -Value $head
+Set-Location -LiteralPath $root
+& $env:STABLENEW_TEST_PYTHON -m src.main
+exit $LASTEXITCODE
+"""
+# Stand-ins for the app: each records its own and its parent's process id and start time, then stays up.
+SILENT_APP = r"""
+import json, os, time
+from pathlib import Path
+
+import psutil
+
+state = Path(os.environ["STABLENEW_LIVE_UPDATE_DIR"])
+me = psutil.Process()
+with (state / "apps.log").open("a", encoding="utf-8") as log:
+    print(json.dumps([[p.pid, p.create_time()] for p in (me, me.parent())]), file=log)
+"""
+HUNG_APP = SILENT_APP + "time.sleep(90)\n"
+SLOW_APP = (
+    SILENT_APP
+    + """
+time.sleep(4)
+intent = json.loads((state / "intent.json").read_text(encoding="utf-8"))
+(state / "started.json").write_text(json.dumps({"update_id": intent["update_id"]}), encoding="utf-8")
+time.sleep(90)
+"""
+)
+# ``src/__init__.py`` keeps the stand-in ahead of any other package named ``src``.
+APP_FILES = {
+    "src/__init__.py": "",
+    "src/main.py": HUNG_APP,
+    "scripts/launch_stablenew.ps1": RUNNING_LAUNCHER,
+}
+
 FILES = {
     "src/main.py": "print('v1')\n",
     "scripts/launch_stablenew.ps1": STUB_LAUNCHER,
@@ -78,9 +121,16 @@ def _write_intent(state: Path, old: str, new: str, update_id: str = "u-test-1") 
     (state / "intent.json").write_text(json.dumps(intent), encoding="utf-8")
 
 
-def run_updater(repos, state, old_pid, old, new, *, exit_wait=20, health=30):
+def run_updater(
+    repos, state, old_pid, old, new, *, exit_wait=20, health=30, new_health=None, lock_name=None
+):
     assert POWERSHELL is not None
-    env = {**os.environ, "STABLENEW_LIVE_UPDATE_DIR": str(state), "GIT_CONFIG_NOSYSTEM": "1"}
+    env = {
+        **os.environ,
+        "STABLENEW_LIVE_UPDATE_DIR": str(state),
+        "STABLENEW_TEST_PYTHON": sys.executable,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
     completed = subprocess.run(
         [
             POWERSHELL,
@@ -104,6 +154,11 @@ def run_updater(repos, state, old_pid, old, new, *, exit_wait=20, health=30):
             str(exit_wait),
             "-HealthSeconds",
             str(health),
+            "-NewBuildHealthSeconds",
+            str(new_health or health),
+            # Never the real lock: the owner's StableNew may be running on this PC.
+            "-InstanceLockName",
+            lock_name or f"Local\\StableNew.Test.{uuid.uuid4().hex}",
         ],
         capture_output=True,
         text=True,
@@ -134,13 +189,21 @@ def _code(path: Path) -> str:
     )
 
 
-def test_updater_never_kills_installs_or_touches_origin() -> None:
+def _function(code: str, name: str) -> str:
+    start = code.index(f"function {name} {{")
+    return code[start : code.index("\n}\n", start)]
+
+
+def test_updater_never_installs_or_touches_origin_and_has_no_other_way_to_end_a_process() -> None:
     code = _code(UPDATER).lower()
 
     for forbidden in (
         "stop-process",
         "taskkill",
-        ".kill(",
+        "terminate",
+        "closemainwindow",
+        "invoke-cimmethod",
+        "invoke-wmimethod",
         "pip",
         "bootstrap",
         "git push",
@@ -153,9 +216,44 @@ def test_updater_never_kills_installs_or_touches_origin() -> None:
         "remove-item",
     ):
         assert forbidden not in code, forbidden
+    assert not re.search(r"(?<![\w.$-])(?:kill|spps)\s", code)  # the aliases of Stop-Process
     assert '"merge", "--ff-only"' in code
     assert '"reset", "--keep"' in code
     assert "launch_stablenew.ps1" in code
+
+
+def test_updater_can_end_only_the_copy_it_launched_and_only_after_the_deadline() -> None:
+    code = _code(UPDATER).lower()
+    start_app = _function(code, "start-app")
+
+    assert code.count(".kill(") == 1 and ".kill(" in _function(code, "stop-launchedcopy")
+    assert code.count("stop-launchedcopy") == 2  # its definition and the one call
+    steps = [
+        start_app.index("$process = start-process"),  # what it launched itself
+        start_app.index("while ((get-date) -lt $deadline)"),
+        start_app.index("-not $endifsilent"),
+        start_app.rindex("test-started"),  # one last look at the marker
+        start_app.index("stop-launchedcopy -launched $process"),
+    ]
+    assert steps == sorted(steps)
+    assert code.count("-endifsilent") == 1  # only the new build is ever launched with it
+    assert "start-app -seconds $newbuildhealthseconds -endifsilent" in code
+    # Anything further is reached only below a process already held, never looked up by name.
+    assert code.count("get-ciminstance") == 1
+    assert 'filter "parentprocessid=$($parent.id)"' in code
+    assert "get-process -name" not in code
+
+
+def test_updater_deadlines_end_before_the_app_calls_the_updater_lost_and_share_its_lock() -> None:
+    code = _code(UPDATER)
+
+    def seconds(name: str) -> int:
+        return int(re.search(rf"\[int\]\${name} = (\d+)", code).group(1))
+
+    waits = sum(map(seconds, ("ExitWaitSeconds", "NewBuildHealthSeconds", "HealthSeconds")))
+    ending = 3 * 60  # launcher, venv redirector and interpreter, each given a minute to end
+    assert waits + ending < STALE_INTENT_SECONDS
+    assert f'"Local\\{os_lock_name()}"' in code
 
 
 def test_updater_validates_both_shas_before_any_git_call() -> None:
@@ -337,3 +435,101 @@ def test_a_merge_git_refuses_keeps_the_untracked_file_and_relaunches_the_old_cod
     assert (result["status"], result["reason"]) == ("refused", "merge_failed")
     assert repos.head == old and launches(state) == [old]
     assert (repos.live / "notes.txt").read_text(encoding="utf-8") == "mine\n"
+
+
+# --- The health deadline (Windows) --------------------------------------------------------------
+
+
+def _apps(state: Path) -> list[list[list[float]]]:
+    path = state / "apps.log"
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    return [json.loads(line) for line in lines]
+
+
+def _alive(identity: list[float]) -> bool:
+    """Is that very process still running? Windows soon gives an ended process's id to a new one."""
+
+    pid, started = identity
+    try:
+        return psutil.Process(int(pid)).create_time() == started
+    except psutil.Error:  # gone, or the id is now a process that is not ours to read
+        return False
+
+
+def _end_stand_ins(repos, state) -> None:
+    """End the stand-in apps a test left running: only those running ``src.main`` in its own checkout."""
+
+    for pid, started in (identity for pair in _apps(state) for identity in pair):
+        if not _alive([pid, started]):
+            continue
+        try:
+            process = psutil.Process(int(pid))
+            if "src.main" in process.cmdline() and Path(process.cwd()) == repos.live:
+                process.kill()
+                process.wait(timeout=10)
+        except psutil.Error:
+            pass
+
+
+@pytest.fixture
+def app_repos(tmp_path, state):
+    repos = make_repos(tmp_path, APP_FILES)
+    yield repos
+    _end_stand_ins(repos, state)
+
+
+def _update_to(repos, state, files: dict[str, str]) -> tuple[str, str]:
+    old = repos.head
+    new = repos.merge_upstream(files)
+    git(repos.live, "fetch", "-q", "origin", "main")
+    _write_intent(state, old, new)
+    return old, new
+
+
+@windows_only
+def test_a_new_build_that_never_reports_is_ended_and_rolled_back(app_repos, state):
+    old, new = _update_to(app_repos, state, {"a.txt": "a\n"})
+
+    result, run = run_updater(
+        app_repos, state, _old_app(0.5).pid, old, new, new_health=20, health=10
+    )
+
+    assert (result["status"], result["reason"]) == ("refused", "rolled_back"), (
+        run.stdout + run.stderr
+    )
+    assert "was ended" in result["detail"]
+    assert app_repos.head == old and launches(state) == [new, old]
+    hung, relaunched = _apps(state)
+    assert not any(map(_alive, hung)), f"{hung=} {relaunched=} {result['detail']}"
+    # The old build stayed just as silent past its own deadline, and is left running.
+    assert result["health"] == "unconfirmed" and all(map(_alive, relaunched))
+
+
+@windows_only
+def test_nothing_more_changes_while_the_single_instance_lock_is_still_held(app_repos, state):
+    old, new = _update_to(app_repos, state, {"a.txt": "a\n"})
+    name = f"StableNew.Test.{uuid.uuid4().hex}"
+    lock = OsInstanceLock(name)
+    assert lock.acquire()
+    try:
+        result, run = run_updater(
+            app_repos, state, _old_app(0.5).pid, old, new, new_health=20, lock_name=f"Local\\{name}"
+        )
+    finally:
+        lock.release()
+
+    assert (result["status"], result["reason"]) == ("refused", "rollback_failed"), (
+        run.stdout + run.stderr
+    )
+    assert result["new_sha"] == new and app_repos.head == new
+    assert launches(state) == [new]  # nothing relaunched over whatever holds the lock
+
+
+@windows_only
+def test_a_new_build_that_reports_late_but_in_time_is_left_running(app_repos, state):
+    old, new = _update_to(app_repos, state, {"src/main.py": SLOW_APP})
+
+    result, run = run_updater(app_repos, state, _old_app(0.5).pid, old, new, new_health=60)
+
+    assert (result["status"], result["health"]) == ("applied", "confirmed"), run.stdout + run.stderr
+    assert all(map(_alive, _apps(state)[0]))

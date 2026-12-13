@@ -280,16 +280,21 @@ class LiveUpdateService:
 
     # -- after a restart -------------------------------------------------------------------------------------------
 
-    def mark_started(self, head_sha: str) -> None:
-        """The updater's health signal: written only while an update is pending."""
+    def mark_started(self, head_sha: str) -> bool:
+        """The updater's health signal: written only while an update is pending.
+
+        False means try again: the pending intent could not be read, or the marker did not read back.
+        """
 
         intent = self.store.read("intent.json")
         if intent is None:
-            return
+            return self.store.missing("intent.json")  # unreadable is not "no update pending"
         self.store.write(
             "started.json",
             {"update_id": intent.get("update_id"), "head_sha": head_sha, "pid": self._pid},
         )
+        marker = self.store.read("started.json")
+        return marker is not None and marker.get("update_id") == intent.get("update_id")
 
     def collect_result(self) -> dict[str, Any] | None:
         """The receipt once the updater has written its result for the pending intent; clears the pending files."""
