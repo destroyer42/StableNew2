@@ -154,7 +154,7 @@ def _motion_version(
     provenance["comfyui_version"] = WAN_A14B_MOTION_COMFYUI_VERSION
     provenance["comfyui_revision"] = WAN_A14B_MOTION_COMFYUI_REVISION
 
-    model_files = a14b.WAN_A14B_MODEL_FILES
+    model_files: tuple[tuple[str, str, str, str, str, str], ...] = a14b.WAN_A14B_MODEL_FILES
     fixed = defaults["operator_projection"]["fixed_settings"]
     if loras_260412:
         model_files = _260412_MODEL_FILES
