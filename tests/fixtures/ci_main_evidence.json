@@ -1,0 +1,697 @@
+{
+ "_recorded": "GitHub's run and job records (trimmed) of real pushes to main of destroyer42/StableNew2, 2026-12-12 and 2026-12-13, taken with gh api.",
+ "repository_id": 1106662511,
+ "cases": {
+  "suites_ran": {
+   "run": {
+    "id": 49119108046,
+    "event": "push",
+    "head_branch": "main",
+    "head_sha": "b19634173321a5977a845f80a69fb6d962f04341",
+    "path": ".github/workflows/ci.yml",
+    "status": "completed",
+    "conclusion": "success",
+    "repository": {
+     "id": 1106662511
+    },
+    "head_repository": {
+     "id": 1106662511
+    }
+   },
+   "jobs": [
+    {
+     "name": "required",
+     "status": "completed",
+     "conclusion": "success",
+     "steps": [
+      {
+       "name": "Set up job",
+       "conclusion": "success"
+      },
+      {
+       "name": "Checkout repository",
+       "conclusion": "success"
+      },
+      {
+       "name": "Previous-head evidence (docs-only follow-ups and base updates may reuse green evidence)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Tested-tree evidence (a push to main may reuse a pull request run of the identical tree)",
+       "conclusion": "success"
+      },
+      {
+       "name": "Classify the change set (validation plan)",
+       "conclusion": "success"
+      },
+      {
+       "name": "Name the tree this run tests",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Upload the tested-tree record",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Cheap documentation checks (docs-only change or docs-only delta over green evidence, or an already tested tree)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Set up Python 3.14",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install pip tools",
+       "conclusion": "success"
+      },
+      {
+       "name": "Select the harness tests this change can reach",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Verify repository completeness",
+       "conclusion": "success"
+      },
+      {
+       "name": "Enforce controller surface ratchet",
+       "conclusion": "success"
+      },
+      {
+       "name": "Lint (Ruff) \u00e2\u20ac\u201d required",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run mypy smoke gate",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run the whole-application mypy ratchet (no file may exceed its baseline)",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run the formatting and blind/silent-exception ratchets",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run the architecture-rule ratchets (threads, layering)",
+       "conclusion": "success"
+      },
+      {
+       "name": "Check that no controller module imports tkinter",
+       "conclusion": "success"
+      },
+      {
+       "name": "Collect the active test surface in isolation",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run required positive-list gate (smoke + cross-boundary contracts)",
+       "conclusion": "success"
+      },
+      {
+       "name": "Verify the checkout remains clean",
+       "conclusion": "success"
+      },
+      {
+       "name": "Does this change modify or delete tests?",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Coverage guard for modified or deleted tests",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Upload validation plan",
+       "conclusion": "success"
+      },
+      {
+       "name": "Post Set up Python 3.14",
+       "conclusion": "success"
+      },
+      {
+       "name": "Post Checkout repository",
+       "conclusion": "success"
+      },
+      {
+       "name": "Complete job",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "name": "windows-shard (0)",
+     "status": "completed",
+     "conclusion": "success"
+    },
+    {
+     "name": "windows-shard (2)",
+     "status": "completed",
+     "conclusion": "success"
+    },
+    {
+     "name": "ffmpeg-lane",
+     "status": "completed",
+     "conclusion": "success"
+    },
+    {
+     "name": "windows-shard (1)",
+     "status": "completed",
+     "conclusion": "success"
+    },
+    {
+     "name": "phone-e2e",
+     "status": "completed",
+     "conclusion": "success"
+    },
+    {
+     "name": "full-suite-shard (4)",
+     "status": "completed",
+     "conclusion": "success"
+    },
+    {
+     "name": "full-suite-shard (0)",
+     "status": "completed",
+     "conclusion": "success"
+    },
+    {
+     "name": "full-suite-shard (2)",
+     "status": "completed",
+     "conclusion": "success"
+    },
+    {
+     "name": "full-suite-shard (1)",
+     "status": "completed",
+     "conclusion": "success"
+    },
+    {
+     "name": "full-suite-shard (3)",
+     "status": "completed",
+     "conclusion": "success"
+    },
+    {
+     "name": "windows",
+     "status": "completed",
+     "conclusion": "success"
+    },
+    {
+     "name": "full-suite",
+     "status": "completed",
+     "conclusion": "success"
+    }
+   ]
+  },
+  "reused_before_the_marker": {
+   "run": {
+    "id": 49117432569,
+    "event": "push",
+    "head_branch": "main",
+    "head_sha": "43cddece399ddb09f188e08733935490618a6f7c",
+    "path": ".github/workflows/ci.yml",
+    "status": "completed",
+    "conclusion": "success",
+    "repository": {
+     "id": 1106662511
+    },
+    "head_repository": {
+     "id": 1106662511
+    }
+   },
+   "jobs": [
+    {
+     "name": "required",
+     "status": "completed",
+     "conclusion": "success",
+     "steps": [
+      {
+       "name": "Set up job",
+       "conclusion": "success"
+      },
+      {
+       "name": "Checkout repository",
+       "conclusion": "success"
+      },
+      {
+       "name": "Previous-head evidence (docs-only follow-ups and base updates may reuse green evidence)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Tested-tree evidence (a push to main may reuse a pull request run of the identical tree)",
+       "conclusion": "success"
+      },
+      {
+       "name": "Classify the change set (validation plan)",
+       "conclusion": "success"
+      },
+      {
+       "name": "Name the tree this run tests",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Upload the tested-tree record",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Cheap documentation checks (docs-only change or docs-only delta over green evidence, or an already tested tree)",
+       "conclusion": "success"
+      },
+      {
+       "name": "Set up Python 3.14",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Install pip tools",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Select the harness tests this change can reach",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Verify repository completeness",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Enforce controller surface ratchet",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Lint (Ruff) \u00e2\u20ac\u201d required",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run mypy smoke gate",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run the whole-application mypy ratchet (no file may exceed its baseline)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run the formatting and blind/silent-exception ratchets",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run the architecture-rule ratchets (threads, layering)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Check that no controller module imports tkinter",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Collect the active test surface in isolation",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run required positive-list gate (smoke + cross-boundary contracts)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Verify the checkout remains clean",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Does this change modify or delete tests?",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Coverage guard for modified or deleted tests",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Upload validation plan",
+       "conclusion": "success"
+      },
+      {
+       "name": "Post Checkout repository",
+       "conclusion": "success"
+      },
+      {
+       "name": "Complete job",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "name": "ffmpeg-lane",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "phone-e2e",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "windows-shard",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "full-suite-shard",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "windows",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "full-suite",
+     "status": "completed",
+     "conclusion": "skipped"
+    }
+   ]
+  },
+  "docs_only": {
+   "run": {
+    "id": 48909486512,
+    "event": "push",
+    "head_branch": "main",
+    "head_sha": "2735b78aeb91dc581105b54e03baeacb86a1557f",
+    "path": ".github/workflows/ci.yml",
+    "status": "completed",
+    "conclusion": "success",
+    "repository": {
+     "id": 1106662511
+    },
+    "head_repository": {
+     "id": 1106662511
+    }
+   },
+   "jobs": [
+    {
+     "name": "required",
+     "status": "completed",
+     "conclusion": "success",
+     "steps": [
+      {
+       "name": "Set up job",
+       "conclusion": "success"
+      },
+      {
+       "name": "Checkout repository",
+       "conclusion": "success"
+      },
+      {
+       "name": "Previous-head evidence (docs-only follow-ups and base updates may reuse green evidence)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Classify the change set (validation plan)",
+       "conclusion": "success"
+      },
+      {
+       "name": "Cheap documentation checks (docs-only change or docs-only delta over green evidence)",
+       "conclusion": "success"
+      },
+      {
+       "name": "Set up Python 3.14",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Install pip tools",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Select the harness tests this change can reach",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Verify repository completeness",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Enforce controller surface ratchet",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Lint (Ruff) \u00e2\u20ac\u201d required",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run mypy smoke gate",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run the whole-application mypy ratchet (no file may exceed its baseline)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run the formatting and blind/silent-exception ratchets",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run the architecture-rule ratchets (threads, layering)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Check that no controller module imports tkinter",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Collect the active test surface in isolation",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run required positive-list gate (smoke + cross-boundary contracts)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Verify the checkout remains clean",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Does this change modify or delete tests?",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Coverage guard for modified or deleted tests",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Upload validation plan",
+       "conclusion": "success"
+      },
+      {
+       "name": "Post Checkout repository",
+       "conclusion": "success"
+      },
+      {
+       "name": "Complete job",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "name": "full-suite-shard",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "windows-shard",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "phone-e2e",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "full-suite",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "windows",
+     "status": "completed",
+     "conclusion": "skipped"
+    }
+   ]
+  },
+  "cancelled": {
+   "run": {
+    "id": 49121197859,
+    "event": "push",
+    "head_branch": "main",
+    "head_sha": "f28700b18c8262f964117028bf16d797253876cf",
+    "path": ".github/workflows/ci.yml",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "repository": {
+     "id": 1106662511
+    },
+    "head_repository": {
+     "id": 1106662511
+    }
+   },
+   "jobs": []
+  },
+  "failed": {
+   "run": {
+    "id": 49121436466,
+    "event": "push",
+    "head_branch": "main",
+    "head_sha": "da9eed06f72a8538cb7a3b9f0ee21a1703337aa6",
+    "path": ".github/workflows/ci.yml",
+    "status": "completed",
+    "conclusion": "failure",
+    "repository": {
+     "id": 1106662511
+    },
+    "head_repository": {
+     "id": 1106662511
+    }
+   },
+   "jobs": [
+    {
+     "name": "required",
+     "status": "completed",
+     "conclusion": "failure",
+     "steps": [
+      {
+       "name": "Set up job",
+       "conclusion": "success"
+      },
+      {
+       "name": "Checkout repository",
+       "conclusion": "success"
+      },
+      {
+       "name": "Previous-head evidence (docs-only follow-ups and base updates may reuse green evidence)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Tested-tree evidence (a push to main may reuse a pull request run of the identical tree)",
+       "conclusion": "success"
+      },
+      {
+       "name": "Classify the change set (validation plan)",
+       "conclusion": "success"
+      },
+      {
+       "name": "Name the tree this run tests",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Upload the tested-tree record",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Cheap documentation checks (docs-only change or docs-only delta over green evidence, or an already tested tree)",
+       "conclusion": "failure"
+      },
+      {
+       "name": "Set up Python 3.14",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Install pip tools",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Select the harness tests this change can reach",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Verify repository completeness",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Enforce controller surface ratchet",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Lint (Ruff) \u00e2\u20ac\u201d required",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run mypy smoke gate",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run the whole-application mypy ratchet (no file may exceed its baseline)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run the formatting and blind/silent-exception ratchets",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run the architecture-rule ratchets (threads, layering)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Check that no controller module imports tkinter",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Collect the active test surface in isolation",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Run required positive-list gate (smoke + cross-boundary contracts)",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Verify the checkout remains clean",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Does this change modify or delete tests?",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Coverage guard for modified or deleted tests",
+       "conclusion": "skipped"
+      },
+      {
+       "name": "Upload validation plan",
+       "conclusion": "success"
+      },
+      {
+       "name": "Post Checkout repository",
+       "conclusion": "success"
+      },
+      {
+       "name": "Complete job",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "name": "windows-shard",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "full-suite-shard",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "phone-e2e",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "ffmpeg-lane",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "windows",
+     "status": "completed",
+     "conclusion": "skipped"
+    },
+    {
+     "name": "full-suite",
+     "status": "completed",
+     "conclusion": "skipped"
+    }
+   ]
+  }
+ }
+}

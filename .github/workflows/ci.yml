@@ -10,9 +10,9 @@ name: StableNew CI
 #                        (five independent file-level shards plus the aggregate `full-suite` verdict)
 # There is no per-lane routing: every active test file runs for every executable change, with one exception: a pull
 # request skips the qualification/acceptance harness tests it cannot reach, listed as `skipped_by_policy`.
-# Pushes to main use cheap checks when they are docs-only, or when their exact tree passed required, full-suite and
-# windows on a pull request run of this repository (tools/ci/tree_evidence.py, AUDIT-04). Scheduled and manual runs
-# always run the census.
+# Pushes to main use cheap checks when they are docs-only since the last main commit that passed the full tests
+# (tools/ci/main_evidence.py), or when their exact tree passed required, full-suite and windows on a pull request run
+# of this repository (tools/ci/tree_evidence.py, AUDIT-04). Scheduled and manual runs always run the census.
 on:
   pull_request:
     branches: [ "**" ]
@@ -37,7 +37,7 @@ jobs:
   required:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # actions: read is the one addition to the workflow token: the tree-evidence lookup reads run, job and artifact records.
+    # actions: read is the one addition to the workflow token: the evidence lookups read run, job and artifact records.
     permissions:
       contents: read
       checks: read
@@ -74,6 +74,18 @@ jobs:
       run: |
         python3 tools/ci/tree_evidence.py --repo "$REPO" --repo-id "$REPO_ID" --tree "$(git rev-parse 'HEAD^{tree}')" --github-output "$GITHUB_OUTPUT"
 
+    # Not github.event.before: GitHub cancels a main run still pending when a newer push arrives, so it may be untested.
+    - name: Last fully tested main commit (a push to main is classified against it)
+      id: main
+      if: github.event_name == 'push'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REPO_ID: ${{ github.repository_id }}
+        PUSH_SHA: ${{ github.sha }}
+      run: |
+        python3 tools/ci/main_evidence.py --repo "$REPO" --repo-id "$REPO_ID" --head "$PUSH_SHA" --github-output "$GITHUB_OUTPUT"
+
     - name: Classify the change set (validation plan)
       id: plan
       env:
@@ -81,6 +93,7 @@ jobs:
         BEFORE_SHA: ${{ github.event.before }}
         PREVIOUS_GREEN: ${{ steps.prev.outputs.green }}
         TREE_GREEN: ${{ steps.tree.outputs.reuse }}
+        TESTED_SHA: ${{ steps.main.outputs.tested }}
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         PUSH_SHA: ${{ github.sha }}
@@ -91,7 +104,7 @@ jobs:
           args+=(--base "$BASE_SHA" --head "$HEAD_SHA")
           if [ "$PREVIOUS_GREEN" = "true" ]; then args+=(--before "$BEFORE_SHA" --previous-green); fi
         elif [ "$EVENT" = "push" ]; then
-          args+=(--before "$BEFORE_SHA" --head "$PUSH_SHA")
+          args+=(--before "$TESTED_SHA" --head "$PUSH_SHA")  # empty (none found): the full tests run
           if [ "$TREE_GREEN" = "true" ]; then args+=(--tree-green); fi
         else
           args+=(--files tools/ci/validation_plan.py)  # scheduled/manual runs always validate the full tree
@@ -142,6 +155,11 @@ jobs:
         python3 tools/ci/check_repository_completeness.py
         python3 tools/ci/check_controller_surface.py
         python3 tools/ci/ci_truth.py
+
+    # tools/ci/main_evidence.py reads this step's record: only it tells a reused tree from a docs-only run.
+    - name: Mark a reused tested tree
+      if: steps.plan.outputs.reuse_tested_tree == 'true'
+      run: echo "Later pushes to main count this run as full-test evidence."
 
     - name: Set up Python 3.14
       if: steps.plan.outputs.cheap_path != 'true'
