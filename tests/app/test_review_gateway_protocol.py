@@ -373,10 +373,24 @@ def test_pairing_offer_sends_only_the_salted_hash():
     assert payload["code_sha256"] == expected
     assert payload["scopes"] == ["review"] and payload["max_attempts"] == 5
     assert payload["expires_at"] == "2026-11-25T21:05:00.000Z"
-    assert len(offer.code) == 8 and set(offer.code) <= set(protocol.PAIRING_ALPHABET)
-    # The phone may type it lower-case and with the hyphen the desktop shows.
-    typed = f"{offer.code[:4]}-{offer.code[4:]}".lower()
-    assert code_hash(offer.salt, typed) == expected
+    assert len(offer.code) == 9 and set(offer.code) <= set(protocol.PAIRING_ALPHABET)
+    # The phone may type it lower-case and with the hyphens the desktop shows.
+    typed = f"{offer.code[:3]}-{offer.code[3:6]}-{offer.code[6:]}"
+    assert protocol.display_code(offer.code) == typed
+    assert code_hash(offer.salt, typed.lower()) == expected
+
+
+def test_a_pairing_code_never_holds_both_of_two_look_alikes():
+    """PHONE-UX-28: the pairs the setup runbook lists, and the characters left out from the start."""
+
+    alphabet = set(protocol.PAIRING_ALPHABET)
+    assert len(alphabet) == len(protocol.PAIRING_ALPHABET) == 25
+    assert not alphabet & set("ZSBGE01ILOU")
+    assert set("2586F") <= alphabet
+    drawn = {char for _ in range(500) for char in protocol.new_pairing_code()}
+    assert drawn == alphabet  # 4,500 characters: each of the 25 is as good as certain to come up
+    # Harder to guess than the codes before it: 30 characters, 8 places.
+    assert len(alphabet) ** protocol.PAIRING_CODE_LENGTH > 5 * 30**8
 
 
 def test_outgoing_payloads_validate_against_the_checked_in_schema():
