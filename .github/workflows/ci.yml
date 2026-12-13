@@ -524,4 +524,23 @@ jobs:
     - name: Run the phone journeys
       env:
         STABLENEW_PHONE_E2E: "1"
+        STABLENEW_PHONE_SCREENS_OUT: phone-screens
       run: python -m pytest tests/phone_e2e --confcutdir=tests/phone_e2e -p no:cacheprovider -q --tb=short --timeout=120
+
+    # PHONE-UX-04: the key screens as this run drew them, on every run; to accept a change these are committed
+    # (tests/phone_e2e/test_screens.py says how). The second artifact appears only when a picture differs.
+    - name: Upload the phone screen pictures
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      with:
+        name: phone-screens
+        path: phone-screens/screens/
+        if-no-files-found: warn
+
+    - name: Upload the changed pixels
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      with:
+        name: phone-screens-diff
+        path: phone-screens/diff/
+        if-no-files-found: ignore
