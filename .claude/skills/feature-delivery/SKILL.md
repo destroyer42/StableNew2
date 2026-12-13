@@ -8,7 +8,7 @@ Use this skill for a feature/refactor with a concrete user-visible or
 architecture-preserving end state.
 
 1. Establish current branch/HEAD/worktree once and reuse it while unchanged.
-2. Read `STATUS.md`, the relevant `CODEX_MAP.md` row, and only relevant
+2. Read `STATUS.md`, the relevant `docs/CODEX_MAP.md` row, and only relevant
    authority sections.
 3. Convert the request into observable acceptance criteria and explicit
    exclusions. Use `docs/CODEX_WORK_PACKAGE_TEMPLATE.md` for work large enough
@@ -27,4 +27,4 @@ architecture-preserving end state.
 13. Stop when the acceptance contract is true. Do not start the next roadmap
     item.
 
-Never direct-push to `main` or merge/release without explicit approval.
+For push, merge and release authority, follow `AGENTS.md` section 5.
