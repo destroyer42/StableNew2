@@ -67,7 +67,11 @@ def test_no_model_name_or_runtime_version_is_written_anywhere_else():
     found = []
     for top in SCANNED:
         for path in sorted((ROOT / top).rglob("*")):
-            if path == PINS_MODULE or path.suffix.lower() not in TEXT_SUFFIXES or not path.is_file():
+            if (
+                path == PINS_MODULE
+                or path.suffix.lower() not in TEXT_SUFFIXES
+                or not path.is_file()
+            ):
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
             found += [

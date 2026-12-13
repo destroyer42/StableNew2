@@ -93,9 +93,7 @@ def load_manifest(path: Path) -> Manifest:
         name = MODELS_BY_ROLE[role]
         digest = entry.get("digest")
         if digest is not None and (not isinstance(digest, str) or not _DIGEST.fullmatch(digest)):
-            raise ValueError(
-                f"{name}: digest must be 64 lowercase hexadecimal characters or null"
-            )
+            raise ValueError(f"{name}: digest must be 64 lowercase hexadecimal characters or null")
         pins.append(ModelPin(name, digest))
     names = [pin.name.casefold() for pin in pins]
     if len(set(names)) != len(names):
