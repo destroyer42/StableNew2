@@ -153,8 +153,10 @@ def test_any_length_applies_on_continue_without_a_third_chip_row(phone, gateway)
     expect(phone.get_by_role("button", name="4.3 s", exact=True)).to_have_attribute(
         "aria-pressed", "true"
     )
+    # the rows on screen: the kind of take and a movement's length are hidden until the PC offers them (STORY-MIX-2)
     rows = phone.evaluate(
-        "[...document.querySelectorAll('.sheet .clip-chips')].map((row) => row.getBoundingClientRect().right)"
+        "[...document.querySelectorAll('.sheet .clip-chips')].filter((row) => row.getClientRects().length)"
+        ".map((row) => row.getBoundingClientRect().right)"
     )
     assert len(rows) <= 2 and all(right <= 375 for right in rows), rows
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
