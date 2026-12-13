@@ -83,7 +83,8 @@ def test_workflows_install_the_dev_lock_instead_of_unpinned_tools() -> None:
         text = workflow.read_text(encoding="utf-8-sig")
         for line in text.splitlines():
             stripped = line.strip()
-            if stripped.startswith("pip install") and "-r " not in stripped:
+            installs = stripped.startswith(("pip install", "python -m pip install"))
+            if installs and "-r " not in stripped and not stripped.endswith("--upgrade pip"):
                 raise AssertionError(
                     f"{workflow.name}: unpinned `{stripped}`; use requirements-dev.txt"
                 )

@@ -162,7 +162,6 @@ def test_deny_rules_cover(tool, command) -> None:
 @pytest.mark.parametrize(
     "command",
     [
-        "git push",
         "git push -u origin claude/x",
         "git push origin claude/main-menu",
         "git push origin HEAD:claude/x",

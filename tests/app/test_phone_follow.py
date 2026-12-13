@@ -41,6 +41,7 @@ from src.pipeline.video import resolve_ffmpeg_executable
 from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
+from src.video import pose_cache_default as host_default
 from src.video.auto_fit_detection import AutoFitDetector
 from src.video.container_metadata import resolve_ffprobe_executable
 from src.video.driver_intent import driver_seconds, plan_driver_clip, working_cover
@@ -224,6 +225,12 @@ class Env:
 
     def close(self) -> None:
         self.ledger.close()
+
+
+@pytest.fixture(autouse=True)
+def _declared_host(monkeypatch) -> None:
+    # The pose cache starts off here; its 64 GB default is pinned in test_anim_long_phone_follow.py.
+    monkeypatch.setattr(host_default, "declared_ram_class", lambda _file=None: "ram_48gb")
 
 
 @pytest.fixture

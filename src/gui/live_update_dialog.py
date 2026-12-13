@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 
 _TICK_MS = 1000
 _MARKER_RETRY_S = 2.0
-_RESULT_POLLS = 150  # 2 s apart: the updater confirms health within its 180 s window
+_RESULT_POLLS = 150  # 2 s apart; updater deadlines: 900 s for a new build, 180 s for old code
 
 
 def _confirm(parent: tk.Misc, title: str, text: str) -> bool:
