@@ -846,11 +846,11 @@ def _load_experiments(
     outcomes = library_outcomes(payloads, records_path)
     ratings = ratings_by_experiment(records_path)
     entries: list[ExperimentEntry] = []
-    for key, payload in payloads.items():
-        entry = ExperimentEntry(key, names[key], outcomes[key], not closure_blocker(payload))
+    for key, saved in payloads.items():
+        entry = ExperimentEntry(key, names[key], outcomes[key], not closure_blocker(saved))
         if is_open_work(entry) and entry.outcome.code == OUTCOME_AWAITING_RATINGS:
             entry = replace(
-                entry, note=_pictures_note(payload, ratings.get(key, {}), entry.outcome)
+                entry, note=_pictures_note(saved, ratings.get(key, {}), entry.outcome)
             )
         entries.append(entry)
     return tuple(entries)
