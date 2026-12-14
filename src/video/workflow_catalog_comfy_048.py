@@ -1,7 +1,8 @@
 """VIDEO-01 part B: one experimental version per Wan, TI2V and Animate-2 workflow for ComfyUI v0.48.2.
 
 Each new version is a copy of the version the picker offers today (the continuation workflow, never listed, copies
-its non-cache 1.0.0). Only version identity, qualification provenance and governance change, plus
+its non-cache 1.0.0), and VIDEO-01-HELPERS adds a copy of each of the two pose-cache versions (drive 1.5.0 and
+continuation 1.1.0). Only version identity, qualification provenance and governance change, plus
 ``picker_default: false``, so it is never the picker's version on a v0.38.0 install. Nothing here has run on a
 GPU under v0.48.2: that is VIDEO-02. Nothing here reads a file at import.
 
@@ -11,7 +12,7 @@ would make ``WorkflowRegistry.get`` without a version raise instead of returning
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import replace
 from typing import Final
@@ -35,7 +36,25 @@ COMFY_048_VERSIONS: Final = (
     ("wan22_i2v_a14b_4step_full_picture_standard_v1", "1.1.0", "1.2.0"),
     ("wan22_i2v_a14b_flf_v1", "1.2.0", "1.3.0"),
     ("wan22_i2v_a14b_svi", "1.4.0", "1.5.0"),
+    # VIDEO-01-HELPERS: the pose-cache versions of the v0.48.2 drive (1.6.0) and continuation (1.2.0).
+    ("wan_animate2_drive_i2v_v1", "1.5.0", "1.7.0"),
+    ("wan_animate2_drive_continue_i2v_v1", "1.1.0", "1.3.0"),
 )
+
+
+def pairs_on_comfy_048(
+    pairs: Mapping[tuple[str, str], tuple[str, str]],
+) -> dict[tuple[str, str], tuple[str, str]]:
+    """``pairs`` among base versions, restated between their v0.48.2 copies.
+
+    A pair is restated only when both sides have a copy, so a v0.48.2 version never pairs with another runtime's."""
+
+    copies = {(wid, base): (wid, version) for wid, base, version in COMFY_048_VERSIONS}
+    return {
+        copies[key]: copies[value]
+        for key, value in pairs.items()
+        if key in copies and value in copies
+    }
 
 
 def _requalified(base: WorkflowSpec, version: str) -> WorkflowSpec:
@@ -74,4 +93,5 @@ __all__ = [
     "COMFY_048_VERSION",
     "COMFY_048_VERSIONS",
     "build_comfy_048_specs",
+    "pairs_on_comfy_048",
 ]

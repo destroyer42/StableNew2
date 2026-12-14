@@ -715,7 +715,9 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan22_ti2v_5b_i2v_720p_v1@1.2.0": "569a6a7cee9e9f837fdd0380124138d4e07c42aed085a5ae55f1c0c8f7a8e24b",
         "wan22_ti2v_5b_i2v_v1@1.7.0": "f65731b0bd3db0dc953579d28ed37422b1b6582311e9de827a3b4c6bec53f684",
         "wan_animate2_drive_continue_i2v_v1@1.2.0": "f33a8fe553b637a78a8c9b33a65ed9ff0771269e0a8e882157c0bfbc1604c527",
+        "wan_animate2_drive_continue_i2v_v1@1.3.0": "e04545aa20bd9a638e03f423a17dc53590ba0486e6fe2178029715022b26cbb8",
         "wan_animate2_drive_i2v_v1@1.6.0": "c12e08b51133674dade44e5e4ae9c1937d56299914f3e7aa254595eaf0f36f3b",
+        "wan_animate2_drive_i2v_v1@1.7.0": "d0dcb57797a911e476690c7e9d6501716b2e7d622fb6aad26ae52d77bdc5aa09",
         "wan_animate2_prompt_i2v_v1@1.4.0": "ea6748ce2538da592a28d3a09872ed08a8adfc64cc234abcdf3565c13c51406c",
     }
     actual = {}

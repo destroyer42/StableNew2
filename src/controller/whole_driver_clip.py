@@ -49,6 +49,7 @@ from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_LONG_VERSION,
     cache_variant,
     continuation_workflow,
+    uncached_workflow,
 )
 from src.video.workflow_frame_count import frame_count_policy
 
@@ -67,10 +68,15 @@ class WholeDriverClipError(ValueError):
 Preparer = Callable[..., Any]
 
 
-def workflows_for(use_cache: bool) -> tuple[tuple[str, str], tuple[str, str]]:
-    """``(first segment's workflow, later segments' workflow)`` as ``(id, version)``, without or with the pose cache."""
+def workflows_for(
+    use_cache: bool, engine: tuple[str, str] | None = None
+) -> tuple[tuple[str, str], tuple[str, str]]:
+    """``(first segment's workflow, later segments' workflow)`` as ``(id, version)``, without or with the pose cache.
 
-    first = (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION)
+    ``engine`` is the driven workflow chosen for the clip (``None``: the picker's).  Its pose-cache setting is not
+    taken from it: ``use_cache`` decides, so every segment stays on the chosen engine's runtime."""
+
+    first = uncached_workflow(*(engine or (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION)))
     if use_cache:
         cached = cache_variant(*first)
         if cached is None:  # pragma: no cover - the catalog always declares it
@@ -89,10 +95,11 @@ def plan_for_driver(
     join_blend_frames: int = 0,
     use_cache: bool = False,
     max_part_frames: int | None = None,
+    engine: tuple[str, str] | None = None,
 ) -> WholeDriverPlan:
     """The plan of a driver that supplies ``driver_frames`` frames at the clip's rate, from the catalog's own policy."""
 
-    first, later = workflows_for(use_cache)
+    first, later = workflows_for(use_cache, engine)
     spec = registry.get(*first)
     policy = length_policy(frame_count_policy(spec))
     if policy is None:  # pragma: no cover - the catalog always declares it

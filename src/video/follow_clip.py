@@ -418,6 +418,7 @@ def prepare_follow_whole(
             join_blend_frames=join_blend_frames,
             use_cache=use_cache,
             max_part_frames=ALIGNED_MAX_PART_FRAMES if align == ALIGN_FIT else None,
+            engine=(engine.workflow_id, engine.workflow_version),
         )
     except ValueError as error:
         raise FollowRefused("prepare_failed", str(error)) from error

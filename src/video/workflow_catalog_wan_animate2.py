@@ -56,6 +56,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.video.workflow_catalog_comfy_048 import pairs_on_comfy_048
 from src.video.workflow_contracts import (
     WORKFLOW_CAP_LOCAL_PROCESS_REQUIRED,
     WORKFLOW_CAP_POSE_VIDEO,
@@ -913,7 +914,8 @@ _CK_IDENTITIES = frozenset(
 )
 
 #: The cache version of a plain driven workflow (what the "pose cache" choice swaps to), and the continuation
-#: workflow of each segment-0 version of a whole-driver clip.  Only 1.4.0, the picker's version, has either.
+#: workflow of each segment-0 version of a whole-driver clip.  Only 1.4.0, the picker's version, and its ComfyUI
+#: v0.48.2 copy 1.6.0 have either; a pair never crosses runtimes (VIDEO-01-HELPERS).
 CACHE_VARIANTS: dict[tuple[str, str], tuple[str, str]] = {
     (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION): (
         WAN_ANIMATE2_DRIVE_ID,
@@ -932,6 +934,10 @@ CONTINUATION_OF: dict[tuple[str, str], tuple[str, str]] = {
 }
 
 
+CACHE_VARIANTS.update(pairs_on_comfy_048(CACHE_VARIANTS))
+CONTINUATION_OF.update(pairs_on_comfy_048(CONTINUATION_OF))
+
+
 def cache_variant(workflow_id: str, workflow_version: str) -> tuple[str, str] | None:
     """The same driven workflow with the pose cache, or ``None`` when this version has none."""
 
@@ -943,8 +949,15 @@ def is_cache_version(workflow_id: str, workflow_version: str) -> bool:
 
     return (str(workflow_id), str(workflow_version)) in {
         *CACHE_VARIANTS.values(),
-        (WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_CONTINUE_CACHE_VERSION),
+        *(CONTINUATION_OF[cached] for cached in CACHE_VARIANTS.values()),
     }
+
+
+def uncached_workflow(workflow_id: str, workflow_version: str) -> tuple[str, str]:
+    """The workflow a pose-cache drive version was made from, or the one given when it is not one."""
+
+    key = (str(workflow_id), str(workflow_version))
+    return next((plain for plain, cached in CACHE_VARIANTS.items() if cached == key), key)
 
 
 def continuation_workflow(workflow_id: str, workflow_version: str) -> tuple[str, str] | None:
@@ -1004,4 +1017,5 @@ __all__ = [
     "build_wan_animate2_specs",
     "cache_variant",
     "continuation_workflow",
+    "uncached_workflow",
 ]
