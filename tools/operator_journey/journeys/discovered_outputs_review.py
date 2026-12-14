@@ -16,6 +16,7 @@ import json
 import tempfile
 import time
 import tkinter as tk
+from collections.abc import Callable
 from pathlib import Path
 from tkinter import ttk
 from typing import Any
@@ -79,6 +80,7 @@ class _DiscoveredJourney:
         self.fixture: list[FixtureArtifact] = []
         self.checkpoints: list[dict[str, Any]] = []
         self.group_id = ""
+        self.inbox_reloads = 0
 
     # -- plumbing -------------------------------------------------------
     def check(self, phase: str, name: str, passed: bool, detail: str = "") -> bool:
@@ -173,8 +175,12 @@ class _DiscoveredJourney:
         d = self.driver
         d.select_tab(self.window.center_notebook, "Learning - Adv")
         tab = self.tab = self.window.learning_tab
-        d.select_tab(tab._mode_notebook, "Discovered Outputs")
         self.inbox = tab.discovered_inbox_panel
+        self._reload_after(
+            "open Discovered Outputs",
+            lambda: d.select_tab(tab._mode_notebook, "Discovered Outputs"),
+            before=self._count_inbox_reloads,
+        )
         self.table = tab.discovered_review_table
         d.invoke(self.inbox._reset_scan_root_btn, label="Auto Root")
         effective = Path(tab._get_effective_discovered_scan_root()).resolve()
@@ -246,22 +252,64 @@ class _DiscoveredJourney:
         )
         self.note("scanned")
 
+    def _count_inbox_reloads(self) -> None:
+        """Tap the panel's list refill so a journey step can wait for it (it only observes)."""
+
+        show = self.inbox.load_handles
+
+        def counted(handles: list[Any]) -> None:
+            show(handles)
+            self.inbox_reloads += 1
+
+        self.inbox.load_handles = counted
+
+    def _reload_after(
+        self, label: str, action: Callable[[], object], before: Callable[[], None] | None = None
+    ) -> None:
+        """Run ``action`` and wait until the inbox tree has been refilled because of it.
+
+        The panel re-reads its groups on a worker thread, so the tree changes after the click (or
+        the scan result label) that asked for it, not with it.
+        """
+
+        if before:
+            before()
+        seen = self.inbox_reloads
+        action()
+        self.driver.wait_until(
+            lambda: self.inbox_reloads > seen,
+            timeout=30,
+            description=f"inbox list reloads after {label}",
+            evidence=lambda: f"rows={self.rows(self.inbox._tree)}",
+        )
+
+    def _change_groups(self, button: tk.Misc, label: str) -> None:
+        self._reload_after(label, lambda: self.driver.invoke(button, label=label))
+
     def scan(self) -> None:
         """Click Rescan and wait for the scan result the panel itself reports."""
 
-        d = self.driver
-        d.invoke(self.inbox._scan_btn, label="Rescan")
-        label = self.inbox._scan_status_label
-        d.wait_until(
-            lambda: str(label.cget("text")).startswith(("Scan succeeded", "Scan failed")),
-            timeout=60,
-            description="Rescan reports a result",
-            evidence=lambda: str(label.cget("text")),
-        )
-        self.last_scan = str(label.cget("text"))
+        self._scan_and_reload(self.inbox._scan_btn, "Rescan")
         self.require(
             "scan", "scan_succeeded", self.last_scan.startswith("Scan succeeded"), self.last_scan
         )
+
+    def _scan_and_reload(self, button: tk.Misc, label: str) -> None:
+        """Click a button that scans, then wait for its reported result and the refilled list."""
+
+        status = self.inbox._scan_status_label
+
+        def click_and_wait() -> None:
+            self.driver.invoke(button, label=label)
+            self.driver.wait_until(
+                lambda: str(status.cget("text")).startswith(("Scan succeeded", "Scan failed")),
+                timeout=60,
+                description=f"{label} reports a result",
+                evidence=lambda: str(status.cget("text")),
+            )
+
+        self._reload_after(label, click_and_wait)
+        self.last_scan = str(status.cget("text"))
 
     # -- phase 2: review + observational ratings ---------------------------
     def _select_group(self, filter_label: str | None = None) -> None:
@@ -372,7 +420,7 @@ class _DiscoveredJourney:
         ph = "done"
         d = self.driver
         self._select_group("Active")
-        d.invoke(self.inbox._close_btn, label="Done")
+        self._change_groups(self.inbox._close_btn, "Done")
         self.check(ph, "leaves_active", self.rows(self.inbox._tree) == [], "group still in Active")
         d.invoke(d.find(self.inbox, ttk.Radiobutton, text="Done"), label="filter Done")
         rows = self.rows(self.inbox._tree)
@@ -386,7 +434,7 @@ class _DiscoveredJourney:
             ph, "done_is_durable", self._status_of_group() == "closed", "store status differs"
         )
         d.select_tree_row(self.inbox._tree, self.group_id, label="closed group")
-        d.invoke(self.inbox._reopen_btn, label="Restore")
+        self._change_groups(self.inbox._reopen_btn, "Restore")
         d.invoke(d.find(self.inbox, ttk.Radiobutton, text="Active"), label="filter Active")
         self.check(
             ph,
@@ -402,7 +450,7 @@ class _DiscoveredJourney:
         ph = "dismiss"
         d = self.driver
         self._select_group("Active")
-        d.invoke(self.inbox._ignore_btn, label="Dismiss")
+        self._change_groups(self.inbox._ignore_btn, "Dismiss")
         self.check(ph, "leaves_active", self.rows(self.inbox._tree) == [], "group still in Active")
         d.invoke(d.find(self.inbox, ttk.Radiobutton, text="Dismissed"), label="filter Dismissed")
         rows = self.rows(self.inbox._tree)
@@ -428,7 +476,7 @@ class _DiscoveredJourney:
         )
         d.invoke(d.find(self.inbox, ttk.Radiobutton, text="Dismissed"), label="filter Dismissed")
         d.select_tree_row(self.inbox._tree, self.group_id, label="dismissed group")
-        d.invoke(self.inbox._reopen_btn, label="Restore")
+        self._change_groups(self.inbox._reopen_btn, "Restore")
         d.invoke(d.find(self.inbox, ttk.Radiobutton, text="Active"), label="filter Active")
         self.check(
             ph,
@@ -489,10 +537,9 @@ class _DiscoveredJourney:
     # -- phase 6: Clean Missing References ----------------------------------------
     def _clean_missing(self) -> None:
         ph = "clean"
-        d = self.driver
         self.dialogs.calls.clear()
         self.dialogs.script(True)
-        d.invoke(self.inbox._prune_btn, label="Clean Missing References...")
+        self._change_groups(self.inbox._prune_btn, "Clean Missing References...")
         prompt = next(
             (c for c in self.dialogs.calls if c.title == "Clean Missing References"), None
         )
@@ -539,11 +586,10 @@ class _DiscoveredJourney:
         write_png(self.fixture[2].image, (40, 40, 200))  # the operator restores the file
         # A dismissed group is preserved by a rebuild and is not duplicated by the rescan.
         self._select_group("Active")
-        d.invoke(self.inbox._ignore_btn, label="Dismiss")
+        self._change_groups(self.inbox._ignore_btn, "Dismiss")
         self.dialogs.calls.clear()
         self.dialogs.script(True)
-        d.invoke(self.inbox._rebuild_btn, label="Rebuild Scanned Inbox...")
-        self._wait_scan_result()
+        self._scan_and_reload(self.inbox._rebuild_btn, "Rebuild Scanned Inbox...")
         handles = self.handles()
         self.check(
             ph,
@@ -561,11 +607,10 @@ class _DiscoveredJourney:
         # Restore it, then rebuild again: the active scanner group is reset and rebuilt.
         d.invoke(d.find(self.inbox, ttk.Radiobutton, text="Dismissed"), label="filter Dismissed")
         d.select_tree_row(self.inbox._tree, self.group_id, label="dismissed group")
-        d.invoke(self.inbox._reopen_btn, label="Restore")
+        self._change_groups(self.inbox._reopen_btn, "Restore")
         d.invoke(d.find(self.inbox, ttk.Radiobutton, text="Active"), label="filter Active")
         self.dialogs.script(True)
-        d.invoke(self.inbox._rebuild_btn, label="Rebuild Scanned Inbox...")
-        self._wait_scan_result()
+        self._scan_and_reload(self.inbox._rebuild_btn, "Rebuild Scanned Inbox...")
         handles = self.handles()
         self.require(ph, "one_group_rebuilt", len(handles) == 1, f"handles={handles}")
         handle = handles[0]
@@ -599,16 +644,6 @@ class _DiscoveredJourney:
             f"rows={self.rows(self.inbox._tree)}",
         )
         self.note("rebuilt")
-
-    def _wait_scan_result(self) -> None:
-        label = self.inbox._scan_status_label
-        self.driver.wait_until(
-            lambda: str(label.cget("text")).startswith(("Scan succeeded", "Scan failed")),
-            timeout=60,
-            description="rebuild rescan reports a result",
-            evidence=lambda: str(label.cget("text")),
-        )
-        self.last_scan = str(label.cget("text"))
 
     # -- shutdown -------------------------------------------------------------
     def _shutdown(self, faults: FaultCapture, baseline_threads: set[str]) -> None:
