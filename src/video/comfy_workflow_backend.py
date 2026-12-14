@@ -67,6 +67,7 @@ from src.video.managed_comfy_runtime import (
     workflow_launch_requirements,
 )
 from src.video.motion_alignment_preparation import verify_aligned_dispatch
+from src.video.owned_comfy_nodes import OWNED_NODE_KIND
 from src.video.runtime_version_check import runtime_version_warning
 from src.video.seedvr2_upscale import (
     HISTORY_TIMEOUT_SECONDS as UPSCALE_HISTORY_TIMEOUT_SECONDS,
@@ -321,6 +322,9 @@ def _format_missing_dependency_message(spec: Any, dependency_result: Any) -> str
             missing_entries.append(str(dependency_id))
             continue
         description = str(dependency.description or dependency.locator or "").strip()
+        problem = (dependency_result.details.get(dependency_id) or {}).get("problem")
+        if problem:
+            description = f"{dependency.locator}: {problem}"
         if description:
             missing_entries.append(f"{dependency_id} ({description})")
         else:
@@ -1199,7 +1203,15 @@ class ComfyWorkflowVideoBackend:
         object_info = client.get_object_info()
         _raise_if_cancelled(token, "during the dependency request")
         probe = self._dependency_probe or ComfyDependencyProbe(client)
-        dependency_result = probe.probe_workflow(spec, object_info=object_info)
+        if any(d.dependency_kind == OWNED_NODE_KIND for d in getattr(spec, "dependency_specs", ())):
+            owner = self._resolve_process_manager()
+            dependency_result = probe.probe_workflow(
+                spec,
+                object_info=object_info,
+                launched_owned_nodes=owner.launched_owned_nodes if owner is not None else {},
+            )
+        else:
+            dependency_result = probe.probe_workflow(spec, object_info=object_info)
         if not dependency_result.ready:
             raise RuntimeError(_format_missing_dependency_message(spec, dependency_result))
         unlisted = unlisted_helper_files(stage_config.get(HELPER_LORAS_KEY), object_info)

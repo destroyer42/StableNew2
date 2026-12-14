@@ -7,6 +7,7 @@ the bootstrap's safety policy. The real candidate builds and physical runs are r
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import re
@@ -24,6 +25,7 @@ from tools.runtime import verify_runtime_pins as pins
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = ROOT / "config" / "managed_comfy_runtime.json"
 BOOTSTRAP = ROOT / "scripts" / "bootstrap_managed_comfy_windows.ps1"
+HOLD_NODE = "stablenew_hold_frames.py"
 
 
 def _manifest() -> dict:
@@ -57,6 +59,8 @@ def test_contract_pins_an_exact_stable_release_python_313_and_the_cuda_torch_fam
 def test_contract_owns_installation_identity_not_workflow_facts() -> None:
     manifest = _manifest()
     manifest.pop("description")  # prose that names what the contract deliberately does not own
+    # StableNew's own node files are part of the installation; their hashes are not model hashes (VIDEO-04).
+    manifest["custom_nodes"].pop("owned_files")
     text = json.dumps(manifest).lower()
 
     for workflow_fact in ("sha256", "wan22", "animate", "unet", "frame", "graph", "min_available"):
@@ -76,6 +80,15 @@ def test_contract_owns_installation_identity_not_workflow_facts() -> None:
         (lambda m: m["launch_policy"].update(listen="0.0.0.0"), "loopback"),
         (lambda m: m["launch_policy"].update(required_flags=["--disable-auto-launch"]), "pinned-memory"),
         (lambda m: m["custom_nodes"].update(policy="allow"), "no third-party"),
+        (lambda m: m["custom_nodes"].update(policy="none"), "no third-party"),
+        (lambda m: m["custom_nodes"]["allowed_entries"].append("ComfyUI-GGUF"), "ComfyUI's own entries"),
+        (lambda m: m["custom_nodes"].update(source_dir="third_party"), "source_dir"),
+        (lambda m: m["custom_nodes"].pop("owned_files"), "must map"),
+        (lambda m: m["custom_nodes"]["owned_files"].update({"KJNodes.py": "0" * 64}), "stablenew_*.py name"),
+        (lambda m: m["custom_nodes"]["owned_files"].update({HOLD_NODE: "abc"}), "full SHA-256"),
+        (lambda m: m["custom_nodes"]["owned_files"].update({HOLD_NODE: "0" * 64}), "does not match its listed"),
+        (lambda m: m["custom_nodes"]["owned_files"].update({"stablenew_x.py": "0" * 64}), "listed but missing"),
+        (lambda m: m["custom_nodes"]["owned_files"].clear(), "is not in custom_nodes.owned_files"),
     ],
 )
 def test_invalid_contracts_are_rejected(mutate, expected) -> None:
@@ -183,12 +196,37 @@ def test_custom_node_policy_accepts_a_clean_core_install_and_flags_third_party_n
     for name in allowed:
         (nodes / name).mkdir() if name == "__pycache__" else (nodes / name).write_text("", encoding="utf-8")
 
-    assert verifier.check_custom_nodes(tmp_path, allowed) == []  # no LTX bridge/GGUF is required
+    assert verifier.check_custom_nodes(tmp_path, allowed, {}) == []  # no LTX bridge/GGUF is required
     (nodes / "StableNewLTXBridge").mkdir()
     (nodes / "ComfyUI-GGUF").mkdir()
-    flagged = verifier.check_custom_nodes(tmp_path, allowed)
+    flagged = verifier.check_custom_nodes(tmp_path, allowed, {})
     assert len(flagged) == 2 and all("no third-party nodes" in item for item in flagged)
-    assert "missing" in verifier.check_custom_nodes(tmp_path / "elsewhere", allowed)[0]
+    assert "missing" in verifier.check_custom_nodes(tmp_path / "elsewhere", allowed, {})[0]
+
+
+def test_custom_node_policy_accepts_listed_bytes_only_and_notes_an_absent_listed_file(tmp_path: Path) -> None:
+    body = b"NODE_CLASS_MAPPINGS = {}\n"
+    owned = {"stablenew_a.py": hashlib.sha256(body).hexdigest()}
+    nodes = tmp_path / "custom_nodes"
+    nodes.mkdir()
+
+    # An install made before the node was listed stays clean; the absence is only reported.
+    assert verifier.check_custom_nodes(tmp_path, [], owned) == []
+    assert "not installed yet" in verifier.absent_owned_nodes(tmp_path, owned)[0]
+
+    (nodes / "stablenew_a.py").write_bytes(body)
+    assert verifier.check_custom_nodes(tmp_path, [], owned) == []
+    assert verifier.absent_owned_nodes(tmp_path, owned) == []
+
+    (nodes / "stablenew_a.py").write_bytes(body + b"x = 1\n")
+    assert "does not match its listed SHA-256" in verifier.check_custom_nodes(tmp_path, [], owned)[0]
+
+    (nodes / "stablenew_a.py").unlink()
+    (nodes / "stablenew_a.py").mkdir()
+    assert "not a regular file" in verifier.check_custom_nodes(tmp_path, [], owned)[0]
+
+    (nodes / "stablenew_b.py").write_bytes(body)  # our prefix does not make a file ours
+    assert "unexpected custom node entry: stablenew_b.py" in verifier.check_custom_nodes(tmp_path, [], owned)[1]
 
 
 def _install_fake_torch(monkeypatch, *, version: str, cuda: str | None, available: bool) -> None:

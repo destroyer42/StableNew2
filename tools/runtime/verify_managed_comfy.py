@@ -13,6 +13,7 @@ Workflow facts (graphs, model hashes, controls, readiness thresholds) are delibe
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -27,6 +28,11 @@ DEFAULT_MANIFEST = ROOT / "config" / "managed_comfy_runtime.json"
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _MINOR = re.compile(r"^3\.\d{1,2}$")
 _RELEASE = re.compile(r"^v\d+\.\d+\.\d+$")
+_OWNED_NODE = re.compile(r"stablenew_[a-z0-9_]+\.py")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+OWNED_NODE_SOURCE_DIR = "comfy_nodes/stablenew"
+#: What ComfyUI itself puts in ``custom_nodes``; the contract may not name anything else as stock.
+STOCK_NODE_ENTRIES = frozenset({"__pycache__", "example_node.py.example", "websocket_image_save.py"})
 
 if str(ROOT) not in sys.path:  # share the pin parser with the application verifier
     sys.path.insert(0, str(ROOT))
@@ -78,8 +84,34 @@ def validate_manifest(
         problems.append("launch_policy.listen must be loopback-only")
     if "--disable-pinned-memory" not in (policy.get("required_flags") or []):
         problems.append("launch_policy must require --disable-pinned-memory")
-    if (manifest.get("custom_nodes") or {}).get("policy") != "none":
-        problems.append("custom_nodes.policy must be 'none' (no third-party nodes by default)")
+    return problems + _owned_node_contract_problems(manifest.get("custom_nodes") or {}, root)
+
+
+def _owned_node_contract_problems(section: dict[str, Any], root: Path) -> list[str]:
+    """The allow-list names StableNew's own files only, and is exactly what the repository folder holds."""
+
+    if section.get("policy") != "owned_only":
+        return ["custom_nodes.policy must be 'owned_only' (no third-party nodes)"]
+    problems = []
+    if not set(section.get("allowed_entries") or ()) <= STOCK_NODE_ENTRIES:
+        problems.append("custom_nodes.allowed_entries may only name ComfyUI's own entries")
+    if section.get("source_dir") != OWNED_NODE_SOURCE_DIR:
+        problems.append(f"custom_nodes.source_dir must be {OWNED_NODE_SOURCE_DIR}")
+    owned = section.get("owned_files")
+    if not isinstance(owned, dict):
+        return [*problems, "custom_nodes.owned_files must map file names to SHA-256"]
+    for name, digest in owned.items():
+        if not _OWNED_NODE.fullmatch(name) or not _SHA256.fullmatch(str(digest)):
+            problems.append(f"custom_nodes.owned_files: {name} needs a stablenew_*.py name and a full SHA-256")
+    folder = root / OWNED_NODE_SOURCE_DIR
+    held = {p.name: p for p in folder.iterdir() if p.name != "__pycache__"} if folder.is_dir() else {}
+    for name in sorted(set(owned) ^ set(held)):
+        where = "is not in custom_nodes.owned_files" if name in held else "is listed but missing"
+        problems.append(f"{OWNED_NODE_SOURCE_DIR}/{name} {where}")
+    for name in sorted(set(owned) & set(held)):
+        content = held[name].read_bytes().replace(b"\r\n", b"\n") if held[name].is_file() else b""
+        if hashlib.sha256(content).hexdigest() != owned[name]:
+            problems.append(f"{OWNED_NODE_SOURCE_DIR}/{name} does not match its listed SHA-256")
     return problems
 
 
@@ -146,14 +178,35 @@ def check_pins(constraints: Path, installed: dict[str, str] | None = None) -> li
     return problems
 
 
-def check_custom_nodes(source: Path, allowed: list[str]) -> list[str]:
+def check_custom_nodes(source: Path, allowed: list[str], owned: dict[str, str]) -> list[str]:
+    """Every entry is ComfyUI's own or a listed StableNew file with exactly its listed bytes.
+
+    A listed file that is absent is not drift (``absent_owned_nodes`` reports it).
+    """
+
     nodes = source / "custom_nodes"
     if not nodes.is_dir():
         return [f"custom_nodes directory missing: {nodes}"]
+    problems = []
+    for entry in sorted(nodes.iterdir()):
+        if entry.name in allowed:
+            continue
+        if entry.name not in owned:
+            problems.append(f"unexpected custom node entry: {entry.name} (this runtime carries no third-party nodes)")
+        elif entry.is_symlink() or not entry.is_file():
+            problems.append(f"StableNew node {entry.name} is not a regular file")
+        elif hashlib.sha256(entry.read_bytes()).hexdigest() != owned[entry.name]:
+            problems.append(f"StableNew node {entry.name} does not match its listed SHA-256")
+    return problems
+
+
+def absent_owned_nodes(source: Path, owned: dict[str, str]) -> list[str]:
+    """Notes, not problems: StableNew copies a listed file in when it next launches ComfyUI."""
+
     return [
-        f"unexpected custom node entry: {entry.name} (this runtime carries no third-party nodes)"
-        for entry in sorted(nodes.iterdir())
-        if entry.name not in allowed
+        f"StableNew node {name} is not installed yet (copied when StableNew launches ComfyUI)"
+        for name in sorted(owned)
+        if not os.path.lexists(source / "custom_nodes" / name)
     ]
 
 
@@ -276,13 +329,16 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(build_launch_command(manifest, install_dir=args.install_dir, runtime_dir=runtime_dir, port=args.port)))
         return 0
 
+    owned = manifest["custom_nodes"]["owned_files"]
     problems = [f"[python] {p}" for p in check_python(manifest)]
     problems += [f"[source] {p}" for p in check_source(args.install_dir / "source", version=release.lstrip("v"), revision=revision)]
     problems += [f"[pins] {p}" for p in check_pins(constraints)]
-    problems += [f"[custom-nodes] {p}" for p in check_custom_nodes(args.install_dir / "source", manifest["custom_nodes"]["allowed_entries"])]
+    problems += [f"[custom-nodes] {p}" for p in check_custom_nodes(args.install_dir / "source", manifest["custom_nodes"]["allowed_entries"], owned)]
     torch_problems, facts = check_torch(manifest)
     problems += [f"[torch] {p}" for p in torch_problems]
     problems += [f"[runtime-dir] {p}" for p in check_runtime_dir(manifest, runtime_dir)]
+    for note in absent_owned_nodes(args.install_dir / "source", owned):
+        print(f"note: {note}")
     if problems:
         print(f"MANAGED COMFY DRIFT: {len(problems)} problem(s) in {args.install_dir}:", file=sys.stderr)
         for problem in problems:

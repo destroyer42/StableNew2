@@ -1,9 +1,8 @@
 # Managed ComfyUI runtime (Windows)
 
 How to build, verify and run the StableNew-**managed** ComfyUI runtime. It is independent of the
-StableNew application environment (standard-GIL CPython 3.14, `constraints/windows-py314-cu130.txt`):
-different interpreter, different venv, different constraints, different bootstrap. Neither is installed
-into, imported by, or derived from the other.
+StableNew application environment (standard-GIL CPython 3.14, `constraints/windows-py314-cu130.txt`): interpreter,
+venv, constraints and bootstrap all differ, and neither is installed into or imported by the other.
 
 An external Comfy (for example the desktop app's) is **not** covered here and is never adopted,
 upgraded or stopped by StableNew. `ComfyProcessManager` remains the only lifecycle authority: it
@@ -19,7 +18,7 @@ launches only an unoccupied endpoint and terminates only a process it started.
 | Workflow graphs, model hashes, controls, readiness floors | the workflow catalog (`src/video/workflow_catalog*.py`), not the runtime contract |
 
 The runtime is ComfyUI `v0.38.0` (commit `6b747c0428c343e1417219641db93a4fb7cb69ae`) on an official
-standard-GIL CPython 3.13.x, with Torch `2.14.0+cu130` and CUDA 13.0, and **no custom nodes**. Model
+standard-GIL CPython 3.13.x, with Torch `2.14.0+cu130` and CUDA 13.0, and **no third-party nodes**. Model
 files are referenced through `extra_model_paths.yaml`, never copied or downloaded by the bootstrap.
 
 ## Prerequisites
@@ -33,11 +32,9 @@ files are referenced through `extra_model_paths.yaml`, never copied or downloade
   library (diffusion models, text encoders, VAE, CLIP vision). The runtime folders are StableNew's, not the
   external Comfy's.
 
-For Qwen-Image 20B FP8 stored in a shared WebUI library, include its existing checkpoint directory under
-`diffusion_models` in the runtime's `extra_model_paths.yaml`. For example, under the library's existing
-section with `base_path` set to its `models` directory, add `diffusion_models: Stable-diffusion`.
-The corresponding VAE directory must be listed under `vae`. A `checkpoints` mapping alone is for Comfy's
-bundled-checkpoint loader. The Qwen graph uses the diffusion-model loader.
+For Qwen-Image 20B FP8 in a shared WebUI library, list its checkpoint directory under `diffusion_models` in
+`extra_model_paths.yaml` (for example `diffusion_models: Stable-diffusion` where `base_path` is the library's `models`
+directory) and its VAE directory under `vae`. A `checkpoints` mapping alone is not enough.
 
 ## Build
 
@@ -63,7 +60,7 @@ only after the checks pass). A failed or interrupted build therefore always leav
 `-Recreate` can rebuild. A directory that already exists **without** the marker is never modified, adopted or
 deleted, with or without `-Recreate`; move it aside or pick another `-InstallRoot`.
 
-It downloads no model, installs no custom node, and touches no A1111/Forge, no external Comfy, no
+It downloads no model, installs no node, and touches no A1111/Forge, no external Comfy, no
 StableNew application venv and no process. `-Recreate` rebuilds an install the tooling created;
 `-CheckOnly` is read-only.
 
@@ -76,16 +73,27 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap_managed_comfy_windo
 The verifier checks, read-only: Python is the supported standard-GIL minor; the source `HEAD` is the pinned
 revision, the checkout is clean and reports `0.38.0`; every pinned package is installed at its pin **and no
 package outside the pins is installed** (this runtime carries exactly its constraints, so a stray
-`pip install` or a custom node's dependency is drift); `custom_nodes` holds only Comfy's own entries; Torch
+`pip install` or a custom node's dependency is drift); `custom_nodes` holds only Comfy's own entries and
+listed StableNew nodes at their SHA-256 (an absent one is a note, not drift); Torch
 reports `2.14.0+cu130` with CUDA 13.0 available; and the StableNew-owned runtime folders and model path
 config exist. Exit 0 is clean; 1 is drift (each problem listed); 2 is an unreadable contract.
+
+## StableNew's own nodes
+
+One file per node in `comfy_nodes/stablenew/`, importing only `torch` and `comfy`, listed with its SHA-256 under
+`custom_nodes.owned_files` in the contract. StableNew copies the listed files, and nothing else, into an install the
+bootstrap created each time it launches ComfyUI. A workflow declares a node it needs as an `owned_node` dependency;
+if that file is missing or stale, only that workflow's jobs are refused.
+
+**Licence rule:** write a node from the method's paper, or from code under a permissive licence (MIT, Apache 2.0, BSD)
+with attribution. The file header names the source method and its licence. Never copy GPL code (KJNodes is GPL-3.0), and
+never vendor, install or load a third-party node pack.
 
 ## Launch
 
 StableNew launches ComfyUI on demand through `ComfyProcessManager` when a queued video workflow needs it, using the
 managed-Comfy configuration in StableNew's own per-user `%LOCALAPPDATA%\StableNew\Settings\settings.json`. That file's
-`comfy_command` array is the supported way to configure the managed runtime: each executable and argument is
-its own array element, so a path containing spaces is represented correctly.
+`comfy_command` array is the supported way to configure it: one element per executable or argument, so spaces are safe.
 
 **In the app (recommended):** open Engine Settings > Video runtime (ComfyUI) and click **Use managed install**.
 StableNew reads `config/managed_comfy_runtime.json`, finds `<release>-py<minor>` under the install root, checks the
@@ -114,39 +122,32 @@ installation is not found, the dialog lists what is missing and changes nothing.
 4. Keep `comfy_base_url` and the command's `--port` aligned (same loopback port).
 
 `STABLENEW_COMFY_COMMAND` is **not** the recommended path for the managed runtime. The launch resolver
-(`src/video/comfy_process_manager.py`) will split it on whitespace, so it cannot hold the JSON
-array above and cannot represent an executable or argument path containing spaces; do not paste the verifier's
-output into it. If it is set in the environment it overrides the settings array when StableNew configures the launcher, so leave
-it unset when using the settings configuration. When it is set and differs from the saved command, Engine
-Settings and the Video Workflow runtime readiness strip say that the command comes from the environment and that
-the saved one is not in force; StableNew never edits the variable, so remove or change it outside StableNew and
-restart.
+(`src/video/comfy_process_manager.py`) will split it on whitespace, so it cannot hold the JSON array above or a path
+containing spaces; do not paste the verifier's output into it. When set, it overrides the settings array, so leave it unset. If it differs from the saved command,
+Engine Settings and the Video Workflow readiness strip say so; StableNew never edits the variable, so change it outside
+StableNew and restart.
 
 **When a video workflow is blocked on the launch command.** The Runtime readiness strip reports missing configuration,
 unsupported switches, and whether a serving runtime can prove its launch flags. A successful offline CLI check
 verifies the declared arguments only. If the configured launcher cannot be inspected, select a compatible direct
-Python launch for ComfyUI's `main.py`. A running owned process with incompatible flags stays in place until its
-existing lifecycle releases it. When an external ComfyUI occupies the endpoint, workflows that require verified flags
-must wait for that runtime to finish and its operator to close it. **Fix ComfyUI Setup** opens Engine Settings when a
+Python launch for ComfyUI's `main.py`. An owned process with incompatible flags stays until its lifecycle releases it.
+When an external ComfyUI occupies the endpoint, workflows that require verified flags wait until its operator closes it. **Fix ComfyUI Setup** opens Engine Settings when a
 launch command is missing or an older direct ComfyUI launch rejects the saved `--disable-pinned-memory` switch.
 For a workflow such as Wan2.2 TI2V-5B that has no required launch flags, choose **Remove unsupported flag** in
 Engine Settings, save, then restart StableNew. The repair applies to the saved custom launch command. If an
 environment override supplies the command, update that override before restarting. Workflows such as Wan-Animate-2
-that require the switch still need a compatible installation. Use the Video Workflow readiness strip to check the
-selected workflow's models. Debug Hub's Model Resources tab reports the global ControlNet and auxiliary inventory.
+that require the switch still need a compatible installation. The readiness strip checks the
+selected workflow's models; Debug Hub's Model Resources tab lists ControlNet and auxiliary files.
 
-The result is machine-specific and stays outside the repository (`STABLENEW_SETTINGS_DIR` moves the settings
-directory).
+The result stays outside the repository (`STABLENEW_SETTINGS_DIR` moves it).
 
-If anything already answers on that endpoint, StableNew refuses to launch and reports it; it does not adopt,
-stop or replace it. Choose another loopback port or stop the other service yourself.
+If anything already answers on that endpoint, StableNew refuses to launch and reports it. Choose another loopback
+port or stop the other service yourself.
 
 ## Rollback
 
-Builds are side by side (`<release>-py<minor>`). The previous qualification runtime is not modified by this
-tooling. To roll back, point the managed-Comfy command back at the previous install (or the previous
-external Comfy) and restart through StableNew; the new install can stay on disk or be removed by deleting its
-own directory.
+Builds are side by side (`<release>-py<minor>`). To roll back, point the managed-Comfy command at the previous install
+(or external Comfy) and restart through StableNew; the new install can stay, or delete its own directory.
 
 ## Changing a pin or the release
 

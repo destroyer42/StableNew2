@@ -33,13 +33,14 @@ background, against prompts that move somewhere new.
 
 ## The node
 
-`comfy_node/stablenew_hold_frames.py` patches a model so that after every prediction the held latent frames are the clean
+`comfy_nodes/stablenew/stablenew_hold_frames.py` patches a model so that after every prediction the held latent frames are the clean
 hand-off latent. With flow sampling the held frames then follow `(1 - sigma) * clean + sigma * noise` through both halves with no
 mask. `tests/tools/test_cont5_identity.py` shows this on CPU with ComfyUI 0.38.0's sampler maths. Holding a start frame is not
 something Bernini-R was trained for.
 
-It is loaded only by this harness's own ComfyUI, through a `custom_nodes` entry in a private copy of the model paths file. The
-managed install and the live paths file are never written, so the owner's app never loads it.
+The test loaded it only in this harness's own ComfyUI, through a `custom_nodes` entry in a private copy of the model paths
+file. Since VIDEO-04 it is a listed StableNew node (`docs/runbooks/managed_comfy_runtime.md`), so any launch through
+`ComfyProcessManager`, the app's or this harness's, also copies it into the managed install. No product workflow uses it.
 
 ## Running it
 
