@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from contextlib import contextmanager
 from typing import Any
 
 import pytest
@@ -16,6 +17,7 @@ from tests.phone_e2e.harness import (
     LOAD,
     RUN,
     SCHEMA_VERSION,
+    hook,
     pair,
     ready,
     release_held,
@@ -90,12 +92,21 @@ def chip(phone):
     return phone.locator(".ailook-chip")
 
 
+@contextmanager
 def more_info(phone):
-    panel = phone.locator(".stage .info")
-    if not panel.is_visible():
-        phone.get_by_role("button", name=MORE_INFO).click()
+    """The panel in the Info sheet; the sheet is shut again so that the screen under it can be used."""
+
+    hook(phone, "triage.info").click()
+    panel = hook(phone, "triage.info-sheet").locator("[data-hook='info.panel']")
     expect(panel).to_be_visible()
-    return panel
+    yield panel
+    hook(phone, "triage.info-close").click()
+    expect(hook(phone, "triage.info-sheet")).to_have_count(0)
+
+
+def expect_line(phone, text: str) -> None:
+    with more_info(phone) as panel:
+        expect(panel.locator(".ailook-line")).to_have_text(text)
 
 
 def keep_and_go_on(phone) -> None:
@@ -115,9 +126,7 @@ def test_the_chip_leads_the_lane_line_and_its_sheet_only_tells(phone, gateway) -
 
     expect(chip(phone)).to_have_text("AI: hands? +1")
     assert phone.locator(".laneline > :first-child").get_attribute("class") == "ailook-chip"
-    expect(more_info(phone).locator(".ailook-line")).to_have_text(
-        "AI look: Hands (bottom left), Anatomy (center) (unverified)"
-    )
+    expect_line(phone, "AI look: Hands (bottom left), Anatomy (center) (unverified)")
 
     chip(phone).click()
     sheet = phone.locator(".sheet")
@@ -132,9 +141,7 @@ def test_the_chip_leads_the_lane_line_and_its_sheet_only_tells(phone, gateway) -
 
     keep_and_go_on(phone)
     expect(chip(phone)).to_have_text("AI: clean")
-    expect(more_info(phone).locator(".ailook-line")).to_have_text(
-        "AI look: no defect found (unverified)"
-    )
+    expect_line(phone, "AI look: no defect found (unverified)")
     release_held(phone)
 
 
@@ -151,37 +158,38 @@ def test_a_hidden_or_refused_look_is_no_chip_and_says_only_that(phone, gateway) 
 
     expect(phone.locator(".laneline button").first).to_be_visible()
     expect(chip(phone)).to_have_count(0)
-    expect(more_info(phone).locator(".ailook-line")).to_have_text(hidden)
+    expect_line(phone, hidden)
 
     keep_and_go_on(phone)
     expect(chip(phone)).to_have_count(0)
-    expect(more_info(phone).locator(".ailook-line")).to_have_text("AI look: the model declined")
+    expect_line(phone, "AI look: the model declined")
 
     phone.get_by_role("button", name="Previous item").click()
     ready(phone)
-    expect(more_info(phone).locator(".ailook-line")).to_have_text(hidden)  # rated here, PC not yet
+    expect_line(phone, hidden)  # rated here, PC not yet
 
     phone.get_by_role("button", name="Next item").click()
     ready(phone)
     keep_and_go_on(phone)  # the third was never looked at
     expect(chip(phone)).to_have_count(0)
-    expect(more_info(phone).locator(".ailook-line")).to_be_hidden()
+    with more_info(phone) as panel:
+        expect(panel.locator(".ailook-line")).to_be_hidden()
     release_held(phone)
 
 
 def test_a_section_that_arrives_shows_on_the_picture_already_on_screen(phone, gateway) -> None:
     items = [gateway.publish("n0")]
     review(phone, gateway, items, {"sha256": items[0]["sha256"], "status": "held_back"})
-    panel = more_info(phone)
-    expect(chip(phone)).to_have_count(0)
+    with more_info(phone) as panel:
+        expect(chip(phone)).to_have_count(0)
 
-    publish_looks(gateway, suggestion(items[0], ("Face", "top")))  # as after a rating on the PC
-    phone.evaluate(
-        f"async () => {{ {LOAD} await (await load('catalog.js')).refreshSection('ai_looks', 0); }}"
-    )
+        publish_looks(gateway, suggestion(items[0], ("Face", "top")))  # as after a rating on the PC
+        phone.evaluate(
+            f"async () => {{ {LOAD} await (await load('catalog.js')).refreshSection('ai_looks', 0); }}"
+        )
 
-    expect(chip(phone)).to_have_text("AI: face?")
-    expect(panel.locator(".ailook-line")).to_have_text("AI look: Face (top) (unverified)")
+        expect(chip(phone)).to_have_text("AI: face?")
+        expect(panel.locator(".ailook-line")).to_have_text("AI look: Face (top) (unverified)")
 
 
 @pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
@@ -212,9 +220,7 @@ def test_an_older_pc_with_no_lane_line_has_no_chip(phone, gateway) -> None:
     items = [gateway.publish("n0")]
     review(phone, gateway, items, suggestion(items[0], ("Hands", "left")), lists=LISTS)
 
-    expect(more_info(phone).locator(".ailook-line")).to_have_text(
-        "AI look: Hands (left) (unverified)"
-    )
+    expect_line(phone, "AI look: Hands (left) (unverified)")
     expect(chip(phone)).to_have_count(0)
 
 
@@ -230,7 +236,8 @@ def test_a_comparison_shows_nothing_of_a_look(phone, gateway) -> None:
 
     phone.goto(f"/#/triage/{RUN}/{result['library_id']}")
     expect(phone.locator("#state")).to_have_text("Rework result: which is better?")
-    more_info(phone)
+    phone.get_by_role("button", name=MORE_INFO).click()  # the compare screen's own panel
+    expect(phone.locator(".stage .info")).to_be_visible()
 
     expect(chip(phone)).to_have_count(0)
     expect(phone.locator(".ailook-line")).to_have_count(0)

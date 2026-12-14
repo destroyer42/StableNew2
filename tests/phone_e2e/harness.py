@@ -404,6 +404,49 @@ def hook(page: Any, name: str) -> Any:
     return page.locator(f"[data-hook='{name}']")
 
 
+def middle(page: Any, selector: str = "[data-hook='triage.stage']") -> tuple[float, float]:
+    """The middle of what ``selector`` finds, in viewport pixels."""
+
+    box = page.locator(selector).first.bounding_box()
+    assert box, f"{selector} is not on screen"
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def touch(page: Any, *paths: list[tuple[float, float]], times: int = 1) -> None:
+    """Real fingers, one path each: all go down at their first point, move together through the rest, then lift.
+    ``times`` does it again at once, in the same session, so a double tap is never too slow to be one."""
+
+    cdp = page.context.new_cdp_session(page)
+
+    def send(kind: str, points: list[tuple[float, float]]) -> None:
+        fingers = [{"x": x, "y": y, "id": n} for n, (x, y) in enumerate(points)]
+        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": fingers})
+
+    try:
+        for _ in range(times):
+            send("touchStart", [path[0] for path in paths])
+            for step in range(1, len(paths[0])):
+                send("touchMove", [path[step] for path in paths])
+            send("touchEnd", [])
+    finally:
+        cdp.detach()
+
+
+def tap(page: Any, x: float, y: float) -> None:
+    touch(page, [(x, y)])
+
+
+def double_tap(page: Any, x: float, y: float) -> None:
+    touch(page, [(x, y)], times=2)
+
+
+def pinch(page: Any, x: float, y: float, start: float, end: float, *, steps: int = 6) -> None:
+    """Two fingers either side of (x, y), from ``start`` to ``end`` pixels apart."""
+
+    gaps = [start + (end - start) * step / steps for step in range(steps + 1)]
+    touch(page, [(x - gap / 2, y) for gap in gaps], [(x + gap / 2, y) for gap in gaps])
+
+
 def pair(phone: Any, gateway: TestGateway, scopes: tuple[str, ...] = ("review",)) -> None:
     """Offer a code from the PC, enter it on the phone and wait for the home screen."""
 

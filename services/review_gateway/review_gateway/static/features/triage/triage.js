@@ -6,6 +6,7 @@
 
 import { bus } from "../../core/bus.js";
 import { el, show, toast } from "../../core/dom.js";
+import { closeSheetThen } from "../../core/kit/sheet.js";
 import { LABELS, t } from "../../core/labels.js";
 import { holdLists, keepMembers, waitsText } from "../../core/lanefree.js";
 import { refreshLists, reviewLists } from "../../core/lists.js";
@@ -20,7 +21,7 @@ import { AHEAD, awaitMore, keepAhead, readAhead, readTo } from "./ahead.js";
 import { chipRow, showChips } from "./chips.js";
 import { toolLine } from "./tools.js";
 import { drawLanes, showState, tagRow } from "./tray.js";
-import { doubleTaps, openViewer } from "./viewer.js";
+import { doubleTaps, openViewer, zoomInPlace } from "./viewer.js";
 import { decideScreen } from "./zones.js";
 
 // --- triage -------------------------------------------------------------------------------------------------------
@@ -57,8 +58,8 @@ export function updateTriageStatus() {
   if (lists) drawLanes(line, lists, item, node, updateTriageStatus);
 }
 
-function attachSwipe(stage, media, info, item) {
-  const taps = doubleTaps();
+function attachSwipe(stage, media, item) {
+  const zoom = media.tagName === "IMG" ? zoomInPlace(stage, media, item) : null; // PHONE-UX-11
   const hint = el("div", { class: "hint", hidden: "", hook: "triage.swipe-hint" });
   stage.append(hint);
   let start = null;
@@ -70,12 +71,12 @@ function attachSwipe(stage, media, info, item) {
   };
   const reset = () => {
     start = null;
-    media.style.transform = "";
+    if (!zoom?.zoomed()) media.style.transform = "";
     hint.hidden = true;
   };
   stage.addEventListener("pointerdown", (event) => {
     pointers += 1;
-    const zoomed = window.visualViewport && window.visualViewport.scale > 1.05;
+    const zoomed = zoom?.zoomed() || window.visualViewport?.scale > 1.05; // a zoomed picture or page takes no swipe
     // The bottom of a video is its scrub bar; dragging there must never decide anything.
     const scrubbing = media.tagName === "VIDEO" && event.clientY > media.getBoundingClientRect().bottom - 72;
     if (pointers > 1 || zoomed || scrubbing || event.target.closest(".info")) return reset();
@@ -101,9 +102,6 @@ function attachSwipe(stage, media, info, item) {
     const choice = choose(dx, dy);
     reset();
     if (choice) decide(choice === "delete" ? "delete" : "keep", choice === "favorite");
-    else if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && media.tagName === "IMG") {
-      taps(event.clientX, event.clientY, () => (info.hidden = !info.hidden), () => openViewer(item));
-    }
   });
   stage.addEventListener("pointercancel", () => {
     pointers = Math.max(0, pointers - 1);
@@ -129,7 +127,7 @@ export function renderItem() {
   const [info, ...notes] = slots.render("item.info", { item }); // notes: lines other features add to "More info"
   info?.prepend(...slots.render("item.tools", { item, place: "storyboard" }), ...notes); // PHONE-STORYBOARD
   const stage = el("div", { class: "stage" }, [media, info]);
-  attachSwipe(stage, media, info, item);
+  attachSwipe(stage, media, item);
 
   // With the PC's lists the reasons come after the decision, on the chip row. Without them they are tags in the tray,
   // chosen before it, with the item's workflows after them.
@@ -208,6 +206,8 @@ function decide(verdict, favorite, confirmed = false) {
 }
 
 export function advance() {
+  // PHONE-UX-11: a decision taken in the info sheet (a clip's other lanes) shuts it before the screen moves on.
+  if (document.querySelector("#sheet.info-sheet")) return closeSheetThen(advance);
   const triage = currentTriage();
   if (triage.index + 1 < triage.list.length) {
     triage.index += 1;
