@@ -259,6 +259,7 @@ def make_clip(
     *,
     text: str = "",
     batch: dict[str, Any] | None = None,
+    vary: str = "",
 ) -> Clip:
     """One Make Video clip of the picture at ``path`` (already re-hashed as ``digest``) with the phone's ``asked``
     settings. Shared by Make a clip and Make clips (``clip_batch``), so equal values give the same job."""
@@ -268,6 +269,7 @@ def make_clip(
     if engine is None:
         raise ActionRefused("setting_invalid")
     policy = engine.policy
+    given = asked
     asked, slots = clip_helpers.split(asked)
     values, clamped = checked(
         "make_video",
@@ -307,6 +309,7 @@ def make_clip(
     if helpers:
         values["helpers"] = shown["helpers"] = clip_helpers.text(helpers)
         was["helpers"] = (clip_helpers.NO_HELPER, "")
+    clip_helpers.show_varied(vary, given, helpers, values, shown, was)
     identity = (
         "make_video",
         engine.workflow_id,
@@ -365,6 +368,7 @@ def _make_video(
             options.settings_version,
             text=text,
             batch=batch_descriptor(vary, position, len(wanted_arms), batch_id),
+            vary=vary,
         )
         for position, asked in enumerate(wanted_arms)
     ]
@@ -460,7 +464,7 @@ def _rerun_clip(
     except KeyError as missing:
         raise ActionRefused("video_unavailable") from missing
     policy = length_policy(frame_count_policy(spec))
-    vary, wanted_arms = arms("rerun_clip", options)
+    vary, wanted_arms = arms("rerun_clip", options, parent.helper_loras)
     group = (
         options.batch
     )  # BATCH-CONTINUE: this clip is one of the many a phone selection asked to make again
@@ -534,6 +538,7 @@ def _rerun_clip(
         if slots is not None and helper_text != clip_helpers.text(parent.helper_loras):
             values["helpers"] = shown["helpers"] = helper_text
             was["helpers"] = (clip_helpers.text(parent.helper_loras), "")
+        clip_helpers.show_varied(vary, asked, helpers, values, shown, was)
         length = (
             ""
             if built.frame_count is None or policy is None
@@ -571,7 +576,9 @@ def _rerun_clip(
     distinct(clips)
     tail = [] if vary in ("motion", "prompt") else [f"Prompt: “{_prompt_of(clips[0].record)}”"]
     kept = clips[0].record.config["video_workflow"].get(HELPER_LORAS_KEY)
-    if kept and "helpers" not in clips[0].shown:  # carried from the parent: say what runs
+    if (
+        kept and "helpers" not in clips[0].shown and vary not in clip_helpers.VARIED_LABELS
+    ):  # carried from the parent: say what runs
         tail.insert(0, f"Helpers: {clip_helpers.text(kept)}")
     return assemble(clips, vary, tail)
 

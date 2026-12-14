@@ -107,14 +107,24 @@ export function seedControl(label, same, changed) {
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] % 2147483648;
 
 // "Try variants": one setting and its 2 to 4 values. ``choices(key)`` lists [value, text] for a setting with a list;
-// "motion" and "prompt" take typed values and "seed" a number of new seeds.
-export function variantPicker(keys, choices, changed) {
+// "motion" and "prompt" take typed values and "seed" a number of new seeds. ``extra`` (VARY-HELPERS) adds choices of
+// its own, listed only while ``offer(true)``.
+export function variantPicker(keys, choices, changed, extra = null) {
   const vary = selectBox("Vary", [[NOTHING, "Nothing"], ...keys]);
   const area = el("div", { class: "clip-values", role: "group", "aria-label": "Values to try" });
   let reader = () => [];
+  let sent = null; // the key an extra choice sends
+  let offered = false;
+  let seen = "";
   const build = () => {
     const key = vary.value;
-    if (!key) {
+    const own = extra?.build(key);
+    sent = own?.key || null;
+    seen = extra?.stamp() || "";
+    if (own) {
+      area.replaceChildren(...own.nodes);
+      reader = own.read;
+    } else if (!key) {
       area.replaceChildren();
       reader = () => [];
     } else if (key === "motion" || key === "prompt") {
@@ -133,10 +143,28 @@ export function variantPicker(keys, choices, changed) {
     changed();
   };
   vary.addEventListener("change", build);
+  vary.dataset.hook = "clips.vary";
   area.addEventListener("input", changed);
   area.addEventListener("change", changed);
-  const node = el("details", { class: "clip-variants" }, [el("summary", { text: "Try variants" }), field("Vary", vary), area]);
-  return { node, key: () => vary.value, values: () => reader(), rebuild: build };
+  const node = el("details", { class: "clip-variants" }, [el("summary", { text: "Try variants", hook: "clips.variants" }), field("Vary", vary), area]);
+  const offer = (on) => {
+    if (!extra || on === offered) return;
+    offered = on;
+    const kept = vary.value;
+    vary.replaceChildren(
+      ...[[NOTHING, "Nothing"], ...keys, ...(on ? extra.keys : [])].map(([value, text]) => el("option", { value, text })),
+    );
+    vary.value = kept;
+    if (vary.value !== kept) {
+      vary.value = NOTHING;
+      build();
+    }
+  };
+  // Draws an extra choice's values again when what they depend on changed.
+  const sync = () => {
+    if (extra && vary.value === extra.watches && extra.stamp() !== seen) build();
+  };
+  return { node, key: () => (sent ? sent() : vary.value), values: () => reader(), rebuild: build, offer, sync };
 }
 
 // The owner's confirmation (LTX-2.5): the PC's sentence, ticked for this one ask and never remembered. For a batch
@@ -174,6 +202,8 @@ export const MAX_VARIANTS = 4;
 export const engines = () => section("engines")?.body?.engines || [];
 // PHONE-HELPERS: absent from an older PC or gateway, and then no sheet offers helpers.
 export const helperCatalog = () => section("engines")?.body?.helper_loras;
+// VARY-HELPERS: said by the PC on an engine whose helpers it can vary; absent from an older PC.
+export const variesHelpers = (engine) => Boolean(engine?.supports?.includes("vary_helpers"));
 export const presets = (engine) => [["none", "None"], ...(engine?.motion_presets || []).map((p) => [p.id, p.label])];
 export const count = (n) => `${n} clip${n === 1 ? "" : "s"}${n > 1 ? " · one group" : ""} · runs after queued work`;
 
@@ -192,7 +222,8 @@ export function ready(settings, tries, attest) {
   const values = tries.values();
   if (key) {
     if (values.length < 2 || values.length > MAX_VARIANTS) return { problem: `Choose 2 to ${MAX_VARIANTS} values to try.` };
-    delete settings[key];
+    // VARY-HELPERS: the helper stays when it is the varied one. It says the phone chose the helpers, even "none".
+    if (key !== "helper_1") delete settings[key];
   }
   const all = { ...settings, ...confirmed.settings };
   const used = Object.keys(all).length;

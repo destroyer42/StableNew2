@@ -36,9 +36,11 @@ from src.pipeline.job_models_v2 import (
     WorkloadKind,
 )
 from src.pipeline.njr_core_v26 import thaw_json
+from src.video import experiment_helper_variants as helper_variants
 from src.video.video_execution_resolver import VIDEO_EXECUTION_KEY
 from src.video.video_workflow_intent import EXPERIMENTAL_OPT_IN_FIELD
 from src.video.video_workflow_njr_builder import FrozenVideoInputs, VideoWorkflowNjrBuilder
+from src.video.wan_helper_loras import accepts_helper_loras
 from src.video.workflow_controls import (
     OPERATOR_CONTROLS_KEY,
     operator_controls,
@@ -187,8 +189,13 @@ def assert_one_variable(
         payload.pop("job_id", None)
         payload["provenance"].pop("learning_context", None)
         hits: list[Any] = []
-        payload = _mask_variable(payload, variable_name, hits)
-        if not hits or any(hit != arm.value for hit in hits):
+        helpers = variable_name in helper_variants.HELPER_VARIABLES
+        if helpers:
+            payload = helper_variants.mask(payload, variable_name, arm.value, hits)
+        else:
+            payload = _mask_variable(payload, variable_name, hits)
+        none_arm = helpers and arm.value == helper_variants.NONE_WORDS
+        if (not hits and not none_arm) or any(hit != arm.value for hit in hits):
             raise ExperimentRefused(
                 f"Arm {arm.label} does not record {variable_label} = {arm.value!r} consistently."
             )
@@ -253,6 +260,8 @@ class VideoWorkflowExperimentService:
     ) -> Any:
         """Resolved effective value of one declared control (``raw_value=None``: the form's own)."""
 
+        if variable_name in helper_variants.HELPER_VARIABLES:
+            return helper_variants.rows_words(helper_variants.form_rows(form_data))
         spec = self._builder.spec_for(form_data)
         if variable_name not in {c["name"] for c in operator_controls(spec)}:
             raise ExperimentRefused(
@@ -279,12 +288,80 @@ class VideoWorkflowExperimentService:
         *,
         experiment_name: str | None = None,
     ) -> ExperimentPlan:
+        spec = self._builder.spec_for(form_data)
+        kept: list[dict[str, Any]] = []
+        if variable_name in helper_variants.HELPER_VARIABLES:
+            label = helper_variants.variable_words(variable_name)
+            arm_forms, kept = self._helper_arms(spec, form_data, variable_name, candidates)
+            values = ", ".join(value for value, _form in arm_forms)
+            default_name = f"Video experiment: {label} ({values})"
+        else:
+            label, arm_forms = self._control_arms(spec, form_data, variable_name, candidates)
+            default_name = f"Video experiment: {label}"
+
+        try:
+            frozen = self._builder.freeze_inputs(source_image_path, arm_forms[0][1])
+        except ValueError as exc:
+            raise ExperimentRefused(str(exc)) from exc
+        experiment_id = uuid.uuid4().hex
+        name = experiment_name or default_name
+        arms: list[ExperimentArm] = []
+        for index, (value, variant_form) in enumerate(arm_forms):
+            try:
+                built = self._builder.build_job(
+                    variant_form,
+                    frozen,
+                    learning_context=LearningJobContext(
+                        experiment_id=experiment_id,
+                        experiment_name=name,
+                        variant_index=index,
+                        variable_under_test=variable_name,
+                        variant_value=value,
+                    ),
+                )
+            except ValueError as exc:
+                raise ExperimentRefused(f"Arm {ARM_LABELS[index]}: {exc}") from exc
+            arms.append(
+                ExperimentArm(label=ARM_LABELS[index], index=index, value=value, njr=built.njr)
+            )
+        assert_one_variable(
+            arms,
+            variable_name=variable_name,
+            variable_label=label,
+            experiment_id=experiment_id,
+            experiment_name=name,
+        )
+        payload = _snapshot_payload(arms, variable_name, frozen)
+        for slot in kept:
+            payload["fixed_controls"]["Other helper"] = helper_variants.slot_words(slot)
+        snapshot = freeze_snapshot(payload)
+        return ExperimentPlan(
+            experiment_id=experiment_id,
+            experiment_name=name,
+            variable_name=variable_name,
+            variable_label=label,
+            arms=tuple(arms),
+            common_seed=frozen.seed,
+            requires_opt_in=bool(getattr(spec, "is_experimental", False)),
+            frozen=frozen,
+            snapshot_json=snapshot,
+            snapshot_digest=snapshot_digest(snapshot),
+        )
+
+    def _control_arms(
+        self,
+        spec: Any,
+        form_data: Mapping[str, Any],
+        variable_name: str,
+        candidates: Sequence[Any],
+    ) -> tuple[str, list[tuple[Any, dict[str, Any]]]]:
+        """The form's own value as arm A, then each candidate of one declared control."""
+
         if not 1 <= len(candidates) <= MAX_CANDIDATES:
             raise ExperimentRefused(
                 f"Provide 1 to {MAX_CANDIDATES} candidate values "
                 f"(2 to {MAX_CANDIDATES + 1} jobs including the baseline)."
             )
-        spec = self._builder.spec_for(form_data)
         control = next((c for c in operator_controls(spec) if c["name"] == variable_name), None)
         if control is None:
             raise ExperimentRefused(
@@ -316,52 +393,36 @@ class VideoWorkflowExperimentService:
                 variable_name: str(raw),
             }
             arm_forms.append((value, variant_form))
+        return label, arm_forms
 
-        try:
-            frozen = self._builder.freeze_inputs(source_image_path, form_data)
-        except ValueError as exc:
-            raise ExperimentRefused(str(exc)) from exc
-        experiment_id = uuid.uuid4().hex
-        name = experiment_name or f"Video experiment: {label}"
-        arms: list[ExperimentArm] = []
-        for index, (value, variant_form) in enumerate(arm_forms):
+    def _helper_arms(
+        self,
+        spec: Any,
+        form_data: Mapping[str, Any],
+        variable_name: str,
+        values: Sequence[Any],
+    ) -> tuple[list[tuple[str, dict[str, Any]]], list[dict[str, Any]]]:
+        """VARY-HELPERS: the listed values are all the arms; also the slots every arm keeps."""
+
+        if not accepts_helper_loras(spec):
+            raise ExperimentRefused(f"'{spec.display_name}' does not take helper LoRAs.")
+        least, most = helper_variants.MIN_HELPER_VALUES, helper_variants.MAX_HELPER_VALUES
+        if not least <= len(values) <= most:
+            raise ExperimentRefused(f"Provide {least} to {most} values, one for each clip.")
+        arm_forms: list[tuple[str, dict[str, Any]]] = []
+        kept: list[dict[str, Any]] = []
+        for position, raw in enumerate(values):
             try:
-                built = self._builder.build_job(
-                    variant_form,
-                    frozen,
-                    learning_context=LearningJobContext(
-                        experiment_id=experiment_id,
-                        experiment_name=name,
-                        variant_index=index,
-                        variable_under_test=variable_name,
-                        variant_value=value,
-                    ),
-                )
+                words, arm_form, kept = helper_variants.arm(spec, form_data, variable_name, raw)
             except ValueError as exc:
-                raise ExperimentRefused(f"Arm {ARM_LABELS[index]}: {exc}") from exc
-            arms.append(
-                ExperimentArm(label=ARM_LABELS[index], index=index, value=value, njr=built.njr)
-            )
-        assert_one_variable(
-            arms,
-            variable_name=variable_name,
-            variable_label=label,
-            experiment_id=experiment_id,
-            experiment_name=name,
-        )
-        snapshot = freeze_snapshot(_snapshot_payload(arms, variable_name, frozen))
-        return ExperimentPlan(
-            experiment_id=experiment_id,
-            experiment_name=name,
-            variable_name=variable_name,
-            variable_label=label,
-            arms=tuple(arms),
-            common_seed=frozen.seed,
-            requires_opt_in=bool(getattr(spec, "is_experimental", False)),
-            frozen=frozen,
-            snapshot_json=snapshot,
-            snapshot_digest=snapshot_digest(snapshot),
-        )
+                raise ExperimentRefused(f"Clip {ARM_LABELS[position]}: {exc}") from exc
+            if any(words == earlier for earlier, _form in arm_forms):
+                raise ExperimentRefused(
+                    f"Clip {ARM_LABELS[position]} is {words}, the same as another clip; "
+                    "every arm must be a distinct value."
+                )
+            arm_forms.append((words, arm_form))
+        return arm_forms, kept
 
     # ------------------------------------------------------------------ admission
 

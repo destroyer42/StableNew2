@@ -639,6 +639,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_finish_panel_v2.py`: VID-FINISH: the per-clip finishing options in the Video Workflow tab's Finish fold
 - `video_workflow_harvest_host.py`: Owns the one non-modal Harvest Motion window for the Video Workflow tab (PR-VID-MOTION-400)
 - `video_workflow_helper_loras_v2.py`: WAN-LORA: the Helper LoRAs rows in the Video Workflow tab's Advanced fold
+- `video_workflow_helper_values_v2.py`: VARY-HELPERS: one value of "Which helper" or a helper strength in the Try variants card
 - `video_workflow_layout_v2.py`: Layout scaffolding for the Video Workflow tab (VID-UX-384)
 - `video_workflow_media_pane_v2.py`: Right-pane media and status column of the Video Workflow tab (VID-UX-384)
 - `video_workflow_motion_ai_host.py`: Suggest a motion phrase for the Video Workflow tab through AI Assist, and undo it (ASSIST-FIX)
@@ -1252,6 +1253,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `driver_intent.py`: Follow a driving video (V1-3): what a driver clip and a requested duration resolve to
 - `driving_frame_consumption.py`: Which driving-video frames a workflow's graph consumes, verified against its pinned runtime
 - `driving_video_inspection.py`: Bounded, read-only inspection of a driving video (PR-VID-196)
+- `experiment_helper_variants.py`: VARY-HELPERS: "which helper" and "helper strength" as the one thing a Try variants group differs in (PC)
 - `follow_clip.py`: Follow a movement (PHONE-MOTION PM-3): the Tk-free composer that turns "this picture follows that movement" i…
 - `frame_retention.py`: Move a clip's retained PNG frames to the Recycle Bin 7 days after the clip exists
 - `frames_out.py`: Frames-out Comfy workflows: StableNew encodes the PNG frames Comfy saved (PR-VID-WAN-324)

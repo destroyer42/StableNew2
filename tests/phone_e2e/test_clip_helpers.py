@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, open_action, pair, png, sha, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, open_action, pair, png, sha, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_lab import FULL, LTX, TICK, engine, latest
 from tests.phone_e2e.test_continue_clip import actions
@@ -36,13 +36,15 @@ def _narrow_phone(phone) -> None:
     phone.set_viewport_size(viewport(PHONE))
 
 
-def publish_engines(gateway, *, helpers: bool = True) -> None:
+def publish_engines(gateway, *, helpers: bool = True, vary: bool = True) -> None:
     full = engine(FULL, "A14B full picture", recommended=True)
     ltx = engine(LTX, "LTX-2.5", approved=False, experimental=True, attest=TICK)
     body: dict[str, Any] = {"engines": [full, ltx]}
     if helpers:
         full["helpers"], ltx["helpers"] = True, False
         body["helper_loras"] = CATALOG
+        if vary:  # a PC that can vary them says so on the engines that take them
+            full["supports"] = [*full["supports"], "vary_helpers"]
     section = {
         "schema_version": SCHEMA_VERSION,
         "type": "catalog_section",
@@ -97,9 +99,9 @@ def reviewing(phone, gateway, count: int = 1) -> None:
     phone.get_by_role("button", name=f"Review all ({count})").click()
 
 
-def make_sheet(phone, gateway, *, helpers: bool = True) -> None:
+def make_sheet(phone, gateway, *, helpers: bool = True, vary: bool = True) -> None:
     gateway.publish("one")
-    publish_engines(gateway, helpers=helpers)
+    publish_engines(gateway, helpers=helpers, vary=vary)
     reviewing(phone, gateway)
     open_action(phone, "Make video")
     expect(phone.get_by_role("heading", name="Make a clip")).to_be_visible()
@@ -316,3 +318,127 @@ def test_continue_offers_no_helpers(phone, gateway) -> None:
     # Only the untouched prepare that reads the clip's prompts: nothing the owner did not ask.
     (opened,) = wait_for(lambda: actions(gateway, "prepare"), what="the opening prepare")
     assert opened["action_request"]["params"] == {"step": "prepare"}
+
+
+# -- VARY-HELPERS: "Try variants" ----------------------------------------------------------------------------------
+
+
+def try_variants(phone, key: str) -> None:
+    hook(phone, "clips.variants").click()
+    hook(phone, "clips.vary").select_option(key)
+
+
+def value(phone, number: int, half: str):
+    return hook(phone, f"clips.vary-value-{number}-{half}")
+
+
+def options(phone):
+    return hook(phone, "clips.vary").locator("option")
+
+
+def test_which_helper_keeps_the_second_slot_and_offers_none(phone, gateway) -> None:
+    make_sheet(phone, gateway)
+    pick(phone, 1, "helper-a")
+    pick(phone, 2, "helper-b")
+    pick(phone, 1, "none")
+    try_variants(phone, "helper_1")
+    hook(phone, "clips.vary-pick-none").check()
+    hook(phone, "clips.vary-pick-helper-a").check()
+    expect(hook(phone, "clips.total")).to_have_text("2 clips · one group · runs after queued work")
+    fits(phone)
+
+    params = asked(phone, gateway)
+
+    assert params["variants"] == {"key": "helper_1", "values": ["none", "helper-a"]}
+    assert params["settings"] == {
+        "helper_1": "none",
+        "helper_2": "helper-b",
+        "helper_2_high": 0.6,
+        "helper_2_low": 0.6,
+    }
+
+
+def test_helper_strength_starts_at_the_chosen_strengths(phone, gateway) -> None:
+    make_sheet(phone, gateway)
+    try_variants(phone, "helper_strength")
+    expect(hook(phone, "clips.vary-note")).to_have_text("Choose a helper first.")
+
+    pick(phone, 1, "helper-a")  # the rows follow the choice without opening Vary again
+    expect(value(phone, 1, "high")).to_have_value("0.9")
+    expect(value(phone, 2, "low")).to_have_value("0.9")
+    expect(value(phone, 1, "high").locator("option")).to_have_count(
+        10
+    )  # the picker's limits and step
+    value(phone, 2, "high").select_option("0.6")
+    fits(phone)
+
+    assert asked(phone, gateway)["variants"] == {
+        "key": "helper_1_strength",
+        "values": ["0.9/0.9", "0.6/0.9"],
+    }
+
+
+def test_either_slots_strength_can_vary_and_a_missing_half_stays_off(phone, gateway) -> None:
+    make_sheet(phone, gateway)
+    pick(phone, 1, "helper-a")
+    pick(phone, 2, "helper-low")
+    try_variants(phone, "helper_strength")
+    hook(phone, "clips.vary-slot").select_option("1")
+    hook(phone, "clips.vary-count").select_option("3")
+    expect(value(phone, 3, "high")).to_be_disabled()
+    value(phone, 2, "low").select_option("0.3")
+    value(phone, 3, "low").select_option("0.4")
+
+    assert asked(phone, gateway)["variants"] == {
+        "key": "helper_2_strength",
+        "values": ["0/0.5", "0/0.3", "0/0.4"],
+    }
+
+
+def test_variant_choices_need_a_pc_that_knows_them(phone, gateway) -> None:
+    make_sheet(phone, gateway, vary=False)
+    hook(phone, "clips.variants").click()
+
+    expect(options(phone).and_(phone.locator("[value='helper_1']"))).to_have_count(0)
+    expect(options(phone).and_(phone.locator("[value='helper_strength']"))).to_have_count(0)
+
+
+def test_variant_choices_go_with_an_engine_without_helpers(phone, gateway) -> None:
+    make_sheet(phone, gateway)
+    hook(phone, "clips.show-experimental").check()
+    try_variants(phone, "helper_1")
+    hook(phone, "clips.engine").select_option(LTX)
+
+    expect(options(phone).and_(phone.locator("[value='helper_1']"))).to_have_count(0)
+    expect(hook(phone, "clips.vary")).to_have_value("")
+    expect(hook(phone, "clips.vary-pick-helper-a")).to_have_count(0)
+    hook(phone, "clips.engine").select_option(FULL)
+    expect(options(phone).and_(phone.locator("[value='helper_1']"))).to_have_count(1)
+
+
+def test_again_varies_the_strength_of_the_clips_own_helper(phone, gateway) -> None:
+    again_sheet(
+        phone,
+        gateway,
+        {"model_name": TAKES, "helpers": [{"id": "helper-a", "high": 0.7, "low": 0.6}]},
+    )
+    try_variants(phone, "helper_strength")
+    expect(value(phone, 1, "high")).to_have_value("0.7")
+    value(phone, 2, "high").select_option("1")
+
+    params = asked(phone, gateway)
+
+    assert params["variants"] == {"key": "helper_1_strength", "values": ["0.7/0.6", "1/0.6"]}
+    assert "settings" not in params  # as it was: the PC keeps the clip's helpers
+
+
+def test_again_offers_which_helper(phone, gateway) -> None:
+    again_sheet(phone, gateway, {"model_name": TAKES})
+    try_variants(phone, "helper_1")
+    hook(phone, "clips.vary-pick-helper-b").check()
+    hook(phone, "clips.vary-pick-helper-low").check()
+
+    assert asked(phone, gateway)["variants"] == {
+        "key": "helper_1",
+        "values": ["helper-b", "helper-low"],
+    }

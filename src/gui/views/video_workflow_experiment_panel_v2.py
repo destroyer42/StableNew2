@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
+from functools import partial
 from tkinter import ttk
 from typing import Any
 
@@ -21,13 +22,15 @@ from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_control_copy import control_name, to_engine, to_shown
 from src.gui.view_contracts.video_experiment_contract import (
-    MAX_CANDIDATES,
     BackgroundWorkRunner,
     PreviewWork,
     QueueWork,
     VideoExperimentSession,
     WorkOutcome,
+    helper_controls,
 )
+from src.gui.views.video_workflow_helper_values_v2 import build_helper_value
+from src.video import experiment_helper_variants as helper_variants
 
 VARY_NOTHING = "Nothing"
 NO_CONTROLS_TEXT = (
@@ -50,13 +53,15 @@ class WorkflowExperimentPanel(ttk.Frame):
         on_change: Callable[[], None] | None = None,
         runner: BackgroundWorkRunner | None = None,
         show_actions: bool = True,
+        read_helpers: Callable[[], Any] | None = None,
     ) -> None:
         super().__init__(master, style="Panel.TFrame")
         self._runner = runner
         self._closed = False
         self.bind("<Destroy>", self._on_destroy, add="+")
         self._session = session
-        self._read_form = read_form
+        self._form_reader = read_form
+        self._read_helpers: Callable[[], Any] = read_helpers or (lambda: None)
         self._on_queued = on_queued
         self._on_review = on_review
         self._on_change = on_change
@@ -93,9 +98,8 @@ class WorkflowExperimentPanel(ttk.Frame):
         self.detail = ttk.Frame(self, style="Panel.TFrame")
         self.detail.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(6, 0))
         self.detail.columnconfigure(1, weight=1)
-        ttk.Label(self.detail, text="Baseline (A)", style="Dark.TLabel").grid(
-            row=0, column=0, sticky="w", padx=(0, 8)
-        )
+        self.baseline_label = ttk.Label(self.detail, text="Baseline (A)", style="Dark.TLabel")
+        self.baseline_label.grid(row=0, column=0, sticky="w", padx=(0, 8))
         ttk.Label(
             self.detail, textvariable=self.baseline_var, style="Muted.TLabel", wraplength=520
         ).grid(row=0, column=1, sticky="w")
@@ -107,11 +111,10 @@ class WorkflowExperimentPanel(ttk.Frame):
             self.detail, text="Add value", style="Dark.TButton", command=self._on_add
         )
         self.add_button.grid(row=2, column=1, sticky="w", pady=(4, 0))
-        ttk.Label(
-            self.detail,
-            text="Up to 3 values beside the baseline, all with one seed, queued together.",
-            style="Muted.TLabel",
-        ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.limit_var = tk.StringVar(value="")
+        ttk.Label(self.detail, textvariable=self.limit_var, style="Muted.TLabel").grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=(4, 0)
+        )
 
         actions = ttk.Frame(self.detail, style="Panel.TFrame")
         if show_actions:
@@ -141,12 +144,23 @@ class WorkflowExperimentPanel(ttk.Frame):
         self.review_button.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
         self.refresh()
 
+    def _read_form(self) -> tuple[str, dict[str, Any]]:
+        """The form; for a helper variable also which row each helper is in (VARY-HELPERS)."""
+
+        source, form = self._form_reader()
+        helpers = self._read_helpers()
+        if self._session.helper_variable and helpers is not None:
+            form = {**form, helper_variants.HELPER_ROWS_KEY: helpers.rows()}
+        return source, form
+
     # ------------------------------------------------------------------ session binding
 
     def apply_controls(self, controls: list[dict[str, Any]] | None) -> None:
         """Offer exactly the workflow's declared controls; say so when there are none."""
 
-        self._session.apply_controls(controls)
+        helpers = self._read_helpers()
+        offered = helper_controls(helpers.projection if helpers is not None else None)
+        self._session.apply_controls([*(controls or []), *offered] or None)
         self._label_to_name = {label: name for name, label in self._session.variable_choices}
         self.variable_combo["values"] = [VARY_NOTHING, *self._label_to_name]
         self._sync_choice()
@@ -169,7 +183,15 @@ class WorkflowExperimentPanel(ttk.Frame):
         self.message_var.set(session.status_text)
         self.baseline_var.set(self._baseline_text() if show else "")
         self.add_button.configure(
-            state="normal" if len(session.candidates) < MAX_CANDIDATES else "disabled"
+            state="normal" if len(session.candidates) < session.value_limits[1] else "disabled"
+        )
+        self.baseline_label.configure(
+            text="On the form" if session.helper_variable else "Baseline (A)"
+        )
+        self.limit_var.set(
+            "2 to 4 values, one clip each, all with one seed, queued together."
+            if session.helper_variable
+            else "Up to 3 values beside the baseline, all with one seed, queued together."
         )
         self.preview_button.configure(state="disabled" if busy else "normal")
         actionable = session.preview_valid and not busy
@@ -208,14 +230,17 @@ class WorkflowExperimentPanel(ttk.Frame):
         return control_name(control) if control and self._session.enabled else ""
 
     def variant_count(self) -> int:
-        """How many clips Queue would make: the baseline and each value typed."""
+        """How many clips Queue would make: the baseline (not for helpers) and each value typed."""
 
-        return 1 + sum(1 for value in self._session.candidates if value.strip())
+        baseline = 0 if self._session.helper_variable else 1
+        return baseline + sum(1 for value in self._session.candidates if value.strip())
 
     def invalidate_if_changed(self) -> None:
         if not (self._session.preview_valid or self.enabled_var.get()):
             return  # nothing previewed and comparing is off: no form read needed
         source, form = self._read_form()
+        if self._helper_rows() != self._built_rows:
+            self._rebuild_candidates()  # a strength value names the form's helper and its halves
         if self._session.invalidate_if_changed(source, form):
             self.refresh()
         elif self.enabled_var.get() and self._session.available:
@@ -245,20 +270,43 @@ class WorkflowExperimentPanel(ttk.Frame):
         self.preview_text.insert("1.0", "\n".join(lines))
         self.preview_text.configure(state="disabled")
 
+    def _helper_rows(self) -> list[Any] | None:
+        """The helpers a strength value is about, or ``None`` when no strength is varied."""
+
+        helpers = self._read_helpers()
+        name = self._session.variable_name
+        if helpers is None or not (
+            self._session.helper_variable and helper_variants.is_strength(name)
+        ):
+            return None
+        return [row and row["helper"] for row in helpers.rows()]
+
     def _rebuild_candidates(self) -> None:
         for child in self.candidates_frame.winfo_children():
             child.destroy()
         self._candidate_widgets = []
+        self._built_rows = self._helper_rows()
         control = self._session.variable_control
         if control is None:
             return
         for index, value in enumerate(self._session.candidates):
             text = to_shown(control["name"], value)
+            first = "A" if self._session.helper_variable else "B"
             ttk.Label(
-                self.candidates_frame, text=f"Value {chr(ord('B') + index)}", style="Dark.TLabel"
+                self.candidates_frame, text=f"Value {chr(ord(first) + index)}", style="Dark.TLabel"
             ).grid(row=index, column=0, sticky="nw", padx=(0, 8), pady=(0, 4))
             widget: Any
-            if control["kind"] == "text":
+            if self._session.helper_variable:
+                helpers = self._read_helpers()
+                widget = build_helper_value(
+                    self.candidates_frame,
+                    control,
+                    text,
+                    projection=helpers.projection,
+                    rows=helpers.rows(),
+                    on_change=partial(self._on_candidate, index),
+                )
+            elif control["kind"] == "text":
                 widget = tk.Text(self.candidates_frame, height=2, wrap="word")
                 style_text_widget(widget, elevated=True)
                 widget.insert("1.0", text)

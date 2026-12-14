@@ -16,12 +16,19 @@ from typing import Any
 import pytest
 from PIL import Image
 
+from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS
 from src.controller.video_workflow_controller import VideoWorkflowController
+from src.gui.view_contracts.video_experiment_contract import (
+    VideoExperimentSession,
+    helper_controls,
+)
 from src.pipeline.job_models_v2 import SourceKind, WorkloadKind
 from src.video.video_workflow_experiment import (
     ExperimentRefused,
     assert_one_variable,
 )
+from src.video.wan_helper_loras import helper_lora_projection
+from src.video.workflow_catalog_wan_a14b import WAN_A14B_ID, WAN_A14B_VERSION
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_CONTROLS_VERSION,
     WAN_ANIMATE2_DRIVE_ID,
@@ -743,3 +750,201 @@ def test_a_repository_failure_on_a_later_arm_leaves_zero_arms_admitted_or_runnab
     finally:
         service.runner.stop()
         repository.close()
+
+
+# ------------------------------------------------------------------ VARY-HELPERS: which helper, helper strength
+
+
+def _helper_form(*slots: dict[str, Any], **overrides: Any) -> dict[str, Any]:
+    return {
+        "workflow_id": WAN_A14B_ID,
+        "workflow_version": WAN_A14B_VERSION,
+        "prompt": "slow turn",
+        "negative_prompt": "",
+        "experimental_opt_in": True,
+        "seed": "7",
+        "helper_loras": list(slots) or None,
+        **overrides,
+    }
+
+
+def _helper_preview(tmp_path, form, variable, values):
+    controller, service, _ = _stack(tmp_path)
+    plan = controller.preview_experiment(
+        source_image_path=_source(tmp_path),
+        form_data=form,
+        variable_name=variable,
+        candidates=list(values),
+    )
+    return controller, service, plan
+
+
+def _helpers_of(arm) -> list[tuple[str, float, float]]:
+    record = _video_block(arm).get("helper_loras") or []
+    return [(slot["helper"], slot["high"], slot["low"]) for slot in record]
+
+
+def _two_halves() -> list[Any]:
+    return [item for item in WAN_HELPER_LORAS if item.high and item.low]
+
+
+def test_which_helper_keeps_the_second_slot_and_offers_none_at_default_strengths(tmp_path):
+    first, held, other = WAN_HELPER_LORAS[0], WAN_HELPER_LORAS[1], WAN_HELPER_LORAS[2]
+    held_slot = {"helper": held.helper_id, "high": "0.3" if held.high else "0"}
+    held_slot["low"] = "0.3" if held.low else "0"
+    form = _helper_form({"helper": first.helper_id, "high": "0.4", "low": "0.4"}, held_slot)
+    controller, service, plan = _helper_preview(
+        tmp_path, form, "helper_1", ["none", first.helper_id, other.helper_id]
+    )
+
+    def default(item):
+        return (
+            item.helper_id,
+            item.default_strength if item.high else 0.0,
+            item.default_strength if item.low else 0.0,
+        )
+
+    kept = (held.helper_id, 0.3 if held.high else 0.0, 0.3 if held.low else 0.0)
+    assert [_helpers_of(arm) for arm in plan.arms] == [
+        [kept],
+        [default(first), kept],
+        [default(other), kept],
+    ]
+    assert plan.arms[0].value == "None"
+    assert plan.arms[1].value.startswith(f"{first.label} ")
+    assert plan.common_seed == 7
+    assert all(value in plan.experiment_name for value in (arm.value for arm in plan.arms))
+    assert ("Other helper", held.label) not in plan.fixed_inputs()  # the row says its strengths
+    assert any(
+        label == "Other helper" and value.startswith(held.label)
+        for label, value in plan.fixed_inputs()
+    )
+    controller.submit_experiment(plan)
+    assert [len(call) for call in service.calls] == [3]
+
+
+def test_helper_strength_keeps_a_missing_half_at_zero_and_the_other_slot(tmp_path, monkeypatch):
+    # No pinned helper lacks a half today, so give the second one only its high-noise file.
+    one_half = WAN_HELPER_LORAS[1]._replace(low=None)
+    other = WAN_HELPER_LORAS[0]
+    monkeypatch.setattr(
+        "src.video.wan_helper_loras.WAN_HELPER_LORAS", (other, one_half, *WAN_HELPER_LORAS[2:])
+    )
+    form = _helper_form(
+        {"helper": other.helper_id, "high": "0.2", "low": "0.2"}, {"helper": one_half.helper_id}
+    )
+    _, _, plan = _helper_preview(tmp_path, form, "helper_2_strength", ["0.5/0", "0.9/0"])
+
+    kept = (other.helper_id, 0.2, 0.2)
+    assert [_helpers_of(arm)[0] for arm in plan.arms] == [kept, kept]
+    assert [_helpers_of(arm)[1][1:] for arm in plan.arms] == [(0.5, 0.0), (0.9, 0.0)]
+    assert [arm.value for arm in plan.arms] == [f"{one_half.label} {v}/0" for v in ("0.5", "0.9")]
+
+
+def test_helper_rows_keep_the_second_row_when_the_first_is_empty(tmp_path):
+    held, chosen = WAN_HELPER_LORAS[0], WAN_HELPER_LORAS[1]
+    form = _helper_form(helper_rows=[None, {"helper": held.helper_id}])
+    _, _, plan = _helper_preview(tmp_path, form, "helper_1", ["none", chosen.helper_id])
+    assert [[s[0] for s in _helpers_of(arm)] for arm in plan.arms] == [
+        [held.helper_id],
+        [chosen.helper_id, held.helper_id],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("variable", "values", "why"),
+    [
+        ("helper_1", ["none", "none"], "same as another clip"),
+        ("helper_1", ["none"], "2 to 4 values"),
+        ("helper_1", ["none", "no-such"], "is not a pinned helper LoRA"),
+        ("helper_1", ["none", "{held}"], "is chosen twice"),
+        ("helper_1_strength", ["0.5/0.5", "0.5/0.50"], "same as another clip"),
+        ("helper_1_strength", ["0.5/0.5", "0.1/0.5"], "between 0.2 and 1"),
+        ("helper_1_strength", ["0.5/0.5", "1/1"], "the limit is 1.5"),
+    ],
+)
+def test_a_refused_helper_value_queues_nothing(tmp_path, variable, values, why):
+    first, held = _two_halves()[:2]
+    form = _helper_form(
+        {"helper": first.helper_id, "high": "0.4", "low": "0.4"},
+        {"helper": held.helper_id, "high": "0.6", "low": "0.6"},
+    )
+    controller, service, _ = _stack(tmp_path)
+    with pytest.raises(ExperimentRefused, match=why):
+        controller.preview_experiment(
+            source_image_path=_source(tmp_path),
+            form_data=form,
+            variable_name=variable,
+            candidates=[value.format(held=held.helper_id) for value in values],
+        )
+    assert service.calls == []
+
+
+def test_helpers_are_refused_where_the_engine_takes_none(tmp_path):
+    controller, service, _ = _stack(tmp_path)
+    with pytest.raises(ExperimentRefused, match="does not take helper LoRAs"):
+        controller.preview_experiment(
+            source_image_path=_source(tmp_path),
+            form_data=_drive_form(tmp_path),
+            variable_name="helper_1",
+            candidates=["none", WAN_HELPER_LORAS[0].helper_id],
+        )
+    assert service.calls == []
+
+
+def test_the_helper_mask_hides_nothing_but_the_varied_slot(tmp_path):
+    first, held = _two_halves()[:2]
+    form = _helper_form(
+        {"helper": first.helper_id, "high": "0.4", "low": "0.4"},
+        {"helper": held.helper_id, "high": "0.3", "low": "0.3"},
+    )
+    for variable, values in (
+        ("helper_1", ["none", first.helper_id]),
+        ("helper_1_strength", ["0.4/0.4", "0.5/0.5"]),
+    ):
+        controller, _, plan = _helper_preview(tmp_path, form, variable, values)
+        # The last clip built again with one thing changed: the slot that must stay the same.
+        slots = [
+            {key: slot[key] for key in ("helper", "high", "low")}
+            for slot in _video_block(plan.arms[1])["helper_loras"]
+        ]
+        slots[-1]["high"] = 0.5
+        built = controller._njr_builder.build_job(
+            {**form, "helper_loras": slots},
+            plan.frozen,
+            learning_context=plan.arms[1].njr.learning_context,
+        )
+        arms = [plan.arms[0], dataclasses.replace(plan.arms[1], njr=built.njr)]
+        with pytest.raises(ExperimentRefused, match="differs from arm A"):
+            assert_one_variable(
+                arms,
+                variable_name=variable,
+                variable_label=variable,
+                experiment_id=plan.experiment_id,
+                experiment_name=plan.experiment_name,
+            )
+
+
+def test_the_session_offers_two_to_four_helper_values_without_a_baseline(tmp_path):
+    controller, _, _ = _stack(tmp_path)
+    session = VideoExperimentSession(
+        resolve_baseline=controller.resolve_experiment_baseline,
+        build_preview=controller.preview_experiment,
+        submit_plan=controller.submit_experiment,
+    )
+    spec = controller.workflow_record(WAN_A14B_ID, WAN_A14B_VERSION)
+    projection = helper_lora_projection(SimpleNamespace(**spec))
+    assert helper_controls(None) == []
+    session.apply_controls(helper_controls(projection))
+    session.set_enabled(True)
+    session.select_variable("helper_1")
+    assert session.candidates == ["", ""] and not session.remove_candidate(0)
+    assert session.add_candidate() and session.add_candidate() and not session.add_candidate()
+    session.remove_candidate(3)
+    session.remove_candidate(2)
+    session.set_candidate(0, "none")
+    session.set_candidate(1, WAN_HELPER_LORAS[0].helper_id)
+    assert session.build_preview(str(_source(tmp_path)), _helper_form()), session.message
+    assert session.preview is not None
+    assert [label for label, _value in session.preview.arms] == ["A", "B"]
+    assert session.preview.arms[0][1] == "Which helper = None"

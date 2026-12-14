@@ -40,6 +40,7 @@ from src.learning.video_quality_review import (
     ReviewValidationError,
     SavedClipReview,
 )
+from src.video.experiment_helper_variants import HELPER_VARIABLES, variable_words
 from src.video.review_preview import PreviewClip, PreviewResult, describe_preview
 from src.video.video_review_group import (
     SUPPORTED_VIDEO_SUFFIXES,
@@ -768,7 +769,7 @@ class VideoReviewSession:
         overview = group.overview
         rows = [
             ("Experiment", f"{hide(group.experiment_name)}  ({group.experiment_id})"),
-            ("Tested control", group.variable_name),
+            ("Tested control", variable_words(group.variable_name)),
             (
                 "Workflow",
                 f"{overview.workflow_id} v{overview.workflow_version}  [{overview.backend_id}]",
@@ -815,7 +816,12 @@ class VideoReviewSession:
             value = format_value(arm.value)
             rows.append(
                 {
-                    "label": arm.label + (" (baseline)" if arm.index == 0 else ""),
+                    "label": arm.label
+                    + (
+                        " (baseline)"
+                        if arm.index == 0 and group.variable_name not in HELPER_VARIABLES
+                        else ""
+                    ),
                     "value": resolver.redact_text(value),
                     "job_id": arm.job_id,
                     "state": arm.state.value,
