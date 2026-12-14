@@ -87,15 +87,17 @@ def test_1_3_0_is_the_1_2_0_graph_with_only_launch_and_disclosure_differences() 
 
 def test_only_the_driving_video_workflow_gained_a_speed_revision() -> None:
     # LIM-LONG added 1.4.0 after it (the same graph and launch with a 121-frame length envelope), and ANIM-LONG 1.5.0.
-    assert REGISTRY.list_versions(WAN_ANIMATE2_DRIVE_ID)[-3:] == [
+    assert REGISTRY.list_versions(WAN_ANIMATE2_DRIVE_ID)[-4:] == [
         WAN_ANIMATE2_SPEED_VERSION,
         "1.4.0",
         "1.5.0",
+        "1.6.0",  # VIDEO-01: v0.48.2 copy of 1.4.0
     ]
     # Prompt mode's only later revision is LIMITS-VIDEO's longer length; it gained no launch profile.
-    assert REGISTRY.list_versions(WAN_ANIMATE2_PROMPT_ID)[-2:] == [
+    assert REGISTRY.list_versions(WAN_ANIMATE2_PROMPT_ID)[-3:] == [
         WAN_ANIMATE2_RUNTIME_VERSION,
         "1.3.0",
+        "1.4.0",  # VIDEO-01: v0.48.2 copy of 1.3.0
     ]
 
 

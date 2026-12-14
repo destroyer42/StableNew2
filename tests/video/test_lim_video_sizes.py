@@ -345,8 +345,20 @@ def test_a_job_frozen_at_the_old_version_replays_at_its_frozen_size(builder, tmp
 def test_the_old_spec_digests_are_pinned_elsewhere_and_the_new_ones_register_beside_them() -> None:
     # tests/video/test_pr_vid_196_readiness_and_guidance.py pins every published spec's digest; this checks the
     # revisions this change adds really are additions (same ids, new versions), not replacements.
-    assert REGISTRY.list_versions(WAN_A14B_FLF_ID) == ["1.0.0", "1.1.0", "1.2.0"]
-    assert REGISTRY.list_versions(WAN_A14B_SVI_ID) == ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]
+    assert REGISTRY.list_versions(WAN_A14B_FLF_ID) == [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+    ]  # 1.3.0: VIDEO-01
+    assert REGISTRY.list_versions(WAN_A14B_SVI_ID) == [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",
+        "1.5.0",  # VIDEO-01
+    ]
 
 
 # ---- real blocks that stay -----------------------------------------------------------------------------------

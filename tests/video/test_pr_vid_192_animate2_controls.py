@@ -123,7 +123,13 @@ def test_baseline_versions_are_byte_identical_to_pr_vid_191() -> None:
 
 def test_both_versions_stay_registered_and_the_ui_offers_only_the_latest() -> None:
     registry = build_default_workflow_registry()
-    assert registry.list_versions(WAN_ANIMATE2_PROMPT_ID) == ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
+    assert registry.list_versions(WAN_ANIMATE2_PROMPT_ID) == [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",  # VIDEO-01
+    ]
     # PR-VID-ANIMATE-CK-WARM: only the driving-video workflow gained 1.3.0 (CK attention launch profile, kept warm).
     # LIM-LONG added 1.4.0 (the 1.3.0 launch with a 121-frame length envelope), again for the driving-video workflow only.
     # ANIM-LONG added 1.5.0 (the 1.4.0 graph with WanAnimate2Cache), opt-in and never the picker's version.
@@ -134,6 +140,7 @@ def test_both_versions_stay_registered_and_the_ui_offers_only_the_latest() -> No
         "1.3.0",
         "1.4.0",
         "1.5.0",
+        "1.6.0",  # VIDEO-01: opt-in, never the picker's version
     ]
     listed = {
         record["workflow_id"]: record["workflow_version"]

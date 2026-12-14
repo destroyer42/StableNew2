@@ -91,13 +91,14 @@ def _passes(graph: dict[str, Any]) -> list[dict[str, Any]]:
 def test_the_versions_are_experimental_opt_in_and_change_no_default() -> None:
     registry = build_default_workflow_registry()
 
-    # 1.5.0 is reserved for VIDEO-01 part B and is deliberately absent.
+    # 1.5.0 is VIDEO-01 part B; VIDEO-03A skipped the number for it.
     assert registry.list_versions(WAN_A14B_ID) == [
         "1.0.0",
         "1.1.0",
         "1.2.0",
         "1.3.0",
         "1.4.0",
+        "1.5.0",
         *NEW,
     ]
     for version in NEW:

@@ -154,9 +154,14 @@ def test_three_experimental_svi_versions_are_registered_and_need_the_opt_in() ->
     registry = build_default_workflow_registry()
 
     # LIM-VIDEO added 1.3.0 (1.0.0's recipe with the full-picture sizes) beside the three original arms.
-    assert registry.list_versions(WAN_A14B_SVI_ID) == [*WAN_A14B_SVI_VERSIONS, "1.3.0", "1.4.0"]
+    assert registry.list_versions(WAN_A14B_SVI_ID) == [
+        *WAN_A14B_SVI_VERSIONS,
+        "1.3.0",
+        "1.4.0",
+        "1.5.0",  # VIDEO-01
+    ]
     assert WAN_A14B_SVI_VERSIONS == ("1.0.0", "1.1.0", "1.2.0")
-    for version in (*WAN_A14B_SVI_VERSIONS, "1.3.0", "1.4.0"):
+    for version in (*WAN_A14B_SVI_VERSIONS, "1.3.0", "1.4.0", "1.5.0"):
         spec = _spec(version)
         assert spec.governance_state == "experimental" and spec.is_experimental
         assert spec.pinned_revision == f"catalog:{WAN_A14B_SVI_ID}@{version}"
@@ -173,7 +178,7 @@ def test_three_experimental_svi_versions_are_registered_and_need_the_opt_in() ->
 def test_the_approved_a14b_stays_the_picker_default_beside_svi() -> None:
     registry = build_default_workflow_registry()
 
-    versions = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.6.0", "1.7.0", "1.8.0"]
+    versions = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"]
     assert registry.list_versions(WAN_A14B_ID) == versions
     controller = VideoWorkflowController(
         app_controller=SimpleNamespace(job_service=SimpleNamespace(), output_dir="out")
