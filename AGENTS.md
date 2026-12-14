@@ -11,7 +11,7 @@ long-lived branch, the current release line is v2.6 MVP recovery, and
 Current checkout, branch, HEAD, and diff are primary truth and precede
 interpretation from repository-local authorities. The durable authority chain
 is this file and `STATUS.md`, then the relevant `docs/CODEX_MAP.md`, relevant
-architecture/testing authority, and roadmap for sequencing. Historical chats,
+architecture/testing authority, and `docs/roadmap/ROADMAP.md` for sequencing. Historical chats,
 old branches, stale planning files, snapshots, archives, and memory never
 override current repository evidence; use them only for a specific historical
 question.

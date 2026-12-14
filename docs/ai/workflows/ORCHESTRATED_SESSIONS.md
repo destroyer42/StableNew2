@@ -56,10 +56,20 @@ In the week to 2026-11-29, child sessions used about three-quarters of all token
 tokens per turn, as much as the orchestrator. A session cannot compact itself, so the orchestrator manages this:
 
 - one work package per child session; archive it after its PR merges instead of reusing it for unrelated follow-ups;
-- when a child reports, check its context (`get_usage` with its session id). Under about 150k tokens (40% of a smaller
-  window), send CI failures and review comments back to it. Past about 200k with real work left, have it commit its
-  work in progress, then start a fresh session with a short brief (branch, PR, the failing test or remaining step);
+- one limit for workers and the orchestrator: 200k tokens (owner, 2026-12-13). When a child reports, check its context
+  (`get_usage` with its session id). Under 200k, send CI failures and review comments back to it. Past 200k with real
+  work left, have it commit its work in progress, then start a fresh session with a short brief (branch, PR, the
+  failing test or remaining step);
 - fix a small CI failure (a few lines) in the orchestrator rather than waking a large child for it.
+
+## Keep the plan in the roadmap, not in a chat
+
+`docs/roadmap/ROADMAP.md` has one row for every open piece of proposed work; its top lines say how rows are added and closed.
+
+- Work proposed, or left over when a package ends, gets an inbox line in the same turn, and reports name what they left.
+- Before starting a package, read its row and its prompt there, not an older note. Package sessions do not edit the folder.
+- Before handing over, the orchestrator empties the inbox into rows and closes what merged, then names the roadmap commit in
+  its note. A hand-over note holds only what the roadmap cannot: running sessions, approvals in the owner's words, traps.
 
 ## Merge order: re-run CI after a related merge
 

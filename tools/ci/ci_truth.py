@@ -475,6 +475,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     problems = docs_truth_problems() + workflow_contract_problems()
     problems += _sibling("doc_budget_check", "doc_budget.py").problems(ROOT)
+    problems += _sibling("roadmap_check", "roadmap_check.py").problems(ROOT)
     for problem in problems:
         print(f"CI truth: {problem}", file=sys.stderr)
     if not problems:

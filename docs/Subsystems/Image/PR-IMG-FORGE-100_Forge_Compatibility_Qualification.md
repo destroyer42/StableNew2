@@ -206,7 +206,7 @@ Forge is registered for explicit selection only, never default, with no GUI sele
 Qualification tooling under `tools/qualification/img_forge_100/` (`provenance.py`, `preflight.py`,
 `runtime_capture.py`, `run.py`, `compare.py`, `contact_sheet.py`) has been added locally. Product matrix jobs enter through NJR -> JobService -> SQLite ->
 `PipelineRunner.run_njr` -> the Forge backend (never direct `/txt2img`). Final closeout updates only affected
-`STATUS.md`, `docs/CODEX_MAP.md`, `docs/StableNew Roadmap v2.6.md` (and `docs/ARCHITECTURE_v2.6.md` only if durable
+`STATUS.md`, `docs/CODEX_MAP.md`, `docs/roadmap/ROADMAP.md` (and `docs/ARCHITECTURE_v2.6.md` only if durable
 architecture changed) and must not describe Forge as default or promoted.
 
 ## 10. Handoff contract (Cloud -> Local)

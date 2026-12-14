@@ -109,7 +109,7 @@ Retire walk:
 - Limit register: 129 listed of 190 records; 127 depend on host RAM and wait for a 64 GB check (`python -m tools.diagnostics.limit_records`).
 - Qualification ledger (`tools/qualification/system840/ledger.v1.json`): 4 of 59 capabilities USABLE (a canonical-path run with VRAM and RAM peaks plus an owner PASS or keep). Tools write it; count with `python -m
   tools.qualification.system840 usable`.
-- Roadmaps: `docs/audits/2026-10-26_product_capability_roadmap.md`, `docs/audits/2026-10-20_video_experience_roadmap.md`. Structural phases 4 and 5 remain candidates; each needs a contract check and an owner decision.
+- Open proposed work, one row each: `docs/roadmap/ROADMAP.md`. Older roadmaps: `docs/audits/2026-10-26_product_capability_roadmap.md`, `docs/audits/2026-10-20_video_experience_roadmap.md`. Structural phases 4 and 5 remain candidates; each needs a contract check and an owner decision.
 
 ## Open owner decisions
 
