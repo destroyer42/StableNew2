@@ -1,4 +1,5 @@
 """LEARNED-FIX-1: the pictures a Learning test can start from, looked up by model rather than through recent groups.
+PHONE-PICK-ALL: and the pictures and clips a picker starts from, newest first from every group, a page at a time.
 
 A picture is offered while the phone can show it (ready, not purged, with a thumbnail) and it has no Delete in force.
 Kept ones come first and then the newest; without a model the newest come first. The shape is that of a grouped run
@@ -19,22 +20,28 @@ from starlette.routing import Route
 
 from . import stage_groups
 from .errors import GatewayError
+from .listing import _after, _cursor
 from .store import _ITEMS_WITH_STATE, _OLDEST_FIRST, _WANTED, Store, _outcome
 
 #: As many pictures as the largest picker shows.
 LIMIT_MAX = 30
+#: The most rows one page of ``start_pictures`` looks at; a page cut short by it still says where to go on.
+SCAN_MAX = 500
+_KINDS = {"image": "('image')", "image,video": "('image', 'video')"}
 
 # As ``src/utils/checkpoint_identity.py`` (the gateway runs without ``src``); a test holds the two together.
 _EXTENSIONS = (".safetensors", ".sft", ".ckpt", ".pt", ".pth", ".gguf")
 
-_CANDIDATES = """
+_SHOWABLE = """
 SELECT item.library_id, item.sha256, item.created_at, item.stage_group_id,
     json_extract(item.display, '$.model') AS model, outbox.record, outbox.status, outbox.acknowledgement
 FROM item LEFT JOIN outbox ON outbox.record_id = item.latest_record_id
-WHERE item.ready_at IS NOT NULL AND item.purged_at IS NULL AND item.kind = 'image'
+WHERE item.ready_at IS NOT NULL AND item.purged_at IS NULL
     AND EXISTS (SELECT 1 FROM item_media WHERE item_media.library_id = item.library_id
         AND item_media.sha256 = item.sha256 AND item_media.variant = 'thumb_320')
 """
+_CANDIDATES = _SHOWABLE + " AND item.kind = 'image'"
+_NEWEST_FIRST = " ORDER BY item.created_at DESC, item.library_id DESC, item.sha256 DESC"
 
 
 def _last_group(text: str) -> tuple[str, str] | None:
@@ -129,10 +136,59 @@ def pictures(store: Store, model: str | None, limit: int = LIMIT_MAX) -> list[di
     return stage_groups.group_items(items, rows)
 
 
+def _age(row: Any) -> tuple[str, str, str]:
+    return row["created_at"], row["library_id"], row["sha256"]
+
+
+def start_pictures(
+    store: Store, kinds: str, after: str | None = None, limit: int = LIMIT_MAX
+) -> dict[str, Any]:
+    """Up to ``limit`` entries of ``kinds`` (``image`` or ``image,video``) from every group, newest first: ``items``
+    and ``next``, the cursor of the older ones (``None`` at the end). Nothing with a Delete in force is in them."""
+
+    query = _SHOWABLE + f" AND item.kind IN {_KINDS[kinds]}"
+    older, mark = "", _after(after, 3)
+    if mark is not None:
+        older = " AND (item.created_at, item.library_id, item.sha256) < (?, ?, ?)"
+    units: list[list[tuple[str, str]]] = []
+    following = None
+    with store.snapshot() as db:
+        last: tuple[str, str, str] | None = None
+        for seen, row in enumerate(db.execute(query + older + _NEWEST_FIRST, mark or [])):
+            if last is not None and (len(units) == limit or seen == SCAN_MAX):
+                following = _cursor(*last)
+                break
+            last = _age(row)
+            if _verdict(row) == "delete":
+                continue
+            members = [row]
+            if row["stage_group_id"]:
+                members = [
+                    member
+                    for member in db.execute(
+                        query + " AND item.stage_group_id = ?", (row["stage_group_id"],)
+                    )
+                    if _verdict(member) != "delete"
+                ]
+                # A group is offered once, where its newest member is, whichever page that is on.
+                if _age(max(members, key=_age)) != _age(row):
+                    continue
+            units.append([(member["library_id"], member["sha256"]) for member in members])
+        place = {key: index for index, unit in enumerate(units) for key in unit}
+        rows = db.execute(
+            _ITEMS_WITH_STATE + f" AND {_WANTED}" + _OLDEST_FIRST,
+            {"keys": json.dumps(list(place))},
+        ).fetchall()
+        rows.sort(key=lambda row: place[(row["library_id"], row["sha256"])])
+        items = store._items(db, rows)
+    return {"items": stage_groups.group_items(items, rows), "next": following}
+
+
 def phone_test_picture_routes(
     store: Store, session: Callable[[Request], Awaitable[Any]]
 ) -> list[Route]:
-    """``/api/test-pictures?model=&limit=`` (no ``model``: recent ones) and ``/api/test-pictures/models``."""
+    """``/api/test-pictures?model=&limit=`` (no ``model``: recent ones), ``/api/test-pictures/models`` and
+    ``/api/start-pictures?kinds=&after=``."""
 
     async def listed(request: Request) -> Response:
         await session(request)
@@ -147,10 +203,27 @@ def phone_test_picture_routes(
         await session(request)
         return JSONResponse({"models": await run_in_threadpool(models, store)})
 
+    async def starts(request: Request) -> Response:
+        await session(request)
+        kinds = request.query_params.get("kinds", "")
+        if kinds not in _KINDS:
+            raise GatewayError(422, "invalid_request")
+        after = request.query_params.get("after")
+        return JSONResponse(await run_in_threadpool(start_pictures, store, kinds, after))
+
     return [
+        Route("/api/start-pictures", starts, methods=["GET"]),
         Route("/api/test-pictures", listed, methods=["GET"]),
         Route("/api/test-pictures/models", offered, methods=["GET"]),
     ]
 
 
-__all__ = ["LIMIT_MAX", "model_key", "models", "phone_test_picture_routes", "pictures"]
+__all__ = [
+    "LIMIT_MAX",
+    "SCAN_MAX",
+    "model_key",
+    "models",
+    "phone_test_picture_routes",
+    "pictures",
+    "start_pictures",
+]

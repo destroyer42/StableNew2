@@ -110,3 +110,76 @@ def test_the_phone_asks_by_model_and_for_the_list(rig) -> None:
         "models": ["dreamshaper", "juggernaut"]
     }
     assert rig.phone.get("/api/test-pictures", params={"limit": "31"}).status_code == 422
+
+
+def starts(rig, kinds: str = "image", **options) -> tuple[list[str], str | None]:
+    page = by_model.start_pictures(rig.gateway.store, kinds, **options)
+    names = [entry["library_id"].removeprefix("lib-").rstrip("_") for entry in page["items"]]
+    return names, page["next"]
+
+
+def test_a_picker_reaches_a_picture_older_than_the_newest_groups(rig) -> None:
+    rig.pair()
+    picture(rig, "old", run_id="20260101_000000_old")
+    for index in range(9):
+        picture(rig, f"new{index}", run_id=f"20261201_{index:06d}_run")
+    picture(rig, "clip", kind="video", run_id="20261202_000000_clips")
+
+    first, following = starts(rig, limit=5)
+    second, end = starts(rig, limit=5, after=following)
+
+    assert first == ["new8", "new7", "new6", "new5", "new4"]
+    assert second == ["new3", "new2", "new1", "new0", "old"]
+    assert end is None
+    assert starts(rig, "image,video", limit=2)[0] == ["clip", "new8"]
+
+
+def test_start_pictures_leave_out_deleted_ones_and_a_group_is_offered_once(rig) -> None:
+    rig.pair()
+    publish(rig, "base", member(1))
+    between = picture(rig, "between")
+    rig.clock.advance(minutes=1)
+    publish(rig, "detail", member(2))
+    gone = picture(rig, "gone")
+    assert rig.decide(gone, "delete").is_success
+
+    first, following = starts(rig, limit=1)
+    second, following = starts(rig, limit=1, after=following)
+
+    assert (first, second) == (["detail"], [between["library_id"][4:].rstrip("_")])
+    # The group's earlier version is still below the cursor, and is not offered a second time.
+    assert starts(rig, limit=1, after=following) == ([], None)
+
+
+def test_a_page_looks_at_a_bounded_number_of_rows(rig, monkeypatch) -> None:
+    rig.pair()
+    picture(rig, "old")
+    for index in range(3):
+        assert rig.decide(picture(rig, f"gone{index}"), "delete").is_success
+    monkeypatch.setattr(by_model, "SCAN_MAX", 2)
+
+    first, following = starts(rig)
+    second, end = starts(rig, after=following)
+
+    assert (first, second, end) == ([], ["old"], None)
+
+
+def test_the_newest_first_read_does_not_sort_the_history(rig) -> None:
+    query = by_model._SHOWABLE + by_model._NEWEST_FIRST
+    with rig.gateway.store.connection() as db:
+        plan = " ".join(row["detail"] for row in db.execute("EXPLAIN QUERY PLAN " + query))
+
+    assert "item_newest" in plan and "TEMP B-TREE" not in plan
+
+
+def test_the_phone_pages_through_start_pictures(rig) -> None:
+    assert rig.phone.get("/api/start-pictures", params={"kinds": "image"}).status_code == 401
+    rig.pair()
+    picture(rig, "mine")
+
+    body = rig.phone.get("/api/start-pictures", params={"kinds": "image,video"}).json()
+
+    assert [item["library_id"] for item in body["items"]] == ["lib-mine____"]
+    assert body["next"] is None
+    for params in ({}, {"kinds": "video"}, {"kinds": "image", "after": "nonsense"}):
+        assert rig.phone.get("/api/start-pictures", params=params).status_code == 422
