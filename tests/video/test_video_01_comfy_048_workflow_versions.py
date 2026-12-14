@@ -6,6 +6,8 @@ from dataclasses import asdict
 
 import pytest
 
+from src.video import workflow_registry
+from src.video.storyboard_motion import MotionTake, new_take_workflow
 from src.video.wan_helper_loras import HELPER_WORKFLOWS
 from src.video.workflow_catalog_comfy_048 import (
     COMFY_048_REVISION,
@@ -19,6 +21,7 @@ from src.video.workflow_catalog_wan_animate2 import (
     continuation_workflow,
     is_cache_version,
 )
+from src.video.workflow_launch_attention import launch_attention
 from src.video.workflow_registry import (
     WorkflowLookupError,
     build_default_workflow_registry,
@@ -103,3 +106,29 @@ def test_no_cache_or_continuation_pair_mixes_runtimes() -> None:
     for pairs in (CACHE_VARIANTS, CONTINUATION_OF):
         for first, then in pairs.items():
             assert (first in NEW) == (then in NEW)
+
+
+def test_a_copy_launches_with_the_attention_of_the_version_it_copies() -> None:
+    profiles = []
+    for workflow_id, base, version in COMFY_048_VERSIONS:
+        old = REGISTRY.get_offerable(workflow_id, base)
+        new = REGISTRY.get_offerable(workflow_id, version)
+        assert launch_attention(new) == launch_attention(old), (workflow_id, version)
+        profiles.append(launch_attention(new))
+    assert {"ck", "baseline", None} == set(profiles)
+
+
+def test_a_new_motion_take_moves_with_the_drive_pin_and_a_saved_one_does_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    today = ("wan_animate2_drive_continue_i2v_v1", "1.0.0")
+    assert new_take_workflow(REGISTRY) == today
+    saved = MotionTake(driver_path="walk.mp4", driver_sha256="0" * 64).to_dict()
+
+    monkeypatch.setitem(
+        workflow_registry.OWNER_PICKER_VERSIONS, "wan_animate2_drive_i2v_v1", "1.6.0"
+    )
+
+    assert new_take_workflow(REGISTRY) == (today[0], "1.2.0")
+    kept = MotionTake.from_dict(saved)
+    assert (kept.workflow_id, kept.workflow_version) == today

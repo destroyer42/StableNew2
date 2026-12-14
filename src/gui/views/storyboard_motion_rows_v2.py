@@ -18,7 +18,12 @@ from src.gui.views.video_workflow_driver_library_picker_v2 import DriverLibraryP
 from src.gui.widgets.storyboard_motion_row_v2 import MotionRowFields
 from src.video.motion_library.handoff import HandoffPlan
 from src.video.sequence_plan import ROOT_PARENT
-from src.video.storyboard_motion import MotionTake, default_length_on_cut, lengths_on_cut
+from src.video.storyboard_motion import (
+    MotionTake,
+    default_length_on_cut,
+    lengths_on_cut,
+    new_take_workflow,
+)
 from src.video.storyboard_tree import StoryboardTree
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_CONTINUE_ID,
@@ -39,6 +44,7 @@ class StoryboardMotionRows:
         fields = MotionRowFields(
             parent, on_kind=on_kind, on_library=self.pick_from_library, on_file=self.pick_file
         )
+        fields.workflow = self._workflow()
         fields.set_lengths(*self._lengths())
         return fields
 
@@ -47,10 +53,19 @@ class StoryboardMotionRows:
     def refresh(self) -> None:
         """Offer each row the lengths that end on a frame of this Storyboard's cut."""
 
-        lengths = self._lengths()
+        lengths, workflow = self._lengths(), self._workflow()
         for row in self._tab.rows_widget.rows:
             if row.motion is not None:
+                row.motion.workflow = workflow
                 row.motion.set_lengths(*lengths)
+
+    def _workflow(self) -> tuple[str, str]:
+        """What a motion row runs now: the same answer the phone gets."""
+
+        registry = getattr(self._tab._service(), "registry", None)
+        if registry is None:
+            return WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_CONTINUE_VERSION
+        return new_take_workflow(registry)
 
     def _lengths(self) -> tuple[tuple[int, ...], int | None]:
         tree = self._tab.tree
@@ -58,7 +73,7 @@ class StoryboardMotionRows:
         if tree is None or registry is None:
             return (), None
         try:
-            spec = registry.get(WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_CONTINUE_VERSION)
+            spec = registry.get(*self._workflow())
         except KeyError:
             return (), None
         cut_fps = int(tree.root.fps)
@@ -69,7 +84,7 @@ class StoryboardMotionRows:
 
         if not any(r.motion is not None and r.motion.is_motion for r in self._tab._row_widgets):
             return inherited
-        engine = f"{WAN_ANIMATE2_CONTINUE_ID} {WAN_ANIMATE2_CONTINUE_VERSION}"
+        engine = " ".join(self._workflow())
         return f"{inherited}\nMotion-driven rows use {engine} instead."
 
     def needs_opt_in(self, tree: StoryboardTree) -> bool:
@@ -142,10 +157,7 @@ class StoryboardMotionRows:
         self.picker = DriverLibraryPicker(
             self._tab,
             ports=motion_library_ports(app.get_video_workflow_controller),
-            selected_workflow=lambda: (
-                WAN_ANIMATE2_CONTINUE_ID,
-                WAN_ANIMATE2_CONTINUE_VERSION,
-            ),
+            selected_workflow=self._workflow,
             on_handoff=use,
             mode_provider=lambda: str(
                 getattr(self._tab.app_state, "content_visibility_mode", "nsfw") or "nsfw"

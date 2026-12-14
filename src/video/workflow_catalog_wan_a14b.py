@@ -51,6 +51,7 @@ from copy import deepcopy
 from dataclasses import replace
 from typing import Any
 
+from src.video.workflow_catalog_comfy_048 import comfy_048_base
 from src.video.workflow_contracts import (
     WORKFLOW_CAP_END_FRAME_VIDEO,
     WORKFLOW_CAP_LOCAL_PROCESS_REQUIRED,
@@ -977,9 +978,13 @@ def build_wan_a14b_flf_full_picture_spec() -> WorkflowSpec:
 
 
 def a14b_launch_attention(spec: WorkflowSpec) -> str | None:
-    """Resolve launch mode from the immutable workflow identity, including old baseline jobs."""
+    """Resolve launch mode from the immutable workflow identity, including old baseline jobs.
 
-    identity = (getattr(spec, "workflow_id", None), getattr(spec, "workflow_version", None))
+    A ComfyUI v0.48.2 copy launches as the version it copies."""
+
+    identity = comfy_048_base(
+        (getattr(spec, "workflow_id", None), getattr(spec, "workflow_version", None))
+    )
     if identity in {
         (WAN_A14B_CK_LAUNCH_ID, WAN_A14B_VERSION),
         (WAN_A14B_CK_LAUNCH_ID, WAN_A14B_CK_LIMITS_VERSION),

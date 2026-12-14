@@ -29,6 +29,7 @@ from src.gui.view_contracts.storyboard_motion_contract import (
 from src.gui.views import storyboard_motion_rows_v2
 from src.gui.views.storyboard_tab_frame_v2 import StoryboardTabFrameV2
 from src.services.ui_state_store import UIStateStore
+from src.video import workflow_registry
 from src.video.motion_library.importer import import_video
 from src.video.motion_library.snapshot import build_snapshot
 from src.video.storyboard_motion import MotionTake, default_length_on_cut, lengths_on_cut
@@ -323,6 +324,22 @@ def test_the_warning_follows_what_the_rows_hold_now(tab: Any) -> None:
     second.motion.kind_var.set(KIND_MOTION)
     tab.remove_row(second)
     assert not _warned(tab) and first.motion.kind_var.get() == KIND_PROMPT
+
+
+def test_a_motion_row_follows_the_drive_default_to_the_v048_continuation(
+    tab: Any, walk: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(
+        workflow_registry.OWNER_PICKER_VERSIONS, "wan_animate2_drive_i2v_v1", "1.6.0"
+    )
+    (row,) = _rows(tab, "she walks")
+    tab.motion_rows.refresh()  # the pin never moves while the app runs; here it just did
+    _motion(tab, row, walk)
+
+    block = tab._build_request().rows[0].motion
+
+    assert (block.workflow_id, block.workflow_version) == (WAN_ANIMATE2_CONTINUE_ID, "1.2.0")
+    assert f"{WAN_ANIMATE2_CONTINUE_ID} 1.2.0 instead." in tab.engine_var.get()
 
 
 def test_the_engine_line_names_the_engine_a_motion_row_runs(tab: Any) -> None:

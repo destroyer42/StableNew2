@@ -44,6 +44,8 @@ class MotionRowFields:
         #: ``False`` once the row is removed, so a late picker or file check is dropped.
         self.alive = True
         self.clip: DrivingClip | None = None
+        #: The workflow a take from this row runs; ``None`` keeps ``MotionTake``'s own.
+        self.workflow: tuple[str, str] | None = None
         self.kind_var = tk.StringVar(parent, value=KIND_PROMPT)
         self.start_var = tk.StringVar(parent, value="0")
         self.length_var = tk.StringVar(parent, value="")
@@ -179,6 +181,7 @@ class MotionRowFields:
             start=self.start_var.get(),
             frames=self.frames,
             controls={key: var.get() for key, var in self.control_vars.items()},
+            workflow=self.workflow,
         )
 
     # ------------------------------------------------------------------ layout

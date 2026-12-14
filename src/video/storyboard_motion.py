@@ -25,9 +25,12 @@ from src.video.sequence_plan import FPS_CONVERSION_FACTOR
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_CONTINUE_ID,
     WAN_ANIMATE2_CONTINUE_VERSION,
+    WAN_ANIMATE2_DRIVE_ID,
+    continuation_workflow,
 )
 from src.video.workflow_controls import OPERATOR_CONTROLS_KEY, resolve_operator_controls
 from src.video.workflow_frame_count import frame_count_policy, legal_frame_counts
+from src.video.workflow_registry import latest_spec_per_workflow
 
 #: The length and rate the owner's tests used (CONT-5, CONT-6): five seconds.
 DEFAULT_MOTION_FRAMES: Final = 121
@@ -163,6 +166,27 @@ class MotionTake:
         if driver["end"] != take.end:
             raise MotionTakeError("The driving clip's window does not match the take's length.")
         return take
+
+
+# ------------------------------------------------------------------------------------------ engine
+
+
+def new_take_workflow(registry: Any) -> tuple[str, str]:
+    """The workflow a new motion-driven take runs, on the phone and the PC alike.
+
+    It is the continuation of the version the picker offers for a driven movement, so these rows move with that
+    default and never on their own. A take already saved keeps the id and version it records.
+    """
+
+    # The controller's registry port lists what may be offered as ``list_specs_for_backend``; the registry
+    # itself names that ``list_offerable_specs``.
+    offerable = getattr(registry, "list_offerable_specs", None) or registry.list_specs_for_backend
+    drive = [spec for spec in offerable("comfy") if spec.workflow_id == WAN_ANIMATE2_DRIVE_ID]
+    offered = latest_spec_per_workflow(drive)
+    later = None
+    if offered:
+        later = continuation_workflow(offered[0].workflow_id, offered[0].workflow_version)
+    return later or (WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_CONTINUE_VERSION)
 
 
 # ------------------------------------------------------------------------------------------ lengths
