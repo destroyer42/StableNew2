@@ -120,8 +120,9 @@ def install_owned_nodes(
     if source is None:
         return {}
     nodes = source / "custom_nodes"
-    if nodes.is_symlink() or not nodes.is_dir():
-        logger.warning("StableNew nodes not installed: %s is not a folder", nodes)
+    # ``resolve`` also sees a Windows junction, which could lead into another ComfyUI.
+    if not nodes.is_dir() or nodes.resolve() != nodes:
+        logger.warning("StableNew nodes not installed: %s is not a folder of this install", nodes)
         return {}
     try:
         owned = load_owned_nodes(manifest)

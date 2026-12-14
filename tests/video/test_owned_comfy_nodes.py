@@ -7,8 +7,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
+import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -28,6 +32,7 @@ from tests.helpers.owned_comfy_node import (
     imported_packages,
     load_owned_node,
 )
+from tests.helpers.video_contract_registry import build_synthetic_contract_registry
 from tools.runtime import verify_managed_comfy as verifier
 
 HOLD_FILE, HOLD_CLASS = "stablenew_hold_frames.py", "StableNewHoldStartFrames"
@@ -286,3 +291,76 @@ def test_the_readiness_strip_shows_the_same_answer(monkeypatch, launched, declar
     expected = {"blocked": preflight_mod.GATE_BLOCKED, "ok": preflight_mod.GATE_OK}[state]
     assert gate.state == expected
     assert (HOLD_CLASS in gate.detail) is (state == "blocked")
+
+
+def test_a_linked_custom_nodes_folder_is_never_written_through(install, tmp_path) -> None:
+    other = tmp_path / "another_comfyui"
+    other.mkdir()
+    install.nodes.rmdir()
+    if sys.platform == "win32":  # a junction needs no privilege, and ``is_symlink`` does not see it
+        link = ["cmd", "/c", "mklink", "/J", str(install.nodes), str(other)]
+        subprocess.run(link, check=True, capture_output=True)
+    else:
+        install.nodes.symlink_to(other, target_is_directory=True)
+    assert install.run() == {}
+    assert list(other.iterdir()) == []
+    source = install.managed / "source"
+    assert "link to another folder" in verifier.check_custom_nodes(source, [], {})[0]
+
+
+def test_a_model_paths_file_cannot_bring_in_a_node_folder(tmp_path) -> None:
+    pytest.importorskip("yaml")
+    manifest = verifier.load_manifest()
+    for folder in manifest["launch_policy"]["runtime_folders"]:
+        (tmp_path / folder).mkdir()
+    paths = tmp_path / manifest["launch_policy"]["extra_model_paths_file"]
+    paths.write_text("lib:\n  base_path: D:/models\n  vae: VAE\n", encoding="utf-8")
+    assert verifier.check_runtime_dir(manifest, tmp_path) == []
+    paths.write_text("lib:\n  base_path: D:/x\n  custom_nodes: nodes\n", encoding="utf-8")
+    assert "custom_nodes folder" in verifier.check_runtime_dir(manifest, tmp_path)[0]
+
+
+@pytest.mark.parametrize("ready", [False, True])
+def test_the_backend_submits_a_declaring_job_only_when_the_node_is_ready(
+    tmp_path, monkeypatch, ready
+):
+    from src.video import comfy_workflow_backend as backend_mod
+    from src.video.workflow_registry import WorkflowRegistry
+
+    original = WorkflowRegistry.get
+    monkeypatch.setattr(
+        WorkflowRegistry,
+        "get",
+        lambda *a, **k: replace(original(*a, **k), dependency_specs=_spec().dependency_specs),
+    )
+    monkeypatch.setattr(backend_mod, "wait_for_comfy_ready", lambda *_a, **_k: True)
+    client = Mock()
+    client.get_object_info.return_value = _served()
+    client.queue_prompt.side_effect = RuntimeError("reached the queue")
+    transition = Mock()
+    transition.prepare_for.return_value = Mock(ready=True)
+    owner = SimpleNamespace(
+        ensure_running=lambda: True,
+        _config=SimpleNamespace(base_url="http://127.0.0.1:8188"),
+        launched_owned_nodes=_listed() if ready else {},
+    )
+    picture = tmp_path / "a.png"
+    picture.write_bytes(b"png")
+    backend = backend_mod.ComfyWorkflowVideoBackend(
+        client=client,
+        process_manager=owner,
+        transition=transition,
+        workflow_registry=build_synthetic_contract_registry(),
+    )
+    request = backend_mod.VideoExecutionRequest(
+        backend_id="comfy",
+        stage_name="video_workflow",
+        stage_config={"enabled": True, "workflow_id": "synthetic_anchor_video_v1"},
+        output_dir=tmp_path,
+        input_image_path=picture,
+        end_anchor_path=picture,
+    )
+    with pytest.raises(RuntimeError) as caught:
+        backend.execute(pipeline=Mock(), request=request)
+    assert client.queue_prompt.called is ready
+    assert (HOLD_CLASS in str(caught.value)) is not ready

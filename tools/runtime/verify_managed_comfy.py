@@ -187,6 +187,8 @@ def check_custom_nodes(source: Path, allowed: list[str], owned: dict[str, str]) 
     nodes = source / "custom_nodes"
     if not nodes.is_dir():
         return [f"custom_nodes directory missing: {nodes}"]
+    if nodes.resolve() != source.resolve() / "custom_nodes":  # a symlink or a Windows junction
+        return [f"custom_nodes is a link to another folder: {nodes.resolve()}"]
     problems = []
     for entry in sorted(nodes.iterdir()):
         if entry.name in allowed:
@@ -250,6 +252,8 @@ def check_runtime_dir(manifest: dict[str, Any], runtime_dir: Path) -> list[str]:
             parsed = yaml.safe_load(extra.read_text(encoding="utf-8"))
             if not isinstance(parsed, dict) or not parsed:
                 problems.append(f"model path config is empty or not a mapping: {extra}")
+            elif any(isinstance(part, dict) and "custom_nodes" in part for part in parsed.values()):
+                problems.append(f"model path config names a custom_nodes folder, which this contract cannot check: {extra}")
         except ImportError:
             pass
         except Exception as exc:  # noqa: BLE001
