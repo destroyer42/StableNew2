@@ -20,10 +20,9 @@ from src.video import comfy_dependency_probe as probe_mod
 from src.video import comfy_process_manager as manager_mod
 from src.video import owned_comfy_nodes as owned_mod
 from src.video import workflow_preflight as preflight_mod
-from src.video.comfy_dependency_probe import ComfyDependencyProbe
+from src.video.comfy_dependency_probe import ComfyDependencyProbe, missing_dependency_message
 from src.video.comfy_process_manager import ComfyProcessConfig, ComfyProcessManager
 from src.video.comfy_runtime_setup import ComfyLaunchFacts
-from src.video.comfy_workflow_backend import _format_missing_dependency_message
 from src.video.managed_comfy_runtime import ManagedComfyContractError
 from src.video.workflow_contracts import WorkflowDependencySpec
 from tests.helpers.owned_comfy_node import (
@@ -259,7 +258,7 @@ def test_a_missing_or_stale_node_refuses_the_job_that_declares_it(served, launch
     )
     assert result.missing_required == ("hold",)
     assert expected in result.details["hold"]["problem"]
-    assert expected in _format_missing_dependency_message(spec, result)
+    assert expected in missing_dependency_message(spec, result)
 
 
 def test_an_unlisted_file_is_refused_even_when_comfyui_serves_it(monkeypatch) -> None:

@@ -187,4 +187,29 @@ class ComfyDependencyProbe:
         )
 
 
-__all__ = ["ComfyDependencyProbe", "DependencyProbeResult"]
+def missing_dependency_message(spec: Any, dependency_result: Any) -> str:
+    """The refusal text for a workflow whose required dependencies are not all present."""
+
+    missing_entries: list[str] = []
+    spec_by_id = {dependency.dependency_id: dependency for dependency in spec.dependency_specs}
+    for dependency_id in dependency_result.missing_required:
+        dependency = spec_by_id.get(dependency_id)
+        if dependency is None:
+            missing_entries.append(str(dependency_id))
+            continue
+        description = str(dependency.description or dependency.locator or "").strip()
+        problem = (dependency_result.details.get(dependency_id) or {}).get("problem")
+        if problem:
+            description = f"{dependency.locator}: {problem}"
+        if description:
+            missing_entries.append(f"{dependency_id} ({description})")
+        else:
+            missing_entries.append(str(dependency_id))
+    missing_text = ", ".join(missing_entries) if missing_entries else "unknown"
+    return (
+        f"Workflow '{spec.workflow_id}' missing required Comfy dependencies: {missing_text}. "
+        "Install the required workflow nodes/models for this workflow and restart ComfyUI before running the video_workflow stage."
+    )
+
+
+__all__ = ["ComfyDependencyProbe", "DependencyProbeResult", "missing_dependency_message"]
