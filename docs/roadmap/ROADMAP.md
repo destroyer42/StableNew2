@@ -4,7 +4,7 @@ Every piece of proposed work that is still open has one row here, so a compactio
 lose it. Session notes and chat summaries are not the plan; this file on `main` is. `STATUS.md` says what exists and holds
 the standing decisions; open pull requests and the session list say what is being worked on now.
 
-Reconciled with main at: 91b7790d
+Reconciled with main at: c92f30d3
 
 **States:** `ready` can start on a free slot. `waits` needs the named item or a PC run first. `rob` needs Rob's yes or answer.
 `held` is parked; do not start it. "Prompt" means a paste-ready brief, whose shared rules and merge rule apply.
@@ -31,17 +31,18 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
-| VIDEO-01B | Workflow versions for ComfyUI v0.48.2 | waits | Its finish session's pull request (19 older tests failed, two perhaps real), then Rob's review | [prompt](packages-video.md) |
-| VIDEO-02 | Canaries, promotion to the new runtime, new baseline, pinned memory (gate 1) | waits | VIDEO-01B, then Rob's yes to repoint his Comfy settings; check whether saved clips change with the new re-encode default | [prompt](packages-video.md) |
+| VIDEO-01-HELPERS | Helper LoRAs, the pose cache and long-clip continuation on the v0.48.2 workflow versions, so the runtime switch does not lose them (left by PR 880) | ready | Before or in VIDEO-02's promotion; no prompt written | [video pathway](research/video_pathway.md) |
+| VIDEO-LIMITS-WARN | Turn the copied video limits that still refuse a job into warnings (`src/video/limit_records.json`, `refusal_reason`; PR 880) | rob | Rob's yes | [video pathway](research/video_pathway.md) |
+| VIDEO-02 | Canaries, promotion to the new runtime, new baseline, pinned memory (gate 1) | waits | VIDEO-01-HELPERS, then Rob's yes to repoint his Comfy settings; check whether saved clips change with the new re-encode default | [prompt](packages-video.md) |
 | VIDEO-03B | Rating of the 260412 720p motion experts | waits | VIDEO-02; Rob's yes to a download of about 30 GB | [prompt](packages-video.md) |
-| VIDEO-04 | Allow-list for StableNew's own ComfyUI nodes | waits | VIDEO-01B; Rob reviews | [prompt](packages-video.md) |
+| VIDEO-04 | Allow-list for StableNew's own ComfyUI nodes | ready | Rob reviews | [prompt](packages-video.md) |
 | VIDEO-05A | SVI 2.0 Pro node and a single-clip arm | waits | VIDEO-04; Rob reviews | [prompt](packages-video.md) |
 | VIDEO-05B | SVI Pro identity screen (gate 2) | waits | VIDEO-02 and 05A; Rob's yes to the LoRA download | [prompt](packages-video.md) |
 | VIDEO-05C | SVI Pro in Continue | waits | VIDEO-05B passing gate 2 and Rob's go-ahead; Rob reviews | [prompt](packages-video.md) |
 | VIDEO-05D | SVI Pro in sequences and storyboards | waits | VIDEO-05C; Rob reviews | [prompt](packages-video.md) |
-| VIDEO-06A | Longer single clips with core context windows | waits | VIDEO-01B; its RIFLEx part also VIDEO-04 | [prompt](packages-video.md) |
+| VIDEO-06A | Longer single clips with core context windows | ready | Its RIFLEx part waits for VIDEO-04 | [prompt](packages-video.md) |
 | VIDEO-06B | Long clip run | waits | VIDEO-02 and 06A | [prompt](packages-video.md) |
-| VIDEO-07A | MAGREF licence check, then an identity arm | waits | VIDEO-01B for the arm; the licence check alone can start now | [prompt](packages-video.md) |
+| VIDEO-07A | MAGREF licence check, then an identity arm | ready | The licence check comes first | [prompt](packages-video.md) |
 | VIDEO-07B | MAGREF identity screen | waits | VIDEO-02 and 07A; Rob accepting the licence and a download of about 16 GB | [prompt](packages-video.md) |
 | VIDEO-08 | Distill A/B in the character LoRA pilot | waits | V64-CHAR-LORA: the TRAIN-0 gate and a first trained LoRA | [prompt](packages-video.md) |
 | VIDEO-09A | Video face detailer nodes and workflow | waits | VIDEO-04; Rob reviews | [prompt](packages-video.md) |
@@ -50,7 +51,7 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | VIDEO-10B | Time-to-Move run | waits | VIDEO-02 and 10A | [prompt](packages-video.md) |
 | VIDEO-11 | CAM-343 with Fun Camera, plus a Uni3C arm | waits | VIDEO-02; Rob's yes to a download of about 32 GB | [prompt](packages-video.md) |
 | VIDEO-12 | Wan-Move design, no code | ready | | [prompt](packages-video.md) |
-| VIDEO-13A | Finishing arms: RelayVSR, FILM, Deflicker | waits | VIDEO-01B | [prompt](packages-video.md) |
+| VIDEO-13A | Finishing arms: RelayVSR, FILM, Deflicker | ready | | [prompt](packages-video.md) |
 | VIDEO-13B | Finishing run | waits | VIDEO-02 and 13A; Rob's yes to the RelayVSR weights | [prompt](packages-video.md) |
 | VIDEO-14 | StoryMem for story continuity | held | VIDEO-05B failing gate 2; non-commercial licence, no prompt written | [research](research/video_pathway.md) |
 | VIDEO-15 | torch.compile A/B | waits | VIDEO-02 | [prompt](packages-video.md) |
@@ -102,6 +103,7 @@ Rules, lanes and overlaps: [packages-audit.md](packages-audit.md).
 | AUDIT-31 | The remote worker as the only AI provider | held | Not picked; reverses an earlier decision | [research](research/repo_audit.md) |
 | CODE-HEALTH-7 | The AppController sidebar contract (slice 7) | held | Approved for later on 28 November | [plan](../work_packages/CODE-HEALTH_appcontroller_executor_review.md) |
 | CENSUS-TIMINGS | Drop the stale entries in census_timings.json | ready | | [research](research/repo_audit.md) |
+| TEST-FLAKY-JOURNEY | Fix the test that fails now and then: `test_discovered_outputs_journey_passes_on_an_isolated_output_tree` (seen on main at dce9f6a9 and in PR 880) | ready | No prompt written | [research](research/repo_audit.md) |
 
 ## Phone redesign
 
@@ -130,7 +132,6 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PHONE-UX-31 | Pick the keepers: a four-up screen | rob | Rob is asked first; off by default | [prompt](packages-phone.md) |
 | PHONE-UX-32 | Notifications, design only | ready | | [prompt](packages-phone.md) |
 | PHONE-UX-33 | Landscape on item screens | ready | | [prompt](packages-phone.md) |
-| PHONE-DEPLOY | Deploy what merged after 7498dfc0 (live updates, the new decide screen, Learned fixes, vary helpers) | rob | Rob's yes; the last deploy was 13 December | [research](research/phone_redesign.md) |
 | PHONE-PICK-ALL | The clip and follow pickers search every group, not the newest 8 (left by LEARNED-FIX-1) | ready | No prompt written | [research](research/phone_redesign.md) |
 
 ## Checks only Rob or his PC can do, and loose ends
@@ -141,7 +142,7 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PC-LOOK-REPORT | Keep or cut the automatic AI look, from its report (AUDIT-22B) | waits | 26 December, then Rob's choice | [research](research/repo_audit.md) |
 | PC-FAULT-DRILLS | Fault drills, live-update rollback and a hung shutdown on the real PC (AUDIT-14, 20A) | rob | Rob running them | [runbook](../runbooks/fault_drills.md) |
 | PC-REPORTS | The reliability report on the real job database (AUDIT-10), and AUDIT-21A's expected saving of about 57 MB | rob | Rob running them | [research](research/repo_audit.md) |
-| PC-LEARNED-FIX | Six checks of the Learned screens on the real phone (PR 871) | waits | PHONE-DEPLOY, then Rob | [checklist](../runbooks/phone_real_device_checklist.md) |
+| PC-LEARNED-FIX | Six checks of the Learned screens on the real phone (PR 871) | rob | Rob on his phone; the phone app has had it since the 13 December deploy of 91b7790d | [checklist](../runbooks/phone_real_device_checklist.md) |
 | PC-WARM-FAMILY | GPU check of PR 876: a full-picture clip, then start-and-end within 120 s, is warm | waits | The PC app on a build with PR 876, then an idle-GPU slot | [plan](research/video_64gb.md) |
 | RATING-RECORDS | Docs pull request recording the two rated runs of 13 December in their packages and STATUS.md: mixed prompt and motion clips (4 of 4 kept, 3 joins "partly"), A14B identity clips (Q1 and A3 tie, 6 of 6 each) | ready | | [mixed clips](../work_packages/STORY-MIX_prompt_and_motion_takes.md), [identity](../work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md) |
 | TOKEN-STARTUP | Shrink what a session loads at start (about 73k tokens) | rob | Rob choosing among the proposals made on the PC | [research](research/token_use.md) |
@@ -151,7 +152,9 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | Id | How it closed |
 |---|---|
 | VIDEO-01A | PR 877 |
+| VIDEO-01B | PR 880, merged on Rob's yes |
 | VIDEO-03A | PR 878 |
+| PHONE-DEPLOY | 91b7790d deployed on 13 December, on Rob's yes |
 | WARM-FAMILY-64 | PR 876 |
 | POSE-CACHE-64 | PR 868 |
 | VARY-HELPERS | PR 879 |
