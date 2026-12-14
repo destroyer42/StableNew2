@@ -6,10 +6,18 @@ from dataclasses import asdict
 
 import pytest
 
+from src.video.wan_helper_loras import HELPER_WORKFLOWS
 from src.video.workflow_catalog_comfy_048 import (
     COMFY_048_REVISION,
     COMFY_048_VERSION,
     COMFY_048_VERSIONS,
+)
+from src.video.workflow_catalog_wan_animate2 import (
+    CACHE_VARIANTS,
+    CONTINUATION_OF,
+    cache_variant,
+    continuation_workflow,
+    is_cache_version,
 )
 from src.video.workflow_registry import (
     WorkflowLookupError,
@@ -31,9 +39,9 @@ def _picks(specs):
     return {spec.workflow_id: spec.workflow_version for spec in latest_spec_per_workflow(specs)}
 
 
-def test_every_wan_workflow_but_the_single_version_pose_one_gets_one_new_version() -> None:
+def test_every_wan_workflow_but_the_single_version_pose_one_gets_a_new_version() -> None:
     wan = {i for i in REGISTRY.list_workflow_ids() if i.startswith(("wan22_", "wan_animate2_"))}
-    assert sorted(i for i, _b, _v in COMFY_048_VERSIONS) == sorted(
+    assert sorted({i for i, _b, _v in COMFY_048_VERSIONS}) == sorted(
         wan - {"wan22_fun_control_5b_pose_i2v_v1"}
     )
 
@@ -75,3 +83,23 @@ def test_only_identity_provenance_governance_and_picker_flag_differ(
         old.pop(field)
         new.pop(field)
     assert new == old
+
+
+COPY_OF = {(workflow_id, base): (workflow_id, v) for workflow_id, base, v in COMFY_048_VERSIONS}
+
+
+@pytest.mark.parametrize(("base", "copy"), COPY_OF.items())
+def test_a_copy_takes_helpers_cache_and_continuation_exactly_when_its_base_does(
+    base: tuple[str, str], copy: tuple[str, str]
+) -> None:
+    assert (copy in HELPER_WORKFLOWS) == (base in HELPER_WORKFLOWS)
+    assert is_cache_version(*copy) == is_cache_version(*base)
+    for follow_up in (cache_variant, continuation_workflow):
+        wanted = follow_up(*base)
+        assert follow_up(*copy) == (None if wanted is None else COPY_OF[wanted])
+
+
+def test_no_cache_or_continuation_pair_mixes_runtimes() -> None:
+    for pairs in (CACHE_VARIANTS, CONTINUATION_OF):
+        for first, then in pairs.items():
+            assert (first in NEW) == (then in NEW)

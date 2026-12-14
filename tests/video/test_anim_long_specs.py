@@ -241,7 +241,8 @@ def test_the_variant_maps_name_the_cache_and_the_continuation() -> None:
     assert continuation_workflow(*PLAIN) == CONTINUE
     assert continuation_workflow(*CACHED) == CONTINUE_CACHED
     assert continuation_workflow(WAN_ANIMATE2_DRIVE_ID, "1.3.0") is None
-    assert set(CACHE_VARIANTS) == {PLAIN}
+    # VIDEO-01-HELPERS: and the ComfyUI v0.48.2 copy of each, paired among themselves.
+    assert set(CACHE_VARIANTS) == {PLAIN, (WAN_ANIMATE2_DRIVE_ID, "1.6.0")}
 
 
 def test_a_continuation_segment_is_refused_as_a_clip_of_its_own() -> None:
