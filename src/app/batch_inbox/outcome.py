@@ -3,8 +3,8 @@
 A batch that names a ``capability`` asks PASS, keep or fail for every output in its To Rate sitting. When the batch has
 finished with every job completed, a small pending file keeps its job ids, peaks and sitting id. Once every verdict is
 in, the pending file is handed to a :class:`BatchOutcomeSink`, once. The app never writes the ledger: the default sink
-saves one outcome packet in the inbox folder, and ``python -m tools.qualification.system840 record-batch`` writes it
-through the ledger's own writer for review and commit.
+saves one outcome packet in the inbox folder, and the system840 tool's ``record-batch`` command writes it through the
+ledger's own writer for review and commit.
 
 Only a rated, fully completed batch writes. This module has no Tk, network or GPU use.
 """
