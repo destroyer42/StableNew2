@@ -91,7 +91,8 @@ def comfy_identity(manifest_path: Path, install_dir: Path) -> dict[str, Any]:
     source = Path(install_dir) / "source"
     head = _git_head(source)
     custom = source / "custom_nodes"
-    allowed = set((manifest.get("custom_nodes") or {}).get("allowed_entries") or ())
+    policy = manifest.get("custom_nodes") or {}
+    allowed = {*(policy.get("allowed_entries") or ()), *(policy.get("owned_files") or ())}
     extra = (
         sorted(p.name for p in custom.iterdir() if p.name not in allowed) if custom.is_dir() else []
     )

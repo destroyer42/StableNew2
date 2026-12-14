@@ -7,7 +7,8 @@ Before every job the app's queue must be empty, or paused and idle; otherwise th
 run waits. The app, its queue and its ComfyUI are never contacted or changed (the job database is read read-only).
 
 Our hold-frames node is loaded from a copy in the run folder, named under ``custom_nodes`` only in the harness's private
-copy of the model-path file. The managed install and the live file are read, never written.
+copy of the model-path file. The live file is read, never written. Starting ComfyUI copies
+StableNew's listed nodes, this one included, into the managed install (VIDEO-04).
 """
 
 from __future__ import annotations

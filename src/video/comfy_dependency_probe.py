@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from src.video.comfy_api_client import ComfyApiClient
+from src.video.owned_comfy_nodes import OWNED_NODE_KIND, load_owned_nodes, owned_node_problem
 from src.video.workflow_contracts import WorkflowSpec
 
 
@@ -96,6 +97,7 @@ class ComfyDependencyProbe:
         spec: WorkflowSpec,
         *,
         object_info: Mapping[str, Any] | None = None,
+        launched_owned_nodes: Mapping[str, str] | None = None,
     ) -> DependencyProbeResult:
         payload: Mapping[str, Any]
         if object_info is not None:
@@ -113,6 +115,7 @@ class ComfyDependencyProbe:
         details: dict[str, Any] = {}
 
         for dependency in spec.dependency_specs:
+            problem = ""
             if dependency.dependency_kind == "stock_node":
                 # Exact class-name match on the node registry, not a substring search.
                 found = dependency.locator in payload
@@ -140,6 +143,18 @@ class ComfyDependencyProbe:
                     payload, str(dependency.version_hint or ""), dependency.locator
                 )
                 verifiable = True
+            elif dependency.dependency_kind == OWNED_NODE_KIND:
+                # ``version_hint`` names the file in ``comfy_nodes/stablenew/``.  The class must come from that
+                # file, at the hash the contract lists now, in a ComfyUI that StableNew itself started.
+                problem = owned_node_problem(
+                    payload,
+                    dependency.locator,
+                    str(dependency.version_hint or ""),
+                    launched_owned_nodes or {},
+                    load_owned_nodes(),
+                )
+                found = not problem
+                verifiable = True
             else:
                 found = _contains_locator(payload, dependency.locator)
                 verifiable = True
@@ -152,6 +167,8 @@ class ComfyDependencyProbe:
                 "required": bool(dependency.required),
                 "verifiable": verifiable,
             }
+            if problem:
+                details[dependency.dependency_id]["problem"] = problem
             if found:
                 present.append(dependency.dependency_id)
             elif not verifiable:
@@ -170,4 +187,29 @@ class ComfyDependencyProbe:
         )
 
 
-__all__ = ["ComfyDependencyProbe", "DependencyProbeResult"]
+def missing_dependency_message(spec: Any, dependency_result: Any) -> str:
+    """The refusal text for a workflow whose required dependencies are not all present."""
+
+    missing_entries: list[str] = []
+    spec_by_id = {dependency.dependency_id: dependency for dependency in spec.dependency_specs}
+    for dependency_id in dependency_result.missing_required:
+        dependency = spec_by_id.get(dependency_id)
+        if dependency is None:
+            missing_entries.append(str(dependency_id))
+            continue
+        description = str(dependency.description or dependency.locator or "").strip()
+        problem = (dependency_result.details.get(dependency_id) or {}).get("problem")
+        if problem:
+            description = f"{dependency.locator}: {problem}"
+        if description:
+            missing_entries.append(f"{dependency_id} ({description})")
+        else:
+            missing_entries.append(str(dependency_id))
+    missing_text = ", ".join(missing_entries) if missing_entries else "unknown"
+    return (
+        f"Workflow '{spec.workflow_id}' missing required Comfy dependencies: {missing_text}. "
+        "Install the required workflow nodes/models for this workflow and restart ComfyUI before running the video_workflow stage."
+    )
+
+
+__all__ = ["ComfyDependencyProbe", "DependencyProbeResult", "missing_dependency_message"]
