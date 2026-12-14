@@ -109,12 +109,6 @@ Rules for this session (shared by every VIDEO package):
 
 ## Work packages
 
-### VIDEO-01B. New workflow versions for ComfyUI v0.48.2 (report item 1, part B)
-
-Part A (the pinned runtime contract, PR 877) is on main. Part B registers one new version of each Wan, TI2V and Animate-2
-workflow for v0.48.2, changing only version identity and qualification provenance; older versions stay byte-identical and
-`picker_default` stays false until VIDEO-02 passes. Branch `claude/video-01b`. The owner reviews the pull request.
-
 ### VIDEO-02. Canaries, promotion, new baseline and pinned memory (report items 1 and 2; gate 1)
 
 ```
