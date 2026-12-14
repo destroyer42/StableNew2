@@ -1364,6 +1364,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `workflow_admission.py`: Workflow-specific admission constraints at the canonical JobService boundary
 - `workflow_asset_integrity.py`: Read-only verification of catalog-pinned assets in the configured Comfy model folders
 - `workflow_catalog.py`: Assemble the versioned Comfy catalog with governance, dependencies, and runtime policies
+- `workflow_catalog_comfy_048.py`: VIDEO-01 part B: one experimental version per Wan, TI2V and Animate-2 workflow for ComfyUI v0.48.2
 - `workflow_catalog_fun_control.py`: Pinned stock-node Fun Control graph; no installation or physical qualification
 - `workflow_catalog_fun_control_pose.py`: FUN-POSE: the pinned Fun Control 5B graph fed an identity-neutral pose map instead of Canny edges
 - `workflow_catalog_hunyuan15.py`: HunyuanVideo 1.5 480p image-to-video, step-distilled FP8: an EXPERIMENTAL eval candidate (VID-CAND-382)
