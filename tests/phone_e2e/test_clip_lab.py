@@ -14,6 +14,7 @@ from tests.phone_e2e.harness import (
     RUN,
     SCHEMA_VERSION,
     decisions,
+    hook,
     open_action,
     pair,
     release_held,
@@ -367,3 +368,20 @@ def test_again_with_changes_takes_a_preset_or_a_motion_step_not_both(phone, gate
 
     expect(phone.get_by_text("Choose a motion preset or a motion step, not both.")).to_be_visible()
     assert actions(gateway, "prepare") == []
+
+
+def test_the_clip_lab_shows_older_pictures_than_the_newest_page(phone, gateway) -> None:
+    for index in range(32):
+        gateway.publish(f"pic{index}")
+    publish_engines(gateway)
+    paired(phone, gateway)
+
+    phone.goto("/#/create/clip")
+    tiles, older = hook(phone, "start.pick"), hook(phone, "start.older")
+    expect(tiles).to_have_count(30)
+    older.click()
+
+    expect(tiles).to_have_count(32)
+    expect(older).to_have_count(0)
+    tiles.last.click()
+    expect(phone.locator("#sheet h2")).to_be_visible()

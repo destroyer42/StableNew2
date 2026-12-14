@@ -1179,7 +1179,7 @@ value is the first of the job's recorded phone settings, which More info and the
 `attestation_version` equal to the current one, for any variant that runs it, else `attest_required` with the sentence
 in the receipt's `settings`. The offline form never offers an engine that needs the tick or "Show experimental".
 
-**Phone** (`static/features/clips/`): Create > **Clip lab** (pick a recent picture), the sheets behind **Make video**,
+**Phone** (`static/features/clips/`): Create > **Clip lab** (pick a picture), the sheets behind **Make video**,
 **Continue clip** and **Again with changes**, and the variants compare (side by side or flip, Keep or Delete each,
 Keep all). Everything stays as before until the PC has published `engines`. With the PC away, Make video and Again
 with changes use the RG-160 waiting sheet.

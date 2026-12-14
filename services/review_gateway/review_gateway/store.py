@@ -1776,6 +1776,11 @@ def _migrate(db: sqlite3.Connection) -> None:
     ):
         if column not in item_columns:
             db.execute(f"ALTER TABLE item ADD COLUMN {column} TEXT")
+    # PHONE-PICK-ALL: the pickers read a page of the newest items without sorting the whole history.
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS item_newest ON item (created_at, library_id, sha256)"
+        " WHERE ready_at IS NOT NULL AND purged_at IS NULL"
+    )
     # PHONE-UX-22: a section's review stream, and the queued reworks the lists count as reviewed.
     db.execute("CREATE INDEX IF NOT EXISTS item_source ON item (COALESCE(source, 'other'))")
     # Covers the section counts, so they read no item row and none of its display text.
