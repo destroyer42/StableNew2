@@ -1,15 +1,20 @@
-// Full resolution with pinch zoom and pan, and the double tap that opens it.
+// Zoom and full resolution: the double tap, pinch zoom and pan, the decide screen's zoom in place and the full-size
+// viewer.
 
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { mediaUrl } from "../../core/media.js";
 
-// --- full resolution (PHONE-FAST) ---------------------------------------------------------------------------------
-// A double tap on a picture shows the original with pinch zoom and pan. A double tap returns to fit, and from fit
-// closes it. The rendition stays the default.
+// --- zoom and full resolution (PHONE-FAST, PHONE-UX-11) -----------------------------------------------------------
+// The rendition stays the default; the original is loaded only when the owner zooms or asks for it. On the decide
+// screen a double tap or a pinch zooms the picture where it is, a drag pans it and a double tap goes back to fit. The
+// full-size viewer ("See it full size", and a double tap on a compare) has the same gestures over the whole screen, and
+// a double tap at fit closes it.
 
 const DOUBLE_TAP_MS = 300;
 const TAP_REACH = 40; // px between the two taps
+const DOUBLE_ZOOM = 2.5; // what a double tap on the stage zooms to
+const ZOOMED = 1.01; // past this the picture is zoomed: a drag pans it and decides nothing
 
 // Tell one tap from two on the same spot; the single tap waits to see whether a second one comes.
 export function doubleTaps() {
@@ -43,76 +48,123 @@ export function openViewer(item) {
   image.addEventListener("error", () => (status.textContent = t("triage.full_failed")), {
     once: true,
   });
-  attachZoom(node, image);
+  const zoom = attachZoom(node, image, {
+    starts: (event) => !event.target.closest(".viewer-close"),
+    doubled: () => (zoom.zoomed() ? zoom.fit() : closeViewer()),
+  });
   document.body.append(node);
 }
 
-function attachZoom(node, image) {
+// The decide screen's picture, zoomed where it is. The original replaces the rendition once it has loaded; if it cannot
+// be loaded the rendition stays, and a line says so while zoomed. Returns the zoom: a zoomed picture takes no swipe.
+export function zoomInPlace(stage, image, item) {
+  const status = el("p", { class: "viewer-status", role: "status", hidden: "", hook: "triage.zoom-status" });
+  let was = false;
+  let asked = !item.variants.includes("preview"); // without a rendition the picture on screen is the original
+  const loadOriginal = () => {
+    asked = true;
+    status.textContent = t("triage.loading_full");
+    const original = el("img", { src: mediaUrl(item, "original"), alt: "" });
+    original.addEventListener("load", () => {
+      image.src = original.getAttribute("src");
+      status.remove();
+    });
+    original.addEventListener("error", () => {
+      asked = false; // the next zoom asks again
+      status.textContent = t("triage.full_failed");
+    });
+    stage.append(status);
+  };
+  stage.classList.add("zoomable");
+  const zoom = attachZoom(stage, image, {
+    starts: (event) => event.target === image && image.naturalWidth > 0,
+    doubled: (point) => (zoom.zoomed() ? zoom.fit() : zoom.to(DOUBLE_ZOOM, point)),
+    changed: () => {
+      const is = zoom.zoomed();
+      stage.toggleAttribute("data-zoomed", is);
+      status.hidden = !is;
+      if (is && !was && !asked) loadOriginal();
+      was = is;
+    },
+  });
+  return zoom;
+}
+
+// Pinch, drag and double tap on ``image`` inside ``frame``. ``starts`` says which touches count, ``doubled`` answers a
+// double tap (with where it was, from the frame's middle) and ``changed`` hears every new view.
+function attachZoom(frame, image, { starts, doubled, changed = () => {} }) {
   const view = { scale: 1, x: 0, y: 0 }; // the picture's zoom and its offset from the middle
   const fingers = new Map();
   const taps = doubleTaps();
   let from = null; // the view and fingers a gesture started from
   let moved = false;
+  const zoomed = () => view.scale > ZOOMED;
   const clamp = (value, limit) => Math.min(limit, Math.max(-limit, value));
   const apply = () => {
-    const box = node.getBoundingClientRect();
-    const most = Math.max(4, (2 * (image.naturalWidth || 0)) / (image.offsetWidth || 1));
+    const box = frame.getBoundingClientRect();
+    // The picture inside its element (object-fit: contain): a pan stops at its edges, not at the bars beside it.
+    const fitted = image.naturalWidth ? Math.min(image.offsetWidth / image.naturalWidth, image.offsetHeight / image.naturalHeight) : 0;
+    const width = fitted ? image.naturalWidth * fitted : image.offsetWidth;
+    const height = fitted ? image.naturalHeight * fitted : image.offsetHeight;
+    const most = Math.max(4, (2 * (image.naturalWidth || 0)) / (width || 1));
     view.scale = Math.min(most, Math.max(1, view.scale));
-    view.x = clamp(view.x, Math.max(0, (image.offsetWidth * view.scale - box.width) / 2));
-    view.y = clamp(view.y, Math.max(0, (image.offsetHeight * view.scale - box.height) / 2));
-    image.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+    view.x = clamp(view.x, Math.max(0, (width * view.scale - box.width) / 2));
+    view.y = clamp(view.y, Math.max(0, (height * view.scale - box.height) / 2));
+    image.style.transform = view.scale === 1 ? "" : `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+    changed();
+  };
+  const offset = (x, y) => {
+    const box = frame.getBoundingClientRect();
+    return { x: x - box.left - box.width / 2, y: y - box.top - box.height / 2 };
   };
   const gesture = () => {
-    const box = node.getBoundingClientRect();
-    const points = [...fingers.values()];
-    const [a, b = a] = points;
-    return {
-      x: (a.x + b.x) / 2 - box.left - box.width / 2,
-      y: (a.y + b.y) / 2 - box.top - box.height / 2,
-      spread: Math.hypot(a.x - b.x, a.y - b.y),
-    };
+    const [a, b = a] = [...fingers.values()];
+    return { ...offset((a.x + b.x) / 2, (a.y + b.y) / 2), spread: Math.hypot(a.x - b.x, a.y - b.y) };
   };
   const begin = () => (from = fingers.size ? { scale: view.scale, left: view.x, top: view.y, at: gesture() } : null);
-  node.addEventListener("pointerdown", (event) => {
-    if (event.target.closest(".viewer-close")) return;
+  // The spot that was under ``at`` in the view ``before`` stays under ``now``.
+  const move = (before, at, now, scale) => {
+    view.scale = scale;
+    view.x = now.x - ((at.x - before.left) / before.scale) * scale;
+    view.y = now.y - ((at.y - before.top) / before.scale) * scale;
+    apply();
+  };
+  const fit = () => {
+    Object.assign(view, { scale: 1, x: 0, y: 0 });
+    apply();
+  };
+  const to = (scale, point) => move({ scale: view.scale, left: view.x, top: view.y }, point, point, scale);
+  frame.addEventListener("pointerdown", (event) => {
+    if (!starts(event)) return;
     if (!fingers.size) moved = false;
     fingers.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY });
     if (fingers.size > 1) moved = true;
-    node.setPointerCapture?.(event.pointerId);
+    frame.setPointerCapture?.(event.pointerId);
     begin();
   });
-  node.addEventListener("pointermove", (event) => {
+  frame.addEventListener("pointermove", (event) => {
     const finger = fingers.get(event.pointerId);
     if (!finger || !from) return;
     finger.x = event.clientX;
     finger.y = event.clientY;
     if (Math.hypot(finger.x - finger.startX, finger.y - finger.startY) >= 8) moved = true;
-    const now = gesture();
-    const factor = fingers.size > 1 && from.at.spread ? now.spread / from.at.spread : 1;
-    view.scale = from.scale * factor;
-    // The spot under the fingers stays under them.
-    view.x = now.x - ((from.at.x - from.left) / from.scale) * view.scale;
-    view.y = now.y - ((from.at.y - from.top) / from.scale) * view.scale;
-    apply();
+    if (fingers.size === 1 && !zoomed()) return; // one finger at fit is the swipe's
+    const factor = fingers.size > 1 && from.at.spread ? gesture().spread / from.at.spread : 1;
+    move(from, from.at, gesture(), from.scale * factor);
   });
   const lift = (event) => {
     if (!fingers.delete(event.pointerId)) return;
     begin();
+    if (!fingers.size && !zoomed() && view.scale !== 1) fit(); // a pinch that ended just short of fit
     if (fingers.size || moved || event.type === "pointercancel") return;
     taps(
       event.clientX,
       event.clientY,
       () => {},
-      () => {
-        if (view.scale > 1.01) {
-          Object.assign(view, { scale: 1, x: 0, y: 0 });
-          apply();
-        } else {
-          closeViewer();
-        }
-      },
+      () => doubled(offset(event.clientX, event.clientY)),
     );
   };
-  node.addEventListener("pointerup", lift);
-  node.addEventListener("pointercancel", lift);
+  frame.addEventListener("pointerup", lift);
+  frame.addEventListener("pointercancel", lift);
+  return { zoomed, fit, to };
 }

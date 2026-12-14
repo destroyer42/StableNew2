@@ -330,6 +330,23 @@ def test_the_other_lanes_are_under_info_and_rate_is_not_one_of_them(phone, gatew
     expect(phone.get_by_text("Made from a source image.")).to_be_visible()
 
 
+def test_a_lane_picked_in_the_info_sheet_shuts_it_and_leaves_no_history(phone, gateway) -> None:
+    shelf = {"id": "shelf", "label": "Shelf", "media": ["clip"], "order": 90, "upload": "on_leave"}
+    lanes = [*RATING_LISTS["lanes"], {**shelf, "actions": []}]
+    start(phone, gateway, SIZES[0], lists={**RATING_LISTS, "lanes": lanes})
+    open_clips(phone, 3)
+    first = on_screen(phone)
+
+    hook(phone, "triage.info").click()
+    hook(phone, "triage.info-sheet").locator(".cr-more button").last.click()  # Shelf, ordered last
+
+    expect(hook(phone, "core.sheet")).to_have_count(0)
+    expect(hook(phone, "triage.position")).to_contain_text("2 / 3")
+    assert on_screen(phone) != first
+    phone.go_back()  # leaves the review: it does not go back to the clip just kept
+    expect(hook(phone, "triage.stage")).to_have_count(0)
+
+
 # --- Undo, offline and a refusal ----------------------------------------------------------------------------------
 
 

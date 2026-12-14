@@ -317,8 +317,8 @@ PC's publish ledger (`item_sources`); until then they count as Other.
 - **Compare.** A rework and its original as side by side, flip, or a before/after slider (original left of the divider).
   The choice is remembered on the phone.
 - **Scroll.** The home, section and run lists return to where they were left.
-- **Full resolution.** Double-tapping a picture loads the `original` variant with pinch zoom and pan; double-tapping
-  returns to fit, and from fit closes it. A single tap keeps its meaning after a short wait. Videos are unchanged.
+- **Full resolution.** Double tap or pinch zooms a picture in place and loads `original`; double tap fits; one tap
+  does nothing (compares keep the viewer). Info opens as a sheet (PHONE-UX-11). Videos are unchanged.
 
 ### 3.6 A desk reprocess beside its input (PHONE-FAST)
 

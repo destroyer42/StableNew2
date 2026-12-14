@@ -68,6 +68,15 @@ function listen() {
   document.addEventListener("keydown", keys, true);
 }
 
+// Closes the sheet and calls ``then`` once its history entry is gone, so that the screen may rewrite its own entry
+// (``history.replaceState``) without leaving one behind for Back.
+export function closeSheetThen(then) {
+  const held = marked();
+  closeSheet();
+  if (held) window.addEventListener("popstate", () => then(), { once: true });
+  else then();
+}
+
 export function openSheet({ title, size = "fit" }, ...nodes) {
   listen();
   const replacing = Boolean(current());

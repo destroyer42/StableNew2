@@ -14,12 +14,16 @@ from playwright.sync_api import expect
 from tests.phone_e2e.harness import (
     RUN,
     decisions,
+    double_tap,
     hook,
     label,
+    middle,
     pair,
+    pinch,
     ready,
     release_held,
     swipe,
+    tap,
     wait_for,
 )
 from tests.phone_e2e.sizes import LARGE, SMALL
@@ -156,3 +160,158 @@ def test_undo_sits_below_the_choices_and_covers_no_tag(phone, gateway, width) ->
     assert box["x"] >= 0 and box["x"] + box["width"] <= width
     assert box["height"] < before["height"], "a short button"
     assert keep.bounding_box() == before, "the choices do not move when Undo appears"
+
+
+def test_one_tap_on_the_picture_leaves_it_uncovered(phone, gateway) -> None:
+    gateway.publish("one")
+    pair(phone, gateway)
+    hook(phone, "inbox.review-all").click()
+    ready(phone)
+
+    tap(phone, *middle(phone))
+    phone.wait_for_timeout(600)  # longer than the two taps of a double tap may be apart
+
+    expect(hook(phone, "info.panel")).to_be_hidden()
+    expect(hook(phone, "triage.viewer")).to_have_count(0)
+    expect(hook(phone, "core.sheet")).to_have_count(0)
+
+
+def open_pictures(phone, gateway) -> dict[str, str]:
+    """Two pictures under review; returns the first one's ``item_ref``."""
+
+    first = gateway.publish("one")
+    gateway.publish("two", colour=1)
+    pair(phone, gateway)
+    hook(phone, "inbox.review-all").click()
+    ready(phone)
+    return first
+
+
+def picture(phone):
+    return hook(phone, "triage.stage").locator("img")
+
+
+def zoom_of(phone) -> str:
+    return picture(phone).evaluate("(node) => node.style.transform")
+
+
+def test_info_opens_in_a_half_sheet_and_back_closes_it(phone, gateway) -> None:
+    gateway.publish("one")
+    gateway.publish("two", colour=1)
+    pair(phone, gateway)
+    home = phone.url
+    hook(phone, "inbox.review-all").click()
+    ready(phone)
+    room = hook(phone, "triage.stage").bounding_box()
+
+    hook(phone, "triage.info").click()
+
+    sheet = hook(phone, "triage.info-sheet")
+    expect(hook(sheet, "info.panel")).to_be_visible()
+    height = phone.viewport_size["height"]
+    body = sheet.locator(".sheet-body").bounding_box()
+    assert abs(body["height"] - height / 2) <= 2, body
+
+    phone.go_back()  # the phone's Back
+    expect(hook(phone, "core.sheet")).to_have_count(0)
+    expect(hook(phone, "info.panel")).to_be_hidden()
+    assert hook(phone, "triage.stage").bounding_box() == room
+
+    hook(phone, "triage.info").click()  # and again, closed by its button
+    expect(hook(sheet, "info.panel")).to_be_visible()
+    hook(phone, "triage.info-close").click()
+    expect(hook(phone, "core.sheet")).to_have_count(0)
+
+    phone.go_back()  # the sheet left no history of its own: this leaves the review
+    expect(hook(phone, "triage.stage")).to_have_count(0)
+    assert phone.url.rstrip("/#") == home.rstrip("/#")
+
+
+def test_a_double_tap_zooms_in_place_and_loads_the_original_once(phone, gateway) -> None:
+    item = open_pictures(phone, gateway)
+    original = f"/media/{item['library_id']}/{item['sha256']}/original"
+    assert gateway.requests.count(original) == 0
+    stage = hook(phone, "triage.stage")
+    room = stage.bounding_box()
+
+    double_tap(phone, *middle(phone))
+
+    expect(stage).to_have_attribute("data-zoomed", "")
+    expect(picture(phone)).to_have_attribute("src", original)
+    assert "scale(2.5)" in zoom_of(phone)
+    expect(hook(phone, "triage.zoom-status")).to_have_count(0)
+    expect(hook(phone, "triage.viewer")).to_have_count(0)  # in place, not over the screen
+    assert stage.bounding_box() == room
+
+    before = zoom_of(phone)
+    swipe(phone, -60, 40)  # a drag pans
+    assert zoom_of(phone) != before
+    assert "scale(2.5)" in zoom_of(phone)
+
+    double_tap(phone, *middle(phone))  # back to fit
+    expect(stage).not_to_have_attribute("data-zoomed", "")
+    assert zoom_of(phone) == ""
+
+    double_tap(phone, *middle(phone))
+    expect(stage).to_have_attribute("data-zoomed", "")
+    assert gateway.requests.count(original) == 1
+
+
+def test_a_swipe_while_zoomed_decides_nothing(phone, gateway) -> None:
+    open_pictures(phone, gateway)
+    double_tap(phone, *middle(phone))
+    expect(hook(phone, "triage.stage")).to_have_attribute("data-zoomed", "")
+
+    swipe(phone, 220, 0)
+    swipe(phone, -220, 0)
+    swipe(phone, 0, -260)
+    release_held(phone)
+    phone.wait_for_timeout(500)
+
+    assert decisions(gateway.outbox()) == []
+    expect(hook(phone, "triage.position")).to_contain_text("1 / 2")
+
+    double_tap(phone, *middle(phone))  # at fit a swipe decides again
+    swipe(phone, 220, 0)
+    expect(hook(phone, "triage.position")).to_contain_text("2 / 2")
+
+
+def test_a_pinch_zooms_and_pinching_back_fits(phone, gateway) -> None:
+    open_pictures(phone, gateway)
+    stage = hook(phone, "triage.stage")
+
+    pinch(phone, *middle(phone), 80, 240)
+
+    expect(stage).to_have_attribute("data-zoomed", "")
+    assert "scale(3)" in zoom_of(phone)
+
+    pinch(phone, *middle(phone), 240, 40)
+    expect(stage).not_to_have_attribute("data-zoomed", "")
+    assert zoom_of(phone) == ""
+    release_held(phone)
+    phone.wait_for_timeout(300)
+    assert decisions(gateway.outbox()) == [], "a pinch is never a swipe"
+    expect(hook(phone, "triage.position")).to_contain_text("1 / 2")
+
+
+def test_an_original_that_cannot_load_says_so_and_keeps_the_picture(phone, gateway) -> None:
+    item = open_pictures(phone, gateway)
+    original = f"/media/{item['library_id']}/{item['sha256']}/original"
+    gateway.answers[original] = (404, {}, b"", 0)
+    shown = picture(phone).get_attribute("src")
+
+    double_tap(phone, *middle(phone))
+
+    expect(hook(phone, "triage.zoom-status")).to_have_text(label("triage.full_failed"))
+    expect(picture(phone)).to_have_attribute("src", shown)
+
+
+def test_full_size_under_more_still_opens_the_viewer(phone, gateway) -> None:
+    open_pictures(phone, gateway)
+    hook(phone, "triage.more").click()
+    hook(phone, "triage.full-size").click()
+    viewer = hook(phone, "triage.viewer")
+    expect(viewer).to_be_visible()
+
+    double_tap(phone, *middle(phone, "[data-hook='triage.viewer']"))  # from fit it closes
+    expect(viewer).to_have_count(0)
