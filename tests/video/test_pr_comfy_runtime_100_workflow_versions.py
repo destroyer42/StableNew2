@@ -166,7 +166,7 @@ def test_new_versions_are_registered_beside_the_old_ones(workflow_id: str) -> No
         WAN_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0"],
         WAN_ANIMATE2_PROMPT_ID: ["1.3.0", "1.4.0"],  # LIMITS-VIDEO, VIDEO-01
         # PR-VID-ANIMATE-CK-WARM, LIM-LONG, ANIM-LONG, VIDEO-01
-        WAN_ANIMATE2_DRIVE_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0"],
+        WAN_ANIMATE2_DRIVE_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0"],
     }.get(workflow_id, [])
     assert registry.list_versions(workflow_id) == expected_versions
     assert WAN22_RUNTIME_VERSION == WAN_ANIMATE2_RUNTIME_VERSION == "1.2.0"

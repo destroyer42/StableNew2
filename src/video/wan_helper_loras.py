@@ -20,6 +20,7 @@ from typing import Any, Final
 
 from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS, WanHelperFile, WanHelperLora
 from src.video.motion_source_preparation import sha256_file
+from src.video.workflow_catalog_comfy_048 import COMFY_048_VERSIONS
 from src.video.workflow_catalog_wan_a14b import (
     WAN_A14B_CK_LAUNCH_ID,
     WAN_A14B_CK_LIMITS_VERSION,
@@ -52,7 +53,7 @@ _SPEED_LORA: Final = {"high": WAN_A14B_HIGH_LORA, "low": WAN_A14B_LOW_LORA}
 _NODE_BASE: Final = {"high": 100, "low": 200}
 _LOADER: Final = "LoraLoaderModelOnly"
 #: The two-expert lightx2v graphs that take helpers.  The speed arms and the SVI workflow do not.
-HELPER_WORKFLOWS: Final = frozenset(
+_BASE_HELPER_WORKFLOWS: Final = frozenset(
     {
         (WAN_A14B_ID, WAN_A14B_VERSION),
         (WAN_A14B_CK_LAUNCH_ID, WAN_A14B_VERSION),
@@ -69,6 +70,12 @@ HELPER_WORKFLOWS: Final = frozenset(
         (WAN_A14B_FLF_ID, WAN_A14B_FLF_LIMITS_VERSION),
     }
 )
+#: VIDEO-01-HELPERS: a ComfyUI v0.48.2 copy takes helpers exactly when the version it copies does.
+HELPER_WORKFLOWS: Final = _BASE_HELPER_WORKFLOWS | {
+    (workflow_id, version)
+    for workflow_id, base, version in COMFY_048_VERSIONS
+    if (workflow_id, base) in _BASE_HELPER_WORKFLOWS
+}
 
 
 def helper_by_id(helper_id: Any) -> WanHelperLora | None:

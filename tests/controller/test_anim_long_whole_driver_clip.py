@@ -56,6 +56,28 @@ def test_workflows_follow_the_cache_choice() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("engine", "use_cache", "first", "later"),
+    [
+        ("1.6.0", False, "1.6.0", "1.2.0"),
+        ("1.6.0", True, "1.7.0", "1.3.0"),
+        ("1.7.0", False, "1.6.0", "1.2.0"),
+        ("1.5.0", False, "1.4.0", "1.0.0"),
+    ],
+)
+def test_every_segment_stays_on_the_chosen_engines_runtime(
+    tmp_path: Path, engine: str, use_cache: bool, first: str, later: str
+) -> None:
+    """VIDEO-01-HELPERS: a ComfyUI v0.48.2 engine never plans a v0.38.0 segment, nor the reverse."""
+
+    plan = _plan(_controller(tmp_path), use_cache=use_cache, engine=(WAN_ANIMATE2_DRIVE_ID, engine))
+
+    assert [(s.workflow_id, s.workflow_version) for s in plan.segments] == [
+        (WAN_ANIMATE2_DRIVE_ID, first),
+        (WAN_ANIMATE2_CONTINUE_ID, later),
+    ]
+
+
 def test_window_requests_cut_frames_or_seconds(tmp_path: Path) -> None:
     plan = _plan(_controller(tmp_path))
     frames = driver_window_requests(plan, {"cover": (480, 832)}, start=12)

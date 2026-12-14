@@ -208,6 +208,7 @@ class VideoSequenceControllerMixin:
         join_blend_frames: int = 0,
         use_cache: bool = False,
         max_part_frames: int | None = None,
+        engine: tuple[str, str] | None = None,
     ) -> WholeDriverPlan:
         """The plan of a driver that supplies ``driver_frames`` frames at the clip's rate (refusals are ``ValueError``)."""
 
@@ -217,6 +218,7 @@ class VideoSequenceControllerMixin:
             join_blend_frames=join_blend_frames,
             use_cache=use_cache,
             max_part_frames=max_part_frames,
+            engine=engine,
         )
 
     def submit_whole_driver_job(
