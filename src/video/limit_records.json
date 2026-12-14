@@ -1985,7 +1985,7 @@
       "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {"ref": "unknown", "date": "unknown", "kind": "unknown", "note": "The audit records mixed or no origins (V37); not read for this package."},
       "limits": [
-        {"id": "V37", "limit": "Driver preparation: 512 frames, 256 MiB, 40 MP, upload about 99 MiB, Fun input long edge 832; Align 96 frames, 9 MP.", "origin": "unknown", "behaviour": "refusal"}
+        {"id": "V37", "limit": "Driver preparation: 512 frames, 256 MiB, 40 MP, upload about 99 MiB, Fun input long edge 832; Align 121 frames, 9 MP.", "origin": "unknown", "behaviour": "refusal"}
       ]
     },
     {

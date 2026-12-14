@@ -122,8 +122,10 @@ _WORK_PREFIX = ".aligning-"
 # --- bounds (named and tested) --------------------------------------------------------------------------
 #: Largest decoded driving frame the aligned path accepts (about 4K); each frame passes through a PNG.
 MAX_ALIGN_FRAME_PIXELS = 9_000_000
-#: ``select`` expressions nest one level per term; the same limit the plan's own filter chain respects.
-MAX_UNIQUE_SOURCE_FRAMES = 96
+#: The most different source frames one aligned window may use: the longest clip an alignment-capable
+#: workflow makes (a test ties the two).  ``select`` groups are summed as a balanced tree, so their number
+#: does not limit it.
+MAX_UNIQUE_SOURCE_FRAMES = 121
 PREVIEW_FRAME_LIMIT = 12
 #: A preview keeps its decoded driving frames in memory; this many pixels (about 180 MB of RGB) is the most it holds.
 PREVIEW_PIXEL_BUDGET = 60_000_000
@@ -147,12 +149,21 @@ def _runs(indices: Sequence[int]) -> list[tuple[int, int]]:
     return runs
 
 
+def _balanced_sum(terms: Sequence[str]) -> str:
+    """``terms`` added as a balanced tree: FFmpeg refuses a flat sum of more than about 100 terms."""
+
+    if len(terms) == 1:
+        return terms[0]
+    half = len(terms) // 2
+    return f"({_balanced_sum(terms[:half])}+{_balanced_sum(terms[half:])})"
+
+
 def build_extract_command(
     ffmpeg: str | Path, video: str | Path, unique: Sequence[int], directory: str | Path
 ) -> list[str]:
     """Decode exactly the planned unique source frames to ``directory/src_%05d.png`` (display orientation)."""
 
-    selection = "+".join(f"between(n,{low},{high})" for low, high in _runs(unique))
+    selection = _balanced_sum([f"between(n,{low},{high})" for low, high in _runs(unique)])
     return [
         str(ffmpeg),
         "-v",

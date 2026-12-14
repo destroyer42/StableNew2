@@ -45,7 +45,7 @@ Reuses `MotionSourceSettings` / `build_frame_plan` (the Phase 1 exact-frame plan
 5. **Verify**: decode the file and require every frame's `framemd5` to equal the fingerprint of the in-memory declared transform of its selected source frame. A mismatch, wrong count, wrong size, a rotation tag, a changed source, or any process failure keeps nothing.
 6. Hash, publish atomically under `<sha256>.mp4` (an identical earlier result is reused, never rewritten; earlier preparations are never deleted) and record everything.
 
-Cancellation, deadlines (`DEADLINE_SECONDS`), the 256 MB output cap and process containment are the Phase 1 mechanisms. Added bounds: 9 MP per decoded driving frame, at most 96 distinct source frames, one RGB encode; a preview decodes at most 12 frames and about 60 MP (first and last always kept) and holds them only so an edit re-renders without another decode.
+Cancellation, deadlines (`DEADLINE_SECONDS`), the 256 MB output cap and process containment are the Phase 1 mechanisms. Added bounds: 9 MP per decoded driving frame, at most 121 distinct source frames, one RGB encode; a preview decodes at most 12 frames and about 60 MP (first and last always kept) and holds them only so an edit re-renders without another decode.
 
 **What the verification does and does not prove.** The published file equals the declared transform of the selected source frames, frame for frame, exactly (decoded RGB fingerprints). It is *not* an independent re-implementation of the transform: the geometry itself is validated by tests that measure a moving synthetic subject in the *decoded output* and compare it with the mathematics (within 1.5 px), and the preview, which calls the same `transform_frame`, is compared with the published frames pixel for pixel. The unaligned path keeps its stronger "output equals source frames" check, unchanged.
 
@@ -92,7 +92,7 @@ Templates (placeholders only; operators bind their own media and replace each ca
 * An unaligned 4K driving clip can exceed Comfy's 100 MiB upload limit once prepared (HTTP 413, seen on an 81-frame 4096x2160 window of 102 MiB); the aligned path stays far smaller. Pre-scale a same-aspect copy or choose a shorter window. The preview does not warn about this yet.
 * The alignment bounds refuse a pair when the matched scale also needs a shift of more than one frame (a driver subject far from the centre needs a reduced-scale alignment or another window); the refusal names the limit.
 * The aligned derivative is 8-bit RGB (FFmpeg's default YUV-to-RGB conversion, stored losslessly); the decoder that feeds ComfyUI may convert slightly differently. `libx264rgb` is required in the FFmpeg build; without it preparation fails with a typed `ffmpeg_failed` and keeps nothing.
-* Limits: 9 MP per driving frame, 96 distinct source frames, 17-81 frames (the workflow's policy), 256 MB output. A window needing more is refused with a message.
+* Limits: 9 MP per driving frame, 121 distinct source frames, 17-121 frames (the workflow's policy), 256 MB output. A window needing more is refused with a message.
 * The pinned runtime's resize identity was argued from the pinned graph and the runtime arithmetic and tested on the arithmetic's transcription, not measured on the pinned runtime (section 4).
 * Compatibility advisories are only as good as the reported annotations; they are advisory, name their basis and thresholds, and never block.
 * A multi-source batch needs one alignment per source; a batch with one alignment is refused for every other source.
