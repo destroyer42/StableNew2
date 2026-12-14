@@ -61,7 +61,7 @@ can cover a batch. It never covers a row marked `rob`, `waits` or `held`, or any
   `ORCHESTRATED_SESSIONS.md`.
 - Each package gets its own session, its own worktree in `StableNew.worktrees` and a branch `claude/<id>` from fresh
   `origin/main`. At most three run at once, and never two that touch the same files.
-- Start no new package once weekly use reaches 85% (Rob, 2026-12-13; newer than the 60% in `AGENTS.md` section 7).
+- Start no new package once weekly use reaches 85% (`AGENTS.md` section 7).
 - A package session may commit, push and open a pull request. It never merges, deploys or edits `docs/roadmap/`.
 - If the app refuses to start a session, or you have no session tools, write the brief to a file under `~/qual/tmp/` and tell
   Rob. Do not work around it.

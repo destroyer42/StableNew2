@@ -35,7 +35,7 @@ So:
 - children search large documents (`REVIEW_GATEWAY.md`, `IMAGE_PIPELINE.md`, `VIDEO_PIPELINE.md`, design documents) for
   the sections their package needs instead of reading them whole, and briefs name those sections;
 - do small merges, conflict fixes and publishing in the orchestrator rather than starting a session for them;
-- check the plan's usage before a new tranche, and past about 60% of the weekly limit, finish what is in flight first.
+- check the plan's usage before a new tranche, and from 85% of the weekly limit, finish what is in flight first.
 
 ## Keep the orchestrator context small
 

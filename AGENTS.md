@@ -234,7 +234,7 @@ inherit its own frontier model by default: every brief sets the lowest model and
 `docs/ai/workflows/ORCHESTRATED_SESSIONS.md` and names them. Parallel packages never edit the same shared
 lines: the orchestrator assigns `REVIEW_GATEWAY.md` section numbers and `STATUS.md` lines before starting them, and
 packages that touch the same core files run one after another. Children run focused tests plus the PR gate; hosted CI
-is the full-suite gate. Before starting a new tranche, check the plan's usage; past about 60% of the weekly limit,
+is the full-suite gate. Before starting a new tranche, check the plan's usage; once it reaches 85% of the weekly limit,
 finish and publish what is in flight before starting more.
 
 ## 8. Completion report
