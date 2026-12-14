@@ -670,10 +670,6 @@ only a checkpoint artifact. Backends are native SVD XT (`svd_native`) and approv
   operator controls. An optional join blend (0 to 8 frames; the VUX-9c `seam_blend_frames` on each later segment) is part of the frozen plan. Offered on
   the desktop Driving video card and the phone follow flow; experimental, opt-in, none of the new versions is the picker's version. Deterministic
   tests with a fake backend; no GPU run (the harness is `tools/qualification/anim_long/`).
-- **ComfyUI v0.48.2 versions**: each launches with the attention profile of the version it copies (`workflow_launch_attention`). The phone's motion-driven
-  Continue and the Storyboard motion rows run the continuation of the drive version the picker offers (`new_take_workflow`), so they move to the v0.48.2
-  continuation only when the drive pin does; a saved take keeps its recorded version. Driving-frame timing is not verified for the v0.48.2 revision
-  (`driving_frame_consumption`), so no driving window is prepared for those versions yet.
 - **Not here**: selective middle-shot rerender or suffix reuse, first-last-frame anchors (FLF-322), crossfades that overlap segments (the VUX-9c seam blend dissolves in place), new Wan models. `PR-VID-SEQ-330_Acceptance.md` is the physical procedure (runs A-C passed on the RTX 4070 Ti on 2026-10-22; native SVD was not run),
   `tools/acceptance/seq330_sequence_acceptance.py` drives it and `tools/acceptance/seq330_sequence_verification.py` re-verifies a finished run's ledger and
   artifacts.
