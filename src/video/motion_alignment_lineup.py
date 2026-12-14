@@ -30,11 +30,24 @@ logger = logging.getLogger(__name__)
 #: The detector reads only the first frame the clip will use.
 DETECTOR_FRAMES = (0,)
 #: The longest part of a lined-up whole-driver clip: an aligned preparation accepts at most
-#: ``MAX_UNIQUE_SOURCE_FRAMES`` (96) distinct source frames, and a part is ``4n+1`` frames, so 93.
+#: ``MAX_UNIQUE_SOURCE_FRAMES`` (121) distinct source frames, and a part is ``4n+1`` frames, so 121.
 ALIGNED_MAX_PART_FRAMES = (MAX_UNIQUE_SOURCE_FRAMES - 1) // 4 * 4 + 1
 _PREPARED_FIELD = "prepared_motion_source"
 #: Said instead of an unexpected error's own text, which can hold local paths and also reaches the phone.
 _UNEXPECTED = "Lining it up failed on the PC (see the log)."
+_UNREADABLE = "The driving video could not be read for the line-up."
+_UNPREPARED = "The lined-up frames could not be prepared."
+#: The reasons an owner can act on, by code.  Never the outcome's own message: it can hold a local path.
+_REASONS = {
+    "too_many_frames": "The clip needs too many different frames to line up; choose a shorter length.",
+    "frame_too_large": "The driving video's frames are too large to line up.",
+    "unsupported_pixel_format": (
+        "The driving video's pixel format cannot be lined up; re-encode it as standard 4:2:0."
+    ),
+    "file_missing": "The driving video file is missing on the PC.",
+    "ffmpeg_unavailable": "FFmpeg was not found on the PC.",
+    "timeout": "Reading the driving video for the line-up took too long.",
+}
 
 
 class LineUpCancelled(Exception):
@@ -72,6 +85,16 @@ def _stop(cancel: threading.Event | None) -> None:
         raise LineUpCancelled()
 
 
+def _failure(outcome: Any, otherwise: str) -> LineUpFailed:
+    """The short reason for frames that could not be had; the full one goes to the PC's log."""
+
+    code = str(getattr(outcome, "code", "") or "")
+    logger.warning(
+        "Line-up frames unavailable (%s): %s", code or "no code", getattr(outcome, "message", "")
+    )
+    return LineUpFailed(_REASONS.get(code, otherwise))
+
+
 def detect_fit(
     video: Any,
     form: Mapping[str, Any],
@@ -85,7 +108,7 @@ def detect_fit(
     loaded = video.load_alignment_frames(form, request, DETECTOR_FRAMES, cancel)
     _stop(cancel)
     if not getattr(loaded, "ok", False) or loaded.target is None:
-        raise LineUpFailed("The driving video could not be read for the line-up.")
+        raise _failure(loaded, _UNREADABLE)
     fit = video.detect_alignment_fit(form, request, loaded, False, cancel)
     _stop(cancel)
     if fit.intent is None:
@@ -111,7 +134,7 @@ def prepare_aligned(
         raise LineUpCancelled()
     record = getattr(outcome, "record", None)
     if not getattr(outcome, "prepared", False) or not record:
-        raise LineUpFailed("The lined-up frames could not be prepared.")
+        raise _failure(outcome, _UNPREPARED)
     return record  # type: ignore[no-any-return]
 
 

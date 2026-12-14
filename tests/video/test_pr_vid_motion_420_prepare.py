@@ -20,6 +20,7 @@ from PIL import Image
 from src.video import motion_alignment_preparation as mp
 from src.video.driving_video_inspection import run_bounded_process
 from src.video.motion_alignment import AlignmentIntent, FrameSize, resolve_alignment
+from src.video.motion_alignment_lineup import ALIGNED_MAX_PART_FRAMES
 from src.video.motion_alignment_preparation import (
     ALIGNED_SCHEMA,
     AlignedMotionRequest,
@@ -27,11 +28,14 @@ from src.video.motion_alignment_preparation import (
     preview_alignment,
     temporal_plan_sha256,
 )
+from src.video.motion_alignment_support import alignment_support
 from src.video.motion_source_plan import SCHEMA as PLAIN_SCHEMA
 from src.video.motion_source_preparation import (
     MotionSourceRequest,
     prepare_motion_source,
 )
+from src.video.workflow_frame_count import frame_count_policy
+from src.video.workflow_registry import build_default_workflow_registry
 from src.video.workflow_source_preparation import prepare_declared_workflow_source
 from tests.video.motion_420_support import (
     FFMPEG,
@@ -372,6 +376,52 @@ def test_oversize_and_unsupported_inputs_are_refused_not_degraded(tmp_path, medi
     )  # fmt: skip
     assert _prepare(tmp_path, gray, image, AlignmentIntent()).code == "unsupported_pixel_format"
     assert _published(tmp_path) == []
+
+
+def test_the_frame_bound_covers_the_longest_lineable_clip():
+    registry = build_default_workflow_registry()
+    longest = max(
+        frame_count_policy(spec)["maximum"]
+        for name in registry.list_workflow_ids()
+        for version in registry.list_versions(name)
+        for spec in [registry.get(name, version, allow_experimental=True)]
+        if alignment_support(spec).supported
+    )
+    assert mp.MAX_UNIQUE_SOURCE_FRAMES >= longest
+    assert ALIGNED_MAX_PART_FRAMES >= longest
+
+
+def test_a_full_length_clip_from_a_faster_driver_is_lined_up(tmp_path):
+    clip = moving_square_clip(tmp_path, frames=170, rate="32", step=(1, 0))
+    image = source_image(tmp_path / "src.png")
+    outcome = _prepare(
+        tmp_path, clip, image, AlignmentIntent(), frames=121, fps_conversion="workflow_rate"
+    )
+    assert outcome.prepared, (outcome.code, outcome.message)
+    sources = outcome.record["plan"]["source_indices"]
+    assert len(sources) == len(set(sources)) == 121
+    published = decode_rgb_frames(Path(outcome.record["derived"]["path"]))
+    xs = [subject_centroid(frame)[0] for frame in published]
+    factor = (xs[-1] - xs[0]) / (sources[-1] - sources[0])
+    assert factor > 1.0
+    for x, source in zip(xs, sources, strict=True):
+        assert x == pytest.approx(xs[0] + factor * (source - sources[0]), abs=1.5)
+
+
+def test_more_than_a_hundred_separate_groups_extract_the_right_frames(tmp_path):
+    clip = moving_square_clip(tmp_path, frames=240, step=(0, 1))
+    wanted = list(range(0, 240, 2))  # 120 groups of one frame each
+    work = tmp_path / "work"
+    work.mkdir()
+    subprocess.run(
+        mp.build_extract_command(str(FFMPEG), clip, wanted, work),
+        check=True, capture_output=True, timeout=120,
+    )  # fmt: skip
+    original = decode_rgb_frames(clip)
+    files = sorted(work.glob("src_*.png"))
+    assert len(files) == len(wanted)
+    for index, file in zip(wanted, files, strict=True):
+        assert np.array_equal(np.asarray(Image.open(file).convert("RGB")), original[index])
 
 
 def test_a_cancelled_preparation_keeps_nothing(tmp_path, media):

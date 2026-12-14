@@ -13,6 +13,7 @@ import pytest
 
 from src.app.phone_control.sections_follow import follow_set
 from src.pipeline.njr_core_v26 import thaw_json
+from src.video import motion_alignment_preparation
 from src.video import pose_cache_default as host_default
 from src.video.follow_clip import follow_engine
 from src.video.sequence_plan import SequencePlan
@@ -81,8 +82,8 @@ def test_the_settings_offer_the_longer_clip_and_the_cache_for_animate2(isolated)
     [
         # Not lined up: parts of at most 121 frames.
         ("none", [121, 117], [(0, 121), (120, 237)]),
-        # Lined up: the aligned preparation takes at most 96 distinct frames, so the parts are 93 frames at most.
-        ("fit", [81, 81, 77], [(0, 81), (80, 161), (160, 237)]),
+        # Lined up: the same parts (the aligned preparation takes 121 distinct frames).
+        ("fit", [121, 117], [(0, 121), (120, 237)]),
     ],
 )
 def test_a_long_movement_is_queued_as_one_sequence_job(
@@ -126,8 +127,24 @@ def test_a_long_movement_that_cannot_be_lined_up_is_still_queued_and_says_so(
     assert meta(job)["motion_alignment"]["outcome"] == "failed_fallback"
     assert any("Not lined up" in line for line in summary["lines"])
     segments = _plan(job).segments
-    assert len(segments) == 3
-    assert ["alignment" in (s.driver.prepared_motion_source or {}) for s in segments] == [False] * 3
+    assert len(segments) == 2
+    assert ["alignment" in (s.driver.prepared_motion_source or {}) for s in segments] == [False] * 2
+
+
+@needs_ffmpeg
+def test_a_line_up_refused_for_too_many_frames_says_so_without_a_path(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(motion_alignment_preparation, "MAX_UNIQUE_SOURCE_FRAMES", 3)
+
+    summary, job = _queued(env, motion_asset=_long(env), whole_driver=True)
+
+    happened = meta(job)["motion_alignment"]
+    assert happened["outcome"] == "failed_fallback"
+    assert "too many different frames" in happened["reason"]
+    shown = [line for line in summary["lines"] if "Not lined up" in line]
+    assert shown and all("too many different frames" in line for line in shown)
+    assert all(str(env.tmp) not in line and chr(92) not in line for line in summary["lines"])
 
 
 @needs_ffmpeg

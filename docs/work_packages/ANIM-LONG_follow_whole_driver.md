@@ -117,9 +117,8 @@ is mostly established early, so a lower end can loosen fine detail while keeping
 ## 5. Limits and design notes
 
 - **Desktop Align Motion is not applied to the parts.** The option's note says so and a queue with an applied alignment is refused with the
-  reason ("Turn Align Motion off or the whole-driver option off"). The phone's "fit" (align) mode works on at most 96 unique source frames, so
-  with it each part is at most **93 frames** (`ALIGNED_MAX_PART_FRAMES`), which means more parts and a longer job; "Don't line up" parts are 121.
-  (A single 121-frame aligned clip already fails today for the same 96-frame reason; not changed here.)
+  reason ("Turn Align Motion off or the whole-driver option off"). The phone's "fit" (align) mode takes 121 distinct
+  source frames (`ALIGNED_MAX_PART_FRAMES`), so its parts are at most 121 frames, the same as "Don't line up" parts.
 - The Pose cache is not offered with the two-shot option (1.5.0 has no pairing) and is a per-job choice for a plain clip or a whole-driver clip.
   With it on, a single clip swaps the engine record to 1.5.0 and prepares the driver again for it (the prepared record names its workflow).
 - The desktop host still prepares a single-clip driver while the whole-driver option is on; that preparation is not used by the queue (wasted CPU,
