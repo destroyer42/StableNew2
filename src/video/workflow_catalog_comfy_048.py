@@ -57,7 +57,7 @@ def pairs_on_comfy_048(
     }
 
 
-def comfy_048_base(identity: tuple[str, str]) -> tuple[str, str]:
+def comfy_048_base(identity: tuple[object, object]) -> tuple[object, object]:
     """The workflow identity a v0.48.2 copy was made from, or the one given when it is not a copy."""
 
     return next(
