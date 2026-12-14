@@ -28,7 +28,7 @@ from src.controller.storyboard_submission_service import StoryboardSubmissionSer
 from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
-from src.video import storyboard_mix
+from src.video import storyboard_mix, workflow_registry
 from src.video.sequence_ledger import sha256_of
 from src.video.storyboard_motion import lengths_on_cut, prepare_driver_window
 from src.video.storyboard_tree_store import StoryboardTreeStore
@@ -296,6 +296,30 @@ def test_confirming_queues_one_take_that_follows_the_movement(env: SimpleNamespa
     assert take.motion.workflow_id == WAN_ANIMATE2_CONTINUE_ID
     assert take.prompt == "the person waves, she turns"
     assert njr.stage_chain
+
+
+def test_after_the_drive_default_moves_the_phone_take_names_the_v048_continuation(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(
+        workflow_registry.OWNER_PICKER_VERSIONS, "wan_animate2_drive_i2v_v1", "1.6.0"
+    )
+    ask = _ask(env, start=0.5, frames=49)
+    spec = continue_motion.motion_spec(REG)
+
+    built = continue_motion.take(
+        spec,
+        ask,
+        continue_motion.movement(SimpleNamespace(motion_library=lambda: env.library), ask),
+        16,
+    )
+
+    assert (built.workflow_id, built.workflow_version) == (WAN_ANIMATE2_CONTINUE_ID, "1.2.0")
+    # Driving-frame timing is not yet verified for the v0.48.2 revision, so it is refused, not queued.
+    compiled = _compile(env, ask, "she turns")
+    with pytest.raises(continue_motion.MotionRefused):
+        compiled.build(_admit(env))
+    assert env.desktop.njrs == []
 
 
 # ------------------------------------------------------------------------------------------------- refusals

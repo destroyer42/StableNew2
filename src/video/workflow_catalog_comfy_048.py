@@ -57,6 +57,15 @@ def pairs_on_comfy_048(
     }
 
 
+def comfy_048_base(identity: tuple[str, str]) -> tuple[str, str]:
+    """The workflow identity a v0.48.2 copy was made from, or the one given when it is not a copy."""
+
+    return next(
+        ((wid, base) for wid, base, version in COMFY_048_VERSIONS if (wid, version) == identity),
+        identity,
+    )
+
+
 def _requalified(base: WorkflowSpec, version: str) -> WorkflowSpec:
     defaults = deepcopy(dict(base.backend_defaults))
     defaults["picker_default"] = False
@@ -93,5 +102,6 @@ __all__ = [
     "COMFY_048_VERSION",
     "COMFY_048_VERSIONS",
     "build_comfy_048_specs",
+    "comfy_048_base",
     "pairs_on_comfy_048",
 ]

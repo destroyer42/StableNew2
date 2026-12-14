@@ -151,6 +151,13 @@ def test_the_profile_resolves_from_immutable_identity_and_only_for_the_speed_rev
             # LIMITS-VIDEO: longer-length revisions keep their base version's launch.
             (WAN_A14B_CK_LAUNCH_ID, "1.1.0"),
             (WAN_A14B_FULL_PICTURE_ID, "1.2.0"),
+            # VIDEO-01: each ComfyUI v0.48.2 copy launches as the version it copies.
+            (WAN_ANIMATE2_DRIVE_ID, "1.6.0"),
+            (WAN_ANIMATE2_DRIVE_ID, "1.7.0"),
+            ("wan_animate2_drive_continue_i2v_v1", "1.2.0"),
+            ("wan_animate2_drive_continue_i2v_v1", "1.3.0"),
+            (WAN_A14B_CK_LAUNCH_ID, "1.2.0"),
+            (WAN_A14B_FULL_PICTURE_ID, "1.3.0"),
         ]
     )
     assert (

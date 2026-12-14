@@ -42,14 +42,11 @@ from src.video.storyboard_motion import (
     MotionTakeError,
     default_length_on_cut,
     lengths_on_cut,
+    new_take_workflow,
 )
 from src.video.storyboard_original import OriginalPictureError, resolve_original_picture
 from src.video.storyboard_tree import StoryboardTreeError
 from src.video.wan_helper_loras import HELPER_LORAS_KEY
-from src.video.workflow_catalog_wan_animate2 import (
-    WAN_ANIMATE2_CONTINUE_ID,
-    WAN_ANIMATE2_CONTINUE_VERSION,
-)
 
 KEY_KIND: Final = "kind"
 KIND_PROMPT: Final = "prompt"
@@ -200,7 +197,7 @@ def movement(video: Any, ask: MotionAsk) -> Movement:
 
 def motion_spec(registry: Any) -> Any:
     try:
-        return registry.get(WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_CONTINUE_VERSION)
+        return registry.get(*new_take_workflow(registry))
     except KeyError as exc:
         raise refused("video_unavailable", NO_ENGINE) from exc
 
@@ -231,6 +228,8 @@ def take(spec: Any, ask: MotionAsk, found: Movement, cut_fps: int) -> MotionTake
             asset={"asset_id": found.asset_id, "sha256": found.sha256},
             start=ask.start,
             frame_count=frames,
+            workflow_id=spec.workflow_id,
+            workflow_version=spec.workflow_version,
         )
     except MotionTakeError as exc:
         raise refused("choice_unavailable", GONE) from exc

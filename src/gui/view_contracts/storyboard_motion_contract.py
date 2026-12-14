@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import ntpath
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
 from src.video.storyboard_motion import (
@@ -84,6 +84,7 @@ def motion_take(
     start: str,
     frames: int | None,
     controls: Mapping[str, str],
+    workflow: tuple[str, str] | None = None,
 ) -> tuple[MotionTake, list[str]]:
     """Row ``number``'s motion block and what stops it being sent.
 
@@ -115,6 +116,8 @@ def motion_take(
         frame_count=DEFAULT_MOTION_FRAMES if frames is None else frames,
         operator_controls=values,
     )
+    if workflow is not None:
+        take = replace(take, workflow_id=workflow[0], workflow_version=workflow[1])
     return take, problems
 
 
