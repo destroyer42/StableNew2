@@ -160,7 +160,7 @@ class BatchInboxService:
             if self._on_pass is not None:
                 try:
                     self._on_pass()
-                except Exception:  # noqa: BLE001 - evidence never stops admission
+                except (OSError, RuntimeError, ValueError):
                     logger.warning("Batch outcomes could not be handed over", exc_info=True)
             try:
                 self.pickup.scan()
