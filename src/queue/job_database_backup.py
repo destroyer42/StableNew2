@@ -164,7 +164,6 @@ def back_up(
 
     folder = backup_folder(database)
     final = folder / f"{database.stem}-{now.astimezone(UTC):{_STAMP_FORMAT}}.sqlite3"
-    partial = final.with_name(final.name + ".partial")
     try:
         folder.mkdir(parents=True, exist_ok=True)
         _remove_partials(folder, database.stem)
@@ -177,6 +176,26 @@ def back_up(
                 f"{free / 1e9:.1f} GB is free in {folder}; a backup needs {2 * size / 1e9:.1f} GB "
                 "(twice the database size)",
             )
+    except OSError as exc:
+        return BackupOutcome("failed", str(exc))
+    outcome = copy_and_check(database, final, job_running=job_running, closing=closing, pages=pages)
+    if outcome.status == "made":
+        _prune(database, final)
+    return outcome
+
+
+def copy_and_check(
+    database: Path,
+    final: Path,
+    *,
+    job_running: Callable[[], bool] = lambda: False,
+    closing: Callable[[], bool] = lambda: False,
+    pages: int = PAGES_PER_STEP,
+) -> BackupOutcome:
+    """Copy ``database`` to ``final``, which gets that name only once the copy passed its check. Deletes no backup."""
+
+    partial = final.with_name(final.name + ".partial")
+    try:
         started = time.perf_counter()
         _copy(database, partial, job_running=job_running, closing=closing, pages=pages)
         check = check_database(partial, should_stop=closing)
@@ -195,7 +214,6 @@ def back_up(
         return BackupOutcome("failed", str(exc))
     finally:
         _unlink(partial)
-    _prune(database, final)
     return BackupOutcome("made", "", final)
 
 

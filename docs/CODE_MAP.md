@@ -1053,6 +1053,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `history_query.py`: Read-only, paged and filtered history queries over the ``jobs`` table
 - `idle_batch_eligibility.py`: Eligibility pieces for ``LOW`` idle-batch work; the queue's claim path stays the only decider
 - `job_database_backup.py`: Verified copies of the job database, and the check of the database on open (AUDIT-02)
+- `job_database_compact.py`: Store the repeated records of old job results once, then compact the job database (AUDIT-21C, offline only)
 - `job_history_store.py`: History projection contracts implemented by the SQLite job repository
 - `job_hygiene_report.py`: Read-only hygiene report for the job repository: where the space is and what a prune could remove
 - `job_model.py`: Job model for single-node execution
