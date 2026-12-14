@@ -17,7 +17,7 @@ named `StableNew2`.
 
 1. `STATUS.md` — current product/repository state and immediate priorities.
 2. `docs/ARCHITECTURE_v2.6.md` — runtime contracts and open architecture gaps.
-3. `docs/StableNew Roadmap v2.6.md` — the active MVP sequence.
+3. `docs/roadmap/ROADMAP.md` — every piece of open proposed work, with its state.
 4. `docs/StableNew_Coding_and_Testing_v2.6.md` — development and verification.
 5. `AGENTS.md` — concise operating contract for Codex and contributors.
 

@@ -4,7 +4,7 @@ Status: open
 
 **Status:** Approved product direction; implementation not started by this documentation package.
 **Scope:** Developer-experience support for StableNew, with optional read-only Proxmox AI-worker assistance and a separately gated image-analysis experiment.
-**Authority:** This is a supporting sequencing and decision record. `docs/StableNew Roadmap v2.6.md` remains the one active roadmap; `STATUS.md` remains current-state truth; `AGENTS.md` is the sole operating-rule authority. Current checkout/branch/SHA/diff and living subsystem docs supersede this plan.
+**Authority:** This is a supporting sequencing and decision record. `docs/roadmap/ROADMAP.md` is the one active roadmap; `STATUS.md` remains current-state truth; `AGENTS.md` is the sole operating-rule authority. Current checkout/branch/SHA/diff and living subsystem docs supersede this plan.
 **Planning snapshot:** 2026-11-22; verify all hardware, software, model, and repository facts anew at each phase.
 
 ## Product problem and outcome

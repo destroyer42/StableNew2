@@ -2,7 +2,6 @@
 
 Where to start; navigation, not authority. Read the feature record under `docs/Subsystems/` before changing a feature.
 Other modules: [`docs/CODE_MAP.md`](CODE_MAP.md) (generated). Size limits: [DOC_BUDGET](DOC_BUDGET.md).
-Longer earlier map: `git show 68d10d53:docs/CODEX_MAP.md`.
 `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`
 
 ## Start here by task
@@ -51,5 +50,6 @@ Ratcheted controllers may only shrink.
 ## Documentation authority
 
 `AGENTS.md`, then `STATUS.md`, then this map and the relevant section of `docs/ARCHITECTURE_v2.6.md` and
-`docs/StableNew_Coding_and_Testing_v2.6.md`; sequencing is in `docs/StableNew Roadmap v2.6.md`; product priorities in the
-[assessment entry point](assessments/README.md). Use Git history only when current evidence is insufficient.
+`docs/StableNew_Coding_and_Testing_v2.6.md`; open work: [roadmap](roadmap/ROADMAP.md)
+([video](roadmap/packages-video.md), [audit](roadmap/packages-audit.md), [phone](roadmap/packages-phone.md); its research:
+[1](roadmap/research/video_pathway.md) [2](roadmap/research/video_64gb.md) [3](roadmap/research/repo_audit.md) [4](roadmap/research/phone_redesign.md) [5](roadmap/research/token_use.md) [6](roadmap/research/job_database_trim.md)). Use Git history only when these fall short.
