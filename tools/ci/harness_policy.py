@@ -8,6 +8,9 @@ through a ``tests/`` helper. A pull request skips a harness test only when none 
 - a changed file is inside a ``tools/qualification/<name>/`` package the closure touches;
 - a changed data file sits beside a module in the closure, or a file in the closure names the changed file.
 
+A harness test that reads a whole source tree (``SOURCE_SCANS``) is also run by every change under that tree: what it
+checks is in files it never imports.
+
 Changes no graph describes (``run_all_reason``) skip nothing. A push to main and the scheduled runs skip nothing (see
 ``validation_plan.py``), and the shard artifacts list every skipped file as ``skipped_by_policy``. Standard library only.
 """
@@ -32,6 +35,16 @@ ALWAYS_RUN = (
     "tests/tools/test_img_forge_100_acceptance_driver.py",
     "tests/video/test_wan22_experimental_workflow.py",
 )
+#: Skippable tests that read every file of these top folders, so any change under one of them runs the test
+#: (``tests/tools/test_ci_harness_policy.py`` fails on a harness test that scans a tree and is not listed).
+SOURCE_SCANS = {
+    "tests/ai_assist/test_worker_pins.py": ("src", "tools", "config"),
+    "tests/tools/test_ai_vl220_candidate.py": ("src",),
+    "tests/tools/test_ai_vl220_invocation.py": ("src", "tools"),
+    "tests/tools/test_gui_port_742.py": ("src",),
+    "tests/tools/test_img115_harness.py": ("src",),
+    "tests/tools/test_vid110_qualification.py": ("src",),
+}
 #: The trees whose changes the rule can follow. A change anywhere else skips nothing.
 KNOWN_TREES = (*affected_tests.SOURCE_TREES, "config", "presets", "packs", "data", "docs")
 #: A string constant that is a module path (``a.b.c``) or a repo path to one, and nothing else.
@@ -201,6 +214,7 @@ def skipped_tests(changed: Iterable[str], active: Iterable[str], *, root: Path =
     closures = {test: graph.closure(test) for test in tests}
     reachable = set().union(*closures.values())
     touched = set(changed)
+    tops = {p.partition("/")[0] for p in changed}
     packages = tuple(sorted({_qualification_package(p) for p in changed} - {""}))
     data_folders = {p.rpartition("/")[0] for p in changed if not p.endswith(".py")}
     names = {p.rpartition("/")[2] for p in changed} - {"__init__.py"}
@@ -226,4 +240,8 @@ def skipped_tests(changed: Iterable[str], active: Iterable[str], *, root: Path =
 
     if graph.unreadable:
         return []  # an edge may be missing, so nothing is skipped
-    return [test for test in tests if not reached(closures[test])]
+    return [
+        test
+        for test in tests
+        if not reached(closures[test]) and not tops.intersection(SOURCE_SCANS.get(test, ()))
+    ]

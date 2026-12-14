@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import sys
 from pathlib import Path
@@ -147,6 +148,75 @@ def test_the_real_tree_keeps_the_required_importers_running() -> None:
     assert not set(required) & skippable
     assert set(required) <= set(active)
     assert skippable, "the policy found no harness test at all"
+
+
+def test_a_source_only_change_runs_every_source_scanning_test() -> None:
+    """PR 886: a change under ``src/`` alone once skipped a test that scans all of ``src/`` and broke main."""
+
+    active = census_shards.active_test_files(ROOT)
+    scanners = {test for test, trees in harness_policy.SOURCE_SCANS.items() if "src" in trees}
+    skipped = set(_skipped(ROOT, "src/a_new_module_nothing_imports.py"))
+    assert scanners <= set(active)
+    assert not scanners & skipped
+    assert skipped, "the other harness tests are still skipped"
+
+
+@pytest.mark.parametrize(
+    ("changed", "runs"), [("src/gui/panel.py", True), ("docs/data.json", False)]
+)
+def test_a_listed_scanner_runs_for_changes_under_its_trees(
+    tree: Path, monkeypatch: pytest.MonkeyPatch, changed: str, runs: bool
+) -> None:
+    monkeypatch.setattr(harness_policy, "SOURCE_SCANS", {HARNESS: ("src",)})
+    assert (HARNESS not in _skipped(tree, changed)) is runs
+
+
+_WALKS = {"glob", "rglob", "iterdir", "walk"}
+
+
+def _scans_a_source_tree(path: Path) -> bool:
+    """A function that walks a folder and names ``src`` (itself or through a module constant), or walks ``x / "tools"``."""
+
+    module = ast.parse(path.read_text(encoding="utf-8-sig"))
+
+    def strings(node: ast.AST) -> set[object]:
+        return {item.value for item in ast.walk(node) if isinstance(item, ast.Constant)}
+
+    constants = {
+        target.id: strings(node.value)
+        for node in module.body
+        if isinstance(node, ast.Assign) and isinstance(node.value, (ast.Tuple, ast.List))
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    for function in ast.walk(module):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        walked = [
+            node.func.value
+            for node in ast.walk(function)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in _WALKS
+        ]
+        if not walked:
+            continue
+        named = strings(function)
+        for node in ast.walk(function):
+            if isinstance(node, ast.Name):
+                named |= constants.get(node.id, set())
+        if "src" in named or any(
+            isinstance(receiver, ast.BinOp) and strings(receiver.right) == {"tools"}
+            for receiver in walked
+        ):
+            return True
+    return False
+
+
+def test_every_skippable_source_scanning_test_is_listed() -> None:
+    skippable = harness_policy.skippable(census_shards.active_test_files(ROOT), root=ROOT)
+    found = {test for test in skippable if _scans_a_source_tree(ROOT / test)}
+    assert found == set(harness_policy.SOURCE_SCANS), "keep harness_policy.SOURCE_SCANS current"
 
 
 def _run_census(tree: Path, out: Path, skip: list[str]) -> None:
