@@ -39,10 +39,7 @@ __all__ = [
 
 PLAN_FILE = Path(__file__).with_name("plan.json")
 NODE_FILE = (
-    Path(__file__).resolve().parents[3]
-    / "comfy_nodes"
-    / "stablenew"
-    / "stablenew_hold_frames.py"
+    Path(__file__).resolve().parents[3] / "comfy_nodes" / "stablenew" / "stablenew_hold_frames.py"
 )
 PLAN_SCHEMA = "stablenew.cont5-identity-plan.v1"
 ARMS = ("bernini_hold", "redraw", "motion")

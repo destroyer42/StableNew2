@@ -533,7 +533,9 @@ def read_comfy_launch_facts(config_manager: ConfigManager | None = None) -> Comf
         active_command=command,
         owns_runtime=owns,
         verified_launch_flags=active.verified_launch_flags if active is not None and owns else (),
-        owned_nodes=tuple(active.launched_owned_nodes.items()) if active is not None and owns else (),
+        owned_nodes=tuple(active.launched_owned_nodes.items())
+        if active is not None and owns
+        else (),
     )
 
 
