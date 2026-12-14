@@ -32,6 +32,7 @@ from src.video.managed_comfy_runtime import (
     plan_comfy_launch,
     workflow_launch_requirements,
 )
+from src.video.owned_comfy_nodes import OWNED_NODE_KIND
 from src.video.runtime_version_check import qualified_comfyui_version, runtime_version_warning
 from src.video.workflow_asset_integrity import configured_asset_issues
 from src.video.workflow_launch_attention import launch_attention
@@ -311,8 +312,18 @@ def _dependency_gates(
             PreflightGate("model_files", "Model files", GATE_UNKNOWN, unreadable),
             None,
         )
-    result = ComfyDependencyProbe().probe_workflow(spec, object_info=object_info)
+    declares_owned = any(d.dependency_kind == OWNED_NODE_KIND for d in spec.dependency_specs)
+    result = ComfyDependencyProbe().probe_workflow(
+        spec,
+        object_info=object_info,
+        launched_owned_nodes=dict(_launch_facts(probes).owned_nodes) if declares_owned else None,
+    )
     details = result.details
+    owned_problems = sorted(
+        f"{details[key]['locator']}: {details[key]['problem']}"
+        for key in result.missing_required
+        if details[key]["dependency_kind"] == OWNED_NODE_KIND
+    )
     missing_nodes = sorted(
         details[key]["locator"]
         for key in result.missing_required
@@ -352,6 +363,14 @@ def _dependency_gates(
             "Use a ComfyUI build and GPU that offer it, or choose another workflow version.",
         )
         if missing_options
+        else PreflightGate(
+            "nodes",
+            "Workflow nodes",
+            GATE_BLOCKED,
+            f"StableNew's own node is not ready: {'; '.join(owned_problems)}.",
+            "Let StableNew start its managed ComfyUI; it installs its own nodes at launch.",
+        )
+        if owned_problems
         else PreflightGate("nodes", "Workflow nodes", GATE_OK, f"{len(nodes)} stock nodes present.")
     )
     file_gate = (

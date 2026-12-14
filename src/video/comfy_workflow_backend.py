@@ -33,7 +33,7 @@ from src.utils.settings_storage import SETTINGS_FILENAME, resolve_settings_dir
 from src.utils.thread_registry import get_thread_registry
 from src.video.clip_finishing import FINISHING_KEY, finish_video_file, normalize_finishing
 from src.video.comfy_api_client import ComfyApiClient
-from src.video.comfy_dependency_probe import ComfyDependencyProbe
+from src.video.comfy_dependency_probe import ComfyDependencyProbe, missing_dependency_message
 from src.video.comfy_healthcheck import wait_for_comfy_ready
 from src.video.comfy_process_manager import (
     ComfyLaunchFailed,
@@ -67,6 +67,7 @@ from src.video.managed_comfy_runtime import (
     workflow_launch_requirements,
 )
 from src.video.motion_alignment_preparation import verify_aligned_dispatch
+from src.video.owned_comfy_nodes import OWNED_NODE_KIND
 from src.video.runtime_version_check import runtime_version_warning
 from src.video.seedvr2_upscale import (
     HISTORY_TIMEOUT_SECONDS as UPSCALE_HISTORY_TIMEOUT_SECONDS,
@@ -310,26 +311,6 @@ def _length_provenance(spec: Any, stage_config: Mapping[str, Any]) -> dict[str, 
         "fps": policy["fps"],
         "approximate_seconds": round(frame_count / policy["fps"], 1),
     }
-
-
-def _format_missing_dependency_message(spec: Any, dependency_result: Any) -> str:
-    missing_entries: list[str] = []
-    spec_by_id = {dependency.dependency_id: dependency for dependency in spec.dependency_specs}
-    for dependency_id in dependency_result.missing_required:
-        dependency = spec_by_id.get(dependency_id)
-        if dependency is None:
-            missing_entries.append(str(dependency_id))
-            continue
-        description = str(dependency.description or dependency.locator or "").strip()
-        if description:
-            missing_entries.append(f"{dependency_id} ({description})")
-        else:
-            missing_entries.append(str(dependency_id))
-    missing_text = ", ".join(missing_entries) if missing_entries else "unknown"
-    return (
-        f"Workflow '{spec.workflow_id}' missing required Comfy dependencies: {missing_text}. "
-        "Install the required workflow nodes/models for this workflow and restart ComfyUI before running the video_workflow stage."
-    )
 
 
 def _build_missing_runtime_message(base_url: str, reason: Exception | None = None) -> str:
@@ -1199,9 +1180,17 @@ class ComfyWorkflowVideoBackend:
         object_info = client.get_object_info()
         _raise_if_cancelled(token, "during the dependency request")
         probe = self._dependency_probe or ComfyDependencyProbe(client)
-        dependency_result = probe.probe_workflow(spec, object_info=object_info)
+        if any(d.dependency_kind == OWNED_NODE_KIND for d in getattr(spec, "dependency_specs", ())):
+            owner = self._resolve_process_manager()
+            dependency_result = probe.probe_workflow(
+                spec,
+                object_info=object_info,
+                launched_owned_nodes=owner.launched_owned_nodes if owner is not None else {},
+            )
+        else:
+            dependency_result = probe.probe_workflow(spec, object_info=object_info)
         if not dependency_result.ready:
-            raise RuntimeError(_format_missing_dependency_message(spec, dependency_result))
+            raise RuntimeError(missing_dependency_message(spec, dependency_result))
         unlisted = unlisted_helper_files(stage_config.get(HELPER_LORAS_KEY), object_info)
         if unlisted:
             raise RuntimeError(

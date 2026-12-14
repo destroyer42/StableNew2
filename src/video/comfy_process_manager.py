@@ -26,6 +26,7 @@ from src.video.managed_comfy_runtime import (
     verify_a14b_launch_args,
     workflow_launch_requirements,
 )
+from src.video.owned_comfy_nodes import install_owned_nodes
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +102,7 @@ class ComfyProcessManager:
         self._managed: ManagedProcess | None = None
         self._running_command: tuple[str, ...] = ()
         self._verified_launch_flags: tuple[str, ...] = ()
+        self._owned_nodes: dict[str, str] = {}
         self._launch_attention_profile: str | None = None
         self._verified_attention_profile: str | None = None
         self._last_tails: tuple[list[str], list[str]] = ([], [])
@@ -146,6 +148,12 @@ class ComfyProcessManager:
     @property
     def verified_launch_flags(self) -> tuple[str, ...]:
         return self._verified_launch_flags if self.is_running() else ()
+
+    @property
+    def launched_owned_nodes(self) -> dict[str, str]:
+        """StableNew node files (and SHA-256) verified in the install just before this process started."""
+
+        return dict(self._owned_nodes) if self.is_running() else {}
 
     @property
     def launch_attention_profile(self) -> str | None:
@@ -313,6 +321,7 @@ class ComfyProcessManager:
             )
         except ValueError as exc:
             raise ComfyStartupError(str(exc)) from exc
+        owned_nodes = install_owned_nodes(command, self._config.working_dir)
         managed = self._process_factory(
             list(command),
             cwd=self._config.working_dir,
@@ -329,6 +338,7 @@ class ComfyProcessManager:
         self._managed = managed
         self._running_command = command
         self._verified_launch_flags = required
+        self._owned_nodes = owned_nodes
         self._launch_attention_profile = attention_profile
         self._verified_attention_profile = None
         self._stopped = False
@@ -354,6 +364,7 @@ class ComfyProcessManager:
         self._managed = None
         self._running_command = ()
         self._verified_launch_flags = ()
+        self._owned_nodes = {}
         self._launch_attention_profile = None
         self._verified_attention_profile = None
         if _GLOBAL_COMFY_PROCESS_MANAGER is self:
@@ -522,6 +533,9 @@ def read_comfy_launch_facts(config_manager: ConfigManager | None = None) -> Comf
         active_command=command,
         owns_runtime=owns,
         verified_launch_flags=active.verified_launch_flags if active is not None and owns else (),
+        owned_nodes=tuple(active.launched_owned_nodes.items())
+        if active is not None and owns
+        else (),
     )
 
 

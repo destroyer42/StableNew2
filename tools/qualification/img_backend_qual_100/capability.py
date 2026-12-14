@@ -142,8 +142,8 @@ def capability_matrix() -> tuple[CapabilityRow, ...]:
                 Evidence(
                     K_CONFIG,
                     "config/managed_comfy_runtime.json",
-                    '"policy": "none"',
-                    "the managed runtime forbids custom nodes; Comfy core ships no detector inpaint",
+                    '"policy": "owned_only"',
+                    "the managed runtime forbids third-party custom nodes; Comfy core ships no detector inpaint",
                 ),
             ),
             "would need a custom-node policy change, a detector runtime and its own qualification",
@@ -341,8 +341,8 @@ def capability_matrix() -> tuple[CapabilityRow, ...]:
         ),
         Assessment(
             ABSENT,
-            (Evidence(K_CONFIG, "config/managed_comfy_runtime.json", '"policy": "none"'),),
-            "no custom nodes by contract",
+            (Evidence(K_CONFIG, "config/managed_comfy_runtime.json", '"policy": "owned_only"'),),
+            "no third-party custom nodes by contract",
         ),
         "unequal",
     )

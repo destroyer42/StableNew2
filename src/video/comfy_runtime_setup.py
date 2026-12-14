@@ -59,6 +59,8 @@ class ComfyLaunchFacts:
     owns_runtime: bool = False
     #: Switches checked against the selected CLI and passed to the owned child.
     verified_launch_flags: tuple[str, ...] = ()
+    #: StableNew's own node files (name, SHA-256) verified in the install when the owned child started.
+    owned_nodes: tuple[tuple[str, str], ...] = ()
 
     @property
     def resolved(self) -> ResolvedLaunchCommand:
