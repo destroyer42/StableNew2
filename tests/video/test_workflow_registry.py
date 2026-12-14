@@ -70,6 +70,7 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         ("wan22_fun_control_5b_canny_i2v_v1", "1.0.0"),
         ("wan22_fun_control_5b_canny_i2v_v1", "1.1.0"),
         ("wan22_fun_control_5b_canny_i2v_v1", "1.2.0"),  # VIDEO-01: v0.48.2
+        ("wan22_fun_control_5b_canny_i2v_v1", "1.3.0"),  # VIDEO-LIMITS-WARN
         ("wan22_fun_control_5b_pose_i2v_v1", "1.0.0"),
         ("wan22_i2v_a14b_4step_ck_v1", "1.0.0"),
         ("wan22_i2v_a14b_4step_ck_v1", "1.1.0"),  # LIMITS-VIDEO: the longer-length revision
@@ -96,6 +97,7 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         ("wan22_i2v_a14b_4step_v1", "1.6.0"),  # VIDEO-03A
         ("wan22_i2v_a14b_4step_v1", "1.7.0"),  # VIDEO-03A
         ("wan22_i2v_a14b_4step_v1", "1.8.0"),  # VIDEO-03A
+        ("wan22_i2v_a14b_4step_v1", "1.9.0"),  # VIDEO-LIMITS-WARN
         ("wan22_i2v_a14b_flf_v1", "1.0.0"),
         ("wan22_i2v_a14b_flf_v1", "1.1.0"),  # LIM-VIDEO full-picture sizes
         ("wan22_i2v_a14b_flf_v1", "1.2.0"),  # LIMITS-VIDEO: the longer-length revision
@@ -117,6 +119,7 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         ("wan22_ti2v_5b_i2v_v1", "1.5.0"),  # LIM-LONG 121-frame clips
         ("wan22_ti2v_5b_i2v_v1", "1.6.0"),  # LIMITS-VIDEO: the longer-length revision
         ("wan22_ti2v_5b_i2v_v1", "1.7.0"),  # VIDEO-01: v0.48.2
+        ("wan22_ti2v_5b_i2v_v1", "1.8.0"),  # VIDEO-LIMITS-WARN
         ("wan_animate2_drive_continue_i2v_v1", "1.0.0"),  # ANIM-LONG
         ("wan_animate2_drive_continue_i2v_v1", "1.1.0"),
         ("wan_animate2_drive_continue_i2v_v1", "1.2.0"),  # VIDEO-01: v0.48.2
@@ -134,6 +137,7 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         ("wan_animate2_prompt_i2v_v1", "1.2.0"),
         ("wan_animate2_prompt_i2v_v1", "1.3.0"),  # LIMITS-VIDEO: the longer-length revision
         ("wan_animate2_prompt_i2v_v1", "1.4.0"),  # VIDEO-01: v0.48.2
+        ("wan_animate2_prompt_i2v_v1", "1.5.0"),  # VIDEO-LIMITS-WARN
     ]
 
 

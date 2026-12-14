@@ -191,9 +191,9 @@ def test_engine_rows_show_both_engines_without_selecting_one_or_hiding_a_refusal
     assert by_id[ANIMATE].workflow_version == "1.6.0"
     assert by_id[ANIMATE].selected and not by_id[FUN].selected
     fun = by_id[FUN]
-    assert fun.workflow_version == "1.2.0" and fun.status == "Experimental trial (not qualified)"
+    assert fun.workflow_version == "1.3.0" and fun.status == "Experimental trial (not qualified)"
     assert fun.usable and "10000 MiB" in fun.resource and "16 GB" in fun.resource
-    assert fun.legal_lengths.startswith("17-49")
+    assert fun.legal_lengths.startswith("17-241")  # VIDEO-LIMITS-WARN
     assert any("4K" in text or "pre-scaled" in text for text in fun.limitations)
     assert "Align Motion is not available" in fun.required_preparation[-1]
     assert by_id[ANIMATE].legal_lengths.startswith("17-121")  # LIM-LONG: 121 frames

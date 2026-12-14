@@ -21,6 +21,7 @@ from src.video.video_workflow_intent import (
 )
 from src.video.workflow_catalog import WAN22_RUNTIME_VERSION, build_builtin_workflow_specs
 from src.video.workflow_catalog_comfy_048 import COMFY_048_VERSIONS
+from src.video.workflow_catalog_limit_revisions import WARN_REVISIONS
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_DRIVE_ID,
     WAN_ANIMATE2_PROMPT_ID,
@@ -144,9 +145,10 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             (WAN_ANIMATE2_PROMPT_ID, "1.3.0"),
             # VIDEO-01: v0.48.2 copies, experimental even where the copied version is approved.
             *((workflow_id, version) for workflow_id, _base, version in COMFY_048_VERSIONS),
+            *((revision.workflow_id, revision.version) for revision in WARN_REVISIONS),
         }
     )
-    assert len(states) == 73
+    assert len(states) == 77
 
 
 def test_only_approved_versions_are_runnable_without_opt_in() -> None:
@@ -168,7 +170,7 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         APPROVED_FRAMES_OUT,
         TI2V_LONGER,
     ]
-    assert len(registry.list_offerable_specs("comfy")) == 73
+    assert len(registry.list_offerable_specs("comfy")) == 77
 
 
 def test_registry_runs_the_approved_version_without_opt_in_and_keeps_older_ones_gated() -> None:

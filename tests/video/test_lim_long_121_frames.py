@@ -137,6 +137,7 @@ def test_the_new_versions_register_beside_the_old_ones_as_experimental() -> None
         WAN22_LONG_VERSION,
         "1.6.0",  # LIMITS-VIDEO: the longer-length revision
         "1.7.0",  # VIDEO-01: v0.48.2
+        "1.8.0",  # VIDEO-LIMITS-WARN
     ]
     assert REGISTRY.list_versions(WAN_ANIMATE2_DRIVE_ID) == [
         *ANIMATE_OLD_VERSIONS,
@@ -152,6 +153,7 @@ def test_the_new_versions_register_beside_the_old_ones_as_experimental() -> None
         "1.2.0",
         "1.3.0",
         "1.4.0",  # VIDEO-01: v0.48.2
+        "1.5.0",  # VIDEO-LIMITS-WARN
     ]
     for identity in (
         (WAN22_WORKFLOW_ID, WAN22_LONG_VERSION),
