@@ -20,6 +20,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from typing import Any
 
 from src.video.workflow_catalog_wan_a14b import (
     WAN_A14B_ASPECT_TARGETS,
@@ -150,7 +151,7 @@ WARN_REVISIONS: tuple[LimitRevision, ...] = (
 )
 
 
-def _with_warn_sizes(defaults: dict, sizes: tuple[tuple[int, int], ...]) -> str:
+def _with_warn_sizes(defaults: dict[str, Any], sizes: tuple[tuple[int, int], ...]) -> str:
     preparation = defaults["source_preparation"]
     preparation["aspect_targets"] = [{"width": width, "height": height} for width, height in sizes]
     preparation["run_sizes"] = [
