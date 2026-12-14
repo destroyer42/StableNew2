@@ -7,7 +7,7 @@ instructions ("Why: ..."), so the person rating knows what the run was for.
 
 The sitting uses the generic ``answer_file`` result adapter: answers are written to one JSON file beside the sitting
 and nothing else is changed (no ratings, ledger or evidence are written here; reading answers into a harness's own
-sheets, and the evidence a batch leaves, belong to IG-7 and IG-8). The clips are the output files that the batch's
+sheets belongs to IG-8; the evidence a batch leaves is ``outcome.py``). The clips are the output files that the batch's
 completed jobs recorded, read through the same reader the Rate lane uses.
 
 Convention, so a harness can read the answers back:
@@ -16,6 +16,8 @@ Convention, so a harness can read the answers back:
 - ``sitting == "pairs"``: outputs are paired in plan order (1st with 2nd, 3rd with 4th, ...) as clips ``A`` and ``B``;
   the choice is ``A``, ``B`` or ``tie``. A last unpaired output is left out. The pairs are not blind: the item id
   names the batch's job order, which a harness already knows.
+
+A batch that names a ``capability`` is always scored (one item per file) and each item also asks PASS, keep or fail.
 
 ``review.kind == "outputs"`` registers nothing. Registering twice is a no-op (the task id is made from the batch id),
 so a restart that finishes the same batch again changes nothing. This module has no Tk, network or GPU use.
@@ -47,6 +49,8 @@ ANSWER_FOLDER = "inbox_answers"
 MAX_ITEMS = 60
 _TITLE_LIMIT = 120
 _REASON_LIMIT = 300
+VERDICT_CRITERION = "verdict"
+VERDICTS = ("PASS", "KEEP", "FAIL")
 _SCORES = "scores"
 _PAIRS = "pairs"
 #: The same test the rating registration applies to outgoing text.
@@ -66,6 +70,21 @@ def one_line(text: str, limit: int) -> str:
 
     words = [word for word in str(text).split() if not _PC_PATH.search(word) and "\\" not in word]
     return " ".join(words)[:limit].rstrip()
+
+
+def _verdict_criterion() -> dict[str, Any]:
+    """IG-7: asked only of a batch that names a capability; its answers are the ledger's verdict."""
+
+    labels = ("Pass", "Keep", "Fail")
+    return {
+        "criterion_id": VERDICT_CRITERION,
+        "label": "Is it good enough?",
+        "type": "enum",
+        "required": True,
+        "options": [
+            {"value": value, "label": label} for value, label in zip(VERDICTS, labels, strict=True)
+        ],
+    }
 
 
 def _instructions(reason: str, sitting: str) -> str:
@@ -135,7 +154,8 @@ class BatchRatingSittings:
         folder = self.folder()
         if folder is None:
             return None
-        sitting = _PAIRS if batch.review.sitting == _PAIRS else _SCORES
+        # A verdict is per output, and a pairs sitting allows only a choice: a capability batch is scored.
+        sitting = _PAIRS if batch.review.sitting == _PAIRS and not batch.capability else _SCORES
         outputs = self._outputs(job_ids)
         items = _items(sitting, outputs)
         if not items:
@@ -150,7 +170,7 @@ class BatchRatingSittings:
             "instructions": _instructions(batch.reason, sitting),
             "created_at": self._created_at(folder / f"{task_id}.json"),
             "root": str(folder / ANSWER_FOLDER),
-            "criteria": _criteria(sitting),
+            "criteria": _criteria(sitting) + ([_verdict_criterion()] if batch.capability else []),
             "items": items,
             "result": {
                 "adapter": "answer_file",

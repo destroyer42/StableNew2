@@ -119,6 +119,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: Idle-batch inbox: the batch file format, its pickup, planning and admission (IDLE-GPU-100 slices IG-2, IG-3)
 - `controls.py`: One row per admitted inbox batch, and the owner's commands on it: Hold, Resume, Cancel, OK, Hold all batches
+- `outcome.py`: IG-7: what a rated idle-GPU batch leaves for the capability ledger
 - `paths.py`: Source-path rules: absolute local files under an allowed root, with links resolved before the root check
 - `pickup.py`: Take each batch file from ``incoming\`` once, check it, and file it as received, duplicate or rejected
 - `planning.py`: Plan a received batch into compiled job records, one planner per intent kind (IDLE-GPU-100 slice IG-3)
@@ -1053,6 +1054,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `history_query.py`: Read-only, paged and filtered history queries over the ``jobs`` table
 - `idle_batch_eligibility.py`: Eligibility pieces for ``LOW`` idle-batch work; the queue's claim path stays the only decider
 - `job_database_backup.py`: Verified copies of the job database, and the check of the database on open (AUDIT-02)
+- `job_database_compact.py`: Store the repeated records of old job results once, then compact the job database (AUDIT-21C, offline only)
 - `job_history_store.py`: History projection contracts implemented by the SQLite job repository
 - `job_hygiene_report.py`: Read-only hygiene report for the job repository: where the space is and what a prune could remove
 - `job_model.py`: Job model for single-node execution

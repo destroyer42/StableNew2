@@ -196,7 +196,7 @@ export function infoPanel(item, other, slots = null) {
       el("a", { href: mediaUrl(side, "original"), target: "_blank", rel: "noopener", text: "Open full size" }),
     ];
   };
-  const panel = el("div", { class: "info moreinfo", hidden: "" }, [
+  const panel = el("div", { class: "info moreinfo", hidden: "", hook: "info.panel" }, [
     ...sides.flatMap(about),
     item.kind === "image" ? el("p", { class: "muted", text: "Double-tap the picture for full resolution." }) : null,
   ]);

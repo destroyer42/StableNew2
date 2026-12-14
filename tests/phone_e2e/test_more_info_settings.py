@@ -11,15 +11,13 @@ CI-only (the browser is not installed locally).
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, pair, wait_for
+from tests.phone_e2e.harness import RUN, hook, pair, wait_for
 from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists
 
-MORE_INFO = re.compile("More info")
 PROMPT = "portrait of a sailor, golden hour"
 FOUND = {
     "kind": "image",
@@ -90,7 +88,7 @@ def open_info(phone, gateway, *, claims: bool = True, away: bool = False) -> dic
     if not away:
         gateway.outbox_page()  # the PC has been seen
     phone.goto(f"/#/triage/{RUN}/{item['library_id']}")
-    phone.get_by_role("button", name=MORE_INFO).click()
+    hook(phone, "triage.info").click()
     return item
 
 
@@ -110,7 +108,7 @@ def answered(phone, gateway, item: dict[str, Any]):
             "result": {"item_settings": FOUND},
         },
     )
-    panel = phone.locator(".stage .info")
+    panel = hook(phone, "triage.info-sheet").locator("[data-hook='info.panel']")
     expect(panel.get_by_role("heading", name="Full settings")).to_be_visible()
     return panel
 
@@ -138,10 +136,8 @@ def test_more_info_shows_the_full_settings_and_copies_a_prompt(phone, gateway) -
     expect(copy).to_have_text("Copied")
     assert phone.evaluate("window.copied") == PROMPT
 
-    phone.get_by_role(
-        "button", name=MORE_INFO
-    ).click()  # closed and opened again: the PC is not asked again
-    phone.get_by_role("button", name=MORE_INFO).click()
+    hook(phone, "triage.info-close").click()  # closed and opened again: the PC is not asked again
+    hook(phone, "triage.info").click()
     expect(panel.get_by_role("heading", name="Full settings")).to_be_visible()
     phone.wait_for_timeout(500)
     assert not controls(gateway, "item_settings")
@@ -187,7 +183,7 @@ def test_save_as_recipe_sends_the_pc_its_own_values_and_saves_only_on_save(phone
 def test_with_the_pc_away_the_panel_says_when_the_settings_appear(phone, gateway) -> None:
     open_info(phone, gateway, away=True)
 
-    panel = phone.locator(".stage .info")
+    panel = hook(phone, "triage.info-sheet").locator("[data-hook='info.panel']")
     expect(
         panel.get_by_text("The full prompt and settings appear here when the PC is back.")
     ).to_be_visible()
@@ -198,7 +194,7 @@ def test_with_the_pc_away_the_panel_says_when_the_settings_appear(phone, gateway
 def test_an_older_pc_is_never_asked(phone, gateway) -> None:
     open_info(phone, gateway, claims=False)
 
-    panel = phone.locator(".stage .info")
+    panel = hook(phone, "triage.info-sheet").locator("[data-hook='info.panel']")
     expect(panel.get_by_text("Seed: 42", exact=True)).to_be_visible()
     expect(panel.get_by_role("heading", name="Full settings")).to_have_count(0)
     assert not controls(gateway, "item_settings")

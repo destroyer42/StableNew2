@@ -270,3 +270,34 @@ def test_staleness_exit_codes(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cli_main(["stale", "--check"]) == 1
     monkeypatch.setattr(staleness, "_git", lambda root, *args: "true")  # shallow clone
     assert staleness.main(["--check"]) == 0
+
+
+def test_an_idle_batch_packet_writes_its_run_and_rating_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, copy_of_ledger: Path
+) -> None:
+    _sitting(monkeypatch, "done")
+    capability = "VID-Q1.svd-xt-native"
+    packet = {
+        "batch_id": "made-up-batch",
+        "job_ids": ["j1", "j2"],
+        "peaks": {"peak_vram_mib": 10240.0, "peak_ram_mib": 30720.0, "app_commit": SHA},
+        "sitting_id": "s1",
+        "rated_by": "owner",
+        "verdict": "KEEP",
+        "rated_on": "2026-12-02",
+        "supports": "",
+        "capability": capability,
+    }
+
+    def write() -> list[record.Recorded]:
+        return record.record_batch(packet, folder=tmp_path, ledger_path=copy_of_ledger)
+
+    first = write()
+    text = copy_of_ledger.read_bytes()
+
+    assert [r.changed for r in first] == [True, True]
+    assert first[-1].has_run and first[-1].has_pass
+    assert [r.changed for r in write()] == [False, False]
+    assert copy_of_ledger.read_bytes() == text
+    with pytest.raises(record.RecordRefused, match="no capability"):
+        record.record_batch({**packet, "capability": "nope"}, folder=tmp_path)

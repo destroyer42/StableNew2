@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from tests.review_gateway_service.test_feature_styles import selectors, styled
 
-OWN = {"hint", "tags", "viewer", "viewer-status", "viewer-close"}
+#: PHONE-UX-11: the picture that zooms where it is, and the half sheet the Info button opens.
+OWN = {"hint", "tags", "viewer", "viewer-status", "viewer-close", "zoomable", "info-sheet"}
 #: Owner, 2026-11-29: an item's actions are in its workflow's sheet, opened from the band's second line (older PC) or
 #: the chip row's button.
 TOOLS = {"toolline", "tool-sheet", "tool-sheet-head"}
@@ -40,6 +41,7 @@ CONTEXT = {"stage", "chips", "note-line", "rescue", "selectbar"} | {
     "laneline",  # the tray holds the lane line; it is core.css's
     "muted",
     "refused",
+    "info",  # the info panel is core.css's; in the sheet it is no band over the picture
 }
 
 

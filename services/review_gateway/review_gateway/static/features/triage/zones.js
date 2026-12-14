@@ -5,6 +5,7 @@
 
 import { back, closeSheet, el, sheet } from "../../core/dom.js";
 import { icon } from "../../core/kit/icons.js";
+import { openSheet } from "../../core/kit/sheet.js";
 import { statusChip } from "../../core/kit/status.js";
 import { t } from "../../core/labels.js";
 import { mediaOf } from "../../core/lists.js";
@@ -56,6 +57,21 @@ function openMore(item, title, openViewer) {
   );
 }
 
+// PHONE-UX-11: Info, in a half sheet: the item's panel (info/moreinfo.js, with what other features add to it). The
+// panel waits hidden in the stage and is lent to the sheet, so what it has read from the PC is there the next time.
+function openInfo(info) {
+  const home = info.parentNode;
+  info.hidden = false;
+  const close = el("button", { type: "button", text: t("core.close"), onclick: closeSheet, hook: "triage.info-close" });
+  const node = openSheet({ title: t("triage.info"), size: "half" }, info, el("div", { class: "sheet-actions" }, [close]));
+  node.classList.add("info-sheet");
+  node.dataset.hook = "triage.info-sheet";
+  node.addEventListener("sheetclosed", () => {
+    info.hidden = true;
+    home.append(info);
+  });
+}
+
 // Where the item is in its list: the words and the line under them. Again once a page arrives (ahead.js).
 export function showPlace(node, index, total) {
   node.firstChild.textContent = t("triage.position", { n: index + 1, total });
@@ -78,7 +94,7 @@ function strip({ item, title, index, total, atStart, atEnd, step, info, openView
     position,
     next,
     el("div", { class: "strip-status" }),
-    control("info", t("triage.info"), () => (info.hidden = !info.hidden), "triage.info"),
+    control("info", t("triage.info"), () => openInfo(info), "triage.info"),
     control("more", t("triage.more"), () => openMore(item, title, openViewer), "triage.more"),
   ]);
 }

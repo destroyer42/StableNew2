@@ -30,7 +30,9 @@ REFERENCE_MARKER: Final = f'"{REFERENCE_KEY}"'
 MIN_BLOCK_CHARS: Final = 256
 
 
-def _dumps(value: Any) -> str:
+def canonical_json(value: Any) -> str:
+    """The text ``JobRepository`` stores and the hash of a body is taken from."""
+
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
@@ -48,7 +50,7 @@ def externalize(result: Any) -> tuple[Any, dict[str, str]]:
             return value
         if key not in BLOCK_KEYS:
             return copied
-        body = _dumps(copied)
+        body = canonical_json(copied)
         if len(body) < MIN_BLOCK_CHARS:
             return copied
         digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
@@ -117,6 +119,7 @@ __all__ = [
     "MIN_BLOCK_CHARS",
     "REFERENCE_KEY",
     "REFERENCE_MARKER",
+    "canonical_json",
     "externalize",
     "restore",
     "restore_from",

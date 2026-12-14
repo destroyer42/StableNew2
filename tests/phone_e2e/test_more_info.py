@@ -6,7 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, pair
+from tests.phone_e2e.harness import RUN, hook, pair
 
 MORE_INFO = re.compile("More info")
 
@@ -29,10 +29,10 @@ def test_more_info_shows_what_made_an_item_as_text(phone, gateway) -> None:
     described = gateway.publish("described", info=info("txt2img → ADetailer", "123456789012345678"))
     pair(phone, gateway)
     phone.goto(f"/#/triage/{RUN}/{described['library_id']}")
-    panel = phone.locator(".stage .info")
+    panel = hook(phone, "info.panel")
     expect(panel).to_be_hidden()
 
-    phone.get_by_role("button", name=MORE_INFO).click()
+    hook(phone, "triage.info").click()
 
     for line in (
         "Path: txt2img → ADetailer",
@@ -51,9 +51,9 @@ def test_an_item_published_without_info_shows_what_it_has(phone, gateway) -> Non
     pair(phone, gateway)
     phone.goto(f"/#/triage/{RUN}/{old['library_id']}")
 
-    phone.get_by_role("button", name=MORE_INFO).click()
+    hook(phone, "triage.info").click()
 
-    panel = phone.locator(".stage .info")
+    panel = hook(phone, "triage.info-sheet").locator("[data-hook='info.panel']")
     expect(panel.get_by_text("Model: juggernaut", exact=True)).to_be_visible()
     expect(panel.get_by_text("Seed: 42", exact=True)).to_be_visible()
     expect(panel.get_by_text("Path:", exact=False)).to_have_count(0)

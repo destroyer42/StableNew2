@@ -152,3 +152,8 @@ body:has(.decide) #update { top: env(safe-area-inset-top); }
 /* A set width, inside the room the row leaves: the font must not push Undo onto the row. */
 body:has(.decide) #undo { bottom: env(safe-area-inset-bottom); right: var(--s2); width: 4.75rem; min-height: var(--target); padding: 0; }
 body:has(#undo:not([hidden])) .decide > .last { padding-right: 5.25rem; }
+
+/* PHONE-UX-11: the decide screen's picture takes its own pinch and drag (viewer.js), not the page's. */
+.decide > .stage.zoomable { touch-action: none; }
+/* The info panel in its half sheet is the sheet's own words, not a band over the picture (core.css). */
+.info-sheet .info { position: static; max-height: none; overflow: visible; padding: 0; background: none; }
