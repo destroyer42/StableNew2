@@ -80,7 +80,8 @@ def main() -> None:
     state = path.read_text(encoding="utf-8")
     if not names_session(state, payload.get("session_id") or ""):
         return
-    compact = compact_number(payload.get("transcript_path") or "", datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)  # noqa: UP017  (datetime.UTC needs Python 3.11; the launcher accepts 3.10)
+    compact = compact_number(payload.get("transcript_path") or "", now)
     context = message(state, path, compact)
     print(
         json.dumps(

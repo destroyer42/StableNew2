@@ -11,7 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -83,7 +83,7 @@ def state(tmp_path) -> Path:
 
 
 def _transcript(tmp_path: Path, ages: list[timedelta]) -> Path:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     records = [{"type": "user", "message": 'the text "compact_boundary" in a chat'}]
     for age in ages:
         stamp = (now - age).isoformat(timespec="milliseconds").replace("+00:00", "Z")
