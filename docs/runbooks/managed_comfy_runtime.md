@@ -44,7 +44,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap_managed_comfy_windo
 ```
 
 The default install is `%LOCALAPPDATA%\StableNew\ManagedComfy\v0.38.0-py313\{source,venv}`. Keep the
-install root short on Windows (long paths break deep packages). The helper:
+install root short (long paths break deep packages). The helper:
 
 1. validates the interpreter (standard-GIL 3.13, JIT off) and refuses anything else, including a reused venv
    created by another interpreter;

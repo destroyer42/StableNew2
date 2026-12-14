@@ -186,6 +186,7 @@ def test_the_process_manager_installs_before_it_starts_and_forgets_when_it_stops
             return alive
 
         def stop(self, **_kwargs) -> bool:
+            alive.poll = lambda: 0
             return True
 
         def is_running(self) -> bool:
