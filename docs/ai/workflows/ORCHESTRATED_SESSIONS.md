@@ -1,7 +1,8 @@
 # StableNew orchestrated sessions
 
 [AGENTS.md](../../../AGENTS.md) is the authority (section 7, token discipline). This page is the procedure for one session that
-starts others, and it applies [AI_MODEL_SELECTION.md](../../AI_MODEL_SELECTION.md) to each child.
+starts others; the [orchestrator skill](../../../.claude/skills/orchestrator/SKILL.md) says how that session takes over,
+keeps its state and stops. It applies [AI_MODEL_SELECTION.md](../../AI_MODEL_SELECTION.md) to each child.
 
 ## Every child gets its own model and effort
 
@@ -34,17 +35,17 @@ So:
 - children search large documents (`REVIEW_GATEWAY.md`, `IMAGE_PIPELINE.md`, `VIDEO_PIPELINE.md`, design documents) for
   the sections their package needs instead of reading them whole, and briefs name those sections;
 - do small merges, conflict fixes and publishing in the orchestrator rather than starting a session for them;
-- check the plan's usage before a new tranche, and past about 60% of the weekly limit, finish what is in flight first.
+- check the plan's usage before a new tranche, and from 85% of the weekly limit, finish what is in flight first.
 
 ## Keep the orchestrator context small
 
 Every turn re-reads the whole conversation; cached tokens are cheaper but still count toward plan usage. On 2026-11-29 an
-orchestrator at 80% of a 1M context re-read about 800k tokens per turn, even for one-line CI updates. A long-running
-orchestrator asks the owner to `/compact`, or hands off to a fresh orchestrator with a short brief (open PRs, sessions in
-flight, pending owner items), at about **200k tokens** of context (or 40-50% of a smaller window, whichever comes first)
-instead of waiting for the automatic compact near 97%. A percentage alone is too loose on a 1M window: on 2026-12-04 an
-orchestrator at 28% still re-read about 257k tokens per turn, and cache reads were about 93% of all tokens used. Everything
-needed to continue lives in the repository, PR bodies and handoff notes.
+orchestrator at 80% of a 1M context re-read about 800k tokens per turn, even for one-line CI updates. The PC's sessions
+therefore compact by themselves, in a 240k window.
+
+The orchestrator does not hand over at a token limit (owner, 2026-12-14). It stays in its session, lets auto-compact run and
+keeps everything needed to continue in its state file, which a hook prints again after each compact. It recommends a fresh
+orchestrator when a wave of packages is finished, or after about three compacts.
 
 Two habits keep the turn count down. Stop a background subagent (`TaskStop`) as soon as its report has arrived: one that
 still has background work of its own re-sends its report, and each re-send costs the orchestrator a full re-read (one
@@ -56,7 +57,7 @@ In the week to 2026-11-29, child sessions used about three-quarters of all token
 tokens per turn, as much as the orchestrator. A session cannot compact itself, so the orchestrator manages this:
 
 - one work package per child session; archive it after its PR merges instead of reusing it for unrelated follow-ups;
-- one limit for workers and the orchestrator: 200k tokens (owner, 2026-12-13). When a child reports, check its context
+- the limit for a package session is 200k tokens (owner, 2026-12-13). When a child reports, check its context
   (`get_usage` with its session id). Under 200k, send CI failures and review comments back to it. Past 200k with real
   work left, have it commit its work in progress, then start a fresh session with a short brief (branch, PR, the
   failing test or remaining step);
@@ -68,8 +69,8 @@ tokens per turn, as much as the orchestrator. A session cannot compact itself, s
 
 - Work proposed, or left over when a package ends, gets an inbox line in the same turn, and reports name what they left.
 - Before starting a package, read its row and its prompt there, not an older note. Package sessions do not edit the folder.
-- Before handing over, the orchestrator empties the inbox into rows and closes what merged, then names the roadmap commit in
-  its note. A hand-over note holds only what the roadmap cannot: running sessions, approvals in the owner's words, traps.
+- At the end of a wave, the orchestrator empties the inbox into rows and closes what merged, then names the roadmap commit
+  in its state file. That file holds only what the roadmap cannot: running sessions, approvals in the owner's words, traps.
 
 ## Merge order: re-run CI after a related merge
 

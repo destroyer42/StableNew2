@@ -141,6 +141,19 @@
     ]
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "for p in python3 python py; do \"$p\" -c \"import sys; sys.exit(sys.version_info < (3, 10))\" >/dev/null 2>&1 || continue; \"$p\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/orchestrator_state.py\" 2>/dev/null; break; done; exit 0",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Agent|Task",
