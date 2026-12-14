@@ -141,6 +141,7 @@ def test_both_versions_stay_registered_and_the_ui_offers_only_the_latest() -> No
         "1.4.0",
         "1.5.0",
         "1.6.0",  # VIDEO-01: opt-in, never the picker's version
+        "1.7.0",  # VIDEO-01-HELPERS: the v0.48.2 pose-cache copy
     ]
     listed = {
         record["workflow_id"]: record["workflow_version"]
