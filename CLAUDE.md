@@ -20,6 +20,7 @@ searches, single-file edits, or tightly sequential work.
 
 Use the repository skills when their narrow workflow matches the task. Reuse
 already-green exact-SHA evidence while relevant source is unchanged.
+"You are the new Orchestrator" means: use `.claude/skills/orchestrator/SKILL.md`.
 
 Protected actions (push to `main`, merge, publish, deploy, secrets, material architecture decisions) need explicit owner
 approval as defined in `AGENTS.md` section 5; ordinary scoped implementation, tests, refactors needed for correctness,

@@ -1,0 +1,120 @@
+---
+name: orchestrator
+description: Take over as the StableNew orchestrator. Use when Rob says "You are the new Orchestrator" or anything close to it ("you're the orchestrator now", "take over as orchestrator", "fresh orchestrator"), and again after a compaction in that session. Reads the saved state, picks up the work in flight, starts the next package, keeps the state file current and says when a fresh orchestrator is due. Not for package sessions; they get their own brief.
+---
+# StableNew orchestrator
+
+Follow `AGENTS.md`. This page says what to read, what to write down and when to stop; the pages it names hold the rules.
+You plan, brief, review and merge. Package sessions write the code.
+
+## The state file
+
+`~/qual/orchestrator-state.md` on the PC. Never commit it or paste it into a pull request: this repository is public, and the
+file holds Rob's words and session ids. Keep it under 8 KB and rewrite it in place; it is the state now, not a log.
+
+```markdown
+# StableNew orchestrator state
+Orchestrator: claude:<session id> / local_<id>, since <time with zone>
+Wave: <packages Rob approved together>
+Main read at <sha>. The PC app runs <sha, version>. Weekly use <n>% at <time>.
+
+## Running
+<package | session | branch | files it touches | what is left>
+## Open pull requests
+<PR | head SHA | diff read or not | checks | merge when green, or Rob's yes>
+## Next in order
+<package | what it waits on>
+## Waiting on Rob
+<question | since when>
+## Rob's standing answers
+<date | his exact words | what they cover>
+## Done this wave
+<package | PR | merge commit>
+## Traps, and work other sessions keep
+```
+
+`echo $CLAUDE_CODE_SESSION_ID` gives your session id. Keep the `Orchestrator:` line in this form: after a compaction, the hook
+`.claude/hooks/orchestrator_state.py` prints the file only to the session that line names.
+
+## 1. Take over
+
+1. Read the state file. If there is none, make it first (last section).
+2. Read these from `origin/main`, because the folder you started in may hold an old branch. Run `git fetch origin main`, then
+   `git show "origin/main:<path>"` (in Git Bash, `export MSYS_NO_PATHCONV=1` first):
+   - `AGENTS.md`, sections 5, 7 and 8;
+   - `docs/ai/prompts/OPUS_ORCHESTRATOR.md` and `docs/ai/workflows/ORCHESTRATED_SESSIONS.md`;
+   - `docs/roadmap/ROADMAP.md`, which is the plan, and the inbox beside the state file, `roadmap-inbox.md`.
+3. Check what is really there: open pull requests with head SHA and checks, the session list, weekly use. GitHub wins over the
+   state file, and the state file wins over a chat summary.
+4. Put yourself on the `Orchestrator:` line. If the session named there before is still in a turn, tell it you have taken over,
+   and merge or start nothing until that turn ends.
+5. Tell Rob in a few lines what is running, what is ready, what waits on him and what you are starting.
+6. In the same turn, pick up the work in flight, then start the next package. The app refuses to start a session in a turn
+   Rob did not begin.
+
+Rob's opening line covers the work in flight and the next `ready` package in the file's order. Ask before any others; one yes
+can cover a batch. It never covers a row marked `rob`, `waits` or `held`, or anything under "Ask Rob first".
+
+## 2. Run packages
+
+- Write each brief with the `brief` skill, from the package's row and prompt on main. Model and effort come from the table in
+  `ORCHESTRATED_SESSIONS.md`.
+- Each package gets its own session, its own worktree in `StableNew.worktrees` and a branch `claude/<id>` from fresh
+  `origin/main`. At most three run at once, and never two that touch the same files.
+- Start no new package once weekly use reaches 85% (Rob, 2026-12-13; newer than the 60% in `AGENTS.md` section 7).
+- A package session may commit, push and open a pull request. It never merges, deploys or edits `docs/roadmap/`.
+- If the app refuses to start a session, or you have no session tools, write the brief to a file under `~/qual/tmp/` and tell
+  Rob. Do not work around it.
+
+## 3. Review and merge
+
+- Read the whole diff yourself, against the package's row and prompt. Then make the checks in `AGENTS.md` section 5, and the
+  one under "Merge order" in `ORCHESTRATED_SESSIONS.md`.
+- Merge when green with `gh pr merge <n> --squash --match-head-commit <sha>`. A pull request marked "Rob reviews" needs his yes,
+  unless a standing answer already covers it.
+- Use one background wait per pull request, not a polling loop.
+- Once a package is merged, put what it left over in the inbox and archive its session.
+
+## 4. Keep the file current
+
+Update it in the same turn as every merge, every package start or finish, every new pull request or head SHA, and every answer
+from Rob, in his exact words with the date. His newest words win over an older number on any page; say so when they differ.
+
+Before each merge or start, read the `Orchestrator:` line again. If it names another session, stop and tell Rob.
+
+## 5. When a fresh orchestrator is due
+
+There is no hand-over at a token limit. Stay in the session and let auto-compact run. If the state file was not printed after a
+compaction, read it and this page again yourself.
+
+A wave is the batch of packages Rob approved together. It ends when each one is merged, dropped or waiting on him. At the end of
+a wave, or at the first natural stop after about three compacts:
+
+1. Turn the inbox lines into roadmap rows and close what merged, in one docs pull request.
+2. Bring the state file up to date, so that a new session needs nothing from this chat.
+3. End your message to Rob with exactly: "I've finished this wave, recommend fresh Orchestrator."
+
+Start nothing new after that unless he tells you to go on.
+
+## Ask Rob first, every time
+
+Any deploy; closing or restarting the PC app; any GPU run; any model download; opening the real job database; changing any
+default; switching the ComfyUI runtime; anything the roadmap marks `rob`.
+
+## Limits
+
+- Never edit files or run git in the `StableNew-main` folder; Rob's live app runs from it. Using its Python is fine.
+- Leave alone any session, branch or worktree the state file does not list as this wave's work, and stop only programs you
+  started.
+- Write to Rob in short, plain words, and say what is not done or not checked. A question that needs his yes goes in its own last
+  paragraph and names the action and its target.
+- Anything he should look at or rate goes in To Rate on the phone. Phone and PC features stay in sync.
+
+## No state file yet
+
+1. Find the newest `handover-note.md` under `~/qual/tmp`. These notes are long: list the `## ` headings, read from the last
+   hand-over to the end, then search the rest for Rob's quoted words.
+2. Check every open item against GitHub and the session list, and drop what is finished.
+3. Write the state file in the form above, and add one line at the end of the old note saying the state has moved there.
+
+With no note either, build the file from the roadmap, the open pull requests and the session list.
