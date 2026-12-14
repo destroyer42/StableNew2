@@ -338,7 +338,7 @@ def test_a_lane_picked_in_the_info_sheet_shuts_it_and_leaves_no_history(phone, g
     first = on_screen(phone)
 
     hook(phone, "triage.info").click()
-    hook(phone, "triage.info-sheet").get_by_role("button", name="Shelf", exact=True).click()
+    hook(phone, "triage.info-sheet").locator(".cr-more button").last.click()  # Shelf, ordered last
 
     expect(hook(phone, "core.sheet")).to_have_count(0)
     expect(hook(phone, "triage.position")).to_contain_text("2 / 3")
