@@ -175,6 +175,52 @@ def rating_evidence(
     return item
 
 
+def record_batch(
+    packet: Mapping[str, Any],
+    *,
+    folder: Path,
+    ledger_path: Path | None = None,
+    repo_root: Path = ledger_mod.REPO_ROOT,
+) -> list[Recorded]:
+    """IG-7: write one rated idle batch: its owner rating, and its run when the app's commit and peaks are known."""
+
+    path = Path(ledger_path or ledger_mod.LEDGER_PATH)
+    capability = str(packet["capability"])
+    entry = ledger_mod.load_ledger(path).get(capability)
+    if entry is None:
+        raise RecordRefused(f"no capability {capability} in the ledger")
+    identity = bound_identity(entry.identity)
+    count = len(packet["job_ids"])
+    rating = rating_evidence(
+        sitting_id=str(packet["sitting_id"]),
+        verdict=str(packet["verdict"]),
+        rated_by=str(packet["rated_by"]),
+        claim=f"Idle batch of {count} job(s): owner verdict {packet['verdict']}",
+        folder=folder,
+        applies_to=identity,
+        on=str(packet["rated_on"]),
+    )
+    items = []
+    peaks = packet.get("peaks") or {}
+    vram, ram = peaks.get("peak_vram_mib"), peaks.get("peak_ram_mib")
+    if peaks.get("app_commit") and vram and ram:
+        items.append(
+            run_evidence(
+                claim=f"Idle batch of {count} job(s) completed on the queue; machine-wide peaks",
+                source=f"record:inbox-batch {packet['batch_id']}",
+                exact_source=str(peaks["app_commit"]),
+                on=str(packet["rated_on"]),
+                vram_peak_gb=round(vram / 1024, 2),
+                ram_peak_gb=round(ram / 1024, 2),
+                applies_to=identity,
+            )
+        )
+    return [
+        add_evidence(capability, item, ledger_path=path, repo_root=repo_root)
+        for item in [*items, rating]
+    ]
+
+
 def _iso(value: str) -> str:
     try:
         return date.fromisoformat(value).isoformat()

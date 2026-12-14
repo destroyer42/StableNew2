@@ -3,6 +3,7 @@
 python -m tools.qualification.system840 ledger [--check] [--live] [--json] [--model-root DIR ...] [--hash]
 python -m tools.qualification.system840 usable [--json]            (the count STATUS.md quotes)
 python -m tools.qualification.system840 stale [--check] [--json]   (rows whose code changed after their evidence)
+python -m tools.qualification.system840 record-batch [--inbox DIR] [--folder DIR]
 python -m tools.qualification.system840 record-run --capability ID --claim TEXT --source S --exact-source SHA
     --date D --vram-gb N (--ram-peak-gb N | --ram-free-min-gb N) [--surface gui|driver]
 python -m tools.qualification.system840 record-outcome --capability ID --sitting ID --verdict PASS|KEEP|FAIL
@@ -172,6 +173,34 @@ def _cmd_record_outcome(args: argparse.Namespace) -> int:
     return _record(args.capability, build)
 
 
+def _cmd_record_batch(args: argparse.Namespace) -> int:
+    """Write every waiting idle-batch outcome once; a written packet is renamed so it is not read again."""
+
+    from src.app.batch_inbox.outcome import OUTCOME_FOLDER, PACKET_SUFFIX, RECORDED_SUFFIX
+    from src.app.batch_inbox.store import default_inbox_root
+    from src.app.review_gateway_ratings import default_rating_folder
+
+    outcomes = (args.inbox or default_inbox_root()) / OUTCOME_FOLDER
+    packets = sorted(outcomes.glob(f"*{PACKET_SUFFIX}"))
+    if not packets:
+        print("no batch outcome is waiting; nothing changed")
+        return 0
+    code = 0
+    for path in packets:
+        try:
+            results = record.record_batch(
+                json.loads(path.read_bytes()), folder=args.folder or default_rating_folder()
+            )
+        except (record.RecordRefused, OSError, ValueError, KeyError) as exc:
+            print(f"REFUSED {path.name}: {exc}", file=sys.stderr)
+            code = 3
+            continue
+        for result in results:
+            print(result.message())
+        path.replace(path.with_name(path.name.removesuffix(PACKET_SUFFIX) + RECORDED_SUFFIX))
+    return code
+
+
 def _cmd_plan(args: argparse.Namespace) -> int:
     args.out = plan_output(
         argparse.ArgumentParser(prog="system840 plan"), args.out, "system840", filename="plan.json"
@@ -314,6 +343,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--date")
     p.add_argument("--folder", type=Path)
     p.set_defaults(func=_cmd_record_outcome)
+    p = sub.add_parser("record-batch")
+    p.add_argument("--inbox", type=Path)
+    p.add_argument("--folder", type=Path)
+    p.set_defaults(func=_cmd_record_batch)
     p = sub.add_parser("plan")
     p.add_argument("--arm", required=True)
     p.add_argument("--stage", choices=("canary", "coverage"), required=True)

@@ -131,6 +131,7 @@ class BatchInboxService:
         estimate: Callable[[NormalizedJobRecord], float | None] | None = None,
         submit_reprocess: Callable[..., Any] | None = None,
         on_done: Callable[[Any, Sequence[str]], Any] | None = None,
+        on_pass: Callable[[], Any] | None = None,
     ) -> None:
         if window < 1:
             raise ValueError("the admission window is at least one job")
@@ -144,6 +145,8 @@ class BatchInboxService:
         self._submit_reprocess = submit_reprocess
         #: IG-5: called once with the batch file and its job ids as the batch finishes (the To Rate sitting).
         self._on_done = on_done
+        #: IG-7: called on every pass, to hand over the outcome of a batch rated since the last one.
+        self._on_pass = on_pass
         self._policy = SubmissionPolicy(priority=JobPriority.LOW)
         self._plans: dict[tuple[str, str, tuple[str, ...]], BatchPlan] = {}
         #: Job ids of each batch this process has planned, for the Queue panel's counts (read-only elsewhere).
@@ -154,6 +157,11 @@ class BatchInboxService:
 
     def tick(self) -> TickResult:
         with self._lock:
+            if self._on_pass is not None:
+                try:
+                    self._on_pass()
+                except Exception:  # noqa: BLE001 - evidence never stops admission
+                    logger.warning("Batch outcomes could not be handed over", exc_info=True)
             try:
                 self.pickup.scan()
             except OSError:

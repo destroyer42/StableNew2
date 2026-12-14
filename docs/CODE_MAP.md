@@ -119,6 +119,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: Idle-batch inbox: the batch file format, its pickup, planning and admission (IDLE-GPU-100 slices IG-2, IG-3)
 - `controls.py`: One row per admitted inbox batch, and the owner's commands on it: Hold, Resume, Cancel, OK, Hold all batches
+- `outcome.py`: IG-7: what a rated idle-GPU batch leaves for the capability ledger
 - `paths.py`: Source-path rules: absolute local files under an allowed root, with links resolved before the root check
 - `pickup.py`: Take each batch file from ``incoming\`` once, check it, and file it as received, duplicate or rejected
 - `planning.py`: Plan a received batch into compiled job records, one planner per intent kind (IDLE-GPU-100 slice IG-3)
