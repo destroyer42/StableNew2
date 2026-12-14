@@ -740,19 +740,23 @@ def build_batch_inbox_service(
             find_profile, offered_models, output_dir=lambda: str(output_root)
         ),
     }
+    root = inbox_root or default_inbox_root()
+    on_done, on_pass = _batch_sittings(app, rating_folder, root)
     return BatchInboxService(
-        InboxStore(inbox_root or default_inbox_root()),
+        InboxStore(root),
         jobs,
         planners,
         source_roots=source_roots,
         estimate=estimate,
-        on_done=_batch_sittings(app, rating_folder),
+        on_done=on_done,
+        on_pass=on_pass,
     )
 
 
-def _batch_sittings(app: Any, rating_folder: Path | None) -> Any:
-    """IG-5: the hook that registers a finished batch's To Rate sitting beside the sync ledger (``rating_tasks``)."""
+def _batch_sittings(app: Any, rating_folder: Path | None, inbox_root: Path) -> Any:
+    """IG-5/IG-7: ``(on_done, on_pass)``: register a finished batch's To Rate sitting, then hand over its verdict."""
 
+    from src.app.batch_inbox.outcome import OUTCOME_FOLDER, BatchOutcomes, app_commit
     from src.app.batch_inbox.rating_sitting import BatchRatingSittings
     from src.app.review_gateway_lanes import job_outputs_reader
     from src.review.review_lanes import default_index_path
@@ -766,7 +770,23 @@ def _batch_sittings(app: Any, rating_folder: Path | None) -> Any:
         except OSError:
             return None  # no local application data: no sitting is registered
 
-    return BatchRatingSittings(folder, job_outputs_reader(lambda: repository_of(app)))
+    sittings = BatchRatingSittings(folder, job_outputs_reader(lambda: repository_of(app)))
+
+    def job_entry(job_id: str) -> Any:
+        repository = repository_of(app)
+        return None if repository is None else repository.get_job(job_id)
+
+    outcomes = BatchOutcomes(
+        inbox_root / OUTCOME_FOLDER,
+        folder,
+        job_entry,
+        commit=app_commit(Path(__file__).resolve().parents[2]),
+    )
+
+    def on_done(batch: Any, job_ids: Any) -> None:
+        outcomes.finished(batch, job_ids, sittings(batch, job_ids))
+
+    return on_done, outcomes.collect
 
 
 def start_batch_inbox(app: Any, *, config_manager: Any = None) -> Any:
