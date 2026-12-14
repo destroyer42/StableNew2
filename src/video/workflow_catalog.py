@@ -6,6 +6,7 @@ from copy import deepcopy
 from dataclasses import replace
 from typing import Any
 
+from src.video.workflow_catalog_comfy_048 import build_comfy_048_specs
 from src.video.workflow_catalog_fun_control import (
     build_fun_control_spec,
     build_fun_control_trial_spec,
@@ -52,7 +53,8 @@ def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
         *build_ltx25_specs(),
         *build_ltx25_flf_specs(),
     )
-    return (*published, *build_limit_revision_specs(published))
+    revised = (*published, *build_limit_revision_specs(published))
+    return (*revised, *build_comfy_048_specs(revised))
 
 
 __all__ = [

@@ -35,6 +35,7 @@ from src.video.motion_source_readiness import (
     driving_frame_consumption,
     requested_output_timing,
 )
+from src.video.workflow_catalog_comfy_048 import COMFY_048_REVISION
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_BASELINE_VERSION,
     WAN_ANIMATE2_CONTROLS_VERSION,
@@ -422,7 +423,11 @@ def test_verified_revisions_are_the_catalog_provenance_revisions():
         revision = provenance.get("comfyui_revision")
         if revision and "pose_video" in spec.declared_input_names:
             seen.add(revision)
-    assert seen == set(VERIFIED_POSE_FRAME_CONSUMPTION_REVISIONS)
+            if revision == COMFY_048_REVISION:
+                # VIDEO-01: declared for v0.48.2 but never read or run there, so it stays unverified.
+                assert not driving_frame_consumption(spec).verified
+    assert COMFY_048_REVISION not in VERIFIED_POSE_FRAME_CONSUMPTION_REVISIONS
+    assert seen == set(VERIFIED_POSE_FRAME_CONSUMPTION_REVISIONS) | {COMFY_048_REVISION}
 
 
 def test_pinned_node_source_semantics_when_a_checkout_is_supplied():
@@ -699,6 +704,19 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan22_ti2v_5b_i2v_720p_v1@1.1.0": "31817bf45137e9eb91fb8b62f2305b150eb48bf8d04b157c8bad21e23a8325da",
         "wan22_ti2v_5b_i2v_v1@1.6.0": "8a24a4103343a3b316c3f031caa3875e11308434e107ab44e96b0d0ba8769180",
         "wan_animate2_prompt_i2v_v1@1.3.0": "511f75856520132e0353c101dc808af5117801935bcad93b7d094f5861923d8a",
+        # VIDEO-01: experimental v0.48.2 copies, pinned from their first registration.
+        "wan22_fun_control_5b_canny_i2v_v1@1.2.0": "cefb06fb75390bf027ba3e2cabbf1f537407722fdb5934f1fa5ecbaed620cd1b",
+        "wan22_i2v_a14b_4step_ck_v1@1.2.0": "24ff1e7fe57c4a95cf251bdb7059c465815039294fd47829170aa827950e0ed5",
+        "wan22_i2v_a14b_4step_full_picture_standard_v1@1.2.0": "96d3110824477fa0dc9d32e55c02249a578209d72389c9baf6e18251502a119c",
+        "wan22_i2v_a14b_4step_full_picture_v1@1.3.0": "013d372ba677d836fcb671a5bf3454b493fa7d7e17b561a612bb8dba61cf1978",
+        "wan22_i2v_a14b_4step_v1@1.5.0": "f00aae1e84636f698b6a06f8ae9de82e7687d03526e66aa03eee1f46f77fa11f",
+        "wan22_i2v_a14b_flf_v1@1.3.0": "cb21fd392c649f16b72c94437815594b5fcdac9a95d4c1e25b4d3036cd8b0854",
+        "wan22_i2v_a14b_svi@1.5.0": "f0c735856ed11d957dbd21e90c483baeccd4ac7d1b142eefec18f618f79f5f30",
+        "wan22_ti2v_5b_i2v_720p_v1@1.2.0": "569a6a7cee9e9f837fdd0380124138d4e07c42aed085a5ae55f1c0c8f7a8e24b",
+        "wan22_ti2v_5b_i2v_v1@1.7.0": "f65731b0bd3db0dc953579d28ed37422b1b6582311e9de827a3b4c6bec53f684",
+        "wan_animate2_drive_continue_i2v_v1@1.2.0": "f33a8fe553b637a78a8c9b33a65ed9ff0771269e0a8e882157c0bfbc1604c527",
+        "wan_animate2_drive_i2v_v1@1.6.0": "c12e08b51133674dade44e5e4ae9c1937d56299914f3e7aa254595eaf0f36f3b",
+        "wan_animate2_prompt_i2v_v1@1.4.0": "ea6748ce2538da592a28d3a09872ed08a8adfc64cc234abcdf3565c13c51406c",
     }
     actual = {}
     for spec in REGISTRY.list_specs_for_backend("comfy"):

@@ -18,6 +18,7 @@ import pytest
 
 from src.video.comfy_workflow_backend import _actual_runtime_identity
 from src.video.workflow_catalog import WAN22_RUNTIME_PROVENANCE, WAN22_RUNTIME_VERSION
+from src.video.workflow_catalog_comfy_048 import COMFY_048_VERSIONS
 from src.video.workflow_catalog_wan_a14b import WAN_A14B_ID as A14B_ID
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_DRIVE_ID,
@@ -25,6 +26,7 @@ from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_RUNTIME_PROVENANCE,
     WAN_ANIMATE2_RUNTIME_VERSION,
 )
+from src.video.workflow_contracts import WORKFLOW_GOVERNANCE_EXPERIMENTAL
 from src.video.workflow_registry import build_default_workflow_registry
 from tests.video.test_wan22_experimental_workflow import (
     WAN_ID,
@@ -160,16 +162,24 @@ def test_new_versions_are_registered_beside_the_old_ones(workflow_id: str) -> No
     registry = build_default_workflow_registry()
 
     expected_versions = ["1.0.0", "1.1.0", "1.2.0"] + {
-        WAN_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0"],  # 1.5.0: LIM-LONG, 1.6.0: LIMITS-VIDEO
-        WAN_ANIMATE2_PROMPT_ID: ["1.3.0"],  # LIMITS-VIDEO
-        WAN_ANIMATE2_DRIVE_ID: ["1.3.0", "1.4.0", "1.5.0"],  # PR-VID-ANIMATE-CK-WARM, LIM-LONG, ANIM-LONG
+        # 1.5.0: LIM-LONG, 1.6.0: LIMITS-VIDEO, 1.7.0: VIDEO-01
+        WAN_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0"],
+        WAN_ANIMATE2_PROMPT_ID: ["1.3.0", "1.4.0"],  # LIMITS-VIDEO, VIDEO-01
+        # PR-VID-ANIMATE-CK-WARM, LIM-LONG, ANIM-LONG, VIDEO-01
+        WAN_ANIMATE2_DRIVE_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0"],
     }.get(workflow_id, [])
     assert registry.list_versions(workflow_id) == expected_versions
     assert WAN22_RUNTIME_VERSION == WAN_ANIMATE2_RUNTIME_VERSION == "1.2.0"
     newest = _spec(workflow_id, "1.2.0")
     assert newest.pinned_revision == f"catalog:{workflow_id}@1.2.0"
+    video_01 = {(w, v) for w, _base, v in COMFY_048_VERSIONS}
     for version in registry.list_versions(workflow_id):
-        assert _spec(workflow_id, version).governance_state == EXPECTED_GOVERNANCE[(workflow_id, version)]
+        expected = (
+            WORKFLOW_GOVERNANCE_EXPERIMENTAL
+            if (workflow_id, version) in video_01
+            else EXPECTED_GOVERNANCE[(workflow_id, version)]
+        )
+        assert _spec(workflow_id, version).governance_state == expected
 
 
 @pytest.mark.parametrize("workflow_id", WORKFLOW_IDS)
