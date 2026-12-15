@@ -38,11 +38,11 @@ def assert_back_leaves_the_review(phone, home: str) -> None:
 def test_one_back_after_the_album_sheet_leaves_the_review(phone, gateway, how: str) -> None:
     home, entries = open_picker(phone, gateway)
     if how == "album":
-        phone.locator(".sheet").get_by_role("button", name="Portraits").click()
+        hook(phone, "album.choice").first.click()  # Portraits, the only album
     elif how == "run-only":
         hook(phone, "album.run-only").click()
     elif how == "new-name":
-        phone.get_by_label("New album name").fill("Test")
+        hook(phone, "album.name").fill("Test")
         hook(phone, "album.add").click()
     elif how == "cancel":
         hook(phone, "album.cancel").click()
@@ -76,11 +76,11 @@ def test_the_album_sheet_over_the_batch_sheet_leaves_one_step_to_go_back(
     tiles = phone.locator(".grid .tile")
     expect(tiles).to_have_count(2)
     long_press(phone, tiles.nth(0))
-    phone.get_by_role("button", name="Keep ▾").click()
+    hook(phone, "inbox.select-keep").click()
     hook(phone, "chips.choice").and_(phone.locator("[data-chip='gallery']")).click()
     expect(hook(phone, "album.run-only")).to_be_visible()
     if how == "album":
-        phone.locator(".sheet").get_by_role("button", name="Portraits").click()
+        hook(phone, "album.choice").first.click()  # Portraits, the only album
     else:
         hook(phone, "album.cancel").click()
     expect(hook(phone, "decide.apply")).to_be_visible()  # back on the batch sheet
