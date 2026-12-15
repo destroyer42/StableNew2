@@ -109,8 +109,10 @@ def pictures(store: Store, model: str | None, limit: int = LIMIT_MAX) -> list[di
         for row in db.execute(_CANDIDATES + _OLDEST_FIRST):
             key = (row["library_id"], row["sha256"])
             unit = row["stage_group_id"] or key
-            units.setdefault(unit, []).append(key)
             verdict = _verdict(row)
+            if verdict != "delete":
+                # A deleted version is never offered, so never a group's face.
+                units.setdefault(unit, []).append(key)
             if verdict == "delete" or (wanted is not None and model_key(row["model"]) != wanted):
                 continue
             kept, newest = ranks.get(unit, (False, ""))
