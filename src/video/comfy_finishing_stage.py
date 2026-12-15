@@ -70,6 +70,14 @@ UPSCALE_UNLOAD_WAIT_SECONDS = 30.0
 
 UPSCALE_UNLOAD_POLL_SECONDS = 1.0
 
+#: What leaves the clip unsmoothed instead of failing the job: the RIFE program's errors (``False``), and for the
+#: ComfyUI FILM pass (``True``) its errors too (a transport error is a RuntimeError).
+_RIFE_FAILURES = (SVDPostprocessError, SVDExportError, OSError)
+_SMOOTHING_FAILURES: dict[bool, tuple[type[Exception], ...]] = {
+    False: _RIFE_FAILURES,
+    True: (*_RIFE_FAILURES, RuntimeError, ValueError),
+}
+
 
 def _mapping_dict(value: Any) -> dict[str, Any]:
     if isinstance(value, Mapping):
@@ -104,7 +112,8 @@ def _is_cancelled(cancel_token: Any) -> bool:
     checker = getattr(cancel_token, "is_cancelled", None)
     try:
         return bool(checker()) if callable(checker) else False
-    except Exception:  # noqa: BLE001 - a broken token must not abort a healthy generation
+    except (AttributeError, OSError, RuntimeError, TypeError, ValueError):
+        # A broken token must not abort a healthy generation.
         return False
 
 
@@ -301,15 +310,8 @@ class ComfyFinishingSteps:
                             request=smoothing,
                             cancel_token=request.cancel_token,
                         )
-                except CancellationError:
-                    raise
-                except Exception as exc:
-                    # Warn and run: the generated clip is kept, unsmoothed, and the record says why. A ComfyUI pass
-                    # can fail in more ways than the RIFE program, so FILM keeps the clip on any of them.
-                    if not film and not isinstance(
-                        exc, (SVDPostprocessError, SVDExportError, OSError)
-                    ):
-                        raise
+                except _SMOOTHING_FAILURES[film] as exc:
+                    # Warn and run: the generated clip is kept, unsmoothed, and the record says why.
                     _raise_if_cancelled(request.cancel_token, "while the clip was smoothed")
                     reason = f"{type(exc).__name__}: {exc}"[:500]
                     logger.warning("The clip was not smoothed: %s", reason)
@@ -418,7 +420,7 @@ class ComfyFinishingSteps:
                 work_dir=work_dir,
                 build_graph=graph,
             )
-        except Exception as exc:
+        except (OSError, RuntimeError, ValueError, SVDExportError) as exc:
             _add_memory_warning(exc, warnings, token)
             raise
         return upscaled, {
