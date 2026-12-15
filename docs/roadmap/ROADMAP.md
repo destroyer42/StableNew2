@@ -4,7 +4,7 @@ Every piece of proposed work that is still open has one row here, so a compactio
 lose it. Session notes and chat summaries are not the plan; this file on `main` is. `STATUS.md` says what exists and holds
 the standing decisions; open pull requests and the session list say what is being worked on now.
 
-Reconciled with main at: 7630bd77
+Reconciled with main at: a8063229
 
 **States:** `ready` can start on a free slot. `waits` needs the named item or a PC run first. `rob` needs Rob's yes or answer.
 `held` is parked; do not start it. "Prompt" means a paste-ready brief, whose shared rules and merge rule apply.
@@ -51,8 +51,7 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | VIDEO-13B | Finishing run | waits | VIDEO-02 and 13A; Rob's yes to the RelayVSR weights | [prompt](packages-video.md) |
 | VIDEO-14 | StoryMem for story continuity | held | VIDEO-05B failing gate 2; non-commercial licence, no prompt written | [research](research/video_pathway.md) |
 | VIDEO-15 | torch.compile A/B | waits | VIDEO-02 | [prompt](packages-video.md) |
-| MOVE-HARNESS | The Wan-Move pilot harness `tools/qualification/wan_move/` (the MOVE-B part of the VIDEO-12 design, section 6) | ready | No prompt written | [research](research/video_pathway.md) |
-| MOVE-B | Wan-Move pilot run on the PC: a 17.14 GB download and about 2 hours of GPU | rob | MOVE-HARNESS; Rob's yes for the download and the run | [research](research/video_pathway.md) |
+| MOVE-B | Wan-Move pilot run on the PC: a 17.14 GB download and about 2 hours of GPU | rob | Running since 15 December (Rob's yes 14 December; he let the session pick the six pictures); then Rob rates the blind sitting in To Rate | [research](research/video_pathway.md) |
 | MOVE-81 | Wan-Move refuses more than 81 frames (as built in PR 896, the model is published for 5 s): keep, or warn like the other video limits | rob | Rob's answer | [research](research/video_pathway.md) |
 | MOVE-EDITORS | The path editors MOVE-C to MOVE-F, PC and phone together | held | A good MOVE-B pilot | [research](research/video_pathway.md) |
 | VIDEO-0482-DRIVE-TIMING | Verify driving-frame timing on ComfyUI v0.48.2 (`driving_frame_consumption.py`) so its driven and continuation versions can take a driving video (left by PR 892) | ready | Before VIDEO-02 moves the drive pin | [research](research/video_pathway.md) |
@@ -152,13 +151,16 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PC-WARM-FAMILY | GPU check of PR 876: a full-picture clip, then start-and-end within 120 s, is warm | waits | The PC app on a build with PR 876, then an idle-GPU slot | [plan](research/video_64gb.md) |
 | RATING-RECORDS | Docs pull request recording the two rated runs of 13 December in their packages and STATUS.md: mixed prompt and motion clips (4 of 4 kept, 3 joins "partly"), A14B identity clips (Q1 and A3 tie, 6 of 6 each) | ready | | [mixed clips](../work_packages/STORY-MIX_prompt_and_motion_takes.md), [identity](../work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md) |
 | TOKEN-STARTUP | Shrink what a session loads at start (about 73k tokens) | rob | Rob choosing among the proposals made on the PC | [research](research/token_use.md) |
-| PC-UPDATE-1214 | Update the PC app and the phone gateway from 1.1.121 (91b7790d) to main: PRs 883 to 896 are not deployed | rob | Rob's yes; the app closes and restarts | [research](research/video_pathway.md) |
 | VIDEO-04-PC-CHECK | On the PC, a managed ComfyUI start installs and loads `stablenew_hold_frames.py` and the full runtime verifier passes (left by PR 884) | rob | PC-UPDATE-1214; Rob's yes for the run | [research](research/video_pathway.md) |
+| PHONE-ADMIN-GRANT | Rob's phone lacks the "admin" pairing grant, so the phone's PC status view hides "Update" (`status.js` canUpdate); the grant is offered from the PC app's Update dialog. Pair it, or decide the phone should say why the button is missing | rob | Rob's choice | [design](../work_packages/LAUNCH-UPDATE_remote_restart.md) |
+| QUEUE-STALL-1214 | The PC app wrote a `queue_runner_stall` diagnostic about 100 s into an A14B video job (21:26 EST, 14 December); check whether the stall detector misfires on long video jobs | ready | | No prompt written; [research](research/video_pathway.md) |
 
 ## Closed
 
 | Id | How it closed |
 |---|---|
+| MOVE-HARNESS | PR 898 |
+| PC-UPDATE-1214 | Done 15 December: both gateways and the PC app (1.1.138) on 7630bd77 |
 | VIDEO-01-HELPERS | PR 888 |
 | VIDEO-LIMITS-WARN | PR 895, on Rob's "yes warn" (14 December) |
 | VIDEO-04 | PR 884 |
