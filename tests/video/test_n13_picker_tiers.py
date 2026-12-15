@@ -26,6 +26,7 @@ ARMS = {
     "wan22_i2v_a14b_svi",
     "wan22_fun_control_5b_pose_i2v_v1",
     "ltx25_distilled_i2v_audio_v1",
+    "wan21_magref_i2v_v1",  # VIDEO-07A: unrated trial
 }
 ALWAYS = {
     "wan22_i2v_a14b_4step_v1",

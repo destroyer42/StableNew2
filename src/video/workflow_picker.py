@@ -88,6 +88,11 @@ _PICKER_TIERS: Mapping[str, PickerTier] = {
         "never recommended or preselected (its governance stays experimental). Queueing needs the licence "
         "confirmation.",
     ),
+    "wan21_magref_i2v_v1": PickerTier(
+        TIER_EXPERIMENTAL_ONLY,
+        "Unrated trial (VIDEO-07A): MAGREF reference-to-video on Wan 2.1; weights not downloaded yet; never "
+        "recommended or preselected.",
+    ),
     "ltx25_distilled_i2v_audio_v1": PickerTier(
         TIER_EXPERIMENTAL_ONLY,
         "Unrated candidate (LTX-2.5 distilled, with audio). Queueing needs the licence confirmation.",
@@ -128,6 +133,7 @@ _SHORT_NAMES: Mapping[str, str] = {
     "wan_animate2_prompt_i2v_v1": "Animate-2 prompt",
     "wan22_fun_control_5b_canny_i2v_v1": "Fun Control",
     "wan22_fun_control_5b_pose_i2v_v1": "Fun Pose",
+    "wan21_magref_i2v_v1": "MAGREF",
     "ltx25_distilled_i2v_v1": "LTX-2.5",
     "ltx25_distilled_i2v_audio_v1": "LTX-2.5 audio",
     "ltx25_distilled_flf_v1": "LTX-2.5 start/end",

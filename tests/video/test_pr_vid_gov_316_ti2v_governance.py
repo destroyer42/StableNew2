@@ -148,11 +148,13 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             # VIDEO-01: v0.48.2 copies, experimental even where the copied version is approved.
             *((workflow_id, version) for workflow_id, _base, version in COMFY_048_VERSIONS),
             *((revision.workflow_id, revision.version) for revision in WARN_REVISIONS),
+            # VIDEO-07A: experimental MAGREF reference canvas.
+            ("wan21_magref_i2v_v1", "1.0.0"),
             # MOVE-A: hidden Wan-Move pilot workflow (drawn movement paths).
             ("wan21_wanmove_i2v_v1", "1.0.0"),
         }
     )
-    assert len(states) == 80  # MOVE-A added one experimental workflow
+    assert len(states) == 81  # MOVE-A and VIDEO-07A added one experimental workflow each
 
 
 def test_only_approved_versions_are_runnable_without_opt_in() -> None:
@@ -174,7 +176,7 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         APPROVED_FRAMES_OUT,
         TI2V_LONGER,
     ]
-    assert len(registry.list_offerable_specs("comfy")) == 80  # MOVE-A: Wan-Move
+    assert len(registry.list_offerable_specs("comfy")) == 81  # MOVE-A: Wan-Move; VIDEO-07A: MAGREF
 
 
 def test_registry_runs_the_approved_version_without_opt_in_and_keeps_older_ones_gated() -> None:
