@@ -211,6 +211,10 @@ def decide_picture(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
 
 def decide_clip(phone: Any, gateway: Any, size: tuple[int, int]) -> None:
     start_clips(phone, gateway, size)
+    # start() ends on a reload of the home screen, and only home's own status read (status.js headerLine) fills the
+    # header's line there: a reload at an empty hash does not ask again. Moving on before that read answers drops it,
+    # and the decide screen then never gets a line. So let the home screen finish first.
+    expect(hook(phone, "core.pc-line")).to_contain_text("PC not seen yet")
     phone.goto(f"/#/triage/{RUN}/lib-a_______")
     expect(phone.locator(".triage.cr")).to_be_visible()
     ready(phone)
