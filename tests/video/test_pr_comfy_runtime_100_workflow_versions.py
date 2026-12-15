@@ -50,7 +50,9 @@ EXPECTED_GOVERNANCE = {
     (WAN_ID, "1.4.0"): "experimental",  # 704x1280 eval candidate (VID-CLIP-370)
     (WAN_ID, "1.5.0"): "experimental",  # LIM-LONG: 121-frame clips
     (WAN_ID, "1.6.0"): "approved",  # LIMITS-VIDEO: the longer-length revision of 1.3.0
+    (WAN_ID, "1.8.0"): "experimental",  # VIDEO-LIMITS-WARN
     (WAN_ANIMATE2_PROMPT_ID, "1.3.0"): "experimental",  # LIMITS-VIDEO: the longer-length revision
+    (WAN_ANIMATE2_PROMPT_ID, "1.5.0"): "experimental",  # VIDEO-LIMITS-WARN
     (A14B_ID, "1.0.0"): "approved",  # lightx2v 4-step, owner GO 2026-11-18 (VID-CLIP-372)
     # VID-A14B-SPEED-374 speed arms: CK attention, merged lightx2v experts, GPU text encoder.
     (A14B_ID, "1.1.0"): "experimental",
@@ -60,6 +62,7 @@ EXPECTED_GOVERNANCE = {
     (A14B_ID, "1.6.0"): "experimental",
     (A14B_ID, "1.7.0"): "experimental",
     (A14B_ID, "1.8.0"): "experimental",
+    (A14B_ID, "1.9.0"): "experimental",  # VIDEO-LIMITS-WARN
     **{
         (workflow_id, version): "experimental"
         for workflow_id in (WAN_ANIMATE2_PROMPT_ID, WAN_ANIMATE2_DRIVE_ID)
@@ -77,10 +80,22 @@ GOVERNANCE_FIELDS = {"governance_state", "governance_notes", "display_name", "de
 HISTORICAL_SPEC_SHA256 = {
     (WAN_ID, "1.0.0"): "2dd94ae24001fe7d71d83f871b9a50059518255ddfb82cd40b4294cea6dfc70b",
     (WAN_ID, "1.1.0"): "ac57e2952d9a97a99e2f8d195fe0c41d96ddc0164d6c68b0344d74255af287f4",
-    (WAN_ANIMATE2_DRIVE_ID, "1.0.0"): "e92757007f29bff27bd0c84c829c68fb8f934b11e6181b705b75d1f03cdf3510",
-    (WAN_ANIMATE2_DRIVE_ID, "1.1.0"): "c5a8ab613ea8e130f27250596be0aac17cb8d96399386ef36456b6fb37608fa0",
-    (WAN_ANIMATE2_PROMPT_ID, "1.0.0"): "fa3eed00ba5ce134f2f7fab4ce9c94abbc60f7de05efecb6bd3fc8b1206fceac",
-    (WAN_ANIMATE2_PROMPT_ID, "1.1.0"): "75d1778e665015f4da4507d34ea165b3d9881eef3fcdab197d12f7c6bc12ed1c",
+    (
+        WAN_ANIMATE2_DRIVE_ID,
+        "1.0.0",
+    ): "e92757007f29bff27bd0c84c829c68fb8f934b11e6181b705b75d1f03cdf3510",
+    (
+        WAN_ANIMATE2_DRIVE_ID,
+        "1.1.0",
+    ): "c5a8ab613ea8e130f27250596be0aac17cb8d96399386ef36456b6fb37608fa0",
+    (
+        WAN_ANIMATE2_PROMPT_ID,
+        "1.0.0",
+    ): "fa3eed00ba5ce134f2f7fab4ce9c94abbc60f7de05efecb6bd3fc8b1206fceac",
+    (
+        WAN_ANIMATE2_PROMPT_ID,
+        "1.1.0",
+    ): "75d1778e665015f4da4507d34ea165b3d9881eef3fcdab197d12f7c6bc12ed1c",
     (WAN_ID, "1.3.0"): "02eff4ac288f41b0630e7fbccc2c10b7ec7f4d2460cbf345ccda9a4f23f4d7be",
     # VID-CLIP-370: the two eval candidates were pinned from their first registration.  VID-CLIP-372 re-pinned
     # both deliberately, graph untouched (the template digests below did not move): A14B 1.0.0 became
@@ -102,10 +117,22 @@ HISTORICAL_SPEC_SHA256 = {
 HISTORICAL_TEMPLATE_SHA256 = {
     (WAN_ID, "1.0.0"): "116e980387bc763c5a598641b81ead80201a2615ad19cdc625b4eb4da1484154",
     (WAN_ID, "1.1.0"): "9d7cd16b2101435ac51c26c5cf1395951ed2e95776217cfa699ebf54c0836eba",
-    (WAN_ANIMATE2_DRIVE_ID, "1.0.0"): "d6bfd4e1d7298f4fb7b520ddc0148b5191d2ee79d1d9e86ed310083a6d2541d1",
-    (WAN_ANIMATE2_DRIVE_ID, "1.1.0"): "a371227170de97e5a83c154822735a937a3e7ec271bd02ed627c797c442f3065",
-    (WAN_ANIMATE2_PROMPT_ID, "1.0.0"): "12d0d1777aeaaf5d7e5867de9f82bb2a5b7b171f3a6d1fd6c0f97a152ba9ff87",
-    (WAN_ANIMATE2_PROMPT_ID, "1.1.0"): "9706fcb823a29ba5e0b0d40c48a3fdc3bde46a1f26b3b5a79ca1abbc6def87f1",
+    (
+        WAN_ANIMATE2_DRIVE_ID,
+        "1.0.0",
+    ): "d6bfd4e1d7298f4fb7b520ddc0148b5191d2ee79d1d9e86ed310083a6d2541d1",
+    (
+        WAN_ANIMATE2_DRIVE_ID,
+        "1.1.0",
+    ): "a371227170de97e5a83c154822735a937a3e7ec271bd02ed627c797c442f3065",
+    (
+        WAN_ANIMATE2_PROMPT_ID,
+        "1.0.0",
+    ): "12d0d1777aeaaf5d7e5867de9f82bb2a5b7b171f3a6d1fd6c0f97a152ba9ff87",
+    (
+        WAN_ANIMATE2_PROMPT_ID,
+        "1.1.0",
+    ): "9706fcb823a29ba5e0b0d40c48a3fdc3bde46a1f26b3b5a79ca1abbc6def87f1",
     (WAN_ID, "1.3.0"): "5a62e121bde438e3e0613aec45473dffbf58105300ef82210ac0a5e5b8d9e352",
     (WAN_ID, "1.4.0"): "5a62e121bde438e3e0613aec45473dffbf58105300ef82210ac0a5e5b8d9e352",
     (A14B_ID, "1.0.0"): "704aee0ac7ea178307b577b8eb40c1d12e33aa65cb64c6a8a789ff9e8830c51a",
@@ -141,7 +168,10 @@ def test_historical_versions_stay_byte_identical(workflow_id: str, version: str)
     spec = _spec(workflow_id, version)
 
     assert _digest(spec.to_dict()) == HISTORICAL_SPEC_SHA256[(workflow_id, version)]
-    assert _digest(spec.backend_defaults["prompt_template"]) == HISTORICAL_TEMPLATE_SHA256[(workflow_id, version)]
+    assert (
+        _digest(spec.backend_defaults["prompt_template"])
+        == HISTORICAL_TEMPLATE_SHA256[(workflow_id, version)]
+    )
 
 
 def test_historical_provenance_is_not_rewritten_to_the_new_runtime() -> None:
@@ -163,8 +193,12 @@ def test_new_versions_are_registered_beside_the_old_ones(workflow_id: str) -> No
 
     expected_versions = ["1.0.0", "1.1.0", "1.2.0"] + {
         # 1.5.0: LIM-LONG, 1.6.0: LIMITS-VIDEO, 1.7.0: VIDEO-01
-        WAN_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0"],
-        WAN_ANIMATE2_PROMPT_ID: ["1.3.0", "1.4.0"],  # LIMITS-VIDEO, VIDEO-01
+        WAN_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"],
+        WAN_ANIMATE2_PROMPT_ID: [
+            "1.3.0",
+            "1.4.0",
+            "1.5.0",
+        ],  # LIMITS-VIDEO, VIDEO-01, VIDEO-LIMITS-WARN
         # PR-VID-ANIMATE-CK-WARM, LIM-LONG, ANIM-LONG, VIDEO-01
         WAN_ANIMATE2_DRIVE_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0"],
     }.get(workflow_id, [])
@@ -183,7 +217,9 @@ def test_new_versions_are_registered_beside_the_old_ones(workflow_id: str) -> No
 
 
 @pytest.mark.parametrize("workflow_id", WORKFLOW_IDS)
-def test_only_version_identity_and_qualification_provenance_differ_from_1_1_0(workflow_id: str) -> None:
+def test_only_version_identity_and_qualification_provenance_differ_from_1_1_0(
+    workflow_id: str,
+) -> None:
     older = _spec(workflow_id, "1.1.0").to_dict()
     newest = _spec(workflow_id, "1.2.0").to_dict()
 
@@ -195,7 +231,9 @@ def test_only_version_identity_and_qualification_provenance_differ_from_1_1_0(wo
         "backend_defaults.provenance.comfyui_revision",
     }
     if workflow_id == WAN_ID:
-        expected |= GOVERNANCE_FIELDS  # the promoted version also drops "Experimental" from its text
+        expected |= (
+            GOVERNANCE_FIELDS  # the promoted version also drops "Experimental" from its text
+        )
     assert _differences(older, newest) == expected
 
 
@@ -204,22 +242,42 @@ def test_graph_model_hashes_controls_and_readiness_floors_are_unchanged(workflow
     older = _spec(workflow_id, "1.1.0")
     newest = _spec(workflow_id, "1.2.0")
 
-    assert _digest(newest.backend_defaults["prompt_template"]) == _digest(older.backend_defaults["prompt_template"])
-    assert _digest(newest.backend_defaults["prompt_template"]) == HISTORICAL_TEMPLATE_SHA256[(workflow_id, "1.1.0")]
-    assert newest.backend_defaults["provenance"]["files"] == older.backend_defaults["provenance"]["files"]
+    assert _digest(newest.backend_defaults["prompt_template"]) == _digest(
+        older.backend_defaults["prompt_template"]
+    )
+    assert (
+        _digest(newest.backend_defaults["prompt_template"])
+        == HISTORICAL_TEMPLATE_SHA256[(workflow_id, "1.1.0")]
+    )
+    assert (
+        newest.backend_defaults["provenance"]["files"]
+        == older.backend_defaults["provenance"]["files"]
+    )
     assert newest.dependency_specs == older.dependency_specs
     assert newest.input_bindings == older.input_bindings
     # Readiness floors are not lowered, and the launch requirement stays.
-    assert newest.backend_defaults["resource_readiness"] == older.backend_defaults["resource_readiness"]
+    assert (
+        newest.backend_defaults["resource_readiness"]
+        == older.backend_defaults["resource_readiness"]
+    )
     assert newest.backend_defaults["resource_readiness"]["min_available_to_comfy_vram_mib"] == 10000
     assert newest.backend_defaults["resource_readiness"]["min_available_ram_gb"] == 16.0
     assert newest.backend_defaults["runtime_policy"] == older.backend_defaults["runtime_policy"]
-    assert newest.backend_defaults["frame_count_policy"] == older.backend_defaults["frame_count_policy"]
-    assert newest.backend_defaults.get("history_timeout_seconds") == older.backend_defaults.get("history_timeout_seconds")
+    assert (
+        newest.backend_defaults["frame_count_policy"]
+        == older.backend_defaults["frame_count_policy"]
+    )
+    assert newest.backend_defaults.get("history_timeout_seconds") == older.backend_defaults.get(
+        "history_timeout_seconds"
+    )
     if workflow_id != WAN_ID:
-        assert newest.backend_defaults["operator_controls"] == older.backend_defaults["operator_controls"]
-        assert newest.backend_defaults["provenance"]["qualified_graph_sha256"] == (
-            older.backend_defaults["provenance"]["qualified_graph_sha256"]
+        assert (
+            newest.backend_defaults["operator_controls"]
+            == older.backend_defaults["operator_controls"]
+        )
+        assert (
+            newest.backend_defaults["provenance"]["qualified_graph_sha256"]
+            == (older.backend_defaults["provenance"]["qualified_graph_sha256"])
         )
 
 
@@ -233,17 +291,23 @@ def test_new_provenance_matches_the_managed_runtime_contract() -> None:
     for workflow_id in WORKFLOW_IDS:
         newest = _spec(workflow_id, "1.2.0")
         required = set(newest.backend_defaults["runtime_policy"].get("required_launch_flags") or [])
-        assert required <= set(MANIFEST["launch_policy"]["required_flags"])  # the runtime launches with them
+        assert required <= set(
+            MANIFEST["launch_policy"]["required_flags"]
+        )  # the runtime launches with them
 
 
 @pytest.mark.parametrize("workflow_id", [WAN_ANIMATE2_PROMPT_ID, WAN_ANIMATE2_DRIVE_ID])
-def test_animate2_new_versions_keep_the_pinned_files_and_the_qualified_graph_hash(workflow_id: str) -> None:
+def test_animate2_new_versions_keep_the_pinned_files_and_the_qualified_graph_hash(
+    workflow_id: str,
+) -> None:
     provenance = _spec(workflow_id, "1.2.0").backend_defaults["provenance"]
 
     assert provenance["qualified_graph_sha256"] == (
         "9ef8dae44d330e5af05c70fccd02d86d0855b4fb983d1913f8f7f8a012c3928c"
     )
-    assert provenance["files"]["wan_animate_2_distill_int8_convrot.safetensors"].startswith("d2e566ecac3f164c")
+    assert provenance["files"]["wan_animate_2_distill_int8_convrot.safetensors"].startswith(
+        "d2e566ecac3f164c"
+    )
 
 
 # --- Actual-runtime identity (observed, recorded in metadata only) -----------------------------
@@ -266,7 +330,9 @@ def test_actual_runtime_identity_reads_the_servers_own_report_and_omits_what_it_
         "pytorch_version": "2.14.0+cu130",
         "required_frontend_version": "1.53.6",
     }
-    assert _actual_runtime_identity({"system": {"comfyui_version": "0.38.0"}}) == {"comfyui_version": "0.38.0"}
+    assert _actual_runtime_identity({"system": {"comfyui_version": "0.38.0"}}) == {
+        "comfyui_version": "0.38.0"
+    }
     for unusable in ({}, {"system": None}, {"system": "x"}, None, "stats", []):
         assert _actual_runtime_identity(unusable) == {}
 
@@ -281,9 +347,9 @@ def test_the_frontend_is_recorded_only_as_the_requirement_the_server_reported() 
     assert identity == {"required_frontend_version": "1.53.6"}
     assert "frontend_version" not in identity
     # Absent stays absent: no requirement reported, no frontend key at all.
-    assert _actual_runtime_identity({"system": {"comfyui_version": "0.38.0", "required_frontend_version": ""}}) == {
-        "comfyui_version": "0.38.0"
-    }
+    assert _actual_runtime_identity(
+        {"system": {"comfyui_version": "0.38.0", "required_frontend_version": ""}}
+    ) == {"comfyui_version": "0.38.0"}
 
 
 def test_a_job_records_the_reported_frontend_requirement_under_its_truthful_key(tmp_path) -> None:

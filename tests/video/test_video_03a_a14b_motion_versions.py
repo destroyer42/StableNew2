@@ -100,6 +100,7 @@ def test_the_versions_are_experimental_opt_in_and_change_no_default() -> None:
         "1.4.0",
         "1.5.0",
         *NEW,
+        "1.9.0",  # VIDEO-LIMITS-WARN
     ]
     for version in NEW:
         spec = _spec(version)

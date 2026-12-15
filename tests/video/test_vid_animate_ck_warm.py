@@ -95,10 +95,11 @@ def test_only_the_driving_video_workflow_gained_a_speed_revision() -> None:
         "1.7.0",  # VIDEO-01-HELPERS: v0.48.2 copy of 1.5.0
     ]
     # Prompt mode's only later revision is LIMITS-VIDEO's longer length; it gained no launch profile.
-    assert REGISTRY.list_versions(WAN_ANIMATE2_PROMPT_ID)[-3:] == [
+    assert REGISTRY.list_versions(WAN_ANIMATE2_PROMPT_ID)[-4:] == [
         WAN_ANIMATE2_RUNTIME_VERSION,
         "1.3.0",
         "1.4.0",  # VIDEO-01: v0.48.2 copy of 1.3.0
+        "1.5.0",  # VIDEO-LIMITS-WARN
     ]
 
 
