@@ -30,6 +30,7 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         "ltx25_distilled_flf_v1",  # LTX-CONTROL-1 start and end image
         "ltx25_distilled_i2v_audio_v1",
         "ltx25_distilled_i2v_v1",
+        "wan21_wanmove_i2v_v1",  # MOVE-A: hidden; needs drawn paths
         "wan22_fun_control_5b_canny_i2v_v1",
         "wan22_fun_control_5b_pose_i2v_v1",
         "wan22_i2v_a14b_4step_ck_v1",
@@ -67,6 +68,7 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         ("ltx25_distilled_i2v_v1", "1.0.1"),
         ("ltx25_distilled_i2v_v1", "1.1.0"),
         ("ltx25_distilled_i2v_v1", "1.2.0"),  # LIMITS-VIDEO: the longer-length revision
+        ("wan21_wanmove_i2v_v1", "1.0.0"),  # MOVE-A: hidden; needs drawn paths
         ("wan22_fun_control_5b_canny_i2v_v1", "1.0.0"),
         ("wan22_fun_control_5b_canny_i2v_v1", "1.1.0"),
         ("wan22_fun_control_5b_canny_i2v_v1", "1.2.0"),  # VIDEO-01: v0.48.2

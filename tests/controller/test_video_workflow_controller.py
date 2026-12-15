@@ -39,13 +39,17 @@ def _controller(tmp_path: Path) -> tuple[VideoWorkflowController, _JobServiceStu
     job_service = _JobServiceStub()
     return (
         VideoWorkflowController(
-            app_controller=SimpleNamespace(job_service=job_service, output_dir=str(tmp_path / "output"))
+            app_controller=SimpleNamespace(
+                job_service=job_service, output_dir=str(tmp_path / "output")
+            )
         ),
         job_service,
     )
 
 
-def test_list_workflow_specs_offers_the_approved_a14b_and_ti2v_and_the_experimental_animate2(tmp_path: Path) -> None:
+def test_list_workflow_specs_offers_the_approved_a14b_and_ti2v_and_the_experimental_animate2(
+    tmp_path: Path,
+) -> None:
     controller, _ = _controller(tmp_path)
 
     specs = controller.list_workflow_specs()
@@ -58,6 +62,7 @@ def test_list_workflow_specs_offers_the_approved_a14b_and_ti2v_and_the_experimen
         "ltx25_distilled_flf_v1",  # LTX-CONTROL-1 start and end image
         "ltx25_distilled_i2v_audio_v1",  # VID-CAND-LTX25 experimental eval candidates
         "ltx25_distilled_i2v_v1",
+        "wan21_wanmove_i2v_v1",  # MOVE-A: hidden; needs drawn paths
         "wan22_fun_control_5b_canny_i2v_v1",
         "wan22_fun_control_5b_pose_i2v_v1",  # FUN-POSE trial
         "wan22_i2v_a14b_4step_ck_v1",
@@ -77,6 +82,7 @@ def test_list_workflow_specs_offers_the_approved_a14b_and_ti2v_and_the_experimen
         "ltx25_distilled_flf_v1": True,
         "ltx25_distilled_i2v_audio_v1": True,
         "ltx25_distilled_i2v_v1": True,
+        "wan21_wanmove_i2v_v1": True,
         "wan22_fun_control_5b_canny_i2v_v1": True,
         "wan22_fun_control_5b_pose_i2v_v1": True,
         "wan22_i2v_a14b_4step_ck_v1": True,
@@ -107,7 +113,9 @@ def test_list_workflow_specs_offers_the_approved_a14b_and_ti2v_and_the_experimen
 def test_disabled_workflow_is_rejected_before_admission_and_not_offered(tmp_path: Path) -> None:
     job_service = _JobServiceStub()
     controller = VideoWorkflowController(
-        app_controller=SimpleNamespace(job_service=job_service, output_dir=str(tmp_path / "output")),
+        app_controller=SimpleNamespace(
+            job_service=job_service, output_dir=str(tmp_path / "output")
+        ),
         workflow_registry=DefaultWorkflowRegistryPort(build_synthetic_disabled_registry()),
     )
 
@@ -117,7 +125,9 @@ def test_disabled_workflow_is_rejected_before_admission_and_not_offered(tmp_path
 
     assert valid is False
     assert "not approved for execution" in str(reason)
-    assert SYNTHETIC_DISABLED_ID not in [spec["workflow_id"] for spec in controller.list_workflow_specs()]
+    assert SYNTHETIC_DISABLED_ID not in [
+        spec["workflow_id"] for spec in controller.list_workflow_specs()
+    ]
     assert job_service.calls == []
 
 

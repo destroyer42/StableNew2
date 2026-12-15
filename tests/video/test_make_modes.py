@@ -23,6 +23,7 @@ DRIVE_ENGINE = "wan_animate2_drive_i2v_v1"
 RETIRED_ENGINE = "wan_animate2_prompt_i2v_v1"
 HUNYUAN = ("hunyuan_video15_i2v_480p_12step_v1", "hunyuan_video15_i2v_480p_8step_v1")
 RETIRED = {RETIRED_ENGINE, *HUNYUAN}
+PATH_ENGINE = "wan21_wanmove_i2v_v1"  # MOVE-A: excluded until a drawing screen exists
 
 
 @pytest.fixture(scope="module")
@@ -378,7 +379,8 @@ def test_every_catalog_engine_is_in_a_mode_or_excluded_with_a_reason(records: li
 
 def test_retired_engines_are_excluded_with_the_pickers_reasons(records: list[dict]) -> None:
     reasons = {item.workflow_id: item.reason for item in mm.excluded_engines(records)}
-    assert set(reasons) == RETIRED
+    assert set(reasons) == RETIRED | {PATH_ENGINE}
+    assert reasons[PATH_ENGINE] == mm.NEEDS_PATHS_REASON
     assert "failed 31 of 31" in reasons[RETIRED_ENGINE]
     assert all("retired by the owner" in reasons[workflow_id] for workflow_id in HUNYUAN)
 
@@ -525,7 +527,7 @@ def test_the_document_carries_what_a_phone_renders(records: list[dict]) -> None:
         "id": "fit_driver",
         "label": "Make the clip as long as the driver",
     }
-    assert {item["workflow_id"] for item in document["excluded"]} == RETIRED
+    assert {item["workflow_id"] for item in document["excluded"]} == RETIRED | {PATH_ENGINE}
 
 
 @pytest.mark.parametrize(

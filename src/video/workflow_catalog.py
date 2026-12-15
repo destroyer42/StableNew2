@@ -23,6 +23,7 @@ from src.video.workflow_catalog_wan_a14b import build_wan_a14b_specs
 from src.video.workflow_catalog_wan_a14b_motion import build_wan_a14b_motion_specs
 from src.video.workflow_catalog_wan_a14b_svi import build_wan_a14b_svi_specs
 from src.video.workflow_catalog_wan_animate2 import build_wan_animate2_specs
+from src.video.workflow_catalog_wan_move import build_wan_move_spec
 from src.video.workflow_contracts import (
     WORKFLOW_CAP_LOCAL_PROCESS_REQUIRED,
     WORKFLOW_GOVERNANCE_APPROVED,
@@ -55,6 +56,7 @@ def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
         *build_hunyuan15_specs(),
         *build_ltx25_specs(),
         *build_ltx25_flf_specs(),
+        build_wan_move_spec(),  # MOVE-A: hidden; needs drawn paths
     )
     revised = (*published, *build_limit_revision_specs(published))
     copied = (*revised, *build_comfy_048_specs(revised))
