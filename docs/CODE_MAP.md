@@ -1279,6 +1279,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `motion_source_plan.py`: Which driving-video frames a workflow consumes, as a pure plan (PR-VID-MOTION-210)
 - `motion_source_preparation.py`: Produce the exact driving-video frames a workflow will consume (PR-VID-MOTION-210)
 - `motion_source_readiness.py`: Observational readiness of a motion source (PR-VID-196): geometry and timing advisories
+- `movement_paths.py`: Movement paths drawn on a picture, compiled to Wan-Move point tracks
 - `movie_assembly_compiler.py`: Admission for Movie Clips assembly (PR-VID-ASM-332): intent -> frozen spec -> NJR
 - `movie_assembly_engine.py`: Execution of a frozen Movie Clips assembly (PR-VID-ASM-332)
 - `movie_assembly_models.py`: The frozen Movie Clips assembly contract (PR-VID-ASM-332)
@@ -1380,6 +1381,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `workflow_catalog_wan_a14b_motion.py`: VIDEO-03A: three experimental A14B image-to-video versions that may move more
 - `workflow_catalog_wan_a14b_svi.py`: Experimental Wan2.2 I2V-A14B + SVI 2.0 workflow for multi-segment sequences (VID-A14B-SVI-375)
 - `workflow_catalog_wan_animate2.py`: Wan-Animate-2 experimental workflow specs (PR-VID-190 part 2)
+- `workflow_catalog_wan_move.py`: Wan-Move: a picture moved along drawn paths (MOVE-A), experimental and hidden
 - `workflow_compiler.py`: Compile declared workflow inputs into a backend request by rendering graph templates
 - `workflow_conditioning.py`: What a driving-video workflow actually does with the driving clip (PR-VID-MOTION-430)
 - `workflow_contracts.py`: Define workflow versions, governance, capabilities, bindings, and compiled requests
