@@ -192,11 +192,13 @@ def test_the_node_works_on_torch_tensors(node_module):
     assert float(denoised.min()) == 1.0
 
 
-def test_the_node_folder_holds_only_the_node():
+def test_the_node_folder_holds_only_listed_owned_nodes_and_the_cont5_node():
+    from src.video.owned_comfy_nodes import load_owned_nodes
+
     folder = plan_mod.NODE_FILE.parent
-    assert [p.name for p in folder.iterdir() if p.name != "__pycache__"] == [
-        plan_mod.NODE_FILE.name
-    ]
+    held = sorted(p.name for p in folder.iterdir() if p.name != "__pycache__")
+    assert held == sorted(load_owned_nodes())
+    assert plan_mod.NODE_FILE.name in held
 
 
 # ------------------------------------------------------------------ the plan
