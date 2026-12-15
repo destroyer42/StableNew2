@@ -171,38 +171,6 @@ Tests: tests/system/test_ci_truth_sync_v2.py and the cheap required checks. No t
 Merge: the owner reviews. This PR must not merge under the rule it rewrites.
 ```
 
-### AUDIT-20C. Rated batches write their outcome to the ledger (recommendation 20)
-
-```
-Work package AUDIT-20C: rated batches write their outcome to the ledger. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, medium effort.
-Needs: nothing from the first 14. First check that it is not already built or in flight: search main and the open branches for BatchOutcomeSink. If you find it, stop and report "already done" or "in flight" with the branch.
-Outcome: when the owner rates a finished idle-GPU batch, its peaks, sitting id, who rated it and the verdict reach the capability ledger once, through the ledger's own writer. This is step IG-7 in the repository's own plan, which STATUS.md lists as next.
-Open first: docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md (the IG-7 row near line 357 and the section it points to), src/app/batch_inbox/rating_sitting.py, src/app/batch_inbox/service.py, tools/qualification/system840/ledger.py, docs/runbooks/qual_system_840.md.
-Design:
-- Build what the plan's IG-7 row says: a BatchOutcomeSink protocol, the record-outcome call with its supports argument, and the hand-off to the ledger writer.
-- A batch hands its outcome exactly once. A second rating of the same batch changes nothing and says so.
-- Only a rated batch writes. An unrated or failed batch writes nothing.
-- No ledger row becomes usable from this code alone: the ledger's own rules decide the state.
-Tests: tests/learning/ as the plan names, tests/app/batch_inbox/ and the ledger tests.
-Merge: standing rule applies.
-```
-
-### AUDIT-21C. Offline trim-and-compact tool, only what the owner approved (recommendation 21)
-
-```
-Work package AUDIT-21C: offline trim-and-compact tool, only what the owner approved. Class: Architectural, destructive migration. Model recommendation: Claude Code Opus 5.5, high effort.
-Needs: AUDIT-14 and AUDIT-21A merged, and text the orchestrator adds below under "Approved design:" with the owner's own words authorizing it. Without that text, stop.
-Outcome: one command-line tool the owner runs himself with the app closed. It does exactly what the approved design says and nothing more.
-Open first: the approved design below, src/queue/job_database_backup.py, src/queue/job_repository.py (open, close and table definitions only), tools/job_repository_report.py, src/queue/job_hygiene_report.py.
-Design:
-- Dry run by default. Changing anything needs an explicit flag and the path to the id list the owner approved.
-- It refuses to run while the app holds the database, takes a backup first with the existing backup code and stops if the backup fails, runs the integrity check after compacting, and prints sizes before and after and the path of the backup.
-- The app never calls it. No test, gate or CI job runs it on a real database: tests build small fixture databases in a temporary folder.
-- It touches only what the approved design names. Anything the design did not settle is a stop.
-Tests: fixture databases covering each approved action, a refused run while a second connection holds the file, a failed backup, and a restore from the backup.
-Merge: the owner reviews. Only the owner runs the tool on his data.
-```
-
 ### AUDIT-22C. Accept a range of worker versions, only on the owner's yes (recommendation 22)
 
 ```

@@ -21,7 +21,7 @@ Gain figures come from the sources in section 3 and are not measured on this PC.
 | 9 | Video face detailer: track, crop, low-denoise pass, paste back | Pilot | Repairs a drifted face in a finished clip | Medium to high | Medium: seams and flicker at the paste | Best with 8 | Yes |
 | 10 | Time-to-Move: drag a subject or the camera on the existing A14B | Pilot | Directed motion with no new weights | Medium: a node plus a rough drag-video maker | Medium: untested with 4-step distills | Nothing | Yes |
 | 11 | Run CAM-343 with Fun Camera, and add Uni3C, which is already in core | Test | Pans, zooms and free camera paths | Medium: 32 GB download already listed | Medium: heavy offload on 12 GB | 3 | No |
-| 12 | Wan-Move point-track control through the core `WanTrackToVideo` node | Pilot | Drawn paths for subjects; FVD 83.5 against Tora 100.4 in its paper | Medium: weights plus a track editor in StableNew | Low to medium | Nothing | No (UI work) |
+| 12 | Wan-Move point-track control through the core `WanMoveTrackToVideo` node | Pilot | Drawn paths for subjects; FVD 83.5 against Tora 100.4 in its paper | Medium: weights plus a track editor in StableNew | Low to medium | Nothing | No (UI work) |
 | 13 | RelayVSR against SeedVR2 for upscaling; FILM against RIFE; Deflicker | Test | RelayVSR: 29 to 36 fps at 1080p against SeedVR2 0.79 fps (paper, A100) | Small after 1 | Low: its 13.8 GB peak may not fit 12 GB | 1 | No |
 | 14 | StoryMem memory frames for multi-shot sequences | Pilot, later | Purpose-built cross-shot character memory | High: port of a wrapper node | Medium; licence is non-commercial | Result of 5 | Yes |
 | 15 | torch.compile on the A14B | Test, low | Unmeasured | Small | Recompiles on every LoRA change | 1 | No |
@@ -40,7 +40,7 @@ StableNew runs one tuned engine well and has hit a wall on identity across clips
 - **Owned nodes already exist in tests:** CONT-5 and CONT-6 loaded a StableNew node (`stablenew_hold_frames.py`) through a private paths file. That is the pattern to grow into a pinned, hashed allow-list.
 - **Camera:** CAM-343 is planned and not run.
 
-One repo document is out of date. EDIT-CAM-RESEARCH says Uni3C needs WanVideoWrapper, but core v0.38.0 already ships it in `nodes_model_patch.py`. Phantom, Wan-Move (`WanTrackToVideo`), Fun Camera, SCAIL and context windows with `retain_first_frame` are in v0.38.0 too. I checked each in the source at the pinned revision.
+One repo document is out of date. EDIT-CAM-RESEARCH says Uni3C needs WanVideoWrapper, but core v0.38.0 already ships it in `nodes_model_patch.py`. Phantom, Wan-Move (`WanMoveTrackToVideo`), Fun Camera, SCAIL and context windows with `retain_first_frame` are in v0.38.0 too. I checked each in the source at the pinned revision.
 
 ## Evidence by area
 

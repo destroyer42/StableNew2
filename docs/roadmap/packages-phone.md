@@ -86,20 +86,6 @@ Tests: the small version shows before the large one arrives; buttons stay off un
 Merge: standing rule applies.
 ```
 
-### PHONE-UX-11. Info sheet and zoom in place (change 11)
-
-```
-Work package PHONE-UX-11: Info sheet and zoom in place. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: Info opens as a half-height sheet from its own button, a single tap on the picture does nothing, and zoom happens on the stage.
-Open first: static/features/triage/viewer.js (doubleTaps, openViewer, attachZoom, DOUBLE_TAP_MS), static/features/info/moreinfo.js, the item screen module in the core, tests/phone_e2e/test_more_info*.py, tests/phone_e2e/test_triage.py.
-Design:
-- The strip's Info button opens a half-height kit sheet with what the info screen shows today, and the info slots keep working.
-- A single tap on the picture does nothing, so the 300 ms wait that told one tap from two goes away.
-- Double tap or pinch zooms in place, and drag pans while zoomed. The full-size file loads only then. A second double tap resets. No swipe decides while zoomed.
-Tests: one tap leaves the stage uncovered; the sheet opens from the button and closes on Back; double tap zooms and loads the original once; a swipe while zoomed sends no decision.
-Merge: standing rule applies.
-```
-
 ### PHONE-UX-13. One request flow (change 13)
 
 ```
