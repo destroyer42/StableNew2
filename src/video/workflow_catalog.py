@@ -20,6 +20,7 @@ from src.video.workflow_catalog_limit_revisions import (
 from src.video.workflow_catalog_ltx25 import build_ltx25_specs
 from src.video.workflow_catalog_ltx25_flf import build_ltx25_flf_specs
 from src.video.workflow_catalog_wan_a14b import build_wan_a14b_specs
+from src.video.workflow_catalog_wan_a14b_long import build_wan_a14b_long_specs
 from src.video.workflow_catalog_wan_a14b_motion import build_wan_a14b_motion_specs
 from src.video.workflow_catalog_wan_a14b_svi import build_wan_a14b_svi_specs
 from src.video.workflow_catalog_wan_animate2 import build_wan_animate2_specs
@@ -52,6 +53,7 @@ def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
         build_fun_control_pose_spec(fun_control_trial),
         *build_wan_a14b_specs(),
         *build_wan_a14b_motion_specs(),
+        *build_wan_a14b_long_specs(),
         *build_wan_a14b_svi_specs(),
         *build_hunyuan15_specs(),
         *build_ltx25_specs(),

@@ -63,6 +63,8 @@ EXPECTED_GOVERNANCE = {
     (A14B_ID, "1.7.0"): "experimental",
     (A14B_ID, "1.8.0"): "experimental",
     (A14B_ID, "1.9.0"): "experimental",  # VIDEO-LIMITS-WARN
+    (A14B_ID, "1.10.0"): "experimental",  # VIDEO-06A
+    (A14B_ID, "1.11.0"): "experimental",  # VIDEO-06A
     **{
         (workflow_id, version): "experimental"
         for workflow_id in (WAN_ANIMATE2_PROMPT_ID, WAN_ANIMATE2_DRIVE_ID)
