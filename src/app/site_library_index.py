@@ -232,16 +232,22 @@ class _Database:
                 db = self._connect()
             self._connections += 1
         try:
-            with closing(db), db:
+            with db:
                 yield db
         except sqlite3.DatabaseError as error:
             if self._is_corrupt(error):
                 self._mark_corrupt(generation)
             raise
         finally:
+            # Closed under the lock that opening holds. The last close of a WAL database checkpoints it under an
+            # exclusive lock, and a connection opened meanwhile (the scan thread closing while a caller opens)
+            # fails "database is locked" once a slow disk keeps that going past the busy timeout.
             with self._no_connections:
-                self._connections -= 1
-                self._no_connections.notify_all()
+                try:
+                    db.close()
+                finally:
+                    self._connections -= 1
+                    self._no_connections.notify_all()
 
     def _mark_corrupt(self, generation: int) -> None:
         with self._init_lock:
