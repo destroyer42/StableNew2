@@ -102,7 +102,8 @@ export function queueDecision(item, verdict, favorite, tags, heldUntil = 0, extr
 // The gateway has no "undecide", so the last decision (one item, or a compare's pair) is held on the phone for a few
 // seconds. The next decision, leaving the page or the time running out sends it.
 
-let undoable = null; // { keys, before, at, started, timer }
+let undoable = null; // { keys, before, at, started, until, timer }
+let counting = 0; // the countdown on Undo
 
 // Each choice is [item, verdict, favorite, tags, extra?]. Returns the records' idempotency keys, in order; ``by`` is
 // passed on with "decision:held", so whoever decided can tell its own decision from another's.
@@ -119,7 +120,7 @@ export function decideUndoably(choices, by = "") {
   }
   const triage = currentTriage();
   const at = triage ? { runId: triage.runId, libraryId: triage.list[triage.index].library_id } : null;
-  undoable = { keys, before, at, started, timer: setTimeout(releaseHeld, UNDO_MS) };
+  undoable = { keys, before, at, started, until: started + UNDO_MS, timer: setTimeout(releaseHeld, UNDO_MS) };
   showUndo(true);
   bus.emit("decision:held", keys, by);
   return keys;
@@ -139,6 +140,7 @@ export function amendHeld(idempotency, change) {
   for (const copy of findItem(key(held))) copy.decision = decisionOf(amended);
   clearTimeout(undoable.timer);
   undoable.timer = setTimeout(releaseHeld, until - Date.now());
+  undoable.until = until;
   bus.emit("items:changed");
   return true;
 }
@@ -188,10 +190,18 @@ function showUndo(visible) {
   let button = document.getElementById("undo");
   if (!button) {
     if (!visible) return;
-    button = el("button", { type: "button", id: "undo", text: t("core.undo"), onclick: undo, hook: "core.undo" });
+    const left = el("span", { class: "undo-left", "aria-hidden": "true", hook: "core.undo-left" });
+    const words = { "aria-label": t("core.undo"), hook: "core.undo" };
+    button = el("button", { type: "button", id: "undo", onclick: undo, ...words }, [t("core.undo"), left]);
     document.body.append(button);
   }
   button.hidden = !visible;
+  clearInterval(counting);
+  if (!visible) return;
+  // PHONE-UX-08: the seconds still held, shown on the decide screen (triage.css).
+  const count = () => (button.lastChild.textContent = ` ${Math.max(1, Math.ceil((undoable.until - Date.now()) / 1000))}`);
+  count();
+  counting = setInterval(count, 250);
 }
 
 function requestFor(entry) {

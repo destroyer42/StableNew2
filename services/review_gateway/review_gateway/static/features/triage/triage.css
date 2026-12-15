@@ -113,7 +113,7 @@ body:has(.decide) #update { top: env(safe-area-inset-top); }
 .decide > .tray { display: flex; flex: 0 1 3rem; align-items: center; gap: var(--s2); padding: 0 var(--s2); overflow-x: auto; scrollbar-width: none; touch-action: pan-x; font-size: var(--text-s); }
 .decide > .decide-bar { flex: 0 1 3.75rem; grid-template-columns: repeat(3, 1fr); align-items: stretch; padding: 0 var(--s2); }
 .decide .decide-bar button { min-height: var(--target); }
-.decide > .last { display: flex; flex: 0 1 3rem; align-items: center; min-width: 0; }
+.decide > .last { display: flex; flex: 0 1 3rem; align-items: center; min-width: 0; padding-right: 5.75rem; }
 
 .strip button { flex: none; display: flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target); padding: 0; border: 0; background: none; }
 .strip button:disabled { opacity: 0.35; }
@@ -134,14 +134,20 @@ body:has(.decide) #update { top: env(safe-area-inset-top); }
 /* "Not decided" is what no lane pressed and no words already say: it is read out, and takes no room. */
 .tray > .quiet, .tray .laneline > .quiet { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
-/* The last decision's chip row, always on one line here; Undo sits over its end, which makes room for it. */
+/* PHONE-UX-08: the last decision bar is the chip row, always on one line here: thumbnail, one coloured word, reasons,
+   and Undo over its end, whose room is kept whether or not it shows. Elsewhere the row keeps its long heading. */
+.chiprow-word, .stage > .chiprow.plain, body > .chiprow.plain { display: none; }
 .last > .chiprow { flex: 1; min-width: 0; flex-direction: row; align-items: center; gap: var(--s1); height: 100%; border-top: 0; }
 .last > .chiprow > .chiprow-head { display: contents; }
-.last .chiprow > .chiprow-head > img { width: 1.5rem; height: 1.5rem; flex: none; object-fit: cover; border-radius: 0.25rem; }
-.last .chiprow .chiprow-title { flex: 0 1 auto; max-width: 5.5rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: var(--text-xs); line-height: 1.15; }
+.last .chiprow > img, .last .chiprow > .chiprow-head > img { width: 2rem; height: 2rem; flex: none; object-fit: cover; border-radius: 0.25rem; }
+.last .chiprow .chiprow-title, .last .chiprow .chiprow-close { display: none; }
+.last .chiprow .chiprow-word { display: block; flex: 0 1 auto; max-width: 5.5rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: var(--s1) var(--s2); border-radius: 0.4rem; font-weight: 700; }
+.chiprow-word.delete { background: var(--delete); color: var(--on-fill); }
+.chiprow-word.keep { background: var(--keep); color: var(--on-fill); }
+.chiprow-word.favorite { background: var(--favorite); color: var(--on-favorite); }
+.chiprow-word.lane { background: var(--accent); color: var(--on-fill); }
 .last > .chiprow > .chipline { align-self: stretch; }
 .last > .chiprow > .chiprow-open, .last .chiprow-head > .chiprow-open { order: 2; }
-.last > .chiprow > .chiprow-close, .last .chiprow-head > .chiprow-close { order: 3; }
 .last > .chiprow > .chipline { order: 1; }
 .last .chiprow button { min-width: var(--target); min-height: var(--target); }
 .last .chiprow input { min-height: var(--target); }
@@ -150,8 +156,8 @@ body:has(.decide) #update { top: env(safe-area-inset-top); }
 /* A rescue wider than the line wraps inside it, so all of it is seen whatever the font (PHONE-UX-07). */
 .last .chipline .rescue { max-width: 100%; white-space: normal; line-height: 1.15; }
 /* A set width, inside the room the row leaves: the font must not push Undo onto the row. */
-body:has(.decide) #undo { bottom: env(safe-area-inset-bottom); right: var(--s2); width: 4.75rem; min-height: var(--target); padding: 0; }
-body:has(#undo:not([hidden])) .decide > .last { padding-right: 5.25rem; }
+body:has(.decide) #undo { bottom: env(safe-area-inset-bottom); right: var(--s2); width: 5.25rem; min-height: var(--target); padding: 0; font-size: var(--text-m); }
+body:has(.decide) .undo-left { display: inline; font-variant-numeric: tabular-nums; }
 
 /* PHONE-UX-11: the decide screen's picture takes its own pinch and drag (viewer.js), not the page's. */
 .decide > .stage.zoomable { touch-action: none; }
