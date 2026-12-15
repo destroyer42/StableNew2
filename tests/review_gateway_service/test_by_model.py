@@ -195,9 +195,11 @@ def test_a_deleted_stage_version_is_never_the_face_of_its_group(rig) -> None:
     entries = by_model.pictures(rig.gateway.store, "juggernaut")
 
     assert [e["library_id"] for e in entries] == [middle["library_id"]]
+    # The members keep their places (the phone labels a stage by its place); only the face moved.
     assert [m["library_id"] for m in entries[0]["group"]["members"]] == [
         "lib-base____",
         middle["library_id"],
+        final["library_id"],
     ]
     assert [e["library_id"] for e in by_model.pictures(rig.gateway.store, None)] == [
         middle["library_id"]
