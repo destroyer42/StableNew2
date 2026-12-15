@@ -464,6 +464,16 @@ class SystemWatchdogV2:
                 return None
         return getattr(self.app, "_last_runtime_status", None)
 
+    @staticmethod
+    def _status_belongs_to_owner(status_job_id: object, owner_job_id: str) -> bool:
+        """True for the owner's own id or one of its video segments (``<job>_segNN``, video_sequence_executor)."""
+
+        text = str(status_job_id or "")
+        if text == owner_job_id:
+            return True
+        rest = text[len(owner_job_id) :] if text.startswith(owner_job_id) else ""
+        return rest.startswith("_seg") and rest[4:].isdigit()
+
     def _observe_runtime_progress(
         self,
         now: float,
@@ -479,7 +489,7 @@ class SystemWatchdogV2:
 
         status = self._latest_runtime_status()
         status_job_id = getattr(status, "job_id", None)
-        if str(status_job_id or "") != owner_job_id:
+        if not self._status_belongs_to_owner(status_job_id, owner_job_id):
             if self._observed_runner_job_id != owner_job_id:
                 self._observed_runner_job_id = owner_job_id
                 self._last_runtime_progress_signature = None
