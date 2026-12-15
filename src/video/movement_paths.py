@@ -87,7 +87,7 @@ class CompiledTracks:
 
 def _object(
     value: Any, name: str, required: Sequence[str], optional: Sequence[str] = ()
-) -> Mapping:
+) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise MovementPathsError(f"{name} must be an object")
     unknown = sorted(str(key) for key in value if key not in (*required, *optional))
@@ -99,7 +99,7 @@ def _object(
     return value
 
 
-def _list(value: Any, name: str, low: int, high: int) -> Sequence:
+def _list(value: Any, name: str, low: int, high: int) -> Sequence[Any]:
     if not isinstance(value, (list, tuple)):
         raise MovementPathsError(f"{name} must be a list")
     if not low <= len(value) <= high:
