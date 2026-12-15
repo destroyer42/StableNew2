@@ -26,7 +26,8 @@ from typing import Any, Final
 
 from src.pipeline.history_variation_marker import VARIATION_SCHEMA
 from src.pipeline.njr_core_v26 import thaw_json
-from src.video.clip_finishing import FINISHING_KEY, normalize_finishing
+from src.video.clip_finishing import FINISHING_KEY, UPSCALE_RELAYVSR, normalize_finishing
+from src.video.comfy_finishing_passes import RELAYVSR_PASS
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     MOTION_PHRASE_MAX,
@@ -172,6 +173,8 @@ class IntentSnapshot:
     finishing: Mapping[str, Any] = field(default_factory=dict)
     #: WAN-LORA: the helper LoRA slots the job ran, in the form's terms.
     helper_loras: tuple[Mapping[str, Any], ...] = ()
+    #: VIDEO-13A: "film" when the job smoothed with FILM; empty for RIFE.
+    smoothing_method: str = ""
 
     @property
     def duration_seconds(self) -> float | None:
@@ -194,11 +197,15 @@ def _int_or_none(value: Any) -> int | None:
 
 
 def _form_finishing(frozen: Any) -> dict[str, Any]:
-    """A job's frozen finishing block as the form states it (the upscale is just on or off)."""
+    """A job's frozen finishing block as the form states it (each pass is on or off; an upscale also names which)."""
 
     block = dict(_mapping(frozen))
     if "upscale" in block:
+        if _mapping(block["upscale"]).get("pass_id") == RELAYVSR_PASS.pass_id:
+            block["upscale_method"] = UPSCALE_RELAYVSR
         block["upscale"] = True
+    if "deflicker" in block:
+        block["deflicker"] = True
     return block
 
 
@@ -259,6 +266,7 @@ def intent_snapshot(njr: Any) -> IntentSnapshot:
         negative_prompt=str(stage.get("negative_prompt") or ""),
         output_route=str(video_meta.get("output_route") or ""),
         smoothing=bool(_mapping(stage.get("interpolation")).get("enabled")),
+        smoothing_method=str(_mapping(stage.get("interpolation")).get("method") or ""),
         operator_controls=dict(controls),
         finishing=_form_finishing(stage.get(FINISHING_KEY)),
         helper_loras=tuple(helper_slots(stage.get(HELPER_LORAS_KEY))),
@@ -559,6 +567,8 @@ def rerun_form_state(snapshot: IntentSnapshot) -> dict[str, Any]:
         form["output_route"] = snapshot.output_route
     if snapshot.smoothing:
         form["interpolation"] = {"enabled": True}
+        if snapshot.smoothing_method:
+            form["interpolation"]["method"] = snapshot.smoothing_method
     if snapshot.operator_controls:
         form["operator_controls"] = dict(snapshot.operator_controls)
     if snapshot.finishing:
@@ -588,7 +598,8 @@ def _comparable(form: Mapping[str, Any], name: str) -> Any:
     if name == "frame_count":
         return _int_or_none(value)
     if name == "interpolation":
-        return bool(_mapping(value).get("enabled"))
+        block = _mapping(value)
+        return bool(block.get("enabled")), str(block.get("method") or "rife")
     if name == FINISHING_KEY:
         try:
             return normalize_finishing(value)

@@ -313,6 +313,14 @@ threshold the pass still unloads StableNew's own models and waits up to 30 s for
 fails, the native clip is kept and the failure names the warning. Sequences refuse all three. Detail and the proposed GPU test:
 `docs/work_packages/VID-FINISH_loop_trim_upscale.md`.
 
+**Opt-in finishing passes (VIDEO-13A).** Three core-node ComfyUI passes (`src/video/comfy_finishing_passes.py`) sit
+beside the defaults and none has run here: `finishing.upscale_method: relayvsr` (RelayVSR 2x in place of SeedVR2),
+`finishing.deflicker` (after the upscale, guided by the native frames when there was one) and
+`interpolation.method: film` (FILM in place of RIFE, same frame count and rate). No screen offers them yet. Each
+freezes its pass and its own opt-in, needs a workflow that saves its frames, and is refused at Queue when the node or
+model file is missing. A failed FILM pass keeps the clip unsmoothed, as RIFE does; a failed deflicker or upscale fails
+the job. Sequences refuse them.
+
 ### 4.4.1 Shared media inspection
 
 Recent Outputs, History/Browse All and SVD's recorded output use the shared `MediaInspector` for local Show and detach/return.

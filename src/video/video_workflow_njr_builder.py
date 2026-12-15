@@ -39,11 +39,24 @@ from src.state.output_routing import (
 )
 from src.video.clip_finishing import (
     FINISHING_KEY,
+    UPSCALE_RELAYVSR,
     check_against_clip,
     frozen_finishing,
     normalize_finishing,
 )
 from src.video.clip_recipe_apply import RECIPE_FIELD, normalize_recipe_record
+from src.video.comfy_finishing_passes import (
+    DEFLICKER_PASS,
+    FILM_PASS,
+    RELAYVSR_PASS,
+    RELAYVSR_SCALE,
+    FinishingPass,
+    configured_pass_issues,
+    frozen_pass,
+    pass_refusal,
+    pass_warning,
+    requested_passes,
+)
 from src.video.continuity_models import normalize_continuity_link
 from src.video.frames_out import frames_output_fps
 from src.video.motion_alignment_preparation import (
@@ -64,6 +77,7 @@ from src.video.motion_source_plan import motion_source_contract
 from src.video.motion_source_preparation import validate_prepared_record, verify_driver_length
 from src.video.rife_runtime import default_rife_multiplier, find_rife_executable
 from src.video.seedvr2_upscale import (
+    UPSCALE_PASS_ID,
     configured_upscale_issues,
     frozen_upscale,
     upscale_refusal,
@@ -72,6 +86,7 @@ from src.video.seedvr2_upscale import (
 )
 from src.video.video_execution_resolver import VIDEO_EXECUTION_KEY
 from src.video.video_interpolation import (
+    FILM_METHOD,
     SMOOTH_SCOPE_NEW_SEGMENTS,
     normalize_interpolation_request,
 )
@@ -792,7 +807,7 @@ class VideoWorkflowNjrBuilder:
             return None
         if sequence:
             raise ValueError(
-                "Loop, trim and upscale apply to single clips. Turn them off to queue a sequence. Nothing was queued."
+                "Loop, trim, upscale and deflicker apply to single clips. Turn them off to queue a sequence. Nothing was queued."
             )
         frozen: dict[str, Any] = dict(frozen_finishing(request))
         length = frame_count_policy(spec)
@@ -801,7 +816,12 @@ class VideoWorkflowNjrBuilder:
             check_against_clip(
                 request, fps=int(length["fps"]) * multiplier, frame_count=frame_count * multiplier
             )
-        if request.upscale:
+        if request.upscale and request.upscale_method == UPSCALE_RELAYVSR:
+            self._require_pass(spec, RELAYVSR_PASS)
+            frozen["upscale"] = frozen_pass(
+                RELAYVSR_PASS, scale=RELAYVSR_SCALE, seed=int(seed or 0)
+            )
+        elif request.upscale:
             if frames_output_fps(spec) is None:
                 raise ValueError(
                     f"The SeedVR2 upscale needs a workflow that saves its frames; '{spec.display_name}' "
@@ -812,7 +832,22 @@ class VideoWorkflowNjrBuilder:
             if issues:
                 raise ValueError(f"{upscale_refusal(issues)} Nothing was queued.")
             frozen["upscale"] = frozen_upscale(seed=seed or 0)
+        if request.deflicker:
+            self._require_pass(spec, DEFLICKER_PASS)
+            frozen["deflicker"] = frozen_pass(DEFLICKER_PASS)
         return frozen
+
+    def _require_pass(self, spec: Any, finishing_pass: FinishingPass) -> None:
+        """VIDEO-13A: a Comfy finishing pass needs saved frames, its node and its model file."""
+
+        if frames_output_fps(spec) is None:
+            raise ValueError(
+                f"The {finishing_pass.title} needs a workflow that saves its frames; '{spec.display_name}' "
+                f"{spec.workflow_version} does not. Nothing was queued."
+            )
+        issues = configured_pass_issues(finishing_pass)
+        if issues:
+            raise ValueError(f"{pass_refusal(finishing_pass, issues)} Nothing was queued.")
 
     # ------------------------------------------------------------------ building
 
@@ -963,12 +998,28 @@ class VideoWorkflowNjrBuilder:
         frozen_interpolation: dict[str, Any] | None = None
         smoothing_warning: PolicyWarning | None = None
         subject = f"{spec.workflow_id}@{spec.workflow_version}"
+        film = smoothing is not None and smoothing.method == FILM_METHOD
+        if film:
+            if sequence_plan is not None:
+                raise ValueError(
+                    "FILM interpolation applies to single clips. Choose RIFE for a sequence. Nothing was queued."
+                )
+            self._require_pass(spec, FILM_PASS)
         if smoothing is not None and not (
             frames_output_fps(spec) or (length_policy or {}).get("fps")
         ):
             smoothing_warning = smoothing_unavailable_warning(subject, rife_found=True)
             smoothing = None  # the rate RIFE would multiply is unknown: run without it
-        if smoothing is not None:
+        if film:
+            frozen_interpolation = {
+                "enabled": True,
+                "method": FILM_METHOD,
+                "multiplier": smoothing.multiplier
+                or default_rife_multiplier(frames_output_fps(spec)),
+                **frozen_pass(FILM_PASS),
+            }
+            workflow_config[interpolation_key] = frozen_interpolation
+        elif smoothing is not None:
             resolved_executable = find_rife_executable(smoothing.executable_path)
             if resolved_executable is None:
                 smoothing_warning = smoothing_unavailable_warning(subject, rife_found=False)
@@ -1148,7 +1199,11 @@ class VideoWorkflowNjrBuilder:
             accepted.append(smoothing_warning)
         if alignment_result is not None and alignment_result["outcome"] in FALLBACK_OUTCOMES:
             accepted.append(fallback_warning(**alignment_result))
-        if finishing is not None and "upscale" in finishing:
+        for finishing_pass, _block in requested_passes(
+            {"finishing": finishing, "interpolation": frozen_interpolation}
+        ):
+            accepted.append(pass_warning(finishing_pass))
+        if (finishing or {}).get("upscale", {}).get("pass_id") == UPSCALE_PASS_ID:
             # Warn, don't block (owner, 2026-11-28): a clip outside the memory estimate is said so, then queued.
             target = dict((source_preparation or {}).get("target_dimensions") or {})
             size_issue = upscale_size_issue(

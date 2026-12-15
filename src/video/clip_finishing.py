@@ -27,6 +27,7 @@ from src.pipeline.video import (
     resolve_ffmpeg_executable,
     run_ffmpeg,
 )
+from src.video.comfy_finishing_passes import RELAYVSR_PASS
 
 #: The stage-config and form key that carries the whole request.
 FINISHING_KEY = "finishing"
@@ -34,6 +35,8 @@ LOOP_OFF = "off"
 LOOP_PING_PONG = "ping_pong"
 LOOP_CROSSFADE = "crossfade"
 FINISH_LOOP_MODES: tuple[str, ...] = (LOOP_OFF, LOOP_PING_PONG, LOOP_CROSSFADE)
+UPSCALE_SEEDVR2 = "seedvr2"  # the default upscale; RelayVSR is opt-in (VIDEO-13A)
+UPSCALE_RELAYVSR = "relayvsr"
 DEFAULT_CROSSFADE_SECONDS = 0.5
 MAX_CROSSFADE_SECONDS = 2.0
 _FRAME_TOTAL = re.compile(r"^frame=\s*(\d+)\s*$", re.MULTILINE)
@@ -52,6 +55,8 @@ class ClipFinishRequest:
     loop_mode: str = LOOP_OFF
     crossfade_seconds: float = DEFAULT_CROSSFADE_SECONDS
     upscale: bool = False
+    upscale_method: str = UPSCALE_SEEDVR2
+    deflicker: bool = False
 
     @property
     def trims(self) -> bool:
@@ -127,18 +132,33 @@ def normalize_finishing(value: Any) -> ClipFinishRequest | None:
             raise ClipFinishError(
                 f"The crossfade must be above 0 and at most {MAX_CROSSFADE_SECONDS:g} seconds"
             )
+    upscale = value.get("upscale")
+    method = str(value.get("upscale_method") or "").strip().lower()
+    if (
+        not method
+        and isinstance(upscale, Mapping)
+        and upscale.get("pass_id") == RELAYVSR_PASS.pass_id
+    ):
+        method = UPSCALE_RELAYVSR  # a frozen job names its upscale by the pass it froze
+    method = method or UPSCALE_SEEDVR2
+    if method not in (UPSCALE_SEEDVR2, UPSCALE_RELAYVSR):
+        raise ClipFinishError(
+            f"Unknown upscale {method!r} (expected {UPSCALE_SEEDVR2} or {UPSCALE_RELAYVSR})"
+        )
     request = ClipFinishRequest(
         trim_start_seconds=start,
         trim_end_seconds=end,
         loop_mode=mode,
         crossfade_seconds=crossfade,
-        upscale=bool(value.get("upscale")),
+        upscale=bool(upscale),
+        upscale_method=method if upscale else UPSCALE_SEEDVR2,
+        deflicker=bool(value.get("deflicker")),
     )
-    return request if request.edits or request.upscale else None
+    return request if request.edits or request.upscale or request.deflicker else None
 
 
 def frozen_finishing(request: ClipFinishRequest) -> dict[str, Any]:
-    """The loop and trim keys a job records: only what was chosen (the upscale block is added by its own module)."""
+    """The loop and trim keys a job records: only what was chosen (the pass blocks are added by their modules)."""
 
     data: dict[str, Any] = {}
     if request.loop_mode != LOOP_OFF:
@@ -342,6 +362,8 @@ __all__ = [
     "FINISH_LOOP_MODES",
     "LOOP_CROSSFADE",
     "LOOP_OFF",
+    "UPSCALE_RELAYVSR",
+    "UPSCALE_SEEDVR2",
     "LOOP_PING_PONG",
     "MAX_CROSSFADE_SECONDS",
     "ClipFinishError",

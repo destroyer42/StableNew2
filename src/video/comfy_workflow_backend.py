@@ -31,9 +31,28 @@ from src.utils.atomic_io import atomic_write_json
 from src.utils.memory_warnings import append_memory_warning
 from src.utils.settings_storage import SETTINGS_FILENAME, resolve_settings_dir
 from src.utils.thread_registry import get_thread_registry
-from src.video.clip_finishing import FINISHING_KEY, finish_video_file, normalize_finishing
+from src.video.clip_finishing import (
+    FINISHING_KEY,
+    UPSCALE_SEEDVR2,
+    finish_video_file,
+    normalize_finishing,
+)
 from src.video.comfy_api_client import ComfyApiClient
 from src.video.comfy_dependency_probe import ComfyDependencyProbe, missing_dependency_message
+from src.video.comfy_finishing_passes import (
+    DEFLICKER_PASS,
+    FILM_METHOD,
+    FILM_PASS,
+    RELAYVSR_PASS,
+    build_deflicker_prompt,
+    build_film_prompt,
+    build_relayvsr_prompt,
+    pass_install_issues,
+    pass_refusal,
+    requested_node_refusal,
+    requested_passes,
+    require_frozen_pass,
+)
 from src.video.comfy_healthcheck import wait_for_comfy_ready
 from src.video.comfy_process_manager import (
     ComfyLaunchFailed,
@@ -105,6 +124,8 @@ from src.video.video_backend_types import (
 )
 from src.video.video_export import export_image_sequence_video
 from src.video.video_interpolation import (
+    VideoInterpolationRequest,
+    VideoInterpolationResult,
     interpolate_frame_files,
     interpolate_video_file,
     normalize_interpolation_request,
@@ -745,8 +766,8 @@ class ComfyWorkflowVideoBackend:
         # rate fails here, not after the clip has been generated.  A missing runtime does not (warn and run).
         if normalize_interpolation_request(stage_config.get("interpolation")) is not None:
             interpolation_source_fps(spec, stage_config)
-        # VID-FINISH: a bad loop/trim request, or an upscale that cannot run, also fails before anything starts.
-        upscale = self._require_finishing(spec, stage_config)
+        # VID-FINISH: a bad loop/trim request, or a finishing pass that cannot run, also fails before anything starts.
+        comfy_finishing = self._require_finishing(spec, stage_config)
         # VID-WARM-373: claim the hold before anything touches the runtime. A held process whose models and launch match
         # is reused (WARM-FAMILY-64); any other is released first, so the launch-flag check below judges a fresh launch.
         _raise_if_cancelled(request.cancel_token, "before claiming the runtime")
@@ -810,9 +831,9 @@ class ComfyWorkflowVideoBackend:
             raise
         # VID-WARM-373: a workflow that declares an idle grace keeps the owned process warm after a successful
         # job instead of stopping it; the hold ends on the next claim, another runtime's preparation, or the grace.
-        # VID-FINISH: an upscaled job leaves other models loaded, so its runtime is released, never held.
+        # VID-FINISH: a finishing pass leaves other models loaded, so its runtime is released, never held.
         release = (
-            None if upscale is not None else self._hold_owned_runtime(spec, warm_key)
+            None if comfy_finishing else self._hold_owned_runtime(spec, warm_key)
         ) or self._release_owned_runtime()
         if result is not None:
             result.backend_metadata["runtime_release"] = dict(release)
@@ -845,32 +866,46 @@ class ComfyWorkflowVideoBackend:
         if issues:
             raise ValueError("; ".join(issues))
 
-    def _require_finishing(
-        self, spec: Any, stage_config: Mapping[str, Any]
-    ) -> dict[str, Any] | None:
-        """VID-FINISH pre-dispatch checks; returns the job's upscale block, or ``None`` when it has none."""
+    def _require_finishing(self, spec: Any, stage_config: Mapping[str, Any]) -> bool:
+        """VID-FINISH pre-dispatch checks; says whether the job runs a second model on ComfyUI after the clip."""
 
         finishing = normalize_finishing(stage_config.get(FINISHING_KEY))
-        if finishing is None:
-            return None
-        if finishing.edits:
+        if finishing is not None and finishing.edits:
             interpolation_source_fps(spec, stage_config)
-        if not finishing.upscale:
-            return None
-        upscale = require_frozen_upscale(stage_config[FINISHING_KEY]["upscale"])
-        if frames_output_fps(spec) is None:
-            raise ValueError("The SeedVR2 upscale needs a workflow that saves its frames.")
-        size_warning = _upscale_size_warning(stage_config)
-        if size_warning:
-            logger.warning(size_warning)  # warn, don't block: the upscale runs (owner, 2026-11-28)
+        seedvr2 = bool(
+            finishing is not None
+            and finishing.upscale
+            and finishing.upscale_method == UPSCALE_SEEDVR2
+        )
+        passes = requested_passes(stage_config)
+        if not seedvr2 and not passes:
+            return False
+        if seedvr2:
+            require_frozen_upscale(stage_config[FINISHING_KEY]["upscale"])
+            if frames_output_fps(spec) is None:
+                raise ValueError("The SeedVR2 upscale needs a workflow that saves its frames.")
+            size_warning = _upscale_size_warning(stage_config)
+            if size_warning:
+                logger.warning(size_warning)  # warn, don't block: the upscale runs (owner, 2026-11-28)
+        for finishing_pass, block in passes:
+            require_frozen_pass(finishing_pass, block)
+            if frames_output_fps(spec) is None:
+                raise ValueError(
+                    f"The {finishing_pass.title} needs a workflow that saves its frames."
+                )
         manager = self._resolve_process_manager()
         config = (
             getattr(manager, "config", None) if manager else build_default_comfy_process_config()
         )
-        issues = upscale_install_issues(config)
-        if issues:
-            raise ValueError(upscale_refusal(issues))
-        return upscale
+        if seedvr2:
+            issues = upscale_install_issues(config)
+            if issues:
+                raise ValueError(upscale_refusal(issues))
+        for finishing_pass, _block in passes:
+            issues = pass_install_issues(finishing_pass, config)
+            if issues:
+                raise ValueError(pass_refusal(finishing_pass, issues))
+        return True
 
     def _finish_clip(
         self,
@@ -882,7 +917,7 @@ class ComfyWorkflowVideoBackend:
         resolved_outputs: dict[str, Any],
         frames_out_record: FramesOutRecord | None,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
-        """Upscale, smooth, then trim/loop the clip; return its outputs and what the manifest records.
+        """Upscale, deflicker, smooth, then trim/loop the clip; return its outputs and what the manifest records.
 
         Each step makes a new file. The last one is the authoritative output; every earlier clip (the native one
         first) stays on disk and in the lists, recorded as retained, so it never reaches review, the phone gateway or
@@ -890,6 +925,9 @@ class ComfyWorkflowVideoBackend:
 
         smoothing = normalize_interpolation_request(stage_config.get("interpolation"))
         finishing = normalize_finishing(stage_config.get(FINISHING_KEY))
+        upscaling = finishing is not None and finishing.upscale
+        deflickering = finishing is not None and finishing.deflicker
+        film = smoothing is not None and smoothing.method == FILM_METHOD
         records: dict[str, Any] = {}
         native = str(resolved_outputs.get("video_path") or "")
         if finishing is not None and not native:
@@ -898,34 +936,67 @@ class ComfyWorkflowVideoBackend:
         smooth_stem = stem
         output_dir = Path(request.output_dir)
         frames = list(resolved_outputs.get("frame_paths") or ())
+        native_frames = list(frames)
         fps = 0
         work_dir: Path | None = None
+        if upscaling or deflickering or film:
+            fps = int(frames_output_fps(spec) or 0)
+            work_dir = output_dir / f"{stem}{UPSCALE_WORK_DIR_SUFFIX}"
+
+        def encode_passed_frames() -> dict[str, Any]:
+            """The frames of the last pass become the clip (there is no smoothing to encode them)."""
+
+            clip = export_image_sequence_video(
+                image_paths=[Path(path) for path in frames],
+                output_path=output_dir / f"{smooth_stem}.mp4",
+                fps=fps,
+                cancel_token=request.cancel_token,
+                require_all_frames=True,
+            )
+            return _supersede_clip(resolved_outputs, str(clip))
+
         try:
-            if finishing is not None and finishing.upscale:
-                fps = int(frames_output_fps(spec) or 0)
+            if upscaling:
                 smooth_stem = f"{stem}_upscaled"
-                work_dir = output_dir / f"{stem}{UPSCALE_WORK_DIR_SUFFIX}"
                 frames, records["upscale"] = self._upscale_frames(
                     pipeline,
                     client,
                     request,
-                    require_frozen_upscale(stage_config[FINISHING_KEY]["upscale"]),
+                    stage_config[FINISHING_KEY]["upscale"],
                     frames,
                     fps,
                     work_dir,
                 )
-                if smoothing is None:
-                    upscaled = export_image_sequence_video(
-                        image_paths=[Path(path) for path in frames],
-                        output_path=output_dir / f"{smooth_stem}.mp4",
-                        fps=fps,
-                        cancel_token=request.cancel_token,
-                        require_all_frames=True,
-                    )
-                    resolved_outputs = _supersede_clip(resolved_outputs, str(upscaled))
-            if smoothing is not None and resolved_outputs.get("video_path"):
+            if deflickering:
+                smooth_stem = f"{smooth_stem}_deflickered"
+                frames, records["deflicker"] = self._deflicker_frames(
+                    pipeline,
+                    client,
+                    request,
+                    require_frozen_pass(DEFLICKER_PASS, stage_config[FINISHING_KEY]["deflicker"]),
+                    frames,
+                    fps,
+                    work_dir,
+                    # The clip before the upscale is the steadier guide; without one the node guides itself.
+                    guide_frames=native_frames if upscaling else None,
+                )
+            if smoothing is None:
+                if upscaling or deflickering:
+                    resolved_outputs = encode_passed_frames()
+            elif resolved_outputs.get("video_path"):
                 try:
-                    if frames_out_record is not None:
+                    if film:
+                        smoothed = self._film_frames(
+                            pipeline,
+                            client,
+                            request,
+                            smoothing,
+                            frames,
+                            fps,
+                            work_dir,
+                            output_dir / f"{smooth_stem}_smooth.mp4",
+                        )
+                    elif frames_out_record is not None:
                         smoothed = interpolate_frame_files(
                             frame_paths=frames,
                             output_dir=request.output_dir,
@@ -942,30 +1013,36 @@ class ComfyWorkflowVideoBackend:
                             request=smoothing,
                             cancel_token=request.cancel_token,
                         )
-                except (SVDPostprocessError, SVDExportError, OSError) as exc:
-                    # Warn and run: the generated clip is kept, unsmoothed, and the record says why.
+                except CancellationError:
+                    raise
+                except Exception as exc:
+                    # Warn and run: the generated clip is kept, unsmoothed, and the record says why. A ComfyUI pass
+                    # can fail in more ways than the RIFE program, so FILM keeps the clip on any of them.
+                    if not film and not isinstance(exc, (SVDPostprocessError, SVDExportError, OSError)):
+                        raise
+                    _raise_if_cancelled(request.cancel_token, "while the clip was smoothed")
                     reason = f"{type(exc).__name__}: {exc}"[:500]
                     logger.warning("The clip was not smoothed: %s", reason)
                     self._emit_memory_warning(
                         pipeline, request, (f"The clip was not smoothed. {reason}",)
                     )
                     records["interpolation_error"] = reason
-                    if finishing is not None and finishing.upscale:
-                        upscaled = export_image_sequence_video(
-                            image_paths=[Path(path) for path in frames],
-                            output_path=output_dir / f"{smooth_stem}.mp4",
-                            fps=fps,
-                            cancel_token=request.cancel_token,
-                            require_all_frames=True,
-                        )
-                        resolved_outputs = _supersede_clip(resolved_outputs, str(upscaled))
+                    if upscaling or deflickering:
+                        resolved_outputs = encode_passed_frames()
                 else:
                     resolved_outputs = _supersede_clip(resolved_outputs, smoothed.video_path)
                     records["interpolation"] = smoothed.to_dict()
+                    if film:
+                        records["interpolation"].update(
+                            method=FILM_METHOD,
+                            pass_id=FILM_PASS.pass_id,
+                            pass_version=FILM_PASS.version,
+                        )
                     fps = int(smoothed.output_fps)
         finally:
             if work_dir is not None:
-                # SeedVR2 must not stay loaded, or the next job's VRAM check reads it as another program's memory.
+                # A finishing model must not stay loaded, or the next job's VRAM check reads it as another
+                # program's memory.
                 self._unload_owned_models(client)
                 shutil.rmtree(work_dir, ignore_errors=True)
         if finishing is not None and finishing.edits:
@@ -994,8 +1071,16 @@ class ComfyWorkflowVideoBackend:
         fps: int,
         work_dir: Path,
     ) -> tuple[list[str], dict[str, Any]]:
-        """The SeedVR2 pass on the same ComfyUI: lossless frames in, upscaled frames out (VID-FINISH)."""
+        """The upscale pass on the same ComfyUI: lossless frames in, upscaled frames out (VID-FINISH).
 
+        SeedVR2 unless the job froze RelayVSR (VIDEO-13A)."""
+
+        relayvsr = upscale.get("pass_id") == RELAYVSR_PASS.pass_id
+        if relayvsr:
+            upscale = require_frozen_pass(RELAYVSR_PASS, upscale)
+        else:
+            upscale = require_frozen_upscale(upscale)
+        label = RELAYVSR_PASS.title if relayvsr else "SeedVR2 upscale"
         token = request.cancel_token
         _raise_if_cancelled(token, "before the upscale")
         # The video workflow's models are still loaded, and Comfy counts almost none of them as PyTorch's
@@ -1012,61 +1097,182 @@ class ComfyWorkflowVideoBackend:
                 break
             _raise_if_cancelled(token, "while ComfyUI was unloading models")
             time.sleep(UPSCALE_UNLOAD_POLL_SECONDS)
-        logger.info("SeedVR2 upscale resource readiness: %s", readiness.to_dict())
+        logger.info("%s resource readiness: %s", label, readiness.to_dict())
         if not readiness.ready:
-            raise RuntimeError(f"The SeedVR2 upscale is not resource-ready: {readiness.message}")
-        size_warning = _upscale_size_warning(request.stage_config or {})
+            raise RuntimeError(f"The {label} is not resource-ready: {readiness.message}")
+        # The size estimate is SeedVR2's alone.
+        size_warning = None if relayvsr else _upscale_size_warning(request.stage_config or {})
         warnings = tuple(
-            f"SeedVR2 upscale: {text}" for text in (*readiness.memory_warnings, size_warning) if text
+            f"{label}: {text}" for text in (*readiness.memory_warnings, size_warning) if text
         )
         for text in warnings:
             logger.warning(text)
         self._emit_memory_warning(pipeline, request, warnings)
+
+        def graph(video_name: str, _guide_name: str | None) -> dict[str, Any]:
+            build = build_relayvsr_prompt if relayvsr else build_upscale_prompt
+            return build(
+                video_name,
+                seed=int(upscale["seed"]),
+                filename_prefix=f"stablenew/upscale_{request.job_id or 'clip'}",
+            )
+
         try:
-            upscaled, record = self._run_upscale(pipeline, client, request, upscale, frames, fps, work_dir)
+            upscaled, prompt_id = self._run_frame_pass(
+                pipeline,
+                client,
+                request,
+                what="upscale",
+                frames=frames,
+                fps=fps,
+                work_dir=work_dir,
+                build_graph=graph,
+            )
         except Exception as exc:
             _add_memory_warning(exc, warnings, token)
             raise
         return upscaled, {
-            **record,
+            **dict(upscale),
+            "prompt_id": prompt_id,
+            "frame_count": len(upscaled),
             "unloaded_models_first": unloaded,
             "resource_readiness": readiness.to_dict(),
             "memory_warnings": list(warnings),
         }
 
-    def _run_upscale(
+    def _deflicker_frames(
         self,
         pipeline: Any,
         client: ComfyApiClient,
         request: VideoExecutionRequest,
-        upscale: Mapping[str, Any],
+        block: Mapping[str, Any],
         frames: Sequence[str],
         fps: int,
         work_dir: Path,
+        *,
+        guide_frames: Sequence[str] | None,
     ) -> tuple[list[str], dict[str, Any]]:
-        token = request.cancel_token
-        source = encode_lossless_input(
-            frames,
-            work_dir,
+        """VIDEO-13A: the Deflicker pass; as many frames out as in."""
+
+        _raise_if_cancelled(request.cancel_token, "before the deflicker")
+        self._unload_owned_models(client)
+        deflickered, prompt_id = self._run_frame_pass(
+            pipeline,
+            client,
+            request,
+            what="deflicker",
+            frames=frames,
             fps=fps,
-            name=f"stablenew_upscale_{request.job_id or uuid.uuid4().hex}",
-            cancel_token=token,
+            work_dir=work_dir / "deflicker",
+            guide_frames=guide_frames,
+            build_graph=lambda video_name, guide_name: build_deflicker_prompt(
+                video_name,
+                guide_name=guide_name,
+                filename_prefix=f"stablenew/deflicker_{request.job_id or 'clip'}",
+            ),
         )
-        uploaded = self._upload_image_for_load_image(client, str(source.resolve()), {})
-        graph = build_upscale_prompt(
-            str(uploaded),
-            seed=int(upscale["seed"]),
-            filename_prefix=f"stablenew/upscale_{request.job_id or 'clip'}",
+        return deflickered, {
+            **dict(block),
+            "prompt_id": prompt_id,
+            "frame_count": len(deflickered),
+            "guided_by_source_frames": guide_frames is not None,
+        }
+
+    def _film_frames(
+        self,
+        pipeline: Any,
+        client: ComfyApiClient,
+        request: VideoExecutionRequest,
+        smoothing: VideoInterpolationRequest,
+        frames: Sequence[str],
+        fps: int,
+        work_dir: Path,
+        output_path: Path,
+    ) -> VideoInterpolationResult:
+        """VIDEO-13A: FILM on ComfyUI in place of RIFE, with RIFE's frame count and rate."""
+
+        _raise_if_cancelled(request.cancel_token, "before the interpolation")
+        multiplier = int(smoothing.multiplier or 0)
+        if multiplier < 2:
+            raise ValueError("The job has no frozen interpolation multiplier.")
+        self._unload_owned_models(client)
+        smoothed, _prompt_id = self._run_frame_pass(
+            pipeline,
+            client,
+            request,
+            what="FILM interpolation",
+            frames=frames,
+            fps=fps,
+            work_dir=work_dir / "film",
+            expected=(len(frames) - 1) * multiplier + 1,
+            build_graph=lambda video_name, _guide_name: build_film_prompt(
+                video_name,
+                multiplier=multiplier,
+                filename_prefix=f"stablenew/film_{request.job_id or 'clip'}",
+            ),
         )
+        # FILM stops at the last source frame; holding it gives the clip the length trim and loop were checked against.
+        smoothed = [*smoothed, *[smoothed[-1]] * (multiplier - 1)]
+        clip = export_image_sequence_video(
+            image_paths=[Path(path) for path in smoothed],
+            output_path=output_path,
+            fps=fps * multiplier,
+            cancel_token=request.cancel_token,
+            require_all_frames=True,
+        )
+        return VideoInterpolationResult(
+            source_video_path=str(Path(frames[0]).parent),
+            video_path=str(clip),
+            input_frame_count=len(frames),
+            output_frame_count=len(smoothed),
+            input_fps=fps,
+            output_fps=fps * multiplier,
+            multiplier=multiplier,
+            model=FILM_PASS.files[0].name,
+        )
+
+    def _run_frame_pass(
+        self,
+        pipeline: Any,
+        client: ComfyApiClient,
+        request: VideoExecutionRequest,
+        *,
+        what: str,
+        frames: Sequence[str],
+        fps: int,
+        work_dir: Path,
+        build_graph: Callable[[str, str | None], dict[str, Any]],
+        guide_frames: Sequence[str] | None = None,
+        expected: int | None = None,
+    ) -> tuple[list[str], str]:
+        """One finishing graph on the owned ComfyUI: a lossless clip in, its frames out, and the prompt id."""
+
+        token = request.cancel_token
+        tag = work_dir.name if what != "upscale" else "upscale"
+        unique = request.job_id or uuid.uuid4().hex
+
+        def upload(source_frames: Sequence[str], folder: Path, name: str) -> str:
+            source = encode_lossless_input(
+                source_frames, folder, fps=fps, name=name, cancel_token=token
+            )
+            return str(self._upload_image_for_load_image(client, str(source.resolve()), {}))
+
+        uploaded = upload(frames, work_dir, f"stablenew_{tag}_{unique}")
+        guide = (
+            None
+            if guide_frames is None
+            else upload(guide_frames, work_dir / "guide", f"stablenew_{tag}_guide_{unique}")
+        )
+        graph = build_graph(uploaded, guide)
         client_id = str(request.job_id or f"stablenew-{uuid.uuid4().hex}")
         report = self._liveness_reporter(pipeline, request)
         with progress_socket(client, client_id, report) as stream:
-            _raise_if_cancelled(token, "before the upscale was queued")
+            _raise_if_cancelled(token, f"before the {what} was queued")
             # Not retried, like the workflow's own prompt: an unknown dispatch may already be running.
             response = client.queue_prompt({"prompt": graph, "client_id": client_id})
             prompt_id = str(response.get("prompt_id") or "").strip()
             if not prompt_id:
-                raise RuntimeError("Comfy queue response for the upscale did not include prompt_id")
+                raise RuntimeError(f"Comfy queue response for the {what} did not include prompt_id")
             history = self._wait_for_history_entry(
                 client,
                 prompt_id=prompt_id,
@@ -1080,16 +1286,13 @@ class ComfyWorkflowVideoBackend:
         outputs = self._resolve_output_paths(
             history_entry=history, compiled_outputs={"output_dir": str(output_dir)}
         )
-        upscaled = [str(path) for path in natural_frame_order(outputs["frame_paths"])]
-        if len(upscaled) != len(frames):
+        made = [str(path) for path in natural_frame_order(outputs["frame_paths"])]
+        wanted = len(frames) if expected is None else expected
+        if len(made) != wanted:
             raise RuntimeError(
-                f"The upscale returned {len(upscaled)} frames for {len(frames)}; the clip was not replaced."
+                f"The {what} returned {len(made)} frames for {wanted}; the clip was not replaced."
             )
-        return upscaled, {
-            **dict(upscale),
-            "prompt_id": prompt_id,
-            "frame_count": len(upscaled),
-        }
+        return made, prompt_id
 
     def _unload_owned_models(self, client: ComfyApiClient) -> bool:
         """Ask the ComfyUI StableNew owns to unload its models; never one it does not own.  Best effort."""
@@ -1197,10 +1400,17 @@ class ComfyWorkflowVideoBackend:
                 f"ComfyUI does not offer the helper LoRA file(s): {', '.join(unlisted)}. "
                 "Restart ComfyUI after adding them."
             )
-        if (stage_config.get(FINISHING_KEY) or {}).get("upscale") is not None:
+        frozen_upscale_block = (stage_config.get(FINISHING_KEY) or {}).get("upscale")
+        if (
+            frozen_upscale_block is not None
+            and frozen_upscale_block.get("pass_id") != RELAYVSR_PASS.pass_id
+        ):
             node_issues = upscale_node_issues(object_info)
             if node_issues:
                 raise RuntimeError(upscale_refusal(node_issues))
+        finishing_refusal = requested_node_refusal(stage_config, object_info)
+        if finishing_refusal:
+            raise RuntimeError(finishing_refusal)
 
         # Bounded, observe-only resource readiness (workflows that declare a policy): a failing
         # check fails the job before anything is queued; nothing is stopped or restarted.

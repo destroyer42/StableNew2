@@ -330,7 +330,7 @@ def encode_lossless_input(
 
     ffmpeg = resolve_ffmpeg_executable()
     if ffmpeg is None:
-        raise RuntimeError("FFmpeg is not available to prepare the clip for the upscale")
+        raise RuntimeError("FFmpeg is not available to prepare the clip for finishing")
     staged = work_dir / "input"
     staged.mkdir(parents=True, exist_ok=True)
     for index, frame in enumerate(frames):
@@ -345,7 +345,7 @@ def encode_lossless_input(
         raise CancellationError("upscale preparation cancelled") from exc
     if completed.returncode != 0:
         raise RuntimeError(
-            f"FFmpeg could not prepare the clip for the upscale: {completed.stderr.strip()}"
+            f"FFmpeg could not prepare the clip for finishing: {completed.stderr.strip()}"
         )
     return target
 
