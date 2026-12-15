@@ -12,6 +12,7 @@ import json
 import math
 import random
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -327,6 +328,13 @@ def test_the_committed_manifest_is_intact_and_describes_only_real_paths() -> Non
     assert timings is not None and timings.files
     assert all(path.startswith("tests/") for path in timings.files)
     assert timings.digest == cw.canonical_digest(timings.files)
+    # A warning, not a failure: deleting a test file must not turn an unrelated pull request red.
+    gone = sorted(path for path in timings.files if not (ROOT / path).is_file())
+    if gone:
+        warnings.warn(
+            f"census_timings.json names missing files {gone}; run census_shards.py prune-timings",
+            stacklevel=1,
+        )
 
 
 # --- selection guards and the empty-shard hazard -----------------------------------------------------------------------------
@@ -539,6 +547,31 @@ def test_the_refresh_cli_writes_the_manifest_and_refuses_otherwise(tmp_path: Pat
     )
     assert not target.exists()
     assert "refresh refused" in capsys.readouterr().err
+
+
+def test_prune_drops_only_the_records_of_missing_files(tmp_path: Path) -> None:
+    root = _tree(tmp_path, ["tests/a/test_1.py", "tests/b/test_3.py"])
+    path = root / cw.TIMINGS_RELATIVE_PATH
+    path.parent.mkdir(parents=True)
+    files = {"tests/a/test_1.py": 10, "tests/a/test_2.py": 20, "tests/b/test_3.py": 30}
+    before = cw.build_manifest(files, "run 1")
+    path.write_text(json.dumps(before, indent=1) + "\n", encoding="utf-8")
+    original = path.read_bytes()
+
+    assert cs.prune_timings(root) == ["tests/a/test_2.py"]
+
+    after = cw.load_timings(path)
+    assert after is not None
+    expected = [
+        line.replace(str(before["digest"]).encode(), after.digest.encode())
+        for line in original.splitlines(keepends=True)
+        if b"tests/a/test_2.py" not in line
+    ]
+    assert path.read_bytes() == b"".join(expected)
+
+    pruned = path.read_bytes()
+    assert cs.prune_timings(root) == []
+    assert path.read_bytes() == pruned
 
 
 def test_simulation_covers_every_requested_count_and_flags_the_single_file_floor(

@@ -1302,7 +1302,6 @@
   "tests/system/test_njr_construction_guard.py": 8412,
   "tests/system/test_pr_gate.py": 2645,
   "tests/system/test_python_runtime_contract.py": 623,
-  "tests/system/test_qt_design_workspace.py": 2670,
   "tests/system/test_quarantine_policy.py": 598,
   "tests/system/test_repository_completeness_v2.py": 946,
   "tests/system/test_rules_single_source.py": 1170,
@@ -1457,7 +1456,6 @@
   "tests/tools/test_queue_history_contention_bench.py": 857,
   "tests/tools/test_quiet_run.py": 1104,
   "tests/tools/test_refusal_tally_lim_proc.py": 838,
-  "tests/tools/test_repo_context.py": 4346,
   "tests/tools/test_review_gateway_deploy.py": 767,
   "tests/tools/test_review_gateway_rating.py": 655,
   "tests/tools/test_review_gateway_rating_ranking.py": 1331,
@@ -1487,7 +1485,6 @@
   "tests/tools/test_vid_cand_ltx25_eval.py": 1089,
   "tests/tools/test_wan321f.py": 1108,
   "tests/tools/test_wan321f_physical.py": 2300,
-  "tests/tools/test_zimage_bf16_lora_harness.py": 8367,
   "tests/tools/test_zimage_img2img_harness.py": 1277,
   "tests/training/test_character_embedder.py": 1163,
   "tests/training/test_lora_manager.py": 615,
@@ -1572,7 +1569,6 @@
   "tests/video/test_anim_long_executor.py": 2583,
   "tests/video/test_anim_long_plan.py": 704,
   "tests/video/test_anim_long_specs.py": 1178,
-  "tests/video/test_assembly_models.py": 639,
   "tests/video/test_clip_recipe_apply_cases_rc4.py": 910,
   "tests/video/test_clip_recipe_apply_rc2.py": 1156,
   "tests/video/test_clip_recipe_apply_rc3.py": 1348,
@@ -1757,5 +1753,5 @@
   "tests/video/test_workflow_tasks.py": 1305,
   "tests/video/test_workflow_warnings_image_size.py": 1037
  },
- "digest": "8cb1376e31feaa0a442dcaec6654d8d20cadb5f184626225bfe6824b5448b0ed"
+ "digest": "c9d5d6d6829e35fcfcfcfe09e536348130444ee9af4090eb953270c2c5161a0c"
 }
