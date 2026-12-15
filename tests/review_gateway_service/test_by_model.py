@@ -183,3 +183,33 @@ def test_the_phone_pages_through_start_pictures(rig) -> None:
     assert body["next"] is None
     for params in ({}, {"kinds": "video"}, {"kinds": "image", "after": "nonsense"}):
         assert rig.phone.get("/api/start-pictures", params=params).status_code == 422
+
+
+def test_a_deleted_stage_version_is_never_the_face_of_its_group(rig) -> None:
+    rig.pair()
+    publish(rig, "base", member(1, 3))
+    middle = publish(rig, "middle", member(2, 3))
+    final = publish(rig, "final", member(3, 3))
+    assert rig.decide(final, "delete").is_success
+
+    entries = by_model.pictures(rig.gateway.store, "juggernaut")
+
+    assert [e["library_id"] for e in entries] == [middle["library_id"]]
+    # The members keep their places (the phone labels a stage by its place); only the face moved.
+    assert [m["library_id"] for m in entries[0]["group"]["members"]] == [
+        "lib-base____",
+        middle["library_id"],
+        final["library_id"],
+    ]
+    assert [e["library_id"] for e in by_model.pictures(rig.gateway.store, None)] == [
+        middle["library_id"]
+    ]
+
+
+def test_a_group_with_every_version_deleted_is_left_out(rig) -> None:
+    rig.pair()
+    for order, name in ((1, "base"), (2, "final")):
+        assert rig.decide(publish(rig, name, member(order)), "delete").is_success
+
+    assert by_model.pictures(rig.gateway.store, "juggernaut") == []
+    assert by_model.pictures(rig.gateway.store, None) == []

@@ -106,11 +106,14 @@ def pictures(store: Store, model: str | None, limit: int = LIMIT_MAX) -> list[di
     with store.snapshot() as db:
         units: dict[Any, list[tuple[str, str]]] = {}
         ranks: dict[Any, tuple[bool, str]] = {}
+        deleted: set[tuple[str, str]] = set()
         for row in db.execute(_CANDIDATES + _OLDEST_FIRST):
             key = (row["library_id"], row["sha256"])
             unit = row["stage_group_id"] or key
             units.setdefault(unit, []).append(key)
             verdict = _verdict(row)
+            if verdict == "delete":
+                deleted.add(key)
             if verdict == "delete" or (wanted is not None and model_key(row["model"]) != wanted):
                 continue
             kept, newest = ranks.get(unit, (False, ""))
@@ -133,7 +136,19 @@ def pictures(store: Store, model: str | None, limit: int = LIMIT_MAX) -> list[di
             and model_key(original["display"].get("model")) != wanted
         ):
             del item["compare"]
-    return stage_groups.group_items(items, rows)
+    return [_live_face(entry, deleted) for entry in stage_groups.group_items(items, rows)]
+
+
+def _live_face(entry: dict[str, Any], deleted: set[tuple[str, str]]) -> dict[str, Any]:
+    """``entry`` with the best version not deleted as its face, the members (and their order) untouched."""
+
+    group = entry["group"]
+    if not group or group["kind"] != stage_groups.STAGE:
+        return entry
+    live = [m for m in group["members"] if (m["library_id"], m["sha256"]) not in deleted]
+    if not live or live[-1] is group["members"][-1]:
+        return entry
+    return {**live[-1], "group": group}
 
 
 def _age(row: Any) -> tuple[str, str, str]:
