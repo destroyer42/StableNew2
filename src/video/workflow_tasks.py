@@ -16,7 +16,10 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from src.video.workflow_contracts import WORKFLOW_GOVERNANCE_APPROVED
+from src.video.workflow_contracts import (
+    WORKFLOW_CAP_MOTION_PATHS,
+    WORKFLOW_GOVERNANCE_APPROVED,
+)
 from src.video.workflow_picker import approved_in_preference_order
 
 TASK_ANIMATE = "animate"
@@ -118,8 +121,14 @@ def _is_not_task_default(record: Mapping[str, Any]) -> bool:
     return isinstance(projection, Mapping) and bool(projection.get("not_task_default"))
 
 
+def needs_motion_paths(record: Mapping[str, Any]) -> bool:
+    """No task can supply drawn paths yet, so no task offers an engine that needs them."""
+
+    return WORKFLOW_CAP_MOTION_PATHS in (record.get("capability_tags") or ())
+
+
 def _is_eligible(task_id: str, record: Mapping[str, Any]) -> bool:
-    if not record.get("workflow_id"):
+    if not record.get("workflow_id") or needs_motion_paths(record):
         return False
     if task_id == TASK_BETWEEN or _needs_end_image(record):
         return task_id == TASK_BETWEEN and _needs_end_image(record)

@@ -33,6 +33,7 @@ from src.video.workflow_tasks import (
     TASK_FOLLOW_CLIP,
     TASK_SEQUENCE,
     eligible_workflows,
+    needs_motion_paths,
 )
 
 #: Raise when a mode, control, key or token is removed or changes meaning.
@@ -386,6 +387,9 @@ class ExcludedEngine:
     reason: str
 
 
+NEEDS_PATHS_REASON = "needs drawn movement paths; there is no drawing screen yet"
+
+
 def _is_retired(record: Mapping[str, Any]) -> bool:
     return picker_tier(record).tier == TIER_RETIRED
 
@@ -424,11 +428,15 @@ def engines_for(task_id: str, records: Iterable[Mapping[str, Any]]) -> tuple[Mod
 def excluded_engines(records: Iterable[Mapping[str, Any]]) -> tuple[ExcludedEngine, ...]:
     """Catalog engines deliberately in no mode, each with its reason."""
 
-    return tuple(
-        ExcludedEngine(str(record["workflow_id"]), picker_tier(record).reason)
-        for record in records
-        if record.get("workflow_id") and _is_retired(record)
-    )
+    excluded = []
+    for record in records:
+        if not record.get("workflow_id"):
+            continue
+        if _is_retired(record):
+            excluded.append(ExcludedEngine(str(record["workflow_id"]), picker_tier(record).reason))
+        elif needs_motion_paths(record):
+            excluded.append(ExcludedEngine(str(record["workflow_id"]), NEEDS_PATHS_REASON))
+    return tuple(excluded)
 
 
 def phone_supports(record: Mapping[str, Any]) -> tuple[str, ...]:

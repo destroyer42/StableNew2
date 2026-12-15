@@ -13,6 +13,8 @@ WORKFLOW_CAP_LOCAL_PROCESS_REQUIRED = "local_process_required"
 WORKFLOW_CAP_CONTROL_VIDEO = "control_video"
 WORKFLOW_CAP_POSE_VIDEO = "pose_video"
 WORKFLOW_CAP_CAMERA_INTENT = "camera_intent"
+#: MOVE-A: the job needs drawn movement paths compiled to point tracks; no task offers such an engine yet.
+WORKFLOW_CAP_MOTION_PATHS = "motion_paths"
 #: V1 end frame: a start image and an end image only (no mid anchors, unlike ``multi_frame_anchor_video``).
 WORKFLOW_CAP_END_FRAME_VIDEO = "end_frame_video"
 WORKFLOW_GOVERNANCE_APPROVED = "approved"
@@ -33,6 +35,7 @@ KNOWN_WORKFLOW_CAPABILITY_TAGS = {
     WORKFLOW_CAP_POSE_VIDEO,
     WORKFLOW_CAP_CAMERA_INTENT,
     WORKFLOW_CAP_END_FRAME_VIDEO,
+    WORKFLOW_CAP_MOTION_PATHS,
 }
 
 # Neutral video controls every workflow accepts implicitly, plus the controls a workflow must
