@@ -95,6 +95,8 @@ def test_the_arms_are_registered_beside_the_approved_1_0_0_as_experimental_versi
     versions = [
         "1.0.0",
         "1.1.0",
+        "1.10.0",  # VIDEO-06A
+        "1.11.0",  # VIDEO-06A
         "1.2.0",
         "1.3.0",
         "1.4.0",

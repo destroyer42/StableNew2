@@ -92,6 +92,8 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         ("wan22_i2v_a14b_4step_full_picture_v1", "1.3.0"),  # VIDEO-01: v0.48.2
         ("wan22_i2v_a14b_4step_v1", "1.0.0"),
         ("wan22_i2v_a14b_4step_v1", "1.1.0"),
+        ("wan22_i2v_a14b_4step_v1", "1.10.0"),  # VIDEO-06A
+        ("wan22_i2v_a14b_4step_v1", "1.11.0"),  # VIDEO-06A
         ("wan22_i2v_a14b_4step_v1", "1.2.0"),
         ("wan22_i2v_a14b_4step_v1", "1.3.0"),
         ("wan22_i2v_a14b_4step_v1", "1.4.0"),  # LIMITS-VIDEO: the longer-length revision
