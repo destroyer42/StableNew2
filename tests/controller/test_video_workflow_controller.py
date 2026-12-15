@@ -62,6 +62,7 @@ def test_list_workflow_specs_offers_the_approved_a14b_and_ti2v_and_the_experimen
         "ltx25_distilled_flf_v1",  # LTX-CONTROL-1 start and end image
         "ltx25_distilled_i2v_audio_v1",  # VID-CAND-LTX25 experimental eval candidates
         "ltx25_distilled_i2v_v1",
+        "wan21_magref_i2v_v1",  # VIDEO-07A: experimental reference canvas
         "wan21_wanmove_i2v_v1",  # MOVE-A: hidden; needs drawn paths
         "wan22_fun_control_5b_canny_i2v_v1",
         "wan22_fun_control_5b_pose_i2v_v1",  # FUN-POSE trial
@@ -82,6 +83,7 @@ def test_list_workflow_specs_offers_the_approved_a14b_and_ti2v_and_the_experimen
         "ltx25_distilled_flf_v1": True,
         "ltx25_distilled_i2v_audio_v1": True,
         "ltx25_distilled_i2v_v1": True,
+        "wan21_magref_i2v_v1": True,
         "wan21_wanmove_i2v_v1": True,
         "wan22_fun_control_5b_canny_i2v_v1": True,
         "wan22_fun_control_5b_pose_i2v_v1": True,

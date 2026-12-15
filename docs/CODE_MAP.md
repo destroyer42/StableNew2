@@ -1265,6 +1265,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `join_camera_step.py`: JOIN-CAM-2: carry the camera of the cut so far into a finished motion-driven segment, before the segment is r…
 - `licence_attestation.py`: The per-job licence attestation (owner decision 2026-11-28, VID-CAND-LTX25)
 - `loop_export.py`: Loop and ping-pong frame sequences for export (PR-VID-LOOP-303)
+- `magref_reference_canvas.py`: VIDEO-07A: lay out MAGREF reference pictures on one canvas, with a matching mask, before upload
 - `make_modes.py`: The shared table of Make modes: what the desktop Video Workflow and the phone show for each (VIDEO-UX, VUX-1)
 - `managed_comfy_runtime.py`: Read-only production view of the StableNew-managed ComfyUI runtime contract
 - `motion_alignment.py`: Typed spatial alignment of a driving clip to a source image (PR-VID-MOTION-420)
@@ -1382,6 +1383,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `workflow_catalog_wan_a14b_motion.py`: VIDEO-03A: three experimental A14B image-to-video versions that may move more
 - `workflow_catalog_wan_a14b_svi.py`: Experimental Wan2.2 I2V-A14B + SVI 2.0 workflow for multi-segment sequences (VID-A14B-SVI-375)
 - `workflow_catalog_wan_animate2.py`: Wan-Animate-2 experimental workflow specs (PR-VID-190 part 2)
+- `workflow_catalog_wan_magref.py`: VIDEO-07A: MAGREF reference-to-video, experimental and per-job opt-in (NOT QUALIFIED, never run)
 - `workflow_catalog_wan_move.py`: Wan-Move: a picture moved along drawn paths (MOVE-A), experimental and hidden
 - `workflow_compiler.py`: Compile declared workflow inputs into a backend request by rendering graph templates
 - `workflow_conditioning.py`: What a driving-video workflow actually does with the driving clip (PR-VID-MOTION-430)
