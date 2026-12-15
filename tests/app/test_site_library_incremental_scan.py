@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import os
 import shutil
+import sqlite3
 from pathlib import Path
-from threading import Event
+from threading import Event, Thread, current_thread
 
 import pytest
 from PIL import Image
 
-from src.app import site_library_reconcile
+from src.app import site_library_index, site_library_reconcile
 from src.app import site_output_library as output_library
 from src.app.site_library_index import LibraryIndex, PreviewCache
 from src.app.site_library_reconcile import Reconciliation
@@ -273,3 +274,44 @@ def test_a_limited_full_scan_warns_once_with_the_counts(aged, monkeypatch, caplo
     (record,) = caplog.records
     assert "4 media files (limit 4)" in record.getMessage()
     assert "of 6 folders were not read in full" in record.getMessage()
+
+
+def test_nothing_opens_the_index_while_a_connection_is_closing(tmp_path, monkeypatch):
+    """The last close of a WAL database holds an exclusive lock while it checkpoints; a connection opened meanwhile
+    failed "database is locked" on a slow disk (the scan thread closing as the phone publisher opened)."""
+
+    store = PreviewCache((tmp_path / "cache").resolve(), 0)
+    store.initialize()
+    closing, release, opened = Event(), Event(), Event()
+
+    class SlowClose(sqlite3.Connection):
+        def close(self) -> None:
+            if current_thread().name == "closer":
+                closing.set()
+                release.wait(10)
+            super().close()
+
+    connect = sqlite3.connect
+    monkeypatch.setattr(
+        site_library_index.sqlite3,
+        "connect",
+        lambda *args, **kwargs: connect(*args, factory=SlowClose, **kwargs),
+    )
+
+    def use(done: Event | None = None) -> None:
+        with store.connection():
+            if done:
+                done.set()
+
+    closer = Thread(target=use, name="closer")
+    opener = Thread(target=use, args=(opened,))
+    closer.start()
+    try:
+        assert closing.wait(10)
+        opener.start()
+        assert not opened.wait(0.2)
+    finally:
+        release.set()
+        closer.join(10)
+    assert opened.wait(10)
+    opener.join(10)
