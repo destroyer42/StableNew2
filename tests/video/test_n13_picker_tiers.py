@@ -20,6 +20,7 @@ HUNYUAN = {  # retired by the owner, 2026-11-28
     "hunyuan_video15_i2v_480p_12step_v1",
 }
 RETIRED = {PROMPT_MODE} | HUNYUAN
+NEEDS_PATHS = "wan21_wanmove_i2v_v1"  # MOVE-A
 ARMS = {
     "wan22_i2v_a14b_4step_ck_v1",
     "wan22_i2v_a14b_svi",
@@ -53,7 +54,14 @@ def _ids(records: list[dict]) -> set[str]:
 
 
 def test_the_catalog_still_lists_every_workflow(records) -> None:
-    assert _ids(records) == ALWAYS | ARMS | RETIRED
+    # MOVE-A: registered, but it needs drawn movement paths, so no picker tier offers it.
+    assert _ids(records) == ALWAYS | ARMS | RETIRED | {NEEDS_PATHS}
+
+
+def test_an_engine_that_needs_drawn_paths_is_never_offered(records) -> None:
+    for show in (False, True):
+        offered = picker.offered_workflow_ids(records, show_experimental=show)
+        assert NEEDS_PATHS not in offered
 
 
 def test_the_default_picker_offers_approved_engines_and_the_only_driving_clip_engines(

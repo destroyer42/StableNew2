@@ -24,6 +24,8 @@ handoff keeps it:
   2026-11-28; both LTX arms need the per-job confirmation in ``licence_attestation.py``;
 * ``retired``: never offered (Wan-Animate-2 prompt mode failed every run; the owner retired HunyuanVideo 1.5 on
   2026-11-28).  It stays registered, so stored jobs replay.
+
+An engine that needs drawn movement paths (MOVE-A) is offered in no tier until something can draw them.
 """
 
 from __future__ import annotations
@@ -32,7 +34,10 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from src.video.workflow_contracts import WORKFLOW_GOVERNANCE_APPROVED
+from src.video.workflow_contracts import (
+    WORKFLOW_CAP_MOTION_PATHS,
+    WORKFLOW_GOVERNANCE_APPROVED,
+)
 
 RECOMMENDED_SUFFIX = " (recommended)"
 EXPERIMENTAL_SUFFIX = " (experimental)"
@@ -168,6 +173,8 @@ def picker_tier(record: Mapping[str, Any]) -> PickerTier:
 
 
 def is_offered(record: Mapping[str, Any], *, show_experimental: bool) -> bool:
+    if WORKFLOW_CAP_MOTION_PATHS in (record.get("capability_tags") or ()):
+        return False  # MOVE-A: there is no drawing screen yet
     tier = picker_tier(record).tier
     return tier == TIER_DEFAULT or (tier == TIER_EXPERIMENTAL_ONLY and show_experimental)
 
