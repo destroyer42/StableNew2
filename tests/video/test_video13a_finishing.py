@@ -29,6 +29,7 @@ from tests.video.test_pr_vid_wan_324_frames_out import (
 from tests.video.test_vid_finish_njr import _queue, _recorded, _stage, _warnings
 
 BACKEND = "src.video.comfy_workflow_backend"
+STAGE = "src.video.comfy_finishing_stage"
 BUILDER = "src.video.video_workflow_njr_builder"
 RELAY = {"upscale": True, "upscale_method": "relayvsr"}
 FILM = {"enabled": True, "method": "film", "multiplier": 2}
@@ -272,9 +273,9 @@ def backend_fakes(monkeypatch) -> dict[str, list]:
         target.write_bytes(b"lossless")
         return target
 
-    monkeypatch.setattr(f"{BACKEND}.export_image_sequence_video", _export)
-    monkeypatch.setattr(f"{BACKEND}.encode_lossless_input", _lossless)
-    monkeypatch.setattr(f"{BACKEND}.pass_install_issues", lambda _pass, _config: ())
+    monkeypatch.setattr(f"{STAGE}.export_image_sequence_video", _export)
+    monkeypatch.setattr(f"{STAGE}.encode_lossless_input", _lossless)
+    monkeypatch.setattr(f"{STAGE}.pass_install_issues", lambda _pass, _config: ())
     monkeypatch.setattr(f"{BACKEND}.write_video_container_metadata", lambda *_a, **_k: True)
     return seen
 

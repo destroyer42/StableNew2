@@ -47,6 +47,7 @@ from src.video.clip_finishing import (
 from src.video.clip_recipe_apply import RECIPE_FIELD, normalize_recipe_record
 from src.video.comfy_finishing_passes import (
     DEFLICKER_PASS,
+    FILM_METHOD,
     FILM_PASS,
     RELAYVSR_PASS,
     RELAYVSR_SCALE,
@@ -86,7 +87,6 @@ from src.video.seedvr2_upscale import (
 )
 from src.video.video_execution_resolver import VIDEO_EXECUTION_KEY
 from src.video.video_interpolation import (
-    FILM_METHOD,
     SMOOTH_SCOPE_NEW_SEGMENTS,
     normalize_interpolation_request,
 )
@@ -1010,12 +1010,12 @@ class VideoWorkflowNjrBuilder:
         ):
             smoothing_warning = smoothing_unavailable_warning(subject, rife_found=True)
             smoothing = None  # the rate RIFE would multiply is unknown: run without it
-        if film:
+        if film and smoothing is not None:
             frozen_interpolation = {
                 "enabled": True,
                 "method": FILM_METHOD,
                 "multiplier": smoothing.multiplier
-                or default_rife_multiplier(frames_output_fps(spec)),
+                or default_rife_multiplier(frames_output_fps(spec) or 0),
                 **frozen_pass(FILM_PASS),
             }
             workflow_config[interpolation_key] = frozen_interpolation
