@@ -179,16 +179,23 @@ def _size_not_run_warning(
     largest = max(run_width * run_height for run_width, run_height in run)
     pixels = chosen[0] * chosen[1]
     run_text = ", ".join(f"{run_width}x{run_height}" for run_width, run_height in run)
-    return PolicyWarning(
-        code=CODE_VIDEO_SIZE_NOT_RUN,
-        subject=subject,
-        title=f"{chosen[0]}x{chosen[1]} has not been run on this workflow yet.",
-        why=(
+    if policy.get("run_sizes_were_the_limit"):
+        why = (
+            f"This workflow offered {run_text} only until now. {chosen[0]}x{chosen[1]} is {pixels:,} pixels, "
+            f"{pixels / largest:.0%} of the largest of those; its memory and result here are unmeasured."
+        )
+    else:
+        why = (
             f"Clips from this workflow have been run at {run_text} only (largest {largest:,} pixels). "
             f"{chosen[0]}x{chosen[1]} is {pixels:,} pixels, {pixels / largest:.0%} of that. The approved "
             f"full-picture workflow ran this size on the same weights at 81 frames with a peak of "
             f"{_FULL_PICTURE_PEAK_VRAM}; this workflow's own memory and result at it are unmeasured."
-        ),
+        )
+    return PolicyWarning(
+        code=CODE_VIDEO_SIZE_NOT_RUN,
+        subject=subject,
+        title=f"{chosen[0]}x{chosen[1]} has not been run on this workflow yet.",
+        why=why,
         fix="Queue runs it anyway and records this warning on the job.",
         source_gate="workflow_catalog.run_sizes",
     )

@@ -13,7 +13,10 @@ from src.video.workflow_catalog_fun_control import (
 )
 from src.video.workflow_catalog_fun_control_pose import build_fun_control_pose_spec
 from src.video.workflow_catalog_hunyuan15 import build_hunyuan15_specs
-from src.video.workflow_catalog_limit_revisions import build_limit_revision_specs
+from src.video.workflow_catalog_limit_revisions import (
+    WARN_REVISIONS,
+    build_limit_revision_specs,
+)
 from src.video.workflow_catalog_ltx25 import build_ltx25_specs
 from src.video.workflow_catalog_ltx25_flf import build_ltx25_flf_specs
 from src.video.workflow_catalog_wan_a14b import build_wan_a14b_specs
@@ -54,7 +57,8 @@ def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
         *build_ltx25_flf_specs(),
     )
     revised = (*published, *build_limit_revision_specs(published))
-    return (*revised, *build_comfy_048_specs(revised))
+    copied = (*revised, *build_comfy_048_specs(revised))
+    return (*copied, *build_limit_revision_specs(copied, WARN_REVISIONS))
 
 
 __all__ = [

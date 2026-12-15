@@ -92,7 +92,18 @@ def test_the_arms_are_registered_beside_the_approved_1_0_0_as_experimental_versi
     registry = build_default_workflow_registry()
 
     # 1.6.0-1.8.0 are VIDEO-03A; 1.5.0 is VIDEO-01 part B.
-    versions = ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"]
+    versions = [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",
+        "1.5.0",
+        "1.6.0",
+        "1.7.0",
+        "1.8.0",
+        "1.9.0",
+    ]
     assert registry.list_versions(WAN_A14B_ID) == versions
     assert _spec(WAN_A14B_VERSION).governance_state == "approved"
     for version in WAN_A14B_SPEED_ARM_VERSIONS:

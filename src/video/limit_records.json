@@ -2121,6 +2121,311 @@
           }
         }
       ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_ti2v_5b_i2v_v1",
+      "version": "1.8.0",
+      "runtime": "comfyui",
+      "requalify": "host-ram-64gb-2026-12-12",
+      "evidence": {
+        "ref": "src/video/workflow_catalog_limit_revisions.py",
+        "date": "2026-12-14",
+        "kind": "offline_only",
+        "note": "VIDEO-LIMITS-WARN: 1.7.0 with the copied limits as warnings; not run as 1.8.0."
+      },
+      "limits": [
+        {
+          "id": "V2",
+          "limit": "Length 17 to 241 frames; longer than 121 frames has not been run and warns. 121 frames at 480x832 took 152 s.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-08",
+            "kind": "physical_run",
+            "note": "GPU-BATCH-1208: 1.5.0 completed 121 frames at 480x832 in 152 s on the 48 GB host."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": "host-ram-64gb-2026-12-12"
+        },
+        {
+          "id": "V2c",
+          "limit": "More than 241 frames refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The decision made the video ceilings advisory; 241 is the guard LIMITS-VIDEO chose."
+          }
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1 (the VAE compresses time by 4).",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "src/video/workflow_catalog.py",
+            "date": "2026-11-30",
+            "kind": "code_reading",
+            "note": "Comment above WAN22_FRAME_COUNT_POLICY."
+          }
+        },
+        {
+          "id": "V9",
+          "limit": "Seven sizes from the start image's shape; a size other than 480x832 and 832x480 warns and runs.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_limit_revisions.py",
+            "date": "2026-12-14",
+            "kind": "owner_decision",
+            "note": "Owner, 2026-12-14: video limits warn instead of refusing."
+          }
+        },
+        {
+          "id": "V35",
+          "limit": "The owned runtime is released after every job: TI2V-5B has no keep-warm and reloads each time; launches with --disable-pinned-memory.",
+          "origin": "resource",
+          "behaviour": "none"
+        },
+        {
+          "id": "V36",
+          "limit": "History timeout 1800 s.",
+          "origin": "resource",
+          "behaviour": "none",
+          "note": "A timeout fails the job after it ran; it is not an admission refusal."
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan_animate2_prompt_i2v_v1",
+      "version": "1.5.0",
+      "runtime": "comfyui",
+      "requalify": "host-ram-64gb-2026-12-12",
+      "evidence": {
+        "ref": "src/video/workflow_catalog_limit_revisions.py",
+        "date": "2026-12-14",
+        "kind": "offline_only",
+        "note": "VIDEO-LIMITS-WARN: 1.4.0 with the copied limits as warnings; not run as 1.5.0."
+      },
+      "limits": [
+        {
+          "id": "V3",
+          "limit": "Length 17 to 121 frames at 24 fps; longer than 81 frames has not been run on this graph and warns.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-08",
+            "kind": "physical_run",
+            "note": "The driven 1.4.0 graph completed 121 frames at 480x832 in 553 s; this graph was not run."
+          }
+        },
+        {
+          "id": "V3c",
+          "limit": "More than 121 frames refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "The decision named 121 frames for Animate-2; the driven workflow sizes driver segments by it.",
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07: qualification ceilings warn instead of refusing."
+          }
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "src/video/workflow_catalog.py",
+            "date": "2026-11-30",
+            "kind": "code_reading",
+            "note": "Comment above WAN22_FRAME_COUNT_POLICY."
+          }
+        },
+        {
+          "id": "V9",
+          "limit": "Seven sizes from the start image's shape; a size other than 480x832 and 832x480 warns and runs.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_limit_revisions.py",
+            "date": "2026-12-14",
+            "kind": "owner_decision",
+            "note": "Owner, 2026-12-14: video limits warn instead of refusing."
+          }
+        },
+        {
+          "id": "V17",
+          "limit": "Controls limited to pose and reference strength and window; no other control is exposed.",
+          "origin": "backend",
+          "behaviour": "not_offered",
+          "evidence": {
+            "ref": "docs/Subsystems/Video/PR-VID-192_Animate2_Control_Truth.md",
+            "date": "2026-09-30",
+            "kind": "code_reading",
+            "note": "Node ranges (audit V17: leave)."
+          },
+          "measured_on": {
+            "comfyui_version": "0.37.0"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_fun_control_5b_canny_i2v_v1",
+      "version": "1.3.0",
+      "runtime": "comfyui",
+      "requalify": "host-ram-64gb-2026-12-12",
+      "evidence": {
+        "ref": "src/video/workflow_catalog_limit_revisions.py",
+        "date": "2026-12-14",
+        "kind": "offline_only",
+        "note": "VIDEO-LIMITS-WARN: 1.2.0 with the copied limits as warnings; not run as 1.3.0."
+      },
+      "pins_basis": "ComfyUI version from the record; torch inferred from the managed pins of 2026-10-03",
+      "limits": [
+        {
+          "id": "V4",
+          "limit": "Length 17 to 241 frames; longer than 49 frames warns and runs.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_limit_revisions.py",
+            "date": "2026-12-14",
+            "kind": "owner_decision",
+            "note": "Owner, 2026-12-14: video limits warn instead of refusing."
+          }
+        },
+        {
+          "id": "V4c",
+          "limit": "More than 241 frames refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "src/video/workflow_catalog_limit_revisions.py",
+            "date": "2026-12-14",
+            "kind": "owner_decision",
+            "note": "Owner, 2026-12-14: video limits warn instead of refusing."
+          }
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "src/video/workflow_catalog.py",
+            "date": "2026-11-30",
+            "kind": "code_reading",
+            "note": "Comment above WAN22_FRAME_COUNT_POLICY."
+          }
+        },
+        {
+          "id": "V9",
+          "limit": "Seven sizes from the start image's shape; a size other than 480x832 and 832x480 warns and runs.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_limit_revisions.py",
+            "date": "2026-12-14",
+            "kind": "owner_decision",
+            "note": "Owner, 2026-12-14: video limits warn instead of refusing."
+          }
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_i2v_a14b_4step_v1",
+      "version": "1.9.0",
+      "runtime": "comfyui",
+      "requalify": "host-ram-64gb-2026-12-12",
+      "pins_basis": "inferred: declared after the managed-runtime adoption of 2026-10-03; not run",
+      "evidence": {
+        "ref": "src/video/workflow_catalog_limit_revisions.py",
+        "date": "2026-12-14",
+        "kind": "offline_only",
+        "note": "VIDEO-LIMITS-WARN: 1.8.0 with the copied limits as warnings; not run as 1.9.0."
+      },
+      "measured_on": {
+        "comfyui_version": "0.38.0",
+        "comfy_torch": "2.14.0+cu130",
+        "gpu": "rtx_4070_ti_12gb",
+        "ram": "ram_32gb"
+      },
+      "limits": [
+        {
+          "id": "V1",
+          "limit": "Length 17 to 241 frames; longer than 121 frames warns and runs.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_limit_revisions.py",
+            "date": "2026-12-14",
+            "kind": "owner_decision",
+            "note": "Owner, 2026-12-14: video limits warn instead of refusing."
+          }
+        },
+        {
+          "id": "V1c",
+          "limit": "More than 241 frames refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "src/video/workflow_catalog_limit_revisions.py",
+            "date": "2026-12-14",
+            "kind": "owner_decision",
+            "note": "Owner, 2026-12-14: video limits warn instead of refusing."
+          }
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal"
+        },
+        {
+          "id": "V9",
+          "limit": "Seven sizes from the start image's shape; a size other than 480x832 and 832x480 warns and runs.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_limit_revisions.py",
+            "date": "2026-12-14",
+            "kind": "owner_decision",
+            "note": "Owner, 2026-12-14: video limits warn instead of refusing."
+          }
+        }
+      ]
     }
   ]
 }
