@@ -146,7 +146,6 @@
       "tests/controller/test_runtime_backend_port_wiring.py",
       "tests/controller/test_shutdown_coordinator_140.py",
       "tests/controller/test_shutdown_quiescence_140.py",
-      "tests/controller/test_video_workflow_controller.py",
       "tests/controller/test_webui_endpoint_lifecycle_170.py",
       "tests/controller/test_webui_lifecycle_convergence_130.py",
       "tests/gui_v2/test_batch_gpu_hold_labels_180.py",
