@@ -7,9 +7,11 @@ from pathlib import Path
 
 import pytest
 
+from src.controller.video_workflow_controller import VideoWorkflowController
 from src.video import make_modes as mm
 from src.video.movement_paths import compile_movement_paths
 from src.video.video_backend_types import VideoExecutionRequest
+from src.video.workflow_catalog import build_builtin_workflow_specs
 from src.video.workflow_catalog_wan_a14b import WAN_A14B_MODEL_FILES
 from src.video.workflow_catalog_wan_move import (
     WAN_MOVE_ID,
@@ -112,3 +114,16 @@ def test_no_task_or_engine_list_offers_it() -> None:
     assert [(item.workflow_id, item.reason) for item in mm.excluded_engines([record])] == [
         (WAN_MOVE_ID, mm.NEEDS_PATHS_REASON)
     ]
+
+
+def test_it_is_registered_once_and_no_other_version_or_task_list_has_it() -> None:
+    specs = [s for s in build_builtin_workflow_specs() if s.workflow_id == WAN_MOVE_ID]
+    assert [s.to_dict() for s in specs] == [build_wan_move_spec().to_dict()]
+    records = VideoWorkflowController(app_controller=None).list_workflow_specs()
+    assert WAN_MOVE_ID in {record["workflow_id"] for record in records}
+    for task in TASKS:
+        offered = eligible_workflows(task.task_id, records)
+        assert WAN_MOVE_ID not in {record["workflow_id"] for record in offered}
+    for mode in mm.MAKE_MODES:
+        engines = mm.engines_for(mode.task_id, records)
+        assert WAN_MOVE_ID not in {engine.workflow_id for engine in engines}

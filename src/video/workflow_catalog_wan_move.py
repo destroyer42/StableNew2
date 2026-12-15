@@ -37,11 +37,11 @@ WAN_MOVE_TRACKS_INPUT = "track_coords"
 
 WAN_MOVE_UNET = "Wan21-WanMove_fp8_scaled_e4m3fn_KJ.safetensors"
 WAN_MOVE_LORA = "lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors"
-# Hugging Face revisions as the VIDEO-12 design recorded them (abbreviated).
+# Hugging Face commit ids; each holds the file at the SHA-256 below (metadata read, not downloaded).
 WAN_MOVE_UNET_REPO = "Kijai/WanVideo_comfy_fp8_scaled"
-WAN_MOVE_UNET_REVISION = "033a4e48"
+WAN_MOVE_UNET_REVISION = "033a4e487f60220b3d6e469599a6aebc46e13cee"
 WAN_MOVE_LORA_REPO = "Kijai/WanVideo_comfy"
-WAN_MOVE_LORA_REVISION = "8260d429"
+WAN_MOVE_LORA_REVISION = "8260d429d19fd7a72304cad059160b95d843913f"
 
 _A14B_PINS = {entry[0]: entry for entry in WAN_A14B_MODEL_FILES}
 _TEXT_ENCODER = _A14B_PINS["wan_a14b_text_encoder"]

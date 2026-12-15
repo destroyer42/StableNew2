@@ -2426,6 +2426,74 @@
           }
         }
       ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan21_wanmove_i2v_v1",
+      "version": "1.0.0",
+      "runtime": "comfyui",
+      "evidence": {
+        "ref": "src/video/workflow_catalog_wan_move.py",
+        "date": "2026-12-14",
+        "kind": "offline_only",
+        "note": "MOVE-A: code only; hidden from every engine list and never run."
+      },
+      "measured_on": {
+        "comfyui_version": "0.38.0",
+        "comfy_torch": "unknown",
+        "gpu": "unknown",
+        "ram": "unknown"
+      },
+      "limits": [
+        {
+          "id": "V1",
+          "limit": "Length 17 to 81 frames; more is refused.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_wan_move.py",
+            "date": "2026-12-14",
+            "kind": "vendor_card",
+            "note": "Published as trained for 5 s at 16 fps (VIDEO-12 design, section 2); not measured here."
+          }
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_wan_move.py",
+            "date": "2026-12-14",
+            "kind": "code_reading",
+            "note": "WanMoveTrackToVideo steps length by 4."
+          }
+        },
+        {
+          "id": "V7r",
+          "limit": "Sizes are 480x832 or 832x480, chosen from the source picture; no other size is offered.",
+          "origin": "model",
+          "behaviour": "not_offered",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_wan_move.py",
+            "date": "2026-12-14",
+            "kind": "vendor_card",
+            "note": "Published as trained for 480p only (VIDEO-12 design, section 2)."
+          }
+        },
+        {
+          "id": "V14",
+          "limit": "No control for steps, CFG, sampler, shift, fps or path strength: the template's values are pinned.",
+          "origin": "model",
+          "behaviour": "not_offered",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_wan_move.py",
+            "date": "2026-12-14",
+            "kind": "code_reading",
+            "note": "The official template's settings."
+          }
+        }
+      ]
     }
   ]
 }
