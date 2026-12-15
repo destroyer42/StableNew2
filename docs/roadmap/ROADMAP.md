@@ -4,7 +4,7 @@ Every piece of proposed work that is still open has one row here, so a compactio
 lose it. Session notes and chat summaries are not the plan; this file on `main` is. `STATUS.md` says what exists and holds
 the standing decisions; open pull requests and the session list say what is being worked on now.
 
-Reconciled with main at: c92f30d3
+Reconciled with main at: 7630bd77
 
 **States:** `ready` can start on a free slot. `waits` needs the named item or a PC run first. `rob` needs Rob's yes or answer.
 `held` is parked; do not start it. "Prompt" means a paste-ready brief, whose shared rules and merge rule apply.
@@ -31,12 +31,9 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
-| VIDEO-01-HELPERS | Helper LoRAs, the pose cache and long-clip continuation on the v0.48.2 workflow versions, so the runtime switch does not lose them (left by PR 880) | ready | Before or in VIDEO-02's promotion; no prompt written | [video pathway](research/video_pathway.md) |
-| VIDEO-LIMITS-WARN | Turn the copied video limits that still refuse a job into warnings (`src/video/limit_records.json`, `refusal_reason`; PR 880) | rob | Rob's yes | [video pathway](research/video_pathway.md) |
 | VIDEO-02 | Canaries, promotion to the new runtime, new baseline, pinned memory (gate 1) | waits | VIDEO-01-HELPERS, then Rob's yes to repoint his Comfy settings; check whether saved clips change with the new re-encode default | [prompt](packages-video.md) |
 | VIDEO-03B | Rating of the 260412 720p motion experts | waits | VIDEO-02; Rob's yes to a download of about 30 GB | [prompt](packages-video.md) |
-| VIDEO-04 | Allow-list for StableNew's own ComfyUI nodes | ready | Rob reviews | [prompt](packages-video.md) |
-| VIDEO-05A | SVI 2.0 Pro node and a single-clip arm | waits | VIDEO-04; Rob reviews | [prompt](packages-video.md) |
+| VIDEO-05A | SVI 2.0 Pro node and a single-clip arm | waits | Rob reviews; must update CONT-5's test that expects exactly one owned node (PR 884) | [prompt](packages-video.md) |
 | VIDEO-05B | SVI Pro identity screen (gate 2) | waits | VIDEO-02 and 05A; Rob's yes to the LoRA download | [prompt](packages-video.md) |
 | VIDEO-05C | SVI Pro in Continue | waits | VIDEO-05B passing gate 2 and Rob's go-ahead; Rob reviews | [prompt](packages-video.md) |
 | VIDEO-05D | SVI Pro in sequences and storyboards | waits | VIDEO-05C; Rob reviews | [prompt](packages-video.md) |
@@ -50,11 +47,18 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | VIDEO-10A | Time-to-Move node and a drag-video maker | waits | VIDEO-04; Rob reviews | [prompt](packages-video.md) |
 | VIDEO-10B | Time-to-Move run | waits | VIDEO-02 and 10A | [prompt](packages-video.md) |
 | VIDEO-11 | CAM-343 with Fun Camera, plus a Uni3C arm | waits | VIDEO-02; Rob's yes to a download of about 32 GB | [prompt](packages-video.md) |
-| VIDEO-12 | Wan-Move design, no code | ready | | [prompt](packages-video.md) |
 | VIDEO-13A | Finishing arms: RelayVSR, FILM, Deflicker | ready | | [prompt](packages-video.md) |
 | VIDEO-13B | Finishing run | waits | VIDEO-02 and 13A; Rob's yes to the RelayVSR weights | [prompt](packages-video.md) |
 | VIDEO-14 | StoryMem for story continuity | held | VIDEO-05B failing gate 2; non-commercial licence, no prompt written | [research](research/video_pathway.md) |
 | VIDEO-15 | torch.compile A/B | waits | VIDEO-02 | [prompt](packages-video.md) |
+| MOVE-HARNESS | The Wan-Move pilot harness `tools/qualification/wan_move/` (the MOVE-B part of the VIDEO-12 design, section 6) | ready | No prompt written | [research](research/video_pathway.md) |
+| MOVE-B | Wan-Move pilot run on the PC: a 17.14 GB download and about 2 hours of GPU | rob | MOVE-HARNESS; Rob's yes for the download and the run | [research](research/video_pathway.md) |
+| MOVE-81 | Wan-Move refuses more than 81 frames (as built in PR 896, the model is published for 5 s): keep, or warn like the other video limits | rob | Rob's answer | [research](research/video_pathway.md) |
+| MOVE-EDITORS | The path editors MOVE-C to MOVE-F, PC and phone together | held | A good MOVE-B pilot | [research](research/video_pathway.md) |
+| VIDEO-0482-DRIVE-TIMING | Verify driving-frame timing on ComfyUI v0.48.2 (`driving_frame_consumption.py`) so its driven and continuation versions can take a driving video (left by PR 892) | ready | Before VIDEO-02 moves the drive pin | [research](research/video_pathway.md) |
+| VIDEO-04-NODE-CARE | Owned ComfyUI nodes: how a node taken off the list leaves the install, the verifier looking inside `__pycache__`, and a test that each node carries its licence note (left by PR 884) | ready | No prompt written | [research](research/video_pathway.md) |
+| ALIGN-PART-CAP | The lined-up part cap now equals the engine's 121 frames and changes nothing: remove it, or keep it for longer engines (left by PR 890) | ready | No prompt written | [research](research/video_pathway.md) |
+| VIDEO-LIMITS-A14B-OLD | A14B 4-step 1.6.0 and 1.7.0 still refuse past 121 frames, offer two sizes and have no limit record: warn like 1.9.0 (left by PR 895) | ready | No prompt written | [research](research/video_pathway.md) |
 
 ## 64 GB plan and GPU runs
 
@@ -76,15 +80,13 @@ Rules, lanes and overlaps: [packages-audit.md](packages-audit.md).
 |---|---|---|---|---|
 | AUDIT-15A | Daily full run on main and a shadow record of affected-test selection | ready | Rob reviews | [prompt](packages-audit.md) |
 | AUDIT-15B | Pull requests run affected tests only | waits | AUDIT-15A, two weeks of its reports, then Rob's answers | [prompt](packages-audit.md) |
-| AUDIT-16-ANSWERS | Close the LTX-2.5 evaluation? Retire gpu_batch_1208 on the STATUS.md record? | rob | Rob's two answers (left by AUDIT-16A) | [research](research/repo_audit.md) |
+| AUDIT-16-ANSWERS | Close the LTX-2.5 evaluation? Retire gpu_batch_1208 on the STATUS.md record? | rob | LTX-2.5 stays open, still being evaluated (Rob, 14 December); gpu_batch_1208 not answered, so kept (left by AUDIT-16A) | [research](research/repo_audit.md) |
 | AUDIT-16B | Retire one more test-harness family | rob | Rob releasing a family: Z-Image October, GUI port, or Animate-2 September | [prompt](packages-audit.md) |
 | AUDIT-17 | Removal rule for phone feature flags | waits | PHONE-UX-29, and Rob's answer on flag age in days | [prompt](packages-audit.md) |
 | AUDIT-18A | Stop committing the generated code map | ready | Rob reviews; not beside AUDIT-25 | [prompt](packages-audit.md) |
 | AUDIT-18B | Status by area in small files | rob | Rob accepting or changing the design in the prompt | [prompt](packages-audit.md) |
 | AUDIT-19B | Recipe skill for a phone control | waits | PHONE-UX-13 and 29 | [prompt](packages-audit.md) |
 | AUDIT-19C | AGENTS.md section 5 as one rule, with one GPU-run rule | ready | Rob reviews the wording | [prompt](packages-audit.md) |
-| AUDIT-20C | Rated batches write their outcome to the ledger | ready | | [prompt](packages-audit.md) |
-| AUDIT-21C | Offline tool that stores repeated job records once and compacts (saves about 1,170 of 5,543 MB) | ready | Approved by Rob on 13 December for option B only; Rob reviews and runs it | [prompt](packages-audit.md), [approved design](research/job_database_trim.md) |
 | AUDIT-22C | Accept a range of AI worker versions | rob | Rob's yes and the range | [prompt](packages-audit.md) |
 | AUDIT-22D-PHONE | The shared next-test list on the phone (the PC half is PR 865) | rob | Rob's OK of the phone table | [research](research/repo_audit.md) |
 | AUDIT-23B | Stagger background scans at start-up | ready | Better with Rob's start-up numbers (PC-STARTUP) | [prompt](packages-audit.md) |
@@ -103,7 +105,11 @@ Rules, lanes and overlaps: [packages-audit.md](packages-audit.md).
 | AUDIT-31 | The remote worker as the only AI provider | held | Not picked; reverses an earlier decision | [research](research/repo_audit.md) |
 | CODE-HEALTH-7 | The AppController sidebar contract (slice 7) | held | Approved for later on 28 November | [plan](../work_packages/CODE-HEALTH_appcontroller_executor_review.md) |
 | CENSUS-TIMINGS | Drop the stale entries in census_timings.json | ready | | [research](research/repo_audit.md) |
-| TEST-FLAKY-JOURNEY | Fix the test that fails now and then: `test_discovered_outputs_journey_passes_on_an_isolated_output_tree` (seen on main at dce9f6a9 and in PR 880) | ready | No prompt written | [research](research/repo_audit.md) |
+| AUDIT-20C-RECORD | After the first rated capability batch: run `python -m tools.qualification.system840 record-batch`, commit the ledger change, name the command in the batch inbox runbook (left by PR 886) | waits | A deploy and a rated capability batch | [research](research/repo_audit.md) |
+| CI-GATE-WARN | The local gate warns before a push when a source-wide test is about to fail (`affected_tests.py` does not use PR 891's list) | ready | No prompt written | [research](research/repo_audit.md) |
+| CI-FLAKE-LIBRARY-LOCK | CI flake: the Output Library index (`src/app/site_library_index.py` `_connect`, timeout 2 s) gave "database is locked" in the setup of `test_a_job_that_is_still_stopping_is_not_cancelled_again` on a slow Windows runner; find the holder | ready | No prompt written | [research](research/repo_audit.md) |
+| CI-FLAKE-PC-LINE | CI flake: `tests/phone_e2e/test_screens.py` decide-clip-384x750 found `core.pc-line` still empty (expected 'PC not seen yet') on PR 895, which touches no phone file | ready | No prompt written | [research](research/repo_audit.md) |
+| PKG-NO-PC-LOAD | Add "no whole-PC load in tests" to the shared package rules (busy loops at 100% CPU on 13 December) | ready | No prompt written | [research](research/repo_audit.md) |
 
 ## Phone redesign
 
@@ -115,7 +121,6 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PHONE-UX-09A | Lane items and clip review on the shared layout | ready | Split it first | [prompt](packages-phone.md) |
 | PHONE-UX-09B | Compare, stage pairs and clip groups | waits | PHONE-UX-09A | [prompt](packages-phone.md) |
 | PHONE-UX-10 | Small picture first, and a run-end summary | ready | | [prompt](packages-phone.md) |
-| PHONE-UX-11 | Info sheet and zoom in place | ready | | [prompt](packages-phone.md) |
 | PHONE-UX-13 | One request flow | ready | Split it first | [prompt](packages-phone.md) |
 | PHONE-UX-14 | Queue as one activity list with one status chip | ready | Split it first | [prompt](packages-phone.md) |
 | PHONE-UX-16 | One vocabulary across screens | ready | | [prompt](packages-phone.md) |
@@ -132,7 +137,8 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PHONE-UX-31 | Pick the keepers: a four-up screen | rob | Rob is asked first; off by default | [prompt](packages-phone.md) |
 | PHONE-UX-32 | Notifications, design only | ready | | [prompt](packages-phone.md) |
 | PHONE-UX-33 | Landscape on item screens | ready | | [prompt](packages-phone.md) |
-| PHONE-PICK-ALL | The clip and follow pickers search every group, not the newest 8 (left by LEARNED-FIX-1) | ready | No prompt written | [research](research/phone_redesign.md) |
+| PHONE-ALBUM-BACK | Picking a gallery album on the decide screen leaves no extra Back entry (seen by reading `core/lists.js` pickAlbum, not run) | ready | No prompt written | [research](research/phone_redesign.md) |
+| PHONE-TEST-PICTURES | "Test it" pictures (`/api/test-pictures`) never show a deleted stage version as a group's face (read in `by_model.py` pictures(), not reproduced; PR 894) | ready | No prompt written | [research](research/phone_redesign.md) |
 
 ## Checks only Rob or his PC can do, and loose ends
 
@@ -146,11 +152,26 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PC-WARM-FAMILY | GPU check of PR 876: a full-picture clip, then start-and-end within 120 s, is warm | waits | The PC app on a build with PR 876, then an idle-GPU slot | [plan](research/video_64gb.md) |
 | RATING-RECORDS | Docs pull request recording the two rated runs of 13 December in their packages and STATUS.md: mixed prompt and motion clips (4 of 4 kept, 3 joins "partly"), A14B identity clips (Q1 and A3 tie, 6 of 6 each) | ready | | [mixed clips](../work_packages/STORY-MIX_prompt_and_motion_takes.md), [identity](../work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md) |
 | TOKEN-STARTUP | Shrink what a session loads at start (about 73k tokens) | rob | Rob choosing among the proposals made on the PC | [research](research/token_use.md) |
+| PC-UPDATE-1214 | Update the PC app and the phone gateway from 1.1.121 (91b7790d) to main: PRs 883 to 896 are not deployed | rob | Rob's yes; the app closes and restarts | [research](research/video_pathway.md) |
+| VIDEO-04-PC-CHECK | On the PC, a managed ComfyUI start installs and loads `stablenew_hold_frames.py` and the full runtime verifier passes (left by PR 884) | rob | PC-UPDATE-1214; Rob's yes for the run | [research](research/video_pathway.md) |
 
 ## Closed
 
 | Id | How it closed |
 |---|---|
+| VIDEO-01-HELPERS | PR 888 |
+| VIDEO-LIMITS-WARN | PR 895, on Rob's "yes warn" (14 December) |
+| VIDEO-04 | PR 884 |
+| VIDEO-12 | Design done 14 December; Rob picked the pilot (MOVE-A merged, MOVE-B open) |
+| AUDIT-20C | PR 886 |
+| AUDIT-21C | PR 883; running it stays Rob's |
+| TEST-FLAKY-JOURNEY | PR 887 |
+| PHONE-UX-11 | PR 885 |
+| PHONE-PICK-ALL | PR 894; reaches the phone with the gateway deploy (PC-UPDATE-1214) |
+| ALIGN-121 | PR 890; also fixes the phone line-up bug Rob reported on 13 December (needs PC-UPDATE-1214) |
+| CI-TEST-GAP | PR 891 |
+| COMFY-KITCHEN-ATTENTION | PR 892, with Rob's option 1 for Continue and Storyboard motion rows |
+| MOVE-A | PR 896: path compiler and hidden Wan-Move workflow, never run |
 | VIDEO-01A | PR 877 |
 | VIDEO-01B | PR 880, merged on Rob's yes |
 | VIDEO-03A | PR 878 |

@@ -148,29 +148,6 @@ Own node: no.
 Merge: no PR.
 ```
 
-### VIDEO-04. The owned-node path (enabler for report items 5, 6, 9, 10 and 14)
-
-```
-Work package VIDEO-04: a path for StableNew's own ComfyUI nodes. Class: Architectural, runtime policy. Model recommendation: Claude Code Opus 5.5, high effort, with an independent verify-change pass (.claude/skills/verify-change) before the PR is marked ready. Expected usage: about 8 to 12M cache read.
-Needs: VIDEO-01 merged (same contract file and verifier).
-Rob's yes: this changes custom_nodes.policy from "none". The owner lifted the restriction for nodes we write ourselves; the PR still waits for his review.
-Why: five recommendations need a small node of our own (SVI Pro conditioning about 50 lines, RIFLEx about 30, Time-to-Move about 150, face detailer, StoryMem). CONT-5 and CONT-6 already loaded an owned node through a private paths file; this makes that a governed product path instead.
-Outcome: owned nodes live in the repository, are installed into the managed runtime by hash, are checked by the verifier, are declared by the workflows that use them, and have CPU tests. Any other node file still fails verification.
-Open first: tools/runtime/verify_managed_comfy.py (check_custom_nodes, near line 149, and the policy check near line 81), config/managed_comfy_runtime.json (custom_nodes), src/video/comfy_runtime_setup.py, src/video/managed_comfy_runtime.py by grep for custom_nodes, src/video/comfy_dependency_probe.py, tools/qualification/cont5_identity/comfy_node/ and the part of tools/qualification/cont5_identity/README.md that explains how it was loaded.
-Design:
-- New folder comfy_nodes/stablenew/, one file per node, importing only torch and comfy. A header in each file names the source method and its licence.
-- Contract: a policy value for owned nodes with an allow-list of owned files and their SHA-256. The verifier fails on any file not listed or with another hash. The runtime setup copies the listed files into the runtime's custom_nodes at install or launch and nothing else.
-- Workflow specs declare the owned node classes they need, so ComfyDependencyProbe reports a missing or stale node before a job is admitted.
-- A CPU test harness that imports an owned node with a stub of the comfy modules it uses and checks tensor shapes, following the CONT-5 node's tests.
-- First tenant: move the CONT-5 hold-frames node into comfy_nodes/stablenew/ unchanged and point the CONT-5 harness at it, proving the path end to end. CONT-5's own tests keep passing.
-- Write the licence rule (paper or permissive code with attribution, never GPL, never a third-party pack) in docs/runbooks/managed_comfy_runtime.md within its budget.
-Done looks like: verifier and runtime tests cover allowed, unlisted and wrong-hash files; the probe reports a missing owned node; CONT-5 tests pass; verify-change pass done; PR open.
-Tests: tests/system/test_managed_comfy_runtime.py, new tests for the owned-node policy and probe, and the cont5_identity tests.
-Risk: medium. It is a security boundary: keep the allow-list strict and loopback launch unchanged.
-Own node: this is the path for them.
-Merge: wait for the owner's review.
-```
-
 ### VIDEO-05A. SVI 2.0 Pro conditioning node and a single-clip arm (report item 5)
 
 ```
@@ -388,20 +365,6 @@ Done looks like: a harness PR under the standing rule, and a report with ratings
 Risk: medium: heavy offload on 12 GB.
 Own node: no.
 Merge: standing rule applies for the code.
-```
-
-### VIDEO-12. Wan-Move design (report item 12)
-
-```
-Work package VIDEO-12: a design for drawn point-track control through core WanTrackToVideo. Class: Design, no repository change. Model recommendation: Claude Code Opus 5.5, high effort. Expected usage: about 3 to 5M cache read.
-Needs: nothing.
-Why: Wan-Move reports FVD 83.5 against Tora 100.4 in its paper; the node is core, but StableNew has no way to draw tracks.
-Outcome: one design reply (no file in the repository): the weights to use, their size and licence, WanTrackToVideo's inputs at the pinned runtime, a track editor for the PC video tab and what the phone needs, the work split into packages, and the risks.
-Open first: comfy_extras/nodes_wan.py WanTrackToVideo at the pinned tag, src/video/alignment_gestures.py, the desktop video tab's public methods (grep "^    def [a-z]" src/gui/views/video_workflow_tab_frame_v2.py).
-Done looks like: the design reply, for the owner to pick from.
-Risk: low.
-Own node: no (UI work).
-Merge: nothing to merge.
 ```
 
 ### VIDEO-13A. Finishing arms: RelayVSR, FILM and Deflicker (report item 13)

@@ -22,7 +22,7 @@ Current state only: baseline, capabilities, decisions, next steps, holds and deb
 - `main` is protected: a PR is required; no force push or deletion. Required checks: `required`, `full-suite`, `windows`. Docs-only changes take a cheap path. Local run: `python tools/ci/run_pr_gate.py` (`--parity`, `--full`).
 - Ratchets only allow recorded debt to shrink (baselines under `tools/ci/`; `python tools/ci/ci_truth.py --ratchets` prints the current figures).
 - Live documents have byte budgets with no skip: `docs/DOC_BUDGET.md`.
-- A PR skips the harness tests its change cannot reach (pushes to `main` run everything); changing or deleting tests runs a coverage guard (`docs/Subsystems/Testing/TESTING_AND_CI.md`).
+- A PR skips the harness tests its change cannot reach (pushes to `main` run everything), but source-scanning harness tests run on every change under their trees (PR 891); changing or deleting tests runs a coverage guard (`docs/Subsystems/Testing/TESTING_AND_CI.md`).
 - Workflows are SHA-pinned, the token is read-only, no workflow runs fork code with secrets. Flaky tests are repaired or quarantined with an owner and expiry (`tests/quarantine/README.md`).
 
 ## Capabilities
@@ -61,11 +61,11 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - Driving video: Wan-Animate-2 (experimental, per-job consent) at 1.4.0, 121 frames, by owner pin (PR #741). TI2V-5B is 1.6.0 in the picker (1.3.0 widened); the two-shot driven shot stays 81 frames. Follow a whole driver (PR #742) is opt-in, not GPU-verified.
 - GPU-BATCH-1208 (not rated): TI2V-5B 1.5.0 at 121 frames (152 s), Animate-2 at 121 frames (553 s), A14B 4-step at 832x832 (267 s) and 720x1280 (398 s) through batch-only candidate
   workflows; all completed, peak VRAM 11.7 GB or less.
-- Fun Control Canny and Pose are experimental; in blind rating pose beat Canny and Animate-2 beat both.
+- Fun Control Canny and Pose are experimental; in blind rating pose beat Canny and Animate-2 beat both. Wan-Move (PR 896): drawn paths compile to point tracks; a hidden experimental workflow, never run.
 - LTX-2.5 (silent) is an option, never the default; each Queue asks to confirm the content is not sexually explicit (licence). HunyuanVideo 1.5 is retired. SVI stays experimental (ranked last).
 - Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`. Motion-driven takes: PC and phone controls built, not run on the GPU ([STORY-MIX](docs/work_packages/STORY-MIX_prompt_and_motion_takes.md)).
 - Smoothing (RIFE) is on by default for every job; an explicit off wins. Trim, loop and SeedVR2 upscale are off by default.
-- Limits warn (LIMITS-VIDEO): TI2V-5B, A14B, SVI and LTX-2.5 take up to 241 frames, Animate-2 121, and a batch over 25 sources queues.
+- Limits warn (LIMITS-VIDEO): TI2V-5B, A14B, SVI and LTX-2.5 take up to 241 frames, Animate-2 121, and a batch over 25 sources queues. Copied versions warn too (PR 895): TI2V 1.8.0, Animate-2 prompt 1.5.0, Fun canny 1.3.0, A14B 1.9.0; not run on a GPU.
 - Up to two helper LoRAs on A14B single clips; the phone's Continue can change or clear them (none means none), and a phone pack run can set the global prompts for that run only. Motion Library, Harvest Motion and conditioning preview. A phone run can add per-row prompt variations, by hand or AI, for that run only (GW 21).
 - Align Motion is on by default where supported; "Queue without lining up" turns it off, and a failed line-up warns and queues unaligned. Its effect on motion is unverified: `docs/runbooks/motion_alignment.md`.
 - Video jobs show the ComfyUI phase, sampling step and ETA on the desktop and phone (UX-315); fake-socket tested, not yet seen on a live ComfyUI.
