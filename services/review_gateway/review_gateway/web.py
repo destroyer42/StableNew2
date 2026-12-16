@@ -13,8 +13,9 @@ from .errors import GatewayError
 JSON_LIMIT = 64 * 1024
 
 
-def refusal(status: int, code: str) -> JSONResponse:
-    return JSONResponse({"error": code}, status_code=status)
+def refusal(status: int, code: str, reason: str | None = None) -> JSONResponse:
+    body = {"error": code, "reason": reason} if reason else {"error": code}
+    return JSONResponse(body, status_code=status)
 
 
 async def read_json(request: Request, *, limit: int = JSON_LIMIT) -> dict[str, Any]:
@@ -27,7 +28,7 @@ async def read_json(request: Request, *, limit: int = JSON_LIMIT) -> dict[str, A
 
 
 async def _on_gateway_error(_request: Request, error: GatewayError) -> JSONResponse:
-    return refusal(error.status, error.code)
+    return refusal(error.status, error.code, error.reason)
 
 
 async def _on_contract_error(_request: Request, error: ContractError) -> JSONResponse:

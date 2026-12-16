@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import Any
 
 from src.utils.atomic_io import atomic_write_bytes
+from src.video.movement_setup import FORM as SETUP_FORM
+from src.video.movement_setup import SetupError, check_answer
 from src.video.video_eval_ratings_store import (
     ARTIFACT_COLUMN,
     REBIND_TOKEN,
@@ -252,12 +254,12 @@ def validate_spec(data: Any) -> RatingSpec:
     _need(kind in KINDS, f"kind must be one of {', '.join(KINDS)}")
     form = data.get("form")
     _need(
-        "form" not in data or (form == PROBE_FORM and kind == "choice"),
-        "form is 'probe', for a choice sitting only",
+        "form" not in data or (form in (PROBE_FORM, SETUP_FORM) and kind == "choice"),
+        "form is 'probe' or 'setup', for a choice sitting only",
     )
     most_clips, most_options = (
         _PROBE_LIMITS
-        if form
+        if form == PROBE_FORM
         else (_MAX_RANK_CLIPS if kind == "ranking" else _MAX_CLIPS, _MAX_OPTIONS)
     )
     _text(data.get("title"), 120, "title")
@@ -286,10 +288,8 @@ def validate_spec(data: Any) -> RatingSpec:
         if clip_scope:
             _clip_criterion(criterion, kind)
         else:
-            _need(
-                criterion.get("type") in _CRITERION_TYPES[kind],
-                f"{kind} criteria are of type {sorted(_CRITERION_TYPES[kind])}",
-            )
+            types = {SETUP_FORM} if form == SETUP_FORM else _CRITERION_TYPES[kind]
+            _need(criterion.get("type") in types, f"{kind} criteria are of type {sorted(types)}")
         if criterion["type"] == "enum":
             _options(criterion.get("options"), 1 if clip_scope else 2, most_options)
         else:
@@ -355,6 +355,15 @@ def validate_spec(data: Any) -> RatingSpec:
     for name in paths:
         _need(isinstance(result.get(name), str) and result[name], f"result needs {name}")
     _need(not result.keys() - {"adapter", *paths, "key"}, "unknown result field")
+    _need(
+        form != SETUP_FORM
+        or (
+            result["adapter"] == "answer_file"
+            and len(criteria) == 1
+            and all(item.get("reference") and not item.get("clips") for item in items)
+        ),
+        "a setup sitting has one criterion, one picture an item and writes an answer file",
+    )
     _need(
         result["adapter"] == "ranking_csv" or not clip_scoped,
         "per-picture criteria are written by ranking_csv",
@@ -676,9 +685,15 @@ def _valid_value(
 ) -> bool:
     """``rejected`` is given for the order of a clip-scoped ranking, whose pictures it leaves out."""
 
+    kind = criterion["type"]
+    if kind == SETUP_FORM:  # MOVE-B2: the one answer that is not a string
+        try:
+            check_answer(value)
+        except SetupError:
+            return False
+        return True
     if not isinstance(value, str):
         return False
-    kind = criterion["type"]
     if kind == "score":
         return value in {"1", "2", "3", "4", "5"}
     if kind == "enum":

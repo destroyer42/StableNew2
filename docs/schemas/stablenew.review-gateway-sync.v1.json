@@ -2342,7 +2342,8 @@
             "choice",
             "score",
             "rank",
-            "enum"
+            "enum",
+            "setup"
           ]
         },
         "required": {
@@ -2505,8 +2506,8 @@
           "$ref": "#/$defs/rating_id"
         },
         "form": {
-          "description": "LEARN-PHONE-PROBE: 'probe' is a choice sitting reviewing a compatibility probe, with the larger limits. Sent only to a gateway whose health lists 'probe_review'.",
-          "const": "probe"
+          "description": "LEARN-PHONE-PROBE: 'probe' is a choice sitting reviewing a compatibility probe, with the larger limits. Sent only to a gateway whose health lists 'probe_review'. MOVE-B2: 'setup' is a choice sitting whose answers are drawn movement setups, sent only when health lists 'movement_setup'.",
+          "enum": ["probe", "setup"]
         },
         "created_at": {
           "$ref": "#/$defs/timestamp"

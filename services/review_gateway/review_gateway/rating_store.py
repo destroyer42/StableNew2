@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from . import movement_setup
 from .contract import SCHEMA_VERSION
 from .errors import GatewayError
 from .media import MediaStore, MediaWriter
@@ -113,8 +114,9 @@ def _check_manifest(manifest: dict[str, Any]) -> None:
     if len(set(criteria)) != len(criteria) or len(set(items)) != len(items):
         raise GatewayError(422, "duplicate_id")
     scoped = _clip_scoped(manifest)
-    probe = manifest.get("form") == "probe"
-    if probe and kind != "choice":
+    form = manifest.get("form")
+    probe = form == "probe"
+    if form is not None and kind != "choice":
         raise GatewayError(422, "invalid_criterion")
     most_clips, most_options = (
         _PROBE_LIMITS if probe else (_MOST_CLIPS.get(kind, _DEFAULT_MOST_CLIPS), _MOST_OPTIONS)
@@ -134,6 +136,11 @@ def _check_manifest(manifest: dict[str, Any]) -> None:
             scoped and "adherence" in criteria and len(item["checklist"]) <= 6
         ):
             raise GatewayError(422, "invalid_criterion")
+    if form == movement_setup.FORM and (
+        len(manifest["criteria"]) != 1
+        or any(not item.get("reference") or item.get("clips") for item in manifest["items"])
+    ):
+        raise GatewayError(422, "invalid_criterion")  # one question a picture, and no clips
     types = {"pairs": "choice", "ranking": "rank"}
     for criterion in manifest["criteria"]:
         kind_of = criterion["type"]
@@ -157,7 +164,7 @@ def _check_manifest(manifest: dict[str, Any]) -> None:
             raise GatewayError(422, "invalid_criterion")
         if kind == "scores" and kind_of not in ("score", "enum"):
             raise GatewayError(422, "invalid_criterion")
-        if kind == "choice" and kind_of != "enum":
+        if kind == "choice" and kind_of != ("setup" if form == "setup" else "enum"):
             raise GatewayError(422, "invalid_criterion")
     if scoped:
         item_level = [c for c in manifest["criteria"] if c.get("scope") != "clip"]
@@ -192,6 +199,18 @@ def _valid_value(
         return value == "none" or (len(set(parts)) == len(parts) and set(parts) <= set(clips))
     # rank: every clip exactly once, best first, ">" between places and "=" within one.
     return value == "tie" or sorted(re.split(r"[>=]", value)) == sorted(clips)
+
+
+def _check_setup_count(given: dict[tuple[str, str], dict[str, Any]]) -> None:
+    """MOVE-B2: a pilot takes a set number of setups over all its pictures."""
+
+    count = sum(
+        movement_setup.check_answer(v) for values in given.values() for v in values.values()
+    )
+    low, high = movement_setup.MIN_SETUPS, movement_setup.MAX_SETUPS
+    if not low <= count <= high:
+        reason = f"choose {low} to {high} setups; you have {count}"
+        raise GatewayError(422, "setup_count", reason)
 
 
 def _units(manifest: dict[str, Any]) -> list[tuple[str, str]]:
@@ -455,6 +474,7 @@ class RatingStore:
                 "criteria": manifest["criteria"],
                 "items": manifest["items"],
                 "answers": self._answers(db, task_id),
+                **({"form": manifest["form"]} if "form" in manifest else {}),
             }
         return shown
 
@@ -496,7 +516,12 @@ class RatingStore:
                     scoped and (criterion.get("scope") == "clip") != bool(clip_id)
                 ):
                     raise GatewayError(422, "invalid_answer")
-                if not _valid_value(criterion, value, clips, scoped=scoped):
+                if criterion["type"] == movement_setup.FORM:
+                    try:
+                        movement_setup.check_answer(value)
+                    except movement_setup.SetupError as error:
+                        raise GatewayError(422, "invalid_setup", str(error)) from None
+                elif not _valid_value(criterion, value, clips, scoped=scoped):
                     raise GatewayError(422, "invalid_answer")
             if not values and not notes:
                 db.execute(
@@ -535,6 +560,8 @@ class RatingStore:
             answered, total = _progress(manifest, given)
             if not answers or answered < total:
                 raise GatewayError(422, "incomplete")
+            if manifest.get("form") == movement_setup.FORM:
+                _check_setup_count(given)
             submission_id = str(uuid.uuid4())
             record = {
                 "submission_id": submission_id,

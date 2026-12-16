@@ -107,6 +107,7 @@ PAGE_LIMIT = 500
 #: ``retry_gone``.
 #: ``assist_say`` (PHONE-AI-SAY): the ``assist`` control's ``phone_action`` ask, ``result.assist.action`` and
 #: ``offered``, and the ``assist`` section's ``say``.
+#: ``movement_setup`` (MOVE-B2): rating sets with ``form: setup`` (the phone's Movement setup screen).
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -155,6 +156,7 @@ FEATURES = (
     "clip_motion",
     "assist_retry",
     "assist_say",
+    "movement_setup",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
