@@ -13,7 +13,7 @@ OWN = {"hint", "tags", "viewer", "viewer-status", "viewer-close", "zoomable", "i
 #: the chip row's button.
 TOOLS = {"toolline", "tool-sheet", "tool-sheet-head"}
 #: PHONE-UX-10: the picture that stands in while the large one loads, and the card a run ends on.
-RUN_END = {"stand-in", "summary-card", "summary-counts"}
+RUN_END = {"stand-in", "summary", "summary-card", "summary-counts"}
 #: REVIEW-LANES LANES-C: the chip row is the triage's own; the chips in it are shared (core.css).
 CHIP_ROW = {
     "chiprow",

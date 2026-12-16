@@ -69,7 +69,7 @@ export function showSummary(triage) {
     el("div", { class: "summary-counts" }, lines(runId)),
     button,
   ]);
-  show(runName(runId), true, el("div", { class: "triage summary" }, [card, chipRow()]));
+  show(runName(runId), true, el("div", { class: "triage summary" }, [card, el("div", { class: "last" }, [chipRow()])]));
   nextRun(runId)
     .catch((error) => console.warn("the next run", error))
     .then((found) => {
