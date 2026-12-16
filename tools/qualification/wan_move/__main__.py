@@ -1,5 +1,6 @@
 """MOVE-B commands (a pilot, not product work).
 
+    python -m tools.qualification.wan_move setup [--register]            # pilot 2: the phone's Movement setup task
     python -m tools.qualification.wan_move plan --inputs pictures.json   # writes <root>/plan.json, prints its digest
     python -m tools.qualification.wan_move check                         # pictures, graphs and the five model files
     python -m tools.qualification.wan_move run --run --plan-digest D --report DIR
@@ -19,22 +20,31 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from src.state.output_routing import get_output_root
 from src.utils.atomic_io import atomic_write_json
 from tools.qualification.bernini_trial.run import Layout, TrialRuntime, active_jobs, load_results
 from tools.qualification.wan_move import plan as plan_mod
 from tools.qualification.wan_move import run as run_mod
+from tools.qualification.wan_move import setup_task
 from tools.qualification.wan_move import sitting as sitting_mod
 
 HOME = Path.home()
 DEFAULT_ROOT = HOME / "qual" / "wan_move"
+PILOT2_ROOT = Path("D:/StableNew-Assets/wan_move_pilot2")
 DEFAULT_JOBS_DB = HOME / "projects" / "StableNew-main" / "state" / "jobs.sqlite3"
 EXIT_OK, EXIT_REFUSED, EXIT_STOPPED, EXIT_INCOMPLETE = 0, 1, 2, 5
 
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m tools.qualification.wan_move", description=__doc__)
-    p.add_argument("command", choices=("plan", "check", "run", "sitting", "read", "report"))
-    p.add_argument("--root", default=str(DEFAULT_ROOT), help="the pilot folder (models/ and run/)")
+    p.add_argument(
+        "command", choices=("setup", "plan", "check", "run", "sitting", "read", "report")
+    )
+    p.add_argument(
+        "--root", default="", help="the pilot folder; setup and plan --setup default to pilot 2's"
+    )
+    p.add_argument("--pool", type=int, default=setup_task.DEFAULT_POOL, help="pictures (setup)")
+    p.add_argument("--output", default="", help="the Output folder the pool comes from (setup)")
     p.add_argument("--inputs", default="", help="the pictures-and-paths file (plan)")
     p.add_argument("--report", default="", help="the report folder (run, read, report)")
     p.add_argument("--jobs-db", default=str(DEFAULT_JOBS_DB))
@@ -52,6 +62,22 @@ class _Paths:
         self.models = self.root / "models"
         self.sitting = self.layout.root / "sitting"
         self.keys = self.layout.root / "keys"
+
+
+def cmd_setup(args: argparse.Namespace) -> int:
+    setup_dir = Path(args.root) / "setup"
+    spec = setup_dir / "rating_set.json"
+    if not spec.is_file():
+        output = Path(args.output) if args.output else get_output_root(create=False)
+        setup_task.build_setup(output, setup_dir, args.pool)
+        print(f"built {spec} from {output}")
+    elif not args.register:
+        print(f"already built: {spec}")
+    if args.register:
+        print(f"registered {sitting_mod.register_sitting(spec)}")
+    else:
+        print("not registered; run again with --register to show it in To Rate")
+    return EXIT_OK
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
@@ -146,7 +172,10 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if not args.root:
+        args.root = str(PILOT2_ROOT if args.command == "setup" else DEFAULT_ROOT)
     handler = {
+        "setup": cmd_setup,
         "plan": cmd_plan,
         "check": cmd_check,
         "run": cmd_run,
