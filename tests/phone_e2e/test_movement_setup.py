@@ -54,7 +54,9 @@ def _at(phone: Any, x: float, y: float) -> tuple[float, float]:
     return box["x"] + x * box["width"], box["y"] + y * box["height"]
 
 
-def _circle_and_path(phone: Any, end: float = 0.7, words: str = "the boat drifts right") -> None:
+def _circle_and_path(
+    phone: Any, end: tuple[float, float] = (0.7, 0.45), words: str = "the boat drifts right"
+) -> None:
     hook(phone, "setup.use").check()
     phone.mouse.click(*_at(phone, 0.4, 0.5))
     expect(hook(phone, "setup.spot")).to_have_count(1)
@@ -62,7 +64,7 @@ def _circle_and_path(phone: Any, end: float = 0.7, words: str = "the boat drifts
     start = _at(phone, 0.4, 0.5)
     phone.mouse.move(*start)
     phone.mouse.down()
-    phone.mouse.move(*_at(phone, end, 0.45), steps=40)
+    phone.mouse.move(*_at(phone, *end), steps=40)
     phone.mouse.up()
     hook(phone, "setup.prompt").fill(words)
 
@@ -73,7 +75,10 @@ def _save(phone: Any) -> None:
 
 
 def _answers(gateway: Any, phone: Any) -> dict[str, Any]:
-    task = phone.evaluate("fetch('/api/rating/tasks/demo-setup').then((r) => r.json())")
+    task = phone.evaluate(
+        "fetch('/api/rating/tasks/demo-setup', {headers: {'X-Review-Gateway': '1'}})"
+        ".then((r) => r.json())"
+    )
     return {a["item_id"]: a["values"]["setup"] for a in task["answers"]}
 
 
@@ -98,6 +103,10 @@ def test_a_drawn_setup_is_saved_and_shown_again(phone, gateway, size) -> None:
     assert move["spot"]["x"] == pytest.approx((0.4 - 64 / 960) / (832 / 960), abs=0.01)
 
     phone.reload()
+    # Like every To Rate set, it opens at the first picture without an answer.
+    expect(phone.get_by_text("2 of 5")).to_be_visible()
+    hook(phone, "rating.previous").click()
+    expect(phone.get_by_text("1 of 5")).to_be_visible()
     expect(hook(phone, "setup.use")).to_be_checked()
     expect(hook(phone, "setup.prompt")).to_have_value("the boat drifts right")
     expect(hook(phone, "setup.spot")).to_have_count(1)
@@ -106,7 +115,8 @@ def test_a_drawn_setup_is_saved_and_shown_again(phone, gateway, size) -> None:
 
 def test_a_bad_path_is_refused_with_the_reason(phone, gateway) -> None:
     _start(phone, gateway)
-    _circle_and_path(phone, end=0.407)
+    # Under 8 pixels of the frame: movement_paths calls that too short to move.
+    _circle_and_path(phone, end=(0.407, 0.5))
     hook(phone, "setup.save").click()
     expect(hook(phone, "setup.status")).to_contain_text("Not saved: setup 1:")
     assert _answers(gateway, phone) == {}
@@ -121,6 +131,7 @@ def test_skipped_pictures_and_two_setups_are_submitted(phone, gateway) -> None:
 
     for picture in (1, 2):
         hook(phone, "rating.next").click()
+        expect(phone.get_by_text(f"{picture + 1} of 5")).to_be_visible()
         _circle_and_path(phone, words=f"motion {picture}")
         hook(phone, "setup.add").click()
         phone.mouse.click(*_at(phone, 0.5, 0.3))
