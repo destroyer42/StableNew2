@@ -1283,6 +1283,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `motion_source_preparation.py`: Produce the exact driving-video frames a workflow will consume (PR-VID-MOTION-210)
 - `motion_source_readiness.py`: Observational readiness of a motion source (PR-VID-196): geometry and timing advisories
 - `movement_paths.py`: Movement paths drawn on a picture, compiled to Wan-Move point tracks
+- `movement_setup.py`: MOVE-B2: what one saved "Movement setup" answer may hold, for the phone gateway and the PC
 - `movie_assembly_compiler.py`: Admission for Movie Clips assembly (PR-VID-ASM-332): intent -> frozen spec -> NJR
 - `movie_assembly_engine.py`: Execution of a frozen Movie Clips assembly (PR-VID-ASM-332)
 - `movie_assembly_models.py`: The frozen Movie Clips assembly contract (PR-VID-ASM-332)

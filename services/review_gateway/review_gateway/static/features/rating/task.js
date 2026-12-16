@@ -4,6 +4,7 @@ import { api, idempotencyKey } from "../../core/api.js";
 import { el, show, toast } from "../../core/dom.js";
 import { confirmSheet } from "../../core/confirm.js";
 import { t } from "../../core/labels.js";
+import { isSetup, setupAsk, setupFooter, setupNodes, skipRest } from "./setup.js";
 import { flush, keep, unitKey, unsent, waitingFor } from "./answers.js";
 import { answerControls, notesBox } from "./controls.js";
 import { gridComplete, gridNodes, isGrid } from "./grid.js";
@@ -60,6 +61,12 @@ function save(answer) {
   keep({ ...unsent(), [unitKey(current.task_id, answer.item_id, answer.clip_id)]: body });
   updateFooter();
   flush();
+}
+
+// MOVE-B2: a setup the gateway has taken.
+function keepSetup(itemId, answer) {
+  answerFor(itemId, "").values = { setup: answer };
+  updateFooter();
 }
 
 const controls = (item, clipId) => answerControls(current, item, answerFor(item.item_id, clipId), save);
@@ -119,6 +126,10 @@ function itemNodes(item) {
   const clips = item.clips || [];
   const nodes = [];
   if (item.title) nodes.push(el("h2", { class: "section-title", text: item.title }));
+  if (isSetup(current)) {
+    const keep = (answer) => keepSetup(item.item_id, answer);
+    return [...nodes, ...setupNodes(current, item, { source: ratingMedia(item.reference), keep })];
+  }
   if (item.context) {
     const text = el("p", { class: "rt-context", text: item.context });
     nodes.push(current.kind === "choice" ? text : el("details", {}, [el("summary", { text: "What was asked" }), text]));
@@ -163,6 +174,7 @@ function itemNodes(item) {
 function updateFooter() {
   const button = document.getElementById("rt-submit");
   if (!button) return;
+  if (isSetup(current)) return setupFooter(button, current);
   const done = current.items.filter(complete).length;
   button.disabled = done < current.items.length;
   button.textContent =
@@ -174,10 +186,13 @@ function go(next) {
 }
 
 async function submit(button) {
-  const ask = { title: t("rating.submit_title"), text: t("rating.submit_confirm"), confirm: t("rating.submit"), hook: "rating.submit" };
-  if (!(await confirmSheet(ask))) return;
+  const ask = isSetup(current)
+    ? setupAsk(current)
+    : { title: t("rating.submit_title"), text: t("rating.submit_confirm"), confirm: t("rating.submit"), hook: "rating.submit" };
+  if (!ask || !(await confirmSheet(ask))) return;
   button.disabled = true;
   try {
+    if (isSetup(current)) await skipRest(current, keepSetup);
     document.querySelectorAll(".rt-notes").forEach((box) => box.dispatchEvent(new Event("change")));
     await flush();
     if (waitingFor(current.task_id).length) {
@@ -190,7 +205,7 @@ async function submit(button) {
     location.hash = "#/rate";
     toast("Submitted. The PC records it when it next syncs.");
   } catch (error) {
-    toast(error.code === "incomplete" ? "Something is still unanswered." : "Could not submit; try again.");
+    toast(error.reason || (error.code === "incomplete" ? "Something is still unanswered." : "Could not submit; try again."));
   } finally {
     button.disabled = false;
     updateFooter();
@@ -232,19 +247,19 @@ function renderTask() {
   const submitButton = el("button", { type: "button", id: "rt-submit", class: "primary", onclick: (event) => submit(event.currentTarget) });
   const nodes = [
     el("div", { class: "rt-head" }, [
-      several ? el("span", { text: `${index + 1} of ${current.items.length}` }) : null,
+      several ? el("span", { hook: "rating.position", text: `${index + 1} of ${current.items.length}` }) : null,
       current.state === "refused"
         ? el("span", { class: "error", text: REFUSALS[current.reason_code] || "not accepted" })
         : null,
     ]),
     current.instructions
-      ? el("details", {}, [el("summary", { text: "How to rate" }), el("p", { class: "rt-context", text: current.instructions })])
+      ? el("details", {}, [el("summary", { text: isSetup(current) ? "How it works" : "How to rate" }), el("p", { class: "rt-context", text: current.instructions })])
       : null,
     ...itemNodes(item),
     several
       ? el("div", { class: "rt-nav" }, [
-          el("button", { type: "button", text: "Previous", ...(index === 0 ? { disabled: "" } : {}), onclick: () => go(index - 1) }),
-          el("button", { type: "button", text: "Next", ...(index === last ? { disabled: "" } : {}), onclick: () => go(index + 1) }),
+          el("button", { type: "button", text: "Previous", hook: "rating.previous", ...(index === 0 ? { disabled: "" } : {}), onclick: () => go(index - 1) }),
+          el("button", { type: "button", text: "Next", hook: "rating.next", ...(index === last ? { disabled: "" } : {}), onclick: () => go(index + 1) }),
         ])
       : null,
     submitButton,

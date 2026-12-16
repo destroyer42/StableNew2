@@ -30,7 +30,7 @@ export async function api(path, body) {
     forgetSettings("rg.section.");
     forgetSettings("rg.step."); // Step through's marks (PB-4) are this phone's, for this pairing
   }
-  if (!response.ok) throw new ApiError(response.status, data.error || "failed");
+  if (!response.ok) throw Object.assign(new ApiError(response.status, data.error || "failed"), { reason: data.reason });
   return data;
 }
 

@@ -240,3 +240,16 @@ def test_a_failed_fit_clip_stops_the_run(plan: dict, tmp_path: Path, monkeypatch
     comfy.queue_prompt = lambda payload: {"error": "nope"}
     with pytest.raises(run_mod.RunStopped, match="fit clips"):
         _run(plan, run_mod.Layout(tmp_path / "run"), comfy, monkeypatch)
+
+
+def test_pilot_1s_plan_digest_is_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pilot 2 shares ``plan.py``; pilot 1's plan must stay the one that was run."""
+
+    monkeypatch.setattr(plan_mod, "file_sha256", lambda _path: "0" * 64)
+    made = plan_mod.make_plan(_paths_file(tmp_path))
+    for entry in made["pictures"]:
+        entry["image"] = Path(entry["image"]).name  # where the files are is not part of the pin
+    assert (
+        plan_mod.plan_digest(made)
+        == "722fc7ff5e672bb928b722bfdce718490b6f3f2b965ebec228a94b7b90ad944b"
+    )

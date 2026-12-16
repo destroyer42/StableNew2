@@ -43,6 +43,8 @@ from src.app.review_gateway_protocol import SCHEMA_VERSION, utc_now, utc_text
 from src.app.review_gateway_store import SyncLedger, _local_state_dir
 from src.learning import probe_rating
 from src.utils.atomic_io import atomic_write_bytes
+from src.video.movement_setup import FEATURE as SETUP_FEATURE
+from src.video.movement_setup import FORM as SETUP_FORM
 from src.video.video_eval_rating_task import (
     PROBE_FORM,
     RatingConflict,
@@ -260,10 +262,11 @@ class RatingTaskSync:
         for path, spec, _error in entries:
             if cancel.is_set():
                 return
-            if spec is None or (
-                spec.data.get("form") == PROBE_FORM and probe_rating.FEATURE not in client.features
-            ):
-                continue  # an older gateway would refuse the larger form: it waits for one that takes it
+            if spec is None:
+                continue
+            needed = {PROBE_FORM: probe_rating.FEATURE, SETUP_FORM: SETUP_FEATURE}
+            if needed.get(str(spec.data.get("form")), "") not in {"", *client.features}:
+                continue  # an older gateway would refuse this form: it waits for one that takes it
             try:
                 self._publish(client, path, spec, busy, cancel)
             except _Waiting:
