@@ -254,7 +254,7 @@ def _teardown(stack: _Stack) -> tuple[bool, list[str]]:
     return owned, errors
 
 
-def _build_stack(stack: _Stack, workspace: Path) -> None:
+def _build_stack(stack: _Stack, workspace: Path, *, video_backend_registry: Any = None) -> None:
     from src.controller.job_service import JobService
     from src.controller.pipeline_controller import PipelineController
     from src.gui.app_state_v2 import AppStateV2
@@ -266,7 +266,7 @@ def _build_stack(stack: _Stack, workspace: Path) -> None:
     from src.video.video_backend_registry import build_default_video_backend_registry
 
     (workspace / "logs").mkdir(parents=True, exist_ok=True)
-    stack.registry = build_default_video_backend_registry()
+    stack.registry = video_backend_registry or build_default_video_backend_registry()
     stack.repository = JobRepository(workspace / "jobs.sqlite3")
     stack.queue = JobQueue(repository=stack.repository)
     holder: dict = {}
