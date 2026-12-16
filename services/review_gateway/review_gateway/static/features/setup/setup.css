@@ -1,0 +1,79 @@
+/* MOVE-B2: the Movement setup screen. */
+.su,
+.su-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.su-stage {
+  position: relative;
+  align-self: center;
+  max-width: 100%;
+}
+.su-picture {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  user-select: none;
+}
+.su-draw {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none; /* a finger draws; it does not scroll the page */
+}
+.su-outside {
+  fill: rgb(0 0 0 / 62%);
+}
+.su-spot,
+.su-hold,
+.su-line {
+  fill: none;
+  stroke: #ffe100;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.su-hold {
+  stroke: #4dd0ff;
+  stroke-dasharray: 6 4;
+}
+.su-line {
+  stroke-width: 3px;
+}
+.su-end {
+  fill: #ffe100;
+}
+.su-use,
+.su-size {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.su-use input {
+  width: 24px;
+  height: 24px;
+}
+.su-size input {
+  flex: 1;
+  min-height: 44px;
+}
+.su-words {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.su-prompt,
+.su-ideas {
+  width: 100%;
+  min-height: 44px;
+}
+.su-controls [aria-pressed="true"] {
+  outline: 2px solid currentcolor;
+  outline-offset: -2px;
+}
+.su-status {
+  min-height: 1.4em;
+  margin: 0;
+}
