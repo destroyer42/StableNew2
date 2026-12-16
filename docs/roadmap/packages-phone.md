@@ -29,21 +29,6 @@ Split before they start, if "Open first" names more than about six files or two 
 
 ## Work packages
 
-### PHONE-UX-08. Last decision bar (change 8)
-
-```
-Work package PHONE-UX-08: last decision bar. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: the bottom zone of the decide screen shows the previous picture's decision, its reasons and a full-size Undo. The middle band no longer mixes two pictures.
-Open first: static/features/triage/chips.js (chipRow, showChips, aiOffers, send, rescue), the triage zone modules from PHONE-UX-07, static/core/outbox.js (Undo and hold), static/core/core.css (#undo), tests/phone_e2e/test_triage.py, tests/phone_e2e/test_triage_space.py.
-Design:
-- The 48 px zone holds, for the previous picture only: its thumbnail, what was chosen in a word and its colour, reason chips, and an Undo button with a countdown for the hold period.
-- Reasons stay optional and after the fact. The likeliest show first, with the AI's guess in front, and the rest scroll sideways. Each is a 44 px target. Keep today's rules for how long a reason can still be added.
-- This zone replaces the second chip row and the thin Undo strip on this screen. Its space is always reserved, so no button moves when it fills or empties.
-- The tray above it acts on the current picture only. A lane tap gets the same feedback and Undo as a decision.
-Tests: Undo from the bar restores the previous picture; reasons attach to the previous decision; the stage keeps 75% with the bar full and empty.
-Merge: standing rule applies.
-```
-
 ### PHONE-UX-09A. Lane items and clip review on the shared layout (change 9, part 1)
 
 ```

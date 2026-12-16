@@ -99,9 +99,9 @@
       "fields": {"prompt": "a slow push in on the subject, soft window light", "frames": 81},
       "runs": [
         {"role": "cold", "seed": 381001},
-        {"role": "warm", "seed": 381001}
+        {"role": "warm", "seed": 381008}
       ],
-      "note": "Run one: nothing of this family warm. Run two follows at once, inside the 120 s keep-warm window."
+      "note": "Run one: nothing of this family warm. Run two follows at once, inside the 120 s keep-warm window. It has its own seed: an identical graph in a held ComfyUI is served from its cache and times nothing."
     },
     "TI2V-CW": {
       "route": "inbox",
@@ -112,7 +112,7 @@
       "fields": {"prompt": "a slow push in on the subject, soft window light", "frames": 81},
       "runs": [
         {"role": "cold", "seed": 381002},
-        {"role": "cold_again", "seed": 381002}
+        {"role": "cold_again", "seed": 381009}
       ],
       "note": "TI2V-5B has no keep-warm (V35): both runs are expected to reload. The pair records the consecutive-job RAM."
     },
@@ -154,7 +154,7 @@
       "fields": {"prompt": "a slow push in on the subject, soft window light", "frames": 121},
       "runs": [
         {"role": "cold", "seed": 381007},
-        {"role": "warm", "seed": 381007}
+        {"role": "warm", "seed": 381010}
       ]
     },
     "PIN-A14B": {
@@ -167,7 +167,7 @@
       "fields": {"prompt": "a slow push in on the subject, soft window light", "frames": 81},
       "runs": [
         {"role": "cold", "seed": 381001},
-        {"role": "warm", "seed": 381001}
+        {"role": "warm", "seed": 381011}
       ]
     },
     "KEEPWARM-TI2V": {
@@ -180,7 +180,7 @@
       "fields": {"prompt": "a slow push in on the subject, soft window light", "frames": 81},
       "runs": [
         {"role": "cold", "seed": 381002},
-        {"role": "warm", "seed": 381002}
+        {"role": "warm", "seed": 381012}
       ]
     }
   }

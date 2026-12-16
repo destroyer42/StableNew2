@@ -222,22 +222,6 @@ Own node: uses VIDEO-05A's.
 Merge: wait for the owner's review.
 ```
 
-### VIDEO-06A. Long single clips with core context windows (report item 6)
-
-```
-Work package VIDEO-06A: an experimental A14B version for 161 and 241 frame clips using core context windows with retain_first_frame. Class: Standard, coding. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 4 to 6M cache read.
-Needs: VIDEO-01 merged. The optional RIFLEx part needs VIDEO-04 merged.
-Why: past 81 frames today's clips loop and drift. Core WanContextWindowsManual (in v0.38.0's nodes_context_windows.py) has retain_first_frame, which keeps the start picture in every window. No one has published Wan 2.2 I2V results, so this is a test.
-Outcome: one experimental version with frame count 161 or 241 and controls for window length and overlap with safe ranges.
-Open first: src/video/workflow_catalog_wan_a14b.py (the current version's graph builder), src/video/workflow_frame_count.py, .claude/skills/add-video-workflow.
-Design: stock nodes. retain_first_frame on. If VIDEO-04 is merged, add StableNewRiflexPatch (about 30 lines, from the RIFLEx paper) as an off-by-default control; otherwise leave it out and say so.
-Done looks like: version registered, graph and frame-count tests pass, PR open.
-Tests: the A14B catalog tests, workflow_frame_count tests, new graph tests.
-Risk: low in code; time grows with each window.
-Own node: optional (RIFLEx).
-Merge: standing rule applies.
-```
-
 ### VIDEO-06B. Long clip run (report item 6)
 
 ```
@@ -248,22 +232,6 @@ Done looks like: a report and the owner's ratings, with a recommendation on the 
 Risk: medium: watch host commit at 241 frames.
 Own node: optional.
 Merge: no PR.
-```
-
-### VIDEO-07A. MAGREF licence check and arm (report item 7)
-
-```
-Work package VIDEO-07A: check MAGREF's licence, then add an experimental reference-to-video version. Class: Standard, coding. Model recommendation: Claude Code Sonnet 5.5, high effort. Expected usage: about 5 to 8M cache read.
-Needs: nothing for the licence check; VIDEO-01 merged for the version.
-Why: MAGREF (a Wan 2.1 I2V-14B fine-tune, standard I2V path) scores 0.595 identity in its paper against Phantom 0.492. Its model page showed no licence on 13 December.
-Outcome: first, the licence as the model's own repository and paper state it. If there is no licence, or it bars the owner's use, stop and report that alone. If it allows it: an experimental workflow version and a small reference-canvas composer in StableNew's own Python that lays out the reference pictures and mask before upload.
-Open first: the MAGREF model page and repository (licence files and README). Then src/video/workflow_catalog_wan_a14b.py for the I2V graph pattern, src/video/workflow_source_preparation.py, .claude/skills/add-video-workflow.
-Design: pin the fp8 weights' SHA-256 (about 16 GB); the download is VIDEO-07B's. The composer is pure Python with unit tests. No own node.
-Done looks like: a licence finding, and if allowed a registered version with tests and a PR.
-Tests: new composer and graph tests, the version tests.
-Risk: medium: Wan 2.1 motion is weaker than 2.2.
-Own node: no.
-Merge: standing rule applies if the licence check passed.
 ```
 
 ### VIDEO-07B. MAGREF identity screen (report item 7)

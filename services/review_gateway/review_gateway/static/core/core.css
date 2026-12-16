@@ -343,6 +343,7 @@ body:has(.triage) #undo {
   font-weight: 600;
 }
 #undo[hidden] { display: none; }
+.undo-left { display: none; }
 
 /* REVIEW-LANES: reason and lane chips, on the chip row and on a selection's sheet: shared */
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s1) 0; }

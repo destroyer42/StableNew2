@@ -175,7 +175,6 @@ def test_the_clip_has_three_quarters_of_the_screen_in_every_state(
     ready(phone)
     expect(phone.locator(".chiprow")).to_be_visible()
     assert room(phone, height, "after a Delete with no bad rating")["zones"] == empty["zones"]
-    phone.locator(".chiprow-close").click()
 
     swipe(phone, 220, 0)
     ready(phone)
@@ -268,7 +267,9 @@ def test_a_bad_rating_is_the_reason_and_the_reasons_are_not_asked_again(phone, g
     chip(phone, "Motion").click()  # bad
     phone.get_by_role("button", name="Delete", exact=True).click()
     ready(phone)
-    expect(phone.locator(".chiprow")).to_be_hidden()
+    expect(phone.locator(".chiprow [data-chip]")).to_have_count(
+        0
+    )  # no reasons asked, the decision only
     release_held(phone)
     [record] = sent(gateway)
     assert record["decision"]["verdict"] == "delete"
