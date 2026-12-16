@@ -29,7 +29,7 @@ from tools.qualification.limits_item5 import plan as plan_mod
 from tools.qualification.limits_item5 import report as report_mod
 from tools.qualification.limits_item5 import results as results_mod
 
-PLAN_DIGEST = "070ea4dfb24504210721cbd4e0bf94c41b0ec99410e21b6fda2a2616f35f1243"
+PLAN_DIGEST = "56c83b8f9e84b0b6a2e4b5f1d73b8ee90f34858786fb4cce5fa7ebbe6e5016c9"
 RECIPES = {
     key: {"recipe": f"item5-{key}", "revision": 1}
     for key in ("ideogram4", "qwen20", "qwen21", "qwen21_turbo")
@@ -75,6 +75,17 @@ def test_routes_and_reasons(plan: dict[str, Any]) -> None:
     for arm in plan_mod.arms_of(plan, plan_mod.ROUTE_DIRECT):
         assert plan["arms"][arm]["why_direct"]
     assert {r.label for r in plan_mod.runs_of(plan, "A14B-CW")} == {"A14B-CW/cold", "A14B-CW/warm"}
+
+
+def test_second_runs_use_their_own_seed(plan: dict[str, Any]) -> None:
+    # An identical graph in a ComfyUI that is still running is served from its cache, so its time is not a run.
+    # Arms that repeat the cold seed on purpose; the arm's note must say why.
+    deliberate: set[str] = set()
+    seeds = [r.seed for arm in plan_mod.arms_of(plan) for r in plan_mod.runs_of(plan, arm)]
+    for arm in plan_mod.arms_of(plan):
+        for run in plan_mod.runs_of(plan, arm):
+            if run.role in {"warm", "cold_again"} and arm not in deliberate:
+                assert seeds.count(run.seed) == 1, f"{run.label} repeats seed {run.seed}"
 
 
 @pytest.mark.parametrize(
