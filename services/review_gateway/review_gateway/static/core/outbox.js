@@ -8,6 +8,7 @@ import { LABELS, t } from "./labels.js";
 import { mediaUrl } from "./media.js";
 import { ratingsText } from "./clipratings.js";
 import { currentTriage, findItem, key, noteDecided } from "./store.js";
+import { countBox, countDown } from "./undocount.js";
 
 // PHONE-FAST: the last decision stays on the phone this long, so it can be undone. REVIEW-LANES: a chip that edits it
 // starts the wait again, but never beyond HOLD_MAX_MS from the decision.
@@ -103,7 +104,6 @@ export function queueDecision(item, verdict, favorite, tags, heldUntil = 0, extr
 // seconds. The next decision, leaving the page or the time running out sends it.
 
 let undoable = null; // { keys, before, at, started, until, timer }
-let counting = 0; // the countdown on Undo
 
 // Each choice is [item, verdict, favorite, tags, extra?]. Returns the records' idempotency keys, in order; ``by`` is
 // passed on with "decision:held", so whoever decided can tell its own decision from another's.
@@ -190,18 +190,12 @@ function showUndo(visible) {
   let button = document.getElementById("undo");
   if (!button) {
     if (!visible) return;
-    const left = el("span", { class: "undo-left", "aria-hidden": "true", hook: "core.undo-left" });
     const words = { "aria-label": t("core.undo"), hook: "core.undo" };
-    button = el("button", { type: "button", id: "undo", onclick: undo, ...words }, [t("core.undo"), left]);
+    button = el("button", { type: "button", id: "undo", onclick: undo, ...words }, [t("core.undo"), countBox()]);
     document.body.append(button);
   }
   button.hidden = !visible;
-  clearInterval(counting);
-  if (!visible) return;
-  // PHONE-UX-08: the seconds still held, shown on the decide screen (triage.css).
-  const count = () => (button.lastChild.textContent = ` ${Math.max(1, Math.ceil((undoable.until - Date.now()) / 1000))}`);
-  count();
-  counting = setInterval(count, 250);
+  countDown(button.lastChild, visible && (() => undoable.until));
 }
 
 function requestFor(entry) {
