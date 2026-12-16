@@ -424,10 +424,12 @@ def test_verified_revisions_are_the_catalog_provenance_revisions():
         if revision and "pose_video" in spec.declared_input_names:
             seen.add(revision)
             if revision == COMFY_048_REVISION:
-                # VIDEO-01: declared for v0.48.2 but never read or run there, so it stays unverified.
-                assert not driving_frame_consumption(spec).verified
-    assert COMFY_048_REVISION not in VERIFIED_POSE_FRAME_CONSUMPTION_REVISIONS
-    assert seen == set(VERIFIED_POSE_FRAME_CONSUMPTION_REVISIONS) | {COMFY_048_REVISION}
+                # VIDEO-0482-DRIVE-TIMING: the Animate-2 source was compared on v0.48.2, so those
+                # versions are verified. The Canny copy's nodes were not, so it stays unverified.
+                verified = driving_frame_consumption(spec).verified
+                assert verified is spec.workflow_id.startswith("wan_animate2_"), spec.registry_key
+    assert COMFY_048_REVISION in VERIFIED_POSE_FRAME_CONSUMPTION_REVISIONS
+    assert seen == set(VERIFIED_POSE_FRAME_CONSUMPTION_REVISIONS)
 
 
 def test_pinned_node_source_semantics_when_a_checkout_is_supplied():

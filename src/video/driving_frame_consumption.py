@@ -15,11 +15,17 @@ from typing import Any
 # pose video connected it takes ``pose_video[video_frame_offset:]`` and then ``[:length]`` -- driving
 # frame ``offset + i`` conditions generated frame ``i``, one for one, with no frame-rate
 # conversion -- and holds the last driving frame when the clip is shorter than ``length``.  The
-# revisions are the catalog's own provenance values (v0.37.0 and the managed v0.38.0 runtime).
+# revisions are the catalog's own provenance values (v0.37.0, v0.38.0 and v0.48.2).
+# VIDEO-0482-DRIVE-TIMING: v0.48.2 compared with v0.38.0.  ``WanAnimate2ToVideo``, ``LoadVideo``,
+# ``GetVideoComponents`` and the graph's "scale dimensions" resize are the same source;
+# ``ResizeImageMaskNode`` only gained another resize type.  The video decoder behind
+# ``GetVideoComponents`` was rewritten (frames are stored as they are decoded, mirrored videos are now
+# flipped) but still yields every frame from the start once, in decode order.
 VERIFIED_POSE_FRAME_CONSUMPTION_REVISIONS = frozenset(
     {
         "73c9bad4d21e7addbe1d13bc92eee0f1431b017d",  # ComfyUI v0.37.0
         "6b747c0428c343e1417219641db93a4fb7cb69ae",  # ComfyUI v0.38.0
+        "d17e3b67206f516a278a7b4b22bd312cdb0ec2ca",  # ComfyUI v0.48.2
     }
 )
 _NODE_WITH_POSE_INPUT = "WanAnimate2ToVideo"
@@ -85,6 +91,8 @@ def _canny_consumption(template: Mapping[str, Any], revision: str) -> DrivingFra
 
 
 _PINNED_V038 = "6b747c0428c343e1417219641db93a4fb7cb69ae"
+# The continuation shape (``continue_motion``) was read on these two only, not on v0.37.0.
+_CONTINUATION_REVISIONS = frozenset({_PINNED_V038, "d17e3b67206f516a278a7b4b22bd312cdb0ec2ca"})
 _CONTINUATION_RULE = (
     "Each generated frame is conditioned on one driving frame, in order from the start of the clip, with no "
     "frame-rate conversion; a shorter clip repeats its last frame. The carried frame (continue_motion) is pinned as "
@@ -321,10 +329,10 @@ def driving_frame_consumption(spec: Any) -> DrivingFrameConsumption:
             "The workflow's ComfyUI revision was not verified for driving-frame consumption.",
             runtime_revision=revision,
         )
-    if continued and revision != _PINNED_V038:
+    if continued and revision not in _CONTINUATION_REVISIONS:
         return DrivingFrameConsumption(
             False,
-            "The continuation graph was read on ComfyUI v0.38.0 only.",
+            "The continuation graph was read on ComfyUI v0.38.0 and v0.48.2 only.",
             runtime_revision=revision,
         )
     return DrivingFrameConsumption(
