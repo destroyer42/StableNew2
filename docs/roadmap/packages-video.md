@@ -109,27 +109,6 @@ Rules for this session (shared by every VIDEO package):
 
 ## Work packages
 
-### VIDEO-02. Canaries, promotion, new baseline and pinned memory (report items 1 and 2; gate 1)
-
-```
-Work package VIDEO-02: canary runs on the new runtime, promotion, a new baseline, and the pinned memory A/B. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, high effort. Expected usage: about 4 to 7M cache read.
-Needs: VIDEO-01 merged. POSE-CACHE-64 and WARM-FAMILY-64 merged, or name which was on in the report.
-Rob's yes: repointing his machine-local managed-Comfy settings to the new runtime. Quote it here: <orchestrator pastes Rob's answer>. Without it, run the canaries on the candidate through STABLENEW_COMFY_COMMAND and stop before promotion.
-Why: VIDEO-01 proves the build, not the output. This is gate 1 for every later PC run.
-Outcome: the new runtime is accepted or rejected on the owner's PC with measured figures, and promoted only on his yes. The pinned memory question is answered once.
-Open first: docs/Subsystems/Video/PR-COMFY-RUNTIME-100_Managed_Comfy_Runtime.md sections Physical evidence, Resource gate and Machine-local production promotion. docs/Subsystems/Video/PR-VID-191_Comfy_v037_Runtime_and_Wan_Animate_2.md section Runtime switch (the uncommitted launch overrides).
-Design:
-- Canaries, each on v0.38.0 and on the candidate, same seeds: A14B lightx2v 4-step 81 frames 480p, cold and warm (the owner's figures on 64 GB were 129 s cold and 77 s warm); TI2V-5B 121 frames; Animate-2 121 frames; one existing SVI 2.0 sequence. Record wall time, peak VRAM, lowest free RAM, frames out, owned PID released, endpoint free.
-- Check that fp8 fast compute now runs as fp8 (the v0.44 fix): note what the log or a timing difference shows.
-- Output is not expected to be bit-identical. Put each canary pair, side by side, in one blind sitting so the owner can say whether anything got worse.
-- Pinned memory: only if the direct-runner pinned memory check has not already answered it on this runtime. Three warm A14B runs with --disable-pinned-memory removed from a local, uncommitted launch only, against three with it. Watch commit charge; stop above 90% or at any device-loss sign.
-- Promotion, on the owner's yes only: repoint his uncommitted presets/settings.json, keep the old file beside it, launch once through ComfyProcessManager, stop it, confirm no orphan. The v0.38.0 install stays as the rollback.
-Done looks like: a report with the table above, the sitting registered, gate 1 pass or fail stated, and a recommendation on pinned memory (a separate owner PR would change the required flag).
-Risk: medium. Pinning once took a 32 GB host to 98% commit and lost the GPU; the 64 GB host and Gen4 link change that, but stop early.
-Own node: no.
-Merge: no PR.
-```
-
 ### VIDEO-03B. Motion rating (report items 3 and 4)
 
 ```
@@ -335,28 +314,12 @@ Own node: no.
 Merge: standing rule applies for the code.
 ```
 
-### VIDEO-13A. Finishing arms: RelayVSR, FILM and Deflicker (report item 13)
-
-```
-Work package VIDEO-13A: opt-in finishing options for RelayVSR upscaling, FILM interpolation and Deflicker. Class: Standard, coding. Model recommendation: Claude Code Sonnet 5.5, high effort. Expected usage: about 5 to 8M cache read.
-Needs: VIDEO-01 merged and its tag shown to contain RelayVSRConditioning, VSRDecode and the Deflicker node.
-Why: RelayVSR reports 29 to 36 fps at 1080p against SeedVR2's 0.79 (paper, A100). FILM has been core beside RIFE for a long time. Deflicker is core from v0.46.
-Outcome: three opt-in options beside today's SeedVR2 and RIFE, defaults unchanged.
-Open first: src/video/seedvr2_upscale.py, src/video/rife_runtime.py, src/video/video_interpolation.py, src/video/clip_finishing.py, by grep for how an option is chosen.
-Design: core nodes only. RelayVSR uses TI2V-5B, which StableNew already has; pin the RelayVSR network weights' SHA-256 for VIDEO-13B. Tiling controls where the nodes offer them.
-Done looks like: options registered with tests, PR open.
-Tests: the seedvr2, rife and interpolation tests, new graph tests.
-Risk: low in code; RelayVSR's 13.8 GB peak may not fit 12 GB.
-Own node: no.
-Merge: standing rule applies.
-```
-
 ### VIDEO-13B. Finishing run (report item 13)
 
 ```
 Work package VIDEO-13B: RelayVSR against SeedVR2, FILM against RIFE, Deflicker on and off. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 3 to 5M cache read.
 Needs: VIDEO-02 (gate 1) and VIDEO-13A merged.
-Rob's yes: the RelayVSR weights download. Quote it here: <orchestrator pastes Rob's answer>.
+Weights: downloaded and SHA-256 checked on 15 December on Rob's yes; no download is left to do.
 Design: first, one RelayVSR fit test at 1080p with tiling; if it runs out of memory, report that and run the rest without it. Six finished clips: upscale arms, interpolation arms, deflicker on and off. Wall time, peak VRAM, one blind sitting.
 Done looks like: a report and ratings, with a recommendation per option.
 Risk: low.

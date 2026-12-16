@@ -58,19 +58,6 @@ Tests: button order and count on each screen; a swipe flips and sends no decisio
 Merge: standing rule applies.
 ```
 
-### PHONE-UX-10. Small picture first, and a run-end summary (changes 10 and 12)
-
-```
-Work package PHONE-UX-10: small picture first, and a run-end summary. Class: Narrow. Model recommendation: Claude Code Sonnet 5.5, medium effort.
-Outcome: a picture is never blank while the large file loads, and a run ends on a summary instead of a toast and a jump.
-Open first: the triage modules that render an item and advance (renderItem, advance, step), static/core/media-cache.js, static/sw-media.js, static/features/inbox/inbox.js, tests/phone_e2e/test_triage.py, tests/phone_e2e/test_rendition_cache.py.
-Design:
-- Change 10: the stage shows the small version at once, scaled up, and swaps in the large one when it has loaded. The decision buttons stay off until the large one is in, as today.
-- Change 12: after the last item of a run, a summary card takes the stage: how many kept, favorited and deleted, anything not yet sent, and one button for the next run to review, or back to Review when there is none.
-Tests: the small version shows before the large one arrives; buttons stay off until then; the summary shows the right counts and its button opens the next run.
-Merge: standing rule applies.
-```
-
 ### PHONE-UX-13. One request flow (change 13)
 
 ```
