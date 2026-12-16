@@ -104,9 +104,9 @@ def test_a_drawn_setup_is_saved_and_shown_again(phone, gateway, size) -> None:
 
     phone.reload()
     # Like every To Rate set, it opens at the first picture without an answer.
-    expect(phone.get_by_text("2 of 5")).to_be_visible()
+    expect(hook(phone, "rating.position")).to_have_text("2 of 5")
     hook(phone, "rating.previous").click()
-    expect(phone.get_by_text("1 of 5")).to_be_visible()
+    expect(hook(phone, "rating.position")).to_have_text("1 of 5")
     expect(hook(phone, "setup.use")).to_be_checked()
     expect(hook(phone, "setup.prompt")).to_have_value("the boat drifts right")
     expect(hook(phone, "setup.spot")).to_have_count(1)
@@ -131,7 +131,7 @@ def test_skipped_pictures_and_two_setups_are_submitted(phone, gateway) -> None:
 
     for picture in (1, 2):
         hook(phone, "rating.next").click()
-        expect(phone.get_by_text(f"{picture + 1} of 5")).to_be_visible()
+        expect(hook(phone, "rating.position")).to_have_text(f"{picture + 1} of 5")
         _circle_and_path(phone, words=f"motion {picture}")
         hook(phone, "setup.add").click()
         phone.mouse.click(*_at(phone, 0.5, 0.3))

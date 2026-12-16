@@ -25,9 +25,8 @@ from src.state.output_routing import get_output_root
 from src.utils.atomic_io import atomic_write_json
 from tools.qualification.bernini_trial.run import Layout, TrialRuntime, active_jobs, load_results
 from tools.qualification.wan_move import plan as plan_mod
-from tools.qualification.wan_move import plan2
+from tools.qualification.wan_move import plan2, setup_task
 from tools.qualification.wan_move import run as run_mod
-from tools.qualification.wan_move import setup_task
 from tools.qualification.wan_move import sitting as sitting_mod
 
 HOME = Path.home()

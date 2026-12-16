@@ -90,3 +90,83 @@
 .rt-zoom { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: var(--picture); }
 .rt-zoom img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .rt-zoom-close { position: absolute; right: 0.6rem; top: calc(0.6rem + env(safe-area-inset-top)); }
+
+/* MOVE-B2: the Movement setup screen. */
+.su,
+.su-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.su-stage {
+  position: relative;
+  align-self: center;
+  max-width: 100%;
+}
+.su-picture {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  user-select: none;
+}
+.su-draw {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none; /* a finger draws; it does not scroll the page */
+}
+.su-outside {
+  fill: var(--shade);
+}
+.su-spot,
+.su-hold,
+.su-line {
+  fill: none;
+  stroke: var(--favorite);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.su-hold {
+  stroke: var(--accent-text);
+  stroke-dasharray: 6 4;
+}
+.su-line {
+  stroke-width: 3px;
+}
+.su-end {
+  fill: var(--favorite);
+}
+.su-use,
+.su-size {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.su-use input {
+  width: 24px;
+  height: 24px;
+}
+.su-size input {
+  flex: 1;
+  min-height: 44px;
+}
+.su-words {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.su-prompt,
+.su-ideas {
+  width: 100%;
+  min-height: 44px;
+}
+.su-controls [aria-pressed="true"] {
+  outline: 2px solid currentcolor;
+  outline-offset: -2px;
+}
+.su-status {
+  min-height: 1.4em;
+  margin: 0;
+}

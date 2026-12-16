@@ -4,7 +4,7 @@ import { api, idempotencyKey } from "../../core/api.js";
 import { el, show, toast } from "../../core/dom.js";
 import { confirmSheet } from "../../core/confirm.js";
 import { t } from "../../core/labels.js";
-import { isSetup, setupAsk, setupFooter, setupNodes, skipRest } from "../setup/setup.js";
+import { isSetup, setupAsk, setupFooter, setupNodes, skipRest } from "./setup.js";
 import { flush, keep, unitKey, unsent, waitingFor } from "./answers.js";
 import { answerControls, notesBox } from "./controls.js";
 import { gridComplete, gridNodes, isGrid } from "./grid.js";
@@ -247,7 +247,7 @@ function renderTask() {
   const submitButton = el("button", { type: "button", id: "rt-submit", class: "primary", onclick: (event) => submit(event.currentTarget) });
   const nodes = [
     el("div", { class: "rt-head" }, [
-      several ? el("span", { text: `${index + 1} of ${current.items.length}` }) : null,
+      several ? el("span", { hook: "rating.position", text: `${index + 1} of ${current.items.length}` }) : null,
       current.state === "refused"
         ? el("span", { class: "error", text: REFUSALS[current.reason_code] || "not accepted" })
         : null,

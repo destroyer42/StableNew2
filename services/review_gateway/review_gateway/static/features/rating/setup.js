@@ -3,14 +3,15 @@
 // words. Saving goes straight to the gateway (not the answers outbox), so a refusal is shown with its reason.
 
 import { api } from "../../core/api.js";
+import { refreshSection, section } from "../../core/catalog.js";
 import { el, toast } from "../../core/dom.js";
-import { listed, sync } from "../motion/motion.js";
 
 const MIN = 4;
 const MAX = 12;
 const POINTS = 23; // after the circle's centre: MAX_LINE_POINTS is 24
 const HOLDS = 5; // MAX_PATHS is 6, one of them the move
-const SVG = "http://www.w3.org/2000/svg";
+// The SVG namespace is read off the <svg> index.html keeps, as core/kit/icons.js does: no script holds an address.
+const space = () => document.getElementById("svg-seed").content.firstElementChild.namespaceURI;
 const drafts = new Map(); // task/item -> what is on the screen and not saved yet
 
 export const isSetup = (task) => task.form === "setup";
@@ -86,7 +87,7 @@ function missing(draft) {
 }
 
 const shape = (name, attributes) => {
-  const node = document.createElementNS(SVG, name);
+  const node = document.createElementNS(space(), name);
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
   return node;
 };
@@ -179,7 +180,7 @@ function stage(source, draft, tool, changed) {
 function ideas(fill) {
   const select = el("select", { class: "su-ideas", "aria-label": "Motion ideas", hook: "setup.ideas" });
   const load = () => {
-    const found = listed();
+    const found = section("motion_prompts")?.body; // the lists Motion ideas shows (features/motion)
     const lines = ["saved", "kept"].flatMap((name) => (found && Array.isArray(found[name]) ? found[name] : []));
     select.hidden = !lines.length;
     select.replaceChildren(
@@ -188,7 +189,7 @@ function ideas(fill) {
     );
   };
   load();
-  Promise.resolve(sync())
+  Promise.resolve(refreshSection("motion_prompts", 60000))
     .then(load)
     .catch(() => {});
   select.addEventListener("change", () => select.value && fill(select.value));
