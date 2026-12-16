@@ -51,7 +51,7 @@ _IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 MAX_HOPS = 4
 _SEGMENT_SUFFIX = re.compile(r"_seg\d+$")
 #: What the clip finishers append to a file's stem (``video_interpolation``, ``comfy_workflow_backend``).
-_DERIVED_SUFFIX = re.compile(r"(?:_(?:smooth|upscaled|finished))+$")
+_DERIVED_SUFFIX = re.compile(r"(?:_(?:smooth|upscaled|deflickered|finished))+$")
 
 #: The fields of an output's info, in the order they are shown.
 INFO_FIELDS = (

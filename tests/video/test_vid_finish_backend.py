@@ -30,6 +30,7 @@ from tests.video.test_pr_vid_wan_324_frames_out import (
 from tests.video.test_wan22_experimental_workflow import _driver_probe, _stats
 
 BACKEND = "src.video.comfy_workflow_backend"
+STAGE = "src.video.comfy_finishing_stage"
 UPSCALE = {
     "pass_id": "seedvr2_3b_int8_upscale_2x",
     "pass_version": "1.0.0",
@@ -100,8 +101,8 @@ def _fakes(monkeypatch):
     monkeypatch.delenv("STABLENEW_RIFE_EXE", raising=False)
     monkeypatch.setenv("PATH", "")
     monkeypatch.setattr("src.video.frames_out.export_image_sequence_video", _fake_export)
-    monkeypatch.setattr(f"{BACKEND}.export_image_sequence_video", _fake_export)
-    monkeypatch.setattr(f"{BACKEND}.upscale_install_issues", lambda _config: ())
+    monkeypatch.setattr(f"{STAGE}.export_image_sequence_video", _fake_export)
+    monkeypatch.setattr(f"{STAGE}.upscale_install_issues", lambda _config: ())
 
     def _lossless(frames, work_dir, **_kw):
         target = Path(work_dir) / "stablenew_upscale_job-1.mp4"
@@ -109,7 +110,7 @@ def _fakes(monkeypatch):
         target.write_bytes(b"lossless")
         return target
 
-    monkeypatch.setattr(f"{BACKEND}.encode_lossless_input", _lossless)
+    monkeypatch.setattr(f"{STAGE}.encode_lossless_input", _lossless)
 
     def _metadata(path, payload):
         CONTAINER_ROLES[Path(path).name] = str(payload.get("output_role") or "")
@@ -137,7 +138,7 @@ def _finisher(monkeypatch) -> list[dict[str, Any]]:
             crossfade_frames=0,
         )
 
-    monkeypatch.setattr(f"{BACKEND}.finish_video_file", _finish)
+    monkeypatch.setattr(f"{STAGE}.finish_video_file", _finish)
     return calls
 
 
@@ -162,7 +163,7 @@ def _smoother(monkeypatch) -> list[dict[str, Any]]:
             multiplier=2,
         )
 
-    monkeypatch.setattr(f"{BACKEND}.interpolate_frame_files", _smooth)
+    monkeypatch.setattr(f"{STAGE}.interpolate_frame_files", _smooth)
     return calls
 
 
@@ -304,7 +305,7 @@ def test_the_upscale_is_refused_before_anything_is_generated(
         block["experimental_opt_in"] = False
     elif break_it == "files":
         monkeypatch.setattr(
-            f"{BACKEND}.upscale_install_issues", lambda _config: ("model file missing: x",)
+            f"{STAGE}.upscale_install_issues", lambda _config: ("model file missing: x",)
         )
     else:
         del client.info["SeedVR2Conditioning"]
@@ -349,7 +350,7 @@ def _holding_backend(
 def test_the_owned_comfy_unloads_before_the_vram_check_and_after_the_upscale(
     tmp_path: Path, monkeypatch
 ) -> None:
-    monkeypatch.setattr(f"{BACKEND}.UPSCALE_UNLOAD_POLL_SECONDS", 0.0)
+    monkeypatch.setattr(f"{STAGE}.UPSCALE_UNLOAD_POLL_SECONDS", 0.0)
     client = _UpscaleComfy(tmp_path)
     backend = _holding_backend(client, owned=True, still_held_after_unload=2)
 
@@ -364,8 +365,8 @@ def test_the_owned_comfy_unloads_before_the_vram_check_and_after_the_upscale(
 def test_low_vram_from_other_programs_is_warned_about_and_the_upscale_runs(
     tmp_path: Path, monkeypatch
 ) -> None:
-    monkeypatch.setattr(f"{BACKEND}.UPSCALE_UNLOAD_POLL_SECONDS", 0.0)
-    monkeypatch.setattr(f"{BACKEND}.UPSCALE_UNLOAD_WAIT_SECONDS", 0.05)
+    monkeypatch.setattr(f"{STAGE}.UPSCALE_UNLOAD_POLL_SECONDS", 0.0)
+    monkeypatch.setattr(f"{STAGE}.UPSCALE_UNLOAD_WAIT_SECONDS", 0.05)
     client = _UpscaleComfy(tmp_path)
     backend = _holding_backend(client, owned=True, never_free=True)
 
@@ -382,7 +383,7 @@ def test_low_vram_from_other_programs_is_warned_about_and_the_upscale_runs(
 def test_an_upscale_that_runs_out_of_memory_names_the_warning_and_keeps_the_native_clip(
     tmp_path: Path, monkeypatch
 ) -> None:
-    monkeypatch.setattr(f"{BACKEND}.UPSCALE_UNLOAD_WAIT_SECONDS", 0.0)
+    monkeypatch.setattr(f"{STAGE}.UPSCALE_UNLOAD_WAIT_SECONDS", 0.0)
 
     class OutOfMemory(_UpscaleComfy):
         def get_history(self, prompt_id=None, **_kw):

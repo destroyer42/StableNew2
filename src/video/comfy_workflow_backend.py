@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import shutil
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -28,12 +27,25 @@ from src.services.runtime_transition_service import (
 )
 from src.services.runtime_warm_hold import RuntimeWarmHold, WarmHoldClaim, get_runtime_warm_hold
 from src.utils.atomic_io import atomic_write_json
-from src.utils.memory_warnings import append_memory_warning
 from src.utils.settings_storage import SETTINGS_FILENAME, resolve_settings_dir
 from src.utils.thread_registry import get_thread_registry
-from src.video.clip_finishing import FINISHING_KEY, finish_video_file, normalize_finishing
+from src.video.clip_finishing import (
+    FINISHING_KEY,
+)
 from src.video.comfy_api_client import ComfyApiClient
 from src.video.comfy_dependency_probe import ComfyDependencyProbe, missing_dependency_message
+from src.video.comfy_finishing_passes import (
+    RELAYVSR_PASS,
+    requested_node_refusal,
+)
+from src.video.comfy_finishing_stage import (
+    ComfyFinishingSteps,
+    _add_memory_warning,
+    _expected_frame_count,
+    _is_cancelled,
+    _mapping_dict,
+    _raise_if_cancelled,
+)
 from src.video.comfy_healthcheck import wait_for_comfy_ready
 from src.video.comfy_process_manager import (
     ComfyLaunchFailed,
@@ -70,23 +82,9 @@ from src.video.motion_alignment_preparation import verify_aligned_dispatch
 from src.video.owned_comfy_nodes import OWNED_NODE_KIND
 from src.video.runtime_version_check import runtime_version_warning
 from src.video.seedvr2_upscale import (
-    HISTORY_TIMEOUT_SECONDS as UPSCALE_HISTORY_TIMEOUT_SECONDS,
-)
-from src.video.seedvr2_upscale import (
-    WORK_DIR_SUFFIX as UPSCALE_WORK_DIR_SUFFIX,
-)
-from src.video.seedvr2_upscale import (
-    build_upscale_prompt,
-    encode_lossless_input,
-    require_frozen_upscale,
-    upscale_install_issues,
     upscale_node_issues,
-    upscale_readiness_spec,
     upscale_refusal,
-    upscale_size_issue,
-    upscale_size_warning_text,
 )
-from src.video.svd_errors import SVDExportError, SVDPostprocessError
 from src.video.video_artifact_helpers import build_video_artifact_bundle
 from src.video.video_backend_types import (
     CONTROL_CAMERA_INTENT,
@@ -103,10 +101,7 @@ from src.video.video_backend_types import (
     VideoExecutionRequest,
     VideoExecutionResult,
 )
-from src.video.video_export import export_image_sequence_video
 from src.video.video_interpolation import (
-    interpolate_frame_files,
-    interpolate_video_file,
     normalize_interpolation_request,
 )
 from src.video.wan_helper_loras import (
@@ -276,29 +271,6 @@ def _with_output_role(
     return {**payload, "output_role": role}
 
 
-def _supersede_clip(outputs: Mapping[str, Any], clip: str) -> dict[str, Any]:
-    """``clip`` becomes the authoritative output; the one it was made from is kept as retained."""
-
-    return {
-        **outputs,
-        "retained_paths": [*(outputs.get("retained_paths") or ()), str(outputs["video_path"])],
-        "primary_path": clip,
-        "output_paths": [clip, *outputs["output_paths"]],
-        "video_path": clip,
-        "video_paths": [clip, *outputs["video_paths"]],
-    }
-
-
-def _expected_frame_count(stage_config: Mapping[str, Any]) -> int | None:
-    """The frame count frozen at admission, when the job has one."""
-
-    try:
-        count = int(stage_config.get("frame_count") or 0)
-    except (TypeError, ValueError):
-        return None
-    return count or None
-
-
 def _length_provenance(spec: Any, stage_config: Mapping[str, Any]) -> dict[str, Any]:
     """Frozen frame count and declared FPS for a variable-length workflow (else empty)."""
 
@@ -339,12 +311,6 @@ def _dedupe_paths(values: list[str]) -> list[str]:
     return deduped
 
 
-def _mapping_dict(value: Any) -> dict[str, Any]:
-    if isinstance(value, Mapping):
-        return dict(value)
-    return {}
-
-
 def _contains_locator(payload: Any, locator: str) -> bool:
     needle = str(locator or "").strip().lower()
     if not needle:
@@ -378,9 +344,6 @@ def _has_model_inventory(payload: Any) -> bool:
 # interval (SystemWatchdogV2.RUNNER_STALL_S) and is only ever emitted inside the backend's own
 # execution wait (`history_timeout`), so it can never suppress a stall past that bound.
 _LIVENESS_REPORT_INTERVAL_S = 5.0
-# VID-FINISH: how long the VRAM check before the upscale waits for ComfyUI to finish unloading.
-UPSCALE_UNLOAD_WAIT_SECONDS = 30.0
-UPSCALE_UNLOAD_POLL_SECONDS = 1.0
 
 
 # A status poll (``GET /history/<id>``) that gets no answer (read timeout, connection dropped after sending) is not a
@@ -459,44 +422,6 @@ def _prompt_is_live(client: Any, prompt_id: str) -> bool:
     except Exception:
         return False
     return _queue_membership(queue, prompt_id) is not None
-
-
-def _is_cancelled(cancel_token: Any) -> bool:
-    checker = getattr(cancel_token, "is_cancelled", None)
-    try:
-        return bool(checker()) if callable(checker) else False
-    except Exception:  # noqa: BLE001 - a broken token must not abort a healthy generation
-        return False
-
-
-def _raise_if_cancelled(cancel_token: Any, where: str) -> None:
-    if _is_cancelled(cancel_token):
-        raise CancellationError(f"Comfy workflow cancelled {where}")
-
-
-def _add_memory_warning(exc: BaseException, warnings: Sequence[str], cancel_token: Any) -> None:
-    """Warn, don't block: a job that ran after a low-memory warning and then failed names the warning.
-
-    The exception keeps its type and traceback; only its message gains the warning, so a real
-    out-of-memory error says what was low before the run. A cancellation is left as it is."""
-
-    if isinstance(exc, CancellationError) or _is_cancelled(cancel_token):
-        return
-    append_memory_warning(exc, warnings)
-
-
-def _upscale_size_warning(stage_config: Mapping[str, Any]) -> str | None:
-    """VID-FINISH: a clip outside what the upscale's memory estimate covers is warned about, then upscaled."""
-
-    target = _mapping_dict(
-        _mapping_dict(stage_config.get("source_preparation")).get("target_dimensions")
-    )
-    issue = upscale_size_issue(
-        int(target.get("width") or 0),
-        int(target.get("height") or 0),
-        _expected_frame_count(stage_config) or 0,
-    )
-    return upscale_size_warning_text(issue) if issue else None
 
 
 def _history_entry_from_payload(
@@ -621,7 +546,7 @@ def _aligned_subject_path(spec: Any, request: Any) -> Any:
     return request.input_image_path
 
 
-class ComfyWorkflowVideoBackend:
+class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
     backend_id = "comfy"
     capabilities = VideoBackendCapabilities(
         backend_id=backend_id,
@@ -745,8 +670,8 @@ class ComfyWorkflowVideoBackend:
         # rate fails here, not after the clip has been generated.  A missing runtime does not (warn and run).
         if normalize_interpolation_request(stage_config.get("interpolation")) is not None:
             interpolation_source_fps(spec, stage_config)
-        # VID-FINISH: a bad loop/trim request, or an upscale that cannot run, also fails before anything starts.
-        upscale = self._require_finishing(spec, stage_config)
+        # VID-FINISH: a bad loop/trim request, or a finishing pass that cannot run, also fails before anything starts.
+        comfy_finishing = self._require_finishing(spec, stage_config)
         # VID-WARM-373: claim the hold before anything touches the runtime. A held process whose models and launch match
         # is reused (WARM-FAMILY-64); any other is released first, so the launch-flag check below judges a fresh launch.
         _raise_if_cancelled(request.cancel_token, "before claiming the runtime")
@@ -810,9 +735,9 @@ class ComfyWorkflowVideoBackend:
             raise
         # VID-WARM-373: a workflow that declares an idle grace keeps the owned process warm after a successful
         # job instead of stopping it; the hold ends on the next claim, another runtime's preparation, or the grace.
-        # VID-FINISH: an upscaled job leaves other models loaded, so its runtime is released, never held.
+        # VID-FINISH: a finishing pass leaves other models loaded, so its runtime is released, never held.
         release = (
-            None if upscale is not None else self._hold_owned_runtime(spec, warm_key)
+            None if comfy_finishing else self._hold_owned_runtime(spec, warm_key)
         ) or self._release_owned_runtime()
         if result is not None:
             result.backend_metadata["runtime_release"] = dict(release)
@@ -844,252 +769,6 @@ class ComfyWorkflowVideoBackend:
         issues = helper_file_issues(record, folders)
         if issues:
             raise ValueError("; ".join(issues))
-
-    def _require_finishing(
-        self, spec: Any, stage_config: Mapping[str, Any]
-    ) -> dict[str, Any] | None:
-        """VID-FINISH pre-dispatch checks; returns the job's upscale block, or ``None`` when it has none."""
-
-        finishing = normalize_finishing(stage_config.get(FINISHING_KEY))
-        if finishing is None:
-            return None
-        if finishing.edits:
-            interpolation_source_fps(spec, stage_config)
-        if not finishing.upscale:
-            return None
-        upscale = require_frozen_upscale(stage_config[FINISHING_KEY]["upscale"])
-        if frames_output_fps(spec) is None:
-            raise ValueError("The SeedVR2 upscale needs a workflow that saves its frames.")
-        size_warning = _upscale_size_warning(stage_config)
-        if size_warning:
-            logger.warning(size_warning)  # warn, don't block: the upscale runs (owner, 2026-11-28)
-        manager = self._resolve_process_manager()
-        config = (
-            getattr(manager, "config", None) if manager else build_default_comfy_process_config()
-        )
-        issues = upscale_install_issues(config)
-        if issues:
-            raise ValueError(upscale_refusal(issues))
-        return upscale
-
-    def _finish_clip(
-        self,
-        pipeline: Any,
-        client: ComfyApiClient,
-        request: VideoExecutionRequest,
-        spec: Any,
-        stage_config: Mapping[str, Any],
-        resolved_outputs: dict[str, Any],
-        frames_out_record: FramesOutRecord | None,
-    ) -> tuple[dict[str, Any], dict[str, Any]]:
-        """Upscale, smooth, then trim/loop the clip; return its outputs and what the manifest records.
-
-        Each step makes a new file. The last one is the authoritative output; every earlier clip (the native one
-        first) stays on disk and in the lists, recorded as retained, so it never reaches review, the phone gateway or
-        Immich (owner decision 2026-11-26)."""
-
-        smoothing = normalize_interpolation_request(stage_config.get("interpolation"))
-        finishing = normalize_finishing(stage_config.get(FINISHING_KEY))
-        records: dict[str, Any] = {}
-        native = str(resolved_outputs.get("video_path") or "")
-        if finishing is not None and not native:
-            raise RuntimeError("The workflow made no video file to upscale, trim or loop.")
-        stem = Path(native).stem if native else ""
-        smooth_stem = stem
-        output_dir = Path(request.output_dir)
-        frames = list(resolved_outputs.get("frame_paths") or ())
-        fps = 0
-        work_dir: Path | None = None
-        try:
-            if finishing is not None and finishing.upscale:
-                fps = int(frames_output_fps(spec) or 0)
-                smooth_stem = f"{stem}_upscaled"
-                work_dir = output_dir / f"{stem}{UPSCALE_WORK_DIR_SUFFIX}"
-                frames, records["upscale"] = self._upscale_frames(
-                    pipeline,
-                    client,
-                    request,
-                    require_frozen_upscale(stage_config[FINISHING_KEY]["upscale"]),
-                    frames,
-                    fps,
-                    work_dir,
-                )
-                if smoothing is None:
-                    upscaled = export_image_sequence_video(
-                        image_paths=[Path(path) for path in frames],
-                        output_path=output_dir / f"{smooth_stem}.mp4",
-                        fps=fps,
-                        cancel_token=request.cancel_token,
-                        require_all_frames=True,
-                    )
-                    resolved_outputs = _supersede_clip(resolved_outputs, str(upscaled))
-            if smoothing is not None and resolved_outputs.get("video_path"):
-                try:
-                    if frames_out_record is not None:
-                        smoothed = interpolate_frame_files(
-                            frame_paths=frames,
-                            output_dir=request.output_dir,
-                            stem=smooth_stem,
-                            source_fps=interpolation_source_fps(spec, stage_config),
-                            request=smoothing,
-                            cancel_token=request.cancel_token,
-                        )
-                    else:
-                        smoothed = interpolate_video_file(
-                            video_path=str(resolved_outputs["video_path"]),
-                            output_dir=request.output_dir,
-                            source_fps=interpolation_source_fps(spec, stage_config),
-                            request=smoothing,
-                            cancel_token=request.cancel_token,
-                        )
-                except (SVDPostprocessError, SVDExportError, OSError) as exc:
-                    # Warn and run: the generated clip is kept, unsmoothed, and the record says why.
-                    reason = f"{type(exc).__name__}: {exc}"[:500]
-                    logger.warning("The clip was not smoothed: %s", reason)
-                    self._emit_memory_warning(
-                        pipeline, request, (f"The clip was not smoothed. {reason}",)
-                    )
-                    records["interpolation_error"] = reason
-                    if finishing is not None and finishing.upscale:
-                        upscaled = export_image_sequence_video(
-                            image_paths=[Path(path) for path in frames],
-                            output_path=output_dir / f"{smooth_stem}.mp4",
-                            fps=fps,
-                            cancel_token=request.cancel_token,
-                            require_all_frames=True,
-                        )
-                        resolved_outputs = _supersede_clip(resolved_outputs, str(upscaled))
-                else:
-                    resolved_outputs = _supersede_clip(resolved_outputs, smoothed.video_path)
-                    records["interpolation"] = smoothed.to_dict()
-                    fps = int(smoothed.output_fps)
-        finally:
-            if work_dir is not None:
-                # SeedVR2 must not stay loaded, or the next job's VRAM check reads it as another program's memory.
-                self._unload_owned_models(client)
-                shutil.rmtree(work_dir, ignore_errors=True)
-        if finishing is not None and finishing.edits:
-            _raise_if_cancelled(request.cancel_token, "before the clip was trimmed or looped")
-            source = str(resolved_outputs["video_path"])
-            finished = finish_video_file(
-                video_path=source,
-                output_path=output_dir / f"{Path(source).stem}_finished.mp4",
-                fps=fps or interpolation_source_fps(spec, stage_config),
-                request=finishing,
-                cancel_token=request.cancel_token,
-            )
-            resolved_outputs = _supersede_clip(resolved_outputs, finished.video_path)
-            records["finishing"] = finished.to_dict()
-        if finishing is not None:
-            records["native_video_path"] = native
-        return resolved_outputs, records
-
-    def _upscale_frames(
-        self,
-        pipeline: Any,
-        client: ComfyApiClient,
-        request: VideoExecutionRequest,
-        upscale: Mapping[str, Any],
-        frames: Sequence[str],
-        fps: int,
-        work_dir: Path,
-    ) -> tuple[list[str], dict[str, Any]]:
-        """The SeedVR2 pass on the same ComfyUI: lossless frames in, upscaled frames out (VID-FINISH)."""
-
-        token = request.cancel_token
-        _raise_if_cancelled(token, "before the upscale")
-        # The video workflow's models are still loaded, and Comfy counts almost none of them as PyTorch's
-        # (VID-WARM-373), so they are unloaded first; the readiness warning then judges other programs' memory only.
-        unloaded = self._unload_owned_models(client)
-        deadline = time.monotonic() + (UPSCALE_UNLOAD_WAIT_SECONDS if unloaded else 0.0)
-        while True:
-            readiness = self._readiness.evaluate(
-                upscale_readiness_spec(), system_stats=client.get_system_stats()
-            )
-            # Waiting for ComfyUI to free its models helps the upscale fit; below the threshold it then runs anyway.
-            fits = readiness.ready and not readiness.vram_advisories
-            if fits or time.monotonic() >= deadline:
-                break
-            _raise_if_cancelled(token, "while ComfyUI was unloading models")
-            time.sleep(UPSCALE_UNLOAD_POLL_SECONDS)
-        logger.info("SeedVR2 upscale resource readiness: %s", readiness.to_dict())
-        if not readiness.ready:
-            raise RuntimeError(f"The SeedVR2 upscale is not resource-ready: {readiness.message}")
-        size_warning = _upscale_size_warning(request.stage_config or {})
-        warnings = tuple(
-            f"SeedVR2 upscale: {text}" for text in (*readiness.memory_warnings, size_warning) if text
-        )
-        for text in warnings:
-            logger.warning(text)
-        self._emit_memory_warning(pipeline, request, warnings)
-        try:
-            upscaled, record = self._run_upscale(pipeline, client, request, upscale, frames, fps, work_dir)
-        except Exception as exc:
-            _add_memory_warning(exc, warnings, token)
-            raise
-        return upscaled, {
-            **record,
-            "unloaded_models_first": unloaded,
-            "resource_readiness": readiness.to_dict(),
-            "memory_warnings": list(warnings),
-        }
-
-    def _run_upscale(
-        self,
-        pipeline: Any,
-        client: ComfyApiClient,
-        request: VideoExecutionRequest,
-        upscale: Mapping[str, Any],
-        frames: Sequence[str],
-        fps: int,
-        work_dir: Path,
-    ) -> tuple[list[str], dict[str, Any]]:
-        token = request.cancel_token
-        source = encode_lossless_input(
-            frames,
-            work_dir,
-            fps=fps,
-            name=f"stablenew_upscale_{request.job_id or uuid.uuid4().hex}",
-            cancel_token=token,
-        )
-        uploaded = self._upload_image_for_load_image(client, str(source.resolve()), {})
-        graph = build_upscale_prompt(
-            str(uploaded),
-            seed=int(upscale["seed"]),
-            filename_prefix=f"stablenew/upscale_{request.job_id or 'clip'}",
-        )
-        client_id = str(request.job_id or f"stablenew-{uuid.uuid4().hex}")
-        report = self._liveness_reporter(pipeline, request)
-        with progress_socket(client, client_id, report) as stream:
-            _raise_if_cancelled(token, "before the upscale was queued")
-            # Not retried, like the workflow's own prompt: an unknown dispatch may already be running.
-            response = client.queue_prompt({"prompt": graph, "client_id": client_id})
-            prompt_id = str(response.get("prompt_id") or "").strip()
-            if not prompt_id:
-                raise RuntimeError("Comfy queue response for the upscale did not include prompt_id")
-            history = self._wait_for_history_entry(
-                client,
-                prompt_id=prompt_id,
-                report_liveness=report,
-                progress=prompt_progress(stream, prompt_id, graph),
-                timeout=max(self._history_timeout, UPSCALE_HISTORY_TIMEOUT_SECONDS),
-                cancel_token=token,
-            )
-        output_dir = work_dir / "output"
-        history = self._localize_comfy_outputs(client, history, output_dir, cancel_token=token)
-        outputs = self._resolve_output_paths(
-            history_entry=history, compiled_outputs={"output_dir": str(output_dir)}
-        )
-        upscaled = [str(path) for path in natural_frame_order(outputs["frame_paths"])]
-        if len(upscaled) != len(frames):
-            raise RuntimeError(
-                f"The upscale returned {len(upscaled)} frames for {len(frames)}; the clip was not replaced."
-            )
-        return upscaled, {
-            **dict(upscale),
-            "prompt_id": prompt_id,
-            "frame_count": len(upscaled),
-        }
 
     def _unload_owned_models(self, client: ComfyApiClient) -> bool:
         """Ask the ComfyUI StableNew owns to unload its models; never one it does not own.  Best effort."""
@@ -1197,10 +876,17 @@ class ComfyWorkflowVideoBackend:
                 f"ComfyUI does not offer the helper LoRA file(s): {', '.join(unlisted)}. "
                 "Restart ComfyUI after adding them."
             )
-        if (stage_config.get(FINISHING_KEY) or {}).get("upscale") is not None:
+        frozen_upscale_block = (stage_config.get(FINISHING_KEY) or {}).get("upscale")
+        if (
+            frozen_upscale_block is not None
+            and frozen_upscale_block.get("pass_id") != RELAYVSR_PASS.pass_id
+        ):
             node_issues = upscale_node_issues(object_info)
             if node_issues:
                 raise RuntimeError(upscale_refusal(node_issues))
+        finishing_refusal = requested_node_refusal(stage_config, object_info)
+        if finishing_refusal:
+            raise RuntimeError(finishing_refusal)
 
         # Bounded, observe-only resource readiness (workflows that declare a policy): a failing
         # check fails the job before anything is queued; nothing is stopped or restarted.

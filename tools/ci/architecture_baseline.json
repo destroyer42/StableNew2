@@ -1061,7 +1061,7 @@
       "broad_excepts": 1
     },
     "src/video/comfy_workflow_backend.py": {
-      "broad_excepts": 14
+      "broad_excepts": 12
     },
     "src/video/container_metadata.py": {
       "broad_excepts": 4

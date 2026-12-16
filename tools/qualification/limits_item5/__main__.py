@@ -11,7 +11,7 @@ batch with the app's own validator. It writes nothing, starts nothing and contac
 
 ``--emit-batch`` writes one ``stablenew.batch-inbox.v1`` batch for the inbox arms into ``incoming\\`` (atomically) and records
 which job id is which run in ``emitted.json``; the app runs it when the GPU is idle. ``--run-direct`` is the guarded runner for
-the arms the inbox cannot carry; its live executor is not wired. ``--report`` reads the jobs back by exact id (read-only) and
+the arms the inbox cannot carry: it launches its own ComfyUI and runs on the GPU, so only with the owner's approval. ``--report`` reads the jobs back by exact id (read-only) and
 writes ``report.json`` and ``report.md``: peaks, pass or fail against the recorded limit and the value that would be proposed.
 No limit, catalog version or setting is changed by any of them.
 
@@ -36,6 +36,7 @@ from tools.diagnostics import limit_records
 from tools.qualification.char_lib_cls1.run import RunRefused
 from tools.qualification.limits_item5 import direct as direct_mod
 from tools.qualification.limits_item5 import inbox as inbox_mod
+from tools.qualification.limits_item5 import live as live_mod
 from tools.qualification.limits_item5 import plan as plan_mod
 from tools.qualification.limits_item5 import report as report_mod
 from tools.qualification.limits_item5 import results as results_mod
@@ -160,7 +161,9 @@ def _run_direct(args: argparse.Namespace, plan: dict[str, Any], arms: list[str])
             plan,
             expected_digest=args.plan_digest,
             workdir=Path(args.workdir),
-            executor=direct_mod.LiveExecutor(),
+            executor=live_mod.LiveExecutor(
+                plan, workdir=Path(args.workdir), attested=args.attest_ltx_licence
+            ),
             arms=arms,
             attested=args.attest_ltx_licence,
         )
