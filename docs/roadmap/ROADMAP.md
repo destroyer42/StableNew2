@@ -39,9 +39,9 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | VIDEO-06B | Long clip run, with the GPU check of RIFLEx (1.11.0) from PR 901 | ready | An idle-GPU slot on the PC | [prompt](packages-video.md) |
 | VIDEO-07B | MAGREF identity screen | rob | Rob's yes to download the fp8 weights (17.1 GB, SHA-256 b397bd455b6d1cc2c638a6d7fffb4ef51aaa0df67aada564e8a5559f6b5ae79f). Licence: Rob said 15 December that the Apache-2.0 code and base are enough; the weights carry no licence of their own | [prompt](packages-video.md) |
 | VIDEO-08 | Distill A/B in the character LoRA pilot | waits | V64-CHAR-LORA: the TRAIN-0 gate and a first trained LoRA | [prompt](packages-video.md) |
-| VIDEO-09A | Video face detailer nodes and workflow | waits | VIDEO-04; Rob reviews | [prompt](packages-video.md) |
+| VIDEO-09A | Video face detailer nodes and workflow | ready | Rob reviews | [prompt](packages-video.md) |
 | VIDEO-09B | Face detailer run (gate 3) | waits | VIDEO-09A | [prompt](packages-video.md) |
-| VIDEO-10A | Time-to-Move node and a drag-video maker | waits | VIDEO-04; Rob reviews | [prompt](packages-video.md) |
+| VIDEO-10A | Time-to-Move node and a drag-video maker | ready | Rob reviews | [prompt](packages-video.md) |
 | VIDEO-10B | Time-to-Move run | waits | VIDEO-10A | [prompt](packages-video.md) |
 | VIDEO-11 | CAM-343 with Fun Camera, plus a Uni3C arm | rob | Rob's yes to a download of about 32 GB | [prompt](packages-video.md) |
 | VIDEO-13B | Finishing run. The RelayVSR DiT and decoder, FILM and RAFT files were downloaded and SHA-256 checked on 15 December (Rob's yes). VIDEO-02 ran each pass once on one 81-frame 624x624 clip (RelayVSR 2x: 26.1 s, 6.5 GB peak VRAM); no output has been looked at or rated. The 1080p fit test is still to do | ready | An idle-GPU slot on the PC | [prompt](packages-video.md) |
