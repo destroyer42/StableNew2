@@ -315,11 +315,10 @@ def test_after_the_drive_default_moves_the_phone_take_names_the_v048_continuatio
     )
 
     assert (built.workflow_id, built.workflow_version) == (WAN_ANIMATE2_CONTINUE_ID, "1.2.0")
-    # Driving-frame timing is not yet verified for the v0.48.2 revision, so it is refused, not queued.
+    # Driving-frame timing is verified for the v0.48.2 revision, so the take is queued.
     compiled = _compile(env, ask, "she turns")
-    with pytest.raises(continue_motion.MotionRefused):
-        compiled.build(_admit(env))
-    assert env.desktop.njrs == []
+    assert compiled.build(_admit(env)) != []
+    assert len(env.desktop.njrs) == 1
 
 
 # ------------------------------------------------------------------------------------------------- refusals
