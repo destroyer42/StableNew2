@@ -547,7 +547,9 @@ def test_an_older_pc_without_lists_keeps_the_six_tags(phone, gateway) -> None:
     expect(phone.locator(".tags button")).to_have_count(6)
     phone.get_by_role("button", name="Hands", exact=True).click()
     swipe(phone, -220, 0)
-    expect(phone.locator(".chiprow")).to_be_hidden()
+    expect(phone.locator(".chiprow [data-chip]")).to_have_count(
+        0
+    )  # no reasons asked, the decision only
     release_held(phone)
     record = sent(gateway)["lib-one_____"]
     assert record["decision"] == {"verdict": "delete", "favorite": False, "tags": ["hands"]}
