@@ -4,7 +4,7 @@ Every piece of proposed work that is still open has one row here, so a compactio
 lose it. Session notes and chat summaries are not the plan; this file on `main` is. `STATUS.md` says what exists and holds
 the standing decisions; open pull requests and the session list say what is being worked on now.
 
-Reconciled with main at: b6b270b7
+Reconciled with main at: b7cfb4c2
 
 **States:** `ready` can start on a free slot. `waits` needs the named item or a PC run first. `rob` needs Rob's yes or answer.
 `held` is parked; do not start it. "Prompt" means a paste-ready brief, whose shared rules and merge rule apply.
@@ -116,9 +116,8 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
-| PHONE-UX-08 | Last-decision bar | ready | PR 907 open | [prompt](packages-phone.md) |
-| PC-LAST-DECISION | The PC review tab's match for the phone's last-decision bar: one strip under the picture with the previous picture's thumbnail, decision word and colour, reasons and Undo (`src/gui/views/review_tab_frame_v2.py`; it already has a reason row and U for Undo) | waits | PHONE-UX-08 (PR 907) | [research](research/phone_redesign.md) |
-| PHONE-UX-08-CHECK | Try the last-decision bar on Rob's phone (room for the reason chips beside the note box at his width). Known from reading: a reason tapped after the hold has ended re-sends the decision, and its Undo takes back only that reason | rob | PHONE-UX-08 merged and a gateway deploy | [research](research/phone_redesign.md) |
+| PC-LAST-DECISION | The PC review tab's match for the phone's last-decision bar: one strip under the picture with the previous picture's thumbnail, decision word and colour, reasons and Undo (`src/gui/views/review_tab_frame_v2.py`; it already has a reason row and U for Undo) | ready | No prompt written; PHONE-UX-08 merged (PR 907) | [research](research/phone_redesign.md) |
+| PHONE-UX-08-CHECK | Try the last-decision bar on Rob's phone (room for the reason chips beside the note box at his width). Known from reading: a reason tapped after the hold has ended re-sends the decision, and its Undo takes back only that reason | rob | A gateway deploy with PR 907 (Rob's yes) | [research](research/phone_redesign.md) |
 | PHONE-UX-09A | Lane items and clip review on the shared layout | ready | Split it first | [prompt](packages-phone.md) |
 | PHONE-UX-09B | Compare, stage pairs and clip groups | waits | PHONE-UX-09A | [prompt](packages-phone.md) |
 | PHONE-UX-10 | Small picture first, and a run-end summary | ready | | [prompt](packages-phone.md) |
@@ -159,6 +158,7 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 
 | Id | How it closed |
 |---|---|
+| PHONE-UX-08 | PR 907; reaches the phone with the next gateway deploy |
 | MOVE-B | Run and read 15 December, Rob rated 37 of 37: it fails its acceptance. The grid followed the path in 4 of 12 (9 needed), a single point 9 of 12, plain A14B with no path 10 of 12, and the strength-0 control also followed, so the paths matched motion the pictures already had. Rob chose a second pilot that he sets up (MOVE-B2) |
 | CENSUS-TIMINGS | PR 909 |
 | V64-A14B-SEED | PR 908 |
