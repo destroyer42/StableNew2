@@ -9,7 +9,10 @@ from pathlib import Path
 
 from PIL import Image
 
+from tools.qualification.bernini_trial.run import Layout
 from tools.qualification.wan_move import __main__ as cli
+from tools.qualification.wan_move import plan as plan_mod
+from tools.qualification.wan_move import run as run_mod
 from tools.qualification.wan_move import sitting as sitting_mod
 
 
@@ -76,3 +79,109 @@ def test_setup_refuses_a_bad_pool(tmp_path: Path) -> None:
     for number in range(4):
         (tmp_path / "output" / "kept" / f"still{number}.png").unlink()
     assert _run(tmp_path) == 1  # fewer than four usable pictures
+
+
+def _setup(prompt: str) -> dict:
+    """What the phone saves for one setup on a 640x448 picture."""
+
+    line = [{"x": 0.3, "y": 0.5}, {"x": 0.6, "y": 0.5}]
+    move = {"kind": "move", "spot": {"x": 0.3, "y": 0.5, "radius": 0.12}, "line": line}
+    crop = {"x": 0.0, "y": 0.08791, "width": 1.0, "height": 0.82418}
+    frame = {"width": 832, "height": 480, "crop": crop}
+    return {"prompt": prompt, "paths": {"version": 1, "frame": frame, "paths": [move]}}
+
+
+def _submitted(tmp_path: Path, used: dict[str, int]) -> Path:
+    """The pilot folder after ``setup`` and the PC's write of the submitted answers."""
+
+    _library(tmp_path)
+    assert _run(tmp_path, "--pool", "5") == 0
+    setup = tmp_path / "pilot" / "setup"
+    task_id = json.loads((setup / "index.json").read_text(encoding="utf-8"))["task_id"]
+    answers = []
+    for number in range(1, 6):
+        item_id = f"p{number:02d}"
+        count = used.get(item_id, 0)
+        value: dict = {"use": False}
+        if count:
+            value = {"use": True, "setups": [_setup(f"{item_id} drifts {n}") for n in range(count)]}
+        answers.append({"item_id": item_id, "clip_id": "", "values": {"setup": value}})
+    (setup / "answers").mkdir()
+    (setup / "answers" / f"{task_id}.json").write_text(
+        json.dumps({"task_id": task_id, "answers": answers}), encoding="utf-8"
+    )
+    return tmp_path / "pilot"
+
+
+def test_plan_setup_crosses_every_setup_with_every_arm(tmp_path: Path) -> None:
+    root = _submitted(tmp_path, {"p01": 2, "p03": 1, "p04": 1})
+
+    assert cli.main(["plan", "--setup", "--root", str(root)]) == 0
+    plan = plan_mod.load_plan(root / "plan.json")
+    assert plan["arms"] == ["grid", "single", "a14b"]
+    clips = plan_mod.clips_of(plan)
+    assert len(clips) == 2 + 3 * 4 + 2 + 1
+    assert [c.arm for c in clips[-7:-5]] == ["strength0", "strength0"]  # beside the Wan-Move arms
+    seeds = {(c.picture, c.path): c.seed for c in clips if c.arm == "grid"}
+    assert all(c.seed == seeds[c.picture, c.path] for c in clips if c.arm in ("single", "a14b"))
+    assert plan_mod.repeat_of(plan) == "p01-a-grid"
+    assert plan["acceptance"]["grid_follow_of"] == 4
+    plan_mod.check_inputs(plan)
+
+
+def test_the_neutral_arm_and_the_blind_sitting(tmp_path: Path) -> None:
+    root = _submitted(tmp_path, {"p01": 1, "p02": 1, "p03": 1, "p04": 1})
+    argv = ["plan", "--setup", "--root", str(root), "--neutral-prompt", "natural motion"]
+    assert cli.main(argv) == 0
+    plan = plan_mod.load_plan(root / "plan.json")
+    assert plan["arms"] == ["grid", "grid-neutral", "single", "a14b"]
+    by_id = {c.clip_id: c for c in plan_mod.clips_of(plan)}
+    neutral, tracks = plan_mod.build_graph(plan, by_id["p01-a-grid-neutral"])
+    grid, grid_tracks = plan_mod.build_graph(plan, by_id["p01-a-grid"])
+    assert tracks == grid_tracks and neutral != grid
+    assert "natural motion" in json.dumps(neutral) and "p01 drifts" not in json.dumps(neutral)
+
+    layout = Layout(root / "run")
+    run_mod.prepare_inputs(plan, layout)
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"not a video")
+    rows = [{"clip_id": c, "status": "completed", "path": str(clip)} for c in by_id]
+    sitting, keys = layout.root / "sitting", layout.root / "keys"
+    built = sitting_mod.build_sitting(
+        plan,
+        layout,
+        {"rows": rows},
+        sitting,
+        keys,
+        encode=lambda source, target: target.write_bytes(source.read_bytes()),
+    )
+    assert (built["items"], built["missing"]) == (4 * 4 + 2, 0)
+    spec = json.loads((sitting / "rating_set.json").read_text(encoding="utf-8"))
+    assert spec["task_id"] == "wan-move-pilot-2" and "neutral" not in json.dumps(spec["items"])
+
+    key = json.loads((keys / "singles_key.json").read_text(encoding="utf-8"))["key"]
+    answers = [
+        {"item_id": item_id, "values": {"followed": "yes", "looks_right": "partly"}}
+        for item_id in key
+    ]
+    (sitting / "answers").mkdir()
+    (sitting / "answers" / "wan-move-pilot-2.json").write_text(
+        json.dumps({"answers": answers}), encoding="utf-8"
+    )
+    counted = sitting_mod.tallies(sitting, keys)
+    assert counted["grid-neutral"] == {
+        "clips": 4,
+        "answered": 4,
+        "followed_yes": 4,
+        "looks_points": 2.0,
+    }
+
+
+def test_plan_setup_refuses_too_few_setups_and_a_changed_picture(tmp_path: Path, capsys) -> None:
+    root = _submitted(tmp_path, {"p01": 2, "p02": 1})
+    assert cli.main(["plan", "--setup", "--root", str(root)]) == 1
+    assert "there are 3" in capsys.readouterr().out
+    _picture(root / "setup" / "sources" / "p01.png", 99)
+    assert cli.main(["plan", "--setup", "--root", str(root)]) == 1
+    assert "p01" in capsys.readouterr().out
+    assert cli.main(["plan", "--root", str(root)]) == 1  # neither --inputs nor --setup

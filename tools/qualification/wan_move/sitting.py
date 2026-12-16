@@ -37,7 +37,9 @@ INSTRUCTIONS = (
 QUESTIONS = {"followed": "Followed the path", "looks_right": "Looks right"}
 #: Arms rated: the three compared, and the strength-0 control, which should not follow.
 RATED_ARMS = (*plan_mod.COMPARED_ARMS, plan_mod.ARM_STILL)
-_FORBIDDEN = re.compile(r"(?<![a-z])(grid|single|a14b|wan2|strength|point)(?![a-z])", re.IGNORECASE)
+_FORBIDDEN = re.compile(
+    r"(?<![a-z])(grid|single|a14b|wan2|strength|point|neutral)(?![a-z])", re.IGNORECASE
+)
 _POINTS = {"yes": 1.0, "partly": 0.5, "no": 0.0}
 
 
@@ -93,11 +95,13 @@ def build_sitting(
     if sitting_dir.exists():
         raise SittingRefused(f"{sitting_dir} exists; a sitting is never rebuilt over its answers")
     done = _completed(results)
-    wanted = [c for c in plan_mod.clips_of(plan) if c.arm in RATED_ARMS]
+    task_id, title = plan.get("task_id", TASK_ID), plan.get("title", TITLE)
+    arms = (*plan.get("arms", plan_mod.COMPARED_ARMS), plan_mod.ARM_STILL)
+    wanted = [c for c in plan_mod.clips_of(plan) if c.arm in arms]
     units = [c for c in wanted if c.clip_id in done]
     if not units:
         raise SittingRefused("no clip finished, so there is nothing to rate")
-    units.sort(key=lambda c: _neutral(seed, TASK_ID, c.clip_id))
+    units.sort(key=lambda c: _neutral(seed, task_id, c.clip_id))
     (sitting_dir / "clips").mkdir(parents=True)
     (sitting_dir / "sources").mkdir()
     items, key = [], {}
@@ -118,11 +122,15 @@ def build_sitting(
         )
         key[item_id] = {"clip_id": clip.clip_id, "arm": clip.arm}
     keys_dir.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(keys_dir / "singles_key.json", {"key": key}, indent=1)
+    atomic_write_json(
+        keys_dir / "singles_key.json",
+        {"task_id": task_id, "arms": list(arms), "key": key},
+        indent=1,
+    )
     spec = {
         "schema": SCHEMA,
-        "task_id": TASK_ID,
-        "title": TITLE,
+        "task_id": task_id,
+        "title": title,
         "kind": "scores",
         "instructions": INSTRUCTIONS,
         "created_at": _now(),
@@ -138,7 +146,7 @@ def build_sitting(
             for criterion_id, label in QUESTIONS.items()
         ],
         "items": items,
-        "result": {"adapter": "answer_file", "path": f"answers/{TASK_ID}.json"},
+        "result": {"adapter": "answer_file", "path": f"answers/{task_id}.json"},
     }
     validate_spec(spec)
     shown = json.dumps({k: v for k, v in spec.items() if k != "root"})
@@ -171,13 +179,16 @@ def tallies(sitting_dir: Path, keys_dir: Path) -> dict[str, dict[str, Any]]:
     """Per arm: how many were answered, ``yes`` to followed, and the looks-right points."""
 
     key_file = keys_dir / "singles_key.json"
-    answers_file = sitting_dir / "answers" / f"{TASK_ID}.json"
-    if not key_file.is_file() or not answers_file.is_file():
+    if not key_file.is_file():
         return {}
-    key = json.loads(key_file.read_text(encoding="utf-8"))["key"]
+    keys = json.loads(key_file.read_text(encoding="utf-8"))
+    answers_file = sitting_dir / "answers" / f"{keys.get('task_id', TASK_ID)}.json"
+    if not answers_file.is_file():
+        return {}
+    key = keys["key"]
     out = {
         arm: {"clips": 0, "answered": 0, "followed_yes": 0, "looks_points": 0.0}
-        for arm in RATED_ARMS
+        for arm in keys.get("arms", RATED_ARMS)
     }
     for entry in key.values():
         out[entry["arm"]]["clips"] += 1
@@ -243,7 +254,7 @@ def write_report(
     atomic_write_json(folder / "results.json", dict(results), indent=1)
     found = verdict(plan, results, counted)
     lines = [
-        "# Wan-Move pilot (MOVE-B)",
+        f"# {plan.get('title', 'Wan-Move pilot (MOVE-B)')}",
         "",
         f"Plan digest `{plan_mod.plan_digest(plan)}`. Workflows: "
         + ", ".join(f"{k} {v}" for k, v in plan["workflows"].items())

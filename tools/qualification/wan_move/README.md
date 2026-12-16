@@ -44,3 +44,21 @@ is resumed by the same command; a clip is attempted at most twice.
 
 No GPU fault; peak VRAM below 11.5 GiB; at least 9 of 12 grid clips "followed the path: yes"; grid "looks right" at most one
 point of 12 below A14B (yes 1, partly 0.5). The plan records these; the report marks each true, false or not yet known.
+
+## Pilot 2 (MOVE-B2): the operator's own setups
+
+The operator picks the pictures, writes each motion, places the circle and draws the path on the phone. Default root for
+`setup` and `plan --setup`: `D:\StableNew-Assets\wan_move_pilot2`. The other commands need `--root` with that folder.
+Model files are read from `<root>\models`, or pilot 1's `D:\StableNew-Assets\wan_move_pilot\models`.
+
+1. `setup --register` copies the newest different stills (`--pool`, default 40) and puts "Movement setup" in To Rate.
+   The phone screen needs a gateway that has the `movement_setup` feature. Submit needs 4 to 12 setups, at most two on
+   one picture. The PC writes them to `<root>\setup\answers\<task>.json` when it next syncs.
+2. `plan --setup --root R` (or `plan --setup FILE`) crosses every setup with the grid, `single_point` and A14B arms, with
+   the same seed across arms. `--neutral-prompt "..."` adds `grid-neutral`: the grid with that one prompt for every
+   picture, to separate what the path does from what the words do.
+3. `check`, `run`, `sitting --register` and `read` as for pilot 1, each with `--root R`.
+
+Clips: two fit clips, one per setup and arm, two strength-0 controls and one repeat: 41 for 12 setups on three arms,
+53 with `grid-neutral`. From pilot 1's times (156 s Wan-Move, 110 s A14B) that is about 97 and 129 minutes. The
+acceptance lines are pilot 1's scaled to the number of setups.

@@ -39,6 +39,8 @@ ARM_GRID, ARM_SINGLE, ARM_A14B, ARM_STILL, ARM_REPEAT = (
     "repeat",
 )
 FIT_ARM = "fit"
+#: Pilot 2 only: the grid arm with one prompt for every picture that names no movement.
+ARM_NEUTRAL = "grid-neutral"
 #: The three arms Rob compares, in the order they run (so models are loaded once).
 COMPARED_ARMS = (ARM_GRID, ARM_SINGLE, ARM_A14B)
 PATH_IDS = ("drag", "part")  # one whole-subject drag, one part such as an arm
@@ -110,7 +112,8 @@ def clip_list(picture_ids: Sequence[str], seed: int) -> list[Clip]:
 
 
 def repeat_of(plan: Mapping[str, Any]) -> str:
-    return f"{plan['pictures'][0]['id']}-{PATH_IDS[0]}-{ARM_GRID}"
+    first = plan["pictures"][0]
+    return f"{first['id']}-{first['paths'][0]['id']}-{ARM_GRID}"
 
 
 def picture_of(plan: Mapping[str, Any], picture: str) -> Mapping[str, Any]:
@@ -198,7 +201,7 @@ def build_graph(plan: Mapping[str, Any], clip: Clip) -> tuple[dict[str, Any], st
         },
         output_dir=Path("wan_move"),
         input_image_path=Path(prepared_name(entry)),
-        prompt=path["prompt"],
+        prompt=plan["neutral_prompt"] if clip.arm == ARM_NEUTRAL else path["prompt"],
         negative_prompt=spec.backend_defaults["default_negative_prompt"],
         # the repeat is the same job as the clip it repeats, file name prefix included
         job_id=repeat_of(plan) if clip.arm == ARM_REPEAT else clip.clip_id,
