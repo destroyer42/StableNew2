@@ -11,6 +11,7 @@ from src.video.storyboard_motion import MotionTake, new_take_workflow
 from src.video.wan_helper_loras import HELPER_WORKFLOWS
 from src.video.workflow_catalog_comfy_048 import (
     COMFY_048_REVISION,
+    COMFY_048_VALIDATED,
     COMFY_048_VERSION,
     COMFY_048_VERSIONS,
 )
@@ -77,7 +78,8 @@ def test_only_identity_provenance_governance_and_picker_flag_differ(
     before = old["backend_defaults"].pop("provenance")
     assert provenance["comfyui_version"] == COMFY_048_VERSION
     assert provenance["comfyui_revision"] == COMFY_048_REVISION
-    assert provenance["qualification"].startswith("NOT QUALIFIED")
+    ran = (workflow_id, version) in COMFY_048_VALIDATED
+    assert provenance["qualification"].startswith("VALIDATED TO RUN" if ran else "NOT QUALIFIED")
     changed = {"qualification", "comfyui_version", "comfyui_revision"}
     assert {k: v for k, v in provenance.items() if k not in changed} == {
         k: v for k, v in before.items() if k not in changed
@@ -132,3 +134,16 @@ def test_a_new_motion_take_moves_with_the_drive_pin_and_a_saved_one_does_not(
     assert new_take_workflow(REGISTRY) == (today[0], "1.2.0")
     kept = MotionTake.from_dict(saved)
     assert (kept.workflow_id, kept.workflow_version) == today
+
+
+def test_only_the_versions_that_ran_on_048_are_marked_validated() -> None:
+    marked = {
+        spec.registry_key
+        for spec in ALL
+        if str(spec.backend_defaults.get("provenance", {}).get("qualification", "")).startswith(
+            "VALIDATED TO RUN"
+        )
+    }
+    assert marked == set(COMFY_048_VALIDATED)
+    assert set(COMFY_048_VALIDATED) <= NEW
+    assert ("wan22_fun_control_5b_canny_i2v_v1", "1.2.0") not in marked
