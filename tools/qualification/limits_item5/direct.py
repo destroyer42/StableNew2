@@ -5,8 +5,8 @@ memory arm (the catalog requires ``--disable-pinned-memory`` and the backend ref
 trial (the policy lives in the catalog). This runner is built the way ``ident_screen``'s is: it refuses unless the plan digest
 matches, refuses while StableNew, a Forge or a ComfyUI listens, writes a *submitted-once* marker before an arm's first run so an
 arm is never repeated by accident, stops the whole run on a device-loss message, and never starts, closes or kills anything it
-did not start. The thing that actually runs one job is an injected ``Executor``; the live one is **not wired** (it refuses with
-that reason), so nothing here can contact a GPU or a backend until the orchestrator wires and approves it for a run.
+did not start. The thing that actually runs one job is an injected ``Executor``; the live one is ``live.LiveExecutor``. A run
+of it is a GPU run and needs the owner's approval.
 """
 
 from __future__ import annotations
@@ -33,16 +33,11 @@ class Executor(Protocol):
     def run(self, arm: str, spec: Mapping[str, Any], run: plan_mod.Run) -> Mapping[str, Any]:
         """Run one job and return ``status``, ``wall_seconds``, ``peak_vram_mib``, ``peak_ram_mib`` and ``error``."""
 
+    def check_ready(self, arm: str, spec: Mapping[str, Any]) -> None:
+        """Raise ``RunRefused`` if the arm cannot start."""
 
-class LiveExecutor:
-    """Not wired. Starting a managed ComfyUI with a changed launch line and submitting a video job through the canonical path
-    is a live GPU run; it is added only when the orchestrator approves one."""
-
-    def run(self, arm: str, spec: Mapping[str, Any], run: plan_mod.Run) -> Mapping[str, Any]:
-        raise RunRefused(
-            "the live direct executor is not wired yet; no run was started. "
-            "The direct arms are run only after the orchestrator approves the idle-GPU run."
-        )
+    def finish_arm(self) -> None:
+        """Stop what the executor started for the arm it last ran."""
 
 
 def _comfy_listening() -> bool:
@@ -102,6 +97,7 @@ def run_direct(
                 "a direct arm runs once. Nothing was started."
             )
     outcome = DirectOutcome()
+    ready: list[str] = []
     for arm in chosen:
         spec = plan["arms"][arm]
         reason = plan_mod.unbound_reason(plan, arm) or (
@@ -112,6 +108,10 @@ def run_direct(
         if reason:
             outcome.skipped[arm] = reason
             continue
+        executor.check_ready(arm, spec)
+        ready.append(arm)
+    for arm in ready:
+        spec = plan["arms"][arm]
         atomic_write_json(_marker(workdir, arm), {"arm": arm, "plan_digest": digest}, indent=2)
         try:
             for run in plan_mod.runs_of(plan, arm):
@@ -121,6 +121,12 @@ def run_direct(
                     raise RunStopped(f"device loss during {run.label}")
         except RunStopped as stop:
             outcome.stopped = str(stop)
+        finally:
+            try:
+                executor.finish_arm()
+            except Exception as exc:  # noqa: BLE001 - a runtime that will not stop ends the run
+                outcome.stopped = outcome.stopped or f"teardown of {arm} failed: {exc}"
+        if outcome.stopped:
             break
     return outcome
 

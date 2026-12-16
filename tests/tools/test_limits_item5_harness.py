@@ -337,6 +337,13 @@ class FakeExecutor:
     def __init__(self, errors: Mapping[str, str] | None = None) -> None:
         self.calls: list[str] = []
         self.errors = dict(errors or {})
+        self.finished = 0
+
+    def check_ready(self, arm: str, spec: Mapping[str, Any]) -> None:
+        pass
+
+    def finish_arm(self) -> None:
+        self.finished += 1
 
     def run(self, arm: str, spec: Mapping[str, Any], run: plan_mod.Run) -> Mapping[str, Any]:
         self.calls.append(run.label)
@@ -394,7 +401,7 @@ def test_direct_with_attestation_runs_ltx(plan: dict[str, Any], tmp_path: Path) 
 def test_direct_stops_on_device_loss(plan: dict[str, Any], tmp_path: Path) -> None:
     fake = FakeExecutor({"PIN-A14B/cold": "CUDA error: unspecified launch failure"})
     out = _run(plan, tmp_path, fake)
-    assert out.stopped and fake.calls == ["PIN-A14B/cold"]
+    assert out.stopped and fake.calls == ["PIN-A14B/cold"] and fake.finished == 1
 
 
 def test_direct_refusals_start_nothing(plan: dict[str, Any], tmp_path: Path) -> None:
@@ -412,11 +419,6 @@ def test_direct_refusals_start_nothing(plan: dict[str, Any], tmp_path: Path) -> 
     with pytest.raises(RunRefused, match="8188"):
         _run(plan, tmp_path, fake, comfy_listening=lambda: True)
     assert fake.calls == [] and not (tmp_path / "w").exists()
-
-
-def test_the_live_executor_is_not_wired(plan: dict[str, Any], tmp_path: Path) -> None:
-    with pytest.raises(RunRefused, match="not wired"):
-        _run(plan, tmp_path, direct_mod.LiveExecutor(), arms=["PIN-A14B"])
 
 
 # --- command line -----------------------------------------------------------------------------------------------------
