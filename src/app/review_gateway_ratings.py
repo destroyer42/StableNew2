@@ -265,7 +265,7 @@ class RatingTaskSync:
             if spec is None:
                 continue
             needed = {PROBE_FORM: probe_rating.FEATURE, SETUP_FORM: SETUP_FEATURE}
-            if needed.get(spec.data.get("form"), "") not in {"", *client.features}:
+            if needed.get(str(spec.data.get("form")), "") not in {"", *client.features}:
                 continue  # an older gateway would refuse this form: it waits for one that takes it
             try:
                 self._publish(client, path, spec, busy, cancel)
