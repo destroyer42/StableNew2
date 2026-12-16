@@ -4,7 +4,7 @@ Every piece of proposed work that is still open has one row here, so a compactio
 lose it. Session notes and chat summaries are not the plan; this file on `main` is. `STATUS.md` says what exists and holds
 the standing decisions; open pull requests and the session list say what is being worked on now.
 
-Reconciled with main at: a8063229
+Reconciled with main at: b6b270b7
 
 **States:** `ready` can start on a free slot. `waits` needs the named item or a PC run first. `rob` needs Rob's yes or answer.
 `held` is parked; do not start it. "Prompt" means a paste-ready brief, whose shared rules and merge rule apply.
@@ -37,23 +37,25 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | VIDEO-05B | SVI Pro identity screen (gate 2) | waits | VIDEO-02 and 05A; Rob's yes to the LoRA download | [prompt](packages-video.md) |
 | VIDEO-05C | SVI Pro in Continue | waits | VIDEO-05B passing gate 2 and Rob's go-ahead; Rob reviews | [prompt](packages-video.md) |
 | VIDEO-05D | SVI Pro in sequences and storyboards | waits | VIDEO-05C; Rob reviews | [prompt](packages-video.md) |
-| VIDEO-06A | Longer single clips with core context windows | ready | Its RIFLEx part waits for VIDEO-04 | [prompt](packages-video.md) |
-| VIDEO-06B | Long clip run | waits | VIDEO-02 and 06A | [prompt](packages-video.md) |
-| VIDEO-07A | MAGREF licence check, then an identity arm | ready | The licence check comes first | [prompt](packages-video.md) |
-| VIDEO-07B | MAGREF identity screen | waits | VIDEO-02 and 07A; Rob accepting the licence and a download of about 16 GB | [prompt](packages-video.md) |
+| VIDEO-06B | Long clip run, with the GPU check of RIFLEx (1.11.0) from PR 901 | waits | VIDEO-02 | [prompt](packages-video.md) |
+| VIDEO-07B | MAGREF identity screen | waits | VIDEO-02; Rob's yes to download the fp8 weights (17.1 GB, SHA-256 b397bd455b6d1cc2c638a6d7fffb4ef51aaa0df67aada564e8a5559f6b5ae79f). Licence: Rob said 15 December that the Apache-2.0 code and base are enough; the weights carry no licence of their own | [prompt](packages-video.md) |
 | VIDEO-08 | Distill A/B in the character LoRA pilot | waits | V64-CHAR-LORA: the TRAIN-0 gate and a first trained LoRA | [prompt](packages-video.md) |
 | VIDEO-09A | Video face detailer nodes and workflow | waits | VIDEO-04; Rob reviews | [prompt](packages-video.md) |
 | VIDEO-09B | Face detailer run (gate 3) | waits | VIDEO-02 and 09A | [prompt](packages-video.md) |
 | VIDEO-10A | Time-to-Move node and a drag-video maker | waits | VIDEO-04; Rob reviews | [prompt](packages-video.md) |
 | VIDEO-10B | Time-to-Move run | waits | VIDEO-02 and 10A | [prompt](packages-video.md) |
 | VIDEO-11 | CAM-343 with Fun Camera, plus a Uni3C arm | waits | VIDEO-02; Rob's yes to a download of about 32 GB | [prompt](packages-video.md) |
-| VIDEO-13A | Finishing arms: RelayVSR, FILM, Deflicker | ready | | [prompt](packages-video.md) |
-| VIDEO-13B | Finishing run | waits | VIDEO-02 and 13A; Rob's yes to the RelayVSR weights | [prompt](packages-video.md) |
+| VIDEO-13A | Finishing arms: RelayVSR, FILM, Deflicker | ready | PR 910 open | [prompt](packages-video.md) |
+| VIDEO-13B | Finishing run | waits | VIDEO-02 and 13A; Rob's yes to download the RelayVSR DiT (5.16 GB) and decoder (128 MB) from Comfy-Org/RelayVSR, film_net_fp16 (69 MB) and raft_large (21 MB), pinned in `src/video/comfy_finishing_passes.py` (PR 910). RelayVSR's published 13.8 GB peak may not fit 12 GB, it has its own 5.2 GB DiT (not TI2V-5B), and the core nodes have no tiling inputs | [prompt](packages-video.md) |
 | VIDEO-14 | StoryMem for story continuity | held | VIDEO-05B failing gate 2; non-commercial licence, no prompt written | [research](research/video_pathway.md) |
 | VIDEO-15 | torch.compile A/B | waits | VIDEO-02 | [prompt](packages-video.md) |
-| MOVE-B | Wan-Move pilot run on the PC: a 17.14 GB download and about 2 hours of GPU | rob | Running since 15 December (Rob's yes 14 December; he let the session pick the six pictures); then Rob rates the blind sitting in To Rate | [research](research/video_pathway.md) |
 | MOVE-81 | Wan-Move refuses more than 81 frames (as built in PR 896, the model is published for 5 s): keep, or warn like the other video limits | rob | Rob's answer | [research](research/video_pathway.md) |
-| MOVE-EDITORS | The path editors MOVE-C to MOVE-F, PC and phone together | held | A good MOVE-B pilot | [research](research/video_pathway.md) |
+| MOVE-EDITORS | The path editors MOVE-C to MOVE-F, PC and phone together; plan for Wan-Move's peak VRAM (11,883 MiB in MOVE-B, over the 11,776 limit) and for same-seed repeats that do not reproduce | held | A good pilot: MOVE-B failed, MOVE-B2 is next | [research](research/video_pathway.md) |
+| MOVE-B2-SETUP | Rob's own pilot-2 setups: a To Rate setup screen where he picks the picture, writes the motion prompt, places the circle and draws the path; `plan --setup` crosses his 4 to 12 setups with grid, single point and plain A14B (optional neutral-prompt grid), shuffled and blind | ready | Running since 15 December, on Rob's words that day | [research](research/video_pathway.md) |
+| MOVE-B2 | Pilot-2 run: a gateway deploy, the setup task in To Rate, Rob draws 4 to 12 setups and picks the arms, then about 97 minutes of GPU for 12 setups (129 with the neutral-prompt grid) on pilot 1's models, no download; then the blind sitting | rob | MOVE-B2-SETUP; Rob's yes for the deploy and the run | [research](research/video_pathway.md) |
+| MAGREF-CANVAS | Wire `magref_reference_canvas` into job preparation (no screen uses it yet), look for a Comfy-native MAGREF path that reads the mask (the stock nodes ignore it), tune the sampler values (left by PR 904) | waits | VIDEO-07B | [research](research/video_pathway.md) |
+| VIDEO-13-CONTROLS | RelayVSR upscale, FILM and Deflicker settings on the phone and the PC screens together; today the job and form take them and both screens have only on/off | waits | VIDEO-13A (PR 910) | [research](research/video_pathway.md) |
+| VIDEO-13-RECIPE-METHOD | Clip recipes and "more like this" carry the interpolation method, so a FILM clip is not remade with RIFE | waits | VIDEO-13A (PR 910) | [research](research/video_pathway.md) |
 | VIDEO-0482-DRIVE-TIMING | Verify driving-frame timing on ComfyUI v0.48.2 (`driving_frame_consumption.py`) so its driven and continuation versions can take a driving video (left by PR 892) | ready | Before VIDEO-02 moves the drive pin | [research](research/video_pathway.md) |
 | VIDEO-04-NODE-CARE | Owned ComfyUI nodes: how a node taken off the list leaves the install, the verifier looking inside `__pycache__`, and a test that each node carries its licence note (left by PR 884) | ready | No prompt written | [research](research/video_pathway.md) |
 | ALIGN-PART-CAP | The lined-up part cap now equals the engine's 121 frames and changes nothing: remove it, or keep it for longer engines (left by PR 890) | ready | No prompt written | [research](research/video_pathway.md) |
@@ -64,7 +66,6 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
 | V64-DIRECT-RUNNER | Wire the direct runner: pinned memory, TI2V keep-warm and LTX trials (rest of LIMITS item 5) | ready | | [plan](research/video_64gb.md) |
-| V64-A14B-SEED | The batch's A14B warm run uses its own seed, so it times a real run | ready | | [plan](research/video_64gb.md) |
 | V64-IMAGE-LIMITS | Figures for the I8 and Q8 image limits | rob | Rob saving Custom recipes for ideogram4, qwen20, qwen21 and qwen21_turbo | [plan](research/video_64gb.md) |
 | V64-CHAR-LORA | Character LoRA pilot (about 50 GB of downloads, 5 to 8 GPU hours) | rob | Rob's call: it was to run only if the continuity check scored under 6 of 8; CONT-4 was rejected and no CONT-6 method passed | [plan](research/video_64gb.md) |
 | V64-LORA-LIBRARY | Import your own LoRAs into the helper slots | rob | Rob's ratings of HELPER-SCREEN b and c | [plan](research/video_64gb.md) |
@@ -103,12 +104,11 @@ Rules, lanes and overlaps: [packages-audit.md](packages-audit.md).
 | AUDIT-30 | Untangle and retire the Operator Site | held | Not picked on 13 December | [research](research/repo_audit.md) |
 | AUDIT-31 | The remote worker as the only AI provider | held | Not picked; reverses an earlier decision | [research](research/repo_audit.md) |
 | CODE-HEALTH-7 | The AppController sidebar contract (slice 7) | held | Approved for later on 28 November | [plan](../work_packages/CODE-HEALTH_appcontroller_executor_review.md) |
-| CENSUS-TIMINGS | Drop the stale entries in census_timings.json | ready | | [research](research/repo_audit.md) |
 | AUDIT-20C-RECORD | After the first rated capability batch: run `python -m tools.qualification.system840 record-batch`, commit the ledger change, name the command in the batch inbox runbook (left by PR 886) | waits | A deploy and a rated capability batch | [research](research/repo_audit.md) |
 | CI-GATE-WARN | The local gate warns before a push when a source-wide test is about to fail (`affected_tests.py` does not use PR 891's list) | ready | No prompt written | [research](research/repo_audit.md) |
-| CI-FLAKE-LIBRARY-LOCK | CI flake: the Output Library index (`src/app/site_library_index.py` `_connect`, timeout 2 s) gave "database is locked" in the setup of `test_a_job_that_is_still_stopping_is_not_cancelled_again` on a slow Windows runner; find the holder | ready | No prompt written | [research](research/repo_audit.md) |
-| CI-FLAKE-PC-LINE | CI flake: `tests/phone_e2e/test_screens.py` decide-clip-384x750 found `core.pc-line` still empty (expected 'PC not seen yet') on PR 895, which touches no phone file | ready | No prompt written | [research](research/repo_audit.md) |
 | PKG-NO-PC-LOAD | Add "no whole-PC load in tests" to the shared package rules (busy loops at 100% CPU on 13 December) | ready | No prompt written | [research](research/repo_audit.md) |
+| CI-PHONE-START-WAIT | `start()` in `tests/phone_e2e/test_clip_review.py` ends with a reload and no wait, so any screen test that checks the PC line after it can race (CI-FLAKE-PC-LINE was seen again on PR 900, decide-clip-375x812); move the wait into `start()`. App side: leaving home before the first status answer leaves an empty PC line on triage (`zones.js` copies only) | ready | No prompt written | [research](research/repo_audit.md) |
+| DOCS-PRUNE-TIMINGS | `TESTING_AND_CI.md` should mention `census_shards.py prune-timings` (PR 909) | waits | The doc being condensed below its size cap | [research](research/repo_audit.md) |
 
 ## Phone redesign
 
@@ -116,7 +116,9 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
-| PHONE-UX-08 | Last-decision bar | ready | | [prompt](packages-phone.md) |
+| PHONE-UX-08 | Last-decision bar | ready | PR 907 open | [prompt](packages-phone.md) |
+| PC-LAST-DECISION | The PC review tab's match for the phone's last-decision bar: one strip under the picture with the previous picture's thumbnail, decision word and colour, reasons and Undo (`src/gui/views/review_tab_frame_v2.py`; it already has a reason row and U for Undo) | waits | PHONE-UX-08 (PR 907) | [research](research/phone_redesign.md) |
+| PHONE-UX-08-CHECK | Try the last-decision bar on Rob's phone (room for the reason chips beside the note box at his width). Known from reading: a reason tapped after the hold has ended re-sends the decision, and its Undo takes back only that reason | rob | PHONE-UX-08 merged and a gateway deploy | [research](research/phone_redesign.md) |
 | PHONE-UX-09A | Lane items and clip review on the shared layout | ready | Split it first | [prompt](packages-phone.md) |
 | PHONE-UX-09B | Compare, stage pairs and clip groups | waits | PHONE-UX-09A | [prompt](packages-phone.md) |
 | PHONE-UX-10 | Small picture first, and a run-end summary | ready | | [prompt](packages-phone.md) |
@@ -136,8 +138,7 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PHONE-UX-31 | Pick the keepers: a four-up screen | rob | Rob is asked first; off by default | [prompt](packages-phone.md) |
 | PHONE-UX-32 | Notifications, design only | ready | | [prompt](packages-phone.md) |
 | PHONE-UX-33 | Landscape on item screens | ready | | [prompt](packages-phone.md) |
-| PHONE-ALBUM-BACK | Picking a gallery album on the decide screen leaves no extra Back entry (seen by reading `core/lists.js` pickAlbum, not run) | ready | No prompt written | [research](research/phone_redesign.md) |
-| PHONE-TEST-PICTURES | "Test it" pictures (`/api/test-pictures`) never show a deleted stage version as a group's face (read in `by_model.py` pictures(), not reproduced; PR 894) | ready | No prompt written | [research](research/phone_redesign.md) |
+| PC-TEST-PICTURES | Check the PC app for a "test pictures" view that could show a deleted stage version as a group's face (the phone was fixed in PR 903) | ready | No prompt written | [research](research/phone_redesign.md) |
 
 ## Checks only Rob or his PC can do, and loose ends
 
@@ -153,12 +154,21 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | TOKEN-STARTUP | Shrink what a session loads at start (about 73k tokens) | rob | Rob choosing among the proposals made on the PC | [research](research/token_use.md) |
 | VIDEO-04-PC-CHECK | On the PC, a managed ComfyUI start installs and loads `stablenew_hold_frames.py` and the full runtime verifier passes (left by PR 884) | rob | PC-UPDATE-1214; Rob's yes for the run | [research](research/video_pathway.md) |
 | PHONE-ADMIN-GRANT | Rob's phone lacks the "admin" pairing grant, so the phone's PC status view hides "Update" (`status.js` canUpdate); the grant is offered from the PC app's Update dialog. Pair it, or decide the phone should say why the button is missing | rob | Rob's choice | [design](../work_packages/LAUNCH-UPDATE_remote_restart.md) |
-| QUEUE-STALL-1214 | The PC app wrote a `queue_runner_stall` diagnostic about 100 s into an A14B video job (21:26 EST, 14 December); check whether the stall detector misfires on long video jobs | ready | | No prompt written; [research](research/video_pathway.md) |
 
 ## Closed
 
 | Id | How it closed |
 |---|---|
+| MOVE-B | Run and read 15 December, Rob rated 37 of 37: it fails its acceptance. The grid followed the path in 4 of 12 (9 needed), a single point 9 of 12, plain A14B with no path 10 of 12, and the strength-0 control also followed, so the paths matched motion the pictures already had. Rob chose a second pilot that he sets up (MOVE-B2) |
+| CENSUS-TIMINGS | PR 909 |
+| V64-A14B-SEED | PR 908 |
+| CI-FLAKE-LIBRARY-LOCK | PR 906 |
+| CI-FLAKE-PC-LINE | PR 905; seen again on PR 900, follow-up CI-PHONE-START-WAIT |
+| VIDEO-07A | PR 904: MAGREF experimental 1.0.0, never run |
+| PHONE-TEST-PICTURES | PR 903 |
+| PHONE-ALBUM-BACK | PR 902: tests only, Back was already right |
+| VIDEO-06A | PR 901: 1.10.0 stock, 1.11.0 with RIFLEx |
+| QUEUE-STALL-1214 | PR 900 |
 | MOVE-HARNESS | PR 898 |
 | PC-UPDATE-1214 | Done 15 December: both gateways and the PC app (1.1.138) on 7630bd77 |
 | VIDEO-01-HELPERS | PR 888 |
