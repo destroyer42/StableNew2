@@ -37,6 +37,7 @@ from PIL import Image, ImageOps
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.njr_core_v26 import thaw_json
+from src.video.comfy_finishing_passes import form_pass_warnings
 from src.video.licence_attestation import with_attestation
 from src.video.seedvr2_upscale import upscale_warning
 from src.video.video_execution_resolver import VIDEO_EXECUTION_KEY
@@ -471,8 +472,10 @@ class VideoWorkflowBatchService:
                     "separate jobs with the same input."
                 )
         warnings.extend(_crop_texts(spec, rows_t))
-        if (form.get("finishing") or {}).get("upscale"):
+        finishing = form.get("finishing") or {}
+        if finishing.get("upscale") and finishing.get("upscale_method") != "relayvsr":
             warnings.append(upscale_warning().text())  # VID-FINISH: Queue is each job's opt-in
+        warnings.extend(item.text() for item in form_pass_warnings(form))
         if duplicates_omitted:
             notes.append(f"{duplicates_omitted} duplicate path(s) were omitted from the selection.")
 

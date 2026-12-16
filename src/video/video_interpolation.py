@@ -26,6 +26,7 @@ from src.pipeline.video import (
     resolve_ffmpeg_executable,
     run_ffmpeg,
 )
+from src.video.comfy_finishing_passes import FILM_METHOD
 from src.video.rife_runtime import (
     default_rife_multiplier,
     get_rife_multiplier_validation_error,
@@ -35,6 +36,7 @@ from src.video.svd_errors import SVDExportError, SVDPostprocessError
 from src.video.svd_postprocess import SVDPostprocessRunner, validate_svd_postprocess_config
 from src.video.video_export import export_image_sequence_video, export_video_mp4
 
+RIFE_METHOD = "rife"
 DECODE_TIMEOUT_SECONDS = 600.0
 # Bound the decoded clip held in memory: the smoothed clip is up to 4x this many frames.
 MAX_SOURCE_FRAMES = 400
@@ -54,6 +56,8 @@ class VideoInterpolationRequest:
     multiplier: int | None = None
     executable_path: str | None = None
     model_dir: str | None = None
+    #: "rife" (the default) or "film" (opt-in, a ComfyUI pass; VIDEO-13A).
+    method: str = RIFE_METHOD
 
 
 @dataclass(frozen=True)
@@ -95,10 +99,15 @@ def normalize_interpolation_request(value: Any) -> VideoInterpolationRequest | N
         error = get_rife_multiplier_validation_error(multiplier)
         if error:
             raise ValueError(error)
+    method = str(value.get("method") or RIFE_METHOD).strip().lower()
+    if method not in (RIFE_METHOD, FILM_METHOD):
+        raise ValueError(
+            f"Unknown interpolation method {method!r} (expected {RIFE_METHOD} or {FILM_METHOD})"
+        )
     executable_path = str(value.get("executable_path") or "").strip() or None
     model_dir = str(value.get("model_dir") or "").strip() or None
     return VideoInterpolationRequest(
-        multiplier=multiplier, executable_path=executable_path, model_dir=model_dir
+        multiplier=multiplier, executable_path=executable_path, model_dir=model_dir, method=method
     )
 
 

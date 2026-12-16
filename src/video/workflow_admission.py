@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from src.video.clip_finishing import FINISHING_KEY
+from src.video.comfy_finishing_passes import RELAYVSR_PASS, requested_passes, require_frozen_pass
 from src.video.licence_attestation import attestation_problem
 from src.video.seedvr2_upscale import require_frozen_upscale
 from src.video.video_execution_resolver import effective_workflow_identity
@@ -42,10 +43,14 @@ def require_workflow_admission(record: Any) -> None:
         raise ValueError(f"{problem} Nothing was queued.")
     _require_interpolation_rate(record, spec, stage)
     upscale = (stage.get(FINISHING_KEY) or {}).get("upscale")
-    if upscale is not None:
+    if upscale is not None and upscale.get("pass_id") != RELAYVSR_PASS.pass_id:
         require_frozen_upscale(
             upscale
         )  # VID-FINISH: experimental, so it needs this job's own opt-in
+    for finishing_pass, block in requested_passes(stage):
+        require_frozen_pass(
+            finishing_pass, block
+        )  # VIDEO-13A: the same for RelayVSR, FILM and Deflicker
     if not requires_exact_motion(spec):
         return
     if not workflow_version:

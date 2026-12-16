@@ -209,7 +209,7 @@ def _comfy_run(tmp_path: Path, monkeypatch, *, interpolation, fake_smooth=None):
         "src.video.comfy_workflow_backend.wait_for_comfy_ready", lambda *_a, **_k: True
     )
     if fake_smooth is not None:
-        monkeypatch.setattr("src.video.comfy_workflow_backend.interpolate_video_file", fake_smooth)
+        monkeypatch.setattr("src.video.comfy_finishing_stage.interpolate_video_file", fake_smooth)
     backend = ComfyWorkflowVideoBackend(
         client=client,
         process_manager=SimpleNamespace(

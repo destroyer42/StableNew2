@@ -397,9 +397,9 @@ def test_rife_reads_the_frames_when_smoothing_is_requested(
         raise AssertionError("a frames-out clip is smoothed from its frames, not decoded again")
 
     monkeypatch.setattr(
-        "src.video.comfy_workflow_backend.interpolate_frame_files", _fake_frames_smooth
+        "src.video.comfy_finishing_stage.interpolate_frame_files", _fake_frames_smooth
     )
-    monkeypatch.setattr("src.video.comfy_workflow_backend.interpolate_video_file", _must_not_decode)
+    monkeypatch.setattr("src.video.comfy_finishing_stage.interpolate_video_file", _must_not_decode)
     client = _FramesComfy(tmp_path)
 
     result = _frames_backend(client).execute(
