@@ -167,7 +167,9 @@ def test_three_experimental_svi_versions_are_registered_and_need_the_opt_in() ->
         assert spec.pinned_revision == f"catalog:{WAN_A14B_SVI_ID}@{version}"
         assert "(Experimental)" in spec.display_name
         assert spec.governance_notes.startswith("EXPERIMENTAL")
-        assert "NOT QUALIFIED" in spec.governance_notes
+        assert (
+            "VALIDATED TO RUN" if version == "1.5.0" else "NOT QUALIFIED"
+        ) in spec.governance_notes
         assert spec.backend_defaults["make_video_default"] is False
         with pytest.raises(KeyError, match="explicit experimental opt-in"):
             registry.get(WAN_A14B_SVI_ID, version)

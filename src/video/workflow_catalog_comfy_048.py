@@ -3,8 +3,8 @@
 Each new version is a copy of the version the picker offers today (the continuation workflow, never listed, copies
 its non-cache 1.0.0), and VIDEO-01-HELPERS adds a copy of each of the two pose-cache versions (drive 1.5.0 and
 continuation 1.1.0). Only version identity, qualification provenance and governance change, plus
-``picker_default: false``, so it is never the picker's version on a v0.38.0 install. Nothing here has run on a
-GPU under v0.48.2: that is VIDEO-02. Nothing here reads a file at import.
+``picker_default: false``, so it is never the picker's version on a v0.38.0 install. VIDEO-02 ran them: see
+``COMFY_048_VALIDATED``. Nothing here reads a file at import.
 
 ``wan22_fun_control_5b_pose_i2v_v1`` is left out on purpose: it has one registered version, and a second one
 would make ``WorkflowRegistry.get`` without a version raise instead of returning it.
@@ -40,6 +40,31 @@ COMFY_048_VERSIONS: Final = (
     ("wan_animate2_drive_i2v_v1", "1.5.0", "1.7.0"),
     ("wan_animate2_drive_continue_i2v_v1", "1.1.0", "1.3.0"),
 )
+
+
+#: The copies that queued and completed on the owner's PC under this release (VIDEO-02, 2026-12-16), with what ran.
+#: One run each unless stated; no output has been rated yet, so governance stays experimental and nothing is a default.
+COMFY_048_VALIDATED: Final[Mapping[tuple[str, str], str]] = {
+    ("wan22_ti2v_5b_i2v_v1", "1.7.0"): "121 frames",
+    ("wan22_ti2v_5b_i2v_720p_v1", "1.2.0"): "49 frames",
+    ("wan_animate2_prompt_i2v_v1", "1.4.0"): "41 frames",
+    ("wan_animate2_drive_i2v_v1", "1.6.0"): "121 frames",
+    ("wan_animate2_drive_i2v_v1", "1.7.0"): "41 frames",
+    (
+        "wan_animate2_drive_continue_i2v_v1",
+        "1.2.0",
+    ): "a second 81-frame segment, joined to 161 frames",
+    (
+        "wan_animate2_drive_continue_i2v_v1",
+        "1.3.0",
+    ): "a second 41-frame segment, joined to 81 frames",
+    ("wan22_i2v_a14b_4step_v1", "1.5.0"): "49 frames",
+    ("wan22_i2v_a14b_4step_ck_v1", "1.2.0"): "49 frames",
+    ("wan22_i2v_a14b_4step_full_picture_v1", "1.3.0"): "81 frames, cold and warm",
+    ("wan22_i2v_a14b_4step_full_picture_standard_v1", "1.2.0"): "49 frames",
+    ("wan22_i2v_a14b_flf_v1", "1.3.0"): "49 frames",
+    ("wan22_i2v_a14b_svi", "1.5.0"): "two 81-frame segments, joined to 161 frames",
+}
 
 
 def pairs_on_comfy_048(
@@ -97,11 +122,37 @@ def build_comfy_048_specs(published: Sequence[WorkflowSpec]) -> tuple[WorkflowSp
     )
 
 
+def mark_validated_on_comfy_048(specs: Sequence[WorkflowSpec]) -> tuple[WorkflowSpec, ...]:
+    """``specs`` with the evidence recorded on exactly the versions that ran.
+
+    Applied after every revision is built, so a later version made from one of these copies does not inherit it."""
+
+    marked = []
+    for spec in specs:
+        ran = COMFY_048_VALIDATED.get(spec.registry_key)
+        if ran is not None:
+            defaults = deepcopy(dict(spec.backend_defaults))
+            summary = (
+                f"VALIDATED TO RUN on ComfyUI {COMFY_048_VERSION} (VIDEO-02, 2026-12-16): {ran}; "
+                "completed on the owner's PC, output not yet rated"
+            )
+            defaults["provenance"]["qualification"] = summary
+            spec = replace(
+                spec,
+                governance_notes=f"EXPERIMENTAL, per-job opt-in only. {summary}.",
+                backend_defaults=defaults,
+            )
+        marked.append(spec)
+    return tuple(marked)
+
+
 __all__ = [
     "COMFY_048_REVISION",
+    "COMFY_048_VALIDATED",
     "COMFY_048_VERSION",
     "COMFY_048_VERSIONS",
     "build_comfy_048_specs",
     "comfy_048_base",
+    "mark_validated_on_comfy_048",
     "pairs_on_comfy_048",
 ]

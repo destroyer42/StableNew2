@@ -712,22 +712,24 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         # VIDEO-01: experimental v0.48.2 copies, pinned from their first registration.
         "wan22_fun_control_5b_canny_i2v_v1@1.2.0": "cefb06fb75390bf027ba3e2cabbf1f537407722fdb5934f1fa5ecbaed620cd1b",
         "wan22_fun_control_5b_canny_i2v_v1@1.3.0": "e1744d70fb508b3e4f10aa67566b7774bc3bd2ea660d0e343f70ffbf9642351b",
-        "wan22_i2v_a14b_4step_ck_v1@1.2.0": "24ff1e7fe57c4a95cf251bdb7059c465815039294fd47829170aa827950e0ed5",
+        # VIDEO-02: the v0.48.2 copies that ran were re-recorded; only their qualification provenance and
+        # governance notes changed (graphs, files and governance state did not).
+        "wan22_i2v_a14b_4step_ck_v1@1.2.0": "9242f36a85d8cb0168175bc4a37e03db0405180f7974065e918daa6c36166b76",
         "wan21_magref_i2v_v1@1.0.0": "d09e14dfd35422fbddf5261a1403fa96f823db1f4170ad4699f5c60e1c3cb55b",  # VIDEO-07A
         "wan21_wanmove_i2v_v1@1.0.0": "62bf0388206f4abef704c0967f8cb8b9e008d170209edbb74acf761afc26673b",
-        "wan22_i2v_a14b_4step_full_picture_standard_v1@1.2.0": "96d3110824477fa0dc9d32e55c02249a578209d72389c9baf6e18251502a119c",
-        "wan22_i2v_a14b_4step_full_picture_v1@1.3.0": "013d372ba677d836fcb671a5bf3454b493fa7d7e17b561a612bb8dba61cf1978",
-        "wan22_i2v_a14b_4step_v1@1.5.0": "f00aae1e84636f698b6a06f8ae9de82e7687d03526e66aa03eee1f46f77fa11f",
-        "wan22_i2v_a14b_flf_v1@1.3.0": "cb21fd392c649f16b72c94437815594b5fcdac9a95d4c1e25b4d3036cd8b0854",
-        "wan22_i2v_a14b_svi@1.5.0": "f0c735856ed11d957dbd21e90c483baeccd4ac7d1b142eefec18f618f79f5f30",
-        "wan22_ti2v_5b_i2v_720p_v1@1.2.0": "569a6a7cee9e9f837fdd0380124138d4e07c42aed085a5ae55f1c0c8f7a8e24b",
-        "wan22_ti2v_5b_i2v_v1@1.7.0": "f65731b0bd3db0dc953579d28ed37422b1b6582311e9de827a3b4c6bec53f684",
+        "wan22_i2v_a14b_4step_full_picture_standard_v1@1.2.0": "1b4b3df4652c08a937fecf90823d98ecb98d2186e61b9ee18006483e6eb9ce13",
+        "wan22_i2v_a14b_4step_full_picture_v1@1.3.0": "9abfa3d8f0bde5139e10d38aa8c10985972748517c197ab8394dea8a2f123f29",
+        "wan22_i2v_a14b_4step_v1@1.5.0": "134fa242960655e1b0614773b6be28c408c1cb9638d00c687f6c83baa56b72f4",
+        "wan22_i2v_a14b_flf_v1@1.3.0": "5728f537366aec8f4a8e79626bacba03c02da5b28a4a6be5502f446e9b5765d4",
+        "wan22_i2v_a14b_svi@1.5.0": "c3c9f84e810d46955674aaca45215b617ef8f52ef75cdd8e51f9506a4f4654a3",
+        "wan22_ti2v_5b_i2v_720p_v1@1.2.0": "ef7b29d17b4aca735965a726dc68f166ae660d0245fada70572fcf68ce998a29",
+        "wan22_ti2v_5b_i2v_v1@1.7.0": "27b83308f8038bb3ef45d9bb1f08969850419499c1d74bd10c45a2783960657b",
         "wan22_ti2v_5b_i2v_v1@1.8.0": "25d97d3e7d0911d028916ce02b9541544692a7cc6be27819bd97b4cc9ec43069",
-        "wan_animate2_drive_continue_i2v_v1@1.2.0": "f33a8fe553b637a78a8c9b33a65ed9ff0771269e0a8e882157c0bfbc1604c527",
-        "wan_animate2_drive_continue_i2v_v1@1.3.0": "e04545aa20bd9a638e03f423a17dc53590ba0486e6fe2178029715022b26cbb8",
-        "wan_animate2_drive_i2v_v1@1.6.0": "c12e08b51133674dade44e5e4ae9c1937d56299914f3e7aa254595eaf0f36f3b",
-        "wan_animate2_drive_i2v_v1@1.7.0": "d0dcb57797a911e476690c7e9d6501716b2e7d622fb6aad26ae52d77bdc5aa09",
-        "wan_animate2_prompt_i2v_v1@1.4.0": "ea6748ce2538da592a28d3a09872ed08a8adfc64cc234abcdf3565c13c51406c",
+        "wan_animate2_drive_continue_i2v_v1@1.2.0": "228711e9b90c3287c7b8960c83e3876e33b90e097f2eaa4ce278ec476c5b7501",
+        "wan_animate2_drive_continue_i2v_v1@1.3.0": "c462f66e40c7b43c5380da683e3abc695c4dde6c6baca83b136c14bec6f43535",
+        "wan_animate2_drive_i2v_v1@1.6.0": "773c82083acf72ac650e8d919403c9cbca0eead893b5fcdbc9c2f9e4ef89e84a",
+        "wan_animate2_drive_i2v_v1@1.7.0": "816334d00f6834c0a0b54ad07eee9122a9c393b1c77e1da81ba668bec1781a95",
+        "wan_animate2_prompt_i2v_v1@1.4.0": "b322c566e0a220d7f930589aa2c31c240bc8f55b7c03420e9ede000d7b62c254",
         "wan_animate2_prompt_i2v_v1@1.5.0": "6ae0d29c3efa7787cdd9227b0b0c3192f18e99dda2193b0a69d815ea5ff2eb4e",
     }
     actual = {}
