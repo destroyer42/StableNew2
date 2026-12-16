@@ -47,18 +47,18 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 
 **Phone** (`docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md`, `docs/runbooks/review_gateway.md`)
 
-- Self-hosted review gateway (Proxmox, Tailscale, outbound-only PC sync, keepers to Immich) is deployed and in use; last recorded deploy `3ad39edb` (2026-12-05). The Operator Site (`docs/runbooks/stablenew_operator_site.md`) is to
+- Self-hosted review gateway (Proxmox, Tailscale, outbound-only PC sync, keepers to Immich) is deployed and in use; last recorded deploy `7bd48cc5` (staging and production, 2026-12-16). The Operator Site (`docs/runbooks/stablenew_operator_site.md`) is to
   retire.
-- Review, Lanes, Create (packs, clips, recipes, movements, Learning tests, AI help), Queue and rating; requests wait for an away PC. Queueing is on per phone by default with no quota. The AI buttons say whether the AI would answer, and an answer outlives its sheet (REVIEW_GATEWAY 20; needs a gateway redeploy). Motion ideas follow saved and kept phrases (section 26; needs an app restart).
+- Review, Lanes, Create (packs, clips, recipes, movements, Learning tests, AI help), Queue and rating; requests wait for an away PC. Queueing is on per phone by default with no quota. The AI buttons say whether the AI would answer, and an answer outlives its sheet (REVIEW_GATEWAY 20). Motion ideas follow saved and kept phrases (section 26).
 - The phone makes a Storyboard from a picture or clip (nothing is queued) and branches a take. Do ▾ continues or redoes selected clips (BATCH-CONTINUE, REVIEW_GATEWAY 54). Batch motion lines (65). Run again replays or varies an image job (PHONE-RERUN, 55). Not tried on a phone.
-- Make a clip's About this engine sheet shows an engine's state, warnings, length, last 10 results and ratings, and offers Align on the Follow engine (PHONE-ENGINE, REVIEW_GATEWAY 60; needs a gateway redeploy).
+- Make a clip's About this engine sheet shows an engine's state, warnings, length, last 10 results and ratings, and offers Align on the Follow engine (PHONE-ENGINE, REVIEW_GATEWAY 60).
 - Many phone features had hermetic and headless-browser tests only at merge; the gateway document records which.
 - Update and restart of the live checkout (desktop and phone) has not yet updated the owner's real checkout.
 
 **Video** (`docs/Subsystems/Video/VIDEO_PIPELINE.md`)
 
 - Make Video default: A14B full picture with Comfy Kitchen attention (`wan22_i2v_a14b_4step_full_picture_v1` 1.2.0, 1.1.0 widened); `wan22_i2v_a14b_4step_full_picture_standard_v1` is the fallback. Neither is ledger-qualified.
-- Driving video: Wan-Animate-2 (experimental, per-job consent) at 1.4.0, 121 frames, by owner pin (PR #741). TI2V-5B is 1.6.0 in the picker (1.3.0 widened); the two-shot driven shot stays 81 frames. Follow a whole driver (PR #742) is opt-in, not GPU-verified.
+- Driving video: Wan-Animate-2 (experimental, per-job consent) at 1.4.0, 121 frames, by owner pin (PR #741). TI2V-5B is 1.6.0 in the picker (1.3.0 widened); the two-shot driven shot stays 81 frames. Follow a whole driver (PR #742) is opt-in, not GPU-verified. ComfyUI 0.48.2 is live (2026-12-16); 0.38.0 is the rollback.
 - GPU-BATCH-1208 (not rated): TI2V-5B 1.5.0 at 121 frames (152 s), Animate-2 at 121 frames (553 s), A14B 4-step at 832x832 (267 s) and 720x1280 (398 s) through batch-only candidate
   workflows; all completed, peak VRAM 11.7 GB or less.
 - Fun Control Canny and Pose are experimental; in blind rating pose beat Canny and Animate-2 beat both. Wan-Move (PR 896): drawn paths compile to point tracks; a hidden experimental workflow, never run.
