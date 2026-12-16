@@ -163,3 +163,8 @@ body:has(.decide) .undo-left { display: inline; font-variant-numeric: tabular-nu
 .decide > .stage.zoomable { touch-action: none; }
 /* The info panel in its half sheet is the sheet's own words, not a band over the picture (core.css). */
 .info-sheet .info { position: static; max-height: none; overflow: visible; padding: 0; background: none; }
+
+/* PHONE-UX-10: the small picture over the large one while it loads, and the card a run ends on. */
+.stage > img.small { position: absolute; inset: 0; pointer-events: none; }
+.summary-card { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); padding: var(--s3); text-align: center; }
+.summary-counts p { margin: var(--s1) 0; }

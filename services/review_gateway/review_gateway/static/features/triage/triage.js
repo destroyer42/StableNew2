@@ -10,15 +10,15 @@ import { closeSheetThen } from "../../core/kit/sheet.js";
 import { LABELS, t } from "../../core/labels.js";
 import { holdLists, keepMembers, waitsText } from "../../core/lanefree.js";
 import { refreshLists, reviewLists } from "../../core/lists.js";
-import { PREFETCH, mediaElement, prefetch } from "../../core/media.js";
+import { PREFETCH, mediaElement, mediaUrl, prefetch } from "../../core/media.js";
 import { decideUndoably, queueDecision } from "../../core/outbox.js";
-import { leaving } from "../../core/router.js";
 import { loadScopes } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
 import { currentFilter, currentTriage, firstPage, isLast, key, needsReview, nextOfRun, reviewTotal, runCounts, setTriage } from "../../core/store.js";
-import { isStream, runName } from "../../core/text.js";
+import { runName } from "../../core/text.js";
 import { AHEAD, awaitMore, keepAhead, readAhead, readTo } from "./ahead.js";
 import { chipRow, showChips } from "./chips.js";
+import { showSummary } from "./summary.js";
 import { toolLine } from "./tools.js";
 import { drawLanes, showState, tagRow } from "./tray.js";
 import { doubleTaps, openViewer, zoomInPlace } from "./viewer.js";
@@ -126,7 +126,10 @@ export function renderItem() {
   const media = mediaElement(item);
   const [info, ...notes] = slots.render("item.info", { item }); // notes: lines other features add to "More info"
   info?.prepend(...slots.render("item.tools", { item, place: "storyboard" }), ...notes); // PHONE-STORYBOARD
-  const stage = el("div", { class: "stage" }, [media, info]);
+  // PHONE-UX-10: the small picture stands in, scaled up, until the large one is in.
+  const small = item.kind === "image" ? el("img", { class: "small", src: mediaUrl(item, "thumb"), alt: "", draggable: "false", hook: "triage.small" }) : null;
+  if (small) media.addEventListener("load", () => small.remove(), { once: true });
+  const stage = el("div", { class: "stage" }, [media, small, info]);
   attachSwipe(stage, media, item);
 
   // With the PC's lists the reasons come after the decision, on the chip row. Without them they are tags in the tray,
@@ -216,8 +219,7 @@ export function advance() {
   } else if (triage.next) {
     awaitMore(triage, advance);
   } else {
-    toast(t(isStream(triage.runId) ? "triage.nothing_more" : "triage.end_of_run"));
-    location.hash = leaving(triage.runId);
+    showSummary(triage);
   }
 }
 

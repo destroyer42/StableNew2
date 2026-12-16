@@ -237,7 +237,7 @@ def test_forty_groups_swiped_in_a_row_stay_one_decision_each(phone, gateway) -> 
         swipe(phone, 220, 0)
         if index < 39:
             group_ready(phone)
-    expect(phone.locator("#toast")).to_have_text("Nothing more to review")
+    expect(hook(phone, "triage.summary")).to_contain_text("Nothing more to review")
     release_held(phone)
 
     found = records(gateway, 80)
