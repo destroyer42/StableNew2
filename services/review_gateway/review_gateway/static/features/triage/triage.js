@@ -126,9 +126,13 @@ export function renderItem() {
   const media = mediaElement(item);
   const [info, ...notes] = slots.render("item.info", { item }); // notes: lines other features add to "More info"
   info?.prepend(...slots.render("item.tools", { item, place: "storyboard" }), ...notes); // PHONE-STORYBOARD
-  // PHONE-UX-10: the small picture stands in, scaled up, until the large one is in.
-  const small = item.kind === "image" ? el("img", { class: "small", src: mediaUrl(item, "thumb"), alt: "", draggable: "false", hook: "triage.small" }) : null;
-  if (small) media.addEventListener("load", () => small.remove(), { once: true });
+  // PHONE-UX-10: the small picture stands in, scaled up, until the large one is in. A background, not a second picture:
+  // the stage keeps one image.
+  const small = item.kind === "image" ? el("div", { class: "stand-in", "aria-hidden": "true", hook: "triage.small" }) : null;
+  if (small) {
+    small.style.backgroundImage = `url("${mediaUrl(item, "thumb")}")`;
+    media.addEventListener("load", () => small.remove(), { once: true });
+  }
   const stage = el("div", { class: "stage" }, [media, small, info]);
   attachSwipe(stage, media, item);
 

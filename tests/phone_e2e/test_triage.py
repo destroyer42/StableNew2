@@ -6,6 +6,7 @@ the page that changes what is sent fails here even when it looks the same.
 
 from __future__ import annotations
 
+import re
 import time
 
 import pytest
@@ -52,7 +53,7 @@ def test_swipes_keep_delete_and_favorite_with_tags(phone, gateway) -> None:
 
     ready(phone)
     swipe(phone, 0, -260)  # up: favorite
-    expect(hook(phone, "triage.summary")).to_contain_text(label("triage.end_of_run"))
+    expect(hook(phone, "triage.summary")).to_contain_text(label("triage.nothing_more"))
     release_held(phone)
 
     sent = wait_for(
@@ -328,9 +329,12 @@ def test_the_small_picture_stands_in_until_the_large_one_arrives(phone, gateway)
 
     small = hook(phone, "triage.small")
     expect(small).to_be_visible()
-    wait_for(lambda: small.evaluate("image => image.naturalWidth") == 32, what="the thumbnail")
+    expect(small).to_have_css("background-image", re.compile(r"/thumb"))
+    expect(small).to_have_css("background-size", "contain")
     stage = hook(phone, "triage.stage").bounding_box()
-    assert small.bounding_box()["height"] == pytest.approx(stage["height"], abs=1), "scaled up"
+    assert small.bounding_box()["height"] == pytest.approx(stage["height"], abs=1), (
+        "fills the stage"
+    )
     expect(hook(phone, "triage.keep")).to_be_disabled()
 
     expect(hook(phone, "triage.keep")).to_be_enabled()
@@ -340,7 +344,7 @@ def test_the_small_picture_stands_in_until_the_large_one_arrives(phone, gateway)
 def test_a_run_ends_on_its_counts_and_goes_on_to_the_next_run(phone, gateway) -> None:
     for index, name in enumerate(("one", "two", "three")):
         gateway.publish(name, colour=index)
-    gateway.publish("four", run_id="run-next", colour=3)
+    gateway.publish("four", run_id="20261124_090000_next", colour=3)
     pair(phone, gateway)
     phone.goto(f"/#/triage/{RUN}")
     for choice in ("delete", "favorite", "keep"):
