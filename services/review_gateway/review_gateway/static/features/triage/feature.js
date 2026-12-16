@@ -11,6 +11,7 @@ import {
   showTriage,
   updateTriageStatus,
 } from "./triage.js";
+import { updateSummary } from "./summary.js";
 import { openTools } from "./tools.js";
 import { closeViewer } from "./viewer.js";
 
@@ -29,6 +30,7 @@ export default {
   start({ bus }) {
     bus.on("route:start", closeViewer);
     bus.on("items:changed", updateTriageStatus);
+    bus.on("items:changed", updateSummary);
     bus.on("item:restored", renderItem);
     bus.on("tags:wanted", addTags);
     bus.on("rework:closed", moveOnAfterRework);

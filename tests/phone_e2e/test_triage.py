@@ -6,6 +6,7 @@ the page that changes what is sent fails here even when it looks the same.
 
 from __future__ import annotations
 
+import re
 import time
 
 import pytest
@@ -20,6 +21,7 @@ from tests.phone_e2e.harness import (
     middle,
     pair,
     pinch,
+    png,
     ready,
     release_held,
     swipe,
@@ -51,7 +53,7 @@ def test_swipes_keep_delete_and_favorite_with_tags(phone, gateway) -> None:
 
     ready(phone)
     swipe(phone, 0, -260)  # up: favorite
-    expect(hook(phone, "core.toast")).to_have_text(label("triage.nothing_more"))
+    expect(hook(phone, "triage.summary")).to_contain_text(label("triage.nothing_more"))
     release_held(phone)
 
     sent = wait_for(
@@ -315,3 +317,72 @@ def test_full_size_under_more_still_opens_the_viewer(phone, gateway) -> None:
 
     double_tap(phone, *middle(phone, "[data-hook='triage.viewer']"))  # from fit it closes
     expect(viewer).to_have_count(0)
+
+
+def test_the_small_picture_stands_in_until_the_large_one_arrives(phone, gateway) -> None:
+    item = gateway.publish("one")
+    address = f"/media/{item['library_id']}/{item['sha256']}/preview"
+    large = png(120, 180, (200, 60, 60))
+    gateway.answers[address] = (200, {"content-type": "image/png"}, large, 3.0)
+    pair(phone, gateway)
+    hook(phone, "inbox.review-all").click()
+
+    small = hook(phone, "triage.small")
+    expect(small).to_be_visible()
+    expect(small).to_have_css("background-image", re.compile(r"/thumb"))
+    expect(small).to_have_css("background-size", "contain")
+    stage = hook(phone, "triage.stage").bounding_box()
+    assert small.bounding_box()["height"] == pytest.approx(stage["height"], abs=1), (
+        "fills the stage"
+    )
+    expect(hook(phone, "triage.keep")).to_be_disabled()
+
+    expect(hook(phone, "triage.keep")).to_be_enabled()
+    expect(small).to_have_count(0)
+
+
+def test_a_run_ends_on_its_counts_and_goes_on_to_the_next_run(phone, gateway) -> None:
+    for index, name in enumerate(("one", "two", "three")):
+        gateway.publish(name, colour=index)
+    gateway.publish("four", run_id="20261124_090000_next", colour=3)
+    pair(phone, gateway)
+    phone.goto(f"/#/triage/{RUN}")
+    for choice in ("delete", "favorite", "keep"):
+        ready(phone)
+        hook(phone, f"triage.{choice}").click()
+
+    expect(hook(phone, "triage.summary-kept")).to_have_text(label("triage.summary_kept", n=1))
+    expect(hook(phone, "triage.summary-favorited")).to_have_text(
+        label("triage.summary_favorited", n=1)
+    )
+    expect(hook(phone, "triage.summary-deleted")).to_have_text(label("triage.summary_deleted", n=1))
+    # The last decision is still held for Undo.
+    expect(hook(phone, "triage.summary-unsent")).to_have_text(label("triage.summary_unsent", n=1))
+    release_held(phone)
+    expect(hook(phone, "triage.summary-unsent")).to_have_count(0)
+
+    go = hook(phone, "triage.summary-go")
+    expect(go).to_have_text(label("triage.summary_next"))
+    go.click()
+    expect(hook(phone, "triage.position")).to_contain_text("1 / 1")
+    ready(phone)
+    hook(phone, "triage.keep").click()
+    release_held(phone)
+
+    expect(go).to_have_text(label("triage.summary_back"))
+    go.click()
+    expect(hook(phone, "inbox.section-pipeline")).to_be_visible()
+
+
+def test_undo_on_the_summary_brings_the_last_item_back(phone, gateway) -> None:
+    gateway.publish("one")
+    pair(phone, gateway)
+    hook(phone, "inbox.review-all").click()
+    ready(phone)
+    hook(phone, "triage.delete").click()
+    expect(hook(phone, "triage.summary")).to_be_visible()
+
+    hook(phone, "core.undo").click()
+
+    expect(hook(phone, "triage.position")).to_contain_text("1 / 1")
+    assert decisions(gateway.outbox()) == []

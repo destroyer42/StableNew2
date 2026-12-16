@@ -12,6 +12,8 @@ OWN = {"hint", "tags", "viewer", "viewer-status", "viewer-close", "zoomable", "i
 #: Owner, 2026-11-29: an item's actions are in its workflow's sheet, opened from the band's second line (older PC) or
 #: the chip row's button.
 TOOLS = {"toolline", "tool-sheet", "tool-sheet-head"}
+#: PHONE-UX-10: the picture that stands in while the large one loads, and the card a run ends on.
+RUN_END = {"stand-in", "summary", "summary-card", "summary-counts"}
 #: REVIEW-LANES LANES-C: the chip row is the triage's own; the chips in it are shared (core.css).
 CHIP_ROW = {
     "chiprow",
@@ -51,11 +53,13 @@ CONTEXT = {"stage", "chips", "note-line", "rescue", "selectbar"} | {
 
 def test_the_triage_stylesheet_has_the_rules_for_what_only_the_triage_draws() -> None:
     moved = set().union(*(styled(one) for one in selectors("features/triage/triage.css")))
-    assert moved == OWN | TOOLS | CHIP_ROW | ZONES | CONTEXT | {
+    assert moved == OWN | TOOLS | CHIP_ROW | ZONES | CONTEXT | RUN_END | {
         "keep",
         "delete",
         "favorite",
     }  # the hint's three colours
     assert not [
-        one for one in selectors("core/core.css") if styled(one) & (OWN | TOOLS | CHIP_ROW | ZONES)
+        one
+        for one in selectors("core/core.css")
+        if styled(one) & (OWN | TOOLS | CHIP_ROW | ZONES | RUN_END)
     ]
