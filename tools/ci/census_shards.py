@@ -17,6 +17,7 @@ Subcommands::
     check-timings                                       validate the committed timing manifest and report its coverage
     refresh-timings --shards N --results-dir DIR --source TEXT [--out FILE]
                                                         rewrite the manifest from a clean, complete census run
+    prune-timings                                       drop manifest records whose test file no longer exists
 
 ``run-shard`` and ``verify`` take ``--skip-harness PLAN_JSON`` (TEST-OVERHAUL W1): the harness test files the
 validation plan lists are left out of the partition and reported as ``skipped_by_policy``.
@@ -559,6 +560,27 @@ def refresh_timings(
     return census_weights.build_manifest(files_ms, source), []
 
 
+def prune_timings(root: Path = ROOT) -> list[str]:
+    """Drop the manifest records whose file no longer exists and return them; every other value and the source stay.
+
+    The digest follows the content. Nothing is written when no record is missing its file.
+    """
+
+    path = timings_path(root)
+    timings = census_weights.load_timings(path)
+    if timings is None:
+        raise ValueError(f"no timing manifest at {path}")
+    gone = sorted(file for file in timings.files if not (root / file).is_file())
+    if gone:
+        kept = {file: ms for file, ms in timings.files.items() if file not in gone}
+        _write_manifest(path, census_weights.build_manifest(kept, timings.source))
+    return gone
+
+
+def _write_manifest(path: Path, manifest: dict[str, object]) -> None:
+    path.write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
+
+
 def simulate(max_shards: int, *, root: Path = ROOT) -> list[dict[str, Any]]:
     """Predicted balance for shard counts 1..``max_shards`` under the committed timing manifest (no tests run)."""
 
@@ -651,6 +673,8 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("check-timings")
 
+    sub.add_parser("prune-timings")
+
     refresh = sub.add_parser("refresh-timings")
     refresh.add_argument("--shards", type=int, required=True)
     refresh.add_argument("--results-dir", type=Path, required=True)
@@ -701,13 +725,18 @@ def _dispatch(args: argparse.Namespace) -> int:
             f"{len(report.unmeasured)} active files unmeasured, {len(report.stale)} stale records\n"
         )
         return 0
+    if args.command == "prune-timings":
+        gone = prune_timings()
+        sys.stdout.write("".join(f"removed {file}\n" for file in gone))
+        sys.stdout.write(f"{len(gone)} records pruned\n")
+        return 0
     if args.command == "refresh-timings":
         manifest, problems = refresh_timings(args.shards, args.results_dir, args.source)
         if manifest is None:
             sys.stderr.write("refresh refused:\n" + "".join(f"- {p}\n" for p in problems))
             return 1
         out = args.out or timings_path()
-        out.write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
+        _write_manifest(out, manifest)
         sys.stdout.write(
             f"wrote {out} ({len(manifest['files'])} files, digest {str(manifest['digest'])[:12]})\n"
         )  # type: ignore[arg-type]
