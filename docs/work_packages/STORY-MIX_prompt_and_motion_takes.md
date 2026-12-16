@@ -106,8 +106,26 @@ controls stay at the tested defaults. The PC's refusals are reworded without pat
 choose it again. Helper LoRAs and an added length are not sent for a motion-driven take. Branch and Again keep the take's
 `motion` block.
 
-## Not shown, and what to run on the GPU
+## GPU run and rating (2026-12-13)
 
-Tests use fake backends and a fake RIFE. Not shown: how a 24 to 16 fps motion take looks beside its 16 fps neighbours; a
-prompt take after a motion take; a chain that mixes kinds; a driven root. Nor a new clip with the camera carried on
-from the clip before (JOIN-CAM-2, `tools/qualification/join_camera/README.md`).
+Four clips made through the production Storyboard code in an isolated workspace with its own ComfyUI, by a script outside
+the repository (`qual\mix_run\mix_run.py`); all four completed. The PC and phone controls were not used. Prompt takes ran
+`wan22_i2v_a14b_4step_full_picture_v1` 1.1.0, motion takes `wan_animate2_drive_continue_i2v_v1`; the motion root of
+clip 4 ran `wan_animate2_drive_i2v_v1` 1.5.0. Rating: sitting `mixed-clips-2026-12-13`, on the phone by the owner.
+
+| clip | shots | camera carried on (JOIN-CAM-2) | run time s | same person | sharp | joins | movement | keep |
+|---|---|---|---|---|---|---|---|---|
+| m1 (`adolin`) | 3 prompt | no motion take | 432 | Yes | Yes | Partly | Yes | Yes |
+| m2 (`adolin`) | prompt, motion, prompt | yes | 942 | Yes | Yes | Partly | Yes | Yes |
+| m3 (`jasnah`) | prompt, then 3 motion | no: `cannot_tell` at all 3 joins | 2010 | Yes | Yes | Yes | Yes | Yes |
+| m4 (`jasnah`) | motion root, then prompt | no motion take after the root | 305 root + 252 | Yes | Yes | Partly | Yes | Yes |
+
+**Result: 4 of 4 kept; joins "partly" in 3 of 4.** The prompt-only clip m1 was also "partly", so these four do not show
+that mixing kinds causes it (inference). m4 was rated on an unsmoothed movie: the run logged "RIFE interpolation failed:
+unknown interpolation error" (`qual\mix_run\run-1320.log`). One seed per shot, two characters; nothing is QUALIFIED.
+
+## Not shown
+
+Tests use fake backends and a fake RIFE. The run above does not show: the same join with and without the camera carried
+on (`tools/qualification/join_camera/README.md`); the PC and phone controls on the GPU; a smoothed movie for a motion
+root followed by a prompt take.

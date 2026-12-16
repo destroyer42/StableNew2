@@ -2,11 +2,11 @@
 
 Status: open
 
-**Status:** designed 2026-12-08; harness built (IDENT-0); files downloaded 2026-12-09; stage I approved 2026-12-11, run with the app closed and rated the same day: pick **Q1** (section 9a). Stage V-A
-harness built (IDENT-2); its clips have not run.
+**Status:** designed 2026-12-08; harness built (IDENT-0); files downloaded 2026-12-09; stage I approved 2026-12-11, run with the app closed and rated the same day: pick **Q1** (section 9a). Stage V-A (IDENT-2):
+12 clips run and rated 2026-12-13; Q1 and A3 tie, 6 of 6 each (section 9b).
 Belongs to CHAR-LIB ([design](CHAR-LIB_character_library_design.md), sections 3.7, 3.8 and 5). Shares its Qwen download
 and its ComfyUI edit graph with MODEL-EDIT-800 ([EDIT-CAM research](../research/EDIT-CAM-RESEARCH_qwen_edit_and_wan_camera.md),
-sections 2, 5.1 and 6). **Next action:** hand the stage V-A batch to the app (section 4).
+sections 2, 5.1 and 6). **Next action:** the owner's answer on the section 4 reading rule.
 
 **Owner request (2026-12-08):** "Is there a prompt drive workflow that can utilize a source image to maintain character
 identity? Research that." then "write the identity screen work package."
@@ -118,7 +118,7 @@ setting as asked** (Yes / Partly / No), **Would keep for the library** (Yes / No
 - **GPU time (estimate):** 36 to 75 min for the 12 clips, loads included (3 to 5 min a clip).
 - **Harness (IDENT-2):** `python -m tools.qualification.ident_screen.clips` with `--dry-run`, `--to-inbox`, `--collect`,
   `--build-sittings [--register]`, `--verdict`; plan `clips_plan.json`, digest `32eaf8c2...6124`; work folder
-  `qual\identscreen\clips`. Dry run passed on the real pictures 2026-12-11; no clip has run.
+  `qual\identscreen\clips`. Dry run passed on the real pictures 2026-12-11; run 2026-12-13 (section 9b).
 
 ## 5. Harness and code (no product behaviour)
 
@@ -207,6 +207,25 @@ Peak VRAM not measured (sampler read 0 for each job). Lowest free RAM 27.6 GB. S
 (12.1 s against 19.2 s warm). K2 misses "at least A3" by two answers. **Limit:** Q1, Q2 and A3 are all at the ceiling
 (12 of 12), so the ratings do not separate them on identity; Q1 wins on speed after the tie and passes the colour line
 that InstantID's own change sets. Three fictional characters, one seed each: a screen, nothing is QUALIFIED.
+
+## 9b. Stage V-A run and rating (2026-12-13)
+
+Plan digest `32eaf8c2...6124`. All 12 clips completed with no recorded problem: 1.5 to 3.7 minutes a clip (median 1.9,
+26.8 in total); peak machine VRAM 11255 MiB, peak RAM 43061 MiB (`qual\identscreen\clips\records.json`).
+
+**Rating:** sitting `ident-clips`, 12 clips rated blind by the owner. Read with
+`python -m tools.qualification.ident_screen.clips --verdict --workdir C:\Users\rob\qual\identscreen\clips
+--run-dir C:\Users\rob\qual\identscreen\run`.
+
+| first frames from (of 6) | same person at the end Yes / Partly / No | throughout Yes / Partly / No | keep Yes | drift |
+|---|---|---|---|---|
+| Q1 | 6 / 0 / 0 | 6 / 0 / 0 | 6 | 0 |
+| A3 (InstantID) | 6 / 0 / 0 | 6 / 0 / 0 | 6 | 0 |
+
+**Outcome: Q1 and A3 tie.** Under the section 4 reading, still a proposal awaiting the owner, it holds: the CL-4
+short-clip plan would use a fresh first frame per shot from the pick, then A14B, and never chain Continue. Drift is zero,
+so the condition for IDENT-L (V-L research, OD-ID4) is not met. **Limit:** both sources are at the ceiling, so the clips
+do not separate them; three fictional characters, two cases, one seed each. Nothing is QUALIFIED.
 
 ## 10. Sources
 
