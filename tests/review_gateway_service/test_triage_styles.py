@@ -21,6 +21,9 @@ CHIP_ROW = {
     "chiprow-close",
     "chipline",
     "one",  # LANE-FREE: the row as one line
+    "plain",  # PHONE-UX-08: a decision with nothing to ask, shown only in the decide screen's bar
+    "chiprow-word",  # the decision in a word, and "lane" its colour when it went to a lane
+    "lane",
 }
 #: PHONE-UX-07: the decide screen's five zones. The stage is the item screens' own (core.css).
 ZONES = {
@@ -41,6 +44,7 @@ CONTEXT = {"stage", "chips", "note-line", "rescue", "selectbar"} | {
     "laneline",  # the tray holds the lane line; it is core.css's
     "muted",
     "refused",
+    "undo-left",  # the countdown on Undo, core.css hides it elsewhere
     "info",  # the info panel is core.css's; in the sheet it is no band over the picture
 }
 

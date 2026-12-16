@@ -15,6 +15,10 @@
 // LANE-FREE: with a PC that takes a hold, the lanes are chips of the item on screen, so this row is one line about the
 // decision before it: its thumbnail, where it went, its reasons (and rescue, which still gives it a lane) and ×.
 //
+// PHONE-UX-08: on the decide screen the row is the last decision bar (triage.css): thumbnail, the decision as one
+// coloured word, the reasons and Undo. A held decision that asks nothing (a lane tap, a clip Keep, a PC without lists)
+// still shows there, as a "plain" row that no other place shows.
+//
 // LANES-I (3.9): a stage group's decision is one record per member (the row's "targets"). Delete reasons after Neither
 // go on every member; a lane and Keep reasons go on every kept member; "Why not the other?" puts Delete reasons on the
 // members set aside. Rescue after Neither keeps the final in its lane and sets the others aside.
@@ -22,9 +26,10 @@
 import { bus } from "../../core/bus.js";
 import { el, toast } from "../../core/dom.js";
 import { LABELS, t } from "../../core/labels.js";
-import { choiceNodes, laneText, mediaOf, membersFor, noteLeavingAlbum, reasonsFor, rescueText } from "../../core/lists.js";
+import { choiceNodes, laneText, mediaOf, membersFor, noteLeavingAlbum, reasonsFor, rescueText, reviewLists } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
-import { amendHeld, decideUndoably, orderHeld } from "../../core/outbox.js";
+import { amendHeld, decideUndoably, orderHeld, QUEUE_KEY, readList } from "../../core/outbox.js";
+import { currentTriage } from "../../core/store.js";
 import { PLACES, hasTools, openTools } from "./tools.js";
 
 const BY = "chips"; // how this row's own decisions are told apart from the next one
@@ -102,16 +107,59 @@ function aiOffers() {
   return el("div", { class: "chips", role: "group", "aria-label": t("triage.ai_suggested"), hook: "triage.ai-offers" }, buttons);
 }
 
+// The decision in one word and its colour: a lane other than the usual one is what was chosen, so it is the word.
+function word() {
+  const { lists, media, state, favorite } = shown;
+  const { lane } = state;
+  const usual = !lane || (lane.id === lists?.body.default_lane?.[media] && !lane.album && !lane.action);
+  const [tone, text] =
+    state.verdict === "delete"
+      ? ["delete", t("triage.deleted")]
+      : state.verdict === "keep" && favorite
+        ? ["favorite", t("triage.kept_favorite")]
+        : lists && !usual
+          ? ["lane", laneText(lists, lane, media)]
+          : ["keep", t("triage.kept")];
+  return el("span", { class: `chiprow-word ${tone}`, title: text, text, hook: "triage.last-word" });
+}
+
+const thumb = (item) => el("img", { src: mediaUrl(item, "thumb"), alt: "", hook: "triage.last-thumb" });
+
+// A decision just held that may get no reasons: said from its own records, until showChips says more.
+function showHeld(keys) {
+  const entries = readList(QUEUE_KEY).filter((entry) => keys.includes(entry.idempotency_key));
+  const triage = currentTriage();
+  if (!entries.length || !triage || !document.querySelector(".triage")) return hideChips();
+  const entry = entries.findLast((one) => one.verdict !== "delete") || entries.at(-1);
+  shown = {
+    plain: true,
+    item: entry,
+    lists: reviewLists(),
+    media: mediaOf(triage.list[triage.index]),
+    favorite: entry.favorite,
+    state: { verdict: entry.verdict === "delete" ? "delete" : "keep", lane: entry.lane },
+    targets: keys.map((key) => ({ key })),
+  };
+  draw();
+}
+
 function draw() {
   if (!shown) return;
   const { state } = shown;
+  if (shown.plain) {
+    row.className = "chiprow plain";
+    row.replaceChildren(thumb(shown.item), word());
+    row.hidden = false;
+    return;
+  }
   row.className = `chiprow ${state.verdict}${shown.compact ? " one" : ""}`;
   const title = heading();
   const item = pictured();
   const place = state.verdict === "keep" && state.lane && hasTools(item, state.lane.id) ? state.lane.id : null;
   const head = [
-    el("img", { src: mediaUrl(item, "thumb"), alt: "" }),
+    thumb(item),
     el("span", { class: "chiprow-title", title, text: title, hook: "triage.chips-title" }),
+    word(),
   ];
   const tail = [
     place ? el("button", { type: "button", class: "chiprow-open", hook: "triage.chips-tools", text: PLACES[place].open, onclick: () => openTools(item, place) }) : null,
@@ -190,7 +238,7 @@ function rescue(found) {
 const REVIEW = /^#\/?$|^#\/(run|section|triage)\//;
 
 export function startChips() {
-  bus.on("decision:held", (keys, by) => by !== BY && hideChips());
+  bus.on("decision:held", (keys, by) => by !== BY && showHeld(keys));
   bus.on("decision:undone", (keys) => shown && shown.targets.some((target) => keys.includes(target.key)) && hideChips());
   bus.on("route:start", () => {
     if (!shown) return;
