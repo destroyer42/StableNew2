@@ -63,7 +63,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
   workflows; all completed, peak VRAM 11.7 GB or less.
 - Fun Control Canny and Pose are experimental; in blind rating pose beat Canny and Animate-2 beat both. Wan-Move (PR 896): drawn paths compile to point tracks; a hidden experimental workflow, never run.
 - LTX-2.5 (silent) is an option, never the default; each Queue asks to confirm the content is not sexually explicit (licence). HunyuanVideo 1.5 is retired. SVI stays experimental (ranked last).
-- Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`. Motion-driven takes: PC and phone controls built, not run on the GPU ([STORY-MIX](docs/work_packages/STORY-MIX_prompt_and_motion_takes.md)).
+- Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`. Motion-driven takes: PC and phone controls built, not run on the GPU; four mixed clips made through the Storyboard code on 2026-12-13 were all kept, joins "partly" in 3 ([STORY-MIX](docs/work_packages/STORY-MIX_prompt_and_motion_takes.md)).
 - Smoothing (RIFE) is on by default for every job; an explicit off wins. Trim, loop and SeedVR2 upscale are off by default.
 - Limits warn (LIMITS-VIDEO): TI2V-5B, A14B, SVI and LTX-2.5 take up to 241 frames, Animate-2 121, and a batch over 25 sources queues. Copied versions warn too (PR 895): TI2V 1.8.0, Animate-2 prompt 1.5.0, Fun canny 1.3.0, A14B 1.9.0; not run on a GPU.
 - Up to two helper LoRAs on A14B single clips; the phone's Continue can change or clear them (none means none), and a phone pack run can set the global prompts for that run only. Motion Library, Harvest Motion and conditioning preview. A phone run can add per-row prompt variations, by hand or AI, for that run only (GW 21).
@@ -102,7 +102,7 @@ Retire walk:
 ## Next
 
 - IMG-BAKEOFF analysed ([stage B results](docs/work_packages/IMG-BAKEOFF_stage_B_results.md)); its extra screens await the owner. ANIM-LONG join sitting is invalid ([result](docs/work_packages/ANIM-LONG_follow_whole_driver.md)); CONT-3 not shown; [CONT-4](docs/work_packages/CONT-4_continue_returns_to_original_picture.md) rejected; CONT-5: driven clips pass; CONT-6 (section 10): none passed.
-- CL-1 character record on InstantID; InstantID colour check; IDENT-SCREEN (stage I rated: Qwen-Edit Q1; A14B clips harness built, run next); helper screen D rating; LIM-VIDEO contact sheets.
+- CL-1 character record on InstantID; InstantID colour check; IDENT-SCREEN (stage I rated: Qwen-Edit Q1; A14B clips rated 2026-12-13: Q1 and A3 tie, 6 of 6 each); helper screen D rating; LIM-VIDEO contact sheets.
 - GPU checks: Klein two-reference edit (needs a package first); Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIM-IDEO part 2. LIMITS-AUDIT item 5: A14B and TI2V-5B measured at 64 GB RAM (2026-12-13); open: LTX, TI2V keep-warm, pinned memory, image floors. A14B's free-RAM warning is now 20 GB (owner).
 - LEARN-PHONE-RATE/PROBE (REVIEW_GATEWAY 49.1-49.2): live since the 2026-12-11 deploy and restart; browser tests CI-only.
