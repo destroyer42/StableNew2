@@ -27,7 +27,7 @@ from src.video.workflow_asset_integrity import model_folders
 
 PASS_RUNTIME = "ComfyUI 0.48.2"
 #: The model folders ComfyUI has beside the video workflows' own.
-_EXTRA_MODEL_KINDS = ("frame_interpolation", "optical_flow")
+_EXTRA_MODEL_KINDS = ("frame_interpolation", "optical_flow", "detection", "loras")
 
 FILM_METHOD = "film"
 RELAYVSR_SCALE = 2
