@@ -313,12 +313,6 @@ threshold the pass still unloads StableNew's own models and waits up to 30 s for
 fails, the native clip is kept and the failure names the warning. Sequences refuse all three. Detail and the proposed GPU test:
 `docs/work_packages/VID-FINISH_loop_trim_upscale.md`.
 
-**Face detail (VIDEO-09A, experimental, not yet on any job or form).** `src/video/comfy_face_detail_pass.py` pins a graph
-for a finished clip: the core MediaPipe face detector, StableNew's `StableNewFaceTrackCrop` (one tracked, smoothed
-square), a 0.3 denoise on the A14B low-noise expert (optional character LoRA) and `StableNewFacePaste` (feathered).
-The detector model `mediapipe_face_fp32.safetensors` belongs in ComfyUI `models/detection` and is not downloaded here.
-Not run on hardware (VIDEO-09B).
-
 ### 4.4.1 Shared media inspection
 
 Recent Outputs, History/Browse All and SVD's recorded output use the shared `MediaInspector` for local Show and detach/return.
