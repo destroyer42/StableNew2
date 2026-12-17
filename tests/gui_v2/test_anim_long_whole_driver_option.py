@@ -14,15 +14,18 @@ from src.pipeline.njr_core_v26 import thaw_json
 from src.video import pose_cache_default as host_default
 from src.video.sequence_plan import SequencePlan
 from src.video.workflow_catalog_wan_animate2 import (
-    WAN_ANIMATE2_CONTINUE_CACHE_VERSION,
     WAN_ANIMATE2_CONTINUE_ID,
-    WAN_ANIMATE2_CONTINUE_VERSION,
     WAN_ANIMATE2_DRIVE_ID,
     is_cache_version,
 )
 from tests.gui_v2.test_vux7_driver_card import _choose_driver, _tab
 from tests.gui_v2.test_vux9f_two_shot_option import _driver as _two_shot_driver
 from tests.gui_v2.test_vux9f_two_shot_option import _facts_fields, _plan_of, _summary
+
+# COMFY-0482-PICKER: the picker's drive is the ComfyUI 0.48.2 copy (1.6.0; pose cache 1.7.0), which continues with
+# the 0.48.2 continuation copies.
+CONTINUE_048 = "1.2.0"
+CONTINUE_CACHE_048 = "1.3.0"
 
 pytestmark = pytest.mark.gui
 
@@ -125,8 +128,8 @@ def test_queue_makes_one_sequence_job_with_a_continuation_part_and_the_jobs_cont
     assert tab.status_var.get().startswith("Queued whole-driver clip job ")
     plan: SequencePlan = _plan_of(env.service.submitted[0])
     assert [(s.workflow_id, s.workflow_version) for s in plan.segments] == [
-        (WAN_ANIMATE2_DRIVE_ID, "1.4.0"),
-        (WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_CONTINUE_VERSION),
+        (WAN_ANIMATE2_DRIVE_ID, "1.6.0"),
+        (WAN_ANIMATE2_CONTINUE_ID, CONTINUE_048),
     ]
     assert [s.frame_count for s in plan.segments] == [s.frame_count for s in shown.segments]
     assert [s.seam_blend_frames for s in plan.segments] == [0, 4]
@@ -143,26 +146,26 @@ def test_the_cache_choice_swaps_the_engine_for_a_single_clip_and_back(env) -> No
     tab, option = env.tab, env.card.whole_driver
     _driver(env, 4.0)
     wid = tab.workflow_var.get().strip()
-    assert wid == WAN_ANIMATE2_DRIVE_ID and tab._workflow_map[wid]["workflow_version"] == "1.4.0"
+    assert wid == WAN_ANIMATE2_DRIVE_ID and tab._workflow_map[wid]["workflow_version"] == "1.6.0"
 
     option.cache_toggle.invoke()
     env.runner.drain()
-    assert tab._workflow_map[wid]["workflow_version"] == "1.5.0"
-    assert tab.get_video_workflow_state()["workflow_version"] == "1.5.0"
+    assert tab._workflow_map[wid]["workflow_version"] == "1.7.0"
+    assert tab.get_video_workflow_state()["workflow_version"] == "1.7.0"
     assert (
         env.requests[-1]["frame_count"] > 0
     )  # the driver was prepared again, for the cache version
 
     tab._on_queue()
     env.runner.drain()
-    assert _stage(env.service.submitted[-1])["workflow_version"] == "1.5.0"
+    assert _stage(env.service.submitted[-1])["workflow_version"] == "1.7.0"
 
     option.cache_toggle.invoke()
     env.runner.drain()
-    assert tab._workflow_map[wid]["workflow_version"] == "1.4.0"
+    assert tab._workflow_map[wid]["workflow_version"] == "1.6.0"
     tab._on_queue()
     env.runner.drain()
-    assert _stage(env.service.submitted[-1])["workflow_version"] == "1.4.0"
+    assert _stage(env.service.submitted[-1])["workflow_version"] == "1.6.0"
 
 
 def test_the_cache_choice_reaches_every_part_of_a_whole_driver_clip(env) -> None:
@@ -174,8 +177,8 @@ def test_the_cache_choice_reaches_every_part_of_a_whole_driver_clip(env) -> None
 
     plan = _plan_of(env.service.submitted[0])
     assert [(s.workflow_id, s.workflow_version) for s in plan.segments] == [
-        (WAN_ANIMATE2_DRIVE_ID, "1.5.0"),
-        (WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_CONTINUE_CACHE_VERSION),
+        (WAN_ANIMATE2_DRIVE_ID, "1.7.0"),
+        (WAN_ANIMATE2_CONTINUE_ID, CONTINUE_CACHE_048),
     ]
     assert plan.plan_origin["pose_cache"] is True
 
@@ -187,7 +190,7 @@ def test_leaving_the_task_forgets_the_option_and_the_cache(env) -> None:
     _on(env)
     assert tab.select_task("animate")
     assert not option.enabled_var.get() and not option.cache_var.get()
-    assert tab._workflow_map[WAN_ANIMATE2_DRIVE_ID]["workflow_version"] == "1.4.0"
+    assert tab._workflow_map[WAN_ANIMATE2_DRIVE_ID]["workflow_version"] == "1.6.0"
     assert not tab._cache_base
 
 
@@ -227,20 +230,20 @@ def _version(env) -> str:
 def test_on_a_64gb_pc_the_cache_starts_on_and_an_off_choice_is_what_runs(env) -> None:
     tab, option = env.tab, env.card.whole_driver
     _driver(env, 4.0)
-    assert option.cache_var.get() and _version(env) == "1.5.0"
+    assert option.cache_var.get() and _version(env) == "1.7.0"
     tab._on_queue()
     env.runner.drain()
-    assert _stage(env.service.submitted[-1])["workflow_version"] == "1.5.0"
+    assert _stage(env.service.submitted[-1])["workflow_version"] == "1.7.0"
 
     option.cache_toggle.invoke()
     env.runner.drain()
     tab._on_queue()
     env.runner.drain()
-    assert _stage(env.service.submitted[-1])["workflow_version"] == "1.4.0"
+    assert _stage(env.service.submitted[-1])["workflow_version"] == "1.6.0"
 
     assert tab.select_task("animate") and tab.select_task("follow_clip")
     env.runner.drain()
-    assert option.cache_var.get() and _version(env) == "1.5.0"  # back to this PC's default
+    assert option.cache_var.get() and _version(env) == "1.7.0"  # back to this PC's default
 
 
 @roomy
@@ -251,8 +254,8 @@ def test_on_a_64gb_pc_every_part_of_a_whole_driver_clip_uses_the_cache(env) -> N
     env.runner.drain()
     plan = _plan_of(env.service.submitted[0])
     assert [s.workflow_version for s in plan.segments] == [
-        "1.5.0",
-        WAN_ANIMATE2_CONTINUE_CACHE_VERSION,
+        "1.7.0",
+        CONTINUE_CACHE_048,
     ]
     assert plan.plan_origin["pose_cache"] is True
 
@@ -265,7 +268,7 @@ def test_on_a_64gb_pc_two_shots_are_still_offered_and_run_without_the_cache(env)
 
     two.toggle.invoke()
     env.runner.drain()
-    assert two.enabled_var.get() and _version(env) == "1.4.0"
+    assert two.enabled_var.get() and _version(env) == "1.6.0"
     assert not option.cache_toggle.winfo_manager()
     env.tab._on_queue()
     env.runner.drain()
@@ -274,7 +277,7 @@ def test_on_a_64gb_pc_two_shots_are_still_offered_and_run_without_the_cache(env)
 
     two.toggle.invoke()
     env.runner.drain()
-    assert _version(env) == "1.5.0" and option.cache_toggle.winfo_manager()
+    assert _version(env) == "1.7.0" and option.cache_toggle.winfo_manager()
 
 
 def _job(version: str) -> SimpleNamespace:
@@ -285,7 +288,7 @@ def _job(version: str) -> SimpleNamespace:
 def test_a_rerun_keeps_the_cache_choice_its_job_recorded(env) -> None:
     option = env.card.whole_driver
     _driver(env, 4.0)
-    for recorded, cached in (("1.4.0", False), ("1.5.0", True), ("1.4.0", False)):
+    for recorded, cached in (("1.6.0", False), ("1.7.0", True), ("1.6.0", False)):
         option.adopt_recorded(_job(recorded))
         env.runner.drain()
         assert option.cache_var.get() is cached and _version(env) == recorded
