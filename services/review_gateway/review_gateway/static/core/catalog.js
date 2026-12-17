@@ -16,8 +16,8 @@ export const ACTIONS = [
   ["more_like_this", "More like this"],
   ["another_model", "Another model"],
   ["aspect_ratio", "Aspect ratio"],
-  ["prompt_tweak", "Tweak prompt"],
-  ["make_video", "Make video"],
+  ["prompt_tweak", "Add words"],
+  ["make_video", "Make clip"],
   ["storyboard_from_image", "Storyboard from this"],
 ];
 // V1-6: what a video offers instead.
@@ -28,12 +28,12 @@ export const CLIP_ACTIONS = [
 ];
 // Slice 2. A picker action first asks the PC for its options; a words action asks the owner first.
 export const PICKERS = {
-  another_model: "Choose a checkpoint on the PC. The image is run through it with img2img.",
-  aspect_ratio: "Choose a shape. Outpainting adds space around the image; every original pixel is kept.",
+  another_model: "Choose a checkpoint on the PC. The picture is run through it with img2img.",
+  aspect_ratio: "Choose a shape. Outpainting adds space around the picture; every original pixel is kept.",
 };
 export const WORDS = {
-  prompt_tweak: { required: true, hint: "Words added to this image's prompt, then img2img of the image.", placeholder: "smiling, golden hour" },
-  make_video: { required: false, hint: "What should move? Leave it empty to use the image's own prompt.", placeholder: "she turns towards the window" },
+  prompt_tweak: { required: true, hint: "Words added to this picture's prompt, then img2img of the picture.", placeholder: "smiling, golden hour" },
+  make_video: { required: false, hint: "What should move? Leave it empty to use the picture's own prompt.", placeholder: "she turns towards the window" },
   continue_clip: { required: false, hint: "What happens next? Your words replace the clip's motion words and the scene stays. Leave it empty to keep the clip's own prompt.", placeholder: "she sits down" },
   storyboard_from_image: { required: false, hint: "A name for the Storyboard. Leave it empty to name it from the picture's prompt.", placeholder: "the harbour at dusk" },
   storyboard_from_clip: { required: false, hint: "A name for the Storyboard. Leave it empty to name it from the clip's words.", placeholder: "the harbour at dusk" },
@@ -47,27 +47,27 @@ const SLICE_TWO = new Set([
   "storyboard_from_image", "storyboard_from_clip", "branch_take",
 ]);
 const DETAILS = {
-  not_an_image: "only images can be fixed",
-  not_a_take: "this video is not a take in a Storyboard",
-  source_changed: "the image changed on the PC",
+  not_an_image: "only pictures can be fixed",
+  not_a_take: "this clip is not a take in a Storyboard",
+  source_changed: "the picture changed on the PC",
   provenance_unverified: "the PC cannot find the job that made this",
-  recipe_not_variable: "this image cannot be re-run with new seeds (it was made from another image, such as a face or hands fix)",
+  recipe_not_variable: "this picture cannot be re-run with new seeds (it was made from another picture, such as a face or hands fix)",
   model_unavailable: "the checkpoint is not available",
   model_family_refused: "the checkpoint cannot run this fix",
   adetailer_unavailable: "ADetailer is not available; connect Forge on the PC",
   detector_unavailable: "Forge lists no detector for this pass",
   operation_unsupported: "the backend cannot run this",
   choice_unavailable: "that option is not on the PC any more; choose again",
-  no_change: "that is what the image already has",
+  no_change: "that is what the picture already has",
   prompt_required: "there are no words to use for the prompt",
-  setting_unknown: "StableNew on the PC does not know one of these settings",
+  setting_unknown: "the PC does not know one of these options",
   setting_invalid: "a setting, or a LoRA or embedding tag in the words, cannot be used",
   size_unsupported: "the new canvas would be too large",
-  video_unavailable: "the PC has no approved Make Video workflow",
-  app_busy: "StableNew was busy; try again",
-  app_shutting_down: "StableNew is shutting down",
+  video_unavailable: "the PC has no approved clip workflow",
+  app_busy: "the PC was busy; try again",
+  app_shutting_down: "the PC is shutting down",
   compile_failed: "the PC could not prepare it",
-  control_unavailable: "StableNew on the PC does not offer this yet",
+  control_unavailable: "the PC does not offer this yet",
   attest_required: "a confirmation tick is required",
   settings_stale: "the settings changed on the PC; ask again",
   assist_unavailable: "the AI on the PC is not available",
@@ -139,19 +139,19 @@ export function followRefusal(answer) {
 
 // What these details mean for the actions on a video, which are about the video and the job that made it.
 const clipDetails = (done, nothing) => ({
-  clip_job_unfinished: `The job that made this video did not finish on the PC, so there is nothing to ${nothing}.`,
-  clip_job_unknown: `This video is from a run that is not in the PC's job history (an evaluation or test run), so it cannot be ${done}.`,
-  clip_not_generated: `No StableNew job made this video (it is an input or evaluation file, or was added by hand), so it cannot be ${done}.`,
-  provenance_unverified: `The PC cannot match this video to what its job saved (it may have been edited or renamed), so it cannot be ${done}.`,
-  source_changed: "The video changed on the PC.",
-  operation_unsupported: `This video cannot be ${done}: it is not from a video workflow that can be, or its job's saved clip is missing on the PC.`,
+  clip_job_unfinished: `The job that made this clip did not finish on the PC, so there is nothing to ${nothing}.`,
+  clip_job_unknown: `This clip is from a run that is not in the PC's job history (an evaluation or test run), so it cannot be ${done}.`,
+  clip_not_generated: `No job on the PC made this clip (it is an input or evaluation file, or was added by hand), so it cannot be ${done}.`,
+  provenance_unverified: `The PC cannot match this clip to what its job saved (it may have been edited or renamed), so it cannot be ${done}.`,
+  source_changed: "The clip changed on the PC.",
+  operation_unsupported: `This clip cannot be ${done}: it is not from a clip workflow that can be, or its job's saved clip is missing on the PC.`,
 });
 const CLIP_DETAILS = {
   continue_clip: clipDetails("continued", "continue from"),
   storyboard_from_clip: clipDetails("made into a Storyboard", "build on"),
   branch_take: {
     ...clipDetails("branched", "branch"),
-    not_a_take: "This video is not a take in a Storyboard, so there is no shot to branch. Use Storyboard from this clip, or Continue clip.",
+    not_a_take: "This clip is not a take in a Storyboard, so there is no shot to branch. Use Storyboard from this clip, or Continue clip.",
   },
 };
 
@@ -169,7 +169,7 @@ export function unavailableText({ family, actions }) {
 export function refusalText(answer) {
   // A PC from before RG-140 slice 2 knows only the first four actions: it refuses the others as invalid.
   if (answer.reason_code === "invalid_record" && SLICE_TWO.has(answer.action)) {
-    return "StableNew on the PC does not offer this action yet. Update it and try again.";
+    return "The PC does not offer this action yet. Update it and try again.";
   }
   const code = answer.receipt && answer.receipt.detail;
   const harvest = answer.control === "motion_harvest" && harvestRefusal(answer);

@@ -120,8 +120,8 @@ body:has(.decide) #update { top: env(safe-area-inset-top); }
 .strip-position { flex: 1; min-width: 0; text-align: center; font-size: var(--text-s); white-space: nowrap; }
 .strip-progress { display: block; height: 2px; margin: var(--s1) var(--s2) 0; background: var(--line); }
 .strip-progress > span { display: block; height: 100%; background: var(--accent); color: var(--on-fill); }
-.strip-status { display: flex; flex: none; }
-.strip-status > span { margin: 0 var(--s1); }
+.strip-status { display: flex; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.strip-status > span { margin: 0 var(--s1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The tray is one line that scrolls sideways; what it holds keeps its own width. */
 .tray > * { flex: none; white-space: nowrap; }

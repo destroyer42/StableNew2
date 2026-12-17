@@ -38,7 +38,7 @@ function keepSaved() {
       applyUpdate();
     });
   });
-  registerWorker().catch((error) => console.warn("the app was not saved on this phone", error));
+  registerWorker().catch((error) => console.warn("the app is not stored on this phone", error));
   sendLimits();
 }
 

@@ -75,7 +75,7 @@ export async function askTest(title, request, back) {
           "Queue",
           (event) => {
             event.currentTarget.disabled = true;
-            exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Waiting for the PC…");
+            exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Sent…");
           },
           true,
         ),

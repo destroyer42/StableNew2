@@ -108,7 +108,7 @@ export const otherClipRecipes = (target, own) =>
   isClipForm(target) ? allRecipes().filter((recipe) => recipe.kind === "clip" && !own.some((one) => one.id === recipe.id)) : [];
 
 export const forLine = (recipe) =>
-  [FORMS[recipe.target] || recipe.target, recipe.model_label, recipe.source === "desktop" ? "from the desktop" : ""]
+  [FORMS[recipe.target] || recipe.target, recipe.model_label, recipe.source === "desktop" ? "from the PC" : ""]
     .filter(Boolean)
     .join(" · ");
 

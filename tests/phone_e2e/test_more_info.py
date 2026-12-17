@@ -38,7 +38,7 @@ def test_more_info_shows_what_made_an_item_as_text(phone, gateway) -> None:
         "Path: txt2img → ADetailer",
         "Model: photoMomentum (photoMomentumSDXLNSFW_v20)",
         "Prompt pack: 000-Style",
-        "Prompt: prompt 1, variant 2",
+        "Prompt: prompt 1, variation 2",
         "Seed: 123456789012345678",
         "Batch: <b>night</b> batch",
     ):

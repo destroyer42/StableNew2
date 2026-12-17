@@ -144,7 +144,7 @@ def test_the_form_reads_only_what_differs_from_the_pcs_own(phone) -> None:
         "prompt": "golden hour",
     }
     assert phone.evaluate("window.changes") > 0
-    expect(phone.locator("#holder summary").first).to_have_text("Adjust settings (4 changed)")
+    expect(phone.locator("#holder summary").first).to_have_text("Adjust options (4 changed)")
 
 
 def test_a_tick_the_pc_requires_is_never_filled_in_for_the_owner(phone) -> None:
@@ -198,7 +198,7 @@ def test_without_a_pc_value_a_switch_can_be_left_as_the_image_has_it(phone) -> N
     )
 
     switch = phone.get_by_label("Upscale", exact=True)
-    expect(switch.locator("option")).to_have_text(["As the image has it", "On", "Off"])
+    expect(switch.locator("option")).to_have_text(["As the picture has it", "On", "Off"])
     assert read(phone) == {}
     switch.select_option("off")
     assert read(phone) == {"upscale": False}

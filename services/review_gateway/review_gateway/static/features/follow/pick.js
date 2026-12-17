@@ -32,7 +32,7 @@ export async function pickStart(view, chosen) {
   try {
     items = await recent();
   } catch {
-    return view.alive() && show("Follow a movement", true, note("The gateway is not reachable from this phone."));
+    return view.alive() && show("Follow a movement", true, note("The PC is not reachable from this phone."));
   }
   if (!view.alive()) return;
   const tile = (item, index) =>

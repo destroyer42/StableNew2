@@ -63,7 +63,7 @@ def test_one_press_asks_the_uncensored_model_and_the_answer_says_so(phone, gatew
     close(phone)
     refuse(gateway, first)
 
-    open_action(phone, "Make video")  # the refusal is read after the sheet was closed
+    open_action(phone, "Make clip")  # the refusal is read after the sheet was closed
     panel = phone.locator(".assist-panel")
     again = panel.get_by_role("button", name="Ask again")
     retry = panel.get_by_role("button", name=TRY)
@@ -77,19 +77,19 @@ def test_one_press_asks_the_uncensored_model_and_the_answer_says_so(phone, gatew
     assert params(second) == {**params(first), "retry": "uncensored"}
     expect(panel.get_by_text("Asking the uncensored model", exact=False)).to_be_visible()
     close(phone)
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     expect(
         panel.get_by_text("Waiting for the uncensored model's answer", exact=False)
     ).to_be_visible()
     close(phone)
     answer(gateway, second, "make_video", IDEA)
 
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     expect(panel.get_by_text(FROM)).to_be_visible()
     expect(panel.get_by_text("Calmer motion.")).to_be_visible()
     fits_the_phone(phone)
     close(phone)
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     phone.get_by_role("button", name="Last answer (just now) ▸").click()
     expect(panel.get_by_text(FROM)).to_be_visible()
     assert not actions(gateway, "prepare"), "an answer queues nothing"

@@ -98,7 +98,7 @@ function askWords(item, action) {
     ...tools,
     error,
     el("div", { class: "sheet-actions" }, [
-      el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
+      el("button", { type: "button", text: "Close", onclick: closeSheet }),
       el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: go }),
     ]),
   );
@@ -109,7 +109,7 @@ function showChoices(item, action, choices) {
   const buttons = choices.items.map((choice) =>
     el("button", {
       type: "button",
-      text: choice.current ? `${choice.label} (this image)` : choice.label,
+      text: choice.current ? `${choice.label} (this picture)` : choice.label,
       "aria-pressed": String(choice.id === choices.selected),
       onclick: () => openAction(item, action, { choice: choice.id }),
     }),
@@ -118,7 +118,7 @@ function showChoices(item, action, choices) {
     el("h2", { text: actionLabel(action) }),
     el("p", { class: "muted", text: PICKERS[action] }),
     el("div", { class: "choices", role: "group", "aria-label": "Options" }, buttons),
-    el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Cancel", onclick: closeSheet })]),
+    el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Close", onclick: closeSheet })]),
   );
 }
 
@@ -205,7 +205,7 @@ function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
       return sheet(
         el("h2", { text: `${label}: saved` }),
         el("p", { text: `The Storyboard "${saved}" is on the PC. Nothing was queued.` }),
-        el("p", { class: "muted", text: "Open it from the Storyboard tab in StableNew." }),
+        el("p", { class: "muted", text: "Open it from the Storyboard tab on the PC." }),
         cancel(),
       );
     }
@@ -217,7 +217,7 @@ function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
       el("p", {
         class: "muted",
         text: REWORK.has(action)
-          ? "This image counts as reviewed. When the result arrives, compare the two and keep one."
+          ? "This picture counts as reviewed. When the result arrives, compare the two and keep one."
           : "The result appears in the inbox once it is published.",
       }),
       el("div", { class: "sheet-actions" }, [
@@ -276,7 +276,7 @@ function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
             });
             if (REWORK.has(action)) markRework(item, true);
             node.querySelector(".sheet-actions").replaceChildren(
-              el("p", { class: "muted", text: "Waiting for the PC…" }),
+              el("p", { class: "muted", text: "Sent…" }),
               el("button", { type: "button", text: "Close", onclick: () => closeAfterRework(item) }),
             );
             bus.emit("action:asked", { node, item, action, recordId: sent.record_id, step: "confirm" });
@@ -292,7 +292,7 @@ function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
     ...summaryView(summary),
     adjust && adjust.node,
     el("div", { class: "sheet-actions" }, [
-      el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
+      el("button", { type: "button", text: "Close", onclick: closeSheet }),
       choices ? el("button", { type: "button", text: "Change", onclick: () => showChoices(item, action, choices) }) : null,
       check,
       queue,

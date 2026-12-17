@@ -36,7 +36,7 @@ const open = (hash) => () => (location.hash = hash);
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 function unsentLine(model) {
-  const parts = [model.unsent ? `${plural(model.unsent, "move")} not yet sent` : "", model.sent ? `${plural(model.sent, "move")} waiting for the PC` : ""];
+  const parts = [model.unsent ? `${plural(model.unsent, "move")} not yet sent` : "", model.sent ? `${plural(model.sent, "move")} sent` : ""];
   const text = parts.filter(Boolean).join(" · ");
   return text ? el("p", { class: "lane-unsent", role: "status", text }) : null;
 }
@@ -98,7 +98,7 @@ function itemText(model, lane, item, here) {
   const what = item.reasons.map((id) => reasonText(model.lists, id));
   const desk = here ? "" : "on the desk"; // ``here``: the phone can do what this lane is for
   const doing = item.action === "desk" ? desk : item.action ? actionLabel(item.action) || item.action : item.album;
-  const state = item.mark === "unsent" ? "not yet sent" : item.mark === "sent" ? "waiting for the PC" : item.laneState === "started" ? "started" : "";
+  const state = item.mark === "unsent" ? "not yet sent" : item.mark === "sent" ? "sent" : item.laneState === "started" ? "started" : "";
   const held = item.held ? "not decided" : "";
   return [what.join(", "), doing, held, state].filter(Boolean).join(" · ") || (item.media === "clip" ? "Clip" : "Picture");
 }

@@ -162,7 +162,7 @@ function star(context, note) {
     const words = plain(context.read?.().motion);
     if (!words) return place.replaceChildren(el("p", { class: "muted", text: "Type motion words first, then press ☆." }));
     if (listed() && listed().can_save === false) {
-      return place.replaceChildren(el("p", { class: "muted", text: "StableNew on the PC cannot save motion prompts yet." }));
+      return place.replaceChildren(el("p", { class: "muted", text: "The PC cannot save motion prompts yet." }));
     }
     const params = { name: nameOf(words), for: "make_video", values: { motion: words }, settings_version: SETTINGS_VERSION };
     const alive = () => place.isConnected;
@@ -176,14 +176,14 @@ function star(context, note) {
       if (!answer || !alive()) return;
       const summary = answer.receipt?.action_summary;
       if (answer.state !== "applied" || !summary) {
-        return place.replaceChildren(el("p", { class: "error", text: `Not saved: ${refusalText({ ...answer, control: "recipe_save" })}` }));
+        return place.replaceChildren(el("p", { class: "error", text: `Needs you: ${refusalText({ ...answer, control: "recipe_save" })}` }));
       }
       const confirm = button("Save", async (event) => {
         event.currentTarget.disabled = true;
         const confirmed = await exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision });
         if (!alive() || !confirmed.answer) return;
         if (confirmed.answer.state !== "applied") {
-          return place.replaceChildren(el("p", { class: "error", text: `Not saved: ${refusalText(confirmed.answer)}` }));
+          return place.replaceChildren(el("p", { class: "error", text: `Needs you: ${refusalText(confirmed.answer)}` }));
         }
         place.replaceChildren();
         note.textContent = `Saved “${params.name}” to your motion prompts.`;
@@ -192,7 +192,7 @@ function star(context, note) {
       }, { class: "primary" });
       place.replaceChildren(
         el("p", { class: "muted", text: `Save “${words}” to your motion prompts?` }),
-        el("div", { class: "sheet-actions" }, [button("Cancel", () => place.replaceChildren()), confirm]),
+        el("div", { class: "sheet-actions" }, [button("Close", () => place.replaceChildren()), confirm]),
       );
     } catch (error) {
       if (alive()) place.replaceChildren(el("p", { class: "error", text: `Not sent: ${error.code || "no connection"}.` }));

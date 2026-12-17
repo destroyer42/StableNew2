@@ -71,7 +71,7 @@ def test_a_tap_marks_and_moves_on_nothing_is_sent_and_done_sends_each_kind_to_it
     phone.get_by_role("button", name="Done", exact=True).click()
     sheet = phone.locator(".sheet")
     expect(sheet.get_by_role("heading", name="4 marked")).to_be_visible()
-    expect(sheet.locator(".step-counts")).to_have_text("Fix hands 2 · Fix face 1 · Tweak 1")
+    expect(sheet.locator(".step-counts")).to_have_text("Fix hands 2 · Fix face 1 · Edit prompt 1")
     expect(sheet.get_by_text("1 picture not marked.")).to_be_visible()
     assert sent(gateway) == []  # Done only lists
 
@@ -87,7 +87,7 @@ def test_a_tap_marks_and_moves_on_nothing_is_sent_and_done_sends_each_kind_to_it
     )
     assert {r["target"]["library_id"] for r in hands} == {ids[0], ids[1]}
     # Cancel leaves the marks: the step screen is where it was, and Fix face goes on from Done.
-    phone.get_by_role("button", name="Cancel").click()
+    phone.get_by_role("button", name="Close").click()
     expect(counter(phone)).to_have_text("5 / 5 · 4 marked")
     phone.get_by_role("button", name="Done", exact=True).click()
     phone.locator(".sheet .do-entry[data-kind=fix_face]").click()
@@ -105,12 +105,12 @@ def test_a_tap_marks_and_moves_on_nothing_is_sent_and_done_sends_each_kind_to_it
     assert len({b["id"] for b in batches}) == 1
     assert {b["count"] for b in batches} == {3}
     assert sorted(b["index"] for b in batches) == [0, 1, 2]
-    phone.get_by_role("button", name="Cancel").click()
+    phone.get_by_role("button", name="Close").click()
 
-    # Tweak prompt: its sheet has the one picture marked for it, with its own batch (it names its inbox group).
+    # Edit prompt: its sheet has the one picture marked for it, with its own batch (it names its inbox group).
     phone.get_by_role("button", name="Done", exact=True).click()
     phone.locator(".sheet .do-entry[data-kind=tweak]").click()
-    expect(phone.get_by_role("heading", name="Tweak prompt: 1 picture")).to_be_visible()
+    expect(phone.get_by_role("heading", name="Add words: 1 picture")).to_be_visible()
     phone.locator("[data-edit=add]").fill("sharp eyes")
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
     tweaked = wait_for(

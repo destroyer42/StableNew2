@@ -55,7 +55,7 @@ async function sendAll() {
       await api(`/api/rating/tasks/${encodeURIComponent(taskId)}/answers`, body);
     } catch (error) {
       if (![404, 409, 422].includes(error.status)) return; // offline or signed out: try again later
-      toast(error.status === 409 ? "Already submitted; that change was not saved" : "That answer was not saved");
+      toast(error.status === 409 ? "Already submitted; that change needs you" : "Needs you: that answer");
     }
     const latest = unsent();
     if (JSON.stringify(latest[name]) === JSON.stringify(body)) {

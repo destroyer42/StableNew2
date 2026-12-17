@@ -16,11 +16,11 @@ import { run } from "./ops.js";
 const LOOK_MS = 5000;
 const PAGE = 20; // waiting jobs a page; the section holds the first 50
 const HELD = {
-  backend: "Image jobs are waiting for Forge on the PC. Video jobs still run.",
+  backend: "Picture jobs are waiting for Forge on the PC. Clip jobs still run.",
   gpu: "The PC has stopped GPU work after a fault. Look at it there.",
-  update: "Waiting for the PC to update.",
-  closing: "StableNew is closing on the PC.",
-  runtime: "The PC's image runtime is not healthy, so jobs are waiting for a check on the PC to pass. With auto-run off, press Send Job there.",
+  update: "Held until the PC updates.",
+  closing: "The app on the PC is closing.",
+  runtime: "The PC's picture runtime is not healthy, so jobs are waiting for a check on the PC to pass. With auto-run off, press Send Job there.",
 };
 
 let open = null; // the view the tab is drawn for
@@ -63,7 +63,7 @@ async function readPresence() {
 const away = () => pc.offline || pc.age === undefined || pc.age === null || pc.age > STATUS_STALE_MS;
 
 function presence() {
-  if (pc.offline) return "The gateway is not reachable from this phone.";
+  if (pc.offline) return "The PC is not reachable from this phone.";
   if (pc.age === undefined) return "Looking for the PC…";
   if (pc.age === null) return "The PC has not been seen.";
   if (pc.age > STATUS_STALE_MS) return `PC last seen ${since(pc.age)} ago. This is the queue as it was then.`;
@@ -159,7 +159,7 @@ function runningRow(job) {
   return el("section", { class: "run queue-row queue-running" }, [
     el("h2", { text: `${job.stopping ? "Stopping..." : "▶ Running"} ${job.label}` }),
     el("p", { class: "muted" }, [clock, el("span", { text: `${clock && rest ? " · " : ""}${rest}` })]),
-    job.stopping ? null : el("div", { class: "tools" }, [button("Cancel", "cancel", job.job)]),
+    job.stopping ? null : el("div", { class: "tools" }, [button("Cancel job", "cancel", job.job)]),
   ]);
 }
 
@@ -171,7 +171,7 @@ function waitingRows(jobs) {
     seen.add(job.priority);
     return row(job, [job.priority === "high" ? "high priority" : ""], [
       first ? null : button("Run next", "run_next", job.job),
-      button("Cancel", "cancel", job.job),
+      button("Cancel job", "cancel", job.job),
     ].filter(Boolean));
   });
 }
@@ -282,9 +282,9 @@ function draw() {
   if (signature === drawn) return;
   drawn = signature;
   let body;
-  if (!known) body = [el("p", { class: "muted", text: "The gateway is not reachable from this phone." })];
+  if (!known) body = [el("p", { class: "muted", text: "The PC is not reachable from this phone." })];
   else if (!allowed) body = [el("p", { class: "muted", text: "This phone is not allowed to queue, so it is not shown the PC's queue." })];
-  else if (!kept) body = [el("p", { class: "muted", text: "The PC has not sent its queue yet. It does once StableNew there is up to date and on." })];
+  else if (!kept) body = [el("p", { class: "muted", text: "The PC has not sent its queue yet. It does once the app there is up to date and on." })];
   else body = [el("p", { class: "muted", id: "queue-pc", text: line }), ...queueNodes(kept)];
   show("Queue", false, ...body, ...slots.render("queue.rows"));
 }

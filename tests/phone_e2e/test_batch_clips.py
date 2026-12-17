@@ -123,7 +123,7 @@ def test_make_clips_for_three_pictures_is_one_summary_one_queue_and_one_receipt(
     ids = select(phone, tiles, 3)
 
     open_sheet(phone, 3)
-    expect(phone.get_by_text("Try variants")).to_have_count(0)  # no variants across pictures
+    expect(phone.get_by_text("Try variations")).to_have_count(0)  # no variants across pictures
     expect(phone.get_by_text("Follow a movement")).to_have_count(0)
     expect(phone.get_by_text("Empty: each picture's own prompt.")).to_be_visible()
     expect(phone.get_by_text("3 clips · one group · runs after queued work")).to_be_visible()

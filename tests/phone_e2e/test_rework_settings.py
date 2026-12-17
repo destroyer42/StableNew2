@@ -135,7 +135,7 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
 
     # Collapsed until opened; every field says its default and what it does; an unknown kind is not drawn.
     section = phone.locator(".sheet details.adjust")
-    expect(section.locator("summary")).to_have_text("Adjust settings")
+    expect(section.locator("summary")).to_have_text("Adjust options")
     expect(phone.get_by_label("Denoise", exact=True)).to_be_hidden()
     section.locator("summary").click()
     denoise = phone.get_by_label("Denoise", exact=True)
@@ -156,7 +156,7 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
 
     denoise.fill("0.55")
     expect(phone.get_by_role("button", name="Queue", exact=True)).to_be_hidden()
-    expect(section.locator("summary")).to_have_text("Adjust settings (1 changed)")
+    expect(section.locator("summary")).to_have_text("Adjust options (1 changed)")
     phone.get_by_role("button", name="Check the changes").click()
     second = unanswered(gateway, "prepare")
     assert second["action_request"]["params"] == {
@@ -201,7 +201,7 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
         reason_code="action_unavailable",
         receipt={"detail": "setting_unknown"},
     )
-    expect(phone.get_by_text("does not know one of these settings", exact=False)).to_be_visible()
+    expect(phone.get_by_text("does not know one of these options", exact=False)).to_be_visible()
     phone.get_by_role("button", name="Reset to defaults and ask again").click()
     fourth = unanswered(gateway, "prepare")
     assert "settings" not in fourth["action_request"]["params"]
@@ -224,7 +224,7 @@ def test_a_rework_made_offline_keeps_its_settings_and_sends_them_later(phone, ga
     section = phone.locator(".sheet details.adjust")
     section.locator("summary").click()
     denoise = phone.get_by_label("Denoise", exact=True)
-    expect(denoise).to_have_attribute("placeholder", "As the image has it")
+    expect(denoise).to_have_attribute("placeholder", "As the picture has it")
     denoise.fill("0.7")
     phone.get_by_label("Seed", exact=True).select_option("number")
     phone.get_by_label("Seed number").fill("12345")
@@ -273,10 +273,10 @@ def test_a_rework_made_offline_keeps_its_settings_and_sends_them_later(phone, ga
         },
     )
     section = phone.locator(".sheet details.adjust")
-    expect(section.locator("summary")).to_have_text("Adjust settings (3 changed)")
+    expect(section.locator("summary")).to_have_text("Adjust options (3 changed)")
     section.locator("summary").click()
     section.get_by_role("button", name="Reset to defaults").click()
-    expect(section.locator("summary")).to_have_text("Adjust settings")
+    expect(section.locator("summary")).to_have_text("Adjust options")
     expect(phone.get_by_label("Denoise", exact=True)).to_have_value("0.31")
     expect(phone.get_by_role("button", name="Queue", exact=True)).to_be_hidden()
     phone.get_by_role("button", name="Check the changes").click()

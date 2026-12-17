@@ -168,10 +168,10 @@ def test_a_control_the_gateway_will_not_take_is_listed_without_a_picture(phone, 
     )
 
     save(phone, CONTROL)
-    expect(phone.locator("#toast")).to_have_text("A request was not saved")
+    expect(phone.locator("#toast")).to_have_text("Needs you: a request")
     phone.locator("#rejected").click()
     row = phone.locator("#view .run")
-    expect(row.get_by_role("heading")).to_have_text("Run pack was not saved")
+    expect(row.get_by_role("heading")).to_have_text("Needs you: Run pack")
     expect(row.locator("img")).to_have_count(0)
 
 
@@ -216,8 +216,8 @@ def test_the_waiting_list_shows_a_control_with_no_item(phone, gateway) -> None:
     expect(rows).to_have_count(2)
     expect(rows.get_by_role("heading")).to_have_text(["Run pack", "Save recipe"])
     expect(rows.locator("img")).to_have_count(0)
-    expect(rows.nth(1)).to_contain_text("Refused: StableNew on the PC does not offer this yet.")
-    expect(rows.get_by_role("button", name="Choose again")).to_have_count(0)
+    expect(rows.nth(1)).to_contain_text("Needs you: the PC does not offer this yet.")
+    expect(rows.get_by_role("button", name="Try again")).to_have_count(0)
 
 
 def test_a_waiting_controls_settings_are_named_by_its_own_set(phone, gateway) -> None:

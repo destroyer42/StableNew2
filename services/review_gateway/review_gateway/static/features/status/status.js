@@ -40,7 +40,7 @@ const UPDATE_REASONS = {
   busy_timeout: "the running job did not finish within an hour; the queue continues",
   updater_failed: "the updater could not be started",
   updater_lost: "the updater stopped without a result; check the PC at the desk",
-  old_app_did_not_exit: "StableNew did not exit, so nothing was changed",
+  old_app_did_not_exit: "The app on the PC did not exit, so nothing was changed",
   checkout_changed: "the checkout changed after the check; it was left as it was",
   merge_failed: "the fast-forward failed; the checkout was left as it was",
   rolled_back: "the new version did not start; the PC went back to the previous version",
@@ -89,8 +89,8 @@ function receiptText(update, reasonCode) {
   if (update && update.status === "applied") {
     const health =
       update.health === "confirmed"
-        ? "StableNew started."
-        : "StableNew was started but did not confirm it is running (health unconfirmed); check it when you can.";
+        ? "The app on the PC started."
+        : "The app on the PC was started but did not confirm it is running (health unconfirmed); check it when you can.";
     return `Updated ${shortSha(update.old_sha)} → ${shortSha(update.new_sha)}. ${health}`;
   }
   const reason = (update && update.reason_code) || reasonCode;
@@ -107,7 +107,7 @@ function requestRow(request) {
   });
   const text =
     request.state === "pending"
-      ? "Waiting for the PC. It waits for the running job, then updates and restarts."
+      ? "Sent. It waits for the running job, then updates and restarts."
       : request.state === "superseded"
         ? "Replaced by a newer request."
         : receiptText(request.update, request.reason_code);
@@ -141,7 +141,7 @@ export async function showUpdate(view) {
   const nodes = [];
   const pending = data.requests.some((request) => request.state === "pending");
   if (!status) {
-    nodes.push(el("p", { class: "muted", text: "The PC has not reported yet. It reports while StableNew runs." }));
+    nodes.push(el("p", { class: "muted", text: "The PC has not reported yet. It reports while its app runs." }));
   } else {
     const checkout = status.checkout || {};
     const stale = Date.parse(data.now) - Date.parse(data.received_at) > STATUS_STALE_MS;

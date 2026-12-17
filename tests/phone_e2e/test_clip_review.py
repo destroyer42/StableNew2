@@ -4,7 +4,7 @@
 - the stage has at least 75% of the screen's height on the decide screen's five zones, and keeps it after a Delete,
   with a lane chosen and with the older PC's reason row;
 - a plain Keep is one swipe and sends no rating; ratings go with the decision as ``clip_review``;
-- Same person is there only for a clip made from a source image;
+- Same person is there only for a clip made from a source picture;
 - Undo takes the decision and its ratings back together; offline decisions are sent once;
 - a decision the PC refused comes back to be reviewed, with its ratings still set.
 
@@ -79,7 +79,7 @@ def publish_video(gateway, name: str, *, source_image: bool = False) -> dict[str
 def start(
     phone, gateway, size, *, lists=RATING_LISTS, clips=("a", "b", "c"), source=("a",)
 ) -> None:
-    """Clips (those named in ``source`` made from a source image), the PC's lists and a phone that has read them."""
+    """Clips (those named in ``source`` made from a source picture), the PC's lists and a phone that has read them."""
 
     for name in clips:
         publish_video(gateway, name, source_image=name in source)
@@ -328,7 +328,7 @@ def test_the_other_lanes_are_under_info_and_rate_is_not_one_of_them(phone, gatew
     expect(more.get_by_role("button")).to_have_text(
         ["Gallery ▾"]
     )  # Rate drops clips (#683); the rest are not in the test lists
-    expect(phone.get_by_text("Made from a source image.")).to_be_visible()
+    expect(phone.get_by_text("Made from a source picture.")).to_be_visible()
 
 
 def test_a_lane_picked_in_the_info_sheet_shuts_it_and_leaves_no_history(phone, gateway) -> None:
@@ -411,6 +411,6 @@ def test_a_decision_the_pc_refused_is_back_in_the_review_list_with_its_ratings(
     phone.goto("/#/")  # a refusal is read from the gateway: the clip is still to be reviewed
     open_clips(phone, 1)
 
-    expect(phone.locator("#state")).to_contain_text("refused: the file changed on the PC")
+    expect(phone.locator("#state")).to_contain_text("needs you: the file changed on the PC")
     expect(chip(phone, "Motion")).to_have_text("Motion ✓")
     expect(chip(phone, "Action")).to_have_text("Action yes")

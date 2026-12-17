@@ -27,8 +27,8 @@ const REFUSED = {
   no_change: "It already is that way.",
   operation_unsupported: "That job has changed. Look again.",
   provenance_unverified: "The PC cannot read how that job was made.",
-  app_busy: "StableNew was busy. Try again.",
-  app_shutting_down: "StableNew is shutting down.",
+  app_busy: "The PC was busy. Try again.",
+  app_shutting_down: "The PC is shutting down.",
 };
 
 // What the PC's codes mean for a batch.

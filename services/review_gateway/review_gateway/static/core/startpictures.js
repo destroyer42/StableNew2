@@ -27,7 +27,7 @@ export function startGrid(kinds, page, tile) {
     older.disabled = true;
     const more = await startPage(kinds, next);
     older.disabled = false;
-    if (!more) return toast("The gateway is not reachable from this phone.");
+    if (!more) return toast("The PC is not reachable from this phone.");
     grid.append(...more.items.map((item, index) => tile(item, count + index)));
     count += more.items.length;
     next = more.next;

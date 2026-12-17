@@ -1,4 +1,4 @@
-// PHONE-BATCH PB-4: Step through. One picture at a time, full screen: a tap on Face, Hands, Both, Tweak or Clip MARKS it and
+// PHONE-BATCH PB-4: Step through. One picture at a time, full screen: a tap on Face, Hands, Both, Edit prompt or Clip MARKS it and
 // moves on; nothing is sent while stepping. Marks are kept on this phone (a reload does not lose them). Done lists what was
 // marked, and each kind then opens the settings sheet and summary of its own package (Do ▾ > Fix face, Tweak prompt, Make
 // clips), one after another, each of which can be left for later. The sheets are the existing ones: this file only
@@ -21,11 +21,11 @@ const KINDS = [
   { id: "fix_face", mark: "Face", fix: true },
   { id: "fix_hands", mark: "Hands", fix: true },
   { id: "fix_both", mark: "Both", fix: true },
-  { id: "tweak", mark: "Tweak" },
+  { id: "tweak", mark: "Edit prompt" },
   { id: "clip", mark: "Clip" },
 ];
 const kindOf = (id) => KINDS.find((kind) => kind.id === id);
-const label = (kind) => (kind.fix ? actionLabel(kind.id) : kind.id === "tweak" ? "Tweak prompt" : "Make clips");
+const label = (kind) => (kind.fix ? actionLabel(kind.id) : kind.id === "tweak" ? "Edit prompt" : "Make clips");
 const short = (kind) => (kind.fix ? actionLabel(kind.id) : kind.mark); // "Fix hands 7 · Tweak 3 · Clip 4"
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const button = (text, onclick, extra = {}) => el("button", { type: "button", text, onclick, ...extra });
@@ -191,7 +191,7 @@ function openDone() {
   if (!counts.length) {
     return sheet(
       el("h2", { text: "Nothing marked yet" }),
-      el("p", { class: "muted", text: "Tap Face, Hands, Both, Tweak or Clip to mark a picture." }),
+      el("p", { class: "muted", text: "Tap Face, Hands, Both, Edit prompt or Clip to mark a picture." }),
       el("div", { class: "sheet-actions" }, [button("Keep stepping", closeSheet, { class: "primary" })]),
     );
   }
@@ -208,7 +208,7 @@ function openDone() {
   sheet(
     el("h2", { text: `${total} marked` }),
     el("p", { class: "step-counts", text: counts.map(({ kind, count }) => `${short(kind)} ${count}`).join(" · ") }),
-    el("p", { class: "muted", text: "Each kind opens its own settings and summary. Nothing is queued until you press Queue there; a kind you leave keeps its marks." }),
+    el("p", { class: "muted", text: "Each kind opens its own options and summary. Nothing is queued until you press Queue there; a kind you leave keeps its marks." }),
     ...rows,
     el("p", { class: "muted", text: `${plural(run.items.length - total, "picture")} not marked.` }),
     el("div", { class: "sheet-actions" }, [button("Keep stepping", closeSheet)]),

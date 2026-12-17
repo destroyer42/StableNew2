@@ -85,10 +85,10 @@ function stateOf(pack) {
 // The run's settings say "as the desktop has it" where the shared form says "as the image has it".
 function desktopWording(node) {
   for (const option of node.querySelectorAll("option")) {
-    if (option.textContent === "As the image has it") option.textContent = "As the desktop has it";
+    if (option.textContent === "As the picture has it") option.textContent = "As the PC has it";
   }
-  for (const input of node.querySelectorAll("input[placeholder='As the image has it']")) {
-    input.placeholder = "As the desktop has it";
+  for (const input of node.querySelectorAll("input[placeholder='As the picture has it']")) {
+    input.placeholder = "As the PC has it";
   }
 }
 
@@ -143,7 +143,7 @@ function editSheet(pack, row, state, redraw) {
     variations?.node,
     error,
     el("div", { class: "sheet-actions" }, [
-      el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
+      el("button", { type: "button", text: "Close", onclick: closeSheet }),
       edit.positive !== undefined || edit.negative !== undefined || changes
         ? el("button", { type: "button", text: "The pack's words", onclick: reset })
         : null,
@@ -171,7 +171,7 @@ function rowNode(pack, row, state, changed, redraw) {
   });
   editing.disabled = !row.known; // only the whole row can be edited
   const varied = Object.entries(state.slots[row.index] || {});
-  const slots = varied.map(([name, values]) => `[[${name}]] ${plural(values.length, "value")}`).join(", ");
+  const slots = varied.map(([name, values]) => `[[${name}]] ${plural(values.length, "variation")}`).join(", ");
   return el("div", { class: `pack-row${edit || slots ? " edited" : ""}` }, [
     tick,
     el("div", { class: "pack-row-body" }, [
@@ -214,7 +214,7 @@ function countText(state, adjust, meta) {
   if (each.some((number) => number !== 1)) {
     text += new Set(each).size === 1 ? ` × ${plural(each[0], "variation")}` : `, (${each.join(" + ")}) variations`;
   }
-  if (!runs) return `${text} · batch runs as the desktop has them`;
+  if (!runs) return `${text} · batch runs as the PC has them`;
   return `${text} × ${plural(runs, "batch run")} = ${plural(sum(each) * runs, "job")}`;
 }
 

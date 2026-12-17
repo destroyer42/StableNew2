@@ -11,7 +11,7 @@ const STATES = {
   open: "to rate",
   partly: "partly done",
   refused: "not accepted",
-  submitted: "waiting for the PC",
+  submitted: "sent",
   done: "done",
 };
 
@@ -43,7 +43,7 @@ export function entry(unavailable = () => {}) {
 
 const groups = [
   ["To rate", ["refused", "partly", "open"]],
-  ["Waiting for the PC", ["submitted"]],
+  ["Sent", ["submitted"]],
   ["Done", ["done"]],
 ];
 

@@ -23,9 +23,9 @@ def test_a_decision_the_gateway_will_not_take_is_kept_as_not_saved(phone, gatewa
     release_held(phone)
 
     lost = phone.locator("#rejected")
-    expect(lost).to_have_text("1 not saved")
+    expect(lost).to_have_text("Needs you: 1")
     lost.click()
-    expect(phone.get_by_role("heading", name="Keep was not saved")).to_be_visible()
+    expect(phone.get_by_role("heading", name="Needs you: Keep")).to_be_visible()
     expect(phone.get_by_role("button", name="Try again")).to_be_visible()
     assert decisions(gateway.outbox()) == []
 
@@ -40,7 +40,7 @@ def test_a_decision_made_while_the_gateway_is_unreachable_is_sent_once_when_it_i
     phone.context.route("**/api/decisions", lambda route: route.abort("internetdisconnected"))
     phone.get_by_role("button", name="Keep", exact=True).click()
     release_held(phone)
-    expect(phone.locator("#unsent")).to_have_text("1 unsent")
+    expect(phone.locator("#unsent")).to_have_text("1 saved on this phone")
     assert decisions(gateway.outbox()) == []
 
     phone.context.unroute("**/api/decisions")

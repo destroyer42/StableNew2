@@ -72,7 +72,7 @@ def test_a_clean_editor_reloads_with_the_newer_copy(phone, gateway) -> None:
     pc_sends(phone, gateway, [THEIRS, TWO])
 
     expect(box(phone, "Motion words")).to_have_value("bows")
-    expect(phone.locator(".recipe-notice")).to_contain_text("Updated from the desktop")
+    expect(phone.locator(".recipe-notice")).to_contain_text("Updated from the PC")
     expect(phone.get_by_text("Revision 4", exact=False)).to_be_visible()
 
 
@@ -83,7 +83,7 @@ def test_an_edited_editor_names_what_changed_and_keeps_the_edits_until_told(phon
 
     banner = phone.locator(".recipe-banner")
     expect(banner).to_be_visible()
-    expect(banner).to_contain_text("Updated from the desktop")
+    expect(banner).to_contain_text("Updated from the PC")
     expect(banner).to_contain_text("Motion words")
     expect(box(phone, "Motion words")).to_have_value("mine")
 
@@ -99,7 +99,7 @@ def test_an_edited_editor_names_what_changed_and_keeps_the_edits_until_told(phon
     expect(phone.get_by_text("This recipe changed on the PC after you opened it.")).to_be_visible()
     phone.get_by_role("button", name="Load theirs").click()
     expect(box(phone, "Motion words")).to_have_value("bows")
-    expect(phone.locator(".recipe-notice")).to_contain_text("Updated from the desktop")
+    expect(phone.locator(".recipe-notice")).to_contain_text("Updated from the PC")
 
 
 def test_load_theirs_from_the_banner_replaces_the_edits(phone, gateway) -> None:

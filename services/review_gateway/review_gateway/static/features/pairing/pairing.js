@@ -38,7 +38,7 @@ export function showPairing(offered = "", canGoBack = false) {
   const label = el("input", { name: "label", maxlength: "64", "aria-label": "Phone name", value: "Phone" });
   const error = el("p", { class: "error", role: "alert" });
   const form = el("form", { class: "pair" }, [
-    el("p", { text: "In StableNew on the PC, create a pairing code and enter it here within five minutes." }),
+    el("p", { text: "On the PC, create a pairing code and enter it here within five minutes." }),
     el("p", {
       class: "muted",
       text:
@@ -66,7 +66,7 @@ export function showPairing(offered = "", canGoBack = false) {
           ? "Too many attempts. Wait ten minutes."
           : failure.status === 403
             ? "That code did not work. Codes last five minutes and work once."
-            : "Could not reach the gateway.";
+            : "Could not reach the PC.";
     }
   });
   code.value = offered;

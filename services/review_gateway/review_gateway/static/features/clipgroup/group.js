@@ -37,7 +37,7 @@ import { runName } from "../../core/text.js";
 const BY = "clipgroup"; // a decision made here puts away the chip row of an earlier one
 const VIEW_KEY = "rg.clipGroupView";
 const WORDS = { open: "to decide", held: "in a lane", kept: "kept", favorite: "favorite", deleted: "deleted", reviewed: "reviewed" };
-const PROGRESS = { sending: " · sending…", waiting: " · waiting for PC", refused: " · refused", rejected: " · not saved", applied: "" };
+const PROGRESS = { sending: " · saved on this phone", waiting: " · sent", refused: " · needs you", rejected: " · needs you", applied: "" };
 
 // The clip marked Best on this phone, by group (the key of the clip). Lost when the page is loaded again.
 const marks = new Map();
@@ -126,7 +126,7 @@ function render({ item, step, advance, rerender }, id, members) {
     else marks.delete(id);
     draw();
   }, "cg-best");
-  const membersRow = el("div", { class: "cr-row cr-members", role: "group", "aria-label": "Variants" }, [...picks, flip, best]);
+  const membersRow = el("div", { class: "cr-row cr-members", role: "group", "aria-label": "Variations" }, [...picks, flip, best]);
 
   // --- the choices --------------------------------------------------------------------------------------------------
   const previous = button("‹", "Previous item", () => step(-1));

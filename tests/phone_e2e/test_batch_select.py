@@ -280,7 +280,7 @@ def test_do_in_a_grid_is_given_the_selection_in_screen_order_and_a_group_as_its_
     expect(sheet.locator("h2")).to_have_text("Do with 3 selected")
     expect(sheet.locator(".do-entry")).to_contain_text("Try this")
     expect(sheet.locator(".do-entry")).to_contain_text("3 of 3")
-    sheet.get_by_role("button", name="Cancel").click()
+    sheet.get_by_role("button", name="Close").click()
     expect(sheet).to_have_count(0)
     expect(status(phone)).to_have_text("3 selected")  # a cancelled sheet keeps the selection
 

@@ -27,7 +27,7 @@ const row = (recipe) =>
   el("button", { type: "button", class: "run recipe-row", onclick: () => (location.hash = `#/recipes/${encodeURIComponent(recipe.id)}`) }, [
     el("h2", { text: recipe.name }),
     el("p", { class: "muted", text: forLine(recipe) }),
-    el("p", { class: "recipe-values", text: valuesLine(recipe.target, recipe.values) || "No values" }),
+    el("p", { class: "recipe-values", text: valuesLine(recipe.target, recipe.values) || "No settings" }),
   ]);
 
 export async function showList(params, view) {
@@ -45,10 +45,10 @@ export async function showList(params, view) {
     "Recipes",
     true,
     found.length
-      ? el("p", { class: "muted", text: "Use one from a settings form: open Adjust settings, then Recipes." })
+      ? el("p", { class: "muted", text: "Use one from a request form: open Adjust options, then Recipes." })
       : el("p", {
           class: "muted",
-          text: "No recipes yet. Under any settings form, Save as recipe keeps those settings on the PC.",
+          text: "No recipes yet. Under any request form, Save as recipe keeps those options on the PC.",
         }),
     may ? starter() : null,
     order?.bar,
@@ -150,7 +150,7 @@ export async function showRecipe(params, view) {
     el("p", { class: "muted", text: forLine(recipe) }),
     el("p", { text: `Fills: ${recipe.applies.map((target) => FORMS[target] || target).join(", ")}.` }),
     ...values.map(([key]) => el("p", { class: "recipe-value", text: valuesLine(recipe.target, { [key]: recipe.values[key] }) })),
-    values.length ? null : el("p", { class: "muted", text: "It holds no values." }),
+    values.length ? null : el("p", { class: "muted", text: "It holds no settings." }),
     el("p", { class: "muted", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }),
     may
       ? el("div", { class: "tools" }, [

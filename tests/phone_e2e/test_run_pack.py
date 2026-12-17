@@ -197,11 +197,11 @@ def test_a_pack_run_with_an_edited_row_and_settings_is_summarised_then_queued(
     phone.get_by_role("button", name="Use for this run").click()
     expect(phone.get_by_label("Row 2", exact=True)).to_be_checked()  # an edited row is run
     expect(phone.locator(".pack-row.edited")).to_contain_text("old oak in the snow, low sun")
-    expect(phone.get_by_text("2 rows · batch runs as the desktop has them")).to_be_visible()
+    expect(phone.get_by_text("2 rows · batch runs as the PC has them")).to_be_visible()
 
-    phone.get_by_text("Adjust settings").click()
+    phone.get_by_text("Adjust options").click()
     expect(phone.get_by_label("Checkpoint").locator("option").first).to_have_text(
-        "As the desktop has it"
+        "As the PC has it"
     )
     phone.get_by_label("Batch runs").fill("2")
     expect(phone.get_by_text("2 rows × 2 batch runs = 4 jobs")).to_be_visible()
@@ -278,7 +278,7 @@ def test_too_many_jobs_are_refused_before_asking(phone, gateway) -> None:
     gateway.outbox_page()
     open_pack(phone, gateway)
     phone.get_by_role("button", name="All rows").click()
-    phone.get_by_text("Adjust settings").click()
+    phone.get_by_text("Adjust options").click()
     phone.get_by_label("Batch runs").fill("100")
     phone.get_by_role("button", name="Check and queue").click()
 
@@ -313,7 +313,7 @@ def test_the_global_prompts_are_offered_with_the_desktops_values_and_sent_only_w
     open_pack(phone, gateway)
 
     phone.get_by_label("Row 1", exact=True).check()
-    phone.get_by_text("Adjust settings").click()
+    phone.get_by_text("Adjust options").click()
     negative = phone.get_by_label("Global negative prompt")
     expect(negative).to_have_attribute("placeholder", re.compile("blurry, watermark"))
     expect(phone.get_by_label("Add global negative")).to_be_checked()  # the desktop's own

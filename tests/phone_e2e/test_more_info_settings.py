@@ -1,4 +1,4 @@
-"""MORE-INFO-2 in a real browser: More info's full prompt and settings, Copy, and Save as recipe.
+"""MORE-INFO-2 in a real browser: More info's full prompt and the settings used, Copy, and Save as recipe.
 
 - a PC that says it takes ``item_settings`` is asked once, when More info opens, and its answer is shown as text: the
   checkpoint, sampler, steps, size, seed and each prompt, with a Copy button that puts that prompt on the clipboard
@@ -103,13 +103,15 @@ def answered(phone, gateway, item: dict[str, Any]):
         asked["record_id"],
         receipt={
             "action_summary": summary(
-                gateway, "item_settings", "The prompt and settings this picture was made with."
+                gateway,
+                "item_settings",
+                "The prompt and the settings used this picture was made with.",
             ),
             "result": {"item_settings": FOUND},
         },
     )
     panel = hook(phone, "triage.info-sheet").locator("[data-hook='info.panel']")
-    expect(panel.get_by_role("heading", name="Full settings")).to_be_visible()
+    expect(panel.get_by_role("heading", name="Settings used")).to_be_visible()
     return panel
 
 
@@ -138,7 +140,7 @@ def test_more_info_shows_the_full_settings_and_copies_a_prompt(phone, gateway) -
 
     hook(phone, "triage.info-close").click()  # closed and opened again: the PC is not asked again
     hook(phone, "triage.info").click()
-    expect(panel.get_by_role("heading", name="Full settings")).to_be_visible()
+    expect(panel.get_by_role("heading", name="Settings used")).to_be_visible()
     phone.wait_for_timeout(500)
     assert not controls(gateway, "item_settings")
 
@@ -185,7 +187,7 @@ def test_with_the_pc_away_the_panel_says_when_the_settings_appear(phone, gateway
 
     panel = hook(phone, "triage.info-sheet").locator("[data-hook='info.panel']")
     expect(
-        panel.get_by_text("The full prompt and settings appear here when the PC is back.")
+        panel.get_by_text("The full prompt and the settings used appear here when the PC is back.")
     ).to_be_visible()
     expect(panel.get_by_text("Seed: 42", exact=True)).to_be_visible()  # the panel as it was
     assert not controls(gateway, "item_settings")
@@ -196,5 +198,5 @@ def test_an_older_pc_is_never_asked(phone, gateway) -> None:
 
     panel = hook(phone, "triage.info-sheet").locator("[data-hook='info.panel']")
     expect(panel.get_by_text("Seed: 42", exact=True)).to_be_visible()
-    expect(panel.get_by_role("heading", name="Full settings")).to_have_count(0)
+    expect(panel.get_by_role("heading", name="Settings used")).to_have_count(0)
     assert not controls(gateway, "item_settings")

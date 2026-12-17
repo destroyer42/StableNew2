@@ -130,7 +130,7 @@ def test_the_clip_lab_makes_two_variants_after_the_confirmation(phone, gateway) 
     phone.get_by_label("Show experimental").check()
     expect(phone.get_by_label("Engine").locator("option")).to_have_count(2)
     expect(phone.get_by_label(SENTENCE)).to_have_count(0)
-    phone.get_by_text("Try variants").click()
+    phone.get_by_text("Try variations").click()
     phone.get_by_label("Vary").select_option("workflow_id")
     phone.get_by_role("checkbox", name="A14B full picture").check()
     phone.get_by_role("checkbox", name="LTX-2.5").check()
@@ -179,7 +179,7 @@ def test_an_untouched_clip_sheet_asks_for_todays_make_video(phone, gateway) -> N
     paired(phone, gateway)
     phone.get_by_role("button", name="Review all (1)").click()
 
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
 
     assert latest(gateway, "prepare")["action_request"] == {
@@ -194,7 +194,7 @@ def test_smooth_playback_starts_ticked_and_only_an_off_is_sent(phone, gateway) -
     paired(phone, gateway)
     phone.get_by_role("button", name="Review all (1)").click()
 
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     box = phone.get_by_role("checkbox", name="Smooth playback")
     expect(box).to_be_checked()
     box.uncheck()
@@ -248,7 +248,7 @@ def test_variants_are_compared_side_by_side_and_decided(phone, gateway) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
     phone.get_by_role("button", name="Review all (2)").click()
 
-    expect(phone.get_by_text("2 variants · 2 to decide")).to_be_visible()
+    expect(phone.get_by_text("2 variations · 2 to decide")).to_be_visible()
     for label in ("Length 2.1 s", "Length 5.1 s"):
         expect(phone.locator(f'figure[data-label="{label}"]')).to_be_visible()
     phone.get_by_role("button", name="Flip", exact=True).click()
@@ -263,12 +263,12 @@ def test_variants_are_compared_side_by_side_and_decided(phone, gateway) -> None:
     ).to_be_enabled()  # the test clips are not playable; a failed load can still be decided
     phone.wait_for_timeout(300)
     keep.click()
-    expect(phone.get_by_text("2 variants · 1 to decide")).to_be_visible()
+    expect(phone.get_by_text("2 variations · 1 to decide")).to_be_visible()
     drop = phone.get_by_role("button", name="Delete Length 5.1 s", exact=True)
     expect(drop).to_be_enabled()
     phone.wait_for_timeout(300)
     drop.click()
-    expect(phone.get_by_text("2 variants")).to_have_count(
+    expect(phone.get_by_text("2 variations")).to_have_count(
         0
     )  # every clip has a decision: review moves on
     release_held(phone)

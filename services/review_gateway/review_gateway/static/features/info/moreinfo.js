@@ -20,7 +20,7 @@ function lines(item) {
   const model = info.model && full && info.model !== full ? `${info.model} (${full})` : full || info.model;
   const prompt = [
     info.prompt_number ? `prompt ${info.prompt_number}` : "",
-    info.variant ? `variant ${info.variant}` : "",
+    info.variant ? `variation ${info.variant}` : "",
   ];
   const made = info.made_at || item.created_at;
   return [
@@ -31,13 +31,13 @@ function lines(item) {
     ["Made", made ? new Date(made).toLocaleString() : ""],
     ["Seed", info.seed || display.seed],
     ["Batch", info.batch || batch.name],
-    ["Phone settings", info.phone_settings],
+    ["Options from the phone", info.phone_settings],
     ["Duration", item.duration_s ? `${item.duration_s} s` : ""],
     ["File", info.file_name],
   ].filter(([, value]) => value);
 }
 
-// -- MORE-INFO-2: the full prompt and settings ---------------------------------------------------------------------
+// -- MORE-INFO-2: the full prompt and the settings used ---------------------------------------------------------------------
 
 const MAX_KEPT = 40;
 const kept = new Map(); // the PC's answers this session, by the item's digest: the job behind a file never changes
@@ -124,7 +124,7 @@ function imageNodes(found) {
 function settingsNodes(item, found, slots) {
   const recipe = found.recipe && slots ? slots.render("info.recipe", { item, target: found.recipe.for, values: found.recipe.values }) : [];
   return [
-    el("h3", { text: "Full settings" }),
+    el("h3", { text: "Settings used" }),
     ...(found.kind === "clip" ? clipNodes(found) : imageNodes(found)),
     ...recipe,
   ];
@@ -135,7 +135,7 @@ const said = (text) => [el("p", { class: "muted", text })];
 // What the PC answers for one item: {found} or {text}; nothing is queued, and an ask is never left waiting for the PC.
 async function ask(item, alive) {
   if (kept.has(item.sha256)) return kept.get(item.sha256);
-  if (await pcAway()) return { text: "The full prompt and settings appear here when the PC is back." };
+  if (await pcAway()) return { text: "The full prompt and the settings used appear here when the PC is back." };
   try {
     const { record_id: recordId } = await sendRequest({
       control: "item_settings",
@@ -157,7 +157,7 @@ async function ask(item, alive) {
     return told;
   } catch (error) {
     if (error.status === 429) return { text: "Too many requests from this phone for now." };
-    return { text: "The full prompt and settings appear here when the PC is back." };
+    return { text: "The full prompt and the settings used appear here when the PC is back." };
   }
 }
 
@@ -169,7 +169,7 @@ function settingsBlock(item, slots) {
   block.load = async () => {
     if (asked) return;
     asked = true;
-    block.replaceChildren(...said("Reading the full prompt and settings from the PC…"));
+    block.replaceChildren(...said("Reading the full prompt and the settings used from the PC…"));
     const told = await ask(item, () => block.isConnected);
     if (!told) {
       asked = false; // the panel was closed before the PC answered: ask again next time

@@ -38,7 +38,7 @@ function suggestionNode(target, answer, suggestion) {
       suggestion: answer.suggestion_id,
     });
     apply.disabled = true;
-    apply.textContent = "Applied";
+    apply.textContent = "Done";
     toast("Filled in. Check the changes, then queue.");
   });
   return el("div", { class: "assist-suggestion" }, [
@@ -90,9 +90,9 @@ function wordsBox(context, panel, again) {
     el("label", { class: "assist-words" }, [el("span", { text: "What did you want? (optional)" }), input]),
     el("p", {
       class: "muted",
-      text: "The AI reads this form's settings, your words and any finding it saved that you can see. It may also read what you keep with this model. It does not see the picture.",
+      text: "The AI reads this form's options, your words and any finding it saved that you can see. It may also read what you keep with this model. It does not see the picture.",
     }),
-    el("div", { class: "assist-row" }, [button("Cancel", () => panel.replaceChildren()), button("Ask the AI", go, true)]),
+    el("div", { class: "assist-row" }, [button("Close", () => panel.replaceChildren()), button("Ask the AI", go, true)]),
   );
   input.focus();
 }

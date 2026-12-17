@@ -267,9 +267,7 @@ def test_without_the_section_nothing_is_offered(phone, gateway) -> None:
     expect(phone.get_by_role("button", name="Review all (1)")).to_be_visible()
     expect(phone.locator(".learned-row")).to_have_count(0)
     phone.goto("/#/learned")
-    expect(
-        phone.get_by_text("StableNew on the PC has not offered anything here yet.")
-    ).to_be_visible()
+    expect(phone.get_by_text("The PC has not offered anything here yet.")).to_be_visible()
 
 
 def test_the_picture_keeps_its_three_quarters_with_cards_waiting(phone, gateway) -> None:
@@ -334,7 +332,7 @@ def test_test_it_offers_the_kept_stage_of_each_picture_and_never_a_deleted_one(
             "(it was deleted or moved). Pick another picture."
         )
     ).to_be_visible()
-    phone.get_by_role("button", name="Cancel").click()
+    phone.get_by_role("button", name="Close").click()
 
     phone.get_by_role("button", name="Test with picture 2").click()
     phone.get_by_role("button", name="Ask the PC").click()

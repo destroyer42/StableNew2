@@ -143,15 +143,15 @@ function sheetFor(item, action, extra = {}, note = "") {
     action !== "make_video"
       ? null
       : known.video.available
-        ? el("p", { class: "muted", text: known.video.label || "Make Video" })
-        : warningBlock({ title: "The PC had no approved Make Video workflow.", why: "It checks again when it takes the request." });
+        ? el("p", { class: "muted", text: known.video.label || "Make clip" })
+        : warningBlock({ title: "The PC had no approved clip workflow.", why: "It checks again when it takes the request." });
   sheet(
     el("h2", { text: label }),
     el("p", { class: "muted", text: `${presence()}${picker ? asOf : ""}` }),
     note ? el("p", { text: note }) : null,
     picker ? el("p", { class: "muted", text: PICKERS[action] }) : null,
     words ? el("p", { class: "muted", text: words.hint }) : null,
-    action === "more_like_this" ? el("p", { class: "muted", text: "4 new images, each with a new seed." }) : null,
+    action === "more_like_this" ? el("p", { class: "muted", text: "4 new pictures, each with a new seed." }) : null,
     picker && !choices.length ? el("p", { text: "The PC has not listed any checkpoints yet." }) : null,
     picker ? el("div", { class: "choices", role: "group", "aria-label": "Options" }, buttons.map(([button]) => button)) : null,
     input,
@@ -161,7 +161,7 @@ function sheetFor(item, action, extra = {}, note = "") {
     alreadyWaiting(item, action) ? warningBlock({ title: "Already waiting. Queue another?" }) : null,
     error,
     el("p", { class: "muted", text: AWAY_SAVE }),
-    el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Cancel", onclick: closeSheet }), queue]),
+    el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Close", onclick: closeSheet }), queue]),
   );
   select();
 }
@@ -186,7 +186,7 @@ function notReady(item, action, answer) {
 function unreachable(item, action) {
   if (NOT_DEFERRABLE.has(action) || !usable()) return false;
   lostGateway();
-  sheetFor(item, action, asked, "The request is saved on this phone and sent when the gateway is reachable.");
+  sheetFor(item, action, asked, "The request is saved on this phone and sent when the PC is reachable.");
   return true;
 }
 
@@ -222,13 +222,13 @@ async function leave(item, action, extra, recordId, step) {
     state = (await api(`/api/actions/${recordId}/cancel`, {})).state;
   } catch {
     // a prepare admits nothing, so one left behind is harmless; a confirm is not converted without knowing
-    if (step === "confirm") return say("Could not reach the gateway, so the request was left as it is.");
+    if (step === "confirm") return say("Could not reach the PC, so the request was left as it is.");
   }
   if (step !== "confirm") return sheetFor(item, action, extra);
   if (state === "cancelled") return add(item, action, extra);
   if (state === "refused") {
     markRework(item, false);
-    return say("The PC has already refused this request. Ask again to see why.");
+    return say("The PC has already turned down this request. Ask again to see why.");
   }
   say("The PC already has this request. Its result appears when it runs.");
 }

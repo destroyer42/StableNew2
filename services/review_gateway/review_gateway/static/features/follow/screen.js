@@ -46,7 +46,7 @@ function wordsSheet(held, done) {
     el("p", { class: "muted", text: "How the picture should look while it moves. Empty: the default, shown on the summary." }),
     input,
     el("div", { class: "sheet-actions" }, [
-      button("Cancel", closeSheet),
+      button("Close", closeSheet),
       button("Done", () => (closeSheet(), done(input.value.replace(CLEAN, " ").trim().slice(0, WORDS_MAX))), { class: "primary" }),
     ]),
   );
@@ -60,7 +60,7 @@ function seedSheet(held, done) {
     el("p", { class: "muted", text: "The same seed with the same choices gives the same clip. Empty: a new seed each time." }),
     input,
     el("div", { class: "sheet-actions" }, [
-      button("Cancel", closeSheet),
+      button("Close", closeSheet),
       button("Done", () => (closeSheet(), done(/^[0-9]{1,10}$/.test(input.value.trim()) ? Number(input.value.trim()) : null)), { class: "primary" }),
     ]),
   );
@@ -83,8 +83,8 @@ function variantsSheet(held, done) {
   drawList();
   const set = (vary, varied = []) => (closeSheet(), done({ vary, varied }));
   sheet(
-    el("h2", { text: "Try variants" }),
-    el("div", { class: "chips", role: "group", "aria-label": "Variants" }, [
+    el("h2", { text: "Try variations" }),
+    el("div", { class: "chips", role: "group", "aria-label": "Variations" }, [
       button("None", () => set(""), { "aria-pressed": String(held.vary === "") }),
       button("Fit and not lined up", () => set("align"), { "aria-pressed": String(held.vary === "align") }),
     ]),
@@ -92,7 +92,7 @@ function variantsSheet(held, done) {
     list,
     error,
     el("div", { class: "sheet-actions" }, [
-      button("Cancel", closeSheet),
+      button("Close", closeSheet),
       button("Try these movements", () => {
         if (picked.size < 2) return void (error.textContent = `Choose 2 to ${MAX_VARIANTS} movements to try.`);
         set("motion_asset", [...picked]);
@@ -121,7 +121,7 @@ function screen(view) {
   if (clip) start.removeAttribute("autoplay");
   const stage = el("div", { class: "stage" }, [start]);
   const movementRow = el("div", { class: "follow-movements", role: "group", "aria-label": "Movement" });
-  const controls = el("div", { class: "follow-controls", role: "group", "aria-label": "Settings" });
+  const controls = el("div", { class: "follow-controls", role: "group", "aria-label": "Options" });
   const error = el("p", { class: "error follow-error", role: "alert" });
   const change = (changes) => {
     keep(changes);
@@ -160,7 +160,7 @@ function screen(view) {
         ),
         button(held.words ? "Words ✓" : "Words", () => wordsSheet(held, (words) => change({ words }))),
         button(held.seed === null ? "Seed" : `Seed ${held.seed}`, () => seedSheet(held, (seed) => change({ seed }))),
-        button(held.vary ? "Variants ✓" : "Variants", () => variantsSheet(held, change)),
+        button(held.vary ? "Variations ✓" : "Variations", () => variantsSheet(held, change)),
       ].filter(Boolean),
     );
   }
@@ -184,7 +184,7 @@ export async function showFollow(view) {
   if (!canQueue()) return nothing("This phone may not queue work on the PC.");
   await Promise.all([refreshSection(NAME), refreshSection("motions")]);
   if (!view.alive()) return;
-  if (!engine()) return nothing("StableNew on the PC does not offer Follow a movement yet.");
+  if (!engine()) return nothing("The PC does not offer Follow a movement yet.");
   if (!movements().length) return nothing("There are no movements yet. Harvest one from a clip first.");
   if (!find(draft().movement)) keep({ movement: movements()[0].id });
   if (!draft().item) return pickStart(view, (item) => (keep({ item: plain(item) }), showFollow(view)));

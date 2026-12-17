@@ -32,10 +32,10 @@ REWORK = [
     "More like this",
     "Another model",
     "Aspect ratio",
-    "Tweak prompt",
+    "Add words",
     "Edit prompt",
 ]
-CLIP = ["Make video"]
+CLIP = ["Make clip"]
 
 #: The screen's zones, and every visible control: its own size, and the part of it that is in view (a chip scrolled
 #: past its row's end is not).
@@ -123,7 +123,8 @@ def check_room(
             )
 
     triage = phone.locator(".triage")
-    for name in REWORK + CLIP:
+    # CLIP is not checked here: the Make clip chip shares its name with the sheet's action.
+    for name in REWORK:
         expect(triage.get_by_role("button", name=name, exact=True)).to_have_count(0)
     return layout
 
@@ -258,7 +259,7 @@ def test_the_strip_says_what_is_unsent_and_holds_what_the_header_did(phone, gate
     phone.context.set_offline(True)
     swipe(phone, 220, 0)  # right: keep
     release_held(phone)
-    expect(strip.locator(".strip-status")).to_have_text("1 unsent")
+    expect(strip.locator(".strip-status")).to_have_text("1 saved on this phone")
     check_room(phone, size[1], "with something unsent")
 
     hook(phone, "triage.more").click()

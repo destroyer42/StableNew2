@@ -77,7 +77,7 @@ def test_create_says_coming_soon_and_queue_leads_to_what_waits(phone, gateway) -
     tab(phone, "queue").click()
     expect(phone.locator("#view")).to_contain_text("has not sent its queue")
     hook(phone, "queued.waiting").click()
-    expect(hook(phone, "core.title")).to_have_text("Waiting for the PC")
+    expect(hook(phone, "core.title")).to_have_text("Sent")
     current(phone, "queue")
     hook(phone, "core.back").click()
     expect(hook(phone, "core.title")).to_have_text(label("core.tab.queue"))
@@ -102,7 +102,7 @@ def test_what_waits_on_the_phone_is_reachable_from_queue_without_the_gateway(
     tab(phone, "queue").click()
     expect(hook(phone, "queued.waiting")).to_contain_text("(1)")
     hook(phone, "queued.waiting").click()
-    expect(hook(phone, "core.title")).to_have_text("Waiting for the PC")
+    expect(hook(phone, "core.title")).to_have_text("Sent")
 
 
 def test_a_phone_that_may_not_queue_sees_no_waiting_list_on_the_queue_tab(phone, gateway) -> None:

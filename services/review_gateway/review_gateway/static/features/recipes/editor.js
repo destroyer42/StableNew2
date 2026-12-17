@@ -97,7 +97,7 @@ function fieldsOf(descriptors, values, target) {
 // After a save, the recipe's screen once the PC's list shows what was written (it comes on a later sync cycle).
 async function arrive(node, { name, recipe }) {
   const address = `#/recipes/${encodeURIComponent(recipe.id)}`;
-  node.replaceChildren(el("p", { class: "muted", role: "status", text: `Saved “${name}”. Waiting for the PC's list…` }));
+  node.replaceChildren(el("p", { class: "muted", role: "status", text: `Saved “${name}”. The PC's list updates shortly.` }));
   for (let looked = 0; looked < LOOKS && node.isConnected; looked += 1) {
     if ((recipeById(recipe.id)?.revision || 0) >= recipe.revision) {
       if (location.hash === address) route();

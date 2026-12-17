@@ -61,7 +61,7 @@ function away() {
 }
 
 function presence() {
-  if (offline) return "The gateway is not reachable from this phone";
+  if (offline) return "The PC is not reachable from this phone";
   const age = pcAge();
   if (age === null) return "The PC has not been seen";
   return age > STATUS_STALE_MS ? `PC last seen ${since(age)} ago` : "The PC is there";
@@ -111,8 +111,8 @@ const pendingCount = () =>
 
 // PHONE-STUCK: with nothing waiting, what is left is named as answered, never "from PC" beside a waiting list.
 function rowText() {
-  if (pendingCount()) return `Waiting for the PC (${pendingCount()}) ›`;
-  return answered().length ? `Answered by the PC (${answered().length}) ›` : "Waiting for the PC ›";
+  if (pendingCount()) return `Sent (${pendingCount()}) ›`;
+  return answered().length ? `Answered by the PC (${answered().length}) ›` : "Sent ›";
 }
 
 // PHONE-CONTROL: the way to the waiting list from the Queue tab. What is already waiting is shown even when the
@@ -129,7 +129,7 @@ function badge() {
   if (!button) return;
   const pending = pendingCount();
   const replies = answered().length;
-  button.textContent = pending ? `${pending} waiting for PC` : `${replies} answered`;
+  button.textContent = pending ? `${pending} sent` : `${replies} answered`;
   button.hidden = !pending && !replies;
 }
 
@@ -137,11 +137,11 @@ const waitingOn = (item) => Boolean(item.waiting && item.waiting.length);
 
 function mark(item) {
   return waitingOn(item) && item.state !== "rework"
-    ? el("span", { class: "badge waiting", text: "⌛", title: "A request is waiting for the PC" })
+    ? el("span", { class: "badge waiting", text: "⌛", title: "A request was sent to the PC" })
     : null;
 }
 
-const suffix = (item) => (waitingOn(item) ? " · request waiting for PC" : "");
+const suffix = (item) => (waitingOn(item) ? " · request sent" : "");
 
 // Every copy of an item in these lists, including the one a rework result is compared with: "Keep rework" deletes
 // that copy, so it must know what waits for it.

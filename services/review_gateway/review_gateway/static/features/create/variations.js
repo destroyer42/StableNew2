@@ -13,7 +13,7 @@ const WORDS = {
   nothing_usable: "None of the AI's ideas passed the PC's checks. Ask again, perhaps in other words.",
   source_changed: "The pack changed on the PC. Open it again, then ask.",
   choice_unavailable: "The PC does not offer this pack or row now.",
-  size_unsupported: "This row or its slots are too long for the AI to add to. Add values by hand.",
+  size_unsupported: "This row or its slots are too long for the AI to add to. Add variations by hand.",
   operation_unsupported: "This pack has too many slots to vary from the phone.",
   prompt_required: "Write the prompt first.",
 };
@@ -109,7 +109,7 @@ export function variationFields({ pack, meta, row, changes, boxes }) {
     const jobs = rowCount(meta, changed);
     const over = jobs > MAX_ROW_VARIATIONS ? ` (at most ${MAX_ROW_VARIATIONS})` : "";
     const held = !Object.keys(changed).length && jobs < every;
-    const why = held ? `. The pack runs ${jobs} of its ${every} combinations; changing a value here runs every ticked one.` : "";
+    const why = held ? `. The pack runs ${jobs} of its ${every} combinations; changing a variation here runs every ticked one.` : "";
     total.textContent = `This row: ${count(jobs, "variation")}${over}${why}`;
   };
 
@@ -124,7 +124,7 @@ export function variationFields({ pack, meta, row, changes, boxes }) {
     if (fixed) {
       return el("fieldset", { class: "variation-slot" }, [
         el("legend", { text: head }),
-        muted(`${count(own.get(name).count, "value")}, as the pack has them.`),
+        muted(`${count(own.get(name).count, "variation")}, as the pack has them.`),
       ]);
     }
     const found = slot(name);
@@ -136,7 +136,7 @@ export function variationFields({ pack, meta, row, changes, boxes }) {
     return el("fieldset", { class: "variation-slot" }, [
       el("legend", { text: head }),
       chips(found.values, (value) => !found.off.has(value), toggle),
-      adder(`Add a value to ${name}`, 200, "Add value", (value) => {
+      adder(`Add a variation to ${name}`, 200, "Add variation", (value) => {
         addValue(name, value);
         draw();
       }),
@@ -191,7 +191,7 @@ export function variationFields({ pack, meta, row, changes, boxes }) {
     const note = el("p", { class: "setting-from" });
     const take = () => {
       const values = item.values.filter((value) => pick.has(value));
-      if (!values.length) return void (note.textContent = "Tick at least one value.");
+      if (!values.length) return void (note.textContent = "Tick at least one variation.");
       if (known) {
         for (const value of values) addValue(item.name, value);
         draw();
@@ -204,7 +204,7 @@ export function variationFields({ pack, meta, row, changes, boxes }) {
       item.positive ? muted(item.positive) : null,
       item.why ? muted(item.why) : null,
       chips(item.values, (value) => pick.has(value), toggle),
-      button(known ? "Add these values" : "Add this slot", take),
+      button(known ? "Add these variations" : "Add this slot", take),
       note,
     ]);
   };
@@ -238,7 +238,7 @@ export function variationFields({ pack, meta, row, changes, boxes }) {
 
   const node = el("div", { class: "variations" }, [
     el("h3", { text: "Variations for this run" }),
-    muted("Each [[name]] in the prompt takes every ticked value, one picture each."),
+    muted("Each [[name]] in the prompt takes every ticked variation, one picture each."),
     list,
     adder("New slot name", 64, "Add slot", (name) => addSlot(name, [])),
     total,
@@ -251,10 +251,10 @@ export function variationFields({ pack, meta, row, changes, boxes }) {
   const read = () => {
     const found = differences();
     for (const [name, values] of Object.entries(found)) {
-      if (!values.length) return { error: `Add or tick a value for [[${name}]], or take [[${name}]] out of the prompt.` };
+      if (!values.length) return { error: `Add or tick a variation for [[${name}]], or take [[${name}]] out of the prompt.` };
     }
     if (rowCount(meta, found) > MAX_ROW_VARIATIONS) {
-      return { error: `A row takes at most ${MAX_ROW_VARIATIONS} variations: untick some values.` };
+      return { error: `A row takes at most ${MAX_ROW_VARIATIONS} variations: untick some.` };
     }
     return { slots: found };
   };

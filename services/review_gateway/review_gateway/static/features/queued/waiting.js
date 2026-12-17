@@ -26,15 +26,15 @@ const NEEDS_FORGE = new Set([
 
 function describe(entry, backendReady) {
   if (entry.state === "pending") {
-    if (!entry.delivered) return "Waiting for PC";
+    if (!entry.delivered) return "Sent";
     const forge = backendReady === false && NEEDS_FORGE.has(entry.control || entry.action);
     return forge ? "Waiting for Forge on the PC" : "The PC has it";
   }
   if (entry.state === "cancelled") return entry.delivered ? "Cancel sent" : "Cancelled";
   if (entry.state === "refused") {
     return entry.reason_code === "invalid_record"
-      ? "Refused: StableNew on the PC does not take waiting requests. Update it."
-      : `Refused: ${refusalText(entry)}`;
+      ? "Needs you: the PC does not take waiting requests. Update it."
+      : `Needs you: ${refusalText(entry)}`;
   }
   if (entry.too_late) return "Queued (too late to cancel)";
   // PHONE-STUCK: past tense, since "Queued" alone was read as still waiting. A change that queues nothing names no jobs.
@@ -51,7 +51,7 @@ async function cancel(recordId) {
     if (state === "cancelled") dismiss(recordId);
     toast(state === "cancelled" ? "Cancelled" : state === "cancel_sent" ? "Cancel sent" : "The PC already answered");
   } catch {
-    toast("Could not reach the gateway");
+    toast("Could not reach the PC");
   }
   route();
 }
@@ -89,10 +89,10 @@ function entryRow(entry) {
   };
   const buttons =
     entry.state === "pending"
-      ? [button("Cancel", () => cancel(entry.record_id))]
+      ? [button("Cancel request", () => cancel(entry.record_id))]
       : [
           entry.state === "refused" && usable() && !entry.control
-            ? button("Choose again", () => {
+            ? button("Try again", () => {
                 dismiss(entry.record_id);
                 const item = { library_id: entry.library_id, sha256: entry.sha256, kind: "image" };
                 sheetFor(item, entry.action, { text: entry.text || "", settings: entry.settings || undefined });
@@ -110,8 +110,8 @@ async function show_(view) {
   if (!view.alive() || asking !== listing) return;
   const gone = dismissed();
   const local = unsent().map((entry) =>
-    row(entry, "Not sent yet", [
-      button("Cancel", () => {
+    row(entry, "Saved on this phone", [
+      button("Cancel request", () => {
         changeList(QUEUE_KEY, without(entry.idempotency_key));
         route();
       }),
@@ -123,7 +123,7 @@ async function show_(view) {
   const waiting = [...local, ...remote.filter((e) => e.state === "pending").map(entryRow)];
   const done = remote.filter((e) => e.state !== "pending").map(entryRow);
   show(
-    waiting.length || !done.length ? "Waiting for the PC" : "Answered by the PC",
+    waiting.length || !done.length ? "Sent" : "Answered by the PC",
     true,
     el("p", { class: "muted", text: presence() }),
     ...(waiting.length ? waiting : [el("p", { class: "muted", text: "Nothing is waiting." })]),
@@ -140,10 +140,10 @@ async function show_(view) {
 // Delete archives the file, so what is waiting for it cannot run: say so first.
 function confirmDelete(proceed) {
   sheet(
-    el("h2", { text: "Delete this image?" }),
-    el("p", { text: "A request for this image is waiting. Deleting cancels it." }),
+    el("h2", { text: "Delete this picture?" }),
+    el("p", { text: "A request for this picture is waiting. Deleting cancels it." }),
     el("div", { class: "sheet-actions" }, [
-      button("Cancel", closeSheet),
+      button("Close", closeSheet),
       el("button", {
         type: "button",
         class: "kit-button kit-delete",

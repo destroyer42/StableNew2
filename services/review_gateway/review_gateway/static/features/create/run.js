@@ -18,8 +18,8 @@ const OFFER_AFTER_MS = 10000;
 const PACK_DETAILS = {
   source_changed: "The pack changed on the PC. Open it again to see its rows as they are now.",
   choice_unavailable: "The PC does not offer this pack or one of these rows now.",
-  operation_unsupported: "txt2img is switched off on the desktop, so the PC cannot run a pack now.",
-  size_unsupported: `The run is too large: the PC takes at most ${MAX_JOBS} jobs at once, and 64 variations in a row. Pick fewer rows, values or runs.`,
+  operation_unsupported: "txt2img is switched off on the PC, so the PC cannot run a pack now.",
+  size_unsupported: `The run is too large: the PC takes at most ${MAX_JOBS} jobs at once, and 64 variations in a row. Pick fewer rows, variations or runs.`,
   prompt_required: "A row's prompt is empty.",
 };
 
@@ -81,7 +81,7 @@ export async function askRun(pack, params, back, later) {
     } catch (error) {
       if (!alive()) return;
       if (!error.status && body.step === "prepare") {
-        return say(title, "The gateway is not reachable from this phone.", button("Queue when it is back", later, true));
+        return say(title, "The PC is not reachable from this phone.", button("Queue when it is back", later, true));
       }
       say(title, error.status === 429 ? "Too many requests from this phone for now." : `Not sent: ${error.code || "no connection"}.`);
     }
@@ -107,7 +107,7 @@ export async function askRun(pack, params, back, later) {
           "Queue",
           (event) => {
             event.currentTarget.disabled = true;
-            exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Waiting for the PC…");
+            exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Sent…");
           },
           true,
         ),

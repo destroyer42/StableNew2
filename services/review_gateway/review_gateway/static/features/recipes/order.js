@@ -125,7 +125,7 @@ export function ordering(card) {
       if (answer.state === "pending") return later("Sent; the PC saves the order when it is back.");
       const result = answer.receipt?.result?.recipe_order;
       if (answer.state !== "applied" || !result) {
-        status.textContent = `Not saved: ${refusalText(answer)} Cancel to see the PC's order.`;
+        status.textContent = `Needs you: ${refusalText(answer)} Cancel to see the PC's order.`;
         return;
       }
       later("Order saved.");

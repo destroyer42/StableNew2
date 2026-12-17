@@ -136,7 +136,7 @@ def test_the_tab_shows_what_runs_waits_and_finished(phone, gateway) -> None:
     expect(
         phone.locator(".queue-row", has_text="row 2").get_by_role("button", name="Run next")
     ).to_be_enabled()
-    expect(phone.get_by_role("button", name="Waiting for the PC ›")).to_be_visible()
+    expect(phone.get_by_role("button", name="Sent ›")).to_be_visible()
 
 
 def test_run_next_is_prepared_and_confirmed_with_one_tap(phone, gateway) -> None:
@@ -164,7 +164,7 @@ def test_run_next_is_prepared_and_confirmed_with_one_tap(phone, gateway) -> None
 def test_cancelling_the_running_job_asks_first_and_then_shows_stopping(phone, gateway) -> None:
     open_queue(phone, gateway, snapshot())
 
-    phone.locator(".queue-running").get_by_role("button", name="Cancel").click()
+    phone.locator(".queue-running").get_by_role("button", name="Cancel job").click()
     prepare = next_request(phone, gateway)
     answer(gateway, prepare, "Cancel the running job?", ask=True)
 
@@ -175,7 +175,7 @@ def test_cancelling_the_running_job_asks_first_and_then_shows_stopping(phone, ga
     phone.wait_for_timeout(300)
     assert controls(gateway) == [], "keeping it running sends nothing"
 
-    phone.locator(".queue-running").get_by_role("button", name="Cancel").click()
+    phone.locator(".queue-running").get_by_role("button", name="Cancel job").click()
     prepare = next_request(phone, gateway)
     answer(gateway, prepare, "Cancel the running job?", ask=True)
     sheet(phone).get_by_role("button", name="Cancel the job").click()
@@ -195,7 +195,7 @@ def test_cancelling_the_running_job_asks_first_and_then_shows_stopping(phone, ga
 def test_a_waiting_job_that_has_started_is_asked_about_before_it_is_stopped(phone, gateway) -> None:
     open_queue(phone, gateway, snapshot())
 
-    phone.locator(".queue-row", has_text="row 1").get_by_role("button", name="Cancel").click()
+    phone.locator(".queue-row", has_text="row 1").get_by_role("button", name="Cancel job").click()
     prepare = next_request(phone, gateway)
     answer(gateway, prepare, "Cancel a waiting job")
     confirm = next_request(phone, gateway)
@@ -269,8 +269,8 @@ def test_with_no_section_yet_the_tab_says_so_and_keeps_the_waiting_list(phone, g
     open_queue(phone, gateway)
 
     expect(phone.locator("#view")).to_contain_text("The PC has not sent its queue yet.")
-    phone.get_by_role("button", name="Waiting for the PC ›").click()
-    expect(phone.locator("#title")).to_have_text("Waiting for the PC")
+    phone.get_by_role("button", name="Sent ›").click()
+    expect(phone.locator("#title")).to_have_text("Sent")
     phone.get_by_role("button", name="Back").click()
     expect(phone.locator("#title")).to_have_text("Queue")
 
@@ -290,5 +290,5 @@ def test_a_forge_hold_names_the_image_jobs_and_not_the_video_ones(phone, gateway
     open_queue(phone, gateway, snapshot(held="backend"))
 
     expect(phone.locator("#view")).to_contain_text(
-        "Image jobs are waiting for Forge on the PC. Video jobs still run."
+        "Picture jobs are waiting for Forge on the PC. Clip jobs still run."
     )

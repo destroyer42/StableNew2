@@ -130,7 +130,7 @@ function render({ triage, item, clips, step, rerender, advance, showStatus }) {
     el("div", { class: "triage" }, [
       el("div", { class: "status" }, [
         el("span", { id: "state", role: "status" }),
-        el("span", { class: "muted", text: `${clips.length} variants · ${rest.length} to decide` }),
+        el("span", { class: "muted", text: `${clips.length} variations · ${rest.length} to decide` }),
       ]),
       el("div", { class: "variant-modes", role: "group", "aria-label": "Compare view" }, toggles),
       picks,

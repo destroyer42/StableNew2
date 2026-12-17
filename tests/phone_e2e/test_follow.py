@@ -199,7 +199,7 @@ def test_a_fit_that_cannot_be_done_offers_to_queue_without_lining_up(phone, gate
 
 def test_trying_both_ways_of_lining_up_is_one_request_with_variants(phone, gateway) -> None:
     open_follow_from_a_movement(phone, gateway)
-    phone.get_by_role("button", name="Variants", exact=True).click()
+    phone.get_by_role("button", name="Variations", exact=True).click()
     phone.get_by_role("button", name="Fit and not lined up").click()
     expect(phone.get_by_role("button", name="Line up: both")).to_be_visible()
 

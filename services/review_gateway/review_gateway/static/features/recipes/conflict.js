@@ -2,9 +2,9 @@
 // words and comparisons; the editor draws them.
 
 const MAX_NAME = 60;
-const FROM = { phone: "the phone", desktop: "the desktop" };
+const FROM = { phone: "the phone", desktop: "the PC" };
 
-// "Updated from the desktop, 14:05" (what is known of who and when; "Updated on the PC" when neither is).
+// "Updated from the PC, 14:05" (what is known of who and when; "Updated on the PC" when neither is).
 export function updatedLine(recipe) {
   const stamp = recipe?.updated_at ? new Date(recipe.updated_at) : null;
   const time = stamp && !Number.isNaN(stamp.getTime()) ? stamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";

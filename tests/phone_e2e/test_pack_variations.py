@@ -95,8 +95,8 @@ def test_values_by_hand_and_from_the_ai_are_counted_and_sent_for_this_run(phone,
     expect(phone.get_by_role("button", name="rain", exact=True)).to_have_attribute(
         "aria-pressed", "true"
     )
-    phone.get_by_label("Add a value to weather").fill("snow")
-    phone.get_by_role("button", name="Add value").click()
+    phone.get_by_label("Add a variation to weather").fill("snow")
+    phone.get_by_role("button", name="Add variation").click()
     phone.get_by_role("button", name="fog", exact=True).click()  # unticked
     expect(total).to_have_text("This row: 2 variations")
     assert fits_the_width(phone)
@@ -153,13 +153,13 @@ def test_values_by_hand_and_from_the_ai_are_counted_and_sent_for_this_run(phone,
     expect(total).to_have_text("This row: 2 variations")  # nothing is applied without a tap
     assert phone.locator(".sheet b").count() == 0  # the AI's words are text
     more.get_by_role("button", name="sleet", exact=True).click()  # not this one
-    more.get_by_role("button", name="Add these values").click()
+    more.get_by_role("button", name="Add these variations").click()
     new.get_by_role("button", name="Add this slot").click()
     expect(total).to_have_text("This row: 6 variations")  # rain, snow, hail x dawn, dusk
     assert fits_the_width(phone)
 
     phone.get_by_role("button", name="Use for this run").click()
-    expect(phone.locator(".pack-row.edited")).to_contain_text("[[weather]] 3 values")
+    expect(phone.locator(".pack-row.edited")).to_contain_text("[[weather]] 3 variations")
     expect(phone.get_by_text("1 row × 6 variations", exact=False)).to_be_visible()
     assert fits_the_width(phone)
     phone.get_by_role("button", name="Check and queue").click()

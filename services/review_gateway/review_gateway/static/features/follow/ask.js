@@ -38,7 +38,7 @@ function awaySheet(item, params, note) {
     el("p", { text: note }),
     ...warnings,
     el("p", { class: "muted", text: AWAY }),
-    el("div", { class: "sheet-actions" }, [button("Cancel", closeSheet), button("Queue when the PC is back", () => later(item, params), true)]),
+    el("div", { class: "sheet-actions" }, [button("Close", closeSheet), button("Queue when the PC is back", () => later(item, params), true)]),
   );
 }
 
@@ -84,7 +84,7 @@ export async function askFollow(item, params, back) {
           "Queue",
           (event) => {
             event.currentTarget.disabled = true;
-            exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Waiting for the PC…");
+            exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Sent…");
           },
           true,
         ),

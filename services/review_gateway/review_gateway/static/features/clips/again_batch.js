@@ -1,5 +1,5 @@
 // BATCH-CONTINUE: Again with changes for many clips. The same fields as one clip's (again.js) without "Try variants":
-// each clip starts from its own picture and settings, and what is changed here is changed for all of them (an empty box
+// each clip starts from its own picture and the settings used, and what is changed here is changed for all of them (an empty box
 // leaves each clip's own). The PC checks every clip; one it cannot repeat is named and the others go on.
 
 import { recipesEditable } from "../../core/catalog.js";
@@ -83,7 +83,7 @@ export function againBatchSheet(items, frame, ask, lines) {
     report.helpers(helpers.set(wanted));
   };
   const fields = [
-    el("p", { class: "muted", text: `Each of the ${many} clips starts from its own picture and settings. What you change here is changed for all of them.` }),
+    el("p", { class: "muted", text: `Each of the ${many} clips starts from its own picture and the settings used. What you change here is changed for all of them.` }),
     field("Motion preset", preset),
     field("Motion", step.node),
     field("Length", length.node),

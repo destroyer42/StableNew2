@@ -33,7 +33,7 @@ const UNAVAILABLE = {
   timed_out: "The AI on the PC took too long and was stopped. Ask again later.",
   no_answer: "The AI on the PC gave no answer it could use. Ask again, perhaps in other words.",
   refused: "The AI on the PC would not answer this.",
-  nothing_usable: "The AI's ideas did not fit this form's settings. Ask again in other words, or change a setting yourself.",
+  nothing_usable: "The AI's ideas did not fit this form's options. Ask again in other words, or change an option yourself.",
   worker_away: "The AI worker did not answer: it may be off, asleep or restarting. Ask again when it is back.",
   retry_gone:
     "The PC can no longer retry that ask: it is too old, something changed, or the uncensored model is not approved. Nothing was sent. Ask again.",
@@ -148,7 +148,7 @@ function drawAnswer(ask, look, entry) {
 function refusedText(answer, words) {
   const reason = answer.receipt?.result?.assist?.unavailable || answer.receipt?.detail;
   if (Object.hasOwn(words, reason)) return words[reason];
-  if (answer.receipt?.detail === "control_unavailable") return "StableNew on the PC does not offer this yet.";
+  if (answer.receipt?.detail === "control_unavailable") return "The PC does not offer this yet.";
   return `Not possible: ${refusalText({ ...answer, control: "assist" })}`;
 }
 

@@ -205,7 +205,7 @@ export function setupNodes(task, item, { source, keep }) {
   const status = el("p", { class: "su-status", role: "status", hook: "setup.status" });
   const changed = () => {
     drafts.set(key, draft);
-    status.textContent = "Not saved yet.";
+    status.textContent = "Not stored yet.";
   };
   const picture = stage(source, draft, tool, changed);
 
@@ -222,7 +222,7 @@ export function setupNodes(task, item, { source, keep }) {
         notes: "",
       });
     } catch (error) {
-      status.textContent = error.offline ? "Not saved: no connection." : `Not saved: ${error.reason || error.code}`;
+      status.textContent = error.offline ? "Needs you: no connection." : `Needs you: ${error.reason || error.code}`;
       return;
     }
     drafts.delete(key);
@@ -335,7 +335,7 @@ export function setupNodes(task, item, { source, keep }) {
     picture.draw();
   }
   root.append(picture.node, holder, button("Save this picture", "setup.save", save, { class: "primary" }), status);
-  if (drafts.has(key)) status.textContent = "Not saved yet.";
+  if (drafts.has(key)) status.textContent = "Not stored yet.";
   render();
   return [root];
 }

@@ -104,7 +104,7 @@ function frame(item, action, title, fields, read, attest, fill = {}, hooks = {})
       said,
       error,
       el("div", { class: "sheet-actions" }, [
-        el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
+        el("button", { type: "button", text: "Close", onclick: closeSheet }),
         el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: send, hook: "clips.ask" }),
       ]),
     );

@@ -139,7 +139,7 @@ def test_the_saved_sheet_says_which_frame_and_where_it_came_from() -> None:
 
     decoded, existing, here, nowhere = found
     assert decoded[0] == "Kept as a new picture on the PC."
-    assert decoded[1] == "Frame 4 of 10, at 0.40 s, decoded from the video. 64 × 48."
+    assert decoded[1] == "Frame 4 of 10, at 0.40 s, decoded from the clip. 64 × 48."
     assert "The clip is not changed" in decoded[2]
     assert existing[0] == "This frame was already kept. Nothing new was written."
     assert existing[1] == "Frame 4 of 10, at 0.40 s, from the frames the job saved."
