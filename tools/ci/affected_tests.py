@@ -9,7 +9,10 @@ Selected, from the committed, staged, unstaged and untracked changes:
 - changed test files, and every test file under a changed folder ``conftest.py``;
 - test files that import a changed module, directly or through a ``tests`` helper module;
 - test files that import the facade of a changed module (``workflow_catalog`` for ``workflow_catalog_wan_animate2``);
-- test files that name a changed file (a tool loaded by path, a schema, a pinned workflow or manifest).
+- test files that name a changed file (a tool loaded by path, a schema, a pinned workflow or manifest);
+- source-wide tests (``SOURCE_WIDE``, plus ``harness_policy.SOURCE_SCANS``): tests that read every file of a folder, so a
+  change under it can break them without any import. Those recorded at more than ``SLOW_SCAN_SECONDS`` are not run;
+  ``--list`` and the run name them and the command to run them (CI-GATE-WARN).
 
 The tests run with ``STABLENEW_TESTS_CI_PARITY=1``: FFmpeg, RIFE and ``nvidia-smi`` are hidden as on the hosted runner.
 
@@ -37,6 +40,7 @@ import census_weights  # noqa: E402
 
 CI_PARITY_ENV = "STABLENEW_TESTS_CI_PARITY"  # read by tests/helpers/host_isolation.py
 DEFAULT_BASE = "origin/main"
+GATEWAY_STATIC = "services/review_gateway/review_gateway/static/"
 SOURCE_TREES = ("src", "tools", "tests", "services", "scripts")
 #: Changes whose blast radius no import graph describes; only the whole census answers for them.
 WHOLE_SUITE_FILES = (
@@ -47,6 +51,59 @@ WHOLE_SUITE_FILES = (
 )
 #: Windows-only desktop journeys (minutes each). The hosted census skips them, so they are no part of parity with it.
 HOSTED_RUNNER_SKIPS = ("tests/tools/test_golden_path_journeys.py",)
+#: Tests that read every file of a folder or tree (not only what they import) and are not harness tests: any change
+#: under a listed prefix can break them. Harness tests of this kind are ``harness_policy.SOURCE_SCANS``.
+#: ``tests/tools/test_ci_affected_tests.py`` fails on a test that walks ``src`` and is in neither list.
+SOURCE_WIDE = {
+    "tests/app/test_review_gateway_sync.py": ("src/",),
+    "tests/app/test_runtime_stack_negative_p3_2.py": ("src/",),
+    "tests/conditioning/test_reference_map_service_230.py": ("src/conditioning/reference_map/",),
+    "tests/controller/test_code_health_slice1_controller.py": ("src/",),
+    "tests/controller/test_code_health_slice3_queue_owner.py": ("src/",),
+    "tests/controller/test_code_health_slice4_reprocess.py": ("src/",),
+    "tests/gui_v2/test_p4_7_one_gui_pattern.py": ("src/",),
+    "tests/gui_v2/test_single_composition_730.py": ("src/",),
+    "tests/learning_v2/test_study_catalog_870.py": ("src/learning/",),
+    "tests/pipeline/test_txt2img_path_closeout_invariants.py": ("src/", "tests/"),
+    "tests/refinement/test_refinement_layer_imports.py": ("src/refinement/",),
+    "tests/review/assist/test_assist_session_320.py": ("src/review/assist/",),
+    "tests/review_gateway_service/test_component_kit.py": (GATEWAY_STATIC,),
+    "tests/review_gateway_service/test_deploy_contract.py": ("services/review_gateway/", "src/"),
+    "tests/review_gateway_service/test_design_tokens.py": (GATEWAY_STATIC,),
+    "tests/review_gateway_service/test_feature_styles.py": (GATEWAY_STATIC,),
+    "tests/review_gateway_service/test_labels.py": (GATEWAY_STATIC,),
+    "tests/review_gateway_service/test_phone_api.py": (GATEWAY_STATIC,),
+    "tests/review_gateway_service/test_phone_sizes.py": ("tests/phone_e2e/",),
+    "tests/review_gateway_service/test_static_rules.py": (GATEWAY_STATIC,),
+    "tests/review_gateway_service/test_static_serving.py": (GATEWAY_STATIC,),
+    "tests/review_gateway_service/test_wording_lookups.py": ("tests/phone_e2e/",),
+    "tests/safety/test_forge_backend_isolation_safety.py": ("src/",),
+    "tests/safety/test_no_archive_python_modules_under_src.py": ("src/",),
+    "tests/safety/test_runtime_state_hygiene.py": ("state/", "src/state/", "data/", "presets/"),
+    "tests/system/test_architecture_enforcement_v2.py": ("src/",),
+    "tests/system/test_ci_truth_sync_v2.py": (".github/", "tools/ci/", "docs/"),
+    "tests/system/test_dev_environment_pins.py": ("src/", "tools/", ".github/", "constraints/"),
+    "tests/system/test_njr_construction_guard.py": ("src/", "tools/"),
+    "tests/system/test_quarantine_policy.py": ("tests/quarantine/",),
+    "tests/system/test_test_taxonomy_enforcement_v26.py": ("tests/",),
+    "tests/tools/test_ai_vl242_two_tier.py": ("tools/qualification/",),
+    "tests/tools/test_ci_tree_evidence.py": (".github/",),
+    "tests/tools/test_ci_validation_plan.py": (".github/",),
+    "tests/tools/test_code_map.py": ("src/", "docs/CODE_MAP.md"),
+    "tests/tools/test_img154_evidence_guard.py": ("tools/qualification/",),
+    "tests/tools/test_img154b_boundary.py": ("tools/qualification/",),
+    "tests/tools/test_limit_records_lim_proc.py": ("src/",),
+    "tests/tools/test_review_gateway_targets.py": ("src/", "tools/"),
+    "tests/utils/test_config_manager_global_prompts.py": ("presets/",),
+    "tests/utils/test_diagnostic_redaction.py": ("src/",),
+    "tests/utils/test_generation_preset_retirement_630.py": ("src/",),
+    "tests/utils/test_no_gui_imports_in_utils.py": ("src/utils/",),
+    "tests/video/test_owned_comfy_nodes.py": ("comfy_nodes/", "src/video/"),
+    "tests/video/test_secondary_motion_layer_imports.py": ("src/video/motion/",),
+    "tests/video/test_svd_restoration_readiness.py": ("src/",),
+}
+#: A source-wide test recorded at more than this many hosted seconds is named in a warning instead of run.
+SLOW_SCAN_SECONDS = 10
 #: A file name shorter than this (``main.py``) says too little to count as a test naming that file.
 MIN_MENTION_LENGTH = 8
 
@@ -163,6 +220,7 @@ def select(
         frontier = reached
 
     selected.update(_naming(changed, tests, root=root))
+    selected.update(split_by_cost(source_wide_triggers(changed, tests), root=root)[0])
     return sorted(selected - set(HOSTED_RUNNER_SKIPS))
 
 
@@ -188,6 +246,47 @@ def _naming(changed: Sequence[str], tests: set[str], *, root: Path) -> set[str]:
         if any(name in text for name in names):
             found.add(test)
     return found
+
+
+def source_wide_triggers(
+    changed: Iterable[str], tests: Iterable[str]
+) -> dict[str, tuple[str, ...]]:
+    """The active source-wide tests a change reaches, each with the folders it reads (``SOURCE_WIDE`` and
+    ``harness_policy.SOURCE_SCANS``)."""
+
+    import harness_policy  # imports this module, so it cannot be imported at the top
+
+    table = {
+        **SOURCE_WIDE,
+        **{t: tuple(f"{top}/" for top in tops) for t, tops in harness_policy.SOURCE_SCANS.items()},
+    }
+    active = set(tests)
+    paths = list(changed)
+    return {
+        test: prefixes
+        for test, prefixes in sorted(table.items())
+        if test in active and any(path.startswith(prefixes) for path in paths)
+    }
+
+
+def split_by_cost(
+    triggered: Iterable[str], *, root: Path = ROOT, limit: float = SLOW_SCAN_SECONDS
+) -> tuple[list[str], list[str]]:
+    """(run, warn): source-wide tests recorded under ``limit`` hosted seconds (an unrecorded one counts as cheap) run;
+    the others are only named."""
+
+    timings = census_weights.load_timings(census_shards.timings_path(root))
+    recorded = timings.files if timings else {}
+    ordered = sorted(triggered)
+    slow = [t for t in ordered if recorded.get(t, 0) / 1000 > limit]
+    return [t for t in ordered if t not in slow], slow
+
+
+def skipped_source_wide(changed: Iterable[str], *, root: Path = ROOT) -> list[str]:
+    """The source-wide tests this change reaches that ``select`` leaves out as slow (named in the warning)."""
+
+    tests = census_shards.active_test_files(root)
+    return split_by_cost(source_wide_triggers(changed, tests), root=root)[1]
 
 
 def estimated_seconds(selected: Sequence[str], *, root: Path = ROOT) -> float:
@@ -247,6 +346,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if broad:
         print(
             f"NOTE: {', '.join(broad)} can affect any test; run `python tools/ci/run_pr_gate.py --full --parity`.",
+            flush=True,
+        )
+    slow = skipped_source_wide(changed)
+    if slow:
+        print(
+            "WARNING: source-wide tests a change under their folders can break were NOT run (each takes over "
+            f"{SLOW_SCAN_SECONDS} s on the hosted runner); run them before pushing:\n"
+            f"  python -m pytest {' '.join(slow)}",
             flush=True,
         )
     if args.list:
