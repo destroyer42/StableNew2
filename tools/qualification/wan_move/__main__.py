@@ -48,6 +48,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--pool", type=int, default=setup_task.DEFAULT_POOL, help="pictures (setup)")
     p.add_argument("--output", default="", help="the Output folder the pool comes from (setup)")
+    p.add_argument(
+        "--from",
+        dest="from_folder",
+        default="",
+        help="limit the pool to this subfolder of the Output folder, e.g. pipeline/adetailer (setup)",
+    )
     p.add_argument("--inputs", default="", help="the pictures-and-paths file (plan)")
     p.add_argument(
         "--setup", nargs="?", const="", help="plan pilot 2 from the setup task's answers file"
@@ -82,7 +88,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     spec = setup_dir / "rating_set.json"
     if not spec.is_file():
         output = Path(args.output) if args.output else get_output_root(create=False)
-        setup_task.build_setup(output, setup_dir, args.pool)
+        setup_task.build_setup(output, setup_dir, args.pool, args.from_folder)
         print(f"built {spec} from {output}")
     elif not args.register:
         print(f"already built: {spec}")

@@ -51,7 +51,7 @@ The operator picks the pictures, writes each motion, places the circle and draws
 `setup` and `plan --setup`: `D:\StableNew-Assets\wan_move_pilot2`. The other commands need `--root` with that folder.
 Model files are read from `<root>\models`, or pilot 1's `D:\StableNew-Assets\wan_move_pilot\models`.
 
-1. `setup --register` copies the newest different stills (`--pool`, default 40) and puts "Movement setup" in To Rate.
+1. `setup --register` copies the newest different stills (`--pool`, default 40; at most 3 per run folder, no `_segNN_` video frame dumps under `Reprocess`; `--from pipeline/adetailer` limits it to one Output subfolder) and puts "Movement setup" in To Rate.
    The phone screen needs a gateway that has the `movement_setup` feature. Submit needs 4 to 12 setups, at most two on
    one picture. The PC writes them to `<root>\setup\answers\<task>.json` when it next syncs.
 2. `plan --setup --root R` (or `plan --setup FILE`) crosses every setup with the grid, `single_point` and A14B arms, with

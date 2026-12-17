@@ -2,13 +2,16 @@
 
 The pool is the newest stills in the Output folder, copied under ``<root>/setup``. Work folders, sequence frames,
 eval output and the archive are left out, and so is a picture that looks the same as a newer one: a job's earlier
-stages would otherwise take most of the pool. Nothing in the Output folder is changed.
+stages would otherwise take most of the pool. Video frame dumps (``*_seg00_*`` pictures under a ``Reprocess``
+folder) are left out, and at most ``MAX_PER_FOLDER`` pictures come from one run folder, so no run can fill the pool.
+``--from`` limits the pool to one subfolder of the Output folder. Nothing in the Output folder is changed.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -26,6 +29,10 @@ from tools.qualification.wan_move import sitting as sitting_mod
 
 DEFAULT_POOL = 40
 MAX_POOL = 60
+#: Pictures one run folder (the picture's parent folder) may put in the pool.
+MAX_PER_FOLDER = 3
+#: A segment frame of a video, as a reprocess run dumps them.
+_SEGMENT_FRAME = re.compile(r"_seg\d+_", re.IGNORECASE)
 _SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 _SHORTEST_SIDE = 384
 #: Bits of the 64-bit difference hash two pictures may differ in and still count as the same picture.
@@ -36,15 +43,17 @@ INSTRUCTIONS = (
 )
 
 
-def _newest_stills(output_root: Path) -> Iterator[Path]:
+def _newest_stills(output_root: Path, start: Path | None = None) -> Iterator[Path]:
     sources = SourceFilter(output_root)
     found = []
-    for path in output_root.rglob("*"):
+    for path in (start or output_root).rglob("*"):
         if path.suffix.lower() not in _SUFFIXES or not path.is_file():
             continue
         relative = path.relative_to(output_root)
         folders = [part.casefold() for part in relative.parts[:-1]]
         if ARCHIVE_DIR_NAME in folders or any(part.startswith(".") for part in folders):
+            continue
+        if "reprocess" in folders and _SEGMENT_FRAME.search(path.name):
             continue
         found.append((path.stat().st_mtime_ns, relative.as_posix(), path))
     for _time, relative, path in sorted(found, reverse=True):
@@ -61,10 +70,13 @@ def _difference_hash(image: Image.Image) -> int:
     return bits
 
 
-def _pool(output_root: Path, size: int) -> list[Path]:
+def _pool(output_root: Path, size: int, start: Path | None = None) -> list[Path]:
     chosen: list[Path] = []
     seen: list[int] = []
-    for path in _newest_stills(output_root):
+    per_folder: dict[Path, int] = {}
+    for path in _newest_stills(output_root, start):
+        if per_folder.get(path.parent, 0) >= MAX_PER_FOLDER:
+            continue
         try:
             with Image.open(path) as handle:
                 image = ImageOps.exif_transpose(handle)
@@ -77,13 +89,19 @@ def _pool(output_root: Path, size: int) -> list[Path]:
             continue
         chosen.append(path)
         seen.append(shape)
+        per_folder[path.parent] = per_folder.get(path.parent, 0) + 1
         if len(chosen) == size:
             break
     return chosen
 
 
-def build_setup(output_root: Path, setup_dir: Path, size: int = DEFAULT_POOL) -> Path:
-    """Copy the pool and write ``index.json`` and ``rating_set.json``; returns the latter."""
+def build_setup(
+    output_root: Path, setup_dir: Path, size: int = DEFAULT_POOL, from_folder: str = ""
+) -> Path:
+    """Copy the pool and write ``index.json`` and ``rating_set.json``; returns the latter.
+
+    ``from_folder`` is a subfolder of ``output_root`` the pool is limited to.
+    """
 
     if not movement_setup.MIN_SETUPS <= size <= MAX_POOL:
         raise sitting_mod.SittingRefused(
@@ -91,7 +109,16 @@ def build_setup(output_root: Path, setup_dir: Path, size: int = DEFAULT_POOL) ->
         )
     if setup_dir.exists() and any(setup_dir.iterdir()):
         raise sitting_mod.SittingRefused(f"{setup_dir} is not empty; use a new --root")
-    pictures = _pool(output_root, size)
+    start = None
+    if from_folder:
+        # Keep ``start`` unresolved: the Output folder may be a junction, and every picture's path is taken
+        # relative to ``output_root`` as given. Resolve only to refuse a folder outside it.
+        start = output_root / from_folder
+        if not start.is_dir() or not start.resolve().is_relative_to(output_root.resolve()):
+            raise sitting_mod.SittingRefused(
+                f"--from {from_folder} is not a folder under {output_root}"
+            )
+    pictures = _pool(output_root, size, start)
     if len(pictures) < movement_setup.MIN_SETUPS:
         raise sitting_mod.SittingRefused(f"only {len(pictures)} usable pictures in {output_root}")
     (setup_dir / "sources").mkdir(parents=True, exist_ok=True)

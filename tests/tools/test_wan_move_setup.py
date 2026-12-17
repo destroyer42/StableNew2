@@ -13,6 +13,7 @@ from tools.qualification.bernini_trial.run import Layout
 from tools.qualification.wan_move import __main__ as cli
 from tools.qualification.wan_move import plan as plan_mod
 from tools.qualification.wan_move import run as run_mod
+from tools.qualification.wan_move import setup_task
 from tools.qualification.wan_move import sitting as sitting_mod
 
 
@@ -29,12 +30,12 @@ def _library(root: Path) -> Path:
 
     output = root / "output"
     for number in range(6):
-        _picture(output / "kept" / f"still{number}.png", number)
-    _picture(output / "kept" / "still5_stage.png", 5)  # the same picture again
-    _picture(output / "kept" / "small.png", 50, (200, 200))
+        _picture(output / "kept" / f"run{number}" / f"still{number}.png", number)
+    _picture(output / "kept" / "run5" / "still5_stage.png", 5)  # the same picture again
+    _picture(output / "kept" / "run0" / "small.png", 50, (200, 200))
     _picture(output / "_archive" / "gone.png", 60)
     _picture(output / ".hidden" / "frame.png", 61)
-    for when, path in enumerate(sorted((output / "kept").glob("still*.png")), 1_000):
+    for when, path in enumerate(sorted((output / "kept").glob("run*/still*.png")), 1_000):
         os.utime(path, (when, when))
     return output
 
@@ -55,11 +56,11 @@ def test_the_pool_is_the_newest_different_stills(tmp_path: Path, monkeypatch) ->
     index = json.loads((setup / "index.json").read_text(encoding="utf-8"))
     sources = [entry["source"] for entry in index["items"].values()]
     assert sources == [
-        "kept/still5_stage.png",
-        "kept/still4.png",
-        "kept/still3.png",
-        "kept/still2.png",
-        "kept/still1.png",
+        "kept/run5/still5_stage.png",
+        "kept/run4/still4.png",
+        "kept/run3/still3.png",
+        "kept/run2/still2.png",
+        "kept/run1/still1.png",
     ]
     spec = json.loads((setup / "rating_set.json").read_text(encoding="utf-8"))
     assert spec["form"] == "setup" and spec["task_id"] == index["task_id"]
@@ -77,8 +78,53 @@ def test_setup_refuses_a_bad_pool(tmp_path: Path) -> None:
         assert _run(tmp_path, "--pool", pool) == 1
     assert not (tmp_path / "pilot" / "setup").exists()
     for number in range(4):
-        (tmp_path / "output" / "kept" / f"still{number}.png").unlink()
+        (tmp_path / "output" / "kept" / f"run{number}" / f"still{number}.png").unlink()
     assert _run(tmp_path) == 1  # fewer than four usable pictures
+
+
+def _sources(tmp_path: Path) -> list[str]:
+    index = json.loads((tmp_path / "pilot" / "setup" / "index.json").read_text(encoding="utf-8"))
+    return [entry["source"] for entry in index["items"].values()]
+
+
+def test_the_pool_leaves_out_video_frame_dumps(tmp_path: Path) -> None:
+    output = _library(tmp_path)
+    _picture(output / "Reprocess" / "job" / "clip_seg00_0001.png", 70)
+    _picture(output / "reprocess" / "job" / "clip_SEG12_0001.png", 71)
+    _picture(output / "Reprocess" / "job" / "final.png", 72)
+    assert _run(tmp_path, "--pool", "8") == 0
+    sources = _sources(tmp_path)
+    assert "Reprocess/job/final.png" in sources
+    assert not [source for source in sources if "_seg" in source.lower()]
+
+
+def test_one_run_folder_cannot_fill_the_pool(tmp_path: Path) -> None:
+    output = _library(tmp_path)
+    for number in range(10):
+        _picture(output / "busy" / f"b{number}.png", 100 + number)
+        os.utime(output / "busy" / f"b{number}.png", (5_000 + number, 5_000 + number))
+    assert _run(tmp_path, "--pool", "8") == 0
+    sources = _sources(tmp_path)
+    assert len([s for s in sources if s.startswith("busy/")]) == setup_task.MAX_PER_FOLDER
+    assert len(sources) == 8
+
+
+def test_from_limits_the_pool_to_one_subfolder(tmp_path: Path) -> None:
+    output = _library(tmp_path)
+    for number in range(4):
+        _picture(
+            output / "pipeline" / "adetailer" / f"run{number % 2}" / f"a{number}.png", 200 + number
+        )
+    assert _run(tmp_path, "--from", "pipeline/adetailer", "--pool", "4") == 0
+    assert all(source.startswith("pipeline/adetailer/") for source in _sources(tmp_path))
+    assert len(_sources(tmp_path)) == 4
+
+
+def test_from_refuses_a_missing_subfolder(tmp_path: Path) -> None:
+    _library(tmp_path)
+    assert _run(tmp_path, "--from", "pipeline/nowhere") == 1
+    assert _run(tmp_path, "--from", "..") == 1
+    assert not (tmp_path / "pilot" / "setup").exists()
 
 
 def _setup(prompt: str) -> dict:
