@@ -1242,6 +1242,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clip_recipe_apply.py`: RECIPES-3 RC-2: what a clip recipe does to a Video Workflow form, and what a form gives a recipe
 - `comfy_api_client.py`: Access local ComfyUI health, queue, history, and media endpoints through a typed client
 - `comfy_dependency_probe.py`: Check declared Comfy workflow dependencies against reported stock nodes and loader options
+- `comfy_face_detail_pass.py`: VIDEO-09A: the experimental face-detail finishing pass, on a finished clip
 - `comfy_finishing_passes.py`: Opt-in finishing passes made of core ComfyUI nodes: RelayVSR upscale, FILM interpolation, Deflicker (VIDEO-13…
 - `comfy_finishing_stage.py`: The finishing steps of a ComfyUI video job: upscale, deflicker, smoothing, trim/loop (VID-FINISH, VIDEO-13A)
 - `comfy_healthcheck.py`: Probe ComfyUI health and wait for system statistics and object metadata readiness
