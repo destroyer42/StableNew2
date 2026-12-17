@@ -240,25 +240,6 @@ Own node: no.
 Merge: no PR.
 ```
 
-### VIDEO-09A. Video face detailer nodes and workflow (report item 9)
-
-```
-Work package VIDEO-09A: owned nodes that track a face, crop it, run a low-denoise pass and paste it back. Class: Standard, coding. Model recommendation: Claude Code Sonnet 5.5, high effort. Expected usage: about 7 to 10M cache read.
-Needs: VIDEO-04 merged.
-Why: repairs a drifted face in a finished clip, and pairs with VIDEO-08's character LoRA.
-Outcome: StableNewFaceDetail (two or three nodes in comfy_nodes/stablenew/) and an experimental finishing workflow version that takes a finished clip.
-Open first: comfy_nodes/stablenew/ as VIDEO-04 left it, src/video/clip_finishing.py, src/video/restoration/temporal.py, tools/qualification/cont6_three_in_a_row/face_box.py.
-Design:
-- Face boxes from a core ComfyUI face detection node in the pinned runtime. If the runtime has none, stop and report; do not add a third-party detector.
-- Smooth the box over time, crop to a fixed square, run a low-denoise pass on the low-noise expert with an optional character LoRA, paste back with a feathered mask.
-- CPU tests for box smoothing, crop and paste geometry and feathering.
-Done looks like: nodes and version registered, tests pass, PR open.
-Tests: new node tests, clip_finishing tests.
-Risk: medium: seams and flicker at the paste.
-Own node: yes.
-Merge: wait for the owner's review.
-```
-
 ### VIDEO-09B. Face detailer run (report item 9; gate 3)
 
 ```

@@ -90,22 +90,6 @@ Tests: section order; the chip's words and target for each state; Cancel job und
 Merge: standing rule applies.
 ```
 
-### PHONE-UX-16. One vocabulary (change 16)
-
-```
-Work package PHONE-UX-16: one vocabulary. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, medium effort.
-Outcome: three status words plus "Needs you", and one word per thing, on every screen. Runs alone, after the other UI packages of its wave.
-Open first: static/core/labels.js, then each feature folder not yet on the labels file, tests/phone_e2e/harness.py.
-Design:
-- Move every remaining feature's labels into the labels file, with hooks for the tests you touch.
-- Status: unsent and sending become "Saved on this phone"; waiting for PC becomes "Sent"; applied becomes "Done"; refused and not saved become "Needs you", with the reason and Try again or Dismiss.
-- Things: picture, not image. Clip, not video. "The PC", not desktop, StableNew or gateway. "Edit prompt", not Tweak prompt. "Variations", not variants or values. A request until the PC takes it, then a job. "Recipe" for a saved preset and "settings used" for a picture's own. "Close" for sheets and "Cancel job" for jobs. "Settings" for this phone and "Options" for one request.
-- Change only what the phone shows. Names the PC supplies (lanes, reasons), API fields and contract keys stay.
-- Guard: a service test fails when a label value holds a retired word, with a short allow list for real exceptions.
-Tests: the guard, and the phone tests stay green through hooks.
-Merge: standing rule applies.
-```
-
 ### PHONE-UX-17. Review home (change 17)
 
 ```
