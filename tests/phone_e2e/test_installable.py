@@ -132,7 +132,9 @@ def test_with_no_gateway_the_saved_app_opens_and_says_it_is_offline(phone, gatew
     expect(again.get_by_text("Offline: could not reach the PC.")).to_be_visible()
     again.get_by_role("button", name="Settings").click()
     expect(again.locator("#about-version")).to_contain_text(f"Version {version}")
-    expect(again.get_by_text("The app is stored on this phone: it opens without a connection.")).to_be_visible()
+    expect(
+        again.get_by_text("The app is stored on this phone: it opens without a connection.")
+    ).to_be_visible()
 
     gateway.start()
     phone.context.set_offline(False)

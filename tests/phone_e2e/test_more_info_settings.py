@@ -103,7 +103,9 @@ def answered(phone, gateway, item: dict[str, Any]):
         asked["record_id"],
         receipt={
             "action_summary": summary(
-                gateway, "item_settings", "The prompt and the settings used this picture was made with."
+                gateway,
+                "item_settings",
+                "The prompt and the settings used this picture was made with.",
             ),
             "result": {"item_settings": FOUND},
         },

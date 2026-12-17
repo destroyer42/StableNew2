@@ -267,9 +267,7 @@ def test_without_the_section_nothing_is_offered(phone, gateway) -> None:
     expect(phone.get_by_role("button", name="Review all (1)")).to_be_visible()
     expect(phone.locator(".learned-row")).to_have_count(0)
     phone.goto("/#/learned")
-    expect(
-        phone.get_by_text("The PC has not offered anything here yet.")
-    ).to_be_visible()
+    expect(phone.get_by_text("The PC has not offered anything here yet.")).to_be_visible()
 
 
 def test_the_picture_keeps_its_three_quarters_with_cards_waiting(phone, gateway) -> None:
