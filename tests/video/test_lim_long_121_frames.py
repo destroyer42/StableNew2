@@ -724,7 +724,7 @@ def test_the_two_shot_option_never_plans_a_driven_shot_over_81_frames() -> None:
         with pytest.raises(TwoShotRefused, match="at most 81 frames"):
             plan_driven_then_prompt(engine, prompt, driven_frames=93, prompt_frames=49)
 
-    assert longest == {"1.3.0": 81, "1.4.0": 81}
+    assert longest == {"1.3.0": 81, "1.4.0": 81, "1.6.0": 81}
 
 
 # ---- the prepared driver always fits ComfyUI's upload limit (a 121-frame 4K driver was refused with HTTP 413) ---------
