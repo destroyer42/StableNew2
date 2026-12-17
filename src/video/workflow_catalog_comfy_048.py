@@ -132,6 +132,7 @@ def mark_validated_on_comfy_048(specs: Sequence[WorkflowSpec]) -> tuple[Workflow
     Applied after every revision is built, so a later version made from one of these copies does not inherit it."""
 
     by_key = {spec.registry_key: spec for spec in specs}
+    base_version = {(wid, version): base for wid, base, version in COMFY_048_VERSIONS}
     marked = []
     for spec in specs:
         ran = COMFY_048_VALIDATED.get(spec.registry_key)
@@ -142,7 +143,8 @@ def mark_validated_on_comfy_048(specs: Sequence[WorkflowSpec]) -> tuple[Workflow
                 "completed on the owner's PC, output not yet rated"
             )
             defaults["provenance"]["qualification"] = summary
-            base = by_key.get(comfy_048_base(spec.registry_key))
+            base_key = (spec.workflow_id, base_version[spec.registry_key])
+            base = by_key.get(base_key)
             if base is not None and base.governance_state == WORKFLOW_GOVERNANCE_APPROVED:
                 # COMFY-0482-PICKER: the copy of an approved version is the picker's version and keeps its governance,
                 # so Make Video and the recommendation still find an approved workflow. A copy of an experimental
