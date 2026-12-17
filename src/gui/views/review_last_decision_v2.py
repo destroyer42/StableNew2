@@ -18,6 +18,7 @@ from PIL import Image, ImageTk
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_tokens import TOKENS
 from src.gui.view_contracts.media_inspector_contract import VIDEO_SUFFIXES
+from src.gui.view_contracts.review_workspace_contract import STATE_LABELS, LastDecision
 
 THUMBNAIL_EDGE = 40
 
@@ -38,9 +39,26 @@ def _decode_thumbnail(path: Path) -> Image.Image:
         return source.convert("RGB")
 
 
+def viewer_rating_status(tab: Any) -> str:
+    """The shown image's decision, saved rating and the last message, as the tab records them."""
+
+    key = tab._current_key()
+    if key is None:
+        return ""
+    summary = tab._prior_review_summary_var.get()
+    rating = next(
+        (line for line in summary.splitlines() if line.startswith("Rating:")),
+        "Loading rating…" if "loading" in summary else "Not rated",
+    )
+    parts = (STATE_LABELS[tab._session.state_of(key)], rating, tab._feedback_status_var.get())
+    return "  |  ".join(part for part in parts if part)
+
+
 class LastDecisionStrip(ttk.Frame):
-    def __init__(self, master: tk.Misc, *, runner: Any, on_undo: Callable[[], None]) -> None:
+    def __init__(self, master: tk.Misc, runner: Any, on_undo: Callable[[], None], row: int) -> None:
         super().__init__(master, style="Panel.TFrame")
+        self.grid(row=row, column=0, sticky="ew", pady=(0, 8))
+        self.grid_remove()
         self._runner = runner
         self._photo: ImageTk.PhotoImage | None = None
         self._thumbnail_path: Path | None = None
@@ -62,6 +80,18 @@ class LastDecisionStrip(ttk.Frame):
         self.undo_button = ttk.Button(self, text="Undo", style="Dark.TButton", command=on_undo)
         self.undo_button.grid(row=0, column=3, padx=(8, 0))
         attach_tooltip(self.undo_button, "The same as U: undoes the last decision.")
+
+    def refresh(
+        self, last: LastDecision | None, label: Callable[[str], str], thumbnail: bool
+    ) -> None:
+        """Show ``last`` (the session's ``last_decision()``), or hide the strip when there is none."""
+
+        if last is None:
+            self.hide()
+            return
+        self.show(
+            last.path, last.disposition, [label(r) for r in last.reasons], thumbnail=thumbnail
+        )
 
     def show(
         self, path: Path, disposition: str, reasons: Sequence[str], *, thumbnail: bool = True
@@ -107,4 +137,4 @@ class LastDecisionStrip(ttk.Frame):
         )
 
 
-__all__ = ["THUMBNAIL_EDGE", "LastDecisionStrip"]
+__all__ = ["THUMBNAIL_EDGE", "LastDecisionStrip", "viewer_rating_status"]

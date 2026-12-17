@@ -53,7 +53,7 @@ from src.gui.view_contracts.review_workspace_contract import (
     undo_rating_text,
 )
 from src.gui.views.review_lanes_v2 import LaneChoice, LanePorts, ReviewLaneTools, storyboards_of
-from src.gui.views.review_last_decision_v2 import LastDecisionStrip
+from src.gui.views.review_last_decision_v2 import LastDecisionStrip, viewer_rating_status
 from src.gui.views.review_set_picker import ReviewSetPicker
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
@@ -577,11 +577,7 @@ class ReviewTabFrame(ttk.Frame):
             rating_controls=self._build_viewer_rating,
         )
 
-        self.last_decision_strip = LastDecisionStrip(
-            right, runner=self._work, on_undo=self._undo_last_action
-        )
-        self.last_decision_strip.grid(row=3, column=0, sticky="ew", pady=(0, 8))
-        self.last_decision_strip.grid_remove()
+        self.last_decision_strip = LastDecisionStrip(right, self._work, self._undo_last_action, 3)
 
         self.meta_label = ttk.Label(
             right,
@@ -646,24 +642,10 @@ class ReviewTabFrame(ttk.Frame):
         strip.label("Rating")
         strip.spinbox(self.rating_var, from_=1, to=5)
         strip.mirror(self.save_rating_button)
-        strip.status(self._viewer_rating_status)
+        strip.status(partial(viewer_rating_status, self))
         for sequence, value in (("r", "retain"), ("d", "discard"), ("w", "rework"), ("u", "undo")):
             for key in (sequence, sequence.upper()):
                 strip.key(f"<Key-{key}>", partial(self._on_decision_key, value))
-
-    def _viewer_rating_status(self) -> str:
-        """The shown image's decision, saved rating and the last message, as the tab records them."""
-
-        key = self._current_key()
-        if key is None:
-            return ""
-        summary = self._prior_review_summary_var.get()
-        rating = next(
-            (line for line in summary.splitlines() if line.startswith("Rating:")),
-            "Loading rating…" if "loading" in summary else "Not rated",
-        )
-        parts = (STATE_LABELS[self._session.state_of(key)], rating, self._feedback_status_var.get())
-        return "  |  ".join(part for part in parts if part)
 
     def _decision_key_handler(self, value: str) -> Callable[[tk.Event], str]:
         def handle(_event: tk.Event) -> str:
@@ -2776,15 +2758,10 @@ class ReviewTabFrame(ttk.Frame):
         self._schedule_poll()
 
     def _refresh_last_decision(self) -> None:
-        last = self._session.last_decision()
-        if last is None:
-            self.last_decision_strip.hide()
-            return
-        self.last_decision_strip.show(
-            last.path,
-            last.disposition,
-            [self._lanes._reason_label(reason) for reason in last.reasons],
-            thumbnail=self._content_visibility_mode != "sfw",
+        self.last_decision_strip.refresh(
+            self._session.last_decision(),
+            self._lanes._reason_label,
+            self._content_visibility_mode != "sfw",
         )
 
     def _refresh_list(self) -> None:
