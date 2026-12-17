@@ -36,16 +36,25 @@ def test_the_v048_driven_and_continuation_versions_are_verified(
     assert ("carried frame" in verdict.rule) is continued
 
 
-def test_the_v048_canny_copy_stays_unverified() -> None:
-    """Its ``Canny`` and Fun Control nodes were not compared."""
+def test_the_v048_canny_copy_is_verified() -> None:
+    """VIDEO-0482-CANNY-TIMING: its ``Canny`` and Fun Control nodes match v0.38.0 (hashes below)."""
     spec = REGISTRY.get("wan22_fun_control_5b_canny_i2v_v1", "1.2.0", allow_experimental=True)
+    verdict = driving_frame_consumption(spec)
 
-    assert not driving_frame_consumption(spec).verified
+    assert verdict.verified and verdict.runtime_revision == COMFY_048_REVISION
 
 
 #: SHA-256 of the v0.48.2 source that carries the driving frames, as read for the verification.
+#: The three Canny-path entries are also the v0.38.0 hashes (VIDEO-0482-CANNY-TIMING: read identical).
 V048_SOURCE_SHA256 = {
+    "comfy_extras/nodes_canny.py": {
+        "Canny": "ceca5c4867a23884bdfe1b9d253324e321be82d8b0b6ed6e19f7d7c11e004063",
+    },
+    "comfy/utils.py": {
+        "common_upscale": "48e93bc6f26647067f165213e74b839da7944d0e1e945ccac45acbfcc412e04c",
+    },
     "comfy_extras/nodes_wan.py": {
+        "Wan22FunControlToVideo": "731b848f15c13ddc662f19230acb55d195f934bad7d9ae516a288e0ed8f8d899",
         "WanAnimate2ToVideo": "7e1f497983ab63a68e5ef5439b3ef4e9295f79f78530c9dc5de16a8238475f05",
     },
     "comfy_extras/nodes_post_processing.py": {

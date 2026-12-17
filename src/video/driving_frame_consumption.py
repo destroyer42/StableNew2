@@ -21,6 +21,11 @@ from typing import Any
 # ``ResizeImageMaskNode`` only gained another resize type.  The video decoder behind
 # ``GetVideoComponents`` was rewritten (frames are stored as they are decoded, mirrored videos are now
 # flipped) but still yields every frame from the start once, in decode order.
+# VIDEO-0482-CANNY-TIMING: the Canny follow copy (wan22_fun_control_5b_canny_i2v_v1 1.2.0) compared the
+# same way.  ``Canny`` (``comfy_extras/nodes_canny.py``), ``Wan22FunControlToVideo`` (its ``execute`` body in
+# ``comfy_extras/nodes_wan.py``) and ``comfy.utils.common_upscale`` are byte-identical on v0.38.0 and v0.48.2:
+# ``control_video[:length]`` is resized per frame (bilinear, centre crop) and encoded, frame ``i`` conditioning
+# generated frame ``i``; ``LoadVideo`` and ``GetVideoComponents`` are as recorded above.
 VERIFIED_POSE_FRAME_CONSUMPTION_REVISIONS = frozenset(
     {
         "73c9bad4d21e7addbe1d13bc92eee0f1431b017d",  # ComfyUI v0.37.0
@@ -42,6 +47,12 @@ _CONSUMPTION_RULE = (
 )
 
 
+# The Canny path was read on these two only (the pose-map path below stays on v0.38.0).
+_CANNY_REVISIONS = frozenset(
+    {"6b747c0428c343e1417219641db93a4fb7cb69ae", "d17e3b67206f516a278a7b4b22bd312cdb0ec2ca"}
+)
+
+
 def _canny_consumption(template: Mapping[str, Any], revision: str) -> DrivingFrameConsumption:
     """Recognize only the pinned, frame-preserving Canny path (no seek or resampling)."""
     consumers = [
@@ -49,7 +60,7 @@ def _canny_consumption(template: Mapping[str, Any], revision: str) -> DrivingFra
         for node in template.values()
         if isinstance(node, Mapping) and node.get("class_type") == "Wan22FunControlToVideo"
     ]
-    if len(consumers) != 1 or revision != "6b747c0428c343e1417219641db93a4fb7cb69ae":
+    if len(consumers) != 1 or revision not in _CANNY_REVISIONS:
         return DrivingFrameConsumption(
             False, "The Canny frame consumer or runtime is not verified."
         )

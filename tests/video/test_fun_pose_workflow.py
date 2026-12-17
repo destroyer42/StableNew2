@@ -616,3 +616,25 @@ def test_the_conditioning_preview_says_pose_preview_is_not_available_instead_of_
     assert not preview.ok and preview.error == PREVIEW_UNAVAILABLE_POSE
     assert PREVIEW_UNAVAILABLE_POSE.startswith("Pose preview not available")
     assert preview.workflow_key == contract.key and not preview.frames
+
+
+def test_canny_follow_copy_on_comfyui_0482_takes_a_driving_video():
+    # VIDEO-0482-CANNY-TIMING: Canny, Wan22FunControlToVideo and common_upscale are identical on v0.38.0 and v0.48.2.
+    old = driving_frame_consumption(_spec(CANNY_ID, "1.1.0"))
+    new = driving_frame_consumption(_spec(CANNY_ID, "1.2.0"))
+    assert new.verified and new.requires_prepared_source
+    assert new.runtime_revision == "d17e3b67206f516a278a7b4b22bd312cdb0ec2ca"
+    assert new.rule == old.rule
+
+
+def test_canny_0482_still_refuses_an_unread_revision_or_changed_thresholds():
+    spec = _spec(CANNY_ID, "1.2.0")
+    defaults = dict(spec.backend_defaults)
+    defaults["provenance"] = {**defaults["provenance"], "comfyui_revision": "0" * 40}
+    assert not driving_frame_consumption(replace(spec, backend_defaults=defaults)).verified
+    template = json.loads(json.dumps(spec.backend_defaults["prompt_template"]))
+    for node in template.values():
+        if node.get("class_type") == "Canny":
+            node["inputs"]["low_threshold"] = 0.4
+    defaults = {**spec.backend_defaults, "prompt_template": template}
+    assert not driving_frame_consumption(replace(spec, backend_defaults=defaults)).verified
