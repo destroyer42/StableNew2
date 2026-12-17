@@ -67,6 +67,25 @@ _RIFE_MAX_PATH_LENGTH = 259
 INTERPOLATION_FALLBACKS = ("raise", "unsmoothed", "hold")
 
 
+_RIFE_FAILURE_TAIL_CHARS = 600
+
+
+def _describe_rife_failure(completed: object, executable: Path) -> str:
+    """Say what RIFE really did: its exit code (also as hex) and the tails of stderr and stdout."""
+
+    code = getattr(completed, "returncode", None)
+    parts = [f"{executable.name} exited with code {code}"]
+    if isinstance(code, int) and code != 0:
+        parts[0] += f" (0x{code & 0xFFFFFFFF:08X})"
+    for name in ("stderr", "stdout"):
+        text = (getattr(completed, name, "") or "").strip()
+        if text:
+            parts.append(f"{name} tail: {text[-_RIFE_FAILURE_TAIL_CHARS:]}")
+    if len(parts) == 1:
+        parts.append("it printed nothing on stderr or stdout")
+    return "; ".join(parts)
+
+
 @contextlib.contextmanager
 def _rife_scratch_dir(work_dir: Path) -> Iterator[Path]:
     """``work_dir`` when RIFE can open every frame under it, else a short temporary folder removed on exit."""
@@ -662,7 +681,9 @@ class SVDPostprocessRunner:
                         work_dir=work_dir,
                         executable=executable,
                     )
-                raise SVDPostprocessError(f"RIFE interpolation failed: {message}")
+                raise SVDPostprocessError(
+                    f"RIFE interpolation failed: {_describe_rife_failure(completed, executable)}"
+                )
         finally:
             self._close_images(frames)
             frames.clear()
@@ -710,12 +731,9 @@ class SVDPostprocessRunner:
                 )
                 completed = self._run_rife_command(cmd=cmd, executable=executable)
                 if completed.returncode != 0:
-                    message = (
-                        completed.stderr.strip()
-                        or completed.stdout.strip()
-                        or "unknown interpolation error"
+                    raise SVDPostprocessError(
+                        f"RIFE interpolation failed: {_describe_rife_failure(completed, executable)}"
                     )
-                    raise SVDPostprocessError(f"RIFE interpolation failed: {message}")
             finally:
                 if owns_current_frames:
                     self._close_images(current_frames)
