@@ -65,7 +65,7 @@ PAUSED = """(at) => Object.defineProperty(document.querySelector('.triage .stage
 
 
 def begin(phone, gateway, size=SIZES[0], *, lists=DISPOSITION_LISTS, engines=True) -> None:
-    """Three clips on the clip screen; with ``engines`` the PC has published its video engines (the sheets' lists)."""
+    """Three clips on the clip screen; with ``engines`` the PC has published its clip engines (the sheets' lists)."""
 
     if engines:
         publish_engines(gateway)
@@ -116,7 +116,7 @@ def summary(gateway, *lines: str) -> dict[str, Any]:
 
 LINES = (
     "The frame at 1.23 s: frame 30, at 1.25 s (the first frame is 0).",
-    "Decoded from the video.",
+    "Decoded from the clip.",
     "Saved as a new picture on the PC and offered in Review. The clip is not changed.",
     "Nothing is queued.",
 )
@@ -238,11 +238,11 @@ def test_without_an_again_lane_again_with_changes_is_on_the_continue_sheet_as_be
 def test_a_disposition_that_cannot_open_says_why_and_the_lane_is_still_recorded(
     phone, gateway
 ) -> None:
-    begin(phone, gateway, engines=False)  # the PC has published no video engines
+    begin(phone, gateway, engines=False)  # the PC has published no clip engines
 
     phone.locator(".cr-then").get_by_role("button", name="Again", exact=True).click()
 
-    expect(phone.locator("#toast")).to_contain_text("the PC has not published its video engines")
+    expect(phone.locator("#toast")).to_contain_text("the PC has not published its clip engines")
     ready(phone)
     expect(phone.locator("#sheet")).to_have_count(0)
     release_held(phone)
@@ -354,7 +354,7 @@ def test_frame_keeps_the_clip_and_the_sheet_sends_the_paused_time_and_confirms_t
     answer(gateway, prepared, {"frame": 30, "frames": 120, "seconds": 1.25, "fps": 24.0})
     for line in LINES:
         expect(sheet).to_contain_text(line)
-    expect(sheet).to_contain_text("Decoded from the video.")
+    expect(sheet).to_contain_text("Decoded from the clip.")
     save = sheet.get_by_role("button", name="Save picture", exact=True)
     expect(save).to_be_enabled()
     assert not requests(gateway, "control_request", "confirm", name="use_frame")  # not before Save
@@ -369,7 +369,7 @@ def test_frame_keeps_the_clip_and_the_sheet_sends_the_paused_time_and_confirms_t
     answer(gateway, confirm, SAVED, said=False)
     expect(phone.locator("#sheet h2")).to_have_text("Frame kept")
     expect(phone.locator("#sheet")).to_contain_text(
-        "Frame 30 of 120, at 1.25 s, decoded from the video. 64 × 48."
+        "Frame 30 of 120, at 1.25 s, decoded from the clip. 64 × 48."
     )
     phone.get_by_role("button", name="Done", exact=True).click()
     expect(phone.locator("#sheet")).to_have_count(0)

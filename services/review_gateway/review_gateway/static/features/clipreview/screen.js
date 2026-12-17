@@ -38,7 +38,7 @@ const MAKE_AGAIN = { lane: "again" };
 
 const whyNot = (engines) => {
   if (!canQueue()) return "this phone may not ask the PC to do work";
-  return engines && !section("engines")?.body?.engines?.length ? "the PC has not published its video engines" : "";
+  return engines && !section("engines")?.body?.engines?.length ? "the PC has not published its clip engines" : "";
 };
 
 const clipLanes = (lists) =>
@@ -135,7 +135,7 @@ export function renderClip({ item, advance, showStatus, chips, showChips, screen
   // PHONE-STORYBOARD: first in More, so a Storyboard or another take needs no lane decision.
   info.prepend(...slots.render("item.tools", { item, place: "storyboard" }));
   info.append(
-    el("p", { class: "muted", text: hasSource(item) ? "Made from a source image." : "Not made from a source image." }),
+    el("p", { class: "muted", text: hasSource(item) ? "Made from a source picture." : "Not made from a source picture." }),
     el("p", { class: "muted", text: "Keep into another lane:" }),
     el("div", { class: "cr-row cr-more", role: "group", "aria-label": "Other lanes" }, otherLanes.map(laneButton)),
   );

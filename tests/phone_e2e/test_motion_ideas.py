@@ -89,7 +89,7 @@ def make_clip_sheet(phone, gateway) -> dict[str, str]:
     expect(phone.locator(".motion-tool")).to_have_count(
         0
     )  # nothing on the review screen: the picture keeps its room
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     return item
 
 
@@ -209,7 +209,7 @@ def test_a_pc_without_the_list_says_so(phone, gateway) -> None:
     publish_engines(gateway)
     paired(phone, gateway)
     phone.get_by_role("button", name="Review all (1)").click()
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     phone.get_by_role("button", name="Motion ideas ▸").click()
     expect(phone.get_by_text("The PC has not sent its motion prompts yet.")).to_be_visible()
     assert SUGGESTION_ID  # the shared answer helper is the P7 one

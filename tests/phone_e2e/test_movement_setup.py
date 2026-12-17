@@ -118,7 +118,7 @@ def test_a_bad_path_is_refused_with_the_reason(phone, gateway) -> None:
     # Under 8 pixels of the frame: movement_paths calls that too short to move.
     _circle_and_path(phone, end=(0.407, 0.5))
     hook(phone, "setup.save").click()
-    expect(hook(phone, "setup.status")).to_contain_text("Not saved: setup 1:")
+    expect(hook(phone, "setup.status")).to_contain_text("Needs you: setup 1:")
     assert _answers(gateway, phone) == {}
 
 

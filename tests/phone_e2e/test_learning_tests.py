@@ -206,8 +206,8 @@ def test_a_setting_is_tested_on_a_picked_picture(phone, gateway) -> None:
     phone.get_by_label("From").fill("5")
     phone.get_by_label("To").fill("8")
     phone.get_by_label("Step").fill("1.5")
-    expect(phone.get_by_text("Values: 5 · 6.5 · 8")).to_be_visible()
-    phone.get_by_label("Pictures per value").select_option("2")
+    expect(phone.get_by_text("Variations: 5 · 6.5 · 8")).to_be_visible()
+    phone.get_by_label("Pictures per variation").select_option("2")
     expect(phone.get_by_text("6 pictures · 3 jobs · rate them in Rate")).to_be_visible()
     no_sideways_scroll(phone)
 
@@ -255,7 +255,7 @@ def test_a_choice_is_ticked_and_a_refusal_comes_back_to_the_form(phone, gateway)
     phone.get_by_label("Vary").select_option("sampler")
     phone.get_by_label("Euler", exact=True).check()
     phone.get_by_role("button", name="Ask the PC").click()
-    expect(phone.get_by_text("Choose 2 to 8 values.")).to_be_visible()
+    expect(phone.get_by_text("Choose 2 to 8 variations.")).to_be_visible()
     assert controls(gateway, "learning_experiment", "prepare") == []
 
     phone.get_by_label("DPM++ 2M").check()

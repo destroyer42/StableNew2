@@ -460,7 +460,7 @@ def pair(phone: Any, gateway: TestGateway, scopes: tuple[str, ...] = ("review",)
 
 
 #: Owner, 2026-11-29: on the review screen an item's actions are in its workflow's sheet. Rework has the rest.
-WORKFLOW = {"Make video": "clip", "Continue clip": "continue", "Again with changes": "continue"}
+WORKFLOW = {"Make clip": "clip", "Continue clip": "continue", "Again with changes": "continue"}
 
 
 def open_action(phone: Any, name: str) -> None:

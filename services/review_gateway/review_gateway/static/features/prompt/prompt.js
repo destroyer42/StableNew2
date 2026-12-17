@@ -14,7 +14,7 @@ import { ACTION, alreadyWaiting, keepPrompts, keptPrompts, pcAway, queueLater } 
 const OFFER_AFTER_MS = 10000;
 const MODES = { regenerate: "Regenerate", rework: "Rework this picture" };
 const ABOUT = {
-  regenerate: "A fresh picture from the same recipe and seed, with your prompt.",
+  regenerate: "A fresh picture from the same settings and seed, with your prompt.",
   rework: "img2img of this picture with your prompt; it keeps the composition.",
 };
 const LIMITS = { positive: 4000, negative: 2000 };
@@ -188,7 +188,7 @@ function editor(state) {
     alreadyWaiting(state.item) ? el("p", { text: "An edit of this picture is already waiting." }) : null,
     error,
     state.away ? el("p", { class: "muted", text: "The PC checks this when it is back and queues it with any warnings." }) : null,
-    actions(button("Cancel", closeSheet), button(state.away ? "Queue when the PC is back" : "Check the changes", go, true)),
+    actions(button("Close", closeSheet), button(state.away ? "Queue when the PC is back" : "Check the changes", go, true)),
   );
 }
 
@@ -238,7 +238,7 @@ async function ask(state, settings, waiting, done) {
 
 function refused(state, answer) {
   const text =
-    answer.state === "refused" ? `Not possible: ${refusalText(answer)}` : "StableNew on the PC needs updating for this.";
+    answer.state === "refused" ? `Not possible: ${refusalText(answer)}` : "The PC needs updating for this.";
   // Back is the editor as it was; before the first answer there is none.
   say("Edit prompt", text, ...(state.form ? [button("Back", () => editor(state), true)] : []));
 }
@@ -265,7 +265,7 @@ function summary(state, recordId, shown, note = "") {
           idempotency_key: idempotencyKey(),
         });
         node.querySelector(".sheet-actions").replaceChildren(
-          el("p", { class: "muted", text: "Waiting for the PC…" }),
+          el("p", { class: "muted", text: "Sent…" }),
           button("Close", closeSheet),
         );
         const answer = await waitFor(confirmId, alive);

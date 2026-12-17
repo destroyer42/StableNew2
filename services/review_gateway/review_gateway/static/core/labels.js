@@ -23,7 +23,7 @@ export const LABELS =
     },
     "core": {
       "app_title": "StableNew Review", "page_title": "{screen} · StableNew Review", "kit_page": "Component kit",
-      "review": "Review", "cancel": "Cancel", "close": "Close", "try_again": "Try again", "batch": "Batch",
+      "review": "Review", "cancel": "Close", "close": "Close", "try_again": "Try again", "batch": "Batch",
       "and": " and ", "show_more": "Show more",
       "reason": {
         "digest_mismatch": "the file changed on the PC",
@@ -33,9 +33,9 @@ export const LABELS =
         "invalid_record": "the PC rejected the request",
         "favorite_with_delete": "favorite and delete together",
         "archive_failed": "the PC could not move the file",
-        "admission_refused": "the PC refused the action",
+        "admission_refused": "the PC did not accept the action",
         "summary_changed": "the PC's summary changed",
-        "action_unavailable": "the PC cannot do this for this image",
+        "action_unavailable": "the PC cannot do this for this picture",
         "prepare_required": "the summary expired; ask again",
         "already_decided": "it is already kept or deleted"
       },
@@ -48,7 +48,7 @@ export const LABELS =
       "minutes": "{n} min", "hours": "{n} h", "days": "{n} days",
       "update_available": "Update available{name}", "reload": "Reload",
       "not_allowed": "This phone is not allowed to review.",
-      "offline": "Offline: could not reach the gateway.", "unreachable": "Could not reach the gateway.",
+      "offline": "Offline: could not reach the PC.", "unreachable": "Could not reach the PC.",
       "tab": { "create": "Create", "queue": "Queue", "more": "More" },
       "create_soon": "Running packs, clips and tests from here is coming soon.",
       "queue_soon": "Seeing and steering the PC's queue is coming soon.",
@@ -61,11 +61,11 @@ export const LABELS =
       "do": "Do", "do_with": "Do with {n} selected",
       "do_limit": "Actions take {max} at a time: the first {max} in screen order.", "applies": "{n} of {total}",
       "settings": "Settings", "unknown": "unknown",
-      "repair_confirm": "The gateway cannot be reached. Repair removes the saved app, so it will not open until the gateway is back. Continue?",
+      "repair_confirm": "The PC cannot be reached. Repair removes the saved app, so it will not open until the PC is back. Continue?",
       "pictures_saved": "Pictures saved on this phone: {count} ({mb} MB). Kept up to {days} days, at most {cap} MB.",
       "about": "About", "version": "Version {version} · commit {commit}",
-      "saved": "Saved on this phone: it opens without the gateway.",
-      "not_saved_yet": "Not saved on this phone yet: it needs the gateway to open.",
+      "saved": "The app is stored on this phone: it opens without a connection.",
+      "not_saved_yet": "The app is not stored on this phone yet: it needs a connection to open.",
       "live_on": "Live updates: on", "live_off": "Live updates: fallback. This phone asks for changes on a timer.",
       "may_clear": "This phone may clear saved work under storage pressure. Install the app in Chrome to keep it.",
       "screen": {
@@ -75,20 +75,20 @@ export const LABELS =
         "copy": "Copy", "copied": "Copied", "not_copied": "Not copied: hold a line to select it"
       },
       "repair": "Repair", "repair_app": "Repair this app",
-      "repair_explained": "Removes the saved copy of the app and fetches it again. Pairing, unsent work and settings stay.",
+      "repair_explained": "Removes the saved copy of the app and fetches it again. Pairing, work saved on this phone and settings stay.",
       "not_saved": {
-        "unknown_item": "the gateway does not have this item",
+        "unknown_item": "the PC does not have this item",
         "not_granted": "this phone is not allowed to review",
         "idempotency_conflict": "it clashed with an earlier request",
-        "not_an_image": "only images can be fixed",
+        "not_an_image": "only pictures can be fixed",
         "too_many_pending": "too many requests from this phone are waiting",
         "already_decided": "it is already kept or deleted"
       },
-      "unsent": "{n} unsent", "lost": "{n} not saved", "undone": "Undone", "undo": "Undo",
-      "request_lost": "A request was not saved", "decision_lost": "A decision was not saved",
+      "unsent": "{n} saved on this phone", "lost": "Needs you: {n}", "undone": "Undone", "undo": "Undo",
+      "request_lost": "Needs you: a request", "decision_lost": "Needs you: a decision",
       "choice": { "favorite": "Favorite", "keep": "Keep", "lane": "Lane", "delete": "Delete" },
-      "was_not_saved": "{choice} was not saved", "not_accepted": "the gateway did not accept it",
-      "dismiss": "Dismiss", "not_saved_title": "Not saved", "nothing_waiting": "Nothing is waiting.",
+      "was_not_saved": "Needs you: {choice}", "not_accepted": "the PC did not accept it",
+      "dismiss": "Dismiss", "not_saved_title": "Needs you", "nothing_waiting": "Nothing is waiting.",
       "cancel_waiting": "Cancel waiting jobs",
       "stage": { "txt2img": "txt2img", "img2img": "img2img", "adetailer": "ADetailer", "upscale": "Upscale" },
       "stage_n": "stage {n}", "neither_kept": "Neither kept", "kept_both": "Kept both", "kept_all": "Kept all",
@@ -123,7 +123,7 @@ export const LABELS =
       "review_n": "Review {n}", "review_all": "Review all ({n})",
       "chip": {
         "to_review": "to review", "kept": "kept", "favorite": "favorite", "deleted": "deleted", "rework": "in rework",
-        "lanes": "in lanes", "pending": "waiting for PC", "applied": "applied", "refused": "refused"
+        "lanes": "in lanes", "pending": "sent", "applied": "done", "refused": "needs you"
       },
       "section_new": "{section}, {n} new", "section_todo": "{section}, {n} to review",
       "count_todo": "To review", "count_new": "New since opened",
@@ -143,9 +143,9 @@ export const LABELS =
       "sent_for_rework": "Sent for rework", "which_to_keep": "Which to keep?",
       "no_original": "Not decided · original not found", "not_decided": "Not decided",
       "reprocess_result": "Reprocess result: which is better?", "rework_result": "Rework result: which is better?",
-      "sending": " · sending…", "waiting": " · waiting for PC", "refused": " refused: {reason}",
-      "no_reason": "no reason given", "not_saved": " not saved: {reason}", "not_accepted": "not accepted",
-      "applied": " · applied",
+      "sending": " · saved on this phone", "waiting": " · sent", "refused": " needs you: {reason}",
+      "no_reason": "no reason given", "not_saved": " needs you: {reason}", "not_accepted": "not accepted",
+      "applied": " · done",
       "deleted_no_lane": "Deleted · Keep it to give it a lane", "still_loading": "Still loading",
       "swipe": { "keep": "KEEP", "delete": "DELETE", "favorite": "FAVORITE" },
       "delete": "Delete", "favorite_button": "★ Favorite", "favorite": "Favorite", "keep": "Keep",
@@ -154,7 +154,7 @@ export const LABELS =
       "done_favorite": "★ Favorite", "done_keep": "Kept", "done_delete": "Deleted",
       "nothing_more": "Nothing more to review", "end_of_run": "End of this run",
       "summary_kept": "Kept: {n}", "summary_favorited": "Favorited: {n}", "summary_deleted": "Deleted: {n}",
-      "summary_unsent": "Not yet sent: {n}", "summary_refused": "Not saved: {n}",
+      "summary_unsent": "Saved on this phone: {n}", "summary_refused": "Needs you: {n}",
       "summary_looking": "Looking for the next run…", "summary_next": "Review the next run", "summary_back": "Back to Review",
       "deleted": "Deleted", "kept": "Kept", "kept_favorite": "★ Kept", "clip_deleted_why": "Clip deleted · why?", "deleted_why": "Deleted · why?",
       "clip_kept_to": "Clip kept → {lane}", "kept_to": "Kept → {lane}",
@@ -165,11 +165,11 @@ export const LABELS =
         "rework": "Rework", "clip": "Make clip", "continue": "Continue", "again": "Again", "harvest": "Harvest"
       },
       "open": {
-        "rework": "Fix ▸", "clip": "Make video ▸", "continue": "Continue ▸", "again": "Again ▸", "harvest": "Harvest ▸"
+        "rework": "Fix ▸", "clip": "Make clip ▸", "continue": "Continue ▸", "again": "Again ▸", "harvest": "Harvest ▸"
       },
       "workflows": "Workflows", "place_open": "{place} ▸",
       "full_resolution": "Full resolution", "loading_full": "Loading full resolution…",
-      "full_failed": "Could not load the full-resolution image."
+      "full_failed": "Could not load the full-resolution picture."
     },
     "kit": {
       "title": "Component kit", "tapped": "Tapped", "undo": "Undo", "put_back": "Put back", "close": "Close",
@@ -212,7 +212,7 @@ export const LABELS =
     },
     "status": {
       "update_title": "Update the PC", "update": "Update", "after_job": "after the running job", "now": "now",
-      "update_confirm": "Update the PC to {sha} and restart StableNew {where}? Queued jobs resume after the restart. Nothing is installed."
+      "update_confirm": "Update the PC to {sha} and restart it {where}? Queued jobs resume after the restart. Nothing is installed."
     }
   }
   /* labels:end */;

@@ -35,11 +35,11 @@ export async function showClipLab(view) {
   try {
     pictures = await recentPictures();
   } catch {
-    return view.alive() && show("Clip lab", true, note("The gateway is not reachable from this phone."));
+    return view.alive() && show("Clip lab", true, note("The PC is not reachable from this phone."));
   }
   if (!view.alive()) return;
   if (!section("engines")?.body?.engines?.length) {
-    return show("Clip lab", true, note("StableNew on the PC has not offered the clip lab yet."));
+    return show("Clip lab", true, note("The PC has not offered the clip lab yet."));
   }
   const tile = (item, index) =>
     el(

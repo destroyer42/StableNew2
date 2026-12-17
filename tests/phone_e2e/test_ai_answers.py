@@ -62,11 +62,11 @@ def clip_sheet(phone, gateway, *, state: str = "") -> None:
     phone.get_by_role("button", name="Review all (1)").click()
     gateway.outbox_page()
     expect(phone.locator(".ai-state")).to_have_count(0)
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
 
 
 def close(phone) -> None:
-    phone.locator(".sheet").get_by_role("button", name="Cancel", exact=True).last.click()
+    phone.locator(".sheet").get_by_role("button", name="Close", exact=True).last.click()
     expect(phone.locator(".sheet")).to_have_count(0)
 
 
@@ -103,7 +103,7 @@ def test_a_pc_that_is_away_is_said_to_be_away(phone, gateway) -> None:
     publish_ready(gateway, "ready")
     paired(phone, gateway)
     phone.get_by_role("button", name="Review all (1)").click()
-    open_action(phone, "Make video")  # no PC has read the outbox yet
+    open_action(phone, "Make clip")  # no PC has read the outbox yet
     expect(phone.locator(".assist .ai-state")).to_have_text("PC away")
 
 
@@ -120,12 +120,12 @@ def test_an_answer_outlives_its_sheet_until_it_is_cleared(phone, gateway) -> Non
     close(phone)
     answer(gateway, record, "make_video", IDEA)
 
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     expect(phone.get_by_text("Calmer motion.")).to_be_visible()  # not seen yet: at once
     fits_the_phone(phone)
     close(phone)
 
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     expect(phone.get_by_text("Calmer motion.")).to_have_count(0)  # seen: one button
     phone.get_by_role("button", name="Last answer (just now) ▸").click()
     phone.get_by_role("button", name="Apply", exact=True).click()
@@ -135,7 +135,7 @@ def test_an_answer_outlives_its_sheet_until_it_is_cleared(phone, gateway) -> Non
     phone.get_by_role("button", name="Clear", exact=True).click()
     expect(phone.locator(".assist-panel")).to_be_empty()
     close(phone)
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     expect(phone.locator(".assist-panel")).to_be_empty()
     assert not assists(gateway), "nothing was asked twice"
 
@@ -158,14 +158,14 @@ def test_motion_ideas_open_on_an_answer_that_was_not_seen(phone, gateway) -> Non
         ask="motion_ideas",
     )
 
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     expect(phone.locator(".assist-panel")).to_be_empty()  # each ask has its own place
     phone.get_by_role("button", name="Motion ideas ▸").click()
     expect(phone.get_by_role("tab", name="Suggested")).to_have_attribute("aria-selected", "true")
     expect(phone.get_by_text("leaves drift past")).to_be_visible()
     close(phone)
 
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     phone.get_by_role("button", name="Motion ideas ▸").click()
     expect(phone.get_by_role("tab", name="Saved")).to_have_attribute("aria-selected", "true")
     phone.get_by_role("tab", name="Suggested").click()
@@ -182,7 +182,7 @@ def test_an_ask_that_was_stopped_or_refused_leaves_nothing_behind(phone, gateway
     wait_for(lambda: not assists(gateway), what="the ask taken back")
     close(phone)
 
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     expect(phone.locator(".assist-panel")).to_be_empty()
     ask_what_next(phone)
     record = asked(gateway)
@@ -203,10 +203,10 @@ def test_an_ask_that_was_stopped_or_refused_leaves_nothing_behind(phone, gateway
         },
     )
 
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     expect(phone.get_by_text("The AI worker did not answer", exact=False)).to_be_visible()
     close(phone)
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     expect(phone.locator(".assist-panel")).to_be_empty()
 
 
@@ -244,7 +244,7 @@ def test_the_answer_says_what_went_into_the_question(phone, gateway, used) -> No
     fits_the_phone(phone)
 
     close(phone)
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     phone.get_by_role("button", name="Last answer (just now) ▸").click()
     expect(phone.get_by_text("Calmer motion.")).to_be_visible()
     expect(line).to_have_text(used)  # kept with the answer

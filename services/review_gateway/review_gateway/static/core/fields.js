@@ -9,7 +9,7 @@ const LONG_TEXT = 400; // a longer one gets room for several lines
 
 export const known = (value) => value !== undefined && value !== null && value !== "";
 const plain = (text) => text.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
-const UNSET = "As the image has it"; // the PC states no value of its own for this field
+const UNSET = "As the picture has it"; // the PC states no value of its own for this field
 
 // A choice is {id, label, warnings}; a plain string is its own id and label.
 const choiceOf = (entry) => (typeof entry === "string" ? { id: entry, label: entry } : entry);

@@ -126,7 +126,7 @@ export async function askBatch(items, params, back, done = () => {}) {
     } catch (error) {
       if (!alive()) return;
       if (!error.status && body.step === "prepare") {
-        return say(title, "The gateway is not reachable from this phone.", button("Queue when it is back", later, true), button("Back", () => back()));
+        return say(title, "The PC is not reachable from this phone.", button("Queue when it is back", later, true), button("Back", () => back()));
       }
       say(title, error.status === 429 ? "Too many requests from this phone for now." : `Not sent: ${error.code || "no connection"}.`, button("Back", () => back()));
     }
@@ -163,13 +163,13 @@ export async function askBatch(items, params, back, done = () => {}) {
       answer.state === "applied" ? null : el("p", { class: "error", text: "The PC's summary changed. Check it again." }),
       ...summaryNodes(items, summary, result),
       actions(
-        button("Cancel", closeSheet),
+        button("Close", closeSheet),
         button("Back", () => back()),
         button(
           `Queue ${summary.job_count}`,
           (event) => {
             event.currentTarget.disabled = true;
-            exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Waiting for the PC…");
+            exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Sent…");
           },
           true,
         ),

@@ -59,10 +59,10 @@ export function openFixSheet(action, items, done, batch) {
   };
   sheet(
     el("h2", { text: heading(items.length) }),
-    el("p", { class: "muted", text: `The same settings for all ${items.length} pictures. A field you leave alone stays as each picture has it.` }),
+    el("p", { class: "muted", text: `The same options for all ${items.length} pictures. A field you leave alone stays as each picture has it.` }),
     adjust && adjust.node,
     el("div", { class: "sheet-actions" }, [
-      el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
+      el("button", { type: "button", text: "Close", onclick: closeSheet }),
       el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: go }),
     ]),
   );

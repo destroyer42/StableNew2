@@ -237,7 +237,7 @@ def test_a_move_is_a_keep_into_the_new_lane_and_undo_takes_it_back(phone, gatewa
     # Sent, but the PC has not published its new lanes: the phone still shows where it went.
     phone.goto("/#/lanes/inbox")
     expect(phone.locator("#title")).to_have_text("Later (1)")
-    expect(phone.locator(".lane-unsent")).to_have_text("1 move waiting for the PC")
+    expect(phone.locator(".lane-unsent")).to_have_text("1 move sent")
 
 
 def test_mark_done_sends_a_keep_into_the_done_lane(phone, gateway) -> None:
@@ -439,10 +439,10 @@ REWORK_ACTIONS = (
     "More like this",
     "Another model",
     "Aspect ratio",
-    "Tweak prompt",
+    "Edit prompt",
     "Edit prompt",
 )
-Z_IMAGE_REFUSED = ("Fix face", "Fix hands", "Fix both", "Aspect ratio", "Tweak prompt")
+Z_IMAGE_REFUSED = ("Fix face", "Fix hands", "Fix both", "Aspect ratio", "Edit prompt")
 
 
 def test_every_rework_picture_opens_the_rework_sheet_and_greys_what_its_model_cannot_do(

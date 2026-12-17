@@ -11,7 +11,7 @@ import { slots } from "../../core/slots.js";
 import { currentTriage, isLast, needsReview } from "../../core/store.js";
 import { runName } from "../../core/text.js";
 
-const GROUP = "Clip variants"; // the PC's batch name (src/app/phone_control/clip_assembly.py)
+const GROUP = "Clip variations"; // the PC's batch name (src/app/phone_control/clip_assembly.py)
 const MODE_KEY = "rg.clipCompare";
 const MODES = [["side", "Side by side"], ["flip", "Flip"]];
 
@@ -130,7 +130,7 @@ function render({ triage, item, clips, step, rerender, advance, showStatus }) {
     el("div", { class: "triage" }, [
       el("div", { class: "status" }, [
         el("span", { id: "state", role: "status" }),
-        el("span", { class: "muted", text: `${clips.length} variants · ${rest.length} to decide` }),
+        el("span", { class: "muted", text: `${clips.length} variations · ${rest.length} to decide` }),
       ]),
       el("div", { class: "variant-modes", role: "group", "aria-label": "Compare view" }, toggles),
       picks,

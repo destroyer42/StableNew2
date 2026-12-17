@@ -49,7 +49,7 @@ export function helperVariants(helpers, catalog) {
         HALVES.map(([half, text]) => {
           const values = [...new Set([...strengths(catalog), slot[half]])].sort((a, b) => a - b);
           const input = selectBox(
-            `Value ${n + 1} ${half} strength`,
+            `Variation ${n + 1} ${half} strength`,
             values.map((value) => [String(value), value ? String(value) : "Off"]),
           );
           hooked(input, `clips.vary-value-${n + 1}-${half}`);
@@ -61,7 +61,7 @@ export function helperVariants(helpers, catalog) {
       area.replaceChildren(
         ...rows.map((row, n) =>
           el("div", { class: "clip-helper" }, [
-            el("span", { class: "muted", text: `Value ${n + 1}` }),
+            el("span", { class: "muted", text: `Variation ${n + 1}` }),
             el("div", { class: "clip-helper-strengths" }, row.map((each) => each.node)),
           ]),
         ),

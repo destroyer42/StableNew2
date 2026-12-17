@@ -99,7 +99,7 @@ def listed_in_sheet(phone, *names: str) -> None:
 def open_sheet(phone, gateway, action: str, recipes: list[dict[str, Any]]) -> None:
     """A clip's sheet from review, or Make a clip from a picture in the Clip lab."""
 
-    if action == "Make video":
+    if action == "Make clip":
         gateway.publish("one")
     else:
         publish_clip(gateway)
@@ -111,7 +111,7 @@ def open_sheet(phone, gateway, action: str, recipes: list[dict[str, Any]]) -> No
         what="the recipes on the phone",
         page=phone,
     )
-    if action == "Make video":
+    if action == "Make clip":
         phone.get_by_role("link", name="Create").click()
         phone.get_by_role("button", name="Clip lab").click()
         phone.get_by_role("button", name="Make a clip from picture 1").click()
@@ -174,7 +174,7 @@ def test_the_save_form_sends_what_the_sheet_holds_when_sent(phone, gateway) -> N
 
 
 def test_the_make_a_clip_sheet_saves_one_recipe_after_another(phone, gateway) -> None:
-    open_sheet(phone, gateway, "Make video", [])
+    open_sheet(phone, gateway, "Make clip", [])
     expect(phone.get_by_role("heading", name="Make a clip")).to_be_visible()
 
     phone.get_by_label("Motion preset").select_option("gesture")

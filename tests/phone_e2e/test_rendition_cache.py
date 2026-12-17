@@ -378,12 +378,12 @@ def test_a_401_wipes_the_saved_pictures_and_keeps_unsent_work(phone, gateway) ->
     review(phone, 2)
     holds(phone, *(path(item) for item in items))
     phone.get_by_role("button", name="Keep", exact=True).click()
-    expect(phone.locator("#unsent")).to_have_text("1 unsent")
+    expect(phone.locator("#unsent")).to_have_text("1 saved on this phone")
 
     # No gateway is not a refusal: what is saved stays.
     gateway.stop()
     phone.evaluate("location.hash = '#/'")
-    expect(phone.get_by_text("Could not reach the gateway.")).to_be_visible()
+    expect(phone.get_by_text("Could not reach the PC.")).to_be_visible()
     assert len(previews(phone)) == 2
     gateway.start()
 
@@ -396,7 +396,7 @@ def test_a_401_wipes_the_saved_pictures_and_keeps_unsent_work(phone, gateway) ->
     assert phone.evaluate("caches.keys()") == [
         f"rg-shell-{phone.locator('meta[name=rg-version]').get_attribute('content')}"
     ]
-    expect(phone.locator("#unsent")).to_have_text("1 unsent")
+    expect(phone.locator("#unsent")).to_have_text("1 saved on this phone")
 
 
 def test_a_401_on_a_picture_itself_wipes_them(phone, gateway) -> None:

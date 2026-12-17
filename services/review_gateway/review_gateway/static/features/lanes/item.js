@@ -46,7 +46,7 @@ export function moveSheet(lists, media, items, moved) {
       el("p", { class: "muted", text: `→ ${laneText(lists, state.lane, [media].flat()[0])}` }),
       ...choiceNodes(lists, media, state, { change: draw, cancel: draw }),
       el("div", { class: "sheet-actions" }, [
-        el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
+        el("button", { type: "button", text: "Close", onclick: closeSheet }),
         el("button", {
           type: "button",
           class: "primary",
@@ -95,7 +95,7 @@ function mediaOf(item) {
 
 function statusText(model, lane, item) {
   const where = laneText(model.lists, { id: lane.id, ...(item.action ? { action: item.action } : {}) }, item.media);
-  const state = item.mark === "unsent" ? "not yet sent" : item.mark === "sent" ? "waiting for the PC" : item.laneState;
+  const state = item.mark === "unsent" ? "not yet sent" : item.mark === "sent" ? "sent" : item.laneState;
   return `${where} · ${item.held ? "not decided · " : ""}${state}`;
 }
 

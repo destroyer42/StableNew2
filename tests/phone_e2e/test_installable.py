@@ -129,10 +129,10 @@ def test_with_no_gateway_the_saved_app_opens_and_says_it_is_offline(phone, gatew
     assert response.from_service_worker
     assert "trusted-types rg-sw" in response.headers["content-security-policy"]
     expect(again.locator("#title")).to_have_text("Review")
-    expect(again.get_by_text("Offline: could not reach the gateway.")).to_be_visible()
+    expect(again.get_by_text("Offline: could not reach the PC.")).to_be_visible()
     again.get_by_role("button", name="Settings").click()
     expect(again.locator("#about-version")).to_contain_text(f"Version {version}")
-    expect(again.get_by_text("Saved on this phone: it opens without the gateway.")).to_be_visible()
+    expect(again.get_by_text("The app is stored on this phone: it opens without a connection.")).to_be_visible()
 
     gateway.start()
     phone.context.set_offline(False)
@@ -255,7 +255,7 @@ def test_repair_fetches_the_app_again_and_keeps_pairing_and_unsent_work(phone, g
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
     phone.get_by_role("button", name="Keep", exact=True).click()
-    expect(phone.locator("#unsent")).to_have_text("1 unsent")
+    expect(phone.locator("#unsent")).to_have_text("1 saved on this phone")
     phone.evaluate("location.hash = '#/'")
     phone.get_by_role("button", name="Settings").click()
     # Something only the old copy has, so that its removal shows.
@@ -267,7 +267,7 @@ def test_repair_fetches_the_app_again_and_keeps_pairing_and_unsent_work(phone, g
     with phone.expect_event("load"):
         phone.get_by_role("button", name="Repair this app").click()
 
-    expect(phone.locator("#unsent")).to_have_text("1 unsent")
+    expect(phone.locator("#unsent")).to_have_text("1 saved on this phone")
     assert any(cookie["name"] == "rg_session" for cookie in phone.context.cookies())
     wait_for(
         lambda: phone.evaluate(STORED).get(f"rg-shell-{version}") == shell_of(phone, version),

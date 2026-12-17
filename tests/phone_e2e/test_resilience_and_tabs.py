@@ -40,7 +40,7 @@ def test_a_decision_made_while_the_gateway_is_unreachable_is_sent_once_when_it_i
     phone.context.route("**/api/decisions", lambda route: route.abort("internetdisconnected"))
     phone.get_by_role("button", name="Keep", exact=True).click()
     release_held(phone)
-    expect(phone.locator("#unsent")).to_have_text("1 unsent")
+    expect(phone.locator("#unsent")).to_have_text("1 saved on this phone")
     assert decisions(gateway.outbox()) == []
 
     phone.context.unroute("**/api/decisions")

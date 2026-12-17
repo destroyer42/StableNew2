@@ -35,28 +35,28 @@ def test_a_request_made_while_the_pc_is_away_waits_and_shows_everywhere(phone, g
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
 
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     phone.get_by_role("button", name="Queue when the PC is back").click()
     expect(phone.locator("#toast")).to_have_text("Saved; the PC runs it when it can")
-    expect(phone.locator("#state")).to_have_text("Not decided · request waiting for PC")
-    expect(phone.locator("#waiting")).to_have_text("1 waiting for PC")
+    expect(phone.locator("#state")).to_have_text("Not decided · request sent")
+    expect(phone.locator("#waiting")).to_have_text("1 sent")
     order = phone.evaluate("[...document.querySelectorAll('#bar > *')].map((node) => node.id)")
     # PHONE-NAV: the title and the PC's line share the "heading" column.
     assert order == ["back", "heading", "unsent", "waiting", "rejected"]
 
     # Deleting that item asks first, on the item and for the whole run.
     phone.get_by_role("button", name="Delete", exact=True).click()
-    expect(phone.get_by_role("heading", name="Delete this image?")).to_be_visible()
-    phone.get_by_role("button", name="Cancel", exact=True).click()
+    expect(phone.get_by_role("heading", name="Delete this picture?")).to_be_visible()
+    phone.get_by_role("button", name="Cancel request", exact=True).click()
     phone.goto(f"/#/run/{RUN}")
     expect(phone.locator(".grid .badge.waiting")).to_have_count(1)
     phone.get_by_role("button", name="Delete this run…").click()
     expect(phone.get_by_text("1 have a request waiting. Deleting cancels it.")).to_be_visible()
-    phone.get_by_role("button", name="Cancel", exact=True).click()
+    phone.get_by_role("button", name="Cancel request", exact=True).click()
 
     phone.locator("#waiting").click()
-    expect(phone.locator("#title")).to_have_text("Waiting for the PC")
-    expect(phone.get_by_role("heading", name="Make video")).to_be_visible()
+    expect(phone.locator("#title")).to_have_text("Sent")
+    expect(phone.get_by_role("heading", name="Make clip")).to_be_visible()
     wait_for(
         lambda: [record for record in gateway.outbox() if record["kind"] == "action_request"],
         what="the waiting request at the gateway",
@@ -83,7 +83,7 @@ def test_a_rework_queued_while_the_pc_is_away_moves_on_to_the_next_item(phone, g
 
 def test_a_request_the_pc_answered_is_not_shown_as_waiting(phone, gateway) -> None:
     """PHONE-STUCK (2026-11-29): four clips the PC had taken, made and published were read as never having reached it.
-    The header said "4 from PC", and the page headed "Waiting for the PC" listed all four, each saying "Queued"."""
+    The header said "4 from PC", and the page headed "Sent" listed all four, each saying "Queued"."""
 
     gateway.publish("one")
     gateway.publish("two", colour=1)
@@ -91,9 +91,9 @@ def test_a_request_the_pc_answered_is_not_shown_as_waiting(phone, gateway) -> No
     pair(phone, gateway, scopes=("review", "queue"))
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     phone.get_by_role("button", name="Queue when the PC is back").click()
-    expect(phone.locator("#waiting")).to_have_text("1 waiting for PC")
+    expect(phone.locator("#waiting")).to_have_text("1 sent")
     open_action(phone, "Fix face")
     phone.get_by_role("button", name="Queue when the PC is back").click()
     records = wait_for(
@@ -107,15 +107,15 @@ def test_a_request_the_pc_answered_is_not_shown_as_waiting(phone, gateway) -> No
 
     # One still waiting comes first, under its own title; the answered one is set apart below it.
     phone.goto("/#/requests")
-    expect(phone.locator("#title")).to_have_text("Waiting for the PC")
-    expect(phone.locator("#waiting")).to_have_text("1 waiting for PC")
+    expect(phone.locator("#title")).to_have_text("Sent")
+    expect(phone.locator("#waiting")).to_have_text("1 sent")
     expect(phone.locator("#answered-heading")).to_have_text("Answered by the PC (1)")
     expect(phone.locator("#view")).not_to_contain_text("Nothing is waiting.")
     order = phone.evaluate(
         "[...document.querySelectorAll('#view .request-row h2, #answered-heading')]"
         ".map((node) => node.textContent)"
     )
-    assert order == ["Fix face", "Answered by the PC (1)", "Make video"]
+    assert order == ["Fix face", "Answered by the PC (1)", "Make clip"]
 
     # With everything answered the page no longer says anything waits, and neither does the header.
     gateway.acknowledge(fix, receipt={"job_ids": ["b" * 32]})
@@ -130,7 +130,7 @@ def test_a_request_the_pc_answered_is_not_shown_as_waiting(phone, gateway) -> No
     for left in (1, 0):
         phone.locator(".request-row").first.get_by_role("button", name="Dismiss").click()
         expect(phone.locator(".request-row")).to_have_count(left)
-    expect(phone.locator("#title")).to_have_text("Waiting for the PC")
+    expect(phone.locator("#title")).to_have_text("Sent")
     expect(phone.locator("#answered-heading")).to_have_count(0)
     expect(phone.locator("#waiting")).to_be_hidden()
 
@@ -144,9 +144,9 @@ def test_a_delivered_video_request_never_says_it_waits_for_forge(phone, gateway)
     pair(phone, gateway, scopes=("review", "queue"))
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     phone.get_by_role("button", name="Queue when the PC is back").click()
-    expect(phone.locator("#waiting")).to_have_text("1 waiting for PC")
+    expect(phone.locator("#waiting")).to_have_text("1 sent")
     open_action(phone, "Fix face")
     phone.get_by_role("button", name="Queue when the PC is back").click()
     wait_for(
@@ -155,7 +155,7 @@ def test_a_delivered_video_request_never_says_it_waits_for_forge(phone, gateway)
     )  # listing them is the PC taking them: both are now delivered
 
     phone.goto("/#/requests")
-    clip = phone.locator(".request-row").filter(has=phone.get_by_role("heading", name="Make video"))
+    clip = phone.locator(".request-row").filter(has=phone.get_by_role("heading", name="Make clip"))
     fix = phone.locator(".request-row").filter(has=phone.get_by_role("heading", name="Fix face"))
     expect(clip.locator("p.muted").first).to_have_text("The PC has it")
     expect(fix.locator("p.muted").first).to_have_text("Waiting for Forge on the PC")

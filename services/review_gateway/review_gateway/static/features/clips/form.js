@@ -106,12 +106,12 @@ export function seedControl(label, same, changed) {
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] % 2147483648;
 
-// "Try variants": one setting and its 2 to 4 values. ``choices(key)`` lists [value, text] for a setting with a list;
+// "Try variations": one setting and its 2 to 4 values. ``choices(key)`` lists [value, text] for a setting with a list;
 // "motion" and "prompt" take typed values and "seed" a number of new seeds. ``extra`` (VARY-HELPERS) adds choices of
 // its own, listed only while ``offer(true)``.
 export function variantPicker(keys, choices, changed, extra = null) {
   const vary = selectBox("Vary", [[NOTHING, "Nothing"], ...keys]);
-  const area = el("div", { class: "clip-values", role: "group", "aria-label": "Values to try" });
+  const area = el("div", { class: "clip-values", role: "group", "aria-label": "Variations to try" });
   let reader = () => [];
   let sent = null; // the key an extra choice sends
   let offered = false;
@@ -128,7 +128,7 @@ export function variantPicker(keys, choices, changed, extra = null) {
       area.replaceChildren();
       reader = () => [];
     } else if (key === "motion" || key === "prompt") {
-      const inputs = [1, 2, 3, 4].map((n) => wordsInput(`Value ${n}`, `Value ${n}`, 300));
+      const inputs = [1, 2, 3, 4].map((n) => wordsInput(`Variation ${n}`, `Variation ${n}`, 300));
       area.replaceChildren(...inputs);
       reader = () => inputs.map((input) => cleanLine(input.value)).filter(Boolean);
     } else if (key === "seed") {
@@ -146,7 +146,7 @@ export function variantPicker(keys, choices, changed, extra = null) {
   vary.dataset.hook = "clips.vary";
   area.addEventListener("input", changed);
   area.addEventListener("change", changed);
-  const node = el("details", { class: "clip-variants" }, [el("summary", { text: "Try variants", hook: "clips.variants" }), field("Vary", vary), area]);
+  const node = el("details", { class: "clip-variants" }, [el("summary", { text: "Try variations", hook: "clips.variants" }), field("Vary", vary), area]);
   const offer = (on) => {
     if (!extra || on === offered) return;
     offered = on;
@@ -221,7 +221,7 @@ export function ready(settings, tries, attest) {
   const key = tries.key();
   const values = tries.values();
   if (key) {
-    if (values.length < 2 || values.length > MAX_VARIANTS) return { problem: `Choose 2 to ${MAX_VARIANTS} values to try.` };
+    if (values.length < 2 || values.length > MAX_VARIANTS) return { problem: `Choose 2 to ${MAX_VARIANTS} variations to try.` };
     // VARY-HELPERS: the helper stays when it is the varied one. It says the phone chose the helpers, even "none".
     if (key !== "helper_1") delete settings[key];
   }

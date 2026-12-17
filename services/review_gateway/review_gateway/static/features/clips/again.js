@@ -1,4 +1,4 @@
-// The Again with changes sheet (PHONE-CONTROL W5): the clip's own picture and settings with the changes asked for. A
+// The Again with changes sheet (PHONE-CONTROL W5): the clip's own picture and the settings used with the changes asked for. A
 // recipe fills it (RECIPES-3 RC-4: any length, and what was not applied is said).
 
 import { recipesEditable } from "../../core/catalog.js";
@@ -108,7 +108,7 @@ export function againSheet(item, frame) {
     tries.sync();
   };
   const fields = [
-    el("p", { class: "muted", text: "Starts from this clip's own picture and settings." }),
+    el("p", { class: "muted", text: "Starts from this clip's own picture and the settings used." }),
     field("Motion preset", preset),
     field("Motion", step.node),
     field("Length", length.node),

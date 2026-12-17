@@ -76,7 +76,7 @@ export async function rateThese(lane, items) {
     const shown = sheet(
       changed ? el("p", { class: "error", text: "The PC's summary changed. Check it again." }) : null,
       ...summaryView(summary),
-      el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Cancel", onclick: closeSheet }), go]),
+      el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Close", onclick: closeSheet }), go]),
     );
     shown.dataset.rate = "1";
   };

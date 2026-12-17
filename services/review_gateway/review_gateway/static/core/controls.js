@@ -62,7 +62,7 @@ function row(spec, field, resolved) {
 const NOTES = {
   clamped: "clamped",
   policy_owned: "set by this model",
-  not_applied: "not applied",
+  not_applied: "left out",
   from_recipe: "from recipe",
   from_ai: "suggested",
 };
@@ -102,7 +102,7 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
   const summary = el("summary", {});
   const count = () => {
     const used = Object.keys(read()).length;
-    summary.textContent = used ? `Adjust settings (${used} changed)` : "Adjust settings";
+    summary.textContent = used ? `Adjust options (${used} changed)` : "Adjust options";
   };
   const edited = () => {
     count();

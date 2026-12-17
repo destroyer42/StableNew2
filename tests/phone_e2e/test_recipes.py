@@ -243,7 +243,7 @@ def test_more_lists_renames_and_deletes_recipes(phone, gateway) -> None:
     expect(phone.get_by_role("heading", name="Pictures")).to_be_visible()
     expect(phone.get_by_role("heading", name="Clips")).to_be_visible()
     expect(phone.locator(".recipe-row", has_text="Desk portrait")).to_contain_text(
-        "from the desktop"
+        "from the PC"
     )
     phone.locator(".recipe-row", has_text="Little wave").click()
 
@@ -421,7 +421,7 @@ def test_a_recipe_fills_the_waiting_sheet_while_the_pc_is_away(phone, gateway) -
     expect(phone.get_by_label("Denoise", exact=True)).to_have_value("0.45")
     phone.get_by_role("button", name="Queue when the PC is back").click()
     expect(phone.locator("#unsent")).to_have_text(
-        "1 unsent"
+        "1 saved on this phone"
     )  # review moves on, so its toast is replaced
 
     gateway.start()

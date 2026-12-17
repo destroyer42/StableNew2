@@ -227,7 +227,7 @@ function revealTable(table) {
 function showResult() {
   const message =
     current.state === "submitted"
-      ? "Submitted. Waiting for the PC to record it."
+      ? "Submitted and sent. The PC has not recorded it yet."
       : current.note || "Done. The PC recorded your answers.";
   show(
     current.title,

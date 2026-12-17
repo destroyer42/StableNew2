@@ -13,8 +13,8 @@ export const REFUSALS = Object.freeze({
   frame_rate_unknown: "The PC could not tell this clip's frame rate, so it cannot pick a frame by time. Use the last frame.",
   variable_frame_rate: "This clip's frame rate varies, so a time is not one frame. Use the last frame, or re-encode the clip at a constant rate on the PC.",
   probe_failed: "The PC could not read this clip.",
-  ffmpeg_unavailable: "FFmpeg is not available on the PC, so it cannot take a frame from the video.",
-  clip_unreadable: "The PC could not open this clip's video.",
+  ffmpeg_unavailable: "FFmpeg is not available on the PC, so it cannot take a frame from the clip.",
+  clip_unreadable: "The PC could not open this clip.",
   frame_unavailable: "The PC could not decode that frame.",
   source_changed: "The clip changed on the PC.",
   use_frame_failed: "The PC could not save this frame.",
@@ -40,7 +40,7 @@ export function frameRefusal(answer) {
 }
 
 // Where the picture came from, in the words the sheet and the toast both use.
-export const sourceText = (source) => (source === "recorded" ? "from the frames the job saved" : "decoded from the video");
+export const sourceText = (source) => (source === "recorded" ? "from the frames the job saved" : "decoded from the clip");
 
 // What the sheet says once the picture is kept (``result`` is the receipt's ``result.use_frame``).
 export function savedLines(result) {

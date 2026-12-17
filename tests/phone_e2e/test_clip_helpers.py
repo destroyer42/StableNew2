@@ -103,7 +103,7 @@ def make_sheet(phone, gateway, *, helpers: bool = True, vary: bool = True) -> No
     gateway.publish("one")
     publish_engines(gateway, helpers=helpers, vary=vary)
     reviewing(phone, gateway)
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     expect(phone.get_by_role("heading", name="Make a clip")).to_be_visible()
 
 
@@ -190,7 +190,7 @@ def test_engine_variants_hide_helpers_unless_every_engine_takes_them(phone, gate
     make_sheet(phone, gateway)
     pick(phone, 1, "helper-a")
     phone.get_by_label("Show experimental").check()
-    phone.get_by_text("Try variants").click()
+    phone.get_by_text("Try variations").click()
     phone.get_by_label("Vary").select_option("workflow_id")
     phone.get_by_role("checkbox", name="A14B full picture").check()
     expect(phone.get_by_label("Helper 1", exact=True)).to_be_visible()
@@ -205,7 +205,7 @@ def test_engine_variants_hide_helpers_unless_every_engine_takes_them(phone, gate
 def test_length_variants_carry_the_helpers(phone, gateway) -> None:
     make_sheet(phone, gateway)
     pick(phone, 1, "helper-b")
-    phone.get_by_text("Try variants").click()
+    phone.get_by_text("Try variations").click()
     phone.get_by_label("Vary").select_option("duration_seconds")
     phone.get_by_role("checkbox", name="2.1 s").check()
     phone.get_by_role("checkbox", name="5.1 s").check()
@@ -320,7 +320,7 @@ def test_continue_offers_no_helpers(phone, gateway) -> None:
     assert opened["action_request"]["params"] == {"step": "prepare"}
 
 
-# -- VARY-HELPERS: "Try variants" ----------------------------------------------------------------------------------
+# -- VARY-HELPERS: "Try variations" ----------------------------------------------------------------------------------
 
 
 def try_variants(phone, key: str) -> None:

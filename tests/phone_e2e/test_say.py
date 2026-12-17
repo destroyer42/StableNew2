@@ -160,7 +160,7 @@ def test_a_sentence_opens_the_form_unfilled_and_a_tap_fills_only_that_card(phone
     prepared(gateway, first, action_summary=summary(gateway, "a" * 64), settings=FIX_FACE)
 
     expect(cards(phone)).to_have_count(2)
-    expect(cards(phone).first).to_be_visible()  # with "Adjust settings" still folded away
+    expect(cards(phone).first).to_be_visible()  # with "Adjust options" still folded away
     expect(cards(phone).first).to_contain_text("Change ad_denoise")
     expect(cards(phone).first).to_contain_text("From your words.")
     expect(phone.locator("#sheet .adjust")).to_have_js_property("open", False)

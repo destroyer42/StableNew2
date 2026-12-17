@@ -46,7 +46,7 @@ function note(items) {
 // --- the sheet of words -------------------------------------------------------------------------------------------------
 
 export function openTweakSheet(items, done, kept = {}) {
-  const heading = (count) => `Tweak prompt: ${plural(count, "picture")}`;
+  const heading = (count) => `Edit prompt: ${plural(count, "picture")}`;
   const inputs = {};
   const rows = FIELDS.map(([key, label, example, longest]) => {
     inputs[key] = el("input", { maxlength: String(longest), placeholder: example, autocomplete: "off", "data-edit": key });
@@ -71,7 +71,7 @@ export function openTweakSheet(items, done, kept = {}) {
     const edits = Object.fromEntries(FIELDS.map(([key]) => [key, words[key]]).filter(([, text]) => text));
     const settings = { ...edits, ...(words.mode ? { mode: words.mode } : {}) };
     runFixes({
-      name: "Tweak prompt",
+      name: "Edit prompt",
       heading,
       entries: items.map((item) => ({ item, action: ACTION })),
       settings: () => settings,
@@ -92,7 +92,7 @@ export function openTweakSheet(items, done, kept = {}) {
     el("label", { class: "prompt-field" }, [el("span", { text: "How" }), mode]),
     el("p", { class: "muted", text: "Each picture's best: a new picture with the same seed where its history allows, else a rework." }),
     error,
-    el("div", { class: "sheet-actions" }, [button("Cancel", closeSheet), button("Ask the PC", go, true)]),
+    el("div", { class: "sheet-actions" }, [button("Close", closeSheet), button("Ask the PC", go, true)]),
   );
 }
 
@@ -165,17 +165,17 @@ function review({ ready, failed, queue }, edit) {
     }),
   );
   sheet(
-    el("h2", { text: `Tweak ${plural(ready.length, "prompt")}` }),
+    el("h2", { text: `Edit ${plural(ready.length, "prompt")}` }),
     ready.length ? el("p", { class: "lane-combined", text: counts(ready) }) : null,
     ...rows,
-    failed.length ? el("p", { class: "error", text: `${plural(failed.length, "picture")} cannot be tweaked:` }) : null,
+    failed.length ? el("p", { class: "error", text: `${plural(failed.length, "picture")} cannot be edited:` }) : null,
     ...failed.map((found) =>
       el("div", { class: "lane-item" }, [
         el("img", { src: mediaUrl(found.item, "thumb"), alt: "" }),
         el("span", { class: "lane-item-text", text: found.failed }),
       ]),
     ),
-    el("div", { class: "sheet-actions" }, [button("Edit words", edit), button("Cancel", closeSheet), go]),
+    el("div", { class: "sheet-actions" }, [button("Edit words", edit), button("Close", closeSheet), go]),
   );
 }
 

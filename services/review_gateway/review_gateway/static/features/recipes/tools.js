@@ -15,7 +15,7 @@ const cleanName = (value) => value.replace(/[\u0000-\u001f\u007f]+/g, " ").repla
 // Fill the form from one recipe; the form marks what it filled and names the recipe when it is sent. A clip sheet
 // answers with "form:applied" (what it set and what it could not), which ``note`` and ``why`` then show.
 function useRecipe(sheet, recipe, note) {
-  note.textContent = `Filled from “${recipe.name}”. Check the values, then ask the PC as usual.`;
+  note.textContent = `Filled from “${recipe.name}”. Check the options, then ask the PC as usual.`;
   bus.emit("form:apply", {
     target: sheet,
     values: saveable(recipe.values),
@@ -29,7 +29,7 @@ function useRecipe(sheet, recipe, note) {
 const pick = (sheet, target, descriptors, note) => (recipe) =>
   el("button", { type: "button", class: "recipe-pick", onclick: () => useRecipe(sheet, recipe, note) }, [
     el("span", { class: "recipe-name", text: recipe.name }),
-    el("span", { class: "muted recipe-values", text: valuesLine(target, recipe.values, descriptors) || "No values" }),
+    el("span", { class: "muted recipe-values", text: valuesLine(target, recipe.values, descriptors) || "No settings" }),
   ]);
 
 // ``shown``: the list starts open (it was open when it was drawn again). A clip form also lists the other clip
@@ -77,7 +77,7 @@ function saver(target, item, descriptors, read) {
     place.hidden = true;
     editing = false;
   };
-  const saves = (what) => (what ? `Saves: ${what}` : "Saves this picture's own settings.");
+  const saves = (what) => (what ? `Saves: ${what}` : "Saves this picture's settings used.");
   const draw = () => {
     editing = true;
     const name = el("input", { type: "text", "aria-label": "Recipe name", maxlength: String(MAX_NAME), placeholder: "Name, such as Soft skin", autocomplete: "off" });
@@ -121,7 +121,7 @@ function saver(target, item, descriptors, read) {
       el("p", { class: "recipe-for", text: `For ${FORMS[target] || target}${item?.display?.model && !isClipForm(target) ? ` · ${item.display.model}` : ""}` }),
       name,
       line,
-      source && what ? el("p", { class: "muted", text: "The rest comes from this picture's own settings." }) : null,
+      source && what ? el("p", { class: "muted", text: "The rest comes from this picture's settings used." }) : null,
       error,
       el("div", { class: "sheet-actions" }, [
         el("button", { type: "button", text: "Cancel", onclick: close }),
@@ -157,7 +157,7 @@ export function formTools({ target: sheet, descriptors: drawn, read, item }) {
   // A button, not a <details>: a picture form's tools sit inside its "Adjust settings" <details>, and a second summary
   // there would be ambiguous to everything that opens that one.
   why.hidden = true;
-  const toggle = el("button", { type: "button", class: "link recipe-more", "aria-expanded": "false", text: "What was applied" });
+  const toggle = el("button", { type: "button", class: "link recipe-more", "aria-expanded": "false", text: "What was filled" });
   toggle.onclick = () => {
     why.hidden = !why.hidden;
     toggle.setAttribute("aria-expanded", String(!why.hidden));

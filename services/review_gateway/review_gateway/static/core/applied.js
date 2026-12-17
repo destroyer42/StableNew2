@@ -67,11 +67,11 @@ export function applyReport(name = "") {
   return report;
 }
 
-// *Filled from “Rain walk”: prompt, motion words, length (5.1 s). Not applied: start from (this form has none).*
+// *Filled from “Rain walk”: prompt, motion words, length (5.1 s). Left out: start from (this form has none).*
 export function summary({ name, filled, skipped }) {
   const parts = filled.map((item) => item.label.toLowerCase() + (item.detail ? ` (${item.detail})` : ""));
   let text = parts.length ? `Filled from “${name}”: ${parts.join(", ")}.` : `Nothing was filled from “${name}”.`;
-  if (skipped.length) text += ` Not applied: ${skipped.map((item) => `${item.label.toLowerCase()} (${item.reason})`).join("; ")}.`;
+  if (skipped.length) text += ` Left out: ${skipped.map((item) => `${item.label.toLowerCase()} (${item.reason})`).join("; ")}.`;
   return text;
 }
 
@@ -79,6 +79,6 @@ export function summary({ name, filled, skipped }) {
 export function details({ filled, skipped }) {
   return [
     ...filled.map((item) => ({ key: item.key, state: "filled", text: item.detail ? `${item.label}: ${item.detail}` : `${item.label}: filled.` })),
-    ...skipped.map((item) => ({ key: item.key, state: "skipped", text: `Not applied, ${item.label}: ${item.reason}` })),
+    ...skipped.map((item) => ({ key: item.key, state: "skipped", text: `Left out, ${item.label}: ${item.reason}` })),
   ];
 }

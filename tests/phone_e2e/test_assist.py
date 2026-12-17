@@ -223,7 +223,7 @@ def test_what_next_fills_a_clip_sheet(phone, gateway) -> None:
     publish_engines(gateway)
     paired(phone, gateway)
     phone.get_by_role("button", name="Review all (1)").click()
-    open_action(phone, "Make video")
+    open_action(phone, "Make clip")
     phone.get_by_label("Motion words").fill("she waves")
     phone.get_by_role("button", name="What next? ✦").click()
     phone.get_by_role("button", name="Ask the AI").click()

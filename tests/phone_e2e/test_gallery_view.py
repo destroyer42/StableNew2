@@ -491,13 +491,13 @@ def test_delete_this_run_says_how_many_of_them_the_filter_hides(phone, gateway) 
     delete.click()
     expect(phone.locator(".sheet h2")).to_have_text("Delete 3?")
     expect(phone.locator(".sheet .hidden-too")).to_have_count(0)  # everything is shown
-    phone.locator(".sheet").get_by_role("button", name="Cancel", exact=True).click()
+    phone.locator(".sheet").get_by_role("button", name="Close", exact=True).click()
 
     bar(phone, "Clips").click()
     delete.click()
     expect(phone.locator(".sheet h2")).to_have_text("Delete 3?")  # the whole run, as it says
     expect(phone.locator(".sheet .hidden-too")).to_contain_text("2 of these are hidden")
-    phone.locator(".sheet").get_by_role("button", name="Cancel", exact=True).click()
+    phone.locator(".sheet").get_by_role("button", name="Close", exact=True).click()
     assert decisions(gateway.outbox()) == []
 
 

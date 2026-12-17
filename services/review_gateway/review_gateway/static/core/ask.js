@@ -66,7 +66,7 @@ export function summaryView(summary) {
     el("h2", { text: summary.title }),
     ...summary.lines.map((line) => el("p", { text: line })),
     // PHONE-REWORK-KNOBS: every changed setting as "original → new".
-    summary.changes ? el("p", { class: "muted", text: "Changed settings:" }) : null,
+    summary.changes ? el("p", { class: "muted", text: "Changed options:" }) : null,
     ...(summary.changes || []).map((change) => el("p", { class: "change", text: changeLine(change) })),
     // "none": something that queues no job, such as saving a recipe (PHONE-CONTROL 5.5).
     summary.queue_position === "none" ? null : el("p", { class: "muted", text: jobs }),

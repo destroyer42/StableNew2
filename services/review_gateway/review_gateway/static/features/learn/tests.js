@@ -39,7 +39,7 @@ async function ready(view, title) {
   if (!view.alive()) return null;
   const body = section("learning")?.body;
   if (!body || !body.variables.length) {
-    show(title, true, note("StableNew on the PC has not offered Learning tests yet."));
+    show(title, true, note("The PC has not offered Learning tests yet."));
     return null;
   }
   return body;
@@ -147,13 +147,13 @@ export async function showPicker(view) {
   try {
     pictures = await recentPictures();
   } catch {
-    return view.alive() && show(title, true, note("The gateway is not reachable from this phone."));
+    return view.alive() && show(title, true, note("The PC is not reachable from this phone."));
   }
   if (!view.alive()) return;
   show(
     title,
     true,
-    note(pictures.length ? "Pick the picture whose recipe to test." : "There are no pictures to start from yet."),
+    note(pictures.length ? "Pick the picture whose settings to test." : "There are no pictures to start from yet."),
     pictureGrid(pictures, "Test a setting on picture", (item) => openTest(item)),
   );
 }

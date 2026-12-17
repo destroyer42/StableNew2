@@ -1,5 +1,5 @@
 // "Test a setting on this picture" (PHONE-CONTROL S8): one setting the PC's "learning" section offers, 2 to 8 values,
-// 1 to 4 pictures per value, on the picture's own recipe with the same seeds for every value. A number is a sweep
+// 1 to 4 pictures per value, on the picture's own recipe with the same seeds for every variation. A number is a sweep
 // from, to and step (how Learning makes one); a choice is the names ticked. The PC checks everything again.
 // ``chosen.card`` (LOOP-3): a Learned card's "Test it", named in the request and at most 16 pictures.
 
@@ -44,7 +44,7 @@ function valuesFor(spec, limits) {
       return { input, node: el("label", { class: "learn-tick" }, [input, el("span", { text: choice.label })]) };
     });
     return {
-      nodes: [el("div", { class: "learn-choices", role: "group", "aria-label": `${spec.label} values` }, boxes.map((b) => b.node))],
+      nodes: [el("div", { class: "learn-choices", role: "group", "aria-label": `${spec.label} variations` }, boxes.map((b) => b.node))],
       read: () => ({ values: boxes.filter((b) => b.input.checked).map((b) => b.input.value) }),
       onChange: () => {},
     };
@@ -67,7 +67,7 @@ function valuesFor(spec, limits) {
   const onChange = () => {
     const found = read();
     const many = found.values && found.values.length > limits.values[1];
-    line.textContent = found.problem || (many ? `More than ${limits.values[1]} values.` : `Values: ${(found.values || []).map(shown).join(" · ")}`);
+    line.textContent = found.problem || (many ? `More than ${limits.values[1]} variations.` : `Variations: ${(found.values || []).map(shown).join(" · ")}`);
   };
   onChange();
   return {
@@ -124,7 +124,7 @@ export function openTest(item, refusal = "", chosen = {}) {
   vary.value = chosen.variable && body.variables.some((v) => v.key === chosen.variable) ? chosen.variable : body.variables[0].key;
   const images = el(
     "select",
-    { "aria-label": "Pictures per value" },
+    { "aria-label": "Pictures per variation" },
     Array.from({ length: limits.images[1] - limits.images[0] + 1 }, (_, i) => {
       const n = limits.images[0] + i;
       return el("option", { value: String(n), text: String(n) });
@@ -160,7 +160,7 @@ export function openTest(item, refusal = "", chosen = {}) {
     const values = found.values || [];
     if (found.problem) return (error.textContent = found.problem);
     if (values.length < limits.values[0] || values.length > limits.values[1]) {
-      return (error.textContent = `Choose ${limits.values[0]} to ${limits.values[1]} values.`);
+      return (error.textContent = `Choose ${limits.values[0]} to ${limits.values[1]} variations.`);
     }
     const card = chosen.card;
     if (card && values.length * Number(images.value) > CARD_PICTURES) {
@@ -182,15 +182,15 @@ export function openTest(item, refusal = "", chosen = {}) {
     chosen.card ? el("p", { class: "muted", text: `For: ${chosen.card.title}` }) : null,
     el("div", { class: "learn-source" }, [
       el("img", { src: mediaUrl(item, "thumb"), alt: "", loading: "lazy" }),
-      el("p", { class: "muted", text: "Its own recipe and seed; only the setting you choose changes, with the same seeds for every value." }),
+      el("p", { class: "muted", text: "Its own settings used and seed; only the setting you choose changes, with the same seeds for every variation." }),
     ]),
     field("Vary", vary),
     holder,
-    field("Pictures per value", images),
+    field("Pictures per variation", images),
     count,
     error,
     el("div", { class: "sheet-actions" }, [
-      el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
+      el("button", { type: "button", text: "Close", onclick: closeSheet }),
       el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: send }),
     ]),
   );

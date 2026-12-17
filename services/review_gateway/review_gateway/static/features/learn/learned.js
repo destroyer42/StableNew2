@@ -119,7 +119,7 @@ export async function act(title, request, oneTap, canWait = true, watched = "lea
           "Confirm",
           (event) => {
             event.currentTarget.disabled = true;
-            exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Waiting for the PC…");
+            exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Sent…");
           },
           true,
         ),
@@ -210,7 +210,7 @@ function changeView(change, scope) {
 
 function draw() {
   const body = learned();
-  if (!body) return show(TITLE, true, note("StableNew on the PC has not offered anything here yet."));
+  if (!body) return show(TITLE, true, note("The PC has not offered anything here yet."));
   const shown = showAll ? body.cards : body.cards.slice(0, SHOWN);
   const rest = body.cards.length - shown.length;
   const toggle = () => {
@@ -291,14 +291,14 @@ export async function showCardTest(id, view) {
   const card = learned()?.cards.find((entry) => entry.id === id);
   if (!card || !card.test) return show(title, true, note("That card is no longer offered."));
   if (!section("learning")?.body?.variables?.length) {
-    return show(title, true, note("StableNew on the PC does not offer Learning tests now."));
+    return show(title, true, note("The PC does not offer Learning tests now."));
   }
   let pictures = [];
   let recent = false;
   try {
     ({ pictures, recent } = await picturesOf(card.test.model_key));
   } catch {
-    return view.alive() && show(title, true, note("The gateway is not reachable from this phone."));
+    return view.alive() && show(title, true, note("The PC is not reachable from this phone."));
   }
   if (!view.alive()) return;
   const chosen = { variable: card.test.variable, card: { id: card.id, revision: card.revision, title: card.title } };

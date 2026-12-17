@@ -44,7 +44,7 @@ def test_the_summary_is_the_desktops_sentence() -> None:
     )
     assert found == (
         "Filled from “Rain walk”: prompt, motion words, length (5.1 s). "
-        "Not applied: start from (this form has no start frame)."
+        "Left out: start from (this form has no start frame)."
     )
 
 
@@ -76,7 +76,7 @@ def test_nothing_filled_says_so_and_cut_and_nearest_work() -> None:
         return [applied.summary(r), applied.cut("abcdef", 3), applied.cut("ab", 3), applied.nearest([2.1, 3.1, 5.1], 4.3), applied.nearest([], 1)];
         """
     )
-    assert found[0] == "Nothing was filled from “Empty”. Not applied: engine (engine gone)."
+    assert found[0] == "Nothing was filled from “Empty”. Left out: engine (engine gone)."
     assert found[1] == ["abc", "cut to 3 characters"] and found[2] == ["ab", ""]
     assert found[3:] == [2, -1]
 
@@ -100,5 +100,5 @@ def test_a_copy_gets_a_name_no_recipe_has_and_a_change_names_its_fields() -> Non
     assert found[0] == "Rain walk copy 3"
     assert found[1] <= 60
     assert found[2] == ["Name", "Motion words", "prompt"]
-    assert found[3] == "Updated from the desktop"
+    assert found[3] == "Updated from the PC"
     assert found[4] == "Updated on the PC"

@@ -36,7 +36,7 @@ function showSaved(result, typed, { again, done }) {
   sheet(
     el("h2", { text: made ? `Saved as ${result.name}` : `Already harvested as ${result.name}` }),
     el("p", { text: made ? `${plural(result.frames)}, ${result.seconds.toFixed(1)} s, in the Motion Library on the PC.` : "Nothing was re-encoded." }),
-    dropped.length ? el("p", { class: "muted", text: `Your ${dropped.join(" and ")} was not applied: the saved movement keeps its own.` }) : null,
+    dropped.length ? el("p", { class: "muted", text: `Your ${dropped.join(" and ")} was left out: the saved movement keeps its own.` }) : null,
     result.lane === "failed" ? el("p", { class: "error", text: "The movement is saved, but the lane was not updated. Use Mark done." }) : null,
     el("div", { class: "sheet-actions" }, [
       button("Cut another", () => (closeSheet(), again())),
@@ -110,7 +110,7 @@ export function harvestSheet(cut, after) {
     chips,
     other,
     said,
-    el("div", { class: "sheet-actions harvest-confirm" }, [button("Cancel", closeSheet), away, save]),
+    el("div", { class: "sheet-actions harvest-confirm" }, [button("Close", closeSheet), away, save]),
   );
   const alive = () => document.getElementById("sheet") === node;
   name.addEventListener("input", () => (typed = true));

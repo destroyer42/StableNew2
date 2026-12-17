@@ -154,14 +154,14 @@ export async function runFixes(job) {
     sheet(
       el("h2", { text: job.heading(ready.length) }),
       ready.length ? el("p", { class: "lane-combined", text: combinedLine(ready) }) : null,
-      changes.length ? el("p", { class: "muted", text: "Changed settings:" }) : null,
+      changes.length ? el("p", { class: "muted", text: "Changed options:" }) : null,
       ...[...new Set(changes.map(changeLine))].map((text) => el("p", { class: "change", text })),
       spoken.length ? el("p", { class: "muted", text: "Own motion words:" }) : null,
       ...spoken.map((found) => itemLine(found, null, own(found))),
       ...[...warnings.values()].map(warningBlock),
       failed.length ? el("p", { class: "error", text: `${plural(failed.length, "item")} ${job.cannot || "cannot be fixed now"}:` }) : null,
       ...failed.map((found) => itemLine(found)),
-      actions(...(job.revise && job.back ? [button("Back", () => job.back())] : []), button("Cancel", closeSheet), go),
+      actions(...(job.revise && job.back ? [button("Back", () => job.back())] : []), button("Close", closeSheet), go),
     );
   }
 
@@ -215,9 +215,9 @@ export async function runFixes(job) {
   }
 
   const heading = job.heading(flows.length);
-  const say = (text, ...buttons) => sheet(el("h2", { text: heading }), el("p", { class: "muted", role: "status", text }), actions(...(buttons.length ? buttons : [button("Cancel", closeSheet)])));
+  const say = (text, ...buttons) => sheet(el("h2", { text: heading }), el("p", { class: "muted", role: "status", text }), actions(...(buttons.length ? buttons : [button("Close", closeSheet)])));
   const away = (text) =>
-    say(text, button("Queue when the PC is back", later, true), ...(job.back ? [button("Back", () => job.back())] : []), button("Cancel", closeSheet));
+    say(text, button("Queue when the PC is back", later, true), ...(job.back ? [button("Back", () => job.back())] : []), button("Close", closeSheet));
 
   if (job.deferrable) {
     const checking = say("Checking that the PC is there…");
