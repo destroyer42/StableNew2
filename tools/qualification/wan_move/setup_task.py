@@ -111,8 +111,10 @@ def build_setup(
         raise sitting_mod.SittingRefused(f"{setup_dir} is not empty; use a new --root")
     start = None
     if from_folder:
-        start = (output_root / from_folder).resolve()
-        if not start.is_dir() or not start.is_relative_to(output_root.resolve()):
+        # Keep ``start`` unresolved: the Output folder may be a junction, and every picture's path is taken
+        # relative to ``output_root`` as given. Resolve only to refuse a folder outside it.
+        start = output_root / from_folder
+        if not start.is_dir() or not start.resolve().is_relative_to(output_root.resolve()):
             raise sitting_mod.SittingRefused(
                 f"--from {from_folder} is not a folder under {output_root}"
             )
