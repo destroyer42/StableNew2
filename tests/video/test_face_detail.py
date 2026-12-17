@@ -14,8 +14,6 @@ from src.video import comfy_face_detail_pass as face_pass
 from src.video.comfy_finishing_passes import pass_install_issues
 from tests.helpers.owned_comfy_node import OWNED_NODES, load_owned_node
 
-torch = pytest.importorskip("torch")
-
 NODE_FILE = OWNED_NODES / "stablenew_face_detail.py"
 
 
@@ -82,11 +80,13 @@ def test_the_feather_rises_from_each_edge_to_one(node) -> None:
 
 
 def _clip(frames: int = 6):
+    torch = pytest.importorskip("torch")
     generator = torch.Generator().manual_seed(0)
     return torch.rand((frames, 64, 96, 3), generator=generator)
 
 
 def test_cropping_then_pasting_changes_only_the_square_of_frames_with_the_face(node) -> None:
+    torch = pytest.importorskip("torch")  # CI has no torch: only these two tests need it
     images = _clip()
     boxes = [[_box(30, 20, 16)]] * 3 + [[]] * 3
     crops, track, first = node.StableNewFaceTrackCrop().apply(
@@ -113,6 +113,7 @@ def test_cropping_then_pasting_changes_only_the_square_of_frames_with_the_face(n
 
 
 def test_pasting_the_untouched_crop_back_leaves_the_clip_as_it_was(node) -> None:
+    torch = pytest.importorskip("torch")  # CI has no torch: only these two tests need it
     images = _clip(5)
     crops, track = node.crop_face(
         images, [[_box(30, 20, 16)]] * 5, size=32, padding=2.0, window=1, max_gap=8, fade=4
