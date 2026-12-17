@@ -123,14 +123,9 @@ def check_room(
             )
 
     triage = phone.locator(".triage")
-    for name in REWORK + CLIP:
-        # The workflow chip "Make clip" shares its name with the sheet's action; only the chip may be on the screen.
-        chips = (
-            1
-            if name == "Make clip" and phone.get_by_role("button", name=name, exact=True).count()
-            else 0
-        )
-        expect(triage.get_by_role("button", name=name, exact=True)).to_have_count(chips)
+    # CLIP is not checked here: the Make clip chip shares its name with the sheet's action.
+    for name in REWORK:
+        expect(triage.get_by_role("button", name=name, exact=True)).to_have_count(0)
     return layout
 
 

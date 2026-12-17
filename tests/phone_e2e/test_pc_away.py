@@ -47,12 +47,12 @@ def test_a_request_made_while_the_pc_is_away_waits_and_shows_everywhere(phone, g
     # Deleting that item asks first, on the item and for the whole run.
     phone.get_by_role("button", name="Delete", exact=True).click()
     expect(phone.get_by_role("heading", name="Delete this picture?")).to_be_visible()
-    phone.get_by_role("button", name="Close", exact=True).click()
+    phone.locator(".sheet").get_by_role("button", name="Close", exact=True).click()
     phone.goto(f"/#/run/{RUN}")
     expect(phone.locator(".grid .badge.waiting")).to_have_count(1)
     phone.get_by_role("button", name="Delete this run…").click()
     expect(phone.get_by_text("1 have a request waiting. Deleting cancels it.")).to_be_visible()
-    phone.get_by_role("button", name="Close", exact=True).click()
+    phone.locator(".sheet").get_by_role("button", name="Close", exact=True).click()
 
     phone.locator("#waiting").click()
     expect(phone.locator("#title")).to_have_text("Sent")

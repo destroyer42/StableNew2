@@ -261,7 +261,7 @@ def test_an_edit_made_offline_waits_and_is_sent_once(phone, gateway) -> None:
     open_action(phone, "Edit prompt")
     prepared(gateway, unanswered(gateway, "prepare"))
     expect(phone.get_by_label("Prompt", exact=True)).to_have_value(POSITIVE)
-    phone.get_by_role("button", name="Close", exact=True).click()
+    phone.locator(".sheet").get_by_role("button", name="Close", exact=True).click()
     gateway.stop()
 
     open_action(phone, "Edit prompt")
