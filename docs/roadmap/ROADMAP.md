@@ -4,7 +4,7 @@ Every piece of proposed work that is still open has one row here, so a compactio
 lose it. Session notes and chat summaries are not the plan; this file on `main` is. `STATUS.md` says what exists and holds
 the standing decisions; open pull requests and the session list say what is being worked on now.
 
-Reconciled with main at: 7bd48cc5
+Reconciled with main at: d1a42244
 
 **States:** `ready` can start on a free slot. `waits` needs the named item or a PC run first. `rob` needs Rob's yes or answer.
 `held` is parked; do not start it. "Prompt" means a paste-ready brief, whose shared rules and merge rule apply.
@@ -49,7 +49,7 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | VIDEO-15 | torch.compile A/B | ready | An idle-GPU slot on the PC | [prompt](packages-video.md) |
 | MOVE-81 | Wan-Move refuses more than 81 frames (as built in PR 896, the model is published for 5 s): keep, or warn like the other video limits | rob | Rob's answer | [research](research/video_pathway.md) |
 | MOVE-EDITORS | The path editors MOVE-C to MOVE-F, PC and phone together; plan for Wan-Move's peak VRAM (11,883 MiB in MOVE-B, over the 11,776 limit) and for same-seed repeats that do not reproduce | held | A good pilot: MOVE-B failed, MOVE-B2 is next | [research](research/video_pathway.md) |
-| MOVE-B2 | Pilot-2 run: the setup task in To Rate (`wan_move setup`, PR 914; the gateway deploy of 7bd48cc5 on 16 December carries the screen), Rob draws 4 to 12 setups and picks the arms, then about 97 minutes of GPU for 12 setups (129 with the neutral-prompt grid) on pilot 1's models, no download; then the blind sitting | rob | Rob's setups and yes for the run | [research](research/video_pathway.md) |
+| MOVE-B2 | Pilot-2 run: the setup task `movement-setup-6964da20` is in To Rate (registered 16 December with `wan_move setup --register`, root `D:\StableNew-Assets\wan_move_pilot2`), Rob draws 4 to 12 setups and picks the arms, then about 97 minutes of GPU for 12 setups (129 with the neutral-prompt grid) on pilot 1's models, no download; then the blind sitting | rob | Rob's setups and yes for the run | [research](research/video_pathway.md) |
 | MAGREF-CANVAS | Wire `magref_reference_canvas` into job preparation (no screen uses it yet), look for a Comfy-native MAGREF path that reads the mask (the stock nodes ignore it), tune the sampler values (left by PR 904) | waits | VIDEO-07B | [research](research/video_pathway.md) |
 | VIDEO-13-CONTROLS | RelayVSR upscale, FILM and Deflicker settings on the phone and the PC screens together; today the job and form take them and both screens have only on/off | ready | No prompt written | [research](research/video_pathway.md) |
 | VIDEO-13-RECIPE-METHOD | Clip recipes and "more like this" carry the interpolation method, so a FILM clip is not remade with RIFE | ready | No prompt written | [research](research/video_pathway.md) |
@@ -57,9 +57,8 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | VIDEO-04-NODE-CARE | Owned ComfyUI nodes: how a node taken off the list leaves the install, the verifier looking inside `__pycache__`, and a test that each node carries its licence note (left by PR 884) | ready | No prompt written | [research](research/video_pathway.md) |
 | ALIGN-PART-CAP | The lined-up part cap now equals the engine's 121 frames and changes nothing: remove it, or keep it for longer engines (left by PR 890) | ready | No prompt written | [research](research/video_pathway.md) |
 | VIDEO-LIMITS-A14B-OLD | A14B 4-step 1.6.0 and 1.7.0 still refuse past 121 frames, offer two sizes and have no limit record: warn like 1.9.0 (left by PR 895) | ready | No prompt written | [research](research/video_pathway.md) |
-| VIDEO-02-PAIRS | Rob rates the blind sitting `video-02-runtime-pairs` (5 pairs, ComfyUI 0.38.0 against 0.48.2) and says whether anything got worse | rob | Rob, in To Rate | [research](research/video_pathway.md) |
 | COMFY-0482-HOME | Move the live ComfyUI 0.48.2 install out of `qual/video-01/kept` to the managed folder and repoint `comfy_command` / `comfy_workdir`; keep the 0.38.0 rollback (`settings.json.before-video-02`) | ready | The app and its ComfyUI closed; do not delete `qual/video-01/kept` before this | [research](research/video_pathway.md) |
-| COMFY-0482-PICKER | Should the picker offer the 0.48.2 versions? The approved 0.38.0 versions now run on 0.48.2 and warn "qualified on 0.38.0". A default change is its own pull request | rob | Rob's decision | [research](research/video_pathway.md) |
+| COMFY-0482-PICKER | Make the 0.48.2 versions the picker default, then validate them. The approved 0.38.0 versions now run on 0.48.2 and warn "qualified on 0.38.0". Rob said on 16 December that he will make the default change himself, then validate | rob | Rob makes the default change | [research](research/video_pathway.md) |
 | COMFY-0482-UNRUN | Run on 0.48.2 what VIDEO-02 did not: Canny 1.2.0 and the warn-only revisions (ti2v 1.8.0, prompt 1.5.0, canny 1.3.0, A14B 1.9.0). Also check whether saved clips change with the new re-encode default (in VIDEO-02's scope, no result recorded) | waits | An idle-GPU slot; Canny also needs VIDEO-0482-CANNY-TIMING and a prepared motion source | [research](research/video_pathway.md) |
 | COMFY-0482-START-TIMEOUT | Find why ComfyUI 0.48.2 twice in a row logged "Starting server" and did not answer HTTP within 180 s (16 December, 05:37 to 05:45; both retries and every later start were fine) | ready | No prompt written | [research](research/video_pathway.md) |
 | RIFE-CONT-UNSMOOTHED | In the 13 December mixed run the continued cut "motion root then prompt" was not smoothed ("RIFE interpolation failed: unknown interpolation error", `qual/mix_run/run-1320.log`); seen once, cause not looked into (found by RATING-RECORDS) | ready | No prompt written | [research](research/video_pathway.md) |
@@ -160,7 +159,8 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 
 | Id | How it closed |
 |---|---|
-| VIDEO-02 | PR 917, 16 December: gate 1 passed and ComfyUI 0.48.2 was promoted live, with the 0.38.0 settings kept as the rollback; 13 workflow versions marked as run; pinned memory stays off. Left-overs: VIDEO-02-PAIRS and the COMFY-0482 rows |
+| VIDEO-02 | PR 917, 16 December: gate 1 passed and ComfyUI 0.48.2 was promoted live, with the 0.38.0 settings kept as the rollback; 13 workflow versions marked as run; pinned memory stays off. Left-overs: the COMFY-0482 rows |
+| VIDEO-02-PAIRS | 16 December: Rob rated the blind sitting `video-02-runtime-pairs`; all 5 pairs Same on every question, so nothing got worse from 0.38.0 to 0.48.2 |
 | PHONE-UX-10 | PR 916; in the gateway deploy of 7bd48cc5 (staging and production, 16 December); not checked on a real phone |
 | RATING-RECORDS | PR 915 |
 | MOVE-B2-SETUP | PR 914; in the gateway deploy of 7bd48cc5 (16 December) |
