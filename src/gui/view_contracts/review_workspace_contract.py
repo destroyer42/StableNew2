@@ -238,6 +238,16 @@ class ReturnedRow:
 
 
 @dataclass(frozen=True)
+class LastDecision:
+    """The decision Undo takes back next, as the image stands now."""
+
+    #: Where the file is now (a Discard moves it).
+    path: Path
+    disposition: str
+    reasons: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class UndoEntry:
     key: str
     path: Path
@@ -534,6 +544,9 @@ class ReviewWorkspaceSession:
         self._inspected: dict[str, int] = {}
         self._pending: dict[str, str] = {}
         self._undo: list[UndoEntry] = []
+        #: By key: the reasons on the image's current row, and where its last move put the file.
+        self._reasons: dict[str, tuple[str, ...]] = {}
+        self._moved_to: dict[str, Path] = {}
         self._closed = False
 
     # -- lifecycle --------------------------------------------------------------------------------------
@@ -568,6 +581,7 @@ class ReviewWorkspaceSession:
         self._folder = Path(folder) if folder is not None else None
         self.archive_notes, self.restore_offer = {}, None
         self._pending, self._undo, self.message = {}, [], ""
+        self._reasons, self._moved_to = {}, {}
         self._decided, self._rated, self._inspected = {}, {}, {}
         self._cache.clear()
         self.lineage_truncated = False
@@ -1138,6 +1152,9 @@ class ReviewWorkspaceSession:
                 decided_at=_utc_now(),
                 location=location,
             )
+            self._reasons[item.key] = tuple(extra.get("review_reasons") or ())
+            if outcome is not None and outcome.moved and outcome.target is not None:
+                self._moved_to[item.key] = outcome.target
             self._ordinal += 1
             self._decided[item.key] = self._ordinal
             if push_undo:
@@ -1212,6 +1229,19 @@ class ReviewWorkspaceSession:
     @property
     def can_undo(self) -> bool:
         return bool(self._undo) and self._write is not None
+
+    def last_decision(self) -> LastDecision | None:
+        if not self.can_undo:
+            return None
+        key = self._undo[-1].key
+        item = self.item(key)
+        if item is None:
+            return None
+        return LastDecision(
+            self._moved_to.get(key, item.path),
+            self.facts_of(key).disposition,
+            self._reasons.get(key, ()),
+        )
 
     def undo(self) -> bool:
         """Undo the last decision by recording the earlier one (or a clearing row); nothing is deleted."""
@@ -1306,6 +1336,7 @@ __all__ = [
     "FileRead",
     "ItemFacts",
     "ItemState",
+    "LastDecision",
     "LOC_ARCHIVED",
     "LOC_IN_PLACE",
     "LOC_MISSING",

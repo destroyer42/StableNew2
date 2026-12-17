@@ -611,6 +611,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `recipes_tab_transfer_v2.py`: The Recipes tab's file pickers and import report (RECIPES-3 RC-5)
 - `recipes_tab_v2.py`: The Recipes tab (RECIPES-3 RC-1): Create > Recipes, the one desktop place to see and manage clip recipes
 - `review_lanes_v2.py`: REVIEW-LANES on the Review tab (design 6.1, 6.2): the lane filter, the lane view, Lane ▾ and the reasons afte…
+- `review_last_decision_v2.py`: The Review tab's last-decision strip: the PC match of the phone's bar (PHONE-UX-08)
 - `review_lists_window_v2.py`: REVIEW-LANES 5.3: the "Review reasons and lanes" window (opened from Settings and from the Review tab's lane…
 - `review_set_picker.py`: A small picker for Review's Open menu (Recent job and Batch)
 - `review_tab_frame_v2.py`: Present image selection, ratings, disposition, and reprocessing actions in Review

@@ -53,6 +53,7 @@ from src.gui.view_contracts.review_workspace_contract import (
     undo_rating_text,
 )
 from src.gui.views.review_lanes_v2 import LaneChoice, LanePorts, ReviewLaneTools, storyboards_of
+from src.gui.views.review_last_decision_v2 import LastDecisionStrip, viewer_rating_status
 from src.gui.views.review_set_picker import ReviewSetPicker
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
@@ -576,13 +577,15 @@ class ReviewTabFrame(ttk.Frame):
             rating_controls=self._build_viewer_rating,
         )
 
+        self.last_decision_strip = LastDecisionStrip(right, self._work, self._undo_last_action, 3)
+
         self.meta_label = ttk.Label(
             right,
             text="Metadata: n/a",
             style="Dark.TLabel",
             justify="left",
         )
-        self.meta_label.grid(row=3, column=0, sticky="ew")
+        self.meta_label.grid(row=4, column=0, sticky="ew")
         bind_wraplength(self.meta_label)
 
         provenance_box = ttk.LabelFrame(
@@ -591,7 +594,7 @@ class ReviewTabFrame(ttk.Frame):
             style="Dark.TLabelframe",
             padding=8,
         )
-        provenance_box.grid(row=4, column=0, sticky="ew", pady=(8, 0))
+        provenance_box.grid(row=5, column=0, sticky="ew", pady=(8, 0))
         provenance_box.columnconfigure(0, weight=1)
         self.provenance_text = tk.Text(
             provenance_box,
@@ -616,8 +619,8 @@ class ReviewTabFrame(ttk.Frame):
         prior_review_label.grid(row=1, column=0, sticky="ew", pady=(6, 0))
         bind_wraplength(prior_review_label)
 
-        self._build_rating_details(right, row=5)
-        self._build_feedback_area(right, row=6)
+        self._build_rating_details(right, row=6)
+        self._build_feedback_area(right, row=7)
 
     # -- detached viewer (DETACH-VIEWER): the Images list stays the selection authority, the tab rates and decides ----
 
@@ -639,24 +642,10 @@ class ReviewTabFrame(ttk.Frame):
         strip.label("Rating")
         strip.spinbox(self.rating_var, from_=1, to=5)
         strip.mirror(self.save_rating_button)
-        strip.status(self._viewer_rating_status)
+        strip.status(partial(viewer_rating_status, self))
         for sequence, value in (("r", "retain"), ("d", "discard"), ("w", "rework"), ("u", "undo")):
             for key in (sequence, sequence.upper()):
                 strip.key(f"<Key-{key}>", partial(self._on_decision_key, value))
-
-    def _viewer_rating_status(self) -> str:
-        """The shown image's decision, saved rating and the last message, as the tab records them."""
-
-        key = self._current_key()
-        if key is None:
-            return ""
-        summary = self._prior_review_summary_var.get()
-        rating = next(
-            (line for line in summary.splitlines() if line.startswith("Rating:")),
-            "Loading rating…" if "loading" in summary else "Not rated",
-        )
-        parts = (STATE_LABELS[self._session.state_of(key)], rating, self._feedback_status_var.get())
-        return "  |  ".join(part for part in parts if part)
 
     def _decision_key_handler(self, value: str) -> Callable[[tk.Event], str]:
         def handle(_event: tk.Event) -> str:
@@ -2765,7 +2754,15 @@ class ReviewTabFrame(ttk.Frame):
         self._refresh_rework_region()
         self._refresh_returned()
         self._refresh_decision_controls()
+        self._refresh_last_decision()
         self._schedule_poll()
+
+    def _refresh_last_decision(self) -> None:
+        self.last_decision_strip.refresh(
+            self._session.last_decision(),
+            self._lanes._reason_label,
+            self._content_visibility_mode != "sfw",
+        )
 
     def _refresh_list(self) -> None:
         visible = self._session.visible_items()
@@ -3439,6 +3436,7 @@ class ReviewTabFrame(ttk.Frame):
         self._pending_visibility_refresh = False
         self._apply_content_visibility_mode()
         self._refresh_prompt_diff()
+        self._refresh_last_decision()
 
     def _on_content_visibility_mode_changed(self) -> None:
         if not bool(self.winfo_ismapped()):
