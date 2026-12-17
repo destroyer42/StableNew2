@@ -53,6 +53,7 @@ from src.gui.view_contracts.review_workspace_contract import (
     undo_rating_text,
 )
 from src.gui.views.review_lanes_v2 import LaneChoice, LanePorts, ReviewLaneTools, storyboards_of
+from src.gui.views.review_last_decision_v2 import LastDecisionStrip
 from src.gui.views.review_set_picker import ReviewSetPicker
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
@@ -576,13 +577,19 @@ class ReviewTabFrame(ttk.Frame):
             rating_controls=self._build_viewer_rating,
         )
 
+        self.last_decision_strip = LastDecisionStrip(
+            right, runner=self._work, on_undo=self._undo_last_action
+        )
+        self.last_decision_strip.grid(row=3, column=0, sticky="ew", pady=(0, 8))
+        self.last_decision_strip.grid_remove()
+
         self.meta_label = ttk.Label(
             right,
             text="Metadata: n/a",
             style="Dark.TLabel",
             justify="left",
         )
-        self.meta_label.grid(row=3, column=0, sticky="ew")
+        self.meta_label.grid(row=4, column=0, sticky="ew")
         bind_wraplength(self.meta_label)
 
         provenance_box = ttk.LabelFrame(
@@ -591,7 +598,7 @@ class ReviewTabFrame(ttk.Frame):
             style="Dark.TLabelframe",
             padding=8,
         )
-        provenance_box.grid(row=4, column=0, sticky="ew", pady=(8, 0))
+        provenance_box.grid(row=5, column=0, sticky="ew", pady=(8, 0))
         provenance_box.columnconfigure(0, weight=1)
         self.provenance_text = tk.Text(
             provenance_box,
@@ -616,8 +623,8 @@ class ReviewTabFrame(ttk.Frame):
         prior_review_label.grid(row=1, column=0, sticky="ew", pady=(6, 0))
         bind_wraplength(prior_review_label)
 
-        self._build_rating_details(right, row=5)
-        self._build_feedback_area(right, row=6)
+        self._build_rating_details(right, row=6)
+        self._build_feedback_area(right, row=7)
 
     # -- detached viewer (DETACH-VIEWER): the Images list stays the selection authority, the tab rates and decides ----
 
@@ -2765,7 +2772,20 @@ class ReviewTabFrame(ttk.Frame):
         self._refresh_rework_region()
         self._refresh_returned()
         self._refresh_decision_controls()
+        self._refresh_last_decision()
         self._schedule_poll()
+
+    def _refresh_last_decision(self) -> None:
+        last = self._session.last_decision()
+        if last is None:
+            self.last_decision_strip.hide()
+            return
+        self.last_decision_strip.show(
+            last.path,
+            last.disposition,
+            [self._lanes._reason_label(reason) for reason in last.reasons],
+            thumbnail=self._content_visibility_mode != "sfw",
+        )
 
     def _refresh_list(self) -> None:
         visible = self._session.visible_items()
@@ -3439,6 +3459,7 @@ class ReviewTabFrame(ttk.Frame):
         self._pending_visibility_refresh = False
         self._apply_content_visibility_mode()
         self._refresh_prompt_diff()
+        self._refresh_last_decision()
 
     def _on_content_visibility_mode_changed(self) -> None:
         if not bool(self.winfo_ismapped()):
