@@ -908,3 +908,50 @@ def test_an_unreadable_rife_frame_is_a_postprocess_error_by_default(
             config=_smoothing_config(executable),
             work_dir=tmp_path / "work",
         )
+
+
+@pytest.mark.parametrize(
+    ("returncode", "stderr", "stdout", "expected"),
+    [
+        (-1073740791, "", "", ["exited with code -1073740791 (0xC0000409)", "printed nothing"]),
+        (3, "vkQueueSubmit failed\n", "", ["code 3", "stderr tail: vkQueueSubmit failed"]),
+        (1, "", "bad model", ["stdout tail: bad model"]),
+    ],
+)
+def test_rife_failure_names_exit_code_and_output(
+    tmp_path: Path, monkeypatch, returncode: int, stderr: str, stdout: str, expected: list[str]
+) -> None:
+    executable = tmp_path / "rife-ncnn-vulkan.exe"
+    executable.write_bytes(b"exe")
+    config = SVDConfig.from_dict(
+        {
+            "postprocess": {
+                "interpolation": {
+                    "enabled": True,
+                    "executable_path": str(executable),
+                    "multiplier": 2,
+                }
+            }
+        }
+    )
+    monkeypatch.setattr("src.video.svd_postprocess.save_video_frames", lambda **_kwargs: [])
+    runner = SVDPostprocessRunner(repo_root=tmp_path)
+    monkeypatch.setattr(
+        runner,
+        "_run_rife_command",
+        lambda *, cmd, executable: SimpleNamespace(
+            returncode=returncode, stdout=stdout, stderr=stderr
+        ),
+    )
+
+    with pytest.raises(SVDPostprocessError) as caught:
+        runner._run_rife_stage(
+            frames=[Image.new("RGB", (8, 8), "black") for _ in range(2)],
+            postprocess=config.postprocess,
+            work_dir=tmp_path,
+        )
+
+    text = str(caught.value)
+    assert "unknown interpolation error" not in text
+    for part in expected:
+        assert part in text
