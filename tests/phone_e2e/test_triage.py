@@ -319,6 +319,21 @@ def test_full_size_under_more_still_opens_the_viewer(phone, gateway) -> None:
     expect(viewer).to_have_count(0)
 
 
+def test_more_shows_the_pcs_line_when_it_arrives_after_the_sheet_opens(phone, gateway) -> None:
+    open_pictures(phone, gateway)
+    # The first status answer has not come yet: the header's line is empty and hidden.
+    phone.evaluate(
+        "() => { const n = document.getElementById('pc-line'); n.textContent = ''; n.hidden = true; }"
+    )
+    hook(phone, "triage.more").click()
+    expect(hook(phone, "triage.more-pc-line")).to_be_hidden()
+
+    phone.evaluate(
+        "() => { const n = document.getElementById('pc-line'); n.textContent = 'PC last seen just now'; n.hidden = false; }"
+    )
+    expect(hook(phone, "triage.more-pc-line")).to_have_text("PC last seen just now")
+
+
 def test_the_small_picture_stands_in_until_the_large_one_arrives(phone, gateway) -> None:
     item = gateway.publish("one")
     address = f"/media/{item['library_id']}/{item['sha256']}/preview"

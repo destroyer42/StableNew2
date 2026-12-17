@@ -92,6 +92,8 @@ def start(
     )
     phone.set_viewport_size({"width": size[0], "height": size[1]})
     phone.reload()  # the home screen is drawn again with the lists
+    # The first status answer comes after the screen: wait for it, so no later look at the PC's line races it.
+    expect(hook(phone, "core.pc-line")).to_contain_text("PC ")
 
 
 def open_clips(phone, count: int) -> None:

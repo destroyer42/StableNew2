@@ -41,10 +41,23 @@ function openMore(item, title, openViewer) {
     return node && !node.hidden && node.textContent ? node : null;
   };
   const waiting = shownNode("waiting");
+  // The PC's line may not have arrived yet (the first status answer is still on its way): fill it when it does.
+  const source = document.getElementById("pc-line");
+  const pcLine = el("p", { class: "muted", hook: "triage.more-pc-line", hidden: "" });
+  const copy = () => {
+    pcLine.textContent = source && !source.hidden ? source.textContent : "";
+    pcLine.hidden = !pcLine.textContent;
+  };
+  copy();
+  if (source) {
+    const watch = new MutationObserver(() => (pcLine.isConnected ? copy() : watch.disconnect()));
+    watch.observe(source, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  }
   const action = (text, hook, run) => el("button", { type: "button", text, hook, onclick: () => (closeSheet(), run?.()) });
   sheet(
     el("h2", { text: title }),
-    ...[shownNode("environment"), shownNode("pc-line")].filter(Boolean).map((node) => el("p", { class: "muted", text: node.textContent })),
+    ...[shownNode("environment")].filter(Boolean).map((node) => el("p", { class: "muted", text: node.textContent })),
+    pcLine,
     el(
       "div",
       { class: "sheet-actions" },
