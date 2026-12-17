@@ -66,7 +66,7 @@ def summary(gateway, action: str, *lines: str) -> dict[str, Any]:
         "expires_at": gateway.clock.stamp(minutes=30),
         "action": action,
         "revision": "d" * 64,
-        "title": "Settings used",
+        "title": "Full settings",
         "lines": list(lines),
         "job_count": 0,
         "queue_position": "none",

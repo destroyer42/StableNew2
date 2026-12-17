@@ -208,7 +208,7 @@ def test_smooth_playback_starts_ticked_and_only_an_off_is_sent(phone, gateway) -
 
 
 def publish_variants(gateway) -> list[dict[str, str]]:
-    batch = {"batch_id": str(uuid.uuid4()), "name": "Clip variations: Length", "cell": {}}
+    batch = {"batch_id": str(uuid.uuid4()), "name": "Clip variants: Length", "cell": {}}
     items = []
     for number, label in enumerate(("Length 2.1 s", "Length 5.1 s"), 1):
         blobs = {

@@ -26,6 +26,7 @@ ALLOWED = (
     "Qwen-Image",
     "X-Review-Gateway",
     "Tweaked prompts",
+    "Clip variants",  # the PC supplies this batch name (clip_assembly.GROUP_NAME); isVariant() matches on it
     # CSS selectors, element names and class lists: never shown.
     "img, video",
     "VIDEO",

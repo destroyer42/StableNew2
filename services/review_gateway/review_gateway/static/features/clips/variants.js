@@ -11,7 +11,7 @@ import { slots } from "../../core/slots.js";
 import { currentTriage, isLast, needsReview } from "../../core/store.js";
 import { runName } from "../../core/text.js";
 
-const GROUP = "Clip variations"; // the PC's batch name (src/app/phone_control/clip_assembly.py)
+const GROUP = "Clip variants"; // the PC's batch name (src/app/phone_control/clip_assembly.py)
 const MODE_KEY = "rg.clipCompare";
 const MODES = [["side", "Side by side"], ["flip", "Flip"]];
 
