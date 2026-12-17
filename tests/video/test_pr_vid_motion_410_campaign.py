@@ -112,8 +112,8 @@ def test_the_workflow_identity_is_the_verified_offerable_animate_2_version() -> 
     # ANIM-121-DEFAULT: the owner pinned LIM-LONG 1.4.0 as the offered version (it was 1.3.0); the campaign deliberately keeps pinning 1.2.0, the
     # no-CK baseline that every recorded pilot, stage and alignment result was produced on.
     assert (
-        CATALOG.inherited_version(form["workflow_id"]) == "1.4.0"
-    )  # the newest offerable version of that id
+        CATALOG.inherited_version(form["workflow_id"]) == "1.6.0"
+    )  # the picker version of that id (COMFY-0482-PICKER: the 0.48.2 copy of 1.4.0)
 
 
 def test_frame_counts_are_legal_and_constant_within_each_suite() -> None:

@@ -200,12 +200,17 @@ def test_the_approved_a14b_stays_the_picker_default_beside_svi() -> None:
     )
     assert recommended_workflow_id(controller.list_workflow_specs()) == WAN_A14B_FULL_PICTURE_ID
     form = controller.build_default_form_state()
-    assert (form["workflow_id"], form["workflow_version"]) == (
-        WAN_A14B_FULL_PICTURE_ID,
-        "1.2.0",  # the CK default, made longer (LIMITS-VIDEO)
+    assert (
+        (form["workflow_id"], form["workflow_version"])
+        == (
+            WAN_A14B_FULL_PICTURE_ID,
+            "1.3.0",  # the CK default, made longer (LIMITS-VIDEO), as its 0.48.2 copy (COMFY-0482-PICKER)
+        )
     )
     svi = [s for s in registry.list_offerable_specs("comfy") if s.workflow_id == WAN_A14B_SVI_ID]
-    assert [s.workflow_version for s in latest_spec_per_workflow(svi)] == ["1.4.0"]  # LIMITS-VIDEO
+    assert [s.workflow_version for s in latest_spec_per_workflow(svi)] == [
+        "1.5.0"
+    ]  # LIMITS-VIDEO 1.4.0 as its 0.48.2 copy (COMFY-0482-PICKER)
 
 
 @pytest.mark.parametrize("version", WAN_A14B_SVI_VERSIONS)

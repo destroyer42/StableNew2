@@ -22,7 +22,6 @@ from src.video.workflow_catalog_wan_a14b import WAN_A14B_FULL_PICTURE_ID
 from src.video.workflow_catalog_wan_move import WAN_MOVE_MODEL_FILES, build_wan_move_spec
 from src.video.workflow_compiler import WorkflowCompiler
 from src.video.workflow_contracts import WorkflowSpec
-from src.video.workflow_registry import latest_spec_per_workflow
 from src.video.workflow_source_preparation import (
     TransformedWorkflowSource,
     transform_declared_workflow_source,
@@ -73,13 +72,21 @@ class Clip:
     fresh_process: bool = False
 
 
-def a14b_spec() -> WorkflowSpec:
-    """The version the app offers by default today."""
+#: The A14B version both pilots ran with. Pinned (COMFY-0482-PICKER): the picker default moved to the 0.48.2 copy,
+#: and a pilot's plan and digest must not follow it.
+A14B_PILOT_VERSION = "1.2.0"
 
-    for spec in latest_spec_per_workflow(list(build_builtin_workflow_specs())):
-        if spec.workflow_id == WAN_A14B_FULL_PICTURE_ID:
+
+def a14b_spec() -> WorkflowSpec:
+    """The A14B full-picture version the pilots ran with."""
+
+    for spec in build_builtin_workflow_specs():
+        if (
+            spec.workflow_id == WAN_A14B_FULL_PICTURE_ID
+            and spec.workflow_version == A14B_PILOT_VERSION
+        ):
             return spec
-    raise SourceRefused([f"{WAN_A14B_FULL_PICTURE_ID} is not in the catalog"])
+    raise SourceRefused([f"{WAN_A14B_FULL_PICTURE_ID} {A14B_PILOT_VERSION} is not in the catalog"])
 
 
 def spec_for(arm: str) -> WorkflowSpec:

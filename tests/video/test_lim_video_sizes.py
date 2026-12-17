@@ -192,8 +192,11 @@ def test_the_picker_offers_the_new_revisions_as_the_newest_and_old_ones_stay_reg
         for s in latest_spec_per_workflow(REGISTRY.list_offerable_specs("comfy"))
     }
     # LIMITS-VIDEO's longer-length revisions of the full-picture ones are now the newest.
-    assert latest[WAN_A14B_FLF_ID] == "1.2.0"
-    assert latest[WAN_A14B_SVI_ID] == "1.4.0"
+    # COMFY-0482-PICKER: the picker offers the 0.48.2 copies of those (FLF 1.3.0 of 1.2.0, SVI 1.5.0 of 1.4.0).
+    assert latest[WAN_A14B_FLF_ID] == "1.3.0"
+    assert latest[WAN_A14B_SVI_ID] == "1.5.0"
+    assert "1.2.0" in REGISTRY.list_versions(WAN_A14B_FLF_ID)
+    assert "1.4.0" in REGISTRY.list_versions(WAN_A14B_SVI_ID)
     assert WAN_A14B_FLF_FULL_PICTURE_VERSION in REGISTRY.list_versions(WAN_A14B_FLF_ID)
     assert WAN_A14B_SVI_FULL_PICTURE_VERSION in REGISTRY.list_versions(WAN_A14B_SVI_ID)
     assert "1.0.0" in REGISTRY.list_versions(WAN_A14B_FLF_ID)

@@ -115,7 +115,8 @@ def test_the_versions_are_experimental_opt_in_and_change_no_default() -> None:
         stock = {d.locator for d in spec.dependency_specs if d.dependency_kind == "stock_node"}
         assert stock == set(WAN_A14B_STOCK_NODES)
     offered = [s for s in registry.list_offerable_specs("comfy") if s.workflow_id == WAN_A14B_ID]
-    assert [s.workflow_version for s in latest_spec_per_workflow(offered)] == ["1.4.0"]
+    # COMFY-0482-PICKER: the entry is the approved 0.48.2 copy 1.5.0 of 1.4.0, never a motion version.
+    assert [s.workflow_version for s in latest_spec_per_workflow(offered)] == ["1.5.0"]
 
 
 @pytest.mark.parametrize("version", THREE_PASS)

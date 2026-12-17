@@ -292,8 +292,9 @@ def test_the_engine_section_fits_the_schema_and_names_no_path(isolated) -> None:
     body = section.body["engine"]
     assert body["experimental"] is True and body["align_supported"] is True
     assert body["warnings"], "the experimental warning is shown, never blocking"
-    # ANIM-121-DEFAULT (owner rating 2026-12-06): the picker's Animate-2 is 1.4.0, 121 frames (5 s) at 24 fps.
-    assert body["version"] == "1.4.0"
+    # ANIM-121-DEFAULT (owner rating 2026-12-06): the picker's Animate-2 is 1.4.0, 121 frames (5 s) at 24 fps;
+    # COMFY-0482-PICKER: offered as its ComfyUI 0.48.2 copy 1.6.0 (same graph and length).
+    assert body["version"] == "1.6.0"
     assert body["length"]["fps"] == 24 and body["length"]["max_s"] == pytest.approx(
         121 / 24, abs=0.05
     )

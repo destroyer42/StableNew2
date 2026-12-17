@@ -36,6 +36,8 @@ ANIMATE = (
     "1.4.0",
 )  # the picker's version since 2026-12-06 (121 frames; the driven shot is capped at 81)
 ANIMATE_OLD = ("wan_animate2_drive_i2v_v1", "1.3.0")
+# COMFY-0482-PICKER: the picker's drive is now its ComfyUI 0.48.2 copy; the prompt shot stays TI2V 1.3.0.
+ANIMATE_048 = ("wan_animate2_drive_i2v_v1", "1.6.0")
 LONGEST = "3.4 s (longest)"
 
 
@@ -93,7 +95,9 @@ def _summary(env) -> str:
 def test_only_driven_then_prompt_is_offered_and_only_for_the_stage_a_engines() -> None:
     assert [(p.order, (p.driven_id, p.driven_version), (p.prompt_engine_id, p.prompt_version))
             for p in OFFERED_PAIRINGS] == [
-        (ORDER_DRIVEN_THEN_PROMPT, ANIMATE_OLD, TI2V), (ORDER_DRIVEN_THEN_PROMPT, ANIMATE, TI2V)
+        (ORDER_DRIVEN_THEN_PROMPT, ANIMATE_OLD, TI2V),
+        (ORDER_DRIVEN_THEN_PROMPT, ANIMATE, TI2V),
+        (ORDER_DRIVEN_THEN_PROMPT, ANIMATE_048, TI2V)
     ]  # fmt: skip
 
 
@@ -128,7 +132,7 @@ def test_the_option_is_offered_on_the_121_frame_engine_and_refuses_a_longer_driv
     env,
 ):
     tab, option = env.tab, env.card.two_shot
-    assert tab._workflow_map[tab.workflow_var.get().strip()]["workflow_version"] == "1.4.0"
+    assert tab._workflow_map[tab.workflow_var.get().strip()]["workflow_version"] == "1.6.0"
     _driver(env, 6.0)
     tab.motion_intent_panel.enter_duration(
         "5"
@@ -227,7 +231,7 @@ def test_queue_calls_the_facade_with_the_9a_plan_and_queues_one_sequence_job(env
 
     njr = env.service.submitted[0]
     plan = _plan_of(njr)
-    assert [(s.workflow_id, s.workflow_version) for s in plan.segments] == [ANIMATE, TI2V]
+    assert [(s.workflow_id, s.workflow_version) for s in plan.segments] == [ANIMATE_048, TI2V]
     assert [s.frame_count for s in plan.segments] == [81, 81]
     assert [s.overlap_frames for s in plan.segments] == [0, 1]
     assert plan.assembled_frames == shown.total_frames == 161

@@ -570,14 +570,14 @@ def test_approved_1_3_0_is_the_offered_version_and_approved_1_2_0_still_resolves
         "1.4.0",
         "1.5.0",
         "1.6.0",
-        "1.7.0",  # VIDEO-01: experimental, v0.48.2
+        "1.7.0",  # VIDEO-01: v0.48.2 copy, approved and offered since COMFY-0482-PICKER
         "1.8.0",  # VIDEO-LIMITS-WARN
     ]
 
     offered = _offered(registry)[WAN_ID]
-    # LIMITS-VIDEO: the offered version is now 1.6.0, the same approved graph with a longer length.
+    # LIMITS-VIDEO made 1.6.0 the longer-length version; COMFY-0482-PICKER: the offered one is its approved 0.48.2 copy 1.7.0.
     assert (offered["workflow_version"], offered["governance_state"]) == (
-        "1.6.0",
+        "1.7.0",
         WORKFLOW_GOVERNANCE_APPROVED,
     )
     # both run without any opt-in; the older one keeps Comfy's own SaveVideo output for replay

@@ -113,16 +113,21 @@ def test_the_startup_snapshot_lists_the_approved_ti2v_workflow_without_starting_
         == [
             "workflow:wan22_i2v_a14b_4step_full_picture_standard_v1@1.0.0",  # standard-attention fallback
             "workflow:wan22_i2v_a14b_4step_full_picture_standard_v1@1.1.0",  # LIMITS-VIDEO: the longer-length revision
+            "workflow:wan22_i2v_a14b_4step_full_picture_standard_v1@1.2.0",  # COMFY-0482-PICKER: approved 0.48.2 copy
             "workflow:wan22_i2v_a14b_4step_full_picture_v1@1.0.0",  # the default since VID-FRAME
             "workflow:wan22_i2v_a14b_4step_full_picture_v1@1.1.0",  # CK attention, the default since 2026-11-28
             "workflow:wan22_i2v_a14b_4step_full_picture_v1@1.2.0",  # LIMITS-VIDEO: the longer-length revision
+            "workflow:wan22_i2v_a14b_4step_full_picture_v1@1.3.0",  # COMFY-0482-PICKER: approved 0.48.2 copy
             "workflow:wan22_i2v_a14b_4step_v1@1.0.0",  # approved by VID-CLIP-372
             "workflow:wan22_i2v_a14b_4step_v1@1.4.0",  # LIMITS-VIDEO: the longer-length revision
+            "workflow:wan22_i2v_a14b_4step_v1@1.5.0",  # COMFY-0482-PICKER: approved 0.48.2 copy
             "workflow:wan22_ti2v_5b_i2v_720p_v1@1.0.0",  # 720p alternate, approved by VID-CLIP-372
             "workflow:wan22_ti2v_5b_i2v_720p_v1@1.1.0",  # LIMITS-VIDEO: the longer-length revision
+            "workflow:wan22_ti2v_5b_i2v_720p_v1@1.2.0",  # COMFY-0482-PICKER: approved 0.48.2 copy
             "workflow:wan22_ti2v_5b_i2v_v1@1.2.0",
             "workflow:wan22_ti2v_5b_i2v_v1@1.3.0",
             "workflow:wan22_ti2v_5b_i2v_v1@1.6.0",  # LIMITS-VIDEO: the longer-length revision
+            "workflow:wan22_ti2v_5b_i2v_v1@1.7.0",  # COMFY-0482-PICKER: approved 0.48.2 copy
         ]
     )
     for key in capabilities:  # both approved revisions (1.2.0 and the frames-out 1.3.0)
@@ -146,16 +151,21 @@ def test_a_snapshot_with_comfy_object_info_probes_only_the_approved_workflow_ver
         == {
             "workflow:wan22_i2v_a14b_4step_full_picture_standard_v1@1.0.0",
             "workflow:wan22_i2v_a14b_4step_full_picture_standard_v1@1.1.0",  # LIMITS-VIDEO: the longer-length revision
+            "workflow:wan22_i2v_a14b_4step_full_picture_standard_v1@1.2.0",  # COMFY-0482-PICKER: approved 0.48.2 copies
             "workflow:wan22_i2v_a14b_4step_full_picture_v1@1.0.0",
             "workflow:wan22_i2v_a14b_4step_full_picture_v1@1.1.0",
             "workflow:wan22_i2v_a14b_4step_full_picture_v1@1.2.0",  # LIMITS-VIDEO: the longer-length revision
+            "workflow:wan22_i2v_a14b_4step_full_picture_v1@1.3.0",
             "workflow:wan22_i2v_a14b_4step_v1@1.0.0",
             "workflow:wan22_i2v_a14b_4step_v1@1.4.0",  # LIMITS-VIDEO: the longer-length revision
+            "workflow:wan22_i2v_a14b_4step_v1@1.5.0",
             "workflow:wan22_ti2v_5b_i2v_720p_v1@1.0.0",
             "workflow:wan22_ti2v_5b_i2v_720p_v1@1.1.0",  # LIMITS-VIDEO: the longer-length revision
+            "workflow:wan22_ti2v_5b_i2v_720p_v1@1.2.0",
             "workflow:wan22_ti2v_5b_i2v_v1@1.2.0",
             "workflow:wan22_ti2v_5b_i2v_v1@1.3.0",
             "workflow:wan22_ti2v_5b_i2v_v1@1.6.0",  # LIMITS-VIDEO: the longer-length revision
+            "workflow:wan22_ti2v_5b_i2v_v1@1.7.0",
         }
     )
     # The stock nodes are present but this object_info offers no model files: reported as missing
@@ -167,6 +177,9 @@ def test_a_snapshot_with_comfy_object_info_probes_only_the_approved_workflow_ver
         "workflow:wan22_ti2v_5b_i2v_v1@1.6.0": "node_saveimage, wan22_text_encoder, wan22_unet, wan22_vae",
         "workflow:wan22_ti2v_5b_i2v_720p_v1@1.0.0": "node_saveimage, wan22_text_encoder, wan22_unet, wan22_vae",
         "workflow:wan22_ti2v_5b_i2v_720p_v1@1.1.0": "node_saveimage, wan22_text_encoder, wan22_unet, wan22_vae",
+        # COMFY-0482-PICKER: the approved 0.48.2 copies need what the version they copy needs.
+        "workflow:wan22_ti2v_5b_i2v_v1@1.7.0": "node_saveimage, wan22_text_encoder, wan22_unet, wan22_vae",
+        "workflow:wan22_ti2v_5b_i2v_720p_v1@1.2.0": "node_saveimage, wan22_text_encoder, wan22_unet, wan22_vae",
     }
     for key, missing in expected.items():
         entry = capabilities[key]

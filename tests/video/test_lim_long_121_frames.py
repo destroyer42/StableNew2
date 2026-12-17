@@ -257,10 +257,14 @@ def test_the_picker_offers_animate2_1_4_0_by_the_owners_pin_and_never_ti2v_1_5_0
     # the picker's version (OWNER_PICKER_VERSIONS, which edits no published spec).  TI2V's rating was mixed and both
     # lengths looked poor, so TI2V 1.5.0 stays opt-in.  LIMITS-VIDEO (owner, 2026-12-07: warn, do not refuse) moved the
     # picker to the approved 1.6.0, which keeps the 49-frame default and warns above 81.
-    assert offered[WAN22_WORKFLOW_ID].workflow_version == "1.6.0"
-    assert offered[WAN_ANIMATE2_DRIVE_ID].workflow_version == WAN_ANIMATE2_LONG_VERSION
-    assert offered[WAN_ANIMATE2_PROMPT_ID].workflow_version == "1.3.0"
-    assert dict(OWNER_PICKER_VERSIONS) == {WAN_ANIMATE2_DRIVE_ID: WAN_ANIMATE2_LONG_VERSION}
+    # COMFY-0482-PICKER (2026-12-17): each of these is now its ComfyUI 0.48.2 copy (TI2V 1.7.0 of 1.6.0, the drive's pin
+    # 1.6.0 of 1.4.0, prompt 1.4.0 of 1.3.0); TI2V 1.5.0 is still never offered.
+    assert offered[WAN22_WORKFLOW_ID].workflow_version == "1.7.0"
+    assert offered[WAN_ANIMATE2_DRIVE_ID].workflow_version == "1.6.0"
+    assert offered[WAN_ANIMATE2_PROMPT_ID].workflow_version == "1.4.0"
+    assert (
+        OWNER_PICKER_VERSIONS[WAN_ANIMATE2_DRIVE_ID] == "1.6.0"
+    )  # the copy of LONG; the pin names no spec of this file
     # Both new versions stay experimental, still carry the published flag, and stay selectable by an explicit version.
     for identity in (
         (WAN22_WORKFLOW_ID, WAN22_LONG_VERSION),
@@ -281,6 +285,11 @@ def test_the_pin_decides_among_animate2_versions_whatever_the_order_and_the_flag
 ) -> None:
     older = _spec(WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_SPEED_VERSION)
     newer = _spec(WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION)
+    # COMFY-0482-PICKER moved the live pin to the 0.48.2 copy 1.6.0; this test exercises the pin mechanism on 1.4.0.
+    monkeypatch.setattr(
+        "src.video.workflow_registry.OWNER_PICKER_VERSIONS",
+        {WAN_ANIMATE2_DRIVE_ID: WAN_ANIMATE2_LONG_VERSION},
+    )
     for order in ([older, newer], [newer, older]):
         assert latest_spec_per_workflow(order)[0].workflow_version == WAN_ANIMATE2_LONG_VERSION
     # Without the owner's pin the flag still keeps an opt-in version from displacing an older one (TI2V 1.5.0 here).
@@ -715,7 +724,7 @@ def test_the_two_shot_option_never_plans_a_driven_shot_over_81_frames() -> None:
         with pytest.raises(TwoShotRefused, match="at most 81 frames"):
             plan_driven_then_prompt(engine, prompt, driven_frames=93, prompt_frames=49)
 
-    assert longest == {"1.3.0": 81, "1.4.0": 81}
+    assert longest == {"1.3.0": 81, "1.4.0": 81, "1.6.0": 81}
 
 
 # ---- the prepared driver always fits ComfyUI's upload limit (a 121-frame 4K driver was refused with HTTP 413) ---------

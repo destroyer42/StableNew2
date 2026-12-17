@@ -17,7 +17,11 @@ from copy import deepcopy
 from dataclasses import replace
 from typing import Final
 
-from src.video.workflow_contracts import WORKFLOW_GOVERNANCE_EXPERIMENTAL, WorkflowSpec
+from src.video.workflow_contracts import (
+    WORKFLOW_GOVERNANCE_APPROVED,
+    WORKFLOW_GOVERNANCE_EXPERIMENTAL,
+    WorkflowSpec,
+)
 
 COMFY_048_VERSION: Final = "0.48.2"
 COMFY_048_REVISION: Final = "d17e3b67206f516a278a7b4b22bd312cdb0ec2ca"
@@ -64,6 +68,21 @@ COMFY_048_VALIDATED: Final[Mapping[tuple[str, str], str]] = {
     ("wan22_i2v_a14b_4step_full_picture_standard_v1", "1.2.0"): "49 frames",
     ("wan22_i2v_a14b_flf_v1", "1.3.0"): "49 frames",
     ("wan22_i2v_a14b_svi", "1.5.0"): "two 81-frame segments, joined to 161 frames",
+}
+
+
+#: COMFY-0482-PICKER: the version the picker offers for each workflow with a run copy (see ``OWNER_PICKER_VERSIONS``).
+COMFY_048_PICKER_VERSIONS: Final[Mapping[str, str]] = {
+    "wan22_ti2v_5b_i2v_v1": "1.7.0",
+    "wan22_ti2v_5b_i2v_720p_v1": "1.2.0",
+    "wan_animate2_prompt_i2v_v1": "1.4.0",
+    "wan_animate2_drive_i2v_v1": "1.6.0",
+    "wan22_i2v_a14b_4step_v1": "1.5.0",
+    "wan22_i2v_a14b_4step_ck_v1": "1.2.0",
+    "wan22_i2v_a14b_4step_full_picture_v1": "1.3.0",
+    "wan22_i2v_a14b_4step_full_picture_standard_v1": "1.2.0",
+    "wan22_i2v_a14b_flf_v1": "1.3.0",
+    "wan22_i2v_a14b_svi": "1.5.0",
 }
 
 
@@ -127,6 +146,8 @@ def mark_validated_on_comfy_048(specs: Sequence[WorkflowSpec]) -> tuple[Workflow
 
     Applied after every revision is built, so a later version made from one of these copies does not inherit it."""
 
+    by_key = {spec.registry_key: spec for spec in specs}
+    base_version = {(wid, version): base for wid, base, version in COMFY_048_VERSIONS}
     marked = []
     for spec in specs:
         ran = COMFY_048_VALIDATED.get(spec.registry_key)
@@ -137,16 +158,30 @@ def mark_validated_on_comfy_048(specs: Sequence[WorkflowSpec]) -> tuple[Workflow
                 "completed on the owner's PC, output not yet rated"
             )
             defaults["provenance"]["qualification"] = summary
-            spec = replace(
-                spec,
-                governance_notes=f"EXPERIMENTAL, per-job opt-in only. {summary}.",
-                backend_defaults=defaults,
-            )
+            base_key = (spec.workflow_id, base_version[spec.registry_key])
+            base = by_key.get(base_key)
+            if base is not None and base.governance_state == WORKFLOW_GOVERNANCE_APPROVED:
+                # COMFY-0482-PICKER: the copy of an approved version is the picker's version and keeps its governance,
+                # so Make Video and the recommendation still find an approved workflow. A copy of an experimental
+                # version stays experimental.
+                spec = replace(
+                    spec,
+                    governance_state=WORKFLOW_GOVERNANCE_APPROVED,
+                    governance_notes=f"APPROVED like {base.workflow_version} (owner, 2026-12-17: ComfyUI {COMFY_048_VERSION} is the default). {summary}.",
+                    backend_defaults=defaults,
+                )
+            else:
+                spec = replace(
+                    spec,
+                    governance_notes=f"EXPERIMENTAL, per-job opt-in only. {summary}.",
+                    backend_defaults=defaults,
+                )
         marked.append(spec)
     return tuple(marked)
 
 
 __all__ = [
+    "COMFY_048_PICKER_VERSIONS",
     "COMFY_048_REVISION",
     "COMFY_048_VALIDATED",
     "COMFY_048_VERSION",

@@ -305,6 +305,18 @@ OFFERED_PAIRINGS: Final = (
         "TI2V-5B",
         driven_max_frames=81,
     ),
+    # COMFY-0482-PICKER: the picker's drive is the ComfyUI 0.48.2 copy of 1.4.0 (1.6.0), paired as before with
+    # TI2V 1.3.0 (the 81-frame prompt shot Stage A ran; the TI2V copy 1.7.0 would widen its lengths).
+    OfferedPairing(
+        ORDER_DRIVEN_THEN_PROMPT,
+        "wan_animate2_drive_i2v_v1",
+        "1.6.0",
+        "Animate-2",
+        "wan22_ti2v_5b_i2v_v1",
+        "1.3.0",
+        "TI2V-5B",
+        driven_max_frames=81,
+    ),
 )
 
 

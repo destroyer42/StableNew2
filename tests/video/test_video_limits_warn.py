@@ -131,11 +131,13 @@ def test_no_picker_or_default_version_moved() -> None:
         s.workflow_id: s.workflow_version
         for s in latest_spec_per_workflow(REGISTRY.list_offerable_specs("comfy"))
     }
+    # COMFY-0482-PICKER: the 0.48.2 copies are the picker's versions (TI2V 1.7.0, prompt 1.4.0, A14B 1.5.0); the canny
+    # one has no run copy and keeps 1.1.0. None of the new LIMITS-WARN versions moved a default.
     assert (latest[TI2V], latest[ANIMATE], latest[CANNY], latest[A14B]) == (
-        "1.6.0",
-        "1.3.0",
-        "1.1.0",
+        "1.7.0",
         "1.4.0",
+        "1.1.0",
+        "1.5.0",
     )
     for workflow_id, _old, new, _square in MOVED:
         assert _spec(workflow_id, new).backend_defaults.get("make_video_default") is not True
