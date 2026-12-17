@@ -401,7 +401,7 @@ def test_engine_flags_come_from_the_catalog(records: list[dict]) -> None:
     animate = {e.workflow_id: e for e in mm.engines_for("animate", records)}
     default = animate["wan22_i2v_a14b_4step_full_picture_v1"]
     assert default.approved and not default.experimental and not default.needs_show_experimental
-    assert default.workflow_version == "1.2.0"
+    assert default.workflow_version == "1.3.0"  # COMFY-0482-PICKER: the 0.48.2 copy of 1.2.0
     assert default.label == _record(records, default.workflow_id)["display_name"]
     ltx = animate["ltx25_distilled_i2v_v1"]
     # Owner decision 2026-11-28: LTX-2.5 silent is a standard choice (no Show experimental), never approved.

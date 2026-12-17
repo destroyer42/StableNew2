@@ -114,13 +114,13 @@ def test_the_picker_keeps_offering_an_approved_ti2v_and_recommends_the_promoted_
 
     ti2v = records[WAN_ID]
     assert (ti2v["workflow_version"], ti2v["governance_state"]) == (
-        "1.6.0",  # 1.3.0 made longer (LIMITS-VIDEO)
+        "1.7.0",  # 1.3.0 made longer (LIMITS-VIDEO), as its approved 0.48.2 copy (COMFY-0482-PICKER)
         "approved",
     )
     assert ti2v["experimental"] is False
     a14b = records[WAN_A14B_ID]
     assert (a14b["workflow_version"], a14b["governance_state"]) == (
-        "1.4.0",  # 1.0.0 made longer
+        "1.5.0",  # 1.0.0 made longer, as its 0.48.2 copy (COMFY-0482-PICKER)
         "approved",
     )
     assert a14b["experimental"] is False and a14b["make_video_default"] is False
@@ -137,7 +137,7 @@ def test_the_picker_keeps_offering_an_approved_ti2v_and_recommends_the_promoted_
     form = controller.build_default_form_state()
     assert (form["workflow_id"], form["workflow_version"]) == (
         WAN_A14B_FULL_PICTURE_ID,
-        "1.2.0",
+        "1.3.0",  # COMFY-0482-PICKER: the 0.48.2 copy
     )
 
 
@@ -146,7 +146,9 @@ def test_a_newer_experimental_version_never_displaces_the_newest_approved_one() 
     ti2v = [s for s in registry.list_offerable_specs("comfy") if s.workflow_id == WAN_ID]
     assert {s.workflow_version for s in ti2v} >= {WAN22_FRAMES_VERSION, WAN22_720P_VERSION}
 
-    assert [s.workflow_version for s in latest_spec_per_workflow(ti2v)] == ["1.6.0"]
+    assert [s.workflow_version for s in latest_spec_per_workflow(ti2v)] == [
+        "1.7.0"
+    ]  # COMFY-0482-PICKER
 
     def fake(version: str, state: str) -> Any:
         return SimpleNamespace(workflow_id="w", workflow_version=version, governance_state=state)

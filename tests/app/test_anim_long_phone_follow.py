@@ -19,7 +19,6 @@ from src.video.follow_clip import follow_engine
 from src.video.sequence_plan import SequencePlan
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_CONTINUE_ID,
-    WAN_ANIMATE2_CONTINUE_VERSION,
 )
 from tests.app.test_phone_follow import (
     ANIMATE2,
@@ -101,8 +100,9 @@ def test_a_long_movement_is_queued_as_one_sequence_job(
     assert len(env.submitted) == 1 and len(env.submitted[0]) == 1
     plan = _plan(job)
     assert [(s.workflow_id, s.workflow_version) for s in plan.segments] == [
-        (ANIMATE2, "1.4.0"),
-        *[(WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_CONTINUE_VERSION)] * (parts - 1),
+        # COMFY-0482-PICKER: the drive is its 0.48.2 copy 1.6.0 and its continuation the copy 1.2.0.
+        (ANIMATE2, "1.6.0"),
+        *[(WAN_ANIMATE2_CONTINUE_ID, "1.2.0")] * (parts - 1),
     ]
     assert [s.frame_count for s in plan.segments] == frames
     assert [s.seam_blend_frames for s in plan.segments] == [0, *[4] * (parts - 1)]
@@ -152,7 +152,7 @@ def test_a_movement_that_fits_one_clip_is_queued_as_an_ordinary_clip(env: Env) -
     _summary, job = _queued(env, align="none", whole_driver=True)
 
     assert "sequence_metadata" not in stage(job)
-    assert stage(job)["workflow_id"] == ANIMATE2 and stage(job)["workflow_version"] == "1.4.0"
+    assert stage(job)["workflow_id"] == ANIMATE2 and stage(job)["workflow_version"] == "1.6.0"
 
 
 @needs_ffmpeg
@@ -161,18 +161,18 @@ def test_the_pose_cache_runs_the_cache_version_of_a_single_clip(
 ) -> None:
     summary, job = _queued(env, align="none", pose_cache=True)
 
-    assert stage(job)["workflow_version"] == "1.5.0" and "sequence_metadata" not in stage(job)
+    assert stage(job)["workflow_version"] == "1.7.0" and "sequence_metadata" not in stage(job)
     assert any("Pose cache" in line for line in summary["lines"])
     assert meta(job)["experimental_opt_in"] is True
 
     # On a 64 GB PC: nothing sent runs the cache, and an explicit off does not.
     monkeypatch.setattr(host_default, "declared_ram_class", lambda _file=None: "ram_64gb")
     summary, job = _queued(env, align="none")
-    assert stage(job)["workflow_version"] == "1.5.0"
+    assert stage(job)["workflow_version"] == "1.7.0"
     assert any("Pose cache on" in line for line in summary["lines"])
 
     summary, job = _queued(env, align="none", pose_cache=False)
-    assert stage(job)["workflow_version"] == "1.4.0"
+    assert stage(job)["workflow_version"] == "1.6.0"
     assert not any("Pose cache on" in line for line in summary["lines"])
 
 
@@ -183,7 +183,7 @@ def test_the_pose_cache_reaches_every_part_of_a_long_clip(env: Env) -> None:
         env, motion_asset=asset, align="none", whole_driver=True, pose_cache=True
     )
 
-    assert [s.workflow_version for s in _plan(job).segments] == ["1.5.0", "1.1.0"]
+    assert [s.workflow_version for s in _plan(job).segments] == ["1.7.0", "1.3.0"]
     assert _plan(job).plan_origin["pose_cache"] is True
 
 

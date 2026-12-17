@@ -49,6 +49,19 @@ TI2V_720P_LONGER = ("wan22_ti2v_5b_i2v_720p_v1", "1.1.0")
 A14B_LONGER = ("wan22_i2v_a14b_4step_v1", "1.4.0")
 FULL_PICTURE_LONGER = ("wan22_i2v_a14b_4step_full_picture_v1", "1.2.0")
 FULL_PICTURE_STANDARD_LONGER = ("wan22_i2v_a14b_4step_full_picture_standard_v1", "1.1.0")
+# COMFY-0482-PICKER: the v0.48.2 copies of the approved longer-length versions that ran in VIDEO-02 are approved too.
+TI2V_COPY = (WAN_ID, "1.7.0")
+TI2V_720P_COPY = ("wan22_ti2v_5b_i2v_720p_v1", "1.2.0")
+A14B_COPY = ("wan22_i2v_a14b_4step_v1", "1.5.0")
+FULL_PICTURE_COPY = ("wan22_i2v_a14b_4step_full_picture_v1", "1.3.0")
+FULL_PICTURE_STANDARD_COPY = ("wan22_i2v_a14b_4step_full_picture_standard_v1", "1.2.0")
+APPROVED_COPIES = (
+    TI2V_COPY,
+    TI2V_720P_COPY,
+    A14B_COPY,
+    FULL_PICTURE_COPY,
+    FULL_PICTURE_STANDARD_COPY,
+)
 PROMPT_FORM = {"prompt": "the person turns slowly toward the camera"}
 
 
@@ -81,6 +94,7 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
         A14B_LONGER,
         FULL_PICTURE_LONGER,
         FULL_PICTURE_STANDARD_LONGER,
+        *APPROVED_COPIES,
     ]
     assert (
         {key for key, state in states.items() if state == "experimental"}
@@ -145,8 +159,12 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             ("ltx25_distilled_i2v_audio_v1", "1.2.0"),
             ("ltx25_distilled_flf_v1", "1.1.0"),
             (WAN_ANIMATE2_PROMPT_ID, "1.3.0"),
-            # VIDEO-01: v0.48.2 copies, experimental even where the copied version is approved.
-            *((workflow_id, version) for workflow_id, _base, version in COMFY_048_VERSIONS),
+            # VIDEO-01: v0.48.2 copies, experimental unless the copied version is approved and the copy ran (APPROVED_COPIES).
+            *(
+                (workflow_id, version)
+                for workflow_id, _base, version in COMFY_048_VERSIONS
+                if (workflow_id, version) not in APPROVED_COPIES
+            ),
             *((revision.workflow_id, revision.version) for revision in WARN_REVISIONS),
             # VIDEO-07A: experimental MAGREF reference canvas.
             ("wan21_magref_i2v_v1", "1.0.0"),
@@ -165,16 +183,21 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
     ] == [
         FULL_PICTURE_STANDARD_APPROVED,
         FULL_PICTURE_STANDARD_LONGER,
+        FULL_PICTURE_STANDARD_COPY,
         FULL_PICTURE_APPROVED,
         FULL_PICTURE_CK_APPROVED,
         FULL_PICTURE_LONGER,
+        FULL_PICTURE_COPY,
         A14B_APPROVED,
         A14B_LONGER,
+        A14B_COPY,
         TI2V_720P_APPROVED,
         TI2V_720P_LONGER,
+        TI2V_720P_COPY,
         APPROVED,
         APPROVED_FRAMES_OUT,
         TI2V_LONGER,
+        TI2V_COPY,
     ]
     assert len(registry.list_offerable_specs("comfy")) == 81  # MOVE-A: Wan-Move; VIDEO-07A: MAGREF
 

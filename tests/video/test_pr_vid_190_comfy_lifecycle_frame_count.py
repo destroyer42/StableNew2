@@ -319,7 +319,8 @@ def test_only_the_newest_revision_is_offered_and_the_old_one_still_resolves(tmp_
     controller, _ = _capture_controller(tmp_path)
     [offered] = [s for s in controller.list_workflow_specs() if s["workflow_id"] == WAN_ID]
     # 1.6.0 is the approved frames-out graph (PR-VID-WAN-324) with LIMITS-VIDEO's longer length; 1.2.0 stays resolvable.
-    assert offered["workflow_version"] == "1.6.0"
+    # COMFY-0482-PICKER: the picker offers its ComfyUI 0.48.2 copy, 1.7.0 (the same graph and limits).
+    assert offered["workflow_version"] == "1.7.0"
     assert offered["frame_count"]["default"] == 49
     for older in (V1, V11, "1.2.0"):
         ok, reason = controller.validate_form_data(_form(workflow_version=older))

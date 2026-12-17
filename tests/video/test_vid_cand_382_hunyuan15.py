@@ -162,9 +162,12 @@ def test_the_approved_a14b_stays_the_make_video_default_and_the_candidates_are_n
 
     assert recommended_workflow_id(listed) == WAN_A14B_FULL_PICTURE_ID
     form = controller.build_default_form_state()
-    assert (form["workflow_id"], form["workflow_version"]) == (
-        WAN_A14B_FULL_PICTURE_ID,
-        "1.2.0",  # the CK default, made longer (LIMITS-VIDEO)
+    assert (
+        (form["workflow_id"], form["workflow_version"])
+        == (
+            WAN_A14B_FULL_PICTURE_ID,
+            "1.3.0",  # the CK default, made longer (LIMITS-VIDEO), as its 0.48.2 copy (COMFY-0482-PICKER)
+        )
     )
     for workflow_id in HUNYUAN15_IDS:
         assert records[workflow_id]["experimental"] is True

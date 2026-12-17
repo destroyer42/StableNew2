@@ -143,7 +143,7 @@ def test_both_versions_stay_registered_and_the_ui_offers_only_the_latest() -> No
         "1.3.0",
         "1.4.0",
         "1.5.0",
-        "1.6.0",  # VIDEO-01: opt-in, never the picker's version
+        "1.6.0",  # VIDEO-01: the picker version since COMFY-0482-PICKER
         "1.7.0",  # VIDEO-01-HELPERS: the v0.48.2 pose-cache copy
     ]
     listed = {
@@ -153,10 +153,9 @@ def test_both_versions_stay_registered_and_the_ui_offers_only_the_latest() -> No
         ).list_workflow_specs()
     }
     # PR-COMFY-RUNTIME-100: 1.2.0 is the 1.1.0 graph requalified on the managed v0.38.0 runtime.
-    assert listed[WAN_ANIMATE2_PROMPT_ID] == "1.3.0"  # LIMITS-VIDEO: 1.2.0 with a longer length
-    assert (
-        listed[WAN_ANIMATE2_DRIVE_ID] == "1.4.0"
-    )  # ANIM-121-DEFAULT: the owner pinned 1.4.0 as the picker version
+    # COMFY-0482-PICKER: the picker offers the 0.48.2 copies: prompt 1.4.0 (of 1.3.0), drive 1.6.0 (of the 1.4.0 pin).
+    assert listed[WAN_ANIMATE2_PROMPT_ID] == "1.4.0"
+    assert listed[WAN_ANIMATE2_DRIVE_ID] == "1.6.0"
 
 
 # ------------------------------------------------------------- `gentle` never affected Animate-2

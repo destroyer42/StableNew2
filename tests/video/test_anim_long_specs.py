@@ -105,13 +105,15 @@ def test_the_new_versions_are_experimental_opt_in_and_never_the_pickers() -> Non
         spec = _spec(key)
         assert spec.governance_state == "experimental"
         assert spec.backend_defaults["picker_default"] is False
-    # The pin is untouched, and no listing or task can pick a new version.
-    assert OWNER_PICKER_VERSIONS == {WAN_ANIMATE2_DRIVE_ID: WAN_ANIMATE2_LONG_VERSION}
+    # COMFY-0482-PICKER: the drive's pin moved from 1.4.0 to its v0.48.2 copy 1.6.0; no listing or task picks a new version.
+    assert OWNER_PICKER_VERSIONS[WAN_ANIMATE2_DRIVE_ID] == "1.6.0"
+    assert (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION) == PLAIN
     listed = {
         (spec.workflow_id, spec.workflow_version)
         for spec in latest_spec_per_workflow(list(REGISTRY.list_offerable_specs("comfy")))
     }
-    assert PLAIN in listed
+    assert (WAN_ANIMATE2_DRIVE_ID, "1.6.0") in listed
+    assert PLAIN not in listed
     assert not listed & {CACHED, CONTINUE, CONTINUE_CACHED}
     assert WAN_ANIMATE2_CONTINUE_ID not in {workflow for workflow, _version in listed}
 
@@ -261,7 +263,9 @@ def test_the_follow_picker_never_selects_a_whole_driver_version(tmp_path: Path) 
     records = controller.list_workflow_specs()
     versions = {(r["workflow_id"], r["workflow_version"]) for r in records}
 
-    assert PLAIN in versions and not versions & {CACHED, CONTINUE, CONTINUE_CACHED}
+    # COMFY-0482-PICKER: the picker offers the drive's 0.48.2 copy of 1.4.0 (1.6.0), never a whole-driver version.
+    assert (WAN_ANIMATE2_DRIVE_ID, "1.6.0") in versions
+    assert not versions & {CACHED, CONTINUE, CONTINUE_CACHED}
 
 
 # --- the driving-frame consumption rule ---------------------------------------------------------

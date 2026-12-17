@@ -163,8 +163,9 @@ def test_workflow_projection_gains_one_key_and_keeps_every_existing_one(tmp_path
                 "conditioning",  # PR-VID-MOTION-430: additive; None for a workflow that takes no driving video
             }
         )
-    # the offered version per workflow is the owner's pin (ANIM-121-DEFAULT: Animate-2 1.4.0), else the newest one
-    assert records[WAN_ANIMATE2_DRIVE_ID]["workflow_version"] == "1.4.0"
+    # the offered version per workflow is the owner's pin (ANIM-121-DEFAULT: Animate-2 1.4.0, moved by COMFY-0482-PICKER
+    # to its ComfyUI 0.48.2 copy 1.6.0), else the newest one
+    assert records[WAN_ANIMATE2_DRIVE_ID]["workflow_version"] == "1.6.0"
 
 
 def test_experiment_gate_and_single_admission_are_unchanged(tmp_path):

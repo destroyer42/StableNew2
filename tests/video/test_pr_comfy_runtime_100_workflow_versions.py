@@ -208,13 +208,10 @@ def test_new_versions_are_registered_beside_the_old_ones(workflow_id: str) -> No
     assert WAN22_RUNTIME_VERSION == WAN_ANIMATE2_RUNTIME_VERSION == "1.2.0"
     newest = _spec(workflow_id, "1.2.0")
     assert newest.pinned_revision == f"catalog:{workflow_id}@1.2.0"
-    video_01 = {(w, v) for w, _base, v in COMFY_048_VERSIONS}
+    # COMFY-0482-PICKER: a VIDEO-01 copy has the governance of the version it copies (approved copies of approved ones).
+    video_01 = {(w, v): b for w, b, v in COMFY_048_VERSIONS}
     for version in registry.list_versions(workflow_id):
-        expected = (
-            WORKFLOW_GOVERNANCE_EXPERIMENTAL
-            if (workflow_id, version) in video_01
-            else EXPECTED_GOVERNANCE[(workflow_id, version)]
-        )
+        expected = EXPECTED_GOVERNANCE[(workflow_id, video_01.get((workflow_id, version), version))]
         assert _spec(workflow_id, version).governance_state == expected
 
 

@@ -131,18 +131,19 @@ def test_the_newest_approved_version_stays_the_picker_entry_for_its_id() -> None
     registry = build_default_workflow_registry()
     a14b = [s for s in registry.list_offerable_specs("comfy") if s.workflow_id == WAN_A14B_ID]
 
-    # 1.4.0 is the approved 1.0.0 with LIMITS-VIDEO's longer length; no speed arm is ever the entry.
-    assert [s.workflow_version for s in latest_spec_per_workflow(a14b)] == ["1.4.0"]
+    # 1.4.0 is the approved 1.0.0 with LIMITS-VIDEO's longer length; COMFY-0482-PICKER: the entry is its approved 0.48.2
+    # copy 1.5.0. No speed arm is ever the entry.
+    assert [s.workflow_version for s in latest_spec_per_workflow(a14b)] == ["1.5.0"]
     controller = VideoWorkflowController(
         app_controller=SimpleNamespace(job_service=SimpleNamespace(), output_dir="out")
     )
     records = {r["workflow_id"]: r for r in controller.list_workflow_specs()}
-    assert records[WAN_A14B_ID]["workflow_version"] == "1.4.0"
+    assert records[WAN_A14B_ID]["workflow_version"] == "1.5.0"
     assert recommended_workflow_id(controller.list_workflow_specs()) == WAN_A14B_FULL_PICTURE_ID
     form = controller.build_default_form_state()
     assert (form["workflow_id"], form["workflow_version"]) == (
         WAN_A14B_FULL_PICTURE_ID,
-        "1.2.0",  # the CK default, made longer
+        "1.3.0",  # the CK default, made longer, as its 0.48.2 copy (COMFY-0482-PICKER)
     )
 
 

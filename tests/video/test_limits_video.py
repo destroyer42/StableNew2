@@ -23,6 +23,7 @@ from src.video.motion_presets import (
 )
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 from src.video.workflow_catalog_limit_revisions import LIMIT_REVISIONS, VIDEO_FRAME_GUARD
+from src.video.workflow_registry import OWNER_PICKER_VERSIONS
 from src.video.workflow_frame_count import (
     frame_count_advisory,
     frame_count_policy,
@@ -113,7 +114,9 @@ def test_the_picker_offers_each_revision() -> None:
         )
     }
     for revision in LIMIT_REVISIONS:
-        assert offered[revision.workflow_id] == revision.version, revision.workflow_id
+        # COMFY-0482-PICKER: a workflow with a run 0.48.2 copy offers the copy (made from this revision).
+        expected = OWNER_PICKER_VERSIONS.get(revision.workflow_id, revision.version)
+        assert offered[revision.workflow_id] == expected, revision.workflow_id
 
 
 @pytest.mark.parametrize(
@@ -161,7 +164,9 @@ def test_motion_presets_keep_the_lengths_they_had_while_the_form_offers_more() -
     for revision in LIMIT_REVISIONS:
         record = records[revision.workflow_id]
         old_cap = frame_count_policy(_spec(revision.workflow_id, revision.base_version))["maximum"]
-        assert record["workflow_version"] == revision.version
+        assert record["workflow_version"] == OWNER_PICKER_VERSIONS.get(
+            revision.workflow_id, revision.version
+        )
         assert record["frame_count"]["choices"][-1]["frames"] == revision.maximum > old_cap
         for label in preset_labels():
             preset = preset_by_label(label)

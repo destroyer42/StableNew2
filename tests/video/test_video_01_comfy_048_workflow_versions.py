@@ -50,8 +50,16 @@ def test_every_wan_workflow_but_the_single_version_pose_one_gets_a_new_version()
     )
 
 
-def test_picker_version_of_every_workflow_is_unchanged() -> None:
-    assert _picks(ALL) == _picks(OLD)
+def test_picker_version_is_the_run_copy_and_unchanged_for_a_workflow_without_one() -> None:
+    # COMFY-0482-PICKER: a workflow whose copy ran in VIDEO-02 offers that copy; every other one keeps its version.
+    expected = dict(_picks(OLD))
+    expected.update(workflow_registry.OWNER_PICKER_VERSIONS)
+    assert _picks(ALL) == expected
+    assert set(workflow_registry.OWNER_PICKER_VERSIONS) == {
+        workflow_id
+        for workflow_id, _base, version in COMFY_048_VERSIONS
+        if (workflow_id, version) in COMFY_048_VALIDATED and workflow_id in _picks(OLD)
+    }
 
 
 def test_lookup_without_a_version_is_unchanged() -> None:
@@ -70,7 +78,9 @@ def test_only_identity_provenance_governance_and_picker_flag_differ(
 ) -> None:
     old = asdict(REGISTRY.get_offerable(workflow_id, base))
     new = asdict(REGISTRY.get_offerable(workflow_id, version))
-    assert new["governance_state"] == "experimental"
+    ran = (workflow_id, version) in COMFY_048_VALIDATED
+    # A copy that ran keeps its base's governance (an approved base has an approved copy); one that did not is experimental.
+    assert new["governance_state"] == (old["governance_state"] if ran else "experimental")
     assert new["pinned_revision"] == f"catalog:{workflow_id}@{version}"
     assert new["backend_defaults"].pop("picker_default") is False
     old["backend_defaults"].pop("picker_default", None)
@@ -78,7 +88,6 @@ def test_only_identity_provenance_governance_and_picker_flag_differ(
     before = old["backend_defaults"].pop("provenance")
     assert provenance["comfyui_version"] == COMFY_048_VERSION
     assert provenance["comfyui_revision"] == COMFY_048_REVISION
-    ran = (workflow_id, version) in COMFY_048_VALIDATED
     assert provenance["qualification"].startswith("VALIDATED TO RUN" if ran else "NOT QUALIFIED")
     changed = {"qualification", "comfyui_version", "comfyui_revision"}
     assert {k: v for k, v in provenance.items() if k not in changed} == {
@@ -123,17 +132,20 @@ def test_a_copy_launches_with_the_attention_of_the_version_it_copies() -> None:
 def test_a_new_motion_take_moves_with_the_drive_pin_and_a_saved_one_does_not(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    today = ("wan_animate2_drive_continue_i2v_v1", "1.0.0")
-    assert new_take_workflow(REGISTRY) == today
+    before = ("wan_animate2_drive_continue_i2v_v1", "1.0.0")
+    # COMFY-0482-PICKER: the drive pin is its 0.48.2 copy 1.6.0, so a new take continues with that copy's 1.2.0.
+    assert workflow_registry.OWNER_PICKER_VERSIONS["wan_animate2_drive_i2v_v1"] == "1.6.0"
+    assert new_take_workflow(REGISTRY) == (before[0], "1.2.0")
     saved = MotionTake(driver_path="walk.mp4", driver_sha256="0" * 64).to_dict()
 
+    # With the pin back on 1.4.0 (the 0.38.0 rollback) a new take continues with 1.0.0 again.
     monkeypatch.setitem(
-        workflow_registry.OWNER_PICKER_VERSIONS, "wan_animate2_drive_i2v_v1", "1.6.0"
+        workflow_registry.OWNER_PICKER_VERSIONS, "wan_animate2_drive_i2v_v1", "1.4.0"
     )
-
-    assert new_take_workflow(REGISTRY) == (today[0], "1.2.0")
+    assert new_take_workflow(REGISTRY) == before
+    # A saved take that names no version stays on 1.0.0 either way (no silent rewrite).
     kept = MotionTake.from_dict(saved)
-    assert (kept.workflow_id, kept.workflow_version) == today
+    assert (kept.workflow_id, kept.workflow_version) == before
 
 
 def test_only_the_versions_that_ran_on_048_are_marked_validated() -> None:
