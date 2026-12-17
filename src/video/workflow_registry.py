@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Any, Final
 
 from src.video.workflow_catalog import build_builtin_workflow_specs
+from src.video.workflow_catalog_comfy_048 import COMFY_048_PICKER_VERSIONS
 from src.video.workflow_contracts import WORKFLOW_GOVERNANCE_APPROVED, WorkflowSpec
 
 
@@ -166,18 +167,7 @@ def _version_key(version: str) -> tuple[Any, ...]:
 #:   (``COMFY_048_VALIDATED``) offers that copy, the copy of the version it offered before (the drive's 1.4.0 pin moves to
 #:   its copy 1.6.0). The v0.38.0 versions stay registered and selectable by an explicit version, as the rollback. A
 #:   workflow with no run copy (the Fun Control canny one) is not listed here and keeps its version.
-OWNER_PICKER_VERSIONS: Final[Mapping[str, str]] = {
-    "wan22_ti2v_5b_i2v_v1": "1.7.0",
-    "wan22_ti2v_5b_i2v_720p_v1": "1.2.0",
-    "wan_animate2_prompt_i2v_v1": "1.4.0",
-    "wan_animate2_drive_i2v_v1": "1.6.0",
-    "wan22_i2v_a14b_4step_v1": "1.5.0",
-    "wan22_i2v_a14b_4step_ck_v1": "1.2.0",
-    "wan22_i2v_a14b_4step_full_picture_v1": "1.3.0",
-    "wan22_i2v_a14b_4step_full_picture_standard_v1": "1.2.0",
-    "wan22_i2v_a14b_flf_v1": "1.3.0",
-    "wan22_i2v_a14b_svi": "1.5.0",
-}
+OWNER_PICKER_VERSIONS: Final[Mapping[str, str]] = dict(COMFY_048_PICKER_VERSIONS)
 
 
 def latest_spec_per_workflow(specs: list[Any]) -> list[Any]:

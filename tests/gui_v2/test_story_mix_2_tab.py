@@ -6,6 +6,7 @@ repository, the job service and the driving window's preparation are fakes. No F
 
 from __future__ import annotations
 
+import dataclasses
 import threading
 import time
 from collections.abc import Callable
@@ -221,7 +222,11 @@ def test_the_values_of_a_motion_row_reach_its_block(tab: Any, walk: Path) -> Non
     _motion(tab, row, walk)
     assert row.motion.clip_label.cget("text") == "walk.mp4"
 
-    assert tab._build_request().rows[0].motion == MotionTake.for_clip(walk, frame_count=49)
+    # COMFY-0482-PICKER: a new take follows the drive pin (1.6.0), so it continues with the 0.48.2 segment (1.2.0);
+    # the take's own default, and so a saved take, stays 1.0.0.
+    assert tab._build_request().rows[0].motion == dataclasses.replace(
+        MotionTake.for_clip(walk, frame_count=49), workflow_version="1.2.0"
+    )
 
     row.motion.start_var.set("1.5")
     row.motion.control_vars["pose_strength"].set("0.8")
@@ -346,7 +351,7 @@ def test_the_engine_line_names_the_engine_a_motion_row_runs(tab: Any) -> None:
     (row,) = _rows(tab, "one")
     inherited = tab.engine_var.get()
     row.motion.kind_var.set(KIND_MOTION)
-    said = f"Motion-driven rows use {WAN_ANIMATE2_CONTINUE_ID} {WAN_ANIMATE2_CONTINUE_VERSION}"
+    said = f"Motion-driven rows use {WAN_ANIMATE2_CONTINUE_ID} 1.2.0"
     assert tab.engine_var.get() == f"{inherited}\n{said} instead."
     row.motion.kind_var.set(KIND_PROMPT)
     assert tab.engine_var.get() == inherited

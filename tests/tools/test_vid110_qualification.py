@@ -338,6 +338,12 @@ def test_only_the_owner_promoted_qualification_candidate_is_an_approved_workflow
         ("wan22_i2v_a14b_4step_v1", "1.4.0"),
         ("wan22_i2v_a14b_4step_full_picture_v1", "1.2.0"),
         ("wan22_i2v_a14b_4step_full_picture_standard_v1", "1.1.0"),
+        # COMFY-0482-PICKER: the ComfyUI 0.48.2 copies of the approved versions that ran (VIDEO-02) keep their governance.
+        ("wan22_ti2v_5b_i2v_v1", "1.7.0"),
+        ("wan22_ti2v_5b_i2v_720p_v1", "1.2.0"),
+        ("wan22_i2v_a14b_4step_v1", "1.5.0"),
+        ("wan22_i2v_a14b_4step_full_picture_v1", "1.3.0"),
+        ("wan22_i2v_a14b_4step_full_picture_standard_v1", "1.2.0"),
     }
     approved = {
         (spec.workflow_id, spec.workflow_version)
