@@ -137,7 +137,7 @@ def test_do_on_two_clips_offers_continue_and_again_and_hides_what_is_for_picture
     expect(do_entry(phone, "Continue")).to_contain_text("2 of 2")
     expect(do_entry(phone, "Again with changes")).to_contain_text("2 of 2")
     # Hidden, not greyed: nothing here is for a picture.
-    for picture_only in ("Make clips", "Fix face", "Fix hands", "Fix both", "Edit prompt"):
+    for picture_only in ("Make clips", "Fix face", "Fix hands", "Fix both", "Add words"):
         expect(do_entry(phone, picture_only)).to_have_count(0)
 
 

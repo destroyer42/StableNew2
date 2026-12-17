@@ -16,7 +16,7 @@ export const ACTIONS = [
   ["more_like_this", "More like this"],
   ["another_model", "Another model"],
   ["aspect_ratio", "Aspect ratio"],
-  ["prompt_tweak", "Edit prompt"],
+  ["prompt_tweak", "Add words"],
   ["make_video", "Make clip"],
   ["storyboard_from_image", "Storyboard from this"],
 ];

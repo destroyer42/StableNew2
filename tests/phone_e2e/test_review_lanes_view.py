@@ -439,10 +439,10 @@ REWORK_ACTIONS = (
     "More like this",
     "Another model",
     "Aspect ratio",
-    "Edit prompt",
+    "Add words",
     "Edit prompt",
 )
-Z_IMAGE_REFUSED = ("Fix face", "Fix hands", "Fix both", "Aspect ratio", "Edit prompt")
+Z_IMAGE_REFUSED = ("Fix face", "Fix hands", "Fix both", "Aspect ratio", "Add words")
 
 
 def test_every_rework_picture_opens_the_rework_sheet_and_greys_what_its_model_cannot_do(

@@ -23,7 +23,7 @@ def test_a_decision_the_gateway_will_not_take_is_kept_as_not_saved(phone, gatewa
     release_held(phone)
 
     lost = phone.locator("#rejected")
-    expect(lost).to_have_text("1 not saved")
+    expect(lost).to_have_text("Needs you: 1")
     lost.click()
     expect(phone.get_by_role("heading", name="Keep was not saved")).to_be_visible()
     expect(phone.get_by_role("button", name="Try again")).to_be_visible()

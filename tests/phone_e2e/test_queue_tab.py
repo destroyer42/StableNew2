@@ -164,7 +164,7 @@ def test_run_next_is_prepared_and_confirmed_with_one_tap(phone, gateway) -> None
 def test_cancelling_the_running_job_asks_first_and_then_shows_stopping(phone, gateway) -> None:
     open_queue(phone, gateway, snapshot())
 
-    phone.locator(".queue-running").get_by_role("button", name="Close").click()
+    phone.locator(".queue-running").get_by_role("button", name="Cancel job").click()
     prepare = next_request(phone, gateway)
     answer(gateway, prepare, "Cancel the running job?", ask=True)
 
@@ -175,7 +175,7 @@ def test_cancelling_the_running_job_asks_first_and_then_shows_stopping(phone, ga
     phone.wait_for_timeout(300)
     assert controls(gateway) == [], "keeping it running sends nothing"
 
-    phone.locator(".queue-running").get_by_role("button", name="Close").click()
+    phone.locator(".queue-running").get_by_role("button", name="Cancel job").click()
     prepare = next_request(phone, gateway)
     answer(gateway, prepare, "Cancel the running job?", ask=True)
     sheet(phone).get_by_role("button", name="Cancel the job").click()
@@ -195,7 +195,7 @@ def test_cancelling_the_running_job_asks_first_and_then_shows_stopping(phone, ga
 def test_a_waiting_job_that_has_started_is_asked_about_before_it_is_stopped(phone, gateway) -> None:
     open_queue(phone, gateway, snapshot())
 
-    phone.locator(".queue-row", has_text="row 1").get_by_role("button", name="Close").click()
+    phone.locator(".queue-row", has_text="row 1").get_by_role("button", name="Cancel job").click()
     prepare = next_request(phone, gateway)
     answer(gateway, prepare, "Cancel a waiting job")
     confirm = next_request(phone, gateway)

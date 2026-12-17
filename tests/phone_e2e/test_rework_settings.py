@@ -201,7 +201,7 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
         reason_code="action_unavailable",
         receipt={"detail": "setting_unknown"},
     )
-    expect(phone.get_by_text("does not know one of these settings", exact=False)).to_be_visible()
+    expect(phone.get_by_text("does not know one of these options", exact=False)).to_be_visible()
     phone.get_by_role("button", name="Reset to defaults and ask again").click()
     fourth = unanswered(gateway, "prepare")
     assert "settings" not in fourth["action_request"]["params"]

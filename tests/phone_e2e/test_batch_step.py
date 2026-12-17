@@ -110,7 +110,7 @@ def test_a_tap_marks_and_moves_on_nothing_is_sent_and_done_sends_each_kind_to_it
     # Edit prompt: its sheet has the one picture marked for it, with its own batch (it names its inbox group).
     phone.get_by_role("button", name="Done", exact=True).click()
     phone.locator(".sheet .do-entry[data-kind=tweak]").click()
-    expect(phone.get_by_role("heading", name="Edit prompt: 1 picture")).to_be_visible()
+    expect(phone.get_by_role("heading", name="Add words: 1 picture")).to_be_visible()
     phone.locator("[data-edit=add]").fill("sharp eyes")
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
     tweaked = wait_for(

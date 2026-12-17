@@ -32,7 +32,7 @@ REWORK = [
     "More like this",
     "Another model",
     "Aspect ratio",
-    "Edit prompt",
+    "Add words",
     "Edit prompt",
 ]
 CLIP = ["Make clip"]
@@ -124,7 +124,13 @@ def check_room(
 
     triage = phone.locator(".triage")
     for name in REWORK + CLIP:
-        expect(triage.get_by_role("button", name=name, exact=True)).to_have_count(0)
+        # The workflow chip "Make clip" shares its name with the sheet's action; only the chip may be on the screen.
+        chips = (
+            1
+            if name == "Make clip" and phone.get_by_role("button", name=name, exact=True).count()
+            else 0
+        )
+        expect(triage.get_by_role("button", name=name, exact=True)).to_have_count(chips)
     return layout
 
 

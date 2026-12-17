@@ -46,7 +46,7 @@ function note(items) {
 // --- the sheet of words -------------------------------------------------------------------------------------------------
 
 export function openTweakSheet(items, done, kept = {}) {
-  const heading = (count) => `Edit prompt: ${plural(count, "picture")}`;
+  const heading = (count) => `Add words: ${plural(count, "picture")}`;
   const inputs = {};
   const rows = FIELDS.map(([key, label, example, longest]) => {
     inputs[key] = el("input", { maxlength: String(longest), placeholder: example, autocomplete: "off", "data-edit": key });
@@ -71,7 +71,7 @@ export function openTweakSheet(items, done, kept = {}) {
     const edits = Object.fromEntries(FIELDS.map(([key]) => [key, words[key]]).filter(([, text]) => text));
     const settings = { ...edits, ...(words.mode ? { mode: words.mode } : {}) };
     runFixes({
-      name: "Edit prompt",
+      name: "Add words",
       heading,
       entries: items.map((item) => ({ item, action: ACTION })),
       settings: () => settings,

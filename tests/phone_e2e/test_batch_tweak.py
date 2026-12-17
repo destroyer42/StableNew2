@@ -73,9 +73,9 @@ def start(phone, gateway, count: int = 3, *, tweak: bool = True, present: bool =
 
 def open_sheet(phone, count: int) -> None:
     hook(phone, "core.do").click()
-    phone.locator(".do-entry", has_text="Edit prompt").click()
+    phone.locator(".do-entry", has_text="Add words").click()
     noun = "picture" if count == 1 else "pictures"
-    expect(phone.get_by_role("heading", name=f"Edit prompt: {count} {noun}")).to_be_visible()
+    expect(phone.get_by_role("heading", name=f"Add words: {count} {noun}")).to_be_visible()
 
 
 def type_edits(phone) -> None:
@@ -164,9 +164,9 @@ def test_tweak_prompt_for_three_pictures_is_one_sheet_n_prepares_a_row_each_and_
     ids = select(phone, tiles, 3)
 
     hook(phone, "core.do").click()
-    expect(phone.locator(".do-entry", has_text="Edit prompt")).to_contain_text("3 of 3")
-    phone.locator(".do-entry", has_text="Edit prompt").click()
-    expect(phone.get_by_role("heading", name="Edit prompt: 3 pictures")).to_be_visible()
+    expect(phone.locator(".do-entry", has_text="Add words")).to_contain_text("3 of 3")
+    phone.locator(".do-entry", has_text="Add words").click()
+    expect(phone.get_by_role("heading", name="Add words: 3 pictures")).to_be_visible()
     # The sheet says what the PC does with the words, and Ask the PC needs one.
     expect(
         phone.get_by_text("applies these words to each picture's own prompt", exact=False)
@@ -257,7 +257,7 @@ def test_tweak_prompt_for_three_pictures_is_one_sheet_n_prepares_a_row_each_and_
             receipt={"job_ids": ["a" * 32], "action_summary": summary(gateway, words)},
         )
 
-    expect(phone.get_by_role("heading", name="Edit prompt: 2 queued")).to_be_visible()
+    expect(phone.get_by_role("heading", name="Add words: 2 queued")).to_be_visible()
     expect(phone.get_by_text("2 jobs admitted on the PC.", exact=False)).to_be_visible()
     expect(phone.get_by_text("Tweaked prompts · 3 pictures", exact=False)).to_be_visible()
     expect(phone.locator(".select-tools")).to_have_count(0)  # queued: the selection ends
@@ -359,4 +359,4 @@ def test_a_pc_that_does_not_offer_tweak_prompt_has_no_entry_for_it(phone, gatewa
     expect(
         phone.locator(".do-entry", has_text="Fix hands")
     ).to_be_visible()  # the fixes of PB-3a stay
-    expect(phone.locator(".do-entry", has_text="Edit prompt")).to_have_count(0)
+    expect(phone.locator(".do-entry", has_text="Add words")).to_have_count(0)
