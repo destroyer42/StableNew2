@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import ast
 import subprocess
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from tools.ci import affected_tests
+
+sys.path.insert(0, str(Path(affected_tests.__file__).parent))
 
 FILES = {
     "src/__init__.py": "",
@@ -129,3 +134,140 @@ def test_the_parity_switch_name_matches_the_helper_that_reads_it() -> None:
     from tests.helpers import host_isolation
 
     assert affected_tests.CI_PARITY_ENV == host_isolation.CI_PARITY_ENV
+
+
+@pytest.fixture
+def scan_tree(tmp_path: Path) -> Path:
+    for name in (
+        "tests/system/test_reads_all_of_src.py",
+        "tests/system/test_slow_scan.py",
+        "tests/system/test_reads_docs.py",
+        "tests/tools/test_harness_scan.py",
+    ):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("def test_x():\n    pass\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    return tmp_path
+
+
+# ---------------------------------------------------------------- CI-GATE-WARN: source-wide tests
+
+WIDE = "tests/system/test_reads_all_of_src.py"
+SLOW = "tests/system/test_slow_scan.py"
+
+
+@pytest.fixture
+def wide(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        affected_tests,
+        "SOURCE_WIDE",
+        {WIDE: ("src/",), SLOW: ("src/",), "tests/system/test_reads_docs.py": ("docs/",)},
+    )
+
+
+def _select_wide(tree: Path, *changed: str) -> list[str]:
+    active = [WIDE, SLOW, "tests/system/test_reads_docs.py"]
+    return affected_tests.select(changed, root=tree, active=active)
+
+
+def test_any_change_under_a_scanned_folder_selects_the_source_wide_test(
+    scan_tree: Path, wide: None
+) -> None:
+    # src/other.py is imported by nothing in the scan test: only the folder list reaches it.
+    assert _select_wide(scan_tree, "src/other.py") == sorted([WIDE, SLOW])
+    assert _select_wide(scan_tree, "docs/notes.md") == ["tests/system/test_reads_docs.py"]
+    assert _select_wide(scan_tree, "tools/review_deploy_tool.py") == []
+
+
+def test_harness_source_scans_are_selected_too(
+    scan_tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import harness_policy
+
+    scan = "tests/tools/test_harness_scan.py"
+    monkeypatch.setattr(affected_tests, "SOURCE_WIDE", {})
+    monkeypatch.setattr(harness_policy, "SOURCE_SCANS", {scan: ("src", "tools")})
+
+    assert affected_tests.select(["src/other.py"], root=scan_tree, active=[scan]) == [scan]
+    assert affected_tests.select(["tools/x.py"], root=scan_tree, active=[scan]) == [scan]
+    assert affected_tests.select(["docs/x.json"], root=scan_tree, active=[scan]) == []
+
+
+def test_a_slow_scan_is_named_not_run(scan_tree: Path, wide: None, monkeypatch) -> None:
+    timings = SimpleNamespace(files={WIDE: 2000, SLOW: 40_000})
+    monkeypatch.setattr(affected_tests.census_weights, "load_timings", lambda _path: timings)
+
+    assert _select_wide(scan_tree, "src/other.py") == [WIDE]
+    run, warn = affected_tests.split_by_cost([WIDE, SLOW, "tests/unrecorded.py"], root=scan_tree)
+    assert run == [WIDE, "tests/unrecorded.py"]
+    assert warn == [SLOW]
+
+
+def test_main_prints_the_slow_scans_it_did_not_run(
+    wide: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(affected_tests, "changed_files", lambda base: ["src/other.py"])
+    monkeypatch.setattr(affected_tests, "select", lambda changed: [WIDE])
+    monkeypatch.setattr(affected_tests, "skipped_source_wide", lambda changed: [SLOW])
+    monkeypatch.setattr(affected_tests, "estimated_seconds", lambda selected: 1.0)
+
+    assert affected_tests.main(["--list"]) == 0
+    out = capsys.readouterr().out
+    assert "WARNING" in out and f"python -m pytest {SLOW}" in out
+
+
+def test_every_listed_source_wide_test_exists_and_reads_a_real_folder() -> None:
+    import harness_policy
+
+    root = affected_tests.ROOT
+    active = set(affected_tests.census_shards.active_test_files(root))
+    listed = {**affected_tests.SOURCE_WIDE, **harness_policy.SOURCE_SCANS}
+    assert set(listed) <= active
+    for test, prefixes in affected_tests.SOURCE_WIDE.items():
+        for prefix in prefixes:
+            assert (root / prefix).exists(), f"{test}: {prefix} does not exist"
+
+
+def _walks_src(path: Path) -> bool:
+    """A test that walks a folder named ``src`` (the string, or a module constant holding it)."""
+
+    module = ast.parse(path.read_text(encoding="utf-8-sig"))
+    named = {
+        target.id
+        for node in module.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(c, ast.Constant) and c.value == "src" for c in ast.walk(node.value))
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    for node in ast.walk(module):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"glob", "rglob", "iterdir"}
+        ):
+            receiver = list(ast.walk(node.func.value))
+            if any(isinstance(n, ast.Constant) and n.value == "src" for n in receiver) or any(
+                isinstance(n, ast.Name) and n.id in named for n in receiver
+            ):
+                return True
+    return False
+
+
+#: Walk ``src`` but the folder they scan is covered another way, or the walk is not a scan of the application.
+NOT_SOURCE_WIDE = {
+    "tests/tools/test_gpu_hang_recorder.py",  # one case walks src for a path; fails in a shared run (recursion)
+}
+
+
+def test_a_test_that_walks_src_is_listed_as_source_wide() -> None:
+    import harness_policy
+
+    root = affected_tests.ROOT
+    listed = {*affected_tests.SOURCE_WIDE, *harness_policy.SOURCE_SCANS, *NOT_SOURCE_WIDE}
+    unlisted = [
+        test
+        for test in affected_tests.census_shards.active_test_files(root)
+        if test not in listed and _walks_src(root / test)
+    ]
+    assert not unlisted, f"add to affected_tests.SOURCE_WIDE (CI-GATE-WARN): {unlisted}"
