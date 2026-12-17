@@ -23,13 +23,16 @@ from src.video.motion_presets import (
 )
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 from src.video.workflow_catalog_limit_revisions import LIMIT_REVISIONS, VIDEO_FRAME_GUARD
-from src.video.workflow_registry import OWNER_PICKER_VERSIONS
 from src.video.workflow_frame_count import (
     frame_count_advisory,
     frame_count_policy,
     parse_frame_count,
 )
-from src.video.workflow_registry import build_default_workflow_registry, latest_spec_per_workflow
+from src.video.workflow_registry import (
+    OWNER_PICKER_VERSIONS,
+    build_default_workflow_registry,
+    latest_spec_per_workflow,
+)
 from src.video.workflow_source_preparation import resolve_declared_target
 from src.video.workflow_tasks import FIELD_LENGTH
 from src.video.workflow_warnings import CODE_VIDEO_LENGTH_NOT_RUN, length_not_run_warning

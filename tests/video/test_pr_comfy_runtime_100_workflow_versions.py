@@ -26,7 +26,6 @@ from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_RUNTIME_PROVENANCE,
     WAN_ANIMATE2_RUNTIME_VERSION,
 )
-from src.video.workflow_contracts import WORKFLOW_GOVERNANCE_EXPERIMENTAL
 from src.video.workflow_registry import build_default_workflow_registry
 from tests.video.test_wan22_experimental_workflow import (
     WAN_ID,
