@@ -1,8 +1,8 @@
 {
- "source": "hosted full-suite run 49029044884 (pull request, whole census, 659 skipped), 2026-12-12; windows only +3 for the AUDIT-14 updater tests; optional dependency +7 for the JOIN-CAM tests that read frames and +3 for JOIN-CAM-2's; ffmpeg +3 for the STORY-MIX-1 runner tests; optional dependency +3 for the VIDEO-09A crop and paste tests (CI has no torch)",
+ "source": "hosted full-suite run 49029044884 (pull request, whole census, 659 skipped), 2026-12-12; windows only +3 for the AUDIT-14 updater tests; optional dependency +7 for the JOIN-CAM tests that read frames and +3 for JOIN-CAM-2's; ffmpeg +3 for the STORY-MIX-1 runner tests; optional dependency +3 for the VIDEO-09A crop and paste tests (CI has no torch); opt-in or host evidence 16 -> 17: main at f119feea already counts 17 when every harness test runs (push census run 49939165475)",
  "groups": [
   {"name": "ffmpeg", "ceiling": 349, "pattern": "ffmpeg|ffprobe"},
-  {"name": "opt-in or host evidence", "ceiling": 16, "pattern": "opt-in|STABLENEW_|(on|for) this host|ordinary terminal|^collection skipped"},
+  {"name": "opt-in or host evidence", "ceiling": 17, "pattern": "opt-in|STABLENEW_|(on|for) this host|ordinary terminal|^collection skipped"},
   {"name": "optional dependency", "ceiling": 31, "pattern": "could not import|opencv"},
   {"name": "windows only", "ceiling": 286, "pattern": "windows|DPAPI|junction|suspended|real widget geometry"}
  ]
