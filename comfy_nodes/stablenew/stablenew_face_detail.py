@@ -5,12 +5,10 @@
 clip; ``StableNewFacePaste`` puts it back through a feathered mask.  Frames without the face are left as they were.
 
 Written for StableNew: detect, crop, repair at low denoise and paste back is the common face-detailer method; no code
-was copied from any node pack (licence: StableNew's own).  The file imports nothing from ComfyUI, and its box and mask arithmetic is plain Python, so it is tested on CPU.
+was copied from any node pack (licence: StableNew's own).  The file imports nothing from ComfyUI and torch only inside the functions that need it, and its box and mask arithmetic is plain Python, so it is tested on CPU.
 """
 
 from __future__ import annotations
-
-import torch
 
 _CATEGORY = "stablenew/finishing"
 TRACK_TYPE = "STABLENEW_FACE_TRACK"
@@ -150,6 +148,8 @@ def clip_length(frames: int) -> int:
 def _resize(picture, side: int):
     """``(height, width, channels)`` to ``(side, side, channels)``."""
 
+    import torch  # imported here so the node file loads where torch is absent (CI)
+
     return (
         torch.nn.functional.interpolate(
             picture.movedim(-1, 0).unsqueeze(0),
@@ -166,6 +166,8 @@ def _resize(picture, side: int):
 
 def crop_face(images, boxes, *, size: int, padding: float, window: int, max_gap: int, fade: int):
     """The square clip to repair and the track that pastes it back."""
+
+    import torch  # imported here so the node file loads where torch is absent (CI)
 
     frames, height, width = images.shape[0], images.shape[1], images.shape[2]
     per_frame = [boxes] if isinstance(boxes, dict) else list(boxes)
@@ -190,6 +192,8 @@ def crop_face(images, boxes, *, size: int, padding: float, window: int, max_gap:
 
 def paste_face(images, crops, track, *, feather: float):
     """``images`` with each repaired square blended back where it was cut; other pixels are untouched."""
+
+    import torch  # imported here so the node file loads where torch is absent (CI)
 
     squares, weights = track["squares"], track["weights"]
     if tuple(images.shape[1:3]) != tuple(track["frame_size"]) or images.shape[0] != len(squares):
