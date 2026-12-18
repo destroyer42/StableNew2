@@ -1,7 +1,7 @@
 # StableNew task map
 
 Where to start; navigation, not authority. Read the feature record under `docs/Subsystems/` before changing a feature.
-Other modules: [`docs/CODE_MAP.md`](CODE_MAP.md) (generated). Size limits: [DOC_BUDGET](DOC_BUDGET.md).
+Other modules: [CODE_MAP](CODE_MAP.md). Size limits: [DOC_BUDGET](DOC_BUDGET.md).
 `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`
 
 ## Start here by task
@@ -14,7 +14,7 @@ Other modules: [`docs/CODE_MAP.md`](CODE_MAP.md) (generated). Size limits: [DOC_
 | Operator Site, Output Library | `src/app/site_queue_bridge.py`; [Site](runbooks/stablenew_operator_site.md), [Library](runbooks/stablenew_output_library.md) |
 | Phone gateway (never imports `src/`) | `services/review_gateway/`, [living doc](Subsystems/ReviewGateway/REVIEW_GATEWAY.md), [runbook](runbooks/review_gateway.md), [real-phone checks](runbooks/phone_real_device_checklist.md) |
 | Phone: PC side, tests, deploy | `src/app/phone_control/`, `src/app/review_gateway_sync.py`, `tests/phone_e2e/`, `tools/review_gateway_promote.py` |
-| Update and restart | `src/app/live_update.py`, `scripts/update_and_restart.ps1` |
+| Update and restart | `src/app/live_update.py`, `scripts/update_and_restart.ps1`; [closed app](runbooks/live_update_headless.md) |
 | PromptPacks, matrix | `docs/Subsystems/PromptPacks/PROMPTPACKS_AND_PROMPTING.md`; `src/pipeline/prompt_pack_job_builder.py`, `src/randomizer/` |
 | Prompt adaptation | `src/prompting/`, `docs/Subsystems/Prompting/` |
 | Image backends, model profiles | `docs/Subsystems/Image/IMAGE_PIPELINE.md`, `docs/Subsystems/Image/MODEL_PROFILES.md`; `src/image_backends/model_policy.py` |
@@ -34,7 +34,7 @@ Other modules: [`docs/CODE_MAP.md`](CODE_MAP.md) (generated). Size limits: [DOC_
 | AI Assist (advisory) | `docs/Subsystems/AiAssist/AI_ASSIST.md`; `src/ai_assist/` |
 | GUI views and state | `src/gui/views/`, `src/gui/app_state_v2.py`; `docs/Subsystems/GUI/GUI_STYLE_GUIDE.md` |
 | Crash-safe state files | `src/utils/atomic_io.py` (every persisted store) |
-| GUI background work (one bounded pool, LRU) | `src/utils/bounded_work_pool.py`, `src/gui/view_contracts/background_work.py`, `src/utils/lru_cache.py` |
+| GUI background work | `src/utils/bounded_work_pool.py`, `src/gui/view_contracts/background_work.py`, `src/utils/lru_cache.py` |
 | Tests, CI, ratchets | `docs/Subsystems/Testing/TESTING_AND_CI.md`; `tools/ci/run_pr_gate.py`, `.github/workflows/ci.yml` |
 | Qualification (operator-only) | `tools/qualification/`, `tools/acceptance/`, [campaign](runbooks/qual_system_840.md) |
 | Host re-baseline (LIMITS-AUDIT item 5, operator-only) | `tools/qualification/limits_item5/`; [runbook](assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md) item 5 |
