@@ -252,22 +252,6 @@ Own node: uses VIDEO-09A's.
 Merge: no PR.
 ```
 
-### VIDEO-10A. Time-to-Move node and a drag-video maker (report item 10)
-
-```
-Work package VIDEO-10A: an owned Time-to-Move node and a rough drag-video maker. Class: Standard, coding. Model recommendation: Claude Code Sonnet 5.5, high effort. Expected usage: about 7 to 10M cache read.
-Needs: VIDEO-04 merged.
-Why: directed motion (drag a subject or move the camera) on the existing A14B with no new weights.
-Outcome: StableNewTimeToMove (about 150 lines, dual-clock mask blend during sampling) from the Time-to-Move paper and code (Apache 2.0), and a small StableNew Python tool that makes a rough drag video and mask from a picture, a cut-out and a path.
-Open first: comfy_nodes/stablenew/, src/video/workflow_catalog_wan_a14b.py, src/video/workflow_motion_guidance.py, src/video/motion_alignment_preparation.py.
-Design: experimental version; the drag-video maker is pure Python with unit tests. If the method needs a sampler hook that core does not offer, stop and report what it needs.
-Done looks like: node, maker and version registered with tests, PR open.
-Tests: new node and maker tests, graph tests.
-Risk: medium: untested with 4-step distills.
-Own node: yes.
-Merge: wait for the owner's review.
-```
-
 ### VIDEO-10B. Time-to-Move run (report item 10)
 
 ```
