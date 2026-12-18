@@ -29,7 +29,7 @@ from tools.qualification.limits_item5 import plan as plan_mod
 from tools.qualification.limits_item5 import report as report_mod
 from tools.qualification.limits_item5 import results as results_mod
 
-PLAN_DIGEST = "56c83b8f9e84b0b6a2e4b5f1d73b8ee90f34858786fb4cce5fa7ebbe6e5016c9"
+PLAN_DIGEST = "da59dc67c98f3c14187f837073c3384a36f4ce9f7c66457b14d59c95e4ac4053"
 RECIPES = {
     key: {"recipe": f"item5-{key}", "revision": 1}
     for key in ("ideogram4", "qwen20", "qwen21", "qwen21_turbo")
@@ -70,7 +70,12 @@ def test_plan_digest_is_pinned_and_covers_the_bindings(plan: dict[str, Any]) -> 
 
 
 def test_routes_and_reasons(plan: dict[str, Any]) -> None:
-    assert plan_mod.arms_of(plan, plan_mod.ROUTE_DIRECT) == ("LTX-CW", "PIN-A14B", "KEEPWARM-TI2V")
+    assert plan_mod.arms_of(plan, plan_mod.ROUTE_DIRECT) == (
+        "LTX-CW",
+        "PIN-A14B",
+        "PIN-TI2V",
+        "KEEPWARM-TI2V",
+    )
     assert len(plan_mod.arms_of(plan, plan_mod.ROUTE_INBOX)) == 6
     for arm in plan_mod.arms_of(plan, plan_mod.ROUTE_DIRECT):
         assert plan["arms"][arm]["why_direct"]
@@ -80,8 +85,13 @@ def test_routes_and_reasons(plan: dict[str, Any]) -> None:
 def test_second_runs_use_their_own_seed(plan: dict[str, Any]) -> None:
     # An identical graph in a ComfyUI that is still running is served from its cache, so its time is not a run.
     # Arms that repeat the cold seed on purpose; the arm's note must say why.
-    deliberate: set[str] = set()
-    seeds = [r.seed for arm in plan_mod.arms_of(plan) for r in plan_mod.runs_of(plan, arm)]
+    deliberate: set[str] = {"PIN-TI2V"}  # the trial of TI2V-CW: same seeds, one change
+    seeds = [
+        r.seed
+        for arm in plan_mod.arms_of(plan)
+        if arm not in deliberate
+        for r in plan_mod.runs_of(plan, arm)
+    ]
     for arm in plan_mod.arms_of(plan):
         for run in plan_mod.runs_of(plan, arm):
             if run.role in {"warm", "cold_again"} and arm not in deliberate:
@@ -383,11 +393,13 @@ def test_direct_runs_each_arm_once_and_skips_ltx_without_attestation(
     assert fake.calls == [
         "PIN-A14B/cold",
         "PIN-A14B/warm",
+        "PIN-TI2V/cold",
+        "PIN-TI2V/cold_again",
         "KEEPWARM-TI2V/cold",
         "KEEPWARM-TI2V/warm",
     ]
     saved = json.loads((tmp_path / "w" / direct_mod.RESULTS_FILE).read_text(encoding="utf-8"))
-    assert len(saved) == 4
+    assert len(saved) == 6
     with pytest.raises(RunRefused, match="already submitted"):
         _run(plan, tmp_path, FakeExecutor())
 
@@ -484,3 +496,17 @@ def test_cli_emit_then_report(
         cli.main(["--report", "--jobs-db", str(db), "--workdir", str(tmp_path / "w")])
         == cli.EXIT_REFUSED
     )  # other bindings
+
+
+def test_pin_ti2v_differs_from_ti2v_cw_only_in_the_pinned_memory_flag() -> None:
+    """LIMITS-PIN-TI2V: the pinned-memory trial of TI2V-5B changes one thing, the launch flag."""
+
+    arms = plan_mod.load_plan()["arms"]
+    base, trial = dict(arms["TI2V-CW"]), dict(arms["PIN-TI2V"])
+    assert trial.pop("launch") == {"remove_flags": ["--disable-pinned-memory"]}
+    assert "launch" not in base
+    # Only the route (inbox vs direct) and the notes that go with it may differ besides the flag.
+    for key in ("route", "intent", "why_direct", "note"):
+        base.pop(key, None)
+        trial.pop(key, None)
+    assert base == trial
