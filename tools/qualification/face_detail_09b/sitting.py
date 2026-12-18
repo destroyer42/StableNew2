@@ -25,7 +25,7 @@ from tools.qualification.bernini_trial.sittings import (
 from tools.review_gateway_rating import _now
 
 TASK_ID = "face-detail-09b"
-TITLE = "Face detail: same person, clean clip?"
+TITLE = "Same person, clean clip?"
 INSTRUCTIONS = (
     "Each item has the original picture and clips A and B of the same scene. Watch each clip to the end and answer "
     "both questions under it."
@@ -110,7 +110,7 @@ def build_sitting(
         "result": {"adapter": "answer_file", "path": f"answers/{TASK_ID}.json"},
     }
     validate_spec(spec)
-    shown = json.dumps({k: v for k, v in spec.items() if k != "root"})
+    shown = json.dumps({k: v for k, v in spec.items() if k not in ("root", "task_id", "result")})
     if hit := _FORBIDDEN.search(shown):
         raise SittingRefused(f"the sitting text names an arm: {hit.group(0)!r}")
     spec_path = sitting_dir / "rating_set.json"
