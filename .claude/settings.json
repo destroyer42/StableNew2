@@ -137,7 +137,14 @@
       "PowerShell(git -C * reflog expire *)",
       "PowerShell(git -C * reflog delete *)",
       "PowerShell(gh pr merge *--admin*)",
-      "PowerShell(gh pr merge *--auto*)"
+      "PowerShell(gh pr merge *--auto*)",
+      "mcp__claude-in-chrome__*",
+      "mcp__computer-use__*",
+      "mcp__scheduled-tasks__*",
+      "mcp__claude-artifacts__*",
+      "mcp__00e791c0-c9af-4206-9473-32d21e64baaf__*",
+      "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__*",
+      "Skill(anthropic-skills:*)"
     ]
   },
   "hooks": {
@@ -179,5 +186,6 @@
         ]
       }
     ]
-  }
+  },
+  "disableClaudeAiConnectors": true
 }

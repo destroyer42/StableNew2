@@ -64,6 +64,7 @@ tokens per turn, as much as the orchestrator. A session cannot compact itself, s
   with a hand-over note (branch, PR, the failing test or remaining step) instead; a child that reached 200k with work left
   has already committed its work in progress and written that note;
 - fix a small CI failure (a few lines) in the orchestrator rather than waking a large child for it.
+- `.claude/settings.json` turns off, for every session in this repo, the connectors a package never uses (Claude in Chrome, computer-use, Hugging Face, Claude Docs, scheduled-tasks, claude-artifacts) and the `anthropic-skills:*` document skills (docx, pptx, xlsx, pdf), to shrink start-up (Rob, 2026-12-17). A session that needs one asks for it in its brief.
 
 ## Keep the plan in the roadmap, not in a chat
 
