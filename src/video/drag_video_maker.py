@@ -95,7 +95,7 @@ def fill_hole(picture: np.ndarray, hole: np.ndarray) -> np.ndarray:
     return out
 
 
-def _shift(array: np.ndarray, dy: int, dx: int, fill=0) -> np.ndarray:
+def _shift(array: np.ndarray, dy: int, dx: int, fill: int | bool = 0) -> np.ndarray:
     """``array`` moved by ``(dy, dx)``; what leaves the frame is dropped, what enters is ``fill``."""
 
     out = np.full_like(array, fill)
@@ -165,7 +165,7 @@ def write_clip(clip: DragClip, out_dir: Path, *, fps: int = 16) -> dict[str, Pat
         ),
     ):
         writer = cv2.VideoWriter(
-            str(paths[name]), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height)
+            str(paths[name]), cv2.VideoWriter.fourcc(*"mp4v"), fps, (width, height)
         )
         if not writer.isOpened():
             raise DragRefused(f"drag: cannot write {paths[name]}")
