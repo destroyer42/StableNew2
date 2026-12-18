@@ -1,4 +1,10 @@
-"""python -m tools.qualification.magref_screen plan|run|sitting --root DIR (run also needs --run and the digest)."""
+"""python -m tools.qualification.magref_screen plan|run|sitting|report --root DIR.
+
+Run also needs --run and the digest. Sitting checks comparability before any build or
+registration, including existing specs; refusal exits 2 without changing sitting evidence.
+Sitting and report write reasons to <root>/run/precheck/report.md. This v1 protocol
+is held because only the today arm has a driver video. Report never registers a task.
+"""
 
 from __future__ import annotations
 
@@ -20,7 +26,7 @@ MAGREF_DIR = Path("D:/StableNew-Assets/magref")
 
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m tools.qualification.magref_screen")
-    p.add_argument("command", choices=("plan", "run", "sitting"))
+    p.add_argument("command", choices=("plan", "run", "sitting", "report"))
     p.add_argument("--root", required=True)
     p.add_argument("--plan-digest", default="")
     p.add_argument("--run", action="store_true", help="required by run: it uses the GPU")
@@ -50,6 +56,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 3
         return 0
     results = json.loads(layout.results.read_text(encoding="utf-8"))
+    report = screen.write_report(plan, results, layout.root / "precheck")
+    print(f"report: {report}")
+    if args.command == "report":
+        return 0
+    if reasons := screen.precheck(plan, results):
+        print("REFUSED: " + "; ".join(reasons))
+        return 2
     sitting, keys = layout.root / "sitting", layout.root / "keys"
     try:
         info = screen.build_sitting(plan, results, sitting, keys)

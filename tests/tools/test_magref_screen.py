@@ -8,6 +8,7 @@ from PIL import Image
 
 from tools.qualification.bernini_trial.run import Layout, RunStopped
 from tools.qualification.bernini_trial.sittings import SittingRefused
+from tools.qualification.magref_screen import __main__ as cli
 from tools.qualification.magref_screen import screen
 from tools.qualification.wan_move import run as wan_run
 
@@ -77,7 +78,9 @@ def test_prepare_inputs_writes_a_canvas_of_the_target_size(tmp_path: Path) -> No
             assert canvas.size == screen.SIZE
 
 
-def test_sitting_is_blind_and_keyed(tmp_path: Path) -> None:
+def test_sitting_is_blind_and_keyed(tmp_path: Path, monkeypatch) -> None:
+    # Presentation-only test: the real v1 protocol is refused by the separate precheck tests.
+    monkeypatch.setattr(screen, "precheck", lambda plan, results: [])
     plan = _plan(tmp_path)
     rows = []
     for clip in screen.clips_of(plan, screen.ARM_MAGREF):
@@ -105,6 +108,49 @@ def test_sitting_is_blind_and_keyed(tmp_path: Path) -> None:
 def test_sitting_refuses_without_any_magref_clip(tmp_path: Path) -> None:
     with pytest.raises(SittingRefused):
         screen.build_sitting(_plan(tmp_path), {"rows": []}, tmp_path / "s", tmp_path / "k")
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_asymmetric_driver_refuses_and_preserves_the_captured_evidence(
+    tmp_path: Path, monkeypatch, capsys, existing: bool
+) -> None:
+    plan, layout = _plan(tmp_path), Layout(tmp_path / "run")
+    layout.root.mkdir()
+    results = {
+        "plan_digest": screen.plan_digest(plan),
+        "rows": [
+            {"clip_id": c.clip_id, "status": "completed"}
+            for c in screen.clips_of(plan, screen.ARM_MAGREF)
+        ],
+    }
+    assert (
+        len(screen.precheck(plan, results)) == 1
+    )  # no comment field is needed to find the confound
+    with pytest.raises(SittingRefused, match="driver video"):
+        screen.build_sitting(plan, results, layout.root / "sitting", layout.root / "keys")
+    assert not (layout.root / "sitting").exists()
+    (tmp_path / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    layout.results.write_text(json.dumps(results), encoding="utf-8")
+    if existing:
+        (layout.root / "sitting" / "answers").mkdir(parents=True)
+        for name in ("sitting/rating_set.json", "sitting/answers/answers.json", "keys/key.json"):
+            target = layout.root / name
+            target.parent.mkdir(exist_ok=True)
+            target.write_bytes(b"existing evidence")
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("refused runs must not build, clear or register a sitting")
+
+    monkeypatch.setattr(screen, "build_sitting", forbidden)
+    monkeypatch.setattr(screen, "clear_copy", forbidden)
+    monkeypatch.setattr(cli, "register", forbidden)
+    assert cli.main(["sitting", "--root", str(tmp_path), "--register"]) == 2
+    assert "driver video" in capsys.readouterr().out
+    assert "driver video" in (layout.root / "precheck" / "report.md").read_text(encoding="utf-8")
+    assert cli.main(["report", "--root", str(tmp_path)]) == 0
+    assert all(p.read_bytes() == data for p, data in before.items())
+    assert (layout.root / "sitting").exists() == existing
 
 
 def test_run_clips_stops_on_a_failed_clip_and_restores_the_runner(

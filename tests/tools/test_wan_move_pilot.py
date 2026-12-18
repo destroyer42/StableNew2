@@ -231,8 +231,109 @@ def test_a_whole_run_then_the_blind_sitting_and_the_report(
     assert found["grid_follows_the_path"] is True and found["looks_right_near_a14b"] is True
     assert found["no_gpu_fault"] is True and found["peak_vram_ok"] is True
     assert found["same_seed_repeats"] is True
+    assert sitting_mod.precheck(plan, results) == []  # human-rating criteria are still pending
     report = sitting_mod.write_report(plan, results, counted, tmp_path / "report")
     assert "grid_follows_the_path: true" in report.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_failed_acceptance_refuses_registration_and_preserves_evidence(
+    plan: dict, tmp_path: Path, monkeypatch, capsys, existing: bool
+) -> None:
+    layout = run_mod.Layout(tmp_path / "run")
+    layout.root.mkdir()
+    results = {
+        "plan_digest": plan_mod.plan_digest(plan),
+        "rows": [
+            {
+                "clip_id": c["clip_id"],
+                "status": "completed",
+                "peaks": {"vram_used_mib": 9000},
+                "frames_sha256": "a" * 64,
+            }
+            for c in plan["clips"]
+        ],
+    }
+    results["rows"][0]["peaks"]["vram_used_mib"] = 11931
+    results["rows"][-1]["frames_sha256"] = "b" * 64
+    (tmp_path / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    layout.results.write_text(json.dumps(results), encoding="utf-8")
+    if existing:
+        (layout.root / "sitting" / "answers").mkdir(parents=True)
+        for name in ("sitting/rating_set.json", "sitting/answers/answers.json", "keys/key.json"):
+            target = layout.root / name
+            target.parent.mkdir(exist_ok=True)
+            target.write_bytes(b"existing evidence")
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("refused runs must not build, clear or register a sitting")
+
+    monkeypatch.setattr(sitting_mod, "build_sitting", forbidden)
+    monkeypatch.setattr(sitting_mod, "clear_copy", forbidden)
+    monkeypatch.setattr(sitting_mod, "register_sitting", forbidden)
+    assert cli.main(["sitting", "--root", str(tmp_path), "--register"]) == cli.EXIT_REFUSED
+    output = capsys.readouterr().out
+    report = (layout.root / "precheck" / "report.md").read_text(encoding="utf-8")
+    for reason in ("11931 MiB must be below 11776 MiB", "frame hashes differ"):
+        assert reason in output and reason in report
+    assert all(p.read_bytes() == data for p, data in before.items())
+    assert (layout.root / "sitting").exists() == existing
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "limit",
+        "missing_peak",
+        "nan_peak",
+        "missing_hash",
+        "missing_clip",
+        "fault",
+        "seed",
+        "digest",
+    ],
+)
+def test_precheck_refuses_failed_or_unknown_prerequisites(
+    plan: dict, tmp_path: Path, problem: str
+) -> None:
+    plan = json.loads(json.dumps(plan))
+    results = {
+        "rows": [
+            {
+                "clip_id": c["clip_id"],
+                "status": "completed",
+                "peaks": {"vram_used_mib": 9000},
+                "frames_sha256": "a" * 64,
+            }
+            for c in plan["clips"]
+        ],
+    }
+    if problem == "limit":
+        results["rows"][0]["peaks"]["vram_used_mib"] = 11776
+    elif problem in ("missing_peak", "nan_peak"):
+        results["rows"][0]["peaks"]["vram_used_mib"] = (
+            None if problem == "missing_peak" else float("nan")
+        )
+    elif problem == "missing_hash":
+        del results["rows"][-1]["frames_sha256"]
+    elif problem == "missing_clip":
+        results["rows"].pop()
+    elif problem == "fault":
+        results["rows"][0]["error_class"] = "device_lost"
+    elif problem == "seed":
+        next(c for c in plan["clips"] if c["arm"] == "a14b")["seed"] += 1
+    results["plan_digest"] = "wrong" if problem == "digest" else plan_mod.plan_digest(plan)
+    assert sitting_mod.precheck(plan, results)
+    with pytest.raises(sitting_mod.SittingRefused):
+        sitting_mod.build_sitting(
+            plan, run_mod.Layout(tmp_path / "run"), results, tmp_path / "s", tmp_path / "k"
+        )
+    assert not (tmp_path / "s").exists() and not (tmp_path / "k").exists()
+    report = sitting_mod.write_report(plan, results, {}, tmp_path / "report").read_text(
+        encoding="utf-8"
+    )
+    assert "HOLD: sitting must not be registered" in report
 
 
 def test_a_failed_fit_clip_stops_the_run(plan: dict, tmp_path: Path, monkeypatch) -> None:

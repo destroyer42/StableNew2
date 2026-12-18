@@ -1,8 +1,8 @@
 """MAGREF identity screen: plan with digest, graph, runner and blind sitting.
 
 Four CONT-6 cases; the "today" arm is each case's pinned CONT-3 parent clip (no GPU), the "magref" arm is one new
-``wan21_magref_i2v_v1`` clip per case. Identity is judged only by the blind sitting; there is no numeric scorer. Today's
-clips were made with a driver video, MAGREF has none, so motion is not like for like. The clip runner is Wan-Move's
+``wan21_magref_i2v_v1`` clip per case. There is no numeric identity scorer. Today's
+clips were made with a driver video, MAGREF has none, so this protocol's sitting is held by the precheck. The clip runner is Wan-Move's
 ``run_clip`` (BERNINI-TRIAL's runtime, sampler and layout underneath).
 """
 
@@ -257,6 +257,39 @@ def run_clips(
     return results
 
 
+def precheck(plan: Mapping[str, Any], results: Mapping[str, Any]) -> list[str]:
+    """Pinned CONT-3 parents have a driver; MAGREF has none, even in plans without a comment.
+
+    A like-for-like protocol needs a new, owner-authorized experiment, not an override here.
+    """
+
+    reasons = ["arms are not like for like: today uses a driver video; MAGREF has none"]
+    if results.get("plan_digest") != plan_digest(plan):
+        reasons.append("results do not match the plan digest")
+    done = {r["clip_id"] for r in results["rows"] if r["status"] == "completed"}
+    missing = [c.clip_id for c in clips_of(plan, ARM_MAGREF) if c.clip_id not in done]
+    if missing:
+        reasons.append("planned MAGREF clips not completed: " + ", ".join(missing))
+    return reasons
+
+
+def write_report(plan: Mapping[str, Any], results: Mapping[str, Any], folder: Path) -> Path:
+    """Report separately; never rewrite the captured plan, results or sitting."""
+
+    reasons = precheck(plan, results)
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / "report.md"
+    target.write_text(
+        "# MAGREF pre-registration precheck\n\n"
+        f"Plan digest `{plan_digest(plan)}`.\n\n"
+        "HOLD: sitting must not be registered.\n\n"
+        + "\n".join(f"- {reason}" for reason in reasons)
+        + "\n",
+        encoding="utf-8",
+    )
+    return target
+
+
 def build_sitting(
     plan: Mapping[str, Any],
     results: Mapping[str, Any],
@@ -267,6 +300,8 @@ def build_sitting(
 ) -> dict[str, Any]:
     """One item per case: the picture and its two clips in an order only the keys folder knows."""
 
+    if reasons := precheck(plan, results):
+        raise SittingRefused("; ".join(reasons))
     if sitting_dir.exists():
         raise SittingRefused(f"{sitting_dir} exists; a sitting is never rebuilt over its answers")
     seed, task_id = int(plan["sitting"]["seed"]), plan["sitting"]["task_id"]

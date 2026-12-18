@@ -62,3 +62,13 @@ Model files are read from `<root>\models`, or pilot 1's `D:\StableNew-Assets\wan
 Clips: two fit clips, one per setup and arm, two strength-0 controls and one repeat: 41 for 12 setups on three arms,
 53 with `grid-neutral`. From pilot 1's times (156 s Wan-Move, 110 s A14B) that is about 97 and 129 minutes. The
 acceptance lines are pilot 1's scaled to the number of setups.
+
+## Before a blind sitting
+
+Both pilots check pre-rating acceptance before building a sitting and before registering even an existing spec:
+the results must match the plan, every planned clip must finish without a GPU fault, every measured peak must be
+positive and strictly below the plan's limit, and the original/repeat frame hashes must exist and match. Compared
+arms must cover the same picture/path, seed and frame count. Human-rating criteria stay pending until answered.
+On refusal, `sitting` exits 1 and writes the reasons to `<root>/run/precheck/report.md`, with plan/results copies there.
+Captured plans, results, clips, keys, sitting specs and answers are preserved. `report --report DIR` also includes the
+precheck verdict; it does not register anything. These are experiment-validity checks, not production admission rules.
