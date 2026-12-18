@@ -7,6 +7,7 @@ shows the start picture with the asked path drawn on it, then one clip; which ar
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 from collections.abc import Callable, Mapping
@@ -81,6 +82,44 @@ def _completed(results: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
     return {r["clip_id"]: r for r in results["rows"] if r["status"] == "completed"}
 
 
+def precheck(plan: Mapping[str, Any], results: Mapping[str, Any]) -> list[str]:
+    """Reasons this run cannot answer its question, known before any human ratings."""
+
+    reasons = []
+    if results.get("plan_digest") != plan_mod.plan_digest(plan):
+        reasons.append("results do not match the plan digest")
+    rows = results["rows"]
+    done = _completed(results)
+    missing = [c["clip_id"] for c in plan["clips"] if c["clip_id"] not in done]
+    if missing:
+        reasons.append("planned clips not completed: " + ", ".join(missing))
+    if any(r.get("error_class") == "device_lost" or r["status"] == "crashed" for r in rows):
+        reasons.append("no_gpu_fault failed: a GPU fault or crash was recorded")
+    limit = plan["acceptance"]["peak_vram_below_mib"]
+    for row in rows:
+        peak = row.get("peaks", {}).get("vram_used_mib")
+        if not isinstance(peak, (int, float)) or not math.isfinite(peak) or peak <= 0:
+            reasons.append(f"{row['clip_id']}: peak VRAM is unknown")
+        elif peak >= limit:
+            reasons.append(f"{row['clip_id']}: peak VRAM {peak} MiB must be below {limit} MiB")
+    repeat, original = done.get("control-repeat", {}), done.get(plan_mod.repeat_of(plan), {})
+    hashes = (repeat.get("frames_sha256"), original.get("frames_sha256"))
+    if not all(hashes):
+        reasons.append("same_seed_repeats unknown: original or repeat frame hash is missing")
+    elif hashes[0] != hashes[1]:
+        reasons.append("same_seed_repeats failed: original and repeat frame hashes differ")
+    arms = plan.get("arms", plan_mod.COMPARED_ARMS)
+    compared = {
+        arm: sorted(
+            (c.picture, c.path, c.seed, c.frames) for c in plan_mod.clips_of(plan) if c.arm == arm
+        )
+        for arm in arms
+    }
+    if not compared or any(v != compared.get(plan_mod.ARM_GRID) for v in compared.values()):
+        reasons.append("compared arms differ in picture/path coverage, seed or frame count")
+    return reasons
+
+
 def build_sitting(
     plan: Mapping[str, Any],
     layout: Layout,
@@ -90,6 +129,8 @@ def build_sitting(
     *,
     encode: Callable[[Path, Path], None] | None = None,
 ) -> dict[str, Any]:
+    if reasons := precheck(plan, results):
+        raise SittingRefused("; ".join(reasons))
     encode = encode or neutral_encode
     seed = int(plan["seed"])
     if sitting_dir.exists():
@@ -215,7 +256,9 @@ def verdict(
         for r in rows
         if r.get("error_class") == "device_lost" or r["status"] == "crashed"
     ]
-    peak = max((r["peaks"]["vram_used_mib"] for r in rows), default=0)
+    peaks = [r.get("peaks", {}).get("vram_used_mib") for r in rows]
+    known_peaks = [p for p in peaks if isinstance(p, (int, float)) and math.isfinite(p) and p > 0]
+    peak = max(known_peaks, default=0)
     done = _completed(results)
     all_ran = all(c["clip_id"] in done for c in plan["clips"])
     repeat, original = done.get("control-repeat"), done.get(plan_mod.repeat_of(plan))
@@ -233,12 +276,16 @@ def verdict(
         "no_gpu_fault": False if faults else (True if all_ran else None),
         "peak_vram_mib": peak,
         "peak_vram_ok": (
-            False if peak >= rules["peak_vram_below_mib"] else (True if all_ran and peak else None)
+            False
+            if peak >= rules["peak_vram_below_mib"]
+            else (True if all_ran and known_peaks and len(known_peaks) == len(rows) else None)
         ),
         "grid_follows_the_path": follows,
         "looks_right_near_a14b": looks,
         "same_seed_repeats": (
-            repeat["frames_sha256"] == original["frames_sha256"] if repeat and original else None
+            repeat["frames_sha256"] == original["frames_sha256"]
+            if repeat and original and repeat.get("frames_sha256") and original.get("frames_sha256")
+            else None
         ),
         "arms": dict(counted),
     }
@@ -253,12 +300,20 @@ def write_report(
     atomic_write_json(folder / "plan.json", dict(plan), indent=1)
     atomic_write_json(folder / "results.json", dict(results), indent=1)
     found = verdict(plan, results, counted)
+    reasons = precheck(plan, results)
     lines = [
         f"# {plan.get('title', 'Wan-Move pilot (MOVE-B)')}",
         "",
         f"Plan digest `{plan_mod.plan_digest(plan)}`. Workflows: "
         + ", ".join(f"{k} {v}" for k, v in plan["workflows"].items())
         + ".",
+        "",
+        "## Pre-registration precheck",
+        "",
+        "HOLD: sitting must not be registered."
+        if reasons
+        else "PASS: pre-rating checks passed; human ratings determine remaining acceptance.",
+        *[f"- {reason}" for reason in reasons],
         "",
         "## Acceptance (proposed)",
         "",
@@ -272,12 +327,12 @@ def write_report(
         "|---|---|---|---|---|---|---|---|",
     ]
     for row in results["rows"]:
-        peaks = row["peaks"]
-        error = row["error"].replace("|", "/").replace("\n", " ")[:160]
+        peaks = row.get("peaks", {})
+        error = row.get("error", "").replace("|", "/").replace("\n", " ")[:160]
         lines.append(
-            f"| {row['clip_id']} | {row['status']} | {row['frames']} | {row['wall_seconds']} | "
-            f"{'yes' if row['warm'] else 'no'} | {peaks['vram_used_mib']} | "
-            f"{peaks['ram_available_min_gb']} | {error} |"
+            f"| {row['clip_id']} | {row['status']} | {row.get('frames')} | {row.get('wall_seconds')} | "
+            f"{'yes' if row.get('warm') else 'no'} | {peaks.get('vram_used_mib')} | "
+            f"{peaks.get('ram_available_min_gb')} | {error} |"
         )
     target = folder / "report.md"
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")

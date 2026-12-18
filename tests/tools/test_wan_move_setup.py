@@ -7,6 +7,7 @@ import os
 import random
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from tools.qualification.bernini_trial.run import Layout
@@ -191,12 +192,21 @@ def test_the_neutral_arm_and_the_blind_sitting(tmp_path: Path) -> None:
     run_mod.prepare_inputs(plan, layout)
     clip = tmp_path / "clip.mp4"
     clip.write_bytes(b"not a video")
-    rows = [{"clip_id": c, "status": "completed", "path": str(clip)} for c in by_id]
+    rows = [
+        {
+            "clip_id": c,
+            "status": "completed",
+            "path": str(clip),
+            "peaks": {"vram_used_mib": 9000},
+            "frames_sha256": "a" * 64,
+        }
+        for c in by_id
+    ]
     sitting, keys = layout.root / "sitting", layout.root / "keys"
     built = sitting_mod.build_sitting(
         plan,
         layout,
-        {"rows": rows},
+        {"plan_digest": plan_mod.plan_digest(plan), "rows": rows},
         sitting,
         keys,
         encode=lambda source, target: target.write_bytes(source.read_bytes()),
@@ -221,6 +231,16 @@ def test_the_neutral_arm_and_the_blind_sitting(tmp_path: Path) -> None:
         "followed_yes": 4,
         "looks_points": 2.0,
     }
+    results = {"plan_digest": plan_mod.plan_digest(plan), "rows": rows}
+    assert sitting_mod.precheck(plan, results) == []
+    rows[0]["peaks"]["vram_used_mib"] = 11931
+    rows[-1]["frames_sha256"] = "b" * 64
+    reasons = sitting_mod.precheck(plan, results)
+    assert len(reasons) == 2
+    assert "11776" in reasons[0] and "frame hashes differ" in reasons[1]
+    with pytest.raises(sitting_mod.SittingRefused, match="frame hashes differ"):
+        sitting_mod.build_sitting(plan, layout, results, tmp_path / "refused", tmp_path / "newkeys")
+    assert not (tmp_path / "refused").exists()
 
 
 def test_plan_setup_refuses_too_few_setups_and_a_changed_picture(tmp_path: Path, capsys) -> None:

@@ -167,6 +167,11 @@ def cmd_sitting(args: argparse.Namespace) -> int:
     paths = _Paths(args)
     plan = plan_mod.load_plan(paths.plan)
     results = load_results(paths.layout, plan_mod.plan_digest(plan))
+    if reasons := sitting_mod.precheck(plan, results):
+        target = sitting_mod.write_report(plan, results, {}, paths.layout.root / "precheck")
+        print("REFUSED: " + "; ".join(reasons))
+        print(f"report: {target}")
+        return EXIT_REFUSED
     spec = paths.sitting / "rating_set.json"
     if not spec.is_file():
         sitting_mod.clear_copy(paths.sitting)
