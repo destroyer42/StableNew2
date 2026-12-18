@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Take over as the StableNew orchestrator. Use when Rob says "You are the new Orchestrator" or anything close to it ("you're the orchestrator now", "take over as orchestrator", "fresh orchestrator"), and again after a compaction in that session. Reads the saved state, picks up the work in flight, starts the next package, keeps the state file current and says when a fresh orchestrator is due. Not for package sessions; they get their own brief.
+description: Take over as the StableNew orchestrator. Use when Rob says "You are the new Orchestrator" (or close to it), and again after a compaction in that session. Not for package sessions.
 ---
 # StableNew orchestrator
 
@@ -63,6 +63,11 @@ can cover a batch. It never covers a row marked `rob`, `waits` or `held`, or any
   `origin/main`. At most three run at once, and never two that touch the same files.
 - Start no new package once weekly use reaches 85% (`AGENTS.md` section 7).
 - A package session may commit, push and open a pull request. It never merges, deploys or edits `docs/roadmap/`.
+- Every brief carries these lines (owner, 2026-12-17): "Stop line: 200,000 tokens, checked as soon as reading is done; with
+  building left, commit, write a hand-over note and report." "Push, report and end your turn; don't watch CI." And a short
+  read list with `path:line` ranges, never whole documents. 200k is the only figure, for every package session.
+- Send no follow-up to a package session past 120k tokens (`get_usage` with its id). Start a fresh session from a hand-over
+  note instead.
 - If the app refuses to start a session, or you have no session tools, write the brief to a file under `~/qual/tmp/` and tell
   Rob. Do not work around it.
 
