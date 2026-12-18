@@ -91,6 +91,9 @@ def wait_for_comfy_ready(
     system_stats_url = _build_url(base_url, SYSTEM_STATS_PATH)
     object_info_url = _build_url(base_url, OBJECT_INFO_PATH)
     last_error: Exception | None = None
+    last_failed_path: str | None = None
+    probe_attempts = {SYSTEM_STATS_PATH: 0, OBJECT_INFO_PATH: 0}
+    probe_successes = {SYSTEM_STATS_PATH: 0, OBJECT_INFO_PATH: 0}
 
     while time.monotonic() < deadline:
         if cancel_token is not None:
@@ -99,18 +102,24 @@ def wait_for_comfy_ready(
             reason = abort_if()
             if reason:
                 raise ComfyHealthCheckTimeout(f"ComfyUI will not become ready: {reason}")
+        probe_attempts[SYSTEM_STATS_PATH] += 1
         system_error = _probe_json_endpoint(system_stats_url, timeout=request_timeout)
         if cancel_token is not None:
             cancel_token.check_cancelled()
         if system_error is None:
+            probe_successes[SYSTEM_STATS_PATH] += 1
+            probe_attempts[OBJECT_INFO_PATH] += 1
             object_info_error = _probe_json_endpoint(object_info_url, timeout=request_timeout)
             if cancel_token is not None:
                 cancel_token.check_cancelled()
             if object_info_error is None:
+                probe_successes[OBJECT_INFO_PATH] += 1
                 return True
             last_error = object_info_error
+            last_failed_path = OBJECT_INFO_PATH
         else:
             last_error = system_error
+            last_failed_path = SYSTEM_STATS_PATH
         if cancel_token is not None:
             cancel_token.wait(poll_delay)
             cancel_token.check_cancelled()
@@ -120,6 +129,11 @@ def wait_for_comfy_ready(
     message = "ComfyUI did not become ready within allotted time"
     if last_error is not None:
         message = f"{message}: {last_error}"
+    probe_summary = "; ".join(
+        f"{path} attempts={probe_attempts[path]} successes={probe_successes[path]}"
+        for path in (SYSTEM_STATS_PATH, OBJECT_INFO_PATH)
+    )
+    message = f"{message} [last_failed_path={last_failed_path}; {probe_summary}]"
     raise ComfyHealthCheckTimeout(message)
 
 
