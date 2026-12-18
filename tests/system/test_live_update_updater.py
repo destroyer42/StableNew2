@@ -533,3 +533,55 @@ def test_a_new_build_that_reports_late_but_in_time_is_left_running(app_repos, st
 
     assert (result["status"], result["health"]) == ("applied", "confirmed"), run.stdout + run.stderr
     assert all(map(_alive, _apps(state)[0]))
+
+
+# --- LAUNCH-UPDATE-CLI: the intent comes from the headless command, the updater is the unchanged script -----
+
+
+def _cli_intent(repos, state, old: str, new: str, app_pid: int) -> None:
+    from src.app import live_update as lu
+    from src.app import live_update_cli as cli
+
+    code = cli.run_update(
+        expected_sha=None,
+        store=lu.LiveUpdateStore(state),
+        preflight=lambda sha: lu.Preflight(True, "", old, new, commits_ahead=1),
+        launch_updater=lambda launch: None,  # nothing real is started: the test runs the updater itself
+        repo_root=repos.live,
+        pid=app_pid,
+        app_running=lambda: False,
+        out=lambda line: None,
+    )
+    assert code == 0
+
+
+@windows_only
+def test_an_update_started_by_the_cli_confirms_through_the_apps_started_marker(repos, state):
+    old = repos.head
+    new = repos.merge_upstream({"src/main.py": "print('v2')\n"})
+    git(repos.live, "fetch", "-q", "origin", "main")
+    app = _old_app(1)
+    _cli_intent(repos, state, old, new, app.pid)
+    update_id = json.loads((state / "intent.json").read_text(encoding="utf-8"))["update_id"]
+
+    result, run = run_updater(repos, state, app.pid, old, new)
+
+    assert (result["status"], result["health"]) == ("applied", "confirmed"), run.stdout + run.stderr
+    assert result["update_id"] == update_id
+    assert repos.head == new
+
+
+@windows_only
+def test_an_update_started_by_the_cli_rolls_back_when_the_new_build_fails(repos, state):
+    old = repos.head
+    new = repos.merge_upstream({"exit_code.txt": "11\n"}, message="breaks the launch")
+    git(repos.live, "fetch", "-q", "origin", "main")
+    app = _old_app(0.5)
+    _cli_intent(repos, state, old, new, app.pid)
+
+    result, run = run_updater(repos, state, app.pid, old, new)
+
+    assert (result["status"], result["reason"]) == ("refused", "rolled_back"), (
+        run.stdout + run.stderr
+    )
+    assert repos.head == old
