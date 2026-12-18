@@ -105,6 +105,7 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             ("wan22_i2v_a14b_4step_v1", "1.8.0"),
             ("wan22_i2v_a14b_4step_v1", "1.10.0"),  # VIDEO-06A
             ("wan22_i2v_a14b_4step_v1", "1.11.0"),  # VIDEO-06A
+            ("wan22_i2v_a14b_4step_v1", "1.12.0"),  # VIDEO-10A
             ("wan22_fun_control_5b_canny_i2v_v1", "1.0.0"),
             # Owner-authorized trial of the identical graph under an enforced VRAM floor (still experimental).
             ("wan22_fun_control_5b_canny_i2v_v1", "1.1.0"),
@@ -172,7 +173,7 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             ("wan21_wanmove_i2v_v1", "1.0.0"),
         }
     )
-    assert len(states) == 81  # MOVE-A and VIDEO-07A added one experimental workflow each
+    assert len(states) == 82  # MOVE-A, VIDEO-07A and VIDEO-10A added one experimental workflow each
 
 
 def test_only_approved_versions_are_runnable_without_opt_in() -> None:
@@ -199,7 +200,9 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         TI2V_LONGER,
         TI2V_COPY,
     ]
-    assert len(registry.list_offerable_specs("comfy")) == 81  # MOVE-A: Wan-Move; VIDEO-07A: MAGREF
+    assert (
+        len(registry.list_offerable_specs("comfy")) == 82
+    )  # MOVE-A: Wan-Move; VIDEO-07A: MAGREF; VIDEO-10A: Time-to-Move
 
 
 def test_registry_runs_the_approved_version_without_opt_in_and_keeps_older_ones_gated() -> None:
