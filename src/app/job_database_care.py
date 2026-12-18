@@ -15,6 +15,7 @@ from collections.abc import Callable
 from typing import Any
 
 from src.queue.job_database_backup import (
+    OFF_DISK_DIR,
     BackupOutcome,
     back_up,
     check_database,
@@ -35,6 +36,9 @@ RETRY_AFTER_FAILURE_SECONDS = (
 
 CHECK_FAILED_TITLE = "Job database check failed"
 COPY_REJECTED_TITLE = "Job database backup rejected"
+
+# BACKUP-OFF-DISK: the second drive for the daily copies. Tests set it to a temporary folder or None.
+OFF_DISK_BACKUP_DIR = OFF_DISK_DIR
 
 Warn = Callable[[str, str], object]
 
@@ -81,13 +85,22 @@ def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[
                 return
             if not check.ok:
                 damaged.set()
-                found.append(("damaged", failed_check_warning(database, check.detail)))
+                found.append(
+                    ("damaged", failed_check_warning(database, check.detail, OFF_DISK_BACKUP_DIR))
+                )
                 return
             logger.info("Job database check passed in %.0fs", time.perf_counter() - started)
             passed.set()
         if time.monotonic() < retry_at[0]:
             return
-        done_backup.append(back_up(database, job_running=job_running, closing=stop.is_set))
+        done_backup.append(
+            back_up(
+                database,
+                job_running=job_running,
+                closing=stop.is_set,
+                off_disk_dir=OFF_DISK_BACKUP_DIR,
+            )
+        )
 
     def report(found: list[tuple[str, str]], outcomes: list[BackupOutcome]) -> None:  # Tk thread
         for kind, text in found:
@@ -102,6 +115,11 @@ def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[
             if outcome.status == "made":
                 told.discard("low_disk")
                 operator_log(f"Backed up to {outcome.path}")
+                if outcome.detail:  # the copy exists, but not on the second drive
+                    logger.warning("Job database backup: %s", outcome.detail)
+                    tell_once("off_disk", f"Backup is on C: only: {outcome.detail}")
+                else:
+                    told.discard("off_disk")
             elif outcome.status == "low_disk":
                 logger.warning("Job database backup skipped: %s", outcome.detail)
                 tell_once("low_disk", f"Backup skipped: {outcome.detail}")
@@ -112,7 +130,9 @@ def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[
             elif outcome.status == "rejected":
                 retry_at[0] = time.monotonic() + RETRY_AFTER_FAILURE_SECONDS
                 text = failed_check_warning(
-                    database, f"A new copy failed and was discarded: {outcome.detail}"
+                    database,
+                    f"A new copy failed and was discarded: {outcome.detail}",
+                    OFF_DISK_BACKUP_DIR,
                 )
                 logger.error("%s", text)
                 operator_log(text)

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from src.queue.job_database_backup import failed_check_warning
+from src.queue.job_database_backup import OFF_DISK_DIR, failed_check_warning
 from src.queue.job_model import Job, JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
@@ -58,7 +58,9 @@ def _open_application_repository(location: str | Path) -> JobRepository:
     except sqlite3.OperationalError:  # locked or unreachable, not damage
         raise
     except sqlite3.DatabaseError as exc:
-        logging.getLogger(__name__).critical("%s", failed_check_warning(Path(location), str(exc)))
+        logging.getLogger(__name__).critical(
+            "%s", failed_check_warning(Path(location), str(exc), OFF_DISK_DIR)
+        )
         raise
 
 
