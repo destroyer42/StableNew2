@@ -19,7 +19,7 @@ on:
     branches: [ main ]
   workflow_dispatch:
   schedule:
-    - cron: "0 7 * * 1,3,5"  # Mon/Wed/Fri 07:00 UTC; cadence is policy, edit it here
+    - cron: "0 7 * * *"  # Daily 07:00 UTC; cadence is policy, edit it here
 
 # A newer head for the same PR supersedes the run still in flight; runs for main are never cancelled.
 permissions:
@@ -265,6 +265,10 @@ jobs:
         name: validation-plan
         path: ${{ runner.temp }}/plan.json
 
+    - name: Record affected-test shadow (including cheap PR runs)
+      if: always() && github.event_name == 'pull_request'
+      run: python3 tools/ci/affected_shadow.py --plan "$RUNNER_TEMP/plan.json" >> "$GITHUB_STEP_SUMMARY" || true
+
   # Blocking gate: the full configured suite (headless-safe GUI v2, fake-backend integration, tools, video).
   # PR-DEVEX-CENSUS-140: the census runs as FIVE independent file-level shards (separate runner, Python
   # process, Xvfb and JUnit each) so its wall time is the slowest shard, not the whole suite. The partition is a
@@ -343,7 +347,7 @@ jobs:
     - name: Download shard results
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
       with:
-        pattern: census-shard-*
+        pattern: "{census-shard-*,validation-plan}"  # shadow data only; never shard input
         merge-multiple: true
         path: census-results
 
@@ -359,6 +363,10 @@ jobs:
       run: |
         set -o pipefail
         python tools/ci/census_shards.py verify --shards 5 --results-dir census-results --json census-summary.json --skip-baseline tools/ci/skip_baseline.json --ffmpeg-lane ffmpeg-lane-results/ffmpeg-lane.xml | tee -a "$GITHUB_STEP_SUMMARY"
+
+    - name: Report affected-test shadow misses
+      if: always()
+      run: python tools/ci/affected_shadow.py --plan census-results/plan.json --results-dir census-results --shards 5 >> "$GITHUB_STEP_SUMMARY" || true
 
     - name: Upload full test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4

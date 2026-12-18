@@ -16,7 +16,7 @@ Hosted CI proves deterministic behavior on Linux plus an OS-dependent slice on W
 
 ## 2. What CI enforces today
 
-One workflow, `.github/workflows/ci.yml`, named "StableNew CI" [V]. Triggers: `pull_request` (every base, so stacked PRs are covered; default activity types only, so editing a PR body or marking it ready for review never reruns it), `push` to `main`, `workflow_dispatch`, and a cron on Monday/Wednesday/Friday 07:00 UTC. Concurrency is per PR number (or ref); a newer PR head cancels the run in flight, runs for `main` are never cancelled. The token is `contents: read, checks: read`; `required` adds `actions: read`. Every action is pinned to a commit SHA. Python is 3.14 everywhere; the only matrix is the census shard index.
+One workflow, `.github/workflows/ci.yml`, named "StableNew CI" [V]. Triggers: `pull_request` (every base, so stacked PRs are covered; default activity types only, so editing a PR body or marking it ready for review never reruns it), `push` to `main`, `workflow_dispatch`, and a daily cron at 07:00 UTC. Concurrency is per PR number (or ref); a newer PR head cancels the run in flight, runs for `main` are never cancelled. The token is `contents: read, checks: read`; `required` adds `actions: read`. Every action is pinned to a commit SHA. Python is 3.14 everywhere; the only matrix is the census shard index.
 
 | Job | Runner / limit | Runs when | Role |
 |---|---|---|---|

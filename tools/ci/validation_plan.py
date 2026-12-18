@@ -267,7 +267,12 @@ def main(argv: list[str] | None = None) -> int:
         plan = apply_evidence_reuse(
             plan, changed_files_direct(args.before, args.head), previous_green=True
         )
-    print(json.dumps(plan.as_dict(), indent=2))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import affected_tests
+
+    record = plan.as_dict()
+    record["affected_shadow"] = affected_tests.shadow_selection(files, event=args.event, root=ROOT)
+    print(json.dumps(record, indent=2))
     if args.github_output:
         with open(args.github_output, "a", encoding="utf-8") as handle:
             _github_output(plan, handle)

@@ -95,6 +95,11 @@ controller-surface, Ruff, mypy, isolated-collection, and required-smoke
 authorities. Each underlying script remains directly usable for diagnosis, and
 CI keeps separate steps for clear failure reporting.
 
+CI runs the full census daily at 07:00 UTC. PR validation plans also record
+the affected-test selector's shadow counts and fallback reason. The `required`
+and `full-suite` job summaries show misses via `tools/ci/affected_shadow.py`;
+these measurements never select tests or change a check verdict.
+
 Before starting the sequence it preflights the obvious local prerequisites
 (Ruff, mypy, and pytest). Missing prerequisites are reported as a `TOOLING
 BLOCKER` before downstream gates run; a failing gate after preflight is reported

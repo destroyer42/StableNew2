@@ -86,6 +86,74 @@ def test_journeys_the_hosted_runner_skips_are_left_out(tree: Path) -> None:
     assert (affected_tests.ROOT / skipped).is_file()
 
 
+def _shadow(tree: Path, *changed: str, event: str = "pull_request") -> dict[str, object]:
+    active = [path for path in FILES if Path(path).name.startswith("test_")]
+    return affected_tests.shadow_selection(changed, root=tree, event=event, active=active)
+
+
+def test_shadow_measures_the_existing_selector_in_file_units(tree: Path) -> None:
+    record = _shadow(tree, "src/other.py")
+    assert record["selected_files"] == _select(tree, "src/other.py")
+    assert record["selected_count"] == 1 < record["full_count"]
+    assert record["fallback_reason"] == ""
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "unknown/path.py",
+        "README.md",
+        ".github/workflows/ci.yml",
+        "tools/ci/policy.json",
+        "tests/gui/conftest.py",
+        "config/conftest.py",
+        "pyproject.toml",
+        "requirements.txt",
+        "constraints/requirements-extra.txt",
+        "docs/requirements-extra.txt",
+    ],
+)
+def test_shadow_falls_back_for_unmodelled_changes(tree: Path, path: str) -> None:
+    record = _shadow(tree, path)
+    assert record["selected_count"] == record["full_count"]
+    assert path in record["fallback_reason"]
+
+
+@pytest.mark.parametrize("event", ["push", "schedule", "workflow_dispatch", "other"])
+def test_shadow_never_selects_a_subset_for_non_pr_events(tree: Path, event: str) -> None:
+    record = _shadow(tree, "src/other.py", event=event)
+    assert record["selected_count"] == record["full_count"]
+    assert record["fallback_reason"] == f"{event}: not a pull request"
+
+
+def test_shadow_empty_selection_falls_back(tree: Path) -> None:
+    record = _shadow(tree, "docs/notes.md")
+    assert record["selected_count"] == record["full_count"]
+    assert record["fallback_reason"] == "empty selection"
+
+
+@pytest.mark.parametrize("broken", ["src/other.py", "src/catalog.py", "tests/helpers/fakes.py"])
+def test_shadow_parse_failure_in_changed_file_facade_or_helper_falls_back(
+    tmp_path: Path,
+    broken: str,
+) -> None:
+    for relative, text in FILES.items():
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("invalid (" if relative == broken else text, encoding="utf-8")
+    record = _shadow(
+        tmp_path, "src/catalog_animate.py" if broken == "src/catalog.py" else "src/other.py"
+    )
+    assert record["selected_count"] == record["full_count"]
+    assert "could not read or parse" in record["fallback_reason"]
+
+
+def test_shadow_missing_python_input_falls_back(tree: Path) -> None:
+    record = _shadow(tree, "src/deleted.py")
+    assert record["selected_count"] == record["full_count"]
+    assert "could not read or parse" in record["fallback_reason"]
+
+
 def test_changed_files_include_committed_uncommitted_and_untracked_work(tmp_path: Path) -> None:
     def git(*args: str) -> None:
         subprocess.run(
@@ -221,7 +289,11 @@ def test_every_listed_source_wide_test_exists_and_reads_a_real_folder() -> None:
 
     root = affected_tests.ROOT
     active = set(affected_tests.census_shards.active_test_files(root))
-    listed = {**affected_tests.SOURCE_WIDE, **harness_policy.SOURCE_SCANS}
+    listed = {
+        **affected_tests.SOURCE_WIDE,
+        **affected_tests.GIT_PATH_SCANS,
+        **harness_policy.SOURCE_SCANS,
+    }
     assert set(listed) <= active
     for test, prefixes in affected_tests.SOURCE_WIDE.items():
         for prefix in prefixes:
@@ -271,3 +343,9 @@ def test_a_test_that_walks_src_is_listed_as_source_wide() -> None:
         if test not in listed and _walks_src(root / test)
     ]
     assert not unlisted, f"add to affected_tests.SOURCE_WIDE (CI-GATE-WARN): {unlisted}"
+
+
+def test_git_path_scan_includes_runtime_state_even_in_a_clean_checkout() -> None:
+    test = "tests/safety/test_runtime_state_hygiene.py"
+    for prefix in ("state/", "src/state/", "data/", "presets/"):
+        assert test in affected_tests.source_wide_triggers([prefix + "probe.json"], [test])

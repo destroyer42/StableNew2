@@ -104,6 +104,26 @@ def test_full_suite_lane_is_the_blocking_merge_gate_and_not_fail_fast() -> None:
     assert "--timeout=300" in shards.PYTEST_ARGS
 
 
+def test_shadow_uses_identical_full_run_reporting_and_never_controls_execution() -> None:
+    workflow = _read(".github/workflows/ci.yml")
+    reports = re.findall(
+        r"    - name: (?:Record affected-test shadow|Report affected-test shadow)[^\n]*\n"
+        r"      if: ([^\n]+)\n      run: ([^\n]+)",
+        workflow,
+    )
+    assert len(reports) == 2  # required covers cheap PRs; full-suite adds observed shard failures
+    assert reports[0][0] == "always() && github.event_name == 'pull_request'"
+    assert reports[1][0] == "always()"  # Full runs also show the non-PR fallback.
+    for _, command in reports:
+        assert "affected_shadow.py --plan" in command and command.endswith("|| true")
+        assert '>> "$GITHUB_STEP_SUMMARY"' in command
+    assert 'pattern: "{census-shard-*,validation-plan}"' in workflow
+    assert "--results-dir census-results --shards 5" in workflow
+    for line in workflow.splitlines():
+        if "census_shards.py run-shard" in line or "census_shards.py verify" in line:
+            assert "shadow" not in line and "--skip-harness" not in line
+
+
 def test_xvfb_action_commands_start_with_the_executable_not_a_comment() -> None:
     """xvfb-action hands the first `run:` line to xvfb-run; a leading comment exits 127."""
     workflow = _read(".github/workflows/ci.yml")
