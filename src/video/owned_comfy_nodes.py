@@ -7,8 +7,9 @@ them with the contract when a workflow declares an ``owned_node``.
 
 Only a listed file is ever written, only under its own name, and only into an install the StableNew bootstrap created
 (its marker file).  A file that cannot be installed is logged and left out: the launch goes on, and only a job whose
-workflow declares that node is refused.  Nothing is removed and no unlisted file is touched;
-``tools/runtime/verify_managed_comfy.py`` reports those.
+workflow declares that node is refused.  The one thing removed is a file this module itself installed earlier (recorded in ``OWNED_LEDGER``) that the list no
+longer names, and only while it still has the recorded bytes; ``tools/runtime/verify_managed_comfy.py`` reports any
+other unlisted file.
 """
 
 from __future__ import annotations
@@ -31,6 +32,9 @@ OWNED_NODE_POLICY = "owned_only"
 OWNED_NODE_KIND = "owned_node"
 OWNED_NODE_SOURCE_DIR = "comfy_nodes/stablenew"
 INSTALL_MARKER = ".stablenew-managed-comfy.json"
+OWNED_LEDGER = (
+    ".stablenew-owned-nodes.json"  # beside ``source``: what we installed, ``{name: SHA-256}``
+)
 _MARKER_AUTHOR = "bootstrap_managed_comfy_windows.ps1"
 _NAME = re.compile(r"stablenew_[a-z0-9_]+\.py")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -107,6 +111,61 @@ def _install_one(name: str, digest: str, *, origin: Path, source: Path) -> None:
         raise ValueError("the installed copy does not match the contract's SHA-256")
 
 
+def _read_ledger(source: Path) -> dict[str, str]:
+    try:
+        data = json.loads((source.parent / OWNED_LEDGER).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, Mapping):
+        return {}
+    return {
+        str(n): str(h)
+        for n, h in data.items()
+        if _NAME.fullmatch(str(n)) and _SHA256.fullmatch(str(h))
+    }
+
+
+def _write_ledger(source: Path, entries: Mapping[str, str]) -> None:
+    ledger = source.parent / OWNED_LEDGER
+    partial = source.parent / f".{OWNED_LEDGER}.{os.getpid()}.partial"
+    try:
+        partial.write_bytes(json.dumps(dict(sorted(entries.items())), indent=2).encode("utf-8"))
+        os.replace(partial, ledger)
+    except OSError as exc:
+        logger.warning("StableNew node record not written (%s); delisted nodes may stay", exc)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def _remove_delisted(source: Path, owned: Mapping[str, str]) -> dict[str, str]:
+    """Remove files we installed that the list no longer names; return the ledger entries still to keep."""
+
+    nodes = source / "custom_nodes"
+    keep: dict[str, str] = {}
+    for name, digest in _read_ledger(source).items():
+        if name in owned:
+            continue
+        target = nodes / name
+        try:
+            if _is_exact(target, digest):  # an edited or replaced file is not ours to delete
+                target.unlink()
+                for stale in (nodes / "__pycache__").glob(f"{target.stem}.*.pyc"):
+                    stale.unlink(missing_ok=True)
+                logger.info(
+                    "StableNew node %s is no longer owned; removed from the managed install", name
+                )
+            elif os.path.lexists(target):
+                logger.warning(
+                    "StableNew node %s is no longer owned but was changed; left in place", name
+                )
+        except OSError as exc:
+            logger.warning(
+                "StableNew node %s is no longer owned but could not be removed (%s)", name, exc
+            )
+            keep[name] = digest
+    return keep
+
+
 def install_owned_nodes(
     command: Sequence[str],
     workdir: str | None,
@@ -129,6 +188,7 @@ def install_owned_nodes(
     except ManagedComfyContractError as exc:
         logger.warning("StableNew nodes not installed: %s", exc)
         return {}
+    keep = _remove_delisted(source, owned)
     installed: dict[str, str] = {}
     for name, digest in sorted(owned.items()):
         try:
@@ -141,6 +201,7 @@ def install_owned_nodes(
             )
         else:
             installed[name] = digest
+    _write_ledger(source, {**keep, **installed})
     return installed
 
 
@@ -174,6 +235,7 @@ def owned_node_problem(
 __all__ = [
     "OWNED_NODE_KIND",
     "OWNED_NODE_POLICY",
+    "OWNED_LEDGER",
     "OWNED_NODE_SOURCE_DIR",
     "install_owned_nodes",
     "load_owned_nodes",
