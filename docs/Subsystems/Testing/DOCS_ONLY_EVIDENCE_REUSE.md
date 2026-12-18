@@ -17,6 +17,11 @@ base to be contained in the validated head or to differ from its common ancestor
 only in documentation. A source, configuration, test or workflow change in either
 the follow-up or the base advance refuses reuse. Missing/failed/in-flight evidence,
 unknown Git refs and API errors fail closed. Branch-protection check names remain.
+Check-run lookup includes all runs: a later skipped reuse check cannot replace a
+failed or unfinished full run; a successful non-skipped rerun must clear it. On
+main the newest real full run on HEAD or its searched ancestors similarly vetoes
+both reuse markers and tested-tree reuse until a real full run passes. PR and main
+full runs use the same complete shard inventory and skip ceilings.
 
 The cheap path verifies the actual before-to-head delta, including deletions.
 No blanket path filter removes required check runs. No permission increase,

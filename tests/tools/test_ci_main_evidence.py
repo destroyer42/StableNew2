@@ -100,8 +100,14 @@ def test_several_cancelled_in_a_row_and_a_commit_without_a_run_are_passed_over()
         ("c3", None),
         ("d4", "docs_only"),
         ("e5", "reused"),
+        ("f6", "suites_ran"),
     )
     assert decision.sha == "e5"
+
+
+def test_reused_markers_without_a_real_full_run_in_the_search_window_are_not_evidence() -> None:
+    decision = judge(("a1", "reused"), ("b2", "docs_only"))
+    assert not decision.sha and not decision.reuse_allowed
 
 
 def test_no_evidence_or_evidence_beyond_the_search_limit_names_no_commit() -> None:
@@ -177,6 +183,84 @@ def test_a_missing_input_runs_the_full_tests() -> None:
     assert decide(*history(("a1", "suites_ran"))).sha == "a1"
 
 
+@pytest.mark.parametrize("same_commit", [False, True])
+@pytest.mark.parametrize("event", ["push", "schedule", "workflow_dispatch"])
+def test_reuse_cannot_mask_a_red_full_run_even_on_an_earlier_ancestor(
+    same_commit: bool, event: str
+) -> None:
+    commits, runs, jobs = history(("new", "reused"), ("old", "suites_ran"))
+    # Chronology is explicit: a failed full run, then a later green reuse run.
+    failed = copy.deepcopy(runs[1])
+    failed.update(
+        id=10, event=event, head_sha="new" if same_commit else "old", conclusion="failure"
+    )
+    jobs[10] = copy.deepcopy(jobs[2])
+    next(job for job in jobs[10] if job["name"] == "full-suite")["conclusion"] = "failure"
+    reused = copy.deepcopy(runs[0])
+    reused["id"] = 20
+    jobs[20] = jobs[1]
+    decision = me.evaluate(commits, [*runs, failed, reused], jobs.__getitem__, repo_id=REPO_ID)
+    assert not decision.sha and not decision.reuse_allowed
+    assert "10" in decision.reason and "cannot replace" in decision.reason
+
+    # A real successful full rerun, rather than another reuse, clears the failure.
+    passed = copy.deepcopy(failed)
+    passed.update(id=30, conclusion="success")
+    jobs[30] = copy.deepcopy(jobs[2])
+    decision = me.evaluate(commits, [failed, reused, passed], jobs.__getitem__, repo_id=REPO_ID)
+    assert decision.sha and decision.reuse_allowed
+
+
+def test_a_failed_full_run_at_the_current_head_also_vetoes_tree_reuse() -> None:
+    commits, runs, jobs = history(("head", "suites_ran"))
+    runs[0]["conclusion"] = "failure"
+    next(job for job in jobs[1] if job["name"] == "full-suite")["conclusion"] = "failure"
+    decision = me.decide(
+        "owner/repo",
+        str(REPO_ID),
+        "head",
+        commits=lambda _: [],
+        runs=lambda _: runs,
+        jobs=lambda _, run_id: jobs[run_id],
+    )
+    assert not decision.sha and not decision.reuse_allowed
+
+
+def test_a_green_full_rerun_of_old_code_does_not_clear_a_failure_on_newer_code() -> None:
+    commits, runs, jobs = history(("new", "suites_ran"), ("old", "suites_ran"))
+    runs[0]["conclusion"] = "failure"
+    next(job for job in jobs[1] if job["name"] == "full-suite")["conclusion"] = "failure"
+    decision = me.evaluate(commits, runs, jobs.__getitem__, repo_id=REPO_ID)
+    assert not decision.sha and not decision.reuse_allowed
+    assert "does not cover" in decision.reason
+
+    # A passing descendant can clear its failed ancestor, with proven ancestry.
+    runs[1]["head_sha"] = "descendant"
+    decision = me.evaluate(
+        ["descendant", *commits],
+        runs,
+        jobs.__getitem__,
+        repo_id=REPO_ID,
+        covers=lambda failed, passed: (failed, passed) == ("new", "descendant"),
+    )
+    assert decision.sha == "descendant" and decision.reuse_allowed
+
+
+def test_main_run_lookup_includes_failures_and_api_errors_veto_tree_reuse(monkeypatch) -> None:
+    paths = []
+    monkeypatch.setattr(me, "_gh", lambda path, _: paths.append(path) or [])
+    me.fetch_runs("owner/repo")
+    assert "status=success" not in paths[0]
+    decision = me.decide(
+        "owner/repo",
+        str(REPO_ID),
+        "head",
+        commits=lambda _: [],
+        runs=lambda _: (_ for _ in ()).throw(OSError()),
+    )
+    assert not decision.sha and not decision.reuse_allowed
+
+
 def git(root: Path, *args: str) -> str:
     command = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args]
     return subprocess.run(
@@ -215,6 +299,8 @@ def test_a_merge_whose_first_parent_is_not_the_previous_main_commit_is_searched_
 
     assert git(tmp_path, "rev-parse", "HEAD^") == local  # the first parent was never main
     assert me.earlier_commits(head, tmp_path) == [local, tip, base]
+    assert me.is_ancestor(tip, head, tmp_path) and me.is_ancestor(local, head, tmp_path)
+    assert not me.is_ancestor(head, tip, tmp_path)
 
 
 def test_a_docs_only_push_is_cheap_only_over_the_commit_the_lookup_names(
@@ -232,5 +318,7 @@ def test_the_workflow_classifies_a_push_against_the_lookup_and_records_reuse() -
     assert "github.event_name == 'push'" in lookup and "tools/ci/main_evidence.py" in lookup
     assert "TESTED_SHA: ${{ steps.main.outputs.tested }}" in WORKFLOW
     assert 'args+=(--before "$TESTED_SHA" --head "$PUSH_SHA")' in WORKFLOW
+    assert "MAIN_REUSE_ALLOWED: ${{ steps.main.outputs.reuse_allowed }}" in WORKFLOW
+    assert '[ "$TREE_GREEN" = "true" ] && [ "$MAIN_REUSE_ALLOWED" = "true" ]' in WORKFLOW
     marker = WORKFLOW[WORKFLOW.index(f"- name: {me.REUSE_STEP}\n") :][:200]
     assert "if: steps.plan.outputs.reuse_tested_tree == 'true'" in marker
