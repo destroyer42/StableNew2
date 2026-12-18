@@ -40,6 +40,10 @@ separately owned A1111/ComfyUI runtimes.
 
 `pyproject.toml` is the only pytest configuration authority. Do not add a
 second `pytest.ini`, `tox.ini`, or setup-file pytest configuration.
+Hosted PR and main censuses use the same complete file partition and skip
+ceilings. Reused evidence cannot supersede a failed or unfinished real full run;
+the affected full run must pass before reuse resumes (details in
+`docs/Subsystems/Testing/TESTING_AND_CI.md`).
 
 Tests are grouped by purpose:
 

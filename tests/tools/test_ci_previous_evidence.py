@@ -114,6 +114,20 @@ def test_the_latest_github_actions_check_run_wins_not_the_first_match() -> None:
     assert not decide(rerun).green
 
 
+@pytest.mark.parametrize("name", ["full-suite", "windows"])
+@pytest.mark.parametrize("conclusion", ["failure", "timed_out", "cancelled", None])
+def test_a_newer_skipped_reuse_cannot_hide_a_failed_or_unfinished_full_run(
+    name: str, conclusion: str | None
+) -> None:
+    records = [
+        *GREEN,
+        run(name, conclusion, id=20, status="in_progress" if conclusion is None else "completed"),
+        run(name, "skipped", id=30),
+    ]
+    assert not decide(records).green
+    assert decide([*records, run(name, "success", id=40)]).green
+
+
 def test_only_github_actions_check_runs_count() -> None:
     forged = [
         run("required", "success", app="some-other-app"),

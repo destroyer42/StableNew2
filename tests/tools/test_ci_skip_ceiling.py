@@ -85,3 +85,15 @@ def test_the_lane_selects_guarded_files_and_ci_passes_both_checks() -> None:
     assert "--skip-baseline tools/ci/skip_baseline.json" in workflow
     assert "--ffmpeg-lane ffmpeg-lane-results/ffmpeg-lane.xml" in workflow
     assert 'test "$FFMPEG_LANE" = "success"' in workflow
+
+
+def test_prs_and_main_use_the_same_complete_inventory_and_skip_ceilings() -> None:
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "--skip-harness" not in workflow
+    assert "validation_plan.py --harness" not in workflow
+    shard = workflow[workflow.index("  full-suite-shard:") : workflow.index("  full-suite:")]
+    aggregate = workflow[workflow.index("  full-suite:") : workflow.index("  windows-shard:")]
+    assert "github.event_name" not in shard + aggregate
+    assert "census_shards.py run-shard --shards 5" in shard
+    assert "census_shards.py verify --shards 5" in aggregate
+    assert "--skip-baseline tools/ci/skip_baseline.json" in aggregate

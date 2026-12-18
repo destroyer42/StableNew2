@@ -12,6 +12,7 @@ Reuse is allowed only when ALL of the following hold, otherwise the normal valid
   did not select the census). A check merely having ``status == completed`` is never enough: failure, cancelled,
   timed_out, action_required, neutral, stale, an in-progress run or a missing run all block reuse;
 * only check runs created by the GitHub Actions app count, and the latest one per name wins (not an arbitrary first match).
+  A later skipped check cannot hide a failed or unfinished non-skipped full run; only a real successful rerun supersedes it.
 
     python tools/ci/previous_evidence.py --repo OWNER/REPO --before <prev head> --base <current base> [--github-output FILE]
 """
@@ -64,7 +65,11 @@ def evaluate(
         return Decision(
             False, "the current base contains unvalidated executable changes: normal validation"
         )
+    check_runs = tuple(check_runs)
     latest = latest_actions_check_runs(check_runs)
+    executed = latest_actions_check_runs(
+        run for run in check_runs if run.get("conclusion") != "skipped"
+    )
     required = latest.get(REQUIRED_CHECK)
     if required is None:
         return Decision(False, "no required check run for the previous head")
@@ -74,6 +79,13 @@ def evaluate(
             f"previous required check is {required.get('status')}/{required.get('conclusion')}, not success",
         )
     for name in SELECTED_CHECKS:
+        full = executed.get(name)
+        if full is not None and (
+            full.get("status") != "completed" or full.get("conclusion") != "success"
+        ):
+            return Decision(
+                False, f"previous {name} full run did not pass; skipped reuse cannot replace it"
+            )
         run = latest.get(name)
         if run is None:
             return Decision(False, f"no {name} check run for the previous head")
@@ -91,7 +103,7 @@ def fetch_check_runs(repo: str, sha: str) -> list[dict]:
             "gh",
             "api",
             "--paginate",
-            f"repos/{repo}/commits/{sha}/check-runs?per_page=100",
+            f"repos/{repo}/commits/{sha}/check-runs?filter=all&per_page=100",
             "--jq",
             ".check_runs[]",
         ],
