@@ -1477,7 +1477,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         if self._frame_count_labels:
             state["frame_count"] = self._frame_count_labels.get(self.frame_count_var.get())
         if self.smooth_var.get():
-            state["interpolation"] = {"enabled": True}
+            # VIDEO-13-CONTROLS: {"enabled": True} unless FILM or a factor is chosen (the phone builds it the same way).
+            state["interpolation"] = self.finish_panel.interpolation_value(True)
         if bool(visible.get("pose_video", False)):
             state["pose_video_path"] = self.pose_video_var.get().strip()
             # VUX-7: the driver card's length mode (only when it is not the default).  A submission
@@ -1606,7 +1607,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self._select_frame_count(state.get("frame_count"))
         interpolation = state.get("interpolation")
         self.smooth_var.set(isinstance(interpolation, dict) and bool(interpolation.get("enabled")))
-        self.finish_panel.restore(state.get("finishing"))  # absent in a saved form: all off
+        # absent in a saved form: all off
+        self.finish_panel.restore(state.get("finishing"), state.get("interpolation"))
         self.helper_loras_panel.restore(state.get("helper_loras"))  # likewise: none chosen
         if self.pose_video_frame.winfo_manager():
             self.pose_video_var.set(str(state.get("pose_video_path") or ""))

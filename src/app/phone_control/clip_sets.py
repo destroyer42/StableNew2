@@ -17,6 +17,15 @@ from src.app.phone_control.plan import ActionRefused
 from src.app.phone_control.sections_engines import Engine, engine_catalog
 from src.app.phone_control.validate import SettingError, validate_settings
 from src.app.review_gateway_protocol import ActionInput
+from src.video.finishing_controls import (
+    DEFAULT_DEFLICKER,
+    DEFAULT_SMOOTH_FACTOR,
+    DEFAULT_SMOOTH_METHOD,
+    DEFAULT_UPSCALE,
+    SMOOTH_FACTOR_CHOICES,
+    SMOOTH_METHOD_CHOICES,
+    UPSCALE_CHOICES,
+)
 from src.video.licence_attestation import declared_attestation
 from src.video.motion_intent import MOTION_PHRASE_MAX
 from src.video.motion_presets import NO_PRESET_ID, NO_PRESET_LABEL, PRESETS, preset_by_id
@@ -46,6 +55,10 @@ LABELS: Final[Mapping[str, str]] = {
     "negative": "Negative prompt",
     "seed": "Seed",
     "smooth": "Smooth playback",
+    "smooth_method": "Smoothing method",  # VIDEO-13-CONTROLS: the PC's Finish fold names the same four
+    "smooth_factor": "Smoothing factor",
+    "upscale": "Upscale",
+    "deflicker": "Deflicker",
     "helpers": "Helpers",
     "more_motion": "More motion",
     "less_motion": "Less motion",
@@ -133,6 +146,48 @@ def make_video_set(
         _words_entry("negative", PROMPT_MAX, group="advanced"),
         _seed_entry(),
         entry("smooth", LABELS["smooth"], "toggle", default=True, group="advanced"),
+        *finishing_entries(),
+    ]
+
+
+def finishing_entries() -> list[dict[str, Any]]:
+    """VIDEO-13-CONTROLS: smoothing method and factor, upscale and Deflicker, from the table the PC's panel uses."""
+
+    def choices(table: Sequence[tuple[str, str]]) -> list[dict[str, Any]]:
+        return [choice_entry(key, label) for key, label in table]
+
+    return [
+        entry(
+            "smooth_method",
+            LABELS["smooth_method"],
+            "choice",
+            choices=choices(SMOOTH_METHOD_CHOICES),
+            default=DEFAULT_SMOOTH_METHOD,
+            group="advanced",
+        ),
+        entry(
+            "smooth_factor",
+            LABELS["smooth_factor"],
+            "choice",
+            choices=choices(SMOOTH_FACTOR_CHOICES),
+            default=DEFAULT_SMOOTH_FACTOR,
+            group="advanced",
+        ),
+        entry(
+            "upscale",
+            LABELS["upscale"],
+            "choice",
+            choices=choices(UPSCALE_CHOICES),
+            default=DEFAULT_UPSCALE,
+            group="advanced",
+        ),
+        entry(
+            "deflicker",
+            LABELS["deflicker"],
+            "toggle",
+            default=DEFAULT_DEFLICKER,
+            group="advanced",
+        ),
     ]
 
 

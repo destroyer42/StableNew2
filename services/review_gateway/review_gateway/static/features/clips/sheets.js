@@ -13,6 +13,7 @@ import { askBatch } from "./batch.js";
 import { queueClips } from "./clipbatch.js";
 import { continueSheet } from "./continue.js";
 import { continueBatchSheet } from "./continue_batch.js";
+import { finishingControls } from "./finishing.js";
 import {
   chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, presets, put, ready, seedControl, selectBox, tickBox,
   variantPicker, variesHelpers, wordsInput,
@@ -142,6 +143,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   const seed = seedControl("Seed", false, () => {});
   const smooth = tickBox("Smooth playback");
   smooth.input.checked = true; // on unless turned off; only the "off" is sent
+  const finishing = finishingControls(); // VIDEO-13-CONTROLS: method, factor, upscale, deflicker (asked, not saved in recipes)
   const helpers = helperPicker(helperCatalog());
   const noHelpers = el("p", { class: "muted", role: "status", text: "No helpers: not every chosen engine takes them." });
   const listed = () => all.filter((engine) => showAll.input.checked || !engine.needs_show_experimental);
@@ -230,7 +232,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   // PHONE-BATCH-MOTION: only with a PC and gateway that take a line for each picture.
   const lines = batch && section("engines")?.body?.batch?.item_motion === true ? motionLines(batch, "make_video", "picture") : null;
   const read = () => {
-    const found = ready({ ...values(), ...helpers.settings(tries.key() === "helper_1") }, tries, attest);
+    const found = ready({ ...values(), ...finishing.settings(smooth.input.checked), ...helpers.settings(tries.key() === "helper_1") }, tries, attest);
     const own = (lines?.entries() || []).map(({ item, words }) => ({ library_id: item.library_id, sha256: item.sha256, motion: words }));
     if (own.length && found.params) found.params.item_motion = own;
     return found;
@@ -307,6 +309,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     negative && field("Negative prompt", negative),
     field("Seed", ...seed.nodes, ...(batch ? [el("p", { class: "muted", text: "New: each picture its own seed. A number: that seed for all." })] : [])),
     smooth.node,
+    ...finishing.nodes,
     helpers.node,
     noHelpers,
     tries.node,
