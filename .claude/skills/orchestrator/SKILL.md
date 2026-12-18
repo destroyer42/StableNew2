@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Take over as the StableNew orchestrator. Use when Rob says "You are the new Orchestrator" or anything close to it ("you're the orchestrator now", "take over as orchestrator", "fresh orchestrator"), and again after a compaction in that session. Reads the saved state, picks up the work in flight, starts the next package, keeps the state file current and says when a fresh orchestrator is due. Not for package sessions; they get their own brief.
+description: Take over as the StableNew orchestrator. Use when Rob says "You are the new Orchestrator" (or close to it), and again after a compaction in that session. Not for package sessions.
 ---
 # StableNew orchestrator
 

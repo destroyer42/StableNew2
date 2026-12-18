@@ -3,8 +3,10 @@
 `AGENTS.md` is the repository operating authority. Follow it.
 
 For each bounded task, use current repository evidence rather than old chat
-history. Start with `STATUS.md`, the relevant row in `docs/CODEX_MAP.md`, and
-only the architecture/testing/subsystem sections needed for the task.
+history. Read by section, never whole (AGENTS.md is ~4.3k tokens, STATUS.md ~4.5k): `grep -n "^## "` the headings, then
+read a line range. Usually AGENTS.md sections 5, 7 and 8, the STATUS.md sections the brief names, the relevant row in
+`docs/CODEX_MAP.md`, and only the architecture/testing/subsystem sections the task needs. Stop line for a package
+session: 200,000 tokens; push, report and end your turn, and don't watch CI.
 
 Preserve the canonical execution path:
 
