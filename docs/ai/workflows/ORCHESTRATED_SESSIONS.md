@@ -57,10 +57,12 @@ In the week to 2026-11-29, child sessions used about three-quarters of all token
 tokens per turn, as much as the orchestrator. A session cannot compact itself, so the orchestrator manages this:
 
 - one work package per child session; archive it after its PR merges instead of reusing it for unrelated follow-ups;
-- the limit for a package session is 200k tokens (owner, 2026-12-13). When a child reports, check its context
-  (`get_usage` with its session id). Under 200k, send CI failures and review comments back to it. Past 200k with real
-  work left, have it commit its work in progress, then start a fresh session with a short brief (branch, PR, the
-  failing test or remaining step);
+- the one stop line for a package session is 200k tokens (200,000; owner, 2026-12-13, kept 2026-12-17 until start-up is
+  smaller). Every brief states it, and says: push, report and end your turn; don't watch CI. A brief also gives a short
+  read list with `path:line` ranges, not whole documents. When a child reports, check its context (`get_usage` with its
+  session id). Send CI failures and review comments back only to a child under 120k. Past 120k, start a fresh session
+  with a hand-over note (branch, PR, the failing test or remaining step) instead; a child that reached 200k with work left
+  has already committed its work in progress and written that note;
 - fix a small CI failure (a few lines) in the orchestrator rather than waking a large child for it.
 
 ## Keep the plan in the roadmap, not in a chat
