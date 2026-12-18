@@ -1256,6 +1256,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `container_metadata.py`: Shared container metadata helpers for StableNew video exports
 - `continuity_models.py`: Model continuity packs, their anchors and references, and the links stored with video jobs
 - `depth_map_resolver.py`: Validate supplied depth maps or materialize estimated depth images for conditioned video workflows
+- `drag_video_maker.py`: VIDEO-10A: a rough "drag" video and its mask from a picture, a cut-out and a path
 - `driver_intent.py`: Follow a driving video (V1-3): what a driver clip and a requested duration resolve to
 - `driving_frame_consumption.py`: Which driving-video frames a workflow's graph consumes, verified against its pinned runtime
 - `driving_video_inspection.py`: Bounded, read-only inspection of a driving video (PR-VID-196)
@@ -1387,6 +1388,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `workflow_catalog_wan_a14b_long.py`: VIDEO-06A: experimental A14B versions for 161 and 241 frame clips, using core context windows
 - `workflow_catalog_wan_a14b_motion.py`: VIDEO-03A: three experimental A14B image-to-video versions that may move more
 - `workflow_catalog_wan_a14b_svi.py`: Experimental Wan2.2 I2V-A14B + SVI 2.0 workflow for multi-segment sequences (VID-A14B-SVI-375)
+- `workflow_catalog_wan_a14b_ttm.py`: VIDEO-10A: experimental A14B version 1.12.0 with StableNew's own Time-to-Move node (directed motion)
 - `workflow_catalog_wan_animate2.py`: Wan-Animate-2 experimental workflow specs (PR-VID-190 part 2)
 - `workflow_catalog_wan_magref.py`: VIDEO-07A: MAGREF reference-to-video, experimental and per-job opt-in (NOT QUALIFIED, never run)
 - `workflow_catalog_wan_move.py`: Wan-Move: a picture moved along drawn paths (MOVE-A), experimental and hidden

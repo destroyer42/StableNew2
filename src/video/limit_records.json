@@ -2541,6 +2541,62 @@
     },
     {
       "kind": "video_workflow",
+      "id": "wan22_i2v_a14b_4step_v1",
+      "version": "1.12.0",
+      "runtime": "comfyui",
+      "requalify": "host-ram-64gb-2026-12-12",
+      "pins_basis": "inferred: declared after the managed-runtime adoption of 2026-10-03; not run",
+      "evidence": {
+        "ref": "src/video/workflow_catalog_wan_a14b_ttm.py",
+        "date": "2026-12-18",
+        "kind": "offline_only",
+        "note": "VIDEO-10A: 1.0.0 graph with the Time-to-Move node; offline tests only, not run as 1.12.0."
+      },
+      "measured_on": {
+        "comfyui_version": "0.38.0",
+        "comfy_torch": "2.14.0+cu130",
+        "gpu": "rtx_4070_ti_12gb",
+        "ram": "ram_32gb"
+      },
+      "limits": [
+        {
+          "id": "V1",
+          "limit": "Length 17 to 121 frames; the drag video and its mask must have the clip's own frame count.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "The drag video and mask are made at the clip's length and the node refuses a mask that does not match; nothing longer has been run or planned.",
+            "ref": "src/video/workflow_catalog_wan_a14b_ttm.py"
+          },
+          "evidence": {
+            "ref": "src/video/workflow_catalog_wan_a14b_ttm.py",
+            "date": "2026-12-18",
+            "kind": "offline_only",
+            "note": "VIDEO-10A: not run."
+          }
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal"
+        },
+        {
+          "id": "V9",
+          "limit": "Two sizes only, 480x832 and 832x480, from the start image's orientation; the drag video and mask are resized to it.",
+          "origin": "qualification",
+          "behaviour": "not_offered",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_wan_a14b_ttm.py",
+            "date": "2026-12-18",
+            "kind": "offline_only",
+            "note": "VIDEO-10A: the approved 1.0.0 source preparation; not run."
+          }
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
       "id": "wan21_wanmove_i2v_v1",
       "version": "1.0.0",
       "runtime": "comfyui",
