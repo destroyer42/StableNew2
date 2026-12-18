@@ -153,14 +153,14 @@ def test_accuracy_counts_held_back_pictures_only(owner) -> None:
         append_look(owner.records, clean(digest))
     owner.decide(right, "discard", ["hands"])
     owner.decide(missed, "discard", ["hands"])
-    owner.decide(false_alarm, "retain")
-    owner.decide(kept, "retain")
+    owner.decide(false_alarm, "retain", ["great_face"])
+    owner.decide(kept, "retain", ["great_face"])
     owner.decide(taste, "discard", ["ugly"])
     # Shown pictures: every answer is wrong, and none of it may reach the accuracy figures.
     for _ in range(5):
         shown = owner.picture(False)
         append_look(owner.records, hands(shown))
-        owner.decide(shown, "retain")
+        owner.decide(shown, "retain", ["great_face"])
 
     report, uncensored = build_reports(owner.records)
     assert (report.held_back, report.held_back_compared) == (6, 4)
@@ -191,7 +191,7 @@ def test_only_the_decision_made_before_the_answer_was_readable_measures_accuracy
     changed, starred = owner.picture(True), owner.picture(True)
     for digest in (changed, starred):
         append_look(owner.records, hands(digest))
-    owner.decide(changed, "retain")
+    owner.decide(changed, "retain", ["great_face"])
     owner.decide(changed, "discard", ["hands"])  # after the first decision the answer was in view
     owner.stars(starred, 2)
     owner.decide(starred, "discard", ["hands"])
@@ -210,7 +210,7 @@ def test_usefulness_counts_decisions_made_after_the_look(owner) -> None:
     append_look(owner.records, hands(not_followed))
     append_look(owner.records, hands(earlier, looked_at="2999-01-01T00:00:00.000000"))
     owner.decide(followed, "retain", action="fix_hands")
-    owner.decide(not_followed, "retain")
+    owner.decide(not_followed, "retain", ["great_face"])
     owner.decide(earlier, "discard", ["hands"])
     report = build_reports(owner.records)[0]
     assert (report.shown_pictures, report.shown_pictures_followed) == (2, 1)
@@ -313,3 +313,103 @@ def test_a_rotating_event_log_takes_nothing_from_the_report(owner, tmp_path) -> 
         assert events.append({"request_id": str(number), "outcome": "suggestion"})
     assert (tmp_path / "events.jsonl.1").exists() and len(events.tail(100)) < 20
     assert ai_look_report.render(build_summary(owner.records)) == before
+
+
+@pytest.mark.parametrize("disposition", ["retain", "discard"])
+@pytest.mark.parametrize("reasons", [(), ("other",)])
+def test_reasonless_and_typed_other_are_unknown_for_accuracy(owner, disposition, reasons) -> None:
+    digest = owner.picture(True)
+    append_look(owner.records, hands(digest))
+    owner.decide(digest, disposition, reasons, review_note="a typed opinion")
+    word = word_of_decision(decision(disposition, *reasons, review_note="a typed opinion"))
+    assert not word.says_something
+    report = build_reports(owner.records)[0]
+    assert (report.held_back_compared, report.held_back_taste) == (0, 1)
+    assert all(score.compared == 0 for score in report.accuracy.values())
+    assert report.flag_rates["all"][disposition].pictures == 1
+    assert report.flag_rates["all"][disposition].flagged == 1
+    owner.inspect(digest)  # Explicit inspection still settles every category.
+    assert build_reports(owner.records)[0].accuracy[ANY_DEFECT].only_ai == 1
+
+
+def test_other_does_not_add_a_general_defect_beside_a_named_reason() -> None:
+    word = word_of_decision(decision("discard", "hands", "other"))
+    assert word.defects == {"Hands"}
+    assert word.has("General / local issue") is None
+
+
+@pytest.mark.parametrize("final", ["cleared", "hold", "rework", "set_aside", "rework_lane"])
+def test_flag_rates_exclude_current_non_final_decisions(owner, final) -> None:
+    digest = owner.picture(False)
+    append_look(owner.records, hands(digest))
+    owner.decide(digest, "discard")
+    if final == "set_aside":
+        owner.decide(digest, "discard", review_pair={"role": "superseded"})
+    elif final == "rework_lane":
+        owner.decide(digest, "retain", action="fix_hands")
+    else:
+        owner.decide(digest, final)
+    report = build_reports(owner.records)[0]
+    assert all(
+        rate.pictures == 0 for rates in report.flag_rates.values() for rate in rates.values()
+    )
+
+
+def test_flag_rates_use_latest_decision_and_keep_arms_and_visibility_separate(owner) -> None:
+    held, shown, declined, early = (
+        owner.picture(True),
+        owner.picture(False),
+        owner.picture(False),
+        owner.picture(False),
+    )
+    append_look(owner.records, hands(held))
+    owner.decide(held, "discard", ["hands"])
+    owner.decide(held, "retain")
+    append_look(owner.records, clean(shown))
+    owner.decide(shown, "discard", ["other"])
+    append_look(owner.records, hands(shown, arm=ARM_UNCENSORED))
+    append_look(owner.records, no_answer(declined, OUTCOME_DECLINED))
+    owner.decide(declined, "discard")
+    owner.decide(early, "retain")
+    append_look(owner.records, clean(early, looked_at="2999-01-01T00:00:00"))
+    before = owner.records.read_bytes()
+    default, uncensored = build_reports(owner.records)
+    assert (
+        default.flag_rates["all"]["retain"].flagged,
+        default.flag_rates["all"]["retain"].pictures,
+    ) == (1, 2)
+    assert default.flag_rates["all"]["discard"].pictures == 1
+    assert default.flag_rates["all"]["discard"].flagged == 0
+    assert default.flag_rates["held_back"]["retain"].pictures == 1
+    assert default.flag_rates["shown"]["retain"].pictures == 1
+    assert uncensored.flag_rates["shown"]["discard"].flagged == 1
+    assert owner.records.read_bytes() == before
+
+
+def test_synthetic_flag_rate_report_is_reproducible(capsys) -> None:
+    records = Path(__file__).parent / "fixtures" / "ai_look_scoring.jsonl"
+    before = records.read_bytes()
+    assert (
+        ai_look_report.main(
+            ["--records", str(records), "--since", "2026-12-17", "--until", "2026-12-17"]
+        )
+        == 0
+    )
+    text = capsys.readouterr().out
+    assert "All: kept 1 of 3, 33%" in text
+    assert "deleted 2 of 5, 40%" in text
+    assert "Held back: kept 1 of 2, 50%" in text
+    assert "Shown: kept 0 of 1, 0%" in text
+    assert "not accuracy" in text
+    assert records.read_bytes() == before
+
+
+@pytest.mark.parametrize("disposition", ["retain", "discard"])
+@pytest.mark.parametrize("reasons", [(), ("other",)])
+def test_unknown_shown_decisions_do_not_dilute_usefulness(owner, disposition, reasons) -> None:
+    digest = owner.picture(False)
+    append_look(owner.records, hands(digest))
+    owner.decide(digest, disposition, reasons)
+    report = build_reports(owner.records)[0]
+    assert report.shown_pictures == report.shown_pictures_followed == 0
+    assert not report.shown_named and not report.shown_followed

@@ -60,6 +60,18 @@ def _arm_lines(report: ArmReport) -> list[str]:
         )
 
     lines += [
+        "  Flag rate by current disposition (answered pictures; reasons optional; not accuracy)",
+        "    Latest saved Keep/Delete; excludes Rework and set-aside versions; shown answers may influence decisions",
+    ]
+    for cohort, label in (("all", "All"), ("held_back", "Held back"), ("shown", "Shown")):
+        rates = report.flag_rates[cohort]
+        kept, deleted = rates["retain"], rates["discard"]
+        lines.append(
+            f"    {label}: kept {share(kept.flagged, kept.pictures)};"
+            f" deleted {share(deleted.flagged, deleted.pictures)}"
+        )
+
+    lines += [
         "  Accuracy (held-back answers only)",
         f"    Held back {report.held_back}; compared {report.held_back_compared}; not rated yet"
         f" {report.held_back_unrated}; taste or no defect named {report.held_back_taste}; star-rated first"
