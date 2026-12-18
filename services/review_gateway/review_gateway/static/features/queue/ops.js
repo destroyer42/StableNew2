@@ -18,9 +18,10 @@ const DONE = {
   pause: "Paused",
   resume: "Resumed",
   hold: "Held",
+  try_again: "Trying again",
 };
 // The button of a summary that waits for the owner.
-const GO = { cancel: "Cancel the job", run_next: "Run next", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold" };
+const GO = { cancel: "Cancel the job", run_next: "Run next", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again" };
 // The PC's detail codes, as they read for the queue.
 const REFUSED = {
   choice_unavailable: "That job is not there any more.",

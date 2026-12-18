@@ -40,6 +40,7 @@ from src.app.phone_control.sections_queue import (
     BUILD_EVERY,
     INBOX_FEATURE,
     RUNTIME_HOLD_FEATURE,
+    VIDEO_HOLD_FEATURE,
     QueueSectionSource,
     _words,
     describe,
@@ -49,10 +50,12 @@ from src.app.phone_control.sections_queue import (
 )
 from src.app.review_gateway_protocol import ControlRequest
 from src.controller.batch_operations_service import BatchOperationsService
+from src.controller.job_service_outage import try_video_backend_again
 from src.controller.job_service_queue_batch import remove_queued_jobs
 from src.controller.pipeline_controller_services.history_handoff_service import (
     HistoryHandoffService,
 )
+from src.controller.video_backend_hold import TRIED, video_backend_hold_info
 from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.pipeline.job_models_v2 import WorkloadKind
 from src.pipeline.phone_settings_provenance import read_phone_batch
@@ -66,6 +69,8 @@ JOB_OPS = frozenset({"cancel", "run_next", "retry"})
 QUEUE_OPS = frozenset({"pause", "resume"})
 #: IG-5: operations on one idle-GPU inbox batch (``target.batch``); ``resume`` with no target stays the queue's own.
 INBOX_OPS = frozenset({"hold", "resume"})
+#: VIDEO-BACKEND-HOLD-RECHECK: release the video-backend hold; the whole queue's, so no target.
+HOLD_OPS = frozenset({"try_again"})
 #: How long the sync thread waits for the window to take an operation.
 UI_TIMEOUT_SECONDS = 8.0
 REMOVE_REASON = "removed from the phone"
@@ -162,6 +167,24 @@ def _pause(app: Any, service: Any, op: str) -> CompiledAction:
         lines = ("The queue is resumed. Auto-run is off on the PC, so jobs are started there.",)
     title = "Pause the queue" if pausing else "Resume the queue"
     return _change(op, title, lines, (str(pausing),), apply)
+
+
+def _try_again(service: Any) -> CompiledAction:
+    """Release the video-backend hold: the same call as the PC's Try again button."""
+
+    if video_backend_hold_info(service.job_queue) is None:
+        # A GPU quarantine outranks the hold (and is released on the PC, in Readiness); no hold: nothing to try.
+        raise ActionRefused("no_change")
+
+    def apply() -> None:
+        if try_video_backend_again(service) != TRIED:
+            raise ActionRefused("no_change")
+
+    lines = (
+        "Waiting jobs may start ComfyUI again, one at a time.",
+        "If ComfyUI still does not start, the queue is held again and nothing is lost.",
+    )
+    return _change("try_again", "Try ComfyUI again", lines, ("video",), apply)
 
 
 def _cancel(app: Any, service: Any, job_id: str) -> CompiledAction:
@@ -403,8 +426,15 @@ class QueueOpHandler(ControlHandler):
         op = request.params.get("op")
         job_id = request.target.get("job", "")
         batch_id = request.target.get("batch", "")
-        if not isinstance(op, str) or op not in JOB_OPS | QUEUE_OPS | INBOX_OPS:
+        if not isinstance(op, str) or op not in JOB_OPS | QUEUE_OPS | INBOX_OPS | HOLD_OPS:
             raise ActionRefused("operation_unsupported")
+        if op in HOLD_OPS:
+            if job_id or batch_id:
+                raise ActionRefused("operation_unsupported")
+            service = getattr(context.app, "job_service", None)
+            if service is None:
+                raise ActionRefused("app_busy")
+            return _try_again(service)
         if batch_id:
             offered = job_id == "" and (op == "cancel" or op in INBOX_OPS)
         else:
@@ -451,10 +481,17 @@ class QueueOpHandler(ControlHandler):
                 QueueSectionSource(context, batch=True, runtime=True, inbox=True),
                 BUILD_EVERY,
                 feature=INBOX_FEATURE,
+                without=VIDEO_HOLD_FEATURE,
+            ),
+            # VIDEO-BACKEND-HOLD-RECHECK: ``held: "video"`` and the ``try_again`` op, for a gateway that lists it.
+            SectionSource(
+                QueueSectionSource(context, batch=True, runtime=True, inbox=True, video=True),
+                BUILD_EVERY,
+                feature=VIDEO_HOLD_FEATURE,
             ),
         )
 
 
 HANDLER = QueueOpHandler()
 
-__all__ = ["HANDLER", "INBOX_OPS", "JOB_OPS", "QUEUE_OPS", "QueueOpHandler"]
+__all__ = ["HANDLER", "HOLD_OPS", "INBOX_OPS", "JOB_OPS", "QUEUE_OPS", "QueueOpHandler"]

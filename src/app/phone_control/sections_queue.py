@@ -17,6 +17,7 @@ from typing import Any
 from src.app.phone_control.plan import ControlContext, Section
 from src.app.review_gateway_protocol import parse_timestamp, scrub_text, utc_now, utc_text
 from src.app.site_phone_queue import PHONE_SUBMISSION
+from src.controller.video_backend_hold import HOLD_REMEDY, video_backend_hold_info
 from src.pipeline.job_models_v2 import NormalizedJobRecord, SourceKind, WorkloadKind
 from src.queue.job_model import Job, JobPriority, JobStatus
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
@@ -35,6 +36,9 @@ RUNTIME_HOLD_FEATURE = "queue_runtime_hold"
 #: IG-5: the gateway part that takes ``batches`` and ``hold_all_batches`` in the queue section and ``hold`` and
 #: ``resume`` on a ``{"batch": id}`` target of ``queue_op``.
 INBOX_FEATURE = "queue_inbox"
+#: VIDEO-BACKEND-HOLD-RECHECK: the gateway part that takes ``held: "video"`` (with ``held_reason``) and the ``try_again``
+#: queue op. An older gateway is sent ``held: "gpu"``, the line it knows.
+VIDEO_HOLD_FEATURE = "queue_video_hold"
 PHONE_SEEN_WITHIN = timedelta(minutes=10)
 QUIET_EVERY = timedelta(seconds=60)
 
@@ -150,7 +154,7 @@ def _running_stage(status: Any) -> str:
     return " · ".join(part for part in (phase.replace("/", " of "), left, position) if part)
 
 
-def _held(queue: Any, *, runtime: bool = False) -> str:
+def _held(queue: Any, *, runtime: bool = False, video: bool = False) -> str:
     """Why waiting jobs are not starting, beside the owner's own pause."""
 
     if queue.is_dispatch_fenced():
@@ -160,9 +164,10 @@ def _held(queue: Any, *, runtime: bool = False) -> str:
     # Only while a waiting job is held by it: a WebUI-only runtime hold lets video run, as the WebUI hold does.
     if queue.is_admission_held() and queue.dispatch_summary().get("held_admission", 0) > 0:
         # An older gateway knows no runtime hold; "stopped after a fault, look at it there" is its nearest line.
-        # It is also the line for the video backend hold: no check releases that one by itself.
+        # It is also the line for the video backend hold, until the gateway lists queue_video_hold (``video``): that
+        # one is no GPU fault, and the phone can release it ("Try again"). Any other until-restart hold stays "gpu".
         if (queue.admission_hold_info() or {}).get("until_restart"):
-            return "gpu"
+            return "video" if video and video_backend_hold_info(queue) is not None else "gpu"
         return "runtime" if runtime else "gpu"
     # BUG-FORGE-WAIT: only while a waiting job needs Forge. Video and Comfy jobs run through the hold, and an empty
     # queue waits for nothing.
@@ -215,13 +220,19 @@ def inbox_batches(controls: Any) -> tuple[list[dict[str, Any]], bool] | None:
 
 
 def queue_section(
-    app: Any, *, batch: bool = False, runtime: bool = False, inbox: bool = False
+    app: Any,
+    *,
+    batch: bool = False,
+    runtime: bool = False,
+    inbox: bool = False,
+    video: bool = False,
 ) -> Section | None:
     """The snapshot now, or ``None`` when the application has no job service.
 
     ``batch`` (PB-5): the gateway takes ``batch_cancel``, which says this PC cancels the waiting jobs of a batch.
     ``runtime``: the gateway shows a runtime admission hold and its reason.
-    ``inbox`` (IG-5): the gateway takes ``batches``; added only while the idle-batch inbox is on."""
+    ``inbox`` (IG-5): the gateway takes ``batches``; added only while the idle-batch inbox is on.
+    ``video``: the gateway shows ``held: "video"`` (ComfyUI did not start, GPU looks fine) and offers Try again."""
 
     service = getattr(app, "job_service", None)  # read through: it may be replaced
     if service is None:
@@ -258,7 +269,7 @@ def queue_section(
     finished.sort(key=lambda entry: entry["at"], reverse=True)
     body: dict[str, Any] = {
         "paused": bool(queue.is_paused()),
-        "held": _held(queue, runtime=runtime),
+        "held": _held(queue, runtime=runtime, video=video),
         "running": None,
         "queued": queued,
         "queued_total": len(waiting),
@@ -268,9 +279,12 @@ def queue_section(
         body["running"] = _running_entry(app, running, stopping)
     if batch:
         body["batch_cancel"] = True
-    if body["held"] == "runtime":
+    if body["held"] in ("runtime", "video"):
         hold = queue.admission_hold_info() or {}
-        body["held_reason"] = _words(str(hold.get("reason") or ""), _REASON_LIMIT)
+        reason = str(hold.get("reason") or "")
+        if body["held"] == "video":
+            reason = f"{reason}. {HOLD_REMEDY}"
+        body["held_reason"] = _words(reason, _REASON_LIMIT)
     if inbox and (controls := inbox_controls(app)) is not None:
         found = inbox_batches(controls)
         if found is not None:
@@ -289,11 +303,13 @@ class QueueSectionSource:
         batch: bool = False,
         runtime: bool = False,
         inbox: bool = False,
+        video: bool = False,
     ) -> None:
         self._context = context
         self._batch = batch
         self._runtime = runtime
         self._inbox = inbox
+        self._video = video
         self._clock = clock
         self._built: datetime | None = None
 
@@ -313,7 +329,11 @@ class QueueSectionSource:
         ):
             return ()
         section = queue_section(
-            self._context.app, batch=self._batch, runtime=self._runtime, inbox=self._inbox
+            self._context.app,
+            batch=self._batch,
+            runtime=self._runtime,
+            inbox=self._inbox,
+            video=self._video,
         )
         if section is None:
             return ()
@@ -326,6 +346,7 @@ __all__ = [
     "BATCHES_SHOWN",
     "INBOX_FEATURE",
     "RUNTIME_HOLD_FEATURE",
+    "VIDEO_HOLD_FEATURE",
     "BUILD_EVERY",
     "QUEUED_SHOWN",
     "QueueSectionSource",

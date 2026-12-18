@@ -19,6 +19,7 @@ const HELD = {
   backend: "Picture jobs are waiting for Forge on the PC. Clip jobs still run.",
   gpu: "The PC has stopped GPU work after a fault. Look at it there.",
   update: "Held until the PC updates.",
+  video: "ComfyUI did not start on the PC, but the GPU looks fine. Try again, or look at it there.",
   closing: "The app on the PC is closing.",
   runtime: "The PC's picture runtime is not healthy, so jobs are waiting for a check on the PC to pass. With auto-run off, press Send Job there.",
 };
@@ -264,6 +265,7 @@ function queueNodes(kept) {
     queue.paused ? el("p", { class: "warning-title", text: "The queue is paused." }) : null,
     HELD[queue.held] ? el("p", { class: "warning-title", text: HELD[queue.held] }) : null,
     queue.held_reason ? el("p", { class: "muted", text: `Reason: ${queue.held_reason}.` }) : null,
+    queue.held === "video" ? button("Try again", "try_again", null, { class: "wide primary" }) : null,
     runningRow(queue.running),
     pause,
     ...inboxBatches(queue),

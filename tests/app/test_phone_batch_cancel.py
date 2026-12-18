@@ -248,7 +248,8 @@ def test_the_queue_section_says_this_pc_cancels_a_batch_only_for_a_gateway_that_
         ("", BATCH_CANCEL_FEATURE),
         (BATCH_CANCEL_FEATURE, RUNTIME_HOLD_FEATURE),
         (RUNTIME_HOLD_FEATURE, "queue_inbox"),
-        ("queue_inbox", ""),
+        ("queue_inbox", "queue_video_hold"),
+        ("queue_video_hold", ""),
     ]
     for source in sources[1:]:
         assert [section.body.get("batch_cancel") for section in source.build()] == [True]

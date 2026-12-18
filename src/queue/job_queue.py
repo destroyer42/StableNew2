@@ -297,18 +297,17 @@ class JobQueue:
             return self._update_hold is not None
 
     def hold_admission_dispatch(
-        self, *, reason: str, webui_only: bool = False, until_restart: bool = False
+        self, *, reason: str, webui_only: bool = False, until_restart: bool = False, owner: str = ""
     ) -> bool:
         """Stop new claims while runtime admission refuses work (POISON-HOLD); cancelling still works.
 
-        ``webui_only``: every cause concerns the WebUI, so jobs proven independent of it (video) still run. Returns
-        whether the hold was newly applied; a later call only refreshes it. Applied under the claim lock, so no claim
-        decided before it can commit after it.
+        ``webui_only``: every cause concerns the WebUI, so jobs proven independent of it (video) still run.
+        ``until_restart``: no re-check proves it gone (GPU-LOSS-HOLD); only the named ``owner`` may release it. Returns
+        whether the hold was newly applied; a later call only refreshes it. Applied under the claim lock.
         """
-
         record = {"reason": str(reason or ""), "webui_only": bool(webui_only)}
-        if until_restart:  # no re-check proves this cause gone (GPU-LOSS-HOLD, the video backend)
-            record["until_restart"] = True
+        if until_restart:
+            record.update(until_restart=True, **({"owner": owner} if owner else {}))
         with self._transition_lock, self._lock:
             previous = self._admission_hold
             if previous and previous.get("until_restart") and not until_restart:
@@ -318,9 +317,10 @@ class JobQueue:
             self._notify_state_listeners()
         return previous is None
 
-    def release_admission_dispatch(self) -> bool:
-        with self._lock:
-            if self._admission_hold is None or self._admission_hold.get("until_restart"):
+    def release_admission_dispatch(self, owner: str = "") -> bool:
+        with self._lock:  # an until_restart hold goes to its owner only
+            hold = self._admission_hold or {"until_restart": True}  # no hold: nothing to release
+            if hold.get("until_restart") and (not owner or hold.get("owner") != owner):
                 return False
             self._admission_hold = None
         self._notify_state_listeners()
