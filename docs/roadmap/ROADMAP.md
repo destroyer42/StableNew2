@@ -4,7 +4,7 @@ Every piece of proposed work that is still open has one row here, so a compactio
 lose it. Session notes and chat summaries are not the plan; this file on `main` is. `STATUS.md` says what exists and holds
 the standing decisions; open pull requests and the session list say what is being worked on now.
 
-Reconciled with main at: 70e96571
+Reconciled with main at: 9052a8e60
 
 **States:** `ready` can start on a free slot. `waits` needs the named item or a PC run first. `rob` needs Rob's yes or answer.
 `held` is parked; do not start it. "Prompt" means a paste-ready brief, whose shared rules and merge rule apply.
@@ -33,13 +33,11 @@ by closing. After it, the sections below keep their own order: video, 64 GB plan
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
-| AUDIT-15A | Daily full run on main and a shadow record of affected-test selection | ready | Rob reviews | [prompt](packages-audit.md) |
 | COMFY-0482-HOME | Move fully to ComfyUI 0.48.2 (Rob, 17 December: "transition fully to the new comfyui version, and retire/delete old or duplicate things"): move the live install out of `qual/video-01/kept` to `ManagedComfy\v0.48.2-py313`, repoint `comfy_command` / `comfy_workdir`, make `config/managed_comfy_runtime.json` and its constraints file 0.48.2, run the hold-frames and runtime verifier check on it (VIDEO-04-PC-CHECK passed on 0.38.0 only), then remove the 0.37.0 and 0.38.0 installs. A venv does not survive a folder move: rebuild it or keep the path | ready | The app and its ComfyUI closed for the move; Rob's yes before the old installs and `settings.json.before-video-02` are deleted | [research](research/video_pathway.md) |
 | D-DRIVE-SPACE | Free space on D: (115 GB free of 1.9 TB on 17 December, against about 112 GB of planned downloads for VIDEO-03B, VIDEO-11 and V64-CHAR-LORA): delete retired-engine models, duplicates and finished experiment output from a measured list, and set a floor below which no download starts. Done in part on 17 December (D: 115 to 211 GB free); left: `wan_move_pilot` (16 GB of models the movement pilots use, 4.8 GB run folder) and groups B and C in `~/qual/d-drive-delete-list-2026-12-17.md` | rob | Rob's yes to the rest of the delete list | [research](research/video_pathway.md) |
 | REPO-PUBLIC | `destroyer42/StableNew2` is public with secret scanning, push protection and Dependabot off, and the 120 prompt-pack files removed in PR 824 are still in its history. Decide: make it private, or turn the three on and accept the history | rob | Rob's decision | [research](research/repo_audit.md) |
 | COMFY-0482-START-TIMEOUT | Find why ComfyUI 0.48.2 twice in a row logged "Starting server" and did not answer HTTP within 180 s (16 December, 05:37 to 05:45; both retries and every later start were fine) | ready | No prompt written | [research](research/video_pathway.md) |
-| LOG-NOISE | Quiet `learning_controller` "pipeline section MISSING" (6,672 of 9,571 warnings in four days), so the log keeps more than about four days and real warnings show | ready | No prompt written | [research](research/repo_audit.md) |
-| WORKTREE-CLEANUP | Remove the worktrees and local branches of merged packages (120 worktrees, 548 local and 140 remote branches, 14 GB on 17 December); unmerged ones are listed, not deleted | ready | No prompt written; Rob's yes to the list | [research](research/repo_audit.md) |
+| WORKTREE-CLEANUP | Remove the worktrees and local branches of merged packages (120 worktrees, 548 local and 140 remote branches, 14 GB on 17 December); unmerged ones are listed, not deleted | rob | Rob answers To Rate worktree-cleanup-2026-12-18 (121 worktrees 22.2 GB, 418 local and 126 remote branches); someone then applies it | [research](research/repo_audit.md) |
 | PHONE-STALE-PAIRINGS | Two paired phones unseen since 26 and 27 November are still paired; revoke them, and show "last seen" beside each pairing | rob | Rob revokes | [research](research/phone_redesign.md) |
 
 ## Video pathway
@@ -53,13 +51,11 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | VIDEO-05B | SVI Pro identity screen (gate 2) | waits | VIDEO-05A; Rob's yes to the LoRA download | [prompt](packages-video.md) |
 | VIDEO-05C | SVI Pro in Continue | waits | VIDEO-05B passing gate 2 and Rob's go-ahead; Rob reviews | [prompt](packages-video.md) |
 | VIDEO-05D | SVI Pro in sequences and storyboards | waits | VIDEO-05C; Rob reviews | [prompt](packages-video.md) |
-| VIDEO-06B | Long clip run, with the GPU check of RIFLEx (1.11.0) from PR 901. First a harness `tools/qualification/long_clip/` (the `wan_move` pattern, host-commit sampling, stop at 90%), which needs no GPU | ready | The harness can start now; the run (10 hours or more) needs Rob's `riflex_k` (unmeasured on Wan 2.2), six start pictures with prompts, and an idle GPU | [prompt](packages-video.md) |
+| VIDEO-06B | Long clip run, with the GPU check of RIFLEx (1.11.0) from PR 901. First a harness `tools/qualification/long_clip/` (the `wan_move` pattern, host-commit sampling, stop at 90%), which needs no GPU | rob | Rob rates the run2 sitting (30 clips, riflex_k 6; run1 had VRAM 0 in its evidence, fix in PR 954) | [prompt](packages-video.md) |
 | VIDEO-07B | MAGREF identity screen. Harness merged (PR 930) and the fp8 weights downloaded on Rob's yes of 17 December (`D:\StableNew-Assets\magref`, SHA-256 matches). The sitting `start-compare-07b` (4 items) is in To Rate; that day's comparison arm had a driver video and MAGREF none, so read the verdict with that in mind | rob | Rob's rating; a like-for-like rerun needs his yes for the GPU | [prompt](packages-video.md) |
 | VIDEO-08 | Distill A/B in the character LoRA pilot | waits | V64-CHAR-LORA: the TRAIN-0 gate and a first trained LoRA | [prompt](packages-video.md) |
-| VIDEO-09B | Face detailer run (gate 3); needs detector `mediapipe_face_fp32.safetensors` (5.4 MB, Comfy-Org/mediapipe) in the 0.48.2 `detection` folder | rob | Rob's yes for the download, then the GPU run | [prompt](packages-video.md) |
+| VIDEO-09B | Face detailer run (gate 3); needs detector `mediapipe_face_fp32.safetensors` (5.4 MB, Comfy-Org/mediapipe) in the 0.48.2 `detection` folder | rob | Rob rates the To Rate sitting face-detail-09b (4 clips, 101-frame excerpts, run 18 December) | [prompt](packages-video.md) |
 | VIDEO-09C | Face-detail pass as a job option on phone and PC together; colour-match the pasted square if seams show | waits | VIDEO-09B passes | [research](research/video_pathway.md) |
-| DOCS-VIDEO-BUDGET | `VIDEO_PIPELINE.md` is over its byte budget: condense it, then add a face-detail note | ready | No prompt written | [research](research/video_pathway.md) |
-| VIDEO-10A | Time-to-Move node and a drag-video maker | ready | Rob reviews | [prompt](packages-video.md) |
 | VIDEO-10B | Time-to-Move run | waits | VIDEO-10A | [prompt](packages-video.md) |
 | VIDEO-11 | CAM-343 with Fun Camera, plus a Uni3C arm | rob | Rob's yes to a download of about 32 GB | [prompt](packages-video.md) |
 | VIDEO-13B | Finishing run. The RelayVSR DiT and decoder, FILM and RAFT files were downloaded and SHA-256 checked on 15 December (Rob's yes). VIDEO-02 ran each pass once on one 81-frame 624x624 clip (RelayVSR 2x: 26.1 s, 6.5 GB peak VRAM); no output has been looked at or rated. The 1080p fit test is still to do | ready | An idle-GPU slot on the PC | [prompt](packages-video.md) |
@@ -71,13 +67,14 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | MAGREF-CANVAS | Wire `magref_reference_canvas` into job preparation (no screen uses it yet), look for a Comfy-native MAGREF path that reads the mask (the stock nodes ignore it), tune the sampler values (left by PR 904) | waits | VIDEO-07B | [research](research/video_pathway.md) |
 | VIDEO-13-CONTROLS | RelayVSR upscale, FILM and Deflicker settings on the phone and the PC screens together; today the job and form take them and both screens have only on/off | ready | No prompt written | [research](research/video_pathway.md) |
 | VIDEO-13-RECIPE-METHOD | Clip recipes and "more like this" carry the interpolation method, so a FILM clip is not remade with RIFE | ready | No prompt written | [research](research/video_pathway.md) |
-| VIDEO-04-NODE-CARE | Owned ComfyUI nodes: how a node taken off the list leaves the install, the verifier looking inside `__pycache__`, and a test that each node carries its licence note (left by PR 884) | ready | No prompt written | [research](research/video_pathway.md) |
-| ALIGN-PART-CAP | The lined-up part cap now equals the engine's 121 frames and changes nothing: remove it, or keep it for longer engines (left by PR 890) | ready | No prompt written | [research](research/video_pathway.md) |
-| VIDEO-LIMITS-A14B-OLD | A14B 4-step 1.6.0 and 1.7.0 still refuse past 121 frames, offer two sizes and have no limit record: warn like 1.9.0 (left by PR 895) | ready | No prompt written | [research](research/video_pathway.md) |
 | COMFY-0482-UNRUN | Run on 0.48.2 what VIDEO-02 did not: Canny 1.2.0 and the warn-only revisions (ti2v 1.8.0, prompt 1.5.0, canny 1.3.0, A14B 1.9.0). Also check whether saved clips change with the new re-encode default (in VIDEO-02's scope, no result recorded) | waits | An idle-GPU slot; Canny also needs a prepared motion source | [research](research/video_pathway.md) |
 | COMFY-0482-APPROVE | The 0.48.2 default copies are still flagged experimental (`video_experimental_workflow`), so every job on the defaults warns and an idle batch is held as "needs OK". Validation passed 17 December (3 clips, no warnings). Clear the flag once Rob says the clips look right | rob | Rob's word on the three validation clips | [research](research/video_pathway.md) |
 | COMFY-0482-TWOSHOT | The two-shot prompt shot still runs TI2V 1.3.0 (approved on 0.38.0, warns on 0.48.2); move it to the 1.7.0 copy after a GPU check of the longer prompt-shot lengths | waits | An idle-GPU slot | [research](research/video_pathway.md) |
 | LAUNCH-UPDATE-CLI | `update_and_restart.ps1` run without the app's `intent.json` can never confirm (no `started.json`) and rolls back at 15 minutes; a headless update command for a closed app (found 17 December) | ready | No prompt written | [research](research/repo_audit.md) |
+| VIDEO-13-JOB-INPUTS | VSRDecode detail and VideoDeflicker strength, direction and threshold as job inputs on both screens, defaults as today (the RelayVSR scale is not a knob); our own code allowed (Rob, 18 December). Hand-over `qual/tmp/video-13-controls-handover.md` | waits | VIDEO-13-CONTROLS (PR 951) merged | [research](research/video_pathway.md) |
+| VIDEO-10A-FORMS | Form and phone fields for the drag video and mask (only stage_config today), a path and mask drawing UI for the maker, hash checks on the two uploaded videos (left by PR 944) | ready | No prompt written | [research](research/video_pathway.md) |
+| VIDEO-04-NODE-CARE-B | Delisting an owned node after a failed install is not handled (left by PR 947) | ready | No prompt written | [research](research/video_pathway.md) |
+| VIDEO-BACKEND-HOLD-AUTO | A bounded automatic re-check that starts managed ComfyUI to release the video-backend hold, and the phone's possible second phantom running row (`running_job()` shows a QUEUED or CANCELLED current job as stopping) (left by PR 955) | ready | No prompt written | [research](research/video_pathway.md) |
 
 ## 64 GB plan and GPU runs
 
@@ -90,6 +87,11 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | V64-LORA-LIBRARY | Import your own LoRAs into the helper slots | rob | Rob's ratings of HELPER-SCREEN b and c | [plan](research/video_64gb.md) |
 | V64-MOTION-V14 | A14B at 6 steps and one 161-frame clip, in one rating | waits | An idle-GPU slot on the PC | [plan](research/video_64gb.md) |
 | GPU-ANIMATE-LONG | Animate-2 past 121 frames | waits | A package to build it; none is written | [record](../work_packages/ANIM-LONG_follow_whole_driver.md) |
+| KEEPWARM-TI2V | Does keep-warm 120 s on TI2V-5B 1.6.0 make the second back-to-back job at least 10% faster with peak commit at or below 85%? Design fixed in the orchestrator state file (3 seed pairs, run alone with --arms). PR 953 harness | rob | Rob: may the runner skip its "Forge is listening" guard, or will he stop Forge | [research](research/video_64gb.md) |
+| LIMITS-PIN-TI2V | Does TI2V-5B launched without --disable-pinned-memory run at least 10% faster, with commit at or below 85% and no nvlddmkm events? PR 953 adds the arm | rob | Same answer as KEEPWARM-TI2V | [research](research/video_64gb.md) |
+| VIDEO-09B-LORA-ARM | The face detailer run's third arm: detailer on plus the character LoRA | waits | V64-CHAR-LORA trained | [research](research/video_64gb.md) |
+| V64-LORA-VIDEO | Candidate, verify first: a Wan 2.2 character LoRA via musubi-tuner on the I2V low-noise expert, trained on 20 to 40 short clips (I2V cannot learn from stills); fp16 experts, about 50 GB | held | Verify; Rob | [research](research/video_64gb.md) |
+| CLIP-SCORING | Candidate, verify first: backtest scorers on clips Rob rated; ArcFace face match (check the buffalo_l licence), DWPose pose checks on CPU | held | Verify | [research](research/video_pathway.md) |
 
 ## Repository audit
 
@@ -130,7 +132,6 @@ Rules, lanes and overlaps: [packages-audit.md](packages-audit.md).
 | CI-FLAKE-TREE-KILL | `test_managed_process.py::test_run_bounded_timeout_kills_the_whole_process_tree` flaked once on hosted windows-shard (2) (PR 921, "assert False is True") | waits | A second sighting | [research](research/repo_audit.md) |
 | DOCS-PRUNE-TIMINGS | `TESTING_AND_CI.md` should mention `census_shards.py prune-timings` (PR 909) | waits | The doc being condensed below its size cap | [research](research/repo_audit.md) |
 | BACKUP-C-ONLY-NOTICE | When the daily backup stays on C: only for more than a day or two (D: missing or full), Rob sees it on the phone and PC, not only in the app log | ready | No prompt written | [runbook](../runbooks/job_database_backup_restore.md) |
-| CI-FLAKY-OUTBOX | `tests/app/test_review_gateway_outbox_reader.py::test_a_request_reaches_the_handler_within_a_second_while_a_slow_publish_runs` failed once on Windows CI (PR 933, "the sync worker is publishing") and passed on rerun: make it deterministic | ready | No prompt written | [research](research/repo_audit.md) |
 
 ## Phone redesign
 
@@ -178,11 +179,25 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | CI-BRANCH-PROTECT | Branch protection on main: `strict` and applied to admins (two direct pushes on 13 December) | rob | Rob's decision | [research](research/repo_audit.md) |
 | AI-LOOK-PHONE-DECISION | With PR 934's flag rates, Rob decides whether the phone chip, the one-tap Delete reason and "What next?" (PRs 812, 816, 817) keep using the AI finding | rob | Rob's decision | [research](research/repo_audit.md) |
 | PHONE-ADMIN-GRANT | Rob's phone lacks the "admin" pairing grant, so the phone's PC status view hides "Update" (`status.js` canUpdate); the grant is offered from the PC app's Update dialog. Pair it, or decide the phone should say why the button is missing | rob | Rob's choice | [design](../work_packages/LAUNCH-UPDATE_remote_restart.md) |
+| BACKUP-RESTORE-DRILL | Optional: a restore drill on a real backup copy (copy to scratch, integrity_check) (left by PR 933) | rob | Rob | [runbook](../runbooks/job_database_backup_restore.md) |
+| VIDEO-06B-RUN1-DELETE | Delete the first VIDEO-06B run folder `qual/video06b/run` (30 clips whose evidence has VRAM 0, refused by the sitting precheck; rerun in `run2`) | rob | Rob, after the run2 sitting | [research](research/video_pathway.md) |
+| START-UP-COST-2 | Candidate, verify first: package sessions start at 72 to 74k tokens, mostly built-in and connector tools; the user-level connector blocks saved nothing (73.1k against 72.4k) and were removed 18 December | held | Verify | [research](research/token_use.md) |
+| ORCH-CONNECTOR-RULE-DOC | Write Rob's 18 December connector rule (name a needed connector at wave proposal; lift a deny only for that task; Chrome and computer use need a fresh yes) into the orchestrator skill and ORCHESTRATED_SESSIONS.md, for if blocks return | ready | No prompt written | [research](research/token_use.md) |
 
 ## Closed
 
 | Id | How it closed |
 |---|---|
+| AUDIT-15A | PR 939, 18 December: daily census on main and a shadow record of affected-test misses, no routing. Left over: AUDIT-15B after two weeks of reports (Rob) |
+| LOG-NOISE | PR 938, 18 December: the learning_controller warning quietened |
+| DOCS-VIDEO-BUDGET | PR 942, 18 December: video guidance condensed, face-detail note added |
+| VIDEO-10A | PR 944, 18 December: owned Time-to-Move node, drag-video maker, experimental A14B 1.12.0. Left over: VIDEO-10A-FORMS |
+| VIDEO-04-NODE-CARE | PR 947, 18 December: delisted owned nodes removed while their recorded SHA matches, verifier skips __pycache__, licence check. Left over: VIDEO-04-NODE-CARE-B |
+| ALIGN-PART-CAP | PR 948, 18 December: the lined-up part cap that equalled the engine's 121 frames removed |
+| VIDEO-LIMITS-A14B-OLD | PR 952, 18 December: A14B 1.6.0 and 1.7.0 get warn versions 1.13.0 and 1.14.0 |
+| CI-FLAKY-OUTBOX | PR 949, 18 December: the outbox reader test waits on events, not a clock race |
+| CI-OPENCV | PRs 945 and 946, 18 December: hosted CI installs opencv-python-headless 5.0.0.93; optional-dependency skip ceiling 33 to 4 |
+| VIDEO-BACKEND-HOLD-RECHECK | PR 955, 18 December: the video-backend hold (two failed ComfyUI starts, first live case 18 December 13:00-13:15 UTC) is released by Try again on the PC and the phone; PC running row fixed. Phone button needs Rob's gateway deploy. Left over: VIDEO-BACKEND-HOLD-AUTO |
 | JOBDB-COMPACT | Run by the review session on 17 December 19:34 EST with Rob's go: 5,692.6 MB to 4,504.8 MB, no job deleted; backup `D:\StableNew-Backups\jobs-before-compact-20261218T003056Z.sqlite3` (Rob deletes it after 16 January 2027) |
 | BACKUP-OFF-DISK | PR 933, 17 December: daily copy to `D:\StableNew-Backups\daily` (7 kept, 1 on C:), C:-only fallback with a log line, restore drill test and runbook. Left over: BACKUP-OFF-DISK-CHECK, BACKUP-C-ONLY-NOTICE |
 | CI-MAIN-PARITY | PR 935, 18 December: PR census parity and full-run evidence precedence. Left over: CI-BRANCH-PROTECT (Rob) |
