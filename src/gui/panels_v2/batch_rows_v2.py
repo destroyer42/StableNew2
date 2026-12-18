@@ -20,6 +20,7 @@ from tkinter import messagebox, ttk
 from typing import Any
 
 from src.app.batch_inbox.controls import STATE_NEEDS_OK, ActionResult, BatchRow, BatchSnapshot
+from src.gui.panels_v2.backend_hold_row_v2 import BackendHoldRow
 from src.gui.theme_v2 import (
     SECONDARY_BUTTON_STYLE,
     STATUS_LABEL_STYLE,
@@ -62,6 +63,10 @@ class BatchRowsSection(ttk.Frame):
         self._visible = False
         self._after_id: str | None = None
         self.row_widgets: dict[str, dict[str, Any]] = {}
+        # VIDEO-BACKEND-HOLD-RECHECK: the "ComfyUI didn't start" row shares this section's place above the job list.
+        self.backend_hold_row = BackendHoldRow(
+            master, controller=controller, anchor=anchor, on_message=on_message
+        )
 
         header = ttk.Frame(self, style=SURFACE_FRAME_STYLE)
         header.pack(fill="x")
@@ -93,6 +98,7 @@ class BatchRowsSection(ttk.Frame):
     def start(self, first_ms: int = FIRST_REFRESH_MS) -> None:
         """Begin the periodic read; each pass is cheap when the inbox is off."""
 
+        self.backend_hold_row.start()
         if self._after_id is None:
             self._after_id = self.after(first_ms, self._tick)
 

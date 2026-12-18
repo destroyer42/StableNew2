@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from src.controller.gpu_loss_coordinator import GpuLossCoordinator
+from src.controller.video_backend_hold import NOT_HELD
 from src.controller.webui_outage_coordinator import WebUIOutageCoordinator
 
 if TYPE_CHECKING:
@@ -55,6 +56,18 @@ def arm_runtime_handoff(service: JobService) -> bool:
 def snapshot(service: JobService) -> dict[str, Any]:
     coordinator = getattr(service, "webui_outage", None)
     return coordinator.snapshot() if coordinator is not None else {}
+
+
+def try_video_backend_again(service: JobService) -> str:
+    """The one "Try again" on the held video backend, called by the PC's Queue panel and the phone's queue op alike.
+
+    Returns ``video_backend_hold.TRIED`` once the hold is released, else why it was not (``NOT_HELD``,
+    ``GPU_QUARANTINED``). Releasing launches nothing: the next waiting ComfyUI job starts it, and a start that fails
+    again places the hold back."""
+
+    coordinator = getattr(service, "webui_outage", None)
+    again = getattr(coordinator, "try_video_backend_again", None)
+    return again() if callable(again) else NOT_HELD
 
 
 def gpu_snapshot(service: JobService) -> dict[str, Any]:

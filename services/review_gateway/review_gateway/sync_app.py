@@ -86,6 +86,8 @@ PAGE_LIMIT = 500
 #: ``result.queue_op.batch``, the ``queue`` section's ``batch_cancel`` and ``result.clip_batch.batch_id``.
 #: ``queue_runtime_hold`` (POISON-HOLD): ``pc_status.queue.state`` may be ``held``, the ``queue`` section's ``held`` may
 #: be ``runtime`` and carry ``held_reason``.
+#: ``queue_video_hold`` (VIDEO-BACKEND-HOLD-RECHECK): the ``queue`` section's ``held`` may be ``video`` (ComfyUI did
+#: not start, the GPU looks fine) and ``queue_op`` ``try_again`` (no target) lets the PC release that hold.
 #: ``queue_inbox`` (IG-5): the ``queue`` section's ``batches`` and ``hold_all_batches`` (idle-GPU inbox batches the PC
 #: shows in its Queue panel) and ``queue_op`` ``hold`` and ``resume`` with a ``{batch}`` target (an inbox batch id).
 #: ``use_frame`` (CLIP-REVIEW CR-4): the ``use_frame`` control (Frame: a clip's last or paused frame kept as a new
@@ -141,6 +143,7 @@ FEATURES = (
     "batch_clips",
     "queue_batch",
     "queue_runtime_hold",
+    "queue_video_hold",
     "use_frame",
     "clip_groups",
     "learning_open",
