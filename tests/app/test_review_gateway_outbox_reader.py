@@ -35,6 +35,7 @@ from tests.helpers.review_gateway_fakes import SECRET, FakeGateway
 FINGERPRINT = "ab" * 32
 LIBRARY_ID = "a" * 32
 SHA = "b" * 64
+GIVE_UP = 60.0  # only a give-up limit for a starved runner; a passing run never waits this long
 
 
 class HoldingGateway(FakeGateway):
@@ -165,22 +166,25 @@ def handled() -> Handled:
     return Handled()
 
 
-def test_a_request_reaches_the_handler_within_a_second_while_a_slow_publish_runs(tmp_path, handled):
+def test_a_request_reaches_the_handler_while_a_slow_publish_is_still_running(tmp_path, handled):
+    """Not blocked behind a slow publish. No wall-clock race: the publish stays blocked on ``release`` until the
+    end, so a request handled before then cannot have waited for it. The waits are only generous give-up limits
+    for a starved runner (the old 10 s / 1 s limits failed once on Windows CI)."""
+
     gateway = HoldingGateway()
     sync = _sync(tmp_path, gateway, handled)
     started, release = threading.Event(), threading.Event()
     sync._publish = _slow_publish(started, release)  # type: ignore[method-assign]
     sync.start()
     try:
-        assert started.wait(10), "the sync worker is publishing"
-        _until(lambda: OUTBOX_WAIT in gateway.outbox_reads("Review gateway outbox"))
+        assert started.wait(GIVE_UP), f"the sync worker is publishing (state {sync.status().state})"
+        _until(lambda: OUTBOX_WAIT in gateway.outbox_reads("Review gateway outbox"), GIVE_UP)
         for _ in range(3):  # each one while the publish still runs
             (record,) = gateway.arrive()
-            arrived = time.monotonic()
             rid = record["record_id"]
-            _until(lambda rid=rid: rid in handled.ids(), 5)
-            assert handled.at(rid) - arrived < 1.0
-            _until(lambda rid=rid: any(a["record_id"] == rid for a in gateway.acks), 5)
+            _until(lambda rid=rid: rid in handled.ids(), GIVE_UP)
+            assert not release.is_set()  # handled while the publish is still blocked
+            _until(lambda rid=rid: any(a["record_id"] == rid for a in gateway.acks), GIVE_UP)
         assert not release.is_set() and started.is_set()
         # The sync worker never read the outbox: records are the reader's alone.
         assert gateway.outbox_reads("Review gateway sync") == []
