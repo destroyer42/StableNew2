@@ -20,7 +20,6 @@ from PIL import Image
 from src.video import motion_alignment_preparation as mp
 from src.video.driving_video_inspection import run_bounded_process
 from src.video.motion_alignment import AlignmentIntent, FrameSize, resolve_alignment
-from src.video.motion_alignment_lineup import ALIGNED_MAX_PART_FRAMES
 from src.video.motion_alignment_preparation import (
     ALIGNED_SCHEMA,
     AlignedMotionRequest,
@@ -388,7 +387,6 @@ def test_the_frame_bound_covers_the_longest_lineable_clip():
         if alignment_support(spec).supported
     )
     assert mp.MAX_UNIQUE_SOURCE_FRAMES >= longest
-    assert ALIGNED_MAX_PART_FRAMES >= longest
 
 
 def test_a_full_length_clip_from_a_faster_driver_is_lined_up(tmp_path):
@@ -535,3 +533,30 @@ def test_a_preview_holds_a_bounded_number_of_decoded_frames_and_keeps_both_ends(
     ]  # first and last kept, the rest spaced
     assert mp._thin(list(range(100)), 1) == [0] and mp._thin([3, 4], 5) == [3, 4]
     assert _published(tmp_path) == []
+
+
+def test_planned_parts_of_every_lineable_engine_fit_the_aligned_bound_without_a_cap():
+    # ALIGN-PART-CAP: an engine's own longest clip is already within what a lined-up clip accepts, so the planner
+    # needs no separate cap for lined-up parts.
+    from src.controller.whole_driver_clip import length_policy
+    from src.video.whole_driver_plan import plan_whole_driver
+
+    registry = build_default_workflow_registry()
+    checked = 0
+    for name in registry.list_workflow_ids():
+        for version in registry.list_versions(name):
+            spec = registry.get(name, version, allow_experimental=True)
+            if not alignment_support(spec).supported:
+                continue
+            policy = length_policy(frame_count_policy(spec))
+            if policy is None:
+                continue
+            plan = plan_whole_driver(
+                10_000, policy, first=(name, version), continuation=(name, version)
+            )
+            assert all(
+                s.output_frames + s.overlap_frames <= mp.MAX_UNIQUE_SOURCE_FRAMES
+                for s in plan.segments
+            )
+            checked += 1
+    assert checked

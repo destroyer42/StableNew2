@@ -31,6 +31,9 @@ MOVED = [
     (ANIMATE, "1.4.0", "1.5.0", (624, 624)),
     (CANNY, "1.2.0", "1.3.0", (640, 640)),
     (A14B, "1.8.0", "1.9.0", (624, 624)),
+    # VIDEO-LIMITS-A14B-OLD: the three-pass 1.6.0 and the 260412 4-step 1.7.0
+    (A14B, "1.6.0", "1.13.0", (624, 624)),
+    (A14B, "1.7.0", "1.14.0", (624, 624)),
 ]
 
 
@@ -69,7 +72,12 @@ def test_the_5b_sizes_stay_on_the_engines_32_step(workflow_id) -> None:
 
 @pytest.mark.parametrize(
     ("workflow_id", "old", "new", "past"),
-    [(CANNY, "1.2.0", "1.3.0", 49), (A14B, "1.8.0", "1.9.0", 121)],
+    [
+        (CANNY, "1.2.0", "1.3.0", 49),
+        (A14B, "1.8.0", "1.9.0", 121),
+        (A14B, "1.6.0", "1.13.0", 121),
+        (A14B, "1.7.0", "1.14.0", 121),
+    ],
 )
 def test_a_longer_clip_is_offered_with_the_same_words_as_the_form(
     workflow_id, old, new, past

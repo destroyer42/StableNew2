@@ -704,6 +704,8 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan22_i2v_a14b_4step_v1@1.10.0": "a303efe7e6b7cab740d08b913ad0bfe2efe87cdb12859d8ca02b3ad1d1b7e058",  # VIDEO-06A
         "wan22_i2v_a14b_4step_v1@1.11.0": "dfb5b09a60deb7b7bfc57b731a36dd01a4a7ba6d9294600bc5afe7c53d32d200",
         "wan22_i2v_a14b_4step_v1@1.12.0": "918cdcae2dc32fdb2047b8df30499a98ac7a08d0c046bc6d5c33a2410df947de",  # VIDEO-10A
+        "wan22_i2v_a14b_4step_v1@1.13.0": "cbf4500dec1cc85bc65395bb56dfe6d56efe618ad507f895f4fe374321032394",  # VIDEO-LIMITS-A14B-OLD
+        "wan22_i2v_a14b_4step_v1@1.14.0": "f332dbc5be7c757727ec6249b2f2bb753e7bd7fe6ab2c05acac92219bdc6a922",  # VIDEO-LIMITS-A14B-OLD
         "wan22_i2v_a14b_flf_v1@1.2.0": "2fdbce329103f522fa8d86755b4b4b682630fb4be1b5d4147da52cdd9a0f2d67",
         "wan22_i2v_a14b_svi@1.4.0": "53ada9d04d801577db20022cd30971ef4172c770ba3e277f3282f2ec07185128",
         "wan22_ti2v_5b_i2v_720p_v1@1.1.0": "31817bf45137e9eb91fb8b62f2305b150eb48bf8d04b157c8bad21e23a8325da",

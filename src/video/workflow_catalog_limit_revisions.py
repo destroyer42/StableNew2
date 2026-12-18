@@ -147,6 +147,24 @@ WARN_REVISIONS: tuple[LimitRevision, ...] = (
         sizes=WAN_A14B_ASPECT_TARGETS,
         run_up_to=121,
         timeout=2400,
+    ),  # VIDEO-LIMITS-A14B-OLD: the same for the other two motion versions that still refused past 121 frames.
+    # 1.6.0 is 1.8.0's three-pass graph and 1.7.0 is 1.4.0's graph (1.0.0 with the 260412 LoRAs), and both of those
+    # take the seven sizes, so the sizes apply here too.
+    _warn_revision(
+        WAN_A14B_ID,
+        "1.6.0",
+        "1.13.0",
+        sizes=WAN_A14B_ASPECT_TARGETS,
+        run_up_to=121,
+        timeout=2400,
+    ),
+    _warn_revision(
+        WAN_A14B_ID,
+        "1.7.0",
+        "1.14.0",
+        sizes=WAN_A14B_ASPECT_TARGETS,
+        run_up_to=121,
+        timeout=2400,
     ),
 )
 

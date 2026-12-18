@@ -173,7 +173,9 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             ("wan21_wanmove_i2v_v1", "1.0.0"),
         }
     )
-    assert len(states) == 82  # MOVE-A, VIDEO-07A and VIDEO-10A added one experimental workflow each
+    assert (
+        len(states) == 84
+    )  # MOVE-A, VIDEO-07A and VIDEO-10A added one experimental workflow each; VIDEO-LIMITS-A14B-OLD two
 
 
 def test_only_approved_versions_are_runnable_without_opt_in() -> None:
@@ -201,7 +203,7 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         TI2V_COPY,
     ]
     assert (
-        len(registry.list_offerable_specs("comfy")) == 82
+        len(registry.list_offerable_specs("comfy")) == 84
     )  # MOVE-A: Wan-Move; VIDEO-07A: MAGREF; VIDEO-10A: Time-to-Move
 
 
