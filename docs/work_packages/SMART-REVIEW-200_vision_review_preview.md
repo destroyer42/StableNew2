@@ -153,16 +153,21 @@ The remote Qwen arm needs no rule. Its egress is the approved SSH tunnel by desi
   | Anatomy | `anatomy` |
   | Composition | `composition` |
   | Rendering artifact | `artifacts` |
-  | General / local issue | `objects`, `background`, `other` |
+  | General / local issue | `objects`, `background` |
 
-  A keep, and especially a keep with `great_face`, `good_hands` or `composition_good`, counts as evidence against a
-  defect in that category. A discard for `ugly`, `duplicate` or `prompt`, or with no reason, is **taste, not defect**, so
-  it is excluded from defect scoring. A saved inspection (AI-VL-243) outranks a disposition when both exist.
+  A keep with `great_face`, `good_hands` or `composition_good` counts as evidence against a
+  defect in that category. Reasonless Keep and Delete are both unknown for defect scoring (AI-LOOK-SCORING).
+  A typed `other` names no defect. A discard for `ugly`, `duplicate` or `prompt`, or with no reason, is **taste, not
+  defect**, so it is excluded from defect scoring. A saved inspection (AI-VL-243) outranks a disposition when both exist.
 - **Report.** A new `vl242`-style report command reads the joined rows. It gives per-arm, per-category agreement with
   Wilson intervals (`tools/qualification/vl242/stats.py`), refusal rate and latency percentiles. Gate evaluation reuses
   `gates.py` once the owner approves gate values (OD-5). Qualification is measured **only on suggestions held back
   until after the rating**. Shown suggestions measure usefulness instead: how often a shown finding was followed by a
-  matching discard or a Send to inspection. The phone's Delete offer (SR200-8) is a shown suggestion.
+  matching discard or a Send to inspection. Unknown owner words are excluded from its denominator.
+  The report also gives descriptive flag rates on current kept versus deleted pictures, reasons optional,
+  split into all, held-back and shown answers (not accuracy).
+  [Fixture report and counting rules](../../tests/review/fixtures/README.md).
+  The phone's Delete offer (SR200-8) is a shown suggestion.
 - **Learning.** Joined rows enter Learning at the observational tier only, like Retain/Discard soft scores
   (PR-REVIEW-LEARN-622). The token-only summary in `src/learning/ai_evidence_summary.py` can later carry per-model
   agreement. No Learning output changes a recipe or setting.

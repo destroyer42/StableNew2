@@ -10,7 +10,8 @@ followed by a decision that says the same.
 
 **What the owner's word means.** A saved inspection outranks a decision. A Delete names its reasons, and only those say
 anything; a Delete for taste (``ugly``, ``duplicate``, ``prompt``, no reason) or a stage version set aside for another
-says nothing about defects and is left out. A Keep is evidence that each defect category is absent, except one the owner
+says nothing about defects and is left out. A reasonless Keep, like a reasonless Delete, says nothing about defects.
+A Keep with a named reason other than ``other`` is evidence that each defect category is absent, except one the owner
 named on it. A Rework says what needs fixing and nothing about the rest.
 """
 
@@ -35,6 +36,8 @@ from src.review.ai_looks import (
     read_looks,
 )
 from src.review.review_evidence import (
+    DISPOSITION_CLEARED,
+    DISPOSITION_HOLD,
     DISPOSITION_SOURCE,
     DISPOSITIONS,
     INSPECTION_CLEARED,
@@ -59,7 +62,6 @@ REASON_CATEGORY: Mapping[str, str] = {
     "artifacts": "Rendering artifact",
     "objects": "General / local issue",
     "background": "General / local issue",
-    "other": "General / local issue",
 }
 _REWORK_CATEGORIES: Mapping[str, tuple[str, ...]] = {
     "fix_face": ("Face",),
@@ -115,7 +117,7 @@ def word_of_decision(metadata: Mapping[str, Any]) -> OwnerWord:
         action = str(lane.get("action") or "") if isinstance(lane, Mapping) else ""
         named.update(_REWORK_CATEGORIES.get(action, ()))
         return OwnerWord(frozenset(named))
-    if verdict == "retain":
+    if verdict == "retain" and set(decision_reasons(metadata)) - {"other"}:
         return OwnerWord(frozenset(named), _ALL - named)
     return OwnerWord()
 
@@ -136,6 +138,7 @@ class _Owner:
 
     decisions: list[Mapping[str, Any]] = field(default_factory=list)
     inspection: InspectionRecord | None = None
+    current_decision: Mapping[str, Any] | None = None
     #: A star rating was saved before the first decision, so a held-back answer was no longer hidden by then.
     stars_first: bool = False
 
@@ -154,6 +157,12 @@ def _read_owner(records_path: Path, wanted: frozenset[str]) -> dict[str, _Owner]
         if source == RATING_SOURCE:
             owner.stars_first = owner.stars_first or not owner.decisions
         elif source == DISPOSITION_SOURCE:
+            if metadata.get("review_disposition") in (
+                *DISPOSITIONS,
+                DISPOSITION_CLEARED,
+                DISPOSITION_HOLD,
+            ):
+                owner.current_decision = metadata
             if metadata.get("review_disposition") in DISPOSITIONS:
                 owner.decisions.append(metadata)
         else:
@@ -201,6 +210,14 @@ class CategoryScore:
 
 
 @dataclass(slots=True)
+class FlagRate:
+    """Descriptive verdict rate among answered pictures with a current Keep or Delete, regardless of reasons."""
+
+    pictures: int = 0
+    flagged: int = 0
+
+
+@dataclass(slots=True)
 class ArmReport:
     """One model's answers. ``accuracy`` holds held-back pictures only; the ``shown`` numbers hold the others only."""
 
@@ -209,6 +226,13 @@ class ArmReport:
     latencies_ms: list[int] = field(default_factory=list)
     accuracy: dict[str, CategoryScore] = field(
         default_factory=lambda: {name: CategoryScore() for name in (ANY_DEFECT, *CATEGORIES)}
+    )
+    #: Current final dispositions, split by visibility to expose the shown-answer confound.
+    flag_rates: dict[str, dict[str, FlagRate]] = field(
+        default_factory=lambda: {
+            cohort: {disposition: FlagRate() for disposition in ("retain", "discard")}
+            for cohort in ("all", "held_back", "shown")
+        }
     )
     held_back: int = 0
     held_back_compared: int = 0
@@ -306,6 +330,7 @@ def _score_shown(report: ArmReport, look: AiLook, owner: _Owner | None) -> None:
         reviewed = _moment(inspection.reviewed_at)
         if reviewed is not None and reviewed > looked:
             words.append(word_of_inspection(inspection))
+    words = [word for word in words if word.says_something]
     if not words:
         return
     followed = named & frozenset().union(*(word.defects for word in words))
@@ -343,6 +368,20 @@ def build_summary(
             continue
         report.latencies_ms.append(look.latency_ms)
         owner = owners.get(look.file_sha256)
+        # Latest saved decision is the current disposition, including a clear/hold/rework undo.
+        # This is association, not accuracy or evidence that the answer caused the decision.
+        if owner is not None and owner.current_decision is not None:
+            decision = owner.current_decision
+            disposition = decision.get("review_disposition")
+            if (
+                disposition in ("retain", "discard")
+                and decision_lane(decision) != REWORK_LANE
+                and not is_set_aside(decision)
+            ):
+                for cohort in ("all", "held_back" if look.held_back else "shown"):
+                    rate = report.flag_rates[cohort][disposition]
+                    rate.pictures += 1
+                    rate.flagged += look.verdict == VERDICT_DEFECTIVE
         if not look.held_back:
             _score_shown(report, look, owner)
             continue
@@ -374,6 +413,7 @@ __all__: Sequence[str] = (
     "REASON_CATEGORY",
     "ArmReport",
     "CategoryScore",
+    "FlagRate",
     "LookSummary",
     "OwnerWord",
     "build_reports",
