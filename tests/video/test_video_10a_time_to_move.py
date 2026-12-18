@@ -275,7 +275,7 @@ def test_bad_pictures_and_cutouts_are_refused() -> None:
 
 
 def test_the_clip_is_written_as_two_videos_of_the_same_length(tmp_path: Path) -> None:
-    import cv2
+    cv2 = pytest.importorskip("cv2")
 
     picture, cutout = _scene()
     clip = make_drag_clip(picture, cutout, [(0, 0), (8, 0)], 9)
@@ -293,6 +293,7 @@ def test_the_clip_is_written_as_two_videos_of_the_same_length(tmp_path: Path) ->
 def test_the_command_line_writes_both_files_and_reports_a_refusal_without_a_traceback(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    pytest.importorskip("cv2")
     from PIL import Image
 
     picture, cutout = _scene()
