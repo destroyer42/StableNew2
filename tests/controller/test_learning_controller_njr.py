@@ -7,6 +7,7 @@ Tests:
 4. End-to-end config propagation
 """
 
+import logging
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -133,6 +134,65 @@ class TestLearningControllerNJR:
         experiment.baseline_config = controller.authoring_baseline()
         experiment.baseline_authoring = controller.baseline_authoring_record()
         return controller
+
+    @pytest.mark.parametrize("pipeline", [None, {}, {"batch_size": 3}])
+    def test_optional_pipeline_section_is_quiet_and_keeps_defaults(
+        self, controller, mock_app_controller, caplog, pipeline
+    ):
+        card = mock_app_controller._get_stage_cards_panel.return_value.txt2img_card
+        config = card.to_config_dict.return_value
+        config.pop("pipeline")
+        if pipeline is not None:
+            config["pipeline"] = pipeline
+
+        with caplog.at_level(logging.DEBUG, logger=LearningController.__module__):
+            assert controller._validate_baseline_config(config) == (True, "")
+            for _ in range(3):
+                baseline = controller._get_baseline_config()
+
+        assert baseline["txt2img"]["model"] == "test_model.safetensors"
+        assert baseline["txt2img"]["subseed"] == -1
+        if pipeline is None:
+            assert baseline["pipeline"] == {
+                "batch_size": 1,
+                "txt2img_enabled": True,
+                "img2img_enabled": False,
+                "adetailer_enabled": False,
+                "upscale_enabled": False,
+            }
+            assert "pipeline" not in config
+            assert "pipeline section MISSING" in caplog.text
+            assert "will use defaults" in caplog.text
+        else:
+            assert baseline["pipeline"] == pipeline
+        assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
+
+    @pytest.mark.parametrize("section", ["txt2img", "pipeline"])
+    def test_malformed_stage_section_keeps_actionable_diagnostics(
+        self, controller, mock_app_controller, caplog, section
+    ):
+        card = mock_app_controller._get_stage_cards_panel.return_value.txt2img_card
+        card.to_config_dict.return_value[section] = ["malformed"]
+
+        with caplog.at_level(logging.WARNING, logger=LearningController.__module__):
+            controller._get_baseline_config()
+
+        assert "Failed to get stage card config" in caplog.text
+        assert "Using fallback baseline config" in caplog.text
+        assert any(record.exc_info for record in caplog.records)
+
+    def test_missing_required_txt2img_keeps_error_and_validation(self, controller, caplog):
+        with caplog.at_level(logging.WARNING, logger=LearningController.__module__):
+            controller._log_baseline_config({})
+
+        assert "txt2img section MISSING" in caplog.text
+        assert controller._validate_baseline_config({"pipeline": {}}) == (
+            False,
+            "Baseline config missing 'txt2img' section",
+        )
+        valid, error = controller._validate_baseline_config({"txt2img": {}})
+        assert not valid
+        assert "Missing required fields" in error
 
     def test_build_variant_njr_with_stage_config(self, controller, learning_state):
         """Test 1: NJR construction with explicit config from stage cards."""

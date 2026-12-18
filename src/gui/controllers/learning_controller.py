@@ -1524,7 +1524,7 @@ class LearningController:
             return False, "Baseline config missing 'txt2img' section"
 
         if "pipeline" not in config:
-            logger.warning(
+            logger.debug(
                 "[LearningController] Baseline config missing 'pipeline' section, will use defaults"
             )
 
@@ -1609,7 +1609,7 @@ class LearningController:
                 f"[LearningController]   batch_size: {pipeline.get('batch_size', 'MISSING')}"
             )
         else:
-            logger.warning("[LearningController]   pipeline section MISSING")
+            logger.debug("[LearningController]   pipeline section MISSING")
 
     # -- the Learning-owned baseline -----------------------------------------------------------------------
     # Learning authors its own experiment baseline.  The Pipeline's settings are read only by
