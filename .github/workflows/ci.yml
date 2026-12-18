@@ -365,7 +365,7 @@ jobs:
         python tools/ci/census_shards.py verify --shards 5 --results-dir census-results --json census-summary.json --skip-baseline tools/ci/skip_baseline.json --ffmpeg-lane ffmpeg-lane-results/ffmpeg-lane.xml | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: Report affected-test shadow misses
-      if: always() && github.event_name == 'pull_request'
+      if: always()
       run: python tools/ci/affected_shadow.py --plan census-results/plan.json --results-dir census-results --shards 5 >> "$GITHUB_STEP_SUMMARY" || true
 
     - name: Upload full test results

@@ -104,7 +104,7 @@ def test_full_suite_lane_is_the_blocking_merge_gate_and_not_fail_fast() -> None:
     assert "--timeout=300" in shards.PYTEST_ARGS
 
 
-def test_shadow_is_pr_only_nonblocking_and_never_an_execution_input() -> None:
+def test_shadow_uses_identical_full_run_reporting_and_never_controls_execution() -> None:
     workflow = _read(".github/workflows/ci.yml")
     reports = re.findall(
         r"    - name: (?:Record affected-test shadow|Report affected-test shadow)[^\n]*\n"
@@ -112,8 +112,9 @@ def test_shadow_is_pr_only_nonblocking_and_never_an_execution_input() -> None:
         workflow,
     )
     assert len(reports) == 2  # required covers cheap PRs; full-suite adds observed shard failures
-    for condition, command in reports:
-        assert condition == "always() && github.event_name == 'pull_request'"
+    assert reports[0][0] == "always() && github.event_name == 'pull_request'"
+    assert reports[1][0] == "always()"  # Full runs also show the non-PR fallback.
+    for _, command in reports:
         assert "affected_shadow.py --plan" in command and command.endswith("|| true")
         assert '>> "$GITHUB_STEP_SUMMARY"' in command
     assert 'pattern: "{census-shard-*,validation-plan}"' in workflow
