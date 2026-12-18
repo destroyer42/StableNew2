@@ -209,6 +209,7 @@ def trial(
     reader=lambda: memory(50),
     queue=lambda: 0,
     sampler=None,
+    **options,
 ):
     events = []
     runtime = SimpleNamespace(
@@ -229,6 +230,7 @@ def trial(
         client_factory=lambda url: comfy,
         encode=encode,
         probe=lambda p: {"width": size[0], "height": size[1], "frames": int(p.read_text())},
+        **options,
     )
     return result, events, comfy
 
@@ -363,7 +365,7 @@ def test_faults_never_retry_and_keep_evidence(plan, tmp_path, monkeypatch, fault
     captured = json.loads((tmp_path / "run" / "results.json").read_text())
     assert captured["stop_reason"] and captured["rows"][0]["status"] == "stopped"
     assert len(json.loads((tmp_path / "run" / "submitted.json").read_text())["attempts"]) == 1
-    with pytest.raises(run_mod.TrialRefused, match="no automatic retry"):
+    with pytest.raises(run_mod.TrialRefused, match="pass --resume"):
         trial(plan, tmp_path, monkeypatch, comfy=comfy)
     assert len(comfy.graphs) == 1
 
@@ -411,3 +413,105 @@ def test_phone_queue_has_priority_and_offline_commands_never_touch_runtime(
     assert cli.main(["run", "--root", str(fresh), "--run", "--plan-digest", "wrong"]) == 1
     assert cli.main(["check", "--root", str(fresh)]) == 0
     assert cli.main(["report", "--root", str(fresh), "--report", str(tmp_path / "report")]) == 0
+
+
+def stop_after(clips):
+    """A queue reader that reports a phone job once ``clips`` clips have been dispatched (two reads per clip)."""
+
+    calls = {"n": 0}
+
+    def queue():
+        calls["n"] += 1
+        return 1 if calls["n"] > 2 * clips else 0
+
+    return queue
+
+
+def test_resume_skips_valid_clips_and_redoes_partial_or_invalid_ones(plan, tmp_path, monkeypatch):
+    comfy = Comfy()
+    with pytest.raises(run_mod.RunStopped, match="phone"):
+        trial(plan, tmp_path, monkeypatch, comfy=comfy, queue=stop_after(3))
+    assert len(comfy.graphs) == 3
+    done = json.loads((tmp_path / "run" / "results.json").read_text())["rows"]
+    assert [r["status"] for r in done] == ["completed"] * 3
+    clips = tmp_path / "run" / "clips"
+    second = plan["clips"][1]["clip_id"]
+    (clips / f"{second}.mp4").write_text("999")  # wrong frames and wrong sha: invalid evidence
+    kept = {r["clip_id"]: r["video_sha256"] for r in done if r["clip_id"] != second}
+    result, events, comfy2 = trial(plan, tmp_path, monkeypatch, resume=True)
+    assert events == ["start", "stop"]
+    assert len(comfy2.graphs) == 27 + 1  # the 27 unfinished clips and the invalid one
+    assert [r["clip_id"] for r in result["rows"]] == [c["clip_id"] for c in plan["clips"]]
+    assert all(r["status"] == "completed" for r in result["rows"])
+    assert result["stop_reason"] == "" and result["earlier_stops"]
+    for row in result["rows"]:
+        if row["clip_id"] in kept:
+            assert row["video_sha256"] == kept[row["clip_id"]]
+    assert not sitting.precheck(plan, result)
+
+
+def test_resume_refuses_another_plan_digest_and_a_third_submission(plan, tmp_path, monkeypatch):
+    with pytest.raises(run_mod.RunStopped):
+        trial(plan, tmp_path, monkeypatch, queue=stop_after(1))
+    results = tmp_path / "run" / "results.json"
+    data = json.loads(results.read_text())
+    results.write_text(json.dumps({**data, "plan_digest": "other"}))
+    with pytest.raises(run_mod.TrialRefused, match="different plan digest"):
+        trial(plan, tmp_path, monkeypatch, resume=True)
+    results.write_text(json.dumps(data))
+    submitted = tmp_path / "run" / "submitted.json"
+    state = json.loads(submitted.read_text())
+    clip_id = plan["clips"][1]["clip_id"]
+    state["attempts"][clip_id] = [{"graph_digest": "a"}, {"graph_digest": "b"}]
+    submitted.write_text(json.dumps(state))
+    comfy = Comfy()
+    with pytest.raises(run_mod.TrialRefused, match="already submitted 2 times"):
+        trial(plan, tmp_path, monkeypatch, comfy=comfy, resume=True)
+    assert not comfy.graphs and not (tmp_path / "run" / "frames" / clip_id).exists()
+
+
+def test_session_limit_finishes_the_clip_in_progress_then_pauses_and_resumes(
+    plan, tmp_path, monkeypatch
+):
+    ticks = iter(range(0, 10_000_000, 100))
+    comfy = Comfy()
+    result, events, _ = trial(
+        plan,
+        tmp_path,
+        monkeypatch,
+        comfy=comfy,
+        resume=True,
+        session_seconds=250,
+        clock=lambda: next(ticks),
+    )
+    assert len(comfy.graphs) == 1 and "session limit" in result["paused"]
+    assert result["stop_reason"] == "" and result["rows"][0]["status"] == "completed"
+    assert events == ["start", "stop"]
+    final, _, comfy2 = trial(plan, tmp_path, monkeypatch, resume=True)
+    assert len(comfy2.graphs) == 29 and "paused" not in final and len(final["rows"]) == 30
+
+
+def test_resume_with_everything_finished_starts_nothing(plan, tmp_path, monkeypatch):
+    trial(plan, tmp_path, monkeypatch)
+    result, events, comfy = trial(plan, tmp_path, monkeypatch, resume=True)
+    assert events == ["stop"] and not comfy.graphs and len(result["rows"]) == 30
+
+
+def test_runtime_install_root_port_and_release_are_options():
+    runtime = cli.Runtime(
+        run_mod.Layout(Path("x")),
+        Path("m"),
+        port=8191,
+        install_root=Path("kept"),
+        release="0.48.2",
+    )
+    contract = runtime._contract()
+    assert (contract.release, contract.version) == ("v0.48.2", "0.48.2")
+    assert contract.install_dir_name == "v0.48.2-py313" and runtime.base_url.endswith(":8191")
+    assert cli.Runtime(run_mod.Layout(Path("x")), Path("m"))._contract().version == "0.38.0"
+
+
+def test_default_vram_probe_is_the_single_field_reader():
+    from tools.qualification.bernini_trial.run import vram_used_mib
+
+    assert LongClipSampler()._vram is vram_used_mib
