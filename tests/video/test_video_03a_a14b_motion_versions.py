@@ -98,6 +98,8 @@ def test_the_versions_are_experimental_opt_in_and_change_no_default() -> None:
         "1.10.0",  # VIDEO-06A
         "1.11.0",  # VIDEO-06A
         "1.12.0",  # VIDEO-10A
+        "1.13.0",  # VIDEO-LIMITS-A14B-OLD
+        "1.14.0",  # VIDEO-LIMITS-A14B-OLD
         "1.2.0",
         "1.3.0",
         "1.4.0",
