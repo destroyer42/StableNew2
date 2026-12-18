@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.video.motion_alignment import IDENTITY, AlignmentError, AlignmentIntent
-from src.video.motion_alignment_preparation import MAX_UNIQUE_SOURCE_FRAMES
 from src.video.motion_alignment_support import (
     OUTCOME_ALIGNED,
     OUTCOME_FAILED,
@@ -29,9 +28,6 @@ logger = logging.getLogger(__name__)
 
 #: The detector reads only the first frame the clip will use.
 DETECTOR_FRAMES = (0,)
-#: The longest part of a lined-up whole-driver clip: an aligned preparation accepts at most
-#: ``MAX_UNIQUE_SOURCE_FRAMES`` (121) distinct source frames, and a part is ``4n+1`` frames, so 121.
-ALIGNED_MAX_PART_FRAMES = (MAX_UNIQUE_SOURCE_FRAMES - 1) // 4 * 4 + 1
 _PREPARED_FIELD = "prepared_motion_source"
 #: Said instead of an unexpected error's own text, which can hold local paths and also reaches the phone.
 _UNEXPECTED = "Lining it up failed on the PC (see the log)."
@@ -180,7 +176,6 @@ def line_up(
 
 
 __all__ = [
-    "ALIGNED_MAX_PART_FRAMES",
     "DETECTOR_FRAMES",
     "DetectedFit",
     "LineUp",

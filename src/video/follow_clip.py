@@ -40,7 +40,6 @@ from src.video.driver_intent import (
 )
 from src.video.motion_alignment import AlignmentIntent
 from src.video.motion_alignment_lineup import (
-    ALIGNED_MAX_PART_FRAMES,
     DetectedFit,
     LineUpCancelled,
     line_up,
@@ -417,7 +416,6 @@ def prepare_follow_whole(
             frames_at,
             join_blend_frames=join_blend_frames,
             use_cache=use_cache,
-            max_part_frames=ALIGNED_MAX_PART_FRAMES if align == ALIGN_FIT else None,
             engine=(engine.workflow_id, engine.workflow_version),
         )
     except ValueError as error:
