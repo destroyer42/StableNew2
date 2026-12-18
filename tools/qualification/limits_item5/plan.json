@@ -87,6 +87,7 @@
     "Q8-QWEN21T",
     "LTX-CW",
     "PIN-A14B",
+    "PIN-TI2V",
     "KEEPWARM-TI2V"
   ],
   "arms": {
@@ -169,6 +170,20 @@
         {"role": "cold", "seed": 381001},
         {"role": "warm", "seed": 381011}
       ]
+    },
+    "PIN-TI2V": {
+      "route": "direct",
+      "why_direct": "the catalog requires --disable-pinned-memory and the backend refuses a launch without it, so the app cannot run a pinned-memory arm",
+      "launch": {"remove_flags": ["--disable-pinned-memory"]},
+      "workflow": "wan22_ti2v_5b_i2v_v1",
+      "version": "1.6.0",
+      "source": "still",
+      "fields": {"prompt": "a slow push in on the subject, soft window light", "frames": 81},
+      "runs": [
+        {"role": "cold", "seed": 381002},
+        {"role": "cold_again", "seed": 381009}
+      ],
+      "note": "TI2V-CW with the one change that --disable-pinned-memory is removed from the launch; its runs and seeds equal TI2V-CW's."
     },
     "KEEPWARM-TI2V": {
       "route": "direct",
