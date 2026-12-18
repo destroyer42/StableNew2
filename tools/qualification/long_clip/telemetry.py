@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from tools.qualification.bernini_trial.run import RunStopped
+from tools.qualification.bernini_trial.run import RunStopped, vram_used_mib
 from tools.qualification.ident_screen.run import Sampler
 
 
@@ -26,6 +26,8 @@ class LongClipSampler(Sampler):
         self.memory = memory
         self.host_samples: list[dict[str, Any]] = []
         self.stop_reason = ""
+        # The shared GPU probe reads 0 on this driver (seven-field query); ask for memory.used alone.
+        kwargs.setdefault("vram", vram_used_mib)
         super().__init__(pid, **kwargs)
 
     def sample(self) -> None:
