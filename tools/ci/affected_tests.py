@@ -54,6 +54,11 @@ HOSTED_RUNNER_SKIPS = ("tests/tools/test_golden_path_journeys.py",)
 #: Tests that read every file of a folder or tree (not only what they import) and are not harness tests: any change
 #: under a listed prefix can break them. Harness tests of this kind are ``harness_policy.SOURCE_SCANS``.
 #: ``tests/tools/test_ci_affected_tests.py`` fails on a test that walks ``src`` and is in neither list.
+# Git pathspecs also match deleted or ignored paths absent in a fresh checkout.
+GIT_PATH_SCANS = {
+    "tests/safety/test_runtime_state_hygiene.py": ("state/", "src/state/", "data/", "presets/"),
+}
+
 SOURCE_WIDE = {
     "tests/app/test_review_gateway_sync.py": ("src/",),
     "tests/app/test_runtime_stack_negative_p3_2.py": ("src/",),
@@ -79,7 +84,6 @@ SOURCE_WIDE = {
     "tests/review_gateway_service/test_wording_lookups.py": ("tests/phone_e2e/",),
     "tests/safety/test_forge_backend_isolation_safety.py": ("src/",),
     "tests/safety/test_no_archive_python_modules_under_src.py": ("src/",),
-    "tests/safety/test_runtime_state_hygiene.py": ("state/", "src/state/", "data/", "presets/"),
     "tests/system/test_architecture_enforcement_v2.py": ("src/",),
     "tests/system/test_ci_truth_sync_v2.py": (".github/", "tools/ci/", "docs/"),
     "tests/system/test_dev_environment_pins.py": ("src/", "tools/", ".github/", "constraints/"),
@@ -136,12 +140,14 @@ def module_names(relative: str) -> list[str]:
     return names
 
 
-def imported_names(path: Path, module: str) -> set[str]:
+def imported_names(path: Path, module: str, *, strict: bool = False) -> set[str]:
     """Absolute dotted names a module imports, ``from x import y`` giving both ``x`` and ``x.y``."""
 
     try:
         tree = ast.parse(path.read_text(encoding="utf-8-sig"))
     except (OSError, SyntaxError, UnicodeDecodeError):
+        if strict:
+            raise
         return set()  # the collection gate reports a file that does not parse
     return names_in(tree, module)
 
@@ -163,7 +169,7 @@ def names_in(tree: ast.Module, module: str) -> set[str]:
     return found
 
 
-def facades(changed: str, *, root: Path = ROOT) -> set[str]:
+def facades(changed: str, *, root: Path = ROOT, strict: bool = False) -> set[str]:
     """Sibling modules that import ``changed`` and whose name it extends: the split-out module's public face."""
 
     path = root / changed
@@ -173,13 +179,17 @@ def facades(changed: str, *, root: Path = ROOT) -> set[str]:
             continue
         relative = sibling.relative_to(root).as_posix()
         module = module_names(relative)[0]
-        if module_names(changed)[0] in imported_names(sibling, module):
+        if module_names(changed)[0] in imported_names(sibling, module, strict=strict):
             names.update(module_names(relative))
     return names
 
 
 def select(
-    changed: Iterable[str], *, root: Path = ROOT, active: Iterable[str] | None = None
+    changed: Iterable[str],
+    *,
+    root: Path = ROOT,
+    active: Iterable[str] | None = None,
+    strict: bool = False,
 ) -> list[str]:
     """The active census files to run for ``changed`` (repo-relative POSIX paths)."""
 
@@ -197,11 +207,11 @@ def select(
         if path.endswith(".py") and path.split("/")[0] in SOURCE_TREES and (root / path).is_file():
             if not path.endswith("conftest.py"):
                 targets.update(module_names(path))
-                targets.update(facades(path, root=root))
+                targets.update(facades(path, root=root, strict=strict))
 
     helpers = [p.relative_to(root).as_posix() for p in (root / "tests").rglob("*.py")]
     imports = {
-        relative: imported_names(root / relative, module_names(relative)[0])
+        relative: imported_names(root / relative, module_names(relative)[0], strict=strict)
         for relative in helpers
         if not relative.endswith("conftest.py")
     }
@@ -222,6 +232,59 @@ def select(
     selected.update(_naming(changed, tests, root=root))
     selected.update(split_by_cost(source_wide_triggers(changed, tests), root=root)[0])
     return sorted(selected - set(HOSTED_RUNNER_SKIPS))
+
+
+def shadow_selection(
+    changed: Iterable[str],
+    *,
+    event: str,
+    root: Path = ROOT,
+    active: Iterable[str] | None = None,
+) -> dict[str, object]:
+    """Measure the local selector without controlling CI execution. Counts are test *files*, not nodes.
+
+    Unknown edges conservatively select the full census. Strict parsing keeps broken test/helper/facade
+    imports from silently disappearing, while the local early-warning command retains its existing behaviour.
+    """
+
+    import harness_policy
+
+    files = sorted({path.replace("\\", "/").removeprefix("./") for path in changed})
+    tests = sorted(set(census_shards.active_test_files(root) if active is None else active))
+    reason = f"{event}: not a pull request" if event != "pull_request" else ""
+    if not reason:
+        reason = harness_policy.run_all_reason(files)
+    if not reason:
+        for path in files:
+            name = Path(path).name
+            if path.startswith("tools/ci/") or name.startswith("requirements"):
+                reason = f"{path} can affect the full census"
+                break
+    selected = tests
+    if not reason:
+        try:
+            for path in files:
+                if path.endswith(".py"):
+                    imported_names(root / path, module_names(path)[0], strict=True)
+            selected = select(files, root=root, active=tests, strict=True)
+        except (
+            OSError,
+            SyntaxError,
+            UnicodeDecodeError,
+            ValueError,
+            subprocess.CalledProcessError,
+        ) as exc:
+            reason = f"selector could not read or parse its inputs: {exc}"
+        if not reason and not selected:
+            reason = "empty selection"
+    if reason:
+        selected = tests
+    return {
+        "selected_files": selected,
+        "selected_count": len(selected),
+        "full_count": len(tests),
+        "fallback_reason": reason,
+    }
 
 
 def _naming(changed: Sequence[str], tests: set[str], *, root: Path) -> set[str]:
@@ -258,6 +321,7 @@ def source_wide_triggers(
 
     table = {
         **SOURCE_WIDE,
+        **GIT_PATH_SCANS,
         **{t: tuple(f"{top}/" for top in tops) for t, tops in harness_policy.SOURCE_SCANS.items()},
     }
     active = set(tests)

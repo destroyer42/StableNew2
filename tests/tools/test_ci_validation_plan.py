@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -104,6 +105,32 @@ def test_the_plan_cli_writes_github_outputs_for_the_workflow(tmp_path: Path) -> 
     }
 
 
+def test_plan_cli_records_shadow_without_changing_execution_or_adding_routing_outputs(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "outputs"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "tools/ci/validation_plan.py"),
+            "--files",
+            "tools/ci/validation_plan.py",
+            "--github-output",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    plan = json.loads(completed.stdout)
+    shadow = plan["affected_shadow"]
+    assert shadow["full_count"] > 0
+    assert shadow["selected_count"] == len(shadow["selected_files"]) == shadow["full_count"]
+    assert "tools/ci/validation_plan.py" in shadow["fallback_reason"]
+    assert plan["full_census"] and not plan["cheap_path"] and plan["harness_skip"] == []
+    assert "shadow" not in out.read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("event", ["schedule", "workflow_dispatch"])
 def test_periodic_and_manual_events_are_always_a_full_census(tmp_path: Path, event: str) -> None:
     values = _run_cli(tmp_path, "--event", event, "--files", "docs/x.md")
@@ -202,7 +229,7 @@ def test_main_has_a_periodic_census_post_merge_runs_manual_dispatch_and_one_work
     None
 ):
     triggers = WORKFLOW[WORKFLOW.index("\non:") : WORKFLOW.index("\nconcurrency:")]
-    assert "cron:" in triggers and "1,3,5" in triggers  # Monday/Wednesday/Friday
+    assert 'cron: "0 7 * * *"' in triggers  # daily
     assert "workflow_dispatch:" in triggers
     assert (
         "push:\n    branches: [ main ]" in triggers
