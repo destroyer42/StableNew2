@@ -40,6 +40,7 @@ class InlineThreads:
 @pytest.fixture(autouse=True)
 def inline_threads(monkeypatch):
     monkeypatch.setattr(care, "get_thread_registry", InlineThreads)
+    monkeypatch.setattr(care, "OFF_DISK_BACKUP_DIR", None)  # never the real D: drive
 
 
 def _start(database: Path | None, running: list[str] | None = None):

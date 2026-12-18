@@ -96,12 +96,166 @@ def test_a_database_that_never_stops_changing_gives_up(tmp_path) -> None:
     assert _files(path) == []
 
 
-def test_only_the_two_newest_copies_are_kept(database) -> None:
+def test_without_a_second_drive_only_the_two_newest_copies_are_kept(database) -> None:
     made = [backup.back_up(database, job_running=_idle, now=NOW + DAY * day) for day in range(4)]
 
     assert [outcome.status for outcome in made] == ["made"] * 4
     assert [item.path for item in backup.verified_backups(database)] == [made[3].path, made[2].path]
     assert len(_files(database)) == 2
+
+
+def _second_drive(tmp_path: Path) -> Path:
+    """A stand-in for D:\\StableNew-Backups\\daily; its parent exists, as the real one does."""
+
+    parent = tmp_path / "second-drive" / "StableNew-Backups"
+    parent.mkdir(parents=True)
+    return parent / "daily"
+
+
+def _names(folder: Path) -> list[str]:
+    return sorted(path.name for path in folder.iterdir()) if folder.exists() else []
+
+
+def test_the_second_drive_keeps_seven_and_c_keeps_the_newest_one(database, tmp_path) -> None:
+    off = _second_drive(tmp_path)
+    survivor = off.parent / "jobs-before-compact-20261218T003056Z.sqlite3"
+    survivor.write_bytes(b"the JOBDB-COMPACT backup")
+    (off.parent / "jobs-20200101T000000Z.sqlite3").write_bytes(b"older, not ours to judge")
+
+    made = [
+        backup.back_up(database, job_running=_idle, now=NOW + DAY * day, off_disk_dir=off)
+        for day in range(9)
+    ]
+
+    assert [outcome.status for outcome in made] == ["made"] * 9
+    assert all(outcome.detail == "" for outcome in made)
+    kept = [item.path for item in backup.verified_backups(database, off)]
+    assert kept == [outcome.path for outcome in reversed(made[2:])]  # the 7 newest, on D:
+    assert all(item.path.parent == off for item in backup.verified_backups(database, off))
+    assert [item.path.name for item in backup.verified_backups(database)] == [made[8].path.name]
+    assert backup.check_database(made[8].path).ok is True
+    assert survivor.read_bytes() == b"the JOBDB-COMPACT backup"  # only our own files are pruned
+    assert (off.parent / "jobs-20200101T000000Z.sqlite3").exists()  # even a lookalike one level up
+
+
+def test_pruning_on_the_second_drive_never_touches_other_files_in_the_folder(
+    database, tmp_path
+) -> None:
+    off = _second_drive(tmp_path)
+    off.mkdir()
+    others = [
+        "notes.txt",
+        "jobs.sqlite3",
+        "other-20261201T000000Z.sqlite3",
+        "jobs-before-compact-1.sqlite3",
+    ]
+    for name in others:
+        (off / name).write_bytes(b"not a daily copy")
+
+    for day in range(10):
+        backup.back_up(database, job_running=_idle, now=NOW + DAY * day, off_disk_dir=off)
+
+    assert [name for name in others if not (off / name).exists()] == []
+    assert len(backup.verified_backups(database, off)) == backup.KEEP_OFF_DISK_COPIES
+
+
+def test_a_missing_second_drive_falls_back_to_c_and_says_why(database, tmp_path) -> None:
+    off = tmp_path / "no-such-drive" / "StableNew-Backups" / "daily"
+
+    made = [
+        backup.back_up(database, job_running=_idle, now=NOW + DAY * day, off_disk_dir=off)
+        for day in range(3)
+    ]
+
+    assert [outcome.status for outcome in made] == ["made"] * 3
+    assert all("is missing" in outcome.detail and "C: only" in outcome.detail for outcome in made)
+    assert [item.path for item in backup.verified_backups(database)] == [made[2].path, made[1].path]
+    assert not (
+        tmp_path / "no-such-drive"
+    ).exists()  # nothing was created for a drive that is not there
+
+
+def test_a_second_drive_below_the_floor_falls_back_to_c(database, tmp_path, monkeypatch) -> None:
+    off = _second_drive(tmp_path)
+    size = database.stat().st_size
+    real = shutil.disk_usage
+
+    def usage(path):
+        return Usage(10**12, 0, size) if Path(path).is_relative_to(off.parent) else real(path)
+
+    monkeypatch.setattr(shutil, "disk_usage", usage)
+
+    outcome = backup.back_up(database, job_running=_idle, now=NOW, off_disk_dir=off)
+
+    assert outcome.status == "made" and outcome.path.parent == backup.backup_folder(database)
+    assert "twice the database size" in outcome.detail
+    assert _names(off) == []  # no partial left behind
+
+
+def test_a_second_drive_copy_that_fails_leaves_the_c_copy_and_no_partial(
+    database, tmp_path, monkeypatch
+) -> None:
+    off = _second_drive(tmp_path)
+
+    def broken(*_args, **_kwargs):
+        raise OSError("device not ready")
+
+    monkeypatch.setattr(shutil, "copyfile", broken)
+
+    outcome = backup.back_up(database, job_running=_idle, now=NOW, off_disk_dir=off)
+
+    assert outcome.status == "made" and "device not ready" in outcome.detail
+    assert outcome.path.exists() and _names(off) == []
+
+
+def test_at_most_one_copy_a_day_counts_the_second_drive_too(database, tmp_path) -> None:
+    off = _second_drive(tmp_path)
+    first = backup.back_up(database, job_running=_idle, now=NOW, off_disk_dir=off)
+
+    second = backup.back_up(
+        database, job_running=_idle, now=NOW + timedelta(hours=23), off_disk_dir=off
+    )
+
+    assert (second.status, second.path) == ("recent", first.path)
+
+
+def test_restore_drill_on_copies_only(tmp_path) -> None:
+    """The written procedure (docs/runbooks/job_database_backup_restore.md), run on a stand-in database."""
+
+    off = _second_drive(tmp_path)
+    live = tmp_path / "jobs.sqlite3"  # this test's own temporary database: never the real one
+    _make_database(live).close()  # closing checkpoints the log, as after the app closed
+    made = backup.back_up(live, job_running=_idle, now=NOW, off_disk_dir=off)
+    assert made.path.parent == off
+    connection = sqlite3.connect(live)  # work done after the backup, which the restore loses
+    connection.execute("INSERT INTO jobs(body) VALUES ('after the backup')")
+    connection.commit()
+    connection.close()
+    assert _count(live) == 401
+    _damage(live)  # then the live file is damaged
+    assert backup.check_database(live).ok is False
+
+    # 1. Set the damaged files aside (never delete them).
+    aside = tmp_path / "aside"
+    aside.mkdir()
+    for suffix in ("", "-wal", "-shm"):
+        piece = live.with_name(live.name + suffix)
+        if piece.exists():
+            shutil.move(str(piece), str(aside / piece.name))
+    # 2. Copy the newest backup to the database's name; 3. check the result before the app starts.
+    newest = backup.all_verified_backups(live, off)[0]
+    shutil.copyfile(newest.path, live)
+
+    assert backup.check_database(live).ok is True
+    assert _count(live) == 400  # the rows as the backup had them
+    with sqlite3.connect(live) as connection:
+        assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert (
+            connection.execute("SELECT body FROM jobs WHERE job_id = 1")
+            .fetchone()[0]
+            .startswith("000000")
+        )
+    assert (aside / live.name).exists()  # the damaged file is still there
 
 
 def test_the_copy_just_made_is_kept_when_the_clock_went_backwards(database) -> None:
