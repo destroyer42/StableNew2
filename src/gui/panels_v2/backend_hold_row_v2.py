@@ -84,10 +84,7 @@ class BackendHoldRow(ttk.Frame):
         """The video-backend hold record, or ``None`` when nothing is held for it (or it cannot be read)."""
 
         queue = getattr(self._service(), "job_queue", None)
-        try:
-            return video_backend_hold_info(queue) if queue is not None else None
-        except Exception:  # noqa: BLE001 - a row that cannot read the queue stays hidden
-            return None
+        return video_backend_hold_info(queue) if queue is not None else None
 
     def refresh(self) -> bool:
         """Show or hide the row from the queue's hold; returns whether it is shown."""
