@@ -350,4 +350,3 @@ Per-PR records stay in `docs/Subsystems/Runtime/` as historical evidence. They m
 | `docs/Subsystems/Runtime/DIAG-GPU-150_Three_Losses_in_11_Hours_and_the_Hang_Recorder.md` | 2026-10-20/21: three losses in 11 hours, failing CUDA call differs each time, NVML hang recorder, PCIe Gen3 isolation protocol |
 | [DIAG-GPU-160](DIAG-GPU-160_PCIe_Gen4_Resolution.md) | Owner-accepted resolution after forcing PCIe Gen4 on 2026-11-22 |
 | `docs/audits/2026-10-16_repo_audit_and_roadmap.md` | Audit B2, B3, B7, B9, B10 and the P3 plan referenced above |
-| [Job database backup and restore](../../runbooks/job_database_backup_restore.md) | Daily copies on D:, restore steps and drill (BACKUP-OFF-DISK) |
