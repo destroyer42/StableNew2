@@ -94,7 +94,6 @@ def plan_for_driver(
     *,
     join_blend_frames: int = 0,
     use_cache: bool = False,
-    max_part_frames: int | None = None,
     engine: tuple[str, str] | None = None,
 ) -> WholeDriverPlan:
     """The plan of a driver that supplies ``driver_frames`` frames at the clip's rate, from the catalog's own policy."""
@@ -111,7 +110,6 @@ def plan_for_driver(
         continuation=later,
         join_blend_frames=join_blend_frames,
         cache=use_cache,
-        max_part_frames=max_part_frames,
     )
 
 

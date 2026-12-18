@@ -140,13 +140,11 @@ def plan_whole_driver(
     join_blend_frames: int = 0,
     cache: bool = False,
     max_frames: int = WHOLE_DRIVER_MAX_FRAMES,
-    max_part_frames: int | None = None,
 ) -> WholeDriverPlan:
     """The deterministic plan for following ``driver_frames`` driver frames (at the clip's rate, after the operator's
     window and rate conversion).  ``policy`` is the first segment's engine; ``first`` and ``continuation`` are the
     ``(workflow_id, version)`` the first and every later segment run.  :class:`WholeDriverRefused` when it cannot be
-    done.  ``max_part_frames`` caps each part below the engine's own longest clip (the line-up's parts are at most
-    ``ALIGNED_MAX_PART_FRAMES``)."""
+    done."""
 
     if isinstance(driver_frames, bool) or not isinstance(driver_frames, int) or driver_frames < 1:
         raise WholeDriverRefused("driver", "The driving video has no frames to follow.")
@@ -163,7 +161,7 @@ def plan_whole_driver(
             f"The driving video holds {driver_frames / policy.fps:.1f} s; a clip is at least "
             f"{policy.minimum / policy.fps:.1f} s.",
         )
-    longest = policy.maximum if max_part_frames is None else min(policy.maximum, max_part_frames)
+    longest = policy.maximum
     per_segment = (longest - policy.offset) // policy.step
     if per_segment < 1:
         raise WholeDriverRefused(
