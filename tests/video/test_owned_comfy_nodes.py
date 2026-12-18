@@ -5,8 +5,10 @@ Temporary folders only; no test here touches a real ComfyUI install.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from dataclasses import replace
@@ -114,7 +116,8 @@ def test_launch_copies_the_listed_file_and_nothing_else(install) -> None:
     assert install.run() == {"stablenew_a.py": SHA}
     assert [p.name for p in install.nodes.iterdir()] == ["stablenew_a.py"]
     assert (install.nodes / "stablenew_a.py").read_bytes() == BODY  # LF, whatever the checkout has
-    assert {p.name for p in install.managed.iterdir()} == before  # no partial file left behind
+    after = {p.name for p in install.managed.iterdir()}
+    assert after == before | {owned_mod.OWNED_LEDGER}  # the record, and no partial file
     source = install.managed / "source"
     assert verifier.check_custom_nodes(source, [], {"stablenew_a.py": SHA}) == []
 
@@ -363,3 +366,117 @@ def test_the_backend_submits_a_declaring_job_only_when_the_node_is_ready(
         backend.execute(pipeline=Mock(), request=request)
     assert client.queue_prompt.called is ready
     assert (HOLD_CLASS in str(caught.value)) is not ready
+
+
+# ------------------------------------------------------------------ node care (VIDEO-04-NODE-CARE)
+
+
+def _delist(install, name: str) -> None:
+    data = json.loads(install.manifest.read_text(encoding="utf-8"))
+    data["custom_nodes"]["owned_files"].pop(name)
+    install.manifest.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _also_list(install, name: str) -> None:
+    (install.origin / name).write_bytes(BODY)
+    data = json.loads(install.manifest.read_text(encoding="utf-8"))
+    data["custom_nodes"]["owned_files"][name] = SHA
+    install.manifest.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_a_node_taken_off_the_list_is_removed_with_its_bytecode(install) -> None:
+    _also_list(install, "stablenew_b.py")
+    assert set(install.run()) == {"stablenew_a.py", "stablenew_b.py"}
+    cache = install.nodes / "__pycache__"
+    cache.mkdir()
+    (cache / "stablenew_b.cpython-313.pyc").write_bytes(b"old")
+    (cache / "stablenew_a.cpython-313.pyc").write_bytes(b"kept")
+    source = install.managed / "source"
+    third_party = install.nodes / "ComfyUI-GGUF.py"
+    third_party.write_bytes(b"x = 2\n")
+    _delist(install, "stablenew_b.py")
+    problems = verifier.check_custom_nodes(source, [], {"stablenew_a.py": SHA})
+    assert any(
+        "stablenew_b.py" in p for p in problems
+    )  # until the next launch the verifier reports it
+    assert install.run() == {"stablenew_a.py": SHA}
+    assert not (install.nodes / "stablenew_b.py").exists()
+    assert not (cache / "stablenew_b.cpython-313.pyc").exists()
+    assert (cache / "stablenew_a.cpython-313.pyc").exists() and third_party.exists()
+    assert sorted(p.name for p in install.nodes.glob("*.py")) == [
+        "ComfyUI-GGUF.py",
+        "stablenew_a.py",
+    ]
+    ledger = json.loads((install.managed / owned_mod.OWNED_LEDGER).read_text(encoding="utf-8"))
+    assert ledger == {"stablenew_a.py": SHA}
+    assert verifier.check_custom_nodes(source, [], {"stablenew_a.py": SHA}) == [
+        "unexpected custom node entry: ComfyUI-GGUF.py (this runtime carries no third-party nodes)"
+    ]
+
+
+def test_a_delisted_node_that_was_changed_or_never_installed_by_us_is_left_alone(install) -> None:
+    _also_list(install, "stablenew_b.py")
+    install.run()
+    (install.nodes / "stablenew_b.py").write_bytes(b"edited = 1\n")
+    (install.nodes / "stablenew_hand.py").write_bytes(BODY)  # unrecorded: not ours to delete
+    _delist(install, "stablenew_b.py")
+    install.run()
+    assert (install.nodes / "stablenew_b.py").read_bytes() == b"edited = 1\n"
+    assert (install.nodes / "stablenew_hand.py").exists()
+
+
+def test_an_unreadable_list_removes_nothing(install) -> None:
+    _also_list(install, "stablenew_b.py")
+    install.run()
+    install.manifest.write_text("{not json", encoding="utf-8")
+    assert install.run() == {}
+    assert (install.nodes / "stablenew_b.py").exists()
+
+
+def test_the_verifier_never_looks_inside_pycache(tmp_path) -> None:
+    body = b"NODE_CLASS_MAPPINGS = {}\n"
+    nodes = tmp_path / "custom_nodes"
+    (nodes / "__pycache__").mkdir(parents=True)
+    (nodes / "__pycache__" / "stablenew_a.cpython-313.pyc").write_bytes(b"stale")
+    (nodes / "__pycache__" / "other.pyc").write_bytes(b"stale")
+    (nodes / "stablenew_a.py").write_bytes(body)
+    owned = {"stablenew_a.py": hashlib.sha256(body).hexdigest()}
+    assert verifier.check_custom_nodes(tmp_path, [], owned) == []  # even when not allow-listed
+    assert verifier.absent_owned_nodes(tmp_path, owned) == []
+    # an owned name that exists only as bytecode is absent, not installed
+    (nodes / "stablenew_a.py").unlink()
+    assert verifier.check_custom_nodes(tmp_path, [], owned) == []
+    assert len(verifier.absent_owned_nodes(tmp_path, owned)) == 1
+
+
+def test_the_repository_folder_check_ignores_a_pycache_folder(tmp_path, monkeypatch) -> None:
+    manifest = verifier.load_manifest()["custom_nodes"]
+    folder = tmp_path / owned_mod.OWNED_NODE_SOURCE_DIR
+    folder.mkdir(parents=True)
+    for name in manifest["owned_files"]:
+        (folder / name).write_bytes((OWNED_NODES / name).read_bytes())
+    (folder / "__pycache__").mkdir()
+    (folder / "__pycache__" / "stablenew_x.cpython-313.pyc").write_bytes(b"stale")
+    assert verifier._owned_node_contract_problems(manifest, tmp_path) == []
+
+
+# Nodes written before the licence-note rule, and so without one; adding a note changes the file's listed SHA-256, which
+# the owner decides.  The test below fails when a file gains its note, so the entry is then removed.
+_LICENCE_NOTE_PENDING = {"stablenew_hold_frames.py", "stablenew_riflex_patch.py"}
+_LICENCE_NOTE = re.compile(r"licen[cs]e[: ]|licensed under", re.IGNORECASE)
+
+
+def _licence_note(path: Path) -> bool:
+    docstring = ast.get_docstring(ast.parse(path.read_text(encoding="utf-8"))) or ""
+    return bool(_LICENCE_NOTE.search(docstring))
+
+
+@pytest.mark.parametrize("name", sorted(owned_mod.load_owned_nodes()))
+def test_every_owned_node_carries_its_licence_note(name) -> None:
+    has_note = _licence_note(OWNED_NODES / name)
+    if name in _LICENCE_NOTE_PENDING:
+        assert not has_note, f"{name} now has a licence note: remove it from _LICENCE_NOTE_PENDING"
+    else:
+        assert has_note, (
+            f"{name}'s module docstring needs a licence note (see stablenew_time_to_move.py)"
+        )
