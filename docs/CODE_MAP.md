@@ -69,6 +69,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `frame_retention_service.py`: Run the video frame retention sweep in the background while the queue is empty (VID-FRAME, KEEP-SPACE)
 - `job_database_care.py`: Check the job database after startup and back it up while no job is running (AUDIT-02)
 - `live_update.py`: Update the live checkout to an approved ``origin/main`` commit and restart (LAUNCH-UPDATE-1)
+- `live_update_cli.py`: LAUNCH-UPDATE-CLI: update the live checkout from a terminal while StableNew is closed
 - `live_update_remote.py`: The phone side of a live update, on the PC (LAUNCH-UPDATE-2): the ``pc_status`` publish and ``admin_request``
 - `live_update_service.py`: The running app's side of a live update (LAUNCH-UPDATE-1): switch, rate limit, drain, hand-off and receipt
 - `motion_prompts.py`: The one motion-prompt source of a running app, shared by the desktop Video Workflow tab and the phone (MOTION…

@@ -251,6 +251,7 @@ same preflight, wait, update, restart and rollback as the desktop button. The ph
 "health unconfirmed" when the old version, started again, did not report in within 180 s. Untick **Allow remote update** or
 revoke the phone to turn it off.
 
+Closed app: live_update_headless.md.
 State lives in `%LOCALAPPDATA%\StableNew\live-update` (`intent.json`, `result.json`, `started.json`,
 `last_result.json`, `settings.json`, and the copy of the updater that ran), outside the checkout. Output, logs, packs,
 presets, `data\` and the `.venv` are not touched: a fast-forward changes only tracked files that differ between the
