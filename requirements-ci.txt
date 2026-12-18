@@ -1,0 +1,9 @@
+# Hosted-CI-only packages (exact pins). Installed by .github/workflows/ci.yml next to requirements*.txt.
+#
+# opencv-python-headless is what makes the cv2 tests run on the hosted runners instead of skipping. It is the headless
+# build because ubuntu runners have no libGL. It is deliberately NOT in requirements.txt or requirements-dev.txt: a
+# developer machine already has `opencv-python` (the Windows runtime pins opencv-python==5.0.0.93 in
+# constraints/windows-py314-cu130.txt), and installing both distributions in one venv makes them clash on `cv2`.
+# Keep the version equal to the runtime pin.
+
+opencv-python-headless==5.0.0.93

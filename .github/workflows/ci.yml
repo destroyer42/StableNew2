@@ -170,13 +170,14 @@ jobs:
         cache-dependency-path: |
           requirements.txt
           requirements-dev.txt
+          requirements-ci.txt
 
     - name: Install pip tools
       if: steps.plan.outputs.cheap_path != 'true'
       run: |
         python -m pip install --upgrade pip
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-        pip install -r requirements-dev.txt
+        pip install -r requirements-dev.txt -r requirements-ci.txt
 
     - name: Verify repository completeness
       if: steps.plan.outputs.cheap_path != 'true'
@@ -300,6 +301,7 @@ jobs:
         cache-dependency-path: |
           requirements.txt
           requirements-dev.txt
+          requirements-ci.txt
 
     - name: Install system deps for Tk (required for GUI tests)
       run: |
@@ -314,7 +316,7 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-        pip install -r requirements-dev.txt
+        pip install -r requirements-dev.txt -r requirements-ci.txt
 
     - name: Run census shard ${{ matrix.shard }} of 5 (Xvfb)
       uses: GabrielBB/xvfb-action@86d97bde4a65fe9b290c0b3fb92c2c4ed0e5302d  # v1
@@ -423,12 +425,13 @@ jobs:
         cache-dependency-path: |
           requirements.txt
           requirements-dev.txt
+          requirements-ci.txt
 
     - name: Install pinned tools
       shell: bash
       run: |
         python -m pip install --upgrade pip
-        pip install -r requirements.txt -r requirements-dev.txt
+        pip install -r requirements.txt -r requirements-dev.txt -r requirements-ci.txt
 
     - name: Run the Windows platform-contract lane (shard ${{ matrix.shard }} of 3)
       shell: bash
@@ -470,6 +473,7 @@ jobs:
         cache-dependency-path: |
           requirements.txt
           requirements-dev.txt
+          requirements-ci.txt
 
     - name: Install FFmpeg and system deps for Tk
       run: |
@@ -484,7 +488,7 @@ jobs:
     - name: Install pip tools
       run: |
         python -m pip install --upgrade pip
-        pip install -r requirements.txt -r requirements-dev.txt
+        pip install -r requirements.txt -r requirements-dev.txt -r requirements-ci.txt
 
     - name: Run the FFmpeg-guarded tests (Xvfb)
       uses: GabrielBB/xvfb-action@86d97bde4a65fe9b290c0b3fb92c2c4ed0e5302d  # v1

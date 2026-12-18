@@ -187,3 +187,25 @@ def test_the_import_guard_detects_an_undeclared_module(tmp_path: Path, monkeypat
         )
     finally:
         probe.unlink()
+
+
+def test_hosted_ci_installs_the_headless_opencv_pin_that_matches_the_runtime() -> None:
+    ci_only = {canonicalize_name(r.name): r for r in _requirements("requirements-ci.txt")}
+    headless = ci_only["opencv-python-headless"]
+    runtime = {
+        canonicalize_name(r.name): r for r in _requirements("constraints/windows-py314-cu130.txt")
+    }
+
+    assert [s.operator for s in headless.specifier] == ["=="]
+    assert headless.specifier == runtime["opencv-python"].specifier
+    # A developer machine has opencv-python; both distributions in one venv clash on cv2.
+    dev_and_runtime = {
+        canonicalize_name(r.name)
+        for rel in ("requirements-dev.txt", "requirements.txt")
+        for r in _requirements(rel)
+    }
+    assert not {"opencv-python-headless", "opencv-python"} & dev_and_runtime
+
+    ci = _read(".github/workflows/ci.yml")
+    assert ci.count("-r requirements-ci.txt") == 4  # required, census shards, windows, ffmpeg lane
+    assert ci.count("          requirements-ci.txt") == 4  # cache-dependency-path of each
