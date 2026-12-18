@@ -475,6 +475,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `__init__.py`: Namespace for V2 panel re-exports
 - `api_failure_visualizer_v2.py`: API Failure Visualizer for the Debug Hub
 - `asset_readiness_tab_v2.py`: Read-only asset readiness tab for the Debug Hub (PR-ASSET-130)
+- `backend_hold_row_v2.py`: One row above the job list while the video-backend hold is in force
 - `batch_rows_v2.py`: One row per idle-GPU inbox batch (IDLE-GPU-100 section 4), above the job list of the Queue panel
 - `debug_hub_panel_v2.py`: Unified Debug Hub panel for StableNew V2
 - `history_variation_panel.py`: Pipeline-tab editor for a "Regenerate with Changes" variation (PR-HISTORY-610A)
