@@ -200,7 +200,9 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         TI2V_LONGER,
         TI2V_COPY,
     ]
-    assert len(registry.list_offerable_specs("comfy")) == 82  # MOVE-A: Wan-Move; VIDEO-07A: MAGREF; VIDEO-10A: Time-to-Move
+    assert (
+        len(registry.list_offerable_specs("comfy")) == 82
+    )  # MOVE-A: Wan-Move; VIDEO-07A: MAGREF; VIDEO-10A: Time-to-Move
 
 
 def test_registry_runs_the_approved_version_without_opt_in_and_keeps_older_ones_gated() -> None:
