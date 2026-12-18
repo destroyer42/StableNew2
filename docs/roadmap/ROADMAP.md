@@ -4,7 +4,7 @@ Every piece of proposed work that is still open has one row here, so a compactio
 lose it. Session notes and chat summaries are not the plan; this file on `main` is. `STATUS.md` says what exists and holds
 the standing decisions; open pull requests and the session list say what is being worked on now.
 
-Reconciled with main at: bf857772
+Reconciled with main at: 70e96571
 
 **States:** `ready` can start on a free slot. `waits` needs the named item or a PC run first. `rob` needs Rob's yes or answer.
 `held` is parked; do not start it. "Prompt" means a paste-ready brief, whose shared rules and merge rule apply.
@@ -33,14 +33,9 @@ by closing. After it, the sections below keep their own order: video, 64 GB plan
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
-| JOBDB-COMPACT | Run `tools/compact_job_database.py` on the live job database (5.7 GB): dry run, then `--apply --code`, with a backup in `D:\StableNew-Backups`; record the size before and after. Rob asked for the run on 17 December | rob | StableNew fully closed for the whole run (about 23 GB free needed on C: and on the backup drive) | [research](research/job_database_trim.md) |
-| BACKUP-OFF-DISK | The daily job-database backup goes to a second drive (`D:\StableNew-Backups`) and keeps more than two copies; today both copies sit in `state/backups` on C: beside the live file (`job_database_backup.py` `KEEP_COPIES = 2`). Includes a restore drill on a copy | ready | No prompt written | [research](research/job_database_trim.md) |
-| CI-MAIN-PARITY | Pull requests check the same skip ceilings and shard lists as main, and a reused-evidence run cannot stand in for a red full run. Main's full run was red from 16 December 12:28 UTC (skip ceiling 16 against 17 skips; a test file in no shard) while every push showed a green reuse run. Also decide with Rob: branch protection `strict` and applied to admins (two direct pushes on 13 December) | ready | No prompt written; Rob's yes for the branch-protection part | [research](research/repo_audit.md) |
 | AUDIT-15A | Daily full run on main and a shadow record of affected-test selection | ready | Rob reviews | [prompt](packages-audit.md) |
 | COMFY-0482-HOME | Move fully to ComfyUI 0.48.2 (Rob, 17 December: "transition fully to the new comfyui version, and retire/delete old or duplicate things"): move the live install out of `qual/video-01/kept` to `ManagedComfy\v0.48.2-py313`, repoint `comfy_command` / `comfy_workdir`, make `config/managed_comfy_runtime.json` and its constraints file 0.48.2, run the hold-frames and runtime verifier check on it (VIDEO-04-PC-CHECK passed on 0.38.0 only), then remove the 0.37.0 and 0.38.0 installs. A venv does not survive a folder move: rebuild it or keep the path | ready | The app and its ComfyUI closed for the move; Rob's yes before the old installs and `settings.json.before-video-02` are deleted | [research](research/video_pathway.md) |
-| D-DRIVE-SPACE | Free space on D: (115 GB free of 1.9 TB on 17 December, against about 112 GB of planned downloads for VIDEO-03B, VIDEO-11 and V64-CHAR-LORA): delete retired-engine models, duplicates and finished experiment output from a measured list, and set a floor below which no download starts | rob | Rob's yes to the delete list | [research](research/video_pathway.md) |
-| AI-LOOK-SCORING | A fair scorecard for the AI defect finder: count a reasonless Delete the same way as a reasonless Keep, stop a typed "other" reason counting as a defect (`src/review/ai_look_join.py` lines 62, 118 and 279), and report how often it flags kept against deleted pictures (33% against 39% on 17 December). Until the report shows it separates them, build nothing new on the AI finding, and Rob decides whether the phone chip, the one-tap Delete reason and "What next?" (PRs 812, 816, 817) keep using it | ready | No prompt written; Rob's decision on the three phone features | [research](research/repo_audit.md) |
-| EXPERIMENT-PRECHECK | A harness does not register a blind sitting when the run missed its own acceptance or its arms were not like for like (pilot 2: 11,931 MiB against a limit of 11,776 and differing repeats; MAGREF: one arm had a driver video); it says so in the report instead, so Rob rates only runs that can answer their question | ready | No prompt written | [research](research/video_pathway.md) |
+| D-DRIVE-SPACE | Free space on D: (115 GB free of 1.9 TB on 17 December, against about 112 GB of planned downloads for VIDEO-03B, VIDEO-11 and V64-CHAR-LORA): delete retired-engine models, duplicates and finished experiment output from a measured list, and set a floor below which no download starts. Done in part on 17 December (D: 115 to 211 GB free); left: `wan_move_pilot` (16 GB of models the movement pilots use, 4.8 GB run folder) and groups B and C in `~/qual/d-drive-delete-list-2026-12-17.md` | rob | Rob's yes to the rest of the delete list | [research](research/video_pathway.md) |
 | REPO-PUBLIC | `destroyer42/StableNew2` is public with secret scanning, push protection and Dependabot off, and the 120 prompt-pack files removed in PR 824 are still in its history. Decide: make it private, or turn the three on and accept the history | rob | Rob's decision | [research](research/repo_audit.md) |
 | COMFY-0482-START-TIMEOUT | Find why ComfyUI 0.48.2 twice in a row logged "Starting server" and did not answer HTTP within 180 s (16 December, 05:37 to 05:45; both retries and every later start were fine) | ready | No prompt written | [research](research/video_pathway.md) |
 | LOG-NOISE | Quiet `learning_controller` "pipeline section MISSING" (6,672 of 9,571 warnings in four days), so the log keeps more than about four days and real warnings show | ready | No prompt written | [research](research/repo_audit.md) |
@@ -134,6 +129,8 @@ Rules, lanes and overlaps: [packages-audit.md](packages-audit.md).
 | USAGE-REPORT-MATCH | `tools/usage_report.py --match ""` alone errors and needs `--since-commit`; fix it or the brief wording | ready | No prompt written | [research](research/repo_audit.md) |
 | CI-FLAKE-TREE-KILL | `test_managed_process.py::test_run_bounded_timeout_kills_the_whole_process_tree` flaked once on hosted windows-shard (2) (PR 921, "assert False is True") | waits | A second sighting | [research](research/repo_audit.md) |
 | DOCS-PRUNE-TIMINGS | `TESTING_AND_CI.md` should mention `census_shards.py prune-timings` (PR 909) | waits | The doc being condensed below its size cap | [research](research/repo_audit.md) |
+| BACKUP-C-ONLY-NOTICE | When the daily backup stays on C: only for more than a day or two (D: missing or full), Rob sees it on the phone and PC, not only in the app log | ready | No prompt written | [runbook](../runbooks/job_database_backup_restore.md) |
+| CI-FLAKY-OUTBOX | `tests/app/test_review_gateway_outbox_reader.py::test_a_request_reaches_the_handler_within_a_second_while_a_slow_publish_runs` failed once on Windows CI (PR 933, "the sync worker is publishing") and passed on rerun: make it deterministic | ready | No prompt written | [research](research/repo_audit.md) |
 
 ## Phone redesign
 
@@ -177,13 +174,21 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PC-REPORTS | The reliability report on the real job database (AUDIT-10), and AUDIT-21A's expected saving of about 57 MB | rob | Rob running them | [research](research/repo_audit.md) |
 | PC-LEARNED-FIX | Six checks of the Learned screens on the real phone (PR 871) | rob | Rob on his phone; the phone app has had it since the 13 December deploy of 91b7790d | [checklist](../runbooks/phone_real_device_checklist.md) |
 | PC-WARM-FAMILY | GPU check of PR 876: a full-picture clip, then start-and-end within 120 s, is warm | ready | An idle-GPU slot; the PC app has carried PR 876 since the 16 December restart | [plan](research/video_64gb.md) |
-| TOKEN-STARTUP | Shrink what a session loads at start (about 73k tokens) | rob | Rob choosing among the proposals made on the PC | [research](research/token_use.md) |
+| BACKUP-OFF-DISK-CHECK | After the PC app update that carries PR 933: the first daily copy lands in `D:\StableNew-Backups\daily` and `state/backups` holds one copy; optionally a restore drill on a real backup copy in a scratch folder (`integrity_check`) | rob | Rob updating the PC app | [runbook](../runbooks/job_database_backup_restore.md) |
+| CI-BRANCH-PROTECT | Branch protection on main: `strict` and applied to admins (two direct pushes on 13 December) | rob | Rob's decision | [research](research/repo_audit.md) |
+| AI-LOOK-PHONE-DECISION | With PR 934's flag rates, Rob decides whether the phone chip, the one-tap Delete reason and "What next?" (PRs 812, 816, 817) keep using the AI finding | rob | Rob's decision | [research](research/repo_audit.md) |
 | PHONE-ADMIN-GRANT | Rob's phone lacks the "admin" pairing grant, so the phone's PC status view hides "Update" (`status.js` canUpdate); the grant is offered from the PC app's Update dialog. Pair it, or decide the phone should say why the button is missing | rob | Rob's choice | [design](../work_packages/LAUNCH-UPDATE_remote_restart.md) |
 
 ## Closed
 
 | Id | How it closed |
 |---|---|
+| JOBDB-COMPACT | Run by the review session on 17 December 19:34 EST with Rob's go: 5,692.6 MB to 4,504.8 MB, no job deleted; backup `D:\StableNew-Backups\jobs-before-compact-20261218T003056Z.sqlite3` (Rob deletes it after 16 January 2027) |
+| BACKUP-OFF-DISK | PR 933, 17 December: daily copy to `D:\StableNew-Backups\daily` (7 kept, 1 on C:), C:-only fallback with a log line, restore drill test and runbook. Left over: BACKUP-OFF-DISK-CHECK, BACKUP-C-ONLY-NOTICE |
+| CI-MAIN-PARITY | PR 935, 18 December: PR census parity and full-run evidence precedence. Left over: CI-BRANCH-PROTECT (Rob) |
+| AI-LOOK-SCORING | PR 934, 18 December: scoring denominators corrected and flag rates reported. Left over: AI-LOOK-PHONE-DECISION (Rob) |
+| EXPERIMENT-PRECHECK | PR 936, 18 December: experiment sittings are prechecked before registration |
+| TOKEN-STARTUP | PR 932, 17 December: one 200k stop line, brief rules, smaller start-up |
 | COMFY-0482-PICKER | PR 927, 17 December: the 0.48.2 versions are the picker default; validation passed (3 clips, no warnings). Left over: COMFY-0482-APPROVE, COMFY-0482-TWOSHOT |
 | VIDEO-0482-CANNY-TIMING | PR 929, 17 December: the Canny copies 1.2.0 and 1.3.0 take a driving video on 0.48.2 |
 | RIFE-CONT-UNSMOOTHED | PR 928, 17 December: RIFE failures now name the exit code and output tails. The cause of the 13 December failure was not found; reopen if it recurs with the new message |
