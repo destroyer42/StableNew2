@@ -1,5 +1,7 @@
 # FACE-QUALITY-CHECK: advisory face and eye quality screen
 
+Status: open
+
 Owner ask (19 Dec): detect coloured eye whites, face artifacts, or faces that just look bad. "I do want it."
 
 ## Step 1 (this PR): `sclera_colour`, CPU only
