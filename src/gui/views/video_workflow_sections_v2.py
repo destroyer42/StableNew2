@@ -32,6 +32,7 @@ from src.state.output_routing import (
     OUTPUT_ROUTE_TESTING,
 )
 from src.video.library_file_picks import library_choices
+from src.video.motion_library.store import LibraryError
 from src.video.motion_presets import MOTION_PROMPT_CONTROL
 
 _MOTION_PROFILES = ("gentle", "balanced", "dynamic")
@@ -423,5 +424,9 @@ def _library_files(tab: Any, name: str) -> list[tuple[str, str]]:
 
     try:
         return library_choices(tab._library_controller().motion_library(), name)
-    except Exception:  # noqa: BLE001 - no library configured: the field stays a typed path
+    except (
+        LibraryError,
+        OSError,
+        RuntimeError,
+    ):  # no library configured: the field stays a typed path
         return []

@@ -17,6 +17,7 @@ from typing import Any, Final
 
 from src.app.phone_control.plan import ActionRefused
 from src.app.phone_control.sections_follow import MAX_ID
+from src.video.motion_library.store import LibraryError
 from src.video.workflow_controls import file_sha256, operator_controls
 
 ASSET_SUFFIX: Final = "_asset"
@@ -75,7 +76,12 @@ def resolve(video: Any, spec: Any, picks: Mapping[str, Any]) -> dict[str, str]:
         raise ActionRefused("setting_unknown")
     try:
         store = video.motion_library()
-    except Exception as exc:  # noqa: BLE001 - no library configured, or one that cannot be read
+    except (
+        LibraryError,
+        OSError,
+        RuntimeError,
+        ValueError,
+    ) as exc:  # no library configured, or one that cannot be read
         raise ActionRefused("video_unavailable") from exc
     found: dict[str, str] = {}
     for item in controls:
@@ -105,7 +111,7 @@ def _path(store: Any, asset_id: str, digest: str, label: str) -> str:
     )
     try:
         asset = store.get(asset_id)
-    except Exception as exc:  # noqa: BLE001
+    except (LibraryError, OSError, KeyError, ValueError) as exc:
         raise gone from exc
     if asset is None:
         raise gone
