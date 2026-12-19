@@ -64,7 +64,7 @@ export const core =
       "too_many_pending": "too many requests from this phone are waiting",
       "already_decided": "it is already kept or deleted"
     },
-    "unsent": "{n} saved on this phone", "lost": "Needs you: {n}", "undone": "Undone", "undo": "Undo",
+    "undone": "Undone", "undo": "Undo",
     "request_lost": "Needs you: a request", "decision_lost": "Needs you: a decision",
     "choice": { "favorite": "Favorite", "keep": "Keep", "lane": "Lane", "delete": "Delete" },
     "was_not_saved": "Needs you: {choice}", "not_accepted": "the PC did not accept it",

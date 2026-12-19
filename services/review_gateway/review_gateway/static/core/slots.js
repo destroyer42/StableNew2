@@ -6,7 +6,6 @@ const NAMES = Object.freeze([
   "home.top", // render ({status}): above the review folders
   "home.bottom", // render: below them
   "home.prepare", // ask: promises to wait for before the home screen is drawn
-  "header.badges", // render: buttons in the header
   "tile.marks", // render ({item}): marks on a grid tile
   "item.status", // render ({item}): text added to the item's status line
   "item.info", // render ({item, other}): the "More info" panel; the triage puts later results in it

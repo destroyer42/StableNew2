@@ -4,7 +4,8 @@ import { settingsLink } from "./about.js";
 import { bus } from "./bus.js";
 import { closeSheet, el, show, view } from "./dom.js";
 import { t } from "./labels.js";
-import { flush, showRejected } from "./outbox.js";
+import { flush } from "./outbox.js";
+import { showRejected } from "./rejected.js";
 import { setTriage } from "./store.js";
 import { isStream } from "./text.js";
 

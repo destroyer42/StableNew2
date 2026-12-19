@@ -257,7 +257,7 @@ def test_repair_fetches_the_app_again_and_keeps_pairing_and_unsent_work(phone, g
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
     phone.get_by_role("button", name="Keep", exact=True).click()
-    expect(phone.locator("#unsent")).to_have_text("1 saved on this phone")
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text("Saved on this phone (1)")
     phone.evaluate("location.hash = '#/'")
     phone.get_by_role("button", name="Settings").click()
     # Something only the old copy has, so that its removal shows.
@@ -269,7 +269,7 @@ def test_repair_fetches_the_app_again_and_keeps_pairing_and_unsent_work(phone, g
     with phone.expect_event("load"):
         phone.get_by_role("button", name="Repair this app").click()
 
-    expect(phone.locator("#unsent")).to_have_text("1 saved on this phone")
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text("Saved on this phone (1)")
     assert any(cookie["name"] == "rg_session" for cookie in phone.context.cookies())
     wait_for(
         lambda: phone.evaluate(STORED).get(f"rg-shell-{version}") == shell_of(phone, version),

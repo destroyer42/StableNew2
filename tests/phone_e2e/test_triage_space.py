@@ -23,6 +23,7 @@ from playwright.sync_api import expect
 from tests.phone_e2e.harness import hook, pair, ready, release_held, swipe, wait_for
 from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_review_lanes_triage import chip, publish_lists
+from tests.review_gateway_service.labels_file import label
 
 #: The per-item actions that used to sit under the picture, by the workflow that holds them now.
 REWORK = [
@@ -259,7 +260,7 @@ def test_the_strip_says_what_is_unsent_and_holds_what_the_header_did(phone, gate
     phone.context.set_offline(True)
     swipe(phone, 220, 0)  # right: keep
     release_held(phone)
-    expect(strip.locator(".strip-status")).to_have_text("1 saved on this phone")
+    expect(strip.locator(".strip-status")).to_have_text(label("queue.chip.saved", n=1))
     check_room(phone, size[1], "with something unsent")
 
     hook(phone, "triage.more").click()
