@@ -1009,3 +1009,24 @@ def test_match_segment_colors_writes_new_files_in_order(tmp_path: Path) -> None:
     assert all(Path(r.path).is_file() for r in records)
     assert match_segment_colors([], reference, tmp_path / "none") == []
     shutil.rmtree(tmp_path / "matched")
+
+
+def test_the_release_is_told_whether_the_sequence_completed(tmp_path: Path) -> None:
+    """VIDEO-SEQ-WARM: a release callable that accepts ``completed`` learns the outcome; a plain one still works."""
+
+    seen: list[bool] = []
+
+    def release(completed: bool = False) -> dict[str, bool]:
+        seen.append(completed)
+        return {"released": True}
+
+    _executor(tmp_path, _plan(2), Segments(tmp_path), release_runtime=release).execute(
+        source_image_path=_source(tmp_path)
+    )
+    failing = tmp_path / "failing"
+    failing.mkdir()
+    with pytest.raises(RuntimeError):
+        _executor(failing, _plan(2), Segments(failing, fail_on=1), release_runtime=release).execute(
+            source_image_path=_source(failing)
+        )
+    assert seen == [True, False]

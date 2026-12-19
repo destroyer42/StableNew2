@@ -23,6 +23,7 @@ SQLite keeps every job lifecycle fact. The ledger written here is evidence and a
 
 from __future__ import annotations
 
+import inspect
 import logging
 import shutil
 from collections.abc import Callable, Mapping, Sequence
@@ -1040,7 +1041,7 @@ class VideoSequenceExecutor:
         if self._release_runtime is None:
             return
         try:
-            release = self._release_runtime()
+            release = _call_release(self._release_runtime, self._ledger.state == STATE_COMPLETED)
         except Exception as exc:  # noqa: BLE001 - one attempt; a failed release is recorded, never raised
             logger.exception("sequence-end runtime release failed")
             release = {
@@ -1050,6 +1051,18 @@ class VideoSequenceExecutor:
         if release is not None:
             self._ledger.runtime_release = dict(release)
             self._persist_quietly()
+
+
+def _call_release(
+    release: Callable[..., Mapping[str, Any] | None], completed: bool
+) -> Mapping[str, Any] | None:
+    """VIDEO-SEQ-WARM: tell a release callable that accepts it whether the sequence completed (it may keep warm)."""
+
+    try:
+        accepts = "completed" in inspect.signature(release).parameters
+    except (TypeError, ValueError):
+        accepts = False
+    return release(completed=completed) if accepts else release()
 
 
 def _terminal_state(exc: BaseException) -> str:
@@ -1219,18 +1232,21 @@ def run_sequence_stage(
             raise RuntimeError(f"segment {segment.index} produced no result")
         return SegmentRun(raw_result=sink[-1].to_variant_payload(), output_paths=tuple(paths))
 
-    def release_runtime() -> Mapping[str, Any] | None:
+    def release_runtime(completed: bool = False) -> Mapping[str, Any] | None:
         intent = runner._video_resolver.build_intent(stage_name, config_dict, has_source_image=True)
         backend = runner._video_resolver.resolve(stage_name, intent)
         release = getattr(backend, "release_for_sequence", None)
         if release is None:
             return None
-        released: Mapping[str, Any] = release(
-            [
-                (item.workflow_id, item.workflow_version)
-                for item in plan.segments
-                if item.workflow_id
-            ]
+        workflows = [
+            (item.workflow_id, item.workflow_version) for item in plan.segments if item.workflow_id
+        ]
+        try:
+            accepts = "completed" in inspect.signature(release).parameters
+        except (TypeError, ValueError):
+            accepts = False
+        released: Mapping[str, Any] = (
+            release(workflows, completed=completed) if accepts else release(workflows)
         )
         return released
 

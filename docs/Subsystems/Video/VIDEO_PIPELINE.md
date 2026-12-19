@@ -149,8 +149,8 @@ dependencies block; offline unknown/probe errors do not. Queue reserves nothing.
 low numeric RAM/VRAM warns/runs/records failure context; no CUDA/unreadable driver refuses, allocation failures visible.
 Owned flags verified against entrypoint; opaque/unsupported/external-unproven blocks. CK switch required/baseline excludes;
 both no pinned memory/dynamic VRAM. Prove listener/tree/server argv/startup, record PID/profile; switch releases owned
-idle child. Approved version mismatch warns. Release-after-job all exits owned-only; successful global warm hold120s,
-same workflow/version/PID, other job/transition releases, failure/cancel no hold. Registry watcher/shutdown quiesces,
+idle child. Approved version mismatch warns. Release-after-job owned-only; successful global warm hold120s,
+same workflow/version/PID, other job/transition releases, failure/cancel no hold; sequence end holds too. Watcher/shutdown quiesces,
 no stale PID stop. Verified warm reuse skips GPU probe/records it, misses other programs' new memory; cold/change probes.
 Frames-out ordered PNG/shared encode/frame+last hashes/reconciliation; missing/corrupt fails/no skipping. Standalone
 count mismatch records, sequence fails; RIFE uses PNGs. Seven-day Recycle Bin after dry-run consent/empty queue; retain
@@ -259,7 +259,7 @@ lineage/NJR: verify parent/plan/ledger/job/in-run paths/PNGs/hashes at admission
 or assembly only. Bad prefix refuses, no full fallback/automatic device-loss resume. Replay recomputes, records divergence.
 Assembly inside same job verifies order/overlap/count/size/hash; movie primary, segments retained. Colour match off,
 derived copies only/not identity repair. Cut RIFE chunks 200/keeps native on failure. Continue reuses verified same-rate/
-factor parent smooth prefix + new smoothing, otherwise whole-cut; records scope/reason/counts, extra lossy decode disclosed;
+factor parent smooth prefix + new smoothing, otherwise whole-cut; records scope/reason/counts, lossy decode noted;
 old plans unchanged. Guide/evidence below owns overlap, text inheritance, authoring and smoothing contracts.
 Draft edits never queue, revision/atomic/future-schema protection/changed-byte acceptance. Take v2 preserves v1 digests,
 always assembly/no colour/no SVD; exact handoff/hashed lead-in exempt from caps. Tree CAS/lock/2MB, Drop hides/no delete;
