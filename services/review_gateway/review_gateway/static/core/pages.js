@@ -4,17 +4,25 @@
 import { api } from "./api.js";
 import { el } from "./dom.js";
 import { t } from "./labels.js";
+import { take } from "./prime.js";
 
 const MOST = 500; // the gateway's page bound
 const KEPT = 40; // answers held to be asked for again
 const held = new Map(); // address -> the last full answer and its version
 
+// The address a page is held under: the question without the version.
+export const addressOf = (path, query, limit, after) =>
+  `${path}?${new URLSearchParams({ ...query, limit, ...(after ? { after } : {}) })}`;
+
+// PHONE-UX-21B: a page the phone saved last time, held as if it had been read.
+export const holdPage = (address, body) => held.set(address, structuredClone(body));
+
 async function page(path, query, limit, after) {
-  const params = new URLSearchParams({ ...query, limit, ...(after ? { after } : {}) });
-  const address = `${path}?${params}`;
+  const address = addressOf(path, query, limit, after);
   const last = held.get(address);
+  const params = new URLSearchParams(address.slice(path.length + 1));
   params.set("version", last?.version || "");
-  const body = await api(`${path}?${params}`);
+  const body = (await take(address)) ?? (await api(`${path}?${params}`));
   // A copy either way: what is on screen is marked with the phone's own unsent decisions, which may be taken back.
   if (body.unchanged) return { ...structuredClone(last), ...body };
   held.delete(address);

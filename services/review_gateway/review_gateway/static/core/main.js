@@ -14,6 +14,7 @@ import { backTarget, refresh, refreshFor, register, route } from "./router.js";
 import { watchFirstPicture } from "./screen.js";
 import { goBack } from "./select.js";
 import { slots } from "./slots.js";
+import { LOST, startUp, useSaved } from "./start.js";
 import { applyUpdate, onUpdate, register as registerWorker } from "./sw-client.js";
 
 const REFRESH_MS = 20000;
@@ -45,6 +46,7 @@ function keepSaved() {
 // Every feature is in place before the first screen. If one cannot be loaded, the page keeps its fallback text.
 async function start() {
   keepSaved();
+  const going = startUp(useSaved()); // PHONE-UX-21B: home from the saved lists, the one call on its way
   watchFirstPicture(bus);
   register({ pattern: "#/settings", tab: "more", render: (params, view) => showSettings(view) });
   register({ pattern: "#/kit", tab: "more", back: () => "#/settings", render: () => showKit() });
@@ -84,6 +86,9 @@ async function start() {
   const drawn = route();
   bus.emit("app:started");
   await drawn;
+  const started = await going;
+  if (started === LOST) bus.emit("session:lost"); // not paired: home was drawn from saved lists
+  else if (started) refresh(); // what was drawn from the saved lists is out of date
   startLive();
 }
 

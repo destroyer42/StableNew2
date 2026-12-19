@@ -1,6 +1,7 @@
 // The gateway's JSON API, and the key that makes a resent request the same request.
 
 import { wipeMedia } from "./media-cache.js";
+import { take } from "./prime.js";
 import { forgetSettings } from "./settings.js";
 
 export class ApiError extends Error {
@@ -12,6 +13,12 @@ export class ApiError extends Error {
 }
 
 export async function api(path, body) {
+  if (!body) {
+    // PHONE-UX-21B: what the one start-up call brought is used once, before asking again.
+    const held = await take(path);
+    if (held?.$missing) throw new ApiError(held.$missing, "none");
+    if (held !== undefined) return structuredClone(held);
+  }
   const response = await fetch(path, {
     method: body ? "POST" : "GET",
     credentials: "same-origin",
@@ -28,6 +35,7 @@ export async function api(path, body) {
   if (response.status === 401) {
     wipeMedia().catch((error) => console.warn("saved pictures", error));
     forgetSettings("rg.section.");
+    forgetSettings("rg.start"); // the saved home lists are this pairing's too
     forgetSettings("rg.step."); // Step through's marks (PB-4) are this phone's, for this pairing
   }
   if (!response.ok) throw Object.assign(new ApiError(response.status, data.error || "failed"), { reason: data.reason });
