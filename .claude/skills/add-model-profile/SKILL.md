@@ -35,8 +35,7 @@ profile. An ordinary checkpoint of an already supported family needs neither
 - [ ] Set `qualification_status` to what has really been run, and check the
       policy text that reads it.
 - [ ] Limit records in `src/image_backends/limit_records.json` (section 15).
-- [ ] Docs: the subsystem section, `docs/CODE_MAP.md` by its generator
-      (`python tools/generate_code_map.py`), and STATUS only for supported capabilities.
+- [ ] Docs: the subsystem section, nothing for the module map (generated on demand), and STATUS only for supported capabilities.
 - [ ] GPU qualification: a harness or numbered steps for the owner.
 
 ## Tests

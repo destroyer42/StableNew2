@@ -49,7 +49,7 @@ STATUS_BANNED_MARKERS = (
 REPO_PATH_PREFIXES = ("docs/", "src/", "tools/", "tests/", "scripts/", "config/", "constraints/")
 _BACKTICKED = re.compile(r"`([^`\s]+)`")
 
-#: The task map is hand-written navigation; the exhaustive module index is generated into docs/CODE_MAP.md.
+#: The task map is hand-written navigation; the exhaustive module index is generated on demand (tools/generate_code_map.py), not committed.
 TASK_MAP = "docs/CODEX_MAP.md"
 TASK_MAP_MAX_LINES = 60
 
@@ -188,7 +188,7 @@ def task_map_problems(root: Path = ROOT) -> list[str]:
     line_count = len(text.splitlines())
     if line_count > TASK_MAP_MAX_LINES:
         problems.append(
-            f"{TASK_MAP} has {line_count} lines; the cap is {TASK_MAP_MAX_LINES} (link to docs/CODE_MAP.md instead of listing modules)"
+            f"{TASK_MAP} has {line_count} lines; the cap is {TASK_MAP_MAX_LINES} (point at tools/generate_code_map.py instead of listing modules)"
         )
     problems.extend(_dead_references(root, TASK_MAP, text))
     return problems
