@@ -12,6 +12,13 @@ from src.controller.runtime_state import CancelToken
 
 SYSTEM_STATS_PATH = "/system_stats"
 OBJECT_INFO_PATH = "/object_info"
+#: Per-request read timeout for ``/system_stats`` (a trivial answer) and for ``/object_info``.  ComfyUI builds
+#: ``/object_info`` on every request and ``LoadImage``-style nodes stat every file of the input folder, so it
+#: grows with the runtime's input folder: 0.12 s with an empty one, 2.1 s with the 3,025 files (3.3 GB) the live
+#: StableNew runtime held on 2026-12-19, and past the old 5 s under disk load (COMFY-0482-READY).  A request that
+#: times out is still computed by the server, so a short timeout never reaches an answer.
+SYSTEM_STATS_REQUEST_TIMEOUT_SECONDS = 5.0
+OBJECT_INFO_REQUEST_TIMEOUT_SECONDS = 60.0
 
 
 def probe_comfy_endpoint(base_url: str, *, timeout: float = 0.5) -> str:
@@ -87,7 +94,8 @@ def wait_for_comfy_ready(
 
     deadline = time.monotonic() + max(timeout, 0.0)
     poll_delay = max(poll_interval, 0.01)
-    request_timeout = min(max(timeout, 0.01), 5.0)
+    request_timeout = min(max(timeout, 0.01), SYSTEM_STATS_REQUEST_TIMEOUT_SECONDS)
+    object_info_timeout = min(max(timeout, 0.01), OBJECT_INFO_REQUEST_TIMEOUT_SECONDS)
     system_stats_url = _build_url(base_url, SYSTEM_STATS_PATH)
     object_info_url = _build_url(base_url, OBJECT_INFO_PATH)
     last_error: Exception | None = None
@@ -109,7 +117,7 @@ def wait_for_comfy_ready(
         if system_error is None:
             probe_successes[SYSTEM_STATS_PATH] += 1
             probe_attempts[OBJECT_INFO_PATH] += 1
-            object_info_error = _probe_json_endpoint(object_info_url, timeout=request_timeout)
+            object_info_error = _probe_json_endpoint(object_info_url, timeout=object_info_timeout)
             if cancel_token is not None:
                 cancel_token.check_cancelled()
             if object_info_error is None:
