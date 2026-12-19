@@ -32,6 +32,12 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, Final, NamedTuple
 
+from src.video.finishing_controls import (
+    DEFAULT_SMOOTH_FACTOR,
+    DEFAULT_SMOOTH_METHOD,
+    SMOOTH_FACTOR_CHOICES,
+    SMOOTH_METHOD_CHOICES,
+)
 from src.video.motion_intent import (
     MOTION_PHRASE_MAX,
     MOTION_RECORD_MAX,
@@ -95,6 +101,8 @@ WRITE_ORDER: Final = (
     "negative",
     "seed",
     "smooth",
+    "smooth_method",
+    "smooth_factor",
     "helpers",
     "frame",
 )
@@ -109,6 +117,8 @@ _RECIPE_KEYS: Final = frozenset(
         "negative",
         "seed",
         "smooth",
+        "smooth_method",
+        "smooth_factor",
         "more_motion",
         "less_motion",
         "frame",
@@ -128,6 +138,8 @@ LABELS: Final[Mapping[str, str]] = {
     "negative": "Avoid",
     "seed": "Seed",
     "smooth": "Smooth playback",
+    "smooth_method": "Smoothing method",
+    "smooth_factor": "Smoothing factor",
     "more_motion": "More motion",
     "less_motion": "Less motion",
     "frame": "Start frame",
@@ -645,6 +657,29 @@ class _Plan:
         else:
             self.skip("smooth", value, "not on or off")
 
+    def smooth_choice(self, key: str, value: Any, choices: tuple[tuple[str, str], ...]) -> None:
+        """VIDEO-13-RECIPE-METHOD: the smoothing method or factor, written like the smoothing box beside it."""
+
+        label = LABELS[key]
+        names = dict(choices)
+        text = str(value).strip().lower() if isinstance(value, (str, int)) else ""
+        if self.rules.smooth:
+            self.skip(key, value, self.rules.smooth)
+        elif isinstance(value, bool) or text not in names:
+            self.skip(key, value, "not a choice this form has")
+        else:
+            self.add(Write(key, text, label, key, names[text]))
+
+    def smoothing(self, values: Mapping[str, Any]) -> None:
+        if "smooth" in values:
+            self.smooth(values["smooth"])
+        for key, choices in (
+            ("smooth_method", SMOOTH_METHOD_CHOICES),
+            ("smooth_factor", SMOOTH_FACTOR_CHOICES),
+        ):
+            if key in values:
+                self.smooth_choice(key, values[key], choices)
+
     def frame(self, value: Any) -> None:
         if self.rules.frame:
             self.skip("frame", value, self.rules.frame)
@@ -762,8 +797,7 @@ def plan(recipe: Any, form: FormFacts, context: ApplyContext) -> ApplyPlan:
                 run.text(key, values[key])
     if "seed" in values:
         run.seed(values["seed"])
-    if "smooth" in values:
-        run.smooth(values["smooth"])
+    run.smoothing(values)
     run.helpers(values)
     if "frame" in values:
         run.frame(values["frame"])
@@ -790,7 +824,7 @@ def plan(recipe: Any, form: FormFacts, context: ApplyContext) -> ApplyPlan:
 #: The keys of the three recipe forms (``recipe_forms.clip_form``; a test keeps them equal), helpers apart.
 TARGET_KEYS: Final[Mapping[str, frozenset[str]]] = {
     "make_video": frozenset(
-        {"workflow_id", "duration_seconds", "preset", "motion", "prompt", "negative", "seed", "smooth"}
+        {"workflow_id", "duration_seconds", "preset", "motion", "prompt", "negative", "seed", "smooth", "smooth_method", "smooth_factor"}
     ),
     "rerun_clip": frozenset(
         {"preset", "duration_seconds", "motion", "prompt", "negative", "seed", "more_motion", "less_motion"}
@@ -824,6 +858,9 @@ class SaveFacts:
     negative: str = ""
     seed: str = ""
     smooth: bool | None = None
+    #: The smoothing method and factor as the form holds them (``rife`` and ``auto`` are the defaults, left out).
+    smooth_method: str = DEFAULT_SMOOTH_METHOD
+    smooth_factor: str = DEFAULT_SMOOTH_FACTOR
     #: The helper slots in the panel's form (``[{"helper", "high", "low"}]``).
     helpers: Sequence[Mapping[str, Any]] = ()
     #: ``sharpest`` or ``last`` when the Continue hand-off is one of those; empty otherwise (a chosen frame).
@@ -859,6 +896,18 @@ def save_target(mode: str, rerun: bool) -> str:
     if mode in (TASK_CONTINUE, MODE_ROW):
         return "continue_clip"
     return "rerun_clip" if rerun and mode in (TASK_ANIMATE, TASK_BATCH) else "make_video"
+
+
+def _keep_smoothing(facts: SaveFacts, keep: Callable[[str, Any], None]) -> None:
+    """The smoothing keys of a save. Only a method or factor off the default is kept, so a RIFE/auto recipe is the
+    one it always was."""
+
+    if facts.smooth is not None:
+        keep("smooth", bool(facts.smooth))
+    if facts.smooth_method and facts.smooth_method != DEFAULT_SMOOTH_METHOD:
+        keep("smooth_method", facts.smooth_method)
+    if facts.smooth_factor and facts.smooth_factor != DEFAULT_SMOOTH_FACTOR:
+        keep("smooth_factor", facts.smooth_factor)
 
 
 def values_to_save(facts: SaveFacts) -> SavePlan:
@@ -915,8 +964,7 @@ def values_to_save(facts: SaveFacts) -> SavePlan:
         keep("negative", _flat(facts.negative))
     if facts.seed.strip().isdigit():
         keep("seed", int(facts.seed.strip()))
-    if facts.smooth is not None:
-        keep("smooth", bool(facts.smooth))
+    _keep_smoothing(facts, keep)
     if facts.frame:
         keep("frame", facts.frame)
     for number, slot in enumerate(facts.helpers[:MAX_HELPER_SLOTS], start=1):

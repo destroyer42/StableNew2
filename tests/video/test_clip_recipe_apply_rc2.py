@@ -500,3 +500,36 @@ def test_every_recipe_key_has_a_label():
         for key in found:
             if not key.startswith("helper_"):
                 assert key in LABELS, (target, key)
+
+
+# -- VIDEO-13-RECIPE-METHOD: the smoothing method and factor -------------------------------------------------------------
+
+
+def test_a_film_clip_saves_its_method_and_factor_and_a_default_saves_neither():
+    saved = values_to_save(facts(prompt="p", smooth=True, smooth_method="film", smooth_factor="4"))
+    assert saved.values["smooth_method"] == "film"
+    assert saved.values["smooth_factor"] == "4"
+    plain = values_to_save(
+        facts(prompt="p", smooth=True, smooth_method="rife", smooth_factor="auto")
+    )
+    assert not {"smooth_method", "smooth_factor"} & set(plain.values)
+    assert not {"smooth_method", "smooth_factor"} & set(values_to_save(facts(prompt="p")).values)
+
+
+def test_the_method_and_factor_are_applied_with_the_form_s_own_words(context):
+    applied = plan(recipe(smooth_method="film", smooth_factor="4"), form(), context)
+    assert applied.get("smooth_method").value == "film"
+    assert applied.get("smooth_method").shown == "FILM (experimental)"
+    assert applied.get("smooth_factor").value == "4"
+    assert applied.skipped == ()
+
+
+def test_an_old_recipe_without_the_keys_writes_neither(context):
+    applied = plan(recipe(smooth=True), form(), context)
+    assert not {"smooth_method", "smooth_factor"} & set(keys(applied))
+
+
+def test_an_unknown_method_is_skipped_with_a_reason(context):
+    applied = plan(recipe(smooth_method="magic", smooth_factor=True), form(), context)
+    assert "smooth_method" not in keys(applied)
+    assert skipped_labels(applied) == ["Smoothing method", "Smoothing factor"]

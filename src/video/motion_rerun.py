@@ -175,6 +175,7 @@ class IntentSnapshot:
     helper_loras: tuple[Mapping[str, Any], ...] = ()
     #: VIDEO-13A: "film" when the job smoothed with FILM; empty for RIFE.
     smoothing_method: str = ""
+    smoothing_multiplier: int | None = None
 
     @property
     def duration_seconds(self) -> float | None:
@@ -267,6 +268,7 @@ def intent_snapshot(njr: Any) -> IntentSnapshot:
         output_route=str(video_meta.get("output_route") or ""),
         smoothing=bool(_mapping(stage.get("interpolation")).get("enabled")),
         smoothing_method=str(_mapping(stage.get("interpolation")).get("method") or ""),
+        smoothing_multiplier=_int_or_none(_mapping(stage.get("interpolation")).get("multiplier")),
         operator_controls=dict(controls),
         finishing=_form_finishing(stage.get(FINISHING_KEY)),
         helper_loras=tuple(helper_slots(stage.get(HELPER_LORAS_KEY))),
@@ -569,6 +571,8 @@ def rerun_form_state(snapshot: IntentSnapshot) -> dict[str, Any]:
         form["interpolation"] = {"enabled": True}
         if snapshot.smoothing_method:
             form["interpolation"]["method"] = snapshot.smoothing_method
+        if snapshot.smoothing_multiplier:
+            form["interpolation"]["multiplier"] = snapshot.smoothing_multiplier
     if snapshot.operator_controls:
         form["operator_controls"] = dict(snapshot.operator_controls)
     if snapshot.finishing:
