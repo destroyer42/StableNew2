@@ -3,8 +3,9 @@
 // the PC's ("recipes" catalog section); until the PC has published them a form shows Save as recipe only.
 
 import { route } from "../../core/router.js";
+import { t } from "../../core/labels.js";
 import { canQueue, loadScopes } from "../../core/session.js";
-import { editable, isRecipeList, sync } from "./book.js";
+import { allRecipes, editable, isRecipeList, sync } from "./book.js";
 import { moreRow, showCopy, showList, showNew, showRecipe } from "./list.js";
 import { formTools, infoRecipe } from "./tools.js";
 
@@ -14,6 +15,18 @@ function changed(name) {
   if (!isRecipeList(name) || !location.hash.startsWith("#/recipes")) return;
   if (document.querySelector(".recipe-editor, .recipe-ask > *, .recipe-order-save:not([hidden])")) return;
   route();
+}
+
+function createCard() {
+  return {
+    id: "recipes",
+    order: 72,
+    hook: "create.recipes",
+    title: editable() && allRecipes().length ? `${t("create.recipes.title")} (${allRecipes().length})` : t("create.recipes.title"),
+    summary: t("create.recipes.summary"),
+    reason: !canQueue() ? t("create.needs_queue") : editable() ? "" : t("create.recipes.off"),
+    open: () => (location.hash = "#/recipes"),
+  };
 }
 
 async function refresh() {
@@ -34,7 +47,7 @@ export default {
   start({ bus, slots }) {
     slots.contribute("more.rows", moreRow);
     // RECIPES-3 RC-4: the Create tab opens the same list, once the PC has sent its recipes (an older PC sends none).
-    slots.contribute("create.cards", () => (editable() ? moreRow() : null));
+    slots.contribute("create.cards", createCard);
     slots.contribute("form.tools", formTools);
     slots.contribute("info.recipe", infoRecipe); // MORE-INFO-2
     // Home is the first screen after pairing, when app:started has already passed. Nothing waits for the answer.

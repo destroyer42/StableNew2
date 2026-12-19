@@ -4,6 +4,7 @@
 import { refreshSection, section, settingsFor } from "../../core/catalog.js";
 import { settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet, show } from "../../core/dom.js";
+import { t } from "../../core/labels.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
 import { MAX_JOBS, askRun, pcAway, queueLater } from "./run.js";
@@ -26,11 +27,16 @@ const metaOf = (pack) => {
 // has published its packs.
 export function packsCard() {
   const count = packs().length;
-  if (!count || !canQueue()) return null;
-  return el("button", { type: "button", class: "wide pack-card", hook: "create.packs", onclick: () => (location.hash = "#/create/packs") }, [
-    el("span", { text: "Prompt packs" }),
-    el("span", { class: "muted", text: String(count) }),
-  ]);
+  return {
+    id: "packs",
+    order: 69,
+    hook: "create.packs",
+    title: t("create.packs.title"),
+    summary: t("create.packs.summary"),
+    reason: !canQueue() ? t("create.needs_queue") : count ? "" : t("create.packs.off"),
+    count,
+    open: () => (location.hash = "#/create/packs"),
+  };
 }
 
 // #/create/packs: every pack the PC offers, by name, with a filter when there are many.

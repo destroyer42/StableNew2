@@ -13,6 +13,8 @@ seen: (time)" and "Queue: Idle" smaller and in the top banner."
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -119,13 +121,13 @@ def test_create_shows_a_prompt_packs_card_that_opens_the_whole_list(phone, gatew
     tab(phone, "Create").click()
     cards = phone.locator("#view > button")
     expect(cards).to_have_text(
-        ["Clip lab", "Prompt packs1"]
+        [re.compile(r"^Clip lab"), re.compile(r"^Prompt packs1")]
     )  # Clip lab is not buried under the packs
     expect(phone.locator("#view .pack-open")).to_have_count(0)  # no pack is listed on Create itself
     for box in cards.evaluate_all(
         "nodes => nodes.map((node) => node.getBoundingClientRect().height)"
     ):
-        assert box <= 56, "a compact card"
+        assert box <= 96, "a compact card"
 
     hook(phone, "create.packs").click()
     expect(hook(phone, "core.title")).to_have_text("Prompt packs")

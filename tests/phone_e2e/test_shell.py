@@ -67,11 +67,16 @@ def test_screens_below_a_tab_keep_it_marked(phone, gateway) -> None:
     current(phone, "more")
 
 
-def test_create_says_coming_soon_and_queue_leads_to_what_waits(phone, gateway) -> None:
+def test_create_greys_its_cards_with_reasons_and_queue_leads_to_what_waits(phone, gateway) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
 
     tab(phone, "create").click()
-    expect(hook(phone, "core.create-soon")).to_have_text(label("core.create_soon"))
+    for card in ("create.packs", "clips.lab", "create.learn", "create.movements", "create.recipes"):
+        expect(hook(phone, card)).to_have_attribute(
+            "aria-disabled", "true"
+        )  # greyed, with its reason
+    expect(hook(phone, "create.packs")).to_contain_text(label("create.packs.off"))
+    expect(phone.locator("#view")).not_to_contain_text("coming soon")
     expect(hook(phone, "core.back")).to_be_hidden()
 
     tab(phone, "queue").click()
@@ -180,7 +185,7 @@ def test_nothing_on_a_long_screen_stays_hidden_behind_the_tab_bar(phone, gateway
 # --- what P2-P8 plug into -------------------------------------------------------------------------------------------
 
 
-def test_a_card_contributed_to_create_replaces_coming_soon(phone, gateway) -> None:
+def test_a_card_contributed_to_create_replaces_the_empty_line(phone, gateway) -> None:
     pair(phone, gateway)
     phone.evaluate(
         f"""async () => {{ {LOAD}
@@ -192,7 +197,7 @@ def test_a_card_contributed_to_create_replaces_coming_soon(phone, gateway) -> No
 
     tab(phone, "create").click()
     expect(hook(phone, "test.card")).to_be_visible()
-    expect(hook(phone, "core.create-soon")).to_have_count(0)
+    expect(hook(phone, "core.create-none")).to_have_count(0)
 
 
 def test_a_features_screen_replaces_the_stand_in_and_its_sub_routes_are_its_own(
@@ -220,3 +225,27 @@ def test_a_features_screen_replaces_the_stand_in_and_its_sub_routes_are_its_own(
     expect(hook(phone, "core.title")).to_have_text(label("core.tab.create"))
     tab(phone, "queue").click()
     expect(phone.locator("#view")).to_have_text(re.compile("My queue"))
+
+
+def test_create_cards_are_ordered_and_one_that_cannot_run_is_greyed_with_its_reason(
+    phone, gateway
+) -> None:
+    pair(phone, gateway)
+    phone.evaluate(
+        f"""async () => {{ {LOAD}
+        const {{ slots }} = await load("slots.js");
+        slots.contribute("create.cards", () => ({{ id: "b", order: 2, hook: "test.b", title: "Second", summary: "Does b.", open: () => {{}} }}));
+        slots.contribute("create.cards", () => ({{ id: "a", order: 1, hook: "test.a", title: "First", summary: "Does a.", reason: "Not here.", open: () => {{}} }}));
+    }}"""
+    )
+
+    tab(phone, "create").click()
+    first, second = hook(phone, "test.a"), hook(phone, "test.b")
+    expect(first).to_have_attribute("aria-disabled", "true")
+    expect(first).to_contain_text("Not here.")
+    expect(first).not_to_contain_text("Does a.")
+    expect(second).to_contain_text("Does b.")
+    expect(phone.locator("#view")).not_to_contain_text("coming soon")
+    assert first.bounding_box()["y"] < second.bounding_box()["y"], (
+        "ordered by the order each card declares"
+    )

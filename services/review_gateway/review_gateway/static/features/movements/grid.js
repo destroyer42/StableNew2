@@ -4,6 +4,7 @@
 
 import { refreshSection } from "../../core/catalog.js";
 import { el, show } from "../../core/dom.js";
+import { t } from "../../core/labels.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { NAME, listed, lengthText, mediaUrl, published, total } from "./model.js";
 
@@ -15,11 +16,16 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 // Create: a card like Prompt packs' and Clip lab's, once the PC has published its movements and there are some.
 export function movementsCard() {
   const count = listed().length;
-  if (!count || !canQueue()) return null;
-  return el("button", { type: "button", class: "wide movement-card", onclick: () => (location.hash = "#/create/movements") }, [
-    el("span", { text: "Movements" }),
-    el("span", { class: "muted", text: String(total() || count) }),
-  ]);
+  return {
+    id: "movements",
+    order: 71,
+    hook: "create.movements",
+    title: t("create.movements.title"),
+    summary: t("create.movements.summary"),
+    reason: !canQueue() ? t("create.needs_queue") : count ? "" : t("create.movements.off"),
+    count: count ? total() || count : 0,
+    open: () => (location.hash = "#/create/movements"),
+  };
 }
 
 function play(video) {
