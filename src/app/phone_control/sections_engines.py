@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
-from src.app.phone_control import clip_helpers
+from src.app.phone_control import clip_files, clip_helpers
 from src.app.phone_control.plan import Section
 from src.app.site_phone_video import phone_specs
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
@@ -167,6 +167,9 @@ def engines_section(
     entries = [dict(item.entry) for item in catalog.engines]
     found = clip_helpers.catalog([item.spec for item in catalog.engines]) if helpers else None
     body: dict[str, Any] = {"engines": entries}
+    for entry, item in zip(entries, catalog.engines, strict=True):
+        if clip_files.file_controls(item.spec):  # VIDEO-10A-PHONE: said in the existing list, no new member
+            entry["supports"] = [*entry["supports"], clip_files.SUPPORTS_TOKEN]
     if found is not None:
         for entry, item in zip(entries, catalog.engines, strict=True):
             entry["helpers"] = accepts_helper_loras(item.spec)

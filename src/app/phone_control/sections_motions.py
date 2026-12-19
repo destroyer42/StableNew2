@@ -33,6 +33,8 @@ from src.video.motion_library.verification import (
 MAX_MOTIONS = 100
 MAX_NAME = 80
 MAX_LABEL = 40
+#: Library tags that list a clip for a form's file control (and tell the phone which list to offer it in).
+FILE_TAGS = frozenset({"ttm-drag", "ttm-mask"})
 _ENVELOPE_ROOM = 512
 _UNUSABLE = frozenset({FILE_MISSING, FILE_CHANGED, FILE_UNREADABLE})
 _NOT_IN_A_NAME = re.compile(r"[\\/\x00-\x1f\x7f-\x9f]+")
@@ -47,7 +49,8 @@ class Candidate:
 
 
 def is_listed(asset: MotionAsset) -> bool:
-    return asset.harvest is not None or asset.good_for_motion is True
+    # VIDEO-10A-PHONE: a drag video or mask the PC tagged for the Time-to-Move form is listed too.
+    return asset.harvest is not None or asset.good_for_motion is True or bool(set(asset.tags) & FILE_TAGS)
 
 
 def candidates(store: MotionLibraryStore) -> list[Candidate]:
@@ -88,6 +91,9 @@ def entry(asset: MotionAsset, preview: PhonePreview | None) -> dict[str, Any]:
         "name": _words(asset.display_name, MAX_NAME) or "Movement",
         "harvested": asset.harvest is not None,
     }
+    tagged = sorted(set(asset.tags) & FILE_TAGS)
+    if tagged:
+        found["tags"] = tagged
     label = _words(asset.effective_motion_label, MAX_LABEL)
     if label:
         found["label"] = label
