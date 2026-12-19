@@ -7426,6 +7426,32 @@
                       "steps",
                       "sampler"
                     ]
+                  },
+                  "starts": {
+                    "description": "LEARNED-2 (optional): the pictures the PC has proven it can start this test from, newest first (at most 5). Present and empty: the PC found none, so the card says so and offers no test. Absent: the PC could not look, and the phone offers what it holds.",
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "library_id",
+                        "sha256",
+                        "when"
+                      ],
+                      "properties": {
+                        "library_id": {
+                          "$ref": "#/$defs/library_id"
+                        },
+                        "sha256": {
+                          "$ref": "#/$defs/sha256"
+                        },
+                        "when": {
+                          "type": "string",
+                          "maxLength": 12
+                        }
+                      }
+                    }
                   }
                 }
               },

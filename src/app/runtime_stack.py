@@ -329,6 +329,12 @@ def _gateway_sections(app: Any, catalog: Any, root: Path, records: Path, ledger:
         return None
     host = PhonePreviewHost(app, repository, records)
     context = ControlContext(app, host, repository, root, records, ledger)
+    try:  # LEARNED-2: the PC's Suggestions pane shows the same proven start pictures as the phone
+        from src.app.phone_control import learning_start
+
+        app.learned_start_lines = learning_start.line_provider(context)
+    except AttributeError:
+        pass
     return SectionPublisher(section_sources(context, catalog.sampler_names))
 
 

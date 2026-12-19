@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import queue
 import tkinter as tk
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from tkinter import messagebox, ttk
 from typing import Any
 
@@ -59,8 +59,12 @@ class LoopPanes:
         *,
         confirm: Confirm | None = None,
         on_changed: Callable[[], None] | None = None,
+        starts: Callable[[Proposal], Sequence[str] | None] | None = None,
     ) -> None:
         self._notebook = notebook
+        #: LEARNED-2: the proven start pictures of a test card, each as one line (``None``: this PC cannot look).
+        self._starts = starts
+        self._start_at: dict[str, int] = {}
         self._loop = loop
         self._confirm = confirm or (
             lambda title, text: bool(messagebox.askyesno(title, text, parent=notebook))
@@ -108,6 +112,8 @@ class LoopPanes:
             buttons, text="Never", command=lambda: self.dismiss_selected(NEVER)
         )
         self.never_button.pack(side="left", padx=(6, 0))
+        self.another_button = ttk.Button(buttons, text="Pick another", command=self.pick_another)
+        self.another_button.pack(side="left", padx=(6, 0))
         self.abandon_button = ttk.Button(
             buttons, text="Close as abandoned...", command=self.abandon_selected
         )
@@ -246,10 +252,34 @@ class LoopPanes:
             ]
             if proposal.kind == KIND_MAKE_DEFAULT:
                 lines.append(SCOPE_TEXT)
+            lines.extend(self._start_lines(proposal))
             if proposal.kind in _NOT_HERE:
                 lines.append(_NOT_HERE[proposal.kind])
             self.suggestion_detail_var.set("\n".join(lines))
         self._enable()
+
+    def _start_lines(self, proposal: Proposal) -> list[str]:
+        """LEARNED-2: the picture the PC would start this test from, or plainly that it has none."""
+
+        if proposal.kind != KIND_TEST_THIS or self._starts is None:
+            return []
+        found = self._starts(proposal)
+        if found is None:
+            return []
+        if not found:
+            return [
+                "The PC has no finished picture made with this model that it can start a test from "
+                "(its file may be gone, moved or not in the phone library)."
+            ]
+        at = self._start_at.get(proposal.proposal_id, 0) % len(found)
+        return [f"Start picture {at + 1} of {len(found)}: {found[at]}"]
+
+    def pick_another(self) -> None:
+        proposal = self.selected_proposal()
+        if proposal is None or self._starts is None:
+            return
+        self._start_at[proposal.proposal_id] = self._start_at.get(proposal.proposal_id, 0) + 1
+        self.suggestion_chosen()
 
     def entry_chosen(self) -> None:
         entry = self.selected_entry()
@@ -274,6 +304,13 @@ class LoopPanes:
             text="Noted" if proposal and proposal.kind == KIND_PROMPT_NOTE else "Accept",
             state=state(proposal is not None and proposal.kind not in _NOT_HERE),
         )
+        many = bool(
+            proposal
+            and proposal.kind == KIND_TEST_THIS
+            and self._starts is not None
+            and len(self._starts(proposal) or ()) > 1
+        )
+        self.another_button.configure(state=state(many))
         self.abandon_button.configure(
             state=state(proposal is not None and proposal.kind == KIND_FINISH_OR_CLOSE)
         )
