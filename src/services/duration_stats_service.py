@@ -151,7 +151,7 @@ class DurationStatsService:
         """What the finished job was (kind, engine, size, amount), or ``None`` when its snapshot cannot be read."""
         try:
             record = normalized_job_from_snapshot(entry.snapshot or {})
-        except Exception:  # noqa: BLE001 - one unreadable old snapshot only leaves that job out of the estimate
+        except (AttributeError, TypeError, ValueError, KeyError):  # an unreadable old snapshot leaves that job out
             return None
         return job_facts(record) if record is not None else None
 

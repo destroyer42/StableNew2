@@ -115,7 +115,7 @@ def job_facts(record: Any) -> JobFacts:
             images=max(1, _int(record.estimated_image_count())),
             steps=_int(getattr(record, "steps", 0)),
         )
-    except Exception:  # noqa: BLE001 - a record that cannot be read gives empty facts, never a broken queue list
+    except (AttributeError, TypeError, ValueError, KeyError):  # a record that cannot be read gives empty facts
         return JobFacts()
 
 

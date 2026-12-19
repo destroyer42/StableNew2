@@ -434,7 +434,7 @@
       "broad_excepts": 3
     },
     "src/gui/panels_v2/queue_panel_v2.py": {
-      "broad_excepts": 17
+      "broad_excepts": 16
     },
     "src/gui/panels_v2/reprocess_panel_v2.py": {
       "broad_excepts": 4
