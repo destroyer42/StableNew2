@@ -19,7 +19,7 @@
   "test_clip_groups.py": 9,
   "test_clip_helpers.py": 37,
   "test_clip_lab.py": 53,
-  "test_clip_review.py": 16,
+  "test_clip_review.py": 15,
   "test_compare_and_actions.py": 8,
   "test_continue_clip.py": 25,
   "test_control_hooks.py": 5,
