@@ -3,7 +3,7 @@
 
 import { actionLabel } from "./catalog.js";
 import { el, show } from "./dom.js";
-import { t } from "./labels.js";
+import { LABELS, t } from "./labels.js";
 import { mediaUrl } from "./media.js";
 import { ratingsText } from "./clipratings.js";
 import { NOT_SAVED, QUEUE_KEY, REJECTED_KEY, changeList, flush, isRequest, readList, without } from "./outbox.js";
