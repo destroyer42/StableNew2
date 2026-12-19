@@ -292,18 +292,6 @@ Own node: no.
 Merge: no PR.
 ```
 
-### VIDEO-15. torch.compile A/B (report item 15)
-
-```
-Work package VIDEO-15: torch.compile on the A14B, measured. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 2 to 3M cache read.
-Needs: VIDEO-02 (gate 1) and WARM-FAMILY-64 merged.
-Design: core TorchCompileModel on both experts, local uncommitted graph only. Cold first run (compile time), then five warm runs, against five without. Then one LoRA change to see the recompile cost.
-Done looks like: a report with times; worth a version only if warm runs save more than a LoRA change costs.
-Risk: low.
-Own node: no.
-Merge: no PR.
-```
-
 ## Held, not written
 
 - **VIDEO-14, StoryMem (report item 14):** waits for VIDEO-05B. If SVI Pro passes gate 2, StoryMem may not be needed. Its licence is CC BY-NC (non-commercial), and it would be a port of a wrapper node.
