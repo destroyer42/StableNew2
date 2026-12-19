@@ -106,7 +106,9 @@ def test_swipe_right_keeps_the_final_and_sets_the_earlier_version_aside(phone, g
     expect(phone.locator("#state")).to_have_text("Which to keep?")
     expect(phone.locator(".compare figcaption")).to_have_text(["txt2img", "+ADetailer (final)"])
     expect(phone.locator(".modes .member")).to_have_count(0)  # two members: no strip
-    hook(phone, "stage.final").click()  # Keep final (the stream's only entry, so the page goes home)
+    hook(
+        phone, "stage.final"
+    ).click()  # Keep final (the stream's only entry, so the page goes home)
     release_held(phone)
 
     found = records(gateway, 2)

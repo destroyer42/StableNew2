@@ -260,7 +260,9 @@ def test_a_decision_says_its_group_and_the_group_stays_until_every_clip_has_one(
     expect(phone.locator("#group-state")).to_contain_text("2 of 3 to decide")
     expect(phone.locator(".cg-pick").first).to_have_text("1✓")
     expect(phone.locator(".triage.crg")).to_be_visible()  # the group is still on screen
-    hook(phone, "clipgroup.delete").click()  # the next clip still to decide: no confirm, no reasons sheet
+    hook(
+        phone, "clipgroup.delete"
+    ).click()  # the next clip still to decide: no confirm, no reasons sheet
     release_held(phone)
     records = by_clip(sent(gateway, 2))
     assert records[clip_id("a")]["clip_review"] == grouped(motion="good")
