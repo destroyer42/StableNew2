@@ -30,6 +30,7 @@ from .motion_routes import phone_motion_routes
 from .motion_store import MotionStore
 from .rating_routes import phone_rating_routes
 from .rating_store import RatingStore
+from .start import start_handler
 from .static_files import STATIC_DIR, load_static
 from .store import SOURCES, Clock, Device, Store
 from .timing_routes import phone_timing_routes
@@ -473,6 +474,18 @@ def build_phone_app(
             Route("/s/{version}/{path:path}", static_file, methods=["GET"]),
             Route("/api/pair", pair, methods=["POST"]),
             Route("/api/session", whoami, methods=["GET"]),
+            Route(
+                "/api/start",
+                start_handler(
+                    whoami=whoami,
+                    sections=sections,
+                    runs=runs,
+                    status=status,
+                    catalog=catalog,
+                    catalog_section=catalog_section,
+                ),
+                methods=["GET"],
+            ),
             Route("/api/runs", runs, methods=["GET"]),
             Route("/api/sections", sections, methods=["GET"]),
             Route("/api/runs/{run_id}", run, methods=["GET"]),
