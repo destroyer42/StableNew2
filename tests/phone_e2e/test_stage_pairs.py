@@ -323,7 +323,14 @@ def test_a_group_gives_its_pictures_three_quarters_of_a_phone_screen(phone, gate
         "the choices take no more room than Delete, Favorite and Keep"
     )
     actions = box_of(phone, ".actions")
-    assert actions["y"] + actions["height"] >= height - 1, "the choices sit at the bottom"
+    # PHONE-UX-09B: the last decision's zone (3rem) is the bottom strip; the choices sit right above it
+    zone = box_of(phone, '[data-hook="triage.last"]')
+    assert abs(actions["y"] + actions["height"] - zone["y"]) <= 1, (
+        "the choices sit above the last-decision zone"
+    )
+    assert zone["y"] + zone["height"] >= height - 1, (
+        "the last-decision zone ends at the screen bottom"
+    )
     expect(phone.locator(".triage .fixes")).to_have_count(0)
     phone.get_by_role("button", name="Actions for this picture").click()
     expect(phone.locator(".sheet .fixes")).to_be_visible()  # Fix face and the rest, in a sheet
