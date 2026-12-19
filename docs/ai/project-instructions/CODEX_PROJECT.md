@@ -52,7 +52,7 @@ Preserve the architecture, ownership, determinism, runtime safety and user-work 
 
 Respect its protected-action authorization rules. Full Access or Auto Approve is not approval for publishing, merging or changing external state.
 
-No physical runtime or GPU qualification without the authorization applicable to the specific action.
+Physical runtime and GPU runs follow the GPU rule in `AGENTS.md` section 5; any other external-state change needs the authorization applicable to that action.
 
 Keep one editing owner per worktree. Avoid unnecessary repeated discovery, review loops and CI runs.
 

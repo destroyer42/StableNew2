@@ -3,7 +3,7 @@
 How to choose a driving representation, see what an engine actually does with your clip, prepare comparable cases and read the
 evidence. It builds on Harvest Motion, Convert Motion, Align Motion and the video eval kit (`docs/runbooks/motion_harvesting.md`,
 `motion_conversion.md`, `motion_alignment.md`, `video_eval_kit.md` sections 9 and 10). Nothing here queues a job, starts a
-runtime or qualifies anything. A physical run needs the owner's separate authorization of its exact plan.
+runtime or qualifies anything. A physical run follows the GPU rule in `AGENTS.md` section 5; the suite digest and plan checks of the kit still apply.
 
 ## 1. Three things that are not the same
 

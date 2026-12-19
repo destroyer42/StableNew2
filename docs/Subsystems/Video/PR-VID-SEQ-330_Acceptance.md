@@ -9,7 +9,7 @@ time. Nothing here registers a workflow or changes governance.
 
 ## 1. Authorisation and limits
 
-- A physical run needs the owner's explicit, current authorisation naming the run, the runtime and the budget (roadmap decision D3: a few
+- A physical run follows the GPU rule in `AGENTS.md` section 5, within the budget of roadmap decision D3 (a few
   generations). No registered-workflow or governance change is implied or needed: the sequence uses an already approved workflow
   (`wan22_ti2v_5b_i2v_v1` 1.3.0, frames out) and native SVD XT is a separate, optional second run.
 - Peak VRAM, host commit and minimum free RAM are recorded for the whole sequence, not per segment, because the Comfy process stays warm.
