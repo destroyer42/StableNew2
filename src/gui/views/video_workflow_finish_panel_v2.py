@@ -2,6 +2,10 @@
 
 Presentation only: it holds the operator's choice and hands it to the form as plain values. Everything is off by
 default and is not saved with the form, so a new session never loops, trims or upscales a clip by itself.
+
+VIDEO-13-CONTROLS: it also holds the upscale method (SeedVR2 or RelayVSR), Deflicker and the smoothing method and
+factor (RIFE or FILM, x2 or x4). The form fields come from ``src.video.finishing_controls``, the same functions the
+phone's Make clip sheet uses, so both screens build the same job fields.
 """
 
 from __future__ import annotations
@@ -12,13 +16,35 @@ from tkinter import ttk
 from typing import Any
 
 from src.video.clip_finishing import LOOP_OFF, LOOP_PING_PONG
+from src.video.finishing_controls import (
+    DEFAULT_SMOOTH_FACTOR,
+    DEFAULT_SMOOTH_METHOD,
+    FACTOR_AUTO,
+    RIFE_METHOD,
+    SMOOTH_FACTOR_CHOICES,
+    SMOOTH_METHOD_CHOICES,
+    UPSCALE_CHOICES,
+    UPSCALE_OFF,
+    finishing_block,
+    interpolation_block,
+    upscale_choice_of,
+)
 from src.video.make_modes import FINISH_LOOP_CHOICES
 
 _LOOP_LABELS = dict(FINISH_LOOP_CHOICES)
+# The checkbox says whether to upscale; this says which. SeedVR2 stays the default.
+_UPSCALE_METHODS = {key: label for key, label in UPSCALE_CHOICES if key != UPSCALE_OFF}
+_SMOOTH_METHODS = dict(SMOOTH_METHOD_CHOICES)
+_SMOOTH_FACTORS = dict(SMOOTH_FACTOR_CHOICES)
 _NOTE = (
     "Off by default. Trim and loop happen after smoothing, and the clip before them is kept. The upscale happens "
-    "before smoothing and needs model files StableNew does not download: Queue says what is missing."
+    "before smoothing and needs model files StableNew does not download: Queue says what is missing. "
+    "RelayVSR, Deflicker and FILM are experimental and each needs its ComfyUI node and model file."
 )
+
+
+def _key_of(table: Mapping[str, str], label: str, default: str) -> str:
+    return next((key for key, text in table.items() if text == label), default)
 
 
 class FinishOptionsPanel(ttk.Frame):
@@ -29,6 +55,14 @@ class FinishOptionsPanel(ttk.Frame):
         self.trim_start_var = tk.StringVar(master=self, value="")
         self.trim_end_var = tk.StringVar(master=self, value="")
         self.upscale_var = tk.BooleanVar(master=self, value=False)
+        self.upscale_method_var = tk.StringVar(master=self, value=_UPSCALE_METHODS["seedvr2"])
+        self.deflicker_var = tk.BooleanVar(master=self, value=False)
+        self.smooth_method_var = tk.StringVar(
+            master=self, value=_SMOOTH_METHODS[DEFAULT_SMOOTH_METHOD]
+        )
+        self.smooth_factor_var = tk.StringVar(
+            master=self, value=_SMOOTH_FACTORS[DEFAULT_SMOOTH_FACTOR]
+        )
 
         row = ttk.Frame(self, style="Panel.TFrame")
         row.grid(row=0, column=0, sticky="w")
@@ -53,17 +87,68 @@ class FinishOptionsPanel(ttk.Frame):
         )
         self.trim_end_entry.pack(side="left")
 
+        upscale_row = ttk.Frame(self, style="Panel.TFrame")
+        upscale_row.grid(row=1, column=0, sticky="w", pady=(4, 0))
         self.upscale_check = ttk.Checkbutton(
-            self,
+            upscale_row,
             text="Upscale ×2 (experimental, about 10 min more)",
             variable=self.upscale_var,
             style="Dark.TCheckbutton",
         )
-        self.upscale_check.grid(row=1, column=0, sticky="w", pady=(4, 0))
-        ttk.Label(self, text=_NOTE, style="Muted.TLabel", wraplength=520, justify="left").grid(
-            row=2, column=0, sticky="w", pady=(2, 0)
+        self.upscale_check.pack(side="left")
+        self.upscale_method_combo = ttk.Combobox(
+            upscale_row,
+            textvariable=self.upscale_method_var,
+            values=list(_UPSCALE_METHODS.values()),
+            state="readonly",
+            style="Dark.TCombobox",
+            width=26,
         )
-        for variable in (self.loop_var, self.trim_start_var, self.trim_end_var, self.upscale_var):
+        self.upscale_method_combo.pack(side="left", padx=(8, 0))
+        self.deflicker_check = ttk.Checkbutton(
+            self,
+            text="Deflicker (experimental)",
+            variable=self.deflicker_var,
+            style="Dark.TCheckbutton",
+        )
+        self.deflicker_check.grid(row=2, column=0, sticky="w", pady=(4, 0))
+        smooth_row = ttk.Frame(self, style="Panel.TFrame")
+        smooth_row.grid(row=3, column=0, sticky="w", pady=(4, 0))
+        ttk.Label(smooth_row, text="Smoothing method", style="Dark.TLabel").pack(
+            side="left", padx=(0, 6)
+        )
+        self.smooth_method_combo = ttk.Combobox(
+            smooth_row,
+            textvariable=self.smooth_method_var,
+            values=list(_SMOOTH_METHODS.values()),
+            state="readonly",
+            style="Dark.TCombobox",
+            width=20,
+        )
+        self.smooth_method_combo.pack(side="left")
+        ttk.Label(smooth_row, text="Factor", style="Dark.TLabel").pack(side="left", padx=(12, 6))
+        self.smooth_factor_combo = ttk.Combobox(
+            smooth_row,
+            textvariable=self.smooth_factor_var,
+            values=list(_SMOOTH_FACTORS.values()),
+            state="readonly",
+            style="Dark.TCombobox",
+            width=10,
+        )
+        self.smooth_factor_combo.pack(side="left")
+        ttk.Label(self, text=_NOTE, style="Muted.TLabel", wraplength=520, justify="left").grid(
+            row=4, column=0, sticky="w", pady=(2, 0)
+        )
+        for variable in (
+            self.loop_var,
+            self.trim_start_var,
+            self.trim_end_var,
+            self.upscale_var,
+            self.upscale_method_var,
+            self.deflicker_var,
+            self.smooth_method_var,
+            self.smooth_factor_var,
+        ):
             variable.trace_add("write", lambda *_args: self._on_change())
 
     def _loop_mode(self) -> str:
@@ -73,24 +158,40 @@ class FinishOptionsPanel(ttk.Frame):
     def upscale_selected(self) -> bool:
         return bool(self.upscale_var.get())
 
+    def upscale_choice(self) -> str:
+        """``off``, ``seedvr2`` or ``relayvsr``."""
+
+        if not self.upscale_selected():
+            return UPSCALE_OFF
+        return _key_of(_UPSCALE_METHODS, self.upscale_method_var.get(), "seedvr2")
+
+    def smooth_method(self) -> str:
+        return _key_of(_SMOOTH_METHODS, self.smooth_method_var.get(), DEFAULT_SMOOTH_METHOD)
+
+    def smooth_factor(self) -> str:
+        return _key_of(_SMOOTH_FACTORS, self.smooth_factor_var.get(), DEFAULT_SMOOTH_FACTOR)
+
     def value(self) -> dict[str, Any] | None:
         """The form's ``finishing`` block, or ``None`` when nothing is chosen. Text is validated by the builder."""
 
-        data: dict[str, Any] = {}
+        base: dict[str, Any] = {}
         if self._loop_mode() != LOOP_OFF:
-            data["loop_mode"] = self._loop_mode()
+            base["loop_mode"] = self._loop_mode()
         for key, variable in (
             ("trim_start_seconds", self.trim_start_var),
             ("trim_end_seconds", self.trim_end_var),
         ):
             text = variable.get().strip()
             if text:
-                data[key] = text
-        if self.upscale_selected():
-            data["upscale"] = True
-        return data or None
+                base[key] = text
+        return finishing_block(self.upscale_choice(), bool(self.deflicker_var.get()), base)
 
-    def restore(self, value: Any) -> None:
+    def interpolation_value(self, smooth: bool) -> dict[str, Any] | None:
+        """The form's ``interpolation`` block for the Smoothing checkbox's state, or ``None`` when it is off."""
+
+        return interpolation_block(smooth, self.smooth_method(), self.smooth_factor())
+
+    def restore(self, value: Any, interpolation: Any = None) -> None:
         data = value if isinstance(value, Mapping) else {}
         mode = str(data.get("loop_mode") or LOOP_OFF)
         self.loop_var.set(_LOOP_LABELS.get(mode, _LOOP_LABELS[LOOP_OFF]))
@@ -100,7 +201,19 @@ class FinishOptionsPanel(ttk.Frame):
         ):
             number = data.get(key)
             variable.set("" if number in (None, "") else str(number))
-        self.upscale_var.set(bool(data.get("upscale")))
+        choice = upscale_choice_of(data)
+        self.upscale_var.set(choice != UPSCALE_OFF)
+        self.upscale_method_var.set(_UPSCALE_METHODS.get(choice, _UPSCALE_METHODS["seedvr2"]))
+        self.deflicker_var.set(bool(data.get("deflicker")))
+        smoothing = interpolation if isinstance(interpolation, Mapping) else {}
+        method = str(smoothing.get("method") or RIFE_METHOD).strip().lower()
+        self.smooth_method_var.set(
+            _SMOOTH_METHODS.get(method, _SMOOTH_METHODS[DEFAULT_SMOOTH_METHOD])
+        )
+        factor = str(smoothing.get("multiplier") or FACTOR_AUTO)
+        self.smooth_factor_var.set(
+            _SMOOTH_FACTORS.get(factor, _SMOOTH_FACTORS[DEFAULT_SMOOTH_FACTOR])
+        )
 
     def summary(self) -> list[str]:
         parts: list[str] = []
@@ -111,7 +224,12 @@ class FinishOptionsPanel(ttk.Frame):
                 "back-and-forth loop" if self._loop_mode() == LOOP_PING_PONG else "crossfade loop"
             )
         if self.upscale_selected():
-            parts.append("upscaled ×2 (experimental)")
+            relay = self.upscale_choice() != "seedvr2"
+            parts.append(
+                "RelayVSR upscaled ×2 (experimental)" if relay else "upscaled ×2 (experimental)"
+            )
+        if self.deflicker_var.get():
+            parts.append("deflickered (experimental)")
         return parts
 
 

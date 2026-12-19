@@ -80,6 +80,16 @@ from src.app.site_phone_video import build_phone_clip, gateway_make_video
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.pipeline.policy_warnings import SURFACE_PHONE
 from src.state.output_routing import OUTPUT_ROUTE_REPROCESS
+from src.video.finishing_controls import (
+    DEFAULT_DEFLICKER,
+    DEFAULT_SMOOTH_FACTOR,
+    DEFAULT_SMOOTH_METHOD,
+    DEFAULT_UPSCALE,
+    SMOOTH_FACTOR_CHOICES,
+    SMOOTH_METHOD_CHOICES,
+    UPSCALE_CHOICES,
+    controls_form_fields,
+)
 from src.video.handoff_frame import DEFAULT_PICK, PICK_AT, HandoffError
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
@@ -229,8 +239,21 @@ def _animate_form(
     visible = record.get("form_visibility") or {}
     if visible.get("motion_profile") and FIELD_MOTION in filled:
         form["motion_profile"] = filled[FIELD_MOTION]
-    if smooth:
-        form["interpolation"] = {"enabled": True}
+    # VIDEO-13-CONTROLS: the PC tab builds these two keys through the same function; a default writes what it wrote before.
+    try:
+        form.update(
+            controls_form_fields(
+                smooth=smooth,
+                smooth_method=values.get("smooth_method", DEFAULT_SMOOTH_METHOD),
+                smooth_factor=values.get("smooth_factor", DEFAULT_SMOOTH_FACTOR),
+                upscale=values.get("upscale", DEFAULT_UPSCALE),
+                deflicker=bool(values.get("deflicker", DEFAULT_DEFLICKER)),
+            )
+        )
+    except (
+        ValueError
+    ) as error:  # validate_settings keeps these in range; a refusal here is the job's own words
+        raise ActionRefused("setting_invalid") from error
     return form, frames, phrase
 
 
@@ -323,6 +346,11 @@ def make_clip(
         digest,
         *((str(helpers),) if helpers else ()),
         *(("negative", str(values["negative"])) if values.get("negative") else ()),
+        *(
+            (key, str(values[key]))
+            for key in ("smooth_method", "smooth_factor", "upscale", "deflicker")
+            if key in values
+        ),
     )
     opted = engine.record.get("experimental")
     return Clip(
@@ -416,6 +444,22 @@ def _make_shown(
             shown[key], was[key] = str(value), ("new", "")
         elif key == "smooth":
             shown[key], was[key] = "on" if value else "off", ("on", "")
+        elif key in ("smooth_method", "smooth_factor", "upscale"):
+            table = dict(
+                {
+                    "smooth_method": SMOOTH_METHOD_CHOICES,
+                    "smooth_factor": SMOOTH_FACTOR_CHOICES,
+                    "upscale": UPSCALE_CHOICES,
+                }[key]
+            )
+            default_key = {
+                "smooth_method": DEFAULT_SMOOTH_METHOD,
+                "smooth_factor": DEFAULT_SMOOTH_FACTOR,
+                "upscale": DEFAULT_UPSCALE,
+            }[key]
+            shown[key], was[key] = table.get(value, str(value)), (table[default_key], "")
+        elif key == "deflicker":
+            shown[key], was[key] = "on" if value else "off", ("off", "")
         elif key in ("motion", "prompt", "negative"):
             shown[key] = short(value)
             was[key] = ("", "clamped" if key in clamped else "")

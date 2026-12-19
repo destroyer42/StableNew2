@@ -1263,6 +1263,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `driving_frame_consumption.py`: Which driving-video frames a workflow's graph consumes, verified against its pinned runtime
 - `driving_video_inspection.py`: Bounded, read-only inspection of a driving video (PR-VID-196)
 - `experiment_helper_variants.py`: VARY-HELPERS: "which helper" and "helper strength" as the one thing a Try variants group differs in (PC)
+- `finishing_controls.py`: VIDEO-13-CONTROLS: the finishing choices of RelayVSR upscale, FILM smoothing and Deflicker, for both screens
 - `follow_clip.py`: Follow a movement (PHONE-MOTION PM-3): the Tk-free composer that turns "this picture follows that movement" i…
 - `frame_retention.py`: Move a clip's retained PNG frames to the Recycle Bin 7 days after the clip exists
 - `frames_out.py`: Frames-out Comfy workflows: StableNew encodes the PNG frames Comfy saved (PR-VID-WAN-324)
