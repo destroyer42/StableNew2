@@ -213,15 +213,15 @@ def test_ratings_travel_with_the_decision_and_unset_stays_unset(phone, gateway) 
     start(phone, gateway, SIZES[0])
     open_clips(phone, 3)
 
-    expect(chip(phone, "Motion")).to_have_text("Motion ·")
+    expect(chip(phone, "Motion")).to_have_text("Motion: not set")
     chip(phone, "Motion").click()
-    expect(chip(phone, "Motion")).to_have_text("Motion ✓")
+    expect(chip(phone, "Motion")).to_have_text("Motion: good")
     chip(phone, "Action").click()
     chip(phone, "Action").click()
-    expect(chip(phone, "Action")).to_have_text("Action partly")
+    expect(chip(phone, "Action")).to_have_text("Action: partly")
     chip(phone, "Prompt").click()
     chip(phone, "Prompt").click()
-    expect(chip(phone, "Prompt")).to_have_text("Prompt ✗")
+    expect(chip(phone, "Prompt")).to_have_text("Prompt: bad")
     phone.get_by_role("button", name="Keep", exact=True).click()
     release_held(phone)
 
@@ -240,7 +240,7 @@ def test_a_tap_that_comes_back_to_unset_sends_nothing(phone, gateway) -> None:
 
     for _ in range(3):  # Motion: good, bad, unset
         chip(phone, "Motion").click()
-    expect(chip(phone, "Motion")).to_have_text("Motion ·")
+    expect(chip(phone, "Motion")).to_have_text("Motion: not set")
     phone.get_by_role("button", name="Keep", exact=True).click()
     release_held(phone)
 
@@ -252,7 +252,7 @@ def test_same_person_is_there_only_for_a_clip_made_from_a_source_image(phone, ga
     start(phone, gateway, SIZES[0])  # "a" has a source image, "b" and "c" have none
     open_clips(phone, 3)
     assert on_screen(phone) == "lib-a_______"
-    expect(chip(phone, "Same person")).to_have_text("Same person ·")
+    expect(chip(phone, "Same person")).to_have_text("Same person: not set")
     chip(phone, "Same person").click()
     phone.get_by_role("button", name="Keep", exact=True).click()
     ready(phone)
@@ -370,8 +370,10 @@ def test_undo_takes_back_the_decision_and_its_ratings(phone, gateway) -> None:
     phone.locator("#undo").click()
 
     assert on_screen(phone) == first
-    expect(chip(phone, "Motion")).to_have_text("Motion ·")  # the ratings went with the decision
-    expect(chip(phone, "Action")).to_have_text("Action ·")
+    expect(chip(phone, "Motion")).to_have_text(
+        "Motion: not set"
+    )  # the ratings went with the decision
+    expect(chip(phone, "Action")).to_have_text("Action: not set")
     release_held(phone)
     phone.wait_for_timeout(500)
     assert decisions(gateway.outbox()) == []
@@ -418,8 +420,8 @@ def test_a_decision_the_pc_refused_is_back_in_the_review_list_with_its_ratings(
     open_clips(phone, 1)
 
     expect(phone.locator("#state")).to_contain_text("needs you: the file changed on the PC")
-    expect(chip(phone, "Motion")).to_have_text("Motion ✓")
-    expect(chip(phone, "Action")).to_have_text("Action yes")
+    expect(chip(phone, "Motion")).to_have_text("Motion: good")
+    expect(chip(phone, "Action")).to_have_text("Action: yes")
 
 
 def test_the_filter_changes_the_count_and_the_stream_and_is_kept(phone, gateway) -> None:
@@ -436,3 +438,18 @@ def test_the_filter_changes_the_count_and_the_stream_and_is_kept(phone, gateway)
     expect(hook(phone, "inbox.review-all")).to_contain_text("(3)")
     hook(phone, "inbox.review-all").click()
     expect(phone.locator("#title")).to_have_text("To review: Movie clips")
+
+
+def test_the_buttons_are_delete_favorite_keep_and_the_chips_are_44_px_in_words(
+    phone, gateway
+) -> None:
+    start(phone, gateway, SIZES[0], lists=RATING_LISTS)
+    open_clips(phone, 3)
+    hooks = phone.locator(".item-bar button").evaluate_all(
+        "nodes => nodes.map(node => node.dataset.hook)"
+    )
+    assert hooks == ["triage.delete", "triage.favorite", "clipreview.keep"]
+    chips = phone.locator(".cr-ratings button")
+    for index in range(chips.count()):
+        assert chips.nth(index).bounding_box()["height"] >= 43.5
+        assert re.search(r": (not set|good|bad|yes|partly|no)$", chips.nth(index).inner_text())

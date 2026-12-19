@@ -2,6 +2,8 @@
 // the same code runs under Node. The PC checks every value again (``src/review/clip_review.py``); this only builds the
 // closed sets it takes.
 
+import { LABELS, t } from "./labels.js";
+
 export const WIRE_VERSION = 1;
 
 // The four categories, in the order the chips are drawn. ``values`` is the cycle after "not set"; ``label`` is what a
@@ -13,7 +15,6 @@ export const CATEGORIES = Object.freeze([
   { id: "identity", name: "Same person", values: ["good", "bad"], needsSource: true },
 ]);
 
-const MARKS = { good: "✓", bad: "✗", yes: "yes", partly: "partly", no: "no" };
 const TEXT = { good: "good", bad: "bad", yes: "yes", partly: "partly", no: "no" };
 
 // A clip is "made from a source image" when the PC said so in its info (``info.source_image``).
@@ -28,8 +29,9 @@ export function cycle(category, value) {
   return at + 1 < category.values.length ? category.values[at + 1] : undefined;
 }
 
-// The chip's words: "Motion ·" while unset, "Motion ✓", "Action partly".
-export const chipText = (category, value) => `${category.name} ${value === undefined ? "·" : MARKS[value]}`;
+// The chip says its state in words: "Motion: not set", "Motion: good", "Action: partly".
+export const chipText = (category, value) =>
+  t("clips.rating_chip", { name: category.name, state: value === undefined ? LABELS.clips.rating_unset : TEXT[value] });
 
 // The ratings the clip's last decision carried (the member as stored on the gateway), as a plain {category: value}.
 export function ratingsFrom(review, item) {
