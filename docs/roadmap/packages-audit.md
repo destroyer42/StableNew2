@@ -133,39 +133,6 @@ Tests: in range, below range, above range, a stored old approval, and a worker t
 Merge: the owner reviews.
 ```
 
-### AUDIT-23B. Stagger background scans at startup (recommendation 23)
-
-```
-Work package AUDIT-23B: stagger background scans at startup. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Needs: AUDIT-23A merged and AUDIT-14 merged (shutdown must still find and stop every background task). If the owner pasted his numbers, the orchestrator adds them below under "Startup numbers:".
-Outcome: background scans start one after another once the window is up, instead of together during startup. The stalls recorded in the repository ran from 1.2 to 4.9 seconds.
-Open first: docs/work_packages/STARTUP-STALL_startup_and_ui_stalls.md, src/main.py, src/app_factory.py, src/gui/widgets/lora_picker_panel.py (LoRA discovery near line 76), src/controller/app_controller_services/shutdown_coordinator.py.
-Design:
-- Candidates, to confirm against the numbers: LoRA discovery, the Site index, the gateway publish, GPU telemetry and the readiness checks.
-- One small scheduler starts them in a fixed order with a gap, after first paint. Each can be cancelled, and shutdown cancels whatever has not run.
-- For each scan you delay, show that nothing needs its result sooner: the screen shows a waiting state and fills in when the scan lands.
-- No widget is touched off the main thread.
-- Put the before and after tables from AUDIT-23A's tool in the PR if the owner's numbers are there. Otherwise say what he should measure.
-Tests: order and spacing, cancel on shutdown, and each delayed consumer's waiting state.
-Merge: standing rule applies.
-```
-
-### AUDIT-24B. Narrow pull requests skip the token measurement (recommendation 24)
-
-```
-Work package AUDIT-24B: narrow pull requests skip the token measurement. Class: Standard, governance text. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Needs: AUDIT-24A merged (same checker file). If the owner gave his own wording, the orchestrator adds it below in a line that begins "Owner answers:".
-Outcome: a Narrow package reports its model and effort and may leave out the measurement window and measured tokens. Standard and Architectural packages are unchanged. The owner wrote the current policy, so the wording is his.
-Open first: AGENTS.md lines 228 to 229 and 242 to 245, docs/AI_MODEL_SELECTION.md (at its 90-line cap), .github/pull_request_template.md lines 37 to 45, tools/ci/check_pr_evidence.py (_check_usage), docs/CODEX_WORK_PACKAGE_TEMPLATE.md lines 96 to 97, .claude/skills/completion-report/SKILL.md step 3, docs/AGENT_OPERATING_MODEL.md near line 145, tests/system/test_ci_truth_sync_v2.py (near lines 343 to 372), tests/tools/test_pr_evidence.py.
-Design:
-- Default wording unless the owner gave his own: "A Narrow package reports model and effort. Its measurement window and measured tokens are optional."
-- The checker needs to know the class from the PR body before it can relax the two fields. The template records it under its "Execution class" heading: read it from there. If the checker cannot read it reliably in that form, fix that first and say so.
-- Change every place named above so they agree. docs/AI_MODEL_SELECTION.md may not gain a line.
-- AUDIT-24A's totals show Narrow pull requests without numbers as "not measured (Narrow)", apart from UNAVAILABLE.
-Tests: the two test files above, with cases for Narrow with and without numbers and Standard without numbers, which still fails.
-Merge: the owner reviews.
-```
-
 ### AUDIT-25. Weekly coverage report on main (recommendation 25)
 
 ```
@@ -245,22 +212,6 @@ Rules for this session (shared by every AUDIT-28 and AUDIT-29 package):
 ```
 
 ## Packages AUDIT-28 and AUDIT-29
-
-### AUDIT-28B. Move the next twelve video tab test files to the driver (recommendation 28, part 2)
-
-```
-Work package AUDIT-28B: move the next twelve video tab test files to the driver. Class: Standard, tests only. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 4 to 6M cache read.
-Needs: AUDIT-28A merged.
-Outcome: the twelve files below reach the video tab only through VideoTabDriver, and the ceiling falls by what they removed.
-Open first: tests/helpers/video_tab_driver.py, tests/system/test_video_tab_private_reach_ceiling.py, then the files (reach counts at 2b027ed3): tests/gui_v2/test_workspace_layout_resilience_v2.py (16), test_vid_ux_384_layout.py (15), test_v1_6_continue_panel.py (15), test_vux7_driver_card.py (14), test_recipe_rows_rc3.py (13), test_v1_rerun_with_tweaks_ui.py (12), test_v1_follow_driver_panel.py (12), test_pr_vid_motion_354_convert_dialog.py (10), test_focused_operator_workspace_110.py (10), test_pr_vid_motion_420_alignment_ui.py (9), test_v1_prompt_motion_panel.py (8), test_recipe_bar_rc2.py (8). All under tests/gui_v2.
-Design:
-- Same rules as AUDIT-28A: tests keep their names, steps and assertions; prefer the tab's public methods; add driver methods named for what a test does.
-- The layout and scroll tests (workspace_layout_resilience, vid_ux_384_layout) reach frames such as _body_frame, _body_scroll, _media_scroll and _header_frame. Give the driver read-only accessors for these under one clearly named group, for example layout_parts(). Do not make them public on the tab.
-- Lower the ceiling constant to the new count.
-- No change under src/. If one seems needed, stop and report.
-Tests: the twelve files pass with the same number of tests; the ceiling test passes.
-Merge: standing rule applies.
-```
 
 ### AUDIT-28C. Move the remaining video tab test files to the driver (recommendation 28, part 3)
 

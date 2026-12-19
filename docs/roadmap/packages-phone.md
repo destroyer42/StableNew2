@@ -29,20 +29,6 @@ Split before they start, if "Open first" names more than about six files or two 
 
 ## Work packages
 
-### PHONE-UX-09B. Compare, stage pairs and clip groups (change 9, part 2)
-
-```
-Work package PHONE-UX-09B: compare, stage pairs and clip groups on the shared layout. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: the three screens that show more than one item use the shared item layout, with reject on the left and keep on the right.
-Open first: the core item screen module from PHONE-UX-09A, static/features/compare/compare.js, static/features/compare/stage.js, static/features/clipgroup/group.js, static/core/clipgroup.js, static/core/groups.js, tests/phone_e2e/test_compare_and_actions.py, tests/phone_e2e/test_stage_pairs.py, tests/phone_e2e/test_clip_groups.py.
-Design, left | middle | right:
-- Rework compare: Neither | Original, Both | Rework. Neither moves from the right to the left. A swipe still flips between the two pictures and does not decide.
-- Stage pair: Neither | This, Both | Final. Seven buttons become four. Favorite becomes a tray chip. Swipes flip between the two and no longer decide, which the owner accepted with the redesign.
-- Clip group: Delete | Best; Best, delete rest | Keep, with the arrows in the strip. One Best per group stays.
-Tests: button order and count on each screen; a swipe flips and sends no decision on compare and stage pairs; the three test files stay green with positions updated.
-Merge: standing rule applies.
-```
-
 ### PHONE-UX-13. One request flow (change 13)
 
 ```
