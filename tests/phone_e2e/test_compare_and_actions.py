@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, decisions, open_action, pair, release_held, wait_for
+from tests.phone_e2e.harness import (
+    RUN,
+    decisions,
+    hook,
+    open_action,
+    pair,
+    release_held,
+    swipe,
+    wait_for,
+)
 
 REVISION = "ab" * 32
 
@@ -50,7 +59,7 @@ def test_a_rework_is_compared_with_its_original_and_keep_rework_archives_the_ori
     expect(phone.locator("#state")).to_have_text("Rework result: which is better?")
     for mode in ("Flip", "Slider", "Side by side"):
         phone.get_by_role("button", name=mode, exact=True).click()
-    keep_rework = phone.get_by_role("button", name="Keep rework", exact=True)
+    keep_rework = hook(phone, "compare.result")
     expect(keep_rework).to_be_enabled()
     keep_rework.click()
     release_held(phone)
@@ -89,3 +98,30 @@ def test_fix_face_shows_the_pcs_summary_as_text_then_queues_and_shows_the_receip
     )
     expect(phone.get_by_role("heading", name="Fix face: queued")).to_be_visible()
     expect(phone.get_by_text("1 job admitted on the PC.", exact=False)).to_be_visible()
+
+
+def test_compare_has_neither_original_both_rework_and_a_swipe_decides_nothing(
+    phone, gateway
+) -> None:
+    original = gateway.publish("orig2")
+    result = gateway.publish(
+        "result2", run_id="20261125_120000_reprocess", parent=original, colour=2
+    )
+    pair(phone, gateway)
+    phone.goto(f"/#/triage/{RUN}/{result['library_id']}")
+    expect(hook(phone, "compare.result")).to_be_enabled()
+    order = phone.evaluate(
+        "[...document.querySelectorAll(\"[data-hook='triage.decisions'] button\")]"
+        ".map((b) => b.dataset.hook)"
+    )
+    assert order == ["compare.neither", "compare.original", "compare.both", "compare.result"]
+    phone.get_by_role("button", name="Flip", exact=True).click()
+    shown = phone.locator(".compare figure.shown figcaption")
+    before = shown.text_content()
+    swipe(phone, -220, 0)
+    expect(shown).not_to_have_text(before)
+    swipe(phone, 220, 0)
+    swipe(phone, 0, -220)
+    phone.wait_for_timeout(500)
+    release_held(phone)
+    assert decisions(gateway.outbox()) == [], "a swipe flips and decides nothing"

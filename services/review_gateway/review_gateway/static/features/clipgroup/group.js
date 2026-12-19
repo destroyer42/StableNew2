@@ -4,7 +4,8 @@
 // there when the group is opened.
 //
 // One clip is shown (full size) or all of them (side by side); the ratings, Delete and Keep act on the clip shown.
-// ★ Best marks one clip, and "Best, delete rest" keeps it and deletes the others still to decide, in one decision held
+// PHONE-UX-09B: the shared item screen (core/itemscreen.js): Delete on the left, ★ Best and "Best, delete rest" in the
+// middle, Keep on the right; the arrows are the strip's. ★ Best marks one clip, and "Best, delete rest" keeps it and deletes the others still to decide, in one decision held
 // for one Undo (the same hold every decision has, so one Undo takes the whole group back). The mark is not sent by
 // itself: it goes with the decision of the clip it is on (``clip_review.best``) and of every other clip decided after.
 
@@ -26,12 +27,14 @@ import {
 } from "../../core/clipgroup.js";
 import { categoriesFor, derivesReason, wireOf } from "../../core/clipratings.js";
 import { el, show, toast } from "../../core/dom.js";
+import { t } from "../../core/labels.js";
+import { layoutChoices } from "../../core/itemscreen.js";
 import { holdLists, keepMembers } from "../../core/lanefree.js";
 import { membersFor, reviewLists } from "../../core/lists.js";
 import { mediaElement } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
-import { currentTriage, isLast, loadRun } from "../../core/store.js";
+import { currentTriage, loadRun } from "../../core/store.js";
 import { runName } from "../../core/text.js";
 
 const BY = "clipgroup"; // a decision made here puts away the chip row of an earlier one
@@ -65,7 +68,7 @@ async function open(context, id) {
     runName(triage.runId),
     true,
     el("div", { class: "triage cr crg" }, [
-      el("div", { class: "status" }, [el("span", { role: "status", text: "Loading the group…" })]),
+      el("div", { class: "status" }, [el("span", { role: "status", text: t("triage.group.loading") })]),
       el("div", { class: "stage" }),
     ]),
   );
@@ -83,9 +86,9 @@ async function open(context, id) {
   render(context, id, members);
 }
 
-function render({ item, step, advance, rerender }, id, members) {
+function render({ item, screen, advance, rerender }, id, members) {
   const triage = currentTriage();
-  const { list, index, runId } = triage;
+  const { list, runId } = triage;
   const hold = holdLists();
   const loaded = new Set();
   const marked = () => marks.get(id) || "";
@@ -110,34 +113,32 @@ function render({ item, step, advance, rerender }, id, members) {
   const stage = el("div", { class: "stage cg" }, figures.map((entry) => entry.figure));
 
   // --- the two chip rows --------------------------------------------------------------------------------------------
-  const ratingsRow = el("div", { class: "cr-row cr-ratings", role: "group", "aria-label": "Rate this clip" });
+  const ratingsRow = el("div", { class: "cr-row cr-ratings", role: "group", "aria-label": t("triage.group.rate") });
   const picks = members.map((member, at) => button("", `Show ${labelOf(member, at)}`, () => look(at), "cg-pick"));
-  const flip = button("⇆", "Flip or side by side", () => {
+  const flip = button("⇆", t("triage.group.flip"), () => {
     mode = mode === "flip" ? "side" : "flip";
     writeSetting(VIEW_KEY, mode);
     const at = figures[shown].video.currentTime;
     if (Number.isFinite(at)) for (const entry of figures) entry.video.currentTime = at; // the same moment in each
     draw();
   });
-  const best = button("★ Best", "Mark this clip as the Best of the group", () => {
+  const best = button(t("triage.group.best"), t("triage.group.mark_best"), () => {
     const next = toggled(members, marked(), members[shown]);
     if (next === marked()) return toast(bestOf(members, "")?.decided ? "This group already has its Best" : "Only a clip still to decide can be the Best");
     if (next) marks.set(id, next);
     else marks.delete(id);
     draw();
   }, "cg-best");
-  const membersRow = el("div", { class: "cr-row cr-members", role: "group", "aria-label": "Variations" }, [...picks, flip, best]);
+  best.dataset.hook = "clipgroup.best";
+  const membersRow = el("div", { class: "cr-row cr-members", role: "group", "aria-label": t("triage.group.variations") }, [...picks, flip]);
 
   // --- the choices --------------------------------------------------------------------------------------------------
-  const previous = button("‹", "Previous item", () => step(-1));
-  previous.disabled = index === 0;
-  const next = button("›", "Next item", () => step(1));
-  next.disabled = isLast(index);
-  const drop = button("Delete", "Delete", () => decide("delete"), "delete"); // on the clip shown, as the clip screen's
-  const keep = keepHook(button("Keep", "Keep", () => decide("keep"), "keep"));
-  const rest = button("Best, delete rest", "", bestDeleteRest, "rest");
-  const state = el("span", { id: "group-state", role: "status" });
-  const alonely = button("Open alone", "", openAlone);
+  const hooked = (hook, node) => ((node.dataset.hook = hook), node);
+  const drop = hooked("clipgroup.delete", button(t("triage.group.delete"), t("triage.group.delete"), () => decide("delete"), "delete")); // on the clip shown
+  const keep = keepHook(button(t("triage.group.keep"), t("triage.group.keep"), () => decide("keep"), "keep"));
+  const rest = hooked("clipgroup.rest", button(t("triage.group.best_rest"), "", bestDeleteRest, "rest"));
+  const state = el("span", { id: "group-state", role: "status", hook: "clipgroup.state" });
+  const alonely = hooked("clipgroup.alone", button(t("triage.group.open_alone"), "", openAlone));
 
   function draw() {
     const member = members[shown];
@@ -179,8 +180,8 @@ function render({ item, step, advance, rerender }, id, members) {
     rest.setAttribute(
       "aria-label",
       plan
-        ? `Best, delete rest: keeps ${labelOf(plan.keep, members.indexOf(plan.keep))}, deletes ${plan.drop.length}`
-        : "Best, delete rest: mark a Best first",
+        ? `${t("triage.group.best_rest")}: keeps ${labelOf(plan.keep, members.indexOf(plan.keep))}, deletes ${plan.drop.length}`
+        : t("triage.group.best_first"),
     );
     const now = stateOf(member);
     const waiting = members.filter(isOpen).length;
@@ -264,15 +265,10 @@ function render({ item, step, advance, rerender }, id, members) {
     rerender();
   }
 
-  show(
-    runName(runId),
-    true,
-    el("div", { class: "triage cr crg" }, [
-      el("div", { class: "status" }, [state, alonely]),
-      stage,
-      el("div", { class: "chipslot cr-band" }, [ratingsRow, membersRow]),
-      el("div", { class: "actions" }, [previous, drop, keep, rest, next]),
-    ]),
-  );
+  const info = el("div", { class: "info", hidden: "" }, [el("p", { class: "muted", text: t("triage.group.about") })]);
+  stage.append(info);
+  const tray = [state, ratingsRow, membersRow, alonely];
+  const choices = layoutChoices(drop, [best, rest], keep);
+  show(runName(runId), true, screen({ kind: "multi cr crg", info, stage, tray, trayKind: "cr-tray", choices, last: [] }));
   draw();
 }
