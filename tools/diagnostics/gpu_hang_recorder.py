@@ -382,7 +382,8 @@ class _RotatingJsonl:
         self._size = 0
         self._prune()
         if self.header is not None and self._part > 1:
-            self._write_locked(dict(self.header, continued=True, part=self._part))
+            # The header can itself reach max_bytes; it must not rotate again or the two methods recurse forever.
+            self._write_locked(dict(self.header, continued=True, part=self._part), rotate=False)
 
     def _prune(self) -> None:
         files = sorted(self._dir.glob(f"{self._stem}_*.jsonl"))
@@ -392,7 +393,7 @@ class _RotatingJsonl:
             except OSError:
                 pass
 
-    def _write_locked(self, record: Mapping[str, Any]) -> None:
+    def _write_locked(self, record: Mapping[str, Any], *, rotate: bool = True) -> None:
         if self._file is None:
             self._open_next()
         assert self._file is not None
@@ -404,7 +405,7 @@ class _RotatingJsonl:
         if now - self._last_sync >= self._fsync_interval:
             self._fsync(self._file.fileno())
             self._last_sync = now
-        if self._size >= self._max_bytes:
+        if rotate and self._size >= self._max_bytes:
             self._open_next()
 
     def write(self, record: Mapping[str, Any], *, sync: bool = False) -> None:
