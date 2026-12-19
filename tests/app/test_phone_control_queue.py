@@ -478,6 +478,26 @@ def test_a_cancelled_job_the_runner_still_holds_is_stopping(env):
     assert body_of(env)["running"] is None
 
 
+def test_a_queued_job_the_runner_still_references_is_not_a_running_row(env):
+    env.add("one", "two")
+    env.start()
+    held = env.runner.current_job
+    held.status = JobStatus.QUEUED  # returned to the queue; the runner still points at it
+
+    body = body_of(env)
+
+    assert body["running"] is None
+
+
+def test_a_cancelled_job_also_listed_as_waiting_is_not_a_running_row(env):
+    env.add("one", "two")
+    env.start()
+    env.runner.current_job.status = JobStatus.CANCELLED
+    env.runner.current_job.job_id = "two"  # a stale reference to a job that is waiting in the queue
+
+    assert body_of(env)["running"] is None
+
+
 def test_a_pack_name_that_looks_like_a_path_loses_its_folders(env):
     record = make_test_njr(job_id="odd", prompt_pack_name="C:\\Users\\me\\packs\\forest/walk")
     env.jobs.submit_njrs([record])
