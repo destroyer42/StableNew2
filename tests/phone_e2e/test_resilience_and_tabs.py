@@ -22,9 +22,10 @@ def test_a_decision_the_gateway_will_not_take_is_kept_as_not_saved(phone, gatewa
     phone.get_by_role("button", name="Keep", exact=True).click()
     release_held(phone)
 
-    lost = phone.locator("#rejected")
-    expect(lost).to_have_text("Needs you: 1")
+    lost = phone.locator('[data-hook="core.status-chip"]')
+    expect(lost).to_have_text("Needs you (1)")
     lost.click()
+    assert phone.evaluate("location.hash") == "#/rejected"
     expect(phone.get_by_role("heading", name="Needs you: Keep")).to_be_visible()
     expect(phone.get_by_role("button", name="Try again")).to_be_visible()
     assert decisions(gateway.outbox()) == []
@@ -40,12 +41,12 @@ def test_a_decision_made_while_the_gateway_is_unreachable_is_sent_once_when_it_i
     phone.context.route("**/api/decisions", lambda route: route.abort("internetdisconnected"))
     phone.get_by_role("button", name="Keep", exact=True).click()
     release_held(phone)
-    expect(phone.locator("#unsent")).to_have_text("1 saved on this phone")
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text("Saved on this phone (1)")
     assert decisions(gateway.outbox()) == []
 
     phone.context.unroute("**/api/decisions")
     phone.evaluate("window.dispatchEvent(new Event('online'))")
-    expect(phone.locator("#unsent")).to_be_hidden()
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_be_hidden()
     sent = wait_for(lambda: decisions(gateway.outbox()), what="the decision")
     assert len(sent) == 1
 
@@ -75,7 +76,7 @@ def test_a_lost_reply_is_resent_with_the_same_key_and_recorded_once(phone, gatew
     wait_for(lambda: keys, what="the first send to finish", page=phone)
     phone.context.unroute("**/api/decisions")
     phone.evaluate("window.dispatchEvent(new Event('online'))")
-    expect(phone.locator("#unsent")).to_be_hidden()
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_be_hidden()
 
     (record,) = decisions(gateway.outbox())
     assert record["idempotency_key"] == keys[0], (
@@ -110,3 +111,41 @@ def test_the_update_screen_shows_when_the_pc_last_reported(phone, gateway) -> No
     expect(report).to_contain_text(f"Running main at {HEAD[:10]}")
     expect(report).to_contain_text(f"origin/main is {MAIN[:10]} (3 new commits)")
     assert "NaN" not in report.inner_text(), "both times are real durations"
+
+
+CHIP = '[data-hook="core.status-chip"]'
+ENTRY = {"library_id": "lib", "sha256": "a" * 64, "verdict": "keep", "favorite": False, "tags": []}
+
+
+def seed(phone, unsent: int, rejected: int) -> None:
+    """Put entries in the phone's two lists, as another tab would, and let the page notice."""
+    entries = lambda name, n: [{**ENTRY, "idempotency_key": f"{name}-{i}"} for i in range(n)]  # noqa: E731
+    phone.evaluate(
+        "([u, r]) => { localStorage.setItem('rg.unsent', JSON.stringify(u));"
+        " localStorage.setItem('rg.rejected', JSON.stringify(r));"
+        " window.dispatchEvent(new Event('storage')); }",
+        [entries("u", unsent), entries("r", rejected)],
+    )
+
+
+def test_the_header_chip_names_the_most_pressing_state_and_opens_its_screen(phone, gateway) -> None:
+    """PHONE-UX-14A: one chip replaces the unsent and rejected badges; the most pressing state wins."""
+    pair(phone, gateway)
+    phone.context.route("**/api/decisions", lambda route: route.abort("internetdisconnected"))
+    chip = phone.locator(CHIP)
+    expect(chip).to_be_hidden()
+    assert phone.locator("#unsent, #rejected, #waiting").count() == 0
+
+    seed(phone, unsent=2, rejected=1)  # needs you wins over what is saved
+    expect(chip).to_have_text("Needs you (1)")
+    chip.click()
+    assert phone.evaluate("location.hash") == "#/rejected"
+
+    seed(phone, unsent=2, rejected=0)
+    expect(chip).to_have_text("Saved on this phone (2)")
+    chip.click()
+    assert phone.evaluate("location.hash") == "#/queue"
+
+    seed(phone, unsent=0, rejected=0)  # all done: nothing in the header
+    expect(chip).to_be_hidden()
+    expect(phone.locator('[data-hook="core.pc-line"]')).to_have_count(1)  # the PC line stays

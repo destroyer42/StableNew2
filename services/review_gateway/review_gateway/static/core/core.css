@@ -114,8 +114,10 @@ button { min-width: var(--target); }
   text-overflow: ellipsis;
 }
 
-#unsent { color: var(--favorite); font-size: var(--text-s); }
-#rejected { background: var(--delete); color: var(--on-fill); border-color: var(--delete); font-size: var(--text-xs); padding: var(--s1) var(--s2); }
+/* PHONE-UX-14A: the one status chip; it names the most pressing state (unsent.js) and is at least 44 px to tap */
+#status-chip { font-size: var(--text-xs); padding: var(--s1) var(--s2); min-height: 44px; }
+#status-chip[data-state="needs"] { background: var(--delete); color: var(--on-fill); border-color: var(--delete); }
+#status-chip[data-state="saved"] { color: var(--favorite); }
 
 /* the way to Settings, at the end of the home screen and of a screen that could not load */
 .settings-link { display: block; margin: var(--s4) auto 0; background: none; color: var(--muted); }

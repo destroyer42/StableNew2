@@ -2,11 +2,8 @@
 
 import { ApiError, api, idempotencyKey } from "./api.js";
 import { bus } from "./bus.js";
-import { actionLabel } from "./catalog.js";
-import { el, show, toast } from "./dom.js";
+import { el, toast } from "./dom.js";
 import { LABELS, t } from "./labels.js";
-import { mediaUrl } from "./media.js";
-import { ratingsText } from "./clipratings.js";
 import { currentTriage, findItem, key, noteDecided } from "./store.js";
 import { countBox, countDown } from "./undocount.js";
 
@@ -22,16 +19,13 @@ export const REJECTED_KEY = "rg.rejected";
 const ANSWERS = new Set(["pending", "applied", "refused"]);
 export const NOT_SAVED = LABELS.core.not_saved;
 
-// --- decisions not yet accepted by the gateway --------------------------------------------------------------------
-// Kept on the phone and resent with the same idempotency key, so a dropped connection loses nothing. Storage is
-// shared by every tab: it is re-read for each change and never overwritten with one tab's older list. A decision
-// the gateway will not take is moved to a "not saved" list that stays until the owner deals with it.
+// --- decisions not yet accepted by the gateway: kept on the phone and resent with the same idempotency key. Storage is
+// shared by every tab, re-read for each change and never overwritten with one tab's older list. A decision the
+// gateway will not take moves to a "not saved" list that stays until the owner deals with it.
 
 const memory = new Map(); // what was last read or written, used if storage becomes unusable
-let storageBroken = false;
-let sending = false;
-let retryTimer = 0;
-let retryDelay = 2000;
+let storageBroken = false, sending = false;
+let retryTimer = 0, retryDelay = 2000;
 
 export function readList(name) {
   if (!storageBroken) {
@@ -53,7 +47,7 @@ export function changeList(name, change) {
   } catch {
     storageBroken = true;
   }
-  showBadges();
+  bus.emit("unsent:changed"); // unsent.js redraws the header chip
 }
 
 export const without = (idempotency) => (list) => list.filter((e) => e.idempotency_key !== idempotency);
@@ -61,17 +55,6 @@ export const without = (idempotency) => (list) => list.filter((e) => e.idempoten
 // A list entry is a decision, a phone action on an item, or a control request (PHONE-CONTROL 5.3), which may name no
 // item at all. The last two are requests: they say nothing about an item's decision.
 export const isRequest = (entry) => Boolean(entry.action || entry.control);
-
-export function showBadges() {
-  const waiting = readList(QUEUE_KEY).length;
-  const badge = document.getElementById("unsent");
-  badge.textContent = t("core.unsent", { n: waiting });
-  badge.hidden = waiting === 0;
-  const lost = readList(REJECTED_KEY).length;
-  const button = document.getElementById("rejected");
-  button.textContent = t("core.lost", { n: lost });
-  button.hidden = lost === 0;
-}
 
 // The item's decision as a list entry says it: the review members only when they are there.
 export function decisionOf(entry) {
@@ -99,9 +82,8 @@ export function queueDecision(item, verdict, favorite, tags, heldUntil = 0, extr
   return entry.idempotency_key;
 }
 
-// --- undo (PHONE-FAST) --------------------------------------------------------------------------------------------
-// The gateway has no "undecide", so the last decision (one item, or a compare's pair) is held on the phone for a few
-// seconds. The next decision, leaving the page or the time running out sends it.
+// --- undo (PHONE-FAST): the gateway has no "undecide", so the last decision (one item, or a compare's pair) is held on
+// the phone for a few seconds. The next decision, leaving the page or the time running out sends it.
 
 let undoable = null; // { keys, before, at, started, until, timer }
 
@@ -264,34 +246,4 @@ export async function flush() {
   } finally {
     sending = false;
   }
-}
-
-export function showRejected() {
-  const retry = (entry) => {
-    const { reason, ...again } = entry;
-    changeList(REJECTED_KEY, without(entry.idempotency_key));
-    changeList(QUEUE_KEY, (list) => [...list, again]);
-    flush();
-    showRejected();
-  };
-  const dismiss = (entry) => {
-    changeList(REJECTED_KEY, without(entry.idempotency_key));
-    showRejected();
-  };
-  const rows = readList(REJECTED_KEY).map((entry) => {
-    const choice = isRequest(entry)
-      ? actionLabel(entry.control || entry.action)
-      : LABELS.core.choice[entry.favorite ? "favorite" : entry.verdict === "keep" ? "keep" : entry.verdict === "hold" ? "lane" : "delete"];
-    const item = entry.library_id ? entry : entry.target?.item;
-    return el("section", { class: "run", hook: "core.rejected-row" }, [
-      el("h2", { text: t("core.was_not_saved", { choice }) }),
-      el("p", { class: "muted", text: [NOT_SAVED[entry.reason] || t("core.not_accepted"), ratingsText(entry.clip_review)].filter(Boolean).join(" · ") }),
-      item ? el("div", { class: "covers" }, [el("img", { src: mediaUrl(item, "thumb"), alt: "" })]) : null,
-      el("div", { class: "tools" }, [
-        el("button", { type: "button", class: "primary", text: t("core.try_again"), onclick: () => retry(entry), hook: "core.retry" }),
-        el("button", { type: "button", text: t("core.dismiss"), onclick: () => dismiss(entry), hook: "core.dismiss" }),
-      ]),
-    ]);
-  });
-  show(t("core.not_saved_title"), true, ...(rows.length ? rows : [el("p", { class: "muted", text: t("core.nothing_waiting"), hook: "core.nothing-waiting" })]));
 }

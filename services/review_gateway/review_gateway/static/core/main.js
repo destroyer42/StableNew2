@@ -9,11 +9,12 @@ import { t } from "./labels.js";
 import { pace, startLive } from "./live.js";
 import { sendLimits } from "./media-cache.js";
 import { buildTabs, registerTabScreens } from "./nav.js";
-import { flush, releaseHeld, showBadges } from "./outbox.js";
+import { flush, releaseHeld } from "./outbox.js";
 import { backTarget, refresh, refreshFor, register, route } from "./router.js";
 import { watchFirstPicture } from "./screen.js";
 import { goBack } from "./select.js";
 import { slots } from "./slots.js";
+import { showBadges, startChip } from "./unsent.js";
 import { LOST, startUp, useSaved } from "./start.js";
 import { applyUpdate, onUpdate, register as registerWorker } from "./sw-client.js";
 
@@ -57,7 +58,6 @@ async function start() {
   }
   slots.contribute("home.bottom", settingsLink); // after the features' own, so it stays last
   buildTabs();
-  document.getElementById("rejected").before(...slots.render("header.badges"));
 
   back.addEventListener("click", () => goBack() || (location.hash = backTarget())); // selecting ends first
   window.addEventListener("hashchange", route);
@@ -66,7 +66,7 @@ async function start() {
     showBadges();
     flush();
   });
-  document.getElementById("rejected").addEventListener("click", () => (location.hash = "#/rejected"));
+  startChip();
   document.addEventListener("visibilitychange", refresh);
   document.addEventListener("visibilitychange", () => document.hidden && releaseHeld());
   window.addEventListener("pagehide", releaseHeld);

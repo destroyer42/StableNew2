@@ -31,7 +31,7 @@ def test_a_request_made_while_the_pc_is_away_waits_and_shows_everywhere(phone, g
     gateway.publish("two", colour=1)
     publish_catalog(gateway)
     pair(phone, gateway, scopes=("review", "queue"))
-    expect(phone.locator("#waiting")).to_be_hidden()
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_be_hidden()
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
 
@@ -39,10 +39,10 @@ def test_a_request_made_while_the_pc_is_away_waits_and_shows_everywhere(phone, g
     phone.get_by_role("button", name="Queue when the PC is back").click()
     expect(phone.locator("#toast")).to_have_text("Saved; the PC runs it when it can")
     expect(phone.locator("#state")).to_have_text("Not decided · request sent")
-    expect(phone.locator("#waiting")).to_have_text("1 sent")
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text("Sent (1)")
     order = phone.evaluate("[...document.querySelectorAll('#bar > *')].map((node) => node.id)")
     # PHONE-NAV: the title and the PC's line share the "heading" column.
-    assert order == ["back", "heading", "unsent", "waiting", "rejected"]
+    assert order == ["back", "heading", "status-chip"]
 
     # Deleting that item asks first, on the item and for the whole run.
     phone.get_by_role("button", name="Delete", exact=True).click()
@@ -54,7 +54,7 @@ def test_a_request_made_while_the_pc_is_away_waits_and_shows_everywhere(phone, g
     expect(phone.get_by_text("1 have a request waiting. Deleting cancels it.")).to_be_visible()
     phone.locator(".sheet").get_by_role("button", name="Close", exact=True).click()
 
-    phone.locator("#waiting").click()
+    phone.locator('[data-hook="core.status-chip"]').click()
     expect(phone.locator("#title")).to_have_text("Sent")
     expect(phone.get_by_role("heading", name="Make clip")).to_be_visible()
     wait_for(
@@ -93,7 +93,7 @@ def test_a_request_the_pc_answered_is_not_shown_as_waiting(phone, gateway) -> No
     ready(phone)
     open_action(phone, "Make clip")
     phone.get_by_role("button", name="Queue when the PC is back").click()
-    expect(phone.locator("#waiting")).to_have_text("1 sent")
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text("Sent (1)")
     open_action(phone, "Fix face")
     phone.get_by_role("button", name="Queue when the PC is back").click()
     records = wait_for(
@@ -108,7 +108,7 @@ def test_a_request_the_pc_answered_is_not_shown_as_waiting(phone, gateway) -> No
     # One still waiting comes first, under its own title; the answered one is set apart below it.
     phone.goto("/#/requests")
     expect(phone.locator("#title")).to_have_text("Sent")
-    expect(phone.locator("#waiting")).to_have_text("1 sent")
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text("Sent (1)")
     expect(phone.locator("#answered-heading")).to_have_text("Answered by the PC (1)")
     expect(phone.locator("#view")).not_to_contain_text("Nothing is waiting.")
     order = phone.evaluate(
@@ -122,7 +122,9 @@ def test_a_request_the_pc_answered_is_not_shown_as_waiting(phone, gateway) -> No
     phone.goto("/#/")
     phone.goto("/#/requests")
     expect(phone.locator("#title")).to_have_text("Answered by the PC")
-    expect(phone.locator("#waiting")).to_have_text("2 answered")
+    expect(
+        phone.locator('[data-hook="core.status-chip"]')
+    ).to_be_hidden()  # PHONE-UX-14A: answered is not pressing
     expect(phone.locator("#view")).to_contain_text("Nothing is waiting.")
     expect(phone.locator("#answered-heading")).to_have_text("Answered by the PC (2)")
     expect(phone.locator(".request-row p.muted")).to_have_text(["The PC queued 1 job"] * 2)
@@ -132,7 +134,7 @@ def test_a_request_the_pc_answered_is_not_shown_as_waiting(phone, gateway) -> No
         expect(phone.locator(".request-row")).to_have_count(left)
     expect(phone.locator("#title")).to_have_text("Sent")
     expect(phone.locator("#answered-heading")).to_have_count(0)
-    expect(phone.locator("#waiting")).to_be_hidden()
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_be_hidden()
 
 
 def test_a_delivered_video_request_never_says_it_waits_for_forge(phone, gateway) -> None:
@@ -146,7 +148,7 @@ def test_a_delivered_video_request_never_says_it_waits_for_forge(phone, gateway)
     ready(phone)
     open_action(phone, "Make clip")
     phone.get_by_role("button", name="Queue when the PC is back").click()
-    expect(phone.locator("#waiting")).to_have_text("1 sent")
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text("Sent (1)")
     open_action(phone, "Fix face")
     phone.get_by_role("button", name="Queue when the PC is back").click()
     wait_for(

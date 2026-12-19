@@ -1,13 +1,8 @@
 // RG-160: requests that wait for the PC, and everywhere the page shows them.
 
-import { el } from "../../core/dom.js";
 import { mark, overlay, suffix, sync, waitingOn, waitingRow } from "./queued.js";
 import { notReady, offer, sent, unreachable, watch } from "./request.js";
 import { confirmDelete, show } from "./waiting.js";
-
-// The header's "N waiting for PC" button; its count and visibility are kept by queued.js.
-const headerButton = () =>
-  el("button", { id: "waiting", type: "button", hidden: "", onclick: () => (location.hash = "#/requests") });
 
 function deleteWarning({ items }) {
   const waiting = items.filter(waitingOn).length;
@@ -28,7 +23,7 @@ export default {
     {
       pattern: "#/requests",
       tab: "queue",
-      returns: true, // the header's "waiting for PC" opens it from any screen
+      returns: true, // the header chip's "Sent (N)" opens it from any screen
       back: () => "#/queue",
       render: (params, view) => show(view),
       live: () => ["actions"],
@@ -39,7 +34,6 @@ export default {
     },
   ],
   start({ bus, slots }) {
-    slots.contribute("header.badges", headerButton);
     slots.contribute("queue.rows", waitingRow);
     slots.contribute("home.prepare", () => sync());
     slots.contribute("tile.marks", ({ item }) => mark(item));

@@ -418,8 +418,8 @@ def test_a_recipe_fills_the_waiting_sheet_while_the_pc_is_away(phone, gateway) -
     phone.locator(".recipe-pick", has_text="Soft face").click()
     expect(phone.get_by_label("Denoise", exact=True)).to_have_value("0.45")
     phone.get_by_role("button", name="Queue when the PC is back").click()
-    expect(phone.locator("#unsent")).to_have_text(
-        "1 saved on this phone"
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text(
+        "Saved on this phone (1)"
     )  # review moves on, so its toast is replaced
 
     gateway.start()

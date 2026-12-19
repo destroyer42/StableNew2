@@ -13,6 +13,7 @@ import { canQueue, loadScopes } from "../../core/session.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
 import { allItems, currentTriage, key, needsReview } from "../../core/store.js";
 import { since } from "../../core/text.js";
+import { setSent } from "../../core/unsent.js";
 
 const CATALOG_KEY = "rg.catalog";
 const SEEN_KEY = "rg.pcSeen";
@@ -125,12 +126,7 @@ const waitingRow = () =>
 function badge() {
   const row = document.getElementById("waiting-row");
   if (row) row.textContent = rowText();
-  const button = document.getElementById("waiting");
-  if (!button) return;
-  const pending = pendingCount();
-  const replies = answered().length;
-  button.textContent = pending ? `${pending} sent` : `${replies} answered`;
-  button.hidden = !pending && !replies;
+  setSent(latest ? latest.requests.filter((e) => e.state === "pending").length : 0); // the header chip
 }
 
 const waitingOn = (item) => Boolean(item.waiting && item.waiting.length);

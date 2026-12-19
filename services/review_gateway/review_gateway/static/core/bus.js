@@ -12,6 +12,7 @@ const TOPICS = Object.freeze([
   "item:restored", // Undo put the triage back on an item
   "grid:wanted", // (runId) there is nothing to triage: show the run's grid
   "outbox:sent", // (entry, state) the gateway answered a saved action request
+  "unsent:changed", // () a list of unsent or refused entries changed: the header chip redraws
   "tags:wanted", // (item, tags) an action says what is wrong with the item
   "rework:closed", // (item) the sheet of a rework was closed: review moves on
   "action:asked", // ({node, item, action, recordId, step}) the PC was asked and has not answered
