@@ -84,23 +84,6 @@ Tests: tests/review_gateway_service/test_sync_api.py, the phone control tests fo
 Merge: the owner reviews. Deploy nothing.
 ```
 
-### AUDIT-18A. Stop committing the generated code map (recommendation 18)
-
-```
-Work package AUDIT-18A: stop committing the generated code map. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, medium effort.
-Needs: nothing from the first 14. It edits tools/ci/ci_truth.py, so do not run it beside another package that does.
-Outcome: docs/CODE_MAP.md is made on demand and no longer committed, so pull requests stop colliding on it. On 12 December 2026 it was 136 KB and 62 of the last 200 pull requests touched it.
-Open first: tools/generate_code_map.py, tests/tools/test_code_map.py, tools/ci/run_required_smoke.py (near line 17, it lists the map's test file), tools/ci/ci_truth.py (near lines 52 and 189), .gitattributes, .gitignore, docs/doc_budget.json, and only the lines that name the map in AGENTS.md (near 102), docs/CODEX_MAP.md (line 4), docs/AGENT_OPERATING_MODEL.md (near 72) and docs/Subsystems/Testing/TESTING_AND_CI.md (near 148, frozen).
-Design:
-- Remove the file from Git and ignore it at the same path, so a session that makes it locally leaves the checkout clean. CI has a step that fails on a dirty checkout.
-- Replace test_the_committed_code_map_is_current with a test that renders the map from the tree into a temporary folder and checks that it renders and is stable. Keep the other tests in that file.
-- Every text that tells a reader to open the map now tells them to make it first with python tools/generate_code_map.py. The dead-reference scan in ci_truth.py fails on a backticked docs/ path that does not exist: prefer rewording the references, and only if that cannot work give the scan this one named generated path.
-- Document budget: if total_budget in docs/doc_budget.json counted the map, lower it by the map's size through the budget tool and say so in the PR. Do not leave slack that nothing earned.
-- TESTING_AND_CI.md may not grow. Shorten its line or keep its length.
-Tests: tests/tools/test_code_map.py, tests/system/test_ci_truth_sync_v2.py, and the document budget check.
-Merge: the owner reviews (it changes a line of AGENTS.md and the document budget).
-```
-
 ### AUDIT-18B. Status by area in small files (recommendation 18)
 
 ```
@@ -134,25 +117,6 @@ Tests: tests/system/test_ci_truth_sync_v2.py and the cheap required checks.
 Merge: standing rule applies.
 ```
 
-### AUDIT-19C. AGENTS.md section 5 as one current rule, with one rule for GPU runs (recommendations 19 and 20)
-
-```
-Work package AUDIT-19C: AGENTS.md section 5 as one current rule, with one rule for GPU runs. Class: Standard, governance text. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Needs: nothing from the first 14. If the owner gave a ruling on GPU runs, the orchestrator adds it below in a line that begins "Owner answers:".
-Outcome: section 5 states the merge and protected-action rule once, as it stands today, and every other copy agrees with it. Texts that disagree about who may start a GPU run are brought to one wording. No behaviour changes.
-Open first: AGENTS.md section 5 (lines 117 to 175), CLAUDE.md lines 24 to 35, STATUS.md (the two idle-GPU lines and the last line of "Holds and safety constraints"), tools/qualification/README.md lines 1 to 12, docs/runbooks/qual_system_840.md section 2.
-Design:
-- Section 5 has five paragraphs and gives the merge rule three times. The current rule is the owner's blanket merge authority of 2026-12-05. Rewrite the section as: what a session may do without asking, the protected actions that need the owner by name, and how to merge.
-- Keep the heading and its number. A dozen or more files cite "AGENTS.md section 5".
-- Keep every quoted owner sentence word for word with its date. Keep the list of protected actions complete.
-- GPU runs: AGENTS.md (near line 164) gives "a GPU run" as an example of an action reserved by name, and tools/qualification/README.md and the runbook's section 2 ask for fresh owner authorization of each plan. STATUS.md records the owner's standing idle-GPU authority of 2026-12-07 and says physical runs need no per-plan go-ahead under it: only on an empty app queue, phone submissions first, never beside a live job. Unless the owner's answers say otherwise, bring the other texts to STATUS.md's wording, with its three limits.
-- The last line of "Holds and safety constraints" in STATUS.md still says never to merge without explicit owner approval. Edit it in place to agree with section 5. Add no line.
-- CLAUDE.md has a 40-line cap and stood at 37. Shorten its copy to a pointer if you can.
-- The PR body carries the full new section 5, a table of every old sentence marked kept, merged or dropped with the reason, and the sentence "No behaviour changes". If any row would change what a session may do, stop and report instead.
-Tests: tests/system/test_ci_truth_sync_v2.py and the cheap required checks. No test pins the section's text.
-Merge: the owner reviews. This PR must not merge under the rule it rewrites.
-```
-
 ### AUDIT-22C. Accept a range of worker versions, only on the owner's yes (recommendation 22)
 
 ```
@@ -184,21 +148,6 @@ Design:
 - Put the before and after tables from AUDIT-23A's tool in the PR if the owner's numbers are there. Otherwise say what he should measure.
 Tests: order and spacing, cancel on shutdown, and each delayed consumer's waiting state.
 Merge: standing rule applies.
-```
-
-### AUDIT-24A. Weekly usage totals from merged pull requests (recommendation 24)
-
-```
-Work package AUDIT-24A: weekly usage totals from merged pull requests. Class: Standard, CI configuration. Model recommendation: Claude Code Sonnet 5.5, medium effort.
-Needs: AUDIT-03, AUDIT-05 and AUDIT-12 merged (they change the CI tests this package extends).
-Outcome: once a week, and on demand, a job totals the token usage recorded in merged pull requests by model, effort and class. The same script runs locally. Nothing is committed.
-Open first: tools/ci/check_pr_evidence.py (USAGE_FIELDS, _check_usage, split_sections and _fields: reuse the parser), .github/pull_request_template.md (the "Model / usage" section), docs/AI_MODEL_SELECTION.md near line 72 (totals are not kept in a separate ledger file), tests/tools/test_pr_evidence.py, tests/system/test_ci_truth_sync_v2.py, tests/tools/test_ci_validation_plan.py, docs/Subsystems/Testing/TESTING_AND_CI.md near line 379 (rules for a new workflow job).
-Design:
-- tools/ci/usage_ledger.py reads merged pull request bodies through the GitHub REST API, paged by number, parses the usage section with the checker's own parser so there is one schema, and prints a table and JSON: tokens by week, model, effort and class, with pull requests marked UNAVAILABLE counted apart. It takes --since.
-- A new workflow file, not a job in ci.yml: weekly and on demand, read-only permissions for contents and pull requests, the default token only, actions pinned by SHA, an explicit timeout. It writes the job summary and one artifact. It is not a required check.
-- The usage line is not in squash commit messages, so the API is the only source. Never estimate a missing value or turn tokens into a price.
-Tests: the script on fixture bodies, including a malformed section, and the workflow rules the CI tests already enforce.
-Merge: the owner reviews (CI configuration and a token permission).
 ```
 
 ### AUDIT-24B. Narrow pull requests skip the token measurement (recommendation 24)
@@ -296,24 +245,6 @@ Rules for this session (shared by every AUDIT-28 and AUDIT-29 package):
 ```
 
 ## Packages AUDIT-28 and AUDIT-29
-
-### AUDIT-28A. A test driver for the video tab, first six files and a ceiling (recommendation 28, part 1)
-
-```
-Work package AUDIT-28A: a test driver for the video tab. Class: Standard, tests only. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 4 to 6M cache read.
-Needs: nothing.
-Outcome: video tab tests reach the tab through one driver in tests/helpers instead of its private names, so the later move of logic out of the tab (audit recommendation 27) changes one helper, not dozens of tests. A test stops the count of private reaches from growing.
-Open first: tests/helpers/make_video_313.py (make_app and make_window), tests/gui_v2/test_vux3_source_card.py (28 private reaches), tests/gui_v2/test_vux2_make_bar.py (26), tests/gui_v2/test_pr_vid_ux_313_make_video.py (25), tests/gui_v2/test_video_workflow_experiment_ui.py (19), tests/gui_v2/test_pr_vid_ux_360_task_first.py (18), tests/gui_v2/test_video_workflow_motion_prep_ui.py (17). In src/gui/views/video_workflow_tab_frame_v2.py, read only the list of public methods (grep "^    def [a-z]") and the private names the six files use.
-Design:
-- New tests/helpers/video_tab_driver.py with a VideoTabDriver that wraps one VideoWorkflowTabFrameV2. It offers named operations and reads, for example submit(), queue(), set_text(widget, value), run_summary(), batch_session(), card(card_id), pins(), queue_route(), select_workflow(workflow_id), refresh_summary(). Name them for what a test does, not for the private they wrap.
-- Prefer the tab's public methods where one exists (select_task, select_view, visible_card_ids, get_video_workflow_state, set_source_image_path, set_source_bundle, apply_make_video_defaults and the others). Reach a private name only inside the driver, one small method per need.
-- Across all tests at 2b027ed3: 356 reaches of tab._ in 41 files, over 94 private names. The most used: _on_submit 52, _set_text_value 21, _run_summary 17, _refresh_workspace_summary 14, _batch_session 13, _driver_host 12, _cards 11, _pins 10, _row_widgets 8, _queue_route 8. Cover what the six files need plus these ten.
-- Migrate the six files above. Each test keeps its name, its steps and its assertions; only the way it reaches the tab changes. A test that checks internal state the driver cannot offer as a plain read stays as it is: list it in the PR.
-- New tests/system/test_video_tab_private_reach_ceiling.py: counts tab._ reaches in test files that import VideoWorkflowTabFrameV2, video_workflow_tab_frame_v2 or make_video_313, outside video_tab_driver.py, and fails above a ceiling constant written in the test. Set the constant to the count after your migration. A comment says it may only go down.
-- No change under src/. If the driver seems to need one, stop and report. The tab is at its file-size ceiling of 4,080 lines and must not grow.
-Tests: the six migrated files pass with the same number of tests as before; the ceiling test passes; tests/gui_v2 files that import make_video_313 still pass.
-Merge: standing rule applies.
-```
 
 ### AUDIT-28B. Move the next twelve video tab test files to the driver (recommendation 28, part 2)
 
