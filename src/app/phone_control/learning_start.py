@@ -1,0 +1,215 @@
+"""LEARNED-2: the pictures a Learned "Test it" card can start from, found on the PC and proven before they are offered.
+
+The phone used to offer any gateway picture of the card's model, and the PC then refused it. Here the PC looks first:
+it walks History newest first, takes each finished job's recorded pictures that still exist, are in the phone library
+(so the phone can name them) and have the bytes the library recorded, and keeps those ``test_source`` proves (a job
+that recorded that file, the embedded fingerprint, an integer seed, a txt2img job under it) on the card's model.
+"Pick another" is the next one. Where none is found the card says so instead of offering a test that would fail.
+
+Every picture left out, and every refusal of a picture the phone picked, is logged with one of ``REASONS`` (a closed
+set) and the picture's file name and job, so a refusal can be traced. No path is sent to the phone.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from src.app.phone_control.plan import ActionRefused, ControlContext
+from src.utils.checkpoint_identity import checkpoint_key, same_checkpoint
+
+log = logging.getLogger(__name__)
+
+#: How many pictures a card offers, and how many finished jobs one search looks through.
+MAX_STARTS = 5
+SCAN_JOBS = 300
+MAX_LOGGED = 20
+
+NO_FILE = "no_file"  # the recorded file is gone, moved or pruned
+NOT_IN_LIBRARY = "not_in_library"  # the phone library does not hold it
+CHANGED = "changed"  # its bytes are not what the phone library recorded
+NOT_PROVEN = "not_proven"  # History, the embedded identity or the fingerprint does not vouch for it
+NO_TXT2IMG = "no_txt2img"  # it cannot be followed back to a txt2img job
+NO_SEED = "no_seed"  # the seed was not recorded
+OTHER_MODEL = "other_model"  # made with another checkpoint than the card's
+REASONS = (NO_FILE, NOT_IN_LIBRARY, CHANGED, NOT_PROVEN, NO_TXT2IMG, NO_SEED, OTHER_MODEL)
+
+_BY_CODE = {
+    "source_changed": CHANGED,
+    "provenance_unverified": NOT_PROVEN,
+    "recipe_not_variable": NO_TXT2IMG,
+}
+
+NONE_FOUND = (
+    "The PC has no finished picture made with {model} that it can start a test from (its file may be gone, moved or "
+    "not in this phone's library). Make a few with it, then come back."
+)
+
+
+@dataclass(frozen=True)
+class Start:
+    """One proven start picture, as the phone names it."""
+
+    library_id: str
+    sha256: str
+    job_id: str
+    when: str
+
+    def wire(self) -> dict[str, str]:
+        return {"library_id": self.library_id, "sha256": self.sha256, "when": self.when}
+
+
+def reason_of(code: str) -> str:
+    """The closed reason for a refusal ``code`` of ``test_source``."""
+
+    return _BY_CODE.get(code, NOT_PROVEN)
+
+
+def log_refused(reason: str, path: Path | str, *, job_id: str = "", card: str = "") -> None:
+    """One line saying which picture was refused and why (``reason`` is one of ``REASONS``)."""
+
+    assert reason in REASONS, reason
+    log.info(
+        "Learned test picture refused: reason=%s picture=%s job=%s card=%s",
+        reason,
+        Path(str(path)).name,
+        job_id or "-",
+        card or "-",
+    )
+
+
+def _recorded_images(result: Any) -> list[Path]:
+    from src.app.site_phone_followup import _recorded_images as recorded
+
+    return sorted(recorded(result), key=str)
+
+
+def _when(entry: Any) -> str:
+    stamp = getattr(entry, "completed_at", None) or getattr(entry, "created_at", None)
+    return stamp.strftime("%d %b") if hasattr(stamp, "strftime") else ""
+
+
+def _txt2img_model_matches(entry: Any, model: str) -> bool:
+    """Cheap prefilter: the job's snapshot does not even mention the card's checkpoint."""
+
+    key = checkpoint_key(model)
+    if not key:
+        return True
+    try:
+        text = json.dumps(entry.snapshot or {}, default=str).lower()
+    except (TypeError, ValueError):
+        return True
+    return key.lower() in text
+
+
+def _prove(context: ControlContext, path: Path, digest: str, model: str) -> str | None:
+    """``None`` when ``path`` can start a test of ``model``, else the reason it cannot."""
+
+    from src.app.phone_control.learning_source import test_source
+    from src.learning import phone_experiment as phone
+
+    try:
+        source = test_source(context, path, digest)
+    except ActionRefused as refused:
+        return reason_of(refused.detail)
+    except OSError:
+        return NO_FILE
+    try:
+        recipe = phone.picture_recipe(source.record, seed=source.seed, run=source.run)
+    except phone.TestRefused:
+        return NO_SEED
+    return None if same_checkpoint(recipe.model, model) else OTHER_MODEL
+
+
+def find_starts(
+    context: ControlContext,
+    model: str,
+    *,
+    limit: int = MAX_STARTS,
+    scan: int = SCAN_JOBS,
+    card: str = "",
+) -> list[Start] | None:
+    """The newest ``limit`` proven start pictures for ``model`` (a checkpoint name), or ``None`` when the PC cannot
+    look (no History, library or output folder here)."""
+
+    from src.queue.job_model import JobStatus
+
+    repository, ledger, root = context.repository, context.ledger, context.output_root
+    if repository is None or ledger is None or root is None or context.host is None:
+        return None
+    found: list[Start] = []
+    logged = 0
+    try:
+        entries = repository.list_jobs(JobStatus.COMPLETED, limit=scan)
+    except Exception:  # noqa: BLE001 - a History that cannot be read means "cannot look", not a refusal
+        log.warning("Learned start pictures: History could not be read", exc_info=True)
+        return None
+    for entry in entries:
+        if len(found) >= limit:
+            break
+        if not _txt2img_model_matches(entry, model):
+            continue
+        for path in _recorded_images(getattr(entry, "result", None)):
+            reason: str | None
+            try:
+                relative = path.relative_to(root).as_posix()
+            except ValueError:
+                relative = ""
+            if not path.is_file():
+                reason = NO_FILE
+            elif not relative or (row := ledger.published_by_path(relative)) is None:
+                reason = NOT_IN_LIBRARY
+            else:
+                digest = str(row["sha256"])
+                try:
+                    actual = hashlib.sha256(path.read_bytes()).hexdigest()
+                except OSError:
+                    actual = ""
+                reason = CHANGED if actual != digest else _prove(context, path, digest, model)
+            if reason is None:
+                found.append(Start(str(row["library_id"]), digest, entry.job_id, _when(entry)))
+                break  # one picture a job: the newest jobs differ more than one job's siblings
+            if reason != OTHER_MODEL and logged < MAX_LOGGED:
+                logged += 1
+                log_refused(reason, path, job_id=entry.job_id, card=card)
+    return found
+
+
+def line_provider(context: ControlContext, *, ttl: float = 60.0) -> Any:
+    """For the PC's Suggestions pane: ``provider(proposal) -> lines | None``, one line per proven start picture (the
+    phone's list), looked up at most once a ``ttl`` seconds per model."""
+
+    import time
+
+    cache: dict[str, tuple[float, list[str] | None]] = {}
+
+    def provider(proposal: Any) -> list[str] | None:
+        key = checkpoint_key(proposal.model)
+        stamp, lines = cache.get(key, (0.0, None))
+        if key not in cache or time.monotonic() - stamp > ttl:
+            found = find_starts(context, proposal.model, card=proposal.proposal_id)
+            lines = (
+                None
+                if found is None
+                else [f"{one.when or 'a finished job'} (job {one.job_id[:8]})" for one in found]
+            )
+            cache[key] = (time.monotonic(), lines)
+        return lines
+
+    return provider
+
+
+__all__ = [
+    "line_provider",
+    "MAX_STARTS",
+    "NONE_FOUND",
+    "REASONS",
+    "Start",
+    "find_starts",
+    "log_refused",
+    "reason_of",
+]

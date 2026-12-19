@@ -2793,3 +2793,20 @@ Make N clips (Motion ideas ▸ **Each picture**), Continue and Again: the AI dra
 Queue (`features/clips/lines.js`). **Wire:** `clip_batch` `params.item_motion`
 (`{library_id, sha256, motion}`), gated on engines `batch.item_motion` and gateway `clip_motion`; Continue and Again
 only set each `settings.motion`. Tests: `test_batch_motion_lines.py`. **Not verified:** phone, live gateway, AI, GPU.
+
+## 66. Learned: test start pictures
+
+LEARNED-2. A Learned "Test it" card no longer asks Rob to pick a gateway picture the PC may then refuse. The PC looks
+first (`src/app/phone_control/learning_start.py`): it walks History's finished jobs newest first and keeps, for the
+card's model, the first recorded picture of each job that still exists, is in the phone library with the digest the
+library recorded, and that `test_source` proves (job id, fingerprint, integer seed, a txt2img job under it). At most
+5 are sent as `learned` card `test.starts` (`library_id`, `sha256`, `when`; no path). Looked up again only when History
+has a newer finished job.
+
+- `starts` present and empty: the card says the PC has no usable picture and offers no Test it. Absent (an older PC or
+  no History): the phone lists its own pictures as before.
+- The phone shows the first start with "Pick another" (the next, wrapping); "Test with this picture" opens the
+  existing builder with that item. The PC's Suggestions pane shows the same list and "Pick another".
+- Every picture left out, and every refusal of a picture the phone asked for, is logged as
+  `Learned test picture refused: reason=<code> picture=<file name> job=<id> card=<id>`; the closed codes are
+  `no_file`, `not_in_library`, `changed`, `not_proven`, `no_txt2img`, `no_seed`, `other_model`.

@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from src.app.phone_control import assist_kept, learning, learning_open
+from src.app.phone_control import learning_start as start
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -38,6 +39,7 @@ from src.app.phone_control.sections_learned import (
     ACT_NEVER,
     ACT_NOT_NOW,
     ACT_UNDO,
+    MAX_CARDS,
     card_revision,
     learned_section,
     model_label,
@@ -57,7 +59,7 @@ from src.learning.learning_digest import (
 from src.learning.learning_journal import local_date
 from src.learning.learning_paths import get_learning_experiments_root
 from src.learning.probe_verdict import VerdictStore
-from src.utils.checkpoint_identity import same_checkpoint
+from src.utils.checkpoint_identity import checkpoint_key, same_checkpoint
 
 log = logging.getLogger(__name__)
 
@@ -366,6 +368,8 @@ class LearnedSectionSource:
         #: LEARN-PHONE-OPEN: also publish the finish-or-close card's experiments and the closes to undo.
         self._open = open_work
         self._built: tuple[Any, Section | None] = (None, None)
+        self._starts_mark: str | None = None
+        self._starts_by_model: dict[str, list[Any] | None] = {}
 
     def _stamp(self, loop: LearningLoop, favourites: Any) -> str:
         paths = [loop.records_path]
@@ -385,23 +389,61 @@ class LearnedSectionSource:
             except OSError:
                 continue
             found.append((str(path), stat.st_size, stat.st_mtime_ns))
-        return json.dumps([found, repr(favourites)])
+        return json.dumps([found, repr(favourites), self._history_mark()])
 
     def _section(self, loop: LearningLoop, view: Any) -> Section:
         decisions = loop.decisions()
+        starts = self._starts(view)
         if not self._open:
-            return learned_section(view, decisions)
+            return learned_section(view, decisions, starts=starts)
         try:
             found = learning_open.parts(self._context)
         except ActionRefused:
-            return learned_section(view, decisions)
+            return learned_section(view, decisions, starts=starts)
         survey = work.survey(found.store, loop.records_path)
         return learned_section(
             view,
             decisions,
             open_block=learning_open.card_block(survey, found),
             closed=learning_open.closed_block(survey),
+            starts=starts,
         )
+
+    def _history_mark(self) -> str:
+        """Changes when History gets a newer finished job, so the proven start pictures are looked for again."""
+
+        from src.queue.job_model import JobStatus
+
+        repository = self._context.repository
+        try:
+            newest = repository.list_jobs(JobStatus.COMPLETED, limit=1) if repository else []
+        except Exception:  # noqa: BLE001 - no History: no start pictures are offered
+            return ""
+        return f"{newest[0].job_id}" if newest else ""
+
+    def _starts(self, view: Any) -> dict[str, list[Any]] | None:
+        """LEARNED-2: each test card's proven start pictures (``None``: this PC cannot look, the phone keeps what it
+        did before). Found once per model until History has a newer finished job."""
+
+        mark = self._history_mark()
+        if self._context.repository is None:
+            return None
+        if self._starts_mark != mark:
+            self._starts_mark, self._starts_by_model = mark, {}
+        found: dict[str, list[Any]] = {}
+        for proposal in view.proposals[:MAX_CARDS]:
+            if proposal.kind != KIND_TEST_THIS:
+                continue
+            key = checkpoint_key(proposal.model)
+            if key not in self._starts_by_model:
+                self._starts_by_model[key] = start.find_starts(
+                    self._context, proposal.model, card=proposal.proposal_id
+                )
+            looked = self._starts_by_model[key]
+            if looked is None:
+                return None
+            found[proposal.proposal_id] = looked
+        return found
 
     def __call__(self) -> tuple[Section, ...]:
         self._handler._written = False
