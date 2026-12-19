@@ -6,7 +6,7 @@ trial (the policy lives in the catalog). This runner is built the way ``ident_sc
 matches, refuses while StableNew, a Forge or a ComfyUI listens, writes a *submitted-once* marker before an arm's first run so an
 arm is never repeated by accident, stops the whole run on a device-loss message, and never starts, closes or kills anything it
 did not start. The thing that actually runs one job is an injected ``Executor``; the live one is ``live.LiveExecutor``. A run
-of it is a GPU run and needs the owner's approval.
+of it is a GPU run and follows the GPU rule in AGENTS.md section 5.
 """
 
 from __future__ import annotations

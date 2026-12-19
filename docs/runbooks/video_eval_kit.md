@@ -349,7 +349,7 @@ placeholders: copy the file next to your own images and change `image`, ideally 
 
 The question this answers: **did the intended source subject perform the intended movement, acceptably, with enough fidelity to
 the driving reference to make that asset useful again?** It is not "does the clip contain motion". Nothing here generates
-anything: the first physical pilot needs the owner's separate, exact authorization, and no campaign has been run.
+anything: a physical pilot follows `AGENTS.md` section 5; none has run.
 
 ### 9.1 A motion case
 
@@ -536,5 +536,5 @@ quality. A run manifest holds no generation time or resource headroom, so the re
 `docs/runbooks/examples/video_eval_conditioning_stage1_engine_pilot.suite.json` (2 jobs), `..._stage2_representation_screen...` (12),
 `..._stage3_cross_subject...` (12) and `..._stage4_repeatability...` (4) total 30 jobs before reuse of identical accepted cells. They contain no media or machine paths; bind
 your own files. Stage 3 uses, per movement, the representation Stage 2 supports (run it twice if the engines favour different ones; a single suite crosses cases with
-both engines). Each physical stage needs the owner's authorization of the exact suite digest, workflow versions, input identities, job count, budget, stop conditions and
+both engines). Each physical stage follows `AGENTS.md` section 5 and fixes the exact suite digest, workflow versions, input identities, job count, budget, stop conditions and
 host. The separate Fun Control qualification plan (`python -m tools.qualification.fun354 propose --workflow-version 1.1.0`) is not part of the 30 jobs.

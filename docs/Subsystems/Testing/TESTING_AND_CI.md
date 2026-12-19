@@ -188,7 +188,7 @@ Owner rule (2026-11-28): "If it works, it works." A GPU, engine or model run (qu
 - **Record, don't stop.** Peak VRAM, host-RAM low, peak commit and time near maximum go in the evidence. A VRAM line, RAM floor or commit ceiling is never an abort.
 - **Stop or fail only on a real failure:** OOM or another raised error, process crash, device loss (`nvlddmkm`, the GPU-loss quarantine), or a hang past the wall-clock timeout. Unreadable telemetry is an evidence gap.
 - **No paper exclusions.** An engine or size that "should not fit" is "not yet tried". A freeze is a finding to report.
-- Production matches: every VRAM and RAM check warns with the figure and threshold and runs the job; a real OOM names the warning (`src/utils/memory_warnings.py`). Each physical run still needs the owner's OK (`docs/runbooks/qual_system_840.md`).
+- Production matches: every VRAM and RAM check warns with the figure and threshold and runs the job; a real OOM names the warning (`src/utils/memory_warnings.py`). A physical run follows `AGENTS.md` section 5.
 
 ## 12. Hermetic seams: fakes, helpers and autouse guards
 

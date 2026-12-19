@@ -11,7 +11,7 @@ batch with the app's own validator. It writes nothing, starts nothing and contac
 
 ``--emit-batch`` writes one ``stablenew.batch-inbox.v1`` batch for the inbox arms into ``incoming\\`` (atomically) and records
 which job id is which run in ``emitted.json``; the app runs it when the GPU is idle. ``--run-direct`` is the guarded runner for
-the arms the inbox cannot carry: it launches its own ComfyUI and runs on the GPU, so only with the owner's approval. ``--report`` reads the jobs back by exact id (read-only) and
+the arms the inbox cannot carry: it launches its own ComfyUI and runs on the GPU, so it follows the GPU rule in AGENTS.md section 5. ``--report`` reads the jobs back by exact id (read-only) and
 writes ``report.json`` and ``report.md``: peaks, pass or fail against the recorded limit and the value that would be proposed.
 No limit, catalog version or setting is changed by any of them.
 
