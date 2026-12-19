@@ -95,4 +95,7 @@ class QueueSummaryProjector:
         else:
             base = UnifiedJobSummary.from_normalized_record(record)
         summary = replace(base, status=status_text) if status_text else base
+        started = getattr(job, "started_at", None)
+        if started is not None and summary.started_at != started:
+            summary = replace(summary, started_at=started)
         return _Cached(record, status_text, summary)

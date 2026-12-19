@@ -101,7 +101,9 @@ class PipelineController(CorePipelineController):
         self, pack_entries: list[PackJobEntry], global_policy: tuple[tuple[str, Any], ...] = ()
     ) -> list[NormalizedJobRecord]:
         """Build NormalizedJobRecord(s) from a bundle of PackJobEntry using the canonical builder pipeline."""
-        _logger.info(f"[PipelineController] _build_njrs_from_pack_bundle received {len(pack_entries)} PackJobEntry objects")
+        _logger.info(
+            f"[PipelineController] _build_njrs_from_pack_bundle received {len(pack_entries)} PackJobEntry objects"
+        )
         builder = self._get_prompt_pack_builder()
         if builder is None:
             return []
@@ -390,7 +392,9 @@ class PipelineController(CorePipelineController):
                 return [njr]
             if request.pack_entries:
                 source = "pack_bundle"
-                njrs = self._build_njrs_from_pack_bundle(list(request.pack_entries), request.global_policy)
+                njrs = self._build_njrs_from_pack_bundle(
+                    list(request.pack_entries), request.global_policy
+                )
                 if njrs:
                     _logger.debug(
                         "Built %d preview jobs from %d prompt pack entries",
@@ -497,7 +501,9 @@ class PipelineController(CorePipelineController):
         on_error: Callable[[Exception], None] | None = None,
     ) -> bool:
         try:
-            normalized_jobs = accepted_preview_records(getattr(self, "_app_state", None), self.get_preview_jobs)
+            normalized_jobs = accepted_preview_records(
+                getattr(self, "_app_state", None), self.get_preview_jobs
+            )
         except Exception as exc:
             _logger.error("Failed to build preview jobs: %s", exc)
             if on_error:
@@ -769,7 +775,9 @@ class PipelineController(CorePipelineController):
     ) -> dict[str, Any]:
         """Return the engine defaults with the runtime overrides applied (no model-name-derived defaults)."""
         merged = self._config_manager.resolve_config(runtime_params=dict(runtime_overrides or {}))
-        _logger.debug("Merged run config: runtime_keys=%s", sorted((runtime_overrides or {}).keys()))
+        _logger.debug(
+            "Merged run config: runtime_keys=%s", sorted((runtime_overrides or {}).keys())
+        )
         return merged
 
     def handle_learning_record(self, record: LearningRecord) -> None:
@@ -997,9 +1005,8 @@ class PipelineController(CorePipelineController):
             self._refresh_app_state_queue()
         try:
             preview_jobs = self.get_preview_jobs()
-            if (
-                not self._app_state_preview_updates_managed_externally
-                and hasattr(app_state, "set_preview_jobs")
+            if not self._app_state_preview_updates_managed_externally and hasattr(
+                app_state, "set_preview_jobs"
             ):
                 app_state.set_preview_jobs(preview_jobs)
         except Exception:
@@ -1030,7 +1037,9 @@ class PipelineController(CorePipelineController):
                 "_on_queue_updated: external app-state owner present, skipping duplicate refresh"
             )
             return
-        _logger.debug(f"_on_queue_updated: Received {len(summaries)} summaries, refreshing app_state")
+        _logger.debug(
+            f"_on_queue_updated: Received {len(summaries)} summaries, refreshing app_state"
+        )
         self._refresh_app_state_queue()
 
     def _on_queue_status_changed(self, status: str) -> None:
@@ -1086,14 +1095,18 @@ class PipelineController(CorePipelineController):
                     summary = UnifiedJobSummary.from_normalized_record(njr)
                     status_value = getattr(job, "status", None)
                     status_text = (
-                        status_value.value if hasattr(status_value, "value") else str(status_value or "")
+                        status_value.value
+                        if hasattr(status_value, "value")
+                        else str(status_value or "")
                     ).strip()
                     if status_text:
                         summary = replace(summary, status=status_text.upper())
                     queue_jobs.append(summary)
                     summaries.append(summary.positive_prompt_preview or job.job_id)
                 except Exception as exc:
-                    _logger.warning(f"Failed to convert job {job.job_id} to UnifiedJobSummary: {exc}")
+                    _logger.warning(
+                        f"Failed to convert job {job.job_id} to UnifiedJobSummary: {exc}"
+                    )
                     summaries.append(job.job_id)
             else:
                 _logger.debug(f"Job {job.job_id} missing NJR, cannot display in GUI")
@@ -1107,7 +1120,9 @@ class PipelineController(CorePipelineController):
                 setter(queue_jobs)
                 _logger.debug("_refresh_app_state_queue: set_queue_jobs called successfully")
             except Exception as exc:
-                _logger.error(f"_refresh_app_state_queue: set_queue_jobs failed: {exc}", exc_info=True)
+                _logger.error(
+                    f"_refresh_app_state_queue: set_queue_jobs failed: {exc}", exc_info=True
+                )
 
     def _refresh_app_state_history(self) -> None:
         if not self._app_state or not self._job_service:
@@ -1152,13 +1167,18 @@ class PipelineController(CorePipelineController):
                 summary = UnifiedJobSummary.from_normalized_record(njr)
                 status_value = getattr(job, "status", None)
                 status_text = (
-                    status_value.value if hasattr(status_value, "value") else str(status_value or "")
+                    status_value.value
+                    if hasattr(status_value, "value")
+                    else str(status_value or "")
                 ).strip()
                 if status_text:
                     summary = replace(summary, status=status_text.upper())
+                summary = replace(summary, started_at=getattr(job, "started_at", None))
                 self._app_state.set_running_job(summary)
             except Exception as exc:
-                _logger.warning(f"Failed to convert running job {job.job_id} to UnifiedJobSummary: {exc}")
+                _logger.warning(
+                    f"Failed to convert running job {job.job_id} to UnifiedJobSummary: {exc}"
+                )
         else:
             _logger.warning(f"Running job {job.job_id} missing NJR, cannot display in GUI")
 
@@ -1167,7 +1187,10 @@ class PipelineController(CorePipelineController):
     # ------------------------------------------------------------------
 
     def on_add_job_to_queue_v2(self) -> None:
-        if getattr(getattr(self._app_state, "job_draft", None), "history_variation", None) is not None:
+        if (
+            getattr(getattr(self._app_state, "job_draft", None), "history_variation", None)
+            is not None
+        ):
             # Only the accepted Preview may be admitted; never a fresh compile published through set_preview_jobs.
             self.enqueue_draft_jobs()
             return
@@ -1227,7 +1250,9 @@ class PipelineController(CorePipelineController):
             try:
                 self._job_controller.set_queue_paused(True)
             except Exception:
-                _logger.exception("Failed to sync pause state to JobExecutionController", exc_info=True)
+                _logger.exception(
+                    "Failed to sync pause state to JobExecutionController", exc_info=True
+                )
         if self._app_state:
             self._app_state.set_is_queue_paused(True)
 
@@ -1239,7 +1264,9 @@ class PipelineController(CorePipelineController):
             try:
                 self._job_controller.set_queue_paused(False)
             except Exception:
-                _logger.exception("Failed to sync pause state to JobExecutionController", exc_info=True)
+                _logger.exception(
+                    "Failed to sync pause state to JobExecutionController", exc_info=True
+                )
         if self._app_state:
             self._app_state.set_is_queue_paused(False)
 
@@ -1300,8 +1327,14 @@ class PipelineController(CorePipelineController):
 
     def enqueue_draft_jobs(self, *, run_config: dict[str, Any] | None = None) -> int:
         """Enqueue all preview jobs derived from the current AppState job draft."""
-        admitted = accepted_preview_records(self._app_state, self.get_preview_jobs)  # may raise PreviewSupersededError
-        count = self.submit_preview_jobs_to_queue(records=admitted, run_config=run_config) if admitted else 0
+        admitted = accepted_preview_records(
+            self._app_state, self.get_preview_jobs
+        )  # may raise PreviewSupersededError
+        count = (
+            self.submit_preview_jobs_to_queue(records=admitted, run_config=run_config)
+            if admitted
+            else 0
+        )
         if count:
             release_admitted_draft(self._app_state, admitted)
         return count
@@ -1311,7 +1344,9 @@ class PipelineController(CorePipelineController):
             return
         if not entries:
             return
-        added = self._app_state.add_packs_to_job_draft(entries) is not False  # False: an open History variation
+        added = (
+            self._app_state.add_packs_to_job_draft(entries) is not False
+        )  # False: an open History variation
         if added and not self._app_state_preview_updates_managed_externally:
             self.refresh_preview_from_state()
 
@@ -1348,12 +1383,12 @@ class PipelineController(CorePipelineController):
                 }
         error_msg = "Job missing _normalized_record; NJR-only execution requires NormalizedJobRecord snapshots."
         return {"error": error_msg, "job_id": job.job_id}
+
     def _get_runtime_status_callback(self) -> Callable[[dict[str, Any]], None] | None:
         app_controller = getattr(self, "_app_controller", None)
         downstream = app_controller._get_runtime_status_callback() if app_controller else None
-        return self._job_controller.runtime_status_callback(
-            downstream
-        )
+        return self._job_controller.runtime_status_callback(downstream)
+
     def _create_runtime_pipeline_runner(self) -> Any:
         if self._pipeline_runner is not None:
             if hasattr(self._pipeline_runner, "set_status_callback"):
@@ -1386,6 +1421,7 @@ class PipelineController(CorePipelineController):
         )
         self.record_run_result(result)
         return result
+
     def submit_preview_jobs_to_queue(
         self,
         *,
@@ -1405,7 +1441,9 @@ class PipelineController(CorePipelineController):
         Returns:
             Number of jobs successfully submitted to queue.
         """
-        normalized_jobs = list(records or ()) or accepted_preview_records(getattr(self, "_app_state", None), self.get_preview_jobs)
+        normalized_jobs = list(records or ()) or accepted_preview_records(
+            getattr(self, "_app_state", None), self.get_preview_jobs
+        )
         if not normalized_jobs:
             return 0
         queueable, non_queueable = self._split_queueable_records(normalized_jobs)
@@ -1479,7 +1517,8 @@ class PipelineController(CorePipelineController):
         )
         submitted = self._get_queue_submission_service().submit_normalized_jobs(
             records,
-            policy=policy or SubmissionPolicy(start_when_idle=source in {"run_now", "run_now_button"}),
+            policy=policy
+            or SubmissionPolicy(start_when_idle=source in {"run_now", "run_now_button"}),
             can_enqueue_learning_jobs=self.can_enqueue_learning_jobs,
             is_queue_submission_blocked=self._is_queue_submission_blocked,
             sort_jobs_by_model=self._sort_jobs_by_model,
@@ -1545,7 +1584,9 @@ class PipelineController(CorePipelineController):
             raise RuntimeError("JobService does not support coordinated runner replacement")
         replace_runner(runner)
         if self._job_controller.get_runner() is not self._job_service.runner:
-            raise RuntimeError("Queue runner replacement left controller and service desynchronized")
+            raise RuntimeError(
+                "Queue runner replacement left controller and service desynchronized"
+            )
 
     # -------------------------------------------------------------------------
     def get_diagnostics_snapshot(self) -> dict[str, Any]:
