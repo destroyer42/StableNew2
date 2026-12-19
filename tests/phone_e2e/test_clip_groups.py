@@ -139,7 +139,8 @@ def start(phone, gateway, size, *, members=3, lists=GROUP_LISTS, single=True) ->
 
 
 def open_group(phone, count: int) -> None:
-    phone.get_by_role("button", name=f"Review clips ({count})", exact=True).click()
+    phone.locator("[data-segment='clip']").click()
+    phone.get_by_role("button", name=f"Review all ({count})", exact=True).click()
     expect(phone.locator(".triage.crg")).to_be_visible()
     expect(phone.locator(".cg-clip")).not_to_have_count(0)
     ready(phone)
@@ -427,7 +428,8 @@ def test_without_ratings_from_the_pc_a_grouped_clip_looks_as_before(phone, gatew
 def test_a_clip_of_no_group_is_the_clip_screen(phone, gateway) -> None:
     start(phone, gateway, SIZES[0], members=0)  # only "z", of no group
 
-    phone.get_by_role("button", name="Review clips (1)", exact=True).click()
+    phone.locator("[data-segment='clip']").click()
+    phone.get_by_role("button", name="Review all (1)", exact=True).click()
 
     expect(phone.locator(".triage.cr")).to_be_visible()
     expect(phone.locator(".triage.crg")).to_have_count(0)
