@@ -138,6 +138,10 @@ class WorkflowControlsPanel(ttk.LabelFrame):
             attach_tooltip(label, help_text)
             attach_tooltip(widget, help_text)
 
+    def _take_path(self, name: str, path: str) -> None:
+        self.set_values({name: path})
+        self._changed(name)
+
     def _pick_from_library(self, name: str, anchor: tk.Widget) -> None:
         """Offer the tagged Motion Library clips for ``name``; the chosen clip's file path fills the field."""
 
@@ -146,7 +150,7 @@ class WorkflowControlsPanel(ttk.LabelFrame):
         for label, path in found:
             menu.add_command(
                 label=label,
-                command=lambda p=path: self.set_values({name: p}) or self._changed(name),
+                command=lambda p=path: self._take_path(name, p),
             )
         if not found:
             menu.add_command(
