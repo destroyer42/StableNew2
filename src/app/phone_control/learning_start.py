@@ -89,8 +89,8 @@ def _recorded_images(result: Any) -> list[Path]:
 
 
 def _when(entry: Any) -> str:
-    stamp = getattr(entry, "completed_at", None) or getattr(entry, "created_at", None)
-    return stamp.strftime("%d %b") if hasattr(stamp, "strftime") else ""
+    stamp: Any = getattr(entry, "completed_at", None) or getattr(entry, "created_at", None)
+    return str(stamp.strftime("%d %b")) if hasattr(stamp, "strftime") else ""
 
 
 def _txt2img_model_matches(entry: Any, model: str) -> bool:
