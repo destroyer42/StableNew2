@@ -13,6 +13,7 @@ from tests.phone_e2e.harness import (
     LOAD,
     RUN,
     decisions,
+    hook,
     pair,
     ready,
     release_held,
@@ -352,7 +353,7 @@ def test_a_comparison_and_neither_there_offer_nothing(phone, gateway) -> None:
     phone.goto(f"/#/triage/{RUN}/{result['library_id']}")
     expect(phone.locator("#state")).to_have_text("Rework result: which is better?")
 
-    ready_choice = phone.get_by_role("button", name="Neither", exact=True)
+    ready_choice = hook(phone, "compare.neither")
     expect(ready_choice).to_be_enabled()
     phone.wait_for_timeout(300)
     ready_choice.click()

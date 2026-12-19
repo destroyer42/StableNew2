@@ -33,6 +33,21 @@ export const triage =
     },
     "workflows": "Workflows", "place_open": "{place} ▸",
     "full_resolution": "Full resolution", "loading_full": "Loading full resolution…",
-    "full_failed": "Could not load the full-resolution picture."
+    "full_failed": "Could not load the full-resolution picture.",
+    "compare": {
+      "neither": "Neither", "original": "Original", "both": "Both", "all": "All", "this": "This", "final": "Final",
+      "rework": "Rework", "reprocess": "Reprocess", "favorite_final": "★ Final",
+      "keep_original": "Keep original", "keep_result": "Keep {what}", "keep_both": "Keep both", "keep_all": "Keep all",
+      "keep_named": "Keep {name}", "keep_final": "Keep final", "keep_final_favorite": "Keep final as favorite",
+      "lane_final": "Lane for the final", "lane_result": "Lane for the result", "view": "Compare view",
+      "actions": "Actions for this picture", "actions_title": "Actions", "changes": "{word} with {what}"
+    },
+    "group": {
+      "delete": "Delete", "keep": "Keep", "best": "★ Best", "best_rest": "Best, delete rest",
+      "rate": "Rate this clip", "variations": "Variations", "mark_best": "Mark this clip as the Best of the group",
+      "best_first": "Best, delete rest: mark a Best first", "open_alone": "Open alone",
+      "flip": "Flip or side by side", "loading": "Loading the group…",
+      "about": "A group of clips made together. ★ Best marks one; Best, delete rest keeps it and deletes the others still to decide."
+    }
   }
   /* labels:end */;

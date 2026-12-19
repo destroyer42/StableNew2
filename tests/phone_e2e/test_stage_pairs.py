@@ -1,5 +1,5 @@
 """REVIEW-LANES LANES-I in a real browser: a job's stage versions of one picture (txt2img, then ADetailer, ...) reviewed
-together in compare, with Keep this, Keep both, Keep final, Neither and the swipes; one Undo per group; group tiles,
+together in compare, with Neither | This, Both | Final and ★ Final in the tray (a swipe only flips); one Undo per group; group tiles,
 "Keep the rest" and batch select on groups; and a rework pair's new Neither.
 
 Every outcome is asserted on the records the PC would list, in the order it would fetch them: LANES-H names the kept
@@ -63,7 +63,7 @@ def start(phone, gateway, lists: bool = True) -> str | None:
 def group_ready(phone) -> None:
     """The group's choices are on once both pictures loaded; the 250 ms after moving on is waited out."""
 
-    expect(phone.get_by_role("button", name="Keep final", exact=True)).to_be_enabled()
+    expect(hook(phone, "stage.final")).to_be_enabled()
     phone.wait_for_timeout(300)
 
 
@@ -106,7 +106,9 @@ def test_swipe_right_keeps_the_final_and_sets_the_earlier_version_aside(phone, g
     expect(phone.locator("#state")).to_have_text("Which to keep?")
     expect(phone.locator(".compare figcaption")).to_have_text(["txt2img", "+ADetailer (final)"])
     expect(phone.locator(".modes .member")).to_have_count(0)  # two members: no strip
-    swipe(phone, 220, 0)  # right: Keep final (the stream's only entry, so the page goes home)
+    hook(
+        phone, "stage.final"
+    ).click()  # Keep final (the stream's only entry, so the page goes home)
     release_held(phone)
 
     found = records(gateway, 2)
@@ -133,11 +135,9 @@ def test_keep_both_sends_two_keeps_and_keep_this_keeps_the_earlier_version(phone
     second = publish_group(gateway, "gc", colour=2)
     start(phone, gateway)
     review_all(phone, 2)
-    phone.get_by_role("button", name="Keep both", exact=True).click()
+    hook(phone, "stage.both").click()
     group_ready(phone)
-    phone.get_by_role(
-        "button", name="Keep txt2img", exact=True
-    ).click()  # "Keep this", under the left picture
+    hook(phone, "stage.this").click()  # "This", the left picture
     release_held(phone)
 
     assert summary(records(gateway, 4)) == [
@@ -153,13 +153,13 @@ def test_neither_with_hands_puts_hands_on_both_and_rescue_keeps_the_final(phone,
     second = publish_group(gateway, "ge", colour=2)
     revision = start(phone, gateway)
     review_all(phone, 2)
-    swipe(phone, -220, 0)  # left: Neither
+    hook(phone, "stage.neither").click()
     expect(phone.locator("#toast")).to_have_text("Neither kept")
     row = phone.locator(".chiprow")
     expect(row.locator(".chiprow-title")).to_have_text("Deleted · why?")
     row.get_by_role("button", name="Hands", exact=True).click()
     group_ready(phone)
-    phone.get_by_role("button", name="Neither", exact=True).click()
+    hook(phone, "stage.neither").click()
     row.get_by_role("button", name="Hands", exact=True).click()
     row.locator(".rescue").click()
     expect(row.locator(".chiprow-title")).to_have_text("Kept → Rework · Fix hands")
@@ -193,7 +193,7 @@ def test_star_keeps_the_final_as_a_favourite_and_a_lane_goes_on_the_kept_member(
     gateway.publish("plain")
     revision = start(phone, gateway)
     review_all(phone, 2)
-    swipe(phone, 0, -220)  # up: ★, the final as a favourite
+    hook(phone, "stage.favorite").click()  # ★ Final, the chip in the tray
     row = phone.locator(".chiprow")
     expect(row.locator(".chiprow-title")).to_have_text("★ Kept → Gallery (default)")
     row.get_by_role("button", name="Rate", exact=True).click()
@@ -219,7 +219,7 @@ def test_one_undo_restores_the_whole_group(phone, gateway) -> None:
     gateway.publish("plain")
     start(phone, gateway)
     review_all(phone, 2)
-    swipe(phone, 220, 0)
+    hook(phone, "stage.final").click()
     phone.locator("#undo").click()
     expect(phone.locator("#toast")).to_have_text("Undone")
     expect(phone.locator("#state")).to_have_text("Which to keep?")
@@ -229,12 +229,12 @@ def test_one_undo_restores_the_whole_group(phone, gateway) -> None:
     assert decisions(gateway.outbox()) == [], "one Undo took back both members"
 
 
-def test_forty_groups_swiped_in_a_row_stay_one_decision_each(phone, gateway) -> None:
+def test_forty_groups_kept_in_a_row_stay_one_decision_each(phone, gateway) -> None:
     groups = [publish_group(gateway, f"h{index:02d}", colour=index) for index in range(40)]
     start(phone, gateway, lists=False)
     review_all(phone, 40)
     for index in range(40):
-        swipe(phone, 220, 0)
+        hook(phone, "stage.final").click()
         if index < 39:
             group_ready(phone)
     expect(hook(phone, "triage.summary")).to_contain_text("Nothing more to review")
@@ -258,7 +258,7 @@ def test_a_three_stage_group_has_a_member_strip_on_the_view_line(phone, gateway)
     members = publish_group(gateway, "gg", THREE)
     start(phone, gateway)
     review_all(phone, 1)
-    strip = phone.locator(".modes .member")
+    strip = hook(phone, "stage.member")
     expect(strip).to_have_text(["txt2img", "+ADetailer"])
     expect(strip.nth(1)).to_have_attribute(
         "aria-pressed", "true"
@@ -266,7 +266,7 @@ def test_a_three_stage_group_has_a_member_strip_on_the_view_line(phone, gateway)
     expect(phone.locator(".compare figcaption")).to_have_text(["+ADetailer", "+Upscale (final)"])
     strip.nth(0).click()
     expect(phone.locator(".compare figcaption").first).to_have_text("txt2img")
-    phone.get_by_role("button", name="Keep txt2img", exact=True).click()
+    hook(phone, "stage.this").click()
     release_held(phone)
 
     assert summary(records(gateway, 3)) == [
@@ -297,7 +297,7 @@ def test_a_group_gives_its_pictures_three_quarters_of_a_phone_screen(phone, gate
 
     def measure(library_id: str, choice: str) -> dict[str, float]:
         phone.goto(f"/#/triage/{RUN}/{library_id}")
-        expect(phone.get_by_role("button", name=choice, exact=True)).to_be_enabled()
+        expect(hook(phone, choice)).to_be_enabled()
         phone.wait_for_timeout(300)
         middles = [
             b["y"] + b["height"] / 2
@@ -314,8 +314,8 @@ def test_a_group_gives_its_pictures_three_quarters_of_a_phone_screen(phone, gate
             "modes": box_of(phone, ".modes")["height"] if phone.locator(".modes").count() else 0,
         }
 
-    single = measure(plain["library_id"], "Keep")
-    two = measure("lib-ghs2____", "Keep final")
+    single = measure(plain["library_id"], "triage.keep")
+    two = measure("lib-ghs2____", "stage.final")
     bar = box_of(phone, "#bar")
     room = height - (bar["y"] + bar["height"])
     assert two["stage"] >= 0.75 * room, f"{two['stage']} of {room} px under the header"
@@ -330,19 +330,19 @@ def test_a_group_gives_its_pictures_three_quarters_of_a_phone_screen(phone, gate
     phone.keyboard.press("Escape")
     phone.goto(f"/#/run/{RUN}")
 
-    three = measure("lib-gis3____", "Keep final")
+    three = measure("lib-gis3____", "stage.final")
     assert three == two, "the member strip shares the view toggles' line"
 
-    phone.get_by_role("button", name="Neither", exact=True).click()  # the plain item is next
-    phone.goto(
-        f"/#/triage/{RUN}/lib-ghs2____"
-    )  # back to a group: the chip row floats over its pictures
-    expect(phone.locator(".stage .chiprow")).to_be_visible()
+    phone.goto(f"/#/triage/{RUN}/lib-ghs2____")
+    expect(hook(phone, "stage.neither")).to_be_enabled()
+    hook(phone, "stage.neither").click()  # a decision, so the last decision has its chips
+    phone.goto(f"/#/triage/{RUN}/lib-ghs2____")  # back to the group
+    expect(hook(phone, "triage.last").locator(".chiprow")).to_be_visible()
     phone.wait_for_timeout(300)
     assert box_of(phone, ".stage")["height"] == two["stage"], "the chips take no room of their own"
-    chips = box_of(phone, ".stage .chiprow")
+    chips = box_of(phone, ".last .chiprow")
     choices = box_of(phone, ".actions")
-    assert chips["y"] + chips["height"] <= choices["y"] + 1, "clear of the choices"
+    assert chips["y"] >= choices["y"] + choices["height"] - 1, "under the choices"
     assert chips["height"] <= 66, "two thin lines (owner, 2026-11-29)"
     undo = box_of(phone, "#undo")
     keep = box_of(phone, ".actions .keep")
@@ -408,7 +408,7 @@ def test_an_ungrouped_gateway_shows_separate_items(phone, gateway) -> None:
     gateway.publish("adetail", colour=2)
     start(phone, gateway, lists=False)
     phone.get_by_role("button", name="Review all (2)").click()
-    expect(phone.get_by_role("button", name="Keep", exact=True)).to_be_enabled()
+    expect(hook(phone, "triage.keep")).to_be_enabled()
     expect(phone.locator(".compare")).to_have_count(0)
     expect(hook(phone, "triage.position")).to_have_text("1 / 2")
 
@@ -421,7 +421,7 @@ def test_a_rework_pair_gains_neither(phone, gateway) -> None:
     start(phone, gateway, lists=False)
     phone.goto(f"/#/triage/{RUN}/{result['library_id']}")
     expect(phone.locator("#state")).to_have_text("Rework result: which is better?")
-    neither = phone.get_by_role("button", name="Neither", exact=True)
+    neither = hook(phone, "compare.neither")
     expect(neither).to_be_enabled()
     neither.click()  # the run's last item: the page moves on to the grid
     release_held(phone)
@@ -429,3 +429,29 @@ def test_a_rework_pair_gains_neither(phone, gateway) -> None:
     assert sorted(summary(records(gateway, 2))) == sorted(
         [(result["library_id"], "delete", ""), (original["library_id"], "delete", "")]
     )
+
+
+def button_hooks(phone) -> list[str]:
+    return phone.evaluate(
+        "[...document.querySelectorAll(\"[data-hook='triage.decisions'] button\")]"
+        ".map((b) => b.dataset.hook)"
+    )
+
+
+def test_a_stage_pair_has_four_buttons_and_a_swipe_flips_without_deciding(phone, gateway) -> None:
+    publish_group(gateway, "gz")
+    start(phone, gateway)
+    review_all(phone, 1)
+    # Neither | This, Both | Final; ★ Final is a chip in the tray, not a button of the bar.
+    assert button_hooks(phone) == ["stage.neither", "stage.this", "stage.both", "stage.final"]
+    expect(phone.locator("[data-hook='triage.tray'] [data-hook='stage.favorite']")).to_have_count(1)
+    shown = phone.locator(".compare figure.shown figcaption")
+    swipe(phone, -220, 0)  # from side by side a swipe opens the flip view on the other picture
+    expect(shown).to_have_text("+ADetailer (final)")
+    swipe(phone, 220, 0)
+    expect(shown).to_have_text("txt2img")
+    swipe(phone, 0, -220)
+    phone.wait_for_timeout(500)
+    release_held(phone)
+    assert decisions(gateway.outbox()) == [], "a swipe decides nothing"
+    expect(hook(phone, "stage.final")).to_be_enabled()

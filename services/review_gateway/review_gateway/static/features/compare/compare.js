@@ -3,6 +3,8 @@
 
 import { bus } from "../../core/bus.js";
 import { el, sheet, show, toast } from "../../core/dom.js";
+import { t } from "../../core/labels.js";
+import { layoutChoices } from "../../core/itemscreen.js";
 import { finalOf, isStageGroup, memberHeld } from "../../core/groups.js";
 import { holdLists, keepMembers, laneSheet } from "../../core/lanefree.js";
 import { PREFETCH, mediaUrl, prefetch } from "../../core/media.js";
@@ -22,24 +24,15 @@ const COMPARE_MODES = [
 ];
 const SLIDER_REACH = 12; // percent of the width either side of the divider where a drag moves it
 
-// The swipe a group decides with (LANES-I): as the triage's, right keeps, left deletes, up is the favourite.
-function swipeChoice(dx, dy) {
-  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.3) return dx > 0 ? "keep" : "delete";
-  if (dy < -90 && Math.abs(dy) > Math.abs(dx) * 1.3) return "favorite";
-  return null;
-}
-
-// `sides` is [[caption, item], [caption, item]]. Without `onSwipe` a swipe flips (flip view) and a drag slides (slider);
-// with it a swipe decides, a drag that starts on the divider slides and a tap flips. `allow` is called once both have
-// loaded, or when the owner decides without seeing one. Returns the stage, the view toggles and `setLeft`.
-export function comparePictures({ sides, chips, doubleTaps, openViewer, rerender, allow, onSwipe = null }) {
+// `sides` is [[caption, item], [caption, item]]. A swipe only flips between the two pictures (PHONE-UX-09B: with two
+// items on screen a swipe decides nothing, as itemscreen.js says) and a drag slides the slider. `allow` is called once
+// both have loaded, or when the owner decides without seeing one. Returns the stage, the view toggles and `setLeft`.
+export function comparePictures({ sides, doubleTaps, openViewer, rerender, allow }) {
   const images = sides.map(([name, side]) => el("img", { src: mediaUrl(side, preview(side)), alt: name, draggable: "false" }));
   const captions = sides.map(([name]) => el("figcaption", { text: name }));
   const figures = sides.map((_side, position) => el("figure", {}, [captions[position], images[position]]));
   const divider = el("div", { class: "divider", "aria-hidden": "true" });
-  const hint = el("div", { class: "hint", hidden: "" });
-  // REVIEW-LANES: it holds the chip row of the decision before it, as the triage's own item does.
-  const stage = el("div", { class: "stage compare" }, [...figures, divider, onSwipe ? hint : null, chips ? chips() : null]);
+  const stage = el("div", { class: "stage compare", hook: "compare.stage" }, [...figures, divider]);
   let mode = "side";
   let shown = 1;
   let split = 50; // the slider: the left picture left of it, the right one right of it
@@ -78,43 +71,30 @@ export function comparePictures({ sides, chips, doubleTaps, openViewer, rerender
   };
   const taps = doubleTaps();
   let start = null;
-  const reset = () => {
-    start = null;
-    hint.hidden = true;
-  };
   stage.addEventListener("pointerdown", (event) => {
     const chip = event.target.closest(".chiprow"); // the chips are tapped, never swiped or slid
-    const sliding = mode === "slider" && (!onSwipe || Math.abs(across(event) - split) <= SLIDER_REACH);
-    start = event.isPrimary && !chip ? { x: event.clientX, y: event.clientY, target: event.target, sliding } : null;
+    start = event.isPrimary && !chip ? { x: event.clientX, y: event.clientY, target: event.target, sliding: mode === "slider" } : null;
   });
   stage.addEventListener("pointermove", (event) => {
-    if (!start) return;
-    if (start.sliding && Math.abs(event.clientX - start.x) >= 8) return slide(across(event));
-    if (!onSwipe) return;
-    const choice = swipeChoice(event.clientX - start.x, event.clientY - start.y);
-    hint.hidden = !choice;
-    if (choice) {
-      hint.className = `hint ${choice}`;
-      hint.textContent = { keep: "KEEP FINAL", delete: "NEITHER", favorite: "★ FINAL" }[choice];
-    }
+    if (start?.sliding && Math.abs(event.clientX - start.x) >= 8) slide(across(event));
   });
-  stage.addEventListener("pointercancel", reset);
+  stage.addEventListener("pointercancel", () => (start = null));
   stage.addEventListener("pointerup", (event) => {
-    if (!start || event.target.closest(".info")) return reset();
+    if (!start || event.target.closest(".info")) return (start = null);
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
     const touched = figures.findIndex((figure) => figure.contains(start.target));
-    const { sliding } = start;
-    reset();
-    const zoomed = window.visualViewport && window.visualViewport.scale > 1.05;
-    if (zoomed) return;
+    start = null;
+    if (window.visualViewport && window.visualViewport.scale > 1.05) return;
     const tap = Math.abs(dx) < 8 && Math.abs(dy) < 8;
     const swipe = Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy);
-    if (onSwipe && !sliding && !tap) {
-      const choice = swipeChoice(dx, dy);
-      return choice && onSwipe(choice);
+    if (swipe && mode !== "slider") {
+      if (mode === "side") {
+        shown = dx < 0 ? 1 : 0; // a swipe from the right brings the right-hand picture, as a page turns
+        return setMode("flip"); // the saved view stays side by side
+      }
+      return showSide(1 - shown);
     }
-    if (mode === "flip" && swipe) return showSide(1 - shown);
     if (!tap) return;
     const at = across(event);
     // The picture under the finger.
@@ -155,10 +135,12 @@ export function comparePictures({ sides, chips, doubleTaps, openViewer, rerender
 
 const preview = (item) => (item.variants.includes("preview") ? "preview" : "original");
 
-// The screen around the pictures: a thin status line, the view toggles (and what shares their line), the stage, what
-// goes under it and the action row between ‹ and › at the bottom. Owner, 2026-11-29: the pictures get at least 75% of
-// the height under the header, so the per-item actions (Fix face, Tweak prompt, …) open in a sheet from ⋯.
-export function showCompare({ item, step, showStatus, stage, toggles, strip = [], below = [], choices, info, actionsClass }) {
+// The screen around the pictures is the shared item screen (core/itemscreen.js, through the triage's ``screen``): the
+// strip (position, ‹ ›, Info, More), the pictures, the tray (this item's state, Lane, ⋯, the view toggles and what
+// the caller adds), the buttons (Neither on the left, keeps on the right: ``choices``) and the chips of the last
+// decision. Owner, 2026-11-29: the pictures get at least 75% of the height, so the per-item actions (Fix face, Tweak
+// prompt, …) open in a sheet from ⋯.
+export function showCompare({ item, screen, showStatus, stage, toggles, strip = [], extra = [], choices, last, info, kind }) {
   const { list, index, runId } = currentTriage();
   const tools = () => slots.render("item.tools", { item }).filter(Boolean);
   const more = tools().length
@@ -166,39 +148,25 @@ export function showCompare({ item, step, showStatus, stage, toggles, strip = []
         type: "button",
         class: "compare-tools",
         text: "⋯",
-        "aria-label": "Actions for this picture",
-        onclick: () => sheet(el("h2", { text: "Actions" }), ...tools()),
+        "aria-label": t("triage.compare.actions"),
+        hook: "compare.tools",
+        onclick: () => sheet(el("h2", { text: t("triage.compare.actions_title") }), ...tools()),
       })
     : null;
-  const button = (text, label, onclick) => el("button", { type: "button", text, "aria-label": label, onclick });
-  // LANE-FREE: the lane of the result (or the final), from the status line so the pictures lose no room.
+  // LANE-FREE: the lane of the result (or the final), from the tray so the pictures lose no room.
   const target = finalOf(item);
-  const title = isStageGroup(item) ? "Lane for the final" : "Lane for the result";
+  const title = t(isStageGroup(item) ? "triage.compare.lane_final" : "triage.compare.lane_result");
   const chosen = (lane) => {
     showStatus();
     bus.emit("item:tools", { item: target, place: lane.id });
   };
-  const lane = holdLists() ? button("Lane ▾", title, () => laneSheet(target, title, chosen)) : null;
-  const previous = button("‹", "Previous item", () => step(-1));
-  previous.disabled = index === 0;
-  const next = button("›", "Next item", () => step(1));
-  next.disabled = isLast(index);
-  show(
-    runName(runId),
-    true,
-    el("div", { class: "triage" }, [
-      el("div", { class: "status compare-status" }, [
-        el("span", { id: "state", role: "status" }),
-        lane,
-        more,
-        el("button", { type: "button", text: `${index + 1} / ${reviewTotal()} · More info`, onclick: () => (info.hidden = !info.hidden) }),
-      ]),
-      el("div", { class: "modes", role: "group", "aria-label": "Compare view" }, [...toggles, ...strip]),
-      stage,
-      ...below,
-      el("div", { class: `actions ${actionsClass}` }, [previous, ...choices, next]),
-    ]),
-  );
+  const lane = holdLists()
+    ? el("button", { type: "button", text: `${t("triage.lane")} ▾`, "aria-label": title, hook: "compare.lane", onclick: () => laneSheet(target, title, chosen) })
+    : null;
+  const state = el("span", { id: "state", role: "status", hook: "triage.state" });
+  const views = el("div", { class: "modes", role: "group", "aria-label": t("triage.compare.view"), hook: "compare.views" }, [...toggles, ...strip]);
+  const tray = [state, lane, more, views, ...extra].filter(Boolean);
+  show(runName(runId), true, screen({ kind: `multi ${kind}`, info, stage, tray, trayKind: "cmp-tray", choices, last }));
   showStatus();
   prefetch(list.slice(index + 1, index + 1 + PREFETCH));
 }
@@ -217,34 +185,33 @@ export function holdChoices(item, choices) {
 
 // --- a rework or reprocess result against its original (PHONE-FAST d, k) ------------------------------------------
 
-export function renderCompare({ item, step, advance, rerender, showStatus, doubleTaps, openViewer, chips }) {
+export function renderCompare({ item, screen, advance, rerender, showStatus, doubleTaps, openViewer, chips }) {
   const original = item.compare;
-  const result = original.desk ? "Reprocess" : "Rework";
+  const word = t(original.desk ? "triage.compare.reprocess" : "triage.compare.rework");
   const sides = [
-    ["Original", original],
-    [result, item],
+    [t("triage.compare.original"), original],
+    [word, item],
   ];
-  const choice = (text, label, onclick) => el("button", { type: "button", class: "keep", text, "aria-label": label, onclick });
+  const choice = (className, text, label, onclick, hook) => el("button", { type: "button", class: className, text, "aria-label": label, onclick, hook });
   const decide = (kept, dropped) => pick(advance, item, kept, dropped);
-  const choices = [
-    choice("Keep original", "Keep original", () => decide([original], [item])),
-    choice(`Keep ${result.toLowerCase()}`, `Keep ${result.toLowerCase()}`, () => decide([item], [original])),
-    choice("Keep both", "Keep both", () => decide([item, original], [])),
-    // LANES-I: a pair gains Neither (design table, PHONE-FAST d, h, k).
-    Object.assign(choice("Neither", "Neither", () => decide([], [item, original])), { className: "delete" }),
-  ];
-  const allow = holdChoices(item, choices);
-  const { stage, toggles } = comparePictures({ sides, chips, doubleTaps, openViewer, rerender, allow });
+  // Neither | Original, Both | Rework. LANES-I: a pair has Neither (design table, PHONE-FAST d, h, k).
+  const neither = choice("delete", t("triage.compare.neither"), t("triage.compare.neither"), () => decide([], [item, original]), "compare.neither");
+  const keepOriginal = choice("keep", t("triage.compare.original"), t("triage.compare.keep_original"), () => decide([original], [item]), "compare.original");
+  const both = choice("keep", t("triage.compare.both"), t("triage.compare.keep_both"), () => decide([item, original], []), "compare.both");
+  const keepResult = choice("keep", word, t("triage.compare.keep_result", { what: word.toLowerCase() }), () => decide([item], [original]), "compare.result");
+  const allow = holdChoices(item, [neither, keepOriginal, both, keepResult]);
+  const { stage, toggles } = comparePictures({ sides, doubleTaps, openViewer, rerender, allow });
   const [info] = slots.render("item.info", { item, other: original });
   stage.append(info);
-  const below = [
+  const extra = [
     // PHONE-REWORK-KNOBS: what was changed for this rework.
     item.info && item.info.phone_settings
-      ? el("p", { class: "muted compare-changes", text: `${result} with ${item.info.phone_settings}` })
+      ? el("p", { class: "muted compare-changes", text: t("triage.compare.changes", { word, what: item.info.phone_settings }) })
       : null,
     ...slots.render("item.result", { item }),
-  ];
-  showCompare({ item, step, showStatus, stage, toggles, below, choices, info, actionsClass: "compare-actions" });
+  ].filter(Boolean);
+  const choices = layoutChoices(neither, [keepOriginal, both], keepResult);
+  showCompare({ item, screen, showStatus, stage, toggles, extra, choices, last: [chips()], info, kind: "pair-compare" });
 }
 
 // ``result`` held in a lane (LANE-FREE) stays in it when kept.

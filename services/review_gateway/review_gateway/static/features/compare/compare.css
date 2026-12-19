@@ -15,24 +15,13 @@
 .compare figcaption { font-size: var(--text-s); color: var(--muted); }
 .compare figure img { max-height: calc(100% - 1.6rem); }
 .compare.flip figure:not(.shown) { display: none; }
-/* A thin status line: what the choice is, ⋯ (the per-item actions, in a sheet) and More info. */
-.compare-status { align-items: center; padding: var(--s1) var(--s3); }
-.compare-status #state { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.compare-status button { flex: none; padding: var(--s1) var(--s2); font-size: var(--text-xs); }
-.compare-status .compare-tools { padding: 0 var(--s3); font-size: var(--text-m); line-height: 1.2; }
-/* One line that scrolls sideways: the view toggles and, for a stage group of three or four (LANES-I), the member strip
-   (owner, 2026-11-28: no control may take room from the picture). */
-.modes {
-  display: flex;
-  gap: var(--s2);
-  padding: 0 var(--s2) var(--s1);
-  overflow-x: auto;
-  scrollbar-width: none;
-  touch-action: pan-x;
-}
-.modes > :first-child { margin-left: auto; }
-.modes > :last-child { margin-right: auto; }
-.modes button { flex: none; white-space: nowrap; padding: var(--s1) var(--s2); font-size: var(--text-xs); border-radius: 1rem; }
+/* The tray of a compare (PHONE-UX-09B): this item's state, Lane, ⋯, the view toggles and, for a stage group of three or
+   four (LANES-I), the member strip (owner, 2026-11-28: no control may take room from the picture). It scrolls sideways. */
+.cmp-tray #state { flex: none; max-width: 40%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cmp-tray .compare-tools { padding: 0 var(--s3); font-size: var(--text-m); line-height: 1.2; }
+.cmp-tray .modes { display: flex; flex: none; gap: var(--s2); }
+.cmp-tray button { flex: none; white-space: nowrap; font-size: var(--text-xs); border-radius: 1rem; }
+.cmp-tray .compare-changes { flex: none; margin: 0; white-space: nowrap; font-size: var(--text-s); }
 .modes .member-gap { flex: none; width: 1px; margin: var(--s1) var(--s1); background: var(--line); }
 .modes .member[aria-pressed="true"] { background: var(--favorite); border-color: var(--favorite); color: var(--on-favorite); }
 .modes button[aria-pressed="true"] { background: var(--accent); color: var(--on-fill); border-color: var(--accent); }
@@ -51,8 +40,3 @@
   background: var(--accent); color: var(--on-fill);
   pointer-events: none;
 }
-.actions.compare-actions { grid-template-columns: var(--target) repeat(4, 1fr) var(--target); gap: var(--s2); }
-/* LANES-I: Neither, Keep this, Keep both, Keep final and ★ in the row Delete, Favorite and Keep have (same height). */
-.actions.stage-actions { grid-template-columns: var(--target) repeat(4, 1fr) var(--target) var(--target); gap: var(--s2); }
-.compare-actions button, .stage-actions button { font-size: var(--text-xs); line-height: 1.15; padding: var(--s1); }
-.compare-changes { margin: 0; padding: 0 var(--s3); font-size: var(--text-s); text-align: center; }
