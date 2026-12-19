@@ -116,53 +116,43 @@ architecture approval; lower the checked-in ceiling when a controller shrinks.
 
 ## 5. User-work and external-state protection
 
-Inspect Git state before changing files. Use a short-lived branch and one
-coherent work package; once branch/SHA/worktree and scope are verified, the
-active coding session may create/switch to the authorized feature branch, edit,
-validate, and commit locally without a separate Release session; preserve unrelated user changes, PromptPacks, generated
-outputs, and untracked user data. Never reset, overwrite, or delete them.
-Do not push, merge, rewrite history, delete remote state, publish, deploy, or
-mutate secrets without explicit owner authorization (feature-branch publication
-may be authorized in the initial package authorization). Auto Approve / Full
-Access changes capability, not the scope of authorization.
+**Without asking.** Inspect Git state before changing files. Use a short-lived branch and one coherent work package;
+once branch/SHA/worktree and scope are verified, the active coding session may create/switch to the authorized feature
+branch, edit, validate and commit locally without a separate Release session. Preserve unrelated user changes,
+PromptPacks, generated outputs and untracked user data; never reset, overwrite or delete them. Under the owner's standing
+authorizations below a session may also push a feature branch, publish a PR, merge it and run a GPU job. Auto Approve /
+Full Access changes capability, not the scope of authorization. The owner's local allow-list lets `git push`,
+`gh pr create` and `gh pr merge` run without a prompt and keeps `gh pr update-branch` on prompt; the checked-in
+`.claude/settings.json` denies force-push, direct push to `main`, remote branch deletion, history rewrite and
+`gh pr merge` with `--admin` or `--auto`. The allow-list is capability, not authorization.
 
-**Protected actions** are integration or merge to `main` or another long-lived
-target, force-push or history rewrite, tag/release, deployment, destructive
-migration, secrets or credentials, and any other irreversible or shared action.
-Each needs current explicit owner authorization naming the action and its
-target; a repository policy may prescribe procedure or automation but cannot
-authorize the action. Immediately before an authorized one, fail closed: the
-authorization and target are unambiguous; local and remote refs, ancestry,
-worktree and aggregate diff still match the accepted outcome and its
-exclusions; required CI and verifier/security findings are still valid; unrelated
-user work is preserved. On drift, missing evidence or ambiguity, stop and report.
-Never force-push, choose an alternate ref, bypass CI, widen scope, or infer
-authority. Feature-branch publication rechecks the exact HEAD and aggregate diff
-the same way; an approved outcome authorizes its normal implementation file scope
-without an owner file list, and unexpected changes stop publication.
+**Owner's standing authorizations.**
+- Merge (2026-12-05): "for low risk or moderate certainty tasks, you have the authority to push, publish, and merge when CI is
+  green." Confirmed the same day: "Yes blanket merge authority overrides." Repeated 2026-12-18: "You have merge authority. Keep things moving."
+  No PR needs to be named and no per-PR instruction is needed. Work that is high risk or low certainty is outside it and is asked about first.
+  A PR the owner has said he reviews is not merged until he has.
+- GPU runs, idle (2026-12-07): "whenever the queue is empty if there is stuff that needs to be run, go ahead and start on it.
+  Inbetween runs, check if there is anything that's been sent from the phone that's waiting to be queued, run that first".
+  Its three limits: start only on an empty app queue, phone submissions first, never beside a live job.
+- GPU runs, any session or PR (2026-12-18): "I approve any session or PR that needs the GPU to run/validate/test anything."
+  One GPU job at a time. No per-plan go-ahead is needed. Tests, gates and CI stay hermetic and never use a GPU.
+  This does not widen anything else: a run still obeys the hold list in `STATUS.md`, resource limits and the stop policy of its harness.
 
-**Standing tool permissions are capability, not authorization.** The owner's
-local Claude Code allow-list lets `git push`, `gh pr create` and `gh pr merge`
-run without a per-command prompt and keeps `gh pr update-branch` on prompt; the
-checked-in `.claude/settings.json` denies force-push, direct push to `main`,
-remote branch deletion, history rewrite and `gh pr merge` with `--admin` or
-`--auto`. The allow-list removes only the prompt. Once the owner has explicitly told the session in
-chat to push, publish a PR, or merge a named PR, proceed without asking again;
-without that instruction, do not use the permission. Merge with plain
-`gh pr merge <number>` after the fail-closed checks above, never with `--auto`,
-`--admin`, or a CI bypass. A docs-only PR needs no `[skip ci]`: the `required`,
-`full-suite` and `windows` checks are the branch-protection identities and a
-skipped run leaves them unreported, so wait for the cheap docs-only run.
+**Protected actions** need current explicit owner authorization naming the action and its target:
+force-push or history rewrite, direct push to `main`, remote branch deletion, tag/release, deployment, destructive
+migration, secrets or credentials, a material architecture decision, and any other irreversible or shared action. A
+repository policy may prescribe procedure or automation but cannot authorize the action. The merge authority above
+covers integration to `main` of a PR that meets the conditions under "How to merge"; it covers none of the others.
 
-**Owner's blanket merge authority (2026-12-05).** The "merge a named PR" rule above is overridden by the owner's standing
-authorization: "for low risk or moderate certainty tasks, you have the authority to push, publish, and merge when CI is
-green." The owner confirmed it on 2026-12-05 with "Yes blanket merge authority overrides." So for such work a session
-needs no PR to be named or a per-PR instruction before it pushes a feature branch, publishes a PR or merges it once CI is
-green. What it does not change: merge with plain `gh pr merge <number>` (never `--auto`, `--admin`, `[skip ci]` or a CI
-bypass); the fail-closed checks and the required `required`, `full-suite` and `windows` checks must be green; force-push,
-direct push to `main`, remote branch deletion, history rewrite, tag/release, deployment, secrets and any change the
-owner reserved by name (for example a GPU run or a material architecture decision) still need their own explicit
-authorization; and work that is high risk or low certainty is outside the authority and is asked about first.
+**How to merge.** Merge with plain `gh pr merge <number>`; never `--auto`, `--admin`, `[skip ci]` or a CI bypass. A
+docs-only PR needs no `[skip ci]`: the `required`, `full-suite` and `windows` checks are the branch-protection
+identities and a skipped run leaves them unreported, so wait for the cheap docs-only run; all three must be green.
+Immediately before merging or any other authorized protected action, fail closed: the authorization and target are
+unambiguous; local and remote refs, ancestry, worktree and aggregate diff still match the accepted outcome and its
+exclusions; required CI and verifier/security findings are still valid; unrelated user work is preserved. On drift,
+missing evidence or ambiguity, stop and report. Never force-push, choose an alternate ref, bypass CI, widen scope or
+infer authority. Feature-branch publication rechecks the exact HEAD and aggregate diff the same way; an approved
+outcome authorizes its normal implementation file scope without an owner file list, and unexpected changes stop publication.
 
 StableNew may control lifecycle only for a process its appropriate process
 manager launched and owns. An external A1111/Comfy process may use supported

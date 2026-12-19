@@ -136,7 +136,7 @@ Numbers are kept because other documents cite them.
 - Forge-vs-Comfy still-image qualification is offline only (inconclusive); the Comfy image slice needs resource clearance. Qwen-Image 2.1 on `comfyui` runs but is not qualified.
 - Z-Image-Turbo clean shutdown and repeated-run stability are unresolved; no repeat physical attempt is authorized.
 - No AI vision or text model is qualified. Qualification inference awaits owner licence and egress prerequisites (`docs/runbooks/ai_visual_evaluation.md`). The Smart Review hold is lifted (above).
-- Never push to `main`, merge, publish or mutate secrets without explicit owner approval (`AGENTS.md`).
+- Merge, publish and GPU runs: `AGENTS.md` section 5; push to `main`, deploy and secrets need the owner.
 
 ## Known debt
 
