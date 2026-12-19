@@ -4,6 +4,7 @@
     python -m tools.qualification.anim_long --run --plan-digest D [--groups ...] [--cases ...] [--workdir DIR]
     python -m tools.qualification.anim_long --build-sittings --workdir DIR [--sitting NAME ...] [--register]
     python -m tools.qualification.anim_long --report --workdir DIR
+    python -m tools.qualification.anim_long --recover-joined --workdir RUN_DIR --output-root DIR --out NEW_DIR --expect CASE=FRAMES ...
 
 ``--dry-run`` prints the planned jobs, the plan digest and the estimated GPU time.  It reads the config
 (``C:/Users/rob/qual/animlong/config.json`` unless ``--config``), starts nothing and queues nothing.  ``--check-files`` also
@@ -26,6 +27,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from tools.qualification.anim_long import joined as joined_mod
 from tools.qualification.anim_long import plan as plan_mod
 from tools.qualification.anim_long import run as run_mod
 from tools.qualification.anim_long import sittings
@@ -186,6 +188,43 @@ def build_sittings(args: argparse.Namespace) -> int:
     return 0
 
 
+def recover_joined(args: argparse.Namespace) -> int:
+    """Verify the joined movies of a finished run and build the blind ``blend-joined`` sitting in a new folder.
+
+    Writes only under ``--out`` (refused when it exists); registers and sends nothing."""
+
+    made = _cases_and_jobs(args)
+    if made is None:
+        return EXIT_REFUSED
+    cases, _jobs = made
+    out = Path(args.out)
+    try:
+        expected = {}
+        for item in args.expect:
+            case_id, _, frames = item.partition("=")
+            expected[case_id] = int(frames)
+        if not expected or not args.output_root or not args.out:
+            raise sittings.SittingRefused(
+                "--recover-joined needs --expect, --output-root and --out"
+            )
+        if out.exists():
+            raise sittings.SittingRefused(f"{out} exists; recoveries never overwrite")
+        recovered = joined_mod.recover(
+            sittings.load_run(Path(args.workdir)), Path(args.output_root), expected
+        )
+        out.mkdir(parents=True)
+        (out / run_mod.RECORD).write_text(json.dumps(recovered, indent=1, sort_keys=True), "utf-8")
+        built = sittings.build(
+            "blend-joined", recovered, {c.case_id: c for c in cases if c.case_id in expected}, out
+        )
+    except (joined_mod.JoinedRefused, sittings.SittingRefused, ValueError, OSError) as error:
+        print(f"STOP: {type(error).__name__}: {error}")
+        return EXIT_REFUSED
+    print(f"join changes per case (frames differing near each join): {recovered['join_changes']}")
+    print(f"built {built['task_id']}: {built['spec']}")
+    return 0
+
+
 def _rating_folder(args: argparse.Namespace) -> Path:
     if args.rating_folder:
         return Path(args.rating_folder)
@@ -214,7 +253,7 @@ def build_parser() -> argparse.ArgumentParser:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     mode = parser.add_mutually_exclusive_group(required=True)
-    for flag in ("dry-run", "run", "build-sittings", "report"):
+    for flag in ("dry-run", "run", "build-sittings", "report", "recover-joined"):
         mode.add_argument(f"--{flag}", action="store_true")
     parser.add_argument("--config", default=str(plan_mod.DEFAULT_CONFIG))
     parser.add_argument(
@@ -229,6 +268,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--compile", action="store_true")
     parser.add_argument("--sitting", action="append", choices=sittings.NAMES, default=[])
     parser.add_argument("--register", action="store_true")
+    parser.add_argument(
+        "--output-root", default="", help="folder holding the job folders (Reprocess)"
+    )
+    parser.add_argument("--out", default="", help="new folder for a recovery")
+    parser.add_argument("--expect", nargs="+", default=[], help="CASE=FRAMES, the owner's count")
     parser.add_argument("--rating-folder", default="")
     return parser
 
@@ -251,6 +295,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.workdir:
         print("STOP: this command needs --workdir")
         return EXIT_REFUSED
+    if args.recover_joined:
+        return recover_joined(args)
     return build_sittings(args) if args.build_sittings else report(args)
 
 
