@@ -29,6 +29,7 @@ from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.gui.widgets.tab_overview_panel_v2 import TabOverviewPanel, get_tab_overview_content
 from src.utils import InMemoryLogHandler
 from tests.helpers.hidden_test_windows import show_test_root
+from tests.helpers.video_tab_driver import drive
 
 
 def _settle(root: tk.Tk, ms: int = 160) -> None:
@@ -471,7 +472,7 @@ def test_video_workflow_action_remains_visible_after_explicit_experimental_selec
     try:
         tab.source_image_var.set("C:/tmp/source.png")
         _settle(laptop_root, 250)
-        scroll = tab._body_scroll
+        scroll = drive(tab).layout_parts().body_scroll
         assert tab.queue_workflow_button.winfo_ismapped()
         assert not _is_under(tab.queue_workflow_button, scroll.inner)
         assert tab.queue_workflow_button.instate(["!disabled"])  # N1: warned beside Queue, not gated
@@ -507,7 +508,7 @@ def test_video_workflow_status_and_source_identity_stay_visible_in_the_fixed_hea
     try:
         tab.set_source_image_path("C:/tmp/source.png", status_message="Video workflow queue failed: boom")
         _settle(laptop_root, 250)
-        scroll = tab._body_scroll
+        scroll = drive(tab).layout_parts().body_scroll
         for label in (tab.status_label, tab.source_summary_label):
             assert label.winfo_ismapped() and not _is_under(label, scroll.inner)
         assert "boom" in tab.status_var.get()

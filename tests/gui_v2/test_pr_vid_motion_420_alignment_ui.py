@@ -46,6 +46,7 @@ from src.video.motion_alignment_compatibility import SubjectObservations
 from src.video.motion_alignment_lineup import LineUp
 from src.video.motion_alignment_preparation import ALIGNED_SCHEMA
 from src.video.motion_alignment_support import OUTCOME_FIELD
+from tests.helpers.video_tab_driver import drive
 from tests.video.motion_420_support import (
     moving_square_clip,
     needs_ffmpeg,
@@ -668,12 +669,12 @@ def _tab(
     if clip is None:
         driver.write_bytes(b"not a video")
     tab.workflow_var.set(workflow)
-    tab._refresh_workspace_summary()
-    tab._on_workflow_selected(None)
+    drive(tab).refresh_summary()
+    drive(tab).select_workflow()
     tab.set_source_image_path(str(source))
     tab.pose_video_var.set(str(driver))
-    tab._select_frame_count(17)
-    tab._set_text_value(tab.prompt_text, "A person in a studio, camera locked")
+    drive(tab).select_frame_count(17)
+    drive(tab).set_text(tab.prompt_text, "A person in a studio, camera locked")
     return tab, controller, service, source, driver
 
 
@@ -685,7 +686,7 @@ def test_the_row_is_offered_only_for_a_workflow_that_can_take_alignment(tk_root,
     assert str(tab.alignment_row.button.cget("state")) == "normal"
     assert tab.get_video_workflow_state(for_submission=True).get(BLOCKED_FIELD) is None
     tab.workflow_var.set("wan22_ti2v_5b_i2v_v1")
-    tab._refresh_workspace_summary()
+    drive(tab).refresh_summary()
     tab.alignment_row.refresh()
     assert (
         not tab.alignment_row.grid_info()
@@ -708,7 +709,7 @@ def test_an_applied_alignment_overrides_the_plain_preparation_and_blocks_when_un
     _apply(session, runner)
     state = tab.get_video_workflow_state(for_submission=True)
     assert "not prepared" in state[BLOCKED_FIELD] and PREPARED_FIELD not in state
-    tab._on_submit()
+    drive(tab).submit()
     assert (
         service.calls == []
     )  # nothing was admitted: the unaligned clip is never silently substituted
@@ -766,7 +767,7 @@ def test_queue_lines_up_by_default_and_the_off_switch_and_unsupported_workflows_
 
     # A workflow without a driving video has nothing to line up.
     tab.workflow_var.set("wan22_ti2v_5b_i2v_v1")
-    tab._refresh_workspace_summary()
+    drive(tab).refresh_summary()
     host.refresh()
     assert not host.line_up_then(tab.get_video_workflow_state(for_submission=True), queued.append)
     assert runner.queue == [] and len(queued) == 2
@@ -884,9 +885,9 @@ def test_the_compatibility_panel_reuses_the_existing_readiness_advisories(tmp_pa
 @pytest.mark.gui
 def test_the_tab_gates_alignment_media_on_show_media_and_the_content_filter(tk_root, tmp_path):
     tab, *_ = _tab(tk_root, tmp_path)
-    assert tab._alignment_media_allowed() is True
+    assert drive(tab).alignment_media_allowed() is True
     tab.show_media_var.set(False)  # the operator hid media: nothing may be decoded or previewed
-    assert tab._alignment_media_allowed() is False
+    assert drive(tab).alignment_media_allowed() is False
     session = tab.alignment_host.session
     ports = Ports(allowed=False)
     runner = ManualRunner()

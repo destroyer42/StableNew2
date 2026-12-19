@@ -20,6 +20,7 @@ from src.gui.views.video_workflow_layout_v2 import (
 )
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from tests.helpers.make_video_313 import make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -74,7 +75,7 @@ def test_two_pane_layout_shows_one_pane_at_a_time_below_the_breakpoint(tk_root):
 
 def test_the_form_media_toggle_exists_only_while_stacked(env):
     tab = env.tab
-    panes = tab._create_view
+    panes = drive(tab).create_view
     panes.apply_width(BREAKPOINT_PX + 200)
     assert not tab.pane_switch.winfo_manager()
     panes.apply_width(BREAKPOINT_PX - 100)
@@ -84,7 +85,7 @@ def test_the_form_media_toggle_exists_only_while_stacked(env):
     tab.select_view(VIEW_EVALUATE)
     assert not tab.pane_switch.winfo_manager()
     tab.select_view(VIEW_CREATE)
-    tab._on_readiness_chip()  # the chip opens the details, which live in the media pane
+    drive(tab).on_readiness_chip()  # the chip opens the details, which live in the media pane
     assert panes.active_pane == PANE_MEDIA
 
 
@@ -94,12 +95,12 @@ def test_the_form_media_toggle_exists_only_while_stacked(env):
 def test_create_is_the_default_view_and_evaluate_shows_the_eval_controls_immediately(env):
     tab = env.tab
     assert tab.current_view() == VIEW_CREATE
-    assert tab._create_view.winfo_manager() == "grid"
+    assert drive(tab).create_view.winfo_manager() == "grid"
     assert not tab.evaluate_view.winfo_manager()
     tab.view_switch.buttons[VIEW_EVALUATE].invoke()
     assert tab.current_view() == VIEW_EVALUATE
     assert tab.evaluate_view.winfo_manager() == "grid"
-    assert not tab._create_view.winfo_manager()
+    assert not drive(tab).create_view.winfo_manager()
     # No expanding needed: the controls are in the view itself.
     assert str(tab.eval_panel.queue_button.cget("text")).startswith("Queue")
     assert (
@@ -147,7 +148,7 @@ def test_view_and_show_media_are_saved_and_restored_but_never_submitted(env):
 
 def test_try_variants_is_a_card_of_the_create_form(env):
     tab = env.tab
-    assert tab.experiment_panel.master is tab._cards.cards["try_variants"]
+    assert tab.experiment_panel.master is drive(tab).cards.cards["try_variants"]
     assert not hasattr(tab.evaluate_view, "experiment_host")
 
 
@@ -166,7 +167,7 @@ def test_the_settings_people_change_are_visible_without_opening_anything(env):
     assert tab.settings_block.winfo_manager() == "grid"
     for widget in (tab.workflow_combo, tab.seed_entry, tab.frame_count_frame):
         assert widget.master is tab.advanced_section.body
-    assert tab._run_summary.summary_var.get().startswith("A14B CK")
+    assert drive(tab).run_summary.summary_var.get().startswith("A14B CK")
 
 
 def test_advanced_keeps_the_rare_controls_and_the_old_attribute_name(env):
@@ -182,7 +183,7 @@ def test_default_task_shows_source_queue_prompt_and_settings_at_1280x680(env):
     root.deiconify()
     tab.pack(fill="both", expand=True)
     root.update()
-    canvas = tab._body_scroll._canvas
+    canvas = drive(tab).layout_parts().body_scroll._canvas
     top, bottom = canvas.winfo_rooty(), canvas.winfo_rooty() + canvas.winfo_height()
     panel = tab.motion_intent_panel
     for widget in (tab.prompt_text, panel.phrase_entry, panel.preset_row):
@@ -231,19 +232,19 @@ def test_default_task_shows_source_queue_prompt_and_settings_at_1280x680(env):
 )
 def test_readiness_panel_visibility_matrix(env, task, driving, advisories, state, opened, relevant):
     tab = env.tab
-    tab._task = task
-    tab._readiness_opened = opened
-    tab._on_readiness_rendered(_view(advisories=advisories, state=state, driving=driving))
+    drive(tab).task = task
+    drive(tab).readiness_opened = opened
+    drive(tab).readiness_rendered(_view(advisories=advisories, state=state, driving=driving))
     assert tab.motion_readiness_panel._relevant is relevant
 
 
 def test_the_chip_summarises_readiness_and_opens_the_details(env):
     tab = env.tab
     tab.source_image_var.set(str(env.tmp / "a.png"))
-    tab._on_readiness_rendered(_view())
+    drive(tab).readiness_rendered(_view())
     assert str(tab.readiness_chip.cget("text")).startswith("Source ready")
     assert "480x832" in str(tab.readiness_chip.cget("text"))
-    tab._on_readiness_rendered(_view(state="error"))
+    drive(tab).readiness_rendered(_view(state="error"))
     assert "problem" in str(tab.readiness_chip.cget("text")).lower()
     tab.select_view(VIEW_EVALUATE)
     tab.readiness_chip.invoke()
@@ -273,9 +274,9 @@ def test_one_show_media_variable_drives_every_media_surface(env):
 
 def test_show_media_off_hides_the_readiness_crop(env):
     tab = env.tab
-    assert tab._readiness_media_allowed() is True
+    assert drive(tab).readiness_media_allowed() is True
     tab.show_media_var.set(False)
-    assert tab._readiness_media_allowed() is False
+    assert drive(tab).readiness_media_allowed() is False
 
 
 def test_application_visibility_mode_wins_over_show_media(env, monkeypatch):
@@ -291,4 +292,6 @@ def test_application_visibility_mode_wins_over_show_media(env, monkeypatch):
 
     monkeypatch.setattr(layout_module, "ContentVisibilityResolver", _Hidden)
     assert media_allowed("sfw", "x.png") is False
-    assert tab._readiness_media_allowed() is False  # the checkbox is on; policy still hides it
+    assert (
+        drive(tab).readiness_media_allowed() is False
+    )  # the checkbox is on; policy still hides it

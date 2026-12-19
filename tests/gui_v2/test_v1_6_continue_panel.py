@@ -34,6 +34,7 @@ from tests.helpers.storyboard_380 import (
     frames_out_job,
     refused_job,
 )
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -72,12 +73,12 @@ def env(tk_root, tmp_path):
         output_root=lambda: str(tmp_path),
         draw_seed=lambda: 4242,
     )
-    tab._continue_host = ContinueClipHost(
+    drive(tab).continue_host = ContinueClipHost(
         tab,
         service=lambda: service,
         on_opened=lambda opening: apply_continuation(tab, opening),
-        on_queued=tab._on_continue_queued,
-        on_refused=tab._fail,
+        on_queued=drive(tab).on_continue_queued,
+        on_refused=drive(tab).fail,
         on_status=tab.status_var.set,
         runner=BackgroundWorkRunner(spawn=lambda _name, target: target(), dispatch=lambda fn: fn()),
     )
@@ -112,7 +113,7 @@ def test_continuing_a_clip_fills_the_form_and_queues_one_take(env):
 
     tab.prompt_text.delete("1.0", "end")
     tab.prompt_text.insert("1.0", "she sits down")
-    tab._on_submit()
+    drive(tab).submit()
 
     (njr,) = env.jobs.njrs
     assert (_stage(njr)["prompt"], _stage(njr)["frame_count"]) == ("she sits down", 81)
@@ -127,8 +128,8 @@ def test_the_chosen_frame_and_length_reach_the_take(env):
     assert tab.source_image_var.get() == str(env.frames[9])
     tab.motion_intent_panel.enter_duration("3")
 
-    tab._on_submit()
-    tab._on_submit()  # again: the same Storyboard, not a second one
+    drive(tab).submit()
+    drive(tab).submit()  # again: the same Storyboard, not a second one
 
     first, second = env.jobs.njrs
     assert _stage(first)["frame_count"] == 49
@@ -148,7 +149,7 @@ def test_a_clip_that_cannot_be_a_take_offers_prompt_only_motion(env):
     tab.open_continue(refused_id)
     assert "declares operator controls" in tab.continue_panel.clip_var.get()
     assert tab.continue_panel.prompt_only_button.winfo_manager()
-    tab._on_submit()
+    drive(tab).submit()
     assert env.jobs.njrs == [] and "prompt-only" in tab.status_var.get()
 
     tab.continue_panel.prompt_only_button.invoke()
@@ -170,7 +171,7 @@ def test_choosing_the_task_alone_asks_for_a_clip_and_another_image_leaves_it(env
     tab = env.tab
     assert tab.select_task("continue_clip")
     assert tab.continue_panel.clip_var.get() == CHOOSE_A_CLIP
-    tab._on_submit()
+    drive(tab).submit()
     assert env.jobs.njrs == [] and CHOOSE_A_CLIP in tab.status_var.get()
 
     tab.set_source_image_path(str(env.frames[0]))
@@ -180,10 +181,12 @@ def test_choosing_the_task_alone_asks_for_a_clip_and_another_image_leaves_it(env
 def test_another_engine_is_refused_rather_than_ignored(env):
     tab = env.tab
     tab.open_continue(env.job_id)
-    other = next(value for value in tab._workflow_map if value != WAN_A14B_ID and "ti2v" in value)
+    other = next(
+        value for value in drive(tab).workflow_map if value != WAN_A14B_ID and "ti2v" in value
+    )
     tab.workflow_var.set(other)
     assert tab.current_task() == "continue_clip"
-    tab._on_submit()
+    drive(tab).submit()
     assert env.jobs.njrs == [] and "keeps the clip's engine" in tab.status_var.get()
 
 
@@ -244,7 +247,7 @@ def test_the_form_keeps_the_clips_scene_negative_length_and_helpers(env):
     assert "Motion words" in tab.status_var.get()
 
     tab.motion_intent_panel.phrase_var.set("sits down")
-    tab._on_submit()
+    drive(tab).submit()
 
     (njr,) = env.jobs.njrs
     stage = _stage(njr)
@@ -260,7 +263,7 @@ def test_helpers_taken_off_the_form_stay_off(env):
     tab = env.tab
     tab.open_continue(_clip_with_its_own_settings(env))
     tab.helper_loras_panel.restore(None)
-    tab._on_submit()
+    drive(tab).submit()
 
     (njr,) = env.jobs.njrs
     assert "helper_loras" not in _stage(njr)
@@ -272,7 +275,7 @@ def test_a_clip_without_helpers_does_not_inherit_the_forms_last_choice(env):
     tab.open_continue(env.job_id)
 
     assert tab.helper_loras_panel.value() is None
-    tab._on_submit()
+    drive(tab).submit()
     (njr,) = env.jobs.njrs
     assert "helper_loras" not in _stage(njr)
 
@@ -289,9 +292,9 @@ def test_the_slider_starts_on_the_sharpest_frame_and_the_take_records_how(env, m
     assert tab.continue_panel.frame_text_var.get() == "frame 78 of 81 (sharpest of the last 8)"
     assert tab.source_image_var.get() == str(env.frames[77])
     assert tab.advanced_section.is_expanded()
-    tab._on_submit()
+    drive(tab).submit()
     tab.continue_panel._on_scale("9")
-    tab._on_submit()
+    drive(tab).submit()
 
     first, second = env.jobs.njrs
     assert sha256_of(Path(first.input_image_paths[0])) == sha256_of(env.frames[77])

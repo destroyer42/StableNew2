@@ -1,6 +1,6 @@
 """AUDIT-28A: the number of private reaches into the Video Workflow tab from tests may not grow.
 
-A "reach" is ``tab._name`` (also ``env.tab._name``) in a test file that imports ``VideoWorkflowTabFrameV2``,
+A "reach" is ``tab._name``, ``panel._name`` or ``frame._name`` in a test file that imports ``VideoWorkflowTabFrameV2``,
 ``video_workflow_tab_frame_v2`` or ``make_video_313``.  Tests go through ``tests/helpers/video_tab_driver.py``
 (``drive(tab).submit()``), the one place that names the tab's privates, so the later move of logic out of
 the tab changes one helper instead of dozens of tests.
@@ -15,10 +15,10 @@ TESTS = Path(__file__).resolve().parents[1]
 DRIVER = TESTS / "helpers" / "video_tab_driver.py"
 
 # This ceiling may only go down.  Migrate more files to the driver and lower it; never raise it.
-MAX_PRIVATE_REACHES = 221
+MAX_PRIVATE_REACHES = 287
 
 _IMPORTS = ("VideoWorkflowTabFrameV2", "video_workflow_tab_frame_v2", "make_video_313")
-_REACH = re.compile(r"\btab\._[A-Za-z]")
+_REACH = re.compile(r"\b(?:tab|panel|frame)\._[A-Za-z]")
 
 
 def _reaches() -> dict[str, int]:
