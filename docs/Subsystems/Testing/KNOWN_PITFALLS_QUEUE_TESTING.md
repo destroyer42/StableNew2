@@ -74,3 +74,5 @@ Avoid:
 - Recovery, watchdog, and diagnostics behavior may emit additional logs without
   changing the required terminal queue outcome.
 - Video workflow jobs follow the same queue-first testing rule as image jobs.
+
+- Sessions on this PC read and steer the live app queue with `tools/queue_control.py`: [runbook](../../runbooks/queue_control.md). Tests use a fake app, never the live one.
