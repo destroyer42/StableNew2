@@ -39,10 +39,12 @@ _BATCH_COLUMNS = (
     ("progress", "Finished", 84), ("jobs", "Jobs / sources", 130),
 )
 _JOB_COLUMNS = (
-    ("pos", "#", 30), ("source", "Source", 120), ("status", "Status", 98), ("failure", "Failure", 150),
-    ("model", "Model / workflow", 110), ("priority", "Priority", 58), ("outputs", "Outputs", 74),
-    ("retry", "Retried as", 90),
+    ("pos", "#", 30), ("source", "Source", 120), ("status", "Status", 98), ("type", "Type", 70),
+    ("model", "Model / workflow", 120), ("size", "Size", 72), ("outputs", "Output", 84),
+    ("failure", "Failure", 150), ("retry", "Retried as", 90),
 )
+# Shown only when at least one visible job has a value (no empty-by-design columns).
+_OPTIONAL_JOB_COLUMNS = ("failure", "retry")
 
 
 class BatchOperationsPanelV2(ttk.Frame):
@@ -143,9 +145,11 @@ class BatchOperationsPanelV2(ttk.Frame):
 
         self.job_tree = self._tree(4, _JOB_COLUMNS, height=8, mode="extended")
         self.job_tree.bind("<<TreeviewSelect>>", self._on_job_selected, add="+")
+        self._job_frame = self.job_tree.master
 
         details = ttk.Frame(self)
         details.grid(row=5, column=0, sticky="nsew", pady=(6, 0))
+        self._details_frame = details
         details.columnconfigure(0, weight=1)
         self.detail_text = tk.Text(details, height=7, wrap="word", state="disabled")
         scroll = ttk.Scrollbar(details, orient="vertical", command=self.detail_text.yview)
@@ -168,6 +172,7 @@ class BatchOperationsPanelV2(ttk.Frame):
             actions.add(button)
             attach_tooltip(button, text)
             setattr(self, name, button)
+        self._set_job_area_visible(False)
         self.hint_var = tk.StringVar()
         self.hint_label = ttk.Label(self, textvariable=self.hint_var, justify="left", wraplength=360)
         self.hint_label.grid(row=7, column=0, sticky="ew", pady=(4, 0))
@@ -314,11 +319,26 @@ class BatchOperationsPanelV2(ttk.Frame):
             self._replace_rows(
                 self.job_tree,
                 [
-                    (r.job_id, (r.position, r.source, r.status, r.failure, r.model, r.priority, r.outputs, r.retry))
+                    (r.job_id, (r.position, r.source, r.status, r.type_label, r.model, r.size, r.outputs, r.failure, r.retry))
                     for r in rows
                 ],
                 session.selected_ids,
             )
+            shown = [c[0] for c in _JOB_COLUMNS if c[0] not in _OPTIONAL_JOB_COLUMNS]
+            if any(r.failure for r in rows):
+                shown.append("failure")
+            if any(r.retry for r in rows):
+                shown.append("retry")
+            self.job_tree.configure(displaycolumns=shown)
+        self._set_job_area_visible(session.selected_key is not None)
+
+    def _set_job_area_visible(self, visible: bool) -> None:
+        """The per-job table and detail box only take space once a batch is selected."""
+        for frame in (self._job_frame, self._details_frame):
+            if visible:
+                frame.grid()
+            else:
+                frame.grid_remove()
 
     def _render_detail(self, session: BatchOperationsSession) -> None:
         text = session.detail_text()

@@ -38,6 +38,16 @@ from src.gui.view_contracts.history_sequence_contract import (
     ACTION_RESUME,
     run_sequence_action,
 )
+from src.gui.view_contracts.job_summary_contract import (
+    HISTORY_COLUMN_WIDTHS,
+    HISTORY_COLUMNS,
+    HISTORY_HEADINGS,
+    JobSummary,
+    format_completed,
+    or_dash,
+    status_mark,
+    summarize_job,
+)
 from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.view_contracts.movie_clips_contract import extract_source_paths_from_bundle
 from src.gui.widgets.flow_row_v2 import FlowRow
@@ -267,33 +277,8 @@ class JobHistoryPanelV2(ttk.Frame):
             self, textvariable=self.sequence_status_var, wraplength=560, style="Dark.TLabel"
         ).pack(fill=tk.X, pady=(0, 4))
 
-        # D-GUI-003: Enhanced columns with row/variant/batch info
-        columns = (
-            "time",
-            "status",
-            "model",
-            "pack",
-            "row",
-            "v",
-            "b",
-            "duration",
-            "seed",
-            "images",
-            "output",
-        )
-        headings = {
-            "time": "Completed",
-            "status": "Status",
-            "model": "Model",
-            "pack": "Pack Name",
-            "row": "Row",
-            "v": "V",
-            "b": "B",
-            "duration": "Duration",
-            "seed": "Seed",
-            "images": "Images",
-            "output": "Output Folder",
-        }
+        columns = HISTORY_COLUMNS
+        headings = HISTORY_HEADINGS
 
         # D-GUI-003: Add container frame with scrollbar
         tree_frame = ttk.Frame(self, style=style_name)
@@ -310,20 +295,10 @@ class JobHistoryPanelV2(ttk.Frame):
 
         for col in columns:
             self.history_tree.heading(col, text=headings[col])
-            width = {
-                "time": 100,
-                "status": 70,
-                "model": 120,
-                "pack": 150,
-                "row": 40,
-                "v": 30,
-                "b": 30,
-                "duration": 70,
-                "seed": 95,
-                "images": 55,
-                "output": 150,
-            }.get(col, 100)
-            self.history_tree.column(col, anchor=tk.W, width=width, stretch=True)
+            width, minwidth = HISTORY_COLUMN_WIDTHS[col]
+            self.history_tree.column(
+                col, anchor=tk.W, width=width, minwidth=minwidth, stretch=(col == "name")
+            )
 
         # Layout treeview and scrollbar
         self.history_tree.grid(row=0, column=0, sticky="nsew")
@@ -368,6 +343,14 @@ class JobHistoryPanelV2(ttk.Frame):
         ).grid(row=2, column=0, sticky="ew", pady=(4, 0))
         self._shown_artifact_path: str | None = None
         self._shown_artifact_kind: str = "none"
+        self.details_var = tk.StringVar(value="Select a job to see its details.")
+        ttk.Label(
+            tree_frame,
+            textvariable=self.details_var,
+            wraplength=640,
+            justify=tk.LEFT,
+            style="Dark.TLabel",
+        ).grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 0))
         tree_frame.grid_rowconfigure(0, weight=1)
         tree_frame.grid_columnconfigure(0, weight=1)
         self.history_tree.bind("<<TreeviewSelect>>", self._on_select)
@@ -531,44 +514,47 @@ class JobHistoryPanelV2(ttk.Frame):
             "refresh_metrics": refresh_metrics,
         }
 
-    def _entry_values(self, entry: JobHistoryEntry) -> tuple[str, ...]:
-        time_text = self._format_time(entry.completed_at or entry.started_at or entry.created_at)
-        status = self._get_display_status(entry)  # D-GUI-003: Success/Failed instead of Completed
-
-        # Extract model
-        model = self._extract_model(entry)
-
-        # D-GUI-003: Extract pack name (never show full prompt or hash)
-        pack_name = self._extract_pack_name(entry)
-
-        # D-GUI-003: Extract row, variant, batch indices
-        row_idx, variant_idx, batch_idx = self._extract_indices(entry)
-
-        # Calculate duration more robustly
-        duration = self._ensure_duration(entry)
-
-        # D-GUI-003: Extract seed (use final_seed from seeds object)
-        seed = self._extract_seed(entry)
-
-        # Extract image count from result or NJR snapshot
-        images = self._extract_image_count(entry)
-
-        # D-GUI-003: Get actual output folder name (20251226_HHMMSS_PackName format)
-        output = self._extract_output_folder(entry)
-
-        return (
-            time_text,
-            status,
-            model,
-            pack_name,
-            row_idx,
-            variant_idx,
-            batch_idx,
-            duration,
-            seed,
-            images,
-            output,
+    def _entry_summary(self, entry: JobHistoryEntry) -> JobSummary:
+        count = self._extract_image_count(entry)
+        return summarize_job(
+            entry.snapshot,
+            entry.result,
+            job_id=entry.job_id,
+            output_count=int(count) if count.isdigit() else None,
         )
+
+    def _entry_values(self, entry: JobHistoryEntry) -> tuple[str, ...]:
+        """One row: Completed, Type, Model, Size, Output, Duration, Status, Name."""
+        summary = self._entry_summary(entry)
+        return (
+            format_completed(entry.completed_at or entry.started_at or entry.created_at),
+            summary.type_label,
+            or_dash(summary.model),
+            or_dash(summary.size),
+            or_dash(summary.output),
+            self._ensure_duration(entry),
+            status_mark(self._get_display_status(entry)),
+            summary.name,
+        )
+
+    def _details_text(self, entry: JobHistoryEntry | None) -> str:
+        if entry is None:
+            return "Select a job to see its details."
+        summary = self._entry_summary(entry)
+        status = self._get_display_status(entry)
+        lines = [f"{summary.name} \u2014 {summary.type_label}, {status}"]
+        lines.extend(summary.details_lines())
+        if not summary.seed:
+            seed = self._extract_seed(entry)
+            if seed != "-":
+                lines.append(f"Seed {seed}")
+        folder = self._usable_output_folder(entry) or self._extract_output_folder(entry)
+        lines.append(f"Folder: {folder}")
+        lines.append(f"Job id: {entry.job_id}")
+        reason = self._extract_failure_reason(entry)
+        if reason:
+            lines.append(f"Failed: {reason}")
+        return "\n".join(lines)
 
     def _on_select(self, event=None) -> None:
         selection = self.history_tree.selection()
@@ -889,6 +875,7 @@ class JobHistoryPanelV2(ttk.Frame):
         self._history_menu.tk_popup(event.x_root, event.y_root)
 
     def _update_action_buttons(self, entry: JobHistoryEntry | None) -> None:
+        self.details_var.set(self._details_text(entry))
         self._refresh_selected_artifact(entry)
         actions = self._history_action_state(entry)
         self.open_btn.configure(state=tk.NORMAL if actions.open_folder else tk.DISABLED)
@@ -1617,7 +1604,7 @@ class JobHistoryPanelV2(ttk.Frame):
         item = self.history_tree.identify_row(event.y)
         column = self.history_tree.identify_column(event.x)
 
-        if item and column == "#2":  # Status column: the recorded reason of a failed job
+        if item and column == "#7":  # Status column: the recorded reason of a failed job
             failed = self._entries.get(self._item_to_job.get(item) or "")
             reason = self._extract_failure_reason(failed) if failed else ""
             if reason:

@@ -157,6 +157,8 @@ class BatchJobView:
     #: Classification inputs for the shared content-visibility policy (prompts, pack name, recorded rating).
     #: Never displayed; a presentation layer hands it to ``ContentVisibilityResolver``.
     visibility_subject: Mapping[str, Any] = field(default_factory=dict, compare=False, repr=False)
+    #: The stored queue snapshot, read-only, for display summaries (type, size, output); not compared.
+    snapshot: Mapping[str, Any] = field(default_factory=dict, compare=False, repr=False)
 
     @property
     def priority_label(self) -> str:
@@ -376,6 +378,7 @@ def job_view_from_row(
         hydration_error=error,
         held_by_gpu_loss=row.status is JobStatus.QUEUED and row.job_id in gpu_held_job_ids,
         visibility_subject=subject,
+        snapshot=_mapping(row.snapshot),
     )
 
 
