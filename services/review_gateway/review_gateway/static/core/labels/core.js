@@ -1,0 +1,97 @@
+// PHONE-UX-LABELS-SPLIT: the "core" wording. Strict JSON between the markers (see labels.js).
+
+export const core =
+  /* labels:begin */
+  {
+    "app_title": "StableNew Review", "page_title": "{screen} · StableNew Review", "kit_page": "Component kit",
+    "review": "Review", "cancel": "Close", "close": "Close", "try_again": "Try again", "batch": "Batch",
+    "and": " and ", "show_more": "Show more",
+    "reason": {
+      "digest_mismatch": "the file changed on the PC",
+      "unknown_item": "the PC no longer has this item",
+      "revoked_device": "this phone was revoked",
+      "not_granted": "not allowed",
+      "invalid_record": "the PC rejected the request",
+      "favorite_with_delete": "favorite and delete together",
+      "archive_failed": "the PC could not move the file",
+      "admission_refused": "the PC did not accept the action",
+      "summary_changed": "the PC's summary changed",
+      "action_unavailable": "the PC cannot do this for this picture",
+      "prepare_required": "the summary expired; ask again",
+      "already_decided": "it is already kept or deleted"
+    },
+    "section": {
+      "pipeline": "Pipeline runs", "learning": "Learning runs", "reprocess": "Reprocess and rework",
+      "video": "Movie clips", "testing": "Test runs", "other": "Other"
+    },
+    "to_review": "To review", "to_review_in": "To review: {section}",
+    "just_now": "just now", "minutes_ago": "{n} min ago", "hours_ago": "{n} h ago",
+    "minutes": "{n} min", "hours": "{n} h", "days": "{n} days",
+    "update_available": "Update available{name}", "reload": "Reload",
+    "not_allowed": "This phone is not allowed to review.",
+    "offline": "Offline: could not reach the PC.", "unreachable": "Could not reach the PC.",
+    "tab": { "create": "Create", "queue": "Queue", "more": "More" },
+    "create_soon": "Running packs, clips and tests from here is coming soon.",
+    "queue_soon": "Seeing and steering the PC's queue is coming soon.",
+    "tabs": "Sections",
+    "view": "View", "list": "List", "grid": "Grid", "thumbnail_size": "Thumbnail size",
+    "smaller_thumbnails": "Smaller thumbnails", "larger_thumbnails": "Larger thumbnails",
+    "show": "Show", "all": "All", "pictures": "Pictures", "clips": "Clips",
+    "no_pictures": "No pictures here.", "no_clips": "No clips here.", "show_all": "Show all",
+    "nothing_to_select": "Nothing to select", "selected": "{n} selected", "stop_selecting": "Stop selecting",
+    "do": "Do", "do_with": "Do with {n} selected",
+    "do_limit": "Actions take {max} at a time: the first {max} in screen order.", "applies": "{n} of {total}",
+    "settings": "Settings", "unknown": "unknown",
+    "repair_confirm": "The PC cannot be reached. Repair removes the saved app, so it will not open until the PC is back. Continue?",
+    "pictures_saved": "Pictures saved on this phone: {count} ({mb} MB). Kept up to {days} days, at most {cap} MB.",
+    "about": "About", "version": "Version {version} · commit {commit}",
+    "saved": "The app is stored on this phone: it opens without a connection.",
+    "not_saved_yet": "The app is not stored on this phone yet: it needs a connection to open.",
+    "live_on": "Live updates: on", "live_off": "Live updates: fallback. This phone asks for changes on a timer.",
+    "may_clear": "This phone may clear saved work under storage pressure. Install the app in Chrome to keep it.",
+    "screen": {
+      "title": "This screen", "size": "{width} × {height} CSS px", "ratio": "pixel ratio {ratio}",
+      "safe": "safe area top {top}, bottom {bottom}", "installed": "installed app", "tab": "browser tab",
+      "picture": "first picture {ms} ms", "no_picture": "first picture: open a run first",
+      "copy": "Copy", "copied": "Copied", "not_copied": "Not copied: hold a line to select it"
+    },
+    "repair": "Repair", "repair_app": "Repair this app",
+    "repair_explained": "Removes the saved copy of the app and fetches it again. Pairing, work saved on this phone and settings stay.",
+    "not_saved": {
+      "unknown_item": "the PC does not have this item",
+      "not_granted": "this phone is not allowed to review",
+      "idempotency_conflict": "it clashed with an earlier request",
+      "not_an_image": "only pictures can be fixed",
+      "too_many_pending": "too many requests from this phone are waiting",
+      "already_decided": "it is already kept or deleted"
+    },
+    "unsent": "{n} saved on this phone", "lost": "Needs you: {n}", "undone": "Undone", "undo": "Undo",
+    "request_lost": "Needs you: a request", "decision_lost": "Needs you: a decision",
+    "choice": { "favorite": "Favorite", "keep": "Keep", "lane": "Lane", "delete": "Delete" },
+    "was_not_saved": "Needs you: {choice}", "not_accepted": "the PC did not accept it",
+    "dismiss": "Dismiss", "not_saved_title": "Needs you", "nothing_waiting": "Nothing is waiting.",
+    "cancel_waiting": "Cancel waiting jobs",
+    "stage": { "txt2img": "txt2img", "img2img": "img2img", "adetailer": "ADetailer", "upscale": "Upscale" },
+    "stage_n": "stage {n}", "neither_kept": "Neither kept", "kept_both": "Kept both", "kept_all": "Kept all",
+    "kept_names": "Kept {names}",
+    "immich_waits": "Immich waits until it leaves {lane}",
+    "keep_to_lane": "Deleted: Keep it to give it a lane", "lane_not_decided": " · not decided",
+    "tag": {
+      "face": "Face", "hands": "Hands", "anatomy": "Anatomy", "artifact": "Artifact", "prompt_miss": "Prompt miss",
+      "needs_fix": "Needs fix"
+    },
+    "album": "album", "on_desk": "on the desk", "default_suffix": " (default)",
+    "make_again": "Make again", "rework_desk": "Rework (on the desk)", "instead": "✚ {what} instead?",
+    "at_most_reasons": "At most {max} reasons", "lane_for_item": "Lane for this item",
+    "why_deleted": "Why it was deleted", "why_kept": "Why it was kept", "where_it_goes": "Where it goes",
+    "back_lanes": "‹ Lanes", "back": "‹ Back", "why": "Why? +",
+    "why_deleted_words": "Why it was deleted, in your words", "type_reason": "Type a reason…",
+    "gallery_album": "Gallery album", "album_also": "It goes into its run's album as well, as always.",
+    "new_album_name": "New album name", "new_album": "New album…",
+    "bad_album_name": "A name of 1 to 80 characters, without / or \\.",
+    "run_album_only": "Run album only", "add_album": "Add album",
+    "immich_keeps": "Immich keeps it in the album it was added to",
+    "reason_tags": "Reason tags", "at_most_at_once": "At most {max} at once", "apply_to": "Apply to {n}",
+    "keep_n": "Keep {n}", "delete_n": "Delete {n}", "to_lane": "→ {lane}"
+  }
+  /* labels:end */;

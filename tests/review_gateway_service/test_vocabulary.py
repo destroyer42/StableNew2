@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from tests.review_gateway_service.labels_file import STATIC_DIR, labels
+from tests.review_gateway_service.labels_file import AREA_DIR, STATIC_DIR, labels
 
 RETIRED = re.compile(
     r"\b(images?|videos?|desktop|gateway|stablenew|tweak(ed)?|variants?|values?|sending|unsent|refused"
@@ -97,7 +97,11 @@ def test_no_label_holds_a_retired_word() -> None:
 
 
 def test_no_module_holds_a_retired_word_in_a_text() -> None:
-    paths = [p for p in sorted(STATIC_DIR.rglob("*.js")) if p.name != "labels.js"]
+    paths = [
+        p
+        for p in sorted(STATIC_DIR.rglob("*.js"))
+        if p.name != "labels.js" and AREA_DIR not in p.parents
+    ]
     assert len(paths) > 100
     bad = [
         f"{path.relative_to(STATIC_DIR).as_posix()}:{number}: {text}"
