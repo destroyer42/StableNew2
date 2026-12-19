@@ -4,7 +4,7 @@ Every piece of proposed work that is still open has one row here, so a compactio
 lose it. Session notes and chat summaries are not the plan; this file on `main` is. `STATUS.md` says what exists and holds
 the standing decisions; open pull requests and the session list say what is being worked on now.
 
-Reconciled with main at: 69617cfbf
+Reconciled with main at: 38b0150c3
 
 **States:** `ready` can start on a free slot. `waits` needs the named item or a PC run first. `rob` needs Rob's yes or answer.
 `held` is parked; do not start it. "Prompt" means a paste-ready brief, whose shared rules and merge rule apply.
@@ -65,8 +65,6 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | MAGREF-CANVAS | Wire `magref_reference_canvas` into job preparation (no screen uses it yet), look for a Comfy-native MAGREF path that reads the mask (the stock nodes ignore it), tune the sampler values (left by PR 904) | waits | VIDEO-07B | [research](research/video_pathway.md) |
 | VIDEO-15-FOLLOWUP | Optional retry of the torch.compile A/B with `torch._dynamo.config.cache_size_limit` raised, or the low-noise expert compiled alone | held | Only if Rob wants it; VIDEO-15 was "not worth a version" | [research](research/video_pathway.md) |
 | COMFY-0482-APPROVE | The 0.48.2 default copies are still flagged experimental (`video_experimental_workflow`), so every job on the defaults warns and an idle batch is held as "needs OK". Validation passed 17 December (3 clips, no warnings). Clear the flag once Rob says the clips look right | rob | Rob's word on the three validation clips | [research](research/video_pathway.md) |
-| VIDEO-13-JOB-INPUTS | VSRDecode detail and VideoDeflicker strength, direction and threshold as job inputs on both screens, defaults as today (the RelayVSR scale is not a knob); our own code allowed (Rob, 18 December). Hand-over `qual/tmp/video-13-controls-handover.md` | ready | PR 951 (VIDEO-13-CONTROLS) is merged; no other wait | [research](research/video_pathway.md) |
-| VIDEO-13-RECIPE-RESET | Applying an old recipe (no `smooth_method` key) leaves the Finish panel's current method as set instead of resetting to RIFE/auto; "more like this" carries only the multiplier explicitly (left by PR 972) | ready | No prompt written | [research](research/video_pathway.md) |
 | RECIPE-FINISHING-KEYS | Should recipes store `smooth_method`, `smooth_factor`, `upscale` and `deflicker`? Today they are in `_NOT_SAVED` (`recipe_forms.py`); storing them needs apply code and host writes (from PR 951) | rob | Rob decides | [research](research/video_pathway.md) |
 | VIDEO-05-GATE2-CEILING | Gate 2's identity test has a ceiling: if the control again gets top identity on three pictures, a challenger can win by one at most. Decide whether equal identity with fewer bad joins counts as a pass, before another SVI run (clip brief, 18 December) | rob | Rob's answer | [research](research/video_pathway.md) |
 | JOIN-PICKER | Source for this and the next five rows: Codex clip brief of 18 December, `qual/research/clip-experiments-brief-1218.md` (not in the repo, as a new doc would need a CODEX_MAP link). Pick the handoff frame by body pose and motion (DWPose keypoints against the driver's opening frames, camera motion first); show 2 or 3 candidate frames and keep manual choice; extends `src/video/handoff_frame.py` | waits | Design first | [research](research/video_pathway.md) |
@@ -76,6 +74,20 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | MOTION-AB-TRIALS | Animate-2 Motion Prompt empty against filled (everything else the same); A14B four-step against three-pass 1.6.0/1.13.0 at 81 frames with the same attention | waits | An idle-GPU slot on the PC | [research](research/video_pathway.md) |
 | CHAR-VIEWS | A continuity pack of approved front, three-quarter, profile and full-body stills used as explicit start images; links alone give the sampler nothing. Design first | ready | No prompt written | [research](research/video_pathway.md) |
 | VIDEO-10A-FORMS | Form and phone fields for the drag video and mask (only stage_config today), a path and mask drawing UI for the maker, hash checks on the two uploaded videos (left by PR 944) | ready | No prompt written | [research](research/video_pathway.md) |
+| VIDEO-ADAPT-110 | Unified video job, next step; Rob 19 Dec: route phone Continue, Storyboard takes and sequences and standalone clips through the one unified video job ("you wouldn't have multiple paths that are doing essentially the same thing") | ready |  | [plan](../work_packages/VIDEO-ADAPT_unified_video.md). From PR 997: freeze the prepared-image sha256 into video_execution at admission; decide where finishing policy (mp4, CRF 16, BT.709) lives; make PR 991's `_reviewed_spec`/`_fixed_settings` public |
+| VIDEO-ADAPT-120 | Unified video job, step 120 | waits | VIDEO-ADAPT-110 | [plan](../work_packages/VIDEO-ADAPT_unified_video.md) |
+| VIDEO-ADAPT-130 | Unified video job, step 130 | waits | VIDEO-ADAPT-120 | [plan](../work_packages/VIDEO-ADAPT_unified_video.md) |
+| VIDEO-ADAPT-140 | Unified video job, step 140 | waits | VIDEO-ADAPT-130 | [plan](../work_packages/VIDEO-ADAPT_unified_video.md) |
+| VIDEO-ADAPT-150 | Point the unified video job at any ComfyUI (Rob 19 Dec: "Approve package 150 ... ComfyUI local desktop, ComfyUI on Mac, or cloud, or any other ComfyUI instance") | waits | VIDEO-ADAPT-140 | [plan](../work_packages/VIDEO-ADAPT_unified_video.md); reword its 150 section and lines 5, 9, 11 (still say Mac only) |
+| VIDEO-GAPS | Cut the idle time in a Continue job: 7-10 s after the seg00 mp4 before RIFE starts, and ~19 s after RIFE ends before the smoothed encode starts (19 Dec log, ~27 s of a 2m17s job) | ready |  | Rob asked 19 Dec; times from the two jobs after the VIDEO-SEQ-WARM deploy; [research](research/video_pathway.md) |
+| VIDEO-SEQ-WARM-CHECK | First Continue submitted after the 19 Dec deploy smooths only new frames (no "Continue smooths the whole cut" line, RIFE input ~81 + context) | waits | a new phone Continue | Smoothing scope is fixed at submission, so the 40 jobs queued before the deploy smooth the whole cut. Also check a trim or loop finishing pass cannot misalign the root-clip lead-in (count is not re-checked); [research](research/video_pathway.md) |
+| VIDEO-13-RECIPE-FACTOR | A recipe without `smooth_factor` resets the Finish panel's factor instead of leaving it stale | ready |  | Same bug as smooth_method, fixed in PR 999; [research](research/video_pathway.md) |
+| VIDEO-13-KNOBS-TRIAL | GPU trial of non-default detail and deflicker values, to see their effect | waits | idle GPU | From PR 988; saving them in recipes folds into RECIPE-FINISHING-KEYS; [research](research/video_pathway.md) |
+| COMPOSE-SCENE-RUN | Arm (a) of the two-step trial: person into background picture, then Animate-2 with the motion video (Rob 19 Dec: "Yes, queue it") | waits | app idle and closed | Design `qual/research/compose-scene-design.md`, runner `qual/compose-scene --run`, ~2.7-3.8 h GPU; keep worktree compose-scene. Port-8191 fallback (app open) not built; runner could use QUEUE-API; [research](research/video_pathway.md) |
+| COMPOSE-SCENE-B | Design arm (b) Wan VACE and an Animate-2 replacement-mode control | waits | COMPOSE-SCENE-RUN rating | compose-scene-design.md; [research](research/video_pathway.md) |
+| REF-PACK-PILOT | 12-still pose-controlled reference pack pilot (reference picked 19 Dec: grey hair, blue eyes), stills to To Rate | waits | app idle and closed | `qual/ref-pack/run_ref_pack.py --run`, ~15 min GPU; design `qual/research/ref-pack-design.md`; [research](research/video_pathway.md) |
+| REF-PACK-SCREEN | Reference pack validation: per-region similarity (face >90%, body >80%, hands >70%) and the face-screen step; Rob's clothing mix | waits | REF-PACK-PILOT | Rob 19 Dec; mix in ref-pack-design.md. Nude stills only for AI-generated characters; [research](research/video_pathway.md) |
+| REFPACK-UI | PC and phone controls for pose and identity units (PC ControlNet editor has only openpose/canny/depth; IP-Adapter FaceID/InstantID only via pack JSON; phone has none; OpenPose library has 6 pictures) | waits | REF-PACK-PILOT | Packages proposed in ref-pack-design.md; PC and phone together; [research](research/video_pathway.md) |
 
 ## 64 GB plan and GPU runs
 
@@ -84,7 +96,6 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | LIMITS-DIRECT-TRIALS | The GPU trials PIN-A14B, KEEPWARM-TI2V and LTX-CW: `python -m tools.qualification.limits_item5 --run-direct --plan-digest D --bindings FILE --attest-ltx-licence` (code in PR 912). VIDEO-02 already measured pinned memory on 0.48.2 (A14B cold run at 90.6% commit, stopped), so it stays off; say whether PIN-A14B still needs to run | rob | Rob's yes, and an idle GPU | [plan](research/video_64gb.md) |
 | LTX-LICENCE | CANDIDATE, not legal advice, verify: LTX-2.5 is free under USD 10M revenue; its use policy bars sexually explicit content with no private-use exception; derivatives carry the same licence. The LTX-CW trial of LIMITS-DIRECT-TRIALS needs only Rob's confirmation that its still and prompt are not explicit (then `--attest-ltx-licence`) | held | Rob's confirmation | [plan](research/video_64gb.md) |
 | LIMITS-REPORT | After the trials and the inbox arms: run `--report` and decide the proposed limit changes (pinned memory, TI2V keep-warm 120, V34 LTX floor) | waits | LIMITS-DIRECT-TRIALS and the inbox arms | [plan](research/video_64gb.md) |
-| GPU-EXP-RUNNER-E1R-COUNT | `run_gpu_experiments.py` expects 9 E1R rows but E1R has 13, so it always prints "incomplete"; the seed column is empty in the result files | ready | No prompt written | [plan](research/video_64gb.md) |
 | V64-IMAGE-LIMITS | Figures for the I8 and Q8 image limits | rob | Rob saving Custom recipes for ideogram4, qwen20, qwen21 and qwen21_turbo | [plan](research/video_64gb.md) |
 | V64-CHAR-LORA | Character LoRA pilot (about 50 GB of downloads, 5 to 8 GPU hours) Retry note (19 December): 384x512x9 with block swap 25 and cpu-offload checkpointing trains (11.7 s/step, commit 99.7%); try 384x512x17 or 448x576x9 at swap 25 to 30 before a full run (`qual/v64-char-lora/retry-1219.md`). | rob | Rob's call: it was to run only if the continuity check scored under 6 of 8; CONT-4 was rejected and no CONT-6 method passed | [plan](research/video_64gb.md) |
 | V64-LORA-CLIPS | Train the character LoRA on about 40 short A14B clips of woman A, trigger `v64a`, with the "keep build" wording. Rob chose clips because I2V learns nothing from stills (musubi uses the still as both start picture and target). Same pilot as V64-CHAR-LORA, not a second one | rob | Rob decides on a local musubi patch and on the 10 face-screen-failed clips. The overnight clip LoRA trained nothing (musubi f8a1b037: block swap plus gradient checkpointing errors 'on cpu' at 384x512; 448x576 stalls at 99.5% commit); the GPU retry goes to the back of the queue (hand-over `qual/v64-char-lora/handover-clips-train.md`) | [plan](research/video_64gb.md) |
@@ -94,6 +105,7 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | VIDEO-09B-LORA-ARM | The face detailer run's third arm: detailer on plus the character LoRA | waits | V64-CHAR-LORA trained | [research](research/video_64gb.md) |
 | V64-LORA-VIDEO | Candidate, verify first: a Wan 2.2 character LoRA via musubi-tuner on the I2V low-noise expert, trained on 20 to 40 short clips (I2V cannot learn from stills); fp16 experts, about 50 GB | held | Verify; Rob | [research](research/video_64gb.md) |
 | CLIP-SCORING | Candidate, verify first: backtest scorers on clips Rob rated; ArcFace face match (check the buffalo_l licence), DWPose pose checks on CPU | held | Verify | [research](research/video_pathway.md) |
+| GPU-EXP-E4-ROWS | GPU experiment runner: `--refresh-summary` for stale summaries; E4 warm rows (5 per arm) all point at one clip (seed 381035); E3 has 2 cold rows with no saved clip | ready |  | Found 19 Dec while fixing GPU-EXP-RUNNER-E1R-COUNT; [research](research/video_64gb.md) |
 
 ## Repository audit
 
@@ -109,12 +121,9 @@ Rules, lanes and overlaps: [packages-audit.md](packages-audit.md).
 | AUDIT-19B | Recipe skill for a phone control | waits | PHONE-UX-13 and 29 | [prompt](packages-audit.md) |
 | AUDIT-22C | Accept a range of AI worker versions | rob | Rob's yes and the range | [prompt](packages-audit.md) |
 | AUDIT-22D-PHONE | The shared next-test list on the phone (the PC half is PR 865) | rob | Rob's OK of the phone table | [research](research/repo_audit.md) |
-| AUDIT-23B | Stagger background scans at start-up | ready | Better with Rob's start-up numbers (PC-STARTUP) | [prompt](packages-audit.md) |
-| AUDIT-24B | Narrow pull requests skip the token measurement | ready | Rob reviews the wording (AUDIT-24A is merged, PR 971) | [prompt](packages-audit.md) |
 | AUDIT-25 | Weekly coverage report on main | ready | Rob reviews (AUDIT-18A is merged, PR 975) | [prompt](packages-audit.md) |
 | AUDIT-26 | Two shared state modules move to a leaf package | ready | Runs with no other package open; Rob reviews | [prompt](packages-audit.md) |
-| AUDIT-28B | The next twelve video tab test files Left by PR 982: 221 reaches remain because the ceiling counts only names `tab`, not `panel.*` or `frame.*`; widen it. | ready | AUDIT-28A is merged (PR 982) | [prompt](packages-audit.md) |
-| AUDIT-28C | The remaining video tab test files | waits | AUDIT-28B | [prompt](packages-audit.md) |
+| AUDIT-28C | The remaining video tab test files; also decide whether the ceiling counts tests that reach other tabs (287 reaches left after PR 987) | ready |  | [prompt](packages-audit.md) |
 | AUDIT-29A | The generation dispatcher out of the executor | ready | Not while AUDIT-26 is open; Rob reviews | [prompt](packages-audit.md) |
 | AUDIT-29B | The txt2img, img2img, upscale and SVD stages in their own modules | waits | AUDIT-29A; Rob reviews | [prompt](packages-audit.md) |
 | AUDIT-29C | ADetailer in its own module | waits | AUDIT-29B; Rob reviews | [prompt](packages-audit.md) |
@@ -126,11 +135,13 @@ Rules, lanes and overlaps: [packages-audit.md](packages-audit.md).
 | CI-FLAKE-TREE-KILL | `test_managed_process.py::test_run_bounded_timeout_kills_the_whole_process_tree` flaked once on hosted windows-shard (2) (PR 921, "assert False is True") | waits | A second sighting | [research](research/repo_audit.md) |
 | DOCS-PRUNE-TIMINGS | `TESTING_AND_CI.md` should mention `census_shards.py prune-timings` (PR 909) | waits | The doc being condensed below its size cap | [research](research/repo_audit.md) |
 | TESTING-DOC-NO-PC-LOAD | `TESTING_AND_CI.md` is over budget (38,560 against 38,293) and has no room for the no-PC-load line; decide the budget or what to cut (PR 965 note) | rob | Rob decides the budget | [research](research/repo_audit.md) |
-| DOCS-TESTING-REFS | Other docs still cite "section 11b" of `TESTING_AND_CI.md` (now folded into 11a), and `run_required_smoke.py:45` has a stale comment (left by PR 962) | ready | No prompt written | [research](research/repo_audit.md) |
-| AUDIT-19C-TEXTS | Other texts may still say "a GPU run needs the owner"; PR 970 changed only the files it named: grep and fix | ready | No prompt written | [research](research/repo_audit.md) |
-| EVENT-LOG-APPEND-FLAKY | `tests/ai_assist/test_event_log_append.py::test_separate_processes_appending_to_the_same_log_lose_no_record` failed on PR 951 CI ("File writer lock timed out", [3,0,3,0]); make it deterministic like CI-FLAKY-OUTBOX (PR 949) | ready | No prompt written | [research](research/repo_audit.md) |
-| CI-FLAKY-PREVIEW-CACHE | `tests/controller/test_site_output_library_scan.py::test_preview_cache_reuse_replacement_corruption_and_permission` "Condition did not settle" on PR 977 shard 4 (unrelated to that PR); make it deterministic | ready | No prompt written | [research](research/repo_audit.md) |
-| BACKUP-NOTICE-NITS | The C:-only notice text names the D: folder (`off_disk_dir.parent`) though its comment says never a path; the phone line reaches the phone only with a gateway deploy (left by PR 977) | ready | No prompt written; the phone line also needs Rob's gateway deploy | [runbook](../runbooks/job_database_backup_restore.md) |
+| AUDIT-19C-SUITES | Reword the 14 `docs/runbooks/examples/*.suite.json` descriptions that say a physical run needs owner authorization, with the test that pins them (tests/video/test_pr_vid_motion_430_campaign.py:69) | ready |  | From PR 994; [research](research/repo_audit.md) |
+| AUDIT-23C | Re-tune the 1.5 s / 0.75 s startup scan gaps; maybe defer the video-eval catalog and photo/OpenPose listing too | waits | PC-STARTUP numbers | From PR 998; [research](research/repo_audit.md) |
+| TEST-IDEOGRAM-LOCAL | `test_base_generation_refresh_updates_dropdowns` reads this PC's real model folders (extra Ideogram 4 NF4 entry) and fails locally; make it hermetic | ready |  | Found by the AUDIT-23B gate; [research](research/repo_audit.md) |
+| CI-SPEED-3 | Map each tests/ helper to the lanes that import it; measure runner minutes saved by PR 993 on a scoped PR; decide whether tests/phone_e2e/requirements-e2e.txt runs all lanes | ready |  | From PR 993; [research](research/repo_audit.md) |
+| CI-FLAKY-PREVIEW-CACHE-2 | Find which wait fails on Linux and check `now - ctime` in `_stable` (src/app/site_output_library.py) | waits | a repeat shard-4 failure | From PR 985; [research](research/repo_audit.md) |
+| EVENT-LOG-LOCK-POLICY | Production event-log writer gives up after 2 s (`events._WRITER_LOCK_TIMEOUT_S`) and loses the record: wait longer or retry? | rob | Rob decides | From PR 986; [research](research/repo_audit.md) |
+| BACKUP-NOTICE-NITS-2 | Log-only lines still say "C: only" (job_database_care.py, job_database_backup.py); old sample at tests/review_gateway_service/test_remote_update.py:280 | ready |  | From PR 1001; phone line needs the gateway deploy; [research](research/repo_audit.md) |
 
 ## Phone redesign
 
@@ -139,9 +150,8 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
 | PHONE-UX-08-CHECK | Try the last-decision bar on Rob's phone (room for the reason chips beside the note box at his width). Known from reading: a reason tapped after the hold has ended re-sends the decision, and its Undo takes back only that reason | rob | Rob on his phone; the gateway deploy of 7bd48cc5 (16 December) carries PR 907 | [research](research/phone_redesign.md) |
-| PHONE-UX-09B | Compare, stage pairs and clip groups | ready | PHONE-UX-09A is merged (PRs 969, 980, 981); LABELS-SPLIT merged (PR 979) | [prompt](packages-phone.md) |
 | PHONE-UX-13 | One request flow | ready | Split plan `qual/phone-ux-split-plan.md`: 13A to 13F, one flow module then adopters; 13A needs nothing now (LABELS-SPLIT merged, PR 979) | [prompt](packages-phone.md) |
-| PHONE-UX-14 | Queue as one activity list with one status chip | ready | Split plan `qual/phone-ux-split-plan.md`: 14A to 14D; 14A needs 21B (merged, PR 978) | [prompt](packages-phone.md) |
+| PHONE-UX-14 | Queue as one activity list with one status chip | ready | 14A merged (PR 996); 14B, 14C left. Split plan `qual/phone-ux-split-plan.md`: 14A to 14D; 14A needs 21B (merged, PR 978) | [prompt](packages-phone.md) |
 | PHONE-UX-17 | Review home | ready | Split plan `qual/phone-ux-split-plan.md`: 17A merged (PR 966); 17B (Needs you strip) and 17C (Continue) left; 17A-PICTURES below | [prompt](packages-phone.md) |
 | PHONE-UX-18 | Create as a launchpad | ready | Split plan `qual/phone-ux-split-plan.md`: 18A merged (PR 983); 18B (From a picture or clip card) and 18C (Recent, AI variations) left | [prompt](packages-phone.md) |
 | PHONE-UX-19 | More groups and real settings | ready | Split plan `qual/phone-ux-split-plan.md`: 19A to 19D | [prompt](packages-phone.md) |
@@ -164,6 +174,8 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PHONE-NOTIFY | Web Push from the gateway (PHONE-NOTIFY-1, 2 and 3 of the PHONE-UX-32 paper): content-free, off by default. Choose the events, quiet hours and whether a push service is acceptable | rob | Rob's answers (transcript local_2a6d1895) | [research](research/phone_redesign.md) |
 | PHONE-E2E-LOCAL | Playwright is not in the venv, so package sessions cannot run phone e2e locally; install it or keep hosted CI as the check | rob | Rob's choice | [research](research/phone_redesign.md) |
 | PC-LAST-DECISION-LOOKS | PC strip: lane name as the word, a clip frame as thumbnail and the phone's held-decision countdown, as on the phone | rob | Whether Rob wants them | [research](research/phone_redesign.md) |
+| PHONE-UX-09B-CHECK | Refresh compare, stage-pair and clip-group screen pictures from PR 992's CI artifact; real-phone check of tray scroll, 44 px taps, swipe-to-flip, 75% picture share (To Rate) | rob | Rob's phone check | From PR 992; [research](research/phone_redesign.md) |
+| PHONE-QUEUE-REORDER | Phone queue: re-order (PC and phone in sync), a queue chip with the PC wording, and per-job and queue time estimates | ready |  | From PRs 1000, 1002, 1003; [research](research/phone_redesign.md) |
 
 ## Checks only Rob or his PC can do, and loose ends
 
@@ -182,11 +194,34 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | BACKUP-RESTORE-DRILL | Optional: a restore drill on a real backup copy (copy to scratch, integrity_check) (left by PR 933) | rob | Rob | [runbook](../runbooks/job_database_backup_restore.md) |
 | VIDEO-06B-RUN1-DELETE | Delete the first VIDEO-06B run folder `qual/video06b/run` (30 clips whose evidence has VRAM 0, refused by the sitting precheck; rerun in `run2`) | rob | Rob, after the run2 sitting | [research](research/video_pathway.md) |
 | START-UP-COST-2 | Candidate, verify first: package sessions start at 72 to 74k tokens, mostly built-in and connector tools; the user-level connector blocks saved nothing (73.1k against 72.4k) and were removed 18 December | held | Verify | [research](research/token_use.md) |
+| QUEUE-API-RUNNERS | ref-pack, compose-scene and gpu-experiment runners use `tools/queue_control.py` wait-idle/pause/resume instead of RESUME_APP_QUEUE.txt | ready |  | QUEUE-API live since 19 Dec; [research](research/repo_audit.md) |
+| QUEUE-SUMMARY-UNIFY | One job summary contract (job_summary_contract.py and queue_job_summary_contract.py); a job start time for the chip's elapsed; no invented default stage time for jobs with no history; check recipe-name keys; teardown "No more menus can be allocated" test error | ready |  | From PRs 1002, 1003, 1004; [research](research/repo_audit.md) |
+| OLD-SESSIONS-ARCHIVE | Archive three sessions the app refused as live (CANNY-13-SQUARE-FIX, CI-OPENCV, RIFE-CONT-UNSMOOTHED; their PRs merged) | rob | Rob, from the sidebar | 19 Dec; [research](research/repo_audit.md) |
 
 ## Closed
 
 | Id | How it closed |
 |---|---|
+| VIDEO-13-JOB-INPUTS | PR 988. Left over: VIDEO-13-KNOBS-TRIAL |
+| VIDEO-13-RECIPE-RESET | PR 999. Left over: VIDEO-13-RECIPE-FACTOR |
+| GPU-EXP-RUNNER-E1R-COUNT | Fixed in the qual runner 19 Dec, no PR. Left over: GPU-EXP-E4-ROWS |
+| AUDIT-23B | PR 998. Left over: AUDIT-23C, TEST-IDEOGRAM-LOCAL |
+| AUDIT-24B | PR 995 |
+| AUDIT-28B | PR 987. Left over: AUDIT-28C |
+| DOCS-TESTING-REFS | PR 990 (the named stale comment was already gone) |
+| AUDIT-19C-TEXTS | PR 994. Left over: AUDIT-19C-SUITES |
+| EVENT-LOG-APPEND-FLAKY | PR 986. Left over: EVENT-LOG-LOCK-POLICY |
+| CI-FLAKY-PREVIEW-CACHE | PR 985 (wait raised; root cause unproven). Left over: CI-FLAKY-PREVIEW-CACHE-2 |
+| BACKUP-NOTICE-NITS | PR 1001. Left over: BACKUP-NOTICE-NITS-2 |
+| PHONE-UX-09B | PR 992. Left over: PHONE-UX-09B-CHECK |
+| PHONE-UX-14A | PR 996: one header status chip replaces the badges (PHONE-UX-14 keeps 14B and 14C) |
+| PC-QUEUE-STATUS | PR 1002: queue status chip on the PC main tab row (Rob 19 Dec). Left over: QUEUE-SUMMARY-UNIFY |
+| QUEUE-JOB-DETAILS | PR 1003: real job details and history estimates in Queue and Running Job. Left over: QUEUE-SUMMARY-UNIFY, PHONE-QUEUE-REORDER |
+| JOB-HISTORY-REDESIGN | PR 1004: Job History and Batches redesigned (Rob 19 Dec). Left over: QUEUE-SUMMARY-UNIFY |
+| QUEUE-API | PR 1000: local pause/resume/re-order API, live since the 19 Dec deploy. Left over: QUEUE-API-RUNNERS, PHONE-QUEUE-REORDER |
+| VIDEO-SEQ-WARM | PR 1005, deployed 19 Dec 15:38: Continues keep ComfyUI warm (2m17s per job, was ~3m40s) and smooth only new frames. Left over: VIDEO-SEQ-WARM-CHECK, VIDEO-GAPS |
+| CI-SPEED-2 | PR 993: path-scoped CI lanes. Left over: CI-SPEED-3 |
+| VIDEO-ADAPT-100 | PR 997 (Codex plan taken over 19 Dec). Left over: VIDEO-ADAPT-110 |
 | VIDEO-13-CONTROLS | PR 951: upscale method, FILM smoothing and Deflicker on the PC tab and the phone; its red CI (recipe TARGET_KEYS) was fixed on the PR (so VIDEO-13-CONTROLS-FIX closes with it). Left over: RECIPE-FINISHING-KEYS (Rob); VIDEO-13-JOB-INPUTS is now ready |
 | VIDEO-13-CONTROLS-FIX | Fixed on PR 951 before it merged |
 | VIDEO-13-RECIPE-METHOD | PR 972: clip recipes and "more like this" carry the interpolation method. Left over: VIDEO-13-RECIPE-RESET |
