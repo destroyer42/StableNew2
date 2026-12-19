@@ -370,3 +370,62 @@ def test_a_comfy_without_the_node_fails_before_the_workflow_is_queued(
     with pytest.raises(RuntimeError, match="VideoDeflicker"):
         _run(tmp_path, client, _stage_config(deflicker=True))
     assert client.queued == []
+
+
+def test_frozen_knobs_reach_the_node_inputs_and_no_knob_changes_nothing(
+    tmp_path: Path, backend_fakes
+) -> None:
+    # VIDEO-13-JOB-INPUTS: a frozen block with no knob queues the default graph (no key added).
+    plain = _PassComfy(tmp_path)
+    _run(tmp_path, plain, _stage_config(deflicker=True))
+    assert plain.queued[1]["prompt"]["4"]["inputs"] == {
+        "optical_flow": ["3", 0],
+        "images": ["2", 0],
+        "strength": 1.0,
+        "direction": "bidirectional",
+        "threshold": 0.1,
+    }
+    tuned_config = _stage_config(deflicker=True)
+    tuned_config["finishing"]["deflicker"].update(strength=5.0, direction="forward", threshold=0.3)
+    tuned = _PassComfy(tmp_path)
+    _run(tmp_path, tuned, tuned_config)
+    inputs = tuned.queued[1]["prompt"]["4"]["inputs"]
+    assert (inputs["strength"], inputs["direction"], inputs["threshold"]) == (5.0, "forward", 0.3)
+    relay_config = _stage_config(relay=True)
+    relay_config["finishing"]["upscale"]["detail"] = 0.4
+    relay = _PassComfy(tmp_path)
+    _run(tmp_path, relay, relay_config)
+    assert relay.queued[1]["prompt"]["7"]["inputs"]["detail"] == 0.4
+
+
+def test_a_frozen_knob_outside_the_node_range_fails_before_the_pass_runs(
+    tmp_path: Path, backend_fakes
+) -> None:
+    config = _stage_config(deflicker=True)
+    config["finishing"]["deflicker"]["threshold"] = 7
+    client = _PassComfy(tmp_path)
+    with pytest.raises(Exception, match="threshold"):
+        _run(tmp_path, client, config)
+    assert len(client.queued) == 1  # only the video itself
+
+
+def test_job_input_knobs_are_frozen_into_their_pass_and_a_bad_one_queues_nothing(
+    tmp_path: Path, installed
+) -> None:
+    njr = _queue(
+        tmp_path,
+        finishing={
+            **RELAY,
+            "upscale_detail": 0.5,
+            "deflicker": True,
+            "deflicker_strength": 2,
+            "deflicker_direction": "forward",
+        },
+    )
+    block = _stage(njr)["finishing"]
+    assert block["upscale"] == passes.frozen_pass(passes.RELAYVSR_PASS, scale=2, seed=7, detail=0.5)
+    assert block["deflicker"] == passes.frozen_pass(
+        passes.DEFLICKER_PASS, strength=2.0, direction="forward"
+    )
+    with pytest.raises(ValueError, match="strength"):
+        _queue(tmp_path, finishing={"deflicker": True, "deflicker_strength": 101})

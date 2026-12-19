@@ -35,6 +35,11 @@ DEFLICKER_STRENGTH = 1.0
 DEFLICKER_DIRECTION = "bidirectional"
 DEFLICKER_THRESHOLD = 0.1
 RELAYVSR_DETAIL = 1.0
+# Ranges read from ComfyUI 0.48.2 (comfy_extras/nodes_wan.py VSRDecode, nodes_video_deflicker.py VideoDeflicker).
+DETAIL_RANGE = (0.0, 1.0)
+DEFLICKER_STRENGTH_RANGE = (0.0, 100.0)
+DEFLICKER_THRESHOLD_RANGE = (0.0, 1.0)
+DEFLICKER_DIRECTIONS = ("bidirectional", "forward")
 
 
 @dataclass(frozen=True)
@@ -163,7 +168,57 @@ def _loaded_frames(video_name: str) -> dict[str, Any]:
     }
 
 
-def build_relayvsr_prompt(video_name: str, *, seed: int, filename_prefix: str) -> dict[str, Any]:
+def _in_range(value: Any, bounds: tuple[float, float], label: str) -> float:
+    """A finite number inside the node's own range, else ``ValueError`` (bools and text are refused)."""
+
+    low, high = bounds
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"{label} {value!r} is not a number")
+    try:
+        number = float(value)
+    except ValueError as exc:
+        raise ValueError(f"{label} {value!r} is not a number") from exc
+    if not low <= number <= high:  # NaN fails this too
+        raise ValueError(f"{label} must be between {low:g} and {high:g} (got {value!r})")
+    return number
+
+
+def checked_detail(value: Any) -> float | None:
+    """The RelayVSR decode detail, or ``None`` when none was chosen (the pass default)."""
+
+    if value in (None, ""):
+        return None
+    return _in_range(value, DETAIL_RANGE, "The RelayVSR detail")
+
+
+def checked_deflicker(block: Mapping[str, Any]) -> dict[str, Any]:
+    """The deflicker knobs a form or frozen block names (``strength``, ``direction``, ``threshold``), validated.
+
+    Only the ones given are returned, so a block that names none builds the default graph."""
+
+    knobs: dict[str, Any] = {}
+    if block.get("strength") not in (None, ""):
+        knobs["strength"] = _in_range(
+            block["strength"], DEFLICKER_STRENGTH_RANGE, "The deflicker strength"
+        )
+    if block.get("threshold") not in (None, ""):
+        knobs["threshold"] = _in_range(
+            block["threshold"], DEFLICKER_THRESHOLD_RANGE, "The deflicker threshold"
+        )
+    direction = block.get("direction")
+    if direction not in (None, ""):
+        text = str(direction).strip().lower()
+        if text not in DEFLICKER_DIRECTIONS:
+            raise ValueError(
+                f"Unknown deflicker direction {direction!r} (expected {' or '.join(DEFLICKER_DIRECTIONS)})"
+            )
+        knobs["direction"] = text
+    return knobs
+
+
+def build_relayvsr_prompt(
+    video_name: str, *, seed: int, filename_prefix: str, detail: float = RELAYVSR_DETAIL
+) -> dict[str, Any]:
     """One step at cfg 1 on the frames at their own size; the model itself decides the 2x."""
 
     model, decoder = RELAYVSR_PASS.files
@@ -185,9 +240,7 @@ def build_relayvsr_prompt(video_name: str, *, seed: int, filename_prefix: str) -
             scheduler="simple",
             denoise=1.0,
         ),
-        "7": _node(
-            "VSRDecode", vae=["5", 0], samples=["6", 0], images=["2", 0], detail=RELAYVSR_DETAIL
-        ),
+        "7": _node("VSRDecode", vae=["5", 0], samples=["6", 0], images=["2", 0], detail=detail),
         "8": _node("SaveImage", images=["7", 0], filename_prefix=filename_prefix),
     }
 
@@ -206,7 +259,13 @@ def build_film_prompt(video_name: str, *, multiplier: int, filename_prefix: str)
 
 
 def build_deflicker_prompt(
-    video_name: str, *, filename_prefix: str, guide_name: str | None = None
+    video_name: str,
+    *,
+    filename_prefix: str,
+    guide_name: str | None = None,
+    strength: float = DEFLICKER_STRENGTH,
+    direction: str = DEFLICKER_DIRECTION,
+    threshold: float = DEFLICKER_THRESHOLD,
 ) -> dict[str, Any]:
     """``guide_name`` is the clip before an upscale: stable frames whose motion the flickering ones follow."""
 
@@ -217,9 +276,9 @@ def build_deflicker_prompt(
             "VideoDeflicker",
             optical_flow=["3", 0],
             images=["2", 0],
-            strength=DEFLICKER_STRENGTH,
-            direction=DEFLICKER_DIRECTION,
-            threshold=DEFLICKER_THRESHOLD,
+            strength=strength,
+            direction=direction,
+            threshold=threshold,
         ),
         "5": _node("SaveImage", images=["4", 0], filename_prefix=filename_prefix),
     }
@@ -405,12 +464,18 @@ def form_pass_warnings(form: Mapping[str, Any]) -> list[PolicyWarning]:
 
 
 __all__ = [
+    "DEFLICKER_DIRECTIONS",
     "DEFLICKER_PASS",
+    "DEFLICKER_STRENGTH_RANGE",
+    "DEFLICKER_THRESHOLD_RANGE",
+    "DETAIL_RANGE",
     "FILM_METHOD",
     "FILM_PASS",
     "FinishingPass",
     "PassFile",
     "RELAYVSR_PASS",
+    "checked_deflicker",
+    "checked_detail",
     "RELAYVSR_SCALE",
     "build_deflicker_prompt",
     "build_film_prompt",

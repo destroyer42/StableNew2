@@ -818,8 +818,9 @@ class VideoWorkflowNjrBuilder:
             )
         if request.upscale and request.upscale_method == UPSCALE_RELAYVSR:
             self._require_pass(spec, RELAYVSR_PASS)
+            extra = {} if request.upscale_detail is None else {"detail": request.upscale_detail}
             frozen["upscale"] = frozen_pass(
-                RELAYVSR_PASS, scale=RELAYVSR_SCALE, seed=int(seed or 0)
+                RELAYVSR_PASS, scale=RELAYVSR_SCALE, seed=int(seed or 0), **extra
             )
         elif request.upscale:
             if frames_output_fps(spec) is None:
@@ -834,7 +835,7 @@ class VideoWorkflowNjrBuilder:
             frozen["upscale"] = frozen_upscale(seed=seed or 0)
         if request.deflicker:
             self._require_pass(spec, DEFLICKER_PASS)
-            frozen["deflicker"] = frozen_pass(DEFLICKER_PASS)
+            frozen["deflicker"] = frozen_pass(DEFLICKER_PASS, **dict(request.deflicker_knobs))
         return frozen
 
     def _require_pass(self, spec: Any, finishing_pass: FinishingPass) -> None:
