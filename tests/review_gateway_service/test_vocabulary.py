@@ -43,6 +43,17 @@ _SKIPPED = re.compile(r"^\s*(//|/\*|\*|import\b|export \*)")
 _TRAILING = re.compile(r"\s//\s.*$")
 
 
+_QUOTED = r"(?:\"([^\"\\\n]*)\"|'([^'\\\n]*)'|`([^`\\\n]*)`)"
+#: A noun handed to a count helper (plural(n, "job")) is shown on screen, even as one bare lowercase word.
+_HELPER_NOUNS = re.compile(
+    r"\b(?:plural|pluralize|countLabel)\w*\([^\"'`]*?,\s*"
+    + _QUOTED
+    + r"(?:\s*,\s*"
+    + _QUOTED
+    + r")?"
+)
+
+
 def retired_word(text: str) -> str | None:
     for allowed in ALLOWED:
         text = text.replace(allowed, "")
@@ -70,6 +81,16 @@ def _module_texts(source: str):
                 yield number, text
 
 
+def _helper_nouns(source: str):
+    for number, line in enumerate(source.splitlines(), 1):
+        if _SKIPPED.match(line) or "const plural" in line:
+            continue
+        for match in _HELPER_NOUNS.finditer(_TRAILING.sub("", line)):
+            for text in match.groups():
+                if text:
+                    yield number, text
+
+
 def test_no_label_holds_a_retired_word() -> None:
     bad = [f"{key}: {text}" for key, text in _label_values(labels()) if retired_word(text)]
     assert bad == []
@@ -81,7 +102,10 @@ def test_no_module_holds_a_retired_word_in_a_text() -> None:
     bad = [
         f"{path.relative_to(STATIC_DIR).as_posix()}:{number}: {text}"
         for path in paths
-        for number, text in _module_texts(path.read_text(encoding="utf-8"))
+        for number, text in [
+            *_module_texts(path.read_text(encoding="utf-8")),
+            *_helper_nouns(path.read_text(encoding="utf-8")),
+        ]
         if retired_word(text)
     ]
     assert bad == []
@@ -93,3 +117,18 @@ def test_the_guard_reads_words_not_identifiers() -> None:
     assert retired_word("img2img of the picture") is None
     assert retired_word("{value} of ${values.length}") is None
     assert list(_module_texts('send("image_id", "clip-variants"); // the old video')) == []
+
+
+def test_a_banned_noun_only_through_the_count_helper_is_caught() -> None:
+    bad = 'text: `${plural(count, "image")} left`;\ntoast(plural(n, "video", "videos"));'
+    nouns = [text for _, text in _helper_nouns(bad)]
+    assert nouns == ["image", "video", "videos"]
+    assert [text for text in nouns if retired_word(text)] == nouns
+    assert list(_module_texts('plural(count, "image")')) == []  # the old guard never saw it
+
+
+def test_an_allowed_noun_through_the_count_helper_passes() -> None:
+    ok = 'plural(count, "picture"); plural(n, "summary", "summaries"); plural(x, ...(u || ["fix", "fixes"]))'
+    nouns = [text for _, text in _helper_nouns(ok)]
+    assert nouns[:3] == ["picture", "summary", "summaries"]
+    assert [text for text in nouns if retired_word(text)] == []
