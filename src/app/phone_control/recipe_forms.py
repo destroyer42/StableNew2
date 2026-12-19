@@ -27,9 +27,9 @@ from src.video.handoff_frame import DEFAULT_PICK, PICK_AT
 from src.video.motion_rerun import DURATION_MAX_SECONDS
 from src.video.wan_helper_loras import HALVES, accepts_helper_loras
 
-#: What a clip recipe never holds: a moment belongs to one clip, and the finishing settings (VIDEO-13-CONTROLS) are
-#: the take's post-process, which the desktop recipe host has no field to write.
-_NOT_SAVED: Final = frozenset({"frame_s", "smooth_method", "smooth_factor", "upscale", "deflicker"})
+#: What a clip recipe never holds: a moment belongs to one clip, and upscale and deflicker (VIDEO-13-CONTROLS) are
+#: the take's post-process; only the smoothing method and factor are saved (VIDEO-13-RECIPE-METHOD).
+_NOT_SAVED: Final = frozenset({"frame_s", "upscale", "deflicker"})
 
 
 def helper_spec() -> Any:

@@ -298,6 +298,14 @@ class VideoRecipeHost:
         self._tab.smooth_var.set(bool(write.value))
         return ""
 
+    def _write_smooth_method(self, write: Write) -> str:
+        self._tab.finish_panel.smooth_method_var.set(str(write.shown))
+        return ""
+
+    def _write_smooth_factor(self, write: Write) -> str:
+        self._tab.finish_panel.smooth_factor_var.set(str(write.shown))
+        return ""
+
     def _write_helpers(self, write: Write) -> str:
         self._tab.helper_loras_panel.restore(list(write.value))
         return ""
@@ -365,6 +373,8 @@ class VideoRecipeHost:
             seed=tab.seed_var.get(),
             # Like the engine and length: kept only when the operator chose it.
             smooth=bool(tab.smooth_var.get()) if FIELD_SMOOTH in tab._pins.pinned else None,
+            smooth_method=tab.finish_panel.smooth_method(),
+            smooth_factor=tab.finish_panel.smooth_factor(),
             helpers=tuple(tab.helper_loras_panel.value() or ()),
             frame=tab.continue_panel.pick() if task == TASK_CONTINUE else "",
             unsaved=tuple(self._unsaved(task)),
