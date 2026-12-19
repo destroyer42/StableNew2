@@ -184,6 +184,8 @@ class FormFacts:
     #: The form is a Re-run with tweaks (a ``seed`` of ``keep`` is then the earlier clip's).
     rerun: bool = False
     parent_seed: int | None = None
+    #: The Finish panel's smoothing method now (VIDEO-13-RECIPE-RESET: a recipe without the key puts it back).
+    smooth_method: str = DEFAULT_SMOOTH_METHOD
 
     @property
     def task(self) -> str:
@@ -679,6 +681,17 @@ class _Plan:
         ):
             if key in values:
                 self.smooth_choice(key, values[key], choices)
+        if (
+            "smooth_method" not in values
+            and not self.rules.smooth
+            and self.form.smooth_method != DEFAULT_SMOOTH_METHOD
+        ):
+            # VIDEO-13-RECIPE-RESET: a recipe saved before the key (or on the default) resets the method too.
+            default = DEFAULT_SMOOTH_METHOD
+            shown = dict(SMOOTH_METHOD_CHOICES)[default]
+            self.add(
+                Write("smooth_method", default, LABELS["smooth_method"], "smooth_method", shown)
+            )
 
     def frame(self, value: Any) -> None:
         if self.rules.frame:

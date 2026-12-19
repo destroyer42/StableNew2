@@ -38,7 +38,7 @@ RETRY_AFTER_FAILURE_SECONDS = (
 
 CHECK_FAILED_TITLE = "Job database check failed"
 COPY_REJECTED_TITLE = "Job database backup rejected"
-C_ONLY_TITLE = "Job database backup is on C: only"
+C_ONLY_TITLE = "Job database backup is on the main drive only"
 
 # BACKUP-OFF-DISK: the second drive for the daily copies. Tests set it to a temporary folder or None.
 OFF_DISK_BACKUP_DIR = OFF_DISK_DIR

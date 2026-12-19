@@ -8,7 +8,11 @@ name: StableNew CI
 #   docs-only         -> cheap checks, no Python environment, no tests
 #   executable change -> `required` (repository quality + cross-boundary contract gate), then ONE blocking full census
 #                        (five independent file-level shards plus the aggregate `full-suite` verdict)
-# There is no per-lane routing: PRs and main run the same active test files and skip ceilings for every executable change.
+# Per-lane routing (CI-SPEED-2): the census always runs in full for an executable change, but on a pull request the plan
+# also says which side lanes (phone-e2e, ffmpeg-lane, the Windows shards) the change can affect; the others never take a
+# runner. Their aggregate checks (`full-suite`, `windows`) still report: a lane the plan skipped must be `skipped`, a lane
+# it required must be `success`. A pull request run that skipped a lane records no tested-tree evidence, so main still runs
+# the full set for that tree. Pushes to main, scheduled and manual runs always run every lane.
 # Pushes to main use cheap checks when they are docs-only since the last main commit that passed the full tests
 # (tools/ci/main_evidence.py), or when their exact tree passed required, full-suite and windows on a pull request run
 # of this repository (tools/ci/tree_evidence.py, AUDIT-04). Scheduled and manual runs always run the census.
@@ -45,6 +49,10 @@ jobs:
       docs_only: ${{ steps.plan.outputs.docs_only }}
       cheap_path: ${{ steps.plan.outputs.cheap_path }}
       full_census: ${{ steps.plan.outputs.full_census }}
+      phone_e2e: ${{ steps.plan.outputs.phone_e2e }}
+      ffmpeg_lane: ${{ steps.plan.outputs.ffmpeg_lane }}
+      windows_lane: ${{ steps.plan.outputs.windows_lane }}
+      partial: ${{ steps.plan.outputs.partial }}
 
     steps:
     - name: Checkout repository
@@ -114,7 +122,8 @@ jobs:
     # The pull request half of the tree evidence: name the tree that this run's jobs check out (all check out GITHUB_SHA).
     - name: Name the tree this run tests
       id: record
-      if: github.event_name == 'pull_request' && steps.plan.outputs.cheap_path != 'true'
+      # A run that skipped a lane by path scope is partial: it must not become evidence for its tree (tree_evidence.py).
+      if: github.event_name == 'pull_request' && steps.plan.outputs.cheap_path != 'true' && steps.plan.outputs.partial != 'true'
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -361,10 +370,16 @@ jobs:
         merge-multiple: true
         path: ffmpeg-lane-results
 
+    # The lane's cross-check runs whenever the plan ran the lane (a missing result then fails closed); a lane the plan
+    # skipped cannot be cross-checked, and the census alone still applies every skip ceiling.
     - name: Verify census completeness and summarize
+      env:
+        FFMPEG_EXPECTED: ${{ needs.required.outputs.ffmpeg_lane }}
       run: |
         set -o pipefail
-        python tools/ci/census_shards.py verify --shards 5 --results-dir census-results --json census-summary.json --skip-baseline tools/ci/skip_baseline.json --ffmpeg-lane ffmpeg-lane-results/ffmpeg-lane.xml | tee -a "$GITHUB_STEP_SUMMARY"
+        FFMPEG_LANE_ARGS=""
+        if [ "$FFMPEG_EXPECTED" = "true" ]; then FFMPEG_LANE_ARGS="--ffmpeg-lane ffmpeg-lane-results/ffmpeg-lane.xml"; fi
+        python tools/ci/census_shards.py verify --shards 5 --results-dir census-results --json census-summary.json --skip-baseline tools/ci/skip_baseline.json $FFMPEG_LANE_ARGS | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: Report affected-test shadow misses
       if: always()
@@ -385,17 +400,19 @@ jobs:
       if: always()
       env:
         PHONE_E2E: ${{ needs.phone-e2e.result }}
+        EXPECTED: ${{ needs.required.outputs.phone_e2e }}
       run: |
-        echo "phone-e2e: $PHONE_E2E"
-        test "$PHONE_E2E" = "success"
+        echo "phone-e2e: $PHONE_E2E (expected to run: $EXPECTED)"
+        if [ "$EXPECTED" = "true" ]; then test "$PHONE_E2E" = "success"; else test "$PHONE_E2E" = "skipped"; fi
 
     - name: FFmpeg lane verdict
       if: always()
       env:
         FFMPEG_LANE: ${{ needs.ffmpeg-lane.result }}
+        EXPECTED: ${{ needs.required.outputs.ffmpeg_lane }}
       run: |
-        echo "ffmpeg-lane: $FFMPEG_LANE"
-        test "$FFMPEG_LANE" = "success"
+        echo "ffmpeg-lane: $FFMPEG_LANE (expected to run: $EXPECTED)"
+        if [ "$EXPECTED" = "true" ]; then test "$FFMPEG_LANE" = "success"; else test "$FFMPEG_LANE" = "skipped"; fi
 
   # Windows platform contract (audit P1-3). StableNew is a Windows desktop application but the census runs on Linux, so
   # process containment, os.replace sharing violations, Windows paths, NTFS SQLite and a Tk construction smoke are
@@ -405,7 +422,7 @@ jobs:
   # is the aggregate that keeps the required check name.
   windows-shard:
     needs: required
-    if: needs.required.outputs.full_census == 'true'
+    if: needs.required.outputs.windows_lane == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     strategy:
@@ -449,15 +466,16 @@ jobs:
     - name: Windows lane verdict
       env:
         WINDOWS_SHARDS: ${{ needs.windows-shard.result }}
+        EXPECTED: ${{ needs.required.outputs.windows_lane }}
       run: |
-        echo "windows-shard: $WINDOWS_SHARDS"
-        test "$WINDOWS_SHARDS" = "success"
+        echo "windows-shard: $WINDOWS_SHARDS (expected to run: $EXPECTED)"
+        if [ "$EXPECTED" = "true" ]; then test "$WINDOWS_SHARDS" = "success"; else test "$WINDOWS_SHARDS" = "skipped"; fi
 
   # AUDIT-05: the census runners have no FFmpeg, so this job installs it and runs the test files that hold an FFmpeg
   # skip guard (tools/ci/ffmpeg_lane.py). `full-suite` waits for it.
   ffmpeg-lane:
     needs: required
-    if: needs.required.outputs.full_census == 'true'
+    if: needs.required.outputs.ffmpeg_lane == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -507,7 +525,7 @@ jobs:
   # lock; no secrets; nothing leaves the runner except Playwright's pinned browser download. `full-suite` waits for it.
   phone-e2e:
     needs: required
-    if: needs.required.outputs.full_census == 'true'
+    if: needs.required.outputs.phone_e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

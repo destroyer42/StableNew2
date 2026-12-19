@@ -29,6 +29,7 @@ from src.video.clip_recipe_apply import (
     save_target,
     values_to_save,
 )
+from src.video.finishing_controls import DEFAULT_SMOOTH_METHOD
 from src.video.motion_presets import NO_PRESET_ID
 from src.video.workflow_tasks import (
     TASK_ANIMATE,
@@ -524,9 +525,25 @@ def test_the_method_and_factor_are_applied_with_the_form_s_own_words(context):
     assert applied.skipped == ()
 
 
-def test_an_old_recipe_without_the_keys_writes_neither(context):
-    applied = plan(recipe(smooth=True), form(), context)
-    assert not {"smooth_method", "smooth_factor"} & set(keys(applied))
+def test_an_old_recipe_without_the_method_resets_it_to_the_default(context):
+    """VIDEO-13-RECIPE-RESET: no key means RIFE, not whatever the Finish panel last held; the factor is untouched."""
+
+    applied = plan(recipe(smooth=True), form(smooth_method="film"), context)
+    write = applied.get("smooth_method")
+    assert (write.value, write.shown) == (DEFAULT_SMOOTH_METHOD, "RIFE")
+    assert "smooth_factor" not in keys(applied)
+    assert "smooth_method" not in keys(
+        plan(recipe(smooth=True), form(), context)
+    )  # already the default: no noise
+
+
+def test_a_recipe_with_the_method_keeps_its_value(context):
+    assert (
+        plan(recipe(smooth_method="film"), form(smooth_method="film"), context)
+        .get("smooth_method")
+        .value
+        == "film"
+    )
 
 
 def test_an_unknown_method_is_skipped_with_a_reason(context):

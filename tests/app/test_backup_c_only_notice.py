@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -12,6 +13,12 @@ from src.app import review_gateway_protocol as protocol
 from src.queue.job_database_backup import backup_folder, c_only_notice
 
 NOW = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
+_DRIVE_OR_PATH = re.compile(r"[A-Za-z]:|[/\\]")
+
+
+def _names_no_path(text: str, off: Path) -> None:
+    assert not _DRIVE_OR_PATH.search(text), text
+    assert str(off.parent) not in text and str(off) not in text
 
 
 def _copy(folder: Path, made: datetime) -> None:
@@ -39,7 +46,8 @@ def test_c_only_for_49_hours_gives_a_notice_and_a_new_copy_clears_it(rig) -> Non
     _copy(off, NOW - timedelta(hours=49))
     _copy(backup_folder(database), NOW - timedelta(hours=1))
     text = c_only_notice(database, off, NOW)
-    assert text and "C: only" in text and "49 hours" in text
+    assert text and "main drive only" in text and "49 hours" in text
+    _names_no_path(text, off)
     _copy(off, NOW)
     assert c_only_notice(database, off, NOW) is None
 
@@ -50,7 +58,9 @@ def test_never_on_the_second_drive_warns_after_two_daily_copies(rig) -> None:
     _copy(backup_folder(database), NOW - timedelta(hours=2))
     assert c_only_notice(database, off, NOW) is None  # the first day
     _copy(backup_folder(database), NOW - timedelta(hours=26))
-    assert c_only_notice(database, off, NOW)
+    never = c_only_notice(database, off, NOW)
+    assert never
+    _names_no_path(never, off)
     assert c_only_notice(database, None, NOW) is None  # no second drive configured
 
 

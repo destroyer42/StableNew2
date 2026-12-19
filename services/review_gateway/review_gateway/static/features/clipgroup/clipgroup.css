@@ -1,8 +1,6 @@
-/* CLIP-REVIEW CR-3: a group of clip variants. Its band is two of the clip screen's thin rows (clipreview.css) in four
-   rem, and its choices are a little lower than other screens', so the clips keep at least three quarters of the height
+/* CLIP-REVIEW CR-3: a group of clip variants. Its rows are in the item screen's tray (PHONE-UX-09B), so the clips keep at least three quarters of the height
    under the header at every test size, 384 by 750 included. One clip fills the stage (flip), or every clip has its
    cell (side by side: two across, up to three down). */
-.chipslot { display: flex; flex-direction: column; height: 4rem; flex: none; }
 .stage.cg {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -49,10 +47,9 @@
 .cr-members .cg-pick { padding: var(--s1) var(--s2); }
 .cr-members .cg-pick[aria-pressed="true"], .cr-members [aria-pressed="true"] { background: var(--accent); color: var(--on-fill); border-color: var(--accent); }
 .cr-members .cg-pick.decided { opacity: 0.55; }
-.cr-members .cg-best[aria-pressed="true"] { background: var(--favorite); border-color: var(--favorite); color: var(--on-favorite); }
 .cr-members button:disabled { opacity: 0.35; }
 
-/* The choices: Delete, Keep, and the button that says what it does, in as many words as fit on two lines. */
-.crg .actions { grid-template-columns: 3rem 1fr 1fr 1.5fr 3rem; padding-top: 0; }
-.crg .actions button { min-height: var(--target-large); }
-.crg .actions .rest { background: var(--accent); color: var(--on-fill); border-color: var(--accent); font-size: var(--text-xs); line-height: 1.1; }
+/* The choices (PHONE-UX-09B): Delete | ★ Best, "Best, delete rest" | Keep, on the item screen's bar. */
+.crg .item-bar .cg-best[aria-pressed="true"] { background: var(--favorite); border-color: var(--favorite); color: var(--on-favorite); }
+.crg .item-bar button:disabled { opacity: 0.35; }
+.crg .item-bar .rest { background: var(--accent); color: var(--on-fill); border-color: var(--accent); }

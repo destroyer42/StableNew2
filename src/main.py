@@ -719,6 +719,13 @@ def main() -> None:
     )
     log_startup_timings(root)
 
+    # AUDIT-23B: the scans below start one after another after first paint instead of together during startup.
+    from .gui.startup_scheduler import StartupScheduler
+    from .utils.thread_registry import get_thread_registry
+
+    scheduler = StartupScheduler(root)
+    get_thread_registry().add_shutdown_listener(scheduler.cancel)
+
     site_connection = None
     review_gateway = None
     live_update = None
@@ -726,10 +733,14 @@ def main() -> None:
         from src.gui.review_gateway_dialog import install_review_gateway_control
         from src.gui.site_connection_dialog import install_site_connection_control
 
-        site_connection = install_site_connection_control(root, app_controller, window.header_zone)
+        site_connection = install_site_connection_control(
+            root, app_controller, window.header_zone, deferred=True
+        )
         # Video Workflow > Evaluate > Rate & review raises this; the GUI only expresses the intent.
         root.bind("<<OpenOperatorSite>>", lambda _event: site_connection.open(), add="+")
-        review_gateway = install_review_gateway_control(root, app_controller, window.header_zone)
+        review_gateway = install_review_gateway_control(
+            root, app_controller, window.header_zone, deferred=True
+        )
         from src.gui.live_update_dialog import install_live_update_control
 
         try:
@@ -746,6 +757,15 @@ def main() -> None:
                 )
             except Exception:  # noqa: BLE001 - remote update is optional; the app must still start
                 logging.getLogger(__name__).exception("Remote update from the phone is unavailable")
+
+    # Fixed order: LoRA discovery, Site pairing/index, phone gateway publish, then GPU telemetry (added below).
+    lora_picker = getattr(getattr(window, "prompt_tab", None), "lora_picker", None)
+    if lora_picker is not None:
+        scheduler.add("lora-discovery", lora_picker.start_initial_scan)
+    if site_connection is not None:
+        scheduler.add("site-index", site_connection.start_default)
+    if review_gateway is not None:
+        scheduler.add("gateway-publish", review_gateway.start)
 
     # VID-FRAME: day-old video PNG frames are removed in the background while the queue is empty.
     from src.app.frame_retention_service import schedule_frame_retention
@@ -802,7 +822,8 @@ def main() -> None:
 
     # Observation-only GPU state record for the whole app session, stopped by the coordinator. Started off
     # this (Tk) thread: its first record inspects every process and froze the window at startup.
-    start_gpu_session_telemetry_in_background()
+    scheduler.add("gpu-telemetry", start_gpu_session_telemetry_in_background)
+    scheduler.start()
 
     try:
         root.mainloop()
@@ -819,6 +840,7 @@ def main() -> None:
         )
         if site_connection is not None:
             site_connection.shutdown()
+        scheduler.stop()
         stop_frame_retention()
         stop_database_care()
         if review_gateway is not None:

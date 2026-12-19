@@ -320,7 +320,7 @@ def test_a_stage_group_takes_a_lane_for_its_final_without_deciding(phone, gatewa
     [record] = sent(gateway, 1)
     assert said(record) == (final, "hold", False, "inbox")
 
-    phone.get_by_role("button", name="Keep final", exact=True).click()
+    hook(phone, "stage.final").click()
     release_held(phone)
     kept = [said(r) for r in sent(gateway, 3)[1:]]
     assert (final, "keep", False, "inbox") in kept

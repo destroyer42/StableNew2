@@ -12,7 +12,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, release_held, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, ready, release_held, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_learning_tests import (
     body as learning_body,
@@ -306,9 +306,9 @@ def test_test_it_offers_the_kept_stage_of_each_picture_and_never_a_deleted_one(
     publish_learned(gateway, learned_body([card(2, "test_this")]))
     paired(phone, gateway)
     review_all(phone, 3)
-    for choice in ("Keep final", "Keep txt2img", "Neither"):
+    for choice in ("stage.final", "stage.this", "stage.neither"):
         group_ready(phone)
-        phone.get_by_role("button", name=choice, exact=True).click()
+        hook(phone, choice).click()
     release_held(phone)
     records(gateway, 6)
 

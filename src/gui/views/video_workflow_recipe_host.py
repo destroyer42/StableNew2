@@ -212,6 +212,7 @@ class VideoRecipeHost:
             show_experimental=bool(tab.show_experimental_var.get()),
             rerun=opening is not None,
             parent_seed=seed if isinstance(seed, int) and not isinstance(seed, bool) else None,
+            smooth_method=tab.finish_panel.smooth_method(),
         )
 
     def context(self) -> ApplyContext:
