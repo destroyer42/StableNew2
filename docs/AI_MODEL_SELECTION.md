@@ -20,7 +20,7 @@ files point here instead of copying it. This is a starting heuristic, not a rout
   Tokens only: never estimate missing telemetry or convert to a price. The PR body is the record; no commit just for this line.
 
 - A **package-specific measurement** needs a documented start/end boundary, all participating sessions and no unrelated work inside it.
-  `--session` selects an exact host-qualified union; `--match` still filters cwd (default `stablenew`; `--match ''` disables it).
+  `--session` selects an exact host-qualified union; `--match` still filters cwd (default `stablenew`; `--match ''` disables it; still pass `--since` or `--since-commit`).
   IDs: Claude `sessionId` (including subagent streams sharing it); Codex `session_meta.payload.id`; absent IDs use filename stems.
   JSON `rows[].sessions` lists participants and `selected_sessions` the filter. Include separate subagent IDs when recorded.
 - A **project-wide time window** includes every matching session; label it accordingly. A **shared session** needs an independently

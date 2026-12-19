@@ -461,3 +461,33 @@ def test_malformed_model_is_unknown_instead_of_invented(tmp_path: Path, host: st
         tmp_path, _utc("2026-10-17T09:00:00"), _utc("2026-10-17T11:00:00"), "stablenew"
     )
     assert set(report) == {("Claude Code" if host == "claude" else "Codex", "unknown")}
+
+
+def test_empty_match_works_with_since_until_and_session_but_a_window_is_still_required(
+    tmp_path: Path, capsys
+) -> None:
+    usage = _module()
+    outside = _claude("2026-10-17T10:00:00Z", "m", out=77, cwd=r"C:\elsewhere\scratch")
+    outside["sessionId"] = "sel"
+    _write(tmp_path / "claude" / "sel.jsonl", [outside])
+    args = [
+        "--since",
+        "2026-10-17T09:00:00Z",
+        "--until",
+        "2026-10-17T11:00:00Z",
+        "--claude-dir",
+        str(tmp_path / "claude"),
+        "--codex-dir",
+        str(tmp_path / "codex"),
+        "--session",
+        "claude:sel",
+        "--json",
+    ]
+    assert usage.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["rows"] == []
+    assert usage.main([*args, "--match", ""]) == 0
+    assert json.loads(capsys.readouterr().out)["rows"][0]["output"] == 77
+    with pytest.raises(SystemExit) as error:
+        usage.main(["--match", ""])
+    assert error.value.code == 2
+    assert "--since" in capsys.readouterr().err
