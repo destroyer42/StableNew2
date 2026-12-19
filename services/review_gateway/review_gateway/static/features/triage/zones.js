@@ -13,17 +13,18 @@ import { mediaOf } from "../../core/lists.js";
 
 const control = (name, label, onclick, hook) => el("button", { type: "button", "aria-label": label, onclick, hook }, [icon(name)]);
 
-// The outbox writes its two counts into the hidden header; the strip repeats the one that matters most.
+// The header's one status chip (core/unsent.js) says the state that matters most; the strip repeats "Needs you" and
+// "Saved on this phone" (the chip's "Sent" is under More).
 function showUnsent(slot = document.querySelector(".strip-status")) {
   if (!slot) return;
-  const lost = document.getElementById("rejected");
-  const waiting = document.getElementById("unsent");
-  const says = !lost.hidden ? `failed ${lost.textContent}` : !waiting.hidden ? `waiting ${waiting.textContent}` : "";
+  const chip = document.getElementById("status-chip");
+  const state = chip && !chip.hidden ? chip.dataset.state : "";
+  const says = state === "needs" || state === "saved" ? `${state} ${chip.textContent}` : "";
   if (slot.dataset.says === says) return;
   slot.dataset.says = says;
   if (!says) return slot.replaceChildren();
-  if (lost.hidden) return slot.replaceChildren(statusChip("waiting", waiting.textContent));
-  const button = el("button", { type: "button", hook: "triage.not-saved", onclick: () => lost.click() }, [statusChip("failed", lost.textContent)]);
+  if (state === "saved") return slot.replaceChildren(statusChip("waiting", chip.textContent));
+  const button = el("button", { type: "button", hook: "triage.not-saved", onclick: () => chip.click() }, [statusChip("failed", chip.textContent)]);
   slot.replaceChildren(button);
 }
 
@@ -41,7 +42,8 @@ function openMore(item, title, openViewer) {
     const node = document.getElementById(id);
     return node && !node.hidden && node.textContent ? node : null;
   };
-  const waiting = shownNode("waiting");
+  const chip = document.getElementById("status-chip");
+  const waiting = chip && !chip.hidden && chip.dataset.state === "sent" ? chip : null;
   // The PC's line may not have arrived yet (the first status answer is still on its way): fill it when it does.
   const source = document.getElementById("pc-line");
   const pcLine = el("p", { class: "muted", hook: "triage.more-pc-line", hidden: "" });
