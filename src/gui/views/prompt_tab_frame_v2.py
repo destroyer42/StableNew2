@@ -536,9 +536,9 @@ class PromptTabFrame(ttk.Frame):
             self.lora_scroll.inner,
             on_change_callback=self._on_loras_changed,
             webui_root=STABLENEW_WEBUI_ROOT or None,
+            defer_initial_scan=True,  # AUDIT-23B: startup scheduler
         )
         self.lora_picker.pack(fill="both", expand=True)
-
         # Override keyword insertion to insert into prompt editor
         self.lora_picker._insert_keywords_to_prompt = self._insert_keywords_to_prompt
         # Style availability follows the picker's tracked discovery; a finished scan never edits the pack.

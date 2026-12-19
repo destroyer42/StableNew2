@@ -75,7 +75,8 @@ def test_the_lane_uses_the_isolated_pollution_detecting_runner_with_a_per_test_t
 def test_the_shard_job_runs_on_windows_with_the_pinned_tools_and_never_masks_a_failure() -> None:
     job = _shard_job()
     assert "runs-on: windows-latest" in job
-    assert "needs: required" in job and "needs.required.outputs.full_census == 'true'" in job
+    # CI-SPEED-2: the shards run only when the plan picks the Windows lane; windows_lane already includes full_census
+    assert "needs: required" in job and "needs.required.outputs.windows_lane == 'true'" in job
     assert "pip install -r requirements.txt -r requirements-dev.txt" in job
     assert "timeout-minutes: 20" in job
     assert "continue-on-error" not in job

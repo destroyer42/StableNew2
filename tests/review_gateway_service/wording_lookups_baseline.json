@@ -1,7 +1,7 @@
 {
   "harness.py": 1,
   "test_ai_answers.py": 36,
-  "test_ai_delete_reason.py": 13,
+  "test_ai_delete_reason.py": 12,
   "test_ai_look_chip.py": 10,
   "test_ai_retry.py": 29,
   "test_answer_latency.py": 3,
@@ -16,7 +16,7 @@
   "test_batch_tweak.py": 31,
   "test_clip_back.py": 3,
   "test_clip_dispositions.py": 32,
-  "test_clip_groups.py": 9,
+  "test_clip_groups.py": 5,
   "test_clip_helpers.py": 37,
   "test_clip_lab.py": 53,
   "test_clip_review.py": 15,
@@ -31,8 +31,8 @@
   "test_harvest.py": 18,
   "test_inbox_batches.py": 11,
   "test_installable.py": 14,
-  "test_lane_free.py": 27,
-  "test_learned.py": 46,
+  "test_lane_free.py": 26,
+  "test_learned.py": 45,
   "test_learning_open.py": 35,
   "test_learning_tests.py": 41,
   "test_more_info.py": 10,
@@ -62,6 +62,6 @@
   "test_review_lanes_view.py": 40,
   "test_rework_settings.py": 30,
   "test_run_pack.py": 41,
-  "test_stage_pairs.py": 21,
+  "test_stage_pairs.py": 12,
   "test_triage_space.py": 9
 }

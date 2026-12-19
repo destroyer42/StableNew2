@@ -53,6 +53,9 @@ def _confirm(parent: tk.Misc, title: str, text: str) -> bool:
     return bool(messagebox.askyesno(title, text, parent=parent))
 
 
+WAITING_MESSAGE = "Waiting for startup to finish; the phone review gateway starts shortly."
+
+
 class ReviewGatewayDialog:
     def __init__(self, root: tk.Misc, sync: ReviewGatewaySync) -> None:
         self._root = root
@@ -69,6 +72,8 @@ class ReviewGatewayDialog:
         self._qr: tk.Canvas | None = None
         #: The link the canvas shows now. It holds the pairing code: never log or save it.
         self._qr_link = ""
+        #: AUDIT-23B: true until the startup scheduler has started the gateway worker.
+        self.waiting_for_startup = False
 
     def open(self) -> None:
         if self._dialog is not None and self._dialog.winfo_exists():
@@ -380,6 +385,11 @@ class ReviewGatewayDialog:
             )
         self.refresh()
 
+    def refresh_now(self) -> None:
+        """Redraw once from the sync now (the periodic refresh keeps running)."""
+        if self._dialog is not None and self._dialog.winfo_exists():
+            self.render(self._sync.status())
+
     def refresh(self) -> None:
         self._timer = None
         if self._dialog is None or not self._dialog.winfo_exists():
@@ -388,9 +398,12 @@ class ReviewGatewayDialog:
         self._timer = self._root.after(_REFRESH_MS, self.refresh)
 
     def render(self, status: SyncStatus) -> None:
-        self._vars["status"].set(
-            status.message + (f"  Gateway: {status.address}" if status.address else "")
-        )
+        if self.waiting_for_startup:
+            self._vars["status"].set(WAITING_MESSAGE)
+        else:
+            self._vars["status"].set(
+                status.message + (f"  Gateway: {status.address}" if status.address else "")
+            )
         self._vars["counts"].set(
             f"Published {status.published}; waiting to publish {status.pending_publish}; "
             f"refused {status.refused}. Last publish {status.last_publish_at or 'never'}; "
@@ -435,26 +448,31 @@ class ReviewGatewayDialog:
 class ReviewGatewayControl:
     """Lifecycle owner: the worker starts after the window is up and is signalled (not joined) on shutdown."""
 
-    def __init__(self, root: tk.Misc, sync: ReviewGatewaySync) -> None:
+    def __init__(self, root: tk.Misc, sync: ReviewGatewaySync, *, deferred: bool = False) -> None:
         self.sync = sync
         self.dialog = ReviewGatewayDialog(root, sync)
+        self.dialog.waiting_for_startup = deferred
 
     def start(self) -> None:
+        self.dialog.waiting_for_startup = False
         self.sync.start()
+        if self.dialog._dialog is not None and self.dialog._dialog.winfo_exists():
+            self.dialog.refresh_now()
 
     def shutdown(self) -> None:
         self.sync.stop(timeout=0)
 
 
 def install_review_gateway_control(
-    root: tk.Tk, app: Any, header: ttk.Frame
+    root: tk.Tk, app: Any, header: ttk.Frame, *, deferred: bool = False
 ) -> ReviewGatewayControl:
     from src.app.runtime_stack import build_review_gateway_sync
 
-    control = ReviewGatewayControl(root, build_review_gateway_sync(app))
+    control = ReviewGatewayControl(root, build_review_gateway_sync(app), deferred=deferred)
     button = ttk.Button(
         header, text="Phone Review", style="Secondary.TButton", command=control.dialog.open
     )
     button.grid(row=0, column=header.grid_size()[0], padx=4, pady=4)
-    root.after(0, control.start)
+    if not deferred:  # AUDIT-23B: a deferred control is started by the startup scheduler
+        root.after(0, control.start)
     return control
