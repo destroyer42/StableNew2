@@ -186,7 +186,9 @@ class QueueControlServer:
         self._remove_listener = get_thread_registry().add_shutdown_listener(self.stop)
         _logger.info("Queue control API listening on %s:%s", LOOPBACK, self.port)
 
-    def dispatch(self, method: str, op: str, body: dict[str, Any], caller: str) -> tuple[int, dict]:
+    def dispatch(
+        self, method: str, op: str, body: dict[str, Any], caller: str
+    ) -> tuple[int, dict[str, Any]]:
         """Run one call and log it with the caller's label. Returns ``(http code, json body)``."""
 
         app = self._app
