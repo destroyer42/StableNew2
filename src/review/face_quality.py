@@ -22,12 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import cv2
 import numpy as np
-
-try:  # the repository pins opencv-python; absence is reported when a check is asked for
-    import cv2
-except ImportError:  # pragma: no cover
-    cv2 = None  # type: ignore[assignment]
 
 from src.refinement.detectors.opencv_face_detector import MODEL_PATH, MODEL_SHA256, MODEL_SIZE
 
@@ -67,7 +63,7 @@ def _load_detector() -> Any:
     global _detector
     if _detector is not None:
         return _detector
-    if cv2 is None or not hasattr(cv2, "FaceDetectorYN"):
+    if not hasattr(cv2, "FaceDetectorYN"):
         raise RuntimeError("face quality needs the pinned opencv-python with FaceDetectorYN")
     data = MODEL_PATH.read_bytes()
     if len(data) != MODEL_SIZE or hashlib.sha256(data).hexdigest() != MODEL_SHA256:
