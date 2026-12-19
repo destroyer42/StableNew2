@@ -130,3 +130,24 @@ def test_history_panel_row_and_details_for_a_video_job() -> None:
         assert "Seed 1234" in text and "Job id: deadbeefcafe0001" in text and "Folder:" in text
     finally:
         panel.destroy()
+
+
+def test_recipe_name_is_read_from_what_the_batch_producer_writes() -> None:
+    from src.controller.app_controller_services.pack_model_batch_recipes import ModelRecipe
+
+    recipe = ModelRecipe(
+        model="juggernaut",
+        ref={"kind": "research", "profile_id": "p1", "revision": 2},
+        label="Portrait sharp",
+    )
+    cell = {"recipe": recipe.provenance()}
+    snapshot = {
+        "normalized_job": {
+            "source": {"kind": "model_batch", "display_name": "Video workflow"},
+            "provenance": {"metadata": {"batch": {"cell": cell}}},
+        }
+    }
+    assert summarize_job(snapshot, job_id="abc").name == "Portrait sharp"
+    # a batch cell with no recipe, or the old never-written keys, name nothing
+    snapshot["normalized_job"]["provenance"]["metadata"] = {"recipe_name": "x", "recipe": "y"}
+    assert summarize_job(snapshot, job_id="abcdef123").name == "abcdef12"

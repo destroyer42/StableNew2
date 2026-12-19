@@ -18,7 +18,7 @@ from src.app.phone_control.plan import ControlContext, Section
 from src.app.review_gateway_protocol import parse_timestamp, scrub_text, utc_now, utc_text
 from src.app.site_phone_queue import PHONE_SUBMISSION
 from src.controller.video_backend_hold import HOLD_REMEDY, video_backend_hold_info
-from src.gui.view_contracts.queue_job_summary_contract import size_and_amount
+from src.gui.view_contracts.job_summary_contract import size_and_amount
 from src.pipeline.job_models_v2 import NormalizedJobRecord, SourceKind, WorkloadKind
 from src.queue.job_model import Job, JobPriority, JobStatus
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot

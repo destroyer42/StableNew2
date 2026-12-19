@@ -19,7 +19,7 @@ from src.gui.theme_v2 import (
     STATUS_STRONG_LABEL_STYLE,
     SURFACE_FRAME_STYLE,
 )
-from src.gui.view_contracts.queue_job_summary_contract import (
+from src.gui.view_contracts.job_summary_contract import (
     elapsed_since,
     estimate_job,
     format_job_line,

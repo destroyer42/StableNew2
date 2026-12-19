@@ -10,16 +10,32 @@ nested (``source`` / ``workload.config`` / ``stages`` / ``provenance``). Video j
 their engine, frames, fps, seed and size under ``provenance.metadata.video_workflow``.
 This module reads the nested shape first and the legacy flat keys as a fallback.
 
+The same module also words a *live* job (QUEUE-JOB-DETAILS) for the Queue list, the Running Job card and the queue
+status chip: ``Video · Wan2.2 TI2V (comfy) · 832×480 · 5.0 s clip (121 fr @ 24 fps) · about 12 min (rough)``. A field
+the job does not hold is left out. The estimate comes from the duration history (``DurationStatsService.estimate_for_facts``);
+a job with no similar history says ``time unknown`` and adds nothing to the queue total, which never contains an
+invented number.
+
 Read-only: it never touches storage and imports nothing from tkinter.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import PurePath
 from typing import Any
+
+from src.gui.view_contracts.queue_chip_contract import TIME_UNKNOWN, format_remaining
+from src.pipeline.job_facts import (
+    KIND_IMAGE,
+    KIND_TRAINING,
+    KIND_UPSCALE,
+    KIND_VIDEO,
+    JobFacts,
+    facts_of,
+)
 
 _GENERIC_SOURCE_NAMES = {"video workflow", "svd", "cli", "reprocess", "image edit", "training"}
 _VIDEO_STAGES = ("video_workflow", "svd_native", "animatediff")
@@ -214,11 +230,11 @@ def _name(njr: Mapping[str, Any], job_id: str) -> str:
     legacy = njr.get("prompt_pack_name") or njr.get("pack_name")
     if legacy:
         return str(legacy)
+    # The only recipe name a producer writes: a model batch's cell (``provenance.metadata.batch.cell.recipe.label``).
     meta = _m(_m(njr.get("provenance")).get("metadata"))
-    for key in ("recipe_name", "recipe"):
-        value = meta.get(key) or _video_meta(njr).get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
+    label = _m(_m(_m(meta.get("batch")).get("cell")).get("recipe")).get("label")
+    if isinstance(label, str) and label.strip():
+        return label.strip()
     if display and display.lower() not in _GENERIC_SOURCE_NAMES:
         return display
     prompt = str(_m(njr.get("workload")).get("positive_prompt") or njr.get("positive_prompt") or "")
@@ -344,3 +360,186 @@ HISTORY_COLUMN_WIDTHS = {
     "status": (84, 76),
     "name": (160, 100),
 }
+
+
+# --- Queue, Running Job and chip words: what a live job is, and its history estimate (QUEUE-JOB-DETAILS) ---
+
+TIMES = "×"
+_KIND_WORDS = {
+    KIND_IMAGE: "Image",
+    KIND_VIDEO: "Video",
+    KIND_UPSCALE: "Upscale",
+    KIND_TRAINING: "Training",
+}
+ROUGH = "rough"
+
+
+@dataclass(frozen=True)
+class JobEstimate:
+    """``seconds`` is ``None`` when no similar job is in the history; ``rough`` when only a looser match was."""
+
+    seconds: float | None = None
+    rough: bool = False
+
+
+@dataclass(frozen=True)
+class QueueTotal:
+    seconds: float | None
+    rough: bool
+    unknown_jobs: int = 0
+
+
+def estimate_job(stats: Any, job: Any) -> JobEstimate:
+    """The job's estimate from ``stats`` (the duration stats service); no stats or no history gives none."""
+
+    if stats is None:
+        return JobEstimate()
+    facts = facts_of(job)
+    try:
+        by_facts = getattr(stats, "estimate_for_facts", None)
+        found = by_facts(facts) if callable(by_facts) else None
+        if found is not None:
+            return JobEstimate(float(found[0]), bool(found[1]))
+        if facts.chain and not callable(by_facts):
+            chain = stats.get_estimate_for_chain(facts.chain)
+            return JobEstimate(None if chain is None else float(chain), True)
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        ArithmeticError,
+    ):  # unreadable history: no number, never a guess
+        pass
+    return JobEstimate()
+
+
+def elapsed_since(started_at: datetime | None) -> float | None:
+    """Seconds since a naive-UTC start (the job queue's clock); ``None`` when the start is unknown."""
+
+    if not isinstance(started_at, datetime):
+        return None
+    now = datetime.now(UTC) if started_at.tzinfo else datetime.now(UTC).replace(tzinfo=None)
+    return max(0.0, (now - started_at).total_seconds())
+
+
+def format_seconds(seconds: float) -> str:
+    total = max(0, int(round(seconds)))
+    if total < 60:
+        return f"about {max(total, 1)} s"
+    return format_remaining(seconds)
+
+
+def format_estimate(estimate: JobEstimate) -> str:
+    if estimate.seconds is None:
+        return TIME_UNKNOWN
+    text = format_seconds(estimate.seconds)
+    return f"{text} ({ROUGH})" if estimate.rough else text
+
+
+def _amount(facts: JobFacts) -> str:
+    if facts.kind == KIND_VIDEO:
+        if facts.frames <= 0:
+            return ""
+        detail = f"{facts.frames} fr" + (f" @ {facts.fps:g} fps" if facts.fps > 0 else "")
+        if facts.seconds > 0:
+            return f"{facts.seconds:.1f} s clip ({detail})"
+        return f"{detail}"
+    if facts.kind == KIND_TRAINING:
+        return ""
+    return f"{max(1, facts.images)} img"
+
+
+def describe_job(job: Any) -> str:
+    """What the job is, without its estimate."""
+
+    if getattr(job, "facts", None) is None and callable(getattr(job, "get_display_summary", None)):
+        return str(
+            job.get_display_summary()
+        )  # a job without an NJR keeps its own (unknown-free) summary
+    facts = facts_of(job)
+    kind = _KIND_WORDS.get(facts.kind, facts.kind.title())
+    if len(facts.chain) > 1 and facts.kind == KIND_IMAGE:
+        kind += f" ({' + '.join(facts.chain)})"
+    engine = facts.engine
+    if engine and facts.backend:
+        engine = f"{engine} ({facts.backend})"
+    elif facts.backend:
+        engine = facts.backend
+    size = f"{facts.width}{TIMES}{facts.height}" if facts.width > 0 and facts.height > 0 else ""
+    steps = f"{facts.steps} steps" if facts.steps > 0 and facts.kind != KIND_VIDEO else ""
+    pack = str(getattr(job, "prompt_pack_name", "") or "")
+    where = f"{pack} row {int(getattr(job, 'prompt_pack_row_index', 0) or 0) + 1}" if pack else ""
+    return " · ".join(part for part in (kind, engine, size, _amount(facts), steps, where) if part)
+
+
+def size_and_amount(job: Any) -> str:
+    """``832×480 · 5.0 s clip (121 fr @ 24 fps)``: the parts of a job's line the phone's detail text lacks."""
+
+    facts = facts_of(job)
+    size = f"{facts.width}{TIMES}{facts.height}" if facts.width > 0 and facts.height > 0 else ""
+    return " · ".join(part for part in (size, _amount(facts)) if part)
+
+
+def format_job_line(job: Any, estimate: JobEstimate | None = None) -> str:
+    """The job's description and, when an estimate was asked for, its time (``time unknown`` without history)."""
+
+    text = describe_job(job)
+    if estimate is None:
+        return text
+    return f"{text} · {format_estimate(estimate)}"
+
+
+def estimate_queue(
+    stats: Any,
+    queued: Sequence[Any],
+    running: Any | None = None,
+    elapsed: float | None = None,
+) -> QueueTotal:
+    """Sum of the waiting jobs' estimates plus what is left of the running job's; jobs without history add nothing."""
+
+    total = 0.0
+    known = 0
+    unknown = 0
+    rough = False
+    for job in queued:
+        estimate = estimate_job(stats, job)
+        if estimate.seconds is None:
+            unknown += 1
+            continue
+        known += 1
+        total += estimate.seconds
+        rough = rough or estimate.rough
+    if running is not None:
+        estimate = estimate_job(stats, running)
+        if estimate.seconds is None:
+            unknown += 1
+        else:
+            known += 1
+            total += max(0.0, estimate.seconds - (elapsed or 0.0))
+            rough = rough or estimate.rough
+    if known == 0:
+        return QueueTotal(None, False, unknown)
+    return QueueTotal(total, rough or unknown > 0, unknown)
+
+
+def format_queue_total(total: QueueTotal) -> str:
+    if total.seconds is None:
+        return f"Est. total: {TIME_UNKNOWN}"
+    text = f"Est. total: {format_seconds(total.seconds)}"
+    notes = [ROUGH] if total.rough else []
+    if total.unknown_jobs:
+        plural = "s" if total.unknown_jobs != 1 else ""
+        notes.append(f"{total.unknown_jobs} job{plural} without history")
+    return f"{text} ({', '.join(notes)})" if notes else text
+
+
+def format_running_eta(estimate: JobEstimate, elapsed: float | None) -> str:
+    """``ETA: about 4 min (rough)`` from the history estimate less the time already run."""
+
+    if estimate.seconds is None:
+        return f"ETA: {TIME_UNKNOWN}"
+    left = estimate.seconds - (elapsed or 0.0)
+    if left <= 0:
+        return "ETA: past the usual time"
+    text = f"ETA: {format_seconds(left)}"
+    return f"{text} ({ROUGH})" if estimate.rough else text
