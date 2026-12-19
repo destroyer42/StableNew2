@@ -1,8 +1,10 @@
 """Repository-owned validation policy: changed files -> a deterministic validation plan.
 
-PR-DEVEX-CI-160. The full census is the merge gate, so there is no per-lane routing: a change set is either
-documentation only (cheap path, no Python environment, no tests) or executable (the required gate, then the sharded
-full census, both blocking). A docs-only follow-up commit over an already-green head reuses that evidence, and so does
+PR-DEVEX-CI-160. The full census is the merge gate: a change set is either documentation only (cheap path, no Python
+environment, no tests) or executable (the required gate, then the sharded full census, both blocking). CI-SPEED-2 adds
+per-lane routing for the three side lanes only (``phone_e2e``, ``ffmpeg_lane``, ``windows``): on a pull request a lane
+whose inputs the change cannot touch is skipped, and a run that skipped any lane is ``partial`` (never tree evidence).
+The census always runs in full for an executable change. A docs-only follow-up commit over an already-green head reuses that evidence, and so does
 a push to main whose tree already passed on a pull request (``tree_evidence``, AUDIT-04).
 
 The classifier is conservative: only prose/media is documentation; executable or configuration text (workflows,
@@ -23,6 +25,7 @@ import argparse
 import dataclasses
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -49,6 +52,143 @@ NON_DOC_TREES = (
 )
 
 
+# --- CI-SPEED-2: which side lanes a pull request can affect --------------------------------------------------------
+#: The gateway's static files (phone page, service workers, icons). Only the browser lane and the census read them.
+GATEWAY_STATIC = "services/review_gateway/review_gateway/static/"
+GATEWAY_TREE = "services/review_gateway/"
+PHONE_E2E_TREE = "tests/phone_e2e/"
+GATEWAY_SERVICE_TESTS = "tests/review_gateway_service/"
+#: Shared test inputs the phone journeys import (the gateway itself never imports ``src``).
+PHONE_E2E_SHARED = frozenset(
+    {"tests/helpers/clip_recipe_cases.py", "tests/data/clip_recipe_apply_cases.json"}
+)
+#: Must equal ``run_windows_lane.WINDOWS_LANE_TARGETS`` (a test holds them together; this file stays stdlib-only).
+WINDOWS_LANE_TARGETS = (
+    "tests/utils/test_job_object_isolation.py",
+    "tests/utils/test_process_container_v2.py",
+    "tests/utils/test_process_containment_failsafe.py",
+    "tests/utils/test_managed_process.py",
+    "tests/api/test_webui_containment_failsafe.py",
+    "tests/api",
+    "tests/safety",
+    "tests/services/test_runtime_transition_service.py",
+    "tests/utils/test_atomic_io.py",
+    "tests/state",
+    "tests/assets",
+    "tests/photo_optimize",
+    "tests/tools/test_diagnose_asset_registry_cache_145.py",
+    "tests/queue/test_job_repository_sqlite.py",
+    "tests/migrations",
+    "tests/controller/test_production_wiring_startup_gate.py",
+    "tests/app",
+    "tests/gui_v2/test_p0_6_silent_failure_regressions.py",
+    "tests/gui_v2/test_workspace_layout_resilience_v2.py",
+)
+#: Must equal ``ffmpeg_lane.GUARD.pattern`` (a test holds them together): a test file naming this belongs to the lane.
+FFMPEG_GUARD = (
+    r"\b(?:needs_ffmpeg|FFMPEG_AVAILABLE|NO_FFMPEG)\b"
+    r"|(?i:[\"']ffmpeg[^\"'\n]*(?:not installed|not available|unavailable))"
+    r"|resolve_ffmpeg_executable\(\) is None"
+    r"|\bskipif\([^\n]*\bFFMPEG\b"
+)
+#: A change under any of these always runs every lane.
+FAIL_SAFE_PREFIXES = (".github/", "tools/ci/", "constraints/")
+FAIL_SAFE_NAMES = frozenset(
+    {
+        "conftest.py",
+        "pyproject.toml",
+        "pytest.ini",
+        "setup.cfg",
+        "setup.py",
+        "tox.ini",
+        "ruff.toml",
+        "mypy.ini",
+        ".coveragerc",
+    }
+)
+#: Why a pull request that skipped a lane is never tree evidence.
+PARTIAL_REASON = "a lane was skipped by path scope: this run is not full evidence for its tree"
+
+LANES = ("phone_e2e", "ffmpeg_lane", "windows")
+
+
+def _all_lanes() -> dict[str, bool]:
+    return dict.fromkeys(LANES, True)
+
+
+def _is_test_file(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return path.startswith("tests/") and name.startswith("test_") and name.endswith(".py")
+
+
+def _windows_covers(path: str) -> bool:
+    return any(path == t or path.startswith(t + "/") for t in WINDOWS_LANE_TARGETS)
+
+
+def _names_ffmpeg_guard(path: str, root: Path) -> bool:
+    """A changed test file the FFmpeg lane would pick. A deleted or unreadable file counts as yes."""
+
+    try:
+        text = (root / path).read_text(encoding="utf-8-sig")
+    except OSError:
+        return True
+    return re.search(FFMPEG_GUARD, text) is not None
+
+
+def lanes_for(executable: list[str], root: Path = ROOT) -> dict[str, bool]:
+    """Which side lanes the executable paths of a pull request can affect. Unknown paths and anything that configures
+    the build or the tests run every lane."""
+
+    lanes = dict.fromkeys(LANES, False)
+    for path in executable:
+        name = path.rsplit("/", 1)[-1]
+        if (
+            path.startswith(FAIL_SAFE_PREFIXES)
+            or name in FAIL_SAFE_NAMES
+            # The phone journeys' own hash-pinned lock is installed by that lane alone; every other dependency file is global.
+            or (
+                not path.startswith(PHONE_E2E_TREE)
+                and (
+                    name.startswith(("requirements", "constraints"))
+                    or name.endswith((".lock", ".in"))
+                )
+            )
+        ):
+            return _all_lanes()
+        if path.startswith(PHONE_E2E_TREE):
+            lanes["phone_e2e"] = (
+                True  # its journeys and its own lock; no other lane installs or runs them
+            )
+        elif path.startswith(GATEWAY_STATIC):
+            lanes["phone_e2e"] = (
+                True  # the page itself; tests/app and the FFmpeg tests never read static files
+            )
+        elif path.startswith(GATEWAY_TREE):
+            # Gateway code: the journeys run it, and tests/app (Windows lane) and the FFmpeg-guarded tests import it.
+            lanes.update(phone_e2e=True, ffmpeg_lane=True, windows=True)
+        elif path.startswith(("src/", "tools/")):
+            lanes.update(
+                ffmpeg_lane=True, windows=True
+            )  # the gateway never imports src: no browser lane
+        elif path.startswith("tests/"):
+            if path in PHONE_E2E_SHARED:
+                lanes["phone_e2e"] = True
+            if _is_test_file(path):
+                lanes["windows"] |= _windows_covers(path)
+                lanes["ffmpeg_lane"] |= _names_ffmpeg_guard(path, root)
+            elif path.startswith(GATEWAY_SERVICE_TESTS) and path.endswith(".json"):
+                pass  # a baseline only that directory's own tests read (no module imports it); the census runs it
+            else:
+                # Helpers and data that lane tests may import; the journeys import the gateway service's test helpers.
+                lanes.update(ffmpeg_lane=True, windows=True)
+                lanes["phone_e2e"] |= path.startswith(GATEWAY_SERVICE_TESTS)
+        else:
+            return (
+                _all_lanes()
+            )  # an unknown path: launch scripts, config, presets, dependencies, ...
+    return lanes
+
+
 @dataclass(frozen=True)
 class ValidationPlan:
     docs_only: bool
@@ -64,6 +204,16 @@ class ValidationPlan:
     reuse_tested_tree: bool = False
     #: Harness test files this change cannot reach (``harness_policy``); the census reports them ``skipped_by_policy``.
     harness_skip: tuple[str, ...] = ()
+    #: CI-SPEED-2: the side lanes this change can affect (pull requests only; every other event runs all three).
+    phone_e2e: bool = True
+    ffmpeg_lane: bool = True
+    windows: bool = True
+
+    @property
+    def partial(self) -> bool:
+        """This run executes the census but skips a side lane by path scope: never evidence for its tree."""
+
+        return self.full_census and not (self.phone_e2e and self.ffmpeg_lane and self.windows)
 
     @property
     def harness_tests(self) -> bool:
@@ -88,6 +238,12 @@ class ValidationPlan:
             "changed_files": list(self.changed_files),
             "harness_tests": self.harness_tests,
             "harness_skip": list(self.harness_skip),
+            "lanes": {
+                "phone_e2e": self.phone_e2e,
+                "ffmpeg_lane": self.ffmpeg_lane,
+                "windows": self.windows,
+            },
+            "partial": self.partial,
         }
 
 
@@ -120,9 +276,12 @@ def _harness_skip(changed: list[str], root: Path) -> tuple[str, ...]:
     return tuple(harness_policy.skipped_tests(changed, active, root=root))
 
 
-def classify(changed_files: list[str], *, harness_root: Path | None = None) -> ValidationPlan:
+def classify(
+    changed_files: list[str], *, harness_root: Path | None = None, lane_root: Path | None = None
+) -> ValidationPlan:
     """The plan for a change set. With ``harness_root`` (the checked-out pull request) the harness-path rule also
-    names the harness tests the change cannot reach; without it nothing is skipped."""
+    names the harness tests the change cannot reach; without it nothing is skipped. With ``lane_root`` the side lanes the
+    change cannot affect are switched off (pull requests only); without it every lane runs."""
 
     files = tuple(sorted({_norm(f) for f in changed_files if f}))
     executable = [path for path in files if not is_documentation(path)]
@@ -130,12 +289,14 @@ def classify(changed_files: list[str], *, harness_root: Path | None = None) -> V
         return ValidationPlan(
             docs_only=True, full_census=False, full_census_reasons=(), changed_files=files
         )
+    lanes = lanes_for(executable, lane_root) if lane_root else _all_lanes()
     return ValidationPlan(
         docs_only=False,
         full_census=True,
         full_census_reasons=(CENSUS_REASON,),
         changed_files=files,
         harness_skip=_harness_skip(executable, harness_root) if harness_root else (),
+        **lanes,
     )
 
 
@@ -195,7 +356,13 @@ def _github_output(plan: ValidationPlan, handle) -> None:
     kv("cheap_path", str(plan.cheap_path).lower())
     kv("reuse_previous_evidence", str(plan.reuse_previous_evidence).lower())
     kv("reuse_tested_tree", str(plan.reuse_tested_tree).lower())
-    kv("full_census", str(plan.full_census and not plan.cheap_path).lower())
+    census = plan.full_census and not plan.cheap_path
+    kv("full_census", str(census).lower())
+    # Each lane output already includes the census condition, so a job's `if` is one comparison.
+    kv("phone_e2e", str(census and plan.phone_e2e).lower())
+    kv("ffmpeg_lane", str(census and plan.ffmpeg_lane).lower())
+    kv("windows_lane", str(census and plan.windows).lower())
+    kv("partial", str(census and plan.partial).lower())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -252,7 +419,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("give --base/--head or --files")
     # A push to main and the scheduled or manual runs never skip a harness test of a census they run.
     harness = args.harness and args.event == "pull_request"
-    plan = classify(files, harness_root=ROOT if harness else None)
+    # Only a pull request scopes the side lanes; a push to main and scheduled or manual runs always run every one.
+    plan = classify(
+        files,
+        harness_root=ROOT if harness else None,
+        lane_root=ROOT if args.event == "pull_request" else None,
+    )
     if args.event in {"schedule", "workflow_dispatch"} and plan.docs_only:
         # Explicit periodic/manual verification covers the entire executable tree.
         plan = dataclasses.replace(
