@@ -1155,7 +1155,7 @@ class PipelineController(CorePipelineController):
                     status_value.value if hasattr(status_value, "value") else str(status_value or "")
                 ).strip()
                 if status_text:
-                    summary = replace(summary, status=status_text.upper())
+                    summary = replace(summary, status=status_text.upper(), started_at=getattr(job, "started_at", None))
                 self._app_state.set_running_job(summary)
             except Exception as exc:
                 _logger.warning(f"Failed to convert running job {job.job_id} to UnifiedJobSummary: {exc}")
