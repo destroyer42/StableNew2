@@ -15,6 +15,12 @@ class _FakeRoot:
     def after(self, delay_ms: int, callback) -> None:
         self.after_calls.append((int(delay_ms), callback))
 
+    def after_idle(self, callback) -> None:
+        self.after_calls.append((0, callback))
+
+    def after_cancel(self, _ident) -> None:
+        return None
+
     def bind(self, *_args, **_kwargs) -> None:
         return None
 
@@ -97,10 +103,10 @@ def test_main_bootstraps_live_app_in_threaded_mode(monkeypatch) -> None:
     assert persistence_cleanup[1] == {"timeout": None}
     if sys.platform == "win32":
         install_site_control.assert_called_once_with(
-            fake_root, fake_controller, fake_window.header_zone
+            fake_root, fake_controller, fake_window.header_zone, deferred=True
         )
         install_gateway_control.assert_called_once_with(
-            fake_root, fake_controller, fake_window.header_zone
+            fake_root, fake_controller, fake_window.header_zone, deferred=True
         )
         install_gateway_control.return_value.shutdown.assert_called_once_with()
         install_live_update.assert_called_once_with(fake_root, fake_controller, fake_window)
