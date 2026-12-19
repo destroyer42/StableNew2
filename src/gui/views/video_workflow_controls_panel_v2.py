@@ -14,10 +14,9 @@ Motion words), so the same value is not shown twice.
 
 from __future__ import annotations
 
-from functools import partial
-
 import tkinter as tk
 from collections.abc import Callable, Mapping
+from functools import partial
 from tkinter import ttk
 from typing import Any
 
