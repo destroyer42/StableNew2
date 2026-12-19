@@ -294,7 +294,6 @@
       "tests/utils/test_gpu_device_health_180.py",
       "tests/utils/test_process_inspector_v2.py",
       "tests/video/test_pr_runtime_110_comfy_liveness.py",
-      "tests/video/test_pr_vid_190_wan_animate2.py",
       "tests/video/test_pr_vid_196_driving_video_inspection.py",
       "tests/video/test_pr_vid_196_source_preview.py",
       "tests/video/test_svd_restoration_adapters.py",
