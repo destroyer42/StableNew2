@@ -477,3 +477,102 @@ def test_resending_a_withdrawn_decision_reports_the_decision_that_replaced_it(ri
     resent = rig.decide(item, "delete", key=key)
 
     assert resent.json()["state"] == "refused"  # never "applied" for a choice nobody applied
+
+
+# --- PHONE-UX-21A: GET /api/start ------------------------------------------------------------------------------
+
+
+def _section(rig, name: str) -> dict:
+    import hashlib
+
+    from tests.review_gateway_service.conftest import SCHEMA_VERSION
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "type": "catalog_section",
+        "name": name,
+        "revision": hashlib.sha256(name.encode()).hexdigest(),
+        "published_at": rig.clock.stamp(),
+        "truncated": False,
+        "body": {"sets": []},
+    }
+
+
+def test_start_answers_every_part_of_home_in_one_call(rig) -> None:
+    rig.pair(scopes=("review", "queue"))
+    rig.publish("one")
+    assert rig.sync.put(
+        "/sync/v1/catalog-sections/settings", json=_section(rig, "settings")
+    ).is_success
+
+    body = rig.phone.get("/api/start").json()
+
+    assert body["session"] == rig.phone.get("/api/session").json()
+    assert body["sections"]["sections"] == rig.phone.get("/api/sections").json()["sections"]
+    assert body["runs"]["runs"][0]["run_id"] == RUN
+    assert body["status"]["now"] and "waiting" in body["status"]
+    assert body["catalog"]["catalog"] is None and body["catalog"]["version"]
+    assert set(body["controls"]) == {"settings"}
+    assert body["controls"]["settings"]["name"] == "settings"
+
+
+def test_start_gives_a_phone_without_review_its_session_and_nothing_else(rig) -> None:
+    rig.pair(scopes=("queue",))
+    rig.publish("one")
+
+    assert rig.phone.get("/api/start").json() == {
+        "session": rig.phone.get("/api/session").json(),
+        "sections": None,
+        "runs": None,
+        "status": None,
+        "catalog": None,
+        "controls": None,
+    }
+
+
+def test_start_gives_a_review_only_phone_no_queue_data(rig) -> None:
+    rig.pair()
+    rig.publish("one")
+    rig.sync.put("/sync/v1/catalog-sections/settings", json=_section(rig, "settings"))
+
+    body = rig.phone.get("/api/start").json()
+
+    assert body["catalog"] is None and body["controls"] is None
+    assert body["runs"]["runs"] and body["sections"]["sections"]
+
+
+def test_start_needs_a_session(rig) -> None:
+    assert rig.phone.get("/api/start").status_code == 401
+
+
+def test_start_leaves_out_what_the_phone_holds(rig) -> None:
+    rig.pair(scopes=("review", "queue"))
+    rig.publish("one")
+    rig.sync.put("/sync/v1/catalog-sections/settings", json=_section(rig, "settings"))
+    first = rig.phone.get("/api/start").json()
+    held = (
+        f"?sections_version={first['sections']['version']}&runs_version={first['runs']['version']}"
+        f"&catalog_version={first['catalog']['version']}&controls=settings:{first['controls']['settings']['revision']}"
+    )
+
+    again = rig.phone.get(f"/api/start{held}").json()
+
+    assert again["sections"]["unchanged"] and "sections" not in again["sections"]
+    assert again["runs"]["unchanged"] and "runs" not in again["runs"]
+    assert again["catalog"] == {"unchanged": True, "version": first["catalog"]["version"]}
+    assert (
+        again["controls"]["settings"]["unchanged"] and "body" not in again["controls"]["settings"]
+    )
+
+    rig.publish("two", run_id="20261125_111500_pack")
+    changed = rig.phone.get(f"/api/start{held}").json()
+    assert "unchanged" not in changed["runs"] and "unchanged" not in changed["sections"]
+
+
+def test_the_routes_start_combines_answer_as_before(rig) -> None:
+    rig.pair(scopes=("review", "queue"))
+    rig.publish("one")
+
+    for path in ("/api/session", "/api/runs", "/api/sections", "/api/status", "/api/catalog"):
+        assert rig.phone.get(path).status_code == 200, path
+    assert "version" not in rig.phone.get("/api/runs").json()
