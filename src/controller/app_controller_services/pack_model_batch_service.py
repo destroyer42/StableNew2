@@ -37,6 +37,7 @@ from src.controller.app_controller_services.pack_model_batch_recipes import (
     with_recipe,
 )
 from src.image_backends.model_policy_warnings import shown_model_warnings
+from src.pipeline.job_facts import facts_of
 from src.pipeline.policy_warnings import PolicyWarning, pending_warnings, with_provenance_metadata
 from src.services.duration_stats_service import STAGE_FALLBACK_SECONDS
 from src.utils.checkpoint_identity import checkpoint_key
@@ -331,7 +332,11 @@ def estimate_seconds(records: Iterable[Any], stats: Any = None) -> tuple[float, 
         estimate = None
         if stats is not None:
             try:
-                estimate = stats.get_estimate_for_chain(chain)
+                by_facts = getattr(stats, "estimate_for_facts", None)
+                found = (
+                    by_facts(facts_of(record)) if callable(by_facts) else None
+                )  # QUEUE-JOB-DETAILS
+                estimate = found[0] if found is not None else stats.get_estimate_for_chain(chain)
             except Exception:  # noqa: BLE001 - an unreadable history estimate falls back to defaults
                 estimate = None
         if estimate is not None:
