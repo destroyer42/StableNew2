@@ -224,6 +224,13 @@ frames). The rated pairs held no join and no blended frame, and their decoded fr
 differ between blend 0 and blend 4; nobody has rated them. The product's result sets the assembled movie as
 `video_primary_artifact`; whether any product screen reads the artifact list the way the harness did was not checked.
 
+**Recovery (18 Dec, ANIM-LONG-RECOVER, CPU only).** The harness now takes the joined movie from the sequence ledger
+(`tools/qualification/anim_long/joined.py`), not the first artifact, and drops the clip when it cannot prove it. The four joined originals
+were found in the existing job folders and verified (ledger and assembly manifest agree, SHA-256 matches, 24 fps, decoded frames
+257 and 237, joins at frames 89 and 173 for `a_armor_wave` and 121 for `c_fullbody_run`; blend 0 and blend 4 differ near every join).
+The fresh blind sitting is `anim-long-blend-joined` (folder `C:\Users\rob\qual\animlong\recover-joined`); the old `anim-long-blend`
+files, ratings and key are untouched. Not registered or sent in this task. Command: `--recover-joined`.
+
 **Whole-driver wall time:** 1,034 and 1,086 s for three parts, 1,114 and 1,122 s for two (the phone estimates 7 min per part).
 
 - **Follows:** keep the default reference strength and pose end. The cache is on by default on a 64 GB host since

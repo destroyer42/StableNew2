@@ -375,6 +375,10 @@ def _finished_run(tmp_path: Path, config: Path) -> tuple[Path, tuple[plan_mod.Ca
         digest="d",
         total_ram_gb=64.0,
         digest_frames=_digest_of_name,
+        select_joined=lambda raw, _job_id: {  # the fake clip stands in for a proven joined movie
+            "path": raw["video"]["path"],
+            "sha256": raw["video"]["sha256"],
+        },
     )
     return work, cases
 

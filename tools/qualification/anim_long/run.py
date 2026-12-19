@@ -25,6 +25,7 @@ from src.video.motion_source_preparation import STATUS_PREPARED
 from src.video.video_workflow_njr_builder import PREPARED_MOTION_SOURCE_FIELD
 from src.video.whole_driver_plan import driver_frames_at_rate
 from src.video.workflow_catalog_wan_animate2 import cache_variant
+from tools.qualification.anim_long import joined as joined_mod
 from tools.qualification.anim_long.plan import (
     CLIP_FRAMES,
     FPS,
@@ -302,6 +303,33 @@ def job_record(
     }
 
 
+def adopt_joined(
+    entry: dict[str, Any],
+    raw: Mapping[str, Any],
+    job_id: str,
+    select: Callable[[Mapping[str, Any], str], dict[str, Any]],
+) -> None:
+    """Point a whole-driver job's record at its verified joined movie, not at the first artifact (a segment clip).
+
+    When the movie cannot be proven the clip is dropped (``video_path`` None) and the reason recorded, so no sitting
+    can rate a segment by mistake."""
+
+    entry["first_artifact_path"] = entry.get("video_path")
+    try:
+        found = select(raw, job_id)
+    except joined_mod.JoinedRefused as error:
+        entry.update(
+            video_path=None, video_sha256=None, video_metrics=None, joined_error=str(error)
+        )
+        return
+    entry.update(
+        video_path=found["path"],
+        video_sha256=found["sha256"],
+        video_metrics=None,  # the capture's metrics were of the first artifact
+        joined={k: v for k, v in found.items() if k != "frame_md5"},
+    )
+
+
 def run_jobs(
     jobs: Sequence[Job],
     session: Session,
@@ -311,6 +339,7 @@ def run_jobs(
     total_ram_gb: float | None = None,
     rules: Any = None,
     digest_frames: Callable[[Path], str | None] = frames_digest,
+    select_joined: Callable[[Mapping[str, Any], str], dict[str, Any]] = joined_mod.select_joined,
 ) -> tuple[int, dict[str, Any]]:
     """Run ``jobs`` in order: submit one, run it, record it.  Stops at the first stop rule.  Returns
     ``(exit code, the run record)``; the record is also written to ``run.json`` after every job."""
@@ -339,6 +368,8 @@ def run_jobs(
         raw = session.run(job_id, job)
         raw.setdefault("wall_seconds", round(time.monotonic() - started, 1))
         entry = job_record(job, job_id, raw, total_ram_gb)
+        if job.arm.whole and entry["status"] == "completed":
+            adopt_joined(entry, raw, job_id, select_joined)
         path = entry.get("video_path")
         if entry["status"] == "completed" and path and Path(path).is_file():
             entry["frames_digest"] = digest_frames(Path(path))
@@ -368,6 +399,7 @@ __all__ = [
     "CapturingJobService",
     "RunSession",
     "SubmitRefused",
+    "adopt_joined",
     "Submitter",
     "compile_jobs",
     "frames_digest",
