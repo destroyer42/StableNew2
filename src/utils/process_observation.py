@@ -114,7 +114,7 @@ def observe_process_tree(root_pid: int) -> frozenset[tuple[int, float]] | None:
         root = psutil.Process(root_pid)
         members = [root, *root.children(recursive=True)]
         return frozenset((member.pid, round(member.create_time(), 2)) for member in members)
-    except (psutil.Error, OSError):  # evidence only
+    except (psutil.Error, OSError, AttributeError, TypeError):  # evidence only
         return None
 
 
