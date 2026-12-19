@@ -106,6 +106,19 @@ def _default_add_shutdown_listener(listener: Callable[[], None]) -> Any:
     return get_thread_registry().add_shutdown_listener(listener)
 
 
+def _default_identity_reader(runtime: str) -> str | None:
+    """The identity of the server StableNew's managed ComfyUI launch serves; raises when it cannot be observed."""
+
+    if runtime != "comfy":
+        raise OSError(f"no server identity for runtime {runtime!r}")
+    from src.video.comfy_process_manager import get_global_comfy_process_manager
+
+    manager = get_global_comfy_process_manager()
+    if manager is None or not manager.owns_process:
+        raise OSError("no owned ComfyUI launch to observe")
+    return manager.serving_identity()
+
+
 def _interpreter_running() -> bool:
     return threading.main_thread().is_alive()
 
@@ -121,7 +134,9 @@ class RuntimeWarmHold:
         shutdown_requested: Callable[[], bool] = _default_shutdown_requested,
         add_shutdown_listener: Callable[[Callable[[], None]], Any] = _default_add_shutdown_listener,
         interpreter_running: Callable[[], bool] = _interpreter_running,
+        identity_reader: Callable[[str], str | None] = _default_identity_reader,
     ) -> None:
+        self._identity_reader = identity_reader
         self._clock = clock
         self._spawn = spawn
         self._shutdown_requested = shutdown_requested
@@ -154,6 +169,11 @@ class RuntimeWarmHold:
 
         if seconds <= 0:
             raise ValueError("a warm hold needs a positive idle grace")
+        if identity is None:
+            try:
+                identity = self._identity_reader(str(runtime))
+            except Exception:  # noqa: BLE001 - an unobservable server is judged by its pid alone
+                identity = None
         if self._closed.is_set() or self._shutdown_requested():
             return {"held": False, "reason": "shutdown_requested"}
         self._listen_for_shutdown()
@@ -228,7 +248,9 @@ class RuntimeWarmHold:
             except Exception:  # noqa: BLE001 - an unreadable owner is never treated as warm
                 pid = None
             if (entry.runtime, entry.key) == wanted and pid is not None and int(pid) == entry.pid:
-                reason = self._identity_mismatch(entry, current_identity)
+                reason = self._identity_mismatch(
+                    entry, current_identity or (lambda: self._identity_reader(entry.runtime))
+                )
                 if reason is not None:
                     # Same launcher pid, but the server behind it is not the one that ran the last job, so its
                     # models are gone.  The process stays (it is serving); the job is judged cold, with the reason.

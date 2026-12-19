@@ -682,7 +682,6 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             runtime=RUNTIME_COMFY,
             key=claim_key(spec, self._warm_hold, self._workflow_registry),
             current_pid=self._owned_running_pid,
-            current_identity=self._owned_serving_identity,
         )
         if claim.status != "none":
             logger.info("Workflow '%s' warm-hold claim: %s", spec.workflow_id, claim.to_dict())
@@ -806,13 +805,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 }
             return self._release_owned_runtime()
 
-        try:
-            identity = self._owned_serving_identity()
-        except Exception:  # noqa: BLE001 - an unobservable server is judged by its pid alone
-            identity = None
         held = self._warm_hold.hold(
-            runtime=RUNTIME_COMFY, key=key, pid=pid, seconds=seconds, release=release_if_same_process,
-            identity=identity,
+            runtime=RUNTIME_COMFY, key=key, pid=pid, seconds=seconds, release=release_if_same_process
         )
         if not held.get("held"):
             logger.info("Warm hold not armed (%s); releasing as usual", held.get("reason"))
@@ -1401,18 +1395,6 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         except Exception:  # noqa: BLE001 - an unreadable manager means "not provably warm"
             return None
         return None
-
-    def _owned_serving_identity(self) -> str | None:
-        """``pid:start-time`` of the server answering for the owned launch, ``None`` if it does not answer.
-
-        Raises when it cannot be observed (or the manager cannot say): that gives no verdict, never "cold".
-        """
-
-        manager = self._resolve_process_manager()
-        reader = getattr(manager, "serving_identity", None)
-        if manager is None or not callable(reader) or not manager.owns_process:
-            raise OSError("no observable owned ComfyUI server")
-        return reader()
 
     def _resolve_process_manager(self) -> ComfyProcessManager | None:
         if self._process_manager is not None:
