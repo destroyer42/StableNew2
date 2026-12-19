@@ -9,7 +9,7 @@
 | Research branch | `research/gui-ux-850-experience-redesign` in the worktree `C:\Users\rob\projects\StableNew.worktrees\research-gui-ux-850` |
 | Research SHA | the SHA stated in the owner's kickoff message (also the final commit of the previous session's closeout). The session runs `git rev-parse HEAD` first and **stops if it differs** |
 | Code under test | `origin/main` `ed1e989f2149b01d16aef26d5f880326aeb250e0`. The research branch is `ed1e989f` plus documentation only, so `git diff --stat ed1e989f HEAD -- . ':!docs/research'` must be empty (assert it) |
-| Harness | `python -m tools.operator_journey` (section 11a/11b of `docs/Subsystems/Testing/TESTING_AND_CI.md`), windows driver, `simulated` mode, loopback fakes only |
+| Harness | `python -m tools.operator_journey` (section 11a of `docs/Subsystems/Testing/TESTING_AND_CI.md`), windows driver, `simulated` mode, loopback fakes only |
 | Evidence root | `~\StableNewAcceptance\` (outside the repository; sealed archives; never inside a checkout) |
 | Interpreter | the repository's Python 3.14 environment (not the Qt environment) |
 | Existing artifacts to reuse, not redo | everything under `docs/research/stablenew-experience/`; B1 results (EV-14); the Qt audit; the independent review; documentation validation |
