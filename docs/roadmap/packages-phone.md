@@ -29,21 +29,6 @@ Split before they start, if "Open first" names more than about six files or two 
 
 ## Work packages
 
-### PHONE-UX-09A. Lane items and clip review on the shared layout (change 9, part 1)
-
-```
-Work package PHONE-UX-09A: lane items and clip review on the shared layout. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: the five-zone layout is a shared piece of the core, and lane items and clip review use it with the same sides and swipes as the decide screen.
-Open first: the triage zone modules from PHONE-UX-07 and 08, static/features/lanes/item.js, static/features/lanes/lanes.css, static/features/clipreview/ (screen.js, frame.js, swipe.js), static/core/clipchips.js, static/core/clipratings.js, tests/phone_e2e/test_clip_review.py, the tests/phone_e2e/test_review_lanes_*.py files.
-Design:
-- Move the layout into the core as an item screen module that a feature fills in: stage content, tray chips, the buttons for left, middle and right, and which swipes decide. The core imports no feature, so the decide screen becomes its first user.
-- Lane item: Delete moves from the right to the left, with Favorite in the middle and Keep on the right. The screen gains swipes, previous, next and Info.
-- Clip review: Delete, Favorite, Keep. Rating chips say their state in words and are 44 px targets. Chips stay; no 1 to 5 scores.
-- One rule for swipes on every item screen: a swipe decides only when one item is on screen.
-Tests: sides and swipes on both screens; the stage keeps 75%; the lane and clip review tests stay green with positions updated.
-Merge: standing rule applies.
-```
-
 ### PHONE-UX-09B. Compare, stage pairs and clip groups (change 9, part 2)
 
 ```
