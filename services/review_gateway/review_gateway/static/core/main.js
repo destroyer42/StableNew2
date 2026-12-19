@@ -14,7 +14,7 @@ import { backTarget, refresh, refreshFor, register, route } from "./router.js";
 import { watchFirstPicture } from "./screen.js";
 import { goBack } from "./select.js";
 import { slots } from "./slots.js";
-import { startUp, useSaved } from "./start.js";
+import { LOST, startUp, useSaved } from "./start.js";
 import { applyUpdate, onUpdate, register as registerWorker } from "./sw-client.js";
 
 const REFRESH_MS = 20000;
@@ -86,7 +86,9 @@ async function start() {
   const drawn = route();
   bus.emit("app:started");
   await drawn;
-  if (await going) refresh(); // what was drawn from the saved lists is out of date
+  const started = await going;
+  if (started === LOST) bus.emit("session:lost"); // not paired: home was drawn from saved lists
+  else if (started) refresh(); // what was drawn from the saved lists is out of date
   startLive();
 }
 

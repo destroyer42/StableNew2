@@ -10,6 +10,7 @@ import { beginStart, prime } from "./prime.js";
 import { heldScopes, setScopes } from "./session.js";
 import { readSetting, writeSetting } from "./settings.js";
 
+export const LOST = "lost"; // what startUp resolves to when the gateway says this phone is not paired
 const SAVED_KEY = "rg.start"; // {address, sections, status, scopes}: what the last start brought
 const SEEN_KEY = "rg.seen"; // the home screen's: section -> when this phone last opened it
 const LISTS = 500; // the size of the page the home screen reads (the gateway's bound)
@@ -67,7 +68,7 @@ function hold(data, saved) {
   }
 }
 
-// The one call. Resolves to whether what home drew from the saved lists is out of date (and so is drawn again).
+// The one call. Resolves to LOST, or to whether what home drew from the saved lists is out of date (and so is drawn again).
 export function startUp(saved) {
   const query = new URLSearchParams({ ...readSetting(SEEN_KEY, {}), groups: "1", limit: String(FIRST_RUNS) });
   if (saved?.sections?.version) query.set("sections_version", saved.sections.version);
@@ -87,7 +88,12 @@ export function startUp(saved) {
             JSON.stringify(grants) !== JSON.stringify(data.session?.scopes || [])),
       );
     },
-    () => false, // an older gateway, none to reach, or not paired: each read asks for itself
+    (error) => {
+      // Not paired (or revoked): home was drawn from the saved lists, which api() has just forgotten; main.js sends the
+      // phone to pairing once the features (and so the pairing screen) are in place.
+      // Only a 404 means an older gateway; every other failure leaves each read to ask for itself.
+      return error?.status === 401 ? LOST : false;
+    },
   );
   return beginStart(going);
 }
