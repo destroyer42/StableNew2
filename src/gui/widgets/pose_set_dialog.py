@@ -39,8 +39,10 @@ class PoseSetDialog(tk.Toplevel):
         self.title("Make pose set")
         self.transient(parent)
         if maker is None:
-            from src.conditioning.pose_set_service import make_pose_set as maker
-        self._maker = maker
+            from src.conditioning.pose_set_service import make_pose_set
+
+            maker = make_pose_set
+        self._maker: Callable[..., Any] = maker
         self._registry_factory = registry_factory
         self._on_done = on_done
         self._results: queue.Queue[tuple[Any, Exception | None]] = queue.Queue()
