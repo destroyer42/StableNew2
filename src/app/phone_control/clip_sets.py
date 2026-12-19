@@ -22,6 +22,9 @@ from src.video.finishing_controls import (
     DEFAULT_SMOOTH_FACTOR,
     DEFAULT_SMOOTH_METHOD,
     DEFAULT_UPSCALE,
+    DIRECTION_AUTO,
+    DIRECTION_CHOICES,
+    NUMBER_KNOBS,
     SMOOTH_FACTOR_CHOICES,
     SMOOTH_METHOD_CHOICES,
     UPSCALE_CHOICES,
@@ -59,6 +62,8 @@ LABELS: Final[Mapping[str, str]] = {
     "smooth_factor": "Smoothing factor",
     "upscale": "Upscale",
     "deflicker": "Deflicker",
+    "deflicker_direction": "Deflicker direction",  # VIDEO-13-JOB-INPUTS: same names as the PC's Finish fold
+    **{key: label for key, label, *_rest in NUMBER_KNOBS},
     "helpers": "Helpers",
     "more_motion": "More motion",
     "less_motion": "Less motion",
@@ -187,6 +192,28 @@ def finishing_entries() -> list[dict[str, Any]]:
             "toggle",
             default=DEFAULT_DEFLICKER,
             group="advanced",
+        ),
+        entry(
+            "deflicker_direction",
+            LABELS["deflicker_direction"],
+            "choice",
+            choices=choices(DIRECTION_CHOICES),
+            default=DIRECTION_AUTO,
+            group="advanced",
+        ),
+        # Blank = the node's own default; a value only counts while its pass is on.
+        *(
+            entry(
+                key,
+                label,
+                "number",
+                minimum=low,
+                maximum=high,
+                step=step,
+                help=f"Blank keeps the pass's own value ({default:g}).",
+                group="advanced",
+            )
+            for key, label, low, high, step, default in NUMBER_KNOBS
         ),
     ]
 

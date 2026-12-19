@@ -31,6 +31,8 @@ from src.video.comfy_finishing_passes import (
     build_deflicker_prompt,
     build_film_prompt,
     build_relayvsr_prompt,
+    checked_deflicker,
+    checked_detail,
     pass_install_issues,
     pass_refusal,
     requested_passes,
@@ -403,10 +405,14 @@ class ComfyFinishingSteps:
 
         def graph(video_name: str, _guide_name: str | None) -> dict[str, Any]:
             build = build_relayvsr_prompt if relayvsr else build_upscale_prompt
+            extra = {}
+            if relayvsr and (detail := checked_detail(upscale.get("detail"))) is not None:
+                extra["detail"] = detail
             return build(
                 video_name,
                 seed=int(upscale["seed"]),
                 filename_prefix=f"stablenew/upscale_{request.job_id or 'clip'}",
+                **extra,
             )
 
         try:
@@ -447,6 +453,7 @@ class ComfyFinishingSteps:
         """VIDEO-13A: the Deflicker pass; as many frames out as in."""
 
         _raise_if_cancelled(request.cancel_token, "before the deflicker")
+        knobs = checked_deflicker(block)
         self._unload_owned_models(client)
         deflickered, prompt_id = self._run_frame_pass(
             pipeline,
@@ -461,6 +468,7 @@ class ComfyFinishingSteps:
                 video_name,
                 guide_name=guide_name,
                 filename_prefix=f"stablenew/deflicker_{request.job_id or 'clip'}",
+                **knobs,
             ),
         )
         return deflickered, {

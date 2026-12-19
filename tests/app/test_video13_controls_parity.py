@@ -14,6 +14,9 @@ from src.app.phone_control import clip_sets, clips
 from src.gui.views.video_workflow_finish_panel_v2 import FinishOptionsPanel
 from src.video.clip_finishing import normalize_finishing
 from src.video.finishing_controls import (
+    DIRECTION_AUTO,
+    DIRECTION_CHOICES,
+    NUMBER_KNOBS,
     SMOOTH_FACTOR_CHOICES,
     SMOOTH_METHOD_CHOICES,
     UPSCALE_CHOICES,
@@ -37,7 +40,25 @@ CASES = [
     {"deflicker": True},
     {"smooth": False, "smooth_method": "film", "upscale": "relayvsr", "deflicker": True},
     {"smooth_method": "film", "smooth_factor": "4", "upscale": "relayvsr", "deflicker": True},
+    {"upscale": "relayvsr", "upscale_detail": 0.5},
+    {"deflicker": True, "deflicker_strength": 4.5},
+    {"deflicker": True, "deflicker_direction": "forward", "deflicker_threshold": 0.3},
+    {
+        "upscale": "relayvsr",
+        "upscale_detail": 0.25,
+        "deflicker": True,
+        "deflicker_strength": 2,
+        "deflicker_direction": "bidirectional",
+        "deflicker_threshold": 0,
+    },
+    {"deflicker_strength": 9, "upscale_detail": 0.5},  # knobs of passes that are off write nothing
 ]
+_KNOB_KEYS = (
+    "upscale_detail",
+    "deflicker_strength",
+    "deflicker_threshold",
+    "deflicker_direction",
+)
 
 
 def _panel_fields(panel: FinishOptionsPanel, case: dict[str, Any]) -> dict[str, Any]:
@@ -55,6 +76,11 @@ def _panel_fields(panel: FinishOptionsPanel, case: dict[str, Any]) -> dict[str, 
     panel.deflicker_var.set(bool(case.get("deflicker")))
     panel.smooth_method_var.set(labels["smooth_method"][case.get("smooth_method", "rife")])
     panel.smooth_factor_var.set(labels["smooth_factor"][case.get("smooth_factor", "auto")])
+    for key in _KNOB_KEYS[:3]:
+        panel.knob_vars[key].set("" if key not in case else str(case[key]))
+    panel.direction_var.set(
+        dict(DIRECTION_CHOICES)[case.get("deflicker_direction", DIRECTION_AUTO)]
+    )
     fields: dict[str, Any] = {}
     interpolation = panel.interpolation_value(case.get("smooth", True))
     if interpolation is not None:
@@ -73,12 +99,18 @@ def test_defaults_build_the_fields_they_always_did() -> None:
 
 def test_the_job_reads_what_the_controls_write() -> None:
     fields = controls_form_fields(
-        smooth_method="film", smooth_factor="4", upscale="relayvsr", deflicker=True
+        smooth_method="film",
+        smooth_factor="4",
+        upscale="relayvsr",
+        deflicker=True,
+        knobs={"upscale_detail": 0.5, "deflicker_strength": 2, "deflicker_direction": "forward"},
     )
     smoothing = normalize_interpolation_request(fields["interpolation"])
     assert (smoothing.method, smoothing.multiplier) == ("film", 4)
     request = normalize_finishing(fields["finishing"])
     assert (request.upscale, request.upscale_method, request.deflicker) == (True, "relayvsr", True)
+    assert request.upscale_detail == 0.5
+    assert dict(request.deflicker_knobs) == {"strength": 2.0, "direction": "forward"}
 
 
 @pytest.mark.parametrize("value", ["3", "8", "x"])
@@ -105,6 +137,7 @@ def test_the_pc_panel_builds_the_same_fields_as_the_shared_function(tk_root, cas
         smooth_factor=case.get("smooth_factor", "auto"),
         upscale=case.get("upscale", "off"),
         deflicker=bool(case.get("deflicker")),
+        knobs={key: case[key] for key in _KNOB_KEYS if key in case},
     )
     assert _panel_fields(panel, case) == expected
 
@@ -142,7 +175,21 @@ def test_the_phone_ask_builds_the_same_fields_as_the_pc_panel(
 
 def test_the_phone_set_lists_the_four_controls_with_the_shared_defaults() -> None:
     entries = {item["key"]: item for item in clip_sets.finishing_entries()}
-    assert set(entries) == {"smooth_method", "smooth_factor", "upscale", "deflicker"}
+    assert set(entries) == {
+        "smooth_method",
+        "smooth_factor",
+        "upscale",
+        "deflicker",
+        "deflicker_direction",
+        *_KNOB_KEYS[:3],
+    }
+    for key, _label, low, high, step, _default in NUMBER_KNOBS:
+        assert (entries[key]["min"], entries[key]["max"], entries[key]["step"]) == (low, high, step)
+        assert "default" not in entries[key]  # blank: the pass's own value
+    assert [c["id"] for c in entries["deflicker_direction"]["choices"]] == [
+        k for k, _ in DIRECTION_CHOICES
+    ]
+    assert entries["deflicker_direction"]["default"] == DIRECTION_AUTO
     for key, table in (
         ("smooth_method", SMOOTH_METHOD_CHOICES),
         ("smooth_factor", SMOOTH_FACTOR_CHOICES),
@@ -155,7 +202,9 @@ def test_the_phone_set_lists_the_four_controls_with_the_shared_defaults() -> Non
 
 def test_the_phone_sheet_lists_match_the_python_tables() -> None:
     text = (CLIPS_JS / "finishing.js").read_text(encoding="utf-8")
-    for table in (SMOOTH_METHOD_CHOICES, SMOOTH_FACTOR_CHOICES, UPSCALE_CHOICES):
+    for key, label, low, high, step, default in NUMBER_KNOBS:
+        assert f'["{key}", "{label}", {low:g}, {high:g}, {step:g}, {default:g}]' in text
+    for table in (SMOOTH_METHOD_CHOICES, SMOOTH_FACTOR_CHOICES, UPSCALE_CHOICES, DIRECTION_CHOICES):
         for key, label in table:
             assert f'["{key}", "{label}"]' in text
 
@@ -163,7 +212,11 @@ def test_the_phone_sheet_lists_match_the_python_tables() -> None:
 def test_a_saved_form_restores_the_panel(tk_root) -> None:
     panel = FinishOptionsPanel(tk_root, on_change=lambda: None)
     fields = controls_form_fields(
-        smooth_method="film", smooth_factor="4", upscale="relayvsr", deflicker=True
+        smooth_method="film",
+        smooth_factor="4",
+        upscale="relayvsr",
+        deflicker=True,
+        knobs={"upscale_detail": 0.5, "deflicker_strength": 2, "deflicker_direction": "forward"},
     )
     panel.restore(fields["finishing"], fields["interpolation"])
     assert (panel.upscale_choice(), panel.smooth_method(), panel.smooth_factor()) == (
@@ -172,5 +225,17 @@ def test_a_saved_form_restores_the_panel(tk_root) -> None:
         "4",
     )
     assert panel.deflicker_var.get() is True
+    assert panel.value() == fields["finishing"]
+    assert panel.value()["deflicker_direction"] == "forward"
     panel.restore(None)
     assert panel.value() is None and panel.interpolation_value(True) == {"enabled": True}
+
+
+def test_typed_text_out_of_range_reaches_the_job_check_as_typed(tk_root) -> None:
+    panel = FinishOptionsPanel(tk_root, on_change=lambda: None)
+    panel.deflicker_var.set(True)
+    panel.knob_vars["deflicker_threshold"].set("5")
+    block = panel.value()
+    assert block is not None and block["deflicker_threshold"] == "5"
+    with pytest.raises(ValueError):
+        normalize_finishing(block)
