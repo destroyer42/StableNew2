@@ -12,7 +12,9 @@
   touch-action: pan-x;
   font-size: var(--text-s);
 }
-.cr-row button { flex: none; white-space: nowrap; padding: var(--s1) var(--s3); font-size: var(--text-s); border-radius: 1rem; }
+.cr-row button { flex: none; white-space: nowrap; min-height: var(--target); padding: var(--s1) var(--s3); font-size: var(--text-s); border-radius: 1.4rem; }
+/* PHONE-UX-09A-3: a chip says its state in words and is a 44 px target: the row grows to fit it. */
+.cr-ratings { height: auto; }
 .cr-ratings > :first-child { margin-left: auto; }
 .cr-ratings > :last-child { margin-right: auto; }
 .cr-ratings button[data-value="good"], .cr-ratings button[data-value="yes"] { background: var(--keep); color: var(--on-fill); border-color: var(--keep); }

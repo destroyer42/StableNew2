@@ -122,12 +122,12 @@ def test_the_chips_and_the_not_saved_list_say_what_was_rated() -> None:
         """
     )
     assert found == [
-        "Motion ·",
-        "Motion ✓",
-        "Motion ✗",
-        "Action yes",
-        "Action partly",
-        "Action no",
+        "Motion: not set",
+        "Motion: good",
+        "Motion: bad",
+        "Action: yes",
+        "Action: partly",
+        "Action: no",
         "Motion good · Action partly",
         "",
         "",
