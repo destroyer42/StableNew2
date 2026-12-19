@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from src.app.review_gateway_details import CLIP_REFUSALS, DETAILS  # noqa: F401
 from src.pipeline.output_naming import DESCRIPTIVE_NAME
 from src.review.clip_review import ClipReview, parse_clip_review
 from src.review.review_lists import ALBUM_ID, ENTRY_ID, MAX_ALBUM_NAME, MAX_NOTE, LaneRequest
@@ -270,42 +271,6 @@ STEPS = frozenset({"prepare", "confirm", "queue"})
 #: An answer that is not final yet: the record is neither recorded nor acknowledged and is asked again later.
 IN_PROGRESS = "in_progress"
 MAX_SEEDS = 8
-#: BUG-CONTINUE-CLIP: why a video has no job to continue from. A gateway without the ``clip_refusals`` feature refuses
-#: an acknowledgement that names one, so it is sent ``provenance_unverified`` instead.
-CLIP_REFUSALS = frozenset({"clip_job_unfinished", "clip_job_unknown", "clip_not_generated"})
-#: Why an action could not be prepared or admitted (``receipt.detail``): closed codes, never compiler text.
-DETAILS = (
-    CLIP_REFUSALS
-    | frozenset(
-        {
-            "not_an_image",
-            "source_changed",
-            "provenance_unverified",
-            "recipe_not_variable",
-            "model_unavailable",
-            "not_registered",  # PHONE-RERUN: the recorded model or workflow version is no longer registered
-            "model_family_refused",
-            "adetailer_unavailable",
-            "detector_unavailable",
-            "operation_unsupported",
-            "not_a_take",
-            "choice_unavailable",
-            "no_change",
-            "prompt_required",
-            "setting_unknown",
-            "setting_invalid",
-            "attest_required",
-            "settings_stale",
-            "control_unavailable",
-            "assist_unavailable",
-            "size_unsupported",
-            "video_unavailable",
-            "app_busy",
-            "app_shutting_down",
-            "compile_failed",
-        }
-    )
-)
 #: ``none``: a control that queues nothing (saving a recipe, a queue operation).
 QUEUE_POSITIONS = frozenset({"next", "last", "none"})
 MAX_SUMMARY_LINES = 8
