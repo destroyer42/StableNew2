@@ -28,6 +28,7 @@ from src.pipeline.history_variation_marker import VARIATION_SCHEMA
 from src.pipeline.njr_core_v26 import thaw_json
 from src.video.clip_finishing import FINISHING_KEY, UPSCALE_RELAYVSR, normalize_finishing
 from src.video.comfy_finishing_passes import RELAYVSR_PASS
+from src.video.finishing_controls import DEFAULT_SMOOTH_METHOD
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     MOTION_PHRASE_MAX,
@@ -569,8 +570,7 @@ def rerun_form_state(snapshot: IntentSnapshot) -> dict[str, Any]:
         form["output_route"] = snapshot.output_route
     if snapshot.smoothing:
         form["interpolation"] = {"enabled": True}
-        if snapshot.smoothing_method:
-            form["interpolation"]["method"] = snapshot.smoothing_method
+        form["interpolation"]["method"] = snapshot.smoothing_method or DEFAULT_SMOOTH_METHOD
         if snapshot.smoothing_multiplier:
             form["interpolation"]["multiplier"] = snapshot.smoothing_multiplier
     if snapshot.operator_controls:
