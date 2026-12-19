@@ -14,6 +14,8 @@ Motion words), so the same value is not shown twice.
 
 from __future__ import annotations
 
+from functools import partial
+
 import tkinter as tk
 from collections.abc import Callable, Mapping
 from tkinter import ttk
@@ -150,7 +152,7 @@ class WorkflowControlsPanel(ttk.LabelFrame):
         for label, path in found:
             menu.add_command(
                 label=label,
-                command=lambda p=path: self._take_path(name, p),
+                command=partial(self._take_path, name, path),
             )
         if not found:
             menu.add_command(
