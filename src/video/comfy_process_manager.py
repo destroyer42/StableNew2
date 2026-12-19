@@ -6,6 +6,8 @@ import logging
 import os
 import re
 import subprocess
+import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from ipaddress import ip_address
@@ -74,6 +76,56 @@ class ComfyProcessExited(RuntimeError):
     """The owned ComfyUI exited under a submitted prompt (typed for the queue's backend containment)."""
 
 
+# Seconds between looks at the launch tree while the exit watcher waits for the launcher to exit.
+_EXIT_WATCH_POLL_SECONDS = 10.0
+
+
+def _available_ram_gb() -> float | None:
+    try:
+        import psutil
+
+        return round(float(psutil.virtual_memory().available) / 1e9, 1)
+    except Exception:  # noqa: BLE001 - evidence only
+        return None
+
+
+def _observe_process_tree(root_pid: int) -> frozenset[tuple[int, float]] | None:
+    """The launcher and its live descendants as ``(pid, start time)``; ``None`` when they cannot be read."""
+
+    try:
+        import psutil
+
+        root = psutil.Process(root_pid)
+        members = [root, *root.children(recursive=True)]
+        return frozenset((member.pid, round(member.create_time(), 2)) for member in members)
+    except Exception:  # noqa: BLE001 - evidence only
+        return None
+
+
+def _listener_identity(root_pid: int, port: int, *, include_descendants: bool) -> str | None:
+    """``pid:start-time`` of the single process of the launch tree that listens on ``port``."""
+
+    import psutil
+
+    try:
+        root = psutil.Process(root_pid)
+        tree = {root.pid: root}
+        if include_descendants:
+            tree.update({child.pid: child for child in root.children(recursive=True)})
+        owners = {
+            connection.pid
+            for connection in psutil.net_connections(kind="tcp")
+            if connection.status == psutil.CONN_LISTEN and connection.laddr.port == port
+        }
+        listening = sorted(owners & set(tree))
+        if not listening:
+            return None
+        member = tree[listening[0]]
+        return f"{member.pid}:{member.create_time():.0f}"
+    except psutil.Error as exc:
+        raise OSError("Could not observe the ComfyUI listener.") from exc
+
+
 _GLOBAL_COMFY_PROCESS_MANAGER: ComfyProcessManager | None = None
 # Evidence only: the launch configuration of the newest manager this process created. ``stop()`` unregisters a manager
 # (so a released runtime has no owner), but the manager the workflow backend keeps relaunches from this same
@@ -107,6 +159,11 @@ class ComfyProcessManager:
         self._verified_attention_profile: str | None = None
         self._last_tails: tuple[list[str], list[str]] = ([], [])
         self._stopped = False
+        self._launched_at: float | None = None
+        self._stop_requested_by: str | None = None
+        self._observe_tree = _observe_process_tree
+        self._available_ram_gb = _available_ram_gb
+        self._exit_poll_seconds = _EXIT_WATCH_POLL_SECONDS
         _GLOBAL_COMFY_PROCESS_MANAGER = self
 
     @property
@@ -342,6 +399,15 @@ class ComfyProcessManager:
         self._launch_attention_profile = attention_profile
         self._verified_attention_profile = None
         self._stopped = False
+        self._stop_requested_by = None
+        self._launched_at = time.monotonic()
+        logger.info(
+            "ComfyUI launched: pid=%s contained=%s available_ram_gb=%s",
+            process.pid,
+            managed.contained,
+            self._available_ram_gb(),
+        )
+        self._start_exit_watch(managed, process)
         # stop() unregisters this manager; a relaunch must re-register it, or the owned process
         # it just started would be invisible to runtime transitions (PR-RUNTIME-100) that look
         # the Comfy owner up through get_global_comfy_process_manager().
@@ -349,12 +415,86 @@ class ComfyProcessManager:
         _GLOBAL_COMFY_PROCESS_MANAGER = self
         return process
 
-    def stop(self, *, grace_seconds: float = 5.0) -> bool:
+    def serving_identity(self) -> str | None:
+        """``pid:start-time`` of the process that answers on this launch's port, or ``None`` when nothing healthy does.
+
+        The pid StableNew tracks is the (contained) venv launcher; the serving interpreter is its child and can be
+        replaced while the launcher stays alive, so a warm claim compares this, not the launcher pid.  Raises
+        ``OSError`` when the listener cannot be observed at all (no verdict).
+        """
+
+        root = self.pid
+        if root is None or not self.is_running():
+            return None
+        base_url = self._configured_base_url()
+        if probe_comfy_endpoint(base_url, timeout=0.5) != "healthy":
+            return None
+        port = urlsplit(base_url).port
+        if port is None:
+            raise OSError("the ComfyUI endpoint has no explicit port")
+        found = _listener_identity(root, port, include_descendants=self.contained)
+        if found is None:
+            raise OSError("no listener of the owned launch tree was found")
+        return found
+
+    def _start_exit_watch(self, managed: ManagedProcess, process: Any) -> None:
+        """Log every exit of this launch and every replacement of its serving child (who asked, code, uptime, RAM)."""
+
+        launched_at = self._launched_at or time.monotonic()
+        pid = process.pid
+
+        def watch() -> None:
+            known = self._observe_tree(pid)
+            while True:
+                try:
+                    code = process.wait(timeout=self._exit_poll_seconds)
+                except subprocess.TimeoutExpired:
+                    code = None
+                except Exception:  # noqa: BLE001 - a fake or closed handle: fall back to polling
+                    code = process.poll()
+                    time.sleep(self._exit_poll_seconds)
+                if code is None and process.poll() is None:
+                    now = self._observe_tree(pid)
+                    if known is not None and now is not None and now != known:
+                        gone = sorted(set(known) - set(now))
+                        new = sorted(set(now) - set(known))
+                        if gone:
+                            logger.warning(
+                                "ComfyUI serving process replaced under the launcher: launcher_pid=%s gone=%s new=%s "
+                                "uptime_s=%.0f available_ram_gb=%s stop_requested_by=%s",
+                                pid,
+                                gone,
+                                new,
+                                time.monotonic() - launched_at,
+                                self._available_ram_gb(),
+                                self._stop_requested_by or "nobody",
+                            )
+                    if now is not None:
+                        known = now
+                    continue
+                requested = self._stop_requested_by
+                (logger.info if requested else logger.warning)(
+                    "ComfyUI process exited: pid=%s exit_code=%s uptime_s=%.0f available_ram_gb=%s requested_by=%s",
+                    pid,
+                    code if code is not None else process.poll(),
+                    time.monotonic() - launched_at,
+                    self._available_ram_gb(),
+                    requested or "unexpected (not asked by StableNew)",
+                )
+                return
+
+        try:
+            threading.Thread(target=watch, name=f"ComfyExitWatch-{pid}", daemon=True).start()
+        except Exception:  # noqa: BLE001 - evidence only; never block a launch
+            logger.debug("Could not start the ComfyUI exit watcher", exc_info=True)
+
+    def stop(self, *, grace_seconds: float = 5.0, reason: str = "requested") -> bool:
         global _GLOBAL_COMFY_PROCESS_MANAGER
         if self._stopped:
             return True
         managed = self._managed
         if managed is not None:
+            self._stop_requested_by = f"StableNew ({reason})"
             process = managed.process
             managed.stop(grace_seconds=grace_seconds)
             self._last_tails = (managed.stdout_tail(), managed.stderr_tail())
@@ -434,7 +574,7 @@ class ComfyProcessManager:
                 )
             if cancel_token is not None:
                 cancel_token.check_cancelled()
-            self.stop()
+            self.stop(reason="health check failed")
         if cancel_token is not None:
             cancel_token.check_cancelled()
         self.start(required_flags=required_flags, attention_profile=attention_profile)
@@ -449,7 +589,7 @@ class ComfyProcessManager:
     ) -> bool:
         if not self.owns_process:
             return False
-        self.stop()
+        self.stop(reason="restart")
         self.start()
         if not wait_ready:
             return True

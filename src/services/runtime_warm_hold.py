@@ -35,6 +35,8 @@ logger = logging.getLogger(__name__)
 
 CLAIM_WARM = "warm"
 CLAIM_RELEASED = "released"
+#: The held process is still owned, but the server behind it is not the one that ran the last job.
+CLAIM_COLD = "cold"
 CLAIM_NONE = "none"
 
 #: Longest single wait of the watcher, so it notices interpreter shutdown promptly.
@@ -52,6 +54,7 @@ class WarmHoldClaim:
     pid: int | None = None
     idle_seconds: float | None = None
     release: Mapping[str, Any] | None = None
+    reason: str | None = None
 
     @property
     def warm(self) -> bool:
@@ -67,6 +70,8 @@ class WarmHoldClaim:
             record["idle_seconds"] = round(self.idle_seconds, 1)
         if self.release is not None:
             record["release"] = dict(self.release)
+        if self.reason is not None:
+            record["reason"] = self.reason
         return record
 
 
@@ -79,6 +84,7 @@ class _Hold:
     held_at: float
     release: ReleaseFn
     generation: int
+    identity: str | None = None
     cancelled: threading.Event = field(default_factory=threading.Event)
 
 
@@ -138,6 +144,7 @@ class RuntimeWarmHold:
         pid: int,
         seconds: float,
         release: ReleaseFn,
+        identity: str | None = None,
     ) -> dict[str, Any]:
         """Keep ``pid`` warm for ``seconds`` of idle time. ``held`` is False when it could not be armed.
 
@@ -163,6 +170,7 @@ class RuntimeWarmHold:
                 held_at=self._clock(),
                 release=release,
                 generation=self._generation,
+                identity=identity,
             )
             self._hold = entry
         try:
@@ -202,6 +210,7 @@ class RuntimeWarmHold:
         runtime: str,
         key: Sequence[str],
         current_pid: Callable[[], int | None],
+        current_identity: Callable[[], str | None] | None = None,
     ) -> WarmHoldClaim:
         """Take whatever is held. Warm only for the same runtime and key on the very same owned process.
 
@@ -219,6 +228,24 @@ class RuntimeWarmHold:
             except Exception:  # noqa: BLE001 - an unreadable owner is never treated as warm
                 pid = None
             if (entry.runtime, entry.key) == wanted and pid is not None and int(pid) == entry.pid:
+                reason = self._identity_mismatch(entry, current_identity)
+                if reason is not None:
+                    # Same launcher pid, but the server behind it is not the one that ran the last job, so its
+                    # models are gone.  The process stays (it is serving); the job is judged cold, with the reason.
+                    logger.warning(
+                        "Warm hold of %s pid %s is cold: %s (held %.0f s)",
+                        entry.runtime,
+                        entry.pid,
+                        reason,
+                        idle,
+                    )
+                    return WarmHoldClaim(
+                        CLAIM_COLD,
+                        held_key=entry.key,
+                        pid=entry.pid,
+                        idle_seconds=idle,
+                        reason=reason,
+                    )
                 return WarmHoldClaim(
                     CLAIM_WARM, held_key=entry.key, pid=entry.pid, idle_seconds=idle
                 )
@@ -230,6 +257,25 @@ class RuntimeWarmHold:
                 idle_seconds=idle,
                 release=outcome,
             )
+
+    @staticmethod
+    def _identity_mismatch(
+        entry: _Hold, current_identity: Callable[[], str | None] | None
+    ) -> str | None:
+        """Why the held server is no longer the one that ran the last job, or ``None`` (same, or not checkable)."""
+
+        if entry.identity is None or current_identity is None:
+            return None  # nothing was recorded to compare: keep the pid-only judgement
+        try:
+            now = current_identity()
+        except Exception:  # noqa: BLE001 - an unobservable listener gives no verdict: keep the pid-only judgement
+            logger.debug("Could not read the held server's identity", exc_info=True)
+            return None
+        if now is None:
+            return "the server no longer answers or listens"
+        if now != entry.identity:
+            return f"the serving process changed (was {entry.identity}, now {now})"
+        return None
 
     def end(self, *, reason: str) -> dict[str, Any] | None:
         """Release whatever is held (another runtime or job is being prepared). ``None`` when nothing was."""
