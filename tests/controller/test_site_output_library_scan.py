@@ -39,7 +39,12 @@ def browse(catalog, **query):
     return _library(catalog, "query_v2", **query)
 
 
-def wait_for(action, predicate, timeout=4):
+# Only a give-up limit for a starved runner (the old 4 s limit failed once on hosted CI shard 4, in the preview
+# cache test): a passing run returns as soon as the predicate holds and never waits this long.
+GIVE_UP = 60
+
+
+def wait_for(action, predicate, timeout=GIVE_UP):
     end = monotonic() + timeout
     while True:
         result = action()
