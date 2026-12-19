@@ -35,6 +35,7 @@ from src.app import review_gateway_settings as rework_settings
 from src.app.phone_control import run_pack
 from src.app.phone_control import sections_recipes as recipe_sections
 from src.app.phone_control.plan import ControlContext, Section
+from src.app.phone_control.pose_set import pose_section as pose_set_section
 from src.app.phone_control.sections import envelope, settings_section
 from src.app.phone_control.sections_engines import engines_section
 from src.app.phone_control.sections_learned import learned_section
@@ -888,6 +889,19 @@ def seed(client: GatewayClient) -> int:
         "recipes", envelope(recipes_fixture(), datetime.now(UTC))
     ):
         print("published sample recipes")
+    # REFPACK-POSE-SET: the OpenPose poses row under More; staging has no PC, so a few of the set as already made.
+    if {"catalog_sections", "pose_set"} <= features and client.send_catalog_section(
+        "pose_set",
+        envelope(
+            pose_set_section(
+                lambda: tuple(
+                    f"app_made/refpack_{body}_yaw00.png" for body in ("stand", "apose", "wave")
+                )
+            ),
+            datetime.now(UTC),
+        ),
+    ):
+        print("published the OpenPose pose set")
     return EXIT_OK
 
 

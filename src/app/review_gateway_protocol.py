@@ -213,6 +213,8 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "clip_batch": frozenset({"settings", "settings_version", "recipe", "item_motion"}),
     # MORE-INFO-2: More info's full prompt and settings; read only, prepare only.
     "item_settings": frozenset(),
+    # REFPACK-POSE-SET: draw the pinned OpenPose set; ``bodies`` and ``angles`` are ids, ``size`` is [width, height].
+    "pose_set": frozenset({"bodies", "angles", "size"}),
 }
 CONTROLS = frozenset(CONTROL_PARAMS)
 #: What each control may be about (the member that names it; ``""`` is the empty target of a queue-wide op).
@@ -231,6 +233,7 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
     "use_frame": frozenset({"item"}),
     "clip_batch": frozenset({"items"}),
     "item_settings": frozenset({"item"}),
+    "pose_set": frozenset({""}),
 }
 #: REVIEW-LANES: the most items one ``lane_op`` names; PHONE-BATCH OD-B1: the most one batch action takes.
 MAX_LANE_ITEMS = 50
@@ -239,6 +242,7 @@ CONTROL_STEPS: Mapping[str, frozenset[str]] = {
     "assist": frozenset({"prepare"}),
     "queue_op": frozenset({"prepare", "confirm"}),
     "item_settings": frozenset({"prepare"}),
+    "pose_set": frozenset({"prepare", "confirm"}),
 }
 #: Members a confirm may repeat beside its prepare reference.
 CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
@@ -250,7 +254,7 @@ CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
 #: RECIPES-2; ``motions`` is PHONE-MOTION PM-2.
 SECTION_NAME = re.compile(
     r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist"
-    r"|ai_looks|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
+    r"|pose_set|ai_looks|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
     r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|recipes/[0-9]{1,3}|recipe_forms"
 )
 _PACK_ID = re.compile(r"[0-9a-f]{16}")

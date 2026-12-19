@@ -31,6 +31,7 @@ CONTROLS = (
     "use_frame",
     "clip_batch",
     "item_settings",
+    "pose_set",
 )
 #: The design's own examples (5.3), and one for each control it gives none for.
 EXAMPLES = {
@@ -83,6 +84,16 @@ EXAMPLES = {
     "use_frame": ({"item": ITEM}, {"step": "prepare", "frame": "at", "time_s": 3}),
     # MORE-INFO-2: More info's full prompt and settings; read only, so prepare only.
     "item_settings": ({"item": ITEM}, {"step": "prepare"}),
+    # REFPACK-POSE-SET: no target; ids of the set's bodies and angles, and a size.
+    "pose_set": (
+        {},
+        {
+            "step": "prepare",
+            "bodies": ["stand"],
+            "angles": ["yaw00", "yawm30"],
+            "size": [768, 1024],
+        },
+    ),
     "clip_batch": (
         {"items": [ITEM, {"library_id": "d" * 32, "sha256": "e" * 64}]},
         {
@@ -212,6 +223,9 @@ def test_a_confirm_names_only_its_prepare_and_a_queue_op_may_repeat_its_op():
         ("use_frame", {"items": [ITEM]}, None),
         ("use_frame", None, {"step": "prepare", "frame": "last", "path": "x"}),
         ("use_frame", None, _confirm(frame="last")),
+        ("pose_set", PACK, None),
+        ("pose_set", {"item": ITEM}, None),
+        ("pose_set", None, {"step": "queue"}),
         ("item_settings", PACK, None),
         ("item_settings", {"items": [ITEM]}, None),
         ("item_settings", None, {"step": "prepare", "path": "x"}),

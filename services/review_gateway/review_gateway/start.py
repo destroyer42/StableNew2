@@ -48,6 +48,7 @@ CONTROL_SECTIONS = (
     "engine_info",
     "assist",
     "ai_looks",
+    "pose_set",
     "review_lists",
     "lanes",
 )
