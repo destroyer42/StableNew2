@@ -67,11 +67,16 @@ def test_screens_below_a_tab_keep_it_marked(phone, gateway) -> None:
     current(phone, "more")
 
 
-def test_create_has_nothing_to_run_and_queue_leads_to_what_waits(phone, gateway) -> None:
+def test_create_greys_its_cards_with_reasons_and_queue_leads_to_what_waits(phone, gateway) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
 
     tab(phone, "create").click()
-    expect(hook(phone, "core.create-none")).to_have_text(label("create.none"))
+    for card in ("create.packs", "clips.lab", "create.learn", "create.movements", "create.recipes"):
+        expect(hook(phone, card)).to_have_attribute(
+            "aria-disabled", "true"
+        )  # greyed, with its reason
+    expect(hook(phone, "create.packs")).to_contain_text(label("create.packs.off"))
+    expect(phone.locator("#view")).not_to_contain_text("coming soon")
     expect(hook(phone, "core.back")).to_be_hidden()
 
     tab(phone, "queue").click()

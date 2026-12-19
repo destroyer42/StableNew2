@@ -22,10 +22,9 @@ function createCard() {
     id: "recipes",
     order: 72,
     hook: "create.recipes",
-    title: t("create.recipes.title"),
+    title: editable() && allRecipes().length ? `${t("create.recipes.title")} (${allRecipes().length})` : t("create.recipes.title"),
     summary: t("create.recipes.summary"),
     reason: !canQueue() ? t("create.needs_queue") : editable() ? "" : t("create.recipes.off"),
-    count: editable() ? allRecipes().length : 0,
     open: () => (location.hash = "#/recipes"),
   };
 }
