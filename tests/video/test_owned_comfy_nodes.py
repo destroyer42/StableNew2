@@ -480,3 +480,44 @@ def test_every_owned_node_carries_its_licence_note(name) -> None:
         assert has_note, (
             f"{name}'s module docstring needs a licence note (see stablenew_time_to_move.py)"
         )
+
+
+# ------------------------------------------------------------------ failed install is not owned (VIDEO-04-NODE-CARE-B)
+
+
+def _ledger(install) -> dict[str, str]:
+    return json.loads((install.managed / owned_mod.OWNED_LEDGER).read_text(encoding="utf-8"))
+
+
+def test_a_failed_install_is_not_listed_and_a_retry_lists_it(install, monkeypatch) -> None:
+    real_replace = owned_mod.os.replace
+
+    def corrupt(src, dst):
+        if Path(dst).name == "stablenew_a.py":
+            Path(src).write_bytes(b"torn = 1\n")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(owned_mod.os, "replace", corrupt)
+    assert install.run() == {}
+    assert not (install.nodes / "stablenew_a.py").exists()  # nothing ComfyUI could load
+    assert _ledger(install) == {}
+    monkeypatch.setattr(owned_mod.os, "replace", real_replace)
+    assert install.run() == {"stablenew_a.py": SHA}
+    assert _ledger(install) == {"stablenew_a.py": SHA}
+
+
+def test_a_failed_update_keeps_our_older_copy_recorded_for_later_removal(install) -> None:
+    install.run()
+    target = install.nodes / "stablenew_a.py"
+    (install.origin / "stablenew_a.py").write_bytes(
+        b"changed = 1\n"
+    )  # repo no longer matches the list
+    target.write_bytes(BODY)
+    install.manifest.write_text(
+        install.manifest.read_text(encoding="utf-8").replace(SHA, "1" * 64), encoding="utf-8"
+    )
+    assert install.run() == {}  # not served as installed
+    assert _ledger(install) == {"stablenew_a.py": SHA}  # still ours, so delisting can remove it
+    _delist(install, "stablenew_a.py")
+    install.run()
+    assert not target.exists()
