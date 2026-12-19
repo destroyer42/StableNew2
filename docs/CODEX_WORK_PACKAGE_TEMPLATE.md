@@ -95,4 +95,5 @@ authorities and exact start state.
 - Ready for next phase: Yes / No
 - Model / usage (host, actual model, effort, repair passes, result, exact start/end window and the line from
   `tools/usage_report.py --since <task-start> --until <end-after-closeout> --session <claude:ID|codex:ID> --line`;
-  repeat session filters as needed; label project/shared-session totals and missing telemetry, never claim unsupported PR attribution):
+  repeat session filters as needed; label project/shared-session totals and missing telemetry, never claim unsupported PR attribution;
+  a Narrow package reports model and effort, and its measurement window and measured tokens are optional):

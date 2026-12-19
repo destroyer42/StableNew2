@@ -78,6 +78,8 @@ USAGE_FIELDS: tuple[tuple[str, str], ...] = (
         "or UNAVAILABLE and why>",
     ),
 )
+#: Usage fields a Narrow package may leave out (AUDIT-24B).
+OPTIONAL_FOR_NARROW = ("Measurement window", "Measured tokens")
 #: Tokens that only ever appear in an unfilled template value.
 PLACEHOLDER_TOKENS = ("<task-start>", "<closeout-end>", "<host:id>")
 
@@ -389,12 +391,39 @@ def _check_evidence(lines: list[str], head_sha: str, findings: list[Finding]) ->
         findings.append(Finding("QUALIFIED_NEEDS_OWNER_ACCEPTANCE", location))
 
 
-def _check_usage(lines: list[str], findings: list[Finding]) -> None:
+def execution_class(sections: dict[str, list[str]]) -> str | None:
+    """The one class (narrow, standard or architectural) named under the "Execution class" heading, else None."""
+
+    found = {m.lower() for m in _CLASS.findall("\n".join(sections.get("execution class", [])))}
+    return found.pop() if len(found) == 1 else None
+
+
+def _not_measured(value: str | None) -> bool:
+    """True when an optional measurement field is absent, empty, N/A or "not measured"."""
+
+    if value is None:
+        return True
+    return not _plain(value) or _is_na(value) or _plain(value).upper().startswith("NOT MEASURED")
+
+
+def _check_usage(lines: list[str], findings: list[Finding], exec_class: str | None = None) -> None:
     section = USAGE_SECTION
     text = "\n".join(lines)
     if "--since-commit" in text and "post-commit" not in text.lower():
         findings.append(Finding("SINCE_COMMIT_AS_PACKAGE_USAGE", section))
-    values = _filled(section, lines, USAGE_FIELDS, findings)
+    skipped: set[str] = set()
+    if (
+        exec_class == "narrow"
+    ):  # a Narrow package reports model and effort; window and tokens are optional
+        raw, _ = _fields(lines, tuple(label for label, _ in USAGE_FIELDS))
+        for label in OPTIONAL_FOR_NARROW:
+            value = raw.get(label)
+            if _not_measured(value) or _is_placeholder(value or "", dict(USAGE_FIELDS)[label]):
+                skipped.add(f"{section} / {label}")
+    found: list[Finding] = []
+    values = _filled(section, lines, USAGE_FIELDS, found)
+    findings.extend(f for f in found if f.location not in skipped)
+    values = {k: v for k, v in values.items() if f"{section} / {k}" not in skipped}
 
     def unavailable(value: str) -> bool:
         return _plain(value).upper().startswith("UNAVAILABLE")
@@ -441,7 +470,7 @@ def analyze_body(body: str, *, head_sha: str = "") -> list[Finding]:
         elif name == EVIDENCE_SECTION:
             _check_evidence(lines, head_sha, findings)
         elif name == USAGE_SECTION:
-            _check_usage(lines, findings)
+            _check_usage(lines, findings, execution_class(sections))
         else:
             text = "\n".join(lines).strip()
             if not _plain(text):

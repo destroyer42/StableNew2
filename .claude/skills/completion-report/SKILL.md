@@ -20,6 +20,7 @@ only assembles the report; those files own the rules.
    `python tools/usage_report.py --since <task-start> --until <closeout-end> --session <host:id> --line`
 
    If the start time or an id was not recorded, write UNAVAILABLE and why.
+   A Narrow package reports model and effort. Its measurement window and measured tokens are optional.
    Report tokens only.
 4. Repair passes: count them as `docs/AI_MODEL_SELECTION.md` defines them.
 5. Write the report:
