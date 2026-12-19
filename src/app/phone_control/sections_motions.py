@@ -50,7 +50,11 @@ class Candidate:
 
 def is_listed(asset: MotionAsset) -> bool:
     # VIDEO-10A-PHONE: a drag video or mask the PC tagged for the Time-to-Move form is listed too.
-    return asset.harvest is not None or asset.good_for_motion is True or bool(set(asset.tags) & FILE_TAGS)
+    return (
+        asset.harvest is not None
+        or asset.good_for_motion is True
+        or bool(set(asset.tags) & FILE_TAGS)
+    )
 
 
 def candidates(store: MotionLibraryStore) -> list[Candidate]:

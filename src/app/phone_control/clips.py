@@ -299,7 +299,9 @@ def make_clip(
     policy = engine.policy
     given = asked
     asked, slots = clip_helpers.split(asked)
-    asked, file_picks = clip_files.split(asked)  # VIDEO-10A-PHONE: Motion Library picks, never paths
+    asked, file_picks = clip_files.split(
+        asked
+    )  # VIDEO-10A-PHONE: Motion Library picks, never paths
     values, clamped = checked(
         "make_video",
         make_video_set(
