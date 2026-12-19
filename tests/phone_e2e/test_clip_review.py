@@ -140,7 +140,9 @@ def test_review_home_offers_the_clips_and_opens_them_on_the_clip_screen(phone, g
     expect(
         phone.get_by_role("button", name="Review all (4)")
     ).to_be_visible()  # the ordinary stream is as it was
-    expect(phone.get_by_role("button", name=re.compile("^Review clips"))).to_have_count(0)  # one start button
+    expect(phone.get_by_role("button", name=re.compile("^Review clips"))).to_have_count(
+        0
+    )  # one start button
     open_clips(phone, 3)
 
     expect(phone.locator(".cr-ratings button")).to_have_count(4)  # clip "a" has a source image
