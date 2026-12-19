@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -417,7 +418,7 @@ class LearnedSectionSource:
         repository = self._context.repository
         try:
             newest = repository.list_jobs(JobStatus.COMPLETED, limit=1) if repository else []
-        except Exception:  # noqa: BLE001 - no History: no start pictures are offered
+        except (sqlite3.Error, OSError, ValueError):  # no History: no start pictures are offered
             return ""
         return f"{newest[0].job_id}" if newest else ""
 

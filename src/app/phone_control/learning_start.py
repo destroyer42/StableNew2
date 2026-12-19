@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -145,7 +146,11 @@ def find_starts(
     logged = 0
     try:
         entries = repository.list_jobs(JobStatus.COMPLETED, limit=scan)
-    except Exception:  # noqa: BLE001 - a History that cannot be read means "cannot look", not a refusal
+    except (
+        sqlite3.Error,
+        OSError,
+        ValueError,
+    ):  # History cannot be read: "cannot look", not a refusal
         log.warning("Learned start pictures: History could not be read", exc_info=True)
         return None
     for entry in entries:
