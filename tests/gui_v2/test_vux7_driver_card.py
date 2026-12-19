@@ -52,6 +52,7 @@ from src.video.motion_source_plan import (
 )
 from tests.helpers.make_video_313 import ANIMATE2_ID, make_app, make_image, make_window
 from tests.helpers.motion_library_353 import FakeInspector, make_ports, new_store, write_clip
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -158,7 +159,7 @@ def _tab(tk_root, tmp_path, monkeypatch, *, scripted: bool = True, clip: Path | 
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
     app.main_window = make_window(tab)
     runner = _ManualRunner()
-    tab._driver_host._runner = runner
+    drive(tab).driver_host._runner = runner
     tab.motion_prep_panel._runner = runner
     tab.driver_card.runner = _QueuedRunner()
     # ALIGN-DEFAULT: Queue lines the movement up by itself; these tests are about everything else.
@@ -197,7 +198,7 @@ def _choose(env, mode: str) -> None:
 
 def _queue(env) -> dict[str, Any]:
     count = len(env.service.submitted)
-    env.tab._on_submit()
+    drive(env.tab).submit()
     assert len(env.service.submitted) == count + 1, env.tab.status_var.get()
     njr = env.service.submitted[-1]
     return thaw_json(next(s for s in njr.stage_chain if s.stage_type == "video_workflow").extra)
@@ -270,7 +271,7 @@ def test_the_choices_appear_only_when_the_driver_is_shorter_than_the_clip(env):
     other.write_bytes(b"short driver")
     env.state.facts = _facts(2.0)
     env.tab.pose_video_var.set(str(other))
-    env.tab._driver_host.choose(str(other))
+    drive(env.tab).driver_host.choose(str(other))
     env.runner.drain()
     assert card.choices_frame.winfo_manager()
     assert card.headline_var.get() == "The clip is 5.0 s; the driver has 2.0 s of movement."
@@ -329,7 +330,7 @@ def test_a_lead_in_that_never_starts_stops_queue_with_the_reason(env):
     assert str(tab.queue_workflow_button.cget("state")) == "disabled"
     assert "never start" in tab.queue_block_reason_var.get()
     assert "never start" in card.note_var.get() and card.timeline is None
-    tab._on_submit()
+    drive(tab).submit()
     assert env.service.submitted == []
 
     card.lead_in_var.set("0.5")
@@ -354,7 +355,7 @@ def test_a_new_driver_starts_at_the_default_and_leaving_the_task_forgets_the_cho
     other = env.clip.with_name("other.mp4")
     other.write_bytes(b"another driver")
     tab.pose_video_var.set(str(other))
-    tab._driver_host.choose(str(other))
+    drive(tab).driver_host.choose(str(other))
     env.runner.drain()
     assert env.card.mode_var.get() == "fit_driver"
     assert "driver_length_mode" not in env.requests[-1]
@@ -377,16 +378,16 @@ def test_use_original_video_returns_to_the_default(env):
     _choose_driver(env)
     _choose(env, "loop")
     env.tab.motion_prep_panel.clear_button.invoke()
-    env.tab._driver_host.replan()
+    drive(env.tab).driver_host.replan()
     assert env.tab.motion_prep_panel.length_choice(str(env.clip)) == ("fit_driver", None)
     assert "driver_length_mode" not in env.tab.get_video_workflow_state(for_submission=True)
 
 
 def test_alignment_prepares_the_cards_length_mode(env):
     _choose_driver(env)
-    before = env.tab._read_alignment_inputs()
+    before = drive(env.tab).read_alignment_inputs()
     _choose(env, "loop")
-    after = env.tab._read_alignment_inputs()
+    after = drive(env.tab).read_alignment_inputs()
     assert (before.length_mode, after.length_mode) == ("fit_driver", "loop")
     assert before.key() != after.key()
 
@@ -403,7 +404,7 @@ def _library(env, tmp_path, monkeypatch):
         ids[name] = import_video(
             store, source, annotations={"tags": name}, inspect=inspector
         ).asset_id
-    ports = make_ports(store, inspector, env.tab._workflow_map)
+    ports = make_ports(store, inspector, drive(env.tab).workflow_map)
     monkeypatch.setattr(env.tab, "_motion_library_ports", lambda: ports)
     return store, ports, ids
 
@@ -444,9 +445,9 @@ def test_pick_from_library_binds_exactly_like_use_in_video(env, tmp_path, monkey
         return (
             state["pose_video_path"],
             state[FIELD_LIBRARY_BINDING],
-            tab._library_bound_path,
+            drive(tab).library_bound_path,
             tab.workflow_var.get(),
-            tab._driver_host.engaged,
+            drive(tab).driver_host.engaged,
         )
 
     # The Motion Library tab's Use in Video: the library session, then the Video tab's handoff.
@@ -455,7 +456,7 @@ def test_pick_from_library_binds_exactly_like_use_in_video(env, tmp_path, monkey
         ports=ports,
         runner=runner,
         selected_workflow=tab.driving_workflow_identity,
-        on_handoff=tab._apply_library_handoff,
+        on_handoff=drive(tab).apply_library_handoff,
     )
     session.refresh()
     runner.run_all()
@@ -505,12 +506,12 @@ def test_each_choice_freezes_the_frames_the_timeline_showed(tk_root, tmp_path, m
     tab, card = env.tab, env.card
     try:
         _choose_driver(env)
-        facts = tab._driver_host.facts
+        facts = drive(tab).driver_host.facts
         assert facts is not None and tab.motion_prep_panel.prepared_plan() is not None
         for mode in (*LENGTH_MODES[1:], LENGTH_MODES[0]):
             card.choice_buttons[mode].invoke()
             lead_in = 0.8 if mode == "lead_in" else None
-            frames = tab._driver_host.plan.frames
+            frames = drive(tab).driver_host.plan.frames
             predicted = predict_frame_plan(
                 facts, frames=frames, fps=24, length_mode=mode, driver_lead_in_s=lead_in
             )

@@ -30,6 +30,7 @@ from src.video.motion_rerun import apply_tweaks, load_snapshot, parse_tweaks, re
 from src.video.recent_video_outputs import RecentVideoOutput
 from tests.helpers.make_video_313 import RECOMMENDED_ID, make_app, make_image, make_window
 from tests.helpers.motion_library_353 import write_clip
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -68,11 +69,11 @@ def env(tk_root, tmp_path):
     controller.rife_available = lambda: False
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
     app.main_window = make_window(tab)
-    tab._rerun_host = RerunHost(
+    drive(tab).rerun_host = RerunHost(
         tab,
         repository=lambda: repo,
         on_opened=tab.apply_rerun,
-        on_refused=tab._fail,
+        on_refused=drive(tab).fail,
         on_status=tab.status_var.set,
         runner=_inline_runner(),
     )
@@ -80,7 +81,7 @@ def env(tk_root, tmp_path):
     tab.prompt_text.insert("1.0", SCENE)
     tab.motion_intent_panel.choose_preset("Walk")
     tab.seed_var.set("7")
-    tab._on_submit()
+    drive(tab).submit()
     parent = service.submitted[-1]
     repo.add(parent)
     yield SimpleNamespace(
@@ -93,7 +94,7 @@ def _scramble(tab) -> None:
     """Leave the form somewhere else, so the re-run visibly fills it."""
 
     tab.motion_intent_panel.choose_preset("None")
-    tab._set_text_value(tab.prompt_text, "something else")
+    drive(tab).set_text(tab.prompt_text, "something else")
     tab.motion_intent_panel.enter_duration("2")
 
 
@@ -105,20 +106,20 @@ def test_re_run_fills_the_form_from_the_finished_job_with_a_new_random_seed(env)
     assert tab.current_task() == "animate" and tab.workflow_var.get() == RECOMMENDED_ID
     assert tab.prompt_text.get("1.0", "end").strip() == SCENE
     assert panel.preset_var.get() == "Walk" and panel.phrase_var.get().startswith("walks")
-    assert tab._frame_count_labels[tab.frame_count_var.get()] == 81
+    assert drive(tab).frame_count_labels[tab.frame_count_var.get()] == 81
     assert tab.seed_var.get() == ""
     assert "Re-run with tweaks of job" in tab.status_var.get()
     assert {
         "frame_count",
         "motion_phrase",
         "seed",
-    } <= tab._pins.pinned  # every value is the operator's
+    } <= drive(tab).pins.pinned  # every value is the operator's
 
 
 def test_queueing_an_untouched_re_run_builds_a_new_njr_with_lineage(env):
     tab = env.tab
     tab.open_rerun(env.parent.job_id)
-    tab._on_submit()
+    drive(tab).submit()
     child = env.service.submitted[-1]
     assert child.job_id != env.parent.job_id
     assert child.source.kind is SourceKind.HISTORY_REPLAY
@@ -135,10 +136,10 @@ def test_queueing_an_untouched_re_run_builds_a_new_njr_with_lineage(env):
 def test_a_desktop_edit_and_the_same_phone_tweak_build_the_same_job(env):
     tab = env.tab
     tab.open_rerun(env.parent.job_id)
-    tab._set_text_value(tab.prompt_text, "a man on a balcony")
+    drive(tab).set_text(tab.prompt_text, "a man on a balcony")
     tab.motion_intent_panel.enter_duration("3")
     tab.seed_var.set("5")
-    tab._on_submit()
+    drive(tab).submit()
     desktop = env.service.submitted[-1]
     snapshot = load_snapshot(env.repo, env.parent.job_id)
     tweaked, _ = apply_tweaks(
@@ -168,18 +169,18 @@ def test_the_lineage_stops_when_the_source_changes(env, tmp_path):
     tab = env.tab
     tab.open_rerun(env.parent.job_id)
     tab.source_image_var.set(make_image(tmp_path / "other.png", color="red"))
-    tab._on_submit()
+    drive(tab).submit()
     child = env.service.submitted[-1]
     assert child.source.kind is SourceKind.VIDEO_WORKFLOW
 
 
 def test_an_unknown_job_is_refused_with_the_reason_and_the_form_is_kept(env):
     tab = env.tab
-    tab._set_text_value(tab.prompt_text, "keep me")
+    drive(tab).set_text(tab.prompt_text, "keep me")
     tab.open_rerun("missing-job")
     assert "was not found" in tab.status_var.get()
     assert tab.prompt_text.get("1.0", "end").strip() == "keep me"
-    assert tab._rerun is None
+    assert drive(tab).rerun is None
 
 
 # ---------------------------------------------------------------- entry points

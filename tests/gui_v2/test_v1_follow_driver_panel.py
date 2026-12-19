@@ -25,6 +25,7 @@ from src.video.driving_video_inspection import DrivingVideoFacts
 from src.video.motion_intent import MOTION_INTENT_FIELD
 from src.video.motion_source_plan import SCHEMA, motion_source_contract
 from tests.helpers.make_video_313 import ANIMATE2_ID, make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -104,7 +105,7 @@ def env(tk_root, tmp_path, monkeypatch):
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
     app.main_window = make_window(tab)
     runner = _ManualRunner()
-    tab._driver_host._runner = runner
+    drive(tab).driver_host._runner = runner
     tab.motion_prep_panel._runner = runner
     # ALIGN-DEFAULT: Queue lines the movement up by itself; these tests are about everything else.
     tab.alignment_host.session.set_queue_unaligned(True)
@@ -128,7 +129,7 @@ def env(tk_root, tmp_path, monkeypatch):
 
 
 def _choose_driver(env) -> None:
-    env.tab._on_browse_pose_video()
+    drive(env.tab).on_browse_pose_video()
     env.runner.drain()
 
 
@@ -139,7 +140,7 @@ def _follow(env) -> None:
 
 def _queue(env):
     count = len(env.service.submitted)
-    env.tab._on_submit()
+    drive(env.tab).submit()
     assert len(env.service.submitted) == count + 1, env.tab.status_var.get()
     return env.service.submitted[-1]
 
@@ -215,16 +216,16 @@ def test_a_driver_clip_is_queued_in_under_five_steps_with_no_frame_counts_shown(
 def test_queue_waits_while_the_driver_is_being_read_or_prepared(env):
     tab = env.tab
     _follow(env)
-    tab._on_browse_pose_video()
+    drive(tab).on_browse_pose_video()
     assert str(tab.queue_workflow_button.cget("state")) == "disabled"
     assert "Reading the driving video" in tab.queue_block_reason_var.get()
-    tab._on_submit()
+    drive(tab).submit()
     assert env.service.submitted == []  # never the unprepared clip
     [(_name, work, done)] = env.runner.jobs
     env.runner.jobs.clear()
     done(work())  # read: preparation starts
     assert "Preparing the driving video" in tab.queue_block_reason_var.get()
-    tab._on_submit()
+    drive(tab).submit()
     assert env.service.submitted == []
     env.runner.drain()
     assert str(tab.queue_workflow_button.cget("state")) == "normal"
@@ -245,7 +246,7 @@ def test_a_chosen_duration_trims_the_window_and_a_short_driver_caps_it(env):
     other = env.clip.with_name("short.mp4")
     other.write_bytes(b"short clip")
     tab.pose_video_var.set(str(other))
-    tab._driver_host.choose(str(other))
+    drive(tab).driver_host.choose(str(other))
     env.runner.drain()
     stage = _stage(_queue(env))
     assert stage["frame_count"] == 21  # the driver ends there
@@ -259,7 +260,7 @@ def test_leaving_the_duration_box_unchanged_is_not_a_choice(env):
     count = len(env.requests)
     tab.motion_intent_panel.enter_duration(tab.motion_intent_panel.duration_var.get())
     env.runner.drain()
-    assert len(env.requests) == count and tab._driver_host.requested_seconds is None
+    assert len(env.requests) == count and drive(tab).driver_host.requested_seconds is None
 
 
 def test_presets_set_the_motion_controls_and_keep_the_operators_edits(env):
@@ -285,7 +286,7 @@ def test_presets_set_the_motion_controls_and_keep_the_operators_edits(env):
     tab.motion_intent_panel.choose_preset("Dance")
     env.runner.drain()
     assert tab.workflow_controls_panel.get_values()["pose_strength"] == "1.4"
-    assert "(changed)" in tab._run_summary.summary_var.get()
+    assert "(changed)" in drive(tab).run_summary.summary_var.get()
 
     tab.motion_intent_panel.choose_preset("Subtle")  # 3 s
     env.runner.drain()
@@ -327,7 +328,7 @@ def test_a_window_set_by_hand_is_left_alone(env):
     env.runner.drain()
     assert len(env.requests) == count
     assert "set by hand" in tab.motion_intent_panel.duration_advisory_var.get()
-    tab._on_submit()
+    drive(tab).submit()
     assert (
         env.service.submitted == []
     )  # out of date: prepared again, or the original chosen, by hand
@@ -338,9 +339,9 @@ def test_leaving_the_task_forgets_the_driver(env):
     tab = env.tab
     _follow(env)
     _choose_driver(env)
-    assert tab._driver_host.engaged
+    assert drive(tab).driver_host.engaged
     assert tab.select_task("animate")
-    assert not tab._driver_host.engaged and tab.pose_video_var.get() == ""
+    assert not drive(tab).driver_host.engaged and tab.pose_video_var.get() == ""
     assert (
         not tab.frame_count_frame.winfo_manager()
     )  # VUX-2: one Length, in seconds, for every mode

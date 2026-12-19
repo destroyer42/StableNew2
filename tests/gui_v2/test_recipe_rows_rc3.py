@@ -29,6 +29,7 @@ from src.services.ui_state_store import UIStateStore
 from src.video.motion_prompt_ideas import MotionPromptSource, saved_ideas
 from tests.gui_v2.storyboard_tab_helpers import FakeService, fake_controller
 from tests.helpers.make_video_313 import make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -82,17 +83,17 @@ def story(tk_root, tmp_path):
         ui_state_store=UIStateStore(tmp_path / "ui_state.json"),
     )
     tab.pack()
-    only = tab._row_widgets[0]  # the tab starts with one empty row
+    only = drive(tab).row_widgets[0]  # the tab starts with one empty row
     only.prompt_var.set("first row")
     only.negative_var.set("first negative")
     only.seed_mode_var.set(SEED_FIXED)
     only.seed_var.set("11")
     tab.add_row("second row")
     runner = ManualRunner()
-    answers = [_wire(row.recipe_bar, runner) for row in tab._row_widgets]
+    answers = [_wire(row.recipe_bar, runner) for row in drive(tab).row_widgets]
     yield SimpleNamespace(
         tab=tab,
-        rows=tab._row_widgets,
+        rows=drive(tab).row_widgets,
         runner=runner,
         service=service,
         library=library_for(profiles),
@@ -119,12 +120,12 @@ def test_every_row_has_its_own_bar_under_it_and_removing_a_row_removes_its_bar(s
     assert bars == [value + 1 for value in grid], "a bar sits on the grid row under its own row"
     assert grid == sorted(set(grid)) and len(set(grid + bars)) == 2 * len(story.rows)
     story.tab.add_row("third row")
-    third = story.tab._row_widgets[2]
+    third = drive(story.tab).row_widgets[2]
     assert third.recipe_bar is not None
     story.tab.remove_row(first)
     assert not first.recipe_bar.winfo_exists()
-    assert [row.number_label.cget("text") for row in story.tab._row_widgets] == ["1", "2"]
-    remaining = [int(row.recipe_bar.grid_info()["row"]) for row in story.tab._row_widgets]
+    assert [row.number_label.cget("text") for row in drive(story.tab).row_widgets] == ["1", "2"]
+    remaining = [int(row.recipe_bar.grid_info()["row"]) for row in drive(story.tab).row_widgets]
     assert remaining == [2, 4], "the rows re-seat in pairs under the header"
 
 
@@ -154,9 +155,9 @@ def test_apply_fills_that_row_only_and_queues_nothing(story):
         },
         surface="desktop",
     )
-    before = story.tab._continue_rows()[0]
+    before = drive(story.tab).continue_rows()[0]
     _apply(story, second, saved.recipe_id)
-    after = story.tab._continue_rows()[0]
+    after = drive(story.tab).continue_rows()[0]
     assert after[0] == before[0], "the other row is untouched"
     assert second.prompt_var.get() == "rain on glass, slow walk"
     assert second.negative_var.get() == "blurry"
@@ -222,7 +223,7 @@ def test_save_row_keeps_prompt_and_avoid_and_names_the_seed_then_apply_gives_it_
 
 def test_save_row_on_an_empty_row_says_there_is_nothing_to_save(story):
     story.tab.add_row()
-    row = story.tab._row_widgets[-1]
+    row = drive(story.tab).row_widgets[-1]
     _wire(row.recipe_bar, story.runner)
     row.recipe_bar.save_as_recipe()
     story.runner.run_all()
@@ -244,7 +245,7 @@ def test_a_row_name_already_used_updates_that_recipe_and_adds_a_revision(story):
 
 
 def test_the_queue_request_is_what_was_typed_when_no_recipe_was_used(story):
-    rows, problems = story.tab._continue_rows()
+    rows, problems = drive(story.tab).continue_rows()
     assert problems == []
     assert [(row.prompt, row.negative_prompt, row.seed) for row in rows] == [
         ("first row", "first negative", "11"),
@@ -261,7 +262,7 @@ def test_without_a_profile_store_the_bar_says_so_and_nothing_breaks(tk_root, tmp
         ui_state_store=UIStateStore(tmp_path / "ui_state.json"),
     )
     try:
-        bar = tab._row_widgets[0].recipe_bar
+        bar = drive(tab).row_widgets[0].recipe_bar
         bar.apply_by_id("clip-none")
         assert "not available" in bar.line_var.get()
     finally:
@@ -284,11 +285,11 @@ def multi(tk_root, tmp_path):
     assert tab.select_task("sequence")
     panel = tab.sequence_panel
     runner = ManualRunner()
-    answers = [_wire(row.recipe_bar, runner) for row in panel._rows]
+    answers = [_wire(row.recipe_bar, runner) for row in drive(tab).sequence_rows()]
     yield SimpleNamespace(
         tab=tab,
         panel=panel,
-        rows=panel._rows,
+        rows=drive(tab).sequence_rows(),
         runner=runner,
         service=service,
         library=library_for(profiles),
@@ -301,8 +302,8 @@ def test_every_shot_has_a_bar_and_a_new_shot_gets_one_too(multi):
     assert [row.recipe_bar is not None for row in multi.rows] == [True, True]
     assert multi.rows[0].recipe_bar.save_button.cget("text") == "Save shot..."
     multi.panel.add_shot()
-    assert multi.panel._rows[2].recipe_bar is not None
-    assert multi.panel._rows[2].recipe_bar is not multi.rows[0].recipe_bar
+    assert drive(multi.tab).sequence_rows()[2].recipe_bar is not None
+    assert drive(multi.tab).sequence_rows()[2].recipe_bar is not multi.rows[0].recipe_bar
 
 
 def test_apply_fills_one_shot_and_leaves_the_other_shot_and_the_form_alone(multi):
@@ -326,7 +327,7 @@ def test_apply_fills_one_shot_and_leaves_the_other_shot_and_the_form_alone(multi
         tab.negative_prompt_text.get("1.0", "end"),
         tab.seed_var.get(),
         tab.smooth_var.get(),
-        tab._preset_id,
+        drive(tab).preset_id,
     )
     other_before = panel.shots()[0]
     multi.rows[1].recipe_bar.apply_by_id(saved.recipe_id)
@@ -340,7 +341,7 @@ def test_apply_fills_one_shot_and_leaves_the_other_shot_and_the_form_alone(multi
         tab.negative_prompt_text.get("1.0", "end"),
         tab.seed_var.get(),
         tab.smooth_var.get(),
-        tab._preset_id,
+        drive(tab).preset_id,
     ), "a shot's recipe never touches the form"
     line = multi.rows[1].recipe_bar.line_var.get()
     assert "length (2.1 s; moved from 2.0 s to the nearest length the engine offers" in line

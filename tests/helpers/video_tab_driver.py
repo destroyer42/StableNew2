@@ -43,6 +43,36 @@ class _Call:
         return getattr(driver.tab, self._private)
 
 
+class _LayoutParts:
+    """Read-only names for the frames and scroll areas of the tab's layout (layout and scroll tests)."""
+
+    _PARTS = frozenset(
+        {
+            "body_frame",
+            "controls_frame",
+            "discovered_tab_frame",
+            "staged_action_frame",
+            "staged_derive_frame",
+            "staged_review_frame",
+            "staged_notes_text",
+            "media_scroll",
+            "body_scroll",
+            "workspace_scroll",
+        }
+    )
+
+    def __init__(self, tab: Any) -> None:
+        object.__setattr__(self, "_tab", tab)
+
+    def __getattr__(self, name: str) -> Any:
+        if name not in self._PARTS:
+            raise AttributeError(name)
+        return getattr(self._tab, "_" + name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError("layout parts are read-only")
+
+
 class VideoTabDriver:
     """Wraps one ``VideoWorkflowTabFrameV2``; ``driver.tab`` is the tab itself for public use."""
 
@@ -73,6 +103,18 @@ class VideoTabDriver:
     apply_workflow_capabilities = _Call("_apply_workflow_capabilities")
     apply_library_handoff = _Call("_apply_library_handoff")
     restore_form_for_storyboard = _Call("_restore_form_for_storyboard")
+    alignment_media_allowed = _Call("_alignment_media_allowed")
+    apply_suggestions = _Call("_apply_suggestions")
+    continue_rows = _Call("_continue_rows")
+    fail = _Call("_fail")
+    manage_recipes = _Call("_manage_recipes")
+    on_browse_pose_video = _Call("_on_browse_pose_video")
+    on_continue_queued = _Call("_on_continue_queued")
+    on_readiness_chip = _Call("_on_readiness_chip")
+    open_conditioning_preview = _Call("_open_conditioning_preview")
+    open_motion_conversion = _Call("_open_motion_conversion")
+    read_alignment_inputs = _Call("_read_alignment_inputs")
+    readiness_media_allowed = _Call("_readiness_media_allowed")
 
     # ---- reads
     queue_route = _Call("_queue_route")
@@ -84,6 +126,10 @@ class VideoTabDriver:
 
     def card(self, card_id: str) -> Any:
         return self.tab._cards.cards[card_id]
+
+    def sequence_rows(self) -> list[Any]:
+        """The shot rows of the sequence panel (the live list, so rows added later show up on the next call)."""
+        return self.tab.sequence_panel._rows
 
     def workflow_record(self) -> dict[str, Any]:
         """The catalog record of the workflow now shown in the workflow box (empty if none)."""
@@ -109,7 +155,21 @@ class VideoTabDriver:
     library_binding = _Read("_library_binding")
     library_bound_path = _Read("_library_bound_path")
     end_aside = _Read("_end_aside")
+    conditioning_preview_window = _Read("_conditioning_preview_window")
+    frame_count_labels = _Read("_frame_count_labels")
+    motion_conversion_dialog = _Read("_motion_conversion_dialog")
+    preset_id = _Read("_preset_id")
+    readiness_opened = _Read("_readiness_opened")
+    recent_controller = _Read("_recent_controller")
+    requested_seconds = _Read("_requested_seconds")
+    rerun = _Read("_rerun")
+    rerun_host = _Read("_rerun_host")
+    task = _Read("_task")
     confirm = _Read("_confirm")  # a test replaces it to answer the tab's questions
+
+    def layout_parts(self) -> _LayoutParts:
+        """Read-only view of the frames and scroll areas that make up the tab's layout."""
+        return _LayoutParts(self.tab)
 
 
 drive = VideoTabDriver

@@ -25,6 +25,7 @@ from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 from src.gui.views.svd_tab_frame_v2 import SVDTabFrameV2
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.services.ui_state_store import UIStateStore
+from tests.helpers.video_tab_driver import drive
 
 
 class _StubPipelineController:
@@ -35,9 +36,9 @@ class _StubPipelineController:
 def test_review_tab_uses_shared_workspace_minimums(tk_root) -> None:
     tab = ReviewTabFrame(tk_root)
     try:
-        assert tab._body_frame.columnconfigure(0)["minsize"] == WORKSPACE_LEFT_COLUMN_MIN_WIDTH
-        assert tab._body_frame.columnconfigure(1)["minsize"] == WORKSPACE_CENTER_COLUMN_MIN_WIDTH
-        assert int(tab._controls_frame.grid_info()["row"]) == 1  # below the body, inside the scrollable workspace
+        assert drive(tab).layout_parts().body_frame.columnconfigure(0)["minsize"] == WORKSPACE_LEFT_COLUMN_MIN_WIDTH
+        assert drive(tab).layout_parts().body_frame.columnconfigure(1)["minsize"] == WORKSPACE_CENTER_COLUMN_MIN_WIDTH
+        assert int(drive(tab).layout_parts().controls_frame.grid_info()["row"]) == 1  # below the body, inside the scrollable workspace
         assert tab.prompt_text.cget("bg") == BACKGROUND_ELEVATED
         assert tab.feedback_notes.cget("bg") == BACKGROUND_ELEVATED
     finally:
@@ -68,17 +69,17 @@ def test_learning_tab_uses_shared_workspace_minimums_and_staged_rows(
             assert tab.experiment_scroll._vsb.winfo_manager() == "grid"
             assert tab.experiment_panel.master is tab.experiment_scroll.inner
             assert (
-                tab._discovered_tab_frame.columnconfigure(0)["minsize"]
+                drive(tab).layout_parts().discovered_tab_frame.columnconfigure(0)["minsize"]
                 == WORKSPACE_LEFT_COLUMN_MIN_WIDTH
             )
             assert (
-                tab._discovered_tab_frame.columnconfigure(1)["minsize"]
+                drive(tab).layout_parts().discovered_tab_frame.columnconfigure(1)["minsize"]
                 == WORKSPACE_CENTER_COLUMN_MIN_WIDTH
             )
-            assert int(tab._staged_action_frame.grid_info()["row"]) == 12
-            assert int(tab._staged_derive_frame.grid_info()["row"]) == 13
-            assert int(tab._staged_review_frame.grid_info()["row"]) == 14
-            assert tab._staged_notes_text.cget("bg") == BACKGROUND_ELEVATED
+            assert int(drive(tab).layout_parts().staged_action_frame.grid_info()["row"]) == 12
+            assert int(drive(tab).layout_parts().staged_derive_frame.grid_info()["row"]) == 13
+            assert int(drive(tab).layout_parts().staged_review_frame.grid_info()["row"]) == 14
+            assert drive(tab).layout_parts().staged_notes_text.cget("bg") == BACKGROUND_ELEVATED
         finally:
             tab.destroy()
 
@@ -86,8 +87,8 @@ def test_learning_tab_uses_shared_workspace_minimums_and_staged_rows(
 def test_video_workflow_tab_uses_shared_form_minimums_and_themed_text(tk_root) -> None:
     tab = VideoWorkflowTabFrameV2(tk_root)
     try:
-        assert tab._body_frame.columnconfigure(0)["minsize"] > 0
-        assert tab._body_frame.columnconfigure(1)["minsize"] == PRIMARY_CONTROL_MIN_WIDTH
+        assert drive(tab).layout_parts().body_frame.columnconfigure(0)["minsize"] > 0
+        assert drive(tab).layout_parts().body_frame.columnconfigure(1)["minsize"] == PRIMARY_CONTROL_MIN_WIDTH
         assert tab.prompt_text.cget("bg") == BACKGROUND_ELEVATED
         assert tab.negative_prompt_text.cget("bg") == BACKGROUND_ELEVATED
     finally:
@@ -251,16 +252,16 @@ def test_recent_video_controls_and_detach_return_fit_the_compact_viewport(tk_roo
             # Reproduce the actual 327px viewport measured in the failing hosted desktop.
             tk_root.geometry(f"1280x{layout.height}+0+0")  # VID-UX-384: two-pane width, so the height maps 1:1
             tk_root.update()
-            height = tk_root.winfo_height() + viewport_height - tab._media_scroll._canvas.winfo_height()
+            height = tk_root.winfo_height() + viewport_height - drive(tab).layout_parts().media_scroll._canvas.winfo_height()
             tk_root.geometry(f"1280x{height}+0+0")
             tk_root.update()
-            assert tab._media_scroll._canvas.winfo_height() == viewport_height
+            assert drive(tab).layout_parts().media_scroll._canvas.winfo_height() == viewport_height
         for detached in (False, True, False):
             panel.preview.detach() if detached else panel.preview.dock()
             tk_root.update()
-            tab._media_scroll._canvas.yview_moveto(1.0)
+            drive(tab).layout_parts().media_scroll._canvas.yview_moveto(1.0)
             tk_root.update()
-            viewport = tab._media_scroll._canvas
+            viewport = drive(tab).layout_parts().media_scroll._canvas
             left, top = viewport.winfo_rootx(), viewport.winfo_rooty()
             right, bottom = left + viewport.winfo_width(), top + viewport.winfo_height()
             if panel.winfo_height() <= viewport.winfo_height():
@@ -273,7 +274,7 @@ def test_recent_video_controls_and_detach_return_fit_the_compact_viewport(tk_roo
                 assert font_scale == 1.5
             for unit in (panel.tree, panel.preview):
                 assert unit.winfo_height() <= viewport.winfo_height()
-                tab._media_scroll.reveal(unit)
+                drive(tab).layout_parts().media_scroll.reveal(unit)
                 tk_root.update()
                 assert left <= unit.winfo_rootx()
                 assert unit.winfo_rootx() + unit.winfo_width() <= right + 1

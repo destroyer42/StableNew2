@@ -29,6 +29,7 @@ from src.video.workflow_catalog import build_builtin_workflow_specs
 from src.video.workflow_frame_count import frame_count_policy, legal_frame_counts
 from tests.helpers.motion_conversion_354 import fake_environ, fake_install, write_bvh, write_fbx
 from tests.helpers.motion_library_353 import FFMPEG, FakeInspector, needs_ffmpeg, new_store
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -439,12 +440,12 @@ def test_the_tab_opens_one_non_modal_dialog_with_the_controllers_ports_and_queue
     tab = VideoWorkflowTabFrameV2(
         tk_root, app_controller=_Controller(), app_state=SimpleNamespace()
     )
-    tab._recent_controller = _Library()
-    tab._open_motion_conversion()
-    first = tab._motion_conversion_dialog
+    drive(tab).recent_controller = _Library()
+    drive(tab).open_motion_conversion()
+    first = drive(tab).motion_conversion_dialog
     assert first.winfo_exists() and requested == [("", "")]
-    tab._open_motion_conversion()
-    assert tab._motion_conversion_dialog is first and len(requested) == 1
+    drive(tab).open_motion_conversion()
+    assert drive(tab).motion_conversion_dialog is first and len(requested) == 1
     assert store.assets() == () and _Controller.submissions == []
     first.destroy()
     tab.destroy()
@@ -626,20 +627,20 @@ def test_the_tab_previews_a_library_clip_at_its_orientation_through_the_controll
     tab = VideoWorkflowTabFrameV2(
         tk_root, app_controller=_Controller(), app_state=SimpleNamespace()
     )
-    tab._recent_controller = _Library()
+    drive(tab).recent_controller = _Library()
 
     def clip(width: int, height: int) -> Any:
         asset = SimpleNamespace(width=width, height=height, sha256="a" * 64, display_name="walk")
         return SimpleNamespace(asset=asset, media_path="C:/clips/walk.mp4")
 
-    tab._open_conditioning_preview(clip(1080, 1920))
-    first = tab._conditioning_preview_window
+    drive(tab).open_conditioning_preview(clip(1080, 1920))
+    first = drive(tab).conditioning_preview_window
     end = time.monotonic() + 10
     while time.monotonic() < end and len(calls) < 1:
         tk_root.update()
         time.sleep(0.01)
-    tab._open_conditioning_preview(clip(1920, 1080))
-    assert tab._conditioning_preview_window is first  # one window, reused
+    drive(tab).open_conditioning_preview(clip(1920, 1080))
+    assert drive(tab).conditioning_preview_window is first  # one window, reused
     while time.monotonic() < end and len(calls) < 2:
         tk_root.update()
         time.sleep(0.01)

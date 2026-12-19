@@ -34,6 +34,7 @@ from src.video.workflow_tasks import (
     TASK_FOLLOW_CLIP,
 )
 from tests.helpers.make_video_313 import RECOMMENDED_ID, make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -104,7 +105,7 @@ def _apply(env, recipe_id: str) -> None:
 
 def _queue(env):
     count = len(env.service.submitted)
-    env.tab._on_submit()
+    drive(env.tab).submit()
     assert len(env.service.submitted) == count + 1, env.tab.status_var.get()
     return env.service.submitted[-1]
 
@@ -122,7 +123,7 @@ def _make(env, name="Rain walk", target="make_video", **values):
 
 def test_the_bar_is_in_the_header_and_hides_in_the_evaluate_view(env):
     tab = env.tab
-    assert env.bar.master is tab._header_frame
+    assert env.bar.master is drive(tab).header_frame
     assert env.bar.winfo_manager() == "grid"
     tab.select_view("evaluate")
     assert not env.bar.winfo_manager()
@@ -160,8 +161,8 @@ def test_apply_fills_the_make_a_clip_form_and_queues_nothing(env):
     assert tab.prompt_text.get("1.0", "end").strip() == "a lighthouse keeper"
     assert tab.negative_prompt_text.get("1.0", "end").strip() == "blurry"
     assert tab.motion_intent_panel.phrase_var.get() == "slow walk, rain"
-    assert tab._preset_id == "walk"
-    assert FIELD_NEGATIVE in tab._pins.pinned and FIELD_LENGTH in tab._pins.pinned
+    assert drive(tab).preset_id == "walk"
+    assert FIELD_NEGATIVE in drive(tab).pins.pinned and FIELD_LENGTH in drive(tab).pins.pinned
     assert env.service.submitted == []  # filling is not queueing
     assert env.bar.line_var.get().startswith("Filled from “Rain walk”")
     assert env.bar.details_var.get()
@@ -171,10 +172,10 @@ def test_applied_values_survive_the_suggestions_that_follow(env):
     tab = env.tab
     recipe = _make(env, preset="walk", motion="slow walk", negative="blurry", duration_seconds=3.0)
     _apply(env, recipe.recipe_id)
-    tab._apply_suggestions()
+    drive(tab).apply_suggestions()
     assert tab.motion_intent_panel.phrase_var.get() == "slow walk"
     assert tab.negative_prompt_text.get("1.0", "end").strip() == "blurry"
-    assert tab._requested_seconds is not None and tab._requested_seconds[0] == 3.0
+    assert drive(tab).requested_seconds is not None and drive(tab).requested_seconds[0] == 3.0
 
 
 def test_apply_never_records_consent(env):
@@ -318,7 +319,7 @@ def test_changing_the_mode_forgets_the_recipe(env):
 def test_save_as_recipe_keeps_what_the_form_holds(env):
     tab = env.tab
     tab.motion_intent_panel.phrase_var.set("slow walk")
-    tab._set_text_value(tab.negative_prompt_text, "blurry")
+    drive(tab).set_text(tab.negative_prompt_text, "blurry")
     tab.seed_var.set("5")
     env.bar.save_as_recipe()
     _settle(env)
@@ -476,7 +477,7 @@ def test_show_recipe_opens_a_recipe_the_tab_has_not_listed_yet(tk_root, env):
 def test_manage_recipes_asks_the_main_window_to_show_the_recipes_tab(env):
     shown: list[str] = []
     env.app.main_window.show_recipe = shown.append
-    env.tab._manage_recipes("abc")
+    drive(env.tab).manage_recipes("abc")
     assert shown == ["abc"]
 
 

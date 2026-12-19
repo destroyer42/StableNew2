@@ -16,6 +16,7 @@ from src.video.motion_intent import MOTION_INTENT_FIELD
 from src.video.motion_presets import preset_by_id
 from src.video.workflow_tasks import FIELD_LENGTH, TASKS
 from tests.helpers.make_video_313 import RECOMMENDED_ID, TI2V_ID, make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -42,13 +43,13 @@ def _stage(njr):
 
 def _queue(env):
     count = len(env.service.submitted)
-    env.tab._on_submit()
+    drive(env.tab).submit()
     assert len(env.service.submitted) == count + 1, env.tab.status_var.get()
     return env.service.submitted[-1]
 
 
 def _frames(tab):
-    return tab._frame_count_labels.get(tab.frame_count_var.get())
+    return drive(tab).frame_count_labels.get(tab.frame_count_var.get())
 
 
 def test_the_tasks_read_as_intents_and_keep_their_ids():
@@ -93,7 +94,7 @@ def test_a_preset_sets_duration_and_phrase_and_the_preview_is_what_is_sent(env):
     assert panel.phrase_var.get() == walk.prompt_only.motion_phrase
     assert _frames(tab) == 81
     assert "untested" in panel.preset_status_var.get()
-    assert "Walk" in tab._run_summary.summary_var.get()
+    assert "Walk" in drive(tab).run_summary.summary_var.get()
     composed = f"{PROMPT}, {walk.prompt_only.motion_phrase}"
     assert panel.composed_var.get() == f"Sends: {composed}"
     tab.seed_var.set("3")
@@ -113,7 +114,7 @@ def test_typed_seconds_round_to_a_legal_length_and_pin_it(env):
     tab = env.tab
     panel = tab.motion_intent_panel
     panel.enter_duration("3")
-    assert _frames(tab) == 49 and FIELD_LENGTH in tab._pins.pinned
+    assert _frames(tab) == 49 and FIELD_LENGTH in drive(tab).pins.pinned
     assert panel.duration_var.get() == "3.1 s"
     assert panel.duration_line_var.get() == "3.1 s · 49 frames at 16 fps"
     assert tab.get_video_workflow_state(for_submission=True)[MOTION_INTENT_FIELD]["duration"] == {
@@ -128,14 +129,14 @@ def test_typed_seconds_round_to_a_legal_length_and_pin_it(env):
 def test_an_impossible_duration_changes_nothing(env):
     tab = env.tab
     tab.motion_intent_panel.enter_duration("fast")
-    assert _frames(tab) == 81 and FIELD_LENGTH not in tab._pins.pinned
+    assert _frames(tab) == 81 and FIELD_LENGTH not in drive(tab).pins.pinned
     assert "seconds" in tab.status_var.get()
 
 
 def test_retyping_the_same_length_is_not_an_edit(env):
     tab = env.tab
     tab.motion_intent_panel.enter_duration("5")
-    assert _frames(tab) == 81 and FIELD_LENGTH not in tab._pins.pinned
+    assert _frames(tab) == 81 and FIELD_LENGTH not in drive(tab).pins.pinned
 
 
 def test_edited_fields_survive_a_preset_change_and_reset_restores_it(env):
@@ -145,12 +146,12 @@ def test_edited_fields_survive_a_preset_change_and_reset_restores_it(env):
     panel.choose_preset("Dance")
     assert _frames(tab) == 49  # the operator's length is kept
     assert panel.phrase_var.get() == preset_by_id("dance").prompt_only.motion_phrase
-    assert "Dance (changed)" in tab._run_summary.summary_var.get()
+    assert "Dance (changed)" in drive(tab).run_summary.summary_var.get()
     assert panel.preset_status_var.get().startswith("Dance (changed).")
     assert panel.reset_button.winfo_manager()
     panel.reset_button.invoke()
     assert _frames(tab) == 121
-    assert "(changed)" not in tab._run_summary.summary_var.get()
+    assert "(changed)" not in drive(tab).run_summary.summary_var.get()
     assert not panel.reset_button.winfo_manager()
 
 
