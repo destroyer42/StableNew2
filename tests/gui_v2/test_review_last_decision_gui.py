@@ -57,6 +57,38 @@ def test_the_strip_shows_the_last_decision_and_follows_undo(tk_root, tmp_path: P
 
 
 @pytest.mark.gui
+def test_the_undo_button_says_what_undo_takes_back(tk_root, tmp_path: Path, monkeypatch):
+    tab = ReviewTabFrame(tk_root)
+    try:
+        _open(tab, tmp_path)
+        strip = tab.last_decision_strip
+
+        def text() -> str:
+            return str(strip.undo_button.cget("text"))
+
+        tab._on_decision_key("retain")
+        assert text() == "Undo decision"
+
+        # A rating is saved after the decision: Undo takes the rating back first.
+        tab._undo_order.append("rating")
+        tab._refresh_last_decision()
+        assert _word(tab) == "Kept" and text() == "Undo rating"
+
+        def take_back_rating() -> None:
+            tab._discard_undo_marker("rating")
+            tab._refresh_last_decision()
+
+        monkeypatch.setattr(tab, "_undo_last_feedback_save", take_back_rating)
+        strip.undo_button.invoke()
+        assert _word(tab) == "Kept" and text() == "Undo decision"
+
+        strip.undo_button.invoke()  # now the decision itself
+        assert not _shown(tab)
+    finally:
+        tab.destroy()
+
+
+@pytest.mark.gui
 def test_the_strip_has_no_thumbnail_in_sfw_and_clears_with_a_new_set(tk_root, tmp_path: Path):
     tab = ReviewTabFrame(tk_root)
     try:
