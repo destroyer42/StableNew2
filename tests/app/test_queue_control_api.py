@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.app.queue_control_api import QueueControlServer
+from src.app.queue_control_api import QueueControlServer, start_queue_control
 from src.queue.job_model import JobStatus
 
 _spec = importlib.util.spec_from_file_location(
@@ -287,3 +287,12 @@ def test_cli_wait_idle_times_out_then_succeeds(served):
     app.job_service.job_queue.jobs.clear()
     code, text = _cli(["wait-idle", "--timeout", "2"], directory)
     assert code == 0 and "idle" in text
+
+
+def test_start_without_local_app_data_degrades_to_a_noop(monkeypatch):
+    from src.app import queue_control_api
+
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.delenv(queue_control_api.STATE_DIR_ENV, raising=False)
+    stop = start_queue_control(SimpleNamespace())
+    assert stop() is None

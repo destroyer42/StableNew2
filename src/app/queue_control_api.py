@@ -253,12 +253,15 @@ class QueueControlServer:
 def start_queue_control(app: Any, *, state_dir: Path | None = None) -> Callable[[], None]:
     """Start the endpoint; returns the call that stops it. A failure to start never stops the app."""
 
-    server = QueueControlServer(app, state_dir=state_dir)
+    server: QueueControlServer | None = None
     try:
+        # Building the server resolves the state folder, which raises where local app data is unavailable.
+        server = QueueControlServer(app, state_dir=state_dir)
         server.start()
     except (OSError, RuntimeError):  # the endpoint is optional
         _logger.exception("Queue control API is unavailable")
-        server.stop()
+        if server is not None:
+            server.stop()
         return lambda: None
     return server.stop
 
