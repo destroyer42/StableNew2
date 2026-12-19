@@ -12,7 +12,7 @@ import time
 import tkinter as tk
 from collections.abc import Callable
 from tkinter import messagebox, ttk
-from typing import Any
+from typing import Any, cast
 
 from src.gui.batch_retry_dialog import BatchRetryDialog
 from src.gui.tooltip import attach_tooltip
@@ -145,7 +145,7 @@ class BatchOperationsPanelV2(ttk.Frame):
 
         self.job_tree = self._tree(4, _JOB_COLUMNS, height=8, mode="extended")
         self.job_tree.bind("<<TreeviewSelect>>", self._on_job_selected, add="+")
-        self._job_frame = self.job_tree.master
+        self._job_frame = cast(ttk.Frame, self.job_tree.master)
 
         details = ttk.Frame(self)
         details.grid(row=5, column=0, sticky="nsew", pady=(6, 0))
