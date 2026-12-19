@@ -24,6 +24,7 @@ from tests.phone_e2e.harness import (
     RUN,
     SCHEMA_VERSION,
     decisions,
+    hook,
     pair,
     png,
     ready,
@@ -56,7 +57,7 @@ LAYOUT = """() => {
     return r.width > 0 && r.height > 0 && getComputedStyle(node).display !== "none";
   };
   const stage = document.querySelector(".triage .stage.cg");
-  const band = document.querySelector(".cr-band");
+  const band = document.querySelector(".item-screen > .tray");
   const rest = document.querySelector(".actions .rest");
   const row = document.querySelector(".cr-members");
   const middles = [...new Set([...row.querySelectorAll("button")].map((n) => Math.round(box(n).y + box(n).height / 2)))];
@@ -64,7 +65,7 @@ LAYOUT = """() => {
     header: box(document.getElementById("bar")).bottom,
     stage: box(stage),
     band: box(band),
-    actions: box(document.querySelector(".triage .actions")),
+    actions: box(document.querySelector(".triage .item-bar")),
     clips: [...stage.querySelectorAll(".cg-clip")].filter(seen).map(box),
     rows: middles.length,
     rowFits: row.scrollWidth <= row.clientWidth + 1,
@@ -151,11 +152,11 @@ def button(phone, name: str):
 
 
 def best(phone):
-    return phone.get_by_role("button", name=re.compile("^Mark this clip as the Best"))
+    return hook(phone, "clipgroup.best")
 
 
 def rest(phone):
-    return phone.get_by_role("button", name=re.compile("^Best, delete rest"))
+    return hook(phone, "clipgroup.rest")
 
 
 def pick(phone, number: int):
@@ -201,7 +202,20 @@ def test_a_clip_of_a_group_opens_the_group_with_every_member(phone, gateway) -> 
         0
     )  # the clip screen is not under it
     expect(rest(phone)).to_be_disabled()  # off until a Best is marked
-    expect(phone.get_by_role("button", name="Open alone")).to_be_visible()
+    expect(hook(phone, "clipgroup.alone")).to_be_visible()
+
+
+def test_the_group_has_delete_best_best_delete_rest_keep_in_that_order(phone, gateway) -> None:
+    count = start(phone, gateway, SIZES[0])
+    open_group(phone, count)
+    order = phone.evaluate(
+        "[...document.querySelectorAll(\"[data-hook='triage.decisions'] button\")]"
+        ".map((b) => b.dataset.hook)"
+    )
+    assert order == ["clipgroup.delete", "clipgroup.best", "clipgroup.rest", "clipgroup.keep"]
+    # the arrows are the strip's, not the bar's
+    expect(hook(phone, "triage.previous")).to_be_visible()
+    expect(hook(phone, "triage.next")).to_be_visible()
 
 
 @pytest.mark.parametrize("members", [3, 6])
@@ -241,12 +255,12 @@ def test_a_decision_says_its_group_and_the_group_stays_until_every_clip_has_one(
     open_group(phone, count)
     chip(phone, "Motion").click()
 
-    button(phone, "Keep").click()
+    hook(phone, "clipgroup.keep").click()
 
     expect(phone.locator("#group-state")).to_contain_text("2 of 3 to decide")
     expect(phone.locator(".cg-pick").first).to_have_text("1✓")
     expect(phone.locator(".triage.crg")).to_be_visible()  # the group is still on screen
-    button(phone, "Delete").click()  # the next clip still to decide: no confirm, no reasons sheet
+    hook(phone, "clipgroup.delete").click()  # the next clip still to decide: no confirm, no reasons sheet
     release_held(phone)
     records = by_clip(sent(gateway, 2))
     assert records[clip_id("a")]["clip_review"] == grouped(motion="good")
@@ -269,11 +283,11 @@ def test_one_best_per_group_and_the_mark_travels_with_the_decisions(phone, gatew
     pick(phone, 2)
     best(phone).click()
     pick(phone, 1)
-    button(
-        phone, "Delete"
+    hook(
+        phone, "clipgroup.delete"
     ).click()  # another clip is decided while the Best is marked: best is false
     pick(phone, 2)
-    button(phone, "Keep").click()  # the clip marked: it is the Best
+    hook(phone, "clipgroup.keep").click()  # the clip marked: it is the Best
 
     release_held(phone)
     records = by_clip(sent(gateway, 2))
@@ -289,7 +303,7 @@ def test_a_clip_deleted_is_never_the_best(phone, gateway) -> None:
     pick(phone, 2)
     best(phone).click()
 
-    button(phone, "Delete").click()
+    hook(phone, "clipgroup.delete").click()
 
     expect(phone.locator(".cg-pick").nth(1)).to_have_text("2✗")
     release_held(phone)
@@ -385,7 +399,7 @@ def test_best_delete_rest_gives_no_reason_a_pc_without_one_would_refuse(phone, g
 def test_a_member_decided_earlier_stays_decided_and_is_shown_greyed(phone, gateway) -> None:
     count = start(phone, gateway, SIZES[0])
     open_group(phone, count)
-    button(phone, "Keep").click()
+    hook(phone, "clipgroup.keep").click()
     release_held(phone)
     [record] = sent(gateway, 1)
     gateway.acknowledge(record["record_id"])
@@ -398,8 +412,8 @@ def test_a_member_decided_earlier_stays_decided_and_is_shown_greyed(phone, gatew
     expect(phone.locator(".cg-clip.decided figcaption")).to_contain_text("kept")
     expect(phone.locator("#group-state")).to_contain_text("2 of 3 to decide")
     pick(phone, 1)
-    expect(button(phone, "Keep")).to_be_disabled()  # a decided clip is not decided again
-    expect(button(phone, "Delete")).to_be_disabled()
+    expect(hook(phone, "clipgroup.keep")).to_be_disabled()  # a decided clip is not decided again
+    expect(hook(phone, "clipgroup.delete")).to_be_disabled()
     expect(best(phone)).to_be_disabled()
 
 
@@ -407,7 +421,7 @@ def test_open_alone_shows_the_clip_as_the_clip_screen_does(phone, gateway) -> No
     count = start(phone, gateway, SIZES[0])
     open_group(phone, count)
 
-    phone.get_by_role("button", name="Open alone").click()
+    hook(phone, "clipgroup.alone").click()
 
     expect(phone.locator(".triage.cr")).to_be_visible()
     expect(phone.locator(".triage.crg")).to_have_count(0)
@@ -422,7 +436,6 @@ def test_without_ratings_from_the_pc_a_grouped_clip_looks_as_before(phone, gatew
 
     expect(phone.locator(".triage .stage > video")).to_be_visible()
     expect(phone.locator(".triage.crg")).to_have_count(0)
-    expect(phone.locator(".cr-band")).to_have_count(0)
 
 
 def test_a_clip_of_no_group_is_the_clip_screen(phone, gateway) -> None:

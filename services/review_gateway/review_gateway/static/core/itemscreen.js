@@ -19,6 +19,10 @@ export function itemScreen({ kind = "", top, stage, tray, trayKind = "", choices
   ]);
 }
 
+// The buttons of a screen with more than one item: left, the two in the middle (they share a cell), right. Give the
+// item screen ``kind`` "multi" so the cells are 1 : 2 : 1.
+export const layoutChoices = (left, [first, second], right) => [left, el("div", { class: "middle" }, [first, second]), right];
+
 // What a swipe says: right keeps, left deletes, up is the favourite.
 export function swipeChoice(dx, dy) {
   if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.3) return dx > 0 ? "keep" : "delete";

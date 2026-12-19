@@ -83,9 +83,9 @@ def test_info_with_an_unknown_field_is_refused(rig) -> None:
 def test_the_page_has_more_info_on_both_views(rig) -> None:
     zones = (STATIC / "features/triage/zones.js").read_text(encoding="utf-8")
     compare = (STATIC / "features/compare/compare.js").read_text(encoding="utf-8")
-    assert (
-        zones.count('control("info", t("triage.info")') == 1 and compare.count("· More info`") == 1
-    )
+    # PHONE-UX-09B: a compare shows its info through the shared strip's Info control, as a single item does.
+    assert zones.count('control("info", t("triage.info")') == 1 and "· More info`" not in compare
+    assert "screen({" in compare and "info," in compare
     assert label("triage.info") == "More info"
     assert 'slots.render("item.info", { item, other: original })' in compare
     version = rig.phone.get("/").text.split("/s/", 1)[1].split("/", 1)[0]
