@@ -20,6 +20,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -59,10 +60,10 @@ class FaceFinding:
     scores: Mapping[str, float]
 
 
-_detector = None
+_detector: Any = None
 
 
-def _load_detector():
+def _load_detector() -> Any:
     global _detector
     if _detector is not None:
         return _detector
