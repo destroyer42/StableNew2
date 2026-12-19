@@ -7,8 +7,9 @@ until the strong clock.  Everything else is the approved 1.0.0 graph: the same e
 image's I2V conditioning and the same sampler.
 
 NOT QUALIFIED: offline tests only; it is untested with 4-step distills.  Per-job opt-in, no default changes, every
-earlier version stays byte-identical.  The drag video and the mask arrive as ``stage_config.ttm_video_path`` and
-``stage_config.ttm_mask_path`` (videos with the clip's frame count); the form has no fields for them yet.
+earlier version stays byte-identical.  The drag video and the mask arrive as ``stage_config.operator_controls.ttm_video`` and
+``.ttm_mask`` (videos with the clip's frame count): two required file controls on the form, each hashed (SHA-256) at
+admission and verified again at upload (VIDEO-10A-FORMS).
 """
 
 from __future__ import annotations
@@ -61,11 +62,11 @@ _CONTROLS: dict[str, tuple[str, int, int, int, int, str]] = {
 }
 _VIDEO_BINDINGS = {
     "ttm_video": (
-        "stage_config.ttm_video_path",
+        "stage_config.operator_controls.ttm_video",
         "Drag video (required): the start picture with the cut-out moved along a path, one frame per clip frame.",
     ),
     "ttm_mask": (
-        "stage_config.ttm_mask_path",
+        "stage_config.operator_controls.ttm_mask",
         "Drag mask video (required): white where the moved region is in each frame, one frame per clip frame.",
     ),
 }
@@ -125,6 +126,19 @@ def build_wan_a14b_ttm_spec() -> WorkflowSpec:
         f"NOT QUALIFIED: VIDEO-10A experimental version ({change}); offline tests only, no physical run"
     )
     defaults["operator_controls"] = [
+        {
+            "name": name,
+            "kind": "text",
+            "file": "video",
+            "required": True,
+            "label": label,
+            "help": text,
+        }
+        for name, label, text in (
+            ("ttm_video", "Drag video (path)", _VIDEO_BINDINGS["ttm_video"][1]),
+            ("ttm_mask", "Drag mask video (path)", _VIDEO_BINDINGS["ttm_mask"][1]),
+        )
+    ] + [
         {
             "name": name,
             "kind": "number",

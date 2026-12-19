@@ -329,10 +329,17 @@ def _spec(version: str = WAN_A14B_TTM_VERSION):
 def _compiled(tmp: Path, controls: dict[str, Any] | None = None) -> dict[str, Any]:
     spec = _spec()
     request = _a14b_request(tmp, version=WAN_A14B_TTM_VERSION)
-    request.stage_config["ttm_video_path"] = str(tmp / "drag.mp4")
-    request.stage_config["ttm_mask_path"] = str(tmp / "mask.mp4")
+    (tmp / "drag.mp4").write_bytes(b"drag")
+    (tmp / "mask.mp4").write_bytes(b"mask")
     request.stage_config["operator_controls"] = resolve_operator_controls(
-        spec, {"operator_controls": controls or {}}
+        spec,
+        {
+            "operator_controls": {
+                "ttm_video": str(tmp / "drag.mp4"),
+                "ttm_mask": str(tmp / "mask.mp4"),
+                **(controls or {}),
+            }
+        },
     )
     return WorkflowCompiler().compile(spec, request).backend_payload["prompt"]
 
@@ -360,8 +367,8 @@ def test_1_12_0_declares_the_owned_node_the_stock_nodes_and_two_required_video_i
     assert set(WAN_A14B_TTM_STOCK_NODES) <= stock
     bindings = {b.binding_name: b for b in spec.input_bindings}
     assert bindings["ttm_video"].required and bindings["ttm_mask"].required
-    assert bindings["ttm_video"].source_field == "stage_config.ttm_video_path"
-    assert bindings["ttm_mask"].source_field == "stage_config.ttm_mask_path"
+    assert bindings["ttm_video"].source_field == "stage_config.operator_controls.ttm_video"
+    assert bindings["ttm_mask"].source_field == "stage_config.operator_controls.ttm_mask"
 
 
 def test_each_expert_samples_through_the_node_with_the_same_reference_mask_and_clocks(
@@ -417,8 +424,10 @@ def test_the_rest_of_the_graph_is_the_approved_one(tmp_path: Path) -> None:
     assert graph["13"]["inputs"]["steps"] == graph["14"]["inputs"]["steps"] == 4
 
 
-def test_the_clock_controls_are_whole_numbers_in_their_ranges() -> None:
+def test_the_clock_controls_are_whole_numbers_in_their_ranges(tmp_path: Path) -> None:
     spec = _spec()
+    (tmp_path / "v.mp4").write_bytes(b"v")
+    files = {"ttm_video": str(tmp_path / "v.mp4"), "ttm_mask": str(tmp_path / "v.mp4")}
     by_name = {c["name"]: c for c in operator_controls(spec)}
     assert (by_name["ttm_weak_milli"]["default"], by_name["ttm_strong_milli"]["default"]) == (
         990,
@@ -430,10 +439,97 @@ def test_the_clock_controls_are_whole_numbers_in_their_ranges() -> None:
         {"ttm_weak_milli": 995.5},
     ):
         with pytest.raises(ValueError):
-            resolve_operator_controls(spec, {"operator_controls": controls})
+            resolve_operator_controls(spec, {"operator_controls": {**files, **controls}})
     assert (
-        resolve_operator_controls(spec, {"operator_controls": {"ttm_strong_milli": 0}})[
+        resolve_operator_controls(spec, {"operator_controls": {**files, "ttm_strong_milli": 0}})[
             "ttm_strong_milli"
         ]
         == 0
     )
+
+
+# --- VIDEO-10A-FORMS: the two form fields and their SHA-256 --------------------------------------------------------
+
+
+def test_the_form_offers_the_drag_video_and_mask_as_required_file_controls() -> None:
+    from src.video.workflow_controls import operator_controls
+
+    files = [c for c in operator_controls(_spec()) if c.get("file")]
+    assert [(c["name"], c["required"]) for c in files] == [("ttm_video", True), ("ttm_mask", True)]
+
+
+def test_admission_freezes_each_video_with_its_sha256_and_needs_both(tmp_path: Path) -> None:
+    import hashlib
+
+    spec = _spec()
+    (tmp_path / "d.mp4").write_bytes(b"drag")
+    (tmp_path / "m.mp4").write_bytes(b"mask")
+    frozen = resolve_operator_controls(
+        spec,
+        {
+            "operator_controls": {
+                "ttm_video": str(tmp_path / "d.mp4"),
+                "ttm_mask": str(tmp_path / "m.mp4"),
+            }
+        },
+    )
+    assert frozen["ttm_video_sha256"] == hashlib.sha256(b"drag").hexdigest()
+    assert frozen["ttm_mask_sha256"] == hashlib.sha256(b"mask").hexdigest()
+    # a replay hands the frozen block back: the hash is taken again, never trusted
+    (tmp_path / "d.mp4").write_bytes(b"changed")
+    again = resolve_operator_controls(
+        spec, {"operator_controls": {**frozen, "ttm_video_sha256": "x"}}
+    )
+    assert again["ttm_video_sha256"] == hashlib.sha256(b"changed").hexdigest()
+    with pytest.raises(ValueError, match="needs a"):
+        resolve_operator_controls(
+            spec, {"operator_controls": {"ttm_video": str(tmp_path / "d.mp4")}}
+        )
+    with pytest.raises(ValueError, match="not found"):
+        resolve_operator_controls(
+            spec,
+            {
+                "operator_controls": {
+                    "ttm_video": str(tmp_path / "no.mp4"),
+                    "ttm_mask": str(tmp_path / "m.mp4"),
+                }
+            },
+        )
+
+
+def test_the_frozen_hashes_become_upload_checks(tmp_path: Path) -> None:
+    from src.video.workflow_controls import uploaded_file_hashes
+
+    frozen = {
+        "ttm_video": "a.mp4",
+        "ttm_video_sha256": "h1",
+        "ttm_mask": "b.mp4",
+        "ttm_mask_sha256": "h2",
+        "ttm_weak_milli": 990,
+    }
+    assert uploaded_file_hashes(frozen) == {"a.mp4": "h1", "b.mp4": "h2"}
+    assert uploaded_file_hashes(None) == {}
+
+
+def test_dispatch_refuses_a_drag_video_changed_since_admission(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from src.video.workflow_input_integrity import verify_exact_dispatch_inputs
+
+    spec = _spec()
+    (tmp_path / "d.mp4").write_bytes(b"drag")
+    (tmp_path / "m.mp4").write_bytes(b"mask")
+    frozen = resolve_operator_controls(
+        spec,
+        {
+            "operator_controls": {
+                "ttm_video": str(tmp_path / "d.mp4"),
+                "ttm_mask": str(tmp_path / "m.mp4"),
+            }
+        },
+    )
+    request = SimpleNamespace(stage_config={"operator_controls": frozen})
+    verify_exact_dispatch_inputs(spec, request)
+    (tmp_path / "m.mp4").write_bytes(b"other")
+    with pytest.raises(ValueError, match="changed or is missing"):
+        verify_exact_dispatch_inputs(spec, request)
