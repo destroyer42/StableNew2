@@ -15,7 +15,8 @@ returned to the queue. A GPU quarantine is a different hold and still wins: ``tr
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+import threading
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from src.api.webui_failure_evidence import DispatchCertainty, FailureAssessment, FailureCategory
@@ -48,12 +49,87 @@ def _completed_segments(result: Mapping[str, Any] | None) -> int:
     return int(sequence.get("completed_segments") or 0) if isinstance(sequence, Mapping) else 0
 
 
+#: Automatic re-checks while held: seconds to wait before each try (3 tries, 15 minutes in all). After the last,
+#: the hold stays for the operator's "Try again".
+RECHECK_DELAYS_S: tuple[float, ...] = (120.0, 300.0, 480.0)
+
+
+def _default_start_backend() -> bool:
+    """Start the managed ComfyUI and say whether it answers. No managed ComfyUI registered means no."""
+
+    from src.video.comfy_process_manager import get_global_comfy_process_manager
+
+    manager = get_global_comfy_process_manager()
+    return bool(manager.ensure_running()) if manager is not None else False
+
+
+def _default_schedule(delay_s: float, action: Callable[[], None]) -> Any:
+    timer = threading.Timer(delay_s, action)
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
 class VideoBackendHold:
     """Tracks whether the last ComfyUI video job found its backend gone. Called by the one queue worker."""
 
-    def __init__(self, job_queue: JobQueue) -> None:
+    def __init__(
+        self,
+        job_queue: JobQueue,
+        *,
+        start_backend: Callable[[], bool] | None = None,
+        schedule: Callable[[float, Callable[[], None]], Any] | None = None,
+        recheck_delays_s: tuple[float, ...] = RECHECK_DELAYS_S,
+    ) -> None:
         self._queue = job_queue
         self._backend_failed = False
+        self._start_backend = start_backend or _default_start_backend
+        self._schedule = schedule or _default_schedule
+        self._delays = tuple(recheck_delays_s)
+        self._lock = threading.Lock()
+        self._generation = 0  # a new hold or a release makes older scheduled re-checks do nothing
+        self._rechecks_done = 0
+
+    def _arm_recheck(self) -> None:
+        with self._lock:
+            self._generation += 1
+            self._rechecks_done = 0
+            generation = self._generation
+        self._schedule_next(generation)
+
+    def _schedule_next(self, generation: int) -> None:
+        with self._lock:
+            index = self._rechecks_done
+        if index >= len(self._delays):
+            return
+        self._schedule(self._delays[index], lambda: self._recheck(generation))
+
+    def _recheck(self, generation: int) -> None:
+        """One automatic try: start ComfyUI; when it answers, release the hold. Never raises."""
+
+        with self._lock:
+            if generation != self._generation:
+                return
+            self._rechecks_done += 1
+        if video_backend_hold_info(self._queue) is None:
+            return  # released by the operator, or a GPU quarantine now outranks it
+        try:
+            answered = bool(self._start_backend())
+        except (RuntimeError, OSError, TimeoutError):
+            logger.exception("VIDEO_BACKEND_HOLD | automatic re-check raised")
+            answered = False
+        if answered and self._queue.release_admission_dispatch(HOLD_OWNER):
+            with self._lock:
+                self._generation += 1
+            log_with_ctx(
+                logger,
+                logging.INFO,
+                "VIDEO_BACKEND_HOLD | hold_released: ComfyUI answered the automatic re-check",
+                ctx=LogContext(subsystem="video_backend"),
+                extra_fields={"event": "hold_auto_released"},
+            )
+            return
+        self._schedule_next(generation)
 
     def try_again(self) -> str:
         """Release the hold so the next waiting job starts ComfyUI again (``TRIED``), or say why not.
@@ -65,6 +141,8 @@ class VideoBackendHold:
             return GPU_QUARANTINED
         if not self._queue.release_admission_dispatch(HOLD_OWNER):
             return NOT_HELD
+        with self._lock:
+            self._generation += 1  # the operator took over: pending automatic re-checks do nothing
         log_with_ctx(
             logger,
             logging.INFO,
@@ -102,6 +180,7 @@ class VideoBackendHold:
                     ctx=LogContext(job_id=job.job_id, subsystem="video_backend"),
                     extra_fields={"event": "hold_placed"},
                 )
+                self._arm_recheck()
         if _completed_segments(result):
             return (
                 None  # re-running would repeat finished segments; the sequence is resumed instead
@@ -132,6 +211,7 @@ __all__ = [
     "HOLD_REASON",
     "HOLD_REMEDY",
     "NOT_HELD",
+    "RECHECK_DELAYS_S",
     "TRIED",
     "VideoBackendHold",
     "video_backend_hold_info",

@@ -113,7 +113,13 @@ def running_job(service: Any, ordered: list[Job]) -> tuple[Job | None, bool]:
     if running is not None:
         return running, False
     held = getattr(service.runner, "current_job", None)
-    if getattr(held, "status", None) in (JobStatus.CANCELLED, JobStatus.QUEUED):
+    # A QUEUED job the runner still references was returned to the queue (it is already a queued row, and runs
+    # nothing); a CANCELLED one that is also listed as waiting is stale. Neither is a running row.
+    waiting = {job.job_id for job in ordered}
+    if (
+        getattr(held, "status", None) is JobStatus.CANCELLED
+        and getattr(held, "job_id", None) not in waiting
+    ):
         return held, True
     return None, False
 
