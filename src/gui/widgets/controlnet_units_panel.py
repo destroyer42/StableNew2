@@ -42,6 +42,7 @@ from src.conditioning.pose_advisories import (
     survey_library,
 )
 from src.controller.content_visibility_resolver import REDACTED_TEXT, ContentVisibilityResolver
+from src.gui.widgets.pose_set_dialog import open_pose_set_dialog
 from src.gui.widgets.reference_map_browser import ReferenceMapBrowser, Runner
 from src.gui.widgets.reference_map_dialog import ReferenceMapDialog
 from src.gui_v2.controlnet_guidance import (
@@ -276,6 +277,14 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
             reference, text="Create map from image…", command=self.open_map_creator
         )
         self.create_map_button.grid(row=2, column=0, sticky="w", pady=(4, 0))
+        self.pose_set_button = ttk.Button(
+            reference,
+            text="Make pose set…",
+            command=lambda: open_pose_set_dialog(
+                self, registry_factory=self._registry_factory, on_done=self.refresh_library
+            ),
+        )
+        self.pose_set_button.grid(row=2, column=0, sticky="e", pady=(4, 0))
 
         model_box = ttk.LabelFrame(
             detail, text="ControlNet model (from models/ControlNet)", padding=4
