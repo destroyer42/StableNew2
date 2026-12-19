@@ -17,10 +17,12 @@ import queue
 import tkinter as tk
 from collections.abc import Callable
 from functools import partial
+from pathlib import Path
 from tkinter import messagebox, ttk
 from typing import Any, cast
 
 from src.assets.controlnet_structure import list_controlnet_models
+from src.conditioning import identity_unit as face
 from src.conditioning.controlnet import CONTRACT, MODALITIES
 from src.conditioning.openpose import (
     CONTROL_MODES,
@@ -101,6 +103,7 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         runner: Runner | None = None,
         confirm: Callable[[str, str], bool] | None = None,
         map_service_factory: Callable[[], Any] | None = None,
+        forge_data_dir_factory: Callable[[], Any] | None = None,
         lazy: bool = True,
         **kwargs: Any,
     ) -> None:
@@ -127,6 +130,8 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         self._facts: dict[str, PoseFileFacts] = {}
         self._target_size: tuple[int, int] | None = None
         self._models: list[Any] = []
+        self._faces: tuple[face.FaceModelChoice, ...] = face.face_model_choices(None)
+        self._forge_data_dir_factory = forge_data_dir_factory
         self._loaded = False
         self._scanning = False
         self._first_map_done = not lazy
@@ -190,9 +195,15 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
             button.grid(row=1, column=column, sticky="ew", padx=2)
             self.chooser.columnconfigure(column, weight=1)
             self.add_buttons[guide.modality] = button
+        self.add_identity_button = ttk.Button(
+            self.chooser, text=face.LABEL, command=partial(self.add_unit, "identity")
+        )
+        self.add_identity_button.grid(row=1, column=len(MODALITY_GUIDES), sticky="ew", padx=2)
+        self.chooser.columnconfigure(len(MODALITY_GUIDES), weight=1)
+        self.add_buttons["identity"] = self.add_identity_button
         self._label(
             self.chooser,
-            text="Each unit uses one pre-rendered reference map. Up to two units, applied in the order shown.",
+            text="Each unit uses one pre-rendered reference map (a face reference uses one picture of the face). Up to two units, applied in the order shown.",
         ).grid(row=2, column=0, columnspan=len(MODALITY_GUIDES), sticky="ew", pady=(4, 0))
 
     def _build_unit_bar(self) -> None:
@@ -468,13 +479,19 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         units = self._units()
         if (
             units is None
-            or len(units) >= 2
+            or len(units) >= (3 if modality == "identity" else 2)
             or self._legacy is not None
-            or modality not in MODALITIES
+            or modality not in (*MODALITIES, "identity")
+            or (modality == "identity" and any(u.get("modality") == "identity" for u in units))
         ):
             return
-        self._raw = {"contract": CONTRACT, "units": units + [new_unit(modality)]}
-        self._selected = len(units)
+        if modality == "identity":
+            ordered = [face.new_identity_unit("", model=self._face_default()), *units]
+            self._raw = {"contract": CONTRACT, "units": ordered}
+            self._selected = 0
+        else:
+            self._raw = {"contract": CONTRACT, "units": units + [new_unit(modality)]}
+            self._selected = len(units)
         self.notice_var.set("")
         self._changed()
 
@@ -648,6 +665,12 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
                 updates[key] = number
         if not updates:
             return
+        if unit.get("modality") == "identity" and "model" in updates:
+            try:
+                updates["preprocessor"] = face.preprocessor_for(updates["model"])
+            except ValueError as exc:
+                self._refuse(str(exc))
+                return
         problem = self._numeric_problem(unit, updates)
         if problem:
             self._refuse(problem)
@@ -712,6 +735,9 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
                     else REDACTED_TEXT
                 )
             self.modality_label_var.set(modality_label(selected.get("modality", "")))
+            self.modality_combo.configure(
+                state="disabled" if selected.get("modality") == "identity" else "readonly"
+            )
             self.guide_var.set(guide_text(selected.get("modality")))
             self.control_mode_help_var.set(
                 CONTROL_MODE_HELP.get(str(selected.get("control_mode")), "")
@@ -767,6 +793,9 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         )
         self.browser.set_selection(str(selected.get("asset", "")))
         self._render_advisories(selected)
+        if modality == "identity":
+            self._render_face_resources(selected)
+            return
         ranked = sorted(
             (
                 choice
@@ -783,6 +812,32 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
             else "disabled"
         )
         self.model_hint_var.set(self._model_hint(modality, recommended))
+
+    # ------------------------------------------------------------------ face reference (identity) unit
+
+    def _face_choices(self) -> tuple[face.FaceModelChoice, ...]:
+        return self._faces
+
+    def _face_default(self) -> str:
+        """The design's model when it is installed, else the first installed face model, else the design's."""
+
+        here = [c.key for c in self._faces if c.available]
+        return face.DEFAULT_MODEL if not here or face.DEFAULT_MODEL in here else here[0]
+
+    def _render_face_resources(self, selected: dict[str, Any]) -> None:
+        installed = [c.key for c in self._faces if c.available]
+        self.model_combo.configure(values=installed)
+        self.use_recommended_button.configure(state="disabled")
+        if not self._loaded:
+            hint = "Refresh to list the installed face-reference models."
+        else:
+            lines = [c.say() for c in self._faces]
+            hint = "Face-reference models: " + "; ".join(lines) + "."
+            if any(c.unchecked for c in self._faces):
+                hint += " " + face.RESOURCE_HINT_UNCHECKED
+            if selected.get("model") and selected["model"] not in installed:
+                hint += f" The saved model {self._shown(str(selected['model']))} is not installed; it is kept as saved."
+        self.model_hint_var.set(hint)
 
     def _visible_models(self) -> list[Any]:
         """The installed inventory the content policy lets the operator see; recommendations are drawn only from it."""
@@ -862,11 +917,20 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
                     library_root(getattr(registry, "webui_root", None)),
                     (entry.identity for entry in listing.entries),
                 )
+                root = controlnet_folder(registry)
+                data = self._forge_data_dir_factory() if self._forge_data_dir_factory else None
                 self._results.put(
-                    (listing, list_controlnet_models(controlnet_folder(registry)), facts)
+                    (
+                        listing,
+                        list_controlnet_models(root),
+                        facts,
+                        face.face_model_choices(root, Path(data) if data else None),
+                    )
                 )
             except Exception as exc:  # noqa: BLE001 - display failure on Tk; preserve authored intent
-                self._results.put((LibraryListing(error=str(exc)), [], {}))
+                self._results.put(
+                    (LibraryListing(error=str(exc)), [], {}, face.face_model_choices(None))
+                )
 
         from src.utils.thread_registry import get_thread_registry
 
@@ -880,7 +944,7 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
 
     def _drain(self) -> None:
         try:
-            self._listing, self._models, self._facts = self._results.get_nowait()
+            self._listing, self._models, self._facts, self._faces = self._results.get_nowait()
         except queue.Empty:
             self._poll = self.after(40, self._drain)
             return
