@@ -60,7 +60,7 @@ def test_the_phone_status_carries_the_notice_and_the_contract_allows_it() -> Non
     body = protocol.pc_status(queue_state="idle", queued=0, remote_update_enabled=False)
     validate_def(body, "pc_status")
     validate_def({**body, "notices": ["Backup is on C: only."]}, "pc_status")
-    with pytest.raises(Exception):
+    with pytest.raises(Exception):  # noqa: B017 - the schema's own error type
         validate_def({**body, "notices": ["a", "b", "c", "d"]}, "pc_status")
 
 
