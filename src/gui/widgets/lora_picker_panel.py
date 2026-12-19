@@ -33,6 +33,9 @@ class LoRAPickerPanel(ttk.Frame):
     CONTROL_ROW_MIN_WIDTH = 220
     SLIDER_MAX = 1.5
     SLIDER_RESOLUTION = 0.01
+    WAITING_STATUS = (
+        "Waiting for startup to finish; the LoRA scan starts shortly. Saved choices retained."
+    )
     LIST_HEIGHT = 320  # room for one selected LoRA's evidence rows without scrolling
 
     def __init__(
@@ -40,9 +43,12 @@ class LoRAPickerPanel(ttk.Frame):
         parent: tk.Misc,
         on_change_callback: Callable[[], None] | None = None,
         webui_root: str | None = None,
+        defer_initial_scan: bool = False,
         **kwargs: Any,
     ):
+        # AUDIT-23B: with ``defer_initial_scan`` the startup scheduler calls ``start_initial_scan`` after first paint.
         super().__init__(parent, **kwargs)
+        self._defer_initial_scan = defer_initial_scan
         self.on_change_callback = on_change_callback
         self.webui_root = webui_root
         self._lora_entries: list[
@@ -73,7 +79,11 @@ class LoRAPickerPanel(ttk.Frame):
         self._build_ui()
 
         self._init_discovery()
-        self._initial_scan: str | None = self.after(100, self._scan_loras)
+        self._initial_scan: str | None = None
+        if defer_initial_scan:
+            self.discovery_status.set(self.WAITING_STATUS)
+        else:
+            self._initial_scan = self.after(100, self._scan_loras)
         self.bind("<Destroy>", self._on_destroy, add="+")
 
     def _init_discovery(self) -> None:
@@ -447,6 +457,13 @@ class LoRAPickerPanel(ttk.Frame):
         self.clipboard_append(text)
         return None
 
+    def start_initial_scan(self) -> None:
+        """Tk thread: the deferred first scan (a no-op if one already ran or the panel is closed)."""
+        if self._closed or not self._defer_initial_scan:
+            return
+        self._defer_initial_scan = False
+        self.refresh_loras()
+
     def _scan_loras(self) -> None:
         self._initial_scan = None
         self.refresh_loras()
@@ -455,6 +472,7 @@ class LoRAPickerPanel(ttk.Frame):
         """Latest wins; at most one tracked scan and one coalesced pending request."""
         if self._closed:
             return
+        self._defer_initial_scan = False  # a manual refresh replaces the deferred first scan
         self._request_id += 1
         self._verified = False
         self._cancel_scan.set()

@@ -184,7 +184,9 @@ def _refuse_second_instance() -> None:
                 owner.destroy()
             return
         except Exception:
-            logging.getLogger(__name__).debug("Could not show the already-running message", exc_info=True)
+            logging.getLogger(__name__).debug(
+                "Could not show the already-running message", exc_info=True
+            )
     print(msg, file=sys.stderr)
 
 
@@ -343,7 +345,9 @@ def _update_window_webui_manager(window, webui_manager: WebUIProcessManager) -> 
             getattr(controller, "webui_connection_controller", None), "attach_process_manager", None
         )
         if callable(attach):
-            attach(webui_manager)  # startup/recovery readiness epochs now reach the connection controller
+            attach(
+                webui_manager
+            )  # startup/recovery readiness epochs now reach the connection controller
 
     # Set up WebUI status monitoring using the proper framework
     if hasattr(window, "status_bar_v2") and window.status_bar_v2:
@@ -384,7 +388,9 @@ def _update_window_webui_manager(window, webui_manager: WebUIProcessManager) -> 
                 if outage is not None and callable(set_outage):
                     set_outage(outage.snapshot)
 
-                def start_connection_op(op_name: str, work, on_result, on_error, on_started=None) -> bool:
+                def start_connection_op(
+                    op_name: str, work, on_result, on_error, on_started=None
+                ) -> bool:
                     """Start one bounded WebUI connection operation off Tk, unless one is running."""
                     nonlocal connection_op_in_flight
                     if connection_op_in_flight:
@@ -719,6 +725,13 @@ def main() -> None:
     )
     log_startup_timings(root)
 
+    # AUDIT-23B: the scans below start one after another after first paint instead of together during startup.
+    from .utils.startup_scheduler import StartupScheduler
+    from .utils.thread_registry import get_thread_registry
+
+    scheduler = StartupScheduler(root)
+    get_thread_registry().add_shutdown_listener(scheduler.cancel)
+
     site_connection = None
     review_gateway = None
     live_update = None
@@ -726,16 +739,22 @@ def main() -> None:
         from src.gui.review_gateway_dialog import install_review_gateway_control
         from src.gui.site_connection_dialog import install_site_connection_control
 
-        site_connection = install_site_connection_control(root, app_controller, window.header_zone)
+        site_connection = install_site_connection_control(
+            root, app_controller, window.header_zone, deferred=True
+        )
         # Video Workflow > Evaluate > Rate & review raises this; the GUI only expresses the intent.
         root.bind("<<OpenOperatorSite>>", lambda _event: site_connection.open(), add="+")
-        review_gateway = install_review_gateway_control(root, app_controller, window.header_zone)
+        review_gateway = install_review_gateway_control(
+            root, app_controller, window.header_zone, deferred=True
+        )
         from src.gui.live_update_dialog import install_live_update_control
 
         try:
             live_update = install_live_update_control(root, app_controller, window)
         except OSError:
-            logging.getLogger(__name__).warning("Live update is unavailable (no local application data folder)")
+            logging.getLogger(__name__).warning(
+                "Live update is unavailable (no local application data folder)"
+            )
         if live_update is not None:
             # LAUNCH-UPDATE-2: admin phones request the same update through the gateway; the worker starts later.
             try:
@@ -747,6 +766,15 @@ def main() -> None:
             except Exception:  # noqa: BLE001 - remote update is optional; the app must still start
                 logging.getLogger(__name__).exception("Remote update from the phone is unavailable")
 
+    # Fixed order: LoRA discovery, Site pairing/index, phone gateway publish, then GPU telemetry (added below).
+    lora_picker = getattr(getattr(window, "prompt_tab", None), "lora_picker", None)
+    if lora_picker is not None:
+        scheduler.add("lora-discovery", lora_picker.start_initial_scan)
+    if site_connection is not None:
+        scheduler.add("site-index", site_connection.start_default)
+    if review_gateway is not None:
+        scheduler.add("gateway-publish", review_gateway.start)
+
     # VID-FRAME: day-old video PNG frames are removed in the background while the queue is empty.
     from src.app.frame_retention_service import schedule_frame_retention
     from src.gui.frame_cleanup_dialog import ask_with_dialog
@@ -757,7 +785,9 @@ def main() -> None:
     from src.app.job_database_care import schedule_job_database_care
 
     stop_database_care = schedule_job_database_care(
-        root, app_controller, warn=lambda title, text: messagebox.showwarning(title, text, parent=root)
+        root,
+        app_controller,
+        warn=lambda title, text: messagebox.showwarning(title, text, parent=root),
     )
 
     # IDLE-GPU-100 IG-3: the idle-batch inbox runs only when its per-user setting is on (off by default).
@@ -802,7 +832,8 @@ def main() -> None:
 
     # Observation-only GPU state record for the whole app session, stopped by the coordinator. Started off
     # this (Tk) thread: its first record inspects every process and froze the window at startup.
-    start_gpu_session_telemetry_in_background()
+    scheduler.add("gpu-telemetry", start_gpu_session_telemetry_in_background)
+    scheduler.start()
 
     try:
         root.mainloop()
@@ -814,11 +845,16 @@ def main() -> None:
         )
     finally:
         graceful_exit(
-            app_controller, root, single_instance_lock, logging.getLogger(__name__),
-            window=window, reason="mainloop-exit",
+            app_controller,
+            root,
+            single_instance_lock,
+            logging.getLogger(__name__),
+            window=window,
+            reason="mainloop-exit",
         )
         if site_connection is not None:
             site_connection.shutdown()
+        scheduler.stop()
         stop_frame_retention()
         stop_database_care()
         if review_gateway is not None:

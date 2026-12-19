@@ -536,6 +536,7 @@ class PromptTabFrame(ttk.Frame):
             self.lora_scroll.inner,
             on_change_callback=self._on_loras_changed,
             webui_root=STABLENEW_WEBUI_ROOT or None,
+            defer_initial_scan=True,  # AUDIT-23B: the startup scheduler starts it after first paint
         )
         self.lora_picker.pack(fill="both", expand=True)
 

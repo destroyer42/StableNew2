@@ -307,6 +307,7 @@ class SiteConnectionDialog:
         self._shared_output: Path | None = None
         self._omit_output = False
         self._startup_error = ""
+        self._default_started = False
         self._pack_request = 0
         self._packs_pending = False
         self._pack_status: ttk.Label | None = None
@@ -343,6 +344,9 @@ class SiteConnectionDialog:
 
     def start_default(self) -> None:
         """Enable pairing when the Windows app starts, with the existing output and pack scopes."""
+        if self._default_started:
+            return
+        self._default_started = True
         try:
             remembering = self._desktop_store.load().enabled
         except (OSError, ValueError):
@@ -408,6 +412,7 @@ class SiteConnectionDialog:
         if self.dialog is not None:
             self.dialog.lift()
             return
+        self.start_default()  # opened before the startup scheduler reached it: start now (idempotent)
         self._start()
         if self.connection is None:
             messagebox.showerror(
@@ -749,7 +754,7 @@ class SiteConnectionDialog:
 
 
 def install_site_connection_control(
-    root: tk.Tk, app: Any, header: ttk.Frame
+    root: tk.Tk, app: Any, header: ttk.Frame, *, deferred: bool = False
 ) -> SiteConnectionDialog:
     """Add the toolbar controls and return their lifecycle owner."""
     connection = SiteConnectionDialog(root, app)
@@ -757,5 +762,8 @@ def install_site_connection_control(
         header, text="Operator Site", style="Secondary.TButton", command=connection.open
     )
     button.grid(row=0, column=header.grid_size()[0], padx=4, pady=4)
-    root.after(0, connection.start_default)
+    if (
+        not deferred
+    ):  # AUDIT-23B: a deferred control is started by the startup scheduler (or by opening it)
+        root.after(0, connection.start_default)
     return connection
