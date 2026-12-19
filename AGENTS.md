@@ -137,6 +137,7 @@ Full Access changes capability, not the scope of authorization. The owner's loca
 - GPU runs, any session or PR (2026-12-18): "I approve any session or PR that needs the GPU to run/validate/test anything."
   One GPU job at a time. No per-plan go-ahead is needed. Tests, gates and CI stay hermetic and never use a GPU.
   This does not widen anything else: a run still obeys the hold list in `STATUS.md`, resource limits and the stop policy of its harness.
+- Before and after a GPU run, use `python tools/queue_control.py` to check idle, pause and resume.
 
 **Protected actions** need current explicit owner authorization naming the action and its target:
 force-push or history rewrite, direct push to `main`, remote branch deletion, tag/release, deployment, destructive

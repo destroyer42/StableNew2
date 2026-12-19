@@ -1,0 +1,298 @@
+"""QUEUE-API: the local queue-control endpoint and its CLI, against a fake app (no real queue, GPU or window)."""
+
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import socket
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from src.app.queue_control_api import QueueControlServer, start_queue_control
+from src.queue.job_model import JobStatus
+
+_spec = importlib.util.spec_from_file_location(
+    "queue_control_cli", Path(__file__).resolve().parents[2] / "tools" / "queue_control.py"
+)
+cli = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cli)
+
+
+class FakeQueue:
+    def __init__(self, jobs):
+        self.jobs = jobs
+        self.paused = False
+
+    def list_active_jobs_ordered(self):
+        return list(self.jobs)
+
+    def is_paused(self):
+        return self.paused
+
+
+class FakeApp:
+    """``_ui_dispatch`` runs calls on one named thread, standing in for Tk."""
+
+    def __init__(self, jobs):
+        self.job_service = SimpleNamespace(
+            job_queue=FakeQueue(jobs), runner=SimpleNamespace(current_job=None)
+        )
+        self.calls: list[tuple[str, str | None]] = []
+        self.threads: list[str] = []
+        self.log: list[str] = []
+        self._is_shutting_down = False
+        self._ui = threading.Thread  # marker only
+
+    def _ui_dispatch(self, fn):
+        done = threading.Event()
+
+        def on_ui():
+            fn()
+            done.set()
+
+        thread = threading.Thread(target=on_ui, name="FakeTk")
+        thread.start()
+        thread.join()
+
+    def _note(self, name, job_id=None):
+        self.calls.append((name, job_id))
+        self.threads.append(threading.current_thread().name)
+
+    def on_pause_queue_v2(self):
+        self._note("pause")
+        self.job_service.job_queue.paused = True
+
+    def on_resume_queue_v2(self):
+        self._note("resume")
+        self.job_service.job_queue.paused = False
+
+    def _move(self, name, job_id):
+        self._note(name, job_id)
+        return True
+
+    def move_queue_job_up(self, job_id):
+        return self._move("up", job_id)
+
+    def move_queue_job_down(self, job_id):
+        return self._move("down", job_id)
+
+    def move_queue_job_to_front(self, job_id):
+        return self._move("front", job_id)
+
+    def move_queue_job_to_back(self, job_id):
+        return self._move("back", job_id)
+
+    def _append_log(self, text):
+        self.log.append(text)
+
+
+def _job(job_id, status):
+    return SimpleNamespace(job_id=job_id, status=status, run_mode="queue", _normalized_record=None)
+
+
+@pytest.fixture
+def served(tmp_path):
+    app = FakeApp(
+        [_job("r1", JobStatus.RUNNING), _job("a", JobStatus.QUEUED), _job("b", JobStatus.QUEUED)]
+    )
+    server = QueueControlServer(app, state_dir=tmp_path)
+    server.start()
+    yield app, server, tmp_path
+    server.stop()
+
+
+def _raw(server, path, *, token=None, method="GET", body=None, host=None):
+    headers = {"Content-Type": "application/json"}
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+    if host:
+        headers["Host"] = host
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{server.port}{path}",
+        data=json.dumps(body).encode() if body is not None else None,
+        method=method,
+        headers=headers,
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            return response.status, json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read())
+
+
+def test_refused_without_or_with_wrong_token(served):
+    _app, server, _dir = served
+    assert _raw(server, "/v1/status")[0] == 401
+    assert _raw(server, "/v1/status", token="wrong")[0] == 401
+    assert _raw(server, "/v1/pause", token="wrong", method="POST", body={})[0] == 401
+    assert _app.calls == []
+    assert _raw(server, "/v1/status", token=server.token, host="evil.example:80")[0] == 401
+
+
+def test_bound_to_loopback_only(served):
+    _app, server, _dir = served
+    assert server._server.server_address[0] == "127.0.0.1"
+
+
+def test_endpoint_file_written_and_removed(tmp_path):
+    server = QueueControlServer(FakeApp([]), state_dir=tmp_path)
+    server.start()
+    data = json.loads((tmp_path / "endpoint.json").read_text())
+    assert data["port"] == server.port and data["token"] == server.token
+    server.stop()
+    assert not (tmp_path / "endpoint.json").exists()
+    with pytest.raises(OSError), socket.create_connection(("127.0.0.1", data["port"]), timeout=1):
+        pass
+
+
+def test_status(served):
+    _app, server, _dir = served
+    code, status = _raw(server, "/v1/status", token=server.token)
+    assert code == 200
+    assert status == {
+        "paused": False,
+        "running": {"id": "r1", "kind": "queue", "stopping": False},
+        "queued_count": 2,
+        "queued_ids": ["a", "b"],
+        "idle": False,
+    }
+
+
+def test_idle_when_nothing_running_or_queued(tmp_path):
+    server = QueueControlServer(FakeApp([]), state_dir=tmp_path)
+    server.start()
+    try:
+        assert _raw(server, "/v1/status", token=server.token)[1]["idle"] is True
+    finally:
+        server.stop()
+
+
+def test_pause_resume_and_moves_run_on_the_ui_thread_and_are_logged(served):
+    app, server, _dir = served
+    token = server.token
+    assert (
+        _raw(server, "/v1/pause", token=token, method="POST", body={"caller": "sess-1"})[1][
+            "paused"
+        ]
+        is True
+    )
+    assert (
+        _raw(server, "/v1/resume", token=token, method="POST", body={"caller": "sess-1"})[1][
+            "paused"
+        ]
+        is False
+    )
+    for direction in ("up", "down", "front", "back"):
+        code, result = _raw(
+            server,
+            "/v1/move",
+            token=token,
+            method="POST",
+            body={"job_id": "b", "direction": direction, "caller": "sess-1"},
+        )
+        assert code == 200 and result["moved"] is True
+    assert [name for name, _ in app.calls] == ["pause", "resume", "up", "down", "front", "back"]
+    assert set(app.threads) == {"FakeTk"}
+    assert any("sess-1: pause" in line for line in app.log)
+    assert any("move job=b direction=front" in line for line in app.log)
+
+
+def test_move_refuses_unknown_job_direction_and_running_job(served):
+    app, server, _dir = served
+    for body in (
+        {"job_id": "nope", "direction": "up"},
+        {"job_id": "r1", "direction": "up"},  # running, not waiting
+        {"job_id": "a", "direction": "sideways"},
+    ):
+        assert _raw(server, "/v1/move", token=server.token, method="POST", body=body)[0] == 409
+    assert app.calls == []
+
+
+def test_no_cancel_clear_remove_or_submit(served):
+    app, server, _dir = served
+    for op in ("cancel", "clear", "remove", "submit"):
+        assert _raw(server, f"/v1/{op}", token=server.token, method="POST", body={})[0] == 404
+    assert app.calls == []
+
+
+def test_shutdown_stops_the_server(tmp_path):
+    server = QueueControlServer(FakeApp([]), state_dir=tmp_path)
+    server.start()
+    thread = server._thread
+    server.stop()
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+
+
+def test_shutdown_listener_stops_the_server(tmp_path):
+    from src.utils.thread_registry import get_thread_registry
+
+    server = QueueControlServer(FakeApp([]), state_dir=tmp_path)
+    server.start()
+    thread = server._thread
+    for listener in list(getattr(get_thread_registry(), "_shutdown_listeners", [])):
+        if getattr(listener, "__self__", None) is server:
+            listener()
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+
+
+# -- the CLI -------------------------------------------------------------------------------------------------------
+
+
+def _cli(args, directory):
+    out = io.StringIO()
+    return cli.run(args, directory=directory, out=out), out.getvalue()
+
+
+def test_cli_status_json_and_text(served):
+    _app, _server, directory = served
+    code, text = _cli(["status", "--json", "--caller", "t"], directory)
+    assert code == 0 and json.loads(text)["queued_ids"] == ["a", "b"]
+    code, text = _cli(["status"], directory)
+    assert code == 0 and "idle: no" in text and "r1" in text
+
+
+def test_cli_pause_resume_move(served):
+    app, _server, directory = served
+    assert _cli(["pause", "--caller", "t"], directory)[0] == 0
+    assert _cli(["resume"], directory)[0] == 0
+    assert _cli(["move", "a", "back"], directory)[0] == 0
+    assert _cli(["move", "zzz", "back"], directory)[0] == cli.EXIT_FAILED
+    assert [name for name, _ in app.calls] == ["pause", "resume", "back"]
+
+
+def test_cli_not_running_exits_2_without_hanging(tmp_path):
+    assert _cli(["status"], tmp_path)[0] == cli.EXIT_NOT_RUNNING  # no endpoint file
+    with socket.socket() as sock:  # a stale file: a port nobody listens on
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    (tmp_path / "endpoint.json").write_text(
+        json.dumps({"host": "127.0.0.1", "port": port, "token": "x"})
+    )
+    code, text = _cli(["pause"], tmp_path)
+    assert code == cli.EXIT_NOT_RUNNING and "app not running" in text
+
+
+def test_cli_wait_idle_times_out_then_succeeds(served):
+    app, _server, directory = served
+    code, text = _cli(["wait-idle", "--timeout", "0.3", "--interval", "0.1"], directory)
+    assert code == cli.EXIT_TIMEOUT and "not idle" in text
+    app.job_service.job_queue.jobs.clear()
+    code, text = _cli(["wait-idle", "--timeout", "2"], directory)
+    assert code == 0 and "idle" in text
+
+
+def test_start_without_local_app_data_degrades_to_a_noop(monkeypatch):
+    from src.app import queue_control_api
+
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.delenv(queue_control_api.STATE_DIR_ENV, raising=False)
+    stop = start_queue_control(SimpleNamespace())
+    assert stop() is None
