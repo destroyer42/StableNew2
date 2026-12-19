@@ -273,3 +273,14 @@ def test_admin_requests_leave_decisions_and_retention_alone(admin_rig) -> None:
     assert run["undecided"] == 1 and run["pending"] == 0
     assert rig.gateway.store.retention() == {"items_purged": 0, "files_removed": 0}
     assert rig.decide(item).status_code == 200
+
+
+def test_a_pc_notice_reaches_every_phone_even_without_the_admin_grant(rig) -> None:
+    rig.device = rig.pair(scopes=("review", "queue"))
+    line = "The job database backup is on C: only."
+    assert rig.sync.put("/sync/v1/pc-status", json=status(rig, notices=[line])).status_code == 200
+    assert rig.phone.get("/api/status").json()["pc"]["notices"] == [line]
+    assert rig.sync.put("/sync/v1/pc-status", json=status(rig)).status_code == 200
+    assert rig.phone.get("/api/status").json()["pc"]["notices"] == []
+    too_many = status(rig, notices=["a", "b", "c", "d"])
+    assert rig.sync.put("/sync/v1/pc-status", json=too_many).status_code == 422

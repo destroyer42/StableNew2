@@ -17,6 +17,7 @@ import { SECTIONS, runName } from "../../core/text.js";
 import { gallery, noMatch, thumbUrl, typed, viewBar, viewState } from "../../core/view.js";
 import { cancelBatchButton } from "../../core/batchcancel.js";
 import { bulkBar } from "./bulk.js";
+import { reviewStart } from "./start.js";
 import { isSelected, selectBar, selectHeader, selectable, selecting, startSelecting, stepThrough } from "./select.js";
 
 const SEEN_KEY = "rg.seen"; // section -> the gateway's time when this phone last opened it
@@ -123,7 +124,6 @@ export async function showHome(view) {
         route();
       },
     });
-  const waiting = totals.unreviewed;
   const content = sections.length
     ? [
         el("div", { class: "tools counting" }, [counting("todo", t("inbox.count_todo")), counting("new", t("inbox.count_new"))]),
@@ -134,7 +134,7 @@ export async function showHome(view) {
   const above = slots.render("home.top", { status });
   const lanes = slots.render("review.home", { status, sections }); // REVIEW-LANES: the Lanes row, after the folders (and CR-2's clips row)
   const below = slots.render("home.bottom");
-  show(t("core.review"), false, ...[...above, reviewAllButton(waiting, "all"), ...content, ...lanes, ...below].filter(Boolean));
+  show(t("core.review"), false, ...[...above, ...reviewStart(sections, totals), ...content, ...lanes, ...below].filter(Boolean));
 }
 
 export async function showSection(name, view) {

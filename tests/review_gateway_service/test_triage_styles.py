@@ -35,7 +35,6 @@ ZONES = {
     "strip-progress",
     "strip-status",
     "tray",
-    "decide-bar",
     "last",
     "quiet",
 }

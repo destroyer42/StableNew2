@@ -4,6 +4,7 @@
 // app header is not shown here (triage.css): the strip says what is unsent and More says the rest of what it said.
 
 import { back, closeSheet, el, sheet } from "../../core/dom.js";
+import { itemScreen } from "../../core/itemscreen.js";
 import { icon } from "../../core/kit/icons.js";
 import { openSheet } from "../../core/kit/sheet.js";
 import { statusChip } from "../../core/kit/status.js";
@@ -115,14 +116,16 @@ function strip({ item, title, index, total, atStart, atEnd, step, info, openView
 // ``about`` is what the strip needs (the item, its place in the list, how to step); the rest fills the zones below it.
 export function decideScreen(about, { kind = "", info, stage, tray, trayKind = "", choices, last }) {
   const top = strip({ ...about, info });
-  stage.dataset.hook = "triage.stage";
-  const node = el("div", { class: `triage decide ${kind}`.trim() }, [
+  const node = itemScreen({
+    kind: `triage decide ${kind}`,
     top,
     stage,
-    el("div", { class: `tray ${trayKind}`.trim(), hook: "triage.tray" }, tray),
-    el("div", { class: "actions decide-bar", hook: "triage.decisions" }, choices),
-    el("div", { class: "last", hook: "triage.last" }, last),
-  ]);
+    tray,
+    trayKind,
+    choices,
+    last,
+    hooks: { stage: "triage.stage", tray: "triage.tray", choices: "triage.decisions", last: "triage.last" },
+  });
   watchHeader();
   showUnsent(top.querySelector(".strip-status"));
   return node;

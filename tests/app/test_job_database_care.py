@@ -150,3 +150,34 @@ def test_a_database_too_damaged_to_open_names_the_backup_in_the_log(tmp_path, ca
         runtime_stack._open_application_repository(database)
 
     assert str(good.path) in caplog.text
+
+
+def test_the_pc_shows_the_c_only_notice_once_and_says_when_it_clears(tmp_path, monkeypatch) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from src.app import backup_notice
+
+    database = _database(tmp_path)
+    off = tmp_path / "D" / "daily"
+    off.mkdir(parents=True)
+    old = datetime.now(UTC) - timedelta(hours=60)
+    (off / f"jobs-{old:%Y%m%dT%H%M%SZ}.sqlite3").write_bytes(b"x")
+    monkeypatch.setattr(care, "OFF_DISK_BACKUP_DIR", off)
+    monkeypatch.setattr(care, "back_up", lambda *a, **k: care.BackupOutcome("busy", "test"))
+    backup_notice.set_notice(None)
+    root, warnings, log = _start(database)
+    _first_pass(root)
+    assert [title for title, _ in warnings] == [care.C_ONLY_TITLE]
+    assert backup_notice.current_notice()
+    root.run_next()  # next tick
+    while root.scheduled and root.scheduled[0][0] == care.POLL_MS:
+        root.run_next()
+    assert len(warnings) == 1  # not repeated
+    fresh = datetime.now(UTC)
+    (off / f"jobs-{fresh:%Y%m%dT%H%M%SZ}.sqlite3").write_bytes(b"x")
+    root.run_next()
+    while root.scheduled and root.scheduled[0][0] == care.POLL_MS:
+        root.run_next()
+    assert backup_notice.current_notice() is None
+    assert any("second drive again" in line for line in log)
+    backup_notice.set_notice(None)

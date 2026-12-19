@@ -28,6 +28,8 @@ PAIRS: Final[dict[str, tuple[str, str]]] = {
     "pose-end-0-85": ("base", "pose_end_0.85"),
     "pose-end-0-70": ("base", "pose_end_0.70"),
     "blend": ("blend_0", "blend_4"),
+    #: the same pair on the verified joined movies (ANIM-LONG-RECOVER; its own task id).
+    "blend-joined": ("blend_0", "blend_4"),
 }
 RERUN: Final = "rerun"
 NAMES: Final = (*PAIRS, RERUN)

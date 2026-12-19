@@ -2,9 +2,8 @@
 
 Offline-by-default, operator-only tooling that produced the qualification verdicts recorded under `docs/Subsystems/`.
 It is never part of the production path and never runs in CI against a GPU, Forge, Comfy or SVD. The owner resolved the
-GPU device-loss fault on 2026-11-22 ([DIAG-GPU-160](../../docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md)). Each physical run of a harness here or of a SYSTEM-840 arm
-still needs fresh explicit owner authorization of its exact plan
-(`docs/runbooks/qual_system_840.md` section 2). This file grants none. It covers `tools/qualification/` and `tools/acceptance/`.
+GPU device-loss fault on 2026-11-22 ([DIAG-GPU-160](../../docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md)). Physical runs of a harness here or of a SYSTEM-840 arm follow the GPU rule in `AGENTS.md` section 5 (one GPU job at a time,
+no per-plan go-ahead); the runbook's plan and typed-launch steps (`docs/runbooks/qual_system_840.md` section 2) still apply. This file grants none. It covers `tools/qualification/` and `tools/acceptance/`.
 
 Resource numbers are recorded, never stops (owner rule 2026-11-28, `docs/Subsystems/Testing/TESTING_AND_CI.md`
 section 11d): every harness here records peak VRAM, the host-RAM low, peak commit and time near maximum, and a run stops

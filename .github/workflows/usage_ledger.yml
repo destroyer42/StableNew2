@@ -1,0 +1,51 @@
+name: Weekly usage totals
+
+# AUDIT-24A. Totals the tokens recorded in the "Model / usage" section of merged pull requests (tools/ci/usage_ledger.py).
+# Read-only and advisory: not a required check, writes nothing to the repository, uses the default token only, and never
+# estimates a missing value or computes a price. Output: the job summary and one artifact.
+on:
+  schedule:
+    - cron: "17 6 * * 1"  # Mondays, 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Window start, ISO 8601 date (default: 28 days ago)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: usage-ledger
+  cancel-in-progress: false
+
+jobs:
+  usage-ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+    - name: Check out the script (no credentials kept)
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      with:
+        persist-credentials: false
+        sparse-checkout: tools/ci
+
+    - name: Total the recorded usage
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        SINCE_INPUT: ${{ inputs.since }}
+      run: |
+        since="${SINCE_INPUT:-$(date -u -d '28 days ago' +%Y-%m-%d)}"
+        python3 tools/ci/usage_ledger.py --repo "$REPO" --since "$since" --json "$RUNNER_TEMP/usage_ledger.json" --summary "$GITHUB_STEP_SUMMARY"
+
+    - name: Keep the totals
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      with:
+        name: usage-ledger
+        path: ${{ runner.temp }}/usage_ledger.json
+        if-no-files-found: error
+        retention-days: 90
