@@ -539,7 +539,7 @@
         "S110": 2
       },
       "src/gui/panels_v2/queue_panel_v2.py": {
-        "BLE001": 16,
+        "BLE001": 15,
         "S110": 6
       },
       "src/gui/panels_v2/reprocess_panel_v2.py": {
