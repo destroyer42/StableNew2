@@ -247,8 +247,8 @@ def test_a_held_item_in_its_lane_can_be_decided_there(phone, gateway) -> None:
         expect(view.get_by_role("button", name=name, exact=True)).to_be_visible()
     expect(view.get_by_role("button", name="Mark done")).to_have_count(0)
     picture = view.locator(".stage").bounding_box()
-    header = phone.locator("#bar").bounding_box()
-    assert picture["height"] >= 0.75 * (SIZE[1] - header["y"] - header["height"]), picture
+    # PHONE-UX-09A-2: the item screen hides the app header; the stage keeps 75% of the viewport.
+    assert picture["height"] >= 0.75 * SIZE[1], picture
 
     view.get_by_role("button", name="Keep", exact=True).click()
 
