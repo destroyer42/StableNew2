@@ -48,9 +48,13 @@ _CHILD = textwrap.dedent(
     """
     import sys
     sys.path.insert(0, {root!r})
+    from src.ai_assist import events
     from src.ai_assist.events import EventLog
+    # Only a give-up limit for a starved runner (the production 2 s limit starved a writer on hosted CI,
+    # which then returned False and exited 3); a passing run never waits this long.
+    events._WRITER_LOCK_TIMEOUT_S = 60.0
     log = EventLog({path!r})
-    ok = all(log.append({{"request_id": "p{index}-" + str(n)}}) for n in range({count}))
+    ok =all(log.append({{"request_id": "p{index}-" + str(n)}}) for n in range({count}))
     sys.exit(0 if ok else 3)
     """
 )
@@ -68,7 +72,7 @@ def test_separate_processes_appending_to_the_same_log_lose_no_record(tmp_path: P
         )
         for index in range(4)
     ]
-    assert [process.wait(timeout=120) for process in processes] == [0, 0, 0, 0]
+    assert [process.wait(timeout=300) for process in processes] == [0, 0, 0, 0]
     ids = _ids(EventLog(path))
     assert len(ids) == 240 and len(set(ids)) == 240
     for index in range(4):
