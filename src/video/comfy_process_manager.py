@@ -6,7 +6,6 @@ import logging
 import os
 import re
 import subprocess
-import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -19,6 +18,7 @@ from src.controller.runtime_state import CancellationError, CancelToken
 from src.utils.config import ConfigManager
 from src.utils.managed_process import ManagedProcess
 from src.utils.process_observation import observe_owned_tcp_listener
+from src.utils.thread_registry import get_thread_registry
 from src.video.comfy_healthcheck import probe_comfy_endpoint, wait_for_comfy_ready
 from src.video.comfy_runtime_setup import ComfyLaunchFacts
 from src.video.managed_comfy_runtime import (
@@ -81,24 +81,24 @@ _EXIT_WATCH_POLL_SECONDS = 10.0
 
 
 def _available_ram_gb() -> float | None:
-    try:
-        import psutil
+    import psutil
 
+    try:
         return round(float(psutil.virtual_memory().available) / 1e9, 1)
-    except Exception:  # noqa: BLE001 - evidence only
+    except (psutil.Error, OSError):  # evidence only
         return None
 
 
 def _observe_process_tree(root_pid: int) -> frozenset[tuple[int, float]] | None:
     """The launcher and its live descendants as ``(pid, start time)``; ``None`` when they cannot be read."""
 
-    try:
-        import psutil
+    import psutil
 
+    try:
         root = psutil.Process(root_pid)
         members = [root, *root.children(recursive=True)]
         return frozenset((member.pid, round(member.create_time(), 2)) for member in members)
-    except Exception:  # noqa: BLE001 - evidence only
+    except (psutil.Error, OSError):  # evidence only
         return None
 
 
@@ -450,7 +450,11 @@ class ComfyProcessManager:
                     code = process.wait(timeout=self._exit_poll_seconds)
                 except subprocess.TimeoutExpired:
                     code = None
-                except Exception:  # noqa: BLE001 - a fake or closed handle: fall back to polling
+                except (
+                    AttributeError,
+                    ValueError,
+                    OSError,
+                ):  # a closed handle: fall back to polling
                     code = process.poll()
                     time.sleep(self._exit_poll_seconds)
                 if code is None and process.poll() is None:
@@ -484,8 +488,12 @@ class ComfyProcessManager:
                 return
 
         try:
-            threading.Thread(target=watch, name=f"ComfyExitWatch-{pid}", daemon=True).start()
-        except Exception:  # noqa: BLE001 - evidence only; never block a launch
+            get_thread_registry().spawn(
+                target=watch,
+                name=f"ComfyExitWatch-{pid}",
+                purpose=f"Log the exit of the managed ComfyUI launcher pid {pid}",
+            )
+        except (RuntimeError, OSError, ValueError):  # evidence only; never block a launch
             logger.debug("Could not start the ComfyUI exit watcher", exc_info=True)
 
     def stop(self, *, grace_seconds: float = 5.0, reason: str = "requested") -> bool:

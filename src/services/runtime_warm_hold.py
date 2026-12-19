@@ -172,7 +172,11 @@ class RuntimeWarmHold:
         if identity is None:
             try:
                 identity = self._identity_reader(str(runtime))
-            except Exception:  # noqa: BLE001 - an unobservable server is judged by its pid alone
+            except (
+                OSError,
+                RuntimeError,
+                ImportError,
+            ):  # an unobservable server is judged by its pid alone
                 identity = None
         if self._closed.is_set() or self._shutdown_requested():
             return {"held": False, "reason": "shutdown_requested"}
@@ -290,7 +294,7 @@ class RuntimeWarmHold:
             return None  # nothing was recorded to compare: keep the pid-only judgement
         try:
             now = current_identity()
-        except Exception:  # noqa: BLE001 - an unobservable listener gives no verdict: keep the pid-only judgement
+        except (OSError, RuntimeError, ImportError):  # no verdict: keep the pid-only judgement
             logger.debug("Could not read the held server's identity", exc_info=True)
             return None
         if now is None:
