@@ -19,7 +19,10 @@ from src.video.clip_finishing import LOOP_OFF, LOOP_PING_PONG
 from src.video.finishing_controls import (
     DEFAULT_SMOOTH_FACTOR,
     DEFAULT_SMOOTH_METHOD,
+    DIRECTION_AUTO,
+    DIRECTION_CHOICES,
     FACTOR_AUTO,
+    NUMBER_KNOBS,
     RIFE_METHOD,
     SMOOTH_FACTOR_CHOICES,
     SMOOTH_METHOD_CHOICES,
@@ -36,6 +39,7 @@ _LOOP_LABELS = dict(FINISH_LOOP_CHOICES)
 _UPSCALE_METHODS = {key: label for key, label in UPSCALE_CHOICES if key != UPSCALE_OFF}
 _SMOOTH_METHODS = dict(SMOOTH_METHOD_CHOICES)
 _SMOOTH_FACTORS = dict(SMOOTH_FACTOR_CHOICES)
+_DIRECTIONS = dict(DIRECTION_CHOICES)
 _NOTE = (
     "Off by default. Trim and loop happen after smoothing, and the clip before them is kept. The upscale happens "
     "before smoothing and needs model files StableNew does not download: Queue says what is missing. "
@@ -57,6 +61,9 @@ class FinishOptionsPanel(ttk.Frame):
         self.upscale_var = tk.BooleanVar(master=self, value=False)
         self.upscale_method_var = tk.StringVar(master=self, value=_UPSCALE_METHODS["seedvr2"])
         self.deflicker_var = tk.BooleanVar(master=self, value=False)
+        # VIDEO-13-JOB-INPUTS: blank = the pass's own value; the job refuses one outside the node's range.
+        self.knob_vars = {row[0]: tk.StringVar(master=self, value="") for row in NUMBER_KNOBS}
+        self.direction_var = tk.StringVar(master=self, value=_DIRECTIONS[DIRECTION_AUTO])
         self.smooth_method_var = tk.StringVar(
             master=self, value=_SMOOTH_METHODS[DEFAULT_SMOOTH_METHOD]
         )
@@ -112,6 +119,32 @@ class FinishOptionsPanel(ttk.Frame):
             style="Dark.TCheckbutton",
         )
         self.deflicker_check.grid(row=2, column=0, sticky="w", pady=(4, 0))
+        knob_row = ttk.Frame(self, style="Panel.TFrame")
+        knob_row.grid(row=5, column=0, sticky="w", pady=(4, 0))
+        self.knob_entries: dict[str, ttk.Entry] = {}
+        for key, label, low, high, _step, default in NUMBER_KNOBS:
+            ttk.Label(
+                knob_row,
+                text=f"{label} ({low:g}–{high:g}, blank = {default:g})",
+                style="Dark.TLabel",
+            ).pack(side="left", padx=(0, 4))
+            entry = ttk.Entry(
+                knob_row, textvariable=self.knob_vars[key], style="Dark.TEntry", width=6
+            )
+            entry.pack(side="left", padx=(0, 10))
+            self.knob_entries[key] = entry
+        ttk.Label(knob_row, text="Deflicker direction", style="Dark.TLabel").pack(
+            side="left", padx=(0, 4)
+        )
+        self.direction_combo = ttk.Combobox(
+            knob_row,
+            textvariable=self.direction_var,
+            values=list(_DIRECTIONS.values()),
+            state="readonly",
+            style="Dark.TCombobox",
+            width=22,
+        )
+        self.direction_combo.pack(side="left")
         smooth_row = ttk.Frame(self, style="Panel.TFrame")
         smooth_row.grid(row=3, column=0, sticky="w", pady=(4, 0))
         ttk.Label(smooth_row, text="Smoothing method", style="Dark.TLabel").pack(
@@ -148,6 +181,8 @@ class FinishOptionsPanel(ttk.Frame):
             self.deflicker_var,
             self.smooth_method_var,
             self.smooth_factor_var,
+            self.direction_var,
+            *self.knob_vars.values(),
         ):
             variable.trace_add("write", lambda *_args: self._on_change())
 
@@ -184,7 +219,29 @@ class FinishOptionsPanel(ttk.Frame):
             text = variable.get().strip()
             if text:
                 base[key] = text
-        return finishing_block(self.upscale_choice(), bool(self.deflicker_var.get()), base)
+        knobs: dict[str, Any] = {
+            key: text
+            for key, variable in self.knob_vars.items()
+            if (text := variable.get().strip())
+        }
+        knobs["deflicker_direction"] = _key_of(
+            _DIRECTIONS, self.direction_var.get(), DIRECTION_AUTO
+        )
+        try:
+            return finishing_block(
+                self.upscale_choice(), bool(self.deflicker_var.get()), base, knobs
+            )
+        except ValueError:
+            # Typed text out of range or not a number: send it as typed so the job's own check refuses it by name.
+            block = (
+                finishing_block(self.upscale_choice(), bool(self.deflicker_var.get()), base) or {}
+            )
+            raw = {k: v for k, v in knobs.items() if k != "deflicker_direction"}
+            if self.upscale_choice() != "relayvsr":
+                raw.pop("upscale_detail", None)
+            if not self.deflicker_var.get():
+                raw = {k: v for k, v in raw.items() if not k.startswith("deflicker_")}
+            return {**block, **raw}
 
     def interpolation_value(self, smooth: bool) -> dict[str, Any] | None:
         """The form's ``interpolation`` block for the Smoothing checkbox's state, or ``None`` when it is off."""
@@ -205,6 +262,12 @@ class FinishOptionsPanel(ttk.Frame):
         self.upscale_var.set(choice != UPSCALE_OFF)
         self.upscale_method_var.set(_UPSCALE_METHODS.get(choice, _UPSCALE_METHODS["seedvr2"]))
         self.deflicker_var.set(bool(data.get("deflicker")))
+        for key, variable in self.knob_vars.items():
+            number = data.get(key)
+            variable.set("" if number in (None, "") else str(number))
+        self.direction_var.set(
+            _DIRECTIONS.get(str(data.get("deflicker_direction") or ""), _DIRECTIONS[DIRECTION_AUTO])
+        )
         smoothing = interpolation if isinstance(interpolation, Mapping) else {}
         method = str(smoothing.get("method") or RIFE_METHOD).strip().lower()
         self.smooth_method_var.set(

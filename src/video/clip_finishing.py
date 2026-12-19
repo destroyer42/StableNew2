@@ -27,7 +27,7 @@ from src.pipeline.video import (
     resolve_ffmpeg_executable,
     run_ffmpeg,
 )
-from src.video.comfy_finishing_passes import RELAYVSR_PASS
+from src.video.comfy_finishing_passes import RELAYVSR_PASS, checked_deflicker, checked_detail
 
 #: The stage-config and form key that carries the whole request.
 FINISHING_KEY = "finishing"
@@ -57,6 +57,9 @@ class ClipFinishRequest:
     upscale: bool = False
     upscale_method: str = UPSCALE_SEEDVR2
     deflicker: bool = False
+    #: VIDEO-13-JOB-INPUTS: ``None`` leaves the pass's own default; ``deflicker_knobs`` holds only the ones given.
+    upscale_detail: float | None = None
+    deflicker_knobs: tuple[tuple[str, Any], ...] = ()
 
     @property
     def trims(self) -> bool:
@@ -145,6 +148,15 @@ def normalize_finishing(value: Any) -> ClipFinishRequest | None:
         raise ClipFinishError(
             f"Unknown upscale {method!r} (expected {UPSCALE_SEEDVR2} or {UPSCALE_RELAYVSR})"
         )
+    try:
+        detail = checked_detail(value.get("upscale_detail")) if upscale else None
+        knobs = checked_deflicker(
+            {key: value.get(f"deflicker_{key}") for key in ("strength", "direction", "threshold")}
+        )
+    except ValueError as exc:
+        raise ClipFinishError(str(exc)) from exc
+    if method != UPSCALE_RELAYVSR:
+        detail = None  # SeedVR2 has no detail knob
     request = ClipFinishRequest(
         trim_start_seconds=start,
         trim_end_seconds=end,
@@ -153,6 +165,8 @@ def normalize_finishing(value: Any) -> ClipFinishRequest | None:
         upscale=bool(upscale),
         upscale_method=method if upscale else UPSCALE_SEEDVR2,
         deflicker=bool(value.get("deflicker")),
+        upscale_detail=detail,
+        deflicker_knobs=tuple(knobs.items()) if value.get("deflicker") else (),
     )
     return request if request.edits or request.upscale or request.deflicker else None
 

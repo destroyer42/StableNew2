@@ -23,13 +23,16 @@ from src.app.phone_control.continue_sets import ACTION as CONTINUE
 from src.app.phone_control.continue_sets import PICK_LABELS, continue_set
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.sections_engines import engine_catalog
+from src.video.finishing_controls import NUMBER_KNOBS
 from src.video.handoff_frame import DEFAULT_PICK, PICK_AT
 from src.video.motion_rerun import DURATION_MAX_SECONDS
 from src.video.wan_helper_loras import HALVES, accepts_helper_loras
 
 #: What a clip recipe never holds: a moment belongs to one clip, and upscale and deflicker (VIDEO-13-CONTROLS) are
 #: the take's post-process; only the smoothing method and factor are saved (VIDEO-13-RECIPE-METHOD).
-_NOT_SAVED: Final = frozenset({"frame_s", "upscale", "deflicker"})
+_NOT_SAVED: Final = frozenset(
+    {"frame_s", "upscale", "deflicker", "deflicker_direction", *(k for k, *_r in NUMBER_KNOBS)}
+)
 
 
 def helper_spec() -> Any:

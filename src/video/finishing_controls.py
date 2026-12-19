@@ -14,7 +14,17 @@ from collections.abc import Mapping
 from typing import Any, Final
 
 from src.video.clip_finishing import UPSCALE_RELAYVSR, UPSCALE_SEEDVR2
-from src.video.comfy_finishing_passes import FILM_METHOD
+from src.video.comfy_finishing_passes import (
+    DEFLICKER_STRENGTH,
+    DEFLICKER_STRENGTH_RANGE,
+    DEFLICKER_THRESHOLD,
+    DEFLICKER_THRESHOLD_RANGE,
+    DETAIL_RANGE,
+    FILM_METHOD,
+    RELAYVSR_DETAIL,
+    checked_deflicker,
+    checked_detail,
+)
 from src.video.rife_runtime import SUPPORTED_RIFE_MULTIPLIERS, get_rife_multiplier_validation_error
 
 RIFE_METHOD: Final = "rife"
@@ -40,6 +50,41 @@ DEFAULT_UPSCALE: Final = UPSCALE_OFF
 DEFAULT_SMOOTH_METHOD: Final = RIFE_METHOD
 DEFAULT_SMOOTH_FACTOR: Final = FACTOR_AUTO
 DEFAULT_DEFLICKER: Final = False
+DIRECTION_AUTO: Final = "auto"
+DIRECTION_CHOICES: Final = (
+    (DIRECTION_AUTO, "Automatic (both ways)"),
+    ("forward", "Forward only (faster)"),
+    ("bidirectional", "Both ways"),
+)
+
+#: VIDEO-13-JOB-INPUTS: ``(form key, label, minimum, maximum, step, default)`` of the number knobs, in the order both
+#: screens show them. Blank means "not chosen": the job then uses the node's default, shown here as ``default``.
+#: Ranges are the nodes' own (ComfyUI 0.48.2 VSRDecode and VideoDeflicker). RelayVSR has no scale knob: the
+#: model file fixes the 2x.
+NUMBER_KNOBS: Final = (
+    ("upscale_detail", "RelayVSR detail", DETAIL_RANGE[0], DETAIL_RANGE[1], 0.01, RELAYVSR_DETAIL),
+    (
+        "deflicker_strength",
+        "Deflicker strength",
+        DEFLICKER_STRENGTH_RANGE[0],
+        DEFLICKER_STRENGTH_RANGE[1],
+        0.1,
+        DEFLICKER_STRENGTH,
+    ),
+    (
+        "deflicker_threshold",
+        "Deflicker threshold",
+        DEFLICKER_THRESHOLD_RANGE[0],
+        DEFLICKER_THRESHOLD_RANGE[1],
+        0.01,
+        DEFLICKER_THRESHOLD,
+    ),
+)
+
+
+#: Every key ``finishing_block`` takes in ``knobs``, and the default each number knob's pass uses.
+KNOB_KEYS: Final = (*(row[0] for row in NUMBER_KNOBS), "deflicker_direction")
+NUMBER_KNOB_DEFAULTS: Final = {row[0]: row[5] for row in NUMBER_KNOBS}
 
 
 def _one_of(value: Any, choices: tuple[tuple[str, str], ...], what: str) -> str:
@@ -78,8 +123,14 @@ def finishing_block(
     upscale: Any = DEFAULT_UPSCALE,
     deflicker: bool = DEFAULT_DEFLICKER,
     base: Mapping[str, Any] | None = None,
+    knobs: Mapping[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """The form's ``finishing`` block: ``base`` (loop and trim) plus the upscale and deflicker choices, or ``None``."""
+    """The form's ``finishing`` block: ``base`` (loop and trim) plus the upscale and deflicker choices, or ``None``.
+
+    ``knobs`` are the optional number choices (``upscale_detail``, ``deflicker_strength``, ``deflicker_threshold``)
+    and ``deflicker_direction``; a blank or automatic one adds no key, and one for a pass that is off is ignored.
+    Raises ``ValueError`` for a value outside the node's range.
+    """
 
     block: dict[str, Any] = dict(base or {})
     chosen = _one_of(upscale, UPSCALE_CHOICES, "upscale")
@@ -89,6 +140,22 @@ def finishing_block(
             block["upscale_method"] = UPSCALE_RELAYVSR  # SeedVR2 stays the unnamed default
     if deflicker:
         block["deflicker"] = True
+    knobs = knobs or {}
+    if chosen == UPSCALE_RELAYVSR:
+        detail = checked_detail(knobs.get("upscale_detail"))
+        if detail is not None:
+            block["upscale_detail"] = detail
+    if deflicker:
+        direction = knobs.get("deflicker_direction")
+        given = checked_deflicker(
+            {
+                "strength": knobs.get("deflicker_strength"),
+                "threshold": knobs.get("deflicker_threshold"),
+                "direction": None if direction == DIRECTION_AUTO else direction,
+            }
+        )
+        for key, value in given.items():
+            block[f"deflicker_{key}"] = value
     return block or None
 
 
@@ -100,6 +167,7 @@ def controls_form_fields(
     upscale: Any = DEFAULT_UPSCALE,
     deflicker: bool = DEFAULT_DEFLICKER,
     finishing_base: Mapping[str, Any] | None = None,
+    knobs: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The job form's ``interpolation`` and ``finishing`` keys (each only when something is chosen)."""
 
@@ -107,7 +175,7 @@ def controls_form_fields(
     interpolation = interpolation_block(smooth, smooth_method, smooth_factor)
     if interpolation is not None:
         fields["interpolation"] = interpolation
-    finishing = finishing_block(upscale, deflicker, finishing_base)
+    finishing = finishing_block(upscale, deflicker, finishing_base, knobs)
     if finishing is not None:
         fields["finishing"] = finishing
     return fields
@@ -127,8 +195,13 @@ __all__ = [
     "DEFAULT_SMOOTH_FACTOR",
     "DEFAULT_SMOOTH_METHOD",
     "DEFAULT_UPSCALE",
+    "DIRECTION_AUTO",
+    "DIRECTION_CHOICES",
     "FACTOR_AUTO",
     "RIFE_METHOD",
+    "KNOB_KEYS",
+    "NUMBER_KNOBS",
+    "NUMBER_KNOB_DEFAULTS",
     "SMOOTH_FACTOR_CHOICES",
     "SMOOTH_METHOD_CHOICES",
     "UPSCALE_CHOICES",

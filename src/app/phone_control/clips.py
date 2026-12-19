@@ -85,6 +85,10 @@ from src.video.finishing_controls import (
     DEFAULT_SMOOTH_FACTOR,
     DEFAULT_SMOOTH_METHOD,
     DEFAULT_UPSCALE,
+    DIRECTION_AUTO,
+    DIRECTION_CHOICES,
+    KNOB_KEYS,
+    NUMBER_KNOB_DEFAULTS,
     SMOOTH_FACTOR_CHOICES,
     SMOOTH_METHOD_CHOICES,
     UPSCALE_CHOICES,
@@ -248,6 +252,7 @@ def _animate_form(
                 smooth_factor=values.get("smooth_factor", DEFAULT_SMOOTH_FACTOR),
                 upscale=values.get("upscale", DEFAULT_UPSCALE),
                 deflicker=bool(values.get("deflicker", DEFAULT_DEFLICKER)),
+                knobs={key: values.get(key) for key in KNOB_KEYS if key in values},
             )
         )
     except (
@@ -348,7 +353,7 @@ def make_clip(
         *(("negative", str(values["negative"])) if values.get("negative") else ()),
         *(
             (key, str(values[key]))
-            for key in ("smooth_method", "smooth_factor", "upscale", "deflicker")
+            for key in ("smooth_method", "smooth_factor", "upscale", "deflicker", *KNOB_KEYS)
             if key in values
         ),
     )
@@ -460,6 +465,16 @@ def _make_shown(
             shown[key], was[key] = table.get(value, str(value)), (table[default_key], "")
         elif key == "deflicker":
             shown[key], was[key] = "on" if value else "off", ("off", "")
+        elif key == "deflicker_direction":
+            shown[key], was[key] = (
+                dict(DIRECTION_CHOICES).get(value, str(value)),
+                (
+                    dict(DIRECTION_CHOICES)[DIRECTION_AUTO],
+                    "",
+                ),
+            )
+        elif key in NUMBER_KNOB_DEFAULTS:
+            shown[key], was[key] = f"{value:g}", (f"{NUMBER_KNOB_DEFAULTS[key]:g}", "")
         elif key in ("motion", "prompt", "negative"):
             shown[key] = short(value)
             was[key] = ("", "clamped" if key in clamped else "")
