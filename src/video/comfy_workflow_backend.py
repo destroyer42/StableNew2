@@ -85,6 +85,13 @@ from src.video.seedvr2_upscale import (
     upscale_node_issues,
     upscale_refusal,
 )
+from src.video.video_5b_translator import (
+    uses_5b_contract,
+    validate_5b_dispatch,
+    validate_5b_frames,
+    validate_5b_queue_prompt,
+    validate_registered_request,
+)
 from src.video.video_artifact_helpers import build_video_artifact_bundle
 from src.video.video_backend_types import (
     CONTROL_CAMERA_INTENT,
@@ -602,25 +609,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         self._history_timeout = max(history_timeout, 5.0)
 
     def validate_workflow(self, request: VideoExecutionRequest) -> None:
-        """Fail before dispatch when the explicit workflow is unknown, not approved, or does not
-        declare a requested control.  Never selects or substitutes a workflow."""
-
-        stage_config = dict(request.stage_config or {})
-        workflow_id = str(request.workflow_id or stage_config.get("workflow_id") or "").strip()
-        if not workflow_id:
-            raise ValueError("video workflow requests require an explicit workflow_id")
-        version = str(request.workflow_version or stage_config.get("workflow_version") or "")
-        spec = self._workflow_registry.get(
-            workflow_id,
-            version.strip() or None,
-            allow_experimental=bool(request.experimental_opt_in),
-        )
-        missing = sorted(set(request.requested_controls) - set(spec.accepted_controls))
-        if missing:
-            raise ValueError(
-                f"workflow '{spec.workflow_id}' v{spec.workflow_version} does not declare "
-                f"requested controls {missing}"
-            )
+        validate_registered_request(self._workflow_registry, self._compiler, request)
 
     def execute(self, pipeline: Any, request: VideoExecutionRequest) -> VideoExecutionResult | None:
         _raise_if_cancelled(request.cancel_token, "before backend initialization")
@@ -650,6 +639,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 f"Workflow '{spec.workflow_id}' is registered for backend '{spec.backend_id}', "
                 f"not '{self.backend_id}'"
             )
+        if uses_5b_contract(request):
+            self._compiler.compile(spec, request)
         # Retired secondary motion (D8) is refused before any runtime is started or dispatched.
         verify_exact_dispatch_inputs(spec, request)
         verify_aligned_dispatch(request.stage_config or {}, _aligned_subject_path(spec, request))
@@ -1011,6 +1002,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 f"Workflow '{workflow_id}' completed without discoverable output artifacts"
             )
 
+        validate_5b_frames(request, resolved_outputs)
         frames_out_record: FramesOutRecord | None = None
         frames_fps = frames_output_fps(spec)
         if frames_fps is not None:
@@ -1580,6 +1572,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         ref_pad = _sequence_ref_pad_hash(spec, stage_config)
         if ref_pad is not None:
             input_hashes = {**(input_hashes or {}), ref_pad[0]: ref_pad[1]}
+        input_hashes = {**(input_hashes or {}), **validate_5b_dispatch(spec, request, compiled)}
         prompt_payload = self._normalize_prompt_payload_for_comfy(
             prompt_payload,
             client=client,
@@ -1587,6 +1580,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             cancel_token=request.cancel_token,
             input_hashes=input_hashes,
         )
+        validate_5b_queue_prompt(request, compiled, prompt_payload)
         extra_data = {
             "workflow_id": compiled.workflow_id,
             "workflow_version": compiled.workflow_version,
