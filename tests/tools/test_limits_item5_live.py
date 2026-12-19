@@ -11,6 +11,7 @@ import pytest
 from PIL import Image
 
 from src.video import comfy_process_manager as cpm
+from src.video.workflow_registry import build_default_workflow_registry
 from tools.qualification.char_lib_cls1.run import Guards, RunRefused
 from tools.qualification.limits_item5 import direct as direct_mod
 from tools.qualification.limits_item5 import live as live_mod
@@ -136,7 +137,9 @@ def test_the_keep_warm_trial_changes_one_private_registry_entry(plan: dict[str, 
     fresh = live_mod.trial_registry({**spec, "runtime_policy": {}}).get(
         *key, allow_experimental=True
     )
-    assert "keep_warm_between_jobs_seconds" not in fresh.backend_defaults["runtime_policy"]
+    shipped = build_default_workflow_registry().get(*key, allow_experimental=True)
+    # An empty trial policy leaves the shipped entry's own runtime policy untouched.
+    assert fresh.backend_defaults["runtime_policy"] == shipped.backend_defaults["runtime_policy"]
 
 
 def test_the_ltx_job_is_queued_through_the_controller_with_the_attestation(
