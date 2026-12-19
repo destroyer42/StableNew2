@@ -407,7 +407,7 @@ def test_changed_driving_video_is_refused_before_upload_or_queue(tmp_path) -> No
     manager = _ManagedFake(tmp_path)
     client = _AnimateComfy(tmp_path)
 
-    with pytest.raises(ValueError, match="changed since queue admission"):
+    with pytest.raises(ValueError, match="Driving video changed or is missing since queue admission"):
         _backend(client, manager).execute(None, request)
 
     assert client.uploaded == [] and client.queued == []

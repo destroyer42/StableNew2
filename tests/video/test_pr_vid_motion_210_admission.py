@@ -233,7 +233,7 @@ def test_dispatch_and_replay_reverify_the_derived_bytes(tmp_path):
     assert verify_inputs(checks) == []
 
     derived.write_bytes(derived.read_bytes() + b"!")
-    with pytest.raises(ValueError, match="changed since queue admission"):
+    with pytest.raises(ValueError, match="Driving video changed or is missing since queue admission"):
         ComfyWorkflowVideoBackend._verify_driving_video_source(
             stage["pose_video_path"], stage["pose_video_sha256"]
         )
