@@ -282,8 +282,9 @@ def test_graph_model_hashes_controls_and_readiness_floors_are_unchanged(workflow
         )
 
 
-def test_new_provenance_matches_the_managed_runtime_contract() -> None:
-    upstream = MANIFEST["upstream"]
+def test_new_provenance_records_the_runtime_it_was_qualified_on() -> None:
+    # COMFY-0482-HOME: the contract moved to 0.48.2; these 1.2.0 records stay the 0.38.0 runtime they were qualified on.
+    upstream = {"version": "0.38.0", "revision": "6b747c0428c343e1417219641db93a4fb7cb69ae"}
 
     for provenance in (WAN22_RUNTIME_PROVENANCE, WAN_ANIMATE2_RUNTIME_PROVENANCE):
         assert provenance["comfyui_version"] == upstream["version"]
