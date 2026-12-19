@@ -32,6 +32,7 @@ _OWNED_NODE = re.compile(r"stablenew_[a-z0-9_]+\.py")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 OWNED_NODE_SOURCE_DIR = "comfy_nodes/stablenew"
 #: What ComfyUI itself puts in ``custom_nodes``; the contract may not name anything else as stock.
+PYCACHE = "__pycache__"  # Python's bytecode cache: never installed content, never looked into
 STOCK_NODE_ENTRIES = frozenset({"__pycache__", "example_node.py.example", "websocket_image_save.py"})
 
 if str(ROOT) not in sys.path:  # share the pin parser with the application verifier
@@ -104,7 +105,7 @@ def _owned_node_contract_problems(section: dict[str, Any], root: Path) -> list[s
         if not _OWNED_NODE.fullmatch(name) or not _SHA256.fullmatch(str(digest)):
             problems.append(f"custom_nodes.owned_files: {name} needs a stablenew_*.py name and a full SHA-256")
     folder = root / OWNED_NODE_SOURCE_DIR
-    held = {p.name: p for p in folder.iterdir() if p.name != "__pycache__"} if folder.is_dir() else {}
+    held = {p.name: p for p in folder.iterdir() if p.name != PYCACHE} if folder.is_dir() else {}
     for name in sorted(set(owned) ^ set(held)):
         where = "is not in custom_nodes.owned_files" if name in held else "is listed but missing"
         problems.append(f"{OWNED_NODE_SOURCE_DIR}/{name} {where}")
@@ -191,7 +192,7 @@ def check_custom_nodes(source: Path, allowed: list[str], owned: dict[str, str]) 
         return [f"custom_nodes is a link to another folder: {nodes.resolve()}"]
     problems = []
     for entry in sorted(nodes.iterdir()):
-        if entry.name in allowed:
+        if entry.name in allowed or entry.name == PYCACHE:
             continue
         if entry.name not in owned:
             problems.append(f"unexpected custom node entry: {entry.name} (this runtime carries no third-party nodes)")

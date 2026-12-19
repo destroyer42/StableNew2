@@ -274,6 +274,30 @@ def test_frozen_inputs_are_reverified_before_dispatch(tmp_path, changed):
         verify_exact_dispatch_inputs(_spec(), request)
 
 
+@pytest.mark.parametrize("size", [640, 704])
+def test_dispatch_geometry_accepts_the_versions_aspect_targets(tmp_path, size):
+    njr, _controller, _form_data = _built(tmp_path)
+    request = _request(njr)
+    dims = {"width": size, "height": size}
+    request.stage_config["source_preparation"]["target_dimensions"] = dict(dims)
+    request.stage_config["source_preparation"]["prepared_dimensions"] = dict(dims)
+    from PIL import Image
+
+    Image.new("RGB", (size, size)).save(request.input_image_path, format="PNG")
+    request.stage_config["reference_identity"]["prepared_sha256"] = hashlib.sha256(
+        request.input_image_path.read_bytes()
+    ).hexdigest()
+    spec = _spec()
+    defaults = copy.deepcopy(spec.backend_defaults)
+    defaults["source_preparation"]["aspect_targets"] = [{"width": 640, "height": 640}]
+    spec = replace(spec, backend_defaults=defaults)
+    if size == 640:
+        verify_exact_dispatch_inputs(spec, request)
+    else:
+        with pytest.raises(ValueError, match="output geometry"):
+            verify_exact_dispatch_inputs(spec, request)
+
+
 _CUDA = {"devices": [{"type": "cuda", "index": 0}]}
 
 

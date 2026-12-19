@@ -208,8 +208,20 @@ def probe_clip(path: Path) -> dict[str, Any]:
 class TrialRuntime:
     """The managed ComfyUI, started from a private runtime folder. The live yaml is copied and extended, never edited."""
 
-    def __init__(self, layout: Layout, models_root: Path, *, port: int = COMFY_PORT) -> None:
+    def __init__(
+        self,
+        layout: Layout,
+        models_root: Path,
+        *,
+        port: int = COMFY_PORT,
+        install_root: Path | None = None,
+        release: str | None = None,
+    ) -> None:
+        """``install_root`` (the folder holding ``<release>-py<minor>``) and ``release`` (e.g. ``v0.48.2``) default
+        to the contract's own, so every existing harness behaves as before."""
+
         self._layout, self._models_root, self._port = layout, models_root, port
+        self._install_root, self._release = install_root, release
         self._manager: Any = None
         self._detection: Any = None
         self.base_url = f"http://127.0.0.1:{port}"
@@ -220,19 +232,33 @@ class TrialRuntime:
         return self._manager.pid if self._manager is not None else None
 
     @property
+    def workdir(self) -> Path | None:
+        """ComfyUI's source folder once ``prepare`` has run."""
+
+        return Path(self._detection.workdir) if self._detection is not None else None
+
+    def _contract(self) -> Any:
+        import dataclasses
+
+        from src.video.managed_comfy_runtime import load_managed_comfy_contract
+
+        contract = load_managed_comfy_contract()
+        if self._release:
+            release = self._release if self._release.startswith("v") else f"v{self._release}"
+            contract = dataclasses.replace(contract, release=release, version=release[1:])
+        return contract
+
+    @property
     def running(self) -> bool:
         return self._manager is not None
 
     def prepare(self) -> dict[str, list[Path]]:
         """Write the private runtime folder and yaml; return the model search folders (nothing is started)."""
 
-        from src.video.managed_comfy_runtime import (
-            detect_managed_comfy,
-            load_managed_comfy_contract,
-        )
+        from src.video.managed_comfy_runtime import detect_managed_comfy
 
-        contract = load_managed_comfy_contract()
-        live = detect_managed_comfy(contract, port=self._port)
+        contract = self._contract()
+        live = detect_managed_comfy(contract, port=self._port, install_root=self._install_root)
         runtime = self._layout.comfy_runtime
         for folder in contract.runtime_folders:
             (runtime / folder).mkdir(parents=True, exist_ok=True)
@@ -244,7 +270,9 @@ class TrialRuntime:
             files_mod.with_trial_models(source.read_text(encoding="utf-8"), self._models_root),
             encoding="utf-8",
         )
-        self._detection = detect_managed_comfy(contract, port=self._port, runtime_dir=runtime)
+        self._detection = detect_managed_comfy(
+            contract, port=self._port, runtime_dir=runtime, install_root=self._install_root
+        )
         if not self._detection.command:
             raise TrialRefused(
                 "the managed ComfyUI is not ready: " + "; ".join(self._detection.problems)

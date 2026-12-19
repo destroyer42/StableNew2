@@ -26,24 +26,6 @@ Rules for this session (shared by every AUDIT-15 to AUDIT-26 package):
 
 ## Packages AUDIT-15 to AUDIT-26
 
-### AUDIT-15A. Daily full run on main and a shadow record of affected-test selection (recommendation 15, part 1)
-
-```
-Work package AUDIT-15A: daily full run on main and a shadow record of affected-test selection. Class: Standard, CI configuration. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Needs: AUDIT-03 and AUDIT-05 merged (both change .github/workflows/ci.yml and the gate; AUDIT-05 also changes tools/ci/census_shards.py).
-Outcome: main gets a full run of every test each day, and every pull request run records which tests the import-graph selector would have picked and what it would have missed. Pull requests still run everything. No check changes its meaning.
-Open first: .github/workflows/ci.yml, tools/ci/validation_plan.py, tools/ci/affected_tests.py, tools/ci/harness_policy.py, tests/tools/test_ci_validation_plan.py, tests/system/test_ci_truth_sync_v2.py, tests/tools/test_ci_affected_tests.py, and finding A3 only in docs/audits/2026-10-16_repo_audit_and_roadmap.md (near line 135).
-Design:
-- History you must respect: affected-test routing was built on 2026-10-04 (ded8408a) and removed on 2026-10-16 (d0ed3016, PR-DEVEX-CI-160) because it was slower than the full run and missed importers. This package measures. It does not bring routing back.
-- Schedule: the cron in ci.yml runs Monday, Wednesday and Friday at 07:00 UTC. Make it daily at 07:00 UTC. tests/tools/test_ci_validation_plan.py pins the cron text, so change the pin with it.
-- Shadow record: for pull_request events, run the selector in tools/ci/affected_tests.py over the changed files inside the existing plan step, and write into the plan file: how many tests it selected, how many the full run holds, and the reason whenever the selector would fall back to everything. It falls back for an unknown path, a root file, a workflow, tools/ci, a conftest, pyproject, a requirements file, a file it cannot parse, an empty selection and any event that is not a pull request.
-- Miss report: a small script with no dependencies, tools/ci/affected_shadow.py, reads the plan file and the shard results and lists two things in the job summary: failed tests outside the selection, and test files the pull request edited outside the selection. It never fails a job.
-- Change no job name, add nothing to the required checks, and add no "types:" to the triggers (tools/ci/ci_truth.py rejects it). What runs stays the full set: docs/Subsystems/Testing/TESTING_AND_CI.md section 15 item 3 forbids path-based selection in the workflow, and that rule stays.
-- TESTING_AND_CI.md is frozen with about 146 bytes of room. Change the cadence wording in place without growing the file.
-Tests: the three test files above, plus a new test for the miss report on fixture files.
-Merge: the owner reviews (CI configuration). Say in the PR how he reads the miss reports after two weeks.
-```
-
 ### AUDIT-15B. Pull requests run affected tests only (recommendation 15, part 2)
 
 ```

@@ -3836,7 +3836,8 @@
             "retry",
             "pause",
             "resume",
-            "hold"
+            "hold",
+            "try_again"
           ]
         }
       },
@@ -7644,7 +7645,8 @@
             "gpu",
             "backend",
             "update",
-            "runtime"
+            "runtime",
+            "video"
           ]
         },
         "held_reason": {

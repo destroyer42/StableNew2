@@ -180,3 +180,20 @@ def test_motion_presets_keep_the_lengths_they_had_while_the_form_offers_more() -
                 checked += 1
                 assert found[FIELD_LENGTH].value <= old_cap, (revision.workflow_id, label)
     assert checked
+
+
+@pytest.mark.parametrize("version", ["1.6.0", "1.7.0", "1.8.0"])
+def test_ti2v_5b_keeps_the_owned_runtime_warm_120_seconds(version: str) -> None:
+    """KEEPWARM-TI2V (E1): 1.6.0 and the revisions built on it keep ComfyUI up 120 s; older versions are untouched."""
+
+    policy = REGISTRY.get(
+        "wan22_ti2v_5b_i2v_v1", version, allow_experimental=True
+    ).backend_defaults["runtime_policy"]
+    assert policy == {
+        "release_owned_runtime_after_job": True,
+        "keep_warm_between_jobs_seconds": 120,
+    }
+    older = REGISTRY.get("wan22_ti2v_5b_i2v_v1", "1.3.0", allow_experimental=True).backend_defaults[
+        "runtime_policy"
+    ]
+    assert older == {"release_owned_runtime_after_job": True}

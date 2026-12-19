@@ -93,12 +93,14 @@ def verify_exact_dispatch_inputs(spec: Any, request: Any) -> None:
     if type(stage.get("seed")) is not int or not 0 <= stage["seed"] < 2**31:
         raise ValueError("A concrete frozen seed is required at dispatch.")
     geometry = stage.get("source_preparation") or {}
-    target = geometry.get("target_dimensions")
+    target: Any = geometry.get("target_dimensions")
     policy = spec.backend_defaults["source_preparation"]
-    if target not in (
+    allowed = (
         policy["portrait_target"],
         policy["landscape_target"],
-    ) or target != geometry.get("prepared_dimensions"):
+        *(policy.get("aspect_targets") or ()),
+    )
+    if target not in allowed or target != geometry.get("prepared_dimensions"):
         raise ValueError("Frozen output geometry differs from the prepared reference image.")
     if stage.get("workflow_identity") != workflow_identity(spec):
         raise ValueError(

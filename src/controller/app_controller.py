@@ -2141,6 +2141,9 @@ class AppController:
     def _on_job_status_for_panels(self, job: Job, status: JobStatus | str) -> None:
         status_value = status.value if hasattr(status, "value") else str(status)
         self._runtime_projection_coordinator.publish_queue_refresh()
+        shown = getattr(self.app_state, "running_job", None)  # back in the queue: no longer running
+        if status_value.lower() == "queued" and getattr(shown, "job_id", None) == job.job_id:
+            self._clear_running_row(job)
         if status_value.lower() in {"completed", "failed", "cancelled"}:
             self._runtime_projection_coordinator.publish_history_refresh()
 
@@ -2162,22 +2165,18 @@ class AppController:
             self._stopping_display.begin()
 
     def _clear_running_row(self, job: Job) -> None:  # a cancelled job's row waits for the runner to release it
+        self._clear_runtime_status_cache()
         if not (self._stopping_display and self._stopping_display.keeps_row(job)):
             self._runtime_projection_coordinator.publish_running_job(None)
+        self._runtime_projection_coordinator.publish_runtime_status(None)
 
     def _on_job_finished(self, job: Job) -> None:
-        self._clear_runtime_status_cache()
         self._clear_running_row(job)
-        self._runtime_projection_coordinator.publish_runtime_status(None)
         self._runtime_projection_coordinator.publish_history_refresh()
         self._runtime_projection_coordinator.publish_queue_refresh()
 
     def _on_job_failed(self, job: Job) -> None:
-        self._clear_runtime_status_cache()
-        self._clear_running_row(job)
-        self._runtime_projection_coordinator.publish_runtime_status(None)
-        self._runtime_projection_coordinator.publish_history_refresh()
-        self._runtime_projection_coordinator.publish_queue_refresh()
+        self._on_job_finished(job)
         try:
             self._handle_structured_job_failure(job)
         except Exception:

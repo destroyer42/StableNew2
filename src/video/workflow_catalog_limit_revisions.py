@@ -71,6 +71,9 @@ class LimitRevision:
     #: The sizes a version with two sizes now offers, chosen by the source's shape; the two warn about no other.
     warn_sizes: tuple[tuple[int, int], ...] = ()
     decision: str = "LIMITS-VIDEO, 2026-12-08"
+    #: Idle seconds the owned ComfyUI stays up after a successful job (``keep_warm_between_jobs_seconds``); None
+    #: leaves the base version's runtime policy as it is.
+    keep_warm_seconds: int | None = None
 
 
 def _a14b(workflow_id: str, base: str, version: str, *, sizes: bool = False) -> LimitRevision:
@@ -88,9 +91,22 @@ def _ltx(workflow_id: str, base: str, version: str) -> LimitRevision:
     return LimitRevision(workflow_id, base, version, run_up_to=121, history_timeout_seconds=3600)
 
 
+# KEEPWARM-TI2V (owner request 2026-12-18; experiment E1 on 1.6.0, 3 pairs): with 120 s of idle grace the second
+# back-to-back job took a median 76.6 s against 94.5 s (18.9 % faster, faster in 3 of 3 pairs, peak commit 70.6 %).
+# Same mechanism as WAN_A14B_KEEP_WARM_SECONDS. The ComfyUI v0.48.2 copy of 1.6.0 and 1.8.0 inherit it.
+TI2V_5B_KEEP_WARM_SECONDS = 120
+
 LIMIT_REVISIONS: tuple[LimitRevision, ...] = (
     # TI2V-5B: 121 frames at 480x832 completed on 2026-12-08 (GPU-BATCH-1208); nothing over 81 has run at 720p.
-    LimitRevision("wan22_ti2v_5b_i2v_v1", "1.3.0", "1.6.0", 121, 1800, advisory_above=81),
+    LimitRevision(
+        "wan22_ti2v_5b_i2v_v1",
+        "1.3.0",
+        "1.6.0",
+        121,
+        1800,
+        advisory_above=81,
+        keep_warm_seconds=TI2V_5B_KEEP_WARM_SECONDS,
+    ),
     LimitRevision("wan22_ti2v_5b_i2v_720p_v1", "1.0.0", "1.1.0", 81, 3600, advisory_above=81),
     # Animate-2 prompt: the driven workflow ran 121 frames; this graph has not run more than 81.
     LimitRevision(
@@ -147,6 +163,24 @@ WARN_REVISIONS: tuple[LimitRevision, ...] = (
         sizes=WAN_A14B_ASPECT_TARGETS,
         run_up_to=121,
         timeout=2400,
+    ),  # VIDEO-LIMITS-A14B-OLD: the same for the other two motion versions that still refused past 121 frames.
+    # 1.6.0 is 1.8.0's three-pass graph and 1.7.0 is 1.4.0's graph (1.0.0 with the 260412 LoRAs), and both of those
+    # take the seven sizes, so the sizes apply here too.
+    _warn_revision(
+        WAN_A14B_ID,
+        "1.6.0",
+        "1.13.0",
+        sizes=WAN_A14B_ASPECT_TARGETS,
+        run_up_to=121,
+        timeout=2400,
+    ),
+    _warn_revision(
+        WAN_A14B_ID,
+        "1.7.0",
+        "1.14.0",
+        sizes=WAN_A14B_ASPECT_TARGETS,
+        run_up_to=121,
+        timeout=2400,
     ),
 )
 
@@ -184,6 +218,9 @@ def build_limit_revision(base: WorkflowSpec, revision: LimitRevision) -> Workflo
         changes.append(length)
     if revision.history_timeout_seconds is not None:
         defaults["history_timeout_seconds"] = revision.history_timeout_seconds
+    if revision.keep_warm_seconds is not None:
+        defaults["runtime_policy"]["keep_warm_between_jobs_seconds"] = revision.keep_warm_seconds
+        changes.append(f"the owned runtime kept warm {revision.keep_warm_seconds} s between jobs")
     if revision.full_picture_sizes:
         with_full_picture_sizes(
             defaults,
@@ -225,6 +262,7 @@ def build_limit_revision_specs(
 
 __all__ = [
     "LIMIT_REVISIONS",
+    "TI2V_5B_KEEP_WARM_SECONDS",
     "VIDEO_FRAME_GUARD",
     "WARN_REVISIONS",
     "LimitRevision",

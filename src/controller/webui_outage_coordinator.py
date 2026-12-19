@@ -168,6 +168,11 @@ class WebUIOutageCoordinator:
     def observe_success(self, job: Any) -> None:
         self._video.observe_success(job)
 
+    def try_video_backend_again(self) -> str:
+        """The operator's "Try again" on the video-backend hold (``video_backend_hold.TRIED`` or why not)."""
+
+        return self._video.try_again()
+
     def assess(
         self,
         job: Any,
