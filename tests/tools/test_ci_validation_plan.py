@@ -102,6 +102,10 @@ def test_the_plan_cli_writes_github_outputs_for_the_workflow(tmp_path: Path) -> 
         "reuse_previous_evidence": "false",
         "reuse_tested_tree": "false",
         "full_census": "true",
+        "phone_e2e": "false",  # src never reaches the gateway
+        "ffmpeg_lane": "true",
+        "windows_lane": "true",
+        "partial": "true",
     }
 
 
@@ -298,3 +302,150 @@ def test_a_pure_docs_pr_needs_no_reuse_and_the_workflow_reads_the_previous_head_
     assert (
         "tools/ci/previous_evidence.py" in WORKFLOW
     )  # the policy is a tested helper, not jq in YAML
+
+
+# --- CI-SPEED-2: per-lane routing ---------------------------------------------------------------------------------
+
+ALL = {"phone_e2e": True, "ffmpeg_lane": True, "windows": True}
+NONE = {"phone_e2e": False, "ffmpeg_lane": False, "windows": False}
+
+
+def _lanes(*files: str) -> dict[str, bool]:
+    plan = vp.classify(list(files), lane_root=ROOT)
+    return {"phone_e2e": plan.phone_e2e, "ffmpeg_lane": plan.ffmpeg_lane, "windows": plan.windows}
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        # phone static and phone journeys: the browser lane only (the census still runs)
+        (
+            ["services/review_gateway/review_gateway/static/core/app.js"],
+            {**NONE, "phone_e2e": True},
+        ),
+        (["tests/phone_e2e/test_about_screen.py"], {**NONE, "phone_e2e": True}),
+        (["tests/phone_e2e/requirements-e2e.txt"], {**NONE, "phone_e2e": True}),
+        (["tests/helpers/clip_recipe_cases.py"], ALL),  # a helper: shared by lane tests too
+        (["tests/data/clip_recipe_apply_cases.json"], ALL),
+        (["tests/review_gateway_service/wording_lookups_baseline.json"], NONE),
+        (
+            ["tests/review_gateway_service/labels_file.py"],
+            ALL,
+        ),  # imported by tests/app and the journeys
+        # gateway code is imported by tests/app (Windows lane) and the FFmpeg-guarded tests
+        (["services/review_gateway/review_gateway/app.py"], ALL),
+        # src and tools: no gateway import, so no browser lane
+        (["src/video/clip_recipe_apply.py"], {**ALL, "phone_e2e": False}),
+        (["src/gui/main_window.py"], {**ALL, "phone_e2e": False}),
+        (["tools/golden_path.py"], {**ALL, "phone_e2e": False}),
+        # test files outside the lanes: nothing extra
+        (["tests/pipeline/test_pipeline_runner.py"], NONE),
+        (
+            ["tests/gui_v2/test_a_view_that_is_not_windows_covered.py"],
+            {**NONE, "ffmpeg_lane": True},
+        ),
+        # test files the Windows lane runs
+        (["tests/state/test_anything.py"], {**NONE, "windows": True, "ffmpeg_lane": True}),
+        (["tests/gui_v2/test_workspace_layout_resilience_v2.py"], {**NONE, "windows": True}),
+        # a test file that holds an FFmpeg guard joins the FFmpeg lane
+        (["tests/video/test_pr_vid_fun_352.py"], {**NONE, "ffmpeg_lane": True}),
+        # mixed: the union
+        (["tests/phone_e2e/test_about_screen.py", "src/video/x.py"], ALL),
+    ],
+)
+def test_each_lane_decision(files: list[str], expected: dict[str, bool]) -> None:
+    assert _lanes(*files) == expected
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".github/workflows/ci.yml",
+        ".github/actions/setup/action.yml",
+        "tools/ci/validation_plan.py",
+        "tools/ci/census_timings.json",
+        "pyproject.toml",
+        "pytest.ini",
+        "requirements.txt",
+        "requirements-dev.txt",
+        "constraints/windows-py314-cu130.txt",
+        "uv.lock",
+        "tests/conftest.py",
+        "tests/phone_e2e/conftest.py",
+        "tests/video/conftest.py",
+        "scripts/bootstrap_windows.ps1",
+        "config/managed_forge_runtime.json",
+        "some_new_top_level_file.cfg",
+        "launch_stablenew.bat",
+    ],
+)
+def test_fail_safe_and_unknown_paths_run_every_lane_even_beside_a_scoped_change(path: str) -> None:
+    assert _lanes(path) == ALL
+    assert _lanes("tests/phone_e2e/test_about_screen.py", path) == ALL
+
+
+def test_docs_only_change_is_never_partial() -> None:
+    plan = vp.classify(["docs/x.md"], lane_root=ROOT)
+    assert plan.docs_only and not plan.partial
+
+
+def test_only_a_pull_request_scopes_lanes(tmp_path: Path) -> None:
+    assert vp.classify(["tests/phone_e2e/test_about_screen.py"]).partial is False  # no lane_root
+    for event in ("push", "schedule", "workflow_dispatch"):
+        values = _run_cli(
+            tmp_path, "--files", "tests/phone_e2e/test_about_screen.py", "--event", event
+        )
+        lanes = (values["phone_e2e"], values["ffmpeg_lane"], values["windows_lane"])
+        assert lanes == ("true", "true", "true")
+        assert values["partial"] == "false"
+    values = _run_cli(tmp_path, "--files", "tests/phone_e2e/test_about_screen.py")
+    lanes = (values["phone_e2e"], values["ffmpeg_lane"], values["windows_lane"])
+    assert lanes == ("true", "false", "false")
+    assert values["full_census"] == "true" and values["partial"] == "true"
+
+
+def test_the_census_is_never_narrowed_by_lane_scope() -> None:
+    plan = vp.classify(["services/review_gateway/review_gateway/static/index.html"], lane_root=ROOT)
+    assert plan.full_census and not plan.cheap_path and plan.partial
+
+
+def test_a_docs_only_plan_emits_false_lane_outputs(tmp_path: Path) -> None:
+    values = _run_cli(tmp_path, "--files", "docs/x.md")
+    keys = ("full_census", "phone_e2e", "ffmpeg_lane", "windows_lane", "partial")
+    assert {k: values[k] for k in keys} == dict.fromkeys(keys, "false")
+
+
+def test_the_plan_copies_of_the_windows_and_ffmpeg_lane_definitions_stay_in_step() -> None:
+    sys.path.insert(0, str(ROOT / "tools" / "ci"))
+    import ffmpeg_lane
+    import run_windows_lane
+
+    assert vp.WINDOWS_LANE_TARGETS == run_windows_lane.WINDOWS_LANE_TARGETS
+    assert vp.FFMPEG_GUARD == ffmpeg_lane.GUARD.pattern
+
+
+def test_lane_jobs_run_only_when_the_plan_says_so_and_the_aggregates_fail_closed() -> None:
+    for job, output in (
+        ("windows-shard", "windows_lane"),
+        ("ffmpeg-lane", "ffmpeg_lane"),
+        ("phone-e2e", "phone_e2e"),
+    ):
+        body = WORKFLOW[WORKFLOW.index(f"\n  {job}:") :].split("\n    steps:")[0]
+        assert f"if: needs.required.outputs.{output} == 'true'" in body, job
+    for key in ("phone_e2e", "ffmpeg_lane", "windows_lane", "partial"):
+        assert f"{key}: ${{{{ steps.plan.outputs.{key} }}}}" in WORKFLOW
+    # A lane the plan required must be success; one it skipped must be skipped (anything else fails closed).
+    for var in ("PHONE_E2E", "FFMPEG_LANE", "WINDOWS_SHARDS"):
+        assert WORKFLOW.count(f'test "${var}" = "success"') == 1
+        assert WORKFLOW.count(f'test "${var}" = "skipped"') == 1
+    assert 'if [ "$FFMPEG_EXPECTED" = "true" ]' in WORKFLOW  # the lane cross-check only when it ran
+    assert "$FFMPEG_LANE_ARGS" in WORKFLOW
+
+
+def test_a_partial_pull_request_run_records_no_tested_tree_evidence() -> None:
+    start = WORKFLOW.index("id: record")
+    assert "steps.plan.outputs.partial != 'true'" in WORKFLOW[start : start + 700]
+    upload = WORKFLOW[WORKFLOW.index("Upload the tested-tree record") :][:300]
+    assert (
+        "steps.record.outcome == 'success'" in upload
+    )  # no record step, no artifact for tree_evidence
