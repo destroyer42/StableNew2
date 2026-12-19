@@ -98,7 +98,8 @@ def start(
 
 def open_clips(phone, count: int) -> None:
     phone.locator("[data-segment='clip']").click()  # Review home's filter: Clips
-    phone.get_by_role("button", name=f"Review all ({count})", exact=True).click()
+    expect(hook(phone, "inbox.review-all")).to_contain_text(f"({count})")
+    hook(phone, "inbox.review-all").click()
     expect(phone.locator("#title")).to_have_text("To review: Movie clips")
     expect(phone.locator(".triage.cr")).to_be_visible()
     ready(phone)
@@ -140,9 +141,7 @@ def test_review_home_offers_the_clips_and_opens_them_on_the_clip_screen(phone, g
     expect(
         phone.get_by_role("button", name="Review all (4)")
     ).to_be_visible()  # the ordinary stream is as it was
-    expect(phone.get_by_role("button", name=re.compile("^Review clips"))).to_have_count(
-        0
-    )  # one start button
+    expect(hook(phone, "inbox.review-all")).to_have_count(1)  # one start button
     open_clips(phone, 3)
 
     expect(phone.locator(".cr-ratings button")).to_have_count(4)  # clip "a" has a source image
@@ -428,12 +427,12 @@ def test_the_filter_changes_the_count_and_the_stream_and_is_kept(phone, gateway)
     start(phone, gateway, SIZES[0])
 
     expect(hook(phone, "inbox.review-all")).to_have_count(1)  # one start button
-    expect(phone.get_by_role("button", name="Review all (4)")).to_have_count(1)
+    expect(hook(phone, "inbox.review-all")).to_contain_text("(4)")
     phone.locator("[data-segment='clip']").click()
-    expect(phone.get_by_role("button", name="Review all (3)")).to_have_count(1)
+    expect(hook(phone, "inbox.review-all")).to_contain_text("(3)")
     expect(phone.locator("[data-segment='image']")).to_have_count(0)  # no pictures-only stream yet
     phone.reload()  # kept on this phone
     expect(phone.locator("[data-segment='clip']")).to_have_attribute("aria-pressed", "true")
-    expect(phone.get_by_role("button", name="Review all (3)")).to_have_count(1)
-    phone.get_by_role("button", name="Review all (3)").click()
+    expect(hook(phone, "inbox.review-all")).to_contain_text("(3)")
+    hook(phone, "inbox.review-all").click()
     expect(phone.locator("#title")).to_have_text("To review: Movie clips")
