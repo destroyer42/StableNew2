@@ -94,3 +94,49 @@ def observe_owned_tcp_listener(
     except psutil.Error as exc:
         raise OSError("Could not observe listeners for the managed launch.") from exc
     return None
+
+
+def available_ram_gb() -> float | None:
+    import psutil
+
+    try:
+        return round(float(psutil.virtual_memory().available) / 1e9, 1)
+    except (psutil.Error, OSError):  # evidence only
+        return None
+
+
+def observe_process_tree(root_pid: int) -> frozenset[tuple[int, float]] | None:
+    """The launcher and its live descendants as ``(pid, start time)``; ``None`` when they cannot be read."""
+
+    import psutil
+
+    try:
+        root = psutil.Process(root_pid)
+        members = [root, *root.children(recursive=True)]
+        return frozenset((member.pid, round(member.create_time(), 2)) for member in members)
+    except (psutil.Error, OSError):  # evidence only
+        return None
+
+
+def listener_identity(root_pid: int, port: int, *, include_descendants: bool) -> str | None:
+    """``pid:start-time`` of the single process of the launch tree that listens on ``port``."""
+
+    import psutil
+
+    try:
+        root = psutil.Process(root_pid)
+        tree = {root.pid: root}
+        if include_descendants:
+            tree.update({child.pid: child for child in root.children(recursive=True)})
+        owners = {
+            connection.pid
+            for connection in psutil.net_connections(kind="tcp")
+            if connection.status == psutil.CONN_LISTEN and connection.laddr.port == port
+        }
+        listening = sorted(owners & set(tree))
+        if not listening:
+            return None
+        member = tree[listening[0]]
+        return f"{member.pid}:{member.create_time():.0f}"
+    except psutil.Error as exc:
+        raise OSError("Could not observe the ComfyUI listener.") from exc

@@ -139,7 +139,7 @@ def _manager() -> ComfyProcessManager:
     manager = ComfyProcessManager(
         ComfyProcessConfig(command=("python", "main.py")), process_factory=_Managed
     )
-    manager._available_ram_gb = lambda: 23.5  # type: ignore[method-assign]
+    manager.available_ram_gb = lambda: 23.5  # type: ignore[method-assign]
     manager._observe_tree = lambda pid: None  # type: ignore[method-assign]
     manager._exit_poll_seconds = 0.01
     return manager

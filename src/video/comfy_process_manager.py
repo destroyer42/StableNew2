@@ -17,7 +17,12 @@ from urllib.parse import urlsplit
 from src.controller.runtime_state import CancellationError, CancelToken
 from src.utils.config import ConfigManager
 from src.utils.managed_process import ManagedProcess
-from src.utils.process_observation import observe_owned_tcp_listener
+from src.utils.process_observation import (
+    available_ram_gb,
+    listener_identity,
+    observe_owned_tcp_listener,
+    observe_process_tree,
+)
 from src.utils.thread_registry import get_thread_registry
 from src.video.comfy_healthcheck import probe_comfy_endpoint, wait_for_comfy_ready
 from src.video.comfy_runtime_setup import ComfyLaunchFacts
@@ -80,52 +85,6 @@ class ComfyProcessExited(RuntimeError):
 _EXIT_WATCH_POLL_SECONDS = 10.0
 
 
-def _available_ram_gb() -> float | None:
-    import psutil
-
-    try:
-        return round(float(psutil.virtual_memory().available) / 1e9, 1)
-    except (psutil.Error, OSError):  # evidence only
-        return None
-
-
-def _observe_process_tree(root_pid: int) -> frozenset[tuple[int, float]] | None:
-    """The launcher and its live descendants as ``(pid, start time)``; ``None`` when they cannot be read."""
-
-    import psutil
-
-    try:
-        root = psutil.Process(root_pid)
-        members = [root, *root.children(recursive=True)]
-        return frozenset((member.pid, round(member.create_time(), 2)) for member in members)
-    except (psutil.Error, OSError):  # evidence only
-        return None
-
-
-def _listener_identity(root_pid: int, port: int, *, include_descendants: bool) -> str | None:
-    """``pid:start-time`` of the single process of the launch tree that listens on ``port``."""
-
-    import psutil
-
-    try:
-        root = psutil.Process(root_pid)
-        tree = {root.pid: root}
-        if include_descendants:
-            tree.update({child.pid: child for child in root.children(recursive=True)})
-        owners = {
-            connection.pid
-            for connection in psutil.net_connections(kind="tcp")
-            if connection.status == psutil.CONN_LISTEN and connection.laddr.port == port
-        }
-        listening = sorted(owners & set(tree))
-        if not listening:
-            return None
-        member = tree[listening[0]]
-        return f"{member.pid}:{member.create_time():.0f}"
-    except psutil.Error as exc:
-        raise OSError("Could not observe the ComfyUI listener.") from exc
-
-
 _GLOBAL_COMFY_PROCESS_MANAGER: ComfyProcessManager | None = None
 # Evidence only: the launch configuration of the newest manager this process created. ``stop()`` unregisters a manager
 # (so a released runtime has no owner), but the manager the workflow backend keeps relaunches from this same
@@ -161,8 +120,8 @@ class ComfyProcessManager:
         self._stopped = False
         self._launched_at: float | None = None
         self._stop_requested_by: str | None = None
-        self._observe_tree = _observe_process_tree
-        self._available_ram_gb = _available_ram_gb
+        self._observe_tree = observe_process_tree
+        self.available_ram_gb = available_ram_gb
         self._exit_poll_seconds = _EXIT_WATCH_POLL_SECONDS
         _GLOBAL_COMFY_PROCESS_MANAGER = self
 
@@ -404,8 +363,8 @@ class ComfyProcessManager:
         logger.info(
             "ComfyUI launched: pid=%s contained=%s available_ram_gb=%s",
             process.pid,
-            managed.contained,
-            self._available_ram_gb(),
+            getattr(managed, "contained", None),
+            self.available_ram_gb(),
         )
         self._start_exit_watch(managed, process)
         # stop() unregisters this manager; a relaunch must re-register it, or the owned process
@@ -432,7 +391,7 @@ class ComfyProcessManager:
         port = urlsplit(base_url).port
         if port is None:
             raise OSError("the ComfyUI endpoint has no explicit port")
-        found = _listener_identity(root, port, include_descendants=self.contained)
+        found = listener_identity(root, port, include_descendants=self.contained)
         if found is None:
             raise OSError("no listener of the owned launch tree was found")
         return found
@@ -470,7 +429,7 @@ class ComfyProcessManager:
                                 gone,
                                 new,
                                 time.monotonic() - launched_at,
-                                self._available_ram_gb(),
+                                self.available_ram_gb(),
                                 self._stop_requested_by or "nobody",
                             )
                     if now is not None:
@@ -482,7 +441,7 @@ class ComfyProcessManager:
                     pid,
                     code if code is not None else process.poll(),
                     time.monotonic() - launched_at,
-                    self._available_ram_gb(),
+                    self.available_ram_gb(),
                     requested or "unexpected (not asked by StableNew)",
                 )
                 return
