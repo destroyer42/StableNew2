@@ -198,7 +198,7 @@ def test_the_finished_list_stays_open_while_items_are_selected_and_the_screen_re
     phone.get_by_role("button", name="Stop selecting").click()
     picture.click()
     expect(phone.locator(".lane-view")).to_be_visible()
-    phone.locator("#back").click()
+    hook(phone, "lanes.close").click()
     expect(picture).to_be_visible()  # and after looking at one
 
     finished.locator("summary").click()
@@ -372,7 +372,7 @@ def test_moves_made_offline_are_shown_as_not_yet_sent_and_sent_once_back(phone, 
     phone.locator(".sheet").get_by_role("button", name="Later", exact=True).click()
     phone.locator(".sheet").get_by_role("button", name="Move", exact=True).click()
     release_held(phone)
-    phone.locator("#back").click()
+    hook(phone, "lanes.close").click()
     expect(phone.locator(".lane-unsent")).to_have_text("1 move not yet sent")
     expect(phone.locator(".lane-row[data-lane=inbox] .chip")).to_have_text("1")
     gateway.start()
@@ -391,9 +391,9 @@ def lane_item_boxes(phone, width: int, height: int) -> dict[str, Any]:
         what="the picture",
         page=phone,
     )
-    bar = phone.locator("#bar").bounding_box()
+    # The item screen hides the app header (PHONE-UX-09A-2): the picture's 75% is of the whole viewport.
     choices = [b.bounding_box() for b in hook(phone, "lanes.choices").locator("button").all()]
-    return {"below": height - (bar["y"] + bar["height"]), "picture": picture, "choices": choices}
+    return {"below": height, "picture": picture, "choices": choices}
 
 
 def test_the_lane_item_gives_the_picture_three_quarters_of_the_screen(phone, gateway) -> None:

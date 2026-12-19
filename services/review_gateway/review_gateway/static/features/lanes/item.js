@@ -177,7 +177,7 @@ export async function showLaneItem(id, libraryId, view) {
     info ? control("info", t("triage.info"), () => openInfo(info), "lanes.info") : null,
   ]);
   const tray = [
-    el("span", { role: "status", text: statusText(model, lane, item), hook: "lanes.state" }),
+    el("div", { class: "status" }, [el("span", { role: "status", text: statusText(model, lane, item), hook: "lanes.state" })]),
     hold ? el("div", { class: "laneline" }, [laneChips(hold, item.media, lane.id, pick)]) : null,
     reworkable ? button("Rework ▸", () => bus.emit("item:tools", { item, place: "rework" }), "primary") : null,
     action ? button(`${actionLabel(action)} ▸`, () => bus.emit("item:suggest", { item, action, open: true }), "primary") : null,

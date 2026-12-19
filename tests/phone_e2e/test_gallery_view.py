@@ -264,7 +264,7 @@ def test_in_a_grid_a_tap_opens_a_long_press_selects_and_the_finished_list_stays_
 
     first.click()  # a tap opens the picture
     expect(phone.locator(".lane-view")).to_be_visible()
-    phone.locator("#back").click()
+    phone.locator("[data-hook='lanes.close']").click()
     expect(tiles(phone).first).to_be_visible()
 
     long_press(phone, tiles(phone).nth(1))
