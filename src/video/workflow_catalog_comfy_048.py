@@ -179,7 +179,7 @@ def mark_validated_on_comfy_048(specs: Sequence[WorkflowSpec]) -> tuple[Workflow
                     ),
                     backend_defaults=defaults,
                 )
-            elif base_approved:
+            elif base is not None and base_approved:
                 # COMFY-0482-PICKER: the copy of an approved version is the picker's version and keeps its governance,
                 # so Make Video and the recommendation still find an approved workflow. A copy of an experimental
                 # version stays experimental.
