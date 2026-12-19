@@ -76,6 +76,7 @@ TASK_PREFIX = "learn-"
 ROWS_FEATURE = "learning_rate_rows"
 PROBE_STUDY = "compatibility_probe"
 #: Where a row the phone cannot send is rated instead.
+NEVER_FINISHED = "Never finished and no job is left. Close it as abandoned on the Learned screen."
 PC_ONLY = "Rated only on the PC, in the Learning tab."
 PC_ONLY_PROBE = "Reviewed only on the PC: Model Evidence Catalog, Review Probe Result."
 _SLASHES = re.compile(r"[\\/]+")
@@ -677,12 +678,14 @@ class LearningSectionSource:
         """LEARN-PHONE-RATE: what each row can do now. Only a row that is ``review`` offers anything new."""
 
         from src.app.phone_control import learning_open  # it imports this module
+        from src.learning import experiment_abandon as abandon
         from src.learning import phone_open
         from src.learning.experiment_outcome import closure_of
         from src.learning.learning_digest import KIND_FINISH_OR_CLOSE, proposal_id_for
         from src.learning.library_status import ratings_by_experiment
 
         ratings = ratings_by_experiment(records)
+        history = abandon.default_lookup()
         body["finish"] = proposal_id_for(KIND_FINISH_OR_CLOSE)
         folder = rating_folder(self._context)
         parts = (
@@ -696,6 +699,12 @@ class LearningSectionSource:
                 row["rate"] = ""
                 if row["state"] != "complete":
                     row["state"] = "closed"
+                continue
+            if row["state"] in ("queued", "running", "attention") and abandon.is_stuck(
+                payload, history
+            ):
+                row["rate"] = ""
+                row["pc"] = NEVER_FINISHED
                 continue
             if parts is None:
                 continue

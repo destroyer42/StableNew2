@@ -206,6 +206,51 @@ class LearningLoop:
     def decisions(self) -> tuple[acts.ProposalDecision, ...]:
         return acts.read_decisions(self._records)
 
+    #: LEARNED-1: the History lookup (``None``: the app's own, read-only); a test sets its own.
+    history_lookup: Any = None
+
+    def _store(self) -> Any:
+        from src.learning.experiment_store import LearningExperimentStore
+
+        root = self._experiments_root
+        if root is None or not Path(root).is_dir():
+            return None
+        return LearningExperimentStore(root)
+
+    def _history(self) -> Any:
+        from src.learning.experiment_abandon import default_lookup
+
+        return self.history_lookup or default_lookup()
+
+    def stuck_experiments(self, proposal: Any) -> list[tuple[str, str]]:
+        """``(id, name)`` of the card's experiments that never finished and have no live job."""
+
+        from src.learning import phone_open
+
+        store = self._store()
+        if store is None:
+            return []
+        found = phone_open.stuck_items(
+            store, self._records, list(proposal.targets), self._history()
+        )
+        return [(item.experiment_id, item.name) for item in found]
+
+    def abandon_stuck(self, proposal: Any) -> str:
+        """Close those as abandoned (the phone's act); returns the words to show."""
+
+        from src.learning import phone_open
+
+        store = self._store()
+        if store is None:
+            return "There is no Experiment Library to close from."
+        result = phone_open.abandon_stuck(
+            store, self._records, list(proposal.targets), self._history()
+        )
+        text = f"Closed {len(result.closed) + len(result.already)} never-finished experiment(s) as abandoned."
+        if result.skipped:
+            text += f" {len(result.skipped)} could not be closed: {result.skipped[0][1]}"
+        return text
+
     def load(self) -> LoopView:
         digest = self._digest()
         decisions = acts.read_decisions(self._records)
