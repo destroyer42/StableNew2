@@ -358,7 +358,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--match",
         default=DEFAULT_MATCH,
-        help=f"only sessions whose cwd contains this text (default {DEFAULT_MATCH!r}; '' for all)",
+        help=(
+            f"only sessions whose cwd contains this text (default {DEFAULT_MATCH!r}; '' for all "
+            "sessions). A window start (--since or --since-commit) is always required"
+        ),
     )
     parser.add_argument("--claude-dir", type=Path, default=Path.home() / ".claude" / "projects")
     parser.add_argument("--codex-dir", type=Path, default=Path.home() / ".codex" / "sessions")
