@@ -153,6 +153,7 @@ def test_an_older_pc_shows_a_clip_as_before(phone, gateway) -> None:
     start(phone, gateway, SIZES[0], lists=LISTS)  # lists that do not say clip_ratings
 
     expect(phone.get_by_role("button", name=re.compile("^Review clips"))).to_have_count(0)
+    expect(hook(phone, "inbox.review-filter")).to_have_count(0)  # only All is left: no filter
     phone.get_by_role("button", name="Review all (3)").click()
     expect(phone.locator(".triage .stage > video")).to_be_visible()
     expect(phone.locator(".cr-ratings")).to_have_count(0)
@@ -430,9 +431,7 @@ def test_the_filter_changes_the_count_and_the_stream_and_is_kept(phone, gateway)
     expect(phone.get_by_role("button", name="Review all (4)")).to_have_count(1)
     phone.locator("[data-segment='clip']").click()
     expect(phone.get_by_role("button", name="Review all (3)")).to_have_count(1)
-    phone.locator("[data-segment='image']").click()
-    expect(phone.get_by_role("button", name="Review all (1)")).to_have_count(1)
-    phone.locator("[data-segment='clip']").click()
+    expect(phone.locator("[data-segment='image']")).to_have_count(0)  # no pictures-only stream yet
     phone.reload()  # kept on this phone
     expect(phone.locator("[data-segment='clip']")).to_have_attribute("aria-pressed", "true")
     expect(phone.get_by_role("button", name="Review all (3)")).to_have_count(1)

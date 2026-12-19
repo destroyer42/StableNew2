@@ -1,5 +1,6 @@
 // PHONE-UX-17A: Review home's one start button, "Review all (N)", and the All / Pictures / Clips filter kept on this phone.
 
+import { ratingsClaimed } from "../../core/clipchips.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { route } from "../../core/router.js";
@@ -8,45 +9,49 @@ import { readSetting, writeSetting } from "../../core/settings.js";
 import { setFilter } from "../../core/store.js";
 
 const FILTER_KEY = "rg.review.filter";
-const FILTERS = ["all", "image", "clip"];
+// Pictures comes back with a pictures-only stream (the gateway has none yet); a stored "image" is "all".
+const FILTERS = ["all", "clip"];
 const CLIPS = "video"; // the section that holds the clips
 
+// Clips is offered only where the PC claims clip ratings, as the old "Review clips" button was.
 export const reviewFilter = () => {
   const value = readSetting(FILTER_KEY, "all");
-  return FILTERS.includes(value) ? value : "all";
+  return FILTERS.includes(value) && (value === "all" || ratingsClaimed()) ? value : "all";
 };
 
-// What each filter would review: the clips are the Movie clips section, the pictures the rest.
+// What each filter would review: the clips are the Movie clips section.
 export function filterCounts(sections, totals) {
   const clips = (sections || []).find((entry) => entry.id === CLIPS)?.unreviewed || 0;
-  return { all: totals.unreviewed, clip: clips, image: Math.max(0, totals.unreviewed - clips) };
+  return { all: totals.unreviewed, clip: clips };
 }
 
-// The stream a filter opens. Clips are their own section's stream; pictures and "all" are the whole stream.
-const STREAM = { all: "all", image: "all", clip: `all:${CLIPS}` };
+// The stream a filter opens. Clips are their own section's stream.
+const STREAM = { all: "all", clip: `all:${CLIPS}` };
 
 export function reviewStart(sections, totals) {
   if (!totals.unreviewed) return [];
   const counts = filterCounts(sections, totals);
   const chosen = reviewFilter();
-  const filter = segmented({
-    label: t("inbox.filter_label"),
-    options: [
-      { id: "all", text: t("core.all") },
-      { id: "image", text: t("core.pictures") },
-      { id: "clip", text: t("core.clips") },
-    ],
-    chosen,
-    hook: "inbox.review-filter",
-    onPick: (id) => {
-      writeSetting(FILTER_KEY, id);
-      route();
-    },
-  });
-  const count = counts[chosen];
+  const clips = ratingsClaimed() && counts.clip > 0;
+  const filter = clips
+    ? segmented({
+        label: t("inbox.filter_label"),
+        options: [
+          { id: "all", text: t("core.all") },
+          { id: "clip", text: t("core.clips") },
+        ],
+        chosen,
+        hook: "inbox.review-filter",
+        onPick: (id) => {
+          writeSetting(FILTER_KEY, id);
+          route();
+        },
+      })
+    : null;
+  const count = counts[clips ? chosen : "all"];
   const open = () => {
     setFilter("todo");
-    location.hash = `#/triage/${STREAM[chosen]}`;
+    location.hash = `#/triage/${STREAM[clips ? chosen : "all"]}`;
   };
   return [
     filter,
