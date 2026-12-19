@@ -97,7 +97,7 @@ def test_the_view_lists_batches_and_shows_progress_from_persisted_state(tk_root,
     assert len(panel.job_tree.get_children()) == 10
     assert "Queued 5 - Running 0 - Completed 3 - Failed 2" in panel.summary_var.get()
     failed = panel.job_tree.item("v02", "values")
-    assert failed[2] == "FAILED" and "Backend unavailable" in failed[3]
+    assert failed[2] == "FAILED" and "Backend unavailable" in panel.job_tree.set("v02", "failure")
 
 
 def test_selected_jobs_and_batch_remain_selected_across_a_refresh(tk_root, view):
@@ -239,7 +239,7 @@ def test_retry_button_end_to_end_through_the_dialog(tk_root, view, world, monkey
     runner.drain()
     _pump(tk_root)
     assert world.repository.count() == before + 1
-    assert panel.job_tree.item("v02", "values")[7].endswith("(queued)")  # lineage shown, not double counted
+    assert panel.job_tree.set("v02", "retry").endswith("(queued)")  # lineage shown, not double counted
     assert status_of(world, "v02") is JobStatus.FAILED
 
 
