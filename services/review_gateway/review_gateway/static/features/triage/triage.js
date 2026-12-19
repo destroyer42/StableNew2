@@ -6,6 +6,7 @@
 
 import { bus } from "../../core/bus.js";
 import { el, show, toast } from "../../core/dom.js";
+import { swipeStage } from "../../core/itemscreen.js";
 import { closeSheetThen } from "../../core/kit/sheet.js";
 import { LABELS, t } from "../../core/labels.js";
 import { holdLists, keepMembers, waitsText } from "../../core/lanefree.js";
@@ -58,54 +59,17 @@ export function updateTriageStatus() {
   if (lists) drawLanes(line, lists, item, node, updateTriageStatus);
 }
 
+// The swipe is the core's (itemscreen.js); this says when one is not a swipe here.
 function attachSwipe(stage, media, item) {
   const zoom = media.tagName === "IMG" ? zoomInPlace(stage, media, item) : null; // PHONE-UX-11
-  const hint = el("div", { class: "hint", hidden: "", hook: "triage.swipe-hint" });
-  stage.append(hint);
-  let start = null;
-  let pointers = 0;
-  const choose = (dx, dy) => {
-    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.3) return dx > 0 ? "keep" : "delete";
-    if (dy < -90 && Math.abs(dy) > Math.abs(dx) * 1.3) return "favorite";
-    return null;
-  };
-  const reset = () => {
-    start = null;
-    if (!zoom?.zoomed()) media.style.transform = "";
-    hint.hidden = true;
-  };
-  stage.addEventListener("pointerdown", (event) => {
-    pointers += 1;
-    const zoomed = zoom?.zoomed() || window.visualViewport?.scale > 1.05; // a zoomed picture or page takes no swipe
+  swipeStage(stage, {
+    media,
+    items: 1,
+    zoomed: () => !!zoom?.zoomed(),
     // The bottom of a video is its scrub bar; dragging there must never decide anything.
-    const scrubbing = media.tagName === "VIDEO" && event.clientY > media.getBoundingClientRect().bottom - 72;
-    if (pointers > 1 || zoomed || scrubbing || event.target.closest(".info")) return reset();
-    start = { x: event.clientX, y: event.clientY };
-  });
-  stage.addEventListener("pointermove", (event) => {
-    if (!start) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    media.style.transform = `translate(${dx}px, ${Math.min(dy, 0)}px)`;
-    const choice = choose(dx, dy);
-    hint.hidden = !choice;
-    if (choice) {
-      hint.className = `hint ${choice}`;
-      hint.textContent = LABELS.triage.swipe[choice];
-    }
-  });
-  stage.addEventListener("pointerup", (event) => {
-    pointers = Math.max(0, pointers - 1);
-    if (!start) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    const choice = choose(dx, dy);
-    reset();
-    if (choice) decide(choice === "delete" ? "delete" : "keep", choice === "favorite");
-  });
-  stage.addEventListener("pointercancel", () => {
-    pointers = Math.max(0, pointers - 1);
-    reset();
+    blocked: (event) => (media.tagName === "VIDEO" && event.clientY > media.getBoundingClientRect().bottom - 72) || !!event.target.closest(".info"),
+    onDecide: (choice) => decide(choice === "delete" ? "delete" : "keep", choice === "favorite"),
+    hook: "triage.swipe-hint",
   });
 }
 
