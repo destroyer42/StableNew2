@@ -11,6 +11,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.conditioning import pose_draw
+from src.conditioning.openpose import ConditioningError
 
 
 def angle_label(yaw: int, pitch: int) -> str:
@@ -111,7 +112,7 @@ class PoseSetDialog(tk.Toplevel):
                         None,
                     )
                 )
-            except Exception as exc:  # noqa: BLE001 - shown in the dialog, nothing is retried
+            except (OSError, ValueError, ConditioningError) as exc:  # shown in the dialog
                 self._results.put((None, exc))
 
         from src.utils.thread_registry import get_thread_registry
