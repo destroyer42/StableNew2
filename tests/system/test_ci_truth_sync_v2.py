@@ -366,6 +366,22 @@ def _evidence_tree(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def test_every_place_names_the_narrow_usage_rule_alike() -> None:
+    """AUDIT-24B: one wording in each place the usage record is described; AI_MODEL_SELECTION gains no line."""
+
+    for rel in (
+        "AGENTS.md",
+        ".github/pull_request_template.md",
+        "docs/CODEX_WORK_PACKAGE_TEMPLATE.md",
+        "docs/AGENT_OPERATING_MODEL.md",
+        ".claude/skills/completion-report/SKILL.md",
+    ):
+        text = " ".join(_read(rel).split()).lower()
+        assert "a narrow package reports model and effort" in text, rel
+        assert "measurement window and measured tokens are optional" in text, rel
+    assert len(_read("docs/AI_MODEL_SELECTION.md").splitlines()) <= 90
+
+
 def test_the_real_completion_record_and_workflows_satisfy_their_contracts() -> None:
     truth = _truth_module()
     assert truth.completion_evidence_problems(ROOT) == []

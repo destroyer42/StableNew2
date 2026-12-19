@@ -232,7 +232,8 @@ finish and publish what is in flight before starting more.
 Keep it concise: outcome, branch/SHA, evidence, architecture effect, unresolved
 risk, and the next decision if one remains, plus one `Model / usage` line (host,
 actual model, effort, repair passes, result, and the tokens measured by
-`tools/usage_report.py`). Never estimate a missing value or convert tokens to a price.
+`tools/usage_report.py`). A Narrow package reports model and effort. Its measurement window and measured tokens are
+optional. Never estimate a missing value or convert tokens to a price.
 
 **Completion evidence** keeps four things apart: *implementation* (the code or
 documentation delivered), *demonstration* (tests or observed workflow behavior

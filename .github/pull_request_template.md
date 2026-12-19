@@ -36,7 +36,7 @@ Rule: `AGENTS.md` section 8. Write N/A, NOT RUN, NOT TESTED or HOLD where that i
 
 ## Model / usage
 
-Per `docs/AI_MODEL_SELECTION.md`: the window starts before repository discovery and ends after closeout; tokens only.
+Per `docs/AI_MODEL_SELECTION.md`: the window starts before repository discovery and ends after closeout; tokens only. A Narrow package reports model and effort. Its measurement window and measured tokens are optional.
 
 - Sessions: <host:id for every participating session; name any shared-session window>
 - Model and effort: <actual model + effort>

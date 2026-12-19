@@ -42,6 +42,7 @@ def body(
     *,
     drop: tuple[str, ...] = (),
     extra: str = "",
+    cls: str = "Standard",
 ) -> str:
     """A complete PR body built from the schema, with field overrides (value None removes the field)."""
 
@@ -61,7 +62,7 @@ def body(
                 f"- {label}: {value}" for label, value in usage_fields.items() if value is not None
             )
         elif name == "Execution class":
-            out.append("Standard")
+            out.append(cls)
         else:
             out.append("Stated.")
         out.append("")
@@ -492,3 +493,43 @@ def test_the_checker_runs_with_the_standard_library_only_and_needs_no_applicatio
     assert result.returncode == 0, result.stderr
     assert "advisory finding" in result.stdout and "pwned" not in result.stdout
     assert not (tmp_path / "pwned").exists()
+
+
+# --- AUDIT-24B: a Narrow package reports model and effort; window and tokens are optional ------------------------
+
+_NO_NUMBERS = {"Measurement window": None, "Measured tokens": None}
+
+
+def test_the_class_is_read_from_the_execution_class_heading() -> None:
+    sections, _ = ev.split_sections(body(cls="Narrow"))
+    assert ev.execution_class(sections) == "narrow"
+    sections, _ = ev.split_sections(body(cls="Narrow / Standard / Architectural"))
+    assert ev.execution_class(sections) is None
+
+
+def test_narrow_without_window_and_tokens_passes() -> None:
+    assert codes(body(usage=_NO_NUMBERS, cls="Narrow")) == set()
+    unfilled = {
+        "Measurement window": "<task-start, recorded before discovery> to <closeout-end>, ISO 8601 with timezone",
+        "Measured tokens": "N/A",
+    }
+    assert codes(body(usage=unfilled, cls="Narrow")) == set()
+
+
+def test_narrow_with_numbers_is_still_checked() -> None:
+    assert codes(body(cls="Narrow")) == set()
+    assert "WINDOW_INVALID" in codes(body(usage={"Measurement window": "yesterday"}, cls="Narrow"))
+    assert "COST_REPORTED" in codes(
+        body(usage={"Measured tokens": "output 40k, cost $3"}, cls="Narrow")
+    )
+
+
+def test_narrow_still_needs_model_and_effort() -> None:
+    assert "MISSING_FIELD" in codes(
+        body(usage={**_NO_NUMBERS, "Model and effort": None}, cls="Narrow")
+    )
+
+
+def test_standard_and_architectural_without_numbers_still_fail() -> None:
+    for cls in ("Standard", "Architectural"):
+        assert "MISSING_FIELD" in codes(body(usage=_NO_NUMBERS, cls=cls)), cls

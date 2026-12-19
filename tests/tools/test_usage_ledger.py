@@ -110,6 +110,28 @@ def test_totals_group_by_week_model_effort_class() -> None:
     assert "$" not in ul.render(result)
 
 
+def test_a_narrow_pr_without_tokens_is_not_measured_apart_from_unavailable() -> None:
+    narrow = "\n".join(
+        [
+            "## Execution class",
+            "",
+            "Narrow",
+            "",
+            "## Model / usage",
+            "",
+            "- Sessions: claude:a",
+            "- Model and effort: Sonnet 5.5 High",
+        ]
+    )
+    assert ul.parse_pr(narrow)["status"] == "not measured (Narrow)"
+    assert ul.parse_pr(body("N/A", cls="Narrow"))["status"] == "not measured (Narrow)"
+    assert ul.parse_pr(body("N/A", cls="Standard"))["status"] == "unreadable"
+    assert ul.parse_pr(body("UNAVAILABLE: x", cls="Narrow"))["status"] == "UNAVAILABLE"
+    assert ul.parse_pr(body(cls="Narrow"))["status"] == "measured"
+    records = [{**ul.parse_pr(narrow), "number": 7}]
+    assert ul.totals(records)["not_counted"] == {"not measured (Narrow)": [7]}
+
+
 def test_workflow_is_read_only_pinned_and_not_a_required_check() -> None:
     text = (ROOT / ".github/workflows/usage_ledger.yml").read_text(encoding="utf-8")
     assert "timeout-minutes:" in text and "schedule:" in text and "workflow_dispatch:" in text

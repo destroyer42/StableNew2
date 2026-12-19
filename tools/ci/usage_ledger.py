@@ -3,7 +3,7 @@
 Reads merged pull request bodies through the GitHub REST API (the usage line is not in squash commit messages), parses
 the section with ``tools/ci/check_pr_evidence.py``'s own parser (one schema), and totals the tokens recorded there by
 ISO week, model, effort and execution class. Pull requests whose measured tokens are UNAVAILABLE, missing or unreadable
-are counted apart, never estimated. Tokens only: no price is computed or accepted.
+are counted apart, never estimated; a Narrow one that left the optional tokens out is "not measured (Narrow)", also apart. Tokens only: no price is computed or accepted.
 
 The numbers in a PR line are the rounded ones ``tools/usage_report.py --line`` prints (``12.3k``, ``4.5M``), so totals are
 approximate to about 0.1 of the printed unit per figure.
@@ -41,6 +41,9 @@ PER_PAGE = 100
 TOKEN_KINDS = ("fresh input", "cache read", "cache write", "output")
 STATUS_MEASURED = "measured"
 STATUS_UNAVAILABLE = "UNAVAILABLE"
+STATUS_NOT_MEASURED = (
+    "not measured (Narrow)"  # a Narrow package that left the optional token field out
+)
 STATUS_MISSING = "no usage section"
 STATUS_UNREADABLE = "unreadable"
 _EFFORTS = ("xhigh", "max", "high", "medium", "low")
@@ -98,6 +101,11 @@ def parse_pr(body: str) -> dict[str, Any]:
     raw = values.get("Measured tokens", "")
     if cpe._plain(raw).upper().startswith("UNAVAILABLE"):
         status, tokens = STATUS_UNAVAILABLE, None
+    elif cls == "narrow" and (
+        cpe._not_measured(raw or None)
+        or cpe._is_placeholder(raw, dict(cpe.USAGE_FIELDS)["Measured tokens"])
+    ):
+        status, tokens = STATUS_NOT_MEASURED, None
     elif any(token in raw for token in cpe.PLACEHOLDER_TOKENS) or cpe._COST.search(raw):
         status, tokens = STATUS_UNREADABLE, None
     else:
