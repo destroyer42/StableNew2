@@ -93,7 +93,7 @@ SOURCE_WIDE = {
     "tests/tools/test_ai_vl242_two_tier.py": ("tools/qualification/",),
     "tests/tools/test_ci_tree_evidence.py": (".github/",),
     "tests/tools/test_ci_validation_plan.py": (".github/",),
-    "tests/tools/test_code_map.py": ("src/", "docs/CODE_MAP.md"),
+    "tests/tools/test_code_map.py": ("src/", "tools/generate_code_map.py"),
     "tests/tools/test_gpu_hang_recorder.py": ("tools/diagnostics/",),
     "tests/tools/test_img154_evidence_guard.py": ("tools/qualification/",),
     "tests/tools/test_img154b_boundary.py": ("tools/qualification/",),

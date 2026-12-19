@@ -1,4 +1,4 @@
-"""docs/CODE_MAP.md is generated from module docstrings and the task map stays short with live paths (audit P2-3)."""
+"""docs/CODE_MAP.md is generated on demand, not committed, from module docstrings and the task map stays short with live paths (audit P2-3)."""
 
 from __future__ import annotations
 
@@ -20,11 +20,14 @@ def _generator():
     return _load("tools/generate_code_map.py", "generate_code_map_under_test")
 
 
-def test_the_committed_code_map_is_current() -> None:
-    committed = (ROOT / "docs" / "CODE_MAP.md").read_text(encoding="utf-8")
-    assert committed == _generator().render(ROOT), (
-        "docs/CODE_MAP.md is stale; run: python tools/generate_code_map.py"
-    )
+def test_the_code_map_renders_from_the_tree_and_is_stable(tmp_path: Path) -> None:
+    generator = _generator()
+    first = generator.render(ROOT)
+    assert first == generator.render(ROOT)
+    assert "`src/" in first or "`" in first
+    out = tmp_path / "CODE_MAP.md"
+    out.write_text(first, encoding="utf-8", newline="\n")
+    assert out.read_text(encoding="utf-8") == first
 
 
 def test_summaries_are_the_first_sentence_of_the_module_docstring() -> None:

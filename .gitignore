@@ -144,3 +144,6 @@ config/output_model_names.local.json
 
 # VERSIONING: tools/make_snapshot.ps1 writes this into a zip, which has no .git
 /.stableNew_build_version.txt
+
+# GENERATED on demand by tools/generate_code_map.py; not committed (AUDIT-18A)
+/docs/CODE_MAP.md

@@ -69,7 +69,7 @@ not the documentation read at the start.
 - **Compaction is a fallback**, not a strategy. If a package outgrows its context, compact at a natural boundary (a finished
   phase) and say what to keep; do not compact mid-edit.
 - **Acquire repository state once** and reuse it while unchanged; do not re-read the whole roadmap or architecture. Start from
-  `STATUS.md` and the relevant `docs/CODEX_MAP.md` row, and find modules in the generated `docs/CODE_MAP.md`.
+  `STATUS.md` and the relevant `docs/CODEX_MAP.md` row, and find modules in the module map made first by `python tools/generate_code_map.py`.
 - **Keep noisy work out of the main context.** Delegate broad searches, long CI logs and large file surveys to an isolated
   subagent that returns a compact evidence capsule (findings, paths, constraints, acceptance), never a transcript.
 - **Wait on CI in the background** instead of polling with long commands in the foreground.

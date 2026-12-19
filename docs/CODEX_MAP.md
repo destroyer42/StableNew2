@@ -1,7 +1,7 @@
 # StableNew task map
 
 Where to start; navigation, not authority. Read the feature record under `docs/Subsystems/` before changing a feature.
-Other modules: [CODE_MAP](CODE_MAP.md). Size limits: [DOC_BUDGET](DOC_BUDGET.md).
+Modules: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.md).
 `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`
 
 ## Start here by task

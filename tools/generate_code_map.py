@@ -1,11 +1,11 @@
 """Generate ``docs/CODE_MAP.md``: one line per ``src`` module, taken from the module docstring.
 
-The map is derived, never hand-edited, so it cannot drift from the code. ``tests/tools/test_code_map.py`` fails when the
-committed file differs from what this script produces. Line counts are deliberately left out so the file only changes when
+The map is derived, never hand-edited, and never committed (it is git-ignored): make it when you need it.
+``tests/tools/test_code_map.py`` checks that it renders and is stable. Line counts are deliberately left out so the file only changes when
 a module is added, removed, renamed or re-described.
 
-    python tools/generate_code_map.py            # rewrite docs/CODE_MAP.md
-    python tools/generate_code_map.py --check    # exit 1 when the committed file is stale
+    python tools/generate_code_map.py            # write docs/CODE_MAP.md (git-ignored)
+    python tools/generate_code_map.py --check    # exit 1 when the local file is missing or stale
 """
 
 from __future__ import annotations
@@ -173,7 +173,10 @@ def main(argv: list[str] | None = None) -> int:
     current = target.read_text(encoding="utf-8") if target.is_file() else None
     if args.check:
         if current != rendered:
-            print(f"{OUTPUT} is stale; run: python tools/generate_code_map.py", file=sys.stderr)
+            print(
+                f"{OUTPUT} is missing or stale; run: python tools/generate_code_map.py",
+                file=sys.stderr,
+            )
             return 1
         return 0
     if current != rendered:
