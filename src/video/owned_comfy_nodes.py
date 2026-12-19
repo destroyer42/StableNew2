@@ -108,6 +108,7 @@ def _install_one(name: str, digest: str, *, origin: Path, source: Path) -> None:
     finally:
         partial.unlink(missing_ok=True)
     if not _is_exact(target, digest):
+        target.unlink(missing_ok=True)  # a copy that is not the listed bytes must not stay loadable
         raise ValueError("the installed copy does not match the contract's SHA-256")
 
 
@@ -189,6 +190,7 @@ def install_owned_nodes(
         logger.warning("StableNew nodes not installed: %s", exc)
         return {}
     keep = _remove_delisted(source, owned)
+    previous = _read_ledger(source)
     installed: dict[str, str] = {}
     for name, digest in sorted(owned.items()):
         try:
@@ -201,6 +203,12 @@ def install_owned_nodes(
             )
         else:
             installed[name] = digest
+            continue
+        # A failed install is not listed.  An older copy of ours that is still on disk stays recorded
+        # (so a later delisting can remove it); a failed one leaves no record.
+        old = previous.get(name)
+        if old and _is_exact(source / "custom_nodes" / name, old):
+            keep[name] = old
     _write_ledger(source, {**keep, **installed})
     return installed
 
