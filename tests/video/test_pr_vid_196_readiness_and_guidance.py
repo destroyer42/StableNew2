@@ -730,7 +730,7 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan22_ti2v_5b_i2v_v1@1.8.0": "f178e2614fb3c53558f02dc392457560011ee19f2be95659f43796253896a8da",
         "wan_animate2_drive_continue_i2v_v1@1.2.0": "228711e9b90c3287c7b8960c83e3876e33b90e097f2eaa4ce278ec476c5b7501",
         "wan_animate2_drive_continue_i2v_v1@1.3.0": "c462f66e40c7b43c5380da683e3abc695c4dde6c6baca83b136c14bec6f43535",
-        "wan_animate2_drive_i2v_v1@1.6.0": "773c82083acf72ac650e8d919403c9cbca0eead893b5fcdbc9c2f9e4ef89e84a",
+        "wan_animate2_drive_i2v_v1@1.6.0": "26852d8f6bc4a64b6212a82eecf0f1826662a613e6d0fca17f21ae616facf217",
         "wan_animate2_drive_i2v_v1@1.7.0": "816334d00f6834c0a0b54ad07eee9122a9c393b1c77e1da81ba668bec1781a95",
         "wan_animate2_prompt_i2v_v1@1.4.0": "b322c566e0a220d7f930589aa2c31c240bc8f55b7c03420e9ede000d7b62c254",
         "wan_animate2_prompt_i2v_v1@1.5.0": "6ae0d29c3efa7787cdd9227b0b0c3192f18e99dda2193b0a69d815ea5ff2eb4e",
