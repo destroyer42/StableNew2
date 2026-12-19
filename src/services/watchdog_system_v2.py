@@ -477,7 +477,7 @@ class SystemWatchdogV2:
                 )
             manager = getter()
             return bool(manager is not None and manager.is_running())
-        except Exception:
+        except (ImportError, AttributeError, TypeError, RuntimeError, OSError):
             return False
 
     def _execution_owner(self) -> tuple[str | None, object | None]:
