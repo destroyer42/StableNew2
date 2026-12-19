@@ -14,7 +14,6 @@
       "src/assets/controlnet_structure.py",
       "src/assets/registry.py",
       "src/conditioning/openpose.py",
-      "src/conditioning/openpose_library.py",
       "src/conditioning/openpose_snapshot.py",
       "src/controller/app_controller.py",
       "src/controller/app_controller_services/runtime_projection_coordinator.py",
