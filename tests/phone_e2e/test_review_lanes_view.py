@@ -17,6 +17,7 @@ from tests.phone_e2e.harness import (
     RUN,
     SCHEMA_VERSION,
     decisions,
+    hook,
     pair,
     ready,
     release_held,
@@ -270,7 +271,7 @@ def test_fix_opens_the_action_sheet_from_the_row_and_from_the_item_screen(phone,
     # Owner, 2026-11-29: per-item actions live in their sheets, so the item screen has no row of them, only
     # Rework ▸ among its choices.
     expect(phone.locator(".fixes")).to_have_count(0)
-    phone.locator(".lane-actions").get_by_role("button", name="Rework ▸").click()
+    phone.locator(".lane-view .tray").get_by_role("button", name="Rework ▸").click()
     sheet.get_by_role("button", name="Fix face").click()
     wait_for(
         lambda: [
@@ -391,7 +392,7 @@ def lane_item_boxes(phone, width: int, height: int) -> dict[str, Any]:
         page=phone,
     )
     bar = phone.locator("#bar").bounding_box()
-    choices = [b.bounding_box() for b in phone.locator(".lane-actions button").all()]
+    choices = [b.bounding_box() for b in hook(phone, "lanes.choices").locator("button").all()]
     return {"below": height - (bar["y"] + bar["height"]), "picture": picture, "choices": choices}
 
 
@@ -476,8 +477,8 @@ def test_every_rework_picture_opens_the_rework_sheet_and_greys_what_its_model_ca
         expect(rows(phone, "Waiting")).to_have_count(3)
         expect(phone.locator(".lane-fix")).to_have_count(3)
         phone.goto(f"/#/lanes/rework/{ref['library_id']}")
-        choices = phone.locator(".lane-actions button")
-        expect(choices).to_have_count(4)
+        choices = hook(phone, "lanes.choices").locator("button")
+        expect(choices).to_have_count(3)  # Delete | Move to… | Mark done; Rework ▸ is in the tray
         expect(phone.locator(".lane-view .stage img")).to_be_visible()
         picture = phone.locator(".lane-view .stage img").bounding_box()
         header = phone.locator("#bar").bounding_box()
@@ -487,7 +488,7 @@ def test_every_rework_picture_opens_the_rework_sheet_and_greys_what_its_model_ca
             header,
         )
         assert len({round(b.bounding_box()["y"]) for b in choices.all()}) == 1, "one row"
-        phone.locator(".lane-actions").get_by_role("button", name="Rework ▸").click()
+        phone.locator(".lane-view .tray").get_by_role("button", name="Rework ▸").click()
         for name in REWORK_ACTIONS:
             button = sheet.get_by_role("button", name=name, exact=True)
             expect(button).to_be_disabled() if name in blocked else expect(button).to_be_enabled()
@@ -498,3 +499,18 @@ def test_every_rework_picture_opens_the_rework_sheet_and_greys_what_its_model_ca
             expect(why).to_have_count(0)
         sheet.get_by_role("button", name="Close").click()
     assert requests(gateway, "prepare") == []
+
+
+def test_the_lane_item_is_the_shared_item_screen(phone, gateway) -> None:
+    """PHONE-UX-09A-2: Delete is left of the row; previous, next and Info are on the strip; the stage keeps its 75%."""
+
+    start(phone, gateway)
+    phone.goto(f"/#/lanes/rework/{lib('n1')}")
+    expect(hook(phone, "lanes.stage")).to_be_visible()
+    choices = hook(phone, "lanes.choices").locator("button")
+    first, last = choices.first.bounding_box(), choices.last.bounding_box()
+    assert first and last and first["x"] < last["x"]
+    expect(hook(phone, "lanes.delete")).to_have_count(1)
+    for name in ("lanes.previous", "lanes.next", "lanes.close"):
+        expect(hook(phone, name)).to_be_visible()
+    expect(hook(phone, "lanes.position")).to_contain_text("/")

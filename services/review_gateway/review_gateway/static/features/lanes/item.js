@@ -12,6 +12,10 @@ import { chooseLane, defaultLane, holdLists, keepMembers, waitsText } from "../.
 import { choiceNodes, decisionSheet, laneChips, laneText, membersFor, noteLeavingAlbum } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
+import { itemScreen, swipeStage } from "../../core/itemscreen.js";
+import { icon } from "../../core/kit/icons.js";
+import { openSheet } from "../../core/kit/sheet.js";
+import { t } from "../../core/labels.js";
 import { slots } from "../../core/slots.js";
 import { DONE, laneModel, refreshLanes, suggestion } from "./model.js";
 
@@ -114,7 +118,7 @@ export async function showLaneItem(id, libraryId, view) {
   // A Rework picture opens the Rework sheet, whatever its decision named; the other lanes ask their one action.
   const reworkable = lane.id === "rework" && item.media === "image";
   const action = !reworkable && item.laneState === "waiting" ? suggestion(lane, item) : "";
-  const button = (text, onclick, className = "", hook = "") => el("button", { type: "button", class: className, text, onclick, hook });
+  const button = (text, onclick, className = "") => el("button", { type: "button", class: className, text, onclick });
   const hold = holdLists();
   const keep = (favorite) => () => {
     const stays = keepMembers(hold, item);
@@ -122,17 +126,16 @@ export async function showLaneItem(id, libraryId, view) {
     const waits = waitsText(hold, stays.lane);
     back(`${favorite ? "★ Favorite" : "Kept"}${waits ? ` · ${waits}` : ""}`)();
   };
+  const bar = (className, text, onclick, hook = "") => el("button", { type: "button", class: className, text, onclick, hook });
+  const remove = () => deleteSheet(item.media, [item], back("Deleted"));
+  const done = () => (decideMany(model.lists, [item], { id: DONE }), back("Done")());
+  const canDone = !(lane.system || item.held);
+  // PHONE-UX-09A-2: left, middle, right as on the decide screen: Delete first. A held item decides (Delete | Favorite |
+  // Keep); another lane item moves or finishes.
   const choices = item.held && hold
-    ? [
-        button("Delete", () => deleteSheet(item.media, [item], back("Deleted")), "delete"),
-        button("★ Favorite", keep(true), "favorite"),
-        button("Keep", keep(false), "keep", "lanes.keep"),
-      ]
-    : [
-        button("Move to…", () => moveSheet(model.lists, item.media, [item], back("Moved"))),
-        lane.system || item.held ? null : button("Mark done", () => (decideMany(model.lists, [item], { id: DONE }), back("Done")())),
-        button("Delete", () => deleteSheet(item.media, [item], back("Deleted")), "delete"),
-      ];
+    ? [bar("delete", t("triage.delete"), remove, "lanes.delete"), bar("favorite", t("triage.favorite_button"), keep(true), "lanes.favorite"), bar("keep", t("triage.keep"), keep(false), "lanes.keep")]
+    : [bar("delete", t("triage.delete"), remove, "lanes.delete"), bar("", "Move to…", () => moveSheet(model.lists, item.media, [item], back("Moved")), "lanes.move"), canDone ? bar("keep", "Mark done", done, "lanes.done") : null];
+  const swipes = item.held && hold ? { delete: remove, favorite: keep(true), keep: keep(false) } : { delete: remove, ...(canDone ? { keep: done } : {}) };
   // Choosing another lane stays on this item, now in that lane, and opens what the lane can do.
   const pick = (chosen) => {
     if (chosen.id === lane.id && !chosen.album) return bus.emit("item:tools", { item, place: chosen.id });
@@ -143,19 +146,67 @@ export async function showLaneItem(id, libraryId, view) {
   // PHONE-MOTION: a clip in the Harvest lane is harvested from here; a finished one can be cut again.
   const harvest = lane.id === "harvest" || lane.id === DONE ? slots.render("item.tools", { item, place: "harvest" }) : [];
   for (const node of harvest) node.classList.add("primary");
+  const media = mediaOf(item);
+  const [info, ...notes] = slots.render("item.info", { item });
+  info?.prepend(...notes);
+  const stage = el("div", { class: "stage" }, [media, info]);
+  swipeStage(stage, {
+    media,
+    items: 1,
+    blocked: (event) => (media.tagName === "VIDEO" && event.clientY > media.getBoundingClientRect().bottom - 72) || !!event.target.closest(".info"),
+    onDecide: (choice) => swipes[choice]?.(),
+    hook: "lanes.swipe-hint",
+  });
+  const places = lane.items;
+  const index = places.indexOf(item);
+  const go = (offset) => () => {
+    const other = places[index + offset];
+    if (other) location.replace(`#/lanes/${id}/${other.library_id}`);
+  };
+  const control = (name, label, onclick, hook, disabled = false) => {
+    const node = el("button", { type: "button", "aria-label": label, onclick, hook }, [icon(name)]);
+    node.disabled = disabled;
+    return node;
+  };
+  const top = el("div", { class: "strip", hook: "lanes.strip" }, [
+    control("close", t("core.close"), () => (location.hash = `#/lanes/${id}`), "lanes.close"),
+    control("previous", t("triage.previous_item"), go(-1), "lanes.previous", index <= 0),
+    el("div", { class: "strip-position" }, [el("span", { hook: "lanes.position", text: t("triage.position", { n: index + 1, total: places.length }) })]),
+    control("next", t("triage.next_item"), go(1), "lanes.next", index < 0 || index >= places.length - 1),
+    el("div", { class: "strip-status" }),
+    info ? control("info", t("triage.info"), () => openInfo(info), "lanes.info") : null,
+  ]);
+  const tray = [
+    el("span", { role: "status", text: statusText(model, lane, item), hook: "lanes.state" }),
+    hold ? el("div", { class: "laneline" }, [laneChips(hold, item.media, lane.id, pick)]) : null,
+    reworkable ? button("Rework ▸", () => bus.emit("item:tools", { item, place: "rework" }), "primary") : null,
+    action ? button(`${actionLabel(action)} ▸`, () => bus.emit("item:suggest", { item, action, open: true }), "primary") : null,
+    ...harvest,
+  ].filter(Boolean);
   show(
     lane.label,
     true,
-    el("div", { class: "triage lane-view" }, [
-      el("div", { class: "status" }, [el("span", { role: "status", text: statusText(model, lane, item) })]),
-      el("div", { class: "stage" }, [mediaOf(item)]),
-      hold ? el("div", { class: "laneline" }, [laneChips(hold, item.media, lane.id, pick)]) : null,
-      el("div", { class: "actions lane-actions" }, [
-        reworkable ? button("Rework ▸", () => bus.emit("item:tools", { item, place: "rework" }), "primary") : null,
-        action ? button(`${actionLabel(action)} ▸`, () => bus.emit("item:suggest", { item, action, open: true }), "primary") : null,
-        ...harvest,
-        ...choices,
-      ]),
-    ]),
+    itemScreen({
+      kind: "triage decide lane-view",
+      top,
+      stage,
+      tray,
+      choices: choices.filter(Boolean),
+      last: [],
+      hooks: { stage: "lanes.stage", tray: "lanes.tray", choices: "lanes.choices" },
+    }),
   );
+}
+
+// Info, in a half sheet: the panel waits hidden in the stage and is lent to the sheet.
+function openInfo(info) {
+  const home = info.parentNode;
+  info.hidden = false;
+  const close = el("button", { type: "button", text: t("core.close"), onclick: closeSheet, hook: "lanes.info-close" });
+  const node = openSheet({ title: t("triage.info"), size: "half" }, info, el("div", { class: "sheet-actions" }, [close]));
+  node.classList.add("info-sheet");
+  node.addEventListener("sheetclosed", () => {
+    info.hidden = true;
+    home.append(info);
+  });
 }
