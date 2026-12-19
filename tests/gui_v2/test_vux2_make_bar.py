@@ -34,6 +34,7 @@ from src.gui.views.video_workflow_task_panel_v2 import WorkflowTaskSelector
 from src.video.make_modes import MAKE_MODES, cards_for, mode_for_task
 from src.video.workflow_tasks import TASKS
 from tests.helpers.make_video_313 import make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -55,7 +56,7 @@ def env(tk_root, tmp_path):
 
 
 def _record(tab: VideoWorkflowTabFrameV2) -> dict[str, Any]:
-    return tab._workflow_map.get(tab.workflow_var.get().strip(), {})
+    return drive(tab).workflow_record()
 
 
 # ---------------------------------------------------------------- the Make bar
@@ -90,8 +91,10 @@ def test_a_saved_many_images_task_shows_as_prompt_only_and_choosing_it_again_cha
 def test_the_make_bar_is_the_first_row_of_the_tab(env):
     tab = env.tab
     info = tab.task_selector.grid_info()
-    assert tab.task_selector.master is tab._header_frame and int(info["row"]) == 0
-    assert tab.view_switch.master.master is tab._header_frame  # Create | Evaluate on the same row
+    assert tab.task_selector.master is drive(tab).header_frame and int(info["row"]) == 0
+    assert (
+        tab.view_switch.master.master is drive(tab).header_frame
+    )  # Create | Evaluate on the same row
 
 
 # ---------------------------------------------------------------- cards from cards_for
@@ -105,9 +108,9 @@ def test_each_mode_shows_exactly_the_cards_make_modes_lists(env, mode):
     assert set(listed) - set(CARD_ORDER) <= NOT_A_FORM_CARD
     expected = tuple(card_id for card_id in CARD_ORDER if card_id in listed)
     assert tab.visible_card_ids() == expected
-    for card_id, frame in tab._cards.cards.items():
+    for card_id, frame in drive(tab).cards.cards.items():
         assert bool(frame.winfo_manager()) is (card_id in expected), card_id
-    titles = [str(tab._cards.cards[card_id].cget("text")) for card_id in expected]
+    titles = [str(drive(tab).card(card_id).cget("text")) for card_id in expected]
     assert titles == [
         f"{n} {card.title}"
         for n, card in enumerate(
@@ -119,13 +122,13 @@ def test_each_mode_shows_exactly_the_cards_make_modes_lists(env, mode):
 def test_the_driver_cards_hold_the_driver_and_alignment_and_leave_with_the_mode(env):
     tab = env.tab
     assert tab.select_task("follow_clip")
-    assert tab.follow_clip_frame.master is tab._cards.cards["driver_video"]
-    assert tab.align_card.master is tab._cards.cards["line_up"]  # VUX-5: the inline card
+    assert tab.follow_clip_frame.master is drive(tab).card("driver_video")
+    assert tab.align_card.master is drive(tab).card("line_up")  # VUX-5: the inline card
     assert tab.alignment_row.master is tab.align_card
-    assert tab.sequence_panel.master is tab._cards.cards["shots"]
+    assert tab.sequence_panel.master is drive(tab).card("shots")
     assert tab.select_task("animate")
-    assert not tab._cards.cards["driver_video"].winfo_manager()
-    assert not tab._cards.cards["line_up"].winfo_manager()
+    assert not drive(tab).card("driver_video").winfo_manager()
+    assert not drive(tab).card("line_up").winfo_manager()
 
 
 # ---------------------------------------------------------------- D7 and the gated controls
@@ -154,7 +157,7 @@ def test_negative_shows_only_for_an_engine_that_reads_it(env):
     assert bool(tab.negative_label.winfo_manager()) is reads
     record = dict(_record(tab))
     record["form_visibility"] = {**record["form_visibility"], "negative_prompt": not reads}
-    tab._apply_workflow_capabilities(record)
+    drive(tab).apply_workflow_capabilities(record)
     assert bool(tab.negative_prompt_text.winfo_manager()) is (not reads)
 
 
@@ -172,10 +175,12 @@ def test_queue_route_follows_the_queue_precedence():
 
 def test_there_is_one_queue_and_the_old_buttons_are_not_shown(env):
     tab = env.tab
-    assert tab.queue_workflow_button is tab._run_summary.queue_button
+    assert tab.queue_workflow_button is drive(tab).run_summary.queue_button
     assert tab.queue_workflow_button.cget("text") == "Queue"
     assert not tab.sequence_panel.queue_button.winfo_manager()
-    tab._batch_session.choose_files([make_image(env.tmp / "a.png"), make_image(env.tmp / "b.png")])
+    drive(tab).batch_session.choose_files(
+        [make_image(env.tmp / "a.png"), make_image(env.tmp / "b.png")]
+    )
     tab.batch_panel.refresh()
     assert not tab.batch_panel.queue_button.winfo_manager()
     assert not tab.batch_panel.preview_button.winfo_manager()
@@ -184,7 +189,7 @@ def test_there_is_one_queue_and_the_old_buttons_are_not_shown(env):
 def test_one_image_modes_queue_through_submit_video_workflow_job(env):
     tab = env.tab
     tab.set_source_image_path(make_image(env.tmp / "source.png"))
-    tab._set_text_value(tab.prompt_text, "she turns and smiles")
+    drive(tab).set_text(tab.prompt_text, "she turns and smiles")
     # Smoothing needs a RIFE install, which hosted CI has none of (the conftest hides any local one); this test is
     # about the Make bar's Queue route, so it queues without smoothing.
     tab.smooth_var.set(False)
@@ -201,11 +206,11 @@ def test_continue_and_multi_shot_queue_through_their_own_submissions(
 ):
     tab = env.tab
     calls: list[str] = []
-    tab._continue_host = SimpleNamespace(queue=lambda form, index: calls.append("continue"))
+    drive(tab).continue_host = SimpleNamespace(queue=lambda form, index: calls.append("continue"))
     monkeypatch.setattr(tab.sequence_panel, "queue", lambda: calls.append("sequence"))
     tab.set_source_image_path(make_image(env.tmp / "source.png"))
     assert tab.select_task(mode)
-    tab._on_queue()
+    drive(tab).queue()
     assert calls == [expected] and env.service.calls == []
 
 
@@ -214,17 +219,19 @@ def test_several_images_queue_and_preview_through_the_image_list(env, monkeypatc
     calls: list[str] = []
     monkeypatch.setattr(tab.batch_panel, "queue", lambda: calls.append("queue"))
     monkeypatch.setattr(tab.batch_panel, "preview", lambda: calls.append("preview"))
-    tab._batch_session.choose_files([make_image(env.tmp / "a.png"), make_image(env.tmp / "b.png")])
+    drive(tab).batch_session.choose_files(
+        [make_image(env.tmp / "a.png"), make_image(env.tmp / "b.png")]
+    )
     tab.batch_panel.refresh()
-    assert tab._queue_route() == ROUTE_BATCH
+    assert drive(tab).queue_route() == ROUTE_BATCH
     # Not previewed yet: Queue is off and says why; Preview plan is offered.
     assert str(tab.queue_workflow_button.cget("state")) == "disabled"
     assert "Preview plan first" in tab.queue_block_reason_var.get()
     assert tab.frozen_plan_button.winfo_manager()
-    tab._on_preview_plan()
-    tab._on_queue()
+    drive(tab).preview_plan()
+    drive(tab).queue()
     assert calls == ["preview", "queue"] and env.service.calls == []
-    assert "2 clips" in tab._run_summary.summary_var.get()
+    assert "2 clips" in drive(tab).run_summary.summary_var.get()
 
 
 def test_preview_plan_is_not_offered_when_continuing(env):
@@ -236,14 +243,14 @@ def test_preview_plan_is_not_offered_when_continuing(env):
 def test_queue_and_the_run_summary_show_only_in_create(env):
     tab = env.tab
     tab.select_view(VIEW_EVALUATE)
-    assert not tab._run_summary.winfo_manager()
+    assert not drive(tab).run_summary.winfo_manager()
     tab.select_view(VIEW_CREATE)
-    assert tab._run_summary.winfo_manager()
+    assert drive(tab).run_summary.winfo_manager()
 
 
 def test_the_run_summary_names_the_engine_length_and_seed(env):
     tab = env.tab
-    summary = tab._run_summary.summary_var.get()
+    summary = drive(tab).run_summary.summary_var.get()
     assert summary.startswith("A14B CK")
     assert "new seed" in summary or "seed " in summary
 
@@ -274,9 +281,9 @@ def test_the_runtime_chip_opens_and_closes_todays_panel(env, monkeypatch):
     strip = tab.runtime_readiness_strip
     monkeypatch.setattr(strip, "request_refresh", lambda force=False: None)
     assert not strip.is_open
-    tab._on_runtime_chip()
+    drive(tab).runtime_chip_clicked()
     assert strip.is_open
-    tab._on_runtime_chip()
+    drive(tab).runtime_chip_clicked()
     assert not strip.is_open and not strip.winfo_manager()
 
 

@@ -41,6 +41,7 @@ from src.video import video_workflow_njr_builder as builder
 from src.video.driving_video_inspection import PreviewFrame
 from src.video.motion_alignment_lineup import LineUp
 from src.video.workflow_catalog_wan_animate2 import WAN_ANIMATE2_DRIVE_ID
+from tests.helpers.video_tab_driver import drive
 
 TI2V_ID = "wan22_ti2v_5b_i2v_v1"
 FFMPEG = resolve_ffmpeg_executable()
@@ -401,12 +402,12 @@ def _tab(
     if clip_bytes is not None:
         clip.write_bytes(clip_bytes)
     tab.workflow_var.set(workflow)
-    tab._refresh_workspace_summary()
-    tab._on_workflow_selected(None)
+    drive(tab).refresh_summary()
+    drive(tab).select_workflow()
     tab.set_source_image_path(str(source))
     tab.pose_video_var.set(str(clip))
-    tab._select_frame_count(41)
-    tab._set_text_value(tab.prompt_text, "A person in a studio, camera locked")
+    drive(tab).select_frame_count(41)
+    drive(tab).set_text(tab.prompt_text, "A person in a studio, camera locked")
     panel = tab.motion_prep_panel
     runner = _ManualRunner()
     panel._runner = runner
@@ -422,7 +423,7 @@ def test_the_panel_is_shown_only_for_a_workflow_that_takes_a_driving_video(
     assert panel.prepare_button.instate(["!disabled"])
 
     tab.workflow_var.set(TI2V_ID)
-    tab._refresh_workspace_summary()
+    drive(tab).refresh_summary()
     assert not panel.last_view.visible and not panel.grid_info()
     assert tab.get_video_workflow_state(for_submission=True).get(BLOCKED_FIELD) is None
 
@@ -438,7 +439,7 @@ def test_the_default_submission_is_unchanged_and_carries_no_preparation(
     assert PREPARED_FIELD not in state and BLOCKED_FIELD not in state
     assert tab.get_video_workflow_state().get(PREPARED_FIELD) is None  # never part of saved state
     line_up = tab.alignment_host._runner = _ManualRunner()
-    tab._on_submit()
+    drive(tab).submit()
     assert service.calls == []  # ALIGN-DEFAULT: Queue lines the movement up first
     line_up.drain()  # this clip is not a video, so it queues unaligned
     assert len(service.calls) == 1 and runner.jobs == [] and messages.errors == []
@@ -463,14 +464,14 @@ def test_a_failed_preparation_does_not_admit_a_job(tk_root, tmp_path, monkeypatc
     assert panel.last_view.state == STATE_ERROR and panel.last_view.status.startswith(
         "Preparation failed:"
     )
-    tab._on_submit()
+    drive(tab).submit()
     assert service.calls == []  # nothing was admitted
     assert messages.errors and "Motion source preparation failed" in messages.errors[-1]
     assert "Use original video" in messages.errors[-1]
     # Choosing the original video is an explicit, visible decision; then the job is admitted as before.
     panel._on_clear()
     line_up = tab.alignment_host._runner = _ManualRunner()
-    tab._on_submit()
+    drive(tab).submit()
     line_up.drain()
     assert len(service.calls) == 1
 
@@ -479,7 +480,7 @@ def test_a_failed_preparation_does_not_admit_a_job(tk_root, tmp_path, monkeypatc
 def test_a_running_or_cancelled_preparation_does_not_admit_a_job(tk_root, tmp_path, monkeypatch):
     tab, panel, runner, service, messages, _clip = _tab(tk_root, tmp_path, monkeypatch)
     panel._on_prepare()
-    tab._on_submit()
+    drive(tab).submit()
     assert service.calls == [] and "still running" in messages.errors[-1]
 
     panel._on_cancel()
@@ -487,7 +488,7 @@ def test_a_running_or_cancelled_preparation_does_not_admit_a_job(tk_root, tmp_pa
     assert panel.last_view.state == STATE_CANCELLED and panel.last_view.status.endswith(
         "Nothing was kept."
     )
-    tab._on_submit()
+    drive(tab).submit()
     assert service.calls == [] and "cancelled" in messages.errors[-1]
     assert not (tmp_path / "output" / "prepared_driving_videos").exists() or not list(
         (tmp_path / "output" / "prepared_driving_videos").iterdir()
@@ -499,12 +500,12 @@ def test_batch_and_experiment_forms_carry_the_same_block(tk_root, tmp_path, monk
     tab, panel, runner, service, _messages, clip = _tab(tk_root, tmp_path, monkeypatch)
     panel._on_prepare()
     runner.drain()  # fails: the clip is not a video
-    form = tab._read_batch_form()
+    form = drive(tab).read_batch_form()
     assert "failed" in form[BLOCKED_FIELD]
     source, experiment_form = tab.experiment_panel._read_form()
     assert BLOCKED_FIELD in experiment_form
 
-    controller = tab._experiment_controller()
+    controller = drive(tab).experiment_controller()
     images = []
     for index in range(2):
         path = tmp_path / f"batch_{index}.png"
@@ -560,7 +561,7 @@ def test_prepare_preview_and_queue_use_the_same_file_end_to_end(tk_root, tmp_pat
     failed = LineUp("failed_fallback", reason="No person.")
     monkeypatch.setattr(alignment_host, "line_up", lambda *_args, **_kwargs: failed)
     line_up = tab.alignment_host._runner = _ManualRunner()
-    tab._on_submit()
+    drive(tab).submit()
     line_up.drain()
     assert len(service.calls) == 1 and messages.errors == []
     stage = service.calls[0][0].config["video_workflow"]
@@ -573,9 +574,9 @@ def test_prepare_preview_and_queue_use_the_same_file_end_to_end(tk_root, tmp_pat
     assert stage["motion_source_preparation"]["settings"]["start_frame"] == 12  # 0.4 s at 30 fps
 
     # Changing the length afterwards makes it stale: the job is refused, never silently unprepared.
-    tab._select_frame_count(49)
+    drive(tab).select_frame_count(49)
     assert panel.last_view.stale
-    tab._on_submit()
+    drive(tab).submit()
     assert len(service.calls) == 1 and "out of date" in messages.errors[-1]
     assert "length" in messages.errors[-1]
 
@@ -591,7 +592,7 @@ def test_preparation_runs_off_the_tk_thread_and_renders_on_it(tk_root, tmp_path,
     panel._runner = None  # the real ThreadRegistry worker + TkUiDispatcher marshal
     main = threading.get_ident()
     seen: dict[str, list[int]] = {"worker": [], "render": []}
-    controller = tab._experiment_controller()
+    controller = drive(tab).experiment_controller()
     original = controller.prepare_motion_source
 
     def traced(form, request, cancel=None):
@@ -637,7 +638,7 @@ def test_a_re_run_that_prepares_again_keeps_the_driver_length_mode(tk_root, tmp_
         requests.append(dict(request))
         return _outcome("failed", message="stop here", record=None)
 
-    tab._experiment_controller().prepare_motion_source = prepare
+    drive(tab).experiment_controller().prepare_motion_source = prepare
     settings = {
         "fps_conversion": "workflow_rate",
         "length_mode": "lead_in",

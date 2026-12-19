@@ -17,6 +17,7 @@ from src.gui.views.video_workflow_task_panel_v2 import (
     WorkflowTaskSelector,
 )
 from tests.helpers.make_video_313 import ANIMATE2_ID, RECOMMENDED_ID, TI2V_ID, make_app, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -140,7 +141,7 @@ def test_default_task_hides_everything_it_does_not_need(env):
 
 
 def test_summary_line_names_the_engine_and_what_was_set(env):
-    summary = env.tab._run_summary.summary_var.get()
+    summary = drive(env.tab).run_summary.summary_var.get()
     assert "smoothed" in summary and "new seed" in summary
     assert summary.startswith("A14B CK")
 
@@ -153,10 +154,10 @@ def test_advanced_opens_to_show_the_engine(env):
 
 def test_engine_picker_offers_only_engines_for_the_task(env):
     labels = list(env.tab.workflow_combo["values"])
-    ids = [env.tab._workflow_label_to_id[label] for label in labels]
+    ids = [drive(env.tab).workflow_label_to_id[label] for label in labels]
     assert TI2V_ID in ids and ANIMATE2_ID not in ids
     env.tab.select_task("follow_clip")
-    ids = [env.tab._workflow_label_to_id[label] for label in env.tab.workflow_combo["values"]]
+    ids = [drive(env.tab).workflow_label_to_id[label] for label in env.tab.workflow_combo["values"]]
     assert ANIMATE2_ID in ids and TI2V_ID not in ids
 
 
@@ -222,25 +223,25 @@ def test_batch_task_shows_the_source_strip(env):
 
 def test_task_switch_refused_while_a_batch_step_runs(env):
     env.tab.select_task("batch")
-    env.tab._batch_session.sources = [object()]
-    env.tab._batch_session.busy = "preview"
+    drive(env.tab).batch_session.sources = [object()]
+    drive(env.tab).batch_session.busy = "preview"
     assert env.tab.select_task("animate") is False
     assert env.tab.current_task() == "batch"
     assert (
         env.tab.task_selector.task_var.get() == "animate"
     )  # VUX-2: the batch task shows as Prompt-only
-    env.tab._batch_session.busy = None
-    env.tab._batch_session.sources = []
+    drive(env.tab).batch_session.busy = None
+    drive(env.tab).batch_session.sources = []
 
 
 def test_leaving_follow_clip_drops_driving_state(env, tmp_path):
     env.tab.select_task("follow_clip")
     env.tab.pose_video_var.set(str(tmp_path / "m.mp4"))
-    env.tab._library_binding = {"sha256": "x"}
-    env.tab._library_bound_path = str(tmp_path / "m.mp4")
+    drive(env.tab).library_binding = {"sha256": "x"}
+    drive(env.tab).library_bound_path = str(tmp_path / "m.mp4")
     env.tab.select_task("animate")
     assert env.tab.pose_video_var.get() == ""
-    assert env.tab._library_binding is None and env.tab._library_bound_path == ""
+    assert drive(env.tab).library_binding is None and drive(env.tab).library_bound_path == ""
     assert "pose_video_path" not in env.tab.get_video_workflow_state(for_submission=True)
 
 
@@ -249,7 +250,7 @@ def test_smoothing_stays_on_and_is_warned_when_rife_is_missing(env_no_rife):
     assert tab.smooth_var.get() is True
     state = tab.get_video_workflow_state(for_submission=True)
     assert state["interpolation"] == {"enabled": True}
-    assert "not smoothed: RIFE not found" in tab._run_summary.summary_var.get()
+    assert "not smoothed: RIFE not found" in drive(tab).run_summary.summary_var.get()
 
 
 def test_pinned_smoothing_without_rife_is_warned_not_flipped(env_no_rife):
@@ -271,7 +272,7 @@ def test_submitted_form_carries_no_task_and_the_same_fields(env):
 
 
 def test_keyframes_section_is_hidden_when_the_engine_declares_none(env):
-    visible = env.tab._workflow_map[TI2V_ID]["form_visibility"]
+    visible = drive(env.tab).workflow_map[TI2V_ID]["form_visibility"]
     declares = any(
         visible.get(key)
         for key in ("end_anchor", "mid_anchors", "camera_intent", "depth_conditioning")
@@ -284,7 +285,7 @@ def test_default_task_fits_the_minimum_window(env):
     env.root.geometry("1280x680")
     env.tab.pack(fill="both", expand=True)
     env.root.update()
-    line = env.tab._run_summary.why_button
+    line = drive(env.tab).run_summary.why_button
     assert line.winfo_ismapped()
     assert line.winfo_rooty() + line.winfo_height() <= env.root.winfo_rooty() + 680
     env.root.withdraw()
@@ -365,7 +366,7 @@ def test_library_handoff_selects_follow_clip(env, tmp_path):
 
     clip = tmp_path / "walk.mp4"
     clip.write_bytes(b"x")
-    version = env.tab._workflow_map[ANIMATE2_ID]["workflow_version"]
+    version = drive(env.tab).workflow_map[ANIMATE2_ID]["workflow_version"]
     plan = HandoffPlan(
         ok=True,
         asset_id="asset-1",
@@ -374,7 +375,7 @@ def test_library_handoff_selects_follow_clip(env, tmp_path):
         workflow_id=ANIMATE2_ID,
         workflow_version=version,
     )
-    env.tab._apply_library_handoff(plan)
+    drive(env.tab).apply_library_handoff(plan)
     assert env.tab.current_task() == "follow_clip"
     assert env.tab.workflow_var.get() == ANIMATE2_ID
     assert env.tab.pose_video_var.get() == str(clip)
@@ -414,7 +415,7 @@ def test_readiness_details_are_not_inside_the_driving_clip_inputs(env):
     while widget is not None and widget is not tab:
         assert widget is not tab.follow_clip_frame
         widget = widget.master
-    assert tab._create_view.right in _ancestors(panel)
+    assert drive(tab).create_view.right in _ancestors(panel)
     assert not panel.winfo_manager()  # nothing to say in this task: no panel, only the chip
     assert tab.readiness_chip.winfo_manager()
     assert tab.select_task("follow_clip")
@@ -430,7 +431,7 @@ def test_a_storyboard_restore_shows_the_storyboard(env):
     # Job History "open as Storyboard" restores the form through the sequence panel from any task.
     tab = env.tab
     assert tab.current_task() == "animate"
-    tab._restore_form_for_storyboard({"workflow_id": TI2V_ID})
+    drive(tab).restore_form_for_storyboard({"workflow_id": TI2V_ID})
     assert tab.current_task() == "sequence"
     assert tab.sequence_panel.winfo_manager() == "grid"
 
@@ -458,7 +459,7 @@ def test_browsing_a_single_image_leaves_the_batch_task(env, tmp_path, monkeypatc
         "src.gui.views.video_workflow_tab_frame_v2.filedialog.askopenfilename",
         lambda **_kwargs: image,
     )
-    env.tab._on_browse_source()
+    drive(env.tab).browse_source()
     assert env.tab.current_task() == "animate"
     assert env.tab.source_image_var.get() == image
 
