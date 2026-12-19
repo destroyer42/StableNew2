@@ -177,3 +177,38 @@ def test_our_own_stop_is_logged_as_requested_by_stablenew(caplog: pytest.LogCapt
     manager.stop(reason="release after job")
     line = _wait_for(caplog, "ComfyUI process exited")
     assert "requested_by=StableNew (release after job)" in line
+
+
+class _NeverExits(_Process):
+    def exit(self, code: int) -> None:  # a fake that ignores every stop request
+        return None
+
+
+class _ManagedNeverExits(_Managed):
+    def __init__(self, command: Any, **kwargs: Any) -> None:
+        super().__init__(command, **kwargs)
+        self.process = _NeverExits()
+
+
+def _watchers() -> list[threading.Thread]:
+    return [t for t in threading.enumerate() if t.name.startswith("ComfyExitWatch-")]
+
+
+def test_a_watcher_over_a_process_that_never_exits_does_not_hold_the_interpreter() -> None:
+    from src.utils.thread_registry import get_thread_registry
+
+    manager = ComfyProcessManager(
+        ComfyProcessConfig(command=("python", "main.py")), process_factory=_ManagedNeverExits
+    )
+    manager._observe_tree = lambda pid: None  # type: ignore[method-assign]
+    manager._exit_poll_seconds = 0.01
+    manager.start()
+    watchers = _watchers()
+    try:
+        assert watchers and all(t.daemon for t in watchers)
+        manager._exit_watch_stop.set()  # what the registry's shutdown listener does
+        for thread in watchers:
+            thread.join(timeout=5)
+        assert not any(t.is_alive() for t in watchers)
+    finally:
+        get_thread_registry().shutdown_all(timeout=1.0)

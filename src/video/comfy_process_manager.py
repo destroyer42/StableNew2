@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import subprocess
+import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -83,6 +84,8 @@ class ComfyProcessExited(RuntimeError):
 
 # Seconds between looks at the launch tree while the exit watcher waits for the launcher to exit.
 _EXIT_WATCH_POLL_SECONDS = 10.0
+# The watcher wakes this often to see a stop request, so a shutdown never waits out a whole poll.
+_EXIT_WATCH_SLICE_SECONDS = 0.5
 
 
 _GLOBAL_COMFY_PROCESS_MANAGER: ComfyProcessManager | None = None
@@ -123,6 +126,7 @@ class ComfyProcessManager:
         self._observe_tree = observe_process_tree
         self.available_ram_gb = available_ram_gb
         self._exit_poll_seconds = _EXIT_WATCH_POLL_SECONDS
+        self._exit_watch_stop = threading.Event()
         _GLOBAL_COMFY_PROCESS_MANAGER = self
 
     @property
@@ -402,11 +406,18 @@ class ComfyProcessManager:
         launched_at = self._launched_at or time.monotonic()
         pid = process.pid
 
+        stop_event = threading.Event()
+        self._exit_watch_stop = stop_event
+        slice_seconds = min(self._exit_poll_seconds, _EXIT_WATCH_SLICE_SECONDS)
+
         def watch() -> None:
             known = self._observe_tree(pid)
+            last_observed = time.monotonic()
             while True:
+                if stop_event.is_set() and process.poll() is None:
+                    return  # shutdown or stop: nothing left to log, and a live process must not hold the interpreter
                 try:
-                    code = process.wait(timeout=self._exit_poll_seconds)
+                    code = process.wait(timeout=slice_seconds)
                 except subprocess.TimeoutExpired:
                     code = None
                 except (
@@ -415,7 +426,11 @@ class ComfyProcessManager:
                     OSError,
                 ):  # a closed handle: fall back to polling
                     code = process.poll()
-                    time.sleep(self._exit_poll_seconds)
+                    stop_event.wait(slice_seconds)
+                if code is None and process.poll() is None:
+                    if time.monotonic() - last_observed < self._exit_poll_seconds:
+                        continue
+                    last_observed = time.monotonic()
                 if code is None and process.poll() is None:
                     now = self._observe_tree(pid)
                     if known is not None and now is not None and now != known:
@@ -447,11 +462,16 @@ class ComfyProcessManager:
                 return
 
         try:
-            get_thread_registry().spawn(
+            registry = get_thread_registry()
+            registry.spawn(
                 target=watch,
                 name=f"ComfyExitWatch-{pid}",
                 purpose=f"Log the exit of the managed ComfyUI launcher pid {pid}",
+                # Evidence only: a watcher over a process that never exits must not hold interpreter shutdown.
+                daemon=True,
+                suppress_daemon_warning=True,
             )
+            registry.add_shutdown_listener(stop_event.set)
         except (RuntimeError, OSError, ValueError):  # evidence only; never block a launch
             logger.debug("Could not start the ComfyUI exit watcher", exc_info=True)
 
@@ -467,6 +487,7 @@ class ComfyProcessManager:
             self._last_tails = (managed.stdout_tail(), managed.stderr_tail())
             if process is not None and process.poll() is None:
                 return False
+            self._exit_watch_stop.set()  # after the exit, so the watcher still logs it
         self._stopped = True
         self._managed = None
         self._running_command = ()
