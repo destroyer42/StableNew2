@@ -37,6 +37,7 @@ from tests.helpers.make_video_313 import (
     make_image,
     make_window,
 )
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -169,12 +170,12 @@ def test_make_video_loads_the_selected_image_and_the_recommended_workflow(
 def test_history_make_video_records_the_producing_job_as_the_parent(env) -> None:
     path = make_image(env.tmp / "from_history.png")
     _from_history(env, [path], 0)
-    assert env.tab._current_lineage() == {"source_job_id": "job-0"}
+    assert drive(env.tab).current_lineage() == {"source_job_id": "job-0"}
 
     env.tab.source_image_var.set(
         path.replace("from_history", "other")
     )  # any other source drops the lineage
-    assert env.tab._current_lineage() == {}
+    assert drive(env.tab).current_lineage() == {}
 
 
 def test_review_make_video_of_one_image_keeps_its_trusted_lineage(env) -> None:
@@ -186,7 +187,10 @@ def test_review_make_video_of_one_image_keeps_its_trusted_lineage(env) -> None:
         lineage_by_path={path: {"source_job_id": "job-r", "source_artifact_id": "art-r"}},
     )
     assert routed == [path]
-    assert env.tab._current_lineage() == {"source_job_id": "job-r", "source_artifact_id": "art-r"}
+    assert drive(env.tab).current_lineage() == {
+        "source_job_id": "job-r",
+        "source_artifact_id": "art-r",
+    }
 
 
 def test_a_history_handoff_failure_is_shown_and_not_swallowed(env) -> None:
@@ -229,7 +233,7 @@ def test_make_video_keeps_an_approved_choice_and_never_carries_an_opt_in(env) ->
     assert env.tab.workflow_var.get() == RECOMMENDED_ID  # the recommended approved workflow
 
     env.tab.workflow_var.set(ANIMATE2_ID)
-    env.tab._on_workflow_selected(None)
+    drive(env.tab).select_workflow()
     route_image_to_video_workflow(main_window=env.window, image_path=path)
     assert env.tab.workflow_var.get() == RECOMMENDED_ID
     assert "experimental" not in env.tab.queue_block_reason_var.get().lower()
@@ -247,7 +251,7 @@ def test_an_experimental_workflow_warns_and_queue_on_the_warning_is_its_opt_in(e
     assert env.tab.workflow_var.get() == ANIMATE2_ID
 
     # N1: a programmatic (restored, handed-off) selection is not a gate; the header warns beside Queue.
-    assert env.tab._queue_block_reason() == ""
+    assert drive(env.tab).queue_block_reason() == ""
     assert "experimental" in env.tab.queue_block_reason_var.get().lower()
     assert "Queue runs it anyway" in env.tab.queue_block_reason_var.get()
     assert env.tab.get_video_workflow_state(for_submission=True)["experimental_opt_in"] is True
@@ -323,7 +327,7 @@ def test_basic_controls_are_separate_from_the_collapsed_advanced_options(env) ->
         assert not any(_under(widget, section) for section in sections)
     for widget in (panel.phrase_entry, panel.preset_row):
         assert _under(widget, tab.settings_block)
-    assert _under(panel.duration_combo, tab._cards.cards["length_size"])
+    assert _under(panel.duration_combo, drive(tab).card("length_size"))
     assert _under(tab.finish_panel, tab.finish_section)
     for widget in (
         tab.workflow_combo,
@@ -333,12 +337,12 @@ def test_basic_controls_are_separate_from_the_collapsed_advanced_options(env) ->
         tab.workflow_controls_panel,
         tab.use_svd_button,
     ):
-        assert _under(widget, tab._advanced_frame)
+        assert _under(widget, drive(tab).advanced_frame)
     for widget in (tab.end_anchor_entry, tab.mid_anchors_entry, tab.conditioning_section):
         assert _under(widget, tab.keyframes_section)
-    assert _under(tab.experiment_panel, tab._cards.cards["try_variants"])
+    assert _under(tab.experiment_panel, drive(tab).card("try_variants"))
     assert _under(tab.eval_panel, tab.evaluate_view) and not _under(
-        tab.eval_panel, tab._create_view
+        tab.eval_panel, drive(tab).create_view
     )
     assert tab.compare_section is tab.evaluate_view
     assert all(section.is_expanded() is False for section in sections)
@@ -348,10 +352,10 @@ def test_advanced_values_survive_collapse_and_are_announced(env) -> None:
     tab = env.tab
     tab.seed_var.set("123")
     tab.smooth_var.set(True)
-    tab._set_text_value(tab.negative_prompt_text, "blurry")
+    drive(tab).set_text(tab.negative_prompt_text, "blurry")
     # A collapsed Settings editor says it holds the operator's own values (PR-VID-UX-360).
     assert "modified" in tab.advanced_section.header_text()
-    summary = tab._run_summary.summary_var.get()
+    summary = drive(tab).run_summary.summary_var.get()
     assert "seed 123" in summary and "smoothed" in summary
 
     state = tab.get_video_workflow_state()  # collapsed: every value is still read and submitted
@@ -388,7 +392,7 @@ def _ready_tab(env, *, name: str = "portrait.png"):
     path = make_image(env.tmp / name, size=(60, 90))
     env.tab.set_source_image_path(path)
     env.tab.workflow_var.set(TI2V_ID)
-    env.tab._set_text_value(env.tab.prompt_text, "she turns her head and smiles")
+    drive(env.tab).set_text(env.tab.prompt_text, "she turns her head and smiles")
     env.tab.seed_var.set("77")
     return path
 
@@ -443,7 +447,7 @@ def test_explicit_experimental_selection_and_queue_freeze_consent(env) -> None:
 
 def test_view_in_queue_selects_the_pipeline_tab_and_dismisses_the_notice(env) -> None:
     _ready_tab(env)
-    env.tab._on_submit()
+    drive(env.tab).submit()
     env.tab.submission_notice.view_button.invoke()
     assert env.window.center_notebook.selected[-1] is env.window.pipeline_tab
     assert env.tab.submission_notice.kind == ""
@@ -453,7 +457,7 @@ def test_view_in_queue_selects_the_pipeline_tab_and_dismisses_the_notice(env) ->
 def test_the_queued_notice_dismisses_itself_and_is_cancelled_on_destroy(env, monkeypatch) -> None:
     monkeypatch.setattr(submission_notice_v2, "QUEUED_NOTICE_MS", 40)
     _ready_tab(env)
-    env.tab._on_submit()
+    drive(env.tab).submit()
     assert env.tab.submission_notice.kind == "queued"
     _pump(env.root, 200)
     assert env.tab.submission_notice.kind == ""
@@ -474,8 +478,8 @@ def test_history_lineage_reaches_the_frozen_record_and_survives_replay_hydration
 
     path = make_image(env.tmp / "parent.png")
     _from_history(env, [path], 0)
-    env.tab._set_text_value(env.tab.prompt_text, "slow dolly")
-    env.tab._on_submit()
+    drive(env.tab).set_text(env.tab.prompt_text, "slow dolly")
+    drive(env.tab).submit()
     [njr] = env.service.submitted
 
     meta = njr.extra_metadata
@@ -499,7 +503,7 @@ def test_history_lineage_reaches_the_frozen_record_and_survives_replay_hydration
 
 def test_a_job_without_a_trusted_parent_records_no_lineage(env) -> None:
     _ready_tab(env)
-    env.tab._on_submit()
+    drive(env.tab).submit()
     [njr] = env.service.submitted
     assert "parent_job_id" not in njr.extra_metadata
     # LEARN-PAIR P1b: the picture's bytes are recorded for every single clip, but no trusted parent is invented.
@@ -513,7 +517,7 @@ def test_a_job_without_a_trusted_parent_records_no_lineage(env) -> None:
 
 def test_queue_without_a_source_shows_an_inline_error_and_submits_nothing(env) -> None:
     with patch("tkinter.messagebox.showerror") as error:
-        env.tab._on_submit()
+        drive(env.tab).submit()
     assert not error.called
     notice = env.tab.submission_notice
     assert notice.kind == "error" and "source image" in notice.message_var.get()
@@ -523,13 +527,13 @@ def test_queue_without_a_source_shows_an_inline_error_and_submits_nothing(env) -
 
 def test_a_builder_refusal_is_shown_inline_and_cleared_by_the_next_attempt(env) -> None:
     env.tab.source_image_var.set(str(env.tmp / "not_there.png"))
-    env.tab._on_submit()
+    drive(env.tab).submit()
     notice = env.tab.submission_notice
     assert notice.kind == "error" and notice.message_var.get().startswith("Not queued:")
     assert env.service.calls == []
 
     _ready_tab(env)
-    env.tab._on_submit()
+    drive(env.tab).submit()
     assert env.tab.submission_notice.kind == "queued"  # a retry replaces the error
 
 
@@ -539,8 +543,8 @@ def test_a_job_service_refusal_is_shown_inline(tk_root, tmp_path) -> None:
     try:
         path = make_image(tmp_path / "x.png")
         tab.set_source_image_path(path)
-        tab._set_text_value(tab.prompt_text, "a slow push-in")
-        tab._on_submit()
+        drive(tab).set_text(tab.prompt_text, "a slow push-in")
+        drive(tab).submit()
         assert tab.submission_notice.kind == "error"
         assert "queue admission is closed" in tab.submission_notice.message_var.get()
         assert service.calls == []
@@ -585,14 +589,14 @@ def test_the_svd_tab_acknowledges_and_reports_inline_without_dialogs(tk_root, tm
             patch("tkinter.messagebox.showerror") as error,
             patch("tkinter.messagebox.showwarning") as warning,
         ):
-            tab._on_submit()  # no source yet
+            drive(tab).submit()  # no source yet
             assert (
                 tab.submission_notice.kind == "error"
                 and "image file" in tab.submission_notice.message_var.get()
             )
 
             tab.source_image_var.set(image)
-            tab._on_submit()
+            drive(tab).submit()
             assert (
                 tab.submission_notice.kind == "queued"
                 and "job-svd-1" in tab.submission_notice.message_var.get()
@@ -604,7 +608,7 @@ def test_the_svd_tab_acknowledges_and_reports_inline_without_dialogs(tk_root, tm
             )
 
             controller.submit_svd_job.side_effect = RuntimeError("model files are missing")
-            tab._on_submit()
+            drive(tab).submit()
             assert tab.submission_notice.kind == "error"
             assert "model files are missing" in tab.submission_notice.message_var.get()
         assert not (info.called or error.called or warning.called)

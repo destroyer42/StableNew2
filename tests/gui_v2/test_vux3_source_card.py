@@ -38,6 +38,7 @@ from src.gui.views.video_workflow_source_card_v2 import (
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.video.workflow_catalog_wan_a14b import WAN_A14B_ID
 from tests.helpers.make_video_313 import RECOMMENDED_ID, make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -89,7 +90,7 @@ def env(tk_root, tmp_path):
     tab.batch_panel._runner = _ManualRunner()
     tab.plan_preview_panel._runner = _ManualRunner()
     answers: list[tuple[str, str]] = []
-    tab._confirm = lambda title, question: answers.append((title, question)) or env_answer[0]
+    drive(tab).confirm = lambda title, question: answers.append((title, question)) or env_answer[0]
     env_answer = [True]
     yield SimpleNamespace(
         app=app,
@@ -189,7 +190,7 @@ def test_the_size_line_says_the_size_it_runs_at_and_the_crop():
 def test_change_writes_the_card_and_queue_sends_that_picture(env, monkeypatch):
     tab = env.tab
     picture = _picture(env, "chosen.png")
-    tab._set_text_value(tab.prompt_text, "she turns to the window")
+    drive(tab).set_text(tab.prompt_text, "she turns to the window")
     monkeypatch.setattr(tab_module.filedialog, "askopenfilename", lambda **_kw: picture)
     tab.change_source_button.invoke()
     assert tab.source_image_var.get() == picture
@@ -206,7 +207,7 @@ def test_change_writes_the_card_and_queue_sends_that_picture(env, monkeypatch):
     env.app.submit_video_workflow_job = lambda **kw: sent.append(kw["source_image_path"]) or submit(
         **kw
     )
-    tab._on_queue()
+    drive(tab).queue()
     assert sent == [picture] and env.service.submitted, tab.status_var.get()
 
 
@@ -241,10 +242,10 @@ def test_a_clip_handoff_keeps_its_bundle_only_until_another_picture_is_typed(env
     route_bundle_to_video_workflow(
         main_window=window, bundle={"thumbnail_path": frame, "primary_path": "C:/tmp/clip.mp4"}
     )
-    assert tab._source_bundle is not None and "(a clip)" in tab.source_detail_var.get()
+    assert drive(tab).source_bundle is not None and "(a clip)" in tab.source_detail_var.get()
     other = _picture(env, "other.png")
     tab.source_image_var.set(other)  # typed into the File field
-    assert tab._source_bundle is None
+    assert drive(tab).source_bundle is None
     assert "typed" in tab.source_detail_var.get()
     assert "frame_001" not in tab.source_summary_var.get()
 
@@ -254,7 +255,7 @@ def test_a_several_image_handoff_switches_to_several_images(env):
     first, second = _picture(env, "a.png"), _picture(env, "b.png")
     route_images_to_video_workflow(main_window=make_window(tab), image_paths=[first, second])
     assert tab.several_images_var.get() is True
-    assert tab._queue_route() == ROUTE_BATCH
+    assert drive(tab).queue_route() == ROUTE_BATCH
     assert _badge(tab) == "✔ These 2 images will run, one clip each"
     assert not tab.source_one_frame.winfo_manager()  # the single picture is not what runs
     assert tab.batch_panel.count_var.get() == "2 images"
@@ -264,7 +265,7 @@ def test_a_several_image_handoff_switches_to_several_images(env):
 def test_the_list_added_in_the_card_turns_several_images_on(env):
     tab = env.tab
     tab.several_images_radio.invoke()
-    assert tab._queue_route() == ROUTE_BATCH
+    assert drive(tab).queue_route() == ROUTE_BATCH
     assert _badge(tab).startswith("⚠ No images yet")
     assert tab.queue_workflow_button.instate(["disabled"])
     assert "Add images" in tab.queue_block_reason_var.get()
@@ -278,11 +279,11 @@ def test_going_back_to_one_image_asks_before_the_list_is_cleared(env):
     assert tab.set_source_batch([_picture(env, "a.png"), _picture(env, "b.png")])
     env.answer[0] = False
     tab.one_image_radio.invoke()
-    assert env.answers and tab._batch_session.count == 2 and tab.several_images_var.get()
+    assert env.answers and drive(tab).batch_session.count == 2 and tab.several_images_var.get()
     env.answer[0] = True
     tab.one_image_radio.invoke()
-    assert tab._batch_session.count == 0 and not tab.several_images_var.get()
-    assert tab._queue_route() == ROUTE_SINGLE
+    assert drive(tab).batch_session.count == 0 and not tab.several_images_var.get()
+    assert drive(tab).queue_route() == ROUTE_SINGLE
 
 
 def test_saved_state_rerun_and_storyboard_each_write_the_card(env):
@@ -291,7 +292,9 @@ def test_saved_state_rerun_and_storyboard_each_write_the_card(env):
     tab.restore_video_workflow_state({"workflow_id": RECOMMENDED_ID, "source_image_path": picture})
     assert tab.source_image_var.get() == picture and "saved form" in tab.source_detail_var.get()
 
-    tab._restore_form_for_storyboard({"workflow_id": RECOMMENDED_ID, "source_image_path": picture})
+    drive(tab).restore_form_for_storyboard(
+        {"workflow_id": RECOMMENDED_ID, "source_image_path": picture}
+    )
     assert "from the Storyboard" in tab.source_detail_var.get()
     assert _badge(tab) == "✔ This image will run as shot 1"
 
@@ -328,7 +331,7 @@ def _continue(env: Any, frames: int = 3) -> list[str]:
         reason="",
     )
     opening = ContinueOpening(clip=clip, last_frame=paths[-1])  # type: ignore[arg-type]
-    tab._continue_host = SimpleNamespace(opening=opening)
+    drive(tab).continue_host = SimpleNamespace(opening=opening)
     apply_continuation(tab, opening)
     return paths
 
@@ -369,7 +372,7 @@ def test_start_and_end_show_both_pictures_and_swap(env):
     tab.set_source_image_path(start)
     assert _badge(tab).startswith("⚠ No end image yet")
     tab.end_anchor_var.set(end)
-    tab._refresh_queue_gate()
+    drive(tab).refresh_queue_gate()
     assert _badge(tab) == "✔ Start and end will run"
     assert tab.end_preview.path == end and tab.end_preview.shown
     tab.swap_images_button.invoke()
@@ -388,11 +391,11 @@ def test_the_end_image_is_set_aside_in_other_modes_and_comes_back(env):
     assert tab.select_task("between_images")
     assert tab.end_anchor_var.get() == end  # back before queueing: restored
 
-    tab._end_aside = ""
+    drive(tab).end_aside = ""
     assert tab.select_task("animate")
-    tab._end_aside = end
-    tab._on_batch_queued(["job-1"])  # any queue ends the set-aside
-    assert tab._end_aside == ""
+    drive(tab).end_aside = end
+    drive(tab).batch_queued(["job-1"])  # any queue ends the set-aside
+    assert drive(tab).end_aside == ""
 
 
 # ---------------------------------------------------------------- Show crop, crop warning, Preview plan
@@ -414,17 +417,18 @@ def test_show_crop_shows_the_prepared_copy_from_the_readiness_preview(env):
         advisory_lines=(),
         accepts_driving_video=False,
     )
-    tab._on_readiness_rendered(view)
+    drive(tab).readiness_rendered(view)
     assert not tab.source_crop_frame.winfo_manager()
     tab.show_crop_button.invoke()
     assert tab.source_crop_frame.winfo_manager()
     assert str(tab.show_crop_button.cget("text")) == HIDE_CROP_LABEL
-    assert tab._source_crop_photo is not None
+    assert drive(tab).source_crop_photo is not None
     assert "Prepared: 624x832" in tab.source_crop_caption_var.get()
     tab.show_media_var.set(False)
-    tab._on_readiness_rendered(view)  # the readiness panel renders again with the new rule
+    drive(tab).readiness_rendered(view)  # the readiness panel renders again with the new rule
     assert (
-        tab._source_crop_photo is None and "Show media is off" in tab.source_crop_caption_var.get()
+        drive(tab).source_crop_photo is None
+        and "Show media is off" in tab.source_crop_caption_var.get()
     )
     tab.show_crop_button.invoke()
     assert not tab.source_crop_frame.winfo_manager()
@@ -446,20 +450,24 @@ def test_preview_plan_never_turns_the_image_list_on(env):
     # The frozen-plan bug: Preview plan quietly entered batch mode and left the one Queue disabled.
     tab = env.tab
     tab.set_source_image_path(_picture(env, "pic.png"))
-    tab._on_preview_plan()
-    assert tab._batch_session.active is False and tab._plan_preview_session.active is True
+    drive(tab).preview_plan()
+    assert (
+        drive(tab).batch_session.active is False and drive(tab).plan_preview_session.active is True
+    )
     assert tab.several_images_var.get() is False
-    assert tab._queue_route() == ROUTE_SINGLE
+    assert drive(tab).queue_route() == ROUTE_SINGLE
     assert tab.queue_workflow_button.instate(["!disabled"])
-    form = tab._read_batch_form()
+    form = drive(tab).read_batch_form()
     assert (
         "_preview_reference_path" not in form
     )  # the list's form never carries the one-picture reference
-    assert tab._read_plan_form()["_preview_reference_path"] == tab.source_image_var.get()
+    assert drive(tab).read_plan_form()["_preview_reference_path"] == tab.source_image_var.get()
     tab.plan_preview_panel._runner.drain()  # the preview finishes (a running one is never cut short)
-    assert tab._batch_session.active is False and tab.queue_workflow_button.instate(["!disabled"])
+    assert drive(tab).batch_session.active is False and tab.queue_workflow_button.instate(
+        ["!disabled"]
+    )
     tab.set_source_image_path(_picture(env, "other.png"))
-    assert tab._plan_preview_session.active is False  # a plan for another picture is dropped
+    assert drive(tab).plan_preview_session.active is False  # a plan for another picture is dropped
 
 
 def test_from_history_opens_job_history_and_queues_nothing(env):

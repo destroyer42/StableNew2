@@ -26,6 +26,7 @@ from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_CONTROLS_VERSION,
     WAN_ANIMATE2_DRIVE_ID,
 )
+from tests.helpers.video_tab_driver import drive
 
 TI2V_ID = "wan22_ti2v_5b_i2v_v1"
 
@@ -244,12 +245,12 @@ def test_tab_shows_the_section_only_for_workflows_that_declare_controls(tk_root,
     panel = tab.experiment_panel
 
     tab.workflow_var.set(TI2V_ID)
-    tab._refresh_workspace_summary()
+    drive(tab).refresh_summary()
     assert panel.note_var.get() == NO_CONTROLS_TEXT  # the card says why there is nothing to vary
     assert str(panel.variable_combo.cget("state")) == "disabled"
 
     tab.workflow_var.set(WAN_ANIMATE2_DRIVE_ID)
-    tab._refresh_workspace_summary()
+    drive(tab).refresh_summary()
     assert panel.note_var.get() == ""
     assert list(panel.variable_combo["values"]) == [
         "Nothing",
@@ -281,12 +282,12 @@ def _ready_tab(tk_root, tmp_path):
     app, controller, service = _app(tmp_path)
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
     tab.workflow_var.set(WAN_ANIMATE2_DRIVE_ID)
-    tab._refresh_workspace_summary()
+    drive(tab).refresh_summary()
     tab.source_image_var.set(str(source))
     tab.pose_video_var.set(str(clip))
     tab.seed_var.set("11")
-    tab._set_text_value(tab.prompt_text, "a woman in a navy top")
-    tab._on_workflow_selected(None)
+    drive(tab).set_text(tab.prompt_text, "a woman in a navy top")
+    drive(tab).select_workflow()
     panel = tab.experiment_panel
     runner = _ManualRunner()
     panel._runner = runner
@@ -326,13 +327,13 @@ def test_tab_preview_queue_and_invalidation_flow(tk_root, tmp_path):
 
     panel.preview()
     runner.drain()
-    tab._set_text_value(tab.prompt_text, "changed")
+    drive(tab).set_text(tab.prompt_text, "changed")
     tab.prompt_text.event_generate("<<Cut>>")
-    tab._invalidate_experiment_preview()
+    drive(tab).invalidate_experiment_preview()
     assert str(panel.queue_button.cget("state")) == "disabled"
 
     # N1: re-selecting the same experimental workflow changes no previewed input (its opt-in is the Queue itself).
-    tab._set_text_value(tab.prompt_text, "a woman in a navy top")
+    drive(tab).set_text(tab.prompt_text, "a woman in a navy top")
     panel.preview()
     runner.drain()
     panel.queue()
@@ -589,18 +590,18 @@ def test_normal_queue_button_is_unchanged_when_experiment_mode_is_off(tk_root, t
     app, _controller, service = _app(tmp_path)
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
     tab.workflow_var.set(WAN_ANIMATE2_DRIVE_ID)
-    tab._refresh_workspace_summary()
+    drive(tab).refresh_summary()
     tab.source_image_var.set(str(source))
     tab.pose_video_var.set(str(clip))
-    tab._set_text_value(tab.prompt_text, "a woman in a navy top")
-    tab._on_workflow_selected(None)
+    drive(tab).set_text(tab.prompt_text, "a woman in a navy top")
+    drive(tab).select_workflow()
     assert tab.experiment_panel.enabled_var.get() is False
 
     import tkinter.messagebox as messagebox
 
     messagebox.showinfo = lambda *a, **k: None  # type: ignore[assignment]
     tab.alignment_row.unaligned_check.invoke()  # ALIGN-DEFAULT: queue at once, without lining up
-    tab._on_submit()
+    drive(tab).submit()
     assert len(service.calls) == 1 and len(service.calls[0]) == 1
     assert service.calls[0][0].learning_context is None
 
@@ -636,14 +637,14 @@ def test_queueing_an_experiment_makes_an_admitted_job_the_review_entry(
 @pytest.mark.gui
 def test_the_one_queue_and_preview_plan_drive_try_variants(tk_root, tmp_path):
     tab, panel, runner, _app_, _controller, service, _clip = _ready_tab(tk_root, tmp_path)
-    assert tab._queue_route() == "variants"
+    assert drive(tab).queue_route() == "variants"
     assert (
         tab.visible_card_ids()[-2:] == ("try_variants",) or "try_variants" in tab.visible_card_ids()
     )
     assert not panel.preview_button.winfo_ismapped()  # the card has no Queue of its own
     assert str(tab.queue_workflow_button.cget("state")) == "disabled"
     assert "Preview plan first" in tab.queue_block_reason_var.get()
-    assert "2 variants of Follow strength" in tab._run_summary.summary_var.get()
+    assert "2 variants of Follow strength" in drive(tab).run_summary.summary_var.get()
 
     tab.frozen_plan_button.invoke()
     runner.drain()
@@ -653,14 +654,14 @@ def test_the_one_queue_and_preview_plan_drive_try_variants(tk_root, tmp_path):
     assert len(service.calls) == 1 and len(service.calls[0]) == 2
 
     tab.several_images_var.set(True)
-    tab._refresh_queue_gate()
-    assert tab._queue_route() == "batch" and "Several images" in panel.note_var.get()
+    drive(tab).refresh_queue_gate()
+    assert drive(tab).queue_route() == "batch" and "Several images" in panel.note_var.get()
     tab.several_images_var.set(False)
-    tab._refresh_queue_gate()
+    drive(tab).refresh_queue_gate()
     assert panel.note_var.get() == ""
 
     panel.choose("Nothing")
-    assert tab._queue_route() == "single"
+    assert drive(tab).queue_route() == "single"
 
 
 @pytest.mark.gui
@@ -669,7 +670,7 @@ def test_a_step_fraction_is_typed_as_a_percentage_and_frozen_as_the_engine_value
     panel.choose("When following ends")
     assert panel.baseline_var.get() == "100"
     panel._candidate_widgets[0]._experiment_var.set("60")
-    assert tab._experiment_session.candidates == ["0.6"]
+    assert drive(tab).experiment_session.candidates == ["0.6"]
     panel.preview()
     runner.drain()
     text = panel.preview_text.get("1.0", "end")
