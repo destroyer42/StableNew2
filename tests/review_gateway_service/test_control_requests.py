@@ -369,3 +369,28 @@ def test_an_ai_ask_and_its_answer_or_its_refusal_reach_the_phone(queue_rig) -> N
 )
 def test_a_malformed_ai_ask_is_refused_at_the_gateway(queue_rig, params) -> None:
     assert control(queue_rig, "assist", {"item": queue_rig.item}, params).status_code == 422
+
+
+def test_a_pose_set_has_no_target_names_ids_and_is_only_prepared_then_confirmed(queue_rig) -> None:
+    """REFPACK-POSE-SET: the PC draws the set; the phone names bodies and angles of the set and a size."""
+
+    def pose(target, params):
+        return control(queue_rig, "pose_set", target, params)
+
+    ask = {
+        "step": "prepare",
+        "bodies": ["stand"],
+        "angles": ["yaw00", "yawm30"],
+        "size": [768, 1024],
+    }
+    asked = pose({}, ask)
+    assert asked.status_code == 200, asked.text
+    assert read(queue_rig, asked.json()["record_id"])["params"] == ask
+    assert pose({}, {"step": "prepare"}).status_code == 200  # the whole set
+    assert (
+        pose({}, {"step": "queue"}).status_code == 422
+    )  # nothing is queued, so nothing waits for an away PC
+    assert pose(PACK, {"step": "prepare"}).status_code == 422
+    assert pose({}, {"step": "prepare", "bodies": ["../x"]}).status_code == 422
+    assert pose({}, {"step": "prepare", "size": [100, 1024]}).status_code == 422
+    assert pose({}, {"step": "prepare", "settings": {"steps": 4}}).status_code == 422
