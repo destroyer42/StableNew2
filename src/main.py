@@ -720,7 +720,7 @@ def main() -> None:
     log_startup_timings(root)
 
     # AUDIT-23B: the scans below start one after another after first paint instead of together during startup.
-    from .utils.startup_scheduler import StartupScheduler
+    from .gui.startup_scheduler import StartupScheduler
     from .utils.thread_registry import get_thread_registry
 
     scheduler = StartupScheduler(root)

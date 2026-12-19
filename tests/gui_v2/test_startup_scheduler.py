@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 
-from src.utils.startup_scheduler import StartupScheduler
+from src.gui.startup_scheduler import StartupScheduler
 
 
 class FakeRoot:
