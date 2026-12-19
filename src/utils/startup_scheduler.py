@@ -10,10 +10,22 @@ from __future__ import annotations
 
 import logging
 import threading
+import tkinter
 from collections.abc import Callable
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+#: What a start-up step may raise when its scan cannot begin (missing folder, closed widget, bad state).
+_STEP_ERRORS = (
+    OSError,
+    RuntimeError,
+    ValueError,
+    LookupError,
+    AttributeError,
+    TypeError,
+    tkinter.TclError,
+)
 
 #: Quiet time after the window is first idle, then between two scans (milliseconds).
 FIRST_GAP_MS = 1500
@@ -67,7 +79,7 @@ class StartupScheduler:
         name, step = self._steps.pop(0)
         try:
             step()
-        except Exception:  # noqa: BLE001 - one failed scan must not stop the ones after it
+        except _STEP_ERRORS:  # one failed scan must not stop the ones after it
             logger.exception("Startup scan %s failed to start", name)
         else:
             self.ran.append(name)
@@ -89,6 +101,6 @@ class StartupScheduler:
         if timer is not None:
             try:
                 self._root.after_cancel(timer)
-            except Exception:  # noqa: BLE001 - the window may already be gone
+            except tkinter.TclError:  # the window may already be gone
                 logger.debug("Startup scheduler timer was already gone", exc_info=True)
         self._finish_skipped()
