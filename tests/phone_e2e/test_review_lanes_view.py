@@ -372,7 +372,10 @@ def test_moves_made_offline_are_shown_as_not_yet_sent_and_sent_once_back(phone, 
     phone.locator(".sheet").get_by_role("button", name="Later", exact=True).click()
     phone.locator(".sheet").get_by_role("button", name="Move", exact=True).click()
     release_held(phone)
-    hook(phone, "lanes.close").click()
+    expect(phone.locator(".lane-view")).to_have_count(
+        0
+    )  # the move leaves the item screen for the lane's list
+    phone.locator("#back").click()
     expect(phone.locator(".lane-unsent")).to_have_text("1 move not yet sent")
     expect(phone.locator(".lane-row[data-lane=inbox] .chip")).to_have_text("1")
     gateway.start()
@@ -481,12 +484,8 @@ def test_every_rework_picture_opens_the_rework_sheet_and_greys_what_its_model_ca
         expect(choices).to_have_count(3)  # Delete | Move to… | Mark done; Rework ▸ is in the tray
         expect(phone.locator(".lane-view .stage img")).to_be_visible()
         picture = phone.locator(".lane-view .stage img").bounding_box()
-        header = phone.locator("#bar").bounding_box()
-        assert picture and header
-        assert picture["height"] >= 0.75 * (PHONE[1] - header["y"] - header["height"]), (
-            picture,
-            header,
-        )
+        assert picture
+        assert picture["height"] >= 0.75 * PHONE[1], picture  # the item screen has no app header
         assert len({round(b.bounding_box()["y"]) for b in choices.all()}) == 1, "one row"
         phone.locator(".lane-view .tray").get_by_role("button", name="Rework ▸").click()
         for name in REWORK_ACTIONS:
