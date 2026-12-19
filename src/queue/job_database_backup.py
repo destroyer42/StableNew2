@@ -167,6 +167,7 @@ def c_only_notice(
     Reads file names only. ``None`` while the newest second-drive copy is under 48 hours old, and while there is no
     backup at all (nothing to warn about yet). With backups on C: and none ever on the second drive, two or more
     C: copies are enough: they are a day apart, so the drive has been missed at least twice. Warn, never block.
+    The text names no drive letter and no path: it also goes to the phone.
     """
 
     now = now or datetime.now(UTC)
@@ -184,8 +185,8 @@ def c_only_notice(
     else:
         return None
     return (
-        f"The job database backup has no copy on {off_disk_dir.parent} {since}; it is on C: only. "
-        "Check that the drive is connected and has free space."
+        f"The job database backup has no copy on the second drive {since}; it is on the main drive only. "
+        "Check that the second drive is connected and has free space."
     )
 
 
