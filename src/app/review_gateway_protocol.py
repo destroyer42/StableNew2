@@ -1623,11 +1623,9 @@ def pc_status(
     update_phase: str = "",
     update_record_id: str = "",
     last_result: Mapping[str, Any] | None = None,
-    notices: Sequence[str] = (),
     at: datetime | None = None,
 ) -> dict[str, Any]:
-    """The PC's checkout and queue state (D3): commit ids and counts only. ``notices`` (BACKUP-C-ONLY-NOTICE) are
-    short fixed-wording lines the phone shows to every owner: at most 3, each at most 300 characters, no paths."""
+    """The PC's checkout and queue state (D3): commit ids and counts only."""
 
     if (
         queue_state not in QUEUE_STATES
@@ -1659,9 +1657,6 @@ def pc_status(
         "remote_update_enabled": remote_update_enabled,
         "update": update,
     }
-    shown = [text.strip()[:300] for text in notices if isinstance(text, str) and text.strip()][:3]
-    if shown:
-        body["notices"] = shown
     if last_result:
         try:
             body["last_result"] = update_receipt(last_result)

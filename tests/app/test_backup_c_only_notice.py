@@ -57,14 +57,11 @@ def test_never_on_the_second_drive_warns_after_two_daily_copies(rig) -> None:
 def test_the_phone_status_carries_the_notice_and_the_contract_allows_it() -> None:
     from tests.app.test_live_update_remote import validate_def
 
-    body = protocol.pc_status(
-        queue_state="idle", queued=0, remote_update_enabled=False, notices=["Backup is on C: only."]
-    )
+    body = protocol.pc_status(queue_state="idle", queued=0, remote_update_enabled=False)
     validate_def(body, "pc_status")
-    assert body["notices"] == ["Backup is on C: only."]
-    assert "notices" not in protocol.pc_status(
-        queue_state="idle", queued=0, remote_update_enabled=False
-    )
+    validate_def({**body, "notices": ["Backup is on C: only."]}, "pc_status")
+    with pytest.raises(Exception):
+        validate_def({**body, "notices": ["a", "b", "c", "d"]}, "pc_status")
 
 
 def test_the_holder_sets_and_clears() -> None:

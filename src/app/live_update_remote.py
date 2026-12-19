@@ -303,7 +303,7 @@ class RemoteUpdate:
             phase = _PHASES.get(self.service.phase, "")
             if in_progress and not phase and intent:
                 phase = "restarting"
-            return pc_status(
+            status = pc_status(
                 head_sha=state.head_sha,
                 origin_main_sha=state.origin_main_sha,
                 commits_behind=state.commits_behind,
@@ -315,8 +315,10 @@ class RemoteUpdate:
                 update_phase=phase if in_progress else "",
                 update_record_id=record_id if in_progress else "",
                 last_result=self.service.last_result(),
-                notices=[text] if (text := current_notice()) else (),
             )
+            if text := current_notice():  # BACKUP-C-ONLY-NOTICE: one short line, never a path
+                status["notices"] = [text[:300]]
+            return status
         except (ProtocolError, OSError, ValueError):
             log.warning("Live update: the PC status could not be built", exc_info=True)
             return None
