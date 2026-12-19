@@ -237,7 +237,7 @@ def test_a_comparison_shows_nothing_of_a_look(phone, gateway) -> None:
     phone.goto(f"/#/triage/{RUN}/{result['library_id']}")
     expect(phone.locator("#state")).to_have_text("Rework result: which is better?")
     phone.get_by_role("button", name=MORE_INFO).click()  # the compare screen's own panel
-    expect(phone.locator(".stage .info")).to_be_visible()
+    expect(hook(phone, "triage.info-sheet")).to_be_visible()
 
     expect(chip(phone)).to_have_count(0)
     expect(phone.locator(".ailook-line")).to_have_count(0)

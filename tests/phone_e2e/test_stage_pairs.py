@@ -316,9 +316,9 @@ def test_a_group_gives_its_pictures_three_quarters_of_a_phone_screen(phone, gate
 
     single = measure(plain["library_id"], "triage.keep")
     two = measure("lib-ghs2____", "stage.final")
-    bar = box_of(phone, "#bar")
-    room = height - (bar["y"] + bar["height"])
-    assert two["stage"] >= 0.75 * room, f"{two['stage']} of {room} px under the header"
+    room = height  # the app header is off the decide screen (PHONE-UX-07): the stage keeps three quarters of the screen
+    assert phone.locator("#bar").is_hidden()
+    assert two["stage"] >= 0.75 * room, f"{two['stage']} of {room} px of the screen"
     assert two["row"] <= single["row"] + 1, (
         "the choices take no more room than Delete, Favorite and Keep"
     )

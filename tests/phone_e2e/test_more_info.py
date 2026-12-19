@@ -73,7 +73,7 @@ def test_each_side_of_a_compare_has_its_own_info(phone, gateway) -> None:
 
     phone.get_by_role("button", name=MORE_INFO).click()
 
-    panel = phone.locator(".stage .info")
+    panel = hook(phone, "triage.info-sheet")  # the Info sheet: both sides in one panel
     expect(panel.get_by_role("heading", name="Original", exact=True)).to_be_visible()
     expect(panel.get_by_role("heading", name="Rework", exact=True)).to_have_count(1)
     expect(panel.get_by_text("Path: txt2img", exact=True)).to_have_count(1)

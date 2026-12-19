@@ -304,7 +304,7 @@ def test_a_stage_group_is_offered_nothing(phone, gateway) -> None:
     phone.get_by_role("button", name="Review all (1)").click()
     group_ready(phone)
 
-    swipe(phone, -220, 0)  # Neither
+    hook(phone, "stage.neither").click()  # a swipe only flips a group (PHONE-UX-09B)
     row = phone.locator(".chiprow")
     expect(row.get_by_role("button", name="Hands", exact=True)).to_be_visible()
     expect(offers(phone)).to_have_count(0)
