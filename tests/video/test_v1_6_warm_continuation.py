@@ -148,7 +148,9 @@ def test_a_continuation_of_a_just_made_clip_runs_on_the_warm_comfyui(
     # slot again instead of stopping it; the next job claims it warm (same key, same process).
     assert manager.stops == 0
     held = slot.snapshot()
-    assert held is not None and held["key"] == first_hold["key"] and held["pid"] == first_hold["pid"]
+    assert (
+        held is not None and held["key"] == first_hold["key"] and held["pid"] == first_hold["pid"]
+    )
 
 
 def test_a_continued_clips_helpers_reach_the_takes_graph(tmp_path: Path, monkeypatch) -> None:
