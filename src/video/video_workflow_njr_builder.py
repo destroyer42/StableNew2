@@ -85,6 +85,7 @@ from src.video.seedvr2_upscale import (
     upscale_size_issue,
     upscale_warning,
 )
+from src.video.video_admission_contract import freeze_video_contract
 from src.video.video_execution_resolver import VIDEO_EXECUTION_KEY
 from src.video.video_interpolation import (
     SMOOTH_SCOPE_NEW_SEGMENTS,
@@ -1262,6 +1263,9 @@ class VideoWorkflowNjrBuilder:
                 },
             )
 
+        freeze_video_contract(
+            workflow_config, extra_metadata["video_workflow"].get("source_identity") or {}
+        )
         njr = ReprocessJobBuilder().build_reprocess_job(
             input_image_paths=[frozen.prepared_source_path],
             stages=["video_workflow"],
