@@ -38,7 +38,7 @@
     "src/gui/dropdown_loader_v2.py": 1,
     "src/gui/engine_settings_dialog.py": 2,
     "src/gui/enhanced_slider.py": 30,
-    "src/gui/job_history_panel_v2.py": 4,
+    "src/gui/job_history_panel_v2.py": 3,
     "src/gui/layout_v2.py": 2,
     "src/gui/log_trace_panel_v2.py": 3,
     "src/gui/main_window_v2.py": 43,

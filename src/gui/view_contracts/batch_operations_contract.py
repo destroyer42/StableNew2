@@ -16,6 +16,7 @@ from pathlib import PurePath
 from typing import Any
 
 from src.controller.content_visibility_resolver import REDACTED_TEXT, ContentVisibilityResolver
+from src.gui.view_contracts.job_summary_contract import summarize_job
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.queue.batch_membership import KIND_LABELS, BatchKey
 from src.queue.batch_projection import BatchJobView, BatchSummary, OutputKind
@@ -55,6 +56,8 @@ class JobRow:
     failure: str
     outputs: str
     retry: str
+    type_label: str = ""
+    size: str = ""
 
 
 @dataclass
@@ -321,8 +324,9 @@ class BatchOperationsSession:
             hidden = self._hidden(job)
             produced = [ref for ref in job.artifacts if ref.available is not False]
             missing = len(job.artifacts) - len(produced)
-            outputs = "none" if not job.artifacts else f"{len(produced)} file(s)" + (
-                f", {missing} missing" if missing else "")
+            summary = summarize_job(job.snapshot, None, job_id=job.job_id, output_count=len(produced))
+            made = summary.output if produced and summary.kind in ("image", "video") else f"{len(produced)} file(s)"
+            outputs = "none" if not job.artifacts else made + (f", {missing} missing" if missing else "")
             retry = ", ".join(f"{c.job_id[:8]} ({c.status.value})" for c in job.retry_children)
             held = " (held - GPU)" if job.held_by_gpu_loss else (" (held)" if job.held_by_webui else "")
             status = job.status.value.upper() + held
@@ -333,6 +337,7 @@ class BatchOperationsSession:
                     REDACTED_TEXT if hidden else self._safe(job.source_label) or job.job_id[:8],
                     REDACTED_TEXT if hidden else self._safe(job.model_label), status, job.priority_label,
                     job.failure.label if job.failure else "", "hidden" if hidden else outputs, retry,
+                    summary.type_label, summary.size or "-",
                 )
             )
         return tuple(rows)
@@ -382,6 +387,8 @@ class BatchOperationsSession:
         else:
             lines.append(f"Source: {self._safe(', '.join(job.source_paths)) or '-'}")
             lines.append(f"Model / workflow: {self._safe(job.model_label) or '-'}")
+            summary = summarize_job(job.snapshot, None, job_id=job.job_id)
+            lines.extend(summary.details_lines())
         lines.append(
             f"Created {_when(job.created_at)}  Started {_when(job.started_at)}  Finished {_when(job.completed_at)}"
         )
