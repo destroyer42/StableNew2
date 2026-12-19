@@ -25,7 +25,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from src.app.review_gateway_details import CLIP_REFUSALS, DETAILS  # noqa: F401
+from src.app.review_gateway_details import CLIP_REFUSALS as CLIP_REFUSALS
+from src.app.review_gateway_details import DETAILS as DETAILS
 from src.pipeline.output_naming import DESCRIPTIVE_NAME
 from src.review.clip_review import ClipReview, parse_clip_review
 from src.review.review_lists import ALBUM_ID, ENTRY_ID, MAX_ALBUM_NAME, MAX_NOTE, LaneRequest
@@ -223,8 +224,7 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "clip_batch": frozenset({"settings", "settings_version", "recipe", "item_motion"}),
     # MORE-INFO-2: More info's full prompt and settings; read only, prepare only.
     "item_settings": frozenset(),
-    # REFPACK-POSE-SET: draw the pinned OpenPose set; ``bodies`` and ``angles`` are ids, ``size`` is [width, height].
-    "pose_set": frozenset({"bodies", "angles", "size"}),
+    "pose_set": frozenset({"bodies", "angles", "size"}),  # REFPACK-POSE-SET
 }
 CONTROLS = frozenset(CONTROL_PARAMS)
 #: What each control may be about (the member that names it; ``""`` is the empty target of a queue-wide op).
