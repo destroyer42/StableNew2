@@ -516,6 +516,16 @@ def test_the_status_carries_shas_and_counts_only(remote):
 
     validate_def(status, "pc_status")
     assert status["queue"] == {"state": "running", "queued": 2}
+    assert "notices" not in status
+    from src.app import backup_notice
+
+    backup_notice.set_notice("Backup is on C: only.")
+    try:
+        with_notice = remote["handler"].status_payload()
+    finally:
+        backup_notice.set_notice(None)
+    validate_def(with_notice, "pc_status")
+    assert with_notice["notices"] == ["Backup is on C: only."]
     assert status["remote_update_enabled"] is True
     assert status["checkout"] == {}  # nothing fetched yet
     text = repr(status)

@@ -156,6 +156,39 @@ def failed_check_warning(database: Path, detail: str, off_disk_dir: Path | None 
     return "\n\n".join(lines)
 
 
+C_ONLY_NOTICE_AFTER = timedelta(hours=48)
+
+
+def c_only_notice(
+    database: Path, off_disk_dir: Path | None, now: datetime | None = None
+) -> str | None:
+    """BACKUP-C-ONLY-NOTICE: the line to show when no copy has reached the second drive for over 48 hours.
+
+    Reads file names only. ``None`` while the newest second-drive copy is under 48 hours old, and while there is no
+    backup at all (nothing to warn about yet). With backups on C: and none ever on the second drive, two or more
+    C: copies are enough: they are a day apart, so the drive has been missed at least twice. Warn, never block.
+    """
+
+    now = now or datetime.now(UTC)
+    if off_disk_dir is None:
+        return None
+    on_d = verified_backups(database, off_disk_dir)
+    on_c = verified_backups(database)
+    if on_d:
+        age = now - on_d[0].made
+        if age <= C_ONLY_NOTICE_AFTER:
+            return None
+        since = f"for {int(age.total_seconds() // 3600)} hours"
+    elif len(on_c) >= 2 or (on_c and now - on_c[-1].made > C_ONLY_NOTICE_AFTER):
+        since = "yet"
+    else:
+        return None
+    return (
+        f"The job database backup has no copy on {off_disk_dir.parent} {since}; it is on C: only. "
+        "Check that the drive is connected and has free space."
+    )
+
+
 def back_up(
     database: Path,
     *,

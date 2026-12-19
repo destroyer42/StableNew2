@@ -50,7 +50,7 @@ def test_every_review_phone_sees_the_queue(world) -> None:
     assert world.sync.put("/sync/v1/pc-status", json=status).status_code == 200
     shown = world.phone.get("/api/status").json()
     assert (shown["pc"]["state"], shown["pc"]["queued"]) == ("running", 4)
-    assert set(shown["pc"]) == {"state", "queued", "received_at"}
+    assert set(shown["pc"]) == {"state", "queued", "received_at", "notices"}
     assert shown["cache"]["bytes"] > 0 and not shown["cache"]["over"]
 
 

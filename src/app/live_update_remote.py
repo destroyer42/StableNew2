@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from src.app import live_update as lu
+from src.app.backup_notice import current_notice
 from src.app.live_update_service import LiveUpdateService, Outcome
 from src.app.review_gateway_apply import Applied
 from src.app.review_gateway_protocol import AdminRecord, ProtocolError, pc_status, update_receipt
@@ -302,7 +303,7 @@ class RemoteUpdate:
             phase = _PHASES.get(self.service.phase, "")
             if in_progress and not phase and intent:
                 phase = "restarting"
-            return pc_status(
+            status = pc_status(
                 head_sha=state.head_sha,
                 origin_main_sha=state.origin_main_sha,
                 commits_behind=state.commits_behind,
@@ -315,6 +316,9 @@ class RemoteUpdate:
                 update_record_id=record_id if in_progress else "",
                 last_result=self.service.last_result(),
             )
+            if text := current_notice():  # BACKUP-C-ONLY-NOTICE: one short line, never a path
+                status["notices"] = [text[:300]]
+            return status
         except (ProtocolError, OSError, ValueError):
             log.warning("Live update: the PC status could not be built", exc_info=True)
             return None

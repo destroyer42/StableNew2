@@ -80,9 +80,11 @@ export function headerLine(status) {
 // The home screen keeps what needs the owner: a cache that has grown large.
 export function statusLines(status) {
   headerLine(status);
-  if (!status?.cache.over) return [];
+  // BACKUP-C-ONLY-NOTICE: lines the PC asks every owner to see (a warning, never a block).
+  const notices = (status?.pc?.notices || []).map((text) => el("p", { class: "error", hook: "status.pc-notice", text }));
+  if (!status?.cache.over) return notices;
   const gb = (bytes) => `${Math.round(bytes / 1024 ** 3)} GB`;
-  return [el("p", { class: "error", text: `The phone cache holds ${gb(status.cache.bytes)} (warning level ${gb(status.cache.warn_bytes)}).` })];
+  return [...notices, el("p", { class: "error", text: `The phone cache holds ${gb(status.cache.bytes)} (warning level ${gb(status.cache.warn_bytes)}).` })];
 }
 
 function receiptText(update, reasonCode) {

@@ -160,6 +160,7 @@ FEATURES = (
     "assist_retry",
     "assist_say",
     "movement_setup",
+    "pc_notices",  # BACKUP-C-ONLY-NOTICE: pc_status may carry ``notices``; every phone sees them
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
