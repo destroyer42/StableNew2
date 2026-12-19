@@ -440,11 +440,11 @@ def test_other_engines_resolve_a_duration_tweak_to_their_own_lengths(world):
 
 
 def test_a_rerun_form_keeps_the_smoothing_method_and_factor(world):
-    """VIDEO-13-RECIPE-METHOD: a FILM clip at x4 is remade with FILM at x4; a plain clip adds no key."""
+    """VIDEO-13-RECIPE-METHOD: a FILM clip at x4 is remade with FILM at x4; a plain clip says RIFE explicitly."""
 
     snap = intent_snapshot(world.parent)
     plain = rerun_form_state(replace(snap, smoothing=True))
-    assert plain["interpolation"] == {"enabled": True}
+    assert plain["interpolation"] == {"enabled": True, "method": "rife"}
     film = rerun_form_state(
         replace(snap, smoothing=True, smoothing_method="film", smoothing_multiplier=4)
     )
