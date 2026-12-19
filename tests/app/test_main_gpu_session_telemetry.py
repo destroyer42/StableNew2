@@ -30,7 +30,9 @@ class _LoopRoot:
         # AUDIT-23B: the recorder starts from the startup scheduler once the window is idle, not before the loop.
         for callback in self._idle:
             callback()
-        for _ in range(20):  # other timers re-arm themselves forever; the scheduler needs only a few rounds
+        for _ in range(
+            20
+        ):  # other timers re-arm themselves forever; the scheduler needs only a few rounds
             if not self._later:
                 break
             self._later.pop(0)()
