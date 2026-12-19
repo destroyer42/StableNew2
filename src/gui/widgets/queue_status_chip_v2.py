@@ -7,12 +7,12 @@ and never changes the queue. A click shows the Queue (the Pipeline tab) through 
 
 from __future__ import annotations
 
-import time
 import tkinter as tk
 from collections.abc import Callable
 from typing import Any
 
 from src.gui.ui_tokens import TOKENS
+from src.gui.view_contracts.job_summary_contract import elapsed_since, estimate_queue
 from src.gui.view_contracts.queue_chip_contract import (
     SEVERITY_HELD,
     SEVERITY_IDLE,
@@ -20,7 +20,6 @@ from src.gui.view_contracts.queue_chip_contract import (
     SEVERITY_RUNNING,
     QueueChipView,
     build_queue_chip,
-    estimate_remaining,
 )
 
 REFRESH_MS = 1000
@@ -45,7 +44,6 @@ class QueueStatusChip(tk.Frame):
         app_state: Any,
         stats_provider: Callable[[], Any] | None = None,
         on_click: Callable[[], object] | None = None,
-        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         super().__init__(
             master, bg=TOKENS.colors.surface_secondary, padx=8, pady=1, cursor="hand2", takefocus=0
@@ -53,10 +51,6 @@ class QueueStatusChip(tk.Frame):
         self._app_state = app_state
         self._stats_provider = stats_provider
         self._on_click = on_click
-        self._clock = clock
-        self._seen: tuple[str, float] | None = (
-            None  # (running job id, first moment this chip saw it)
-        )
         self._after_id: str | None = None
         self._last: QueueChipView | None = None
         self.line1 = tk.Label(
@@ -76,7 +70,7 @@ class QueueStatusChip(tk.Frame):
     def compute(self) -> QueueChipView:
         state = self._app_state
         running = getattr(state, "running_job", None)
-        elapsed = self._elapsed(running)
+        elapsed = elapsed_since(getattr(running, "started_at", None))
         queued = [
             job for job in (getattr(state, "queue_jobs", None) or []) if _status_of(job) == "queued"
         ]
@@ -85,9 +79,8 @@ class QueueStatusChip(tk.Frame):
         if running is not None or queued:
             stats = self._stats_provider() if self._stats_provider is not None else None
             try:
-                remaining, complete = estimate_remaining(
-                    running=running, queued=queued, stats=stats, elapsed=elapsed
-                )
+                total = estimate_queue(stats, queued, running, elapsed)
+                remaining, complete = total.seconds, not total.rough
             except (
                 AttributeError,
                 TypeError,
@@ -105,16 +98,6 @@ class QueueStatusChip(tk.Frame):
             complete=complete,
             dispatch_hold=str(getattr(state, "queue_dispatch_hold", "") or ""),
         )
-
-    def _elapsed(self, running: Any | None) -> float | None:
-        if running is None:
-            self._seen = None
-            return None
-        job_id = str(getattr(running, "job_id", ""))
-        now = self._clock()
-        if self._seen is None or self._seen[0] != job_id:
-            self._seen = (job_id, now)
-        return now - self._seen[1]
 
     # -- drawing ---------------------------------------------------------------------------------------------------
 

@@ -29,9 +29,9 @@ Modules: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.
 | Generation profiles, defaults | `src/generation_profiles/` → `src/controller/generation_profile_controller.py` |
 | Artifacts, replay, history | `src/pipeline/artifact_contract.py`, `src/pipeline/replay_engine.py`, `src/history/` |
 | Iterate or compare from History | `src/gui/controllers/history_iterate_service.py`, `src/gui/controllers/history_compare_service.py` |
-| Review, reprocess, Photo Optimize | `docs/Subsystems/GUI/PHOTO_REVIEW_REPROCESS.md`; `src/review/`, `src/controller/review_batch_service.py`, `src/photo_optimize/` |
+| Review, reprocess, Photo Optimize | `docs/Subsystems/GUI/PHOTO_REVIEW_REPROCESS.md`; `src/review/`, `src/controller/review_batch_service.py`, `src/photo_optimize/`; [FQ](work_packages/FACE-QUALITY_check.md) |
 | Learning, Model Evidence | `docs/Subsystems/Learning/LEARNING.md`; `src/learning/`, `src/gui/controllers/learning_controller.py` |
-| AI Assist (advisory) | `docs/Subsystems/AiAssist/AI_ASSIST.md`; `src/ai_assist/` |
+| AI Assist | `docs/Subsystems/AiAssist/AI_ASSIST.md`; `src/ai_assist/` |
 | GUI views and state | `src/gui/views/`, `src/gui/app_state_v2.py`; `docs/Subsystems/GUI/GUI_STYLE_GUIDE.md` |
 | Crash-safe state files | `src/utils/atomic_io.py` (every persisted store) |
 | GUI background work | `src/utils/bounded_work_pool.py`, `src/gui/view_contracts/background_work.py`, `src/utils/lru_cache.py` |

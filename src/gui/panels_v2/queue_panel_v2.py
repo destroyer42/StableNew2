@@ -25,7 +25,7 @@ from src.gui.theme_v2 import (
 )
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_tokens import TOKENS
-from src.gui.view_contracts.queue_job_summary_contract import (
+from src.gui.view_contracts.job_summary_contract import (
     elapsed_since,
     estimate_job,
     estimate_queue,

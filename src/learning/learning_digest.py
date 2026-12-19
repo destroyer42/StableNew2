@@ -843,6 +843,11 @@ def _load_experiments(
         payloads[handle.experiment_id] = payload
     if unreadable:
         problems.append(f"{unreadable} saved experiment(s) could not be read.")
+    # LEARNED-1: a plan still "queued" whose jobs are gone is read as History says, so it can be closed.
+    from src.learning.experiment_abandon import default_lookup, reconcile_payload
+
+    history = default_lookup()
+    payloads = {key: reconcile_payload(saved, history) for key, saved in payloads.items()}
     outcomes = library_outcomes(payloads, records_path)
     ratings = ratings_by_experiment(records_path)
     entries: list[ExperimentEntry] = []

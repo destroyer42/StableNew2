@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import tkinter as tk
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 
+from src.gui.view_contracts.job_summary_contract import estimate_queue
 from src.gui.view_contracts.queue_chip_contract import (
     TIME_UNKNOWN,
     build_queue_chip,
-    estimate_remaining,
     format_elapsed,
     format_remaining,
 )
@@ -21,8 +22,8 @@ class _Stats:
     def __init__(self, seconds: float | None) -> None:
         self.seconds = seconds
 
-    def get_estimate_for_chain(self, chain: tuple[str, ...]) -> float | None:
-        return self.seconds
+    def estimate_for_facts(self, facts: object) -> tuple[float, bool] | None:
+        return None if self.seconds is None else (self.seconds, False)
 
 
 def _job(job_id: str = "j", status: str = "queued") -> SimpleNamespace:
@@ -94,16 +95,15 @@ def test_last_job_running():
     assert view.line2 == "last job · under 1 min"
 
 
-def test_estimate_needs_history():
-    assert estimate_remaining(running=None, queued=[_job()], stats=_Stats(None), elapsed=None) == (
-        None,
-        False,
-    )
-    assert estimate_remaining(running=None, queued=[_job()], stats=None, elapsed=None)[0] is None
-    seconds, complete = estimate_remaining(
-        running=_job(status="running"), queued=[_job(), _job()], stats=_Stats(100), elapsed=40
-    )
-    assert (seconds, complete) == (260.0, True)
+def test_estimate_needs_history_and_never_invents_a_default():
+    # no history, no stats, or unreadable stats: no number (the old default stage times are gone)
+    assert estimate_queue(_Stats(None), [_job()]).seconds is None
+    assert estimate_queue(None, [_job()]).seconds is None
+    total = estimate_queue(_Stats(100), [_job(), _job()], _job(status="running"), 40)
+    assert (total.seconds, total.rough) == (260.0, False)
+    assert estimate_queue(_Stats(100), [_job()]).seconds == 100.0
+    only_unknown = estimate_queue(_Stats(None), [_job(), _job()], _job(status="running"))
+    assert only_unknown.seconds is None and only_unknown.unknown_jobs == 3
 
 
 @pytest.fixture
@@ -118,10 +118,11 @@ def root():
 
 
 def test_widget_text_clock_and_click(root):
-    now = [100.0]
     clicks: list[int] = []
+    running = _job("a", "running")
+    running.started_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=96)
     state = SimpleNamespace(
-        running_job=_job("a", "running"),
+        running_job=running,
         queue_jobs=[_job("a", "running"), _job("b"), _job("c")],
         is_queue_paused=False,
         queue_status="running",
@@ -132,14 +133,14 @@ def test_widget_text_clock_and_click(root):
         app_state=state,
         stats_provider=lambda: _Stats(60),
         on_click=lambda: clicks.append(1),
-        clock=lambda: now[0],
     )
     chip.refresh()
-    assert chip.line1.cget("text") == "Running · 0:00"
-    now[0] = 196.0
-    chip.refresh()
-    assert chip.line1.cget("text") == "Running · 1:36"
+    # the job's real start, not the moment the chip first saw it
+    assert chip.line1.cget("text") in {"Running · 1:36", "Running · 1:37"}
     assert chip.line2.cget("text") == "2 left · about 2 min"
+    running.started_at = None  # start unknown: no invented elapsed time
+    chip.refresh()
+    assert chip.line1.cget("text") == "Running"
     state.running_job = None
     state.queue_jobs = []
     state.queue_status = "idle"

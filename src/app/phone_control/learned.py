@@ -48,6 +48,7 @@ from src.app.phone_control.sections_learned import (
 )
 from src.app.review_gateway_protocol import ControlRequest
 from src.gui.controllers.learning_loop_loader import LearningLoop
+from src.learning import experiment_abandon as abandon
 from src.learning import phone_open as work
 from src.learning import proposal_decisions as acts
 from src.learning.learning_digest import (
@@ -401,7 +402,7 @@ class LearnedSectionSource:
             found = learning_open.parts(self._context)
         except ActionRefused:
             return learned_section(view, decisions, starts=starts)
-        survey = work.survey(found.store, loop.records_path)
+        survey = work.survey(found.store, loop.records_path, abandon.default_lookup())
         return learned_section(
             view,
             decisions,

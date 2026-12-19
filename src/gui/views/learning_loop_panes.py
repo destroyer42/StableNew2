@@ -114,6 +114,10 @@ class LoopPanes:
         self.never_button.pack(side="left", padx=(6, 0))
         self.another_button = ttk.Button(buttons, text="Pick another", command=self.pick_another)
         self.another_button.pack(side="left", padx=(6, 0))
+        self.abandon_button = ttk.Button(
+            buttons, text="Close as abandoned...", command=self.abandon_selected
+        )
+        self.abandon_button.pack(side="left", padx=(6, 0))
         self.more_button = ttk.Button(buttons, text="More", command=self._toggle_more)
         self.more_button.pack(side="right")
         self.suggestions.bind("<<TreeviewSelect>>", lambda _event: self.suggestion_chosen())
@@ -307,6 +311,9 @@ class LoopPanes:
             and len(self._starts(proposal) or ()) > 1
         )
         self.another_button.configure(state=state(many))
+        self.abandon_button.configure(
+            state=state(proposal is not None and proposal.kind == KIND_FINISH_OR_CLOSE)
+        )
         self.not_now_button.configure(state=state(proposal is not None))
         self.never_button.configure(state=state(proposal is not None))
         self.undo_button.configure(state=state(bool(entry and entry.undoable)))
@@ -324,6 +331,28 @@ class LoopPanes:
             return
         loop = self._loop
         self._run(lambda: loop.accept(proposal), "Recording your choice...")
+
+    def abandon_selected(self) -> None:
+        """LEARNED-1: close the card's never-finished experiments as abandoned (the phone's act, same rules)."""
+
+        proposal = self.selected_proposal()
+        if proposal is None or self._busy or proposal.kind != KIND_FINISH_OR_CLOSE:
+            return
+        loop = self._loop
+        stuck = loop.stuck_experiments(proposal)
+        if not stuck:
+            self.suggestion_detail_var.set("None of these experiments is unfinished without a job.")
+            return
+        names = "\n".join(f"- {name}" for _identity, name in stuck[:8])
+        more = f"\nand {len(stuck) - 8} more" if len(stuck) > 8 else ""
+        if not self._confirm(
+            "Close as abandoned?",
+            f"{len(stuck)} experiment(s) never finished and have no job left:\n{names}{more}\n\n"
+            "Each is closed as abandoned and recorded as a decision. No picture, rating or job is "
+            "changed; Reopen in the Experiment Library undoes it.",
+        ):
+            return
+        self._run(lambda: loop.abandon_stuck(proposal), "Closing...")
 
     def dismiss_selected(self, decision: str) -> None:
         proposal = self.selected_proposal()
