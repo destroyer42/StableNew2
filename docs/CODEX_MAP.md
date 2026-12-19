@@ -1,6 +1,6 @@
 # StableNew task map
 
-Where to start; navigation, not authority. Read the feature record under `docs/Subsystems/` before changing a feature.
+Read the relevant `docs/Subsystems/` record before edits.
 Modules: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.md).
 `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`
 
@@ -21,7 +21,7 @@ Modules: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.
 | Assets | `src/assets/registry.py`, `src/assets/resource_readiness.py` |
 | ControlNet, ADetailer | `src/conditioning/`, `src/pipeline/controlnet_compile.py`, `src/pipeline/adetailer_contract.py`; identity: [screen](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md) |
 | WebUI process, GPU loss | `docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`; `src/api/webui_process_manager.py`, `src/controller/gpu_loss_coordinator.py`, [fault drills](runbooks/fault_drills.md) |
-| Video workflows | `docs/Subsystems/Video/VIDEO_PIPELINE.md`; `src/video/workflow_catalog.py` (widened versions: `workflow_catalog_limit_revisions.py`) → `src/video/video_workflow_njr_builder.py`; phase/ETA: `src/video/comfy_progress.py` |
+| Video [adapters](work_packages/VIDEO-ADAPT_unified_video.md) | `docs/Subsystems/Video/VIDEO_PIPELINE.md`; `src/video/workflow_catalog.py`, `workflow_catalog_limit_revisions.py` → `src/video/video_workflow_njr_builder.py`; phase/ETA: `src/video/comfy_progress.py` |
 | Storyboards, sequences | `docs/Subsystems/Video/STORYBOARDS.md`, [prompt or motion takes](work_packages/STORY-MIX_prompt_and_motion_takes.md); `src/controller/video_sequence_controller.py`, `src/video/storyboard_tree.py` |
 | Video evaluation, clip recipes | `docs/runbooks/video_eval_kit.md`; `src/video/video_eval_catalog.py`, `src/app/clip_recipe_library.py` |
 | Motion Library, driving video | `docs/Subsystems/Video/MOTION_LIBRARY.md`; `src/video/motion_library/`, `src/video/motion_conversion/`, `src/video/motion_alignment.py` |
