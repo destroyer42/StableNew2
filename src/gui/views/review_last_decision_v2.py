@@ -22,6 +22,14 @@ from src.gui.view_contracts.review_workspace_contract import STATE_LABELS, LastD
 
 THUMBNAIL_EDGE = 40
 
+#: What Undo will take back next: the saved rating first, then the decision the strip shows.
+UNDO_TEXT = "Undo decision"
+UNDO_TIP = "The same as U: undoes the decision shown."
+UNDO_RATING_TEXT = "Undo rating"
+UNDO_RATING_TIP = (
+    "The same as U: takes back the saved rating first. Undo again takes back the decision shown."
+)
+
 #: The phone's words and colours (``labels.js``; ``--keep`` and ``--delete`` in ``core.css``).
 _WORDS = {
     "retain": ("Kept", "#1a7f45", "#ffffff"),
@@ -77,14 +85,33 @@ class LastDecisionStrip(ttk.Frame):
         self.reasons = ttk.Label(self, style="Dark.TLabel", width=1, anchor="w")
         self.reasons.grid(row=0, column=2, sticky="ew")
         self._reasons_tooltip = attach_tooltip(self.reasons, "")
-        self.undo_button = ttk.Button(self, text="Undo", style="Dark.TButton", command=on_undo)
+        self.undo_button = ttk.Button(self, text=UNDO_TEXT, style="Dark.TButton", command=on_undo)
         self.undo_button.grid(row=0, column=3, padx=(8, 0))
-        attach_tooltip(self.undo_button, "The same as U: undoes the last decision.")
+        self._undo_tooltip = attach_tooltip(self.undo_button, UNDO_TIP)
+
+    def refresh_from(self, tab: Any) -> None:
+        """Refresh from the Review tab's own state; the next Undo is the rating while its marker is last."""
+
+        order = tab._undo_order
+        self.refresh(
+            tab._session.last_decision(),
+            tab._lanes._reason_label,
+            tab._content_visibility_mode != "sfw",
+            undoes_rating=bool(order) and order[-1] == "rating",
+        )
 
     def refresh(
-        self, last: LastDecision | None, label: Callable[[str], str], thumbnail: bool
+        self,
+        last: LastDecision | None,
+        label: Callable[[str], str],
+        thumbnail: bool,
+        undoes_rating: bool = False,
     ) -> None:
-        """Show ``last`` (the session's ``last_decision()``), or hide the strip when there is none."""
+        """Show ``last`` (the session's ``last_decision()``), or hide the strip when there is none.
+
+        ``undoes_rating``: the next Undo takes back the saved rating, not the decision shown (the rating first,
+        then the decision), so the button and its tooltip say so.
+        """
 
         if last is None:
             self.hide()
@@ -92,6 +119,8 @@ class LastDecisionStrip(ttk.Frame):
         self.show(
             last.path, last.disposition, [label(r) for r in last.reasons], thumbnail=thumbnail
         )
+        self.undo_button.configure(text=UNDO_RATING_TEXT if undoes_rating else UNDO_TEXT)
+        self._undo_tooltip.text = UNDO_RATING_TIP if undoes_rating else UNDO_TIP
 
     def show(
         self, path: Path, disposition: str, reasons: Sequence[str], *, thumbnail: bool = True

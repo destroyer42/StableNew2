@@ -2758,11 +2758,8 @@ class ReviewTabFrame(ttk.Frame):
         self._schedule_poll()
 
     def _refresh_last_decision(self) -> None:
-        self.last_decision_strip.refresh(
-            self._session.last_decision(),
-            self._lanes._reason_label,
-            self._content_visibility_mode != "sfw",
-        )
+        # Also after a rating is saved or taken back: the strip's Undo says which of the two it will undo.
+        self.last_decision_strip.refresh_from(self)
 
     def _refresh_list(self) -> None:
         visible = self._session.visible_items()
@@ -3826,6 +3823,7 @@ class ReviewTabFrame(ttk.Frame):
         self._undo_order.append("rating")
         self._rating_touched = False
         self._session.note_rating(item_key(self._selected_image_path), int(self.rating_var.get()))
+        self._refresh_last_decision()
         status = (
             f"Saved 1 feedback record: {self._selected_image_path}. The image file was not changed. "
             "Review feedback is observational; use controlled Learning evidence for profile publication."
@@ -3912,6 +3910,7 @@ class ReviewTabFrame(ttk.Frame):
                 self._undo_order.append("rating")
                 for token in tokens:
                     self._session.note_rating(item_key(token["image_path"]), form["rating"])
+                self._refresh_last_decision()
                 if selected_image is not None and any(
                     item_key(token["image_path"]) == item_key(selected_image) for token in tokens
                 ):
@@ -4015,6 +4014,7 @@ class ReviewTabFrame(ttk.Frame):
         text = undo_rating_text(undone, [token.get("image_path") for token in action])
         self._feedback_status_var.set(text)
         self._rating_status_shown = True
+        self._refresh_last_decision()
         messagebox.showinfo("Undo complete", text)
 
     def _rating_form(self) -> dict[str, Any]:
