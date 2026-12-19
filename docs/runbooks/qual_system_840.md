@@ -83,6 +83,8 @@ AI plans additionally freeze `cpu_only`, `network: denied`, the protected-interp
 command (checked against the production closed flag vocabulary and `--offline -ngl 0`); each approval names exactly one
 candidate model, so a Qwen grant never launches LFM3 and vice versa.
 
+Whether a session may start a GPU run is decided once, in `AGENTS.md` section 5 (one GPU job at a time, no per-plan go-ahead). The three acts below are this harness's own controls and stay.
+
 Three separate acts precede any physical dispatch:
 
 1. **Plan** — `python -m tools.qualification.system840 plan --arm ... --stage ... --targets targets.json --out plan.json`

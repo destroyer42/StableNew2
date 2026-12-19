@@ -24,17 +24,8 @@ Use the repository skills when their narrow workflow matches the task. Reuse
 already-green exact-SHA evidence while relevant source is unchanged.
 "You are the new Orchestrator" means: use `.claude/skills/orchestrator/SKILL.md`.
 
-Protected actions (push to `main`, merge, publish, deploy, secrets, material architecture decisions) need explicit owner
-approval as defined in `AGENTS.md` section 5; ordinary scoped implementation, tests, refactors needed for correctness,
-feature-branch commits and PR preparation do not need repeated approval when the user's end state already authorizes them.
-
-The owner's local settings pre-allow `git push`, `gh pr create` and `gh pr merge` so they run without a prompt. That is
-capability only: act on it when the owner has explicitly told you in chat to push, publish or merge the named branch or
-PR, and then do not ask again. Never force-push, push to `main`, or use `--admin`, `--auto` or `[skip ci]`; a docs-only PR
-still runs the cheap required checks, which must pass before merge (`AGENTS.md` section 5).
-
-The owner's blanket merge authority overrides the "named" requirement above (2026-12-05): "for low risk or moderate
-certainty tasks, you have the authority to push, publish, and merge when CI is green." ("Yes blanket merge authority
-overrides.") Everything else in this paragraph still holds; see `AGENTS.md` section 5.
+Merge, push, GPU runs and protected actions: `AGENTS.md` section 5 is the one current rule (owner's standing merge
+authority 2026-12-05 and 2026-12-18, standing GPU authority 2026-12-07 and 2026-12-18). Permissions in local settings are
+capability only. Never force-push, push to `main`, or use `--admin`, `--auto` or `[skip ci]`.
 
 Completion reports follow `AGENTS.md` section 8.
