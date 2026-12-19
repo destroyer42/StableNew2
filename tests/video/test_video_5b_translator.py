@@ -380,3 +380,10 @@ def test_real_local_cpu_encoder_retains_17_ordered_frames(tmp_path):
         with image:
             assert image.size == (480, 832)
             assert abs(image.getpixel((200, 200))[0] - index * 10) <= 4
+
+
+def test_production_compilation_cannot_use_an_offline_alternate(tmp_path):
+    request = _contract_request(tmp_path)
+    alternate = build_default_workflow_registry().get(KEY[0], "1.6.0")
+    with pytest.raises(ValueError, match="substitute a workflow identity"):
+        WorkflowCompiler().compile(alternate, request)

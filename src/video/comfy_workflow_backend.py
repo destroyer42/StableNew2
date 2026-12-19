@@ -609,7 +609,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         self._history_timeout = max(history_timeout, 5.0)
 
     def validate_workflow(self, request: VideoExecutionRequest) -> None:
-        validate_registered_request(self._workflow_registry, self._compiler, request)
+        validate_registered_request(self._workflow_registry, lambda: self._compiler, request)
 
     def execute(self, pipeline: Any, request: VideoExecutionRequest) -> VideoExecutionResult | None:
         _raise_if_cancelled(request.cancel_token, "before backend initialization")

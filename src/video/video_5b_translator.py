@@ -7,7 +7,7 @@ endpoint, model selection, lifecycle or output encoder.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
@@ -161,7 +161,9 @@ def validate_5b_frames(request: VideoExecutionRequest, outputs: Mapping[str, Any
 
 
 def validate_registered_request(
-    registry: WorkflowRegistry, compiler: WorkflowCompiler, request: VideoExecutionRequest
+    registry: WorkflowRegistry,
+    compiler: Callable[[], WorkflowCompiler],
+    request: VideoExecutionRequest,
 ) -> None:
     """One preflight for registry governance, requested controls and 5B translation."""
     stage_config = dict(request.stage_config or {})
@@ -182,7 +184,7 @@ def validate_registered_request(
         )
 
     if uses_5b_contract(request):
-        compiler.compile(spec, request)
+        compiler().compile(spec, request)
 
 
 def validate_5b_queue_prompt(
