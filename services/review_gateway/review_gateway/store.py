@@ -696,13 +696,17 @@ class Store:
             size = _cached_bytes(db)
             presence = deferred.presence(db)
             waiting = deferred.waiting_count(db, device_id)
-        queue = json.loads(status["payload"])["queue"] if status else None
+        shown = json.loads(status["payload"]) if status else {}
+        queue = shown.get("queue")
+        notices = shown.get("notices") or []
         return {
             "now": stamp(self.clock()),
             "pc_seen_at": presence["pc_seen_at"],
             "image_backend_ready": presence["image_backend_ready"],
             "waiting": waiting,
-            "pc": {**queue, "received_at": status["received_at"]} if queue else None,
+            "pc": {**queue, "received_at": status["received_at"], "notices": notices}
+            if queue
+            else None,
             "cache": {
                 "bytes": size,
                 "warn_bytes": self.cache_warn_bytes,

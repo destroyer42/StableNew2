@@ -14,10 +14,12 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from src.app.backup_notice import current_notice, set_notice
 from src.queue.job_database_backup import (
     OFF_DISK_DIR,
     BackupOutcome,
     back_up,
+    c_only_notice,
     check_database,
     failed_check_warning,
 )
@@ -36,6 +38,7 @@ RETRY_AFTER_FAILURE_SECONDS = (
 
 CHECK_FAILED_TITLE = "Job database check failed"
 COPY_REJECTED_TITLE = "Job database backup rejected"
+C_ONLY_TITLE = "Job database backup is on C: only"
 
 # BACKUP-OFF-DISK: the second drive for the daily copies. Tests set it to a temporary folder or None.
 OFF_DISK_BACKUP_DIR = OFF_DISK_DIR
@@ -75,6 +78,15 @@ def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[
             told.add(key)
             operator_log(text)
 
+    def _update_c_only(found: list[tuple[str, str]]) -> None:  # worker: file names only
+        before = current_notice()
+        text = c_only_notice(database, OFF_DISK_BACKUP_DIR)
+        set_notice(text)
+        if text and not before:
+            found.append(("c_only", text))
+        elif before and not text:
+            found.append(("c_only_cleared", ""))
+
     def pass_once(found: list[tuple[str, str]], done_backup: list[BackupOutcome]) -> None:  # worker
         if not passed.is_set():
             started = time.perf_counter()
@@ -104,7 +116,13 @@ def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[
 
     def report(found: list[tuple[str, str]], outcomes: list[BackupOutcome]) -> None:  # Tk thread
         for kind, text in found:
-            if kind == "damaged":
+            if kind == "c_only":
+                logger.warning("%s", text)
+                operator_log(text)
+                warn(C_ONLY_TITLE, text)
+            elif kind == "c_only_cleared":
+                operator_log("A backup copy reached the second drive again.")
+            elif kind == "damaged":
                 logger.error("%s", text)
                 operator_log(text)
                 warn(CHECK_FAILED_TITLE, text)
@@ -152,6 +170,7 @@ def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[
         def work() -> None:
             try:
                 pass_once(found, outcomes)
+                _update_c_only(found)
             except Exception:  # noqa: BLE001 - housekeeping must never affect the app
                 logger.warning("Job database care failed", exc_info=True)
             finally:

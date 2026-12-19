@@ -12,6 +12,9 @@ Drill test: `tests/queue/test_job_database_backup.py::test_restore_drill_on_copi
 - If `D:\StableNew-Backups` is missing, D: has less than twice the database size free, or the copy fails, the copy stays
   on C: only, the two newest are kept there (`KEEP_COPIES`), and the app log says why ("Backup is on C: only: ...").
   Fix D: and the next daily copy goes back there.
+- When no copy has reached D: for over 48 hours, the PC shows a warning once per start (and in its log) and the phone shows
+  the same line on its home screen (`pc_status.notices`, gateway feature `pc_notices`). It never blocks anything and clears
+  by itself when a copy lands on D:.
 - The app deletes only files named `jobs-<stamp>.sqlite3` in those two folders. Anything else in
   `D:\StableNew-Backups` (for example `jobs-before-compact-<stamp>.sqlite3`) is never touched.
 - The new location takes effect when the PC app is updated to the version that has this change.

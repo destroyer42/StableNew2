@@ -2280,6 +2280,16 @@
         "remote_update_enabled": {
           "type": "boolean"
         },
+        "notices": {
+          "description": "Short lines the phone shows every owner (feature pc_notices), for example that the daily backup has stayed on C: for over 48 hours. At most 3, no paths to files.",
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
         "update": {
           "type": "object",
           "additionalProperties": false,
