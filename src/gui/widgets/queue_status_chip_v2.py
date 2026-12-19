@@ -88,7 +88,12 @@ class QueueStatusChip(tk.Frame):
                 remaining, complete = estimate_remaining(
                     running=running, queued=queued, stats=stats, elapsed=elapsed
                 )
-            except Exception:  # noqa: BLE001 - an unreadable estimate shows "time unknown", never a guess
+            except (
+                AttributeError,
+                TypeError,
+                ValueError,
+                ArithmeticError,
+            ):  # an unreadable estimate shows "time unknown", never a guess
                 remaining, complete = None, False
         return build_queue_chip(
             is_paused=bool(getattr(state, "is_queue_paused", False))
