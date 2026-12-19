@@ -27,8 +27,9 @@ from src.video.handoff_frame import DEFAULT_PICK, PICK_AT
 from src.video.motion_rerun import DURATION_MAX_SECONDS
 from src.video.wan_helper_loras import HALVES, accepts_helper_loras
 
-#: What a clip recipe never holds: a moment belongs to one clip.
-_NOT_SAVED: Final = frozenset({"frame_s"})
+#: What a clip recipe never holds: a moment belongs to one clip, and the finishing settings (VIDEO-13-CONTROLS) are
+#: the take's post-process, which the desktop recipe host has no field to write.
+_NOT_SAVED: Final = frozenset({"frame_s", "smooth_method", "smooth_factor", "upscale", "deflicker"})
 
 
 def helper_spec() -> Any:
@@ -89,12 +90,13 @@ def _settings(target: str) -> list[dict[str, Any]] | None:
     catalog = engine_catalog()
     if catalog.default is None:
         return None
-    return make_video_set(
+    found = make_video_set(
         catalog.engines,
         catalog.default.workflow_id,
         min(item.entry["length"]["min_s"] for item in catalog.engines),
         max(item.entry["length"]["max_s"] for item in catalog.engines),
     )
+    return [item for item in found if item["key"] not in _NOT_SAVED]
 
 
 def form_version(target: str) -> int:
