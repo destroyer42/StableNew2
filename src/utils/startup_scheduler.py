@@ -31,7 +31,7 @@ class StartupScheduler:
         self._root = root
         self._first_gap_ms = first_gap_ms
         self._gap_ms = gap_ms
-        self._steps: list[tuple[str, Callable[[], None]]] = []
+        self._steps: list[tuple[str, Callable[[], object]]] = []
         self._cancelled = threading.Event()
         self._timer: str | None = None
         self._started = False
@@ -39,7 +39,7 @@ class StartupScheduler:
         self.ran: list[str] = []
         self.skipped: list[str] = []
 
-    def add(self, name: str, step: Callable[[], None]) -> None:
+    def add(self, name: str, step: Callable[[], object]) -> None:
         """Queue ``step`` after the ones already added. Steps run on the Tk thread."""
         self._steps.append((name, step))
 
