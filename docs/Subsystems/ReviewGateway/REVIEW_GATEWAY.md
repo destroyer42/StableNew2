@@ -7,7 +7,7 @@ Status: Living document. The following exist and are deployed and in use (proven
 - the gateway's Immich uploader (RG-130).
 
 Phone actions: RG-140 slice 1 (fixes, more like this) is proven live. Slice 2 (another model, aspect ratio, prompt
-tweak, Make Video, and "more like this" for whole recipes) and the inbox grouped by N5 batch (section 3.1) are tested
+Add words, Make Video, and "more like this" for whole recipes) and the inbox grouped by N5 batch (section 3.1) are tested
 hermetically only. They have not been run on the live phone or with a real backend. See section 7 and
 [RG-140](../../work_packages/RG-140_phone_actions.md).
 
@@ -270,7 +270,7 @@ A packs × models batch (N5) writes many run folders, but the owner queued it as
 ### 3.2 Sent for rework, then compare (PHONE-FAST)
 
 - **Rework** actions are those with one result to compare: Fix face, Fix hands, Fix both, Another model and Aspect
-  ratio. More like this, Tweak prompt and Make video do not change the original.
+  ratio. More like this, Add words and Make video do not change the original.
 - A queued rework (a `confirm`, or a one-step `queue`, that the PC has not refused and the phone has not cancelled)
   gives an undecided original the state `rework`: it counts as reviewed and can still be decided from the grid. A
   refusal returns it. The state is derived from the outbox and is not a decision.
@@ -505,11 +505,11 @@ per feature and the size caps.
   lists. It keeps the picture's own settings and size (below); the recorded VAE is dropped.
 - **Aspect ratio** (slice 2): Review's canvas extension (outpaint) to one of seven ratios. Every original pixel is
   kept; only the new space is generated, from the image's own prompt.
-- **Tweak prompt** (slice 2): up to 200 characters of the owner's words appended to the recorded prompt, then the
+- **Add words** (slice 2): up to 200 characters of the owner's words appended to the recorded prompt, then the
   Review img2img re-work of the image.
 
 **What a re-work starts from** (owner, 2026-11-30: inherit the picture's settings, then tweak). Every img2img re-work
-(Another model, Tweak prompt, the Rework mode of the prompt editor, and the desktop's Review re-work) runs with:
+(Another model, Add words, the Rework mode of the prompt editor, and the desktop's Review re-work) runs with:
 
 1. the picture's actual pixel size, read from the file with its EXIF orientation applied;
 2. the sampler, scheduler, steps, CFG and CLIP skip of the latest stage that generated it (txt2img or img2img; a later
@@ -554,7 +554,7 @@ the same sampling values, at the size of its own canvas. An operation the checkp
 `params.choice` is answered `applied` with `receipt.choices`: up to 100 items of `id`, `label` and `current` (the
 image's own). It has no summary and cannot be confirmed. The phone shows the list and prepares again with
 `params.choice`. That summary's receipt repeats the choices with `selected`, so the phone offers **Change**. A
-checkpoint id is a hash prefix of its name, never a path; labels are file names. `params.text` (tweak, video) is one
+checkpoint id is a hash prefix of its name, never a path; labels are file names. `params.text` (add words, video) is one
 line of plain text, checked on the gateway and the PC, and only ever used as prompt text. The confirm repeats
 neither: the PC confirms what the prepare it remembers chose.
 
@@ -628,8 +628,8 @@ remains guards against duplicates and malformed input, not against volume:
 | `GET /api/actions/{record_id}` | The phone's own request and the PC's answer (`state`, `reason_code`, `receipt`). |
 | `GET /api/actions?library_id=&sha256=` | The phone's last 20 requests for one item. |
 
-**Phone (slice 2).** The action row adds Another model, Aspect ratio, Tweak prompt and Make video. Tweak prompt and
-Make video first ask for the words (required for the tweak, optional for the video). On the review screen these
+**Phone (slice 2).** The action row adds Another model, Aspect ratio, Add words and Make video. Add words and
+Make video first ask for the words (required for Add words, optional for the video). On the review screen these
 buttons are on the Rework and Make clip sheets (section 19). The two pickers first show the
 PC's list. Everything is put on screen as text. The PC ledger's `action_prepares` gains `options` (a slice-2
 prepare's choice and words) the first time it is opened.
@@ -1212,7 +1212,7 @@ group shows at a time:
 The row stays until the next decision, Undo, × or leaving Review; at the end of a run, over the grid.
 
 **Item actions are in their workflow** (owner, 2026-11-29), none under the picture. **Rework**
-opens the Rework sheet (Fix face, Fix hands, Fix both, More like this, Another model, Aspect ratio, Tweak prompt, Edit
+opens the Rework sheet (Fix face, Fix hands, Fix both, More like this, Another model, Aspect ratio, Add words, Edit
 prompt); **Make clip** one with Make video; a clip's **Continue** one with Continue clip and Again with changes. The
 sheet shows the just-decided item it acts on; the row's ▸ reopens it; a rescue only parks the item. Without the lists the band is the six tags, then **Rework ▸** and **Make clip ▸** (a clip:
 **Continue ▸**) for the item on screen. The sheets render the `item.tools` slot with `place` (`rework`, `clip` or
@@ -1494,7 +1494,7 @@ PC, or "Final only") gives plain items, as before.
 the right and the version before it on the left. With three or four members a **member strip** (`txt2img`,
 `+ADetailer`) picks the left version; it shares the line of the view toggles, which scrolls sideways, so the picture
 keeps its room. Owner, 2026-11-29: the pictures get at least 75% of the height under the header (checked at 375 × 812
-and 412 × 915), so the status line is thin and the per-item actions (Fix face, Tweak prompt, …) open in a sheet from
+and 412 × 915), so the status line is thin and the per-item actions (Fix face, Add words, …) open in a sheet from
 **⋯** on it, in both compare views. The choices sit in the one action row at the bottom: **Neither**, **Keep this** (the left
 version), **Keep both** (Keep all for three or four), **Keep final** and **★** (the final as a favourite). Swipe right
 is Keep final, left is Neither, up is ★; in the slider view a drag that starts on the divider moves it, and in flip a
@@ -1657,14 +1657,14 @@ section 25 says about Rework's **Fix ▸** and its item screen; the other lanes 
 
 **The phone.** In the Rework lane every picture has **Fix ▸** on its row (waiting or started) and **Rework ▸** on its
 own screen. Both open the same Rework sheet as the triage: Fix face, Fix hands, Fix both, More like this, Another
-model, Aspect ratio, Tweak prompt and Edit prompt, with the decision's own fix marked. It is still one row of four
+model, Aspect ratio, Add words and Edit prompt, with the decision's own fix marked. It is still one row of four
 choices under a picture of at least 75% of the screen. **Fix all N ▸** is unchanged.
 
 **What a model cannot do.** A `lanes` item may carry `unavailable: {family, actions}`: the Rework actions the PC would
 refuse for the picture's own recorded model (`unavailable_rework` in `src/review/correction_advice.py`, the same
 verdicts the compile uses). The sheet shows them **disabled**, never hidden, with one line, for example *Greyed:
 Z-Image can't rework an existing picture yet.* Z-Image Turbo FP8 greys Fix face, Fix hands, Fix both, Aspect ratio and
-Tweak prompt; **More like this**, **Another model** (img2img through the checkpoint chosen) and **Edit prompt**
+Add words; **More like this**, **Another model** (img2img through the checkpoint chosen) and **Edit prompt**
 (Regenerate only; the PC's summary says why) stay.
 
 **Order of deployment.** Either side may go first. The PC sends the member only to a gateway listing
@@ -2174,7 +2174,7 @@ section 6. The page is served by the gateway, so the phone gets it with the next
 
 **The flow.** **Do ▾ > Step through ›** on a selection (its pictures; a clip is left out and said so), or **Step through ›**
 beside **Review** on a run's grid, or beside **Select** on a lane, with nothing selected (its first 50 in screen order). It
-appears only when the PC offers something to mark a picture for (the fixes and Tweak prompt in the settings section's `batch`
+appears only when the PC offers something to mark a picture for (the fixes and Add words in the settings section's `batch`
 member, Make clips from the clips feature's `select.actions` entry). A full screen shows one picture, at least 75% of the
 height, a tap on it zooms. Row 1 is **Face · Hands · Both · Tweak · Clip** (only the kinds the PC offers): a tap marks the
 picture and moves on. Row 2 is **‹ Back** and **No action ›**; going back and tapping another kind changes the mark. The header
@@ -2183,14 +2183,14 @@ reads "4 / 20 · 3 marked", **‹** leaves (the marks and the selection stay) an
 **Nothing is sent while stepping.** The marks live in this phone's `localStorage` (`rg.step.marks`, forgotten after two weeks, on
 a mark nobody acted on, and with the pairing) and are read again the next time the same pictures are stepped through, which starts
 on the first unmarked one. **Done** shows the counts ("Fix hands 7 · Fix face 3 · Clip 4") and a row for each kind; a row opens
-that package's own sheet for exactly its pictures (Fix face / hands / both: section 43; Tweak prompt: section 44; Make clips:
+that package's own sheet for exactly its pictures (Fix face / hands / both: section 43; Add words: section 44; Make clips:
 section 42), whose summary and **Queue** are those packages'. A kind can be left for later (its sheet's Cancel keeps its marks);
 a kind that is queued, or saved for an away PC, loses its marks, and when none is left the step screen closes and the selection
 ends. Keep and Delete are not on the screen (design section 6).
 
 **Batch references.** The fixes of one stepping share one reference (`params.batch`: one id, each kind at its own place inside the
-count of every fix marked when Done was first opened), so History shows them as one Review batch. Tweak prompt and Make clips keep
-their own: Tweak's reference names its inbox group ("Tweaked prompts · N pictures", N its own count) and Make clips is its own
+count of every fix marked when Done was first opened), so History shows them as one Review batch. Add words and Make clips keep
+their own: Add words' reference names its inbox group ("Tweaked prompts · N pictures", N its own count) and Make clips is its own
 `stablenew.batch.v1` group. A step through is therefore up to three groups, as the design says ("clips make their own clip group").
 
 **Not verified.** A real phone's gestures and the zoom on a real picture; the screen with more than 50 pictures (the first 50 are
@@ -2292,13 +2292,13 @@ tests assert were read from the page's code, not from a running page. No job has
 once behave under a real queue is untried. Compiling 50 pictures takes about 50 x 0.14 s, during which other phone requests
 wait (as section 42).
 
-## 44. Tweak prompt for many pictures on the phone (PHONE-BATCH PB-3b)
+## 44. Add words for many pictures on the phone (PHONE-BATCH PB-3b)
 
 Tests: `tests/review/test_prompt_ops.py`, `tests/app/test_phone_batch_tweak.py`, `tests/phone_e2e/test_batch_tweak.py`. Design:
 [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md) sections 5.2 and 10 (OD-B4, OD-B10). One edit
 of words applies to N selected pictures and makes N canonical jobs, as one group, through the single **Edit prompt**'s path.
 
-**The flow.** Select pictures (section 41), **Do ▾ > Tweak prompt** ("k of n": clips are counted out), a sheet "Tweak prompt: N
+**The flow.** Select pictures (section 41), **Do ▾ > Add words** ("k of n": clips are counted out), a sheet "Add words: N
 pictures" with five fields (**Replace** / **with**, **Remove (whole terms)**, **Add at the end**, **Add to the negative prompt**)
 and **How** (**Each picture's best**, **Regenerate**, **Rework**), **Ask the PC**, the same N prepares as the fixes (four at a time,
 section 43's loop), and one summary ("Tweak 9 prompts", "6 new pictures, same seed · 3 reworks") with **a row for each picture**:
