@@ -65,6 +65,16 @@ tokens per turn, as much as the orchestrator. A session cannot compact itself, s
   has already committed its work in progress and written that note;
 - fix a small CI failure (a few lines) in the orchestrator rather than waking a large child for it.
 
+Shared rules every brief carries (the orchestrator pastes them in):
+
+- Tests must not load the whole PC. On 2026-12-13 busy loops held the CPU at 100%. Bound CPU work, sleep in polling
+  loops, and use no unbounded worker pools.
+- Connectors stay denied (user-level denies saved no tokens on 2026-12-18 and were removed; this is for if they return).
+  1) A package that needs a connector is named when the wave is proposed; the owner's yes covers lifting that one deny.
+  2) Lift it only for that task and re-add the deny as soon as the task reports done.
+  3) A child that finds it needs one stops and reports it; the orchestrator relays it and the owner decides.
+  4) Chrome and computer-use need a fresh yes every time, even inside a wave yes.
+
 ## Keep the plan in the roadmap, not in a chat
 
 `docs/roadmap/ROADMAP.md` has one row for every open piece of proposed work; its top lines say how rows are added and closed.

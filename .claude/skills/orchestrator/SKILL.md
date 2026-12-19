@@ -101,6 +101,13 @@ a wave, or at the first natural stop after about three compacts:
 
 Start nothing new after that unless he tells you to go on.
 
+## Connector denies, if they return
+
+User-level denies saved no tokens on 2026-12-18 and were removed. If they come back, Rob's rule: (1) a package needing a
+connector is named when the wave is proposed, and his yes covers lifting that one deny; (2) lift it only for that task and
+re-add the deny as soon as the task reports done; (3) a child that finds it needs one stops and reports it, you relay it
+and he decides; (4) Chrome and computer-use need a fresh yes every time, even inside a wave yes.
+
 ## Ask Rob first, every time
 
 Any deploy; closing or restarting the PC app; any GPU run; any model download; opening the real job database; changing any
