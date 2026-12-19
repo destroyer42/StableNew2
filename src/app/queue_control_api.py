@@ -27,6 +27,7 @@ from src.app.phone_control.plan import ActionRefused
 from src.app.phone_control.queue_ops import _on_ui
 from src.app.phone_control.sections_queue import running_job
 from src.queue.job_model import JobStatus
+from src.utils.atomic_io import atomic_write_json
 from src.utils.thread_registry import get_thread_registry
 
 _logger = logging.getLogger(__name__)
@@ -174,13 +175,11 @@ class QueueControlServer:
                 self._handle("POST")
 
         self._server = ThreadingHTTPServer((LOOPBACK, 0), Handler)
-        self._server.daemon_threads = True
         self._thread = get_thread_registry().spawn(
             target=self._server.serve_forever,
             name="QueueControlApi",
-            daemon=True,
+            daemon=False,  # stopped by stop(), which the thread registry's shutdown also calls
             purpose="Local queue-control endpoint for sessions on this PC",
-            suppress_daemon_warning=True,
         )
         self._write_endpoint()
         self._remove_listener = get_thread_registry().add_shutdown_listener(self.stop)
@@ -207,7 +206,14 @@ class QueueControlServer:
                 code, result = 200, _pause(app, op == "pause")
         except ActionRefused as error:
             code, result = 409, {"error": str(error)}
-        except Exception as error:  # noqa: BLE001 - one bad call never takes the endpoint down
+        except (
+            AttributeError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as error:  # one bad call never takes the endpoint down
             _logger.exception("Queue control %s failed", op)
             code, result = 500, {"error": type(error).__name__}
         _logger.info("Queue control call caller=%s op=%s%s -> %s", caller, op, detail, code)
@@ -219,13 +225,15 @@ class QueueControlServer:
     def _write_endpoint(self) -> None:
         self._dir.mkdir(parents=True, exist_ok=True)
         path = self.endpoint_path
-        temporary = path.with_suffix(".tmp")
-        payload = {"host": LOOPBACK, "port": self.port, "token": self.token, "pid": os.getpid()}
-        # Created user-only before the token is written (0600; on Windows the profile folder's ACL is the guard).
-        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle)
-        os.replace(temporary, path)
+        atomic_write_json(
+            path, {"host": LOOPBACK, "port": self.port, "token": self.token, "pid": os.getpid()}
+        )
+        try:
+            os.chmod(
+                path, 0o600
+            )  # user-only where the file system honours it; the profile folder's ACL otherwise
+        except OSError:
+            pass
 
     def stop(self) -> None:
         server, self._server = self._server, None
@@ -248,7 +256,7 @@ def start_queue_control(app: Any, *, state_dir: Path | None = None) -> Callable[
     server = QueueControlServer(app, state_dir=state_dir)
     try:
         server.start()
-    except Exception:  # noqa: BLE001 - the endpoint is optional
+    except (OSError, RuntimeError):  # the endpoint is optional
         _logger.exception("Queue control API is unavailable")
         server.stop()
         return lambda: None
