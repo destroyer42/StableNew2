@@ -64,6 +64,7 @@ from src.gui.views.recipes_tab_v2 import RecipesTabFrameV2
 from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 from src.gui.views.storyboard_tab_frame_v2 import StoryboardTabFrameV2
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
+from src.gui.widgets.queue_status_chip_v2 import install_queue_chip
 from src.gui.widgets.task_navigation_bar_v2 import (
     TaskNavigationBar,
     hide_notebook_tab_strip,
@@ -974,12 +975,11 @@ class MainWindowV2:
                 on_mode_change=self.set_workspace_mode,
             )
         except tk.TclError:
-            logger.exception(
-                "Task navigation could not be built; the notebook's own tabs stay visible"
-            )
+            logger.exception("Task navigation could not be built; the notebook tabs stay visible")
             return
         bar.grid(**get_root_zone_config("nav"))
         self.task_navigation = bar
+        self.queue_status_chip = install_queue_chip(self, bar)
         self.center_notebook.bind("<<NotebookTabChanged>>", self._on_notebook_tab_changed, add="+")
         # Ctrl+Tab / Ctrl+Shift+Tab / Ctrl+PageUp/Down cycle the notebook even with its tab strip hidden.
         self.center_notebook.enable_traversal()
