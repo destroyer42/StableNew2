@@ -71,6 +71,12 @@ class SystemWatchdogV2:
         "postprocess": 120.0,
         "encoding": 120.0,
     }
+    # A clip job spends its first minutes inside ComfyUI start-up and model loading, where the backend reports nothing
+    # (liveness is emitted only once the prompt is queued, PR-RUNTIME-110). While the managed ComfyUI process is alive
+    # in the ``video_workflow`` stage that silence is a wait on the GPU side, not a stalled runner; the backend's own
+    # execution bounds still end a job that never finishes, and this cap ends the exemption (Animate-2's 1200 s bound).
+    COMFY_ALIVE_STAGES = frozenset({"video_workflow"})
+    COMFY_ALIVE_MAX_S = 1200.0
     LOOP_PERIOD_S = 0.5
     # A heartbeat gap this long starts attributing the Tk thread's call site (UI_STALL_S only decides when a
     # diagnostics ZIP is worth writing). Ordinary gaps below this are Tk doing its work.
@@ -95,8 +101,10 @@ class SystemWatchdogV2:
         *,
         check_interval_s: float | None = None,
         ui_thread_ident: int | None = None,
+        comfy_manager_getter=None,
     ):
         self.app = app_controller
+        self._comfy_manager_getter = comfy_manager_getter
         self.diagnostics = diagnostics_service
         # The thread that owns Tk. Captured at construction (the controller attaches the watchdog from the Tk
         # thread); tests inject a stand-in.
@@ -444,7 +452,33 @@ class SystemWatchdogV2:
         if runtime_progress_ts is not None:
             activity_ts = max(activity_ts, runtime_progress_ts)
         threshold = self._runner_stall_threshold(runtime_status)
-        return (now - activity_ts) > threshold
+        stale_s = now - activity_ts
+        if stale_s <= threshold:
+            return False
+        return not self._comfy_backend_alive(stale_s, runtime_status, _owner_job)
+
+    def _comfy_backend_alive(
+        self, stale_s: float, runtime_status: object | None, owner_job: object | None
+    ) -> bool:
+        """True while a clip job waits on a ComfyUI process that is still running (start-up, model load, GPU)."""
+
+        if stale_s > self.COMFY_ALIVE_MAX_S:
+            return False
+        stage = getattr(runtime_status, "current_stage", None) or getattr(
+            owner_job, "current_stage", None
+        )
+        if str(stage or "").strip().lower() not in self.COMFY_ALIVE_STAGES:
+            return False
+        try:
+            getter = self._comfy_manager_getter
+            if getter is None:
+                from src.video.comfy_process_manager import (
+                    get_global_comfy_process_manager as getter,
+                )
+            manager = getter()
+            return bool(manager is not None and manager.is_running())
+        except Exception:
+            return False
 
     def _execution_owner(self) -> tuple[str | None, object | None]:
         """Return the exact job currently owned by SingleNodeJobRunner."""
