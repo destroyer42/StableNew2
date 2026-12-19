@@ -125,7 +125,8 @@ def test_a_continuation_of_a_just_made_clip_runs_on_the_warm_comfyui(
     first.output_dir = tmp_path / "run-first"
     backend.execute(None, first)
     manager = backend.fake_manager
-    assert slot.snapshot() is not None and manager.stops == 0  # held warm
+    first_hold = slot.snapshot()
+    assert first_hold is not None and manager.stops == 0  # held warm
 
     clock.now += 7
     client.stats["devices"][0].update(
@@ -143,7 +144,13 @@ def test_a_continuation_of_a_just_made_clip_runs_on_the_warm_comfyui(
     assert result.success, result.error
     assert len(client.queued) == 2
     assert manager.starts == 1  # the same process throughout: never stopped and relaunched
-    assert manager.stops == 1  # the sequence's own release, once, after the continuation
+    # VIDEO-SEQ-WARM: the A14B workflow declares keep-warm, so the completed sequence hands the process to the warm-hold
+    # slot again instead of stopping it; the next job claims it warm (same key, same process).
+    assert manager.stops == 0
+    held = slot.snapshot()
+    assert (
+        held is not None and held["key"] == first_hold["key"] and held["pid"] == first_hold["pid"]
+    )
 
 
 def test_a_continued_clips_helpers_reach_the_takes_graph(tmp_path: Path, monkeypatch) -> None:
