@@ -6,6 +6,7 @@
 
 import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
+import { t } from "../../core/labels.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { openTest } from "./builder.js";
 import { learnedRow, redrawLearned, showCardTest, showLearned } from "./learned.js";
@@ -18,10 +19,15 @@ async function sync() {
   if (canQueue()) await Promise.all([refreshSection("learning"), refreshSection("learned")]);
 }
 
-const card = () =>
-  offered()
-    ? el("button", { type: "button", class: "wide", text: "Learning tests", onclick: () => (location.hash = "#/create/tests") })
-    : null;
+const card = () => ({
+  id: "learn",
+  order: 68,
+  hook: "create.learn",
+  title: t("create.learn.title"),
+  summary: t("create.learn.summary"),
+  reason: !canQueue() ? t("create.needs_queue") : offered() ? "" : t("create.learn.off"),
+  open: () => (location.hash = "#/create/tests"),
+});
 
 // Under the settings of a sheet about one picture (a rework, Edit prompt): try the setting on its recipe instead.
 const formTool = ({ item }) =>

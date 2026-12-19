@@ -6,6 +6,7 @@
 import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { laneOffered } from "../../core/lists.js";
+import { t } from "../../core/labels.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { allClips } from "../../core/select.js";
 import { slots } from "../../core/slots.js";
@@ -59,11 +60,16 @@ function makeClips({ items }) {
   };
 }
 
-// Only once the PC has published its engines; until then Create is as before.
-const card = () =>
-  offered()
-    ? el("button", { type: "button", class: "wide", hook: "clips.lab", text: "Clip lab", onclick: () => (location.hash = "#/create/clip") })
-    : null;
+// Greyed with its reason until the PC has published its engines.
+const card = () => ({
+  id: "clips",
+  order: 65,
+  hook: "clips.lab",
+  title: t("create.clips.title"),
+  summary: t("create.clips.summary"),
+  reason: !canQueue() ? t("create.needs_queue") : offered() ? "" : t("create.clips.off"),
+  open: () => (location.hash = "#/create/clip"),
+});
 
 export default {
   id: "clips",

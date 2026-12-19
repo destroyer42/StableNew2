@@ -16,7 +16,7 @@ async function sync() {
 
 export default {
   id: "create",
-  order: 69, // its card comes after Clip lab's (65) and Learning tests' (68)
+  order: 69, // its card declares order 69 itself: after Clip lab (65) and Learning tests (68)
   routes: [
     { pattern: "#/create/packs", tab: "create", render: (params, view) => showPacks(view), back: () => "#/create" },
     {

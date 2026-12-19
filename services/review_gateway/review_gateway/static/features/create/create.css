@@ -57,3 +57,10 @@
 .sheet-body .variation-add input { flex: 1 1 10rem; width: auto; min-width: 0; }
 .variations input { padding: var(--s2); background: var(--bg); border: 1px solid var(--border); }
 .variation-idea { margin: var(--s2) 0; overflow-wrap: anywhere; }
+
+/* PHONE-UX-18A: the Create cards: a title, one line on what it does, or the reason it cannot run (greyed, not a button). */
+.create-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--s1); text-align: left; box-sizing: border-box; }
+.create-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+.create-title { font-weight: 600; }
+.create-line { font-size: var(--text-s); overflow-wrap: anywhere; }
+.create-card.off { padding: var(--s2) var(--s3); border: 1px dashed var(--line); border-radius: 0.5rem; opacity: 0.6; }

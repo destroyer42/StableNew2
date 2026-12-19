@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import pair, wait_for
+from tests.phone_e2e.harness import hook, pair, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_recipe_editor import (
     box,
@@ -237,5 +237,5 @@ def test_the_create_tab_has_no_recipes_card_for_an_older_pc(phone, gateway) -> N
         page=phone,
     )
     phone.get_by_role("link", name="Create").click()
-    expect(phone.locator("#view")).to_contain_text("coming soon")
+    expect(hook(phone, "create.recipes")).to_contain_text("has not sent its recipes")
     expect(phone.get_by_role("button", name="Recipes", exact=False)).to_have_count(0)

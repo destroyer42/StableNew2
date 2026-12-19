@@ -4,6 +4,7 @@
 import { settingsLink } from "./about.js";
 import { bus } from "./bus.js";
 import { el, show } from "./dom.js";
+import { actionCard } from "./kit/card.js";
 import { LABELS, t } from "./labels.js";
 import { register, tabOf } from "./router.js";
 import { loadScopes } from "./session.js";
@@ -19,9 +20,16 @@ const OWN = [
 
 const soon = (text, hook) => el("p", { class: "muted", text, hook });
 
+// PHONE-UX-18A: a card is a {title, summary, reason?, order, ...} the kit draws; one that is already an element keeps
+// its place after them. A card that cannot run is greyed with its reason.
+export function createCards(contributed) {
+  const declared = contributed.filter((card) => !(card instanceof Node)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  return [...declared.map(actionCard), ...contributed.filter((card) => card instanceof Node)];
+}
+
 function showCreate() {
-  const cards = slots.render("create.cards");
-  const none = soon(t("core.create_soon"), "core.create-soon");
+  const cards = createCards(slots.render("create.cards"));
+  const none = el("p", { class: "muted", text: t("create.none"), hook: "core.create-none" });
   show(t("core.tab.create"), false, ...(cards.length ? cards : [none]));
 }
 
