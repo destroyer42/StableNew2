@@ -61,7 +61,7 @@ export default {
     slots.contribute("form.tools", formTool);
     slots.contribute("home.prepare", () => void sync());
     slots.contribute("review.home", learnedRow);
-    slots.contribute("more.rows", learnedRow);
+    slots.contribute("more.rows", () => ({ group: "improve", row: learnedRow() }));
     bus.on("catalog:changed", (name) => name === "learned" && redrawLearned());
     bus.on("catalog:changed", (name) => name === "learning" && redrawTests());
     bus.on("app:started", sync);

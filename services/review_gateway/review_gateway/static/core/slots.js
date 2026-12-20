@@ -20,7 +20,7 @@ const NAMES = Object.freeze([
   "nav.tabs", // render: {id, label, order, hash} of a tab in the bottom bar
   "create.cards", // render: the Create tab's cards, each {id, title, summary, reason (when it cannot run), order, hook, open, count?}
   "queue.rows", // render: the Queue tab's rows
-  "more.rows", // render: the More tab's rows, after Settings
+  "more.rows", // render: the More tab's rows, each {group: "improve", "pc" or "phone", row: the element, or null}
   "form.tools", // render ({target, descriptors, read, item?, action?}): buttons under a settings form
   "item.result", // render ({item}): lines under a result, beside its original
   "words.tools", // render ({item, target, max}): under an action's one-line words box; fills it by "form:apply"
