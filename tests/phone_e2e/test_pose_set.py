@@ -16,14 +16,26 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from src.app.phone_control.pose_set import pose_section
 from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, wait_for
+
+ANGLE_LABELS = {
+    "yaw00": "head straight",
+    "yaw30": "head turned 30 degrees right",
+    "yawm30": "head turned 30 degrees left",
+}
+BODY_LABELS = {"stand": "Stand relaxed", "wave": "Wave (one hand raised)"}
 
 
 def publish_pose_set(gateway) -> None:
-    body = pose_section(
-        lambda: ("app_made/refpack_stand_yaw00.png", "app_made/refpack_wave_yaw30.png")
-    ).body
+    # Fixed body, so this test does not import the PC handler (which pulls in requests).
+    body = {
+        "bodies": [{"id": key, "label": label} for key, label in BODY_LABELS.items()],
+        "angles": [{"id": key, "label": label} for key, label in ANGLE_LABELS.items()],
+        "size": [768, 1024],
+        "min_side": 256,
+        "max_side": 2048,
+        "in_library": ["stand_yaw00", "wave_yaw30"],
+    }
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
     response = gateway.sync.put(
         "/sync/v1/catalog-sections/pose_set",
