@@ -19,13 +19,19 @@ from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_21_PROFILE_V1 as BASE,
 )
 from src.image_backends.comfy_qwen_image_profile import (
-    QWEN_IMAGE_21_PROFILE_V2 as LATEST_BASE,
+    QWEN_IMAGE_21_PROFILE_V2 as BASE_V2,
+)
+from src.image_backends.comfy_qwen_image_profile import (
+    QWEN_IMAGE_21_PROFILE_V3 as LATEST_BASE,
 )
 from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_21_TURBO_PROFILE_V1 as TURBO,
 )
 from src.image_backends.comfy_qwen_image_profile import (
-    QWEN_IMAGE_21_TURBO_PROFILE_V2 as LATEST_TURBO,
+    QWEN_IMAGE_21_TURBO_PROFILE_V2 as TURBO_V2,
+)
+from src.image_backends.comfy_qwen_image_profile import (
+    QWEN_IMAGE_21_TURBO_PROFILE_V3 as LATEST_TURBO,
 )
 from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_PROFILES,
@@ -105,9 +111,10 @@ def test_model_identity_is_a_whole_name_match_and_references_are_immutable() -> 
         assert qwen_image_profile_for_model(name) is None
     assert qwen_image_profile_for_reference(BASE.reference()) is BASE
     assert qwen_image_profile_for_reference({"id": "other", "version": 1}) is None
+    assert qwen_image_profile_for_reference(BASE_V2.reference()) is BASE_V2
     assert qwen_image_profile_for_reference(LATEST_BASE.reference()) is LATEST_BASE
-    with pytest.raises(QwenImageProfileError, match="only immutable v1, v2"):
-        qwen_image_profile_for_reference({"id": BASE.profile_id, "version": 3})
+    with pytest.raises(QwenImageProfileError, match="only immutable v1, v2, v3"):
+        qwen_image_profile_for_reference({"id": BASE.profile_id, "version": 4})
     with pytest.raises(QwenImageProfileError):
         resolve_model_profile(
             {"image": {"model_profile": {"id": TURBO.profile_id, "version": "1"}}}
@@ -258,11 +265,11 @@ def test_plan_resolves_one_seed_and_refuses_batches() -> None:
         resolve_qwen_image_plan(BASE, width=512, height=512, seed=1)
 
 
-@pytest.mark.parametrize("profile", [LATEST_BASE, LATEST_TURBO])
+@pytest.mark.parametrize("profile", [BASE_V2, TURBO_V2])
 def test_v2_takes_sizes_off_the_list_and_v1_still_refuses_them(profile) -> None:
     """LIMITS-IMAGE Q1: the list is what is offered and tested, not the limit; stored v1 jobs keep it."""
 
-    old = BASE if profile is LATEST_BASE else TURBO
+    old = BASE if profile is BASE_V2 else TURBO
     for width, height in ((512, 512), (1536, 1536), (2752, 1536)):
         validate_qwen_image_config(profile, {"width": width, "height": height})
         graph = graph_for_profile(profile).build(
@@ -384,11 +391,11 @@ def test_model_policy_projects_a_txt2img_only_comfy_profile(profile) -> None:
     geometry = policy.control("geometry")
     assert geometry.offered == profile.geometries and geometry.size_rule is profile.size_range
     assert not any(
-        policy.feature(name).supported
-        for name in ("lora", "negative_prompt", "adetailer", "embeddings")
+        policy.feature(name).supported for name in ("negative_prompt", "adetailer", "embeddings")
     )
+    assert policy.feature("lora").supported and policy.feature("lora").limit == 3
     assert "Not yet physically qualified" in policy.note and "Non-commercial" in policy.note
-    assert policy.learning_variables() == ("geometry",)
+    assert policy.learning_variables() == ("geometry", "lora_strength")
 
 
 def _njr(profile=BASE, **changes: Any) -> SimpleNamespace:

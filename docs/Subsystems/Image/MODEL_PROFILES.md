@@ -146,7 +146,8 @@ and omits distilled guidance from the Forge payload. v2 (LIMITS-IMAGE, F1, 2026-
 ### 2.2d Qwen-Image on managed ComfyUI
 
 - The Qwen-Image 2.1 int8 and 2.1 Turbo int8 profiles retain their exact pinned assets and nodes.
-- **Sizes (LIMITS-IMAGE, audit Q1 and Q2, 2026-12-07):** 2.1 and Turbo v2 (graph 1.1.0) and 20B v4 (graph 1.3.0), which fresh work freezes, admit any multiple of 16 from 256 to 2752 a side, with a Preview warning (`image_setting_untested`) above their listed sizes. Earlier versions keep their lists and stored jobs replay on their own version. No size above the lists has run. Negative prompts are unchanged (audit Q3): a profile at CFG 1 does not sample one, so it is not accepted.
+- **LoRAs (2026-12-20, not GPU-tested):** fresh work freezes 2.1 and Turbo v3 (graph 1.2.0) and 20B v5 (graph 1.4.0): up to three LoRAs, strength above 0 up to 2, chained as `LoraLoaderModelOnly` before the sampling node; tags are cut from the encoder text. Without a LoRA the graph equals the older one. A file's own metadata must name the model: 2.1 LoRAs (normal or Turbo) and 20B LoRAs do not mix. A file that only says "Qwen" fits 2.1 if its layers are 4096 wide; 3072 proves nothing (Edit is 3072 too), so add a `.civitai.info`. ComfyUI only logs a wrong shape and runs on, so dispatch checks the header (`comfy_qwen_image_lora.py`).
+- **Sizes (LIMITS-IMAGE, 2026-12-07):** from 2.1 and Turbo v2 (graph 1.1.0) and 20B v4 (graph 1.3.0) on, any multiple of 16 from 256 to 2752 a side, with a Preview warning (`image_setting_untested`) above the listed sizes; none of those has run. A profile at CFG 1 accepts no negative prompt.
 - `qwen_image_20b_fp8` v1 admits the standalone 60-block, unscaled E4M3 Qwen-Image DiT layout. The NJR freezes
   the selected checkpoint name and profile reference. Comfy readiness checks the selected file and dependencies
   at Preview. Dispatch verifies the file's header again and records its SHA-256 alongside the pinned encoder and VAE.
@@ -155,15 +156,11 @@ and omits distilled guidance from the Forge payload. v2 (LIMITS-IMAGE, F1, 2026-
   [model card](https://huggingface.co/Qwen/Qwen-Image) passes `negative_prompt` at `true_cfg_scale` 4; the cfg 1
   profiles take none, and global prompt terms stay unsupported). The profile needs the 9.38 GB Qwen2.5-VL-7B FP8 scaled encoder in `models/text_encoders` and
   the pinned Qwen-Image VAE. A uniquely identifiable renamed VAE with the pinned bytes is accepted.
-- `qwen_image_20b_fp8` **v2** (LIM-QWEN, 2026-12-05; graph `qwen_image_20b_fp8_t2i` 1.1.0) was what fresh work on a 20B
-  transformer froze until v3 (below). It admits the model card's own sizes, 1328x1328 (the default), 1664x928, 928x1664, 1584x1056 and
-  1056x1584, then v1's seven 1-megapixel sizes, and a selectable step count, an integer 10 to 50 (default 20; the card's
-  example uses 50; the range is a proposal, not measured). The negative prompt, cfg 4, Euler/Simple and shift 3.1 are as in
-  v1. The card's 4:3 sizes (1472x1140, 1140x1472) are not multiples of 16 and v2 does not admit them. v1 (seven sizes, 20 fixed
-  steps, graph 1.0.0) is unchanged and a stored v1 job replays as v1. **v3** (owner decision 2026-12-05; graph 1.2.0, the
-  1.1.0 nodes) adds 1472x1136 and 1136x1472 (the 4:3 sizes rounded to multiples of 16) after the card's five, and is what fresh
-  work freezes; a stored v2 job replays as v2 (no 4:3 sizes, graph 1.1.0). Offline-tested including the runner payload; no
-  physical run yet, the plan is in `docs/work_packages/LIM-QWEN_qwen_image_envelope.md`.
+- `qwen_image_20b_fp8` **v2** (LIM-QWEN; graph `qwen_image_20b_fp8_t2i` 1.1.0) admits the model card's 1328x1328 (default), 1664x928,
+  928x1664, 1584x1056 and 1056x1584, v1's seven 1-megapixel sizes, and 10 to 50 steps (default 20; the card's example uses 50; not
+  measured). Negative prompt, cfg 4, Euler/Simple and shift 3.1 are as in v1 (20 fixed steps, graph 1.0.0). **v3** (graph 1.2.0)
+  adds 1472x1136 and 1136x1472, the card's 4:3 sizes rounded to 16. A stored job replays on its own version. No physical
+  run yet; the plan is in `docs/work_packages/LIM-QWEN_qwen_image_envelope.md`.
 - A shared checkpoint library must be visible to Comfy's `diffusion_models` loader. See the
   [managed Comfy runtime runbook](../../runbooks/managed_comfy_runtime.md). The pre-dispatch floors are 11 GiB
   free VRAM and 28 GiB free RAM; below them the job is warned about and runs (owner decision 2026-11-28). Physical qualification is pending and requires owner authorization.

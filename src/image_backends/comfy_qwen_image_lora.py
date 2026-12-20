@@ -1,9 +1,10 @@
 """IMG-LORA-FAMILIES 2: the LoRA rules of the Qwen-Image profiles that take LoRAs.
 
-Read from the managed ComfyUI 0.38.0: ``comfy/lora.py`` maps Qwen-Image LoRA keys for the 20B and the 2.1 model class, and
-``comfy/ops.py`` dequantizes an int8 weight before a LoRA is added and quantizes it again after. The two models do not share a
-shape (20B is 3072 wide, 2.1 is 4096). ComfyUI only logs a LoRA of the wrong shape and still makes the picture without it, so
-the file's own header is checked here before the job starts.
+Read from the managed ComfyUI 0.38.0 and 0.48.2, which agree: ``comfy/lora.py`` maps Qwen-Image LoRA keys for the 20B and the
+2.1 model class; ``comfy/ops.py`` dequantizes an int8 weight before a LoRA is added and quantizes it again after, and
+``comfy/model_patcher.py`` does the same for fp8 through a cast and a rounding. The two models do not share a shape (20B is
+3072 wide, 2.1 is 4096). ComfyUI only logs a LoRA of the wrong shape and still makes the picture without it, so the file's own
+header is checked here before the job starts.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from src.image_backends.forge_klein_lora import (
     LoraResolver,
     LoraTag,
     RegistryLoraResolver,
+    _evidence_items,
     _names_family_other_than,
     _remedy,
     _squash,
@@ -47,6 +49,56 @@ def _not_21(raw: Any) -> bool:
     )
 
 
+_BLOCK = re.compile(r"transformer_blocks[._]\d+[._]")
+_ATTENTION_INPUT = re.compile(
+    r"transformer_blocks[._]\d+[._]attn[._]to_[qkv]"
+    r"\.(?:lora_down|lora_A|lora_A\.default|lora\.down|lora_linear_layer\.down)\.weight$"
+)
+_MAX_HEADER = 100 * 1024 * 1024
+_WIDTH_20B = 3072
+_WIDTH_21 = 4096
+
+
+def _header_shapes(path: str | Path) -> dict[str, tuple[int, ...]]:
+    """Every tensor's shape, from the file's header alone. Raises ``ValueError`` for a file that cannot be read."""
+
+    try:
+        with open(path, "rb") as handle:
+            size = int.from_bytes(handle.read(8), "little")
+            if not 0 < size <= _MAX_HEADER:
+                raise ValueError("not a safetensors file")
+            header = json.loads(handle.read(size))
+        return {
+            str(key): tuple(item["shape"]) for key, item in header.items() if key != "__metadata__"
+        }
+    except (OSError, KeyError, TypeError, AttributeError) as exc:
+        raise ValueError("not a readable safetensors file") from exc
+
+
+def _attention_widths(shapes: dict[str, tuple[int, ...]]) -> set[int]:
+    return {shape[-1] for key, shape in shapes.items() if shape and _ATTENTION_INPUT.search(key)}
+
+
+def _proves_21(record: Any) -> tuple[str, str] | None:
+    """A file labelled just "Qwen" (which names no model) is a 2.1 LoRA when its layers are 4096 wide.
+
+    There is no such proof for 20B: the Edit and Layered models are other models of the same shape.
+    """
+
+    if not any(_squash(raw) == "qwen" for _source, raw in _evidence_items(record)):
+        return None
+    for location in getattr(record, "locations", None) or ():
+        path = getattr(location, "path", None)
+        if path is None:
+            continue
+        try:
+            widths = _attention_widths(_header_shapes(path))
+        except ValueError:
+            continue
+        return ("file_header", f"{_WIDTH_21} wide") if widths == {_WIDTH_21} else None
+    return None
+
+
 #: ``Qwen/Qwen-Image`` is the 20B model's published name. A bare ``Qwen`` does not say which model is meant, and the Edit and
 #: Layered models are other models of the same shape: all of those are unverified, never accepted on the name alone.
 QWEN_IMAGE_20B_RULE = LoraFitRule(
@@ -67,9 +119,8 @@ QWEN_IMAGE_21_RULE = LoraFitRule(
     names_other=_not_21,
     registry_family=ModelFamily.QWEN_IMAGE,
     remedy=_remedy("Qwen-Image-2.1"),
+    file_proof=_proves_21,
 )
-_WIDTH_20B = 3072
-_WIDTH_21 = 4096
 
 
 def qwen_lora_rule(profile: QwenImageProfile) -> LoraFitRule:
@@ -111,35 +162,20 @@ def qwen_lora_selection(
     return problems, decisions, tags
 
 
-_BLOCK = re.compile(r"transformer_blocks[._]\d+[._]")
-_ATTENTION_INPUT = re.compile(
-    r"transformer_blocks[._]\d+[._]attn[._]to_[qkv]"
-    r"\.(?:lora_down|lora_A|lora_A\.default|lora\.down|lora_linear_layer\.down)\.weight$"
-)
-_MAX_HEADER = 100 * 1024 * 1024
-
-
 def lora_shape_problem(profile: QwenImageProfile, path: str | Path) -> str:
     """Why this file's layers cannot be added to the profile's model ("" when they can). Reads the header only."""
 
     expected = _WIDTH_20B if profile.structural_transformer else _WIDTH_21
     label = qwen_lora_rule(profile).label
     try:
-        with open(path, "rb") as handle:
-            size = int.from_bytes(handle.read(8), "little")
-            if not 0 < size <= _MAX_HEADER:
-                raise ValueError("not a safetensors file")
-            header = json.loads(handle.read(size))
-        shapes = {
-            str(key): tuple(item["shape"]) for key, item in header.items() if key != "__metadata__"
-        }
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        shapes = _header_shapes(path)
+    except ValueError:
         return "its file cannot be read as a .safetensors LoRA"
     if not any(_BLOCK.search(key) for key in shapes):
         return f"its file has no layers that {label} has"
-    widths = {shape[-1] for key, shape in shapes.items() if shape and _ATTENTION_INPUT.search(key)}
-    if widths - {expected}:
-        return f"its layers are {max(widths - {expected})} wide and {label} needs {expected}"
+    other = _attention_widths(shapes) - {expected}
+    if other:
+        return f"its layers are {max(other)} wide and {label} needs {expected}"
     return ""
 
 

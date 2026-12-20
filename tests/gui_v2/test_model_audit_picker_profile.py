@@ -129,7 +129,7 @@ def test_selecting_ideogram_shows_the_latest_sizes_three_step_presets_and_no_neg
 
 def test_selecting_qwen_20b_shows_the_card_sizes_a_step_range_and_a_negative_prompt() -> None:
     policy = resolve_model_policy(FOLDER_QWEN, family_lookup=_resolved_20b)
-    assert policy.profile_ref == QWEN_LATEST.reference() and QWEN_LATEST.version == 4
+    assert policy.profile_ref == QWEN_LATEST.reference() and QWEN_LATEST.version == 5
     assert policy.required_backend == "comfyui"
     projection = project_model_controls(policy, "forge_webui", model_name=FOLDER_QWEN)
     sizes = [(w, h) for _label, w, h in projection.presets]
@@ -215,7 +215,7 @@ def test_a_qwen_20b_selection_freezes_the_latest_profile_with_its_size_and_steps
     )[0]
     assert record.backend_options["image"] == {
         "backend_id": "comfyui",
-        "model_profile": {"id": QWEN.profile_id, "version": 4},
+        "model_profile": {"id": QWEN.profile_id, "version": 5},
     }
     assert (record.width, record.height, record.steps) == (width, height, 32)
     assert record.negative_prompt == "blurry"
@@ -261,7 +261,7 @@ def test_the_graph_the_runner_sends_for_a_picked_qwen_20b_job_is_the_latest_prof
     result = runner.run_njr(record)
     assert result.success, result.error
     payload = client.payloads[0]
-    assert payload["extra_data"]["version"] == "1.3.0"
+    assert payload["extra_data"]["version"] == "1.4.0"
     assert payload["prompt"]["6"]["inputs"]["width"] == width
     assert payload["prompt"]["7"]["inputs"]["steps"] == 24
 

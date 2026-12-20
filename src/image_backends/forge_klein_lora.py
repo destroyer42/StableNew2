@@ -148,6 +148,8 @@ class LoraFitRule:
     filename_hints_refuse: bool = False
     #: How the operator can settle a file that says nothing (empty: the published Klein wording).
     remedy: str = ""
+    #: For a file whose metadata does not decide: the source and value in the file itself that prove the model, or None.
+    file_proof: Callable[[Any], tuple[str, str] | None] | None = None
 
     def establishes(self, raw: Any) -> bool:
         return self.normalize(raw) in self.values
@@ -244,14 +246,18 @@ def classify_lora_fit(rule: LoraFitRule, name: str, record: Any) -> KleinLoraDec
     )
     registry_conflict = usable and status is CompatibilityStatus.CONFLICTING
 
-    def decision(kind: KleinLoraStatus, reason: str, source: str = "", raw: str = "") -> KleinLoraDecision:
+    def decision(
+        kind: KleinLoraStatus, reason: str, source: str = "", raw: str = ""
+    ) -> KleinLoraDecision:
         return KleinLoraDecision(name, kind, reason, source, raw, sha256)
 
     if own and (other or resolved_other or registry_conflict):
         contradicting = (
             other[0][1]
             if other
-            else (getattr(family, "value", "") if resolved_other else "conflicting registry evidence")
+            else (
+                getattr(family, "value", "") if resolved_other else "conflicting registry evidence"
+            )
         )
         return decision(
             KleinLoraStatus.CONFLICTING,
@@ -260,7 +266,9 @@ def classify_lora_fit(rule: LoraFitRule, name: str, record: Any) -> KleinLoraDec
             *own[0],
         )
     if registry_conflict:
-        return decision(KleinLoraStatus.CONFLICTING, "its metadata names more than one model family")
+        return decision(
+            KleinLoraStatus.CONFLICTING, "its metadata names more than one model family"
+        )
     if resolved_other:
         return decision(
             KleinLoraStatus.INCOMPATIBLE,
@@ -274,6 +282,11 @@ def classify_lora_fit(rule: LoraFitRule, name: str, record: Any) -> KleinLoraDec
         )
     if own:
         return decision(KleinLoraStatus.COMPATIBLE, f"explicit {rule.label} metadata", *own[0])
+    proof = rule.file_proof(record) if rule.file_proof is not None else None
+    if proof is not None:
+        return decision(
+            KleinLoraStatus.COMPATIBLE, f"its layers have the shape only {rule.label} has", *proof
+        )
     if rule.remedy:
         return decision(
             KleinLoraStatus.UNVERIFIED,
@@ -300,7 +313,9 @@ def resolver_for_rule(resolver: LoraResolver | None, rule: LoraFitRule) -> LoraR
     bind = getattr(resolver, "for_rule", None)
     if callable(bind):
         return cast("LoraResolver", bind(rule))
-    return lambda name: unavailable_decision(name, f"no LoRA evidence for {rule.label} is available")
+    return lambda name: unavailable_decision(
+        name, f"no LoRA evidence for {rule.label} is available"
+    )
 
 
 def unavailable_decision(name: str, reason: str) -> KleinLoraDecision:
@@ -335,7 +350,10 @@ def find_lora_record(snapshot: Any, name: str) -> tuple[Any | None, str]:
     if not matches:
         return None, f"LoRA '{name}' was not found in StableNew's local asset registry"
     if len(matches) > 1:
-        return None, f"LoRA name '{name}' matches more than one distinct file in the local asset registry"
+        return (
+            None,
+            f"LoRA name '{name}' matches more than one distinct file in the local asset registry",
+        )
     return matches[0], ""
 
 
@@ -343,7 +361,11 @@ class RegistryLoraResolver:
     """Resolve a prompt LoRA name through ``AssetRegistry`` (the single local identity authority)."""
 
     def __init__(
-        self, registry: Any | None = None, *, cache_only: bool = False, rule: LoraFitRule = KLEIN_4B_RULE
+        self,
+        registry: Any | None = None,
+        *,
+        cache_only: bool = False,
+        rule: LoraFitRule = KLEIN_4B_RULE,
     ) -> None:
         self._registry = registry
         self._rule = rule
@@ -433,7 +455,9 @@ def evaluate_klein_loras(
     tags, malformed = extract_lora_tags(prompt)
     problems.extend(f"malformed LoRA tag {tag!r}" for tag in malformed)
     if lora_strength_overrides:
-        problems.append("per-LoRA strength overrides (lora_strengths) are not applied by this profile")
+        problems.append(
+            "per-LoRA strength overrides (lora_strengths) are not applied by this profile"
+        )
     if len(tags) > max_loras:
         listed = ", ".join(f"{tag.name}:{tag.weight:g}" for tag in tags)
         problems.append(
@@ -470,29 +494,47 @@ def lora_fit_problems(decisions: Sequence[KleinLoraDecision], rule: LoraFitRule)
     ]
 
 
-def frozen_selection_problems(manifest: Any, profile_ref: Mapping[str, Any],
-                              decisions: Sequence[KleinLoraDecision], tags: Sequence[LoraTag]) -> list[str]:
+def frozen_selection_problems(
+    manifest: Any,
+    profile_ref: Mapping[str, Any],
+    decisions: Sequence[KleinLoraDecision],
+    tags: Sequence[LoraTag],
+) -> list[str]:
     """Check the chosen frozen adapter against this boundary's refreshed exact evidence."""
     if manifest is None:
         return []  # Historical and non-selection NJRs preserve existing qualification.
     if not isinstance(manifest, Mapping) or manifest.get("contract") != "klein_lora_selection/1":
         return ["unknown frozen Klein selection contract; rebuild Preview"]
-    if not isinstance(manifest.get("profile_ref"), Mapping) or dict(manifest["profile_ref"]) != dict(profile_ref):
+    if not isinstance(manifest.get("profile_ref"), Mapping) or dict(
+        manifest["profile_ref"]
+    ) != dict(profile_ref):
         return ["frozen Klein selection profile differs from execution profile"]
     from src.prompting.pack_lora_selection import selection_manifest_is_consistent
 
-    if manifest.get("policy_id") != profile_ref.get("id") or not selection_manifest_is_consistent(manifest):
+    if manifest.get("policy_id") != profile_ref.get("id") or not selection_manifest_is_consistent(
+        manifest
+    ):
         return ["frozen Klein selection evidence is inconsistent; rebuild Preview"]
     selected = manifest.get("selected")
     if selected is None:
-        return ["frozen Klein selection requests no adapter but prompt contains LoRA tags"] if tags else []
+        return (
+            ["frozen Klein selection requests no adapter but prompt contains LoRA tags"]
+            if tags
+            else []
+        )
     if not isinstance(selected, Mapping) or len(tags) != 1 or len(decisions) != 1:
         return ["frozen Klein selection disagrees with effective LoRA count"]
     tag, decision = tags[0], decisions[0]
-    if (selected.get("name") != tag.name or selected.get("weight") != tag.weight
-            or not decision.runnable or not selected.get("sha256")
-            or selected.get("sha256") != decision.sha256):
-        return ["frozen selected LoRA identity/weight differs from refreshed evidence; rebuild Preview"]
+    if (
+        selected.get("name") != tag.name
+        or selected.get("weight") != tag.weight
+        or not decision.runnable
+        or not selected.get("sha256")
+        or selected.get("sha256") != decision.sha256
+    ):
+        return [
+            "frozen selected LoRA identity/weight differs from refreshed evidence; rebuild Preview"
+        ]
     return []
 
 
@@ -517,7 +559,9 @@ def observe_lora_consumption(log_lines: Sequence[str], filename_stem: str) -> di
 
     stem = str(filename_stem or "").lower()
     result: dict[str, Any] = {"consumed": None, "source": "forge_stdout"}
-    text = re.sub(r"\s+", " ", _LOG_SOURCE_TAG.sub(" ", " ".join(str(line) for line in log_lines or ())))
+    text = re.sub(
+        r"\s+", " ", _LOG_SOURCE_TAG.sub(" ", " ".join(str(line) for line in log_lines or ()))
+    )
     for record in re.split(r"(?=\[LORA\])", text):
         record = record.strip()
         if not record.startswith("[LORA]") or (stem and stem not in record[:400].lower()):
