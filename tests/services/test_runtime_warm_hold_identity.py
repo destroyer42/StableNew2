@@ -194,7 +194,7 @@ def _watchers() -> list[threading.Thread]:
     return [t for t in threading.enumerate() if t.name.startswith("ComfyExitWatch-")]
 
 
-def test_a_watcher_over_a_process_that_never_exits_does_not_hold_the_interpreter() -> None:
+def test_a_watcher_over_a_process_that_never_exits_ends_on_stop_event() -> None:
     from src.utils.thread_registry import get_thread_registry
 
     manager = ComfyProcessManager(
@@ -205,10 +205,29 @@ def test_a_watcher_over_a_process_that_never_exits_does_not_hold_the_interpreter
     manager.start()
     watchers = _watchers()
     try:
-        assert watchers and all(t.daemon for t in watchers)
+        assert watchers and not any(t.daemon for t in watchers)
         manager._exit_watch_stop.set()  # what the registry's shutdown listener does
         for thread in watchers:
             thread.join(timeout=5)
         assert not any(t.is_alive() for t in watchers)
     finally:
         get_thread_registry().shutdown_all(timeout=1.0)
+
+
+def test_a_non_daemon_watcher_over_a_never_exiting_process_does_not_hold_interpreter_exit() -> None:
+    import subprocess
+    import sys
+    import textwrap
+
+    code = textwrap.dedent(
+        """
+        import sys
+        sys.path.insert(0, ".")
+        from tests.services.test_runtime_warm_hold_identity import _ManagedNeverExits
+        from src.video.comfy_process_manager import ComfyProcessConfig, ComfyProcessManager
+        m = ComfyProcessManager(ComfyProcessConfig(command=("python", "main.py")), process_factory=_ManagedNeverExits)
+        m._observe_tree = lambda pid: None
+        m.start()
+        """
+    )
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=30)

@@ -414,8 +414,12 @@ class ComfyProcessManager:
             known = self._observe_tree(pid)
             last_observed = time.monotonic()
             while True:
-                if stop_event.is_set() and process.poll() is None:
-                    return  # shutdown or stop: nothing left to log, and a live process must not hold the interpreter
+                if (
+                    stop_event.is_set() or not threading.main_thread().is_alive()
+                ) and process.poll() is None:
+                    # stop, registry shutdown, or interpreter exit (the main thread is gone while non-daemon
+                    # threads are joined): nothing left to log, and a live process must not hold the interpreter
+                    return
                 try:
                     code = process.wait(timeout=slice_seconds)
                 except subprocess.TimeoutExpired:
@@ -467,9 +471,6 @@ class ComfyProcessManager:
                 target=watch,
                 name=f"ComfyExitWatch-{pid}",
                 purpose=f"Log the exit of the managed ComfyUI launcher pid {pid}",
-                # Evidence only: a watcher over a process that never exits must not hold interpreter shutdown.
-                daemon=True,
-                suppress_daemon_warning=True,
             )
             registry.add_shutdown_listener(stop_event.set)
         except (RuntimeError, OSError, ValueError):  # evidence only; never block a launch
