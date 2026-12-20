@@ -264,6 +264,34 @@ offline, idempotent, and conflict-reporting. There is no live JSON fallback afte
 cutover. Legacy files remain untouched until import validation succeeds, then
 are retained as recoverable backups according to the migration runbook.
 
+### 5.1 Disabled serial external-attempt foundation (VIDEO-ADAPT-150A)
+
+Rob approved a serial Windows + explicitly targeted Mac pilot on 2026-12-19:
+Windows remains sole queue, SQLite, History and final media owner; one render
+total. Only a prepared synthetic image and registered request may eventually
+leave Windows; only the exact receipt and frames return. Private authenticated
+SSH to Mac loopback is the proposed transport, not implemented or authorized
+for configuration here. Activation and physical qualification remain separate.
+
+The foundation is an additive, versioned `serial_attempt` in existing job
+execution metadata. Its immutable identity binds job, attempt, target alias,
+NJR fingerprint, prepared-input and request digests. A revision fence guards
+writes in the repository transaction. Dispatch intent is durable before any
+future submission; unknown outcomes never return to dispatch. Acknowledgement
+pins the prompt ID. Pending attempts retain the single slot across close and
+restart; generic lifecycle writes cannot requeue, cancel or publish them.
+Recovery preserves their RUNNING row before ordinary interrupted-job recovery.
+Receipt reads use the same authorized target and acknowledgement, never submit.
+Completion requires trusted validated publication evidence and commits attempt,
+result and History together; repeated completion does not rewrite History.
+No new table, job status, scheduler, endpoint, credential or process authority.
+
+`SerialAttemptService` has no production caller and requires explicit constructor
+opt-in. There is no transport, collector, startup/close integration or new setting.
+Repository guards are a backstop, not a working close UX. Ordinary unmarked jobs
+retain current behavior. Ordered integration and evidence boundaries are in
+[VIDEO-ADAPT-150A](work_packages/VIDEO-ADAPT-150A_serial_attempt_lifecycle.md).
+
 ## 6. Runner and stage execution
 
 `PipelineRunner.run_njr(...)` validates the envelope, creates a run plan, and
