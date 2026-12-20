@@ -193,16 +193,7 @@ SUGGESTION_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 #: package changes only its own.
 CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "run_pack": frozenset(
-        {
-            "rows",
-            "row_edits",
-            "row_slots",
-            "row_units",
-            "settings",
-            "settings_version",
-            "recipe",
-            "assist",
-        }
+        "rows row_edits row_slots row_units settings settings_version recipe assist".split()
     ),
     "recipe_save": frozenset(
         {"name", "for", "values", "settings_version", "item", "revision", "copy_of"}
