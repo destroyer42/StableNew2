@@ -12,6 +12,7 @@ import { frameClaimed } from "../../core/clipframe.js";
 import { forgetRatings, ratingChip, ratingsOf } from "../../core/clipchips.js";
 import { categoriesFor, derivesReason, hasSource, wireOf } from "../../core/clipratings.js";
 import { el, show, toast } from "../../core/dom.js";
+import { buzz } from "../../core/haptic.js";
 import { holdLists, keepMembers } from "../../core/lanefree.js";
 import { laneOffered, laneText, membersFor, pickAlbum, reviewLists } from "../../core/lists.js";
 import { mediaElement } from "../../core/media.js";
@@ -86,7 +87,7 @@ export function renderClip({ item, advance, showStatus, chips, showChips, screen
       const offer = laneOffered(MAKE_AGAIN.lane, "clip") ? MAKE_AGAIN : null;
       if (askWhy || offer) showChips(item, verdict, favorite, held, lists, null, { offer, askWhy });
     }
-    if (navigator.vibrate) navigator.vibrate(15);
+    buzz();
     // A disposition that cannot run says why: the clip is kept in its lane all the same.
     const closed = lane && SHEETS.has(lane.id) && !slots.render("item.tools", { item, place: lane.id }).length;
     const unable = closed ? whyNot(true) || "this clip cannot be opened from here" : frame ? whyNot(false) : "";

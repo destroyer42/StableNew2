@@ -12,15 +12,14 @@ from collections.abc import Callable
 from typing import Any
 
 from src.gui.ui_tokens import TOKENS
-from src.gui.view_contracts.job_summary_contract import elapsed_since, estimate_queue
 from src.gui.view_contracts.queue_chip_contract import (
     SEVERITY_HELD,
     SEVERITY_IDLE,
     SEVERITY_PAUSED,
     SEVERITY_RUNNING,
     QueueChipView,
-    build_queue_chip,
 )
+from src.gui.view_contracts.queue_chip_state import queue_chip_of
 
 REFRESH_MS = 1000
 _COLORS = {
@@ -29,11 +28,6 @@ _COLORS = {
     SEVERITY_HELD: TOKENS.colors.status_warning,
     SEVERITY_IDLE: TOKENS.colors.text_muted,
 }
-
-
-def _status_of(job: Any) -> str:
-    value = getattr(job, "status", "")
-    return str(getattr(value, "value", value)).strip().lower()
 
 
 class QueueStatusChip(tk.Frame):
@@ -68,36 +62,8 @@ class QueueStatusChip(tk.Frame):
     # -- reading the in-memory state -------------------------------------------------------------------------------
 
     def compute(self) -> QueueChipView:
-        state = self._app_state
-        running = getattr(state, "running_job", None)
-        elapsed = elapsed_since(getattr(running, "started_at", None))
-        queued = [
-            job for job in (getattr(state, "queue_jobs", None) or []) if _status_of(job) == "queued"
-        ]
-        remaining: float | None = None
-        complete = False
-        if running is not None or queued:
-            stats = self._stats_provider() if self._stats_provider is not None else None
-            try:
-                total = estimate_queue(stats, queued, running, elapsed)
-                remaining, complete = total.seconds, not total.rough
-            except (
-                AttributeError,
-                TypeError,
-                ValueError,
-                ArithmeticError,
-            ):  # an unreadable estimate shows "time unknown", never a guess
-                remaining, complete = None, False
-        return build_queue_chip(
-            is_paused=bool(getattr(state, "is_queue_paused", False))
-            or str(getattr(state, "queue_status", "")) == "paused",
-            running=running is not None,
-            elapsed=elapsed,
-            queued_count=len(queued),
-            remaining=remaining,
-            complete=complete,
-            dispatch_hold=str(getattr(state, "queue_dispatch_hold", "") or ""),
-        )
+        stats = self._stats_provider() if self._stats_provider is not None else None
+        return queue_chip_of(self._app_state, stats)
 
     # -- drawing ---------------------------------------------------------------------------------------------------
 

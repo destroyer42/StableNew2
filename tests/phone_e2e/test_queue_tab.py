@@ -12,6 +12,8 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, wait_for
+from tests.phone_e2e.sizes import SIZES
+from tests.review_gateway_service.labels_file import label
 
 RECORDS = "/sync/v1/outbox"
 
@@ -185,7 +187,7 @@ def test_run_next_is_prepared_and_confirmed_with_one_tap(phone, gateway) -> None
     }
     expect(sheet(phone)).to_have_count(0)
     answer(gateway, confirm, "Run next")
-    expect(phone.locator("#toast")).to_have_text("Moved up")
+    expect(phone.locator("#toast")).to_have_text("Moved to the front")
     expect(phone.get_by_role("button", name="Pause queue")).to_be_enabled()
 
 
@@ -240,6 +242,57 @@ def test_a_waiting_job_that_has_started_is_asked_about_before_it_is_stopped(phon
     assert params(again)[1]["prepared_record"] == confirm["record_id"]
 
 
+def waiting_row(phone, place: int):
+    """The waiting job in this place, the first being 0; the running job's row stands above them."""
+
+    return phone.locator(".queue-row:not(.queue-running)").nth(place)
+
+
+def cancel_of(phone, place: int):
+    return hook(waiting_row(phone, place), "queue.cancel")
+
+
+def test_a_waiting_jobs_cancel_can_be_undone_and_then_sends_nothing(phone, gateway) -> None:
+    phone.set_viewport_size({"width": SIZES[0][0], "height": SIZES[0][1]})
+    open_queue(phone, gateway, ordered())
+    row = waiting_row(phone, 1)
+    # The list may be drawn again while it is measured: a button that is just gone has no box.
+    box = lambda one: wait_for(one.bounding_box, what="the button's place", page=phone)  # noqa: E731
+    first, cancel = box(hook(row, "queue.run-next")), box(cancel_of(phone, 1))
+    assert cancel["x"] - (first["x"] + first["width"]) > 60, "Cancel job is away from Run next"
+    assert cancel["height"] >= 43.5 and cancel["x"] + cancel["width"] <= SIZES[0][0]
+
+    cancel_of(phone, 1).click()
+    expect(row).to_contain_text(label("queue.cancel.row"))
+    expect(row.locator("button")).to_have_count(0)
+    phone.wait_for_timeout(1500)
+    assert controls(gateway) == [], "nothing is sent while it can be undone"
+    hook(phone, "kit.snackbar-undo").click()
+
+    expect(cancel_of(phone, 1)).to_be_enabled()
+    phone.wait_for_timeout(6000)
+    assert controls(gateway) == []
+
+
+def test_a_held_cancel_is_sent_when_its_time_is_over_on_any_tab(phone, gateway) -> None:
+    open_queue(phone, gateway, ordered())
+
+    cancel_of(phone, 1).click()
+    cancel_of(phone, 2).click()  # the first has no Undo any more: it goes now
+    prepare = next_request(phone, gateway)
+    assert params(prepare) == ({"job": "job-0002"}, {"step": "prepare", "op": "cancel"})
+    answer(gateway, prepare, "Cancel a waiting job")
+    confirm = next_request(phone, gateway)
+    assert params(confirm)[1]["step"] == "confirm"
+    answer(gateway, confirm, "Cancel a waiting job")
+
+    phone.evaluate("location.hash = '#/settings'")
+    prepare = next_request(phone, gateway)
+    assert params(prepare) == ({"job": "job-0003"}, {"step": "prepare", "op": "cancel"})
+    answer(gateway, prepare, "Cancel a waiting job")
+    assert params(next_request(phone, gateway))[1]["step"] == "confirm"
+
+
 def test_retry_pause_and_resume_ask_the_pc(phone, gateway) -> None:
     open_queue(phone, gateway, snapshot())
 
@@ -265,6 +318,72 @@ def test_retry_pause_and_resume_ask_the_pc(phone, gateway) -> None:
     phone.get_by_role("button", name="Resume queue").click(timeout=15_000)
     expect(phone.locator("#view")).to_contain_text("The queue is paused.")
     assert params(next_request(phone, gateway)) == ({}, {"step": "prepare", "op": "resume"})
+
+
+def ordered(**changes: Any) -> dict[str, Any]:
+    """The section of a PC that takes moves: three waiting jobs, each with the PC's time for it."""
+
+    return snapshot(
+        moves=True,
+        chip={"state": "Running", "left": "3 left · about 5 min"},
+        queued=[
+            job(1, priority="normal", time="about 2 min"),
+            job(2, priority="normal", time="time unknown"),
+            job(3, priority="normal", time="about 3 min (rough)"),
+        ],
+        queued_total=3,
+        **changes,
+    )
+
+
+def test_a_waiting_job_is_moved_by_the_pc(phone, gateway) -> None:
+    open_queue(phone, gateway, ordered())
+    expect(hook(phone, "queue.chip")).to_have_text("Running · 3 left · about 5 min")
+    rows = phone.locator(".queue-row", has=hook(phone, "queue.move"))
+    expect(rows).to_have_count(3)
+    expect(rows.nth(1)).to_contain_text("time unknown")
+
+    hook(rows.nth(0), "queue.move").click()
+    expect(hook(phone, "queue.move-front")).to_be_disabled()
+    expect(hook(phone, "queue.move-up")).to_be_disabled()
+    expect(hook(phone, "queue.move-back")).to_be_enabled()
+    hook(phone, "queue.move-close").click()
+
+    hook(rows.nth(2), "queue.move").click()
+    expect(hook(phone, "queue.move-down")).to_be_disabled()
+    hook(phone, "queue.move-up").click()
+    expect(sheet(phone)).to_have_count(0)
+    asked = next_request(phone, gateway)
+    assert params(asked) == ({"job": "job-0003"}, {"step": "prepare", "op": "move_up"})
+    answer(gateway, asked, "Move up")
+    confirmed = next_request(phone, gateway)
+    assert params(confirmed)[1]["step"] == "confirm" and params(confirmed)[1]["op"] == "move_up"
+    answer(gateway, confirmed, "Move up")
+    expect(phone.locator("#toast")).to_have_text("Moved up")
+
+
+def test_a_job_that_started_meanwhile_is_not_moved(phone, gateway) -> None:
+    open_queue(phone, gateway, ordered())
+
+    hook(phone, "queue.move").nth(1).click()
+    hook(phone, "queue.move-back").click()
+    asked = next_request(phone, gateway)
+    assert params(asked) == ({"job": "job-0002"}, {"step": "prepare", "op": "move_back"})
+    gateway.acknowledge(
+        asked["record_id"],
+        outcome="refused",
+        reason_code="action_unavailable",
+        receipt={"detail": "choice_unavailable"},
+    )
+    expect(phone.locator("#toast")).to_have_text("That job is not there any more.")
+
+
+def test_an_older_pc_offers_no_moves(phone, gateway) -> None:
+    open_queue(phone, gateway, snapshot())
+
+    expect(phone.locator(".queue-row")).not_to_have_count(0)
+    expect(hook(phone, "queue.move")).to_have_count(0)
+    expect(hook(phone, "queue.chip")).to_have_count(0)
 
 
 def test_a_long_queue_is_shown_in_pages_with_how_many_wait(phone, gateway) -> None:

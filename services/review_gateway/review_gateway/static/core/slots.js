@@ -5,7 +5,6 @@
 const NAMES = Object.freeze([
   "home.needs", // render ({status}): the "Needs you" strip's entries, each {title, detail?, iconName, hook, to?} or a
   // promise of one or null (PHONE-UX-17B); "to" is the address a tap opens
-  "home.bottom", // render: below them
   "home.prepare", // ask: promises to wait for before the home screen is drawn
   "tile.marks", // render ({item}): marks on a grid tile
   "item.status", // render ({item}): text added to the item's status line
@@ -31,7 +30,7 @@ const NAMES = Object.freeze([
   "clip.engine", // render ({item, engineId()}): under the Make a clip engine picker (About this engine); item is null for a batch
   // REVIEW-LANES.
   "lane.front", // render ({item}): chips before the lanes on the triage's lane line, for the item on screen
-  "review.home", // render ({status, sections}): the Review home's rows after the folders (the Lanes row, Review clips)
+  "review.home", // render ({status, sections}): the Review home's rows after the folders (Learned)
   "delete.suggest", // ask ({item}): reason ids to offer on a Delete's chip row, asked once when it is made
   // PHONE-BATCH.
   "select.actions", // render ({items, total, place}): entries {label, applies?, note?, run({items, done})} of the Do ▾ sheet

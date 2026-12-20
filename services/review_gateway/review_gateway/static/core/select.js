@@ -8,6 +8,7 @@ import { bus } from "./bus.js";
 import { closeSheet, el, toast } from "./dom.js";
 import { icon } from "./kit/icons.js";
 import { openSheet } from "./kit/sheet.js";
+import { buzz } from "./haptic.js";
 import { t } from "./labels.js";
 import { canQueue } from "./session.js";
 import { slots } from "./slots.js";
@@ -110,7 +111,7 @@ export function pressable(node, { scope, key, open, redraw, skip }) {
     cancel();
     timer = setTimeout(() => {
       pressed = true;
-      if (navigator.vibrate) navigator.vibrate(15);
+      buzz();
       begin(scope, key, redraw);
     }, LONG_PRESS_MS);
   });

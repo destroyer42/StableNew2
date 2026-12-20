@@ -13,6 +13,18 @@ export const queue =
       "done": "Done today",
       "earlier": "Earlier"
     },
+    "cancel": {
+      "held": "Cancelling {job}",
+      "row": "Being cancelled"
+    },
+    "move": {
+      "title": "Move",
+      "note": "Among the waiting jobs of its priority.",
+      "front": "⇈ Front",
+      "up": "▲ Up",
+      "down": "▼ Down",
+      "back": "⇊ Back"
+    },
     "decision_saved": "1 decision is saved here. It goes out when this phone reaches the PC.",
     "decisions_saved": "{n} decisions are saved here. They go out when this phone reaches the PC.",
     "none_today": "Nothing has finished today."

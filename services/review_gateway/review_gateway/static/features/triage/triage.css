@@ -151,6 +151,7 @@ body:has(.decide) #update { top: env(safe-area-inset-top); }
 .last .chipline .rescue { max-width: 100%; white-space: normal; line-height: 1.15; }
 /* A set width, inside the room the row leaves: the font must not push Undo onto the row. */
 body:has(.decide, .summary) #undo { bottom: env(safe-area-inset-bottom); right: var(--s2); width: 5.25rem; min-height: var(--target); padding: 0; font-size: var(--text-m); }
+.left-handed body:has(.decide, .summary) #undo { right: auto; left: var(--s2); }
 body:has(.decide, .summary) .undo-left { display: inline; font-variant-numeric: tabular-nums; }
 
 /* PHONE-UX-11: the decide screen's picture takes its own pinch and drag (viewer.js), not the page's. */
@@ -164,3 +165,4 @@ body:has(.decide, .summary) .undo-left { display: inline; font-variant-numeric: 
 .summary-counts p { margin: var(--s1) 0; }
 /* The last decision's chips keep the decide screen's bar, with room for Undo beside them: over them it would hold taps. */
 .summary > .last { box-sizing: border-box; min-height: var(--target); padding-bottom: env(safe-area-inset-bottom); }
+.left-handed .summary > .last { padding-left: 5.75rem; padding-right: 0; }

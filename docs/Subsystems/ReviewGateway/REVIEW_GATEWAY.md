@@ -1536,11 +1536,8 @@ is `static/features/lanes/`, plus a listener for `item:suggest` in `static/featu
 Without them Review home is as before. The phone asks for `lanes` while Review home is drawn (at most every 20 s), and
 for a lane's later pages (`lanes/{id}/{page}`) when that lane is opened.
 
-**Review home** (slot `review.home`, after the folders): **Lanes ›** and one chip per lane with its count (waiting plus
-started), on **one line that scrolls sideways** (owner, 2026-11-28). The system lane `done` is not a chip.
-
 **The Lanes screen** (`#/lanes`, its own tab next to Review since PHONE-NAV, with the lanes' total, Finished not
-counted, as the tab's count; Review home keeps its row of lane chips as a shortcut): one row per lane with "N waiting · N started · N finished this
+counted, as the tab's count; Review home has no lanes since PHONE-UX-17C): one row per lane with "N waiting · N started · N finished this
 week", and how many are on the desk only (`not_on_phone`). **Finished** is the system lane that Mark done moves to.
 
 **One lane** (`#/lanes/{id}`): **Waiting**, **Started**, and **Finished this week (N)** folded. A row shows the item's

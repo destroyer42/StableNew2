@@ -14,7 +14,6 @@ export default {
   routes: [{ pattern: "#/update", tab: "more", render: update, refresh: update, live: () => ["status", "actions"] }],
   start({ bus, slots }) {
     slots.contribute("home.needs", ({ status }) => [...statusNeeds(status), updateNeed()]);
-    slots.contribute("home.bottom", () => updateLink());
     slots.contribute("more.rows", () => ({ group: "pc", row: updateLink() }));
     bus.on("app:started", () => location.hash.replace(/^#\/?/, "") && fetchLine());
     bus.on("app:refresh", fetchLine);

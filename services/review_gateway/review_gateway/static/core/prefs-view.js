@@ -6,7 +6,10 @@ import { row } from "./kit/row.js";
 import { segmented } from "./kit/segmented.js";
 import { t } from "./labels.js";
 import { clearMedia } from "./media-cache.js";
-import { autoplays, dataSaver, setAutoplay, setDataSaver, setTextStep, textStep, TEXT_STEPS } from "./prefs.js";
+import {
+  autoplays, dataSaver, leftHanded, setAutoplay, setDataSaver, setLeftHanded, setTextStep, setUndoSeconds, setVibrates,
+  textStep, TEXT_STEPS, undoSeconds, UNDO_STEPS, vibrates,
+} from "./prefs.js";
 
 const heading = (key) => el("h2", { class: "section-title", text: t(key) });
 const muted = (text, hook) => el("p", { class: "muted", text, hook });
@@ -35,6 +38,17 @@ export const prefsBlock = () =>
       onPick: setTextStep,
       hook: "settings.text",
     }),
+    heading("settings.undo"),
+    segmented({
+      label: t("settings.undo"),
+      options: UNDO_STEPS.map((seconds) => ({ id: String(seconds), text: t("settings.seconds", { n: seconds }) })),
+      chosen: String(undoSeconds()),
+      onPick: (id) => setUndoSeconds(Number(id)),
+      hook: "settings.undo",
+    }),
+    muted(t("settings.undo_note")),
+    onOff("left", leftHanded(), setLeftHanded),
+    onOff("vibrate", vibrates(), setVibrates),
     onOff("autoplay", autoplays(), setAutoplay),
     onOff("saver", dataSaver(), setDataSaver),
   ]);
