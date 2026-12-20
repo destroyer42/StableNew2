@@ -27,6 +27,7 @@ import {
 } from "../../core/clipgroup.js";
 import { categoriesFor, derivesReason, wireOf } from "../../core/clipratings.js";
 import { el, show, toast } from "../../core/dom.js";
+import { buzz } from "../../core/haptic.js";
 import { t } from "../../core/labels.js";
 import { layoutChoices } from "../../core/itemscreen.js";
 import { holdLists, keepMembers } from "../../core/lanefree.js";
@@ -232,7 +233,7 @@ function render({ item, screen, advance, rerender }, id, members) {
     const choice = choiceFor(member, verdict, []);
     forgetRatings(member);
     decideUndoably([choice], BY);
-    if (navigator.vibrate) navigator.vibrate(15);
+    buzz();
     toast(verdict === "keep" ? "Kept" : "Deleted");
     proceed();
   }
@@ -251,7 +252,7 @@ function render({ item, screen, advance, rerender }, id, members) {
     ];
     for (const [member] of choices) forgetRatings(member);
     decideUndoably(choices, BY);
-    if (navigator.vibrate) navigator.vibrate(15);
+    buzz();
     toast(`Kept ${labelOf(plan.keep, members.indexOf(plan.keep))} · deleted ${plan.drop.length}`);
     proceed();
   }

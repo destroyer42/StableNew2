@@ -3881,6 +3881,9 @@
           "enum": [
             "cancel",
             "run_next",
+            "move_up",
+            "move_down",
+            "move_back",
             "retry",
             "pause",
             "resume",
@@ -8014,6 +8017,13 @@
                   "normal",
                   "low"
                 ]
+              },
+              "time": {
+                "description": "PHONE-QUEUE-REORDER: how long the job should take, in the PC Queue row's words (time unknown without history); sent only to a gateway that lists queue_order.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "pattern": "^[^\\\\/]*$"
               }
             }
           }
@@ -8026,6 +8036,32 @@
         "batch_cancel": {
           "description": "PHONE-BATCH PB-5: true when this PC cancels the waiting jobs of a batch (queue_op with a batch target); sent only to a gateway that lists queue_batch.",
           "type": "boolean"
+        },
+        "moves": {
+          "description": "PHONE-QUEUE-REORDER: true when this PC takes queue_op move_up, move_down and move_back on a waiting job; sent only to a gateway that lists queue_order.",
+          "type": "boolean"
+        },
+        "chip": {
+          "description": "PHONE-QUEUE-REORDER: the two lines of the PC's queue status chip, without the running job's clock; sent only to a gateway that lists queue_order.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "left"
+          ],
+          "properties": {
+            "state": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[^\\\\/]*$"
+            },
+            "left": {
+              "type": "string",
+              "maxLength": 80,
+              "pattern": "^[^\\\\/]*$"
+            }
+          }
         },
         "hold_all_batches": {
           "description": "IG-5: the PC's Hold all batches switch is on, so no inbox batch can be resumed from here; sent with batches, only to a gateway that lists queue_inbox.",

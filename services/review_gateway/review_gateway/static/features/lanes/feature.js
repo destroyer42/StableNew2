@@ -1,9 +1,9 @@
-// REVIEW-LANES LANES-D: the Lanes view. Its row on Review home (the review.home slot), #/lanes, one lane's lists and
+// REVIEW-LANES LANES-D: the Lanes view. #/lanes, one lane's lists and
 // its items (design 3.5, 8). PHONE-NAV (owner, 2026-11-29): they have their own tab next to Review, with the total.
 
 import { setTabCount } from "../../core/nav.js";
 import { showLaneItem } from "./item.js";
-import { homeRow, leaveLanes, redraw, showLane, showLanes } from "./lanes.js";
+import { leaveLanes, redraw, showLane, showLanes } from "./lanes.js";
 import { forgetMoves, laneModel, noteMoves, refreshLanes } from "./model.js";
 
 const LANE = /^[a-z][a-z0-9_]{1,31}$/;
@@ -40,7 +40,6 @@ export default {
   ],
   start({ bus, slots }) {
     slots.contribute("home.prepare", () => refreshLanes(20000));
-    slots.contribute("review.home", homeRow); // kept as a shortcut to each lane
     slots.contribute("nav.tabs", () => ({ id: "lanes", label: "Lanes", order: 15, hash: "#/lanes" }));
     bus.on("app:started", countTab);
     bus.on("route:start", leaveLanes);

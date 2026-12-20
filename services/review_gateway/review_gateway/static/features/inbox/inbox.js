@@ -133,9 +133,8 @@ export async function showHome(view) {
     : [el("p", { class: "muted", text: t("inbox.nothing_yet"), hook: "inbox.nothing-yet" })];
   // Above the folders. Eval clips are rated under To rate, never a folder here.
   const needs = needsStrip({ status });
-  const lanes = slots.render("review.home", { status, sections }); // REVIEW-LANES: the Lanes row, after the folders (and CR-2's clips row)
-  const below = slots.render("home.bottom");
-  show(t("core.review"), false, ...[needs, ...reviewStart(sections, totals), ...content, ...lanes, ...below].filter(Boolean));
+  const below = slots.render("review.home", { status, sections }); // after the folders
+  show(t("core.review"), false, ...[needs, ...reviewStart(sections, totals), ...content, ...below].filter(Boolean));
 }
 
 export async function showSection(name, view) {
