@@ -1,17 +1,18 @@
 # Update with StableNew closed (LAUNCH-UPDATE-CLI)
 
-Never run `scripts\update_and_restart.ps1` by hand: without the `intent.json` the app writes, it can never confirm the
-new build and rolls back after 15 minutes. With StableNew closed, run from the checkout:
+Never run `scripts\update_and_restart.ps1` by hand. From the checkout, with StableNew closed:
 
 ```powershell
 .\.venv\Scripts\python.exe -m src.app.live_update_cli update
 .\.venv\Scripts\python.exe -m src.app.live_update_cli status
 ```
 
-`update` refuses (`app_running`) while a StableNew holds the single-instance lock, runs the same preflight as the Update
-button, writes the same intent and starts the same updater detached (this command's process is its `-OldPid`), then
-exits. The updater starts StableNew and waits for its `started.json`; no marker within 15 minutes means the same local
-rollback as for the button. The app collects the result on its next start, so the Update dialog shows the receipt.
-`--expect-sha <sha>` refuses unless `origin/main` is that commit. Exit codes: 0 started or already current, 2 refused.
+`update` refuses (`app_running`) while StableNew runs, else does what the Update button does and waits up to
+`--wait-seconds` (1500; `0` returns at once) for the result, which the app also shows. `--expect-sha <sha>` pins
+`origin/main`. No report from the new build in 15 minutes rolls it back.
 
-The Update button and the phone path are unchanged. See `windows_runtime_bootstrap.md` for those.
+Exit: 0 started or already current, 1 did not come back as asked, 2 refused, 3 still unknown (the updater goes on;
+run `status`). `progress.json` in `%LOCALAPPDATA%\StableNew\live-update` names its last step.
+
+The updater of the version being left does the install. One from before LIVE-UPDATE-UPDATER-LOST does nothing: close
+StableNew, `git merge --ff-only origin/main`, start it.
