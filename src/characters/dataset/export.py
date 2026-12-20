@@ -11,7 +11,7 @@ from typing import Any
 
 from src.characters.dataset.faces import BUCKETS
 from src.characters.dataset.plan import LEGACY_HELD_OUT, PlanRefused, caption_for, file_sha256
-from src.utils.atomic_io import atomic_write_json
+from src.utils.atomic_io import atomic_write_json, atomic_write_text
 
 SCHEMA = "stablenew.lora_dataset.manifest/1"
 DATASET_DIR = "dataset"
@@ -92,7 +92,7 @@ def export_dataset(
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
         caption = target.with_suffix(".txt")
-        caption.write_text(entry["caption"] + "\n", encoding="utf-8")
+        atomic_write_text(caption, entry["caption"] + "\n")
         for path in (target, caption):
             manifest["files"][path.relative_to(out).as_posix()] = file_sha256(path)
         manifest["pictures"].append(entry)
