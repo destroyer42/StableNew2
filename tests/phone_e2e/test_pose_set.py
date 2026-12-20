@@ -18,12 +18,32 @@ from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, wait_for
 
+# The whole pinned set, 6 bodies x 15 head angles, as ``pose_draw`` names it.
 ANGLE_LABELS = {
     "yaw00": "head straight",
+    "yaw15": "head turned 15 degrees right",
+    "yawm15": "head turned 15 degrees left",
     "yaw30": "head turned 30 degrees right",
     "yawm30": "head turned 30 degrees left",
+    "yaw45": "head turned 45 degrees right",
+    "yawm45": "head turned 45 degrees left",
+    "yaw60": "head turned 60 degrees right",
+    "yawm60": "head turned 60 degrees left",
+    "yaw90": "head turned 90 degrees right",
+    "yawm90": "head turned 90 degrees left",
+    "yaw00_pitchu15": "head straight, looking up 15 degrees",
+    "yaw00_pitchd15": "head straight, looking down 15 degrees",
+    "yaw30_pitchu15": "head turned 30 degrees right, looking up 15 degrees",
+    "yaw30_pitchd15": "head turned 30 degrees right, looking down 15 degrees",
 }
-BODY_LABELS = {"stand": "Stand relaxed", "wave": "Wave (one hand raised)"}
+BODY_LABELS = {
+    "stand": "Stand relaxed",
+    "apose": "A-pose",
+    "wave": "Wave (one hand raised)",
+    "walk": "Walking step",
+    "seated": "Seated",
+    "threeq": "Three-quarter body",
+}
 
 
 def publish_pose_set(gateway) -> None:
