@@ -60,6 +60,7 @@ class ManagedComfyContract:
     required_flags: tuple[str, ...]
     runtime_folders: tuple[str, ...]
     extra_model_paths_file: str
+    input_retention_days: int = 7
 
     @property
     def install_dir_name(self) -> str:
@@ -134,8 +135,9 @@ def load_managed_comfy_contract(
             required_flags=tuple(str(flag) for flag in policy["required_flags"]),
             runtime_folders=tuple(str(folder) for folder in policy["runtime_folders"]),
             extra_model_paths_file=str(policy["extra_model_paths_file"]),
+            input_retention_days=int(policy.get("input_retention_days", 7)),
         )
-    except (KeyError, TypeError) as exc:
+    except (KeyError, TypeError, ValueError) as exc:
         raise ManagedComfyContractError(f"{path} is missing a required field: {exc}") from exc
 
 

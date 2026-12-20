@@ -120,7 +120,7 @@ def test_a_gateway_without_learning_open_gets_the_card_as_it_was(env, tmp_path):
 
     assert "open" not in card and "closed" not in env.section()
     assert card["will"].startswith("Nothing changes from here")
-    assert card["acts"] == ["not_now", "never"]
+    assert card["acts"] == ["not_now"]  # LEARNED-4: no Never here
 
 
 def test_the_card_lists_each_open_experiment_with_what_the_phone_can_do(env, tmp_path):

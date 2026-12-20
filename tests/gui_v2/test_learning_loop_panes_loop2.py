@@ -116,9 +116,7 @@ def test_the_window_has_the_two_panes_and_shows_three_cards_then_more(tk_root) -
     assert panes.more_button.cget("text") == "More (2)"
     assert "2 card(s) you put aside" in panes.status_var.get()
     detail = panes.suggestion_detail_var.get()
-    assert (
-        "Accepting: Makes it the recipe." in detail and "Phone pack runs do not read it" in detail
-    )
+    assert "Accept: Makes it the recipe." in detail and "Phone pack runs do not read it" in detail
     assert "not enough yet" in panes.journal_detail_var.get()
 
     panes.more_button.invoke()
@@ -173,15 +171,15 @@ def test_notes_need_no_confirmation_and_tests_cannot_be_accepted_here(tk_root) -
     window, asked = _window(tk_root, loop)
     panes = window.loop_panes
 
-    assert panes.accept_button.cget("text") == "Noted"
+    assert panes.accept_button.cget("text") == "Got it"
     panes.accept_button.invoke()
     _wait(window)
     assert loop.acts == [("accept", "prp-1")] and asked == []
 
     panes.suggestions.selection_set("1")
     panes.suggestion_chosen()
-    assert str(panes.accept_button.cget("state")) == "disabled"
-    assert "not built yet" in panes.suggestion_detail_var.get()
+    assert panes.accept_button.cget("text") == "Test it"
+    assert "not built yet" not in panes.suggestion_detail_var.get()
     panes.not_now_button.invoke()
     _wait(window)
     panes.suggestions.selection_set("1")

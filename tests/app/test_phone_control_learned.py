@@ -107,6 +107,9 @@ class LoopEnv(LearningEnv):
         validate_def(payload["body"], "section_body_learned")
         return payload["body"]
 
+    def loop_cards(self) -> tuple:
+        return learned.loop_for(self.context).load().proposals
+
     def card(self, kind: str) -> dict:
         return next(card for card in self.section()["cards"] if card["kind"] == kind)
 
@@ -341,6 +344,47 @@ def test_a_prompt_note_is_noted_in_one_tap_and_changes_no_setting(env, monkeypat
     assert [row.kind for row in env.decisions()] == ["prompt_note"]
 
 
+def test_restore_brings_back_the_cards_put_aside_and_a_second_restore_says_nothing_is_hidden(env):
+    env.controlled()
+    card = env.card("make_default")
+    env.act(card, "not_now", step="queue")
+    assert env.section()["hidden"] == 1
+
+    _record, ack = env.ask("all", "queue", act="restore")
+
+    assert ack["outcome"] == "applied", ack
+    assert [row.decision for row in env.decisions()][-1] == acts.RESTORED
+    section = env.section()
+    assert section["hidden"] == 0 and card["id"] in [c["id"] for c in section["cards"]]
+    _record, again = env.ask("all", "queue", act="restore")
+    assert again["outcome"] != "applied"
+
+
+def test_never_is_refused_on_a_finish_or_close_card_and_its_card_offers_no_never(env, monkeypatch):
+    finish = learning_digest.Proposal(
+        proposal_id="prp-" + "c" * 16,
+        kind="finish_or_close",
+        title="Finish or close the open test",
+        reasons=("open",),
+        changes="Closes the finished test.",
+        fingerprint="d" * 24,
+        evidence_class="controlled",
+        limitation="",
+        model=MODEL,
+        factor="cfg_scale",
+        targets=("exp-open",),
+    )
+    digest = learning_digest.Digest(proposals=(finish,))
+    monkeypatch.setattr(LearningLoop, "_digest", lambda _self: digest)
+    card = env.card("finish_or_close")
+    assert "never" not in card["acts"]
+
+    _prepared, ack = env.act(card, "never")
+
+    assert ack["outcome"] != "applied", ack
+    assert env.decisions() == ()
+
+
 # -- Test it ------------------------------------------------------------------------------------------------------
 
 
@@ -366,7 +410,9 @@ def test_test_it_prepares_through_learning_and_queues_only_on_confirm(env):
     assert (row.kind, row.decision, row.channel) == ("test_this", acts.ACCEPTED, "phone")
     assert row.test_experiment_id == done["receipt"]["result"]["learning_experiment"]["experiment"]
     assert row.receipt == prepared["record_id"].replace("-", "")
-    assert env.card("test_this")["tested"]
+    assert not [
+        c for c in env.section()["cards"] if c["kind"] == "test_this"
+    ]  # queued test: card leaves
     assert env.favorite() is None
 
     again = env.confirm(prepared, ack)
@@ -462,3 +508,53 @@ def test_an_act_publishes_the_section_again_before_it_is_due(env):
 
 def test_no_application_means_no_learned_section(env):
     assert learned.HANDLER.section_sources(SimpleNamespace(app=None)) == ()
+
+
+# -- the PC's own Test it (LEARNED-3) ----------------------------------------------------------------------------
+
+
+def _own_start(env):
+    from src.app.phone_control.learning_start import Start
+
+    for path in env.root.rglob("*.png"):
+        if hashlib.sha256(path.read_bytes()).hexdigest() == env.sha:
+            return Start(env.library_id, env.sha, "job-1", "", path)
+    raise AssertionError("the published picture is not under the output root")
+
+
+def _tester(env):
+    from src.app.phone_control.learning_test_pc import PcTester
+
+    start = _own_start(env)
+    finder = SimpleNamespace(starts_of=lambda _proposal: [start])
+    return PcTester(env.context, finder)  # type: ignore[arg-type]
+
+
+def test_the_pc_prepares_a_test_from_a_start_picture_and_queues_nothing_until_admitted(env):
+    from src.app.phone_control.learning_test_pc import PcTestRefused
+
+    env.observed()
+    proposal = next(p for p in env.loop_cards() if p.kind == "test_this")
+    tester = _tester(env)
+    resources = {
+        "models": ["test.safetensors"],
+        "samplers": ["Euler", "DPM++ 2M"],
+        "schedulers": ["Normal"],
+        "vaes": [],
+    }
+
+    test = tester.prepare(proposal, 0, resources)
+
+    assert any("pictures" in line for line in test.lines) and env.admitted() == []
+    recorded: list[tuple] = []
+    words = tester.admit(test, lambda *args: recorded.append(args))
+    assert "queued" in words and env.admitted()
+    assert recorded and recorded[0][0] is proposal and recorded[0][1] == test.experiment_id
+
+    with pytest.raises(PcTestRefused, match="lists were not read"):
+        tester.prepare(proposal, 0, None)
+    empty = SimpleNamespace(starts_of=lambda _proposal: [])
+    from src.app.phone_control.learning_test_pc import PcTester
+
+    with pytest.raises(PcTestRefused):
+        PcTester(env.context, empty).prepare(proposal, 0, resources)  # type: ignore[arg-type]

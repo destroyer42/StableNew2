@@ -29,7 +29,8 @@
     "required_flags": ["--disable-pinned-memory", "--disable-auto-launch"],
     "default_runtime_dir": "%LOCALAPPDATA%/StableNew/ComfyRuntime",
     "runtime_folders": ["input", "output", "temp", "user"],
-    "extra_model_paths_file": "extra_model_paths.yaml"
+    "extra_model_paths_file": "extra_model_paths.yaml",
+    "input_retention_days": 7
   },
   "custom_nodes": {
     "policy": "owned_only",

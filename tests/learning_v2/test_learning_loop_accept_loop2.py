@@ -537,3 +537,49 @@ def test_the_loop_reaches_no_queue_service_runner_or_pack_writer() -> None:
             "prompt_pack",
         ):
             assert not [name for name in imported if banned in name], (module.__name__, banned)
+
+
+def test_a_model_level_test_card_without_a_start_picture_is_hidden_and_counted(
+    tmp_path, monkeypatch
+):
+    from src.learning.decision_rates import FACTOR_MODEL
+
+    world = World(tmp_path)
+    card = ld.Proposal(
+        proposal_id="prp-" + "e" * 16,
+        kind=ld.KIND_TEST_THIS,
+        title="Test the model",
+        reasons=("observed",),
+        changes="",
+        fingerprint="g" * 24,
+        evidence_class="observational",
+        limitation="",
+        model=MODEL,
+        factor=FACTOR_MODEL,
+    )
+    monkeypatch.setattr(LearningLoop, "_digest", lambda _self: ld.Digest(proposals=(card,)))
+
+    world.loop.start_check = lambda _p: []
+    view = world.loop.load()
+    assert card not in view.proposals and view.no_start == 1
+    world.loop.start_check = lambda _p: ["one picture"]
+    assert card in world.loop.load().proposals
+    world.loop.start_check = (
+        lambda _p: None
+    )  # not known: offered, the test says why if it cannot run
+    assert card in world.loop.load().proposals
+
+
+def test_restore_hidden_shows_the_cards_put_aside_again(tmp_path):
+    world = World(tmp_path)
+    card = world.card()
+    world.loop.dismiss(card, acts.NOT_NOW)
+    assert world.loop.load().hidden == 1 and card not in world.loop.load().proposals
+
+    message = world.loop.restore_hidden()
+
+    assert "shown again" in message
+    view = world.loop.load()
+    assert view.hidden == 0 and card in view.proposals
+    with pytest.raises(acts.DecisionRefused):
+        world.loop.restore_hidden()
