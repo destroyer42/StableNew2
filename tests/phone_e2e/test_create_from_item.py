@@ -65,6 +65,7 @@ def test_a_choice_for_a_picture_asks_the_pc_for_that_action(phone, gateway, acti
     gateway.publish("one")
     publish_engines(gateway)
     publish_replay(gateway)
+    gateway.outbox()  # the PC is there: with it away, each flow offers to wait instead of asking
     open_picker(phone, gateway, "engines", "replay")
 
     choose(phone, action)
@@ -84,7 +85,9 @@ def test_a_choice_that_makes_a_clip_opens_the_clip_sheet(phone, gateway, action)
     choose(phone, action)
 
     expect(hook(phone, "clips.problem")).to_have_count(1)  # the clip sheet's own line
-    assert asked(gateway) == []  # nothing is asked before its button
+    # Continue reads the clip's own words from the PC as it opens (a "prepare", which admits nothing).
+    reads = ["continue_clip"] if action == "continue_clip" else []
+    wait_for(lambda: asked(gateway) == reads, what="only what the sheet reads on opening")
 
 
 def test_a_choice_that_cannot_run_is_greyed_with_its_reason(phone, gateway) -> None:
@@ -103,7 +106,8 @@ def test_a_choice_that_cannot_run_is_greyed_with_its_reason(phone, gateway) -> N
 def test_a_picture_whose_model_cannot_be_fixed_says_so(phone, gateway) -> None:
     ref = gateway.publish("one")
     blocked = {"family": "flux", "actions": ["fix_face", "fix_hands", "fix_both"]}
-    publish_lanes(gateway, {"lanes": [lane("rework", [entry(gateway, ref, unavailable=blocked)])]})
+    listed = [entry(gateway, ref, unavailable=blocked)]
+    publish_lanes(gateway, {"lanes": [lane("rework", listed)], "not_on_phone": {}})
     open_picker(phone, gateway, "lanes")
     hook(phone, "start.pick").click()
 
