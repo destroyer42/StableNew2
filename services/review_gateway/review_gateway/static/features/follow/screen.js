@@ -6,6 +6,7 @@
 import { refreshSection } from "../../core/catalog.js";
 import { closeSheet, el, show, sheet } from "../../core/dom.js";
 import { mediaElement, shownTime } from "../../core/media.js";
+import { autoplays } from "../../core/prefs.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { askFollow } from "./ask.js";
 import { ALIGN, MAX_VARIANTS, NAME, draft, engine, find, keep, lengths, motionUrl, movements, plain, request, secondsText, variantProblem } from "./model.js";
@@ -14,7 +15,7 @@ import { pickStart } from "./pick.js";
 const WORDS_MAX = 2000;
 const CLEAN = /[\u0000-\u001f\u007f]+/g;
 const button = (text, onclick, attrs = {}) => el("button", { type: "button", text, onclick, ...attrs });
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const still = () => !autoplays() || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // From a picture or clip (``item``), or from a movement (no start picture yet: the screen offers some).
 export function openFollow({ item = null, movement = "" }) {

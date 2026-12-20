@@ -10,6 +10,7 @@ import { pace, startLive } from "./live.js";
 import { sendLimits } from "./media-cache.js";
 import { buildTabs, registerTabScreens } from "./nav.js";
 import { flush, releaseHeld } from "./outbox.js";
+import { applyTextSize } from "./prefs.js";
 import { backTarget, refresh, refreshFor, register, route } from "./router.js";
 import { watchFirstPicture } from "./screen.js";
 import { goBack } from "./select.js";
@@ -46,6 +47,7 @@ function keepSaved() {
 
 // Every feature is in place before the first screen. If one cannot be loaded, the page keeps its fallback text.
 async function start() {
+  applyTextSize();
   keepSaved();
   const going = startUp(useSaved()); // PHONE-UX-21B: home from the saved lists, the one call on its way
   watchFirstPicture(bus);

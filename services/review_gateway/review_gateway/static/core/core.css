@@ -35,9 +35,9 @@
   --s4: 1rem;
   --s5: 1.25rem;
   --s8: 2rem;
-  /* targets: 44px at least; a decision 56px */
-  --target: 2.75rem;
-  --target-large: 3rem;
+  /* targets: 44px at least. In px, so a larger text size does not take the picture's room (PHONE-UX-19B) */
+  --target: 44px;
+  --target-large: 48px;
   --decision: 3.5rem;
   --bar: 3rem;
   --banner: 3rem;

@@ -11,8 +11,9 @@ import { rating } from "./labels/rating.js";
 import { status } from "./labels/status.js";
 import { create } from "./labels/create.js";
 import { queue } from "./labels/queue.js";
+import { settings } from "./labels/settings.js";
 
-export const LABELS = { say, core, inbox, triage, kit, clips, rating, status, create, queue };
+export const LABELS = { say, core, inbox, triage, kit, clips, rating, status, create, queue, settings };
 
 // The label at a dotted key ("core.reason.unknown_item"), with each {name} filled from ``values``.
 export function t(key, values = {}) {
