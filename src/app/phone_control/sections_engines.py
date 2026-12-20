@@ -74,6 +74,11 @@ class EngineCatalog:
 
         return next((item for item in self.engines if item.key == key), None)
 
+    def of(self, workflow_id: str, version: str) -> Engine | None:
+        """The engine a compiled clip ran: a job carries the workflow id and version, never the phone's key."""
+
+        return self.get(version_key(workflow_id, version)) or self.get(workflow_id)
+
     @property
     def default(self) -> Engine | None:
         return next((item for item in self.engines if item.entry["recommended"]), None)

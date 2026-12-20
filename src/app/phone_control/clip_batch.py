@@ -277,7 +277,7 @@ class ClipBatchHandler(ControlHandler):
         count, selected = len(clips), outcome["item_count"]
         first = clips[0]
         settings = dict(request.settings)
-        engine = engine_catalog().get(first.workflow_id)
+        engine = engine_catalog().of(*map(str, first.identity[1:3]))
         label = engine.label if engine is not None else first.workflow_id
         preset = str(settings.get("preset") or NO_PRESET_ID)
         head = [label, f"{first.seconds:.1f} s"]
