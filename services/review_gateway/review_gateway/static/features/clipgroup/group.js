@@ -31,7 +31,7 @@ import { t } from "../../core/labels.js";
 import { layoutChoices } from "../../core/itemscreen.js";
 import { holdLists, keepMembers } from "../../core/lanefree.js";
 import { membersFor, reviewLists } from "../../core/lists.js";
-import { mediaElement } from "../../core/media.js";
+import { mediaElement, mediaUrl, startsItself } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { currentTriage, loadRun } from "../../core/store.js";
@@ -154,8 +154,9 @@ function render({ item, screen, advance, rerender }, id, members) {
       entry.caption.textContent = `${at + 1} · ${labelOf(entry.member, at)}${isOpen(entry.member) ? "" : ` · ${WORDS[kind]}`}`;
       entry.video.controls = mode === "flip";
       if (mode === "flip" && at !== shown) entry.video.pause();
-      else entry.video.play?.().catch(() => {}); // a clip the browser cannot play stays as it is
+      else if (startsItself()) entry.video.play?.().catch(() => {}); // a clip the browser cannot play stays as it is
     });
+    original.href = mediaUrl(member, "original"); // of the clip shown
     picks.forEach((pick, at) => {
       const entry = members[at];
       const done = stateOf(entry);
@@ -265,7 +266,8 @@ function render({ item, screen, advance, rerender }, id, members) {
     rerender();
   }
 
-  const info = el("div", { class: "info", hidden: "" }, [el("p", { class: "muted", text: t("triage.group.about") })]);
+  const original = el("a", { class: "cg-original", target: "_blank", rel: "noopener", text: "Open original", hook: "info.original" });
+  const info = el("div", { class: "info", hidden: "" }, [el("p", { class: "muted", text: t("triage.group.about") }), original]);
   stage.append(info);
   const tray = [state, ratingsRow, membersRow, alonely];
   const choices = layoutChoices(drop, [best, rest], keep);
