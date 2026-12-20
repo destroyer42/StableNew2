@@ -256,6 +256,9 @@ def test_a_rework_made_offline_keeps_its_settings_and_sends_them_later(phone, ga
         },
     )
     phone.reload()
+    hook(
+        phone, "queued.waiting"
+    ).click()  # PHONE-UX-14C: an answered request leaves the Queue tab's own list
     expect(phone.get_by_text("Denoise 0.31 → 0.7")).to_be_visible()
     phone.goto(f"/#/triage/{RUN}")
     ready(phone)

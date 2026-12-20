@@ -136,11 +136,11 @@ def test_the_clip_lab_makes_two_variants_after_the_confirmation(phone, gateway) 
     phone.get_by_role("checkbox", name="LTX-2.5").check()
     expect(phone.get_by_text("2 clips · one group · runs after queued work")).to_be_visible()
 
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     expect(phone.get_by_text("Tick the confirmation first.")).to_be_visible()
     assert actions(gateway, "prepare") == []
     phone.get_by_label(SENTENCE).check()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     prepared = latest(gateway, "prepare")
     assert prepared["action_request"] == {
@@ -161,7 +161,7 @@ def test_the_clip_lab_makes_two_variants_after_the_confirmation(phone, gateway) 
     expect(phone.get_by_text("Varies: Engine A14B · LTX-2.5")).to_be_visible()
     expect(phone.get_by_text("2 jobs, joins the end of the queue")).to_be_visible()
 
-    phone.get_by_role("button", name="Queue", exact=True).click()
+    hook(phone, "flow.go").click()
     confirmed = latest(gateway, "confirm")
     assert confirmed["action_request"]["params"]["summary_revision"] == REVISION
     gateway.acknowledge(
@@ -180,7 +180,7 @@ def test_an_untouched_clip_sheet_asks_for_todays_make_video(phone, gateway) -> N
     phone.get_by_role("button", name="Review all (1)").click()
 
     open_action(phone, "Make clip")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     assert latest(gateway, "prepare")["action_request"] == {
         "action": "make_video",
@@ -198,7 +198,7 @@ def test_smooth_playback_starts_ticked_and_only_an_off_is_sent(phone, gateway) -
     box = phone.get_by_role("checkbox", name="Smooth playback")
     expect(box).to_be_checked()
     box.uncheck()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     assert latest(gateway, "prepare")["action_request"]["params"] == {
         "step": "prepare",
@@ -292,7 +292,7 @@ def test_continue_adds_a_chosen_length(phone, gateway) -> None:
     wait_for(lambda: len(actions(gateway, "prepare")) == 1, what="the opening prepare", page=phone)
     phone.get_by_role("textbox", name="Motion", exact=True).fill("she sits down")
     phone.get_by_role("button", name="3 s", exact=True).click()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     wait_for(lambda: len(actions(gateway, "prepare")) == 2, what="the owner's prepare", page=phone)
     assert latest(gateway, "prepare")["action_request"] == {
@@ -315,7 +315,7 @@ def test_again_with_changes_shows_the_pcs_confirmation_when_it_asks(phone, gatew
     open_action(phone, "Again with changes")
     phone.get_by_label("Motion preset").select_option("gesture")
     phone.get_by_label("Seed", exact=True).select_option("same")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     asked = latest(gateway, "prepare")
     assert asked["action_request"] == {
@@ -344,7 +344,7 @@ def test_again_with_changes_shows_the_pcs_confirmation_when_it_asks(phone, gatew
     )
     expect(phone.get_by_text("a confirmation tick is required", exact=False)).to_be_visible()
     phone.get_by_label(SENTENCE).check()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     again = latest(gateway, "prepare")["action_request"]["params"]  # the answered one is gone
     assert again["settings"] == {
@@ -364,7 +364,7 @@ def test_again_with_changes_takes_a_preset_or_a_motion_step_not_both(phone, gate
     open_action(phone, "Again with changes")
     phone.get_by_label("Motion preset").select_option("gesture")
     phone.get_by_role("button", name="More motion", exact=True).click()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     expect(phone.get_by_text("Choose a motion preset or a motion step, not both.")).to_be_visible()
     assert actions(gateway, "prepare") == []

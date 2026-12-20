@@ -7,7 +7,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import open_action, pair, ready, wait_for
+from tests.phone_e2e.harness import hook, open_action, pair, ready, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_lab import paired, publish_engines
 from tests.phone_e2e.test_prompt_edit import POSITIVE, prepared, publish_sections
@@ -209,7 +209,7 @@ def test_suggest_rewrites_the_prompt_in_the_editor(phone, gateway) -> None:
 
     expect(phone.get_by_label("Prompt", exact=True)).to_have_value(rewritten)
     assert POSITIVE != rewritten
-    phone.get_by_role("button", name="Check the changes").click()
+    hook(phone, "flow.check").click()
     checked = unanswered(gateway, "prepare")
     assert checked["action_request"]["params"] == {
         "step": "prepare",
@@ -250,4 +250,4 @@ def test_what_next_fills_a_clip_sheet(phone, gateway) -> None:
     phone.get_by_role("button", name="Apply").click()
 
     expect(phone.get_by_label("Motion words")).to_have_value("she waves slowly, hair moving")
-    assert not actions(gateway, "prepare"), "only Ask the PC asks for the clip"
+    assert not actions(gateway, "prepare"), "only Check with the PC asks for the clip"

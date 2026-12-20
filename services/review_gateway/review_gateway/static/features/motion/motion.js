@@ -11,6 +11,8 @@ import { sendRequest, waitFor } from "../../core/ask.js";
 import { bus } from "../../core/bus.js";
 import { refreshSection, refusalText, section } from "../../core/catalog.js";
 import { el, toast } from "../../core/dom.js";
+import { goButton, notSent } from "../../core/flow.js";
+import { t } from "../../core/labels.js";
 
 export const FORMS = new Set(["make_video", "rerun_clip", "continue_clip", "branch_take"]);
 const SETTINGS_VERSION = 1; // the clip sets' version (features/clips)
@@ -170,7 +172,7 @@ function star(context, note) {
       const { record_id: recordId } = await sendRequest({ control: "recipe_save", target: { recipe: null }, params: body, idempotency_key: idempotencyKey() });
       return { recordId, answer: await waitFor(recordId, alive) };
     };
-    place.replaceChildren(el("p", { class: "muted", text: "Asking the PC…" }));
+    place.replaceChildren(el("p", { class: "muted", text: t("flow.asking") }));
     try {
       const { recordId, answer } = await exchange({ step: "prepare", ...params });
       if (!answer || !alive()) return;
@@ -178,7 +180,7 @@ function star(context, note) {
       if (answer.state !== "applied" || !summary) {
         return place.replaceChildren(el("p", { class: "error", text: `Needs you: ${refusalText({ ...answer, control: "recipe_save" })}` }));
       }
-      const confirm = button("Save", async (event) => {
+      const confirm = goButton(t("flow.save"), async (event) => {
         event.currentTarget.disabled = true;
         const confirmed = await exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision });
         if (!alive() || !confirmed.answer) return;
@@ -189,13 +191,13 @@ function star(context, note) {
         note.textContent = `Saved “${params.name}” to your motion prompts.`;
         toast("Saved to your motion prompts");
         void sync(true);
-      }, { class: "primary" });
+      });
       place.replaceChildren(
         el("p", { class: "muted", text: `Save “${words}” to your motion prompts?` }),
         el("div", { class: "sheet-actions" }, [button("Close", () => place.replaceChildren()), confirm]),
       );
     } catch (error) {
-      if (alive()) place.replaceChildren(el("p", { class: "error", text: `Not sent: ${error.code || "no connection"}.` }));
+      if (alive()) place.replaceChildren(el("p", { class: "error", text: notSent(error) }));
     }
   };
   return { open: button("☆", save, { "aria-label": "Save to my motion prompts", class: "motion-star" }), place };

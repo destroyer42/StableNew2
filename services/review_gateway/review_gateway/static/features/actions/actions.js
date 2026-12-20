@@ -99,7 +99,7 @@ function askWords(item, action) {
     error,
     el("div", { class: "sheet-actions" }, [
       el("button", { type: "button", text: "Close", onclick: closeSheet }),
-      el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: go }),
+      el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: go, hook: "actions.ask" }),
     ]),
   );
   input.focus();

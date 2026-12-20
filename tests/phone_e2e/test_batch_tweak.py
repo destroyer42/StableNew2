@@ -1,7 +1,7 @@
 """PHONE-BATCH PB-3b in a real browser: select pictures, Do ▾ > Tweak prompt, one sheet of word edits, N prepares each
 with the edits and the batch reference they share, a summary with one row for each picture (the words it gains and loses,
 its full prompt, its notes), unticking a row, Queue sends one confirm for each row left ticked, a picture the edit does
-nothing to is named with its reason, the PC away ("Queue when the PC is back"), and a PC that does not offer it (no
+nothing to is named with its reason, the PC away ("Queue for later"), and a PC that does not offer it (no
 entry in Do ▾). The PC is stood in through the real sync API; every wait is on something the page shows, and nothing
 relies on a video playing (hosted Chromium cannot decode H.264)."""
 
@@ -167,17 +167,17 @@ def test_tweak_prompt_for_three_pictures_is_one_sheet_n_prepares_a_row_each_and_
     expect(phone.locator(".do-entry", has_text="Add words")).to_contain_text("3 of 3")
     phone.locator(".do-entry", has_text="Add words").click()
     expect(phone.get_by_role("heading", name="Add words: 3 pictures")).to_be_visible()
-    # The sheet says what the PC does with the words, and Ask the PC needs one.
+    # The sheet says what the PC does with the words, and Check with the PC needs one.
     expect(
         phone.get_by_text("applies these words to each picture's own prompt", exact=False)
     ).to_be_visible()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     expect(phone.get_by_text("Type at least one change.")).to_be_visible()
     phone.locator("[data-edit=replace_to]").fill("sharp")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     expect(phone.get_by_text("Replace needs the words to find.")).to_be_visible()
     type_edits(phone)
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     asked = wait_for(
         lambda: len(tweaks(gateway, "prepare")) == 3 and tweaks(gateway, "prepare"),
@@ -236,9 +236,9 @@ def test_tweak_prompt_for_three_pictures_is_one_sheet_n_prepares_a_row_each_and_
     rows.nth(1).get_by_role("button", name="▸ full prompt").click()
     expect(rows.nth(1).get_by_text("an owl, sharp eyes")).to_be_visible()
     # Unticking a row leaves it out.
-    expect(sheet.get_by_role("button", name="Queue 3", exact=True)).to_be_enabled()
+    expect(hook(sheet, "flow.go")).to_be_enabled()
     rows.nth(2).get_by_role("checkbox").uncheck()
-    sheet.get_by_role("button", name="Queue 2", exact=True).click()
+    hook(sheet, "flow.go").click()
 
     confirms = wait_for(
         lambda: len(tweaks(gateway, "confirm")) == 2 and tweaks(gateway, "confirm"),
@@ -271,7 +271,7 @@ def test_a_picture_the_edit_does_nothing_to_is_named_with_its_reason_and_the_oth
     open_sheet(phone, 3)
     type_edits(phone)
     phone.locator("select[data-edit=mode]").select_option("rework")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     asked = wait_for(
         lambda: len(tweaks(gateway, "prepare")) == 3 and tweaks(gateway, "prepare"),
@@ -327,11 +327,11 @@ def test_with_the_pc_away_the_batch_waits_in_the_outbox_as_one_queue_step_each(
     ids = select(phone, tiles, 2)
     open_sheet(phone, 2)
     type_edits(phone)
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     expect(phone.get_by_text("The PC is away.", exact=False)).to_be_visible()
     assert tweaks(gateway, "prepare") == []
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.later").click()
     expect(phone.locator("#toast")).to_have_text("Saved 2 tweaks; the PC runs them when it can")
     expect(phone.locator(".select-tools")).to_have_count(0)
 

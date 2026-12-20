@@ -4,6 +4,7 @@
 
 import { bus } from "../../core/bus.js";
 import { el, show } from "../../core/dom.js";
+import { checkButton } from "../../core/flow.js";
 import { route } from "../../core/router.js";
 import { allRecipes, askPc, forLine, isRecipeList, recipeById, saveable, sameName, sync } from "./book.js";
 import { changedFields, copyName, updatedLine } from "./conflict.js";
@@ -253,7 +254,7 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
       descriptors.hint ? el("p", { class: "muted", text: descriptors.hint }) : null,
       error,
       el("div", { class: "sheet-actions" }, [
-        el("button", { type: "button", class: "primary", text: "Check on the PC", onclick: send }),
+        checkButton(send),
       ]),
       editing
         ? el("div", { class: "tools" }, [

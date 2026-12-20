@@ -157,7 +157,7 @@ def test_a_request_the_pc_refused_or_warned_about_needs_the_owner(phone, gateway
         what="both waiting requests at the gateway",
     )
     summary = {
-        "action": "make_clip",
+        "action": "make_video",
         "revision": "b" * 64,
         "title": "Make clip",
         "lines": [],

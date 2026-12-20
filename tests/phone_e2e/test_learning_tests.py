@@ -10,7 +10,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, ready, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.review_gateway_service.rating_samples import publish, score_task
 
@@ -181,7 +181,7 @@ def test_the_learning_screen_lists_proposals_and_recent_tests_and_queues_a_propo
     gateway.acknowledge(prepared["record_id"], receipt={"action_summary": shown})
     expect(phone.get_by_text("A proposed test for juggernautXL: Steps, 30, 50.")).to_be_visible()
 
-    phone.get_by_role("button", name="Queue", exact=True).click()
+    hook(phone, "flow.go").click()
     confirmed = latest(gateway, "learning_proposal", "confirm", phone)
     assert confirmed["control_request"]["params"]["summary_revision"] == REVISION
     gateway.acknowledge(
@@ -211,7 +211,7 @@ def test_a_setting_is_tested_on_a_picked_picture(phone, gateway) -> None:
     expect(phone.get_by_text("6 pictures · 3 jobs · rate them in Rate")).to_be_visible()
     no_sideways_scroll(phone)
 
-    phone.get_by_role("button", name="Ask the PC").click()
+    hook(phone, "flow.check").click()
     prepared = latest(gateway, "learning_experiment", "prepare", phone)
     assert prepared["control_request"] == {
         "control": "learning_experiment",
@@ -233,7 +233,7 @@ def test_a_setting_is_tested_on_a_picked_picture(phone, gateway) -> None:
     gateway.acknowledge(prepared["record_id"], receipt={"action_summary": shown})
     expect(phone.get_by_text("3 jobs, joins the end of the queue")).to_be_visible()
 
-    phone.get_by_role("button", name="Queue", exact=True).click()
+    hook(phone, "flow.go").click()
     confirmed = latest(gateway, "learning_experiment", "confirm", phone)
     gateway.acknowledge(
         confirmed["record_id"], receipt={"job_ids": ["a" * 32] * 3, "action_summary": shown}
@@ -254,12 +254,12 @@ def test_a_choice_is_ticked_and_a_refusal_comes_back_to_the_form(phone, gateway)
 
     phone.get_by_label("Vary").select_option("sampler")
     phone.get_by_label("Euler", exact=True).check()
-    phone.get_by_role("button", name="Ask the PC").click()
+    hook(phone, "flow.check").click()
     expect(phone.get_by_text("Choose 2 to 8 variations.")).to_be_visible()
     assert controls(gateway, "learning_experiment", "prepare") == []
 
     phone.get_by_label("DPM++ 2M").check()
-    phone.get_by_role("button", name="Ask the PC").click()
+    hook(phone, "flow.check").click()
     prepared = latest(gateway, "learning_experiment", "prepare", phone)
     assert prepared["control_request"]["params"]["values"] == ["Euler", "DPM++ 2M"]
     gateway.acknowledge(
@@ -282,10 +282,10 @@ def test_with_the_gateway_out_of_reach_the_test_waits_for_the_pc(phone, gateway)
     phone.get_by_role("button", name="Test a setting on picture 1").click()
     phone.route("**/api/controls", lambda route: route.abort())
 
-    phone.get_by_role("button", name="Ask the PC").click()
+    hook(phone, "flow.check").click()
     expect(phone.get_by_text("The PC cannot be reached now.")).to_be_visible()
-    phone.get_by_role("button", name="Wait for the PC").click()
-    expect(phone.get_by_text("Saved; the PC makes the test when it is back")).to_be_visible()
+    hook(phone, "flow.later").click()
+    expect(phone.get_by_text("Saved; the PC runs it when it can")).to_be_visible()
 
     phone.unroute("**/api/controls")
     phone.evaluate("window.dispatchEvent(new Event('online'))")

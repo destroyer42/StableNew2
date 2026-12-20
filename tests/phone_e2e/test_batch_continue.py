@@ -174,7 +174,7 @@ def test_continue_for_two_clips_is_one_sheet_n_prepares_one_summary_and_a_receip
     do_entry(phone, "Continue").click()
     expect(phone.get_by_role("heading", name="Continue 2 clips")).to_be_visible()
     phone.get_by_label("Motion").fill("slowly raises one hand")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     asked = wait_for(
         lambda: len(requests(gateway, "continue_clip", "prepare")) == 2
@@ -200,7 +200,7 @@ def test_continue_for_two_clips_is_one_sheet_n_prepares_one_summary_and_a_receip
     sheet = phone.locator(".sheet")
     expect(sheet.get_by_role("heading", name="Continue: 2 clips")).to_be_visible()
     expect(sheet.locator(".lane-combined")).to_contain_text("2 jobs")
-    sheet.get_by_role("button", name="Queue 2", exact=True).click()
+    hook(sheet, "flow.go").click()
 
     confirms = wait_for(
         lambda: len(requests(gateway, "continue_clip", "confirm")) == 2
@@ -241,9 +241,7 @@ def test_a_clip_the_pc_cannot_continue_is_named_with_its_reason_and_the_other_go
 
     hook(phone, "core.do").click()
     do_entry(phone, "Continue").click()
-    phone.get_by_role(
-        "button", name="Ask the PC", exact=True
-    ).click()  # nothing typed: each clip's own
+    hook(phone, "flow.check").click()  # nothing typed: each clip's own
     asked = wait_for(
         lambda: len(requests(gateway, "continue_clip", "prepare")) == 2
         and requests(gateway, "continue_clip", "prepare"),
@@ -270,7 +268,7 @@ def test_a_clip_the_pc_cannot_continue_is_named_with_its_reason_and_the_other_go
     expect(sheet.get_by_text("1 item cannot be done now:")).to_be_visible()
     expect(sheet.get_by_text("has no prompt of its own", exact=False)).to_be_visible()
     # Back returns to the sheet, as the single clip's does.
-    sheet.get_by_role("button", name="Back").click()
+    hook(sheet, "flow.back").click()
     expect(phone.get_by_role("heading", name="Continue 2 clips")).to_be_visible()
 
 
@@ -284,7 +282,7 @@ def test_again_with_changes_for_two_clips_is_one_sheet_with_the_batch_reference(
     do_entry(phone, "Again with changes").click()
     expect(phone.get_by_role("heading", name="Again with changes: 2 clips")).to_be_visible()
     phone.get_by_role("textbox", name="Motion words").fill("waves harder")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     asked = wait_for(
         lambda: len(requests(gateway, "rerun_clip", "prepare")) == 2
@@ -303,7 +301,7 @@ def test_again_with_changes_for_two_clips_is_one_sheet_with_the_batch_reference(
         )
     sheet = phone.locator(".sheet")
     expect(sheet.get_by_role("heading", name="Again with changes: 2 clips")).to_be_visible()
-    sheet.get_by_role("button", name="Queue 2", exact=True).click()
+    hook(sheet, "flow.go").click()
     wait_for(
         lambda: len(requests(gateway, "rerun_clip", "confirm")) == 2,
         what="2 confirms",
@@ -324,7 +322,7 @@ def open_batch_sheet(phone, gateway, entry: str, *, infos=None) -> None:
 
 
 def prepares(phone, gateway, action: str) -> list[dict[str, Any]]:
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     return wait_for(
         lambda: len(requests(gateway, action, "prepare")) == 2
         and requests(gateway, action, "prepare"),

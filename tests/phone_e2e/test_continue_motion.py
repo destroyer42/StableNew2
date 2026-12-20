@@ -63,14 +63,14 @@ def test_a_motion_driven_ask_names_the_movement_the_start_and_the_length(phone, 
 
     kind_button(phone, 1).click()
     expect(hook(phone, "clips.continue-extras")).to_be_hidden()
-    hook(phone, "clips.ask").click()
+    hook(phone, "flow.check").click()
     expect(hook(phone, "clips.problem")).to_have_text(label("clips.choose_movement"))
 
     movement(phone, 1).click()
     hook(phone, "clips.movement-start").fill("0.5")
     hook(phone, "clips.movement-length").locator("button").nth(0).click()
     box(phone, "Motion").fill("she turns")
-    hook(phone, "clips.ask").click()
+    hook(phone, "flow.check").click()
 
     assert asked(gateway, opened) == {
         "step": "prepare",
@@ -95,7 +95,7 @@ def test_choosing_prompt_driven_again_asks_as_before(phone, gateway) -> None:
     movement(phone, 0).click()
     kind_button(phone, 0).click()
     box(phone, "Motion").fill("she sits down")
-    hook(phone, "clips.ask").click()
+    hook(phone, "flow.check").click()
 
     assert asked(gateway, opened)["settings"] == {"motion": "she sits down"}
 

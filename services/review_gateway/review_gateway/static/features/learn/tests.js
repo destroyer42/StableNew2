@@ -4,7 +4,7 @@
 
 import { api } from "../../core/api.js";
 import { refreshSection, section } from "../../core/catalog.js";
-import { el, show } from "../../core/dom.js";
+import { closeSheet, el, show, toast } from "../../core/dom.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { loadRun } from "../../core/store.js";
 import { askTest } from "./ask.js";
@@ -47,7 +47,10 @@ async function ready(view, title) {
 
 function proposalCard(proposal) {
   const go = () =>
-    askTest("Suggested test", { control: "learning_proposal", target: { proposal: proposal.id }, params: {} }, () => {});
+    askTest("Suggested test", { control: "learning_proposal", target: { proposal: proposal.id }, params: {} }, (refusal) => {
+      closeSheet(); // there is no form to go back to: the list is under the sheet
+      if (refusal) toast(refusal);
+    });
   return el("article", { class: "learn-card" }, [
     el("h3", { text: proposal.title }),
     proposal.why ? el("p", { class: "muted", text: proposal.why }) : null,

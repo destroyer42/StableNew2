@@ -145,7 +145,7 @@ def test_the_follow_engine_shows_its_ratings_and_offers_align(phone, gateway) ->
     expect(phone.locator("#title")).to_have_text("Follow a movement")
     expect(phone.locator("#engine-info")).to_have_count(0)
     expect(phone.locator("#sheet")).to_have_count(0)
-    expect(phone.get_by_role("button", name="Check and queue")).to_be_visible()
+    expect(hook(phone, "flow.check")).to_be_visible()
 
 
 @pytest.mark.parametrize("size", SIZES)
