@@ -6,6 +6,7 @@
 import { el } from "./dom.js";
 import { t } from "./labels.js";
 import { mediaUrl } from "./media.js";
+import { dataSaver } from "./prefs.js";
 import { readSetting, writeSetting } from "./settings.js";
 
 const NAMES = { mode: "rg.view.mode", size: "rg.view.size", type: "rg.view.type" };
@@ -34,9 +35,9 @@ export const holdsBoth = (items) => items.some((item) => typeOf(item) === "image
 // which is where the control is: a lane of pictures alone is never emptied by a filter chosen in another.
 export const typed = (items, all, state) => (state.type !== "all" && holdsBoth(all) ? items.filter((item) => typeOf(item) === state.type) : items);
 
-// The thumbnail: the largest size of a picture that has a sharper rendition shows that.
+// The thumbnail: the largest size of a picture that has a sharper rendition shows that; with data saver, never.
 export function thumbUrl(item, state) {
-  const sharp = state.size === STEPS - 1 && item.kind === "image" && item.variants?.includes("preview");
+  const sharp = !dataSaver() && state.size === STEPS - 1 && item.kind === "image" && item.variants?.includes("preview");
   return mediaUrl(item, sharp ? "preview" : "thumb");
 }
 

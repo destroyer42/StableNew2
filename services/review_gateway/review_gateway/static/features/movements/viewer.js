@@ -3,7 +3,7 @@
 // under it (Follow this ▸, PM-3) through the "movement.tools" slot; with none there is no second row.
 
 import { el, show } from "../../core/dom.js";
-import { autoplays } from "../../core/prefs.js";
+import { startsItself } from "../../core/media.js";
 import { slots } from "../../core/slots.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { refreshSection } from "../../core/catalog.js";
@@ -16,7 +16,7 @@ function picture(movement) {
     const video = el("video", { class: "movement-picture", src: preview, loop: "", playsinline: "", preload: "auto", "aria-label": movement.name });
     if (poster) video.setAttribute("poster", poster);
     video.muted = true;
-    video.autoplay = autoplays();
+    video.autoplay = startsItself();
     video.dataset.loop = video.autoplay ? "on" : "off";
     video.addEventListener("click", () => {
       const paused = video.dataset.loop === "on"; // what the page wants, not what a stalled video reports

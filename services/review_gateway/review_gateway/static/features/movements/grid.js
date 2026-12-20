@@ -5,7 +5,7 @@
 import { refreshSection } from "../../core/catalog.js";
 import { el, show } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
-import { autoplays } from "../../core/prefs.js";
+import { startsItself } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { NAME, listed, lengthText, mediaUrl, published, total } from "./model.js";
 
@@ -43,7 +43,7 @@ function pause(video) {
 // Plays the first PLAYING of the tiles that are on screen (in page order) and pauses the rest.
 function loopWhenSeen(videos) {
   const seen = new Set();
-  const still = !autoplays() || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still = !startsItself() || matchMedia("(prefers-reduced-motion: reduce)").matches;
   const balance = () => {
     const showing = videos.filter((video) => seen.has(video));
     for (const video of videos) {
