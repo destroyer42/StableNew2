@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from types import SimpleNamespace
 
+import pytest
+
+from src.controller.job_service import JobService
 from src.controller.video_backend_hold import (
     HOLD_OWNER,
     RECHECK_DELAYS_S,
+    RECHECK_THREAD_NAME,
+    TRIED,
     VideoBackendHold,
     video_backend_hold_info,
 )
+from src.controller.webui_outage_coordinator import WebUIOutageCoordinator
 from src.queue.job_queue import JobQueue
 
 
@@ -131,3 +138,36 @@ def test_a_new_hold_starts_a_fresh_count() -> None:
         pass
 
     assert len(calls) == 1 + len(RECHECK_DELAYS_S)
+
+
+def _pending_timers() -> list[threading.Thread]:
+    return [t for t in threading.enumerate() if t.name == RECHECK_THREAD_NAME and t.is_alive()]
+
+
+@pytest.mark.parametrize("ending", ["close", "try_again", "new_hold", "app_shutdown"])
+def test_no_recheck_timer_outlives_the_hold_that_armed_it(ending: str) -> None:
+    """A left-running timer calls ``ensure_running`` on whatever ComfyUI manager is registered minutes later."""
+
+    queue = JobQueue()
+    coordinator = WebUIOutageCoordinator(queue)
+    hold = coordinator._video  # the real timer schedule
+    place(queue, hold)
+    first = hold._pending
+
+    if ending == "close":
+        coordinator.close()
+    elif ending == "try_again":
+        assert coordinator.try_video_backend_again() == TRIED
+    elif ending == "new_hold":
+        hold._arm_recheck()
+    else:
+        service = JobService(queue, runner=SimpleNamespace())
+        service.webui_outage = coordinator
+        service.request_shutdown()
+    first.join(2.0)
+
+    assert not first.is_alive()
+    hold.close()
+    assert _pending_timers() == []
+    hold._arm_recheck()  # a closed hold arms nothing
+    assert _pending_timers() == []

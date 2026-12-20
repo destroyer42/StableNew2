@@ -29,6 +29,7 @@ from src.video.motion_source_plan import LENGTH_LOOP
 from src.video.workflow_picker import short_engine_name
 from tests.gui_v2.test_vux7_driver_card import _choose_driver, _tab
 from tests.helpers.make_video_313 import make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -46,8 +47,8 @@ def env(tk_root, tmp_path):
 
 
 def _summary(tab) -> str:
-    tab._refresh_run_summary()
-    return tab._run_summary.summary_var.get()
+    drive(tab).refresh_run_summary()
+    return drive(tab).run_summary.summary_var.get()
 
 
 def test_the_summary_words_for_lengths_shapes_engines_and_drivers() -> None:
@@ -127,7 +128,7 @@ def test_multi_shot_summary(env) -> None:
 def test_several_images_summary_counts_the_clips(env, monkeypatch) -> None:
     tab = env.tab
     monkeypatch.setattr(tab, "_queue_route", lambda: "batch")
-    monkeypatch.setattr(type(tab._batch_session), "count", property(lambda _self: 4))
+    monkeypatch.setattr(type(drive(tab).batch_session), "count", property(lambda _self: 4))
     text = _summary(tab)
     assert re.match(r"A14B CK · [\d.]+ s · 4 clips · ", text), text
 
@@ -147,7 +148,7 @@ def test_one_reset_forgets_every_edit(env) -> None:
     suggested = tab.frame_count_var.get()
     tab.seed_var.set("7")
     panel.enter_duration("2")
-    tab._refresh_suggested_line()
+    drive(tab).refresh_suggested_line()
     assert panel.reset_button.winfo_manager() and tab.frame_count_var.get() != suggested
     panel.reset_button.invoke()
     assert tab.frame_count_var.get() == suggested
@@ -200,7 +201,7 @@ def test_engine_settings_use_plain_names_and_percentages() -> None:
 
 def test_no_two_advanced_widgets_share_a_cell(env) -> None:
     cells: dict[tuple[int, int], str] = {}
-    for widget in env.tab._advanced_frame.winfo_children():
+    for widget in drive(env.tab).advanced_frame.winfo_children():
         info = widget.grid_info()
         if not info:
             continue

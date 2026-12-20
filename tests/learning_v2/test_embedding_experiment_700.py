@@ -120,7 +120,7 @@ def test_e01_e02_presence_is_exactly_no_embedding_versus_embedding_present():
     frozen = freeze(design(ee.PRESENCE, PRESENCE_PAIRS))
     off, on = frozen["candidates"]
     assert (off["name"], on["name"]) == (None, A)
-    assert off["positive"] == KNIGHT and on["positive"] == f"{A} {KNIGHT}"
+    assert off["positive"] == KNIGHT and on["positive"] == f"{A}, {KNIGHT}"
     assert off["asset"] is None and on["asset"]["sha256"] == sha(A)
     assert on["invocation"] == A and "<embedding:" not in on["positive"] + on["negative"]
 
@@ -141,7 +141,7 @@ def test_presence_refuses_anything_but_two_states(pairs):
 def test_e03_e04_weight_varies_one_embedding_and_uses_attention_syntax():
     frozen = freeze(design(ee.WEIGHT, ((A, 0.6), (A, 1.0), (A, 1.3))))
     texts = [c["positive"] for c in frozen["candidates"]]
-    assert texts == [f"({A}:0.6) {KNIGHT}", f"{A} {KNIGHT}", f"({A}:1.3) {KNIGHT}"]
+    assert texts == [f"({A}:0.6), {KNIGHT}", f"{A}, {KNIGHT}", f"({A}:1.3), {KNIGHT}"]
     assert {c["asset"]["sha256"] for c in frozen["candidates"]} == {sha(A)}
 
 
@@ -232,7 +232,7 @@ def test_e13_everything_outside_the_designated_contribution_is_identical():
 
     def bare(text: str) -> str:
         text = re.sub(rf"\(?\b({A}|{B}|{C})\b(:[0-9.]+\))?", "", text)
-        return re.sub(r"\s+", " ", text).strip(" ,")
+        return re.sub(r"(,\s*)+", ", ", re.sub(r"\s+", " ", text)).strip(" ,")
 
     assert len({bare(c["positive"]) for c in frozen["candidates"]}) == 1
     assert len({c["negative"] for c in frozen["candidates"]}) == 1
@@ -706,9 +706,9 @@ def test_e47_to_e55_golden_preview_run_is_frozen_and_admitted_once(tmp_path):
     assert {job.stages[0].model for job in jobs} == {SDXL}
     assert [job.positive_prompt for job in jobs] == [
         KNIGHT,
-        f"{A} {KNIGHT}",
-        f"{B} {KNIGHT}",
-        f"{C} {KNIGHT}",
+        f"{A}, {KNIGHT}",
+        f"{B}, {KNIGHT}",
+        f"{C}, {KNIGHT}",
     ]
     for job, want in zip(jobs, [[], [A], [B], [C]], strict=True):
         assert [str(t) for t in job.provenance.positive_embeddings] == want

@@ -18,7 +18,7 @@ import pytest
 
 from src.video.comfy_workflow_backend import _actual_runtime_identity
 from src.video.workflow_catalog import WAN22_RUNTIME_PROVENANCE, WAN22_RUNTIME_VERSION
-from src.video.workflow_catalog_comfy_048 import COMFY_048_VERSIONS
+from src.video.workflow_catalog_comfy_048 import COMFY_048_OWNER_APPROVED, COMFY_048_VERSIONS
 from src.video.workflow_catalog_wan_a14b import WAN_A14B_ID as A14B_ID
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_DRIVE_ID,
@@ -214,6 +214,8 @@ def test_new_versions_are_registered_beside_the_old_ones(workflow_id: str) -> No
     video_01 = {(w, v): b for w, b, v in COMFY_048_VERSIONS}
     for version in registry.list_versions(workflow_id):
         expected = EXPECTED_GOVERNANCE[(workflow_id, video_01.get((workflow_id, version), version))]
+        if (workflow_id, version) in COMFY_048_OWNER_APPROVED:
+            expected = "approved"  # COMFY-0482-APPROVE
         assert _spec(workflow_id, version).governance_state == expected
 
 

@@ -408,7 +408,9 @@ def test_engine_flags_come_from_the_catalog(records: list[dict]) -> None:
     assert ltx.experimental and not ltx.needs_show_experimental and not ltx.approved
     driver = {e.workflow_id: e for e in mm.engines_for("follow_clip", records)}
     # The only engines of their kind are offered without Show experimental (N13).
-    assert driver[DRIVE_ENGINE].experimental and not driver[DRIVE_ENGINE].needs_show_experimental
+    assert (
+        driver[DRIVE_ENGINE].approved and not driver[DRIVE_ENGINE].needs_show_experimental
+    )  # COMFY-0482-APPROVE
     # LTX-CONTROL-1: the LTX-2.5 start-and-end-image engine joins A14B's; both are experimental engines of their kind.
     between = {e.workflow_id: e for e in mm.engines_for("between_images", records)}
     assert sorted(between) == ["ltx25_distilled_flf_v1", "wan22_i2v_a14b_flf_v1"]

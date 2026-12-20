@@ -41,6 +41,7 @@ from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_DRIVE_ID,
     WAN_ANIMATE2_RUNTIME_VERSION,
 )
+from tests.helpers.experimental_drive import offer_experimental_drive
 from tests.helpers.make_video_313 import TI2V_ID, make_app, make_image
 from tests.helpers.motion_library_353 import (
     FakeInspector,
@@ -261,7 +262,10 @@ def _library_with(tmp_path: Path, **notes: Any):
     return store, asset_id, clip
 
 
-def test_a_verified_clip_populates_only_the_driving_video_field(tmp_path: Path) -> None:
+def test_a_verified_clip_populates_only_the_driving_video_field(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    offer_experimental_drive(monkeypatch)
     controller, _ = _stack(tmp_path)
     store, asset_id, clip = _library_with(tmp_path, review_status="reviewed")
 

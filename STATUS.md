@@ -58,7 +58,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 **Video** (`docs/Subsystems/Video/VIDEO_PIPELINE.md`)
 
 - Make Video default: A14B full picture with Comfy Kitchen attention (`wan22_i2v_a14b_4step_full_picture_v1` 1.3.0); `wan22_i2v_a14b_4step_full_picture_standard_v1` is the fallback. Neither is ledger-qualified.
-- Driving video: Wan-Animate-2 (experimental, per-job consent) at 1.6.0, 121 frames, by owner pin (PR #741). TI2V-5B is 1.7.0; the two-shot driven shot stays 81 frames. Follow a whole driver (PR #742) is opt-in, not GPU-verified. ComfyUI 0.48.2 is live (2026-12-16) and its run copies are the picker versions (2026-12-17); 0.38.0 versions stay selectable as the rollback.
+- Driving video: Wan-Animate-2 1.6.0 (owner-approved 2026-12-19), 121 frames, by owner pin (PR #741). TI2V-5B is 1.7.0; the two-shot driven shot stays 81 frames. Follow a whole driver (PR #742) is opt-in, not GPU-verified. ComfyUI 0.48.2 is live (2026-12-16) and its run copies are the picker versions (2026-12-17); 0.38.0 versions stay selectable as the rollback.
 - GPU-BATCH-1208 (not rated): TI2V-5B 1.5.0 at 121 frames (152 s), Animate-2 at 121 frames (553 s), A14B 4-step at 832x832 (267 s) and 720x1280 (398 s) through batch-only candidate
   workflows; all completed, peak VRAM 11.7 GB or less.
 - Fun Control Canny and Pose are experimental; in blind rating pose beat Canny and Animate-2 beat both. Wan-Move (PR 896): drawn paths compile to point tracks; a hidden experimental workflow, never run.

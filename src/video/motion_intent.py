@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 #: The form key a submission carries the record under, and the ``extra_metadata["video_workflow"]`` key it is frozen as.
 MOTION_INTENT_FIELD: Final = "motion_intent"
 MOTION_INTENT_SCHEMA: Final = "stablenew.motion-intent.v1"
-MOTION_PHRASE_MAX: Final = 300
+MOTION_PHRASE_MAX: Final = 1000
 #: CONT-EDIT: how much of the phrase the provenance record keeps, so a long continuation phrase can be split off
 #: again.
 MOTION_RECORD_MAX: Final = 1000
@@ -244,7 +244,7 @@ def duration_options(policy: LengthPolicy) -> tuple[DurationOption, ...]:
 
 
 def compose_prompt(prompt: Any, motion: Any) -> str:
-    """``"<prompt>, <motion>"``: the text a prompt-only job submits.  Either part may be empty."""
+    """``"<prompt>, <motion>"`` (a space after a scene that ends a sentence): the text a prompt-only job submits.  Either part may be empty."""
 
     scene = str(prompt or "").strip()
     phrase = str(motion or "").strip()
@@ -252,7 +252,9 @@ def compose_prompt(prompt: Any, motion: Any) -> str:
         return scene
     if not scene:
         return phrase
-    return f"{scene.rstrip(' ,')}, {phrase}"
+    scene = scene.rstrip(" ,")
+    joiner = " " if scene.endswith((".", "!", "?")) else ", "
+    return f"{scene}{joiner}{phrase}"
 
 
 def split_composed_prompt(composed: Any, motion: Any) -> tuple[str, str]:
@@ -270,6 +272,9 @@ def split_composed_prompt(composed: Any, motion: Any) -> tuple[str, str]:
     suffix = f", {phrase}"
     if text.endswith(suffix):
         return text[: -len(suffix)].strip(), phrase
+    spaced = f" {phrase}"
+    if text.endswith(spaced) and text[: -len(spaced)].rstrip().endswith((".", "!", "?")):
+        return text[: -len(spaced)].strip(), phrase
     return text, ""
 
 

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
+from tests.helpers.video_tab_driver import drive, drive_part
 
 
 class _ControllerStub:
@@ -198,7 +199,7 @@ def test_video_workflow_tab_submit_serializes_conditioning_payload(tk_root) -> N
     tab.controlnet_guidance_start_var.set("0.1")
     tab.controlnet_guidance_end_var.set("0.9")
 
-    tab._on_submit()
+    drive(tab).submit()
 
     assert controller.submissions
     # The acknowledgement is an inline notice with a queue action, not a blocking dialog.
@@ -420,7 +421,7 @@ def test_animate2_shows_only_real_controls_and_hides_the_inert_motion_selector(t
     assert values["pose_prompt"] == ""
 
     tab.motion_intent_panel.phrase_var.set("she waves")  # VUX-8: the Motion words
-    panel._vars["pose_strength"].set("1.8")
+    drive_part(panel).vars["pose_strength"].set("1.8")
     state = tab.get_video_workflow_state(for_submission=True)
     assert state["operator_controls"]["pose_prompt"] == "she waves"
     assert state["operator_controls"]["pose_strength"] == "1.8"

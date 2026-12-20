@@ -27,6 +27,7 @@ from src.video.two_shot_plan import (
     SHOT_PROMPT,
 )
 from tests.gui_v2.test_vux7_driver_card import _choose, _choose_driver, _tab
+from tests.helpers.experimental_drive import offer_experimental_drive
 
 pytestmark = pytest.mark.gui
 
@@ -39,6 +40,11 @@ ANIMATE_OLD = ("wan_animate2_drive_i2v_v1", "1.3.0")
 # COMFY-0482-PICKER: the picker's drive is now its ComfyUI 0.48.2 copy; the prompt shot stays TI2V 1.3.0.
 ANIMATE_048 = ("wan_animate2_drive_i2v_v1", "1.6.0")
 LONGEST = "3.4 s (longest)"
+
+
+@pytest.fixture
+def experimental_drive(monkeypatch) -> None:
+    offer_experimental_drive(monkeypatch)
 
 
 @pytest.fixture
@@ -151,7 +157,7 @@ def test_the_option_is_offered_on_the_121_frame_engine_and_refuses_a_longer_driv
     assert str(tab.queue_workflow_button.cget("state")) == "normal"
 
 
-def test_the_timeline_and_summary_come_from_the_9a_plan(env):
+def test_the_timeline_and_summary_come_from_the_9a_plan(experimental_drive, env):
     tab, card, option = env.tab, env.card, env.card.two_shot
     _driver(env)
     single = _summary(env)

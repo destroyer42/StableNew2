@@ -8,7 +8,7 @@ one line here.
 Prefer the tab's public methods (``select_task``, ``select_view``, ``visible_card_ids``,
 ``get_video_workflow_state``, ``set_source_image_path`` ...) directly; the driver is for what the tab offers
 no public way to do or to read.  ``tests/system/test_video_tab_private_reach_ceiling.py`` stops tests from
-reaching ``tab._`` outside this file.  Nothing here starts Comfy, a model, a GPU or a network call.
+reaching ``tab._`` outside this file. ``drive_part(panel)`` does the same for the panels of the tab.  Nothing here starts Comfy, a model, a GPU or a network call.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ class _Read:
 
 
 class _Call:
-    """A private method of the tab, offered under a plain name."""
+    """A private method, offered under a plain name (a test may replace it)."""
 
     def __init__(self, private: str) -> None:
         self._private = private
@@ -41,6 +41,9 @@ class _Call:
         if driver is None:
             return self
         return getattr(driver.tab, self._private)
+
+    def __set__(self, driver: Any, value: Any) -> None:
+        setattr(driver.tab, self._private, value)
 
 
 class _LayoutParts:
@@ -116,6 +119,25 @@ class VideoTabDriver:
     read_alignment_inputs = _Call("_read_alignment_inputs")
     readiness_media_allowed = _Call("_readiness_media_allowed")
 
+    # ---- more of the tab (AUDIT-28C)
+    action_bar = _Call("_action_bar")
+    apply_frame_count_choices = _Call("_apply_frame_count_choices")
+    camera_rows = _Call("_camera_rows")
+    motion_batch_dialog = _Call("_motion_batch_dialog")
+    motion_library_ports = _Call("_motion_library_ports")
+    on_browse_end_anchor = _Call("_on_browse_end_anchor")
+    on_duration_entered = _Call("_on_duration_entered")
+    on_experiment_queued = _Call("_on_experiment_queued")
+    on_preset_chosen = _Call("_on_preset_chosen")
+    on_tab_shown = _Call("_on_tab_shown")
+    on_workflow_id_changed = _Call("_on_workflow_id_changed")
+    open_motion_batch = _Call("_open_motion_batch")
+    refresh_conditioning_status = _Call("_refresh_conditioning_status")
+    refresh_motion_library = _Call("_refresh_motion_library")
+    refresh_run_summary = _Call("_refresh_run_summary")
+    refresh_suggested_line = _Call("_refresh_suggested_line")
+    setting_tooltips = _Call("_setting_tooltips")
+
     # ---- reads
     queue_route = _Call("_queue_route")
     queue_block_reason = _Call("_queue_block_reason")
@@ -172,6 +194,49 @@ class VideoTabDriver:
         return _LayoutParts(self.tab)
 
 
-drive = VideoTabDriver
+class VideoPartDriver:
+    """Wraps one panel of the tab (sequence, batch, experiment, motion prep, readiness, ...)."""
 
-__all__ = ["VideoTabDriver", "drive"]
+    def __init__(self, part: Any) -> None:
+        self.tab = part  # the wrapped panel, under the name the descriptors read
+
+    accept_media = _Call("_accept_media")
+    candidate_widgets = _Call("_candidate_widgets")
+    capture_storyboard = _Call("_capture_storyboard")
+    changed = _Call("_changed")
+    duplicate_row = _Call("_duplicate_row")
+    fill_defaults = _Call("_fill_defaults")
+    layout_frames = _Call("_layout_frames")
+    move_row = _Call("_move_row")
+    on_cancel = _Call("_on_cancel")
+    on_clear = _Call("_on_clear")
+    on_exclude_blocked = _Call("_on_exclude_blocked")
+    on_prepare = _Call("_on_prepare")
+    on_preview = _Call("_on_preview")
+    on_progress = _Call("_on_progress")
+    on_queue = _Call("_on_queue")
+    on_review_clicked = _Call("_on_review_clicked")
+    on_scale = _Call("_on_scale")
+    on_select_folder = _Call("_on_select_folder")
+    on_selection = _Call("_on_selection")
+    preview_storyboard = _Call("_preview_storyboard")
+    read_form = _Call("_read_form")
+    relevant = _Call("_relevant")
+    remove_row = _Call("_remove_row")
+    review_job_id = _Call("_review_job_id")
+    rows = _Call("_rows")
+    runner = _Call("_runner")
+    runs = _Call("_runs")
+    save_storyboard = _Call("_save_storyboard")
+    select_length = _Call("_select_length")
+    session = _Call("_session")
+    thumb_labels = _Call("_thumb_labels")
+    thumb_runner = _Call("_thumb_runner")
+    use_selected_workflow = _Call("_use_selected_workflow")
+    vars = _Call("_vars")
+
+
+drive = VideoTabDriver
+drive_part = VideoPartDriver
+
+__all__ = ["VideoPartDriver", "VideoTabDriver", "drive", "drive_part"]
