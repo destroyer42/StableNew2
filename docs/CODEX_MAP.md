@@ -49,7 +49,7 @@ Ratcheted controllers may only shrink.
 
 ## Documentation authority
 
-`AGENTS.md`, then `STATUS.md`, then this map and the relevant section of `docs/ARCHITECTURE_v2.6.md` and
-`docs/StableNew_Coding_and_Testing_v2.6.md`; open work: [roadmap](roadmap/ROADMAP.md)
-([video](roadmap/packages-video.md), [audit](roadmap/packages-audit.md), [phone](roadmap/packages-phone.md); its research:
-[1](roadmap/research/video_pathway.md) [2](roadmap/research/video_64gb.md) [3](roadmap/research/repo_audit.md) [4](roadmap/research/phone_redesign.md) [5](roadmap/research/token_use.md) [6](roadmap/research/job_database_trim.md) [7](roadmap/research/phone_upload.md)). Use Git history only when these fall short.
+`AGENTS.md`, `STATUS.md`, this map, then the relevant section of `docs/ARCHITECTURE_v2.6.md` and
+`docs/StableNew_Coding_and_Testing_v2.6.md`; open: [roadmap](roadmap/ROADMAP.md)
+([video](roadmap/packages-video.md), [audit](roadmap/packages-audit.md), [phone](roadmap/packages-phone.md); research:
+[1](roadmap/research/video_pathway.md) [2](roadmap/research/video_64gb.md) [3](roadmap/research/repo_audit.md) [4](roadmap/research/phone_redesign.md) [5](roadmap/research/token_use.md) [6](roadmap/research/job_database_trim.md) [7](roadmap/research/phone_upload.md)). Git history: last resort.
