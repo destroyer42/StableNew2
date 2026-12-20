@@ -55,7 +55,8 @@ def check_thresholds(
     scored = [b for b in NO_CUT_BUCKETS if given.get(b) is not None]
     if scored:
         raise PlanRefused(f"{scored} views have no score cut: leave them out or give none")
-    return {b: None if given.get(b) is None else float(given[b]) for b in BUCKETS}
+    cuts = {b: given.get(b) for b in BUCKETS}
+    return {b: None if cut is None else float(cut) for b, cut in cuts.items()}
 
 
 def _first_failure(

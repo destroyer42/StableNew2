@@ -17,7 +17,7 @@ FRAMING_SHARE = {"close_up": 0.20, "waist_up": 0.35, "body": 0.45}
 # What a plan made before the held-out number was saved in it holds out at export.
 LEGACY_HELD_OUT = 4
 DEFAULT_HELD_OUT = 10
-# Body shots always wear one of these, whatever the spec lists for the closer framings.
+# The shipped wording for body shots. A spec may list its own as ``body_outfits``.
 BODY_OUTFITS = (
     "wearing a fitted thin opaque dark grey athletic T-shirt and black leggings",
     "wearing a fitted thin opaque navy sports top and black knee-length sports shorts",
@@ -163,16 +163,17 @@ def _require_spec(spec: Mapping[str, Any]) -> tuple[int, int]:
         raise PlanRefused("held_out must be a whole number of 0 or more")
     total = 2 * (count + held_out)
     cap = int(total * VALUE_CAP)
-    for name in LISTS:
-        values = list(spec[name])
+    body = split(total, FRAMING_SHARE)["body"]
+    # ``outfits`` dress the closer framings, ``body_outfits`` the body shots.
+    lists = {name: (spec[name], total) for name in LISTS}
+    lists["outfits"] = (spec["outfits"], total - body)
+    lists["body_outfits"] = (spec.get("body_outfits") or BODY_OUTFITS, body)
+    for name, (given, need) in lists.items():
+        values = list(given)
         if len(set(values)) != len(values):
             raise PlanRefused(f"{name} has a repeated value")
-        # Body shots take their clothes from the preset, so the spec's outfits cover the rest.
-        need = total - split(total, FRAMING_SHARE)["body"] if name == "outfits" else total
         if len(values) * cap < need:
             raise PlanRefused(f"{name} needs more values: none may be over 25% of the set")
-    if set(spec["outfits"]) & set(BODY_OUTFITS):
-        raise PlanRefused("outfits repeats a body-shot preset")
     return count, held_out
 
 
@@ -198,7 +199,8 @@ def build_plan(spec: Mapping[str, Any], *, root: Path = Path("."), seed: int = 0
         column = [values[i % len(values)] for i in range(length)]
         rng.shuffle(column)
         columns[ITEM_KEYS[name]] = column
-    body = [BODY_OUTFITS[i % len(BODY_OUTFITS)] for i in range(total - len(columns["clothes"]))]
+    presets = list(spec.get("body_outfits") or BODY_OUTFITS)
+    body = [presets[i % len(presets)] for i in range(total - len(columns["clothes"]))]
     rng.shuffle(body)
     closer, sports = iter(columns["clothes"]), iter(body)
     columns["clothes"] = [next(sports if framing == "body" else closer) for framing, _ in cells]

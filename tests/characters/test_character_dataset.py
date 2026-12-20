@@ -14,6 +14,7 @@ from src.characters.dataset.cull import check_thresholds, cull
 from src.characters.dataset.export import held_out_ids
 from src.characters.dataset.plan import (
     BODY_OUTFITS,
+    FRAMING_SHARE,
     PlanRefused,
     build_plan,
     caption_for,
@@ -94,6 +95,13 @@ def test_the_body_preset_is_fitted_opaque_sportswear_and_passes_the_word_check()
         assert "fitted thin opaque" in outfit and check_caption(outfit) == outfit
 
 
+def test_a_spec_may_choose_its_own_body_outfits(tmp_path: Path) -> None:
+    _plan(tmp_path)
+    own = [f"wearing own outfit {i}" for i in range(4)]
+    items = build_plan({**_spec(), "body_outfits": own}, root=tmp_path)["items"]
+    assert {item["clothes"] for item in items if item["framing"] == "body"} == set(own)
+
+
 def test_forty_training_and_ten_held_out_are_kept_of_a_hundred(tmp_path: Path) -> None:
     plan = _plan(tmp_path, 40)
     result = cull(plan, _good_records(plan), THRESHOLDS)
@@ -111,7 +119,8 @@ def test_a_plan_without_saved_shares_keeps_the_mix_it_was_made_with(
 ) -> None:
     with monkeypatch.context() as patched:
         old = {"close_up": 0.20, "waist_up": 0.50, "body": 0.30}
-        patched.setattr("src.characters.dataset.plan.FRAMING_SHARE", old)
+        for framing, share in old.items():
+            patched.setitem(FRAMING_SHARE, framing, share)
         plan = _plan(tmp_path, 40)
     del plan["framing_share"], plan["held_out"]
     result = cull(plan, _good_records(plan), THRESHOLDS)
