@@ -52,7 +52,6 @@ from src.app.phone_control.clip_sets import (
     rerun_set,
 )
 from src.app.phone_control.continue_sets import WORD_LIMITS, ContinueAsk, continue_set
-from src.video.scene_prompt_clean import clip_scene_from_picture_prompt, terms_of
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -131,6 +130,7 @@ from src.video.motion_rerun import (
     sha256_verifier,
 )
 from src.video.rife_runtime import find_rife_executable
+from src.video.scene_prompt_clean import clip_scene_from_picture_prompt, terms_of
 from src.video.video_workflow_intent import WARNING_SURFACE_FIELD
 from src.video.wan_helper_loras import HELPER_LORAS_KEY, helper_slots
 from src.video.workflow_frame_count import frame_count_policy

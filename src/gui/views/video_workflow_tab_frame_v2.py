@@ -109,6 +109,7 @@ from src.gui.views.video_workflow_motion_intent_v2 import MotionIntentPanel
 from src.gui.views.video_workflow_motion_library_panel_v2 import WorkflowMotionLibraryPanel
 from src.gui.views.video_workflow_motion_prep_panel_v2 import WorkflowMotionPreparationPanel
 from src.gui.views.video_workflow_motion_readiness_panel_v2 import WorkflowMotionReadinessPanel
+from src.gui.views.video_workflow_negative_box import show_negative_box
 from src.gui.views.video_workflow_rate_review_v2 import RateReviewSection
 from src.gui.views.video_workflow_recent_outputs_panel_v2 import WorkflowRecentOutputsPanel
 from src.gui.views.video_workflow_recipe_host import ClipRecipeBar, VideoRecipeHost
@@ -166,7 +167,6 @@ from src.video.driver_intent import (
 )
 from src.video.licence_attestation import ATTESTATION_KEY
 from src.video.make_modes import MakeCard, cards_for
-from src.gui.views.video_workflow_negative_box import show_negative_box
 from src.video.motion_alignment_support import (
     OUTCOME_FIELD,
     OUTCOME_STALE,

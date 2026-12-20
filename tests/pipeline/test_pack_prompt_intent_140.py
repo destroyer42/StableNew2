@@ -15,7 +15,6 @@ import pytest
 
 from src.pipeline import resolution_layer as rl
 from src.pipeline.prompt_pack_parser import PackRow
-from src.utils.negative_helpers_v2 import dedupe_prompt_terms
 from src.pipeline.resolution_layer import (
     PackPromptIntent,
     PromptResolution,
@@ -25,6 +24,7 @@ from src.pipeline.resolution_layer import (
 )
 from src.prompting.prompt_adaptation import KIND_ACTOR, KIND_PACK, KIND_STYLE
 from src.utils.embedding_prompt_utils import render_embedding_invocation
+from src.utils.negative_helpers_v2 import dedupe_prompt_terms
 
 
 def _legacy_resolve_from_pack(

@@ -21,10 +21,10 @@ from src.app.site_phone_video import phone_file_specs, phone_specs
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.video_workflow_controller import VideoWorkflowController
 from src.video.licence_attestation import declared_attestation
-from src.video.video_workflow_intent import negative_prompt_has_no_effect
 from src.video.make_modes import build_mode_catalog, mode_engine, phone_supports
 from src.video.motion_intent import LengthPolicy, duration_options, length_policy
 from src.video.motion_presets import PRESETS
+from src.video.video_workflow_intent import negative_prompt_has_no_effect
 from src.video.wan_helper_loras import accepts_helper_loras
 from src.video.workflow_contracts import WorkflowSpec
 from src.video.workflow_picker import recommended_workflow_id
