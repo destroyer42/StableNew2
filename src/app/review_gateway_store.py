@@ -272,6 +272,7 @@ CREATE INDEX IF NOT EXISTS published_path ON published (rel_path, state, at);
 CREATE INDEX IF NOT EXISTS published_sent ON published (kind, at) WHERE state = 'published';
 CREATE INDEX IF NOT EXISTS published_missing ON published (at) WHERE state = 'missing';
 -- PHONE-FAST: images whose phone rendition has been sent (a table, so an older app's inserts still work).
+-- PHONE-UX-26A: and clips that have their phone-sized version, or can get none.
 CREATE TABLE IF NOT EXISTS renditions (library_id TEXT PRIMARY KEY);
 -- PHONE-FAST: images already looked at for the input image they were made from.
 CREATE TABLE IF NOT EXISTS input_checked (library_id TEXT PRIMARY KEY);
@@ -660,13 +661,13 @@ class SyncLedger:
         with self._transaction() as db:
             db.execute("INSERT OR IGNORE INTO renditions VALUES (?)", (library_id,))
 
-    def without_rendition(self, limit: int) -> list[str]:
-        """Published images not yet sent with a phone rendition, newest first."""
+    def without_rendition(self, limit: int, *, kind: str = "image") -> list[str]:
+        """Published items of a kind not yet sent with a phone rendition, newest first."""
 
         rows = self._read(
-            "SELECT library_id FROM published WHERE state = 'published' AND kind = 'image'"
+            "SELECT library_id FROM published WHERE state = 'published' AND kind = ?"
             " AND library_id NOT IN (SELECT library_id FROM renditions) ORDER BY at DESC LIMIT ?",
-            (limit,),
+            (kind, limit),
         )
         return [str(row["library_id"]) for row in rows]
 
