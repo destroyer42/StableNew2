@@ -142,13 +142,44 @@ def test_more_offers_update_the_pc_to_a_phone_paired_for_it(phone, gateway) -> N
     expect(hook(phone, "core.title")).to_have_text(label("core.tab.more"))
 
 
-def test_settings_opened_from_home_goes_back_home(phone, gateway) -> None:
-    pair(phone, gateway)
+def test_home_leaves_lanes_settings_and_the_update_to_their_own_places(phone, gateway) -> None:
+    gateway.pc_status(HEAD, MAIN)
+    gateway.publish("one")
+    pair(phone, gateway, scopes=("review", "queue", "admin"))
 
-    hook(phone, "core.settings").click()
-    expect(hook(phone, "core.title")).to_have_text(label("core.settings"))
-    hook(phone, "core.back").click()
+    expect(hook(phone, "inbox.review-all")).to_be_visible()
+    for name in ("core.settings", "status.update-pc"):
+        expect(hook(phone, name)).to_have_count(0)
+    expect(phone.locator("#view")).not_to_contain_text(TABS["lanes"])
+
+
+def test_continue_opens_the_run_and_the_picture_the_owner_left(phone, gateway) -> None:
+    for name in ("one", "two", "three"):
+        gateway.publish(name)
+    pair(phone, gateway)
+    expect(hook(phone, "inbox.continue")).to_have_count(0)  # nothing has been left yet
+
+    hook(phone, "inbox.review-all").click()
+    ready(phone)
+    hook(phone, "triage.next").click()
+    ready(phone)
+    left = phone.evaluate("location.hash")
+    tab_home = "location.hash = '#/'"
+    phone.evaluate(tab_home)
+    phone.reload()
+
+    hook(phone, "inbox.continue").click()
+    ready(phone)
+    assert phone.evaluate("location.hash") == left
+    expect(hook(phone, "triage.position")).to_contain_text("2 / 3")
+
+    for _ in range(2):  # to the end of the run
+        hook(phone, "triage.keep").click()
+        phone.wait_for_timeout(400)
+    expect(hook(phone, "triage.summary")).to_be_visible()
+    phone.evaluate(tab_home)
     expect(hook(phone, "core.title")).to_have_text(label("core.review"))
+    expect(hook(phone, "inbox.continue")).to_have_count(0)
 
 
 def test_the_tab_bar_makes_way_for_an_item_and_for_pairing(phone, gateway) -> None:
