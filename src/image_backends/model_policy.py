@@ -154,6 +154,9 @@ LORA_POLICY_FLUX1_NAMED = "flux1_explicit_metadata"
 LORA_POLICIES_NEVER_TRIMMED = frozenset(
     {LORA_POLICY_ZIMAGE_PINNED, LORA_POLICY_ZIMAGE_NAMED, LORA_POLICY_FLUX1_NAMED}
 )
+#: A pack LoRA whose file does not say which model it is for is left out with a visible note, so the job still runs. (Klein's
+#: published contract keeps such a LoRA and refuses the job.) One typed into the prompt text is always refused instead.
+LORA_POLICIES_UNPROVEN_LEFT_OUT = frozenset({LORA_POLICY_ZIMAGE_NAMED, LORA_POLICY_FLUX1_NAMED})
 
 STAGE_TXT2IMG = "txt2img"
 STAGE_IMG2IMG = "img2img"

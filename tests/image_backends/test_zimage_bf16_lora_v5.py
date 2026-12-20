@@ -13,7 +13,7 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V3,
     ZIMAGE_BF16_PROFILE_V4,
     ZIMAGE_BF16_PROFILE_V5,
-    ZIMAGE_BF16_PROFILE_V6,
+    ZIMAGE_BF16_PROFILE_V7,
     ZIMAGE_PROFILE_V3,
     ZIMAGE_PROFILE_V6,
     ZImageProfileError,
@@ -26,7 +26,7 @@ from src.image_backends.model_policy import resolve_model_policy
 from src.image_backends.model_policy_lora import assess_lora_selection
 from src.pipeline.cli_njr_builder import build_cli_njr
 
-FULL = ZIMAGE_BF16_PROFILE_V6  # what fresh work freezes
+FULL = ZIMAGE_BF16_PROFILE_V7  # what fresh work freezes
 MODEL = FULL.transformer.filename
 FIRST, SECOND = (asset.logical_name for asset in FULL.loras)
 BASE = "a ceramic teapot on a table"
@@ -114,7 +114,7 @@ def test_pinned_loras_within_bounds_compile_and_pass_admission(tags):
 @pytest.mark.parametrize(
     "extra,reason",
     [
-        (tag("adapter", 0.8), "LoRA 'adapter' is not pinned"),
+        (tag("adapter", 0.8), "LoRA 'adapter' is not verified for Z-Image-Turbo"),
         (f"{tag(FIRST, 0.4)} {tag(FIRST, 0.4)}", "requested more than once"),
         (f"{tag(FIRST, 0.4)} {tag(SECOND, 0.4)} {tag('c', 0.4)}", "admits at most 2"),
         (tag(FIRST, 0.3), "outside 0.4 to 1"),

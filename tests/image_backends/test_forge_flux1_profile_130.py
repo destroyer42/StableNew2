@@ -21,7 +21,7 @@ from src.image_backends.forge_flux1_profile import (
     FLUX1_DEV_PROFILE_V1 as P,
 )
 from src.image_backends.forge_flux1_profile import (
-    FLUX1_DEV_PROFILE_V2 as LATEST,
+    FLUX1_DEV_PROFILE_V3 as LATEST,
 )
 from src.image_backends.forge_flux1_profile import (
     FLUX1_PROFILE_ID,
@@ -172,7 +172,7 @@ def test_the_gui_projection_for_the_exact_klein_and_sdxl_names_is_unchanged():
 def test_only_the_exact_frozen_reference_resolves():
     assert resolve_flux1_reference({"id": FLUX1_PROFILE_ID, "version": 1}) is P
     assert resolve_model_profile({"image": {"model_profile": P.reference()}}) is P
-    assert resolve_flux1_reference({"id": FLUX1_PROFILE_ID, "version": 2}) is LATEST
+    assert resolve_flux1_reference({"id": FLUX1_PROFILE_ID, "version": 3}) is LATEST
     for bad in (
         {"id": FLUX1_PROFILE_ID, "version": 3},
         {"id": FLUX1_PROFILE_ID, "version": "1"},

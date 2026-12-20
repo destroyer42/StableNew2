@@ -9,10 +9,10 @@ import pytest
 from src.image_backends.exact_model_profile import model_profile_for_model, resolve_model_profile
 from src.image_backends.forge_zimage_profile import (
     SAMPLING_OPTIONS,
-    ZIMAGE_BF16_PROFILE_V6,
+    ZIMAGE_BF16_PROFILE_V7,
     ZIMAGE_PROFILE_V1,
     ZIMAGE_PROFILE_V2,
-    ZIMAGE_PROFILE_V7,
+    ZIMAGE_PROFILE_V8,
     ZImageProfileError,
     apply_zimage_compile_policy,
     validate_zimage_njr,
@@ -27,8 +27,8 @@ from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 from src.services.model_file_health import _profile_modules
 
-FULL = ZIMAGE_BF16_PROFILE_V6
-FP8 = ZIMAGE_PROFILE_V7
+FULL = ZIMAGE_BF16_PROFILE_V7
+FP8 = ZIMAGE_PROFILE_V8
 MODEL = FULL.transformer.filename
 
 
@@ -118,7 +118,7 @@ def test_fresh_work_freezes_the_full_profile_under_the_lock(adetailer):
 def test_the_fp8_file_is_unchanged():
     record = _record(FP8.transformer.filename)
     assert record.backend_options["image"]["model_profile"] == FP8.reference()
-    assert FP8.reference() == {"id": "z_image_turbo_fp8_scaled", "version": 7}
+    assert FP8.reference() == {"id": "z_image_turbo_fp8_scaled", "version": 8}
     for old in (ZIMAGE_PROFILE_V1, ZIMAGE_PROFILE_V2):
         assert resolve_model_profile({"image": {"model_profile": old.reference()}}) is old
         assert old.qualification_status == "one_generation_observed; INSTRUMENTATION_GAP"

@@ -208,7 +208,7 @@ def assess_pack_readiness(
             incomplete = True
         if plan.adaptable and profile is not None:
             for variant in _variants(plan.positive_text, matrix_values):
-                message = profile_prompt_refusal(profile, variant)
+                message = profile_prompt_refusal(profile, variant, lora_resolver)
                 if message:
                     refusals.append(f"row {int(getattr(slot, 'index', 0)) + 1}: {message}")
                     break

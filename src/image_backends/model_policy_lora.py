@@ -61,6 +61,8 @@ class LoraAssessment:
     #: "incompatible", "conflicting"), straight from the existing evaluator. Only "incompatible" is a definitive
     #: negative; "unverified" (absent/stale/generic evidence) and "conflicting" are never a basis to delete a LoRA.
     statuses: dict[str, str] = field(default_factory=dict)
+    #: LoRAs the registry could not tie to one file, so nothing was read about their model.
+    not_located: frozenset[str] = frozenset()
 
     @property
     def blocked(self) -> bool:
@@ -72,6 +74,10 @@ _METADATA_RULES = {
     LORA_POLICY_KLEIN_4B_EXPLICIT: KLEIN_4B_RULE,
     LORA_POLICY_FLUX1_NAMED: FLUX1_RULE,
 }
+
+
+def _not_located(decisions: Sequence[KleinLoraDecision]) -> frozenset[str]:
+    return frozenset(item.name for item in decisions if not item.runnable and not item.sha256)
 
 
 def assess_lora_selection(
@@ -108,6 +114,7 @@ def assess_lora_selection(
             not_verified=sum(1 for decision in decisions if not decision.runnable),
             annotations=annotations,
             statuses=statuses,
+            not_located=_not_located(decisions),
             problems=tuple(problems),
             blocking=(
                 "This LoRA selection would be rejected before generation: " + "; ".join(problems) if problems else ""
@@ -182,6 +189,7 @@ def _assess_zimage_named(
             for decision in decisions
         },
         statuses={decision.name: decision.status.value for decision in decisions},
+        not_located=_not_located(decisions),
         problems=tuple(problems),
         blocking="This LoRA selection would be rejected before generation: " + "; ".join(problems) if problems else "",
     )

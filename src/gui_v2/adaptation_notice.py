@@ -28,6 +28,16 @@ _PHRASES = {
     "negative_embedding_dropped_unsupported": "embeddings omitted",
     "lora_dropped_unsupported": "LoRAs omitted",
 }
+_LORA_WRONG_MODEL = "LoRA left out: made for another model"
+#: Why a LoRA of unknown family was left out, and what the owner can do about it.
+_LORA_LEFT_OUT = {
+    "model_not_named": (
+        "LoRA left out: its file does not say which model it was made for (to use it, add a <LoRA name>.civitai.info "
+        "file next to it that names the model, then refresh the LoRA list)"
+    ),
+    "not_located": "LoRA left out: its file was not found, or two files share the name (refresh the LoRA list)",
+    "conflicting": "LoRA left out: its file names more than one model (correct its .civitai.info file)",
+}
 #: Prompt channels the compiler cleared for the target (never their content), by the setting that carried them. The
 #: global negative is deliberately absent: whether it was omitted by adaptation is stated by its own operation, so a
 #: stored-but-disabled global negative is never described as omitted.
@@ -75,6 +85,7 @@ def compact_adaptation_notice(manifest: Mapping[str, Any] | None) -> str:
     sizes: list[
         str
     ] = []  # named with their values and shown first, so a cut-off line never hides the swap
+    lora_notes: list[str] = []  # shown right after the size, for the same reason
     for operation in operations:
         if not isinstance(operation, Mapping):
             continue
@@ -96,12 +107,26 @@ def compact_adaptation_notice(manifest: Mapping[str, Any] | None) -> str:
             ):
                 settings.append(name)
             continue
+        if code in {"lora_dropped_incompatible", "style_lora_dropped_incompatible"}:
+            lora_notes.append(_LORA_WRONG_MODEL)
+            continue
+        if code in {"lora_dropped_unverified", "style_lora_dropped_unverified"}:
+            details = operation.get("details")
+            cause = str(details.get("cause") or "") if isinstance(details, Mapping) else ""
+            lora_notes.append(_LORA_LEFT_OUT.get(cause, _LORA_LEFT_OUT["model_not_named"]))
+            continue
         phrase = _PHRASES.get(code)
         if phrase and phrase not in phrases:
             phrases.append(phrase)
     if settings:
         phrases.append("profile values set: " + ", ".join(dict.fromkeys(settings)))
-    phrases[:0] = dict.fromkeys(sizes)
+    phrases[:0] = dict.fromkeys(
+        sizes
+        + [
+            f"{lora_notes.count(note)} x {note}" if lora_notes.count(note) > 1 else note
+            for note in lora_notes
+        ]
+    )
     if not phrases:
         return ""
     shown = phrases[:_MAX_PHRASES]

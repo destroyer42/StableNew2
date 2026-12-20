@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Container, Mapping
 from typing import Any
 
 from src.image_backends.comfy_qwen_image_profile import (
@@ -27,8 +27,18 @@ from src.image_backends.diffusers_ideogram4_profile import (
 from src.image_backends.forge_flux1_profile import (
     FLUX1_PROFILE_IDS,
     Flux1Profile,
+    Flux1ProfileError,
     resolve_flux1_reference,
     validate_flux1_intent,
+)
+from src.image_backends.forge_klein_lora import (
+    FLUX1_RULE,
+    ZIMAGE_TURBO_RULE,
+    LoraResolver,
+    RegistryLoraResolver,
+    extract_lora_tags,
+    lora_fit_problems,
+    resolver_for_rule,
 )
 from src.image_backends.forge_klein_profile import (
     KleinProfile,
@@ -103,6 +113,7 @@ def validate_profile_njr(njr: Any) -> None:
     before JobService admission. Klein's NJR validation needs live backend evidence and stays with the backend.
     """
     validate_zimage_njr(njr)
+    _refuse_unproven_typed_loras(njr)
     validate_ideogram4_njr(njr)
     validate_qwen_image_njr(njr)
     validate_sdxl_comfy_njr(
@@ -110,7 +121,52 @@ def validate_profile_njr(njr: Any) -> None:
     )  # PR-IMG-COMFY-381: an ordinary checkpoint bound for the comfyui backend
 
 
-def profile_prompt_refusal(profile: ExactModelProfile | None, text: str) -> str | None:
+def _typed_lora_refusal(
+    profile: ExactModelProfile | None,
+    text: str,
+    resolver: LoraResolver | None,
+    declared: Container[tuple[str, float]] = (),
+) -> str | None:
+    """Why a ``<lora:...>`` tag in this prompt text may not run on a model that asks for named LoRAs, or ``None``.
+
+    ``declared`` tags come from the pack's own LoRA list, which the compiler has already judged.
+    """
+    if isinstance(profile, Flux1Profile) and profile.max_loras:
+        rule, pins = FLUX1_RULE, frozenset[str]()
+    elif isinstance(profile, ZImageProfile) and profile.admits_named_loras:
+        rule, pins = ZIMAGE_TURBO_RULE, frozenset(asset.logical_name for asset in profile.loras)
+    else:
+        return None
+    tags, malformed = extract_lora_tags(text)
+    typed = [tag for tag in tags if tag.name not in pins and (tag.name, tag.weight) not in declared]
+    problems = [f"malformed LoRA tag {tag!r}" for tag in malformed]
+    if isinstance(profile, Flux1Profile) and len(tags) > profile.max_loras:
+        problems.append(
+            f"{len(tags)} LoRAs are requested but this model takes at most {profile.max_loras}"
+        )
+    if typed:
+        # The saved LoRA list only: no scan or hashing here. The backend reads it afresh before it generates.
+        resolve = resolver_for_rule(resolver or RegistryLoraResolver(cache_only=True), rule)
+        assert resolve is not None
+        problems.extend(lora_fit_problems([resolve(tag.name) for tag in typed], rule))
+    return "; ".join(problems) or None
+
+
+def _refuse_unproven_typed_loras(njr: Any) -> None:
+    text = str(getattr(njr, "positive_prompt", "") or "")
+    if "<" not in text:
+        return
+    profile = resolve_model_profile(getattr(njr, "backend_options", None))
+    declared = {(str(tag.name), float(tag.weight)) for tag in getattr(njr, "lora_tags", None) or ()}
+    refusal = _typed_lora_refusal(profile, text, None, declared)
+    if refusal:
+        error = ZImageProfileError if isinstance(profile, ZImageProfile) else Flux1ProfileError
+        raise error(refusal)
+
+
+def profile_prompt_refusal(
+    profile: ExactModelProfile | None, text: str, lora_resolver: LoraResolver | None = None
+) -> str | None:
     """The exact profile's own refusal of one *executable* positive prompt, or ``None``.
 
     Reuses the profile validator the compiler applies (never a second parser). Only Z-Image validates prompt text
@@ -125,12 +181,12 @@ def profile_prompt_refusal(profile: ExactModelProfile | None, text: str) -> str 
             return str(exc)
         return None
     if not isinstance(profile, ZImageProfile):
-        return None
+        return _typed_lora_refusal(profile, text, lora_resolver)
     try:
         validate_zimage_config({}, prompt=text, profile=profile)
     except ZImageProfileError as exc:
         return str(exc)
-    return None
+    return _typed_lora_refusal(profile, text, lora_resolver)
 
 
 def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
