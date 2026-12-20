@@ -24,7 +24,8 @@ It builds on CHAR-LIB (`CHAR-LIB_character_library_design.md`, sections 4.1 and 
 
 - Characters are AI-generated adults only. Never a real person's likeness, and nothing involving minors. A character cannot leave
   the set-up step until both points are confirmed on its record.
-- Data-set pictures are clothed and non-sexual. Body shots use fitted, thin, opaque sportswear.
+- Users choose their own data-set pictures. The app does not inspect or judge what a picture shows; scores measure the face only.
+- The presets that come with the app are clothed; their body shots use fitted, thin, opaque sportswear. They are a starting point.
 - Nothing in this feature deletes pictures, clips or checkpoints, and no existing default changes.
 - The face models used for scoring (InsightFace) are licensed for non-commercial research only.
 
@@ -105,8 +106,8 @@ beside those CHAR-LIB 4.1 already lists:
 9. **Extra pictures and weight per group (package 6).** A character's data set can get more pictures later, marked by group: face
    close-ups, waist-up, body, hands, feet. Each group has a weight, which the trainer adapter turns into repeats. The adjusted set
    is a new step run and trains a new version from the start; the earlier LoRA stays registered beside it. The first training uses
-   the plain mix, so that it shows what needs fixing. Added pictures follow section 1 and the same blind rating. Hand and foot
-   pictures with wrong fingers or toes are rejected, because the LoRA would learn them. Continuing a finished LoRA, or stacking a
+   the plain mix, so that it shows what needs fixing. Added pictures go through the same blind rating. The owner should
+   reject hand and foot pictures with wrong fingers or toes, because the LoRA would learn them. Continuing a finished LoRA, or stacking a
    second small one, is not part of this package.
 
 ## 6. Screens
