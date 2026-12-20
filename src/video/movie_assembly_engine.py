@@ -232,6 +232,11 @@ def stage_still(source: Path, target: Path) -> None:
     """Write ``source`` as an RGB PNG the way it is displayed: EXIF rotation applied, transparency over black."""
 
     with Image.open(source) as image:
+        if _is_plain_rgb_png(image):
+            _link_or_copy_still(
+                source, target
+            )  # already what this would write: no decode and re-encode
+            return
         oriented = ImageOps.exif_transpose(image)
         if oriented.mode in ("RGBA", "LA", "PA") or "transparency" in oriented.info:
             rgba = oriented.convert("RGBA")
@@ -240,6 +245,24 @@ def stage_still(source: Path, target: Path) -> None:
         else:
             frame = oriented.convert("RGB")
         frame.save(target, format="PNG", compress_level=1)
+
+
+def _is_plain_rgb_png(image: Image.Image) -> bool:
+    """An opaque RGB PNG with no EXIF rotation: ``stage_still`` would write the same pixels (header read only)."""
+
+    return (
+        image.format == "PNG"
+        and image.mode == "RGB"
+        and "transparency" not in image.info
+        and not image.getexif().get(0x0112)
+    )
+
+
+def _link_or_copy_still(source: Path, target: Path) -> None:
+    try:
+        os.link(source, target)
+    except OSError:
+        shutil.copyfile(source, target)
 
 
 def _check_cancel(cancel_token: CancelToken | None) -> None:
@@ -336,8 +359,12 @@ def run_movie_assembly(
     hash_file: Any = sha256_of,
     job_id: str = "",
     manifest_extra: Mapping[str, Any] | None = None,
+    verify_inputs: bool = True,
 ) -> MovieAssemblyOutcome:
     """Produce the movie a frozen spec describes under ``run_dir``.
+
+    ``verify_inputs=False`` skips the re-hash of every clip: only for a caller that froze the spec in the same call
+    (VIDEO-GAPS), where that pass would read each frame a second time seconds after the freeze hashed it.
 
     Raises ``MovieAssemblyInputError`` for a changed input, ``CancellationError`` on cancel and ``MovieAssemblyError``
     for anything else; no partial output is left behind in any of these cases.
@@ -351,7 +378,8 @@ def run_movie_assembly(
     except MovieAssemblySpecError as exc:
         raise MovieAssemblyError(str(exc)) from exc
     _check_cancel(cancel_token)
-    verify_assembly_inputs(spec, hash_file=hash_file)
+    if verify_inputs:
+        verify_assembly_inputs(spec, hash_file=hash_file)
     _check_cancel(cancel_token)
     executable = ffmpeg if ffmpeg is not None else require_ffmpeg()
 

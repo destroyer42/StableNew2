@@ -29,6 +29,7 @@ from typing import Any
 from src.app.phone_control import learning
 from src.app.phone_control.plan import ActionRefused, ControlContext
 from src.app.review_gateway_protocol import ControlRequest
+from src.learning import experiment_abandon as abandon
 from src.learning import phone_experiment
 from src.learning import phone_open as work
 from src.learning.learning_digest import KIND_FINISH_OR_CLOSE, proposal_id_for
@@ -43,9 +44,10 @@ ACT_RATE_ALL = "rate_all"
 ACT_CLOSE = "close"
 ACT_CLOSE_ALL = "close_all"
 ACT_REOPEN = "reopen"
-OPEN_ACTS = frozenset({ACT_RATE, ACT_RATE_ALL, ACT_CLOSE, ACT_CLOSE_ALL, ACT_REOPEN})
+ACT_ABANDON = "abandon"  # LEARNED-1: close an open experiment as abandoned, finished or not
+OPEN_ACTS = frozenset({ACT_RATE, ACT_RATE_ALL, ACT_CLOSE, ACT_CLOSE_ALL, ACT_REOPEN, ACT_ABANDON})
 #: Never taken as a ``queue`` step (made while the PC was away): a close is always shown to the owner first.
-CONFIRMED_ACTS = frozenset({ACT_CLOSE, ACT_CLOSE_ALL})
+CONFIRMED_ACTS = frozenset({ACT_CLOSE, ACT_CLOSE_ALL, ACT_ABANDON})
 
 #: The phone's list of experiments; the rest are counted and left to the PC.
 MAX_ITEMS = 60
@@ -192,6 +194,7 @@ def entry(item: work.OpenItem, found: Parts) -> dict[str, Any]:
         "revision": item.revision,
         "rate": rate_state(item, task),
         "task": task,
+        "abandon": item.abandon,
     }
 
 
@@ -202,7 +205,9 @@ def card_block(survey: work.Survey, found: Parts) -> dict[str, Any]:
     offer = [
         item for item, row in zip(survey.items, entries, strict=True) if row["rate"] == RATE_OFFER
     ]
-    finished = [item for item in survey.items if item.state == work.STATE_FINISHED]
+    finished = [
+        item for item in survey.items if item.state == work.STATE_FINISHED and not item.abandon
+    ]
     return {
         "awaiting": sum(item.state == work.STATE_AWAITING for item in survey.items),
         "finished": len(finished),
@@ -236,11 +241,19 @@ def _names(items: Sequence[work.OpenItem]) -> list[str]:
     return shown
 
 
+def _history() -> abandon.HistoryLookup | None:
+    return abandon.default_lookup()
+
+
+def _item_of(store: Any, records: Path | None, experiment_id: str) -> work.OpenItem | None:
+    return work.item_of(store, records, experiment_id, _history())
+
+
 def _one(
     found: Parts,
     experiment_id: str,
     revision: str,
-    lookup: Callable[..., work.OpenItem | None] = work.item_of,
+    lookup: Callable[..., work.OpenItem | None] = _item_of,
 ) -> work.OpenItem:
     item = lookup(found.store, found.records, experiment_id)
     if item is None:
@@ -268,14 +281,17 @@ def plan(context: ControlContext, request: ControlRequest, written: Callable[[],
     try:
         if act == ACT_REOPEN:
             return _reopen(found, experiment, written)
-        if act in (ACT_RATE, ACT_CLOSE):
+        if act in (ACT_RATE, ACT_CLOSE, ACT_ABANDON):
             if not experiment:
                 raise ActionRefused("setting_invalid")
-            if act == ACT_CLOSE and _closed_here(found, experiment):
+            if act in (ACT_CLOSE, ACT_ABANDON) and _closed_here(found, experiment):
                 return _already_closed(experiment)
             if act == ACT_RATE:
                 return _rate(found, _one(found, experiment, revision, work.rate_item_of), written)
-            return _close(found, _one(found, experiment, revision), written)
+            item = _one(found, experiment, revision)
+            if act == ACT_ABANDON or item.abandon:
+                return _abandon(found, item, written)
+            return _close(found, item, written)
         if act in (ACT_RATE_ALL, ACT_CLOSE_ALL):
             return _bulk(found, act, revision, written)
     except ActionRefused:
@@ -342,7 +358,9 @@ def _close(found: Parts, item: work.OpenItem, written: Callable[[], None]) -> Op
 
     def apply(_receipt: str) -> Mapping[str, Any]:
         try:
-            result = work.close_one(found.store, found.records, item.experiment_id, item.revision)
+            result = work.close_one(
+                found.store, found.records, item.experiment_id, item.revision, lookup=_history()
+            )
         except work.OpenRefused as error:
             raise _refused(str(error)) from error
         finally:
@@ -368,8 +386,38 @@ def _close(found: Parts, item: work.OpenItem, written: Callable[[], None]) -> Op
     return OpenPlan(title, tuple(lines), (ACT_CLOSE, item.experiment_id, item.revision), apply)
 
 
+def _abandon(found: Parts, item: work.OpenItem, written: Callable[[], None]) -> OpenPlan:
+    """LEARNED-1: close as abandoned. Needs no finished generation; records the decision with its reason."""
+
+    def apply(_receipt: str) -> Mapping[str, Any]:
+        try:
+            result = work.abandon_one(
+                found.store, found.records, item.experiment_id, item.revision, lookup=_history()
+            )
+        except work.OpenRefused as error:
+            raise _refused(str(error)) from error
+        finally:
+            written()
+        done = (
+            "It was already closed." if result == "already" else f"Closed {item.name} as abandoned."
+        )
+        return {
+            "act": ACT_ABANDON,
+            "message": learning.plain(f"{done} Undo is under Closed from the phone.", 300),
+        }
+
+    lines = [
+        f"Closes {item.name} as abandoned: {item.label}.",
+        f"Recorded as a decision: {abandon.DEFAULT_REASON}.",
+        "No picture, rating or job is changed and nothing is deleted. Undo is under Closed from the phone.",
+    ]
+    return OpenPlan(
+        "Close as abandoned", tuple(lines), (ACT_ABANDON, item.experiment_id, item.revision), apply
+    )
+
+
 def _bulk(found: Parts, act: str, revision: str, written: Callable[[], None]) -> OpenPlan:
-    survey = work.survey(found.store, found.records)
+    survey = work.survey(found.store, found.records, _history())
     if act == ACT_RATE_ALL:
         chosen = [
             item
@@ -377,7 +425,9 @@ def _bulk(found: Parts, act: str, revision: str, written: Callable[[], None]) ->
             if rate_state(item, open_task(found, item.experiment_id)) == RATE_OFFER
         ]
     else:
-        chosen = [item for item in survey.items if item.state == work.STATE_FINISHED]
+        chosen = [
+            item for item in survey.items if item.state == work.STATE_FINISHED and not item.abandon
+        ]
     if not chosen:
         raise _refused("There is nothing left to do for these experiments.")
     if work.plan_revision(chosen) != revision:

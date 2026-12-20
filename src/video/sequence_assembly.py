@@ -329,6 +329,7 @@ def assemble_sequence_frames(
         cancel_token=cancel_token,
         job_id=job_id,
         manifest_extra=manifest_extra,
+        verify_inputs=False,  # VIDEO-GAPS: frozen (hashed) just above, in this call
     )
     if outcome.timeline.total_frames != len(frames) or outcome.timeline.fps != plan.fps:
         Path(outcome.output_path).unlink(missing_ok=True)

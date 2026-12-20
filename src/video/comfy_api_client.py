@@ -86,7 +86,7 @@ class ComfyApiClient:
     def get_system_stats(self, *, timeout: float = 5.0) -> dict[str, Any]:
         return self._get_json("/system_stats", timeout=timeout)
 
-    def get_object_info(self, *, timeout: float = 10.0) -> dict[str, Any]:
+    def get_object_info(self, *, timeout: float = 60.0) -> dict[str, Any]:
         return self._get_json("/object_info", timeout=timeout)
 
     def get_queue(self, *, timeout: float | tuple[float, float] = 5.0) -> dict[str, Any]:

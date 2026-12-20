@@ -329,6 +329,19 @@ def _gateway_sections(app: Any, catalog: Any, root: Path, records: Path, ledger:
         return None
     host = PhonePreviewHost(app, repository, records)
     context = ControlContext(app, host, repository, root, records, ledger)
+    try:  # LEARNED-2: the PC's Suggestions pane shows the same proven start pictures as the phone
+        from src.app.phone_control import learning_start
+
+        finder = learning_start.line_provider(context)
+        app.learned_start_lines = finder
+        app.learned_starts = (
+            finder  # the phone's loop and the PC's loop both hide a model card it cannot test
+        )
+        from src.app.phone_control.learning_test_pc import PcTester
+
+        app.learned_tester = PcTester(context, finder)  # LEARNED-3: the pane's Test it
+    except AttributeError:
+        pass
     return SectionPublisher(section_sources(context, catalog.sampler_names))
 
 

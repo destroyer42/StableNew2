@@ -318,7 +318,7 @@ def build_crash_bundle(
                     zf.writestr(
                         "metadata/gpu_snapshot.json", json.dumps(_anonymize(gpu_snapshot), indent=2)
                     )
-                _include_jsonl_logs(zf)
+                _include_jsonl_logs(zf, reason=reason)
                 _include_image_metadata(zf, image_roots)
                 if include_queue_state:
                     _include_queue_state(zf)
@@ -341,7 +341,8 @@ def _collect_process_inspector_lines() -> list[str]:
         return []
 
 
-def _include_jsonl_logs(zf: zipfile.ZipFile) -> None:
+def _include_jsonl_logs(zf: zipfile.ZipFile, *, reason: str = "") -> None:
+    stall = reason in _STALL_REASONS
     config = get_jsonl_log_config()
     path = config.path
     if not config.enabled or path is None:
@@ -355,9 +356,15 @@ def _include_jsonl_logs(zf: zipfile.ZipFile) -> None:
         for candidate in sorted(parent.glob(pattern)):
             if candidate.exists() and candidate not in log_files:
                 log_files.append(candidate)
+    if stall:
+        log_files = log_files[:_STALL_LOG_FILES]
     for log_path in log_files:
         try:
-            zf.writestr(f"logs/{log_path.name}", _redacted_log_tail(log_path))
+            if stall:
+                text = _redacted_log_tail(log_path, _STALL_LOG_TAIL_BYTES, yield_gil=True)
+            else:
+                text = _redacted_log_tail(log_path)
+            zf.writestr(f"logs/{log_path.name}", text)
         except Exception:
             logger.debug("Failed to include JSONL log %s in bundle", log_path)
 
@@ -366,7 +373,17 @@ def _include_jsonl_logs(zf: zipfile.ZipFile) -> None:
 _LOG_TAIL_BYTES = 20 * 1024 * 1024
 
 
-def _redacted_log_tail(log_path: Path, limit: int = _LOG_TAIL_BYTES) -> str:
+# A stall bundle is written while a job runs: redacting 20 MB x 6 logs in pure Python held the GIL for ~15 s (18-19 Dec).
+# These reasons copy only the newest part of the two newest logs and yield the GIL between slices of lines.
+_STALL_REASONS = frozenset({"queue_runner_stall", "ui_heartbeat_stall"})
+_STALL_LOG_TAIL_BYTES = 2 * 1024 * 1024
+_STALL_LOG_FILES = 2
+_YIELD_EVERY_LINES = 2000
+
+
+def _redacted_log_tail(
+    log_path: Path, limit: int = _LOG_TAIL_BYTES, *, yield_gil: bool = False
+) -> str:
     """The last ``limit`` bytes of a JSONL log, line by line redacted (lines before N11 carry prompt text at INFO)."""
 
     with open(log_path, "rb") as source:
@@ -376,7 +393,11 @@ def _redacted_log_tail(log_path: Path, limit: int = _LOG_TAIL_BYTES) -> str:
         data = source.read()
     if start:
         data = data.split(b"\n", 1)[1] if b"\n" in data else b""  # drop the partial first line
-    lines = [_redacted_log_line(line) for line in data.decode("utf-8", "replace").splitlines()]
+    lines = []
+    for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+        lines.append(_redacted_log_line(line))
+        if yield_gil and number % _YIELD_EVERY_LINES == 0:
+            time.sleep(0.005)
     if start:
         notice = {
             "message": f"diagnostics bundle copy starts {start} bytes into this log",

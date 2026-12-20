@@ -255,6 +255,23 @@ def write_video_frames(
     return saved_paths
 
 
+def _link_or_copy(source: Path, target: Path) -> None:
+    """VIDEO-GAPS: link ``source`` as ``target`` the cheapest way that works: a symlink, else a hard link (no
+    privilege needed on the same NTFS volume), else a byte copy. Copying hundreds of frames cost seconds a clip."""
+
+    try:
+        target.symlink_to(source.absolute())
+        return
+    except OSError:
+        pass
+    try:
+        os.link(source, target)
+        return
+    except OSError:
+        pass
+    shutil.copy2(source, target)
+
+
 def _stage_numbered_frames(image_paths: list[Path], temp_dir: Path) -> int:
     """Stage images as ``frame_%06d.png`` for the image2 demuxer; return the staged count.
 
@@ -272,10 +289,7 @@ def _stage_numbered_frames(image_paths: list[Path], temp_dir: Path) -> int:
         target = temp_dir / f"frame_{count:06d}.png"
         try:
             if img_path.suffix.lower() == ".png":
-                try:
-                    target.symlink_to(img_path.absolute())
-                except OSError:
-                    shutil.copy2(img_path, target)
+                _link_or_copy(img_path, target)
             else:
                 with Image.open(img_path) as image:
                     image.convert("RGB").save(target, format="PNG")

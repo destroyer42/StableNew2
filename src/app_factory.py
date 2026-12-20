@@ -100,6 +100,14 @@ def build_v2_app(
 
         attach_clip_pair_recorder(getattr(app_controller, "job_service", None))
 
+        # COMFY-INPUT-RETENTION: delete ComfyUI input copies older than 7 days at startup and when idle.
+        from src.utils.thread_registry import get_thread_registry
+        from src.video.comfy_input_retention import attach_input_retention
+
+        attach_input_retention(
+            getattr(app_controller, "job_service", None), get_thread_registry().spawn
+        )
+
         # --- BEGIN PR-CORE1-D21A: Diagnostics/Watchdog wiring ---
         # The watchdog observes the Tk heartbeat that MainWindowV2 installs, so it is attached
         # only once the window (and therefore the heartbeat source) exists. Attaching it earlier

@@ -133,24 +133,6 @@ Tests: in range, below range, above range, a stored old approval, and a worker t
 Merge: the owner reviews.
 ```
 
-### AUDIT-25. Weekly coverage report on main (recommendation 25)
-
-```
-Work package AUDIT-25: weekly coverage report on main. Class: Standard, CI configuration. Model recommendation: Claude Code Sonnet 5.5, medium effort.
-Needs: AUDIT-12 merged (it is: pytest-cov is pinned in requirements-dev.txt) and AUDIT-05 merged (it changes tools/ci/census_shards.py).
-Outcome: once a week, and on demand, a job measures test coverage on main and reports it per package. It gates nothing.
-Open first: pyproject.toml (the two tool.coverage tables near lines 145 to 165), tools/ci/census_shards.py (the run-shard command), tools/ci/coverage_guard.py (coverage already runs inside the required job for pull requests that change tests), tests/system/test_dev_environment_pins.py, tests/system/test_ci_truth_sync_v2.py, tests/tools/test_ci_validation_plan.py, docs/Subsystems/Testing/TESTING_AND_CI.md near line 379.
-Design:
-- A new workflow file, not jobs in ci.yml: adding jobs there breaks the pinned job list and would distort the shard timings. Weekly and on demand, read-only permissions, actions pinned by SHA, explicit timeouts, dependency caching as the CI tests require. Linux only.
-- Run the same five shards as the full run, each under coverage, through the run-shard command. A combine job merges the data. Set relative_files in the coverage settings so shard data combines.
-- tools/ci/coverage_report.py, standard library only, turns the combined data into one table per top-level package under src/ and writes it to the job summary and an artifact.
-- A shard that produces no data fails the job. Never report a partial number as the total.
-- No threshold, no required check, no comment on pull requests. Branch coverage stays off in this first version: say so in the PR.
-- Coverage runs must never feed tools/ci/census_timings.json.
-Tests: the report script on fixture data, and the workflow rules the CI tests already enforce.
-Merge: the owner reviews (CI configuration).
-```
-
 ### AUDIT-26. Move the two shared state modules to a leaf package (recommendation 26)
 
 ```

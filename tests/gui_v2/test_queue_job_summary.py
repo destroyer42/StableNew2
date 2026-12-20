@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from src.gui.view_contracts.queue_job_summary_contract import (
+from src.gui.view_contracts.job_summary_contract import (
     JobEstimate,
     describe_job,
     estimate_job,
@@ -179,3 +179,26 @@ def test_phone_queue_detail_carries_size_and_clip_length() -> None:
 
     assert label == "Clip"
     assert "832\u00d7480" in detail and "5.0 s clip (121 fr @ 24 fps)" in detail
+
+
+def test_the_queue_projection_carries_a_running_jobs_real_start() -> None:
+    from datetime import datetime, timedelta
+    from types import SimpleNamespace
+
+    from src.controller.app_controller_services.queue_projection import QueueSummaryProjector
+    from tests.helpers.job_helpers import make_test_njr
+
+    started = datetime.utcnow() - timedelta(seconds=90)
+    job = SimpleNamespace(
+        job_id="j1",
+        status="running",
+        started_at=started,
+        _normalized_record=make_test_njr(job_id="j1"),
+    )
+    waiting = SimpleNamespace(
+        job_id="j2", status="queued", started_at=None, _normalized_record=make_test_njr(job_id="j2")
+    )
+    summaries = QueueSummaryProjector().project([job, waiting]).summaries
+    by_id = {s.job_id: s for s in summaries}
+    assert by_id["j1"].started_at == started
+    assert by_id["j2"].started_at is None

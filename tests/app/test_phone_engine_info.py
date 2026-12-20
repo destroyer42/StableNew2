@@ -109,7 +109,7 @@ def test_approved_experimental_and_warnings_are_the_pickers_own_reading(follow) 
     body = engine_info_body(catalog, follow, [], {})
 
     for engine in catalog.engines:
-        said = _entry(body, engine.workflow_id)
+        said = _entry(body, engine.key)
         assert said["approved"] is engine.entry["approved"]
         assert said["experimental"] is engine.entry["experimental"]
         assert said["warnings"] == engine.entry["warnings"][:6]
