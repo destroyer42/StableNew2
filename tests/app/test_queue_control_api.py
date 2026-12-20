@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import socket
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -287,6 +288,100 @@ def test_cli_wait_idle_times_out_then_succeeds(served):
     app.job_service.job_queue.jobs.clear()
     code, text = _cli(["wait-idle", "--timeout", "2"], directory)
     assert code == 0 and "idle" in text
+
+
+def _hold(directory, *command, timeout="2"):
+    return _cli(["hold", "--timeout", timeout, "--interval", "0.05", "--", *command], directory)
+
+
+def _calls(app):
+    return [name for name, _ in app.calls]
+
+
+def _nothing_runs(app):
+    app.job_service.job_queue.jobs = app.job_service.job_queue.jobs[1:]  # two still wait
+
+
+@pytest.mark.parametrize("code", [0, 7])
+def test_hold_runs_the_command_while_paused_and_resumes_after_it(served, monkeypatch, code):
+    app, _, directory = served
+    _nothing_runs(app)
+    seen = []
+
+    def command(argv):
+        seen.append((argv, app.job_service.job_queue.paused))
+        return code
+
+    monkeypatch.setattr(cli, "run_command", command)
+    result, text = _hold(directory, "runner.py", "--run")
+    assert result == code and "queue resumed" in text
+    assert seen == [(["runner.py", "--run"], True)]
+    assert _calls(app) == ["pause", "resume"]
+
+
+def test_hold_leaves_a_queue_it_did_not_pause(served, monkeypatch):
+    app, _, directory = served
+    _nothing_runs(app)
+    app.job_service.job_queue.paused = True
+    monkeypatch.setattr(cli, "run_command", lambda argv: 0)
+    result, text = _hold(directory, "x")
+    assert result == 0 and "stay paused" in text
+    assert _calls(app) == [] and app.job_service.job_queue.paused
+
+
+def test_hold_waits_for_the_running_job(served, monkeypatch):
+    app, _, directory = served
+    ran = []
+    monkeypatch.setattr(cli, "run_command", lambda argv: ran.append(argv) or 0)
+    result, text = _hold(directory, "x", timeout="0.2")
+    assert result == cli.EXIT_TIMEOUT and "still running" in text
+    assert ran == [] and _calls(app) == ["pause", "resume"]
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, RuntimeError])
+def test_hold_resumes_when_interrupted(served, monkeypatch, error):
+    app, _, directory = served
+    _nothing_runs(app)
+
+    def command(argv):
+        raise error
+
+    monkeypatch.setattr(cli, "run_command", command)
+    with pytest.raises(error):
+        _hold(directory, "x")
+    assert _calls(app) == ["pause", "resume"]
+
+
+def test_hold_says_so_when_the_queue_could_not_be_resumed(served, monkeypatch):
+    app, server, directory = served
+    _nothing_runs(app)
+    monkeypatch.setattr(cli, "RESUME_WAIT", 0.0)
+
+    def command(argv):
+        server.stop()
+        return 0
+
+    monkeypatch.setattr(cli, "run_command", command)
+    result, text = _hold(directory, "x")
+    assert result == cli.EXIT_FAILED and "STILL PAUSED" in text
+
+
+def test_hold_runs_a_real_command_and_refuses_bad_ones(served):
+    app, _, directory = served
+    _nothing_runs(app)
+    assert _hold(directory, sys.executable, "-c", "raise SystemExit(5)")[0] == 5
+    result, text = _hold(directory, str(directory / "no-such-program"))
+    assert result == cli.EXIT_FAILED and "could not start" in text
+    assert _calls(app) == ["pause", "resume"] * 2
+    assert _hold(directory)[0] == cli.EXIT_FAILED
+    assert _calls(app) == ["pause", "resume"] * 2
+
+
+def test_hold_without_the_app_runs_nothing(tmp_path, monkeypatch):
+    ran = []
+    monkeypatch.setattr(cli, "run_command", lambda argv: ran.append(argv) or 0)
+    assert _hold(tmp_path, "x")[0] == cli.EXIT_NOT_RUNNING
+    assert ran == []
 
 
 def test_start_without_local_app_data_degrades_to_a_noop(monkeypatch):

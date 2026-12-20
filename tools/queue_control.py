@@ -4,9 +4,14 @@
     python tools/queue_control.py pause | resume
     python tools/queue_control.py move JOB_ID up|down|front|back
     python tools/queue_control.py wait-idle --timeout SECONDS
+    python tools/queue_control.py hold --timeout SECONDS -- COMMAND [ARGS...]
+
+``hold`` is for a GPU job: it pauses the queue, waits for the running job to end, runs the command and then resumes
+the queue, also when the command fails or is interrupted. A queue that was already paused stays paused.
 
 Add ``--caller NAME`` (before or after the command) so the app log shows who called. Exit codes: 0 done, 1 refused or
-failed, 2 app not running (no endpoint file, a stale one, or no answer), 3 ``wait-idle`` timed out.
+failed, 2 app not running (no endpoint file, a stale one, or no answer), 3 ``wait-idle`` or ``hold`` timed out.
+``hold`` gives the command's own exit code once the command has run.
 It uses only the standard library and never starts, stops or contacts anything but the app's local endpoint.
 """
 
@@ -15,16 +20,20 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 EXIT_OK, EXIT_FAILED, EXIT_NOT_RUNNING, EXIT_TIMEOUT = 0, 1, 2, 3
 STATE_DIR_ENV = "STABLENEW_QUEUE_CONTROL_DIR"
 REQUEST_TIMEOUT = 15.0  # the app waits up to 8 s for its window
+RESUME_TRIES, RESUME_WAIT = 5, 3.0  # the app may be busy or restarting when a held command ends
+INTERRUPT_GRACE = 60.0  # seconds an interrupted command gets to stop by itself
 
 
 class NotRunning(Exception):
@@ -119,7 +128,92 @@ def build_parser() -> argparse.ArgumentParser:
     wait = sub.add_parser("wait-idle", parents=[common])
     wait.add_argument("--timeout", type=float, required=True, help="seconds to wait")
     wait.add_argument("--interval", type=float, default=5.0)
+    hold = sub.add_parser("hold", parents=[common])
+    hold.add_argument(
+        "--timeout", type=float, required=True, help="seconds to wait for the running job"
+    )
+    hold.add_argument("--interval", type=float, default=5.0)
+    hold.add_argument("argv", nargs=argparse.REMAINDER, help="-- the command to run")
     return parser
+
+
+def run_command(argv: list[str]) -> int:
+    """Run the command to its end. Ctrl-C reaches it too; it has really stopped before this returns."""
+
+    process = subprocess.Popen(argv)
+    try:
+        return process.wait()
+    except KeyboardInterrupt:
+        try:
+            process.wait(timeout=INTERRUPT_GRACE)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            process.kill()
+            process.wait()
+        raise
+
+
+def _resume(request: Callable[..., tuple[int, dict[str, Any]]], out: Any) -> bool:
+    problem = ""
+    for attempt in range(RESUME_TRIES):
+        if attempt:
+            time.sleep(RESUME_WAIT)
+        try:
+            code, reply = request("POST", "resume")
+        except NotRunning as error:
+            problem = str(error)
+            continue
+        if code == 200:
+            print("queue resumed", file=out)
+            return True
+        problem = f"refused: {reply.get('error')} (HTTP {code})"
+    print(f"THE QUEUE IS STILL PAUSED, resume it by hand: {problem}", file=out)
+    return False
+
+
+def hold(
+    request: Callable[..., tuple[int, dict[str, Any]]],
+    argv: list[str],
+    *,
+    timeout: float,
+    interval: float,
+    out: Any,
+) -> int:
+    """Pause, wait for the running job, run ``argv``, resume. Only a queue this call paused is resumed."""
+
+    code, status = request("GET", "status")
+    if code != 200:
+        print(f"refused: {status.get('error')}", file=out)
+        return EXIT_FAILED
+    ours = not status["paused"]
+    result = EXIT_FAILED
+    resumed = True
+    try:
+        if ours:
+            code, status = request("POST", "pause")
+            if code != 200:
+                print(f"refused: {status.get('error')} (HTTP {code})", file=out)
+                return EXIT_FAILED
+        else:
+            print("queue was already paused; it will stay paused", file=out)
+        deadline = time.monotonic() + timeout
+        while status["running"] is not None:
+            if time.monotonic() >= deadline:
+                print("timeout: a job is still running\n" + describe(status), file=out)
+                return EXIT_TIMEOUT
+            time.sleep(max(0.0, min(interval, deadline - time.monotonic())))
+            code, status = request("GET", "status")
+            if code != 200:
+                print(f"refused: {status.get('error')} (HTTP {code})", file=out)
+                return EXIT_FAILED
+        print("queue paused, nothing running: starting the command", file=out, flush=True)
+        try:
+            result = run_command(argv)
+        except OSError as error:
+            print(f"the command could not start: {error}", file=out)
+    finally:
+        if ours:
+            resumed = _resume(request, out)
+    return result if resumed or result else EXIT_FAILED
 
 
 def run(argv: list[str], *, directory: Path | None = None, out: Any = None) -> int:
@@ -133,6 +227,12 @@ def run(argv: list[str], *, directory: Path | None = None, out: Any = None) -> i
         return call(method, op, body, caller=caller, directory=directory)
 
     try:
+        if args.command == "hold":
+            command = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
+            if not command:
+                print("hold needs a command after --", file=out)
+                return EXIT_FAILED
+            return hold(request, command, timeout=args.timeout, interval=args.interval, out=out)
         if args.command == "wait-idle":
             deadline = time.monotonic() + args.timeout
             while True:
