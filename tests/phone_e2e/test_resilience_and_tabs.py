@@ -31,7 +31,7 @@ def test_a_decision_the_gateway_will_not_take_is_kept_as_not_saved(phone, gatewa
     expect(phone.get_by_role("button", name="Try again")).to_be_visible()
     assert decisions(gateway.outbox()) == []
 
-    phone.get_by_role("button", name="Dismiss").click()
+    hook(phone, "core.dismiss").click()
     expect(hook(phone, "queue.section-needs")).to_have_count(0)
     expect(lost).to_be_hidden()
 

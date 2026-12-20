@@ -107,7 +107,7 @@ function sheetFor(item, action, extra = {}, note = "") {
   });
   const choices = !picker ? [] : action === "another_model" ? known.models : known.ratios;
   if (!choices.some((entry) => entry.id === choice)) choice = "";
-  const queue = el("button", { type: "button", class: "primary", text: "Queue when the PC is back" });
+  const queue = el("button", { type: "button", class: "primary", text: "Queue when the PC is back", hook: "queued.leave" });
   const buttons = choices.map((entry) => {
     const warned = entry.warnings && entry.warnings.length;
     const button = el("button", { type: "button", text: warned ? `${entry.label} ⚠` : entry.label });

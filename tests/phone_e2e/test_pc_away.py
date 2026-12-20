@@ -145,11 +145,11 @@ def test_a_request_the_pc_refused_or_warned_about_needs_the_owner(phone, gateway
     gateway.publish("two", colour=1)
     publish_catalog(gateway)
     pair(phone, gateway, scopes=("review", "queue"))
-    phone.get_by_role("button", name="Review all (2)").click()
+    hook(phone, "inbox.review-all").click()
     ready(phone)
     for action in ("Make clip", "Fix face"):
         open_action(phone, action)
-        phone.get_by_role("button", name="Queue when the PC is back").click()
+        hook(phone, "queued.leave").click()
     clip, fix = wait_for(
         lambda: (found := [r for r in gateway.outbox() if r["kind"] == "action_request"])
         and len(found) == 2
@@ -178,10 +178,14 @@ def test_a_request_the_pc_refused_or_warned_about_needs_the_owner(phone, gateway
     chip.click()
     expect(hook(phone, "queue.section-needs")).to_have_text("Needs you (2)")
     rows = phone.locator(".request-row")
-    expect(rows.filter(has_text="Make clip")).to_contain_text("The PC is low on memory")
-    expect(rows.filter(has_text="Fix face").get_by_role("button", name="Try again")).to_be_visible()
+    warned, refused = (
+        phone.locator(f".request-row[data-entry='{record['record_id']}']") for record in (clip, fix)
+    )
+    expect(warned).to_contain_text("The PC is low on memory")
+    expect(hook(warned, "queued.retry")).to_have_count(0)
+    expect(hook(refused, "queued.retry")).to_be_visible()
     for left in (1, 0):
-        rows.first.get_by_role("button", name="Dismiss").click()
+        hook(rows.first, "queued.dismiss").click()
         expect(rows).to_have_count(left)
     expect(hook(phone, "queue.section-needs")).to_have_count(0)
     expect(chip).to_be_hidden()

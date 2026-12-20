@@ -85,7 +85,7 @@ function row(entry, text, buttons, warnings = []) {
   ]);
 }
 
-const button = (text, onclick) => el("button", { type: "button", text, onclick });
+const button = (text, onclick, hook) => el("button", { type: "button", text, onclick, hook });
 
 function entryRow(entry) {
   const forget = () => {
@@ -103,9 +103,9 @@ function entryRow(entry) {
                 badge();
                 const item = { library_id: entry.library_id, sha256: entry.sha256, kind: "image" };
                 sheetFor(item, entry.action, { text: entry.text || "", settings: entry.settings || undefined });
-              })
+              }, "queued.retry")
             : null,
-          button("Dismiss", forget),
+          button("Dismiss", forget, "queued.dismiss"),
         ];
   const summary = entry.state === "applied" && entry.receipt && entry.receipt.action_summary;
   return row(entry, describe(entry, lastReply().image_backend_ready), buttons, summary ? summary.warnings : []);
