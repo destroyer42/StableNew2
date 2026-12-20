@@ -27,6 +27,7 @@ Modules: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.
 | Motion Library, driving video | `docs/Subsystems/Video/MOTION_LIBRARY.md`; `src/video/motion_library/`, `src/video/motion_conversion/`, `src/video/motion_alignment.py` |
 | Movie Clips assembly | `src/controller/movie_clips_submission_service.py` → `src/video/movie_assembly_engine.py` |
 | Generation profiles, defaults | `src/generation_profiles/` → `src/controller/generation_profile_controller.py` |
+| Characters, their steps | `src/generation_profiles/characters.py`, `src/characters/step_runs.py` → `src/gui/views/character_training_frame.py` |
 | Artifacts, replay, history | `src/pipeline/artifact_contract.py`, `src/pipeline/replay_engine.py`, `src/history/` |
 | Iterate or compare from History | `src/gui/controllers/history_iterate_service.py`, `src/gui/controllers/history_compare_service.py` |
 | Review, reprocess, Photo Optimize | `docs/Subsystems/GUI/PHOTO_REVIEW_REPROCESS.md`; `src/review/`, `src/controller/review_batch_service.py`, `src/photo_optimize/`; [FQ](work_packages/FACE-QUALITY_check.md) |

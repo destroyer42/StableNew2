@@ -26,7 +26,7 @@ _TABS: tuple[tuple[str, str, Callable[..., tk.Widget]], ...] = (
     ("movie_clips", "Movie Clips", lambda *a, **k: MovieClipsTabFrameV2(*a, **k)),
     (
         "character_training",
-        "Character Training - HOLD",
+        "Character Training",
         lambda *a, **k: CharacterTrainingFrame(*a, **k),
     ),
     ("svd", "SVD Img2Vid", lambda *a, **k: SVDTabFrameV2(*a, **k)),
@@ -53,7 +53,7 @@ def add_lazy_tabs(window: Any) -> None:
 
     window._deferred_tabs = {}
     for tab_id, default_title, constructor in _TABS:
-        # Character Training's title states its hold itself.
+        # Character Training says in the tab itself which of its steps are not available yet.
         title = (
             default_title
             if tab_id == "character_training"
