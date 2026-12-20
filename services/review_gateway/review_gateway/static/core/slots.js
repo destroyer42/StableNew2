@@ -3,7 +3,8 @@
 // is a core change.
 
 const NAMES = Object.freeze([
-  "home.top", // render ({status}): above the review folders
+  "home.needs", // render ({status}): the "Needs you" strip's entries, each {title, detail?, iconName, hook, to?} or a
+  // promise of one or null (PHONE-UX-17B); "to" is the address a tap opens
   "home.bottom", // render: below them
   "home.prepare", // ask: promises to wait for before the home screen is drawn
   "tile.marks", // render ({item}): marks on a grid tile

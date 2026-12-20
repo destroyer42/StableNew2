@@ -77,15 +77,38 @@ export function headerLine(status) {
   node.hidden = false;
 }
 
-// The home screen keeps what needs the owner: a cache that has grown large.
-export function statusLines(status) {
+// What home's "Needs you" strip says of the PC and the gateway: warnings, never a block. Only a phone that may update the
+// PC has a screen about it to open.
+export function statusNeeds(status) {
   headerLine(status);
-  // BACKUP-C-ONLY-NOTICE: lines the PC asks every owner to see (a warning, never a block).
-  const notices = (status?.pc?.notices || []).map((text) => el("p", { class: "error", hook: "status.pc-notice", text }));
+  // BACKUP-C-ONLY-NOTICE: lines the PC asks every owner to see.
+  const notices = (status?.pc?.notices || []).map((detail) => ({
+    title: t("status.pc_warning"),
+    detail,
+    iconName: "warning",
+    hook: "status.pc-notice",
+    to: canUpdate() ? "#/update" : null,
+  }));
   if (!status?.cache.over) return notices;
-  const gb = (bytes) => `${Math.round(bytes / 1024 ** 3)} GB`;
-  return [...notices, el("p", { class: "error", text: `The phone cache holds ${gb(status.cache.bytes)} (warning level ${gb(status.cache.warn_bytes)}).` })];
+  const gb = (bytes) => Math.round(bytes / 1024 ** 3);
+  const detail = t("status.cache_over", { gb: gb(status.cache.bytes), warn: gb(status.cache.warn_bytes) });
+  return [...notices, { title: t("status.cache_warning"), detail, iconName: "warning", hook: "status.cache-notice" }];
 }
+
+// The update the PC could take, for a phone that may start it. It is a hint: the Update screen says why when it cannot run.
+export const updateNeed = () =>
+  canUpdate()
+    ? api("/api/admin").then(
+        ({ pc_status: status, requests }) => {
+          const n = status?.checkout?.commits_behind || 0;
+          const waiting = status?.update.state === "in_progress" || requests.some((request) => request.state === "pending");
+          return n && status.remote_update_enabled && !waiting
+            ? { title: t("status.update_ready"), detail: t("status.update_changes", { n }), iconName: "retry", hook: "status.update-ready", to: "#/update" }
+            : null;
+        },
+        () => null,
+      )
+    : null;
 
 function receiptText(update, reasonCode) {
   if (update && update.status === "applied") {

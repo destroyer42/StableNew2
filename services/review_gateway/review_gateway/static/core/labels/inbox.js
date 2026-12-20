@@ -9,6 +9,7 @@ export const inbox =
     "hidden_one": "This is the whole run: {n} of these is hidden by your filter.",
     "hidden_many": "This is the whole run: {n} of these are hidden by your filter.",
     "delete_button": "Delete {n}",
+    "needs": { "title": "Needs you", "not_saved": "Not saved: {n}", "not_saved_detail": "Try again or dismiss" },
     "filter_label": "What to review", "review_n": "Review {n}", "review_all": "Review all ({n})",
     "chip": {
       "to_review": "to review", "kept": "kept", "favorite": "favorite", "deleted": "deleted", "rework": "in rework",

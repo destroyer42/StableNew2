@@ -4,6 +4,7 @@ import { LABELS } from "../../core/labels.js";
 import { runTopic } from "../../core/live.js";
 import { leaving } from "../../core/router.js";
 import { SECTIONS } from "../../core/text.js";
+import { redrawNeeds } from "./needs.js";
 import { gridUndone, leaveGrid, renderGrid, showHome, showRun, showSection } from "./inbox.js";
 
 const home = (params, view) => showHome(view);
@@ -30,5 +31,6 @@ export default {
     bus.on("grid:wanted", renderGrid);
     bus.on("route:start", leaveGrid);
     bus.on("decision:undone", gridUndone);
+    bus.on("unsent:changed", redrawNeeds);
   },
 };
