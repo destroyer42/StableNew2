@@ -5,6 +5,15 @@ from __future__ import annotations
 from collections.abc import Container, Mapping
 from typing import Any
 
+from src.image_backends.comfy_ideogram46_profile import (
+    IDEOGRAM46_PROFILE_V1,
+    Ideogram46Profile,
+    Ideogram46ProfileError,
+    ideogram46_profile_for_model,
+    ideogram46_profile_for_reference,
+    validate_ideogram46_config,
+    validate_ideogram46_njr,
+)
 from src.image_backends.comfy_qwen_image_lora import qwen_lora_rule
 from src.image_backends.comfy_qwen_image_profile import (
     QwenImageProfile,
@@ -70,10 +79,13 @@ from src.image_backends.ideogram4_lora import IDEOGRAM4_RULE
 ForgeExactModelProfile = KleinProfile | ZImageProfile | Flux1Profile
 #: Every exact profile, on any backend (PR-IMG-120 adds Ideogram 4 on Diffusers; PR-IMG-COMFY-100 adds the two
 #: Qwen-Image 2.1 profiles on the Comfy still-image backend).
-ExactModelProfile = ForgeExactModelProfile | Ideogram4Profile | QwenImageProfile
+ExactModelProfile = ForgeExactModelProfile | Ideogram4Profile | QwenImageProfile | Ideogram46Profile
 
 
 def model_profile_for_model(name: str | None) -> dict[str, Any] | None:
+    ideogram46 = ideogram46_profile_for_model(name)
+    if ideogram46 is not None:
+        return ideogram46.reference()
     if is_ideogram4_model_name(name):
         return IDEOGRAM4_PROFILE_LATEST.reference()
     qwen = qwen_image_profile_for_model(name)
@@ -100,6 +112,8 @@ def resolve_model_profile(options: Any) -> ExactModelProfile | None:
                 "Unsupported Ideogram 4 profile reference; only published immutable versions are supported"
             )
         return found_ideogram
+    if isinstance(reference, Mapping) and reference.get("id") == IDEOGRAM46_PROFILE_V1.profile_id:
+        return ideogram46_profile_for_reference(reference)
     qwen = qwen_image_profile_for_reference(reference)
     if qwen is not None:
         return qwen
@@ -118,6 +132,7 @@ def validate_profile_njr(njr: Any) -> None:
     refuse_unproven_loras(njr)
     validate_ideogram4_njr(njr)
     validate_qwen_image_njr(njr)
+    validate_ideogram46_njr(njr)
     validate_sdxl_comfy_njr(
         njr
     )  # PR-IMG-COMFY-381: an ordinary checkpoint bound for the comfyui backend
@@ -179,6 +194,8 @@ def refuse_unproven_loras(njr: Any) -> None:
             raise QwenImageProfileError(refusal)
         if isinstance(profile, Ideogram4Profile):
             raise Ideogram4ProfileError(refusal)
+        if isinstance(profile, Ideogram46Profile):
+            raise Ideogram46ProfileError(refusal)
         error = ZImageProfileError if isinstance(profile, ZImageProfile) else Flux1ProfileError
         raise error(refusal)
 
@@ -194,6 +211,8 @@ def profile_prompt_refusal(
     if isinstance(profile, QwenImageProfile):
         # Plain natural-language text; only a LoRA tag in it is profile-owned (and only from the LoRA versions on).
         return _typed_lora_refusal(profile, text, lora_resolver)
+    if isinstance(profile, Ideogram46Profile):
+        return "Ideogram 4.6 takes no LoRA tags in its prompt" if "<lora:" in text.lower() else None
     if isinstance(profile, Ideogram4Profile):
         try:
             validate_ideogram4_config({}, prompt=text, profile=profile)
@@ -232,6 +251,30 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
              "cfg_scale": intent.get("cfg_scale"), "width": intent.get("width"), "height": intent.get("height")},
             negative=str(intent.get("negative_prompt") or ""),
         )  # fmt: skip
+        return "txt2img"
+    if isinstance(profile, Ideogram46Profile):
+        if (
+            intent["backend_id"] != profile.backend_id
+            or tuple(intent["stage_names"]) != profile.modes
+        ):
+            raise Ideogram46ProfileError(
+                f"{profile.display_name} supports only txt2img on the '{profile.backend_id}' backend"
+            )
+        if intent.get("unsupported_features"):
+            raise Ideogram46ProfileError(
+                f"{profile.display_name} unsupported features: "
+                + "; ".join(intent["unsupported_features"])
+            )
+        validate_ideogram46_config(
+            profile,
+            {
+                "model": intent["model_name"],
+                "steps": intent.get("steps"),
+                "width": intent.get("width"),
+                "height": intent.get("height"),
+            },
+            negative=str(intent.get("negative_prompt") or ""),
+        )
         return "txt2img"
     if isinstance(profile, Flux1Profile):
         return validate_flux1_intent(profile, **intent)

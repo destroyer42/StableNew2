@@ -17,6 +17,13 @@ from collections.abc import Callable
 logger = logging.getLogger(__name__)
 
 
+def _ideogram46(model_name: str) -> str | None:
+    from src.image_backends.comfy_ideogram46_profile import ideogram46_profile_for_model
+
+    profile = ideogram46_profile_for_model(model_name)
+    return profile.backend_id if profile is not None else None
+
+
 def _ideogram4(model_name: str) -> str | None:
     from src.image_backends.diffusers_ideogram4_profile import (
         IDEOGRAM4_PROFILE_V1,
@@ -33,7 +40,7 @@ def _qwen_image(model_name: str) -> str | None:
     return profile.backend_id if profile is not None else None
 
 
-_RESOLVERS: tuple[Callable[[str], str | None], ...] = (_ideogram4, _qwen_image)
+_RESOLVERS: tuple[Callable[[str], str | None], ...] = (_ideogram46, _ideogram4, _qwen_image)
 
 
 def _ideogram4_offer() -> tuple[str, str] | None:
@@ -62,6 +69,19 @@ def _qwen_image_offers() -> tuple[tuple[str, str], ...]:
     )
 
 
+def _ideogram46_offers() -> tuple[tuple[str, str], ...]:
+    """Offer Ideogram 4.6 when its Comfy files are in place (no hashing). Listed before 4.0: the default Ideogram."""
+
+    from src.image_backends.comfy_ideogram46_graphs import check_ideogram46_installation
+    from src.image_backends.comfy_ideogram46_profile import LATEST_IDEOGRAM46_PROFILE as profile
+    from src.image_backends.comfy_image_readiness import comfy_model_folders
+
+    folders = comfy_model_folders(("loras",))
+    if not check_ideogram46_installation(profile, folders=folders, include_caption=False).ready:
+        return ()
+    return ((profile.display_name, profile.model_name),)
+
+
 def _ideogram4_offers() -> tuple[tuple[str, str], ...]:
     offer = _ideogram4_offer()
     return () if offer is None else (offer,)
@@ -70,6 +90,7 @@ def _ideogram4_offers() -> tuple[tuple[str, str], ...]:
 #: Models offered in the model list because their own runtime is installed: each entry returns its installed
 #: (display name, model identity) pairs (a family with several exact variants returns several).
 _OFFERS: tuple[Callable[[], tuple[tuple[str, str], ...]], ...] = (
+    _ideogram46_offers,
     _ideogram4_offers,
     _qwen_image_offers,
 )

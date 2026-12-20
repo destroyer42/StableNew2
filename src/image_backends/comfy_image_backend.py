@@ -38,6 +38,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from src.image_backends.comfy_ideogram46_leg import Ideogram46LegMixin
+from src.image_backends.comfy_ideogram46_profile import is_ideogram46_selection
 from src.image_backends.comfy_image_graphs import (
     SAVE_NODE_ID,
     SDXL_T2I,
@@ -147,7 +149,7 @@ def _safe_component(value: Any, fallback: str) -> str:
     return text[:64] or fallback
 
 
-class ComfyImageBackend:
+class ComfyImageBackend(Ideogram46LegMixin):
     backend_id = COMFY_IMAGE_BACKEND_ID
     capabilities = ImageBackendCapabilities(
         backend_id=COMFY_IMAGE_BACKEND_ID,
@@ -217,6 +219,11 @@ class ComfyImageBackend:
     def validate_njr_intent(self, njr: Any, stage_names: list[str]) -> None:
         """Reject work this backend cannot run before the runner dispatches any stage (pure)."""
 
+        if is_ideogram46_selection(
+            getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
+        ):
+            self._validate_ideogram46_njr(njr, list(stage_names))
+            return
         if is_sdxl_comfy_selection(
             getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
         ):
@@ -305,6 +312,8 @@ class ComfyImageBackend:
     # -- execution ---------------------------------------------------------------------------------------------
 
     def execute(self, pipeline: Any, request: ImageExecutionRequest) -> ImageExecutionResult | None:
+        if is_ideogram46_selection(request.backend_options, request.selected_model):
+            return self._execute_ideogram46(pipeline, request)
         if is_sdxl_comfy_selection(request.backend_options, request.selected_model):
             return self._execute_sdxl(pipeline, request)
         profile, graph, plan = self._validate_request(request)

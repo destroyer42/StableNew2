@@ -1,0 +1,288 @@
+"""IMG-IDEOGRAM46: the frozen Ideogram 4.6 Comfy graphs, the caption step and the install check (pure; no Comfy import).
+
+Two API-format Comfy prompts, each one immutable version: ``t2i`` (the picture) and ``magic`` (the 4.6 prompt writer, a
+separate request before the picture). Only typed slots are substituted (caption or prompt, seed, width, height, the output
+filename prefix); every node, link and other value is fixed. Any change is a new version; ``template_sha256`` pins each.
+The node values are the working graphs of the 2026-12-20 GPU trial (no negative prompt, no CFG).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from src.image_backends.comfy_ideogram46_profile import (
+    IDEOGRAM46_PROFILE_V1,
+    Ideogram46Plan,
+    Ideogram46Profile,
+    Ideogram46ProfileError,
+)
+from src.image_backends.comfy_image_readiness import (
+    ComfyInstallationStatus,
+    ModelFolders,
+    _check_asset,
+    _input_options,
+    _sha256,
+    comfy_model_folders,
+)
+
+#: The node whose ``images`` output is the job's one picture (shared with the other Comfy image graphs).
+SAVE_NODE_ID = "9"
+#: The node whose text output is the prompt writer's caption.
+CAPTION_NODE_ID = "52"
+MAGIC_MAX_LENGTH = 2048
+MAGIC_TEMPERATURE = 0.7
+MAGIC_TOP_K = 20
+MAGIC_TOP_P = 0.8
+MAGIC_STRENGTH_MODEL = 0
+MAGIC_STRENGTH_CLIP = 1
+T2I_NODE_CLASSES: tuple[str, ...] = (
+    "UNETLoader",
+    "CLIPLoader",
+    "VAELoader",
+    "KSamplerSelect",
+    "RandomNoise",
+    "CLIPTextEncode",
+    "BasicGuider",
+    "Ideogram4Scheduler",
+    "EmptyFlux2LatentImage",
+    "SamplerCustomAdvanced",
+    "VAEDecode",
+    "SaveImage",
+)
+MAGIC_NODE_CLASSES: tuple[str, ...] = (
+    "UNETLoader",
+    "CLIPLoader",
+    "LoraLoader",
+    "Ideogram46MagicPrompt",
+    "PreviewAny",
+)
+
+
+def _n(kind: str, **inputs: Any) -> dict[str, Any]:
+    return {"class_type": kind, "inputs": inputs}
+
+
+def _loaders(profile: Ideogram46Profile) -> dict[str, dict[str, Any]]:
+    return {
+        "1": _n("UNETLoader", unet_name=profile.diffusion_model.filename, weight_dtype="default"),
+        "2": _n(
+            "CLIPLoader",
+            clip_name=profile.text_encoder.filename,
+            type="ideogram4",
+            device="default",
+        ),
+    }
+
+
+def build_t2i_graph(
+    profile: Ideogram46Profile,
+    *,
+    caption: str,
+    width: int,
+    height: int,
+    seed: int,
+    filename_prefix: str,
+) -> dict[str, dict[str, Any]]:
+    """The picture graph: the caption goes to the text encoder as it is (no negative branch, no CFG)."""
+
+    nodes = _loaders(profile)
+    nodes["3"] = _n("VAELoader", vae_name=profile.vae.filename)
+    nodes["5"] = _n("CLIPTextEncode", text=caption, clip=["2", 0])
+    nodes["6"] = _n("BasicGuider", model=["1", 0], conditioning=["5", 0])
+    nodes["7"] = _n("KSamplerSelect", sampler_name=profile.sampler)
+    nodes["8"] = _n("RandomNoise", noise_seed=seed)
+    nodes["10"] = _n(
+        "Ideogram4Scheduler",
+        steps=profile.steps,
+        width=width,
+        height=height,
+        mu=1.25,
+        std=2.25,
+        alpha=0.25,
+    )
+    nodes["11"] = _n("EmptyFlux2LatentImage", width=width, height=height, batch_size=1)
+    nodes["12"] = _n(
+        "SamplerCustomAdvanced",
+        noise=["8", 0],
+        guider=["6", 0],
+        sampler=["7", 0],
+        sigmas=["10", 0],
+        latent_image=["11", 0],
+    )
+    nodes["13"] = _n("VAEDecode", samples=["12", 0], vae=["3", 0])
+    nodes[SAVE_NODE_ID] = _n("SaveImage", images=["13", 0], filename_prefix=filename_prefix)
+    return nodes
+
+
+def build_magic_graph(
+    profile: Ideogram46Profile, *, prompt: str, width: int, height: int, seed: int
+) -> dict[str, dict[str, Any]]:
+    """The prompt writer: the model's LoRA on the text encoder only (``strength_model`` 0, ``strength_clip`` 1)."""
+
+    nodes = _loaders(profile)
+    nodes["4"] = _n(
+        "LoraLoader",
+        model=["1", 0],
+        clip=["2", 0],
+        lora_name=profile.magic_lora.filename,
+        strength_model=MAGIC_STRENGTH_MODEL,
+        strength_clip=MAGIC_STRENGTH_CLIP,
+    )
+    nodes["7"] = _n(
+        "Ideogram46MagicPrompt",
+        clip=["4", 1],
+        prompt=prompt,
+        width=width,
+        height=height,
+        seed=seed,
+        max_length=MAGIC_MAX_LENGTH,
+        temperature=MAGIC_TEMPERATURE,
+        top_k=MAGIC_TOP_K,
+        top_p=MAGIC_TOP_P,
+    )
+    nodes[CAPTION_NODE_ID] = _n("PreviewAny", source=["7", 0])
+    return nodes
+
+
+def canonical_sha256(graph: Mapping[str, Any]) -> str:
+    return hashlib.sha256(
+        json.dumps(graph, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    ).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class Ideogram46Graph:
+    graph_id: str
+    version: str
+    required_node_classes: tuple[str, ...]
+    #: Hash of the graph built with neutral slot values; a test pins it.
+    template_sha256: str
+
+    def reference(self) -> dict[str, str]:
+        return {
+            "id": self.graph_id,
+            "version": self.version,
+            "template_sha256": self.template_sha256,
+        }
+
+
+def _template(profile: Ideogram46Profile) -> dict[str, Any]:
+    return {
+        "t2i": canonical_sha256(
+            build_t2i_graph(
+                profile, caption="", width=1024, height=1024, seed=0, filename_prefix="x"
+            )
+        ),
+        "magic": canonical_sha256(
+            build_magic_graph(profile, prompt="", width=1024, height=1024, seed=0)
+        ),
+    }
+
+
+_TEMPLATES = _template(IDEOGRAM46_PROFILE_V1)
+IDEOGRAM46_T2I = Ideogram46Graph(
+    IDEOGRAM46_PROFILE_V1.graph_id, "1.0.0", T2I_NODE_CLASSES, _TEMPLATES["t2i"]
+)
+IDEOGRAM46_MAGIC = Ideogram46Graph(
+    "ideogram_46_magic_prompt", "1.0.0", MAGIC_NODE_CLASSES, _TEMPLATES["magic"]
+)
+
+
+def graph_for_ideogram46_profile(profile: Ideogram46Profile) -> Ideogram46Graph:
+    if (profile.graph_id, profile.graph_version) != (
+        IDEOGRAM46_T2I.graph_id,
+        IDEOGRAM46_T2I.version,
+    ):
+        raise Ideogram46ProfileError(
+            f"No frozen graph for {profile.display_name} v{profile.version}"
+        )
+    return IDEOGRAM46_T2I
+
+
+def probe_ideogram46_graph(
+    profile: Ideogram46Profile, graph: Ideogram46Graph, object_info: Any, *, magic: bool
+) -> tuple[str, ...]:
+    """Problems that stop the frozen graph(s) from running on this ComfyUI; empty when they can be queued."""
+
+    if not isinstance(object_info, Mapping) or not object_info:
+        return ("ComfyUI returned no node information",)
+    needed = dict.fromkeys((*graph.required_node_classes, *(MAGIC_NODE_CLASSES if magic else ())))
+    problems = [f"ComfyUI has no '{kind}' node" for kind in needed if kind not in object_info]
+    checks: tuple[tuple[str, str, str], ...] = (
+        ("UNETLoader", "unet_name", profile.diffusion_model.filename),
+        ("CLIPLoader", "clip_name", profile.text_encoder.filename),
+        ("CLIPLoader", "type", "ideogram4"),
+        ("VAELoader", "vae_name", profile.vae.filename),
+    )
+    if magic:
+        checks += (("LoraLoader", "lora_name", profile.magic_lora.filename),)
+    for kind, name, expected in checks:
+        if kind in object_info and expected not in _input_options(object_info, kind, name):
+            problems.append(f"ComfyUI does not list '{expected}' for {kind}.{name}")
+    return tuple(problems)
+
+
+def caption_from_history(entry: Any) -> str:
+    """The prompt writer's text from a finished prompt's history entry; raises when it is missing or empty."""
+
+    outputs = entry.get("outputs") if isinstance(entry, Mapping) else None
+    node = outputs.get(CAPTION_NODE_ID) if isinstance(outputs, Mapping) else None
+    texts = node.get("text") if isinstance(node, Mapping) else None
+    text = (
+        str(texts[0]).strip()
+        if isinstance(texts, Sequence) and texts and not isinstance(texts, str)
+        else ""
+    )
+    if not text:
+        raise Ideogram46ProfileError("The Ideogram 4.6 prompt writer returned no caption")
+    return text
+
+
+def check_ideogram46_installation(
+    profile: Ideogram46Profile,
+    *,
+    folders: ModelFolders | None = None,
+    include_caption: bool = True,
+    verify_sha256: bool = False,
+    hasher: Callable[[Path], str] = _sha256,
+) -> ComfyInstallationStatus:
+    """Check the pinned files in the configured Comfy model folders without loading weights. Never raises."""
+
+    try:
+        resolved = comfy_model_folders(("loras",)) if folders is None else folders
+    except (OSError, ValueError) as exc:
+        return ComfyInstallationStatus(False, (f"Local model identity cannot be verified: {exc}",))
+    assets = (*profile.assets, *(profile.caption_assets if include_caption else ()))
+    problems: list[str] = []
+    paths: dict[str, str] = {}
+    for asset in assets:
+        path, asset_problems = _check_asset(asset, resolved, verify_sha256, hasher)
+        problems.extend(asset_problems)
+        if path is not None:
+            paths[asset.filename] = path
+    ready = not problems
+    return ComfyInstallationStatus(
+        ready, tuple(problems), paths, sha256_verified=ready and verify_sha256
+    )
+
+
+__all__ = [
+    "CAPTION_NODE_ID",
+    "IDEOGRAM46_MAGIC",
+    "IDEOGRAM46_T2I",
+    "SAVE_NODE_ID",
+    "Ideogram46Graph",
+    "Ideogram46Plan",
+    "build_magic_graph",
+    "build_t2i_graph",
+    "canonical_sha256",
+    "caption_from_history",
+    "check_ideogram46_installation",
+    "graph_for_ideogram46_profile",
+    "probe_ideogram46_graph",
+]
