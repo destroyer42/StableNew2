@@ -40,7 +40,7 @@
   "test_motion_ideas.py": 41,
   "test_movements.py": 7,
   "test_open_timing.py": 11,
-  "test_pack_variations.py": 18,
+  "test_pack_variations.py": 16,
   "test_pairing.py": 18,
   "test_pc_away.py": 21,
   "test_phone_nav.py": 2,
@@ -61,7 +61,7 @@
   "test_review_lanes_triage.py": 28,
   "test_review_lanes_view.py": 40,
   "test_rework_settings.py": 30,
-  "test_run_pack.py": 41,
+  "test_run_pack.py": 34,
   "test_stage_pairs.py": 12,
   "test_triage_space.py": 9
 }

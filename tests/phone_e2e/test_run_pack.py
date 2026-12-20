@@ -11,7 +11,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, pair, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, label, pair, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 
 PACK = "0123456789abcdef"
@@ -188,7 +188,12 @@ def test_a_pack_run_with_an_edited_row_and_settings_is_summarised_then_queued(
     open_pack(phone, gateway)
 
     expect(phone.locator(".pack-row")).to_have_count(3)
-    phone.get_by_role("button", name="Check and queue").click()
+    steps = hook(phone.locator("#sheet"), "flow.steps").locator("li")
+    names = [label("flow.setup"), label("flow.check"), label("flow.queue")]
+    expect(hook(phone, "flow.steps").locator("li")).to_have_text(names)
+    expect(hook(phone, "create.options")).to_be_empty()  # nothing was run before
+    expect(hook(phone, "create.go")).to_have_text(label("flow.check"))
+    hook(phone, "create.go").click()
     expect(phone.get_by_text("Pick at least one row.")).to_be_visible()
     phone.get_by_label("Row 1", exact=True).check()
     phone.get_by_role("button", name="Edit row 2").click()
@@ -205,9 +210,12 @@ def test_a_pack_run_with_an_edited_row_and_settings_is_summarised_then_queued(
     )
     phone.get_by_label("Batch runs").fill("2")
     expect(phone.get_by_text("2 rows × 2 batch runs = 4 jobs")).to_be_visible()
+    expect(hook(phone, "create.options")).to_have_text(
+        label("flow.differs", options="Batch runs 2")
+    )
     assert fits_the_width(phone)
 
-    phone.get_by_role("button", name="Check and queue").click()
+    hook(phone, "create.go").click()
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
     assert prepared["control_request"] == {
         "control": "run_pack",
@@ -240,7 +248,11 @@ def test_a_pack_run_with_an_edited_row_and_settings_is_summarised_then_queued(
     expect(phone.get_by_text("Row 2 prompt: + old oak in the snow")).to_be_visible()
     expect(phone.get_by_text("4 jobs, joins the end of the queue")).to_be_visible()
 
-    phone.get_by_role("button", name="Queue", exact=True).click()
+    expect(steps).to_have_text(
+        [label("flow.setup"), label("flow.check"), label("flow.queue_n", n=4)]
+    )
+    expect(hook(phone, "flow.go")).to_have_text(label("flow.queue_n", n=4))
+    hook(phone, "flow.go").click()
     [confirmed] = wait_for(lambda: controls(gateway, "confirm"), what="the confirm", page=phone)
     assert confirmed["control_request"]["params"] == {
         "step": "confirm",
@@ -259,7 +271,7 @@ def test_a_refusal_is_shown_on_the_pack_screen_in_the_packs_words(phone, gateway
     gateway.outbox_page()
     open_pack(phone, gateway)
     phone.get_by_role("button", name="All rows").click()
-    phone.get_by_role("button", name="Check and queue").click()
+    hook(phone, "create.go").click()
 
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
     assert prepared["control_request"]["params"]["rows"] == [1, 2, 3]
@@ -280,7 +292,7 @@ def test_too_many_jobs_are_refused_before_asking(phone, gateway) -> None:
     phone.get_by_role("button", name="All rows").click()
     phone.get_by_text("Adjust options").click()
     phone.get_by_label("Batch runs").fill("100")
-    phone.get_by_role("button", name="Check and queue").click()
+    hook(phone, "create.go").click()
 
     expect(phone.get_by_text("At most 250 jobs at once", exact=False)).to_be_visible()
     assert controls(gateway, "prepare") == []
@@ -291,7 +303,11 @@ def test_with_the_pc_away_the_run_waits_in_the_outbox(phone, gateway) -> None:
     open_pack(phone, gateway)
     expect(phone.get_by_text("The PC is away", exact=False)).to_be_visible()
     phone.get_by_label("Row 3", exact=True).check()
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    expect(hook(phone, "flow.steps").locator("li")).to_have_text(
+        [label("flow.setup"), label("flow.later")]
+    )
+    expect(hook(phone, "create.go")).to_have_text(label("flow.later"))
+    hook(phone, "create.go").click()
     expect(phone.locator("#toast")).to_have_text("Saved; the PC runs it when it can")
 
     [waiting] = wait_for(lambda: controls(gateway, "queue"), what="the waiting run", page=phone)
@@ -322,7 +338,7 @@ def test_the_global_prompts_are_offered_with_the_desktops_values_and_sent_only_w
 
     negative.fill("extra fingers")
     phone.get_by_label("Add global positive").check()
-    phone.get_by_role("button", name="Check and queue").click()
+    hook(phone, "create.go").click()
 
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
     # Only what was changed is sent: the negative switch still matches the desktop's, so it says nothing.
