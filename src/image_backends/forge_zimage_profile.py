@@ -15,8 +15,8 @@ from types import MappingProxyType
 from typing import Any
 
 from src.assets.zimage_lora_pins import ZIMAGE_V3_LORA_FILES
-from src.image_backends.forge_klein_lora import LoraTag
 from src.image_backends.forge_klein_profile import KleinAsset, KleinProfileError, _model_key
+from src.image_backends.forge_zimage_lora import split_zimage_loras, zimage_lora_problems
 
 
 class ZImageProfileError(KleinProfileError):
@@ -99,6 +99,8 @@ class ZImageProfile:
     max_loras: int = 0
     #: The only LoRA files this version admits (name, size, SHA-256); the same pins as the curated asset catalog.
     loras: tuple[KleinAsset, ...] = ()
+    #: IMG-LORA-FAMILIES: also admit any LoRA whose own metadata names Z-Image-Turbo (the backend reads the evidence).
+    admits_named_loras: bool = False
     #: Inclusive strength bounds of a LoRA tag.
     lora_strength_range: tuple[float, float] = (0.4, 1.0)
     #: The most the strengths of all requested LoRAs may add up to (it matters only when two are admitted).
@@ -202,6 +204,10 @@ ZIMAGE_PROFILE_V7 = replace(
 ZIMAGE_BF16_PROFILE_V6 = replace(
     ZIMAGE_BF16_PROFILE_V5, version=6, modes=(*ZIMAGE_BF16_PROFILE_V5.modes, MASKED_EDIT_MODE)
 )
+#: IMG-LORA-FAMILIES: FP8 v8 and full precision v7 admit, next to the two pinned files, any LoRA whose own metadata names
+#: Z-Image-Turbo, under the same count and strength bounds. No GPU run yet. Older versions keep the two pins only.
+ZIMAGE_PROFILE_V8 = replace(ZIMAGE_PROFILE_V7, version=8, admits_named_loras=True)
+ZIMAGE_BF16_PROFILE_V7 = replace(ZIMAGE_BF16_PROFILE_V6, version=7, admits_named_loras=True)
 #: Every published version. The last one listed for a transformer file is what fresh work on that file freezes.
 ZIMAGE_PROFILES = (
     ZIMAGE_PROFILE_V1,
@@ -211,12 +217,14 @@ ZIMAGE_PROFILES = (
     ZIMAGE_PROFILE_V5,
     ZIMAGE_PROFILE_V6,
     ZIMAGE_PROFILE_V7,
+    ZIMAGE_PROFILE_V8,
     ZIMAGE_BF16_PROFILE_V1,
     ZIMAGE_BF16_PROFILE_V2,
     ZIMAGE_BF16_PROFILE_V3,
     ZIMAGE_BF16_PROFILE_V4,
     ZIMAGE_BF16_PROFILE_V5,
     ZIMAGE_BF16_PROFILE_V6,
+    ZIMAGE_BF16_PROFILE_V7,
 )
 ZIMAGE_PROFILE_IDS = frozenset(profile.profile_id for profile in ZIMAGE_PROFILES)
 
@@ -235,7 +243,7 @@ def zimage_profile_for_model(name: str | None) -> ZImageProfile | None:
 def latest_zimage_profile(model_name: str | None = None) -> ZImageProfile:
     """The version fresh work freezes for ``model_name`` (without an exact name: the FP8 file's)."""
 
-    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V7
+    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V8
 
 
 def zimage_profile_for_reference(reference: Any) -> ZImageProfile | None:
@@ -473,49 +481,6 @@ def _is_transformer_of(profile: ZImageProfile, name: str | None) -> bool:
 
 
 #: The one tag spelling Forge applies; any other ``<...>`` token stays in the text and is refused with it.
-_LORA_TAG = re.compile(r"<lora:([^<>:]+):([0-9]*\.?[0-9]+)>")
-
-
-def split_zimage_loras(prompt: str) -> tuple[tuple[LoraTag, ...], str]:
-    """The ``<lora:name:strength>`` tags of a prompt, and the text without them."""
-
-    text = str(prompt or "")
-    tags = tuple(LoraTag(match[1], float(match[2])) for match in _LORA_TAG.finditer(text))
-    return tags, _LORA_TAG.sub(" ", text)
-
-
-def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
-    """Why ``profile`` refuses these LoRA tags (empty when it admits them). Nothing is dropped or clamped."""
-
-    problems: list[str] = []
-    if len(tags) > profile.max_loras:
-        problems.append(
-            f"{len(tags)} LoRAs are requested but this profile admits at most {profile.max_loras}"
-        )
-    names = [tag.name for tag in tags]
-    for name in sorted(
-        {name for name in names if names.count(name) > 1}
-    ):  # a repeat would stack past the bound
-        problems.append(f"LoRA '{name}' is requested more than once")
-    pinned = [asset.logical_name for asset in profile.loras]
-    low, high = profile.lora_strength_range
-    for tag in tags:
-        if tag.name not in pinned:
-            problems.append(
-                f"LoRA '{tag.name}' is not pinned for this profile (pinned: {', '.join(pinned) or 'none'})"
-            )
-        if not low <= tag.weight <= high:
-            problems.append(
-                f"LoRA '{tag.name}' strength {tag.weight:g} is outside {low:g} to {high:g}"
-            )
-    total = round(sum(tag.weight for tag in tags), 6)  # 0.8 + 0.6 is 1.4, not 1.4000000000000001
-    if len(tags) > 1 and total > profile.lora_combined_strength_max:
-        problems.append(
-            f"LoRA strengths add up to {total:g}, over the combined limit of {profile.lora_combined_strength_max:g}"
-        )
-    return problems
-
-
 def _sections(config: Mapping[str, Any]) -> tuple[Mapping[str, Any], ...]:
     stage = config.get("txt2img")
     return (config, stage) if isinstance(stage, Mapping) else (config,)

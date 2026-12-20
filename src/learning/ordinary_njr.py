@@ -22,6 +22,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
+from src.image_backends.exact_model_profile import refuse_unproven_loras
 from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.learning import baseline_authoring as authoring
 from src.pipeline.job_models_v2 import (
@@ -142,6 +143,7 @@ def materialize_njr(
             raise ValueError(
                 "The compiled job does not match the Preview: " + "; ".join(mismatches)
             )
+    refuse_unproven_loras(record)
     return record
 
 
