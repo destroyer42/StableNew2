@@ -56,7 +56,7 @@
     {
       "id": "Q8-qwen20",
       "kind": "floors",
-      "record": "image_profile:qwen_image_20b_fp8@4/Q8",
+      "record": "image_profile:qwen_image_20b_fp8@5/Q8",
       "register_text": ["11 GiB", "28 GiB"],
       "recorded": {"free_vram_mib": 11264, "free_ram_gib": 28},
       "arms": ["Q8-QWEN20"]
@@ -64,7 +64,7 @@
     {
       "id": "Q8-qwen21",
       "kind": "floors",
-      "record": "image_profile:qwen_image_21_int8_comfy@2/Q8",
+      "record": "image_profile:qwen_image_21_int8_comfy@3/Q8",
       "register_text": ["10 GiB", "12 GiB"],
       "recorded": {"free_vram_mib": 10240, "free_ram_gib": 12},
       "arms": ["Q8-QWEN21"]
@@ -72,7 +72,7 @@
     {
       "id": "Q8-qwen21-turbo",
       "kind": "floors",
-      "record": "image_profile:qwen_image_21_turbo_int8_comfy@2/Q8",
+      "record": "image_profile:qwen_image_21_turbo_int8_comfy@3/Q8",
       "register_text": ["10 GiB", "12 GiB"],
       "recorded": {"free_vram_mib": 10240, "free_ram_gib": 12},
       "arms": ["Q8-QWEN21T"]
