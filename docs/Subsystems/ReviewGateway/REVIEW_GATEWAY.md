@@ -1,32 +1,26 @@
 # Phone review gateway
 
-Status: Living document. The following exist and are deployed and in use (proven live 2026-11-26):
-
-- the gateway service (RG-110);
-- the PC sync worker (RG-120);
-- the gateway's Immich uploader (RG-130).
-
-Phone actions: RG-140 slice 1 (fixes, more like this) is proven live. Slice 2 (another model, aspect ratio, prompt
-Add words, Make Video, and "more like this" for whole recipes) and the inbox grouped by N5 batch (section 3.1) are tested
-hermetically only. They have not been run on the live phone or with a real backend. See section 7 and
-[RG-140](../../work_packages/RG-140_phone_actions.md).
-
-Requests made while the PC is away (RG-160, section 10) are tested hermetically only and are not deployed.
-
-Remote update and restart from the phone (LAUNCH-UPDATE-2) is built and tested hermetically only, against a fake
-gateway, fake Git and the real update service with an injected updater; no real checkout was updated. See section 8.
+Status: living document. Deployed and in use (proven live 2026-11-26): the gateway service (RG-110), the PC sync worker
+(RG-120) and the gateway's Immich uploader (RG-130). RG-140 slice 1 (fixes, more like this) is proven live. Tested
+hermetically only, not run live: RG-140 slice 2 and the inbox grouped by batch (section 7, section 3.1), requests made
+while the PC is away (RG-160, section 10), and remote update and restart (LAUNCH-UPDATE-2, section 8; fake gateway, fake
+Git, real update service with an injected updater).
 
 Decisions, invariants and security controls: [RG-100](../../work_packages/RG-100_phone_review_gateway.md). Payloads:
 [`stablenew.review-gateway-sync.v1`](../../schemas/stablenew.review-gateway-sync.v1.json). Deploy and operate:
-[runbook](../../runbooks/review_gateway.md).
+[runbook](../../runbooks/review_gateway.md). Actions: [RG-140](../../work_packages/RG-140_phone_actions.md).
+
+**Phone contract.** The lists of controls, actions, catalog sections and gateway features are declared once in
+`docs/schemas/phone_contract/` (`base.json`, `features/<name>.json`) and written to the phone, gateway and PC by
+`python tools/phone_contract.py` (`--check` fails when a generated file differs). Add a feature there, not in each place.
 
 ## 1. What it is
 
-`services/review_gateway/` is a separate deployable: its own hash-pinned `requirements.txt`, its own virtual environment,
-Python 3.11 or newer, and no import of `src/` (nor `src/` of it). It is a **projection and outbox**. StableNew's
-repository and review evidence stay the only authorities; everything here can be rebuilt by publishing again, except
-decisions the PC has not yet answered and Immich uploads still owed. Its one side effect of its own is the upload to
-Immich after an explicit Keep (RG-100 invariant 5).
+`services/review_gateway/` is a separate deployable: hash-pinned `requirements.txt`, own virtual environment, Python 3.11+,
+no import of `src/` (nor `src/` of it). It is a **projection and outbox**: StableNew's repository and review evidence
+stay the only authorities; everything can be rebuilt by publishing again, except decisions the PC has not answered and
+Immich uploads still owed. Its one side effect is the upload to Immich after an explicit Keep (RG-100 invariant 5). It
+never compiles, admits or decides anything and has no job, lifecycle, review-evidence or file-path concept.
 
 | Module | Owns |
 |---|---|
@@ -36,93 +30,82 @@ Immich after an explicit Keep (RG-100 invariant 5).
 | `deferred.py` | RG-160: waiting requests, cancel, the PC's last-seen time and the choice catalog |
 | `upload_queue.py` | What Immich is still owed and the receipts for the PC, in the same SQLite file |
 | `timing_store.py`, `timing_routes.py` | Image open times, in a SQLite file of their own (section 11) |
-| `uploader.py`, `immich.py` | The upload worker (its own thread) and the only calls made to Immich |
+| `uploader.py`, `immich.py` | The upload worker (own thread) and the only calls made to Immich |
 | `phone_app.py` | Phone web app and API, loopback `:8443`, published by `tailscale serve` |
 | `sync_app.py` | PC-facing API, one LAN address `:9443`, TLS, bearer sync secret |
 | `config.py`, `server.py`, `__main__.py` | Settings and listener rules, the two servers, the admin CLI |
 | `static_files.py` | The closed table of page files and their version, read once at start |
 | `static/` | Bundled front end as native ES modules, no build step; no CDN, no inline script or style |
 
-The gateway never compiles, admits or decides anything. It has no job, lifecycle, review-evidence or file-path concept.
-
-A second, staging gateway tries each merge before production (PHONE-CORE PS-1): its `environment_label` setting shows in
-the phone header, and only the operator tools hold its settings; StableNew never syncs to it
+A staging gateway tries each merge before production (PHONE-CORE PS-1): its `environment_label` shows in the phone
+header, only the operator tools hold its settings, StableNew never syncs to it
 ([runbook](../../runbooks/review_gateway.md#staging-gateway-and-promotion)).
 
-**The page's files** (PHONE-CORE PC-1a and PC-1b; design
-`docs/work_packages/PHONE-CORE_installable_offline_phone_app.md`):
+**The page's files** (PHONE-CORE PC-1a/1b; design `docs/work_packages/PHONE-CORE_installable_offline_phone_app.md`):
 
-- `static/core/` holds what every screen shares (start-up, DOM, API, router, store, outbox, session, wording, slots
-  and the bus). `static/features/<id>/` holds one screen or feature each, entered through its `feature.js`
-  (`id`, `order`, `routes`, `start(core)`). `index.html` loads one module, `core/main.js`, which imports every feature
-  named in `<meta name="rg-features">` before the first screen; every import is relative.
-- A feature imports only `core/` and its own directory, and the core imports no feature. Features meet through named
-  slots (`core/slots.js`: render, ask, claim), notifications (`core/bus.js`, no return values) and the route table
-  (`core/router.js`). Slot contributions run in feature `order`. Adding a slot or a topic is a core change.
-- Shared state is read and changed through functions (`core/store.js`, `core/router.js`, `core/session.js`).
-- Caps: 300 lines a core file, 400 a feature file, checked by `test_static_rules.py`. No file is over its cap; an
-  exception listed there may only shrink.
-- At start the phone app reads `static/` once. Only `.js`, `.css`, `.png`, `.svg` and `.webmanifest` files are
-  published. The version is 12 hex digits of a SHA-256 over their paths and digests, the `index.html` template,
-  `sw.js` and the manifest.
-- `GET /` is `index.html` with that version, the feature names and each feature's `<id>.css` written in, in feature
-  `order` (`no-cache`).
-- `GET /s/<version>/<path>` answers from the table only, `public, max-age=31536000, immutable`; any other version or
-  path is 404. `sw.js` and the manifest are not in that table: each has one fixed address. `GET /s/<version>/files.json`
-  lists each path with its SHA-256, and under `shell` the SHA-256 of `/` and of the manifest. The old `/static/...`
-  addresses are gone.
-- `GET /api/session` also returns `static_version` and `commit` (the release's `source.json`, or `dev`).
-- `install.sh` copies the whole `static/` tree.
+- `static/core/` holds what every screen shares (start-up, DOM, API, router, store, outbox, session, wording, slots, bus).
+  `static/features/<id>/` holds one screen or feature, entered through its `feature.js` (`id`, `order`, `routes`,
+  `start(core)`). `index.html` loads one module, `core/main.js`, which imports every feature named in
+  `<meta name="rg-features">` before the first screen; every import is relative.
+- A feature imports only `core/` and its own directory; the core imports no feature. Features meet through named slots
+  (`core/slots.js`: render, ask, claim; contributions run in feature `order`), notifications (`core/bus.js`, no return
+  values) and the route table (`core/router.js`). Adding a slot or a topic is a core change. Shared state is read and
+  changed through functions (`core/store.js`, `core/router.js`, `core/session.js`).
+- Caps: 300 lines a core file, 400 a feature file (`test_static_rules.py`); an exception listed there may only shrink.
+- At start the phone app reads `static/` once. Only `.js`, `.css`, `.png`, `.svg` and `.webmanifest` are published. The
+  version is 12 hex digits of a SHA-256 over their paths and digests, the `index.html` template, `sw.js` and the manifest.
+- `GET /` is `index.html` with that version, the feature names and each feature's `<id>.css` in feature `order`
+  (`no-cache`). `GET /s/<version>/<path>` answers from the table only, `public, max-age=31536000, immutable`; any other
+  version or path is 404. `sw.js` and the manifest are not in the table (one fixed address each).
+  `GET /s/<version>/files.json` lists each path with its SHA-256 and, under `shell`, the SHA-256 of `/` and the manifest.
+  The old `/static/...` addresses are gone.
+- `GET /api/session` also returns `static_version` and `commit` (the release's `source.json`, or `dev`). `install.sh`
+  copies the whole `static/` tree.
 
 **The installable app** (PHONE-CORE PW-1):
 
-- `GET /manifest.webmanifest`: start URL, scope and id are all `/` (an app already installed from this origin stays the
-  same app), standalone, portrait; icons in `static/icons/`.
-- `GET /sw.js` (`no-cache`) is `static/sw.js` followed by `static/sw-media.js`, one script, behind one line,
-  `const VERSION = "<v>", COMMIT = "<sha12>";`, so every deploy changes its bytes. Like the page, it needs no pairing.
-- The worker stores the shell in `rg-shell-<v>`: every listed file, `/` and the manifest, each checked against its
-  SHA-256 before any is stored. Besides that it stores only phone renditions (below). It leaves every other request
-  alone: `/api/`, `/rating-media/`, originals and video are never answered by it or stored. With no gateway the app
-  opens and says it is offline; nothing else works offline yet.
-- `core/sw-client.js` registers it through the one Trusted Types policy, `rg-sw`, which accepts only `/sw.js`; the CSP
-  adds `trusted-types rg-sw`. It asks for a new worker when the app comes back into view and every 30 minutes, and
-  requests persistent storage.
-- A new worker waits. The page shows "Update available · <commit>" with Reload, which sends any held decision, lets the
-  worker in and reloads. Ignored, the new version starts after the app is fully closed. Nothing is forced.
-- **Settings** (a button at the end of the home screen and of the "could not reach" screen; `#/settings`) shows the
-  version and commit and offers **Repair this app**: unregister the worker, delete `rg-shell-*` and `rg-media-*`,
-  reload. The pairing cookie, unsent work and settings stay. Without the gateway it asks first.
+- `GET /manifest.webmanifest`: start URL, scope and id all `/` (an installed app stays the same app), standalone,
+  portrait; icons in `static/icons/`.
+- `GET /sw.js` (`no-cache`) is `static/sw.js` + `static/sw-media.js` behind one line `const VERSION = "<v>", COMMIT =
+  "<sha12>";`, so every deploy changes its bytes. It needs no pairing.
+- The worker stores the shell in `rg-shell-<v>` (every listed file, `/`, the manifest), each checked against its SHA-256
+  before any is stored, plus phone renditions (below). It leaves every other request alone: `/api/`, `/rating-media/`,
+  originals and video are never answered or stored by it. With no gateway the app opens and says it is offline.
+- `core/sw-client.js` registers it through the one Trusted Types policy `rg-sw`, which accepts only `/sw.js` (the CSP adds
+  `trusted-types rg-sw`). It asks for a new worker when the app returns to view and every 30 minutes, and requests
+  persistent storage.
+- A new worker waits. The page shows "Update available · <commit>" with Reload (sends any held decision, lets the worker
+  in, reloads). Ignored, the new version starts after the app is fully closed. Nothing is forced.
+- **Settings** (`#/settings`, a button at the end of the home screen and of the "could not reach" screen) shows version
+  and commit and offers **Repair this app**: unregister the worker, delete `rg-shell-*` and `rg-media-*`, reload. Pairing
+  cookie, unsent work and settings stay; without the gateway it asks first.
 
 **Saved phone pictures** (PHONE-CORE PW-2; `static/sw-media.js`, page side `core/media-cache.js`):
 
-- A picture the page shows from `/media/<library>/<sha256>/thumb` or `/preview` (no query) is answered from the cache
-  `rg-media-1` when saved, else fetched and saved. The next 4 renditions of a triage or compare are fetched ahead into
-  it through the worker. Opening such an address by itself, or reading it from a script, goes to the gateway.
-- Saved only from a direct, successful (200) image answer of this gateway. The one function that stores refuses any
-  address ending `/original`. The worker's own fetch bypasses the browser's HTTP cache, so what it saves is the one
-  copy.
-- IndexedDB `rg` (version 1): `media`, one row per saved picture (`url`, `bytes`, `stored_at`, `used_at`, `ahead`);
-  `meta`, the phone's limits and which items are decided. A copy without a row is never shown.
-- Limits: 14 days from when it was saved, and 1 GB or half of the browser's quota, whichever is less. A phone can hold
-  its own in `localStorage` `rg.media.days` and `rg.media.cap` (bytes); no screen sets them. Past the lifetime a
-  picture is never shown and is removed. Past the cap, the pictures of decided items go first, then the longest unused,
-  until under 90 %.
-- A 401 from any API call or rendition request deletes every saved picture, the rows and the decided marks. No answer at
-  all deletes nothing. Unsent work and settings stay. A phone that never reaches the gateway again keeps its pictures
-  until they expire, and loses them the next time the app is opened after that (accepted, OD-6).
-- **Settings** shows how many are saved, their size and the limits.
-- Not covered by the wipe: renditions the browser's HTTP cache took when no worker controlled the page (before the
-  first installation, or before PW-2) stay there for at most their 7-day `max-age`.
+- A picture shown from `/media/<library>/<sha256>/thumb` or `/preview` (no query) is answered from cache `rg-media-1`
+  when saved, else fetched and saved; the next 4 renditions of a triage or compare are fetched ahead through the worker.
+  Opening such an address by itself or from a script goes to the gateway.
+- Saved only from a direct 200 image answer of this gateway; the one storing function refuses any address ending
+  `/original`. The worker's fetch bypasses the browser HTTP cache.
+- IndexedDB `rg` (v1): `media` (one row per picture: `url`, `bytes`, `stored_at`, `used_at`, `ahead`) and `meta` (limits,
+  decided items). A copy without a row is never shown.
+- Limits: 14 days from saving, and 1 GB or half the browser's quota, whichever is less; a phone may hold its own in
+  `localStorage` `rg.media.days` and `rg.media.cap` (bytes; no screen sets them). Past the lifetime a picture is never
+  shown and is removed. Past the cap, decided items' pictures go first, then the longest unused, until under 90 %.
+- A 401 from any API or rendition request deletes every saved picture, the rows and the decided marks; no answer deletes
+  nothing; unsent work and settings stay. A phone that never reaches the gateway again keeps pictures until they expire
+  and loses them the next time the app opens after that (accepted, OD-6). **Settings** shows count, size and limits.
+- Not covered by the wipe: renditions the browser HTTP cache took when no worker controlled the page (before first
+  installation or PW-2) stay at most their 7-day `max-age`.
 
 ## 2. Sync HTTP binding (v1)
 
 The schema fixes payloads; this fixes how they travel. A change here must be agreed by both sides.
 
-The port speaks TLS with a self-signed certificate made at install. The PC pins it by SHA-256 over its DER bytes (64
-lowercase hex) before it sends anything; no CA or host name is checked. A non-loopback `sync_host` without a certificate
-is refused at startup, so there is no plain-HTTP LAN mode. Every request carries `Authorization: Bearer <sync secret>`
-(401 otherwise). JSON bodies are one schema payload, UTF-8, at most 64 KiB (256 KiB for the rating payloads of
-section 9). Errors are `{"error": "<code>"}`.
+TLS with a self-signed certificate made at install; the PC pins it by SHA-256 over its DER bytes (64 lowercase hex)
+before sending anything (no CA or host name check). A non-loopback `sync_host` without a certificate is refused at
+startup: no plain-HTTP LAN mode. Every request carries `Authorization: Bearer <sync secret>` (401 otherwise). JSON bodies
+are one schema payload, UTF-8, at most 64 KiB (256 KiB for the rating payloads of section 9). Errors: `{"error": "<code>"}`.
 
 | Method and path | Body | Success |
 |---|---|---|
@@ -140,460 +123,380 @@ section 9). Errors are `{"error": "<code>"}`.
 | `PUT /sync/v1/pc-status` | `pc_status` | `{"status":"stored"}` (section 8). A PC treats 404 as "not offered yet". |
 | `PUT /sync/v1/choice-catalog` | `choice_catalog` | `{"status":"stored"}` (section 10) |
 
-The rating routes are in section 9, the open-times route in section 11.
+Rating routes: section 9. Open-times route: section 11. `immich_receipt` has no place in `outbox_page`; it has its own
+route (section 5).
 
 Rules:
 
 1. Manifest before media: a digest no manifest declares is 409 `unknown_media`. Upload exactly the `missing` digests.
    `purged` means the gateway is finished with the item.
-2. `item.sha256` equals `media.original.sha256` (else 422 `item_digest_mismatch`), so the phone decides on the bytes the
-   PC re-checks. Each upload must match the declared size and SHA-256 (`size_mismatch`, `digest_mismatch`).
+2. `item.sha256` equals `media.original.sha256` (else 422 `item_digest_mismatch`), so the phone decides on the bytes the PC
+   re-checks. Each upload must match the declared size and SHA-256 (`size_mismatch`, `digest_mismatch`).
 3. An item reaches the phone once every variant its manifest declares is stored.
 4. Pairing: `code_sha256 = sha256((code_salt + code).encode("utf-8"))`, `code_salt` as the hex string sent, `code`
-   uppercased with spaces and hyphens removed. An offer lives at most 5 minutes from receipt, works once and defaults to
-   5 attempts; a wrong code counts against every live offer, and 20 failures in 10 minutes pause all pairing.
+   uppercased with spaces and hyphens removed. An offer lives at most 5 minutes from receipt, works once, defaults to 5
+   attempts; a wrong code counts against every live offer; 20 failures in 10 minutes pause all pairing.
 5. The outbox lists every unacknowledged record, oldest first; `next_cursor` is null on the last page. Start each cycle
    without a cursor and acknowledge each record.
 6. A record the PC has never listed is withdrawn when the user re-decides. After listing, a new decision is a new record;
    apply in page order.
 7. `enrolled_devices` lists all active devices on every page (a superset of "since the last acknowledgement"): upsert by
-   `device_id`. With the query `device_fields=last_seen_at` (PHONE-CORE PP-1) each device also carries `last_seen_at`,
-   when it last made an authenticated request (to the hour; absent if it never has). Only a PC that asks gets the
-   field, because an older PC refuses an unknown one and with it the page; an older gateway ignores the query. So
-   the gateway and the app can be updated in either order.
+   `device_id`. With query `device_fields=last_seen_at` (PHONE-CORE PP-1) each device also carries `last_seen_at` (last
+   authenticated request, to the hour; absent if never). Only a PC that asks gets the field (an older PC refuses an
+   unknown one and with it the page; an older gateway ignores the query), so either side may update first.
 8. Decision records never pair `delete` with `favorite` or `needs_fix`; the PC still checks.
 9. Authenticated uploads are read to the end before they are answered. A wrong secret is refused at once, so a client
-   sending a large body may see a reset connection instead of the 401: check `health` first.
+   sending a large body may see a reset instead of the 401: check `health` first.
 10. Uploads that would leave under 1 GiB free are refused with 507 `storage_unavailable`, so decisions can still be
-    written. Sending an already stored digest again also shows any item that was left waiting for it.
-11. Decisions a phone made before it was revoked stay in the outbox. A revoked device is absent from
-    `enrolled_devices`; the PC decides whether to refuse its records (`revoked_device`).
-12. Action requests (RG-140) are outbox records of kind `action_request`, listed in the same pages. They never become
-    an item's decision. They never change `latest_record_id`, an Immich upload or the decision state. Only a cancel
-    or a Delete supersedes one (section 10). Their answer is the ordinary acknowledgement; its `receipt` may carry
-    `choices`,
+    written. Sending an already stored digest again also shows any item left waiting for it.
+11. Decisions a phone made before it was revoked stay in the outbox. A revoked device is absent from `enrolled_devices`;
+    the PC decides whether to refuse its records (`revoked_device`).
+12. Action requests (RG-140) are outbox records of kind `action_request` in the same pages. They never become an item's
+    decision and never change `latest_record_id`, an Immich upload or the decision state. Only a cancel or a Delete
+    supersedes one (section 10). Their answer is the ordinary acknowledgement; its `receipt` may carry `choices`,
     `action_summary`, `job_ids` and `detail` (section 7).
-13. `features` in the health reply lists the optional parts of v1 this gateway accepts. The PC sends an optional part
-    only to a gateway that lists it, because an older gateway's schema refuses the whole payload. A gateway from before
-    the list has no `features`, so it gets none of them. Today: `item_batch`, the manifest's `batch`
-    (section 3.1); `item_parent`, the manifest's `parent`; `item_withdraw`, the withdrawals route (section 3.0).
-    `item_source`, the manifest's `source` and the item-sources route (section 3.4);
-    `item_input`, the manifest's `input` and `input_missing` (section 3.6); `deferred_actions`, the choice catalog
-    (section 10); `item_info`, the manifest's `info` (section 3.7); `rework_settings`, the receipt's `settings`,
-    the summary's `changes` and `settings_resolved`, the catalog's `actions` and `info.phone_settings` (section 12);
-    `control_requests`, control records and the receipt's `result` and `job_ids_truncated`; `catalog_sections`, the
-    sections route (section 13);
-    `clip_refusals`, the three Continue clip `detail` codes (section 7); `item_stage_group`, the manifest's
-    `stage_group` and `stage_group` on the item-sources route (REVIEW-LANES stage groups, below); `outbox_wait`, the
-    outbox read's `wait` (section 27).
-
-13. Admin requests (LAUNCH-UPDATE-2) are outbox records of kind `admin_request` with no `target`, listed in the same
-    pages. The PC leaves one unanswered while its update runs (it can take an hour to drain, then the app restarts),
-    so it is listed again every cycle until the PC acknowledges it. Its receipt carries `update` (section 8).
-
-`immich_receipt` has no place in `outbox_page`, so it has its own route (section 5).
+13. `features` in the health reply lists the optional parts of v1 this gateway accepts. The PC sends an optional part only
+    to a gateway that lists it (an older gateway's schema refuses the whole payload); a gateway from before the list has
+    none and gets none. Today: `item_batch` (manifest `batch`, 3.1); `item_parent` (`parent`); `item_withdraw`
+    (withdrawals route, 3.0); `item_source` (manifest `source` and item-sources route, 3.4); `item_input` (`input`,
+    `input_missing`, 3.6); `deferred_actions` (choice catalog, 10); `item_info` (`info`, 3.7); `item_file_name` (3.7);
+    `rework_settings` (receipt `settings`, summary `changes` and `settings_resolved`, catalog `actions`,
+    `info.phone_settings`; 12); `control_requests` (control records, receipt `result`, `job_ids_truncated`);
+    `catalog_sections` (13); `clip_refusals` (the three Continue clip `detail` codes, 7); `item_stage_group` (manifest
+    `stage_group` and `stage_group` on item-sources, REVIEW-LANES); `outbox_wait` (outbox `wait`, 27). The generated list
+    is in `docs/schemas/phone_contract/`.
+14. Admin requests (LAUNCH-UPDATE-2) are outbox records of kind `admin_request` with no `target`, in the same pages. The
+    PC leaves one unanswered while its update runs (it can take an hour to drain, then the app restarts), so it is listed
+    again every cycle until acknowledged. Its receipt carries `update` (section 8).
 
 ## 3. Phone behavior
 
-- Enrollment sets `rg_session` (`HttpOnly; Secure; SameSite=Lax`, so links from other apps arrive paired; JSON APIs still require the custom header); only its SHA-256 is stored. Every request reads the
-  device row, so revocation applies to the next request. Every data and media route needs an enrolled device with the
-  `review` scope. Action requests also need the `queue` scope (D6), chosen per phone when it is paired (section 7).
-- JSON APIs require `X-Review-Gateway: 1`. Every response carries `default-src 'self'` CSP with trusted types (one
-  policy name, `rg-sw`, section 1); metadata is put on screen with `textContent` only. Originals are `private, no-store`; thumbnails and image renditions `private, max-age=604800, immutable`; other
-  derivatives `private, max-age=3600`.
-- Inbox grouped by named batch, else by run folder, with counts (section 3.1); a group's grid; triage with Keep,
-  Favorite, Delete buttons and swipes (right, up, left) and the six reason tags. A refused item counts as "to review"
-  again.
+- Enrollment sets `rg_session` (`HttpOnly; Secure; SameSite=Lax`, so links from other apps arrive paired; JSON APIs still
+  need the custom header); only its SHA-256 is stored. Every request reads the device row, so revocation applies to the
+  next request. Every data and media route needs an enrolled device with the `review` scope; action requests also need
+  `queue` (D6), chosen per phone at pairing (section 7).
+- JSON APIs require `X-Review-Gateway: 1`. Every response carries a `default-src 'self'` CSP with trusted types (policy
+  `rg-sw`); metadata is put on screen with `textContent` only. Originals are `private, no-store`; thumbnails and image
+  renditions `private, max-age=604800, immutable`; other derivatives `private, max-age=3600`.
+- Inbox grouped by named batch, else by run folder, with counts (3.1); a group's grid; triage with Keep, Favorite, Delete
+  buttons and swipes (right, up, left) and six reason tags. A refused item counts as "to review" again.
 - A decision is shown at once and kept on the phone until the gateway accepts it, resent with the same idempotency key.
-  States: sending, waiting for PC, applied, refused (with the PC's reason).
-- A decision the gateway will not take (for example an item it no longer has) moves to a "not saved" list on the phone,
-  with Try again and Dismiss; it is never dropped silently. The unsent list is shared safely between tabs.
-- The decision buttons and swipes stay off until the item has loaded. If it cannot load, the owner may retry or choose
-  to decide without seeing it.
-
-- The phone prefetches the next 4 image renditions while triaging; with the service worker they are saved on the phone
-  and a view of one asks the gateway nothing (section 1).
+  States: sending, waiting for PC, applied, refused (with the PC's reason). A decision the gateway will not take moves to
+  a "not saved" list with Try again and Dismiss; never dropped silently. The unsent list is shared safely between tabs.
+- Decision buttons and swipes stay off until the item has loaded; if it cannot load, the owner may retry or decide
+  without seeing it. The phone prefetches the next 4 image renditions while triaging (saved with the worker, section 1).
 
 ### 3.0 What the PC publishes (PHONE-FAST)
 
-- **Only authoritative outputs** (`src/app/review_gateway_sources.py`). Finished images and clips are published from
-  the job output folders and from any folder the owner made under Output. StableNew's working files are not: prepared
-  video and driving-video sources, eval plan media, storyboard and continue-clip frames, temporary and hidden folders,
-  the Photo Optimize workspace except an asset's results, and conditioning or sequence folders inside a run folder.
-  An image under `movie_clips`, an image a video manifest lists as a frame or names as the clip's poster, and a
-  retained un-smoothed clip are not published either. While a job runs, an image that may be one of its frames waits.
-- **Nothing blocks the rest.** A row whose file is gone is recorded as `missing` and looked at again after a day; a row
-  that fails for another reason is set aside for a while, longer each time (up to 10 minutes). A published item's
-  ledger row is never overwritten.
-- **Window.** The last 3 days, or back to when the publisher last caught up if that is older; never before the first
-  window.
-- **Rate.** Up to 8 items per cycle while idle; one item per 30 s while a job runs, with nothing transcoded. When a job
-  completes, its new outputs publish at once even if the next job is already running.
-- **Phone rendition.** Every image is sent with a WebP (JPEG where WebP is unavailable) of at most 1080 px on its long
-  side, never enlarged. Images published before this get one a few at a time while the PC is idle.
-- **No PC paths** (invariant 3). A video's original is sent as a bit-exact copy of its picture and sound without any
-  container, stream or chapter metadata (no re-encode), and the mobile copy is made the same way. An image's original
-  keeps its pixels and its prompt and settings text; fields of its embedded metadata that are only a path are removed,
-  and a path inside longer text keeps its file name (`src/app/review_gateway_scrub.py`). The PC's files are never
-  touched. A changed item is known to the gateway and Immich by the SHA-256 of the bytes sent; the PC maps a decision
-  back to its file (`public_digest`). Media that cannot be cleaned is not sent. Items sent before this are not sent
-  again, so they keep their metadata.
-- **One-time withdrawal.** Frames, un-smoothed clips, working files and eval outputs (section 9) published before the
-  rules above are withdrawn once: the PC
-  classifies its publish ledger and posts `item_withdrawal` to a gateway listing `item_withdraw`. The gateway purges
-  those items without recording a decision or touching Immich, and leaves any item with a decision or a request the
-  PC has not refused. No PC file changes.
+- **Only authoritative outputs** (`src/app/review_gateway_sources.py`): finished images and clips from job output folders
+  and any folder the owner made under Output. Not published: prepared video and driving-video sources, eval plan media,
+  storyboard and continue-clip frames, temporary and hidden folders, the Photo Optimize workspace except an asset's
+  results, conditioning or sequence folders in a run folder, an image under `movie_clips`, an image a video manifest lists
+  as a frame or poster, a retained un-smoothed clip. While a job runs, an image that may be one of its frames waits.
+- **Nothing blocks the rest.** A row whose file is gone is `missing` and looked at again after a day; a row that fails
+  otherwise is set aside, longer each time (up to 10 minutes). A published item's ledger row is never overwritten.
+- **Window.** The last 3 days, or back to when the publisher last caught up if older; never before the first window.
+- **Rate.** Up to 8 items per cycle while idle; one per 30 s while a job runs, nothing transcoded. A completed job's new
+  outputs publish at once even if the next job already runs.
+- **Phone rendition.** Every image goes with a WebP (JPEG where WebP is unavailable) of at most 1080 px on the long side,
+  never enlarged. Images published before this get one a few at a time while the PC is idle.
+- **No PC paths** (invariant 3). A video original is a bit-exact copy of picture and sound without container, stream or
+  chapter metadata (no re-encode); the mobile copy is made the same way. An image original keeps pixels and its prompt and
+  settings text; embedded fields that are only a path are removed and a path inside longer text keeps its file name
+  (`src/app/review_gateway_scrub.py`). PC files are never touched. A changed item is known to the gateway and Immich by
+  the SHA-256 of the bytes sent; the PC maps a decision back to its file (`public_digest`). Media that cannot be cleaned
+  is not sent. Items sent before this are not sent again and keep their metadata.
+- **One-time withdrawal.** Frames, un-smoothed clips, working files and eval outputs (section 9) published before these
+  rules are withdrawn once: the PC classifies its publish ledger and posts `item_withdrawal` to a gateway listing
+  `item_withdraw`. The gateway purges them without recording a decision or touching Immich and leaves any item with a
+  decision or a request the PC has not refused. No PC file changes.
 
 ### 3.1 Inbox grouped by batch
 
-A packs × models batch (N5) writes many run folders, but the owner queued it as one thing. Every N5 job records
+A packs × models batch (N5) writes many run folders but was queued as one thing; every N5 job records
 `provenance.metadata.batch` (`batch_id`, `name`, `cell`).
 
-- **PC.** For an image, the publisher reads the job id embedded in the file and that job's immutable snapshot in the
-  job repository (read only; `job_batch_reader` in `src/app/review_gateway_publish.py`). It puts the batch in the
-  manifest as `batch`: `batch_id`, `name` (up to 120 characters), and `cell` with the PromptPack name and the
-  checkpoint file name. Paths are reduced to their last part, as for `display`. A batch with no name is left out,
-  such as a Video Workflow or retry batch, which share the key. So is one that cannot be read: the item is then grouped
-  by run folder and is never held back. Only a gateway that lists `item_batch` gets the field (section 2, rule 13).
-- **Gateway.** `item.batch_id` and `item.batch` are stored with the item; a database made before them gains both
-  columns when it is opened. `GET /api/runs` lists one group per named batch, with `run_id` `batch:<batch_id>`,
-  `kind` `batch` and the batch `name`, and one group per run folder for everything else, with `kind` `run` and a null
-  `name`. Groups are ordered by their newest item. `GET /api/runs/batch:<batch_id>` lists that batch's items across
-  all its run folders, and `name`. A batched item appears under its batch only. Each item carries `batch`, which is
-  null when it has none.
-- **Phone.** A batch card shows the batch name and the word "Batch". The item's info panel shows the batch and its
-  cell.
-- **Compatibility.** An older PC sends no `batch`, so its items stay grouped by run folder. A newer PC sends nothing
-  new to an older gateway. Items published before both sides were updated are not published again, so they keep
-  their run folder groups.
+- **PC.** For an image the publisher reads the job id embedded in the file and that job's immutable snapshot (read only;
+  `job_batch_reader` in `src/app/review_gateway_publish.py`) and puts `batch` in the manifest: `batch_id`, `name` (≤120
+  characters), `cell` (PromptPack name and checkpoint file name), paths reduced to their last part. A batch with no name
+  (Video Workflow, retry batch) or one that cannot be read is left out: the item groups by run folder and is never held
+  back. Only a gateway listing `item_batch` gets it (rule 13).
+- **Gateway.** `item.batch_id` and `item.batch` are stored (older databases gain both columns on open). `GET /api/runs`
+  lists one group per named batch (`run_id` `batch:<batch_id>`, `kind` `batch`, batch `name`) and one per run folder
+  otherwise (`kind` `run`, null `name`), ordered by newest item. `GET /api/runs/batch:<batch_id>` lists that batch's items
+  across run folders, and `name`. A batched item appears under its batch only; each item carries `batch` (null if none).
+- **Phone.** A batch card shows the name and "Batch"; the info panel shows batch and cell.
+- **Compatibility.** An older PC sends no `batch`, so items stay grouped by run folder; a newer PC sends nothing new to an
+  older gateway; items published before both sides were updated keep their run folder groups.
 
 ### 3.2 Sent for rework, then compare (PHONE-FAST)
 
-- **Rework** actions are those with one result to compare: Fix face, Fix hands, Fix both, Another model and Aspect
-  ratio. More like this, Add words and Make video do not change the original.
-- A queued rework (a `confirm`, or a one-step `queue`, that the PC has not refused and the phone has not cancelled)
-  gives an undecided original the state `rework`: it counts as reviewed and can still be decided from the grid. A
-  refusal returns it. The state is derived from the outbox and is not a decision.
+- **Rework** actions are those with one result to compare: Fix face, Fix hands, Fix both, Another model, Aspect ratio.
+  More like this, Add words and Make video do not change the original.
+- A queued rework (a `confirm`, or one-step `queue`, the PC has not refused and the phone has not cancelled) gives an
+  undecided original the state `rework`: it counts as reviewed and can still be decided from the grid; a refusal returns
+  it. The state is derived from the outbox and is not a decision.
 - **PC.** Every admitted rework job is recorded with its original (`rework_jobs`). When an image of such a job is
-  published, the lineage is kept (`rework_result`) and the manifest names `parent`, only to a gateway that lists
-  `item_parent`.
-- **Gateway.** A result sits beside its original: it takes the original's batch, or its run folder group when the
-  original has no batch (so a kept result goes to the original's Immich album).
-- **Phone.** While the original is on the gateway and not deleted, the result is shown beside it. Tap one to see it
-  alone and tap or swipe to flip, then **Keep original** or **Keep rework**. The pick is two ordinary decisions: keep
-  one, delete (archive) the other. The kept one keeps its Favorite mark and tags.
+  published, the lineage is kept (`rework_result`) and the manifest names `parent`, only to a gateway listing `item_parent`.
+- **Gateway.** A result takes the original's batch, or its run folder group when the original has none (so a kept result
+  goes to the original's Immich album).
+- **Phone.** While the original is on the gateway and not deleted, the result shows beside it; tap one to see it alone,
+  tap or swipe to flip, then **Keep original** or **Keep rework**: two ordinary decisions (keep one, delete (archive) the
+  other). The kept one keeps its Favorite mark and tags.
 
 ### 3.3 Triage and status (PHONE-FAST)
 
-- **One stream.** "Review all" goes through everything still to review, across runs and batches: the group with the
-  newest activity first, oldest first within it (`GET /api/runs/all`).
-- **Undo.** The last decision (or a compare's pair) is held on the phone for 8 seconds and can be undone. The next
-  decision, hiding or closing the page, or the time running out sends it. The gateway has no "undecide".
+- **One stream.** "Review all" goes through everything still to review across runs and batches: newest-activity group
+  first, oldest first within it (`GET /api/runs/all`).
+- **Undo.** The last decision (or a compare's pair) is held on the phone for 8 s and can be undone; the next decision,
+  hiding or closing the page, or the time running out sends it. The gateway has no "undecide".
 - **Run grid.** "Keep the rest" keeps what is left to review. "Delete this run" asks first, then deletes everything not
   kept; items sent for rework stay.
-- **Status.** `GET /api/status` gives every review phone the PC's last reported queue (state and number queued, with
-  when it arrived) and the cache size. A PC reports it only where live update is available. This is the one status
-  route. PHONE-NAV (owner, 2026-11-29): the phone shows it as one small muted line under the title in the header
-  (`#pc-line`, "PC last seen 2 min ago · Queue: idle", amber once older than 3 minutes, cut short rather than wrapped)
-  on every screen, refreshed with the screen every 20 s; the header stays 3rem tall. Only a cache over its warning size
-  is still a line on the home screen.
+- **Status.** `GET /api/status` gives every review phone the PC's last reported queue (state, number queued, arrival time)
+  and the cache size; a PC reports it only where live update is available. This is the one status route. PHONE-NAV (owner,
+  2026-11-29): the phone shows one small muted line under the title on every screen (`#pc-line`, "PC last seen 2 min ago ·
+  Queue: idle", amber past 3 minutes, cut short not wrapped), refreshed every 20 s; the header stays 3rem. Only a cache over
+  its warning size is still a line on the home screen.
 
 ### 3.4 Review sections (PHONE-FAST)
 
-The phone's home screen lists one folder per source of outputs: Pipeline runs, Learning runs, Reprocess and rework,
-Movie clips, Test runs and Other. The PC derives the category from the top output folder and the kind (a learning
-output stays under Learning; any other video is a movie clip) and sends only the category id (`source`, to a gateway
-listing `item_source`). A rework result takes its original's section. Items published earlier are named once from the
-PC's publish ledger (`item_sources`); until then they count as Other.
+The home screen lists one folder per source: Pipeline runs, Learning runs, Reprocess and rework, Movie clips, Test runs,
+Other. The PC derives the category from the top output folder and kind (a learning output stays under Learning; any other
+video is a movie clip) and sends only the id (`source`, to a gateway listing `item_source`). A rework result takes its
+original's section. Items published earlier are named once from the publish ledger (`item_sources`); until then they are Other.
 
-- `GET /api/sections?<id>=<stamp>` returns, per non-empty section, `total`, `unreviewed` and `new`. `new` counts what
-  arrived since that stamp, the gateway's own time when this phone last opened the section; a section never opened
-  counts what is left to review. The stamps and the badge choice (to review, or new) are kept on the phone.
-- `GET /api/runs?source=<id>` lists one section's groups; `GET /api/runs/all:<id>` is its review stream.
-- Evaluation sittings are not a section. They belong to the phone's rating tab (RG-170).
+- `GET /api/sections?<id>=<stamp>` returns per non-empty section `total`, `unreviewed`, `new`. `new` counts arrivals since
+  the stamp (the gateway's time when this phone last opened it); a never-opened section counts what is left to review.
+  Stamps and the badge choice are kept on the phone.
+- `GET /api/runs?source=<id>` lists a section's groups; `GET /api/runs/all:<id>` is its review stream.
+- Evaluation sittings are not a section; they belong to the rating tab (RG-170).
 
 ### 3.5 Viewing (PHONE-FAST, phone page only)
 
-- **Compare.** A rework and its original as side by side, flip, or a before/after slider (original left of the divider).
-  The choice is remembered on the phone.
-- **Scroll.** The home, section and run lists return to where they were left.
-- **Full resolution.** Double tap or pinch zooms a picture in place and loads `original`; double tap fits; one tap
-  does nothing (compares keep the viewer). Info opens as a sheet (PHONE-UX-11). Videos are unchanged.
+- **Compare.** A rework and its original side by side, flip, or a before/after slider (original left of the divider); the
+  choice is remembered. **Scroll.** Home, section and run lists return to where they were left.
+- **Full resolution.** Double tap or pinch zooms in place and loads `original`; double tap fits; one tap does nothing
+  (compares keep the viewer). Info opens as a sheet (PHONE-UX-11). Videos unchanged.
 
 ### 3.6 A desk reprocess beside its input (PHONE-FAST)
 
-For an image whose job recorded an input image (reprocess started at the desk), the PC reads that path from the job's
-immutable NJR snapshot, hashes the file and names the Output Library item with those bytes (`input`: ids only). A job
-with several inputs is matched through the run's stage manifests. If no library item can be named, the manifest says
-`input_missing`. Images published earlier are looked at once, a few at a time when the PC is idle.
-
-The phone shows the same compare views, with "Keep both" beside the two picks. Unlike a phone rework, the result is
-not regrouped: it stays in its own folder. A result whose input the gateway does not hold (never sent, deleted or
-already purged) is shown alone and says "original not found". Retention keeps an original while a result made from it
-is still to be judged.
+For an image whose job recorded an input image, the PC reads that path from the job's immutable NJR snapshot, hashes the
+file and names the Output Library item with those bytes (`input`: ids only); several inputs are matched through the run's
+stage manifests. If no library item can be named the manifest says `input_missing`. Earlier images are looked at once, a
+few at a time while idle. The phone shows the same compare views with "Keep both" beside the two picks; unlike a phone
+rework the result is not regrouped. A result whose input the gateway does not hold shows alone as "original not found".
+Retention keeps an original while a result made from it is still to be judged.
 
 ### 3.7 More info (NAME-INFO)
 
-Every item, and each side of a compare, has **More info**: the stage path (`txt2img → ADetailer`, `img2img`,
-`clip (A14B) from <source model>`, `storyboard take (...)`), the short and full model or workflow name, prompt pack,
-prompt number and variant, date and time, seed and batch name. The PC derives them when it publishes
-(`src/review/output_info.py`) from the file's embedded metadata, its run manifest and the job's immutable snapshot,
-all read only; a reprocess or clip job takes pack and prompt from the job of its input, at most four hops back. They
-travel as the manifest's optional `info`, a closed list of bounded fields with paths reduced to their last part, only
-to a gateway that lists `item_info`. Short names come from `src/pipeline/output_naming.py` and
-`config/output_model_names.json`. An item published without `info` shows what it already has (model, batch, seed,
-date); items already on the phone are not published again for it. The page's code is `static/features/info/moreinfo.js`.
-A file named by the descriptive scheme (NAME-INFO slice 2) also sends its name (only to a gateway that lists
-`item_file_name`), and Immich uploads under it; no other file name and no folder leaves the PC.
+Every item and each side of a compare has **More info**: stage path (`txt2img → ADetailer`, `img2img`, `clip (A14B) from
+<source model>`, `storyboard take (...)`), short and full model or workflow name, prompt pack, prompt number and variant,
+date and time, seed, batch name. The PC derives them at publish (`src/review/output_info.py`) from embedded metadata, the
+run manifest and the job's immutable snapshot, all read only (a reprocess or clip job takes pack and prompt from its
+input's job, at most four hops back). They travel as the manifest's optional `info`, a closed list of bounded fields with
+paths reduced to their last part, only to a gateway listing `item_info`. Short names: `src/pipeline/output_naming.py`,
+`config/output_model_names.json`. Without `info` an item shows what it has (model, batch, seed, date); items already on the
+phone are not republished for it. Page code: `static/features/info/moreinfo.js`. A file named by the descriptive scheme
+(NAME-INFO slice 2) also sends its name (only to a gateway listing `item_file_name`) and Immich uploads under it; no other
+file name and no folder leaves the PC.
 
 ### 3.8 Pairing again from a QR code (PHONE-CORE PP-1)
 
-- **PC.** The pairing dialog shows the code as text, as before. Once **Phone app address** is entered (the `https://`
-  address phones open; only `https://host[:port]` is accepted, and nothing is built in), it also draws a QR of
-  `<address>/#/pair/<code>`. The QR is drawn on screen only, goes with the code when it is used or expires, and is
-  never saved or logged. Both pairing buttons show it. The address is kept in the PC's sync ledger and is removed by
-  **Forget**.
-- **Phone.** `#/pair/<code>` fills the code into the pairing form and at once rewrites that history entry to
-  `#/pair`. Nothing pairs until **Pair this phone** is pressed. A phone that is already paired can pair again this way
-  or go back.
-- **Typing the code** works as before, with or without an address or a camera.
-- **The code** keeps every property of section 2, rule 4: single use, five minutes, attempt limits. It travels in the
-  URL fragment, which a browser sends to no server and in no `Referer`. The browser's own history may still hold the
-  scanned address; by then the code is used, or dies within five minutes.
-- **Device list.** The desktop shows **Last seen** for each phone, so a phone that lost its pairing can be told from
-  the one in use and revoked. "not reported" means the gateway has not said (an older gateway, or a phone that has
-  asked for nothing since it paired).
+- **PC.** The pairing dialog shows the code as text. Once **Phone app address** is entered (only `https://host[:port]`;
+  nothing built in) it also draws a QR of `<address>/#/pair/<code>`, on screen only, gone when the code is used or expires,
+  never saved or logged. Both pairing buttons show it. The address is kept in the PC's sync ledger and removed by **Forget**.
+- **Phone.** `#/pair/<code>` fills the form and rewrites that history entry to `#/pair`; nothing pairs until **Pair this
+  phone** is pressed. A paired phone can pair again this way or go back. Typing the code works as before.
+- **The code** keeps every property of rule 4 (single use, 5 minutes, attempt limits) and travels in the URL fragment (no
+  server, no `Referer`). Browser history may hold the scanned address; by then the code is used or dies within 5 minutes.
+- **Device list.** The desktop shows **Last seen** per phone, to tell a lost pairing from the one in use and revoke it;
+  "not reported" means the gateway has not said (older gateway, or a phone silent since pairing).
 
 ## 4. Retention (D4)
 
-Hourly, and by `review-gateway-admin purge`. An item is purged only when it has no unanswered record and its latest
-record was answered: 48 hours after an applied discard, 14 days after anything else (including a refusal). A kept
-item is purged only after Immich has it: nothing is purged while an upload is owed or failing. An item nobody has decided is purged 30 days after
-it arrived (`undecided_days`, 0 for never), counted again from any later action request, and never while a request
-waits for the PC; the PC's file is not touched. A kept item waits for Immich to be configured and reachable. An
-unanswered action request also keeps the item's media. **Retention pin (REVIEW-LANES LANES-B):** an item the PC's
-current `lanes` section lists in a lane that is not done (read from the overview and its pages 2 up to `pages`; the
-system lane `done` pins nothing) is not purged, decided or not. Each pass notes when it last saw the item there, and
-once it leaves the lane its 48-hour, 14-day or 30-day clock counts from that time. A cache over `cache_warn_gib` (20 by default, 0 for never) is
-reported to the phone and the log; nothing is refused or removed for it. Purging removes cached media only (shared files stay
-while another item needs them); the item row and records remain, so republishing does not bring it back. Abandoned
-partial uploads and unreferenced files older than a day are swept.
+Hourly and by `review-gateway-admin purge`. An item is purged only when it has no unanswered record and its latest record
+was answered: 48 hours after an applied discard, 14 days after anything else (including a refusal). A kept item is purged
+only after Immich has it; nothing is purged while an upload is owed or failing (a kept item waits for Immich to be
+configured and reachable). An undecided item is purged 30 days after it arrived (`undecided_days`, 0 for never), counted
+again from any later action request, never while a request waits for the PC; the PC's file is untouched. An unanswered
+action request keeps the item's media. **Retention pin (REVIEW-LANES LANES-B):** an item the PC's current `lanes` section
+lists in a lane that is not done (read from the overview and its pages 2 up to `pages`; the system lane `done` pins
+nothing) is not purged, decided or not; each pass notes when it last saw the item there, and once it leaves the lane its
+48-hour, 14-day or 30-day clock counts from then. A cache over `cache_warn_gib` (20 default, 0 never) is reported to the
+phone and log; nothing is refused or removed for it. Purging removes cached media only (shared files stay while another
+item needs them); the item row and records remain, so republishing does not bring it back. Abandoned partial uploads and
+unreferenced files older than a day are swept.
 
 ## 5. Immich upload (D3)
 
-**When.** A Keep (or Favorite) queues the upload in the same transaction as the decision, and it leaves 60 seconds later,
-so a mis-tap can be taken back. It does **not** wait for the PC's acknowledgement: D3 requires uploads while the PC
-sleeps, and the PC would otherwise be the one thing every keeper waits for. The record is still only a request
-(invariant 4), so:
+**When.** A Keep (or Favorite) queues the upload in the same transaction as the decision; it leaves 60 s later so a
+mis-tap can be taken back. It does **not** wait for the PC's acknowledgement (D3 requires uploads while the PC sleeps).
+The record is still only a request (invariant 4), so:
 
-- a later Delete, or a PC refusal, cancels an upload that has not happened yet; a refused Delete leaves the earlier
-  Keep in force;
-- an upload already made stays in Immich. The gateway never deletes, trashes or restores anything there (its key
-  cannot), so removing such an asset is done in Immich;
-- an unanswered Keep from a phone that has since been revoked waits until the PC answers it.
+- a later Delete, or a PC refusal, cancels an upload that has not happened; a refused Delete leaves the earlier Keep in force;
+- an upload already made stays in Immich; the gateway never deletes, trashes or restores there (its key cannot), so
+  removing such an asset is done in Immich;
+- an unanswered Keep from a since-revoked phone waits until the PC answers it.
 
-**What.** The original file (never a phone rendition), named `<run_id>_<first 8 of sha256>.<ext>`, dated with the item's
-`created_at`, into an album named exactly `run_id` (found by name, else created; made again if it was deleted in
-Immich). Favorite sets Immich's favorite flag; taking Favorite back clears it only if the gateway set it, so a mark made
-in Immich is left alone.
+**What.** The original file (never a rendition), named `<run_id>_<first 8 of sha256>.<ext>`, dated with the item's
+`created_at`, into an album named exactly `run_id` (found by name, else created; made again if deleted in Immich).
+Favorite sets Immich's favorite flag; taking it back clears it only if the gateway set it.
 
-**Never twice.** Before sending anything the gateway asks Immich whether it has the bytes (`bulk-upload-check`, SHA-1),
-and sends `x-immich-checksum` with the upload. A copy already there is reused and reported as `duplicate`. A copy that is
-in Immich's trash is reported as failed (`immich_asset_trashed`) until it is restored there.
+**Never twice.** Before sending, the gateway asks Immich whether it has the bytes (`bulk-upload-check`, SHA-1) and sends
+`x-immich-checksum` with the upload. A copy already there is reused and reported `duplicate`; one in Immich's trash is
+`failed` (`immich_asset_trashed`) until restored there.
 
-**Failures.** Review never waits for Immich: the worker holds no database transaction while it talks to it. Nothing is
-given up.
+**Failures.** Review never waits for Immich (no database transaction is held while talking to it). Nothing is given up.
 
 | What happened | Retry | Receipt |
 |---|---|---|
 | Immich unreachable | All uploads pause, 30 s doubling to 15 min; other items then go first | none |
 | Key, permission, redirect or version below 2 (`immich_unauthorized`, `immich_forbidden`, `immich_redirected`, `immich_unsupported_version`) | The same pause; resumes once fixed | `failed` at once |
-| Immich error 429 or 5xx, or an upload cut off | That item, 30 s doubling to 15 min | `failed` from the fifth try |
+| Immich 429 or 5xx, or an upload cut off | That item, 30 s doubling to 15 min | `failed` from the fifth try |
 | Immich refuses the item (`immich_rejected_<status>`, `immich_unsupported_media`, `immich_asset_trashed`, `immich_album_refused`) | That item, same backoff | `failed` at once |
 
 **Receipts.** Each is the schema's `immich_receipt`, keyed by the decision record: `uploaded` (this gateway created the
-asset), `duplicate` (it was already there, including a later record for the same item) or `failed` with `error_code`.
-A later success replaces a failure. `GET /sync/v1/immich-receipts` answers
-`{"schema_version", "type": "immich_receipt_page", "receipts": [...], "next_cursor"}`: up to 200 receipts added or
-replaced after `cursor`, oldest first. `next_cursor` is the position after the page, and null only when the page is empty.
-The cursor is opaque and names the database, so a rebuilt gateway is read from the start. The PC keeps the last cursor,
-stores receipts only for items it published, and shows no Immich state yet.
+asset), `duplicate` (already there, including a later record for the same item) or `failed` with `error_code`; a later
+success replaces a failure. `GET /sync/v1/immich-receipts` answers `{"schema_version", "type": "immich_receipt_page",
+"receipts": [...], "next_cursor"}`: up to 200 receipts added or replaced after `cursor`, oldest first; `next_cursor` is
+the position after the page, null only when the page is empty. The cursor is opaque and names the database, so a rebuilt
+gateway is read from the start. The PC keeps the last cursor, stores receipts only for items it published, and shows no
+Immich state yet.
 
-**Settings and key (S5).** `immich_url` (http or https; redirects are not followed) and `immich_key_file` (default
-`immich_api_key` beside the sync secret, mode 0600). Without both, keepers wait. The key is read for every upload, so a
-new key needs no restart; it is never logged, stored in the database, passed in the environment or sent to the PC. It
-needs exactly `asset.upload`, `asset.update`, `album.read`, `album.create` and `albumAsset.create`;
-`review-gateway-admin immich-check` compares that with what the key has and changes nothing. Over plain http the key
-crosses the LAN unencrypted; https needs a certificate the container trusts.
+**Settings and key (S5).** `immich_url` (http or https; redirects not followed) and `immich_key_file` (default
+`immich_api_key` beside the sync secret, mode 0600). Without both, keepers wait. The key is read for every upload (a new
+key needs no restart); never logged, stored in the database, passed in the environment or sent to the PC. It needs exactly
+`asset.upload`, `asset.update`, `album.read`, `album.create`, `albumAsset.create`; `review-gateway-admin immich-check`
+compares and changes nothing. Over plain http the key crosses the LAN unencrypted; https needs a certificate the container
+trusts.
 
-**Going forward only.** Keeps recorded before this version was installed are not uploaded, and their cached originals
-are not purged.
+**Going forward only.** Keeps recorded before this version was installed are not uploaded and their cached originals are
+not purged.
 
 **Lanes (REVIEW-LANES LANES-B, `lane_policy.py`).** The gateway applies the PC's published `review_lists` section and
-decides nothing of its own. A decision's `lane` is resolved as the PC resolves it: a lane the lists offer for the item's
-media (a video original is a clip), else the default lane.
+decides nothing. A decision's `lane` is resolved as the PC resolves it: a lane the lists offer for the item's media (a
+video original is a clip), else the default lane.
 
-- **Upload hold (D2).** A Keep whose lane has `upload: "on_leave"` (Rework, by default) is not uploaded while it is the
-  decision in force: an owed upload is cancelled and nothing is sent. A later Keep into a lane with `upload: "now"`
-  (or Mark done, the `done` lane) queues it with the usual 60-second settle; Immich's copy check still prevents a
-  second asset. An asset already in Immich stays. New lists (a new revision) re-check every owed or held upload, so
-  changing a lane's upload rule on the desktop takes effect without a new decision. Without any lists nothing is held.
-- **Gallery album.** After the run album (and the favorite), the asset is added to the decision's `lane.album` when
-  its lane offers the `album` action: `{id}` is resolved through the lists' album list (an id not listed means the
-  run album only) and `{name}` is used as written. The album is found by name, else created, and made again if it was
-  deleted in Immich, as run albums are. The receipt names it in `lane_album`; `album` stays the run album. A refusal is
-  `failed` with `immich_album_refused` (or the call's own code) and `lane_album`, retried with the usual backoff; the
-  retry finds the asset already uploaded, so it is never sent twice. A later move out of Gallery removes nothing from
-  Immich.
+- **Upload hold (D2).** A Keep whose lane has `upload: "on_leave"` (Rework by default) is not uploaded while it is the
+  decision in force: an owed upload is cancelled and nothing is sent. A later Keep into a lane with `upload: "now"` (or
+  Mark done, lane `done`) queues it with the usual 60 s settle; Immich's copy check prevents a second asset. An asset
+  already in Immich stays. New lists (a new revision) re-check every owed or held upload, so changing a lane's upload rule
+  takes effect without a new decision. Without lists nothing is held.
+- **Gallery album.** After the run album (and favorite) the asset is added to the decision's `lane.album` when its lane
+  offers the `album` action: `{id}` resolved through the lists' album list (an id not listed means the run album only),
+  `{name}` used as written; found by name, else created, remade if deleted. The receipt names it in `lane_album` (`album`
+  stays the run album). A refusal is `failed` with `immich_album_refused` (or the call's own code) and `lane_album`,
+  retried with the usual backoff; the retry finds the asset already uploaded. A later move out of Gallery removes nothing
+  from Immich.
 
 ## 6. Tests
 
-`tests/review_gateway_service/` (hermetic: ASGI test client and temporary directories) runs in the ordinary census. Its
-dependencies are exact pins in `requirements-dev.txt` that a test holds equal to the gateway's lock. Immich is a small
-fake HTTP server on loopback (`fake_immich.py`) with the request and reply shapes read from Immich's v2.0.0 and v3.4.2
-sources; no real Immich has been used.
+`tests/review_gateway_service/` (hermetic: ASGI test client, temporary directories) runs in the ordinary census; its
+dependencies are exact pins in `requirements-dev.txt` that a test holds equal to the gateway's lock. Immich is a small fake
+HTTP server on loopback (`fake_immich.py`) with request and reply shapes read from Immich's v2.0.0 and v3.4.2 sources; no
+real Immich has been used.
 
-`test_static_serving.py` covers the page-file table, its version, traversal refusal, the session fields, `/sw.js`,
-the manifest and its icons, and the Trusted Types directive.
-`test_open_timing.py` covers the open-times routes, their caps and refusals; `tests/phone_e2e/test_open_timing.py`
-what the page sends and drops; `tests/tools/test_gate_report.py` the PC report.
-`test_outbox_wait.py` covers the held outbox and answer reads (section 27); `tests/app/test_review_gateway_outbox_reader.py`
-the PC's reader beside a slow publish, its timeouts, reconnects, older-gateway polling, order and exactly-once;
-`tests/phone_e2e/test_answer_latency.py` the phone's held read and its pace against an older gateway.
-`test_static_rules.py` reads the page's files: no markup sinks or inline handlers, every import resolves inside
-`static/` to a name its target exports, no module exports a binding that changes, the import boundary, a `feature.js`
-per feature and the size caps.
+Coverage by file: `test_static_serving.py` (page-file table, version, traversal refusal, session fields, `/sw.js`, manifest
+and icons, Trusted Types); `test_open_timing.py` (open-times routes; the page's side `tests/phone_e2e/test_open_timing.py`,
+the PC report `tests/tools/test_gate_report.py`); `test_outbox_wait.py` (section 27; PC reader
+`tests/app/test_review_gateway_outbox_reader.py`, phone `tests/phone_e2e/test_answer_latency.py`); `test_static_rules.py`
+(no markup sinks or inline handlers, every import resolves to an exported name, no module exports a changing binding, the
+import boundary, a `feature.js` per feature, size caps).
 
 **The phone page in a real browser** (PHONE-CORE PC-0, `tests/phone_e2e/`):
 
-- Headless Chromium (Playwright) with a Pixel-class viewport and real touch drives the page from `static/`, served by
-  the real phone app on loopback.
-- The PC is played through the real sync API: publish real PNG renditions, offer a pairing code, list the outbox,
-  answer action prepares and confirms, report `pc_status`, register a rating task.
-- The journeys cover:
-  - pairing and the HttpOnly cookie, and revocation back to pairing;
-  - swipes and tags, Undo, Keep the rest and Delete this run;
-  - the REVIEW-LANES chip row, rescue, the album picker, Keep reasons and batch select
-    (`test_review_lanes_triage.py`, section 19);
-  - rework compare, and stage pairs (`test_stage_pairs.py`, section 24);
-  - the two-step Fix face with its summary shown as text;
-  - Not saved;
-  - a decision made while unreachable, and a lost reply resent with the same key;
-  - To rate;
-  - the Update screen;
-  - the installable shell (`test_installable.py`): the manifest and the controlling worker, opening with no gateway,
-    a new version offered then taken by Reload, a damaged download refused, nothing but the shell ever stored, Repair
-    and the Trusted Types limit. Headless Chromium gives no installability verdict, so that is checked on the phone.
+- Headless Chromium (Playwright), Pixel-class viewport, real touch, drives the page from `static/` served by the real phone
+  app on loopback. The PC is played through the real sync API (publish PNG renditions, offer a pairing code, list the
+  outbox, answer prepares and confirms, report `pc_status`, register a rating task).
+- Journeys: pairing, the HttpOnly cookie and revocation; swipes, tags, Undo, Keep the rest, Delete this run; the
+  REVIEW-LANES chip row, rescue, album picker, Keep reasons, batch select (`test_review_lanes_triage.py`, section 19);
+  rework compare and stage pairs (`test_stage_pairs.py`, section 24); two-step Fix face with its summary as text; Not
+  saved; a decision made while unreachable and a lost reply resent with the same key; To rate; the Update screen; the
+  installable shell (`test_installable.py`: manifest and controlling worker, opening with no gateway, a new version offered
+  then taken by Reload, a damaged download refused, only the shell ever stored, Repair, the Trusted Types limit).
+  Headless Chromium gives no installability verdict, so that is checked on the phone.
 - Journeys that send decisions assert what reached the gateway's outbox, not only the screen.
-- The suite runs only with `STABLENEW_PHONE_E2E=1` and its own hash-pinned lock (`tests/phone_e2e/requirements-e2e.txt`),
-  in the `phone-e2e` CI job. `full-suite` waits for that job and fails when it failed.
-- The suite has a cheap contract test in the census (`test_phone_e2e_contract.py`) that keeps the lock and the wiring
-  in step.
-- Run it locally with the commands in `tests/phone_e2e/conftest.py`.
+- Runs only with `STABLENEW_PHONE_E2E=1` and its own hash-pinned lock (`tests/phone_e2e/requirements-e2e.txt`), in CI job
+  `phone-e2e`; `full-suite` waits for it and fails when it failed. A census test (`test_phone_e2e_contract.py`) keeps lock
+  and wiring in step. Local commands: `tests/phone_e2e/conftest.py`.
 
 ## 7. Phone actions (RG-140 slices 1 and 2)
 
 **What.** On an image, a phone with the `queue` grant can ask for one of eight actions:
 
-- **Fix face**, **Fix hands** or **Fix both**: the executor's ADetailer face pass, hand pass, or both, on that exact
-  image. The existing Review re-work compile writes the result under `Reprocess` and records the parent artifact.
-- **More like this**: the same prompt, checkpoint and settings with 4 new seeds (1 to 8 if asked). A single-stage
-  txt2img image goes through the History variation compiler. Any other image whose whole recipe can be re-run, such
-  as a multi-stage chain or an N5 batch member, is a Replay with only the seed changed (slice 2). A recipe that does
-  not start with txt2img, used a source image or makes several images is refused (`recipe_not_variable`).
-- **Another model** (slice 2): the Review img2img re-work of that exact image through another checkpoint the PC
-  lists. It keeps the picture's own settings and size (below); the recorded VAE is dropped.
-- **Aspect ratio** (slice 2): Review's canvas extension (outpaint) to one of seven ratios. Every original pixel is
-  kept; only the new space is generated, from the image's own prompt.
-- **Add words** (slice 2): up to 200 characters of the owner's words appended to the recorded prompt, then the
-  Review img2img re-work of the image.
+- **Fix face**, **Fix hands**, **Fix both**: the executor's ADetailer face pass, hand pass or both on that exact image. The
+  Review re-work compile writes the result under `Reprocess` and records the parent artifact.
+- **More like this**: same prompt, checkpoint and settings, 4 new seeds (1 to 8 if asked). A single-stage txt2img image
+  goes through the History variation compiler; any other image whose whole recipe can be re-run (multi-stage chain, N5
+  batch member) is a Replay with only the seed changed (slice 2). A recipe that does not start with txt2img, used a source
+  image or makes several images is refused (`recipe_not_variable`).
+- **Another model** (slice 2): Review img2img re-work of that image through another checkpoint the PC lists; keeps the
+  picture's own settings and size (below); the recorded VAE is dropped.
+- **Aspect ratio** (slice 2): Review's canvas extension (outpaint) to one of seven ratios; every original pixel is kept,
+  only new space is generated from the image's own prompt.
+- **Add words** (slice 2): up to 200 characters appended to the recorded prompt, then the Review img2img re-work.
+- **Make video** (slice 2): the desktop's Make Video hand-off with the recommended approved workflow (today Wan2.2
+  I2V-A14B 4-step) at its default length; motion prompt is the owner's optional words, else the image's own prompt.
+- **Continue clip** (V1-6, video items only): the desktop's *Continue a clip* from the clip's last generated frame, new
+  seed. Optional words **replace only the clip's motion words** (with none recorded they follow the whole prompt; no words
+  keeps the clip's own); the scene prompt stays. Negative prompt, helper LoRAs and length go with it
+  (`docs/work_packages/CONT-1_continue_keeps_identity.md`; a Storyboard take's own values, not the first clip's); an asked
+  length wins. The summary shows the whole prompt (long scene part shortened), `Carried from this clip: …` and any `Not
+  carried: …` with reason. The PC looks only at jobs the file or run folder is named after (primary-key lookups, no history
+  read); a completed one must have recorded this file or, for a copy, a same-named file of identical SHA-256 still on disk
+  (`resolve_published_clip`). It queues one take in the clip's Storyboard (made when needed); preparing writes and queues
+  nothing. A clip whose engine cannot make takes is offered as a Make Video of its last frame (same prompt rule and
+  negative, nearest length, helpers where taken) and the summary says so. Frame retention does not stop it. Refusals:
+  `clip_job_unfinished`, `clip_job_unknown` (run not in history), `clip_not_generated` (input, evaluation or hand-added
+  file), `provenance_unverified` (job did not record it; a gateway without `clip_refusals` gets this for all). Never left
+  waiting for an away PC; update the gateway before the phone offers it. **Motion-driven** (STORY-MIX-2): offered only when
+  the prepare answer's `kind` has `motion` (an older PC refuses `kind`); the movement is `motion_asset` with
+  `motion_sha256`, never a path; refusals are sentences in `receipt.settings.hint`; Queue on the warned summary is the
+  opt-in; strength controls stay at tested defaults; Branch and Again keep kind, movement, window and length. Code:
+  `src/app/site_phone_continue.py`, `phone_control/continue_motion.py`.
+
+`rerun_clip` (N8) stays reserved and is refused (`invalid_record`); it will call V1's shared functions.
 
 **What a re-work starts from** (owner, 2026-11-30: inherit the picture's settings, then tweak). Every img2img re-work
-(Another model, Add words, the Rework mode of the prompt editor, and the desktop's Review re-work) runs with:
+(Another model, Add words, the prompt editor's Rework mode, the desktop's Review re-work) runs with: (1) the picture's
+actual pixel size from the file with EXIF orientation applied; (2) sampler, scheduler, steps, CFG and CLIP skip of the
+latest stage that generated it (txt2img or img2img; a later ADetailer or upscale pass does not count); (3) over those,
+whatever the phone changed; (4) the desktop's current img2img settings only for what the picture never recorded. Denoise
+is always the desktop's or the phone's. A value that cannot be used is swapped, never refused, and the summary says so: a
+checkpoint's sampling lock (Z-Image Turbo) replaces sampler, scheduler, steps and CFG; a sampler the backend does not list
+gives way to the desktop's; a side over 4,096 px is scaled down keeping shape. Aspect ratio (and the desktop's mask and
+outpaint edits) keeps the same sampling values at its canvas size. An operation the checkpoint's exact profile does not
+offer (img2img on the two Z-Image profile files) is still refused.
 
-1. the picture's actual pixel size, read from the file with its EXIF orientation applied;
-2. the sampler, scheduler, steps, CFG and CLIP skip of the latest stage that generated it (txt2img or img2img; a later
-   ADetailer or upscale pass does not count);
-3. over those, whatever the phone changed;
-4. the desktop's current img2img settings only for what the picture never recorded. Denoise is always the desktop's or
-   the phone's.
+**Picking a checkpoint or ratio (slice 2).** A prepare of `another_model` or `aspect_ratio` without `params.choice` is
+answered `applied` with `receipt.choices` (up to 100 of `id`, `label`, `current`), no summary, cannot be confirmed; the
+phone shows the list and prepares again with `params.choice`, and that receipt repeats the choices with `selected` so the
+phone offers **Change**. A checkpoint id is a hash prefix of its name, never a path; labels are file names. `params.text`
+(add words, video) is one line of plain text, checked on gateway and PC, only ever used as prompt text. The confirm
+repeats neither: the PC confirms what the prepare it remembers chose.
 
-A value that cannot be used is swapped, never refused, and the summary says so: a checkpoint's sampling lock (Z-Image
-Turbo) replaces sampler, scheduler, steps and CFG; a sampler the backend does not list gives way to the desktop's; a
-side over 4,096 px is scaled down with its shape kept. Aspect ratio (and the desktop's mask and outpaint edits) keeps
-the same sampling values, at the size of its own canvas. An operation the checkpoint's exact profile does not offer
-(img2img on the two Z-Image profile files) is still refused.
+**Queueing flag (owner decision 2026-11-26).** A per-phone flag, on by default. The pairing dialog's "Allow queueing on
+phone" (ticked) adds `queue` to the offer's scopes; phones paired before RG-140 got `queue` once by a migration on each
+side. The desktop's "Queueing on/off" button withdraws or restores one phone's queueing: the PC is the authority and
+refuses that phone's action requests (`not_granted`) while review continues; the gateway is not told yet, so the phone
+keeps showing the buttons. The gateway takes action requests only from a device whose scopes include `queue`.
 
-- **Make video** (slice 2): the desktop's Make Video hand-off with the recommended approved workflow (today Wan2.2
-  I2V-A14B 4-step) at its default length. The motion prompt is the owner's optional words, or else the image's own
-  prompt.
+**Two steps.** Each step is one outbox record answered by an acknowledgement.
 
-- **Continue clip** (V1-6, video items only): the desktop's *Continue a clip*, from the clip's last generated frame,
-  with a new seed. Optional words **replace only the clip's motion words**; the scene prompt stays (with no recorded
-  motion words they follow the whole prompt; no words keeps the clip's own). The negative prompt, helper LoRAs and
-  length go with it (`docs/work_packages/CONT-1_continue_keeps_identity.md`): a Storyboard take's own values, not the
-  first clip's. An asked length wins. The summary shows the whole prompt (scene part shortened when long), `Carried
-  from this clip: …` and any `Not carried: …` with the reason. The PC looks only at jobs the file or its run folder is
-  named after (job id or part of one: primary-key lookups, no history read). A completed one must have recorded this
-  file or, for a copy, a same-named file of identical SHA-256 still on disk (`resolve_published_clip`). It queues one
-  take in the clip's Storyboard, made when needed; preparing writes and queues nothing. A clip whose engine cannot
-  make takes is offered as a Make Video of its last frame (same prompt rule and negative, nearest length, helpers
-  where taken), and the summary says so. Frame retention does not stop it (the clip is decoded). Refusals:
-  `clip_job_unfinished`, `clip_job_unknown` (a run not in job history), `clip_not_generated` (an input, evaluation or
-  hand-added file) or `provenance_unverified` (the finished job did not record it; a gateway without `clip_refusals`
-  gets this for all). Never left waiting for an away PC. Update the gateway before the phone offers it.
-  **Motion-driven** (STORY-MIX-2): offered only when the prepare answer's `kind` has `motion`; an older PC refuses
-  `kind`. The movement is `motion_asset` with `motion_sha256`, never a path; refusals are sentences in
-  `receipt.settings.hint`. Queue on the warned summary is the opt-in; strength controls stay at tested defaults.
-  Branch and Again keep kind, movement, window and length. Code: `src/app/site_phone_continue.py`,
-  `phone_control/continue_motion.py`.
+1. *Prepare* (`params.step = "prepare"`). The PC re-hashes the file and compiles what it would queue but admits nothing. It
+   answers `applied` with `receipt.action_summary`: a title and up to 8 PC-written lines; the job count; `queue_position`
+   (`next` for fixes, `last` otherwise); every N1 warning with its why and fix; `revision`, a fingerprint of everything
+   shown plus the recipe, without job ids or seeds. Warning texts and subjects are reduced to the last part of any path.
+   The phone shows this screen (S12).
+2. *Confirm* (`step = "confirm"`, `prepared_record`, `summary_revision`). The PC compiles again and admits only if the
+   fresh revision equals the shown one, then answers `applied` with `receipt.job_ids`; otherwise `refused`/`summary_changed`
+   with the new summary, which then counts as a prepare the phone can confirm directly.
 
-`rerun_clip` (N8) stays reserved and is refused (`invalid_record`). It will call V1's shared functions.
-
-**Picking a checkpoint or a ratio (slice 2).** A prepare of `another_model` or `aspect_ratio` without
-`params.choice` is answered `applied` with `receipt.choices`: up to 100 items of `id`, `label` and `current` (the
-image's own). It has no summary and cannot be confirmed. The phone shows the list and prepares again with
-`params.choice`. That summary's receipt repeats the choices with `selected`, so the phone offers **Change**. A
-checkpoint id is a hash prefix of its name, never a path; labels are file names. `params.text` (add words, video) is one
-line of plain text, checked on the gateway and the PC, and only ever used as prompt text. The confirm repeats
-neither: the PC confirms what the prepare it remembers chose.
-
-**Queueing flag (owner decision 2026-11-26).** Queueing is a per-phone flag that is on by default.
-
-- The pairing dialog's checkbox, "Allow queueing on phone", is ticked by default and adds `queue` to the offer's
-  scopes.
-- Phones paired before RG-140 are granted `queue` once, by a migration on each side, so they need no new pairing.
-- The desktop's "Queueing on/off" button withdraws or restores one phone's queueing. The PC is the authority, so it
-  refuses that phone's action requests (`not_granted`) while its review continues.
-- The gateway is not told about a withdrawal yet, so the phone keeps showing the buttons.
-- The gateway takes action requests only from a device whose scopes include `queue`.
-
-**Two steps.** Each step is one outbox record, answered by an acknowledgement.
-
-1. *Prepare* (`params.step = "prepare"`). The PC re-hashes the file and compiles exactly what it would queue, but
-   admits nothing. It answers `applied` with `receipt.action_summary`, which holds:
-   - a title and up to 8 PC-written lines;
-   - the job count;
-   - `queue_position` (`next` for fixes, `last` for every other action);
-   - every N1 warning, with its why and fix;
-   - `revision`, a fingerprint of everything shown plus the recipe, without job ids or seeds.
-
-   Every warning text and subject is reduced to the last part of any path it names. The phone shows this screen
-   (S12).
-2. *Confirm* (`step = "confirm"`, `prepared_record`, `summary_revision`). The PC compiles again. It admits only if
-   the fresh revision equals the shown one, then answers `applied` with `receipt.job_ids`. If the revision differs,
-   it answers `refused`/`summary_changed` with the new summary. That refused record then counts as a prepare, so the
-   phone can confirm it directly.
-
-**Admission.** Through `admit_phone_records` (`src/app/site_phone_admission.py`), the same derivation the hosted
-relay uses, into `JobService.submit_njrs`. Fixes go through `submit_reprocess_njrs`.
-
-- Job ids are deterministic from the device and the prepare record, so a resent or repeated confirm never admits
-  twice.
-- The shown warnings are frozen in provenance as `accepted_warnings` with `surface: phone`.
-- Fixes are admitted at `JobPriority.HIGH`, the queue's existing durable priority. They run after the current job and
-  before NORMAL work, and never preempt it. Every other action is NORMAL.
-- Results come back to the phone through ordinary publishing.
+**Admission.** Through `admit_phone_records` (`src/app/site_phone_admission.py`, the derivation the hosted relay uses)
+into `JobService.submit_njrs`; fixes through `submit_reprocess_njrs`. Job ids are deterministic from device and prepare
+record, so a resent or repeated confirm never admits twice. Shown warnings are frozen in provenance as `accepted_warnings`
+with `surface: phone`. Fixes are `JobPriority.HIGH` (after the current job, before NORMAL, never preempting); every other
+action is NORMAL. Results come back through ordinary publishing.
 
 **Refusals.**
 
@@ -605,20 +508,16 @@ relay uses, into `JobService.submit_njrs`. Fixes go through `submit_reprocess_nj
 | `invalid_record` | An action reserved for a later slice; from a PC older than slice 2, any slice-2 action (the phone then asks for a PC update). |
 | `prepare_required` | The confirm names a prepare that is unknown, from another phone, for another item or action, or older than 30 minutes. |
 | `summary_changed` | The summary changed since the phone showed it. |
-| `action_unavailable` | The action cannot be prepared. `receipt.detail` gives a closed code: `adetailer_unavailable`, `detector_unavailable`, `model_family_refused`, `provenance_unverified`, `clip_job_unfinished`, `clip_job_unknown`, `clip_not_generated` (the last three: Continue clip, section 9), `recipe_not_variable`, `source_changed`, `not_an_image`, `compile_failed` and others. Slice 2 adds `choice_unavailable` (the PC no longer lists that option), `no_change` (the image already has that checkpoint or ratio), `prompt_required` (no words and no recorded prompt), `size_unsupported` (the canvas would exceed 4,096 px) and `video_unavailable` (no approved Make Video workflow). Compiler text never crosses. |
+| `action_unavailable` | The action cannot be prepared. `receipt.detail` is a closed code: `adetailer_unavailable`, `detector_unavailable`, `model_family_refused`, `provenance_unverified`, `clip_job_unfinished`, `clip_job_unknown`, `clip_not_generated`, `recipe_not_variable`, `source_changed`, `not_an_image`, `compile_failed` and others; slice 2 adds `choice_unavailable` (PC no longer lists it), `no_change` (image already has that checkpoint or ratio), `prompt_required`, `size_unsupported` (canvas over 4,096 px), `video_unavailable` (no approved Make Video workflow). Compiler text never crosses. |
 | `admission_refused` | The job could not be admitted (for example `app_shutting_down`). |
 
-An unexpected compiler error is answered as `compile_failed`, so it never stalls the records behind it.
+An unexpected compiler error is answered `compile_failed`, so it never stalls the records behind it.
 
-**Limits (S4 as amended 2026-11-26).** There is no quota on phone work: phone and desktop are the same owner. What
-remains guards against duplicates and malformed input, not against volume:
-
-- Idempotency: the gateway is unique per device and key (a reused key is 409 `idempotency_conflict`). The PC ledger
-  answers a re-sent record with its first outcome and admits once per prepare.
-- Input bounds: one job per action and 1 to 8 seeds for "more like this"; 200 characters of words; 100 choices;
-  JSON bodies of at most 64 KiB.
-- A technical bound: at most 1,000 *unanswered* action requests per phone on the gateway (`too_many_pending`). It
-  protects the outbox and the PC's next sync from a phone stuck resending in a loop. Answered requests never count.
+**Limits (S4 as amended 2026-11-26).** No quota on phone work (same owner); only duplicate and malformed-input guards:
+the gateway is unique per device and idempotency key (a reused key is 409 `idempotency_conflict`) and the PC ledger answers
+a re-sent record with its first outcome, admitting once per prepare; one job per action, 1 to 8 seeds for "more like
+this", 200 characters of words, 100 choices, JSON bodies at most 64 KiB; a technical bound of 1,000 *unanswered* action
+requests per phone (`too_many_pending`) protects the outbox and next sync from a looping phone (answered ones never count).
 
 **Phone API.**
 
@@ -628,69 +527,56 @@ remains guards against duplicates and malformed input, not against volume:
 | `GET /api/actions/{record_id}` | The phone's own request and the PC's answer (`state`, `reason_code`, `receipt`). |
 | `GET /api/actions?library_id=&sha256=` | The phone's last 20 requests for one item. |
 
-**Phone (slice 2).** The action row adds Another model, Aspect ratio, Add words and Make video. Add words and
-Make video first ask for the words (required for Add words, optional for the video). On the review screen these
-buttons are on the Rework and Make clip sheets (section 19). The two pickers first show the
-PC's list. Everything is put on screen as text. The PC ledger's `action_prepares` gains `options` (a slice-2
-prepare's choice and words) the first time it is opened.
-
-The phone polls every 2 s while the summary sheet is open.
-
-**Store migration.** A gateway database made before RG-140 gains `outbox.kind` (existing rows are `decision`) and
-`outbox.created_at` the first time it is opened.
+**Phone (slice 2).** The action row adds Another model, Aspect ratio, Add words and Make video (words required for Add
+words, optional for the video; the two pickers first show the PC's list); on the review screen they sit on the Rework and
+Make clip sheets (section 19). Everything is put on screen as text. The ledger's `action_prepares` gains `options` the
+first time it is opened. The phone polls every 2 s while the summary sheet is open. **Store migration:** a database made
+before RG-140 gains `outbox.kind` (existing rows `decision`) and `outbox.created_at` on first open.
 
 ## 8. Remote update and restart (LAUNCH-UPDATE-2)
 
 **What.** A phone with the `admin` grant shows the PC's commit, `origin/main` and the queue, and can ask the PC to
-fast-forward its live checkout to that `origin/main` commit and restart StableNew. The PC does all of it through the
-LAUNCH-UPDATE-1 service: preflight, wait for the running job, update, restart, roll back on a failed start. Design and
-owner decisions D1–D10: [LAUNCH-UPDATE](../../work_packages/LAUNCH-UPDATE_remote_restart.md).
+fast-forward its live checkout to that `origin/main` commit and restart StableNew, through the LAUNCH-UPDATE-1 service
+(preflight, wait for the running job, update, restart, roll back on a failed start). Design and decisions D1–D10:
+[LAUNCH-UPDATE](../../work_packages/LAUNCH-UPDATE_remote_restart.md).
 
-**Two switches (D2).** Both must be on:
+**Two switches (D2), both required.** (1) The `admin` grant: only the desktop's **Pair for remote update** button issues
+it, after a confirmation, in an offer with `review`, `queue` (unless unticked) and `admin`; normal pairing never includes
+it. A paired phone replaces its pairing by entering the new code (revoke the old entry on the desktop); revoking removes
+the grant. (2) **Allow remote update** in the desktop Update dialog, off by default; off, the PC answers
+`remote_update_disabled`.
 
-- The `admin` grant. Only the desktop's **Pair for remote update** button issues it, after a confirmation, in an
-  offer with `review`, `queue` (unless unticked) and `admin`. Normal pairing never includes it. A phone already paired
-  replaces its pairing when it enters the new code; revoke the old entry in the desktop list. Revoking a phone removes
-  the grant.
-- **Allow remote update** in the desktop Update dialog, off by default. With it off the PC answers
-  `remote_update_disabled`.
+**Status (D3).** Each sync cycle the PC sends `pc_status` when it changed and at least every 60 s: `HEAD`, fetched
+`origin/main`, commits ahead, when origin was last fetched, queue state (`idle`, `running`, `paused`) and waiting count,
+the switch, whether an update is in progress, the last update's receipt. Commit ids and counts only, no paths or commit
+text. The PC fetches origin at most every 15 minutes for it, on its own thread, never while an update uses Git, and again
+right after any update attempt. The gateway keeps the latest and shows it only to admin phones.
 
-**Status (D3).** Each sync cycle the PC sends `pc_status` when it changed, and at least every 60 s: `HEAD`, the fetched
-`origin/main`, how many commits that is ahead, when origin was last fetched, the queue state (`idle`, `running`,
-`paused`) and how many jobs wait, the switch, whether an update is in progress and the last update's receipt. Commit
-ids and counts only, no paths and no commit text. The PC fetches origin at most every 15 minutes for it, on its own
-thread and never while an update is using Git, and again right after any update attempt. The gateway keeps the latest
-one and shows it only to admin phones.
-
-**Request.** The phone sends `{action: "update_and_restart", expected_sha, idempotency_key}` with the `origin/main` it
-showed. The gateway refuses early:
+**Request.** `{action: "update_and_restart", expected_sha, idempotency_key}` with the `origin/main` the phone showed. The
+gateway refuses early:
 
 | Code | When |
 |---|---|
-| 403 `not_granted` | The phone has no `admin` grant. |
-| 401 `not_enrolled` | The phone is not enrolled or was revoked. |
+| 403 `not_granted` | No `admin` grant. |
+| 401 `not_enrolled` | Not enrolled or revoked. |
 | 422 `invalid_record` | Not 40 lowercase hex characters, another action, or another field. |
 | 409 `status_changed` | Not the `origin/main` the PC last reported, or no status yet. |
-| 409 `update_pending` | The PC already has this phone's previous request and has not answered it. |
+| 409 `update_pending` | The PC has this phone's previous request and has not answered it. |
 | 409 `idempotency_conflict` | The key was used for a different request. |
 
 A request the PC has not listed yet is replaced by a newer one (`superseded`).
 
-**On the PC.** The record applier checks the device against the PC's own ledger (`revoked_device`, `not_granted`).
-`src/app/live_update_remote.py` then runs `LiveUpdateService.update(source="remote")` on a worker thread. A request
-first seen more than an hour after the tap is refused `request_expired`. Until the update has a receipt the record is
-not acknowledged. After the restart, the new app answers it from `last_result.json`.
+**On the PC.** The record applier checks the device against the PC's ledger (`revoked_device`, `not_granted`);
+`src/app/live_update_remote.py` runs `LiveUpdateService.update(source="remote")` on a worker thread. A request first seen
+over an hour after the tap is `request_expired`. Until the update has a receipt the record is not acknowledged; after the
+restart the new app answers it from `last_result.json`.
 
-**Receipt.** `receipt.update` holds `status` (`applied`, `refused`, `already_current`), `reason_code`, `old_sha`,
-`new_sha`, `target_sha` and `health`. Git and launcher text never cross; the desktop dialog still shows it. `health`
-is the updater's start check:
-
-- `confirmed`: the app reported in;
-- `unconfirmed`: a relaunched old app was silent for 180 s; the phone says to check it;
-- `exited`: a launch ended early. A new app silent for 900 s is ended and rolled back.
-
-Refusal codes are the LAUNCH-UPDATE ones (`target_moved`, `environment_drift`, `busy_timeout`, `rolled_back` and the
-others in `update_reason`), plus `request_expired` and `update_unavailable` (no update service on this PC).
+**Receipt.** `receipt.update`: `status` (`applied`, `refused`, `already_current`), `reason_code`, `old_sha`, `new_sha`,
+`target_sha`, `health`. Git and launcher text never cross (the desktop dialog still shows it). `health`: `confirmed` (app
+reported in); `unconfirmed` (relaunched old app silent for 180 s; the phone says to check it); `exited` (a launch ended
+early; a new app silent for 900 s is ended and rolled back). Refusal codes are LAUNCH-UPDATE's (`target_moved`,
+`environment_drift`, `busy_timeout`, `rolled_back`, others in `update_reason`) plus `request_expired` and
+`update_unavailable` (no update service on this PC).
 
 **Phone API.**
 
@@ -700,31 +586,29 @@ others in `update_reason`), plus `request_expired` and `update_unavailable` (no 
 | `POST /api/admin/updates` | Body `{action, expected_sha, idempotency_key}`. Answers `{record_id, state}`. |
 | `GET /api/admin/updates/{record_id}` | One of the phone's own requests and the PC's answer. |
 
-The inbox shows **Update the PC…** on an admin phone. The update screen asks for a confirmation and polls every 5 s
-while a request is pending or an update is in progress.
+The inbox shows **Update the PC…** on an admin phone; the update screen asks for confirmation and polls every 5 s while a
+request is pending or an update is in progress.
 
-**Rollout.** The changes are additive and `schema_version` is unchanged. An older PC refuses an `admin_request`
-(`invalid_record`). An older gateway answers 404 to `pc_status`, so the PC sends nothing and asks again after 10 minutes,
-and it refuses an offer with `admin` (the desktop's code then does not work). Install the gateway release first, then
-update the PC app. SAFE-UPDATE adds the `not_github_signed` and `github_unavailable` codes the same way: an older
-gateway rejects a status or receipt carrying them, so deploy the gateway before updating the PC.
+**Rollout.** Additive; `schema_version` unchanged. An older PC refuses an `admin_request` (`invalid_record`); an older
+gateway answers 404 to `pc_status` (the PC sends nothing, asks again after 10 minutes) and refuses an offer with `admin`
+(the desktop's code then does not work). Install the gateway first, then update the PC. SAFE-UPDATE's `not_github_signed`
+and `github_unavailable` codes work the same way: an older gateway rejects a status or receipt carrying them.
 
 ## 9. Ratings: the "To rate" tab (RG-170)
 
-Built and tested hermetically; not deployed, and no sitting has been rated on the live phone.
+Built and tested hermetically; not deployed; no sitting rated on the live phone.
 [Design and decisions](../../work_packages/RG-170_phone_rating_tab.md).
 
-**What.** **To rate**, a button above the review folders, lists every rating sitting and question the owner has been asked, with
-its state: to rate, partly done, waiting for the PC, done, or not accepted with the reason. Kinds: A/B pairs, 1-5 and
-yes/no scores per clip, an N-way ordering, and a pick-one question. Answers are saved per item as they are given.
-**Submit** is explicit and final; the PC then writes the eval's own file and sends back the reveal.
+**What.** **To rate**, above the review folders, lists every rating sitting and question the owner has been asked with its
+state (to rate, partly done, waiting for the PC, done, or not accepted with reason). Kinds: A/B pairs, 1-5 and yes/no scores
+per clip, an N-way ordering, a pick-one question. Answers are saved per item; **Submit** is explicit and final; the PC then
+writes the eval's own file and sends back the reveal.
 
-**Navigation hook** (`static/features/rating/rating.js`). Its `entry(unavailable)` returns the full-width "To rate" button with its
-open-count badge; the home screen puts it above the review folders. On a gateway without rating tasks it hides itself
-and calls `unavailable`. The hash routes under `#/rate` belong to ratings. Evaluation runs appear only here, never
-as a review folder.
+**Navigation hook** (`static/features/rating/rating.js`): `entry(unavailable)` returns the full-width "To rate" button with
+open-count badge for the home screen; on a gateway without rating tasks it hides and calls `unavailable`. Hash routes
+under `#/rate` belong to ratings. Evaluation runs appear only here, never as a review folder.
 
-**Register a sitting** on the PC (nothing else is needed on the gateway):
+**Register a sitting** on the PC (nothing else on the gateway):
 
 ```powershell
 python -m tools.review_gateway_rating pairs <blind folder> --task-id <id> --title "<title>"
@@ -737,8 +621,8 @@ python -m tools.review_gateway_rating withdraw <id>
 
 A registration is one `stablenew.rating-set.v1` file in `%LOCALAPPDATA%\StableNew\review-gateway\rating_tasks`
 (`src/video/video_eval_rating_task.py`, `register_rating_task()` from code). The sync worker
-(`src/app/review_gateway_ratings.py`) publishes it, re-sends it every 10 minutes, and withdraws it when the file is
-removed. It encodes at most four clips per cycle and none while a job runs.
+(`src/app/review_gateway_ratings.py`) publishes it, re-sends every 10 minutes, withdraws it when the file is removed; it
+encodes at most four clips per cycle and none while a job runs.
 
 | Route | Use |
 |---|---|
@@ -752,54 +636,51 @@ removed. It encodes at most four clips per cycle and none while a job runs.
 
 Rules:
 
-1. Only ids, text and media leave the PC: no path, file name, case id or key file. Clips are re-encoded (H.264 CRF 18,
-   at most 1280 px) and pictures re-saved with **all metadata dropped**; StableNew clips otherwise carry their workflow,
-   backend and a PC path, which would also unblind the rating.
-2. A submission is a request. The PC refuses it from an unpaired or revoked phone, checks every answer again, and writes
-   all or nothing: a different value already in the eval's file refuses it (`already_rated`) and the task reopens. The
-   key file must give an arm for every clip of every item: registration refuses it otherwise, such a set is not
-   published, and a key that breaks later refuses the submission with nothing written.
-3. Gateway retention: a finished task and its media go 14 days after the PC answered, a withdrawn one after 48 hours;
-   an unanswered submission is never purged.
-4. A gateway lists `rating_tasks` in health; a PC sends nothing about ratings to one that does not. Deploy the gateway
-   first, then update the PC.
-5. Result adapters: `pairwise_csv`, `ratings_csv`, `ranking_csv` and `answer_file` write the eval's own files.
-   `review_scores` (REVIEW-LANES, `src/review/review_scores.py`) writes a Rate-lane sitting as one review rating per
-   item (`build_review_rating_record`; Overall is the rating, the worse of Face and Hands is anatomy, Composition and
-   Prompt match are the other subscores, and the raw scores are kept as `review_scores`). Its `result` names the Learning
-   records file and an item index beside the registration (each item's SHA-256 and library id). A picture whose bytes
-   changed refuses the submission (`clip_changed`), and a second submission with other scores is `already_rated`.
+1. Only ids, text and media leave the PC: no path, file name, case id or key file. Clips are re-encoded (H.264 CRF 18, max
+   1280 px) and pictures re-saved with **all metadata dropped** (StableNew clips otherwise carry workflow, backend and a PC
+   path, which would also unblind the rating).
+2. A submission is a request. The PC refuses it from an unpaired or revoked phone, rechecks every answer, and writes all or
+   nothing: a different value already in the eval's file refuses it (`already_rated`) and the task reopens. The key file
+   must give an arm for every clip of every item: registration refuses otherwise (such a set is not published) and a key
+   that breaks later refuses the submission with nothing written.
+3. Gateway retention: a finished task and media go 14 days after the PC answered, a withdrawn one after 48 hours; an
+   unanswered submission is never purged.
+4. A gateway lists `rating_tasks` in health; a PC sends nothing about ratings to one that does not. Deploy the gateway first.
+5. Result adapters: `pairwise_csv`, `ratings_csv`, `ranking_csv`, `answer_file` write the eval's own files. `review_scores`
+   (REVIEW-LANES, `src/review/review_scores.py`) writes a Rate-lane sitting as one review rating per item
+   (`build_review_rating_record`: Overall is the rating, the worse of Face and Hands is anatomy, Composition and Prompt
+   match are the other subscores, raw scores kept as `review_scores`). Its `result` names the Learning records file and an
+   item index beside the registration (each item's SHA-256 and library id). A picture whose bytes changed refuses the
+   submission (`clip_changed`); a second submission with other scores is `already_rated`.
 
-**Eval outputs are not review items.** The publisher skips anything under `video_eval` and any output whose run
-manifest names a job an eval's `run.json` lists. Clips published before that rule are withdrawn by the one-time
-withdrawal of section 3.0, which runs once more for this rule.
+**Eval outputs are not review items.** The publisher skips anything under `video_eval` and any output whose run manifest
+names a job an eval's `run.json` lists; clips published earlier are withdrawn by the one-time withdrawal of 3.0 (run once
+more for this rule).
 
 ## 10. Requests made while the PC is away (RG-160)
 
-Built and tested hermetically only: not deployed, not run on the live phone or with a real backend. Design and owner
-answers: [RG-160](../../work_packages/RG-160_offline_phone_queue.md).
+Built and tested hermetically only; not deployed. Design and owner answers: [RG-160](../../work_packages/RG-160_offline_phone_queue.md).
 
-**What.** With the PC away, a phone with the `queue` grant picks one of the eight actions of section 7, with the same
-choices, and taps **Queue when the PC is back**. One tap queues; there is no summary first, and the warnings are listed
-on the receipt afterwards (owner decision 2026-11-27). A request never expires.
+**What.** With the PC away, a phone with `queue` picks one of the eight actions of section 7 with the same choices and taps
+**Queue when the PC is back**. One tap queues; no summary first; warnings are listed on the receipt afterwards (owner
+decision 2026-11-27). A request never expires.
 
-**Choice catalog.** `PUT /sync/v1/choice-catalog` (`$defs/choice_catalog`), sent only to a gateway listing
-`deferred_actions`, when its content changes, after a reconnect and every 10 minutes. It holds what the phone can choose
-today: checkpoints (hashed id, file name, warnings), the warning texts, the aspect ratios, whether a Make Video
-workflow is approved and its name, and when the model list was read. No paths; at most 60 KiB. A PC without a connected
-image backend repeats the last non-empty model list. The gateway shows it only to a `queue` phone and decides nothing
-from it. Without a catalog the phone behaves as before.
+**Choice catalog.** `PUT /sync/v1/choice-catalog` (`$defs/choice_catalog`), only to a gateway listing `deferred_actions`,
+when content changes, after a reconnect and every 10 minutes: checkpoints (hashed id, file name, warnings), warning texts,
+aspect ratios, whether a Make Video workflow is approved and its name, when the model list was read. No paths; at most 60
+KiB. A PC without a connected image backend repeats the last non-empty model list. The gateway shows it only to a `queue`
+phone and decides nothing from it; without a catalog the phone behaves as before.
 
 **When the phone offers it.** At once when the PC's last outbox request is older than 3 minutes or the gateway cannot be
-reached; after 10 s without an answer to a prepare or confirm; and when a prepare is refused only because Forge's lists
-are not loaded. A confirm is turned into a waiting request only if the PC never received it.
+reached; after 10 s without an answer to a prepare or confirm; when a prepare is refused only because Forge's lists are not
+loaded. A confirm becomes a waiting request only if the PC never received it.
 
-**On the PC.** Step `queue` of the same outbox record, with the same grant, item and digest checks. The record id is the
+**On the PC.** Step `queue` of the same outbox record with the same grant, item and digest checks. The record id is the
 admission receipt, so job ids are deterministic and a restart before the answer never admits twice. While the detector
-list (fixes) or model list (another model) is not loaded, or the app is busy or closing, the record is left unanswered
-and asked again; a request that is ready is not held up by one that waits. Otherwise it is compiled against what is true
-then, admitted at the priorities of section 7 with the warnings frozen as accepted on the phone, or refused with the
-same codes. The outbox is read to its last page every cycle.
+list (fixes) or model list (another model) is not loaded, or the app is busy or closing, the record is left unanswered and
+asked again (a ready request is not held up by one that waits). Otherwise it is compiled against what is true then,
+admitted at section 7's priorities with warnings frozen as accepted on the phone, or refused with the same codes. The
+outbox is read to its last page every cycle.
 
 **Phone API.**
 
@@ -810,58 +691,54 @@ same codes. The outbox is read to its last page every cycle.
 | `GET /api/requests` | this phone's waiting requests, and those answered or cancelled in the last 7 days |
 | `POST /api/actions/{record_id}/cancel` | `cancelled`, `cancel_sent` (the PC had it), `delivered` (a confirm the PC has is left alone), or the answer already given |
 
-**Cancel and Delete.** A cancelled record leaves the outbox. If the PC had received it and answers `applied` anyway, the
-gateway records that and the row reads "Queued (too late to cancel)". Deleting an image cancels what waits for it; the
-phone warns first, including when "Keep rework" would delete an original with a request waiting.
+**Cancel and Delete.** A cancelled record leaves the outbox; if the PC had it and answers `applied` anyway, the gateway
+records that and the row reads "Queued (too late to cancel)". Deleting an image cancels what waits for it; the phone warns
+first, including when "Keep rework" would delete an original with a request waiting.
 
 **Phone offline.** A page already open saves the request in the same local list as unsent decisions, in order, and sends
-it with the same idempotency key; the catalog is kept on the phone. Opening the page with no connection is not covered.
-A request refused as `too_many_pending` moves to the "not saved" list so it does not hold up later decisions.
+it with the same idempotency key; the catalog is kept on the phone. Opening the page with no connection is not covered. A
+request refused `too_many_pending` moves to "not saved" so it does not hold up later decisions.
 
-**Rollout.** Deploy the gateway first, then update the PC. The first catalog needs one session with Forge connected to
-list checkpoints. A gateway database gains `outbox.cancelled_at` and a `pc_note` table when opened.
+**Rollout.** Gateway first, then PC. The first catalog needs one session with Forge connected to list checkpoints. A
+database gains `outbox.cancelled_at` and a `pc_note` table on open.
 
 ## 11. Image open times (PHONE-FAST gate)
 
-Built and tested hermetically only: not deployed, and no time from a real phone yet. It measures the gate "median image
-open time on the phone". There is no figure from before PHONE-FAST; only sizes are known for then.
+Built and tested hermetically only; no time from a real phone yet. It measures the gate "median image open time on the
+phone"; there is no figure from before PHONE-FAST.
 
-**What is timed.** From an item becoming current in triage or compare to its `preview` rendition's `load` event. Where
-the bytes came from: `network` (asked for at this view), `prefetch` (fetched ahead), `cache` (seen before, or saved)
-or `unknown`. Through the service worker, resource timing shows no bytes moved either way, so the worker says which in a
-`Server-Timing` entry `rg-source` it adds to its answer; an answer that did not pass through it (the browser's own
-memory, or no worker) is read from resource timing as before. Not timed: videos, items without a
-rendition, the grid and the full-resolution viewer, a load that fails, a page that goes hidden while loading, and a view
-left before its image loaded (so the figures lean slightly towards faster views).
+**What is timed.** From an item becoming current in triage or compare to its `preview` rendition's `load` event, with the
+byte source: `network`, `prefetch`, `cache` (seen before, or saved) or `unknown`. Through the service worker resource timing
+shows no bytes moved, so the worker adds `Server-Timing` entry `rg-source`; an answer not through it is read from resource
+timing. Not timed: videos, items without a rendition, the grid and full-resolution viewer, a failed load, a page hidden
+while loading, a view left before its image loaded (figures lean slightly faster).
 
-**What is sent.** `features/timing/` only watches: it is asked first on the `item.view` slot and never claims it. It
-sends `POST /api/timings` (same session, `review` scope and header as every phone API):
-`{"idempotency_key": <16-128 of A-Za-z0-9_->, "samples": [{"ms": 0-600000, "source": ..., "bytes": 0-104857600 or
-null}]}`, 1 to 100 samples, body at most 16 KiB. Any other field or value refuses the whole batch (422
-`invalid_record`). The answer is `{"state": "stored"|"duplicate"}`. A batch goes 45 seconds after the first time waiting
-for it, and when the page is left (`pagehide`, a `keepalive` request). Offline, it is dropped; a network or server error
-is retried once with the same key. There is no outbox, and nothing is kept on the phone.
+**What is sent.** `features/timing/` only watches (asked first on slot `item.view`, never claims it) and sends
+`POST /api/timings` (same session, `review` scope and header): `{"idempotency_key": <16-128 of A-Za-z0-9_->, "samples":
+[{"ms": 0-600000, "source": ..., "bytes": 0-104857600 or null}]}`, 1 to 100 samples, body at most 16 KiB; any other field
+or value refuses the batch (422 `invalid_record`). Answer `{"state": "stored"|"duplicate"}`. A batch goes 45 s after the
+first sample waiting, and on `pagehide` (`keepalive`). Offline it is dropped; a network or server error is retried once with
+the same key. No outbox, nothing kept on the phone.
 
-**What is stored.** `timing.sqlite3` in the data directory, one row per view: when the gateway received it, the device
-id, `ms`, `source`, `bytes`, and the batch key (so a resent batch is stored once). No item id, path, prompt, address or
-device name. Rows older than 30 days or beyond the newest 100,000 are removed (on insert and by the hourly retention).
-It is not part of `gateway.sqlite3`, which this adds nothing to.
+**What is stored.** `timing.sqlite3` in the data directory (not `gateway.sqlite3`), one row per view: receipt time, device
+id, `ms`, `source`, `bytes`, batch key (a resent batch is stored once). No item id, path, prompt, address or device name.
+Rows older than 30 days or beyond the newest 100,000 are removed (on insert and hourly).
 
-**PC read.** `GET /sync/v1/open-timings?cursor=` behind the sync secret:
-`{"rows": [{"at", "ms", "source", "bytes"}], "next_cursor": n|null}`, oldest first, 5,000 a page, without device ids.
-400 `invalid_cursor`. It is not part of the sync schema file; a PC treats 404 as "not offered yet".
+**PC read.** `GET /sync/v1/open-timings?cursor=` behind the sync secret: `{"rows": [{"at", "ms", "source", "bytes"}],
+"next_cursor": n|null}`, oldest first, 5,000 a page, no device ids; 400 `invalid_cursor`. Not in the sync schema; a PC
+treats 404 as "not offered yet".
 
-**Report.** `python -m tools.gate_report` (`--json`) on the PC, read only: per local day and overall, the views, median
-and p90 milliseconds, the cache-hit share (`cache` and `prefetch`, of the views whose source is known), the count of each
-source and the median rendition size. It uses the gateway settings of this Windows user and no running app.
+**Report.** `python -m tools.gate_report` (`--json`), read only, using this Windows user's gateway settings and no running
+app: per local day and overall, views, median and p90 ms, cache-hit share (`cache` + `prefetch`, of views with a known
+source), count per source, median rendition size.
 
 ## 12. Adjustable rework settings (PHONE-REWORK-KNOBS)
 
-Built and tested hermetically only: not deployed, not tried on a phone, and no adjusted job has run on the GPU.
+Built and tested hermetically only; not deployed, not tried on a phone, no adjusted job has run on the GPU.
 
 **What.** The five rework actions (`fix_face`, `fix_hands`, `fix_both`, `another_model`, `aspect_ratio`) take changed
-settings. The PC's table, `src/app/review_gateway_settings.py`, is the only authority: per action, each setting's key,
-label, kind, technical bounds, help, one static hint, and where the value goes in the stage config.
+settings. The PC's table `src/app/review_gateway_settings.py` is the only authority: per action each setting's key, label,
+kind, technical bounds, help, one static hint, and where the value goes in the stage config.
 
 | Actions | Settings (bounds) |
 |---|---|
@@ -869,153 +746,139 @@ label, kind, technical bounds, help, one static hint, and where the value goes i
 | Fix face, fix hands | that pass's Denoise (0.05–1), CFG (1–15), Steps (4–80), Confidence (0.05–0.95) |
 | Fix both | the four for the face and the four for the hands |
 
-**Descriptors** (`$defs/action_settings`, `settings_version` 1). The answer to a prepare carries them in
-`receipt.settings` with this image's current values, read from the job the PC would queue, by the runner's own
-precedence. They are the picture's own, and the desktop's only where it recorded none (section 7), so they differ between
-images. The
-choice catalog carries the same list without values (`actions`), for a request made while the PC is away. The phone
-draws the kinds `number`, `integer`, `choice`, `seed` and `text`, ignores any other kind or member, and sends only
-what differs, so a new control is a table entry. A choice entry is `{id, label, warnings}`; the phone also takes a
-plain string.
+**Descriptors** (`$defs/action_settings`, `settings_version` 1). A prepare's `receipt.settings` carries them with this
+image's current values, read from the job the PC would queue by the runner's own precedence (the picture's own, the
+desktop's only where none was recorded, section 7), so they differ between images. The choice catalog carries the same list
+without values (`actions`) for a request made while the PC is away. The phone draws kinds `number`, `integer`, `choice`,
+`seed`, `text`, ignores any other kind or member, and sends only what differs, so a new control is a table entry. A choice
+entry is `{id, label, warnings}`; a plain string is also accepted.
 
-**This picture's values.** `action_summary.settings_resolved` gives, per setting, `{value, source}`: `recorded` is what
-the picture's own embedded metadata says it was made with (the latest txt2img or img2img stage; an ADetailer pass from
-the latest ADetailer stage); otherwise it is what the PC will use, from the `desktop` settings or the backend's
-`default`. The sheet shows "This picture N" for recorded values only. The revision fingerprints them.
+**This picture's values.** `action_summary.settings_resolved` gives per setting `{value, source}`: `recorded` is what the
+picture's embedded metadata says (latest txt2img or img2img stage; an ADetailer pass from the latest ADetailer stage); else
+what the PC will use, from the `desktop` settings or the backend `default`. The sheet shows "This picture N" for recorded
+values only. The revision fingerprints them.
 
-**Intent.** `params.settings`: `{key: value}`, optional, on `prepare` and `queue`; at most 40 keys, each value text (at
-most 4,000 characters), a number or a boolean (PHONE-CONTROL, section 13). Only the reworks have settings today: any
-other action answers `setting_unknown`. A `confirm` takes none: it reuses its prepare's, from the PC's ledger.
+**Intent.** `params.settings`: `{key: value}`, optional, on `prepare` and `queue`; at most 40 keys, each text (≤4,000
+characters), number or boolean. Only the reworks have settings: any other action answers `setting_unknown`. A `confirm`
+takes none and reuses its prepare's from the PC's ledger.
 
-**On the PC.** An unknown key refuses `setting_unknown`; a wrong type, a seed that is not `keep`, `random` or an
-integer, or a sampler outside the live list refuses `setting_invalid`. A value outside its bounds is moved to the bound
-and noted `clamped`. Text loses its control characters, is cut at 400 characters and is only ever prompt text. The
-PC compiles the action as today, then, only for values that differ, compiles it again with them as overrides of the
-Reprocess, ADetailer or outpaint compile, and checks that the job runs with each. With nothing changed the job is the
-one it always was. A waiting request that names a sampler is left unanswered until the sampler list is loaded.
+**On the PC.** An unknown key refuses `setting_unknown`; a wrong type, a seed not `keep`, `random` or an integer, or a
+sampler outside the live list refuses `setting_invalid`. A value outside bounds moves to the bound, noted `clamped`. Text
+loses control characters, is cut at 400 characters and is only ever prompt text. The PC compiles the action as before, then
+only for changed values compiles again with them as overrides of the Reprocess, ADetailer or outpaint compile and checks the
+job runs with each; unchanged, the job is the one it always was. A waiting request naming a sampler stays unanswered until
+the sampler list is loaded.
 
-**File tags in phone words.** Added words, and the tweak, motion and continuation words, may not hold a
-`<lora:…>`, `<lyco:…>`, `<embedding:…>` or `<hypernet:…>` tag, a bare `embedding:name` or a `__wildcard__` containing
-`/`, `\`, `..`, a drive letter or a control
-character: `setting_invalid`. Every LoRA and embedding in the PC's inventory is a plain file name (checked
-2026-11-28), so no separator is needed.
+**File tags in phone words.** Added, tweak, motion and continuation words may not hold a `<lora:…>`, `<lyco:…>`,
+`<embedding:…>` or `<hypernet:…>` tag, a bare `embedding:name`, or a `__wildcard__` containing `/`, `\`, `..`, a drive
+letter or a control character: `setting_invalid`. Every LoRA and embedding in the PC's inventory is a plain file name
+(checked 2026-11-28).
 
-**Summary and provenance.** `action_summary.changes` lists up to 40 `{key, label, from, to, note}`, shown as
-"Denoise 0.35 → 0.55" ("Add to prompt: + words" when `from` is empty; `note` `clamped`), and the revision fingerprints
-the values. The job's provenance records `phone_settings`, `phone_settings_version` and `phone_settings_changes`; Replay
-keeps them, each stage manifest repeats them, and More info and the compare view show the change line
-(`info.phone_settings`).
+**Summary and provenance.** `action_summary.changes` lists up to 40 `{key, label, from, to, note}` shown as "Denoise 0.35 →
+0.55" ("Add to prompt: + words" when `from` is empty; `note` `clamped`); the revision fingerprints the values. Provenance
+records `phone_settings`, `phone_settings_version`, `phone_settings_changes`; Replay keeps them, each stage manifest repeats
+them, More info and the compare view show the change line (`info.phone_settings`).
 
-**Phone.** A collapsed **Adjust settings** section on the summary sheet and on the offline sheet. Edited fields replace
-**Queue** with **Check the changes**, so nothing is queued that a summary did not show. The phone keeps the values last
-used per action and asks with them next time; **Reset to defaults** clears them. A refused setting offers to ask again
-without them. The controls are `core/controls.js` (section 14), used by the `actions` and `queued` features.
+**Phone.** A collapsed **Adjust settings** section on the summary and offline sheets. Edited fields replace **Queue** with
+**Check the changes**, so nothing is queued that a summary did not show. The phone keeps the values last used per action
+and asks with them next time; **Reset to defaults** clears them; a refused setting offers to ask again without them.
+Controls: `core/controls.js` (section 14), used by the `actions` and `queued` features.
 
-**Rollout.** All fields are additive and `schema_version` is unchanged. The gateway lists `rework_settings`; the PC
-sends descriptors, `changes`, `settings_resolved`, catalog `actions` and `info.phone_settings` only to a gateway that
-does. Either order
-works: with an older gateway or an older PC the phone shows no settings.
+**Rollout.** Additive; `schema_version` unchanged. The gateway lists `rework_settings`; the PC sends descriptors, `changes`,
+`settings_resolved`, catalog `actions` and `info.phone_settings` only to one that does. Either order works; with an older
+side the phone shows no settings.
 
 ## 13. Control layer contract (PHONE-CONTROL P0a)
 
-Contract and PC and gateway plumbing only: **no phone screen uses it yet, and every new control is refused**. Built and
-tested hermetically; not deployed. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md).
+Contract and PC/gateway plumbing; the controls' screens live in later sections. Hermetic tests; not deployed. Design:
+[PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md). The control list is generated from
+`docs/schemas/phone_contract/` (see the top).
 
-**Two request kinds.** `action_request` is about one library item, as before. `control_request` is about opaque ids:
-`{control, target, params}` with a closed `control` (`run_pack`, `recipe_save`, `recipe_delete`,
-`learning_experiment`, `learning_proposal`, `assist`, `queue_op`), a closed target (`{pack, digest}`, `{recipe}`,
-`{item}`, `{job}`, `{proposal}` or `{}`) and one params definition per control (`$defs/control_params_<control>`).
-Both use the same outbox, `queue` grant, idempotency key, 1,000-unanswered bound, acknowledgement and read-back.
+**Two request kinds.** `action_request` is about one library item. `control_request` is about opaque ids: `{control,
+target, params}` with a closed `control` (`run_pack`, `recipe_save`, `recipe_delete`, `learning_experiment`,
+`learning_proposal`, `assist`, `queue_op`), a closed target (`{pack, digest}`, `{recipe}`, `{item}`, `{job}`, `{proposal}`
+or `{}`) and one params definition per control (`$defs/control_params_<control>`). Both use the same outbox, `queue` grant,
+idempotency key, 1,000-unanswered bound, acknowledgement and read-back.
 
 | Phone route | Use |
 |---|---|
 | `POST /api/controls` | Body `{control, target, params, idempotency_key}`; answers `{record_id, state}`; 404 `unknown_item` for an item target the gateway does not hold. |
-| `GET /api/actions/{record_id}` | Also reads a control: `kind`, `control`, `action` (the control's name), `target`, `params`; `library_id` and `sha256` are null unless the target is an item. Cancel is the same route as for actions. |
-| `GET /api/catalog/{name}` | One catalog section with `received_at`; 404 when none was published. `/api/catalog` (RG-160) is unchanged. |
+| `GET /api/actions/{record_id}` | Also reads a control: `kind`, `control`, `action` (the control's name), `target`, `params`; `library_id` and `sha256` null unless the target is an item. Cancel is the same route as for actions. |
+| `GET /api/catalog/{name}` | One catalog section with `received_at`; 404 when none published. `/api/catalog` (RG-160) is unchanged. |
 
-**Steps.** `prepare`, `confirm` and `queue` mean what they mean for actions (sections 7 and 10), through the same code:
-one admission per prepare, deterministic job ids, `admit_phone_records` into `JobService.submit_njrs`. `assist` takes
-`prepare` only; `queue_op` takes `prepare` and `confirm` (its confirm may repeat `op`, which must match). A confirm
-must name the same control and target as its prepare, else `prepare_required`. A control that queues no job (saving a
-recipe) is applied instead of admitted: `job_count` 0, `queue_position` `none`, `receipt.result.<control>`.
+**Steps.** `prepare`, `confirm`, `queue` mean what they mean for actions (7, 10), through the same code: one admission per
+prepare, deterministic job ids, `admit_phone_records` into `JobService.submit_njrs`. `assist` takes `prepare` only;
+`queue_op` takes `prepare` and `confirm` (its confirm may repeat `op`, which must match). A confirm must name the same
+control and target as its prepare, else `prepare_required`. A control that queues no job (saving a recipe) is applied
+instead of admitted: `job_count` 0, `queue_position` `none`, `receipt.result.<control>`.
 
-**New action members** on `prepare` and `queue`: `settings`, `settings_version`, `recipe {id, revision}`,
-`variants {key, values[2..4]}` and `assist {suggestion_id}`. `variants` is refused (`control_unavailable`) until the
-clip package. `recipe` and `assist` are recorded as sent; the recipe and AI packages will resolve them.
-
-**Reserved.** `rerun_clip` (a video) is accepted by the gateway and answered
-`action_unavailable` / `control_unavailable`, as is every control, until its package lands (`prompt_edit` has: section
-15). Each has its own module in
-`src/app/phone_control/` (`registry.py`); a package changes its module, its params and result definitions and its
-section body definition.
+**Action members** on `prepare` and `queue`: `settings`, `settings_version`, `recipe {id, revision}`, `variants {key,
+values[2..4]}`, `assist {suggestion_id}`. `variants` is refused (`control_unavailable`) until the clip package; `recipe`
+and `assist` are recorded as sent. **Reserved:** `rerun_clip` is accepted by the gateway and answered `action_unavailable` /
+`control_unavailable`, as is any control whose package has not landed. Each control has its module in
+`src/app/phone_control/` (`registry.py`); a package changes its module, its params and result definitions and its section
+body definition.
 
 **Validation.** `phone_control/validate.py` is the one check of a descriptor set (`descriptors.py`): unknown key
-`setting_unknown`; wrong value or a choice not listed `setting_invalid`; a number outside its bounds moved to the bound
-and noted `clamped`; text made one line and cut at its field's length; an unticked attestation `attest_required`; for a
-phone that drew an older set, removed keys are not applied and a key whose meaning changed is `settings_stale`. The
-rework settings (section 12) use it. Their `settings_version` is still 1, so the older-set cases do not occur for them
-yet.
+`setting_unknown`; wrong value or unlisted choice `setting_invalid`; a number outside bounds moved to the bound, noted
+`clamped`; text made one line and cut at its field's length; an unticked attestation `attest_required`; for a phone that
+drew an older set, removed keys are not applied and a key whose meaning changed is `settings_stale` (rework settings, still
+`settings_version` 1, never hit the older-set cases yet).
 
-**Summary and receipt.** `action_summary` serves both kinds (`action` may be a control name). `changes` lists up to
-40, as many as a request can change. A receipt's `settings` names its set by `action` (a control's name for a control).
-An answer whose receipt the gateway refuses is sent again with its outcome and reason alone. `job_count` may reach
-10,000 (a transport bound); above 200 the first line says "This queues N jobs." and nothing refuses. `receipt.job_ids`
-lists at most 64, with `job_ids_truncated`. The revision also covers the control's target and params, and `recipe`,
-`assist` and `variants`.
+**Summary and receipt.** `action_summary` serves both kinds (`action` may be a control name); `changes` lists up to 40. A
+receipt's `settings` names its set by `action`. An answer whose receipt the gateway refuses is sent again with outcome and
+reason alone. `job_count` may reach 10,000 (transport bound); above 200 the first line says "This queues N jobs." and
+nothing refuses. `receipt.job_ids` lists at most 64, with `job_ids_truncated`. The revision also covers the control's target
+and params, `recipe`, `assist`, `variants`.
 
-**Provenance.** Jobs of a control, and of an action that changed a setting or named a recipe, suggestion or variants,
-record `phone_control`: `{surface, kind, name, settings, settings_version, clamped, recipe?, assist?,
-variants? {key, index, of}, deferred}`. Replay keeps it. An untouched action records none, so its job is unchanged.
-The `phone_settings` keys of section 12 stay beside it.
+**Provenance.** Jobs of a control, and of an action that changed a setting or named a recipe, suggestion or variants, record
+`phone_control`: `{surface, kind, name, settings, settings_version, clamped, recipe?, assist?, variants? {key, index, of},
+deferred}`; Replay keeps it; an untouched action records none. The `phone_settings` keys of section 12 stay beside it.
 
-**Catalog sections.** `PUT /sync/v1/catalog-sections/{name}` (`$defs/catalog_section`; names `settings`, `engines`,
-`packs`, `pack/<16 hex>[/<page>]`, `recipes`, `learning`, `queue`), at most 60 KiB, body checked against
-`section_body_<name>`. `revision` is the SHA-256 of the canonical body. The gateway keeps the latest per name (a
-`pc_note` row, so no migration; at most 500) and decides nothing from it. Only `settings` is published (the rework sets
-without values, when they change and every ten minutes); the other bodies are refused until their package defines
-them. REVIEW-LANES adds `review_lists`, `lanes` and `lanes/<id>/<page>` (section 17).
+**Catalog sections.** `PUT /sync/v1/catalog-sections/{name}` (`$defs/catalog_section`; names `settings`, `engines`, `packs`,
+`pack/<16 hex>[/<page>]`, `recipes`, `learning`, `queue`), at most 60 KiB, body checked against `section_body_<name>`;
+`revision` is the SHA-256 of the canonical body. The gateway keeps the latest per name (a `pc_note` row, no migration; at
+most 500) and decides nothing from it. Bodies are refused until their package defines them (`settings` was first: rework
+sets without values, on change and every ten minutes). REVIEW-LANES adds `review_lists`, `lanes`, `lanes/<id>/<page>` (17).
 
-**Rollout.** All additive; `schema_version` is unchanged. Deploy the gateway first, then update the PC: a gateway
-without `catalog_sections` gets no section, and one without `control_requests` gets no `result`, `job_ids_truncated`
-or new detail code. An older phone page is unaffected.
+**Rollout.** Additive; `schema_version` unchanged. Gateway first: a gateway without `catalog_sections` gets no section; one
+without `control_requests` gets no `result`, `job_ids_truncated` or new detail code. An older phone page is unaffected.
 
 ## 14. Tabs, the settings form and what the control packages plug into (PHONE-CONTROL P0b)
 
-Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md`. The phone side only; tested in a headless phone
-browser, not on a phone. The control routes and catalog sections it reads are P0a's.
+Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md`. Phone side only; tested in a headless phone browser.
 
-**Tab bar** (`core/nav.js`): Review, Lanes, Create, Queue and More, as links, hidden on the item screen, in the viewer
-and while pairing. Review and Lanes come from their features through the `nav.tabs` slot; `setTabCount(id, n)` puts a
-count on a tab (the Lanes total). PHONE-NAV (owner, 2026-11-29) gave Lanes the tab next to Review and moved Rate to a
-**To rate** row under More; `#/rate/...` is unchanged and belongs to the More tab, and "Back" from its list returns to
-where it was opened. Create and Queue say "coming
-soon" (P8 replaced Queue's, section 15); Queue also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has **To rate**, Recipes and, for a
-phone paired for it, **Update the PC…**, with Settings last. The home screen is unchanged and keeps its own buttons. "Back" from a screen
-opened from a tab's screen returns to that tab.
+**Tab bar** (`core/nav.js`): Review, Lanes, Create, Queue, More, as links; hidden on the item screen, in the viewer and
+while pairing. Review and Lanes come from their features through slot `nav.tabs`; `setTabCount(id, n)` puts a count on a
+tab (the Lanes total). PHONE-NAV (owner, 2026-11-29): Lanes has the tab next to Review; Rate is a **To rate** row under
+More (`#/rate/...` unchanged, belongs to More; "Back" from its list returns to where it was opened). Create says "coming
+soon"; Queue is section 15's and also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has **To
+rate**, Recipes, for a phone paired for it **Update the PC…**, and Settings last. The home screen keeps its own buttons.
+"Back" from a screen opened from a tab returns to that tab.
 
-**Routes** (`core/router.js`): a pattern may hold words (`#/create/pack/:id`), the most particular pattern wins, and a
-route names its `tab` (default `review`). A feature that registers `#/create`, `#/queue` or `#/more` replaces the
-screen here and then renders that screen's slot itself.
+**Routes** (`core/router.js`): a pattern may hold words (`#/create/pack/:id`), the most particular wins, a route names its
+`tab` (default `review`). A feature that registers `#/create`, `#/queue` or `#/more` replaces that screen and renders the
+screen's slot itself.
 
-**Slots** added: `nav.tabs`, `create.cards`, `queue.rows`, `more.rows`, `form.tools` (`{target, descriptors, read,
-item, action}`) and `item.result` (`{item}`, under a compare). **Topics** added: `catalog:changed` (name),
-`form:apply` (`{target, values, note}`) and `queue:changed` (sent by the Queue tab, section 15).
+**Slots:** `nav.tabs`, `create.cards`, `queue.rows`, `more.rows`, `form.tools` (`{target, descriptors, read, item,
+action}`), `item.result` (`{item}`, under a compare). **Topics:** `catalog:changed` (name), `form:apply` (`{target, values,
+note}`), `queue:changed` (from the Queue tab, section 15).
 
-**Settings form** (`core/controls.js`, a control per kind in `core/fields.js`): kinds `number`, `integer`, `choice`,
-`seed`, `text` (several lines above 400 characters), `toggle` (with "As the image has it" when the PC gives no value)
-and `attest`. An `attest` tick is never filled in from what was used last, a recipe or a suggestion, and its set opens
-expanded. `group: "advanced"` goes under **More**; `unit` is shown with the label; a kind the phone does not know is
-left out. `form:apply` fills the matching form and marks what it filled. The form returns `read()`, `unticked()` and
-`version`; the phone does not yet send `settings_version`.
+**Settings form** (`core/controls.js`, a control per kind in `core/fields.js`): kinds `number`, `integer`, `choice`, `seed`,
+`text` (several lines above 400 characters), `toggle` ("As the image has it" when the PC gives no value), `attest` (never
+filled from last use, a recipe or a suggestion; its set opens expanded). `group: "advanced"` goes under **More**; `unit` is
+shown with the label; an unknown kind is left out. `form:apply` fills the matching form and marks what it filled. The form
+returns `read()`, `unticked()`, `version`; the phone does not yet send `settings_version`.
 
-**Catalog sections** (`core/catalog.js`): `refreshSection(name)` reads `GET /api/catalog/{name}` at most once a minute,
-keeps the document in `localStorage` (`rg.section.<name>`) and sends `catalog:changed` when its revision changes; 404
-drops it; a 401 from any call drops all of them. `section(name)` reads the copy. The offline sheet takes a rework's
-settings from the `settings` section when it has them, else from the choice catalog.
+**Catalog sections** (`core/catalog.js`): `refreshSection(name)` reads `GET /api/catalog/{name}` at most once a minute, keeps
+the document in `localStorage` (`rg.section.<name>`) and sends `catalog:changed` when its revision changes; 404 drops it; a
+401 from any call drops all. `section(name)` reads the copy. The offline sheet takes a rework's settings from the `settings`
+section when present, else from the choice catalog.
 
-**Requests** (`core/outbox.js`, `core/ask.js`): an outbox entry with `control` is posted to `/api/controls` with
-`{control, target, params, idempotency_key}` and may name no item. `core/ask.js` holds what was in `features/actions/`:
-send with resend, wait for the PC's answer, and draw its summary (no job line when `queue_position` is `none`).
+**Requests** (`core/outbox.js`, `core/ask.js`): an outbox entry with `control` posts to `/api/controls` with `{control,
+target, params, idempotency_key}` and may name no item. `core/ask.js` holds what was in `features/actions/`: send with
+resend, wait for the PC's answer, draw its summary (no job line when `queue_position` is `none`).
+
 
 ## 15. The Queue tab and `queue_op` (PHONE-CONTROL P8)
 
