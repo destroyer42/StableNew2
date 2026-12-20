@@ -9,14 +9,13 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from src.characters.dataset.faces import BUCKETS
+from src.characters.dataset.plan import LEGACY_HELD_OUT, PlanRefused, caption_for, file_sha256
 from src.utils.atomic_io import atomic_write_json
-from tools.qualification.ident_score.score import BUCKETS
-from tools.qualification.lora_dataset.plan import PlanRefused, caption_for, file_sha256
 
 SCHEMA = "stablenew.lora_dataset.manifest/1"
 DATASET_DIR = "dataset"
 HELD_OUT_DIR = "held_out"
-DEFAULT_HELD_OUT = 4
 
 
 def held_out_ids(kept: list[dict[str, Any]], number: int, seed: int) -> list[str]:
@@ -41,17 +40,21 @@ def export_dataset(
     pictures: Mapping[str, Path],
     out: Path,
     *,
-    held_out: int = DEFAULT_HELD_OUT,
+    held_out: int | None = None,
     allow_unbalanced: bool = False,
 ) -> dict[str, Any]:
-    """Write ``out/dataset``, ``out/held_out`` and ``out/manifest.json``. ``out`` must be new or empty."""
+    """Write ``out/dataset``, ``out/held_out`` and ``out/manifest.json``. ``out`` must be new or empty.
+
+    ``held_out`` defaults to the plan's number.
+    """
     if culled["balance_problems"] and not allow_unbalanced:
         raise PlanRefused(f"the kept set is not balanced: {'; '.join(culled['balance_problems'])}")
     if out.exists() and any(out.iterdir()):
         raise PlanRefused(f"output folder is not empty: {out}")
     scored = culled["picture_sha256"]
     items = {item["id"]: item for item in plan["items"]}
-    holding = held_out_ids(culled["kept"], held_out, plan["seed"])
+    number = plan.get("held_out", LEGACY_HELD_OUT) if held_out is None else held_out
+    holding = held_out_ids(culled["kept"], number, plan["seed"])
     seen = {reference["sha256"] for reference in plan["references"]}
     entries: list[tuple[str, Path, dict[str, Any]]] = []
     for row in culled["kept"]:
@@ -71,7 +74,7 @@ def export_dataset(
             "score": row["score"],
             "sha256": digest,
             "caption": caption_for(plan, items[row["id"]], row["bucket"]),
-        }
+        } | ({"unsorted": True} if row.get("unsorted") else {})
         folder = HELD_OUT_DIR if row["id"] in holding else DATASET_DIR
         entries.append((folder, source, entry))
     manifest: dict[str, Any] = {

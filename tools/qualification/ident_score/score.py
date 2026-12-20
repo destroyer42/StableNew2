@@ -24,12 +24,15 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageOps
 
+from src.characters.dataset.faces import (
+    BUCKETS,
+    FLAG_MULTIPLE,
+    FLAG_NO_FACE,
+    MAX_REFERENCES,
+)
+
 SCHEMA = "stablenew.ident_score/1"
-BUCKETS = ("front", "three_quarter", "side")
 _BUCKET_TOP = (20.0, 50.0, 90.0)
-MAX_REFERENCES = 8
-FLAG_NO_FACE = "no_face"
-FLAG_MULTIPLE = "multiple_faces"
 WORST_SHARE = 0.10
 CROP_PX = 224
 

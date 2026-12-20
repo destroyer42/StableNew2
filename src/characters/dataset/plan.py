@@ -5,14 +5,26 @@ from __future__ import annotations
 import hashlib
 import random
 import re
+from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from tools.qualification.ident_score.score import BUCKETS, MAX_REFERENCES
+from src.characters.dataset.faces import BUCKETS, MAX_REFERENCES
 
 SCHEMA = "stablenew.lora_dataset.plan/1"
-FRAMING_SHARE = {"close_up": 0.20, "waist_up": 0.50, "body": 0.30}
+FRAMING_SHARE = {"close_up": 0.20, "waist_up": 0.35, "body": 0.45}
+# What a plan made before the held-out number was saved in it holds out at export.
+LEGACY_HELD_OUT = 4
+DEFAULT_HELD_OUT = 10
+# Body shots always wear one of these, whatever the spec lists for the closer framings.
+BODY_OUTFITS = (
+    "wearing a fitted thin opaque dark grey athletic T-shirt and black leggings",
+    "wearing a fitted thin opaque navy sports top and black knee-length sports shorts",
+    "wearing a fitted thin opaque black long-sleeved sports top and dark green leggings",
+    "wearing a fitted thin opaque burgundy athletic T-shirt and charcoal leggings",
+    "wearing a fitted thin opaque white-and-grey sports top and navy leggings",
+)
 # Head angle inside each framing. The floors are three-quarter 25% and side 15%.
 YAW_SHARE = {"front": 0.55, "three_quarter": 0.30, "side": 0.15}
 YAW_FLOOR = {"three_quarter": 0.25, "side": 0.15}
@@ -96,10 +108,26 @@ def split(total: int, shares: Mapping[str, float]) -> dict[str, int]:
     return counts
 
 
-def cell_quotas(total: int) -> dict[tuple[str, str], int]:
+def keep_count(plan: Mapping[str, Any]) -> int:
+    """Pictures the cull keeps: the training set and the held-out ones. Old plans' count is both."""
+    return int(plan["count"]) + int(plan.get("held_out", 0))
+
+
+def framing_shares(plan: Mapping[str, Any]) -> dict[str, float]:
+    """The plan's saved mix; an older plan without one has the mix of its own pictures."""
+    saved = plan.get("framing_share")
+    if saved:
+        return dict(saved)
+    counts = Counter(item["framing"] for item in plan["items"])
+    return {name: counts[name] / len(plan["items"]) for name in FRAMING_SHARE}
+
+
+def cell_quotas(
+    total: int, shares: Mapping[str, float] = FRAMING_SHARE
+) -> dict[tuple[str, str], int]:
     """How many of ``total`` pictures each (framing, head angle) pair gets, never under an angle floor."""
     quotas: dict[tuple[str, str], int] = {}
-    for framing, count in split(total, FRAMING_SHARE).items():
+    for framing, count in split(total, shares).items():
         yaws = split(count, YAW_SHARE)
         quotas.update({(framing, bucket): yaws[bucket] for bucket in BUCKETS})
     for bucket, floor in YAW_FLOOR.items():
@@ -113,7 +141,8 @@ def cell_quotas(total: int) -> dict[tuple[str, str], int]:
     return quotas
 
 
-def _require_spec(spec: Mapping[str, Any]) -> int:
+def _require_spec(spec: Mapping[str, Any]) -> tuple[int, int]:
+    """``(training pictures, held-out pictures)``; refuses a spec that cannot be planned."""
     for key in ("trigger", "class_word", "count", "references", "traits", *LISTS):
         if not spec.get(key):
             raise PlanRefused(f"spec is missing {key}")
@@ -129,20 +158,31 @@ def _require_spec(spec: Mapping[str, Any]) -> int:
     count = spec["count"]
     if not isinstance(count, int) or count < 10:
         raise PlanRefused("count must be a whole number of at least 10")
-    total = 2 * count
+    held_out = spec.get("held_out", DEFAULT_HELD_OUT)
+    if not isinstance(held_out, int) or held_out < 0:
+        raise PlanRefused("held_out must be a whole number of 0 or more")
+    total = 2 * (count + held_out)
     cap = int(total * VALUE_CAP)
     for name in LISTS:
         values = list(spec[name])
         if len(set(values)) != len(values):
             raise PlanRefused(f"{name} has a repeated value")
-        if len(values) * cap < total:
+        # Body shots take their clothes from the preset, so the spec's outfits cover the rest.
+        need = total - split(total, FRAMING_SHARE)["body"] if name == "outfits" else total
+        if len(values) * cap < need:
             raise PlanRefused(f"{name} needs more values: none may be over 25% of the set")
-    return total
+    if set(spec["outfits"]) & set(BODY_OUTFITS):
+        raise PlanRefused("outfits repeats a body-shot preset")
+    return count, held_out
 
 
 def build_plan(spec: Mapping[str, Any], *, root: Path = Path("."), seed: int = 0) -> dict[str, Any]:
-    """Twice ``spec['count']`` pictures, so the cull can drop half. Every edit starts from a reference."""
-    total = _require_spec(spec)
+    """Twice the pictures needed (training plus held out), so the cull can drop half.
+
+    Every edit starts from a reference.
+    """
+    count, held_out = _require_spec(spec)
+    total = 2 * (count + held_out)
     references: list[dict[str, str]] = []
     for name in spec["references"]:
         path = root / name
@@ -154,9 +194,14 @@ def build_plan(spec: Mapping[str, Any], *, root: Path = Path("."), seed: int = 0
     columns: dict[str, list[str]] = {}
     for name in LISTS:
         values = list(spec[name])
-        column = [values[i % len(values)] for i in range(total)]
+        length = sum(framing != "body" for framing, _ in cells) if name == "outfits" else total
+        column = [values[i % len(values)] for i in range(length)]
         rng.shuffle(column)
         columns[ITEM_KEYS[name]] = column
+    body = [BODY_OUTFITS[i % len(BODY_OUTFITS)] for i in range(total - len(columns["clothes"]))]
+    rng.shuffle(body)
+    closer, sports = iter(columns["clothes"]), iter(body)
+    columns["clothes"] = [next(sports if framing == "body" else closer) for framing, _ in cells]
     items: list[dict[str, Any]] = []
     for index, (framing, bucket) in enumerate(cells):
         words = FRAMING_WORDS[framing]
@@ -177,7 +222,9 @@ def build_plan(spec: Mapping[str, Any], *, root: Path = Path("."), seed: int = 0
         "schema": SCHEMA,
         "trigger": spec["trigger"],
         "class_word": spec["class_word"],
-        "count": spec["count"],
+        "count": count,
+        "held_out": held_out,
+        "framing_share": dict(FRAMING_SHARE),
         "seed": seed,
         "references": references,
         "items": items,

@@ -13,13 +13,14 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from src.characters.dataset.cull import check_thresholds, cull_folder, find_pictures
+from src.characters.dataset.export import export_dataset
+from src.characters.dataset.faces import BUCKETS
+from src.characters.dataset.plan import build_plan
 from src.utils.atomic_io import atomic_write_json
 from tools.qualification.ident_score import models
-from tools.qualification.ident_score.__main__ import PICTURE_SUFFIXES, parse_threshold
+from tools.qualification.ident_score.__main__ import parse_threshold
 from tools.qualification.ident_score.score import Detector, score_images
-from tools.qualification.lora_dataset.cull import check_thresholds, cull
-from tools.qualification.lora_dataset.export import DEFAULT_HELD_OUT, export_dataset
-from tools.qualification.lora_dataset.plan import PlanRefused, build_plan, file_sha256
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -27,36 +28,17 @@ def _read(path: Path) -> dict[str, Any]:
     return data
 
 
-def find_pictures(plan: dict[str, Any], folder: Path) -> dict[str, Path]:
-    """``<id>`` plus a picture suffix, for every plan id that has one."""
-    ids = {item["id"] for item in plan["items"]}
-    found: dict[str, Path] = {}
-    for path in sorted(folder.iterdir()):
-        if path.suffix.lower() in PICTURE_SUFFIXES and path.stem in ids:
-            if path.stem in found:
-                raise PlanRefused(f"two pictures for {path.stem}")
-            found[path.stem] = path
-    return found
-
-
-def cull_folder(
-    plan: dict[str, Any], folder: Path, thresholds: Any, detector: Detector
-) -> dict[str, Any]:
-    for reference in plan["references"]:
-        if file_sha256(Path(reference["path"])) != reference["sha256"]:
-            raise PlanRefused(f"reference changed since the plan: {reference['path']}")
-    pictures = find_pictures(plan, folder)
-    report = score_images(
-        [reference["path"] for reference in plan["references"]],
-        list(pictures.values()),
-        threshold=thresholds,
-        detector=detector,
-    )
-    records = dict(zip(pictures, report["items"], strict=True))
-    result = cull(plan, records, thresholds)
-    result["picture_sha256"] = {key: file_sha256(path) for key, path in pictures.items()}
-    result["buckets"] = report["buckets"]
-    return result
+def parse_cuts(values: Sequence[str]) -> Any:
+    """``parse_threshold`` plus ``bucket=none`` for a bucket with no cut."""
+    none = {value.removesuffix("=none") for value in values if value.endswith("=none")}
+    if none - set(BUCKETS):
+        raise ValueError(f"unknown bucket in --threshold: {sorted(none - set(BUCKETS))}")
+    cuts = parse_threshold([value for value in values if not value.endswith("=none")])
+    if not none:
+        return cuts
+    if isinstance(cuts, float):
+        cuts = dict.fromkeys(BUCKETS, cuts)
+    return {**(cuts or {}), **dict.fromkeys(none)}
 
 
 def main(argv: Sequence[str] | None = None, *, detector: Detector | None = None) -> int:
@@ -72,7 +54,10 @@ def main(argv: Sequence[str] | None = None, *, detector: Detector | None = None)
     culler.add_argument("--plan", type=Path, required=True)
     culler.add_argument("--pictures", type=Path, required=True)
     culler.add_argument(
-        "--threshold", nargs="+", required=True, help="a number, or one bucket=number for each"
+        "--threshold",
+        nargs="+",
+        required=True,
+        help="a number, or bucket=number for front and three_quarter; side views have no cut",
     )
     culler.add_argument("--data-dir", type=Path, default=models.DEFAULT_DATA_DIR)
     culler.add_argument("--threads", type=int, default=4)
@@ -81,7 +66,7 @@ def main(argv: Sequence[str] | None = None, *, detector: Detector | None = None)
     exporter.add_argument("--plan", type=Path, required=True)
     exporter.add_argument("--cull", type=Path, required=True)
     exporter.add_argument("--pictures", type=Path, required=True)
-    exporter.add_argument("--held-out", type=int, default=DEFAULT_HELD_OUT)
+    exporter.add_argument("--held-out", type=int, help="default: the plan's number")
     exporter.add_argument("--allow-unbalanced", action="store_true")
     exporter.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -91,9 +76,16 @@ def main(argv: Sequence[str] | None = None, *, detector: Detector | None = None)
             atomic_write_json(args.out, plan)
             print(f"{len(plan['items'])} pictures planned in {args.out}")
         elif args.command == "cull":
-            thresholds = check_thresholds(parse_threshold(args.threshold))
-            detector = detector or models.load_detector(args.data_dir, threads=args.threads)
-            result = cull_folder(_read(args.plan), args.pictures, thresholds, detector)
+            thresholds = check_thresholds(parse_cuts(args.threshold))
+            found = detector or models.load_detector(args.data_dir, threads=args.threads)
+            result = cull_folder(
+                _read(args.plan),
+                args.pictures,
+                thresholds,
+                lambda references, pictures: score_images(
+                    references, pictures, threshold=thresholds, detector=found
+                ),
+            )
             atomic_write_json(args.out, result)
             print(f"kept {len(result['kept'])}, dropped {len(result['dropped'])}")
             for problem in result["balance_problems"]:

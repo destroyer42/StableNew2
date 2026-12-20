@@ -1,20 +1,36 @@
-"""The cull: drop what fails, then the weakest, then balance again. Scores never cross angle buckets."""
+"""The cull: drop what fails, then the weakest, then balance again. Scores never cross angle buckets.
+
+A bucket with no cut (side views) is never rejected or ranked on its score and is marked unsorted.
+"""
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
-from tools.qualification.ident_score.score import BUCKETS, FLAG_MULTIPLE, FLAG_NO_FACE
-from tools.qualification.lora_dataset.plan import (
+from src.characters.dataset.faces import (
+    BUCKETS,
+    FLAG_MULTIPLE,
+    FLAG_NO_FACE,
+    NO_CUT_BUCKETS,
+    PICTURE_SUFFIXES,
+)
+from src.characters.dataset.plan import (
     FRAMING_SHARE,
     ITEM_KEYS,
     VALUE_CAP,
     YAW_FLOOR,
     PlanRefused,
     cell_quotas,
+    file_sha256,
+    framing_shares,
+    keep_count,
 )
+
+# Takes the reference paths and the picture paths; returns an ident_score report for the pictures.
+Scorer = Callable[[list[str], list[Path]], Mapping[str, Any]]
 
 SCHEMA = "stablenew.lora_dataset.cull/1"
 MIN_FACE_PX = 300
@@ -23,18 +39,27 @@ LOWEST_SHARE = 0.15
 FRAMING_TOLERANCE = 0.05
 
 
-def check_thresholds(thresholds: Mapping[str, float] | float | None) -> dict[str, float]:
-    """One number per bucket, given by the caller. There is no built-in threshold."""
+def check_thresholds(
+    thresholds: Mapping[str, float | None] | float | None,
+) -> dict[str, float | None]:
+    """One cut or ``None`` (no cut) per bucket, given by the caller. There is no built-in number.
+
+    A single number covers the buckets that may have a cut; side views never have one.
+    """
     if isinstance(thresholds, (int, float)):
-        return dict.fromkeys(BUCKETS, float(thresholds))
-    missing = [bucket for bucket in BUCKETS if not thresholds or bucket not in thresholds]
+        thresholds = {b: float(thresholds) for b in BUCKETS if b not in NO_CUT_BUCKETS}
+    given = dict(thresholds or {})
+    missing = [b for b in BUCKETS if b not in given and b not in NO_CUT_BUCKETS]
     if thresholds is None or missing:
         raise PlanRefused(f"a threshold is needed for every bucket; missing {missing}")
-    return {bucket: float(thresholds[bucket]) for bucket in BUCKETS}
+    scored = [b for b in NO_CUT_BUCKETS if given.get(b) is not None]
+    if scored:
+        raise PlanRefused(f"{scored} views have no score cut: leave them out or give none")
+    return {b: None if given.get(b) is None else float(given[b]) for b in BUCKETS}
 
 
 def _first_failure(
-    item: Mapping[str, Any], record: Mapping[str, Any], thresholds: Mapping[str, float]
+    item: Mapping[str, Any], record: Mapping[str, Any], thresholds: Mapping[str, float | None]
 ) -> str | None:
     if FLAG_NO_FACE in record["flags"]:
         return "no_face"
@@ -42,7 +67,8 @@ def _first_failure(
         return "second_face"
     if record["bucket"] not in BUCKETS:
         return "no_head_angle"
-    if record["score"] < thresholds[record["bucket"]]:
+    limit = thresholds[record["bucket"]]
+    if limit is not None and record["score"] < limit:
         return "under_threshold"
     if item["framing"] in SIZE_CHECKED:
         if record["box"]["h"] < MIN_FACE_PX:
@@ -55,7 +81,11 @@ def _shares(chosen: Sequence[Mapping[str, Any]], key: str) -> dict[str, float]:
     return {name: round(n / len(chosen), 4) for name, n in sorted(counts.items())}
 
 
-def balance_problems(chosen: Sequence[Mapping[str, Any]], count: int) -> list[str]:
+def balance_problems(
+    chosen: Sequence[Mapping[str, Any]],
+    count: int,
+    shares: Mapping[str, float] = FRAMING_SHARE,
+) -> list[str]:
     """What stops the kept set matching the planned mix. Empty means balanced."""
     if not chosen:
         return ["nothing was kept"]
@@ -67,7 +97,7 @@ def balance_problems(chosen: Sequence[Mapping[str, Any]], count: int) -> list[st
         if buckets.get(bucket, 0.0) < floor:
             problems.append(f"{bucket} is under {floor:.0%}")
     framings = _shares(chosen, "framing")
-    for framing, share in FRAMING_SHARE.items():
+    for framing, share in shares.items():
         if abs(framings.get(framing, 0.0) - share) > FRAMING_TOLERANCE + 1e-9:
             problems.append(f"{framing} is not near {share:.0%}")
     for key in ITEM_KEYS.values():
@@ -80,12 +110,14 @@ def balance_problems(chosen: Sequence[Mapping[str, Any]], count: int) -> list[st
 def cull(
     plan: Mapping[str, Any],
     records: Mapping[str, Mapping[str, Any]],
-    thresholds: Mapping[str, float] | float | None,
+    thresholds: Mapping[str, float | None] | float | None,
 ) -> dict[str, Any]:
     """``records`` maps a plan id to its score record; an id with none counts as never generated.
 
     Order: no or second face, under the bucket threshold, small face box, then the lowest 15% of each
     bucket, then the best survivors are picked per (framing, measured angle) within the 25% value cap.
+    A bucket with no cut skips both score steps and is picked in id order; ``unsorted`` lists all of its
+    survivors, the surplus ones too.
     """
     limits = check_thresholds(thresholds)
     dropped: dict[str, str] = {}
@@ -102,12 +134,16 @@ def cull(
             row = {**item, "bucket": record["bucket"], "score": record["score"]}
             survivors.append(row)
     for bucket in BUCKETS:
+        if limits[bucket] is None:
+            continue
         ranked = sorted(
             (row for row in survivors if row["bucket"] == bucket),
             key=lambda row: (row["score"], row["id"]),
         )
         for row in ranked[: int(len(ranked) * LOWEST_SHARE)]:
             dropped[row["id"]] = "lowest_15_percent"
+    keep, shares = keep_count(plan), framing_shares(plan)
+    quotas = cell_quotas(keep, shares)
     queues = {
         cell: sorted(
             (
@@ -115,12 +151,11 @@ def cull(
                 for row in survivors
                 if (row["framing"], row["bucket"]) == cell and row["id"] not in dropped
             ),
-            key=lambda row: (-row["score"], row["id"]),
+            key=lambda row: (0.0 if limits[row["bucket"]] is None else -row["score"], row["id"]),
         )
-        for cell in cell_quotas(plan["count"])
+        for cell in quotas
     }
-    quotas = cell_quotas(plan["count"])
-    cap = int(plan["count"] * VALUE_CAP)
+    cap = int(keep * VALUE_CAP)
     used: Counter[tuple[str, str]] = Counter()
     chosen: list[dict[str, Any]] = []
     taken: Counter[tuple[str, str]] = Counter()
@@ -148,12 +183,48 @@ def cull(
     return {
         "schema": SCHEMA,
         "thresholds": limits,
-        "kept": [{key: row[key] for key in ("id", "framing", "bucket", "score")} for row in chosen],
+        "kept": [
+            {key: row[key] for key in ("id", "framing", "bucket", "score")}
+            | ({"unsorted": True} if limits[row["bucket"]] is None else {})
+            for row in chosen
+        ],
+        "unsorted": sorted(row["id"] for row in survivors if limits[row["bucket"]] is None),
         "dropped": dict(sorted(dropped.items())),
         "shortfall": {
             f"{framing}/{bucket}": quota - taken[(framing, bucket)]
             for (framing, bucket), quota in quotas.items()
             if quota > taken[(framing, bucket)]
         },
-        "balance_problems": balance_problems(chosen, plan["count"]),
+        "balance_problems": balance_problems(chosen, keep, shares),
     }
+
+
+def find_pictures(plan: Mapping[str, Any], folder: Path) -> dict[str, Path]:
+    """``<id>`` plus a picture suffix, for every plan id that has one."""
+    ids = {item["id"] for item in plan["items"]}
+    found: dict[str, Path] = {}
+    for path in sorted(folder.iterdir()):
+        if path.suffix.lower() in PICTURE_SUFFIXES and path.stem in ids:
+            if path.stem in found:
+                raise PlanRefused(f"two pictures for {path.stem}")
+            found[path.stem] = path
+    return found
+
+
+def cull_folder(
+    plan: Mapping[str, Any],
+    folder: Path,
+    thresholds: Mapping[str, float | None] | float | None,
+    score: Scorer,
+) -> dict[str, Any]:
+    """Score the folder's pictures with the caller's ``score`` and cull them."""
+    for reference in plan["references"]:
+        if file_sha256(Path(reference["path"])) != reference["sha256"]:
+            raise PlanRefused(f"reference changed since the plan: {reference['path']}")
+    pictures = find_pictures(plan, folder)
+    report = score([reference["path"] for reference in plan["references"]], list(pictures.values()))
+    records = dict(zip(pictures, report["items"], strict=True))
+    result = cull(plan, records, thresholds)
+    result["picture_sha256"] = {key: file_sha256(path) for key, path in pictures.items()}
+    result["buckets"] = report["buckets"]
+    return result
