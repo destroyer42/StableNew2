@@ -2075,7 +2075,6 @@ class AppController:
         )
         self._refresh_job_history()
         self._load_queue_state()
-        self._schedule_comfy_input_retention("startup")
         if hasattr(self.job_service, "set_status_callback"):
             try:
                 self.job_service.set_status_callback(
@@ -2185,15 +2184,6 @@ class AppController:
 
     def _on_queue_empty(self) -> None:
         self._runtime_projection_coordinator.publish_queue_status("idle")
-        self._schedule_comfy_input_retention("queue_idle")
-
-    def _schedule_comfy_input_retention(self, trigger: str) -> None:
-        """COMFY-INPUT-RETENTION: sweep old ComfyUI input copies off the UI thread, never while a job runs."""
-        if self._is_shutting_down:
-            return
-        from src.video.comfy_input_retention import schedule_input_retention
-
-        schedule_input_retention(self.job_service, self._thread_registry.spawn, trigger=trigger)
 
     def _handle_structured_job_failure(self, job: Job) -> None:
         if job is None:

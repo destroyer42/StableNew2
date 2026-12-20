@@ -208,3 +208,18 @@ def schedule_input_retention(
         purpose="Delete ComfyUI input copies older than the retention window",
     )
     return True
+
+
+def attach_input_retention(job_service: object | None, spawn: Callable[..., object]) -> None:
+    """Composition-root hook: sweep once now (startup) and again whenever the queue goes empty."""
+
+    register = getattr(job_service, "register_callback", None)
+    if not callable(register) or "PYTEST_CURRENT_TEST" in os.environ:
+        return
+    from src.controller.job_service import JobService
+
+    register(
+        JobService.EVENT_QUEUE_EMPTY,
+        lambda *_a, **_k: schedule_input_retention(job_service, spawn, trigger="queue_idle"),
+    )
+    schedule_input_retention(job_service, spawn, trigger="startup")

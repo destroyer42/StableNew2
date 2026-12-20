@@ -165,3 +165,23 @@ def test_junction_is_not_followed(tmp_path: Path) -> None:
     assert result.deleted == 0 and victim.exists()
     assert (root / "junc").exists()
     os.rmdir(root / "junc")
+
+
+def test_attach_registers_queue_empty_and_runs_at_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.controller.job_service import JobService
+
+    triggers: list[str] = []
+    monkeypatch.delenv("PYTEST_CURRENT_TEST")
+    monkeypatch.setattr(
+        retention, "schedule_input_retention", lambda _js, _sp, *, trigger: triggers.append(trigger)
+    )
+    registered: dict[str, object] = {}
+
+    class FakeService:
+        def register_callback(self, event: str, callback: object) -> None:
+            registered[event] = callback
+
+    retention.attach_input_retention(FakeService(), lambda *a, **k: None)
+    assert triggers == ["startup"]
+    registered[JobService.EVENT_QUEUE_EMPTY]()
+    assert triggers == ["startup", "queue_idle"]
