@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from src.utils.negative_helpers_v2 import dedupe_prompt_terms, merge_global_negative
+from src.utils.negative_helpers_v2 import (
+    dedupe_prompt_terms,
+    merge_global_negative,
+    new_global_terms,
+)
 from src.video.motion_intent import MOTION_PHRASE_MAX, compose_prompt, split_composed_prompt
 from src.video.scene_prompt_clean import clip_scene_from_picture_prompt, terms_of
 from src.video.video_workflow_intent import negative_prompt_has_no_effect
@@ -58,3 +62,9 @@ def test_negative_terms_are_deduplicated_in_order() -> None:
     )
     final = merge_global_negative("cat, blurry", "blurry, bad quality, blurry")[1]
     assert final == "cat, blurry, bad quality"
+
+
+def test_only_the_global_terms_are_deduplicated_never_the_rows_own_text() -> None:
+    assert merge_global_negative("bad, bad", "GLOBAL")[1] == "bad, bad, GLOBAL"
+    assert merge_global_negative("bad, bad", "bad")[1] == "bad, bad"
+    assert new_global_terms("A, a, B", "b") == "A"

@@ -23,7 +23,7 @@ from src.prompting.prompt_adaptation import (
     adapt_structured_prompt,
 )
 from src.utils.embedding_prompt_utils import render_embedding_invocation
-from src.utils.negative_helpers_v2 import dedupe_prompt_terms, merge_global_positive
+from src.utils.negative_helpers_v2 import merge_global_positive, new_global_terms
 from src.utils.prompt_pack_utils import resolve_matrix_slot_value
 
 MAX_PREVIEW_PROMPT_LENGTH = 120
@@ -251,7 +251,10 @@ PACK_PROMPT_INTENT_CONTRACT = "pack_prompt_intent/1"
 
 def pack_prompt_intent_to_dict(intent: PackPromptIntent) -> dict[str, Any]:
     """JSON-safe, lossless data serialization; never resolves or adapts a prompt."""
-    return {"contract": PACK_PROMPT_INTENT_CONTRACT, **json.loads(json.dumps(asdict(intent), allow_nan=False))}
+    return {
+        "contract": PACK_PROMPT_INTENT_CONTRACT,
+        **json.loads(json.dumps(asdict(intent), allow_nan=False)),
+    }
 
 
 def pack_prompt_intent_from_dict(payload: Mapping[str, Any]) -> PackPromptIntent:
@@ -358,7 +361,9 @@ def resolve_pack_intent(
     style_phrase = _style_trigger_phrase(style_lora)
     if style_phrase:
         style_tags = _style_lora_tags(style_lora)
-        triggers.append(TriggerContribution(style_phrase, KIND_STYLE, (style_tags[0][0],) if style_tags else ()))
+        triggers.append(
+            TriggerContribution(style_phrase, KIND_STYLE, (style_tags[0][0],) if style_tags else ())
+        )
 
     return PackPromptIntent(
         quality=quality,
@@ -414,7 +419,9 @@ def adapt_pack_intent(
             loras=intent.loras,
             triggers=intent.triggers,
             optimizer_enabled=optimizer_enabled,
-            global_negative_present=bool(intent.apply_global_negative and intent.global_negative.strip()),
+            global_negative_present=bool(
+                intent.apply_global_negative and intent.global_negative.strip()
+            ),
             global_positive=global_positive,
             global_positive_enabled=apply_global_positive,
         ),
@@ -456,7 +463,10 @@ def adapt_pack_intent(
 
 
 def compose_global_positive(
-    resolution: PromptResolution, global_positive: str, *, max_preview_length: int = MAX_PREVIEW_PROMPT_LENGTH
+    resolution: PromptResolution,
+    global_positive: str,
+    *,
+    max_preview_length: int = MAX_PREVIEW_PROMPT_LENGTH,
 ) -> PromptResolution:
     """Prepend the (already adapted) global positive terms with the executor's own merge rule; nothing else changes.
 
@@ -479,7 +489,9 @@ def render_pack_intent(
 
     lora_tokens = " ".join(f"<lora:{lora.name}:{lora.weight}>" for lora in intent.loras)
     positive_parts: list[str] = []
-    positive_parts.extend(render_embedding_invocation(name, weight) for name, weight in intent.positive_embeddings)
+    positive_parts.extend(
+        render_embedding_invocation(name, weight) for name, weight in intent.positive_embeddings
+    )
     if intent.triggers:
         positive_parts.append(", ".join(trigger.text for trigger in intent.triggers))
     if intent.quality:
@@ -497,16 +509,23 @@ def render_pack_intent(
     negative_parts: list[str] = []
     global_applied = intent.global_negative_applied
     if intent.negative_channel:
-        if global_applied:
-            negative_parts.append(intent.global_negative.strip())
         # Pack negative BEFORE the pack row's negative embeddings/phrases (historical order).
         if intent.pack_negative:
             negative_parts.append(intent.pack_negative.strip())
-        negative_parts.extend(render_embedding_invocation(name, weight) for name, weight in intent.negative_embeddings)
+        negative_parts.extend(
+            render_embedding_invocation(name, weight) for name, weight in intent.negative_embeddings
+        )
         negative_parts.extend(phrase for phrase in intent.negative_phrases if phrase)
         if intent.safety_negative:
             negative_parts.append(intent.safety_negative)
-    negative = dedupe_prompt_terms(", ".join(part for part in negative_parts if part))
+    own = ", ".join(part for part in negative_parts if part)
+    # The global negative goes first and once; the row's own text is kept as written.
+    glob = (
+        new_global_terms(intent.global_negative, own)
+        if global_applied and intent.negative_channel
+        else ""
+    )
+    negative = ", ".join(part for part in (glob, own) if part)
 
     return PromptResolution(
         positive=positive,
