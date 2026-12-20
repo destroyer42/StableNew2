@@ -10,7 +10,7 @@ export const inbox =
     "hidden_many": "This is the whole run: {n} of these are hidden by your filter.",
     "delete_button": "Delete {n}",
     "needs": { "title": "Needs you", "not_saved": "Decisions and requests: {n}", "not_saved_detail": "Not accepted. Try again or dismiss." },
-    "filter_label": "What to review", "review_n": "Review {n}", "review_all": "Review all ({n})",
+    "filter_label": "What to review", "review_n": "Review {n}", "review_all": "Review all ({n})", "continue": "Continue",
     "chip": {
       "to_review": "to review", "kept": "kept", "favorite": "favorite", "deleted": "deleted", "rework": "in rework",
       "lanes": "in lanes", "pending": "sent", "applied": "done", "refused": "needs you"

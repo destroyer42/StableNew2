@@ -5,6 +5,11 @@ export const settings =
   {
     "text_size": "Text size",
     "text": { "normal": "Normal", "large": "Large", "largest": "Largest" },
+    "undo": "Time to undo a decision", "seconds": "{n} s",
+    "undo_note": "A decision is sent when this time is over, or when you make the next one.",
+    "left": "Left-handed layout",
+    "left_note": "Keep, Delete, the buttons between them and Undo change sides. Swipes stay the same.",
+    "vibrate": "Vibrate on a decision", "vibrate_note": "Also when you pick a picture with a long press.",
     "on": "On", "off": "Off",
     "autoplay": "Clips start by themselves",
     "autoplay_note": "When off, tap a clip to play it.",

@@ -7,14 +7,20 @@ import { button } from "./button.js";
 
 const SECONDS = 6;
 let timer = 0;
+let ending = null;
 
 export function dismissSnackbar() {
+  const ended = ending;
+  ending = null;
   clearInterval(timer);
   document.getElementById("snackbar").replaceChildren();
+  ended?.();
 }
 
-export function snackbar({ text, onUndo, seconds = SECONDS }) {
+// onEnd: Undo was not used, and no longer can be: the time is over, or another snackbar took its place.
+export function snackbar({ text, onUndo, onEnd = null, seconds = SECONDS }) {
   dismissSnackbar();
+  ending = onEnd;
   let left = seconds;
   // The number is for the eye: announcing it every second would bury the words.
   const count = el("span", { class: "kit-count", "aria-hidden": "true", text: String(left), hook: "kit.snackbar-count" });
@@ -23,6 +29,7 @@ export function snackbar({ text, onUndo, seconds = SECONDS }) {
     iconName: "undo",
     hook: "kit.snackbar-undo",
     onClick: () => {
+      ending = null;
       dismissSnackbar();
       onUndo();
     },

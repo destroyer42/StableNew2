@@ -3,6 +3,7 @@
 
 import { el, show, toast } from "../../core/dom.js";
 import { isHeld } from "../../core/groups.js";
+import { buzz } from "../../core/haptic.js";
 import { holdLists, keepMembers, laneSheet } from "../../core/lanefree.js";
 import { mediaElement } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
@@ -66,7 +67,7 @@ function render({ triage, item, clips, step, rerender, advance, showStatus }) {
         return [clip, verdict, false, verdict === "keep" ? tags : tags.filter((tag) => tag !== "needs_fix"), stays];
       }),
     );
-    if (navigator.vibrate) navigator.vibrate(15);
+    buzz();
     toast(verdict === "keep" ? "Kept" : "Deleted");
     if (clips.some(needsReview)) return rerender();
     triage.index = Math.max(...clips.map((clip) => list.indexOf(clip)));

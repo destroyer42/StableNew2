@@ -5,6 +5,7 @@
 
 import { el, toast } from "../../core/dom.js";
 import { groupChoices, memberHeld, membersOf, stageLabels } from "../../core/groups.js";
+import { buzz } from "../../core/haptic.js";
 import { holdLists, keepMembers } from "../../core/lanefree.js";
 import { t } from "../../core/labels.js";
 import { reviewLists } from "../../core/lists.js";
@@ -91,7 +92,7 @@ function decideGroup({ item, advance, showChips }, how, left, confirmed = false)
     }));
     showChips(item, kind === "neither" ? "delete" : "keep", favorite, targets, lists, keep.lane);
   }
-  if (navigator.vibrate) navigator.vibrate(15);
+  buzz();
   toast(favorite ? "★ Kept the final" : TOASTS[kind]);
   advance();
 }

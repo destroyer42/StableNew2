@@ -37,6 +37,17 @@ def test_the_queue_section_is_kept_and_shown_to_a_queueing_phone(queue_rig) -> N
     assert put(queue_rig, section(queue_rig, "queue", body(running=None))).status_code == 200
 
 
+def test_the_pcs_chip_times_and_moves_are_kept_for_the_phone(queue_rig) -> None:
+    ordered = body(
+        moves=True,
+        chip={"state": "Running", "left": "2000 left · about 1 d 3 h (rough)"},
+        queued=[{**JOB, "priority": "normal", "time": "time unknown"}],
+    )
+
+    assert put(queue_rig, section(queue_rig, "queue", ordered)).status_code == 200
+    assert queue_rig.phone.get("/api/catalog/queue").json()["body"] == ordered
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -49,6 +60,9 @@ def test_the_queue_section_is_kept_and_shown_to_a_queueing_phone(queue_rig) -> N
         {"running": {**JOB}},
         {"held": "because"},
         {"order": []},
+        {"moves": "yes"},
+        {"chip": {"state": "Running"}},
+        {"queued": [{**JOB, "priority": "high", "time": ""}]},
     ],
 )
 def test_a_queue_section_outside_the_contract_is_refused(queue_rig, change) -> None:

@@ -1,4 +1,4 @@
-"""REVIEW-LANES LANES-D in a real browser: the Lanes row on Review home, a lane's lists, Move to… with Undo, Mark
+"""REVIEW-LANES LANES-D in a real browser: a lane's lists, Move to… with Undo, Mark
 done, Fix ▸, Fix all N (one combined summary, N confirms) and Rate these N, against a gateway holding the PC's
 ``review_lists`` and ``lanes`` sections from fixtures.
 
@@ -99,7 +99,7 @@ def start(phone, gateway) -> dict[str, dict[str, str]]:
         page=phone,
     )
     phone.goto("/#/")  # drawn again with the sections in hand
-    expect(phone.locator(".lanes-home")).to_be_visible()
+    expect(phone.locator("#tabs .tab-count")).to_have_text("7")  # the lanes are in
     return refs
 
 
@@ -109,8 +109,13 @@ def rows(phone, group: str):
     )
 
 
+def open_lane(phone, name: str) -> None:
+    hook(phone, "tabs.lanes").click()
+    phone.locator(f".lane-row[data-lane={name}]").click()
+
+
 def open_rework(phone) -> None:
-    phone.locator(".lane-chips").get_by_role("button", name="Rework, 6").click()
+    open_lane(phone, "rework")
     expect(phone.locator("#title")).to_have_text("Rework (6)")
 
 
@@ -136,16 +141,8 @@ def summary(gateway, action: str, title: str) -> dict[str, Any]:
     }
 
 
-def test_review_home_counts_the_lanes_and_a_lane_lists_waiting_started_and_finished(
-    phone, gateway
-) -> None:
+def test_a_lane_lists_waiting_started_and_finished(phone, gateway) -> None:
     start(phone, gateway)
-    home = phone.locator(".lanes-home")
-    expect(home.get_by_role("button", name="Rework, 6")).to_be_visible()
-    expect(home.get_by_role("button", name="Rate, 1")).to_be_visible()
-    expect(home.get_by_role("button", name="Later, 0")).to_be_visible()
-    expect(home.get_by_text("Finished")).to_have_count(0)  # the system lane is not a chip
-
     open_rework(phone)
     expect(rows(phone, "Waiting")).to_have_count(3)
     expect(rows(phone, "Waiting").first).to_contain_text("Hands · Fix hands")
@@ -343,7 +340,7 @@ def test_fix_all_shows_one_summary_sends_every_confirm_and_names_a_changed_summa
 
 def test_rate_these_registers_one_sitting_through_lane_op(phone, gateway) -> None:
     refs = start(phone, gateway)
-    phone.locator(".lane-chips").get_by_role("button", name="Rate, 1").click()
+    open_lane(phone, "rate")
     phone.get_by_role("button", name="Rate these 1").click()
     (prepared,) = wait_for(lambda: requests(gateway, "prepare"), what="the lane_op prepare")
     assert prepared["control_request"]["control"] == "lane_op"
@@ -401,17 +398,9 @@ def lane_item_boxes(phone, width: int, height: int) -> dict[str, Any]:
 
 def test_the_lane_item_gives_the_picture_three_quarters_of_the_screen(phone, gateway) -> None:
     """Owner, 2026-11-29: a picture gets at least 75% of the viewport height below the header, and its choices sit in
-    one row at the bottom, clear of Undo. At 375 x 812 and 412 x 915; Review home's lanes stay one short line."""
+    one row at the bottom, clear of Undo. At 375 x 812 and 412 x 915."""
 
     start(phone, gateway)
-    phone.set_viewport_size(viewport(PHONE))
-    # The row re-lays out after the resize (and after the lanes section arrives): wait for it before measuring.
-    expect(phone.locator(".lanes-home")).to_be_visible()
-    home = wait_for(lambda: phone.locator(".lanes-home").bounding_box(), page=phone)
-    assert home["height"] <= 48, "the Lanes row is one short line"
-    chips = [b.bounding_box() for b in phone.locator(".lane-chips button").all()]
-    assert len({round(box["y"]) for box in chips if box}) == 1, "one row of lane chips"
-
     for width, height in SIZES:
         found = lane_item_boxes(phone, width, height)
         picture, choices = found["picture"], found["choices"]
