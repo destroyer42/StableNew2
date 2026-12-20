@@ -86,7 +86,7 @@ MAX_MOTION_PHRASE_CHARS = 160
 MAX_IMAGE_BYTES = 256 * 1024
 #: Motion ideas (MOTION-PROMPTS): a few different motion phrases for one picture, offered as options to pick from.
 MAX_MOTION_IDEAS = 3
-#: An idea may fill the whole Motion field (``src.video.motion_intent.MOTION_PHRASE_MAX``, tied by a test).
+#: An idea may fill the whole Motion field (``src.video.motion_intent.MOTION_PHRASE_MAX``, a test keeps it within).
 MAX_MOTION_IDEA_CHARS = 300
 #: MOTION-IDEAS-STYLE: a few phrases the owner saved or kept, sent as style examples with a motion-ideas request.
 MAX_IDEA_EXAMPLES = 6

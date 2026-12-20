@@ -24,6 +24,7 @@ from src.video.licence_attestation import declared_attestation
 from src.video.make_modes import build_mode_catalog, mode_engine, phone_supports
 from src.video.motion_intent import LengthPolicy, duration_options, length_policy
 from src.video.motion_presets import PRESETS
+from src.video.video_workflow_intent import negative_prompt_has_no_effect
 from src.video.wan_helper_loras import accepts_helper_loras
 from src.video.workflow_contracts import WorkflowSpec
 from src.video.workflow_picker import recommended_workflow_id
@@ -139,6 +140,10 @@ def _entry(
     }
 
 
+#: In ``engines[].supports``: the engine samples at CFG 1, so its negative box does nothing.
+NO_NEGATIVE_TOKEN = "no_negative"
+
+
 def _build(registry: Any) -> EngineCatalog:
     controller = VideoWorkflowController(app_controller=None, workflow_registry=registry)
     records = tuple(controller.list_workflow_specs())
@@ -226,6 +231,8 @@ def engines_section(
     found = clip_helpers.catalog([item.spec for item in catalog.engines]) if helpers else None
     body: dict[str, Any] = {"engines": entries}
     for entry, item in zip(entries, catalog.engines, strict=True):
+        if negative_prompt_has_no_effect(item.record):  # said in the existing list, no new member
+            entry["supports"] = [*entry["supports"], NO_NEGATIVE_TOKEN]
         if clip_files.file_controls(
             item.spec
         ):  # VIDEO-10A-PHONE: said in the existing list, no new member

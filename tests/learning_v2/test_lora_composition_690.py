@@ -92,7 +92,7 @@ def loras(candidate: dict) -> list[tuple[str, float]]:
 def stripped(text: str) -> str:
     import re
 
-    return re.sub(r"\s+", " ", re.sub(r"<lora:[^>]*>", "", text)).strip()
+    return re.sub(r"\s+", " ", re.sub(r"<lora:[^>]*>", "", text)).strip(" ,")
 
 
 # -- B. Add / remove ------------------------------------------------------------------------------------------

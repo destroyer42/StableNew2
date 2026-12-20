@@ -6958,7 +6958,7 @@
               "text": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 300
+                "maxLength": 1000
               },
               "name": {
                 "type": "string",
@@ -6993,7 +6993,7 @@
               "text": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 300
+                "maxLength": 1000
               },
               "kept": {
                 "type": "integer",

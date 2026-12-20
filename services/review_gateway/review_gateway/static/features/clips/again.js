@@ -5,13 +5,13 @@ import { recipesEditable } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import {
   chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, presets, put, ready, seedControl, selectBox, SHORT,
-  variantPicker, variesHelpers, wordsInput,
+  variantPicker, variesHelpers, wordsInput, MOTION_MAX, withoutOver,
 } from "./form.js";
 import { helperVariants } from "./helper_variants.js";
 import { helperPicker } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 
-const TEXT_LIMITS = { motion: 300, prompt: 2000, negative: 2000 };
+const TEXT_LIMITS = { motion: MOTION_MAX, prompt: 2000, negative: 2000 };
 
 export function againSheet(item, frame) {
   const offered = presets(engines()[0]);
@@ -20,7 +20,7 @@ export function againSheet(item, frame) {
   length.fill([["", "As it was"], ...SHORT]);
   const step = chipRow("Motion", () => {});
   step.fill([["", "As it was"], ["more_motion", "More motion"], ["less_motion", "Less motion"]]);
-  const motion = wordsInput("Motion words", "Empty: as it was", TEXT_LIMITS.motion);
+  const motion = wordsInput("Motion words", "Empty: as it was", TEXT_LIMITS.motion, false, true);
   const prompt = wordsInput("Prompt", "Empty: as it was", TEXT_LIMITS.prompt, true);
   const negative = negativeBox("Empty: as it was");
   const seed = seedControl("Seed", true, () => {});
@@ -62,9 +62,9 @@ export function againSheet(item, frame) {
     if (step.value() && (preset.value || tries.key() === "preset")) {
       return { problem: "Choose a motion preset or a motion step, not both." };
     }
-    return ready({ ...values(), ...helpers.settings(tries.key() === "helper_1") }, tries, attest);
+    return ready({ ...values(), ...helpers.settings(tries.key() === "helper_1") }, tries, attest, motion);
   };
-  const held = () => (recipesEditable() ? { ...values(), ...helpers.all() } : values());
+  const held = () => withoutOver(recipesEditable() ? { ...values(), ...helpers.all() } : values(), ["motion", motion]);
 
   // RC-4: what the recipe holds and this sheet can use is set, the rest is named in ``report``.
   const words = (wanted, report) => {
@@ -72,8 +72,9 @@ export function againSheet(item, frame) {
       if (typeof wanted[key] !== "string") continue;
       if (!box) report.skip(key, "this PC's form has no negative prompt");
       else {
-        const [text, note] = cut(wanted[key], TEXT_LIMITS[key]);
+        const [text, note] = key === "motion" ? [wanted[key], ""] : cut(wanted[key], TEXT_LIMITS[key]);
         box.value = text;
+        box.recount?.();
         report.fill(key, "", note);
       }
     }
@@ -125,7 +126,10 @@ export function againSheet(item, frame) {
     preset: (value) => {
       if ([...preset.options].some((option) => option.value === value)) preset.value = value;
     },
-    motion: (value) => (motion.value = value),
+    motion: (value) => {
+      motion.value = value;
+      motion.recount();
+    },
     prompt: (value) => (prompt.value = value),
   };
   frame(item, "rerun_clip", "Again with changes", fields, read, attest, suggested, { values: held, apply });
