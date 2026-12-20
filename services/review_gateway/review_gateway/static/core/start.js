@@ -31,6 +31,7 @@ const SECTIONS = [
   "assist",
   "ai_looks",
   "pose_set",
+  "refpack",
   "review_lists",
   "lanes",
 ];

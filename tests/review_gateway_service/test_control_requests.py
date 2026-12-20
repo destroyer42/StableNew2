@@ -394,3 +394,20 @@ def test_a_pose_set_has_no_target_names_ids_and_is_only_prepared_then_confirmed(
     assert pose({}, {"step": "prepare", "bodies": ["../x"]}).status_code == 422
     assert pose({}, {"step": "prepare", "size": [100, 1024]}).status_code == 422
     assert pose({}, {"step": "prepare", "settings": {"steps": 4}}).status_code == 422
+
+
+def test_a_run_may_carry_row_units_by_digest_and_nothing_else(queue_rig) -> None:
+    """REFPACK-PHONE: ``row_units`` name a row, a kind and a picture's SHA-256; a path or other member is refused."""
+
+    def run(units):
+        return control(
+            queue_rig, "run_pack", PACK, {"step": "prepare", "rows": [1], "row_units": units}
+        )
+
+    good = {"row": 1, "kind": "face", "picture": "a" * 64}
+    assert run([good]).status_code == 200
+    assert run([{**good, "kind": "pose"}]).status_code == 200
+    assert run([{**good, "picture": "faces/ann.png"}]).status_code == 422
+    assert run([{**good, "kind": "hair"}]).status_code == 422
+    assert run([{**good, "path": "../x"}]).status_code == 422
+    assert run([good] * 21).status_code == 422

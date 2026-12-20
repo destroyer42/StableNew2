@@ -9,7 +9,7 @@ import { closeSheet, el, sheet } from "../../core/dom.js";
 
 const NAME = "pose_set";
 const set = () => section(NAME)?.body || null;
-const button = (text, onclick, primary) => el("button", { type: "button", class: primary ? "primary" : "", text, onclick });
+const button = (text, onclick, primary, hook) => el("button", { type: "button", class: primary ? "primary" : "", text, onclick, ...(hook ? { hook } : {}) });
 const picture = (body, angle) => `${body}_${angle}`;
 
 // How many of the set's pictures the PC's library holds at the default size.
@@ -61,6 +61,7 @@ function answered(recordId, answer, params) {
           void exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Drawing on the PC…");
         },
         true,
+        "poseset.confirm",
       ),
     ]),
   );
@@ -88,7 +89,7 @@ export function openPicker() {
   const bodies = new Set(found.bodies.map((one) => one.id));
   const angles = new Set(found.angles.map((one) => one.id));
   const have = new Set(found.in_library);
-  const note = el("p", { class: "muted" });
+  const note = el("p", { class: "muted", hook: "poseset.note" });
   const redraw = () => {
     const wanted = found.bodies.flatMap((one) => found.angles.filter((a) => bodies.has(one.id) && angles.has(a.id)).map((a) => picture(one.id, a.id)));
     const there = wanted.filter((id) => have.has(id)).length;
@@ -99,6 +100,7 @@ export function openPicker() {
     "Make on the PC",
     () => exchange({ step: "prepare", bodies: [...bodies], angles: [...angles] }, "Asking the PC for a summary…"),
     true,
+    "poseset.make",
   );
   const node = sheet(
     el("h2", { text: "OpenPose poses" }),

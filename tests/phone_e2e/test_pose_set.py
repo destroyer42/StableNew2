@@ -79,11 +79,11 @@ def test_the_row_counts_what_the_pc_holds_and_make_sends_one_prepare_then_a_conf
     row.click()
 
     sheet = hook(phone, "core.sheet")
-    expect(sheet.get_by_text("90 chosen, 2 already made on the PC.")).to_be_visible()
+    expect(hook(phone, "poseset.note")).to_have_text("90 chosen, 2 already made on the PC.")
     hook(phone, "poseset.seated").uncheck()
     hook(phone, "poseset.walk").uncheck()
-    expect(sheet.get_by_text("60 chosen, 2 already made on the PC.")).to_be_visible()
-    sheet.get_by_role("button", name="Make on the PC").click()
+    expect(hook(phone, "poseset.note")).to_have_text("60 chosen, 2 already made on the PC.")
+    hook(phone, "poseset.make").click()
 
     (asked,) = wait_for(lambda: controls(gateway, "prepare"), what="the pose set ask")
     request = asked["control_request"]
@@ -106,8 +106,8 @@ def test_the_row_counts_what_the_pc_holds_and_make_sends_one_prepare_then_a_conf
             }
         },
     )
-    expect(sheet.get_by_text("Draws 60 OpenPose pictures.")).to_be_visible()
-    sheet.get_by_role("button", name="Confirm").click()
+    expect(sheet).to_contain_text("Draws 60 OpenPose pictures.")
+    hook(phone, "poseset.confirm").click()
 
     (confirmed,) = wait_for(lambda: controls(gateway, "confirm"), what="the pose set confirm")
     params = confirmed["control_request"]["params"]
@@ -120,4 +120,4 @@ def test_the_row_counts_what_the_pc_holds_and_make_sends_one_prepare_then_a_conf
             "result": {"pose_set": {"written": 58, "present": 2, "rewritten": 0, "total": 60}}
         },
     )
-    expect(sheet.get_by_text("58 new, 2 already there, 0 redrawn.")).to_be_visible()
+    expect(sheet).to_contain_text("58 new, 2 already there, 0 redrawn.")

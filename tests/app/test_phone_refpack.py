@@ -48,12 +48,12 @@ def test_identity_references_folder_is_listed_for_faces(monkeypatch, tmp_path):
     folder.mkdir()
     (folder / "me.png").write_bytes(b"not read as a picture, only hashed")
     (folder / "notes.txt").write_text("x")
-    monkeypatch.setattr(
-        "src.conditioning.openpose_library.identity_reference_root", lambda: folder
-    )
+    monkeypatch.setattr("src.conditioning.openpose_library.identity_reference_root", lambda: folder)
     body = refpack.section().body
     mine = [p for p in body["pictures"] if p["name"] == "me.png"]
-    assert [p["kind"] for p in mine] == ["face"] and all("notes" not in p["name"] for p in body["pictures"])
+    assert [p["kind"] for p in mine] == ["face"] and all(
+        "notes" not in p["name"] for p in body["pictures"]
+    )
     digest = mine[0]["digest"]
     face = refpack.row_units([{"row": 1, "kind": "face", "picture": digest}], (1,))[1][0]
     assert face["asset"] == "me.png"

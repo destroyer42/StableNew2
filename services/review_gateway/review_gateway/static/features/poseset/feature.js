@@ -32,7 +32,7 @@ async function sync() {
 
 export default {
   id: "poseset",
-  order: 75, // after the engine sheet (74)
+  order: 76, // after the engine sheet (74) and the Queue tab (75)
   start({ bus, slots }) {
     slots.contribute("more.rows", row);
     slots.contribute("home.prepare", () => void sync());

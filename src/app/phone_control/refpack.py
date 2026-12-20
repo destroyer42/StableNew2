@@ -9,8 +9,8 @@ does not hold is ``choice_unavailable``.
 
 from __future__ import annotations
 
-import logging
 import hashlib
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -82,7 +82,9 @@ def _identity_pictures() -> list[dict[str, str]]:
     try:
         root = identity_reference_root()
         names = sorted(
-            path for path in root.rglob("*") if path.suffix.lower() in _IMAGE_SUFFIXES and path.is_file()
+            path
+            for path in root.rglob("*")
+            if path.suffix.lower() in _IMAGE_SUFFIXES and path.is_file()
         )[:MAX_PICTURES]
     except OSError:
         return []
@@ -147,7 +149,9 @@ def row_units(raw: Any, rows: Sequence[int]) -> dict[int, tuple[dict[str, Any], 
         row, kind, digest = item["row"], item["kind"], item["picture"]
         if type(row) is not int or row not in rows or kind not in ("face", "pose"):
             raise ActionRefused("setting_invalid")
-        picture = (faces if kind == "face" else poses).get(digest) if isinstance(digest, str) else None
+        picture = (
+            (faces if kind == "face" else poses).get(digest) if isinstance(digest, str) else None
+        )
         if picture is None:
             raise ActionRefused("choice_unavailable")
         if kind in found.setdefault(row, {}):
