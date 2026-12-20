@@ -126,3 +126,28 @@ def test_validate_comfy_health_reports_endpoint_failures(monkeypatch) -> None:
     assert report["healthy"] is False
     assert report["system_stats_ok"] is True
     assert report["object_info_ok"] is False
+
+
+def test_object_info_gets_a_longer_read_timeout_than_system_stats(monkeypatch) -> None:
+    """COMFY-0482-READY: ``/object_info`` took 2.1 s with the live 3,025-file input folder; 5 s never succeeded under load."""
+
+    seen: dict[str, float] = {}
+
+    def fake_get(url, timeout):
+        seen[url.rsplit("/", 1)[-1]] = timeout
+        return _Response(200, {"devices": []})
+
+    monkeypatch.setattr("src.video.comfy_healthcheck.requests.get", fake_get)
+
+    assert wait_for_comfy_ready("http://127.0.0.1:8188", timeout=180.0, poll_interval=0.01) is True
+    assert seen == {"system_stats": 5.0, "object_info": 60.0}
+
+
+def test_object_info_timeout_never_exceeds_the_overall_wait(monkeypatch) -> None:
+    seen: list[float] = []
+    monkeypatch.setattr(
+        "src.video.comfy_healthcheck.requests.get",
+        lambda url, timeout: seen.append(timeout) or _Response(200, {}),
+    )
+    assert wait_for_comfy_ready("http://127.0.0.1:8188", timeout=2.0, poll_interval=0.01) is True
+    assert seen == [2.0, 2.0]
