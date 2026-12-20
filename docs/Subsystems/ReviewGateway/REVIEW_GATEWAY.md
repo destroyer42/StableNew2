@@ -1348,8 +1348,8 @@ row, used or not, as on the desktop. `matrix_expansion` records `run_only` and `
 
 **Phone** (`static/features/create/`). Create lists the packs; a pack's screen has row ticks, **Edit words** (prompt,
 negative, variations: chips, values or slots typed by hand, or **Ask the AI for variations**), the settings, the job
-count (`2 rows × 6 variations × 1 batch run = 12 jobs`) and **Check and queue**, then the PC's summary and **Queue**.
-With the PC away: **Queue when the PC is back**. Edits last while the app is open.
+count (`2 rows × 6 variations × 1 batch run = 12 jobs`) then **Check with the PC**, its summary and **Queue**.
+With the PC away: **Queue for later**. Edits last while the app is open.
 
 **Rollout.** Gateway first, then the PC; an older one shows no variations.
 

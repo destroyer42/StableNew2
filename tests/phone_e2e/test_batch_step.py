@@ -78,7 +78,7 @@ def test_a_tap_marks_and_moves_on_nothing_is_sent_and_done_sends_each_kind_to_it
     # Fix hands: its sheet has exactly the two pictures marked for it.
     sheet.locator(".do-entry[data-kind=fix_hands]").click()
     expect(phone.get_by_role("heading", name="Fix hands: 2 pictures")).to_be_visible()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     hands = wait_for(
         lambda: len(fixes(gateway, "prepare", "fix_hands")) == 2
         and fixes(gateway, "prepare", "fix_hands"),
@@ -92,7 +92,7 @@ def test_a_tap_marks_and_moves_on_nothing_is_sent_and_done_sends_each_kind_to_it
     phone.get_by_role("button", name="Done", exact=True).click()
     phone.locator(".sheet .do-entry[data-kind=fix_face]").click()
     expect(phone.get_by_role("heading", name="Fix face: 1 picture")).to_be_visible()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     face = wait_for(
         lambda: len(fixes(gateway, "prepare", "fix_face")) == 1
         and fixes(gateway, "prepare", "fix_face"),
@@ -112,7 +112,7 @@ def test_a_tap_marks_and_moves_on_nothing_is_sent_and_done_sends_each_kind_to_it
     phone.locator(".sheet .do-entry[data-kind=tweak]").click()
     expect(phone.get_by_role("heading", name="Add words: 1 picture")).to_be_visible()
     phone.locator("[data-edit=add]").fill("sharp eyes")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     tweaked = wait_for(
         lambda: len(tweaks(gateway, "prepare")) == 1 and tweaks(gateway, "prepare"),
         what="1 tweak prepare",
@@ -257,7 +257,7 @@ def test_clip_marks_reach_make_clips_with_exactly_their_pictures_and_clips_are_l
     expect(phone.locator(".sheet .step-counts")).to_have_text("Clip 2")
     phone.locator(".sheet .do-entry[data-kind=clip]").click()
     expect(phone.get_by_role("heading", name="Make 2 clips")).to_be_visible()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     asked = wait_for(
         lambda: len(controls(gateway, "prepare")) == 1 and controls(gateway, "prepare"),
         what="the clip batch prepare",
@@ -276,7 +276,7 @@ def test_queued_kinds_leave_the_screen_when_nothing_is_marked_any_more(phone, ga
     phone.get_by_role("button", name="No action ›").click()
     phone.get_by_role("button", name="Done", exact=True).click()
     phone.locator(".sheet .do-entry[data-kind=fix_hands]").click()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     asked = wait_for(
         lambda: len(fixes(gateway, "prepare")) == 2 and fixes(gateway, "prepare"),
         what="2 prepares",
@@ -294,7 +294,7 @@ def test_queued_kinds_leave_the_screen_when_nothing_is_marked_any_more(phone, ga
     }
     for record in asked:
         gateway.acknowledge(record["record_id"], receipt={"action_summary": summary})
-    phone.locator(".sheet").get_by_role("button", name="Queue 2", exact=True).click()
+    hook(phone, "flow.go").click()
     confirms = wait_for(
         lambda: len(fixes(gateway, "confirm")) == 2 and fixes(gateway, "confirm"),
         what="2 confirms",

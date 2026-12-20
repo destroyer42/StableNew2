@@ -177,7 +177,7 @@ def test_the_lines_survive_the_summary_back_and_a_closed_sheet_and_travel_with_t
     phone.get_by_role("tab", name="Each picture").click()
     expect(line(phone, 2)).to_have_value("  waves roll  in ")
     phone.get_by_label("Motion words").fill(SHARED)
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
     params = prepared["control_request"]["params"]
@@ -197,7 +197,7 @@ def test_the_lines_survive_the_summary_back_and_a_closed_sheet_and_travel_with_t
             "result": result({}, [ref["library_id"] for ref in refs], []),
         },
     )
-    phone.locator(".sheet").get_by_role("button", name="Back", exact=True).click()
+    hook(phone, "flow.back").click()
     expect(phone.get_by_text("1 picture has its own motion line", exact=False)).to_be_visible()
     phone.get_by_role("button", name="Motion ideas ▸").click()
     expect(line(phone, 2)).to_have_value("  waves roll  in ")
@@ -235,7 +235,7 @@ def clip_sheet(phone, gateway, entry: str) -> list[str]:
 def prepared(phone, gateway, action: str) -> dict[str, dict[str, Any]]:
     """The two prepares, by clip."""
 
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     found = wait_for(
         lambda: len(requests(gateway, action, "prepare")) == 2
         and requests(gateway, action, "prepare"),
@@ -279,7 +279,7 @@ def test_continue_a_clips_own_line_is_its_motion_words_and_the_summary_lists_it(
     # One clip's own words are not shown as a change that holds for both.
     expect(sheet.locator(".change")).to_have_count(1)
     expect(sheet.locator(".change")).to_contain_text(SHARED)
-    sheet.get_by_role("button", name="Back").click()
+    hook(sheet, "flow.back").click()
     phone.get_by_role("button", name="Motion ideas ▸").click()
     expect(phone.get_by_label("Motion line for clip 2")).to_have_value("the tide comes in")
 
@@ -313,7 +313,7 @@ def test_again_lines_from_the_ai_are_sent_alone_and_forgotten_once_every_clip_is
             receipt={"action_summary": clip_summary(gateway, "rerun_clip", "A clip")},
         )
     assert "snow starts to fall" in stored(phone)
-    phone.locator(".sheet").get_by_role("button", name="Queue 2", exact=True).click()
+    hook(phone, "flow.go").click()
     confirms = wait_for(
         lambda: len(requests(gateway, "rerun_clip", "confirm")) == 2
         and requests(gateway, "rerun_clip", "confirm"),

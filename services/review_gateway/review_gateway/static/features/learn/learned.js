@@ -4,11 +4,12 @@
 // tap. "Test it" is the Learning test builder on a picture of the card's model (P6), with its own summary and Queue.
 
 import { api, idempotencyKey } from "../../core/api.js";
-import { sendRequest, summaryView, waitFor } from "../../core/ask.js";
+import { sendRequest, waitFor } from "../../core/ask.js";
 import { refreshSection, refusalText, section } from "../../core/catalog.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
+import { checkWithPc, laterButton, notSent, queueForLater } from "../../core/flow.js";
+import { t } from "../../core/labels.js";
 import { mediaUrl } from "../../core/media.js";
-import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
 import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { loadRun } from "../../core/store.js";
@@ -55,84 +56,51 @@ async function follow(name, before) {
 
 // --- asking the PC ------------------------------------------------------------------------------------------------
 
-// With the PC away the tap waits in the outbox; the PC checks the card when it is back.
-function waitForPc(request) {
-  changeList(QUEUE_KEY, (list) => [
-    ...list,
-    { control: "learned", target: request.target, params: { ...request.params, step: "queue" }, idempotency_key: idempotencyKey() },
-  ]);
-  flush();
-  toast("Saved; the PC does it when it is back");
-  closeSheet();
-}
-
-const say = (title, text, ...actions) =>
-  sheet(
-    el("h2", { text: title }),
-    el("p", { class: "muted learned-said", text }),
-    el("div", { class: "sheet-actions" }, [...actions, button("Close", closeSheet)]),
-  );
-
 const messageOf = (answer) => answer.receipt?.result?.learned?.message || "Done on the PC.";
 
-// ``request``: {target, params}. ``oneTap`` sends the act at once; otherwise the PC's summary comes first.
-// ``canWait`` offers "Wait for the PC" when it cannot be reached (never for a close: the PC shows its summary first).
+// ``request``: {target, params}. ``oneTap`` sends the act at once; otherwise it goes through the one request flow
+// (core/flow.js) and the PC's summary comes first, under a button that says what it does.
+// ``canWait`` offers "Queue for later" when the PC cannot be reached (never for a close: the PC shows its summary first).
 // ``watched`` is the section the asking screen is drawn from (Learning tests asks too, LEARN-PHONE-RATE).
-export async function act(title, request, oneTap, canWait = true, watched = "learned") {
+export async function act(title, { target, params }, oneTap, canWait = true, watched = "learned") {
   const before = section(watched)?.revision;
-  const refreshed = () => refreshSection(watched, 0);
-  const exchange = async (params, waiting) => {
-    const node = say(title, waiting);
-    const alive = () => document.getElementById("sheet") === node;
-    const away = (text) => say(title, text, canWait ? button("Wait for the PC", () => waitForPc(request), true) : null);
-    try {
-      const sent = { control: "learned", target: request.target, params, idempotency_key: idempotencyKey() };
-      const { record_id: recordId } = await sendRequest(sent);
-      const answer = await waitFor(recordId, alive);
-      if (!answer) return;
-      if (answer.state === "pending") return away("The PC has not answered. It may be off.");
-      answered(recordId, answer, params.step);
-    } catch (error) {
-      if (!alive()) return;
-      if (!error.status) return away("The PC cannot be reached now.");
-      say(title, `Not sent: ${error.code || "no connection"}.`);
-    }
-  };
-
-  const answered = (recordId, answer, asked) => {
-    const summary = answer.receipt && answer.receipt.action_summary;
-    if (answer.state === "applied" && asked !== "prepare") {
-      if (asked === "queue") {
-        closeSheet();
-        toast(messageOf(answer));
-      } else {
-        say(`${title}: done`, messageOf(answer));
-      }
-      return void follow(watched, before);
-    }
-    if (answer.state !== "applied" && !(answer.reason_code === "summary_changed" && summary)) {
-      say(title, `Not done. ${refusalText(answer)}`);
-      return void refreshed();
-    }
-    return sheet(
-      answer.state === "applied" ? null : el("p", { class: "error", text: "The PC's summary changed. Check it again." }),
-      ...summaryView(summary),
-      el("div", { class: "sheet-actions" }, [
-        button("Back", closeSheet),
-        button(
-          "Confirm",
-          (event) => {
-            event.currentTarget.disabled = true;
-            exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Sent…");
-          },
-          true,
-        ),
-      ]),
+  const request = { control: "learned", target };
+  const send = (body) => sendRequest({ ...request, params: body, idempotency_key: idempotencyKey() });
+  const later = canWait ? () => queueForLater(request, params) : null;
+  const say = (text, ...actions) =>
+    sheet(
+      el("h2", { text: title }),
+      el("p", { class: "muted", text }),
+      el("div", { class: "sheet-actions" }, [...actions, button("Close", closeSheet)]),
     );
+  const refused = (answer) => {
+    say(`Not done. ${refusalText(answer)}`);
+    void refreshSection(watched, 0);
   };
-
-  const step = oneTap ? "queue" : "prepare";
-  await exchange({ step, ...request.params }, oneTap ? "Telling the PC…" : "Asking the PC for a summary…");
+  if (!oneTap) {
+    const done = (_, receipt) => {
+      void follow(watched, before);
+      return { title: `${title}: done`, text: messageOf({ receipt }) };
+    };
+    return checkWithPc({ title, params, send, later, refused, done, outcome: () => title });
+  }
+  const node = say(t("flow.sending"));
+  const alive = () => document.getElementById("sheet") === node;
+  const away = (text) => say(t(later ? text : "flow.gone"), later && laterButton(later));
+  try {
+    const { record_id: recordId } = await send({ step: "queue", ...params });
+    const answer = await waitFor(recordId, alive);
+    if (!answer) return;
+    if (answer.state === "pending") return away("flow.silent");
+    if (answer.state !== "applied") return refused(answer);
+    closeSheet();
+    toast(messageOf(answer));
+    void follow(watched, before);
+  } catch (error) {
+    if (!alive()) return;
+    if (!error.status) return away("flow.unreachable");
+    say(notSent(error));
+  }
 }
 
 // --- pictures to test with ----------------------------------------------------------------------------------------

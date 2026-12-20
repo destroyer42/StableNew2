@@ -1,14 +1,17 @@
 // The prompt editor: the picture's full prompt and negative prompt with the settings under them, Regenerate or Rework.
-// The PC compiles and decides. "Check the changes" shows its summary with the prompt diff; only "Queue" admits it.
+// The PC compiles and decides. The one request flow (core/flow.js) shows its summary with the prompt diff; only "Queue"
+// admits it.
 // With the PC away the same editor saves the request to wait. Everything from the server is put on screen as text.
 
 import { api, idempotencyKey } from "../../core/api.js";
-import { sendRequest, summaryView, waitFor } from "../../core/ask.js";
+import { pcAway, sendRequest, waitFor } from "../../core/ask.js";
 import { bus } from "../../core/bus.js";
 import { refreshSection, refusalText, settingsFor } from "../../core/catalog.js";
 import { settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
-import { ACTION, alreadyWaiting, keepPrompts, keptPrompts, pcAway, queueLater } from "./store.js";
+import { backButton, checkButton, checkWithPc, notSent, stepLine } from "../../core/flow.js";
+import { t } from "../../core/labels.js";
+import { ACTION, alreadyWaiting, keepPrompts, keptPrompts, queueLater } from "./store.js";
 
 // A PC that is there answers within seconds; after this long the phone offers not to wait for it.
 const OFFER_AFTER_MS = 10000;
@@ -170,7 +173,7 @@ function editor(state) {
     const edited = Object.keys(NAMES).filter((name) => state.words[name] !== state.base[name]);
     const words = Object.fromEntries(edited.map((name) => [name, state.words[name]]));
     if (state.away) return offline(state.item, { mode, words: state.words });
-    ask(state, { mode }, "Asking the PC…", (answer) => {
+    ask(state, { settings: { mode } }, "Asking the PC…", (answer) => {
       const next = answered(state.item, answer);
       if (!next) return refused(state, answer);
       editor({ ...next, words: { ...next.words, ...words } });
@@ -178,6 +181,7 @@ function editor(state) {
   };
   sheet(
     heading(),
+    stepLine(0, { away: state.away }),
     state.note ? el("p", { class: "muted", text: state.note }) : null,
     modeButtons(state, switchTo),
     el("p", { class: "muted", text: ABOUT[state.mode] }),
@@ -187,52 +191,37 @@ function editor(state) {
     adjust && adjust.node,
     alreadyWaiting(state.item) ? el("p", { text: "An edit of this picture is already waiting." }) : null,
     error,
-    state.away ? el("p", { class: "muted", text: "The PC checks this when it is back and queues it with any warnings." }) : null,
-    actions(button("Close", closeSheet), button(state.away ? "Queue when the PC is back" : "Check the changes", go, true)),
+    state.away ? el("p", { class: "muted", text: t("flow.away") }) : null,
+    actions(button("Close", closeSheet), checkButton(go, state.away)),
   );
 }
 
-// One prepare: ``done`` gets the PC's answer. A PC that does not answer leaves the way to queue it for later.
-async function ask(state, settings, waiting, done) {
+const send = (item, params) =>
+  sendRequest({ library_id: item.library_id, sha256: item.sha256, action: ACTION, params, idempotency_key: idempotencyKey() });
+
+// The prompt as the PC has it, for the editor: ``done`` gets the PC's answer. With no answer the editor for the PC
+// being away is offered; nothing is set up yet that could wait.
+async function ask(state, params, waiting, done) {
   const node = sheet(heading(), el("p", { class: "muted", text: waiting }), actions(button("Close", closeSheet)));
   const alive = () => document.getElementById("sheet") === node;
-  // With nothing changed there is nothing to leave waiting: the editor for the PC being away is offered instead.
-  const changed = Object.keys(settings).some((name) => name !== "mode");
-  const later = () => {
-    if (changed) queueLater(state.item, settings);
-    else offline(state.item, { words: state.words });
-  };
-  const params = {
-    step: "prepare",
-    ...(Object.keys(settings).length ? { settings } : {}),
-    ...(state.suggestion ? { assist: { suggestion_id: state.suggestion } } : {}), // filled from an AI suggestion
-    ...(state.recipe ? { recipe: state.recipe } : {}), // PHONE-CONTROL P5: the recipe the form was filled from
-  };
   try {
-    const { record_id: recordId } = await sendRequest({
-      library_id: state.item.library_id,
-      sha256: state.item.sha256,
-      action: ACTION,
-      params,
-      idempotency_key: idempotencyKey(),
-    });
+    const { record_id: recordId } = await send(state.item, { step: "prepare", ...params });
     setTimeout(() => {
       if (!alive()) return;
       const leave = async () => {
         await api(`/api/actions/${recordId}/cancel`, {}).catch(() => null); // a prepare admits nothing
-        later();
+        offline(state.item, { words: state.words });
       };
-      const text = changed ? "Queue when the PC is back" : "Edit it for later";
-      node.querySelector(".sheet-actions").append(button(text, leave, true));
+      node.querySelector(".sheet-actions").append(button("Edit it for later", leave, true));
     }, OFFER_AFTER_MS);
     const answer = await waitFor(recordId, alive);
     if (!answer) return;
-    if (answer.state === "pending") return say("Edit prompt", "The PC has not answered yet. It may be off; ask again later.");
-    done(answer, recordId);
+    if (answer.state === "pending") return say("Edit prompt", t("flow.silent"));
+    done(answer);
   } catch (error) {
     if (!alive()) return;
     if (!error.status) return offline(state.item, { words: state.words, values: state.values, mode: state.mode });
-    say("Edit prompt", error.status === 429 ? "Too many requests from this phone for now." : `Not sent: ${error.code}.`);
+    say("Edit prompt", notSent(error));
   }
 }
 
@@ -240,58 +229,31 @@ function refused(state, answer) {
   const text =
     answer.state === "refused" ? `Not possible: ${refusalText(answer)}` : "The PC needs updating for this.";
   // Back is the editor as it was; before the first answer there is none.
-  say("Edit prompt", text, ...(state.form ? [button("Back", () => editor(state), true)] : []));
+  say("Edit prompt", text, ...(state.form ? [backButton(() => editor(state))] : []));
 }
 
 function check(state, settings) {
-  ask(state, settings, "Asking the PC for a summary…", (answer, recordId) => {
-    if (answer.state !== "applied" || !answer.receipt.action_summary) return refused(state, answer);
-    summary(state, recordId, answer.receipt.action_summary);
-  });
-}
-
-function summary(state, recordId, shown, note = "") {
-  const queue = button(
-    "Queue",
-    async () => {
-      queue.disabled = true;
-      const alive = () => document.getElementById("sheet") === node;
-      try {
-        const { record_id: confirmId } = await sendRequest({
-          library_id: state.item.library_id,
-          sha256: state.item.sha256,
-          action: ACTION,
-          params: { step: "confirm", prepared_record: recordId, summary_revision: shown.revision },
-          idempotency_key: idempotencyKey(),
-        });
-        node.querySelector(".sheet-actions").replaceChildren(
-          el("p", { class: "muted", text: "Sent…" }),
-          button("Close", closeSheet),
-        );
-        const answer = await waitFor(confirmId, alive);
-        if (!answer) return;
-        const again = answer.receipt && answer.receipt.action_summary;
-        if (answer.state === "refused" && answer.reason_code === "summary_changed" && again) {
-          return summary(state, confirmId, again, "The PC's summary changed. Check it again.");
-        }
-        if (answer.state === "pending") return say("Edit prompt", "The PC has not answered yet. It keeps the request.");
-        if (answer.state !== "applied") return refused(state, answer);
-        const jobs = (answer.receipt.job_ids || []).length;
-        say(
-          "Edit prompt: queued",
-          `${jobs} job${jobs === 1 ? "" : "s"} admitted on the PC. The result appears in the inbox once it is published.`,
-        );
-      } catch (error) {
-        if (alive()) say("Edit prompt", `Not sent: ${error.code || "no connection"}.`);
-      }
+  const named = Object.keys(settings);
+  void checkWithPc({
+    title: "Edit prompt",
+    params: {
+      ...(named.length ? { settings } : {}),
+      ...(state.suggestion ? { assist: { suggestion_id: state.suggestion } } : {}), // filled from an AI suggestion
+      ...(state.recipe ? { recipe: state.recipe } : {}), // PHONE-CONTROL P5: the recipe the form was filled from
     },
-    true,
-  );
-  const node = sheet(
-    note ? el("p", { class: "error", text: note }) : null,
-    ...summaryView(shown),
-    actions(button("Back", () => editor(state)), queue),
-  );
+    send: (params) => send(state.item, params),
+    // With nothing changed there is nothing to leave waiting.
+    later: named.some((name) => name !== "mode") ? () => queueLater(state.item, settings) : null,
+    back: () => editor(state),
+    refused: (answer) => refused(state, answer),
+    done: (_, receipt) => {
+      const jobs = (receipt.job_ids || []).length;
+      return {
+        title: "Edit prompt: queued",
+        text: `${jobs} job${jobs === 1 ? "" : "s"} admitted on the PC. The result appears in the inbox once it is published.`,
+      };
+    },
+  });
 }
 
 export async function openEditor(item) {

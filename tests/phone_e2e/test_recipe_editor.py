@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, open_action, pair, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, open_action, pair, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_helpers import (
     TAKES,
@@ -147,7 +147,7 @@ def answer(phone, gateway, prepared: dict[str, Any], title: str) -> None:
         prepared["record_id"],
         receipt={"action_summary": recipe_summary(gateway, "recipe_save", title, f"{title}.")},
     )
-    expect(phone.get_by_role("button", name="Save", exact=True)).to_be_visible()
+    expect(hook(phone, "flow.go")).to_be_visible()
 
 
 def test_a_recipe_is_edited_whole_and_saved_after_the_summary(phone, gateway) -> None:
@@ -163,7 +163,7 @@ def test_a_recipe_is_edited_whole_and_saved_after_the_summary(phone, gateway) ->
 
     box(phone, "Motion words").fill("bows")
     box(phone, "Negative prompt").fill("")  # no longer in the recipe
-    phone.get_by_role("button", name="Check on the PC").click()
+    hook(phone, "flow.check").click()
     prepared = control(phone, gateway, "prepare")
     assert prepared["control_request"] == {
         "control": "recipe_save",
@@ -178,7 +178,7 @@ def test_a_recipe_is_edited_whole_and_saved_after_the_summary(phone, gateway) ->
         },
     }
     answer(phone, gateway, prepared, "Update recipe")
-    phone.get_by_role("button", name="Save", exact=True).click()
+    hook(phone, "flow.go").click()
     confirmed = control(phone, gateway, "confirm")
     assert confirmed["control_request"]["params"]["summary_revision"] == REVISION
     saved = {**SEA, "revision": 4, "values": {"motion": "bows"}}
@@ -201,10 +201,10 @@ def test_new_and_copy_open_an_editor_and_a_taken_name_is_said(phone, gateway) ->
     phone.get_by_role("button", name="Continue clip", exact=True).click()
 
     box(phone, "Recipe name").fill("Walk")
-    phone.get_by_role("button", name="Check on the PC").click()
+    hook(phone, "flow.check").click()
     expect(phone.get_by_text("Fill at least one field.")).to_be_visible()
     box(phone, "Motion words").fill("walks on")
-    phone.get_by_role("button", name="Check on the PC").click()
+    hook(phone, "flow.check").click()
     made = control(phone, gateway, "prepare")["control_request"]
     assert (made["target"], made["params"]["for"], made["params"]["values"]) == (
         {"recipe": None},
@@ -221,10 +221,10 @@ def test_new_and_copy_open_an_editor_and_a_taken_name_is_said(phone, gateway) ->
     phone.get_by_role("button", name="Copy", exact=True).click()
     expect(box(phone, "Recipe name")).to_have_value("Sea copy")
     box(phone, "Recipe name").fill("sea")
-    phone.get_by_role("button", name="Check on the PC").click()
+    hook(phone, "flow.check").click()
     expect(phone.get_by_text("A recipe of that name exists.", exact=False)).to_be_visible()
     box(phone, "Recipe name").fill("Sea at night")
-    phone.get_by_role("button", name="Check on the PC").click()
+    hook(phone, "flow.check").click()
     copied = control(phone, gateway, "prepare")["control_request"]
     assert (copied["target"], copied["params"]["copy_of"]) == ({"recipe": None}, SEA["id"])
     assert copied["params"]["values"] == SEA["values"]
@@ -285,7 +285,7 @@ def test_a_clip_sheet_saves_everything_it_holds(phone, gateway) -> None:
     pick(phone, 1, "helper-a")
     phone.get_by_role("button", name="Save as recipe").click()
     box(phone, "Recipe name").fill("All of it")
-    phone.locator(".recipe-save").get_by_role("button", name="Check on the PC").click()
+    hook(phone.locator(".recipe-save"), "flow.check").click()
 
     values = control(phone, gateway, "prepare")["control_request"]["params"]["values"]
     assert values["negative"] == "grainy" and values["helper_1"] == "helper-a"
@@ -311,7 +311,7 @@ def test_a_continue_recipe_fills_the_prompts_the_hand_off_and_the_helpers(phone,
     expect(box(phone, "Motion")).to_have_value("walks on")
     expect(phone.get_by_role("button", name="Last frame")).to_have_attribute("aria-pressed", "true")
     expect(phone.get_by_label("Helper 1", exact=True)).to_have_value("helper-a")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     asked = wait_for(
         lambda: [r for r in actions(gateway, "prepare") if r["record_id"] != opened["record_id"]],
         what="the prepare",

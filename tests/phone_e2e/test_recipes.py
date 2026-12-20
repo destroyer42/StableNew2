@@ -10,7 +10,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, open_action, pair, ready, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, open_action, pair, ready, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_lab import FULL, publish_engines
 from tests.phone_e2e.test_rework_settings import FIX_FACE, publish_catalog, summary, unanswered
@@ -141,10 +141,10 @@ def test_a_form_is_saved_as_a_recipe_after_the_pcs_summary(phone, gateway) -> No
     tool = phone.locator(".recipe-save")
     expect(tool).to_contain_text("For Fix face · juggernaut")
     expect(tool).to_contain_text("Saves: Denoise 0.45")
-    tool.get_by_role("button", name="Check on the PC").click()
+    hook(tool, "flow.check").click()
     expect(tool.get_by_text("Give it a name (no / or \\).")).to_be_visible()
     tool.get_by_label("Recipe name").fill("  Soft   face ")
-    tool.get_by_role("button", name="Check on the PC").click()
+    hook(tool, "flow.check").click()
 
     prepared = control(phone, gateway, "prepare")
     assert prepared["control_request"] == {
@@ -167,7 +167,7 @@ def test_a_form_is_saved_as_a_recipe_after_the_pcs_summary(phone, gateway) -> No
     expect(tool.get_by_text(lines[0])).to_be_visible()
     expect(tool.get_by_text("job", exact=False)).to_have_count(0)  # it queues nothing
 
-    tool.get_by_role("button", name="Save", exact=True).click()
+    hook(tool, "flow.go").click()
     confirmed = control(phone, gateway, "confirm")
     assert confirmed["control_request"]["params"] == {
         "step": "confirm",
@@ -249,7 +249,7 @@ def test_more_lists_renames_and_deletes_recipes(phone, gateway) -> None:
     expect(phone.get_by_text("Fills: Make a clip, Again with changes.")).to_be_visible()
     phone.get_by_role("button", name="Rename").click()
     phone.get_by_label("New name").fill("Big wave")
-    phone.get_by_role("button", name="Check on the PC").click()
+    hook(phone, "flow.check").click()
     renamed = control(phone, gateway, "prepare")
     assert renamed["control_request"] == {
         "control": "recipe_save",
@@ -342,7 +342,7 @@ def test_a_clip_sheet_is_filled_from_a_clip_recipe_at_phone_width(phone, gateway
     )
     assert widths[0] <= PHONE[0] and all(right <= PHONE[0] for right in widths[1:]), widths
 
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     asked = wait_for(
         lambda: [r for r in gateway.outbox() if r["kind"] == "action_request"],
         what="the clip",
@@ -382,7 +382,7 @@ def test_a_recipe_without_smoothing_leaves_the_smooth_toggle_alone(phone, gatewa
     expect(phone.get_by_label("Motion preset")).to_have_value("gesture")
     expect(smooth).not_to_be_checked()
 
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     asked = wait_for(
         lambda: [r for r in gateway.outbox() if r["kind"] == "action_request"],
         what="the clip",

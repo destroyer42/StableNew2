@@ -1,6 +1,6 @@
 """PHONE-BATCH PB-2 in a real browser: select pictures, Do ▾ > Make clips, the clip sheet for many pictures, the one
 summary (the skipped pictures, the time line), Queue, the receipt, a changed summary, a refused request, the PC away
-("Queue when the PC is back") and a PC that does not offer it (no entry in Do ▾). The PC is stood in through the real
+("Queue for later") and a PC that does not offer it (no entry in Do ▾). The PC is stood in through the real
 sync API; every wait is on something the page shows. Never relies on a video playing (hosted Chromium cannot decode
 H.264)."""
 
@@ -130,7 +130,7 @@ def test_make_clips_for_three_pictures_is_one_summary_one_queue_and_one_receipt(
     phone.get_by_role("button", name="2.1 s", exact=True).click()
     phone.get_by_label("Prompt", exact=True).fill("the same words")
     expect(phone.get_by_text("The same prompt for all 3 pictures.")).to_be_visible()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
     assert prepared["control_request"] == {
@@ -158,7 +158,7 @@ def test_make_clips_for_three_pictures_is_one_summary_one_queue_and_one_receipt(
     phone.get_by_role("button", name="See which ▸").click()
     expect(phone.get_by_text("This picture has no recorded prompt", exact=False)).to_be_visible()
 
-    phone.get_by_role("button", name="Queue 2", exact=True).click()
+    hook(phone, "flow.go").click()
     [confirmed] = wait_for(lambda: controls(gateway, "confirm"), what="the confirm", page=phone)
     assert confirmed["control_request"]["target"] == prepared["control_request"]["target"]
     assert confirmed["control_request"]["params"] == {
@@ -210,7 +210,7 @@ def test_a_make_a_clip_recipe_fills_the_batch_sheet_and_is_named_in_the_request(
         "Seed: 7; the same for all 3 clips"
     )
     expect(phone.get_by_text("The same prompt for all 3 pictures.")).to_be_visible()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
     assert prepared["control_request"] == {
@@ -231,7 +231,7 @@ def test_with_no_estimate_the_summary_says_so_and_asks_for_no_second_confirmatio
     refs, tiles = start(phone, gateway, 2)
     ids = select(phone, tiles, 2)
     open_sheet(phone, 2)
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
     assert prepared["control_request"]["params"] == {
@@ -253,13 +253,13 @@ def test_a_summary_that_changed_is_shown_again_and_nothing_is_queued_until_it_is
     refs, tiles = start(phone, gateway, 2)
     ids = select(phone, tiles, 2)
     open_sheet(phone, 2)
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
     gateway.acknowledge(
         prepared["record_id"],
         receipt={"action_summary": summary(gateway, 2), "result": result(refs, ids, [])},
     )
-    phone.get_by_role("button", name="Queue 2", exact=True).click()
+    hook(phone, "flow.go").click()
     [confirmed] = wait_for(lambda: controls(gateway, "confirm"), what="the confirm", page=phone)
 
     gateway.acknowledge(
@@ -275,7 +275,7 @@ def test_a_summary_that_changed_is_shown_again_and_nothing_is_queued_until_it_is
     expect(phone.get_by_text("The PC's summary changed. Check it again.")).to_be_visible()
     expect(phone.get_by_role("heading", name="Make 1 clip")).to_be_visible()
     expect(phone.get_by_text("1 picture of 2 skipped.")).to_be_visible()
-    phone.get_by_role("button", name="Queue 1", exact=True).click()
+    hook(phone, "flow.go").click()
     [again] = wait_for(
         lambda: [
             c for c in controls(gateway, "confirm") if c["record_id"] != confirmed["record_id"]
@@ -292,7 +292,7 @@ def test_when_every_picture_is_skipped_nothing_is_queued_and_the_sheet_says_why(
     refs, tiles = start(phone, gateway, 2)
     ids = select(phone, tiles, 2)
     open_sheet(phone, 2)
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
 
     gateway.acknowledge(
@@ -319,11 +319,11 @@ def test_with_the_pc_away_the_batch_waits_in_the_outbox_and_the_waiting_list_nam
     open_sheet(phone, 2)
     phone.get_by_label("Seed", exact=True).select_option("number")
     phone.get_by_label("Seed number").fill("0")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     expect(phone.get_by_text("The PC is away.", exact=False)).to_be_visible()
     assert controls(gateway, "prepare") == []
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.later").click()
     expect(phone.locator("#toast")).to_have_text("Saved; the PC runs it when it can")
     expect(phone.locator(".select-tools")).to_have_count(0)
 

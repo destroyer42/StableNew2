@@ -12,17 +12,16 @@ import { REWORK, actionLabel, refusalText, section, warningBlock } from "../../c
 import { changeLine } from "../../core/controls.js";
 import { cancelBatchButton } from "../../core/batchcancel.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
+import { OFFER_AFTER_MS, backButton, goButton, laterButton, notSent, outcomeName, stepLine } from "../../core/flow.js";
+import { t } from "../../core/labels.js";
 import { mediaUrl } from "../../core/media.js";
 import { QUEUE_KEY, changeList, flush, isRequest, readList } from "../../core/outbox.js";
 import { MAX_ACTION } from "../../core/select.js";
 import { key, markRework } from "../../core/store.js";
 
 const ASKING = 4; // requests in flight together
-// A PC that is there answers a summary within seconds; after this long the phone offers not to wait for it.
-const OFFER_AFTER_MS = 10000;
 
 const plural = (count, word, many = `${word}s`) => `${count} ${count === 1 ? word : many}`;
-const notSent = (error) => (error.status === 429 ? "Too many requests from this phone for now." : `Not sent: ${error.code || "no connection"}.`);
 const button = (text, onclick, primary = false) => el("button", { type: "button", text, onclick, ...(primary ? { class: "primary" } : {}) });
 const actions = (...buttons) => el("div", { class: "sheet-actions" }, buttons);
 const openQueue = () => {
@@ -103,7 +102,7 @@ export async function runFixes(job) {
         const result = answer.receipt.result?.[flow.action];
         return { ...flow, recordId, summary, before: result?.runs_before, notes: result?.notes || [], settings: answer.receipt.settings };
       }
-      return { ...flow, failed: answer.state === "pending" ? "The PC has not answered yet." : refuse(answer) };
+      return { ...flow, failed: answer.state === "pending" ? t("flow.silent") : refuse(answer) };
     } catch (error) {
       return { ...flow, failed: notSent(error) };
     }
@@ -116,7 +115,7 @@ export async function runFixes(job) {
       if (!answer) return { ...found, gone: true };
       if (answer.state === "applied") return { ...found, jobs: (answer.receipt && answer.receipt.job_ids) || [] };
       if (answer.reason_code === "summary_changed") return { ...found, changed: true };
-      return { ...found, failed: answer.state === "pending" ? "The PC has not answered yet." : refuse(answer) };
+      return { ...found, failed: answer.state === "pending" ? t("flow.silent") : refuse(answer) };
     } catch (error) {
       return { ...found, failed: notSent(error) };
     }
@@ -149,9 +148,11 @@ export async function runFixes(job) {
     const changes = [...firstOf.values()].flatMap((found) => (found.summary.changes || []).filter((change) => !(own(found) && change.key === "motion")));
     const spoken = ready.filter(own);
     const warnings = new Map(ready.flatMap((found) => found.summary.warnings).map((warning) => [warning.title, warning]));
-    const go = button(`Queue ${ready.length}`, () => queueAll(ready, failed), true);
+    const name = outcomeName({ job_count: ready.length });
+    const go = goButton(name, () => queueAll(ready, failed));
     go.disabled = ready.length === 0;
     sheet(
+      stepLine(1, { outcome: name }),
       el("h2", { text: job.heading(ready.length) }),
       ready.length ? el("p", { class: "lane-combined", text: combinedLine(ready) }) : null,
       changes.length ? el("p", { class: "muted", text: "Changed options:" }) : null,
@@ -161,7 +162,7 @@ export async function runFixes(job) {
       ...[...warnings.values()].map(warningBlock),
       failed.length ? el("p", { class: "error", text: `${plural(failed.length, "item")} ${job.cannot || "cannot be fixed now"}:` }) : null,
       ...failed.map((found) => itemLine(found)),
-      actions(...(job.revise && job.back ? [button("Back", () => job.back())] : []), button("Close", closeSheet), go),
+      actions(...(job.revise && job.back ? [backButton(() => job.back())] : []), button("Close", closeSheet), go),
     );
   }
 
@@ -215,15 +216,15 @@ export async function runFixes(job) {
   }
 
   const heading = job.heading(flows.length);
-  const say = (text, ...buttons) => sheet(el("h2", { text: heading }), el("p", { class: "muted", role: "status", text }), actions(...(buttons.length ? buttons : [button("Close", closeSheet)])));
+  const say = (text, ...buttons) => sheet(el("h2", { text: heading }), stepLine(1), el("p", { class: "muted", role: "status", text }), actions(...(buttons.length ? buttons : [button("Close", closeSheet)])));
   const away = (text) =>
-    say(text, button("Queue when the PC is back", later, true), ...(job.back ? [button("Back", () => job.back())] : []), button("Close", closeSheet));
+    say(text, laterButton(later), ...(job.back ? [backButton(() => job.back())] : []), button("Close", closeSheet));
 
   if (job.deferrable) {
-    const checking = say("Checking that the PC is there…");
+    const checking = say(t("flow.looking"));
     if (await pcAway()) {
       if (document.getElementById("sheet") !== checking) return;
-      return away("The PC is away. It checks the pictures when it is back and queues what it can, with any warnings.");
+      return away(t("flow.away"));
     }
     if (document.getElementById("sheet") !== checking) return;
   }
@@ -236,7 +237,7 @@ export async function runFixes(job) {
         await Promise.all([...sent].map((id) => api(`/api/actions/${id}/cancel`, {}).catch(() => null))); // a prepare admits nothing
         later();
       };
-      node.querySelector(".sheet-actions").prepend(button("Queue when the PC is back", leave, true));
+      node.querySelector(".sheet-actions").prepend(laterButton(leave));
     }, OFFER_AFTER_MS);
   }
   const progress = (count) => alive() && (node.querySelector("[role=status]").textContent = `Asking the PC… ${count} / ${flows.length}`);
