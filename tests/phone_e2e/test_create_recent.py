@@ -34,7 +34,7 @@ def open_pack(phone, gateway) -> None:
 
 
 def test_a_pack_run_is_listed_and_set_up_again(phone, gateway) -> None:
-    publish_pack(gateway)  # the PC never polls, so the run waits on the phone
+    publish_pack(gateway)  # the PC has not been there, so the first run waits for it
     open_pack(phone, gateway)
     hook(phone, "create.row_tick").nth(2).check()
     hook(phone, "create.go").click()
@@ -49,8 +49,9 @@ def test_a_pack_run_is_listed_and_set_up_again(phone, gateway) -> None:
     hook(phone, "create.row_tick").nth(0).check()  # the change
     hook(phone, "create.go").click()
 
-    waiting = wait_for(lambda: controls(gateway, "queue")[1:], what="the second run", page=phone)
-    assert waiting[0]["control_request"]["params"]["rows"] == [1, 3]
+    # Reading the outbox above was the PC's first visit, so this run is checked with it at once.
+    [asked] = wait_for(lambda: controls(gateway, "prepare"), what="the second run", page=phone)
+    assert asked["control_request"]["params"]["rows"] == [1, 3]
 
 
 def test_a_picture_run_again_is_listed_and_asked_again(phone, gateway) -> None:
@@ -64,7 +65,7 @@ def test_a_picture_run_again_is_listed_and_asked_again(phone, gateway) -> None:
             "settings": receipt_settings(),
         },
     )
-    phone.locator("#sheet button.primary").click()
+    phone.locator("#sheet button.primary:visible").click()
     unanswered(gateway, "confirm")
 
     phone.goto("/#/create/recent")
