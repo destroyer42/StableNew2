@@ -18,8 +18,6 @@ const OWN = [
   { id: "more", label: LABELS.core.tab.more, order: 50, hash: "#/more" },
 ];
 
-const soon = (text, hook) => el("p", { class: "muted", text, hook });
-
 // PHONE-UX-18A: a card is a {title, summary, reason?, order, ...} the kit draws; one that is already an element keeps
 // its place after them. A card that cannot run is greyed with its reason.
 export function createCards(contributed) {
@@ -36,7 +34,7 @@ function showCreate() {
 async function showQueue(params, view) {
   await loadScopes(); // what a row offers depends on what this phone may do
   if (!view.alive()) return;
-  show(t("core.tab.queue"), false, soon(t("core.queue_soon"), "core.queue-soon"), ...slots.render("queue.rows"));
+  show(t("core.tab.queue"), false, ...slots.render("queue.rows")); // the queue feature's screen replaces this one
 }
 
 async function showMore(params, view) {

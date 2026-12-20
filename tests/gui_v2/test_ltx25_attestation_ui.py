@@ -26,6 +26,7 @@ from src.video.licence_attestation import (
 )
 from src.video.workflow_catalog_ltx25 import LTX25_ID, LTX25_VERSION
 from tests.helpers.make_video_313 import RECOMMENDED_ID, make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -94,14 +95,14 @@ def test_queue_asks_each_time_and_declining_queues_nothing(tab_env, asked) -> No
     tab, service = tab_env
     ask = asked(False)
 
-    tab._on_submit()
+    drive(tab).submit()
 
     assert len(ask.calls) == 1 and service.submitted == []
     assert "Not queued" in tab.status_var.get()
 
     ask = asked(True)
-    tab._on_submit()
-    tab._on_submit()
+    drive(tab).submit()
+    drive(tab).submit()
 
     assert len(ask.calls) == 2, tab.status_var.get()
     assert [recorded_attestation(njr.extra_metadata) is not None for njr in service.submitted] == [

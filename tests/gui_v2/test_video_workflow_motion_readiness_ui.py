@@ -42,6 +42,7 @@ from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_PROMPT_ID,
 )
 from src.video.workflow_source_preparation import preview_declared_workflow_source
+from tests.helpers.video_tab_driver import drive, drive_part
 
 TI2V_ID = "wan22_ti2v_5b_i2v_v1"
 FFMPEG = resolve_ffmpeg_executable()
@@ -83,7 +84,9 @@ def _readiness(*, driving: bool = True, policy: Any = POLICY) -> dict[str, Any]:
     }
 
 
-def _facts(width: int = 480, height: int = 832, fps: float = 24.0, frames: int = 41) -> DrivingVideoFacts:
+def _facts(
+    width: int = 480, height: int = 832, fps: float = 24.0, frames: int = 41
+) -> DrivingVideoFacts:
     return DrivingVideoFacts(
         container_format="mov,mp4",
         codec_name="h264",
@@ -400,11 +403,15 @@ def _tab(tk_root, tmp_path, workflow=WAN_ANIMATE2_DRIVE_ID):
     app, controller, service = _app(tmp_path)
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
     tab.workflow_var.set(workflow)
-    tab._refresh_workspace_summary()
-    tab._readiness_opened = True  # V1-3: the driving-clip task shows the details when opened from the chip
+    drive(tab).refresh_summary()
+    drive(
+        tab
+    ).readiness_opened = (
+        True  # V1-3: the driving-clip task shows the details when opened from the chip
+    )
     panel = tab.motion_readiness_panel
     runner = _ManualRunner()
-    panel._runner = runner
+    drive_part(panel).runner = runner
     return tab, panel, runner, app, controller, service
 
 
@@ -454,8 +461,8 @@ def test_readiness_never_changes_the_prompt_or_the_submitted_form(tk_root, tmp_p
     tab, panel, runner, _app_stub, _controller, _service = _tab(tk_root, tmp_path)
     source = _image(tmp_path, (480, 832), "portrait.png")
     tab.set_source_image_path(str(source))
-    tab._set_text_value(tab.prompt_text, "A person in a studio. Camera locked.")
-    tab._set_text_value(tab.negative_prompt_text, "blurry")
+    drive(tab).set_text(tab.prompt_text, "A person in a studio. Camera locked.")
+    drive(tab).set_text(tab.negative_prompt_text, "blurry")
     before = tab.get_video_workflow_state(for_submission=True)
     panel.request_refresh(force=True)
     runner.drain()
@@ -507,7 +514,7 @@ def test_a_workflow_with_no_readiness_projection_leaves_the_panel_hidden(tk_root
     )
     panel = tab.motion_readiness_panel
     runner = _ManualRunner()
-    panel._runner = runner
+    drive_part(panel).runner = runner
     tab.set_source_image_path(str(_image(tmp_path, (60, 80), "a.png")))
     panel.request_refresh(force=True)
     assert runner.jobs == []
@@ -519,7 +526,12 @@ def test_an_unsupported_workflow_shows_the_honest_no_guidance_state(tk_root, tmp
     projection = {
         "source_preparation": None,
         "accepts_driving_video": False,
-        "driving_frame_consumption": {"verified": False, "reason": "", "rule": "", "runtime_revision": ""},
+        "driving_frame_consumption": {
+            "verified": False,
+            "reason": "",
+            "rule": "",
+            "runtime_revision": "",
+        },
         "guidance": {
             "mode": "unsupported",
             "supported": False,
@@ -535,16 +547,18 @@ def test_an_unsupported_workflow_shows_the_honest_no_guidance_state(tk_root, tmp
         tk_root, app_controller=_StubController(projection), app_state=SimpleNamespace()
     )
     panel = tab.motion_readiness_panel
-    panel._runner = _ManualRunner()
+    drive_part(panel).runner = _ManualRunner()
     panel.request_refresh(force=True)
     view = panel.last_view
     assert view is not None and view.guidance_supported is False
     assert view.guidance_title == "No motion guidance for this workflow"
     assert any("no accepted evidence" in line for line in view.guidance_lines)
-    assert panel._runner.jobs == []  # no preparation policy, so there is nothing to preview
+    assert (
+        drive_part(panel).runner.jobs == []
+    )  # no preparation policy, so there is nothing to preview
     # VID-UX-384: nothing to warn about in the Animate task, so the details stay behind the header chip ...
     assert not panel.grid_info()
-    tab._on_readiness_chip()  # ... until the operator opens them
+    drive(tab).on_readiness_chip()  # ... until the operator opens them
     assert panel.grid_info()
     text = panel.guidance_text.get("1.0", "end")
     assert "no accepted evidence" in text and "never edits your prompt" in text
@@ -553,7 +567,7 @@ def test_an_unsupported_workflow_shows_the_honest_no_guidance_state(tk_root, tmp
 @pytest.mark.gui
 def test_real_worker_runs_off_tk_and_results_render_on_the_tk_thread(tk_root, tmp_path):
     tab, panel, _runner, _app_stub, controller, _service = _tab(tk_root, tmp_path)
-    panel._runner = None  # real ThreadRegistry worker + TkUiDispatcher marshal
+    drive_part(panel).runner = None  # real ThreadRegistry worker + TkUiDispatcher marshal
     main = threading.get_ident()
     seen: dict[str, list[int]] = {"worker": [], "render": []}
     original = controller.preview_motion_source
@@ -574,7 +588,7 @@ def test_real_worker_runs_off_tk_and_results_render_on_the_tk_thread(tk_root, tm
     tab.set_source_image_path(str(source))
     panel.request_refresh(force=True)
     deadline = time.monotonic() + 15
-    while panel._session.busy and time.monotonic() < deadline:
+    while drive_part(panel).session.busy and time.monotonic() < deadline:
         tk_root.update()
         time.sleep(0.01)
     tk_root.update()
@@ -586,7 +600,7 @@ def test_real_worker_runs_off_tk_and_results_render_on_the_tk_thread(tk_root, tm
 @pytest.mark.gui
 def test_a_slow_worker_for_an_old_selection_cannot_overwrite_a_newer_one(tk_root, tmp_path):
     tab, panel, _runner, _app_stub, controller, _service = _tab(tk_root, tmp_path)
-    panel._runner = None
+    drive_part(panel).runner = None
     original = controller.preview_motion_source
     first_started = threading.Event()
     release_first = threading.Event()
@@ -611,7 +625,7 @@ def test_a_slow_worker_for_an_old_selection_cannot_overwrite_a_newer_one(tk_root
     panel.request_refresh(force=True)
     release_first.set()
     deadline = time.monotonic() + 20
-    while panel._session.busy and time.monotonic() < deadline:
+    while drive_part(panel).session.busy and time.monotonic() < deadline:
         tk_root.update()
         time.sleep(0.01)
     tk_root.update()
@@ -640,9 +654,11 @@ def test_panel_lives_in_the_scrolled_body_and_thumbnails_wrap(tk_root, tmp_path)
     while node is not None:
         chain.append(node)
         node = getattr(node, "master", None)
-    assert tab._create_view.right_scroll.inner in chain  # reachable by scrolling, never clipped
+    assert (
+        drive(tab).create_view.right_scroll.inner in chain
+    )  # reachable by scrolling, never clipped
 
-    session = panel._session
+    session = drive_part(panel).session
     [work] = session.refresh(
         source_path="",
         video_path="clip.mp4",
@@ -656,16 +672,20 @@ def test_panel_lives_in_the_scrolled_body_and_thumbnails_wrap(tk_root, tmp_path)
         work,
         WorkOutcome(
             value=DrivingVideoInspection(
-                path="clip.mp4", status="ok", facts=inspection.facts, frames=frames, requested_frames=3
+                path="clip.mp4",
+                status="ok",
+                facts=inspection.facts,
+                frames=frames,
+                requested_frames=3,
             )
         ),
     )
     panel.render()
-    assert len(panel._thumb_labels) == 3
+    assert len(drive_part(panel).thumb_labels) == 3
     for width, expected_columns in ((900, 3), (200, 1)):
         panel.frames_frame.winfo_width = lambda w=width: w  # type: ignore[method-assign]
-        panel._layout_frames()
-        columns = {label.grid_info()["column"] for label in panel._thumb_labels}
+        drive_part(panel).layout_frames()
+        columns = {label.grid_info()["column"] for label in drive_part(panel).thumb_labels}
         assert max(columns) + 1 <= expected_columns
 
 
@@ -674,21 +694,34 @@ def test_panel_lives_in_the_scrolled_body_and_thumbnails_wrap(tk_root, tmp_path)
 def test_a_real_driving_clip_is_inspected_and_rendered(tk_root, tmp_path):
     clip = tmp_path / "drive.mp4"
     subprocess.run(
-        [str(FFMPEG), "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30",
-         "-t", "2", "-pix_fmt", "yuv420p", str(clip)],
+        [
+            str(FFMPEG),
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=320x180:rate=30",
+            "-t",
+            "2",
+            "-pix_fmt",
+            "yuv420p",
+            str(clip),
+        ],
         check=True,
         capture_output=True,
         timeout=120,
     )
     before = clip.read_bytes()
     tab, panel, runner, *_ = _tab(tk_root, tmp_path)
-    panel._runner = None
+    drive_part(panel).runner = None
     source = _image(tmp_path, (480, 832), "a.png")
     tab.set_source_image_path(str(source))
     tab.pose_video_var.set(str(clip))
     panel.request_refresh(force=True)
     deadline = time.monotonic() + 30
-    while panel._session.busy and time.monotonic() < deadline:
+    while drive_part(panel).session.busy and time.monotonic() < deadline:
         tk_root.update()
         time.sleep(0.01)
     tk_root.update()
@@ -724,7 +757,7 @@ def test_a_declined_source_preview_never_blocks_queueing_the_same_source(
     assert "experimental" in tab.queue_block_reason_var.get().lower()
 
     tab.pose_video_var.set(str(clip))
-    tab._set_text_value(tab.prompt_text, "A person in a studio")
+    drive(tab).set_text(tab.prompt_text, "A person in a studio")
     form = tab.get_video_workflow_state(for_submission=True)
     job_id = controller.submit_video_workflow_job(source_image_path=source, form_data=form)
     assert job_id and len(service.calls) == 1

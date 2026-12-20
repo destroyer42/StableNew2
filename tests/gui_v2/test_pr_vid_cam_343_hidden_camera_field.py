@@ -14,6 +14,7 @@ import pytest
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.video.video_workflow_njr_builder import _normalize_camera_intent
 from tests.helpers.make_video_313 import make_app, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -28,28 +29,28 @@ def tab(tk_root, tmp_path):
 
 def _camera_rows_shown(tab) -> list[bool]:
     tab.update_idletasks()
-    return [bool(widget.winfo_manager()) for widget in tab._camera_rows]
+    return [bool(widget.winfo_manager()) for widget in drive(tab).camera_rows]
 
 
 def test_camera_rows_exist_but_are_hidden_without_a_declaration(tab) -> None:
-    assert len(tab._camera_rows) == 4  # two labels and two inputs
-    tab._apply_workflow_capabilities({"form_visibility": {"depth_conditioning": True}})
+    assert len(drive(tab).camera_rows) == 4  # two labels and two inputs
+    drive(tab).apply_workflow_capabilities({"form_visibility": {"depth_conditioning": True}})
     assert tab.conditioning_section.winfo_manager() == "grid"  # depth still has its section
     assert not any(_camera_rows_shown(tab))
 
 
 def test_camera_rows_show_only_for_a_workflow_that_declares_camera_intent(tab) -> None:
-    tab._apply_workflow_capabilities({"form_visibility": {"camera_intent": True}})
+    drive(tab).apply_workflow_capabilities({"form_visibility": {"camera_intent": True}})
     assert all(_camera_rows_shown(tab))
-    tab._apply_workflow_capabilities({"form_visibility": {"camera_intent": False}})
+    drive(tab).apply_workflow_capabilities({"form_visibility": {"camera_intent": False}})
     assert not any(_camera_rows_shown(tab))
 
 
 def test_stored_camera_values_are_kept_while_the_rows_are_hidden(tab) -> None:
     tab.camera_preset_var.set("orbit_left")
-    tab._apply_workflow_capabilities({"form_visibility": {"depth_conditioning": True}})
+    drive(tab).apply_workflow_capabilities({"form_visibility": {"depth_conditioning": True}})
     assert tab.camera_preset_var.get() == "orbit_left"
-    tab._refresh_conditioning_status({"form_visibility": {"depth_conditioning": True}})
+    drive(tab).refresh_conditioning_status({"form_visibility": {"depth_conditioning": True}})
     assert "camera" not in tab.conditioning_section.header_text()
 
 

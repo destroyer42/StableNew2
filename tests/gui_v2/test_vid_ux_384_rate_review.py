@@ -17,6 +17,7 @@ from src.gui.views.video_workflow_rate_review_v2 import (
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.video.video_eval_catalog import RunEntry
 from tests.helpers.make_video_313 import make_app, make_window
+from tests.helpers.video_tab_driver import drive, drive_part
 
 pytestmark = pytest.mark.gui
 
@@ -108,10 +109,10 @@ def test_section_lives_in_the_evaluate_view_and_tracks_the_selected_run(env):
     assert str(tab.evaluate_view.rate_heading.cget("text")) == "Rate & review"
     assert tab.rate_review.status_var.get() == NO_RUN_TEXT
     run = _run()
-    tab.eval_panel._runs = [run]
+    drive_part(tab.eval_panel).runs = [run]
     tab.eval_panel.run_combo["values"] = [run.label]
     tab.eval_panel.run_combo.current(0)
-    tab.eval_panel._on_selection()
+    drive_part(tab.eval_panel).on_selection()
     assert tab.eval_panel.selected_run() is run
     assert "rated 1 of 4 clips" in tab.rate_review.status_var.get()
 
@@ -142,6 +143,6 @@ def test_readiness_chip_does_not_repeat_the_source_prefix_and_sits_beside_queue(
     tab = env.tab
     # VUX-2: the chip sits among the Run summary's buttons, before Queue; the status has the line under them, so a
     # long status never squeezes the chip.
-    order = tab._action_bar.pack_slaves()
+    order = drive(tab).action_bar.pack_slaves()
     assert order.index(tab.readiness_chip) < order.index(tab.queue_workflow_button)
-    assert tab.status_label.master is not tab._action_bar
+    assert tab.status_label.master is not drive(tab).action_bar
