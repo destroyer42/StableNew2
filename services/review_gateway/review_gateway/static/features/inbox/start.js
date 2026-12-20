@@ -4,7 +4,9 @@ import { ratingsClaimed } from "../../core/clipchips.js";
 import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { route } from "../../core/router.js";
+import { row } from "../../core/kit/row.js";
 import { segmented } from "../../core/kit/segmented.js";
+import { lastPlace, openPlace } from "../../core/place.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { setFilter } from "../../core/store.js";
 
@@ -27,6 +29,13 @@ export function filterCounts(sections, totals) {
 
 // The stream a filter opens. Clips are their own section's stream.
 const STREAM = { all: "all", clip: `all:${CLIPS}` };
+
+// PHONE-UX-17C: back to the run and the picture the owner left.
+function continueRow() {
+  const place = lastPlace();
+  if (!place) return null;
+  return row({ title: t("inbox.continue"), detail: place.name, iconName: "next", hook: "inbox.continue", onClick: () => openPlace(place) });
+}
 
 export function reviewStart(sections, totals) {
   if (!totals.unreviewed) return [];
@@ -56,5 +65,6 @@ export function reviewStart(sections, totals) {
   return [
     filter,
     count ? el("button", { type: "button", class: "primary wide", text: t("inbox.review_all", { n: count }), onclick: open, hook: "inbox.review-all" }) : null,
+    continueRow(),
   ];
 }

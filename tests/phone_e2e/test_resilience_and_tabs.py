@@ -110,7 +110,8 @@ def test_the_to_rate_tab_saves_an_answer_and_submits(phone, gateway) -> None:
 def test_the_update_screen_shows_when_the_pc_last_reported(phone, gateway) -> None:
     gateway.pc_status(HEAD, MAIN)
     pair(phone, gateway, scopes=("review", "queue", "admin"))
-    phone.get_by_role("button", name="Update the PC…").click()
+    hook(phone, "tabs.more").click()
+    hook(phone, "status.update-pc").click()
     report = phone.locator(".run.pc")
     expect(report).to_contain_text("PC last reported")
     expect(report).to_contain_text(f"Running main at {HEAD[:10]}")

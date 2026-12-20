@@ -4,12 +4,13 @@ import { ApiError, api, idempotencyKey } from "./api.js";
 import { bus } from "./bus.js";
 import { el, toast } from "./dom.js";
 import { LABELS, t } from "./labels.js";
+import { undoSeconds } from "./prefs.js";
 import { currentTriage, findItem, key, noteDecided } from "./store.js";
 import { countBox, countDown } from "./undocount.js";
 
-// PHONE-FAST: the last decision stays on the phone this long, so it can be undone. REVIEW-LANES: a chip that edits it
+// PHONE-FAST: the last decision stays on the phone as long as Settings says, so it can be undone. REVIEW-LANES: a chip that edits it
 // starts the wait again, but never beyond HOLD_MAX_MS from the decision.
-const UNDO_MS = 8000;
+const undoMs = () => undoSeconds() * 1000;
 const HOLD_MAX_MS = 30000;
 // REVIEW-LANES 4.1: what a decision may carry besides its verdict, favourite and tags (pair: its stage group, 3.9).
 const REVIEW_FIELDS = ["reasons", "note", "lane", "lists_revision", "pair", "clip_review"];
@@ -92,17 +93,18 @@ let undoable = null; // { keys, before, at, started, until, timer }
 export function decideUndoably(choices, by = "") {
   releaseHeld();
   const started = Date.now();
+  const hold = undoMs();
   const keys = [];
   const before = [];
   for (const [item, verdict, favorite, tags, extra] of choices) {
     const copies = [item, ...findItem(key(item))];
     before.push(...copies.map((copy) => [copy, copy.decision, copy.state, copy.reason_code]));
-    keys.push(queueDecision(item, verdict, favorite, tags, started + UNDO_MS, extra));
+    keys.push(queueDecision(item, verdict, favorite, tags, started + hold, extra));
     for (const copy of copies) Object.assign(copy, { decision: item.decision, state: item.state, reason_code: null });
   }
   const triage = currentTriage();
   const at = triage ? { runId: triage.runId, libraryId: triage.list[triage.index].library_id } : null;
-  undoable = { keys, before, at, started, until: started + UNDO_MS, timer: setTimeout(releaseHeld, UNDO_MS) };
+  undoable = { keys, before, at, started, until: started + hold, timer: setTimeout(releaseHeld, hold) };
   showUndo(true);
   bus.emit("decision:held", keys, by);
   return keys;
@@ -111,7 +113,7 @@ export function decideUndoably(choices, by = "") {
 // REVIEW-LANES 3.1: a chip changes a decision still held for Undo in place: the same record and idempotency key, so
 // nothing more is sent. The hold starts again, up to HOLD_MAX_MS from the decision. False when it is no longer held.
 export function amendHeld(idempotency, change) {
-  const until = undoable ? Math.min(Date.now() + UNDO_MS, undoable.started + HOLD_MAX_MS) : 0;
+  const until = undoable ? Math.min(Date.now() + undoMs(), undoable.started + HOLD_MAX_MS) : 0;
   const held = readList(QUEUE_KEY).find((e) => e.idempotency_key === idempotency && e.held_until > Date.now());
   if (!undoable || !held || !undoable.keys.includes(idempotency) || until <= Date.now()) return false;
   const amended = { ...held, ...decisionOf({ ...held, ...change }), held_until: until };
