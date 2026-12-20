@@ -1,5 +1,7 @@
 # IMG-IDEOGRAM46: Ideogram 4.6 dev (int8) text-to-image on the managed ComfyUI
 
+Status: open
+
 ## What shipped
 - Profile `ideogram_46_dev_int8_comfy` v1 (`src/image_backends/comfy_ideogram46_profile.py`), frozen graphs and install check
   (`comfy_ideogram46_graphs.py`), and the backend leg (`comfy_ideogram46_leg.py`, a mixin of `ComfyImageBackend`, branched

@@ -17,7 +17,7 @@ Modules, or a file named without its folder: run `tools/generate_code_map.py`. S
 | Update and restart | `src/app/live_update.py`, `scripts/update_and_restart.ps1`; [closed app](runbooks/live_update_headless.md) |
 | PromptPacks, matrix | `docs/Subsystems/PromptPacks/PROMPTPACKS_AND_PROMPTING.md`; `src/pipeline/prompt_pack_job_builder.py`, `src/randomizer/` |
 | Prompt adaptation | `src/prompting/`, `docs/Subsystems/Prompting/` |
-| Image backends, model profiles | `docs/Subsystems/Image/IMAGE_PIPELINE.md`, `MODEL_PROFILES.md`; `src/image_backends/model_policy.py` |
+| Image backends, model profiles | `docs/Subsystems/Image/IMAGE_PIPELINE.md`, `MODEL_PROFILES.md`; `src/image_backends/model_policy.py`; [Ideogram 4.6 on Comfy](work_packages/IMG-IDEOGRAM46_comfy_text_to_image.md) |
 | Assets | `src/assets/registry.py`, `resource_readiness.py` |
 | ControlNet, ADetailer | `src/conditioning/`, `src/pipeline/controlnet_compile.py`, `adetailer_contract.py` |
 | WebUI process, GPU loss | `docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`; `webui_process_manager.py`, `gpu_loss_coordinator.py`, [fault drills](runbooks/fault_drills.md) |
