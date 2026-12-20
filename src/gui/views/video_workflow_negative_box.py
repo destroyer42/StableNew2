@@ -1,4 +1,4 @@
-"""The Video Workflow tab's negative box: shown only for an engine that reads it, locked with a note at CFG 1."""
+"""The Video Workflow tab's negative box: shown only for an engine that reads it, with a note at CFG 1 saying it does nothing (kept editable so saved values still load)."""
 
 from __future__ import annotations
 
@@ -15,10 +15,8 @@ def show_negative_box(
 ) -> None:
     """``widgets`` are the label, the text box and the hint; ``projection`` is the engine's ``operator_projection``."""
 
-    label, text, hint = widgets
+    _label, _text, hint = widgets
     for widget in widgets:
         widget.grid() if visible else widget.grid_remove()
     no_effect = negative_prompt_has_no_effect(projection)
-    text.configure(state="disabled" if no_effect else "normal")
     hint.configure(text=NEGATIVE_NO_EFFECT_NOTE if no_effect else _HINT)
-    del label
