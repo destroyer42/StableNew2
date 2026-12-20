@@ -26,6 +26,15 @@ class DummyAdapter:
         return list(self._samplers)
 
 
+@pytest.fixture(autouse=True)
+def _no_installed_backend_models(monkeypatch):
+    """The panel appends models found in this PC's own model folders (Ideogram 4); a test must not depend on them."""
+
+    from src.image_backends import model_backend_routing
+
+    monkeypatch.setattr(model_backend_routing, "offered_backend_models", lambda: ())
+
+
 @pytest.fixture
 def tk_root():
     try:

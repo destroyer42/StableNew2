@@ -46,7 +46,7 @@ _TRAILING = re.compile(r"\s//\s.*$")
 _QUOTED = r"(?:\"([^\"\\\n]*)\"|'([^'\\\n]*)'|`([^`\\\n]*)`)"
 #: A noun handed to a count helper (plural(n, "job")) is shown on screen, even as one bare lowercase word.
 _HELPER_NOUNS = re.compile(
-    r"\b(?:plural|pluralize|countLabel)\w*\([^\"'`]*?,\s*"
+    r"\b(?:plural|pluralize|countLabel|countOf|countText)\w*\([^\"'`;]*?,\s*"
     + _QUOTED
     + r"(?:\s*,\s*"
     + _QUOTED
@@ -82,13 +82,15 @@ def _module_texts(source: str):
 
 
 def _helper_nouns(source: str):
-    for number, line in enumerate(source.splitlines(), 1):
-        if _SKIPPED.match(line) or "const plural" in line:
-            continue
-        for match in _HELPER_NOUNS.finditer(_TRAILING.sub("", line)):
-            for text in match.groups():
-                if text:
-                    yield number, text
+    # The whole file at once, so a call written over several lines counts too; the line is the noun's own.
+    code = "\n".join(
+        "" if _SKIPPED.match(line) or "const plural" in line else _TRAILING.sub("", line)
+        for line in source.splitlines()
+    )
+    for match in _HELPER_NOUNS.finditer(code):
+        for group, text in enumerate(match.groups(), 1):
+            if text:
+                yield code.count("\n", 0, match.start(group)) + 1, text
 
 
 def test_no_label_holds_a_retired_word() -> None:
@@ -129,6 +131,14 @@ def test_a_banned_noun_only_through_the_count_helper_is_caught() -> None:
     assert nouns == ["image", "video", "videos"]
     assert [text for text in nouns if retired_word(text)] == nouns
     assert list(_module_texts('plural(count, "image")')) == []  # the old guard never saw it
+
+
+def test_a_banned_noun_in_a_call_over_several_lines_is_caught() -> None:
+    bad = 'toast(\n  plural(\n    items.length, // how many\n    "image",\n    "images",\n  ),\n);'
+    assert list(_helper_nouns(bad)) == [(4, "image"), (5, "images")]
+    split = 'countOf(n, "video");\ncountText(\n  n,\n  "clip",\n);'
+    assert list(_helper_nouns(split)) == [(1, "video"), (4, "clip")]
+    assert list(_helper_nouns('countText(lane);\nsend(a, "image");')) == []
 
 
 def test_an_allowed_noun_through_the_count_helper_passes() -> None:
