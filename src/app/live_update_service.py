@@ -189,8 +189,9 @@ class LiveUpdateService:
             )
 
         now = self._clock()
+        update_id = uuid.uuid4().hex
         intent = {
-            "update_id": uuid.uuid4().hex,
+            "update_id": update_id,
             "source": source,
             "record_id": record_id,
             "old_sha": check.old_sha,
@@ -212,7 +213,7 @@ class LiveUpdateService:
                     self._pid,
                     check.old_sha,
                     check.target_sha,
-                    intent["update_id"],
+                    update_id,
                 )
             )
         except (OSError, ValueError) as error:
@@ -226,7 +227,7 @@ class LiveUpdateService:
                 check.old_sha,
                 check.target_sha,
                 str(error),
-                update_id=intent["update_id"],
+                update_id=update_id,
             )
         log.info(
             "Live update: restarting to move %s -> %s", check.old_sha[:12], check.target_sha[:12]
