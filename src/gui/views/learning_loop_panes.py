@@ -325,7 +325,10 @@ class LoopPanes:
 
         kind = proposal.kind if proposal else ""
         can_test = (
-            self._tester is not None and self._starts is not None and bool(self._starts(proposal))
+            proposal is not None
+            and self._tester is not None
+            and self._starts is not None
+            and bool(self._starts(proposal))
         )
         allowed = {
             KIND_MAKE_DEFAULT: True,
@@ -405,11 +408,13 @@ class LoopPanes:
             return
 
         def queue_it() -> str:
-            return tester.admit(
-                pending,
-                lambda proposal, experiment, receipt: loop.record_test(
-                    proposal, experiment, receipt=receipt, channel=CHANNEL_DESKTOP
-                ),
+            return str(
+                tester.admit(
+                    pending,
+                    lambda proposal, experiment, receipt: loop.record_test(
+                        proposal, experiment, receipt=receipt, channel=CHANNEL_DESKTOP
+                    ),
+                )
             )
 
         self._run(queue_it, "Queueing the test...")
