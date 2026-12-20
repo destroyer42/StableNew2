@@ -176,7 +176,7 @@ and Queue live in `src/controller/app_controller_services/pack_model_batch_servi
   still queue. A Klein checkpoint that needs a LoRA selection review is one example: the batch has no selection
   review.
 - **Warnings and time.** N1 warnings are collected once across the batch. The ETA is the Queue's
-  `DurationStatsService` estimate per stage chain, with per-stage defaults when there is no history.
+  `DurationStatsService` estimate. A job with no similar recent run adds nothing, and the summary says so.
 - **Queueing.** Queue stamps `provenance.metadata.batch` (`stablenew.batch.v1`: `batch_id`, `name`, the cell's pack
   and model with the N12 `model_key` and the recipe it used, `settings`, `cells`, `jobs`) and makes one `_submit_normalized_jobs` call, which sorts by
   model, freezes the warnings and calls `JobService.submit_njrs` (all or none). `batch_identity` reads the stamp
