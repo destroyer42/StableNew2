@@ -169,8 +169,11 @@ def test_a_folder_that_breaks_the_format_is_refused_and_nothing_is_registered(
 def test_registering_again_is_a_no_op_and_another_task_id_is_a_new_sitting(tmp_path: Path) -> None:
     root, registry = _folder(tmp_path), tmp_path / "registry"
     assert _register(root, registry) == 0
+    path, spec = _only(registry)
+    earlier = {**spec.data, "created_at": "2026-01-01T00:00:00+00:00"}  # registered a while ago
+    path.write_text(json.dumps(earlier), encoding="utf-8")
     assert _register(root, registry) == 0
-    assert len(load_rating_specs(registry)) == 1
+    assert _only(registry)[1].data["created_at"] == earlier["created_at"]
 
 
 def test_the_registered_sitting_takes_answers_into_ranking_csv_beside_the_pictures(
