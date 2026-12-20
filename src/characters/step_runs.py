@@ -167,7 +167,12 @@ def current_run(run: StepRun, lookup: JobLookup | None) -> StepRun:
         return replace(run, reason=stale)
     try:
         known = lookup(run.job_ids)
-    except (OSError, sqlite3.Error, RuntimeError, ValueError):  # an unreadable history is said, never guessed
+    except (
+        OSError,
+        sqlite3.Error,
+        RuntimeError,
+        ValueError,
+    ):  # an unreadable history is said, never guessed
         return replace(run, reason=stale)
     states = [str(known.get(job_id, "missing")) for job_id in run.job_ids]
     if any(state in ("queued", "running") for state in states):
