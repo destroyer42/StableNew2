@@ -1,0 +1,210 @@
+"""Retention for the managed ComfyUI runtime's input folder (COMFY-INPUT-RETENTION).
+
+Every clip job uploads its inputs (start pictures, last frames, driving clips) into
+``<runtime_dir>/input`` and nothing ever removed them; ComfyUI stats every file there on each
+``/object_info``, so a large folder made readiness time out. This deletes files whose mtime is older
+than ``launch_policy.input_retention_days`` (default 7) in ``config/managed_comfy_runtime.json``.
+
+Safety rules, all covered by tests: only regular files are deleted; symlinks and junctions are never
+followed or removed; nothing outside the input folder is touched; ``example.png`` and ComfyUI's own
+top-level ``3d/`` folder are kept; a file that cannot be deleted is logged and skipped. Uploads
+overwrite (fresh mtime), so a file a current job needs is never older than the cutoff.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import stat
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from src.video.managed_comfy_runtime import (
+    MANAGED_COMFY_MANIFEST_PATH,
+    ManagedComfyContractError,
+    _expand,
+    load_managed_comfy_contract,
+)
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_RETENTION_DAYS = 7
+#: Top-level names ComfyUI itself ships or owns in its input folder.
+KEEP_TOP_LEVEL_FILES = frozenset({"example.png"})
+KEEP_TOP_LEVEL_DIRS = frozenset({"3d"})
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+
+
+@dataclass(frozen=True)
+class InputRetentionResult:
+    deleted: int = 0
+    bytes_freed: int = 0
+    skipped: int = 0
+    aborted: bool = False
+    dry_run: bool = False
+    input_dir: str = ""
+
+    def summary(self) -> str:
+        verb = "would delete" if self.dry_run else "deleted"
+        tail = " (stopped early: a job started)" if self.aborted else ""
+        return (
+            f"ComfyUI input retention: {verb} {self.deleted} file(s), "
+            f"{self.bytes_freed / (1024 * 1024):.1f} MB; {self.skipped} could not be deleted{tail}"
+        )
+
+
+def _is_link(st: os.stat_result, entry: os.DirEntry[str]) -> bool:
+    if entry.is_symlink() or stat.S_ISLNK(st.st_mode):
+        return True
+    if getattr(st, "st_file_attributes", 0) & _FILE_ATTRIBUTE_REPARSE_POINT:
+        return True  # NTFS junction or other reparse point
+    is_junction = getattr(entry, "is_junction", None)
+    return bool(is_junction()) if callable(is_junction) else False
+
+
+def _is_link_path(path: Path) -> bool:
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return (
+        stat.S_ISLNK(st.st_mode)
+        or bool(getattr(st, "st_file_attributes", 0) & _FILE_ATTRIBUTE_REPARSE_POINT)
+        or os.path.isjunction(path)
+    )
+
+
+def prune_comfy_input(
+    input_dir: str | os.PathLike[str],
+    *,
+    max_age_days: float = DEFAULT_RETENTION_DAYS,
+    now: float | None = None,
+    dry_run: bool = False,
+    should_continue: Callable[[], bool] | None = None,
+) -> InputRetentionResult:
+    """Delete regular files under ``input_dir`` older than ``max_age_days``; never raises for one file.
+
+    ``should_continue`` is polled before every deletion; returning False stops the sweep (used so a
+    clip job that starts mid-sweep is never raced).
+    """
+
+    root = Path(input_dir)
+    shown = str(root)
+    if max_age_days <= 0:
+        return InputRetentionResult(dry_run=dry_run, input_dir=shown)
+    if not root.is_dir() or _is_link_path(root):
+        logger.warning("ComfyUI input retention skipped: %s is not a plain directory", root)
+        return InputRetentionResult(dry_run=dry_run, input_dir=shown)
+    cutoff = (time.time() if now is None else now) - max_age_days * 86400.0
+    deleted = freed = skipped = 0
+    aborted = False
+    pending: list[tuple[str, bool]] = [(str(root), True)]
+    while pending and not aborted:
+        directory, top = pending.pop()
+        try:
+            with os.scandir(directory) as scan:
+                entries = list(scan)
+        except OSError as exc:
+            logger.warning("ComfyUI input retention cannot read %s: %s", directory, exc)
+            skipped += 1
+            continue
+        for entry in entries:
+            try:
+                st = entry.stat(follow_symlinks=False)
+                if _is_link(st, entry):
+                    continue
+                if stat.S_ISDIR(st.st_mode):
+                    if not (top and entry.name in KEEP_TOP_LEVEL_DIRS):
+                        pending.append((entry.path, False))
+                    continue
+                if not stat.S_ISREG(st.st_mode):
+                    continue
+                if top and entry.name in KEEP_TOP_LEVEL_FILES:
+                    continue
+                if st.st_mtime >= cutoff:
+                    continue
+                if should_continue is not None and not should_continue():
+                    aborted = True
+                    break
+                if not dry_run:
+                    os.unlink(entry.path)
+                deleted += 1
+                freed += st.st_size
+            except OSError as exc:
+                skipped += 1
+                logger.warning("ComfyUI input retention could not delete %s: %s", entry.path, exc)
+    result = InputRetentionResult(deleted, freed, skipped, aborted, dry_run, shown)
+    logger.info(result.summary())
+    return result
+
+
+def configured_input_dir_and_days(
+    manifest_path: Path = MANAGED_COMFY_MANIFEST_PATH,
+) -> tuple[Path, int]:
+    """``<runtime_dir>/input`` exactly as ``build_managed_launch_command`` builds it, and the days."""
+
+    contract = load_managed_comfy_contract(manifest_path)
+    return _expand(contract.default_runtime_dir) / "input", contract.input_retention_days
+
+
+_RUN_LOCK = threading.Lock()
+
+
+def run_input_retention(
+    is_busy: Callable[[], bool], *, trigger: str = ""
+) -> InputRetentionResult | None:
+    """One sweep of the configured folder unless a job is running or another sweep is under way."""
+
+    if not _RUN_LOCK.acquire(blocking=False):
+        return None
+    try:
+        if is_busy():
+            return None
+        try:
+            input_dir, days = configured_input_dir_and_days()
+        except ManagedComfyContractError as exc:
+            logger.warning("ComfyUI input retention skipped (%s): %s", trigger, exc)
+            return None
+        return prune_comfy_input(
+            input_dir, max_age_days=days, should_continue=lambda: not is_busy()
+        )
+    except (OSError, RuntimeError, ValueError):  # housekeeping must never disturb the queue
+        logger.warning("ComfyUI input retention failed (%s)", trigger, exc_info=True)
+        return None
+    finally:
+        _RUN_LOCK.release()
+
+
+def schedule_input_retention(
+    job_service: object | None,
+    spawn: Callable[..., object],
+    *,
+    trigger: str,
+) -> bool:
+    """Start a sweep on a registry-tracked thread; ``False`` when it was not scheduled.
+
+    Under pytest it never runs, so no test can sweep the operator's real runtime folder.
+    """
+
+    if job_service is None or "PYTEST_CURRENT_TEST" in os.environ:
+        return False
+    from src.queue.job_model import JobStatus
+
+    def _busy() -> bool:
+        try:
+            return bool(job_service.job_queue.list_jobs(status_filter=JobStatus.RUNNING))  # type: ignore[attr-defined]
+        except (AttributeError, TypeError, RuntimeError, OSError):  # unknown state counts as busy
+            return True
+
+    spawn(
+        run_input_retention,
+        args=(_busy,),
+        kwargs={"trigger": trigger},
+        name="ComfyInputRetention",
+        daemon=False,
+        purpose="Delete ComfyUI input copies older than the retention window",
+    )
+    return True
