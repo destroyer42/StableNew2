@@ -103,7 +103,7 @@ def _file_name(location: Any) -> str:
     """The name ComfyUI lists the file under: its path below the loras folder, with the extension."""
 
     try:
-        return location.path.relative_to(location.root).as_posix()
+        return str(location.path.relative_to(location.root).as_posix())
     except (AttributeError, ValueError):
         return str(getattr(getattr(location, "path", None), "name", "") or "")
 

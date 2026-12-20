@@ -103,9 +103,10 @@ class LtxLoraPanel(ttk.Frame):
         try:
             if slots:
                 values = list(self.combo.cget("values") or ())
-                if slots[0].get("name") not in values:
-                    self.combo.configure(values=[*values, slots[0].get("name")])
-                self.name_var.set(str(slots[0].get("name")))
+                chosen = str(slots[0].get("name"))
+                if chosen not in values:
+                    self.combo.configure(values=[*values, chosen])
+                self.name_var.set(chosen)
                 number = slots[0].get("strength")
                 self.strength_var.set("" if number in (None, "") else f"{float(number):g}")
             else:
@@ -116,8 +117,8 @@ class LtxLoraPanel(ttk.Frame):
         self._changed()
 
     def summary(self) -> list[str]:
-        slot = (self.value() or [None])[0]
-        return [] if slot is None else [f"LoRA {slot['name']} {slot['strength'] or 'default'}"]
+        slots = self.value() or []
+        return [f"LoRA {slots[0]['name']} {slots[0]['strength'] or 'default'}"] if slots else []
 
     def _changed(self) -> None:
         if not self._writing:
