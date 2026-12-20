@@ -3,6 +3,7 @@
 
 import { api } from "../../core/api.js";
 import { el, show } from "../../core/dom.js";
+import { t } from "../../core/labels.js";
 import { flush } from "./answers.js";
 import { REFUSALS, closeTask, showTask } from "./task.js";
 
@@ -15,9 +16,9 @@ const STATES = {
   done: "done",
 };
 
-// --- the entry on the home screen -------------------------------------------------------------------------------------
+// --- the entries under More and on home -------------------------------------------------------------------------------------
 
-// The navigation hook: a full-width "To rate" button with the open count as its badge, for the home screen. On a
+// A full-width "To rate" button with the open count as its badge, for More. On a
 // gateway without rating tasks it hides itself and calls ``unavailable``.
 export function entry(unavailable = () => {}) {
   const count = el("span", { class: "rt-count", hidden: "" });
@@ -38,6 +39,17 @@ export function entry(unavailable = () => {}) {
   );
   return open;
 }
+
+// The entry on home's "Needs you" strip: only while something waits, and never on a gateway without rating tasks.
+export const toRate = () =>
+  api("/api/rating/tasks").then(
+    ({ waiting }) =>
+      waiting ? { title: t("rating.waiting", { n: waiting }), iconName: "select", hook: "rating.needs", to: "#/rate" } : null,
+    (error) => {
+      if (error.status !== 404) throw error;
+      return null;
+    },
+  );
 
 // --- the list -------------------------------------------------------------------------------------------------
 

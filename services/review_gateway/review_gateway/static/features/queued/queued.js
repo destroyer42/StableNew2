@@ -8,12 +8,13 @@
 import { api } from "../../core/api.js";
 import { REWORK, refreshSection } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
+import { bus } from "../../core/bus.js";
 import { QUEUE_KEY, isRequest, readList } from "../../core/outbox.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
 import { allItems, currentTriage, key, needsReview } from "../../core/store.js";
 import { since } from "../../core/text.js";
-import { setSent } from "../../core/unsent.js";
+import { setRequests } from "../../core/unsent.js";
 
 const CATALOG_KEY = "rg.catalog";
 const SEEN_KEY = "rg.pcSeen";
@@ -107,8 +108,13 @@ function answered() {
   return (latest ? latest.requests : []).filter((e) => e.state !== "pending" && !gone.has(e.record_id));
 }
 
-const pendingCount = () =>
-  (latest ? latest.requests.filter((e) => e.state === "pending").length : 0) + unsent().length;
+// PHONE-UX-14C: an answer the owner should act on: a refusal, or a request the PC took with a warning, which nobody has
+// seen yet because the PC was away when it was made.
+const warned = (entry) => Boolean(entry.receipt?.action_summary?.warnings?.length);
+const needsOwner = () => answered().filter((e) => e.state === "refused" || warned(e));
+
+const pending = () => (latest ? latest.requests.filter((e) => e.state === "pending") : []);
+const pendingCount = () => pending().length + unsent().length;
 
 // PHONE-STUCK: with nothing waiting, what is left is named as answered, never "from PC" beside a waiting list.
 function rowText() {
@@ -126,7 +132,8 @@ const waitingRow = () =>
 function badge() {
   const row = document.getElementById("waiting-row");
   if (row) row.textContent = rowText();
-  setSent(latest ? latest.requests.filter((e) => e.state === "pending").length : 0); // the header chip
+  setRequests({ needs: needsOwner().length, sent: pending().length }); // the header chip
+  bus.emit("requests:changed");
 }
 
 const waitingOn = (item) => Boolean(item.waiting && item.waiting.length);
@@ -177,6 +184,8 @@ export {
   mark,
   suffix,
   waitingRow,
+  needsOwner,
+  pending,
   copiesOf,
   onScreen,
   noteWaiting,

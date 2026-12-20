@@ -34,7 +34,7 @@ export default {
   id: "poseset",
   order: 76, // after the engine sheet (74) and the Queue tab (75)
   start({ bus, slots }) {
-    slots.contribute("more.rows", row);
+    slots.contribute("more.rows", () => ({ group: "pc", row: row() }));
     slots.contribute("home.prepare", () => void sync());
     bus.on("app:started", sync);
     bus.on("app:refresh", sync);

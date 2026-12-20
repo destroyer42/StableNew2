@@ -1,8 +1,8 @@
-// To rate (RG-170): a row under More since PHONE-NAV (owner, 2026-11-29), and the entry on the home screen. Its
-// addresses are as they were, so links into a set still open it.
+// To rate (RG-170): a row under More since PHONE-NAV (owner, 2026-11-29), and on the home screen's "Needs you"
+// strip while something waits. Its addresses are as they were, so links into a set still open it.
 
 import { flush } from "./answers.js";
-import { entry, route } from "./rating.js";
+import { entry, route, toRate } from "./rating.js";
 
 export default {
   id: "rating",
@@ -21,7 +21,7 @@ export default {
       const button = entry(() => button.remove());
       return button;
     };
-    slots.contribute("more.rows", shown);
-    slots.contribute("home.top", shown);
+    slots.contribute("more.rows", () => ({ group: "improve", row: shown() }));
+    slots.contribute("home.needs", toRate);
   },
 };

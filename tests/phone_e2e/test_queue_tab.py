@@ -154,6 +154,7 @@ def test_the_sections_are_in_order_with_today_apart_from_earlier(phone, gateway)
     assert order == [
         "queue.section-pc",
         "row 0",
+        "queue.section-phone",
         "queued.waiting",
         "queue.section-next",
         "row 1",

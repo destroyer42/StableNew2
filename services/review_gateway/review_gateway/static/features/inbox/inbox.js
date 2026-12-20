@@ -17,6 +17,7 @@ import { SECTIONS, runName } from "../../core/text.js";
 import { gallery, noMatch, thumbUrl, typed, viewBar, viewState } from "../../core/view.js";
 import { cancelBatchButton } from "../../core/batchcancel.js";
 import { bulkBar } from "./bulk.js";
+import { needsStrip } from "./needs.js";
 import { reviewStart } from "./start.js";
 import { isSelected, selectBar, selectHeader, selectable, selecting, startSelecting, stepThrough } from "./select.js";
 
@@ -130,11 +131,11 @@ export async function showHome(view) {
         ...sections.map((entry) => sectionRow(entry, countNew)),
       ]
     : [el("p", { class: "muted", text: t("inbox.nothing_yet"), hook: "inbox.nothing-yet" })];
-  // Above the folders: the PC's state, what waits for it, and To rate. Eval clips are rated there, never a folder here.
-  const above = slots.render("home.top", { status });
+  // Above the folders. Eval clips are rated under To rate, never a folder here.
+  const needs = needsStrip({ status });
   const lanes = slots.render("review.home", { status, sections }); // REVIEW-LANES: the Lanes row, after the folders (and CR-2's clips row)
   const below = slots.render("home.bottom");
-  show(t("core.review"), false, ...[...above, ...reviewStart(sections, totals), ...content, ...lanes, ...below].filter(Boolean));
+  show(t("core.review"), false, ...[needs, ...reviewStart(sections, totals), ...content, ...lanes, ...below].filter(Boolean));
 }
 
 export async function showSection(name, view) {
