@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
-from typing import Any, BinaryIO, Literal
+from typing import Any, BinaryIO, Literal, cast
 
 from src.app import phone_upload_picture_worker as picture_worker
 from src.app.site_library_video import INPUT_OPTIONS
@@ -231,7 +231,7 @@ class _Children:
         limit = PICTURE_TIME_LIMIT if purpose == "start_picture" else VIDEO_TIME_LIMIT
         self._deadline = time.monotonic() + limit
         # stdin must be seekable (an MP4's index is often at its end), so it is a file, which deletes itself on close.
-        self.source: BinaryIO = tempfile.TemporaryFile(dir=folder)  # noqa: SIM115 - closed in __exit__
+        self.source = cast(BinaryIO, tempfile.TemporaryFile(dir=folder))  # noqa: SIM115 - closed in __exit__
         try:
             self.source.write(data)
             self.source.flush()
