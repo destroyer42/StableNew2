@@ -1,6 +1,8 @@
 # VIDEO-LORA-LTX25: one LoRA on the LTX-2.5 video workflows
 
-Status: PC form and core built; phone left (see section 4). Nothing has run on a GPU. Owner request, 20 Dec 2026:
+Status: open
+
+PC form and core built; phone left (see section 4). Nothing has run on a GPU. Owner request, 20 Dec 2026:
 "Lora support yes".
 
 ## 1. What is built
