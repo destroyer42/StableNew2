@@ -92,9 +92,7 @@ def iter_python_processes() -> Iterator[ProcessInfo]:
             pid = int(info.get("pid") or 0)
             try:
                 info = proc.as_dict(attrs=detail_attrs)
-            except (psutil.NoSuchProcess, psutil.ZombieProcess, psutil.AccessDenied):
-                continue
-            except Exception:
+            except (psutil.Error, OSError):
                 continue
             parent_pid = _safe_int(info.get("ppid"))
 
