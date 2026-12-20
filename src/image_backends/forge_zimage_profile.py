@@ -516,6 +516,9 @@ def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
     pinned = [asset.logical_name for asset in profile.loras]
     low, high = profile.lora_strength_range
     for tag in tags:
+        spelled = next((name for name in pinned if name.lower() == tag.name.lower()), tag.name)
+        if profile.admits_named_loras and spelled != tag.name:
+            problems.append(f"LoRA '{tag.name}' must be written exactly as '{spelled}'")
         if tag.name not in pinned and not profile.admits_named_loras:
             problems.append(
                 f"LoRA '{tag.name}' is not pinned for this profile (pinned: {', '.join(pinned) or 'none'})"

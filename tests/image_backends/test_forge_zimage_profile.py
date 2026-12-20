@@ -78,7 +78,7 @@ def test_identity_resolution_is_exact_and_old_versions_keep_meaning():
     for old in (KLEIN_PROFILE_V1, KLEIN_PROFILE_V2):
         assert resolve_model_profile({"image": {"model_profile": old.reference()}}) is old
     for reference in (
-        {"id": P.profile_id, "version": 8},
+        {"id": P.profile_id, "version": 9},
         {"id": P.profile_id, "version": "2"},
         {"id": P.profile_id, "version": "1"},
         {"id": P.profile_id, "version": True},

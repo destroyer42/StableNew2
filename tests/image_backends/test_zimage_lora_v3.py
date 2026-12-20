@@ -10,6 +10,7 @@ import pytest
 
 from src.assets.resource_catalog import load_catalog
 from src.assets.resource_readiness import InstalledEvidence, InstalledFile, build_report
+from src.image_backends.exact_model_profile import validate_profile_njr
 from src.image_backends.forge_klein_assets import KleinProfileError, verify_zimage_loras
 from src.image_backends.forge_klein_profile import KleinAsset
 from src.image_backends.forge_zimage_profile import (
@@ -129,7 +130,7 @@ def test_one_pinned_lora_within_bounds_compiles_and_passes_admission(name, stren
         (tag("adapter"), "LoRA 'adapter' is not verified for Z-Image-Turbo"),
         (
             tag(FIRST.lower()),
-            "is not verified for Z-Image-Turbo",
+            "must be written exactly as",
         ),  # Forge resolves names case-sensitively
         (f"{tag()} {tag(SECOND)}", "add up to 1.6, over the combined limit of 1.4"),
         (f"{tag()} {tag(SECOND, 0.61)}", "add up to 1.41"),
@@ -147,7 +148,7 @@ def test_one_pinned_lora_within_bounds_compiles_and_passes_admission(name, stren
 )
 def test_anything_else_is_refused_with_a_reason_and_nothing_is_dropped_or_clamped(extra, reason):
     with pytest.raises(ZImageProfileError, match=reason):
-        validate_zimage_njr(record(f"{BASE} {extra}"))
+        validate_profile_njr(record(f"{BASE} {extra}"))
 
 
 @pytest.mark.parametrize(
@@ -295,4 +296,4 @@ def test_pack_adaptation_never_trims_or_clamps_a_pinned_lora(loras, kept):
         (name, dict(loras)[name]) for name in kept
     ]
     dropped = [op.code for op in adapted.plan.operations if op.code.startswith("lora_dropped")]
-    assert dropped == ["lora_dropped_incompatible"] * (len(loras) - len(kept))
+    assert dropped == ["lora_dropped_unverified"] * (len(loras) - len(kept))

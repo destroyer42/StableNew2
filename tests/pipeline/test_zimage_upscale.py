@@ -26,6 +26,7 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V3,
     ZIMAGE_BF16_PROFILE_V4,
     ZIMAGE_BF16_PROFILE_V5,
+    ZIMAGE_BF16_PROFILE_V6,
     ZIMAGE_BF16_PROFILE_V7,
     ZIMAGE_PROFILE_V1,
     ZIMAGE_PROFILE_V2,
@@ -33,6 +34,7 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_PROFILE_V4,
     ZIMAGE_PROFILE_V5,
     ZIMAGE_PROFILE_V6,
+    ZIMAGE_PROFILE_V7,
     ZIMAGE_PROFILE_V8,
     ZIMAGE_PROFILES,
     ZImageProfileError,
@@ -272,7 +274,15 @@ def test_the_new_versions_are_the_old_ones_plus_the_mode_and_the_latest_is_what_
     )
     assert {tuple(p.reference().values()) for p in ZIMAGE_PROFILES if "upscale" in p.modes} == {
         tuple(p.reference().values())
-        for p in (ZIMAGE_PROFILE_V6, FP8, ZIMAGE_BF16_PROFILE_V4, ZIMAGE_BF16_PROFILE_V5, FULL)
+        for p in (
+            ZIMAGE_PROFILE_V6,
+            ZIMAGE_PROFILE_V7,
+            FP8,
+            ZIMAGE_BF16_PROFILE_V4,
+            ZIMAGE_BF16_PROFILE_V5,
+            ZIMAGE_BF16_PROFILE_V6,
+            FULL,
+        )
     }
 
 

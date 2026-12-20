@@ -6,7 +6,11 @@ from dataclasses import replace
 
 import pytest
 
-from src.image_backends.exact_model_profile import model_profile_for_model
+from src.image_backends.exact_model_profile import (
+    model_profile_for_model,
+    profile_prompt_refusal,
+    validate_profile_njr,
+)
 from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V1,
     ZIMAGE_BF16_PROFILE_V2,
@@ -114,14 +118,13 @@ def test_pinned_loras_within_bounds_compile_and_pass_admission(tags):
 @pytest.mark.parametrize(
     "extra,reason",
     [
-        (tag("adapter", 0.8), "LoRA 'adapter' is not verified for Z-Image-Turbo"),
         (f"{tag(FIRST, 0.4)} {tag(FIRST, 0.4)}", "requested more than once"),
         (f"{tag(FIRST, 0.4)} {tag(SECOND, 0.4)} {tag('c', 0.4)}", "admits at most 2"),
         (tag(FIRST, 0.3), "outside 0.4 to 1"),
         (tag(SECOND, 1.1), "outside 0.4 to 1"),
         (f"{tag(FIRST, 0.8)} {tag(SECOND, 0.8)}", "add up to 1.6, over the combined limit of 1.4"),
     ],
-    ids=["unpinned", "repeated", "third", "low", "high", "combined"],
+    ids=["repeated", "third", "low", "high", "combined"],
 )
 def test_v5_refuses_what_the_fp8_line_refuses(extra, reason):
     with pytest.raises(ZImageProfileError, match=reason):
@@ -146,3 +149,14 @@ def test_the_policy_offers_the_two_loras_and_says_the_slot_is_not_gpu_run():
     assert assess_lora_selection(policy, [("adapter", 0.8)], None).blocked
     assert "No GPU qualification of this file yet. Its LoRA slot has not been run" in policy.note
     assert "Its LoRA slot" not in resolve_model_policy(ZIMAGE_PROFILE_V6.transformer.filename).note
+
+
+def test_a_typed_lora_that_names_no_model_is_refused_before_the_job_is_queued():
+    text = f"{BASE} {tag('adapter', 0.8)}"
+    reason = "LoRA 'adapter' is not verified for Z-Image-Turbo"
+    assert reason in (profile_prompt_refusal(FULL, text) or "")
+    with pytest.raises(ZImageProfileError, match=reason):
+        validate_profile_njr(record(text))
+    assert profile_prompt_refusal(ZIMAGE_BF16_PROFILE_V5, text).startswith(
+        "Z-Image"
+    )  # v5 keeps its own pin refusal

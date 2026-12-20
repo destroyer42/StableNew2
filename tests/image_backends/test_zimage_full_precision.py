@@ -60,7 +60,7 @@ def _record(model: str = MODEL, *, adetailer: bool = False) -> NormalizedJobReco
 
 
 def test_the_full_weights_are_pinned_with_the_fp8_files_encoder_and_vae():
-    assert (FULL.profile_id, FULL.version) == ("z_image_turbo_bf16", 6)
+    assert (FULL.profile_id, FULL.version) == ("z_image_turbo_bf16", 7)
     assert (MODEL, FULL.transformer.size) == ("zImageTurbo_turbo.safetensors", 12_309_866_400)
     assert len(FULL.transformer.sha256) == 64 and FULL.transformer.sha256 != FP8.transformer.sha256
     assert FULL.modules == FP8.modules and FULL.modes == FP8.modes == (

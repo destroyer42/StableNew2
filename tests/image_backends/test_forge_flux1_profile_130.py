@@ -174,7 +174,7 @@ def test_only_the_exact_frozen_reference_resolves():
     assert resolve_model_profile({"image": {"model_profile": P.reference()}}) is P
     assert resolve_flux1_reference({"id": FLUX1_PROFILE_ID, "version": 3}) is LATEST
     for bad in (
-        {"id": FLUX1_PROFILE_ID, "version": 3},
+        {"id": FLUX1_PROFILE_ID, "version": 4},
         {"id": FLUX1_PROFILE_ID, "version": "1"},
         {"id": FLUX1_PROFILE_ID, "version": True},
         {"id": FLUX1_PROFILE_ID, "version": 1, "extra": 1},
