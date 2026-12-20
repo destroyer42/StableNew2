@@ -200,6 +200,34 @@ def page_row(index: int, row: PackRow, words: tuple[str, str]) -> dict[str, Any]
     }
     if cut_positive or cut_negative:
         found["cut"] = True
+    shown = unit_lines(row)
+    if shown:  # REFPACK-PHONE: the row's ControlNet units, read only
+        found["units"] = shown
+    return found
+
+
+def unit_lines(row: PackRow) -> list[dict[str, Any]]:
+    """The row's ControlNet units as the phone shows them read only: type, model, weight and the picture's file name."""
+
+    raw: list[Any] = []
+    if isinstance(row.controlnet_units, dict):
+        raw = list(row.controlnet_units.get("units") or [])
+    elif isinstance(row.conditioning, dict):
+        raw = [{**row.conditioning, "modality": "openpose"}]
+    found: list[dict[str, Any]] = []
+    for unit in raw[:3]:
+        if not isinstance(unit, dict):
+            continue
+        weight = unit.get("weight")
+        usable = isinstance(weight, int | float) and 0 <= weight <= 2
+        found.append(
+            {
+                "type": str(unit.get("modality") or "openpose")[:24],
+                "model": str(unit.get("model") or "")[:120],
+                "weight": float(weight) if usable and weight is not None else 1.0,
+                "picture": str(unit.get("asset") or "").replace("\\", "/").rsplit("/", 1)[-1][:120],
+            }
+        )
     return found
 
 

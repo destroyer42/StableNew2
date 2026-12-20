@@ -403,6 +403,7 @@ LANDED = {
     "learning_experiment",
     "learning_proposal",
     "learned",
+    "pose_set",
 }
 
 
