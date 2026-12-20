@@ -81,10 +81,10 @@ underlying filesystem durability are not authentication/durability guarantees.
 
 Qualification: none. No Mac, GPU, service, connection, setup, hardware, share,
 Immich, deployment, activation, mode toggle or runtime composition was exercised.
-The pilot remains disabled/unwired; ordinary Windows behavior is unchanged.
+The pilot remains disabled; [150C](VIDEO-ADAPT-150C_startup_close.md) adds explicit
+injected recovery composition. Ordinary Windows behavior is unchanged.
 
-**Next unresolved integration:** compose startup recovery, close/detach and queue
-projection/claim fences with 150A before any authenticated transport or collection
-is wired. Then bind the frozen admission/request identity and authenticated receipt
+**Next unresolved integration:** 150C supplies startup recovery, close/detach and
+queue projection/claim fences with 150A. Bind the frozen admission/request identity and authenticated receipt
 adapter to this collector under the existing backend boundary. Those ownership
 and authentication decisions remain the architectural tranche, not 150B.

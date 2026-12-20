@@ -70,6 +70,8 @@ def phone(browser: Any, phone_device: dict[str, Any], gateway: Any) -> Iterator[
 
     context = browser.new_context(**phone_device, base_url=gateway.url)
     context.set_default_timeout(10_000)
+    # PHONE-UX-23: what a test blocks for the page must not go out through the worker, which no route sees.
+    context.add_init_script("delete window.ServiceWorkerRegistration?.prototype.sync")
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))

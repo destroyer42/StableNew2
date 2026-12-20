@@ -7,12 +7,12 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, decisions, hook, label, pair, wait_for
+from tests.phone_e2e.harness import RUN, WAITING, decisions, hook, label, pair, wait_for
 
 #: ``--delete`` (core/core.css), as the browser reports it.
 RED = "rgb(196, 58, 51)"
 HOLD_MS = 8000
-UNSENT = "() => JSON.parse(localStorage.getItem('rg.unsent') || '[]').length"
+UNSENT = f"async () => (await ({WAITING})('rg.unsent')).length"
 NAMES = ("one", "two", "three")
 
 

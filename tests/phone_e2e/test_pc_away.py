@@ -36,7 +36,7 @@ def test_a_request_made_while_the_pc_is_away_waits_and_shows_everywhere(phone, g
     ready(phone)
 
     open_action(phone, "Make clip")
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.later").click()
     expect(phone.locator("#toast")).to_have_text("Saved; the PC runs it when it can")
     expect(phone.locator("#state")).to_have_text("Not decided · request sent")
     expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text("Sent (1)")
@@ -76,7 +76,7 @@ def test_a_rework_queued_while_the_pc_is_away_moves_on_to_the_next_item(phone, g
     expect(phone.get_by_role("button", name="Face", exact=True)).to_have_attribute(
         "aria-pressed", "true"
     )
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.later").click()
 
     expect(hook(phone, "triage.position")).to_contain_text("2 / 2")
     expect(phone.locator(".sheet")).to_have_count(0)
@@ -93,10 +93,10 @@ def test_a_request_the_pc_answered_is_not_shown_as_waiting(phone, gateway) -> No
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
     open_action(phone, "Make clip")
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.later").click()
     expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text("Sent (1)")
     open_action(phone, "Fix face")
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.later").click()
     records = wait_for(
         lambda: (found := [r for r in gateway.outbox() if r["kind"] == "action_request"])
         and len(found) == 2
@@ -149,7 +149,7 @@ def test_a_request_the_pc_refused_or_warned_about_needs_the_owner(phone, gateway
     ready(phone)
     for action in ("Make clip", "Fix face"):
         open_action(phone, action)
-        hook(phone, "queued.leave").click()
+        hook(phone, "flow.later").click()
     clip, fix = wait_for(
         lambda: (found := [r for r in gateway.outbox() if r["kind"] == "action_request"])
         and len(found) == 2
@@ -203,10 +203,10 @@ def test_a_delivered_video_request_never_says_it_waits_for_forge(phone, gateway)
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
     open_action(phone, "Make clip")
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.later").click()
     expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text("Sent (1)")
     open_action(phone, "Fix face")
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.later").click()
     wait_for(
         lambda: len([r for r in gateway.outbox() if r["kind"] == "action_request"]) == 2,
         what="both waiting requests at the gateway",

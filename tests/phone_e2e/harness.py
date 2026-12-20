@@ -30,6 +30,14 @@ LOAD = (
     " const load = (name) => import(`/s/${v}/core/${name}`);"
 )
 
+#: PHONE-UX-23: ``page.evaluate(WAITING, "rg.unsent")`` is the list of entries that wait on the phone, as the page has it.
+WAITING = f"async (name) => {{ {LOAD} return (await load('outbox.js')).readList(name); }}"
+#: ``page.evaluate(SET_WAITING, {"rg.unsent": [...]})`` replaces the lists it names.
+SET_WAITING = (
+    f"async (lists) => {{ {LOAD} const {{ changeList }} = await load('outbox.js');"
+    " for (const [name, entries] of Object.entries(lists)) changeList(name, () => entries); }"
+)
+
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()

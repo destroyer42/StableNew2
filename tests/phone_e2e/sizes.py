@@ -19,6 +19,8 @@ OWNER_SAFE_AREA = {"top": 0, "bottom": 0}
 
 #: OWNER is last, so that ``SIZES[0]``, which the tests of one size use, stays PHONE.
 SIZES = [PHONE, LARGE, OWNER]
+#: PHONE-UX-33: the same phones turned sideways.
+LANDSCAPE = [(height, width) for width, height in SIZES]
 
 
 def viewport(size: tuple[int, int]) -> dict[str, int]:

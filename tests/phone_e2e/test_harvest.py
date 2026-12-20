@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import pair, wait_for
+from tests.phone_e2e.harness import hook, pair, wait_for
 from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_continue_clip import publish_clip
 from tests.phone_e2e.test_review_lanes_triage import LISTS, publish_lists
@@ -181,7 +181,7 @@ def test_marks_the_pcs_summary_and_save(phone, gateway, size: tuple[int, int]) -
     # A label chosen after the summary: the PC is asked again, and that summary is the one confirmed.
     phone.locator("#sheet").get_by_role("button", name="wave").click()
     expect(phone.get_by_label("Name")).to_have_value("wave")
-    phone.get_by_role("button", name="Save movement").click()
+    hook(phone, "flow.go").click()
     renamed = asked(gateway, "prepare")
     assert renamed["control_request"]["params"]["label"] == "wave"
     answer(gateway, renamed, {**FACTS, "start": 29, "end": 75, "frames": 46, "seconds": 1.917})
@@ -233,7 +233,7 @@ def test_with_the_pc_away_the_harvest_waits_and_the_marks_stay(phone, gateway) -
     mark(phone, "Start on this frame", 0.5)
     mark(phone, "End on this frame", 1.5)
     phone.get_by_role("button", name="Harvest…").click()
-    phone.get_by_role("button", name="Harvest when the PC is back").click()
+    hook(phone, "flow.later").click()
     queued = asked(gateway, "queue")
     assert queued["control_request"]["target"] == {"item": clip}
     params = queued["control_request"]["params"]

@@ -19,7 +19,7 @@ TYPES = {
     ".png": "image/png",
 }
 #: Served at their own fixed addresses, not under the version.
-FIXED = {"index.html", "manifest.webmanifest", "sw.js", "sw-media.js"}
+FIXED = {"index.html", "manifest.webmanifest", "sw.js", "sw-media.js", "sw-outbox.js"}
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -71,6 +71,8 @@ def test_every_page_file_is_listed_and_served_with_the_listed_bytes(rig) -> None
         "/s/{v}/sw.js",  # the worker only at /sw.js, so no other address of it can be registered
         "/s/{v}/sw-media.js",  # its second half has no address of its own
         "/sw-media.js",
+        "/s/{v}/sw-outbox.js",
+        "/sw-outbox.js",
         "/s/{v}/manifest.webmanifest",
         "/s/{v}/core",
         "/s/{v}/core/",
@@ -163,13 +165,14 @@ def test_the_version_changes_exactly_when_a_published_byte_or_the_template_does(
         {"sw.js": b"worker"},
         {"manifest.webmanifest": b'{"icons": "/s/{{V}}/a.png"}'},
         {"sw-media.js": b" and its pictures"},
+        {"sw-outbox.js": b" and its sending"},
     ):
         tree(root, change)
         seen.add(load_static(root).version)
-    assert len(seen) == 7
+    assert len(seen) == 8
     site = load_static(root)
     assert list(site.files) == ["core/main.js", "features/a/a.css"]
-    assert site.worker == b"worker and its pictures"  # one script of the two files (PW-2)
+    assert site.worker == b"worker and its pictures and its sending"  # one script
     assert site.manifest == f'{{"icons": "/s/{site.version}/a.png"}}'.encode()
 
 
@@ -232,7 +235,7 @@ def test_the_worker_is_served_at_the_root_with_its_version_and_commit_in_front(
         version = version_of(rig)
         assert first == f'const VERSION = "{version}", COMMIT = "{commit}";'.encode()
         assert rest == b"".join(
-            (STATIC_DIR / name).read_bytes() for name in ("sw.js", "sw-media.js")
+            (STATIC_DIR / name).read_bytes() for name in ("sw.js", "sw-media.js", "sw-outbox.js")
         )
     finally:
         rig.close()

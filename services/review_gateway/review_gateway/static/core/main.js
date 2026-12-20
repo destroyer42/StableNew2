@@ -9,6 +9,8 @@ import { t } from "./labels.js";
 import { pace, startLive } from "./live.js";
 import { sendLimits } from "./media-cache.js";
 import { buildTabs, registerTabScreens } from "./nav.js";
+import { OLD_LISTS } from "./outbox-move.js";
+import { openOutbox } from "./outbox-store.js";
 import { flush, releaseHeld } from "./outbox.js";
 import { applyPrefs } from "./prefs.js";
 import { backTarget, refresh, refreshFor, register, route } from "./router.js";
@@ -49,6 +51,7 @@ function keepSaved() {
 async function start() {
   applyPrefs();
   keepSaved();
+  await openOutbox(); // PHONE-UX-23: what waits on the phone, before any list is drawn
   const going = startUp(useSaved()); // PHONE-UX-21B: home from the saved lists, the one call on its way
   watchFirstPicture(bus);
   register({ pattern: "#/settings", tab: "more", render: (params, view) => showSettings(view) });
@@ -63,7 +66,8 @@ async function start() {
   back.addEventListener("click", () => goBack() || (location.hash = backTarget())); // selecting ends first
   window.addEventListener("hashchange", route);
   window.addEventListener("online", () => flush());
-  window.addEventListener("storage", () => {
+  window.addEventListener("storage", (event) => {
+    if (event.key && !OLD_LISTS.includes(event.key)) return; // only a tab without IndexedDB still writes those
     showBadges();
     flush();
   });

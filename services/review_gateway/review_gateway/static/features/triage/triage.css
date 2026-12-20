@@ -166,3 +166,8 @@ body:has(.decide, .summary) .undo-left { display: inline; font-variant-numeric: 
 /* The last decision's chips keep the decide screen's bar, with room for Undo beside them: over them it would hold taps. */
 .summary > .last { box-sizing: border-box; min-height: var(--target); padding-bottom: env(safe-area-inset-bottom); }
 .left-handed .summary > .last { padding-left: 5.75rem; padding-right: 0; }
+
+/* PHONE-UX-33: turned sideways, the chip row over the tab bar keeps to the column (core.css). */
+@media (orientation: landscape) and (max-height: 540px) {
+  body > .chiprow { left: var(--side); right: var(--side); }
+}

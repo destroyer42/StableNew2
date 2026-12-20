@@ -50,19 +50,26 @@ from src.image_backends.comfy_image_readiness import (
     ComfyInstallationStatus,
     check_installation,
     evaluate_floors,
+    listed_option,
     probe_object_info,
     probe_sdxl_graph,
+)
+from src.image_backends.comfy_qwen_image_lora import (
+    lora_shape_problem,
+    qwen_lora_selection,
+    strip_lora_tags,
 )
 from src.image_backends.comfy_qwen_image_profile import (
     QwenImagePlan,
     QwenImageProfile,
     QwenImageProfileError,
+    frozen_qwen_image_profile,
     qwen_model_matches,
     resolve_qwen_image_plan,
     validate_qwen_image_config,
     validate_qwen_image_njr,
 )
-from src.image_backends.comfy_sdxl_assets import SdxlAssetResolver
+from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
 from src.image_backends.comfy_sdxl_profile import (
     SDXL_RUN_PROFILE,
     SdxlComfyPlan,
@@ -70,6 +77,7 @@ from src.image_backends.comfy_sdxl_profile import (
     resolve_sdxl_comfy_plan,
     validate_sdxl_comfy_njr,
 )
+from src.image_backends.forge_klein_lora import LoraResolver
 from src.image_backends.image_backend_types import (
     COMFY_IMAGE_BACKEND_ID,
     RUNTIME_FAMILY_COMFY,
@@ -165,6 +173,7 @@ class ComfyImageBackend:
         poll_seconds: float = HISTORY_POLL_SECONDS,
         family_lookup: Callable[[str], Any] | None = None,
         sdxl_assets: SdxlAssetResolver | None = None,
+        lora_resolver: LoraResolver | None = None,
         warm_hold: RuntimeWarmHold | None = None,
         keep_warm_seconds: Callable[[], float] | float | None = None,
     ) -> None:
@@ -172,6 +181,7 @@ class ComfyImageBackend:
         self._keep_warm_seconds = keep_warm_seconds
         self._family_lookup = family_lookup
         self._sdxl_assets = sdxl_assets
+        self._lora_resolver = lora_resolver
         self._transition = transition or RuntimeTransitionCoordinator()
         self._injected_process_manager = process_manager
         self._process_manager = process_manager
@@ -216,6 +226,45 @@ class ComfyImageBackend:
             getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
         )
         validate_qwen_image_njr(njr, list(stage_names))
+        profile = frozen_qwen_image_profile(getattr(njr, "backend_options", None))
+        assert profile is not None
+        problems = qwen_lora_selection(
+            profile,
+            str(getattr(njr, "positive_prompt", "") or ""),
+            self._lora_resolver,
+            [(tag.name, tag.weight) for tag in getattr(njr, "lora_tags", None) or ()],
+        )[0]
+        if problems:
+            raise QwenImageProfileError(
+                f"{profile.display_name} cannot run this work: " + "; ".join(problems)
+            )
+
+    def _qwen_loras(
+        self, profile: QwenImageProfile, request: ImageExecutionRequest
+    ) -> list[dict[str, Any]]:
+        """The job's LoRA files, checked afresh: what they say they fit, where ComfyUI finds them, and their shape."""
+
+        problems, decisions, tags = qwen_lora_selection(
+            profile, str(request.prompt), self._lora_resolver
+        )
+        if tags and not strip_lora_tags(request.prompt):
+            problems.append("the prompt has no text besides its LoRA tags")
+        files = []
+        for tag, decision in zip(tags, decisions, strict=True) if not problems else ():
+            try:
+                file = (self._sdxl_assets or SdxlAssetResolver()).resolve("lora", tag.name)
+            except SdxlAssetError as exc:
+                problems.append(str(exc).replace(", or switch the Image backend to Forge", ""))
+                continue
+            shape = lora_shape_problem(profile, file.path)
+            if shape:
+                problems.append(f"LoRA '{tag.name}' does not fit this model: {shape}")
+            files.append({**file.evidence(), "weight": tag.weight, "fit": decision.as_dict()})
+        if problems:
+            raise QwenImageProfileError(
+                f"{profile.display_name} cannot run this work: " + "; ".join(problems)
+            )
+        return files
 
     def _validate_request(
         self, request: ImageExecutionRequest
@@ -259,6 +308,7 @@ class ComfyImageBackend:
         if is_sdxl_comfy_selection(request.backend_options, request.selected_model):
             return self._execute_sdxl(pipeline, request)
         profile, graph, plan = self._validate_request(request)
+        loras = self._qwen_loras(profile, request)
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} started")
         installation = (
@@ -287,6 +337,7 @@ class ComfyImageBackend:
                 ),
             },
             "lease": transition.to_dict(),
+            **({"loras": loras} if loras else {}),
         }
         # Runtime policy: once this job may have touched the managed runtime, the process StableNew owns is released
         # on every exit path; an external or unowned ComfyUI is never stopped. The original error always propagates.
@@ -316,7 +367,15 @@ class ComfyImageBackend:
         client = self._client(base_url)
         installation = evidence["installation"]
         names = installation.get("loader_names", {})
-        problems = probe_object_info(graph, client.get_object_info(), loader_names=names)
+        info = client.get_object_info()
+        problems = list(probe_object_info(graph, info, loader_names=names))
+        loras: list[tuple[str, float]] = []
+        for item in evidence.get("loras", ()):
+            spelling = listed_option(info, "LoraLoaderModelOnly", "lora_name", item["comfy_name"])
+            if spelling is None:
+                problems.append(f"ComfyUI does not list the LoRA '{item['comfy_name']}'")
+            else:
+                loras.append((spelling, float(item["weight"])))
         if problems:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} cannot run on this ComfyUI: " + "; ".join(problems)
@@ -328,7 +387,8 @@ class ComfyImageBackend:
         job_part = _safe_component(request.job_id, "job")
         name_part = _safe_component(request.image_name, "txt2img")
         prompt_graph = graph.build(
-            prompt=str(request.prompt),
+            prompt=strip_lora_tags(request.prompt) if profile.max_loras else str(request.prompt),
+            loras=tuple(loras),
             seed=plan.seed,
             width=plan.width,
             height=plan.height,
@@ -546,7 +606,6 @@ class ComfyImageBackend:
         *,
         warm_runtime: bool = False,
     ) -> ImageExecutionResult:
-        from src.image_backends.comfy_image_readiness import listed_option
         from src.video.comfy_workflow_backend import _actual_runtime_identity
 
         profile = SDXL_RUN_PROFILE

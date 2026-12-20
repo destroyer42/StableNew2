@@ -25,7 +25,11 @@ GIB = 1024**3
 
 
 def object_info(
-    *, missing_class: str = "", drop_file: str = "", clip_types: Iterable[str] = ("qwen_image",)
+    *,
+    missing_class: str = "",
+    drop_file: str = "",
+    clip_types: Iterable[str] = ("qwen_image",),
+    loras: Iterable[str] = (),
 ) -> dict:
     """``/object_info`` of a pinned v0.38.0 runtime holding both variants' files (legacy combo shapes)."""
 
@@ -35,6 +39,8 @@ def object_info(
     info: dict[str, Any] = {
         name: {"input": {"required": {}}} for name in classes if name != missing_class
     }
+    if missing_class != "LoraLoaderModelOnly":
+        info["LoraLoaderModelOnly"] = {"input": {"required": {"lora_name": [list(loras)]}}}
     files = {
         "unet_name": [p.diffusion_model.filename for p in QWEN_IMAGE_PROFILES],
         "clip_name": [QWEN_IMAGE_PROFILES[0].text_encoder.filename],

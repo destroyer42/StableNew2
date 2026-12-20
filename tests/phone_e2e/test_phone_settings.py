@@ -12,6 +12,7 @@ from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import (
     CONTROLLED,
+    LOAD,
     decisions,
     hook,
     pair,
@@ -94,10 +95,13 @@ def test_the_picture_keeps_its_room_at_the_largest_text(phone, gateway, size) ->
 
 
 #: The milliseconds the last decision made is held, as the phone kept it.
-HELD = """() => {
-  const left = JSON.parse(localStorage.getItem("rg.unsent")).map((one) => one.held_until - Date.now());
+HELD = (
+    f"async () => {{ {LOAD} const {{ readList }} = await load('outbox.js');"
+    """
+  const left = readList("rg.unsent").map((one) => one.held_until - Date.now());
   return Math.max(...left);
 }"""
+)
 
 
 @pytest.mark.parametrize("seconds", [5, 8, 15, 30])

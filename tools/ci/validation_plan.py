@@ -58,10 +58,6 @@ GATEWAY_STATIC = "services/review_gateway/review_gateway/static/"
 GATEWAY_TREE = "services/review_gateway/"
 PHONE_E2E_TREE = "tests/phone_e2e/"
 GATEWAY_SERVICE_TESTS = "tests/review_gateway_service/"
-#: Shared test inputs the phone journeys import (the gateway itself never imports ``src``).
-PHONE_E2E_SHARED = frozenset(
-    {"tests/helpers/clip_recipe_cases.py", "tests/data/clip_recipe_apply_cases.json"}
-)
 #: Must equal ``run_windows_lane.WINDOWS_LANE_TARGETS`` (a test holds them together; this file stays stdlib-only).
 WINDOWS_LANE_TARGETS = (
     "tests/utils/test_job_object_isolation.py",
@@ -140,12 +136,14 @@ def lanes_for(executable: list[str], root: Path = ROOT) -> dict[str, bool]:
     the build or the tests run every lane."""
 
     lanes = dict.fromkeys(LANES, False)
+    modules: list[str] = []  # ``tests/**.py``: routed by who imports them (``lane_imports``)
     for path in executable:
         name = path.rsplit("/", 1)[-1]
         if (
             path.startswith(FAIL_SAFE_PREFIXES)
             or name in FAIL_SAFE_NAMES
-            # The phone journeys' own hash-pinned lock is installed by that lane alone; every other dependency file is global.
+            # The phone journeys' hash-pinned lock (and its ``.in``) is installed by that lane alone, so it stays in
+            # that lane; every other dependency file is global.
             or (
                 not path.startswith(PHONE_E2E_TREE)
                 and (
@@ -155,9 +153,16 @@ def lanes_for(executable: list[str], root: Path = ROOT) -> dict[str, bool]:
             )
         ):
             return _all_lanes()
-        if path.startswith(PHONE_E2E_TREE):
+        if path.startswith("tests/") and name.endswith(".py"):
+            modules.append(path)
+            if path.startswith(PHONE_E2E_TREE):
+                lanes["phone_e2e"] = True
+            elif _is_test_file(path):
+                lanes["windows"] |= _windows_covers(path)
+                lanes["ffmpeg_lane"] |= _names_ffmpeg_guard(path, root)
+        elif path.startswith(PHONE_E2E_TREE):
             lanes["phone_e2e"] = (
-                True  # its journeys and its own lock; no other lane installs or runs them
+                True  # its data and its own lock; no other lane installs or reads them
             )
         elif path.startswith(GATEWAY_STATIC):
             lanes["phone_e2e"] = (
@@ -170,22 +175,25 @@ def lanes_for(executable: list[str], root: Path = ROOT) -> dict[str, bool]:
             lanes.update(
                 ffmpeg_lane=True, windows=True
             )  # the gateway never imports src: no browser lane
-        elif path.startswith("tests/"):
-            if path in PHONE_E2E_SHARED:
-                lanes["phone_e2e"] = True
-            if _is_test_file(path):
-                lanes["windows"] |= _windows_covers(path)
-                lanes["ffmpeg_lane"] |= _names_ffmpeg_guard(path, root)
-            elif path.startswith(GATEWAY_SERVICE_TESTS) and path.endswith(".json"):
-                pass  # a baseline only that directory's own tests read (no module imports it); the census runs it
-            else:
-                # Helpers and data that lane tests may import; the journeys import the gateway service's test helpers.
-                lanes.update(ffmpeg_lane=True, windows=True)
-                lanes["phone_e2e"] |= path.startswith(GATEWAY_SERVICE_TESTS)
+        elif path.startswith(GATEWAY_SERVICE_TESTS) and path.endswith(".json"):
+            pass  # a baseline only that directory's own tests read (no module imports it); the census runs it
         else:
-            return (
-                _all_lanes()
-            )  # an unknown path: launch scripts, config, presets, dependencies, ...
+            # An unknown path (launch scripts, config, presets) or test data, which no import graph describes.
+            return _all_lanes()
+    if modules:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import lane_imports
+
+        reached = lane_imports.lanes_reaching(
+            modules,
+            root=root,
+            windows_targets=WINDOWS_LANE_TARGETS,
+            ffmpeg_guard=FFMPEG_GUARD,
+            phone_tree=PHONE_E2E_TREE,
+        )
+        if reached is None:
+            return _all_lanes()
+        lanes.update(dict.fromkeys(reached, True))
     return lanes
 
 

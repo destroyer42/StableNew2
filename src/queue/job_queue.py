@@ -41,11 +41,12 @@ from src.queue.idle_batch_eligibility import (
     sorted_tokens,
 )
 from src.queue.job_history_store import (
-    APP_CLOSE_REQUEUE_CONTROL_ACTION,
     RETURN_REFUSED_CONTROL_ACTION,
 )
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_repository import InvalidLifecycleTransition, JobRepository, JobStatusChanged
+from src.queue.serial_attempt import AttemptConflict
+from src.queue.serial_attempt_runtime import refresh_serial_projection
 from src.utils.contention_lock import ContentionLock
 
 logger = logging.getLogger(__name__)
@@ -159,7 +160,9 @@ class JobQueue:
         self._state_notifications_pending = False
         # The job the application close re-queued, as it was while running (see ``requeued_on_close``).
         self._requeued_on_close: Job | None = None
+        self._serial_attempt_ids: frozenset[str] = frozenset()
         self._restore_repository_projection()
+        refresh_serial_projection(self)
 
     @property
     def repository(self) -> JobRepository:
@@ -531,7 +534,8 @@ class JobQueue:
 
     def _is_held_locked(self, job: Job) -> bool:
         return (
-            self._update_hold is not None
+            bool(self._serial_attempt_ids)
+            or self._update_hold is not None
             or self._held_by_admission_locked(job)
             or self._held_by_gpu_loss_locked(job)
             or self._held_by_webui_locked(job)
@@ -571,6 +575,8 @@ class JobQueue:
                 "queued": len(queued),
                 "held_webui": sum(1 for job in queued if self._held_by_webui_locked(job)),
                 "held_gpu_loss": sum(1 for job in queued if self._held_by_gpu_loss_locked(job)),
+                "held_serial": len(queued) if self._serial_attempt_ids else 0,
+                "serial_attempt_jobs": sorted(self._serial_attempt_ids),
                 "held_update": len(queued) if self._update_hold is not None else 0,
                 "held_admission": sum(1 for job in queued if self._held_by_admission_locked(job)),
                 "admission_hold": dict(self._admission_hold)
@@ -649,7 +655,12 @@ class JobQueue:
         """
 
         with self._lock:
-            if self._paused or self._dispatch_fenced.is_set() or self._update_hold is not None:
+            if (
+                self._paused
+                or self._dispatch_fenced.is_set()
+                or self._update_hold is not None
+                or self._serial_attempt_ids
+            ):
                 return None
             gated = self._priority_admission.live()
             for item in sorted(self._queue):
@@ -769,52 +780,10 @@ class JobQueue:
         return job
 
     def requeue_for_app_close(self, job_id: str) -> Job | None:
-        """Put a RUNNING job the application close interrupted back at the front of the queue.
+        """Requeue local work whole; detach serial attempts with their ownership intact."""
+        from src.queue.app_close import requeue_for_app_close
 
-        Owner decision 2026-11-27 ("Re-queue on restart"), for a normal close only: the same identity and NJR go back
-        to QUEUED in one transaction and run again on the next start. Its unfinished result and stage checkpoints are
-        dropped, so the job runs whole. Idempotent: ``None`` (nothing changed) once the job is no longer RUNNING, so
-        an operator Cancel that committed first stays final.
-        """
-
-        with self._repository.defer_emissions(), self._transition_lock:
-            with self._lock:
-                job = self._running_locked(job_id)
-                if job is None:
-                    return None
-                front = min((counter for _p, counter, _j in self._queue), default=self._counter) - 1
-                as_running = self._candidate(job)
-                candidate = self._candidate(
-                    job,
-                    progress=0.0,
-                    eta_seconds=None,
-                    error_message=None,
-                    error_envelope=None,
-                    result=None,
-                )
-            candidate.execution_metadata.last_control_action = APP_CLOSE_REQUEUE_CONTROL_ACTION
-            candidate.execution_metadata.return_to_queue_count += 1
-            candidate.execution_metadata.stage_checkpoints = []
-            try:
-                self._commit_transition(
-                    job,
-                    candidate,
-                    JobStatus.QUEUED,
-                    counter=front,
-                    adopt_checkpoints=True,
-                    expected_status=JobStatus.RUNNING,
-                    to_queue_front=True,
-                )
-            except JobStatusChanged:
-                return None
-            self._requeued_on_close = as_running
-        logger.info(
-            "QUEUE_JOB_REQUEUED_ON_CLOSE | %s was interrupted and will run again on the next start",
-            job_id,
-        )
-        self._notify_status(job, JobStatus.QUEUED)
-        self._notify_state_listeners()
-        return job
+        return requeue_for_app_close(self, job_id)
 
     def mark_running(self, job_id: str) -> Job | None:
         """Move a job to RUNNING; ``None`` when unknown or when the dispatch fence refuses a QUEUED job."""
@@ -925,7 +894,7 @@ class JobQueue:
 
         try:
             persisted = self._repository.transition_job(candidate, status, **fields)
-        except (JobStatusChanged, InvalidLifecycleTransition):
+        except (JobStatusChanged, InvalidLifecycleTransition, AttemptConflict):
             raise  # the guard refused it: nothing was committed and nothing live was touched
         except Exception:
             # Anything else may have happened after COMMIT. Only the durable row can say.
@@ -1152,6 +1121,8 @@ class JobQueue:
         """Atomically claim the next runnable job for the single-node worker."""
         claimed: Job | None = None
         with self._repository.defer_emissions(), self._transition_lock:
+            if self._serial_attempt_ids:
+                refresh_serial_projection(self)
             with self._lock:
                 if self._paused or self._dispatch_fenced.is_set():
                     return None
@@ -1164,13 +1135,17 @@ class JobQueue:
                         heapq.heappush(self._queue, item)
                     candidate = self._candidate(job)
             if found is not None:
-                self._commit_transition(
-                    job,
-                    candidate,
-                    JobStatus.RUNNING,
-                    expected_status=JobStatus.QUEUED,
-                    counter=queue_item[1],
-                )
+                try:
+                    self._commit_transition(
+                        job,
+                        candidate,
+                        JobStatus.RUNNING,
+                        expected_status=JobStatus.QUEUED,
+                        counter=queue_item[1],
+                    )
+                except AttemptConflict:
+                    refresh_serial_projection(self)
+                    return None  # repository refused a competing serial claim
                 claimed = job
         if claimed is not None:
             self._notify_status(claimed, JobStatus.RUNNING)
@@ -1220,6 +1195,7 @@ class JobQueue:
         ):
             setattr(target, name, getattr(source, name))
         live, committed = target.execution_metadata, source.execution_metadata
+        live.serial_attempt = committed.serial_attempt
         live.last_control_action = committed.last_control_action
         live.return_to_queue_count = committed.return_to_queue_count
         if adopt_checkpoints:
