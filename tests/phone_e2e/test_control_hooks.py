@@ -11,7 +11,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import LOAD, RUN, hook, open_action, pair, ready, wait_for
+from tests.phone_e2e.harness import LOAD, RUN, WAITING, hook, open_action, pair, ready, wait_for
 from tests.phone_e2e.test_rework_settings import FIX_FACE, publish_catalog
 
 SECTION = "/api/catalog/settings"
@@ -157,7 +157,7 @@ def test_a_saved_control_request_goes_to_its_own_route(phone, gateway) -> None:
     save(phone, CONTROL)
 
     assert sent == [CONTROL]
-    assert phone.evaluate("localStorage.getItem('rg.unsent')") == "[]"
+    assert phone.evaluate(WAITING, "rg.unsent") == []
     expect(phone.locator('[data-hook="core.status-chip"]')).to_be_hidden()
 
 

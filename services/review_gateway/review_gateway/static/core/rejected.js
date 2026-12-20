@@ -6,17 +6,25 @@ import { el } from "./dom.js";
 import { LABELS, t } from "./labels.js";
 import { mediaUrl } from "./media.js";
 import { ratingsText } from "./clipratings.js";
+import { notMoved } from "./outbox-store.js";
 import { NOT_SAVED, QUEUE_KEY, REJECTED_KEY, changeList, flush, isRequest, readList, without } from "./outbox.js";
+
+// PHONE-UX-23: the waiting entries could not be moved to the sturdier store; they are safe where they were.
+const notMovedRow = () =>
+  el("section", { class: "run", hook: "core.not-moved" }, [
+    el("h2", { text: t("core.not_moved") }),
+    el("p", { class: "muted", text: t("core.not_moved_why") }),
+  ]);
 
 export function rejectedRows() {
   const retry = (entry) => {
     const { reason, ...again } = entry;
+    changeList(QUEUE_KEY, (list) => [...list, again]); // first on the one list, then off the other: never on neither
     changeList(REJECTED_KEY, without(entry.idempotency_key));
-    changeList(QUEUE_KEY, (list) => [...list, again]);
     flush();
   };
   const dismiss = (entry) => changeList(REJECTED_KEY, without(entry.idempotency_key));
-  return readList(REJECTED_KEY).map((entry) => {
+  const rows = readList(REJECTED_KEY).map((entry) => {
     const choice = isRequest(entry)
       ? actionLabel(entry.control || entry.action)
       : LABELS.core.choice[entry.favorite ? "favorite" : entry.verdict === "keep" ? "keep" : entry.verdict === "hold" ? "lane" : "delete"];
@@ -31,4 +39,5 @@ export function rejectedRows() {
       ]),
     ]);
   });
+  return notMoved() ? [notMovedRow(), ...rows] : rows;
 }

@@ -23,6 +23,7 @@ from playwright.sync_api import expect
 from tests.phone_e2e.harness import (
     RUN,
     SCHEMA_VERSION,
+    WAITING,
     decisions,
     hook,
     pair,
@@ -391,7 +392,7 @@ def test_a_decision_made_offline_is_sent_once_with_its_ratings(phone, gateway) -
     release_held(phone)
     phone.wait_for_timeout(500)
     assert decisions(gateway.outbox()) == []
-    assert phone.evaluate("JSON.parse(localStorage.getItem('rg.unsent')).length") == 1
+    assert len(phone.evaluate(WAITING, "rg.unsent")) == 1
 
     phone.context.set_offline(False)
     phone.evaluate("window.dispatchEvent(new Event('online'))")
@@ -401,7 +402,7 @@ def test_a_decision_made_offline_is_sent_once_with_its_ratings(phone, gateway) -
     assert record["decision"]["clip_review"] == {"v": 1, "motion": "good", "prompt": "good"}
     phone.wait_for_timeout(1500)  # nothing sends it a second time
     assert len(decisions(gateway.outbox())) == 1
-    assert phone.evaluate("JSON.parse(localStorage.getItem('rg.unsent')).length") == 0
+    assert phone.evaluate(WAITING, "rg.unsent") == []
 
 
 def test_a_decision_the_pc_refused_is_back_in_the_review_list_with_its_ratings(

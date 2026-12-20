@@ -1,11 +1,16 @@
-// Decisions and requests the gateway has not accepted yet: saving, undo, sending and the "Not saved" screen.
+// Decisions and requests the gateway has not accepted yet: saving a decision, Undo, and what an answer changes on the
+// page. PHONE-UX-23: the lists are in outbox-store.js and the sending in outbox-send.js; features import it all from here.
 
-import { ApiError, api, idempotencyKey } from "./api.js";
+import { idempotencyKey } from "./api.js";
 import { bus } from "./bus.js";
 import { el, toast } from "./dom.js";
 import { LABELS, t } from "./labels.js";
+import { isRequest } from "./outbox-rules.js";
+import { flush, onSending } from "./outbox-send.js";
+import { QUEUE_KEY, REJECTED_KEY, changeList, onAnsweredElsewhere, readList, without } from "./outbox-store.js";
 import { undoSeconds } from "./prefs.js";
 import { currentTriage, findItem, key, noteDecided } from "./store.js";
+import { sendInBackground } from "./sw-client.js";
 import { countBox, countDown } from "./undocount.js";
 
 // PHONE-FAST: the last decision stays on the phone as long as Settings says, so it can be undone. REVIEW-LANES: a chip that edits it
@@ -15,47 +20,8 @@ const HOLD_MAX_MS = 30000;
 // REVIEW-LANES 4.1: what a decision may carry besides its verdict, favourite and tags (pair: its stage group, 3.9).
 const REVIEW_FIELDS = ["reasons", "note", "lane", "lists_revision", "pair", "clip_review"];
 
-export const QUEUE_KEY = "rg.unsent";
-export const REJECTED_KEY = "rg.rejected";
-const ANSWERS = new Set(["pending", "applied", "refused"]);
 export const NOT_SAVED = LABELS.core.not_saved;
-
-// --- decisions not yet accepted by the gateway: kept on the phone and resent with the same idempotency key. Storage is
-// shared by every tab, re-read for each change and never overwritten with one tab's older list. A decision the
-// gateway will not take moves to a "not saved" list that stays until the owner deals with it.
-
-const memory = new Map(); // what was last read or written, used if storage becomes unusable
-let storageBroken = false, sending = false;
-let retryTimer = 0, retryDelay = 2000;
-
-export function readList(name) {
-  if (!storageBroken) {
-    try {
-      const value = JSON.parse(localStorage.getItem(name) || "[]");
-      if (Array.isArray(value)) memory.set(name, value);
-    } catch {
-      storageBroken = true; // private browsing: the lists then live only as long as this page
-    }
-  }
-  return memory.get(name) || [];
-}
-
-export function changeList(name, change) {
-  const next = change(readList(name));
-  memory.set(name, next);
-  try {
-    localStorage.setItem(name, JSON.stringify(next));
-  } catch {
-    storageBroken = true;
-  }
-  bus.emit("unsent:changed"); // unsent.js redraws the header chip
-}
-
-export const without = (idempotency) => (list) => list.filter((e) => e.idempotency_key !== idempotency);
-
-// A list entry is a decision, a phone action on an item, or a control request (PHONE-CONTROL 5.3), which may name no
-// item at all. The last two are requests: they say nothing about an item's decision.
-export const isRequest = (entry) => Boolean(entry.action || entry.control);
+export { QUEUE_KEY, REJECTED_KEY, changeList, flush, isRequest, readList, without };
 
 // The item's decision as a list entry says it: the review members only when they are there.
 export function decisionOf(entry) {
@@ -144,6 +110,7 @@ export function releaseHeld() {
   showUndo(false);
   changeList(QUEUE_KEY, (list) => list.map(({ held_until, ...entry }) => entry));
   flush();
+  if (document.hidden && readList(QUEUE_KEY).length) sendInBackground(); // the app may be closed before it is sent
 }
 
 function undo() {
@@ -182,70 +149,25 @@ function showUndo(visible) {
   countDown(button.lastChild, visible && (() => undoable.until));
 }
 
-function requestFor(entry) {
-  const { reason, held_until, ...body } = entry;
-  if (!entry.control) return [entry.action ? "/api/actions" : "/api/decisions", body];
-  const { control, target, params, idempotency_key } = entry; // the control route takes these and nothing else
-  return ["/api/controls", { control, target, params, idempotency_key }];
-}
+// --- what the gateway answered (outbox-send.js): the page's copies of the item say so --------------------------------
 
-async function send(entry) {
-  const { state } = await api(...requestFor(entry));
-  const known = ANSWERS.has(state) || (isRequest(entry) && state === "cancelled"); // RG-160
-  if (!known) throw new Error("unreadable reply"); // keep it and try again
-  return state;
-}
-
-export async function flush() {
-  if (sending) return;
-  sending = true;
-  clearTimeout(retryTimer);
-  try {
-    let entry;
-    while ((entry = readList(QUEUE_KEY)[0])) {
-      const wait = (entry.held_until || 0) - Date.now();
-      if (wait > 0) {
-        retryTimer = setTimeout(flush, wait); // still undoable; what follows it waits too, to keep the order
-        return;
-      }
-      let state;
-      let reason = null;
-      try {
-        state = await send(entry);
-      } catch (error) {
-        if (error.status === 401) {
-          bus.emit("session:lost");
-          return;
-        }
-        // RG-160: "too many waiting" lasts until the PC answers them, so it is set aside rather than holding up the list.
-        const busy = error.status === 429 && error.code !== "too_many_pending";
-        if (!(error instanceof ApiError) || error.status >= 500 || busy) {
-          retryTimer = setTimeout(flush, retryDelay);
-          retryDelay = Math.min(retryDelay * 2, 30000);
-          return;
-        }
-        state = "rejected";
-        reason = error.code;
-        const lost = { ...entry, reason };
-        changeList(REJECTED_KEY, (list) => [...without(lost.idempotency_key)(list), lost]);
-        toast(t(isRequest(entry) ? "core.request_lost" : "core.decision_lost"));
-      }
-      const sent = entry.idempotency_key;
-      changeList(QUEUE_KEY, without(sent));
-      retryDelay = 2000;
-      const target = key(entry);
-      if (isRequest(entry)) {
-        bus.emit("outbox:sent", entry, state); // RG-160: it says nothing about the item's decision
-      } else if (!readList(QUEUE_KEY).some((e) => !isRequest(e) && key(e) === target)) {
-        for (const item of findItem(target)) {
-          item.state = state;
-          item.reason_code = reason;
-        }
-        noteDecided(findItem(target)); // a refusal puts it back among those to review
-        bus.emit("items:changed");
-      }
-    }
-  } finally {
-    sending = false;
+function answered(entry, state, reason) {
+  if (isRequest(entry)) return bus.emit("outbox:sent", entry, state); // RG-160: it says nothing about the decision
+  const target = key(entry);
+  if (readList(QUEUE_KEY).some((e) => !isRequest(e) && key(e) === target)) return; // a newer choice still waits
+  for (const item of findItem(target)) {
+    item.state = state;
+    item.reason_code = reason;
   }
+  noteDecided(findItem(target)); // a refusal puts it back among those to review
+  bus.emit("items:changed");
 }
+
+onSending({
+  answered(entry, state, reason) {
+    if (state === "rejected") toast(t(isRequest(entry) ? "core.request_lost" : "core.decision_lost"));
+    answered(entry, state, reason);
+  },
+  unpaired: () => bus.emit("session:lost"),
+});
+onAnsweredElsewhere(answered); // another tab, or the service worker

@@ -16,6 +16,7 @@ from tests.phone_e2e.harness import (
     LOAD,
     RUN,
     SCHEMA_VERSION,
+    WAITING,
     decisions,
     hook,
     pair,
@@ -297,7 +298,7 @@ def test_a_chip_restarts_the_hold_up_to_thirty_seconds(phone, gateway) -> None:
     result = phone.evaluate(
         f"""async (item) => {{ {LOAD}
         const outbox = await load("outbox.js");
-        const held = () => JSON.parse(localStorage.getItem("rg.unsent"))[0];
+        const held = () => outbox.readList("rg.unsent")[0];
         const [key] = outbox.decideUndoably([[{{ ...item }}, "keep", false, []]]);
         const first = held().held_until;
         await new Promise((resolve) => setTimeout(resolve, 400));
@@ -323,7 +324,7 @@ def test_a_chip_restarts_the_hold_up_to_thirty_seconds(phone, gateway) -> None:
 
 
 def unsent(phone) -> list[dict[str, Any]]:
-    return phone.evaluate("JSON.parse(localStorage.getItem('rg.unsent') || '[]')")
+    return phone.evaluate(WAITING, "rg.unsent")
 
 
 LANE_REWORK = {"verdict": "keep", "favorite": False, "tags": [], "lane": {"id": "rework"}}
