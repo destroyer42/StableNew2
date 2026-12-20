@@ -617,9 +617,6 @@
       "src/gui/view_contracts/video_motion_readiness_contract.py": {
         "BLE001": 2
       },
-      "src/gui/views/character_training_frame.py": {
-        "BLE001": 2
-      },
       "src/gui/views/diagnostics_dashboard_v2.py": {
         "BLE001": 2,
         "S110": 2
