@@ -19,9 +19,6 @@ def show_negative_box(
     for widget in widgets:
         widget.grid() if visible else widget.grid_remove()
     no_effect = negative_prompt_has_no_effect(projection)
-    try:
-        text.configure(state="disabled" if no_effect else "normal")
-    except Exception:  # noqa: BLE001 - a widget that cannot be locked is left as it is
-        pass
+    text.configure(state="disabled" if no_effect else "normal")
     hint.configure(text=NEGATIVE_NO_EFFECT_NOTE if no_effect else _HINT)
     del label
