@@ -557,7 +557,9 @@ def zimage_lora_decisions(
         elif profile.admits_named_loras and resolve is not None:
             decisions.append(resolve(tag.name))
         else:
-            decisions.append(unavailable_decision(tag.name, "no LoRA compatibility resolver is available"))
+            decisions.append(
+                unavailable_decision(tag.name, "no LoRA compatibility resolver is available")
+            )
     return tuple(decisions)
 
 
