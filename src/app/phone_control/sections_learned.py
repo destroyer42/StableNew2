@@ -41,6 +41,7 @@ ACT_TEST = "test"
 ACT_NOT_NOW = "not_now"
 ACT_NEVER = "never"
 ACT_UNDO = "undo"
+ACT_RESTORE = "restore"  # LEARNED-4: show the cards Not now and Never put aside again
 
 #: What each kind of card offers beside Not now and Never.
 _FIRST_ACT = {
@@ -138,7 +139,12 @@ def _card(
         "evidence": words(proposal.evidence, 120),
         "evidence_class": proposal.evidence_class,
         "limitation": words(proposal.limitation, 300),
-        "acts": [*_FIRST_ACT.get(proposal.kind, ()), ACT_NOT_NOW, ACT_NEVER],
+        "acts": [
+            *_FIRST_ACT.get(proposal.kind, ()),
+            ACT_NOT_NOW,
+            # LEARNED-4: Never would hide every open experiment for good (the card has no model or factor).
+            *(() if proposal.kind == KIND_FINISH_OR_CLOSE else (ACT_NEVER,)),
+        ],
     }
     if proposal.kind == KIND_TEST_THIS:
         card["test"] = {
@@ -223,6 +229,7 @@ __all__ = [
     "ACT_ACCEPT",
     "ACT_NEVER",
     "ACT_NOT_NOW",
+    "ACT_RESTORE",
     "ACT_TEST",
     "ACT_UNDO",
     "MAX_CARDS",

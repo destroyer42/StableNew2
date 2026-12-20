@@ -168,3 +168,24 @@ def test_the_pc_pane_provider_gives_one_line_per_start_and_none_without_history(
 
     assert lines is not None and len(lines) == 1 and "job-pane"[:8] in lines[0]
     assert blind is None
+
+
+def test_the_finder_gives_the_pictures_and_their_files_and_remembers_a_model(env):
+    path = _one_picture_job(env, "job-finder")
+    publish(env, path)
+    finder = learning_start.StartFinder(env.context, ttl=600.0)
+    card = type("Card", (), {"model": MODEL, "proposal_id": "prp-x"})()
+
+    first = finder.starts_of(card)
+    assert first is not None and [one.path for one in first] == [path]
+    assert "path" not in first[0].wire()
+    [line] = finder(card)
+    assert "job-find" in line
+    path.unlink()
+    assert finder.starts_of(card) is first  # cached for the ttl: no second look at the disk
+
+
+def test_the_finder_says_none_for_a_model_with_no_proven_picture(env):
+    finder = learning_start.StartFinder(env.context)
+    card = type("Card", (), {"model": "other.safetensors", "proposal_id": "prp-y"})()
+    assert finder.starts_of(card) in ([], None)

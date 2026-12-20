@@ -24,6 +24,7 @@ from src.learning.learning_digest import (
 )
 from src.learning.learning_journal import SCOPE_TEXT, JournalEntry, local_date
 from src.learning.proposal_decisions import (
+    CHANNEL_DESKTOP,
     NEVER,
     NOT_NOW,
     DecisionNotRecorded,
@@ -39,11 +40,18 @@ KIND_LABELS = {
     KIND_PROMPT_NOTE: "Note",
     KIND_FINISH_OR_CLOSE: "Finish or close",
 }
-#: What the desktop cannot do from a card yet.
-_NOT_HERE = {
-    KIND_TEST_THIS: "Preparing the test from this card is not built yet; use the Learning tab's Design step.",
-    KIND_FINISH_OR_CLOSE: "Rate or close these in the Learning tab; one whose pictures are gone can only be closed.",
+#: LEARNED-3/4: what the one main button does for each kind of card, and what Not now and Never do.
+_BUTTON = {
+    KIND_MAKE_DEFAULT: "Accept",
+    KIND_PROMPT_NOTE: "Got it",
+    KIND_TEST_THIS: "Test it",
+    KIND_FINISH_OR_CLOSE: "Close finished...",
 }
+_ASIDE = (
+    "Not now hides this card until its evidence changes; Never hides it for this model and factor. "
+    "Restore hidden shows both again."
+)
+_ASIDE_FINISH = "Not now hides this card until its evidence changes; Restore hidden shows it again. There is no Never here."
 _MAX_REASONS = 6
 
 Confirm = Callable[[str, str], bool]
@@ -60,11 +68,15 @@ class LoopPanes:
         confirm: Confirm | None = None,
         on_changed: Callable[[], None] | None = None,
         starts: Callable[[Proposal], Sequence[str] | None] | None = None,
+        tester: Any = None,
     ) -> None:
         self._notebook = notebook
         #: LEARNED-2: the proven start pictures of a test card, each as one line (``None``: this PC cannot look).
         self._starts = starts
         self._start_at: dict[str, int] = {}
+        #: LEARNED-3: the PC's Test it (``prepare`` then ``admit``); ``None``: this PC cannot start a test.
+        self._tester = tester
+        self._pending: Any = None
         self._loop = loop
         self._confirm = confirm or (
             lambda title, text: bool(messagebox.askyesno(title, text, parent=notebook))
@@ -118,6 +130,10 @@ class LoopPanes:
             buttons, text="Close as abandoned...", command=self.abandon_selected
         )
         self.abandon_button.pack(side="left", padx=(6, 0))
+        self.restore_button = ttk.Button(
+            buttons, text="Restore hidden", command=self.restore_hidden
+        )
+        self.restore_button.pack(side="left", padx=(6, 0))
         self.more_button = ttk.Button(buttons, text="More", command=self._toggle_more)
         self.more_button.pack(side="right")
         self.suggestions.bind("<<TreeviewSelect>>", lambda _event: self.suggestion_chosen())
@@ -177,6 +193,8 @@ class LoopPanes:
             self._on_changed()
         self._failed = view is None
         self.show(view or LoopView(), message)
+        if self._pending is not None:
+            self._confirm_pending()
 
     def _on_destroy(self, event: Any) -> None:
         if event.widget is self._notebook and self._poll_id is not None:
@@ -194,7 +212,13 @@ class LoopPanes:
         notes = [message] if message else []
         notes.extend(view.problems[:2])
         if view.hidden:
-            notes.append(f"{view.hidden} card(s) you put aside are hidden.")
+            notes.append(
+                f"{view.hidden} card(s) you put aside are hidden; Restore hidden shows them."
+            )
+        if view.testing:
+            notes.append(
+                f"{view.testing} test card(s) wait for their test (rate it under To rate)."
+            )
         self.status_var.set(" ".join(notes))
         self._show_proposals()
         self.journal.delete(*self.journal.get_children())
@@ -247,14 +271,13 @@ class LoopPanes:
                 reasons.append(f"and {len(proposal.reasons) - _MAX_REASONS} more.")
             lines = [
                 *reasons,
-                f"Accepting: {proposal.changes}",
+                f"{_BUTTON.get(proposal.kind, 'Accept')}: {proposal.changes}",
                 f"Evidence: {proposal.evidence_class}. {proposal.limitation}",
             ]
             if proposal.kind == KIND_MAKE_DEFAULT:
                 lines.append(SCOPE_TEXT)
             lines.extend(self._start_lines(proposal))
-            if proposal.kind in _NOT_HERE:
-                lines.append(_NOT_HERE[proposal.kind])
+            lines.append(_ASIDE_FINISH if proposal.kind == KIND_FINISH_OR_CLOSE else _ASIDE)
             self.suggestion_detail_var.set("\n".join(lines))
         self._enable()
 
@@ -300,10 +323,21 @@ class LoopPanes:
         def state(allowed: bool) -> str:
             return "normal" if allowed else "disabled"
 
-        self.accept_button.configure(
-            text="Noted" if proposal and proposal.kind == KIND_PROMPT_NOTE else "Accept",
-            state=state(proposal is not None and proposal.kind not in _NOT_HERE),
+        kind = proposal.kind if proposal else ""
+        can_test = (
+            self._tester is not None and self._starts is not None and bool(self._starts(proposal))
         )
+        allowed = {
+            KIND_MAKE_DEFAULT: True,
+            KIND_PROMPT_NOTE: True,
+            KIND_TEST_THIS: can_test,
+            KIND_FINISH_OR_CLOSE: proposal is not None and bool(self._finished(proposal)),
+        }
+        self.accept_button.configure(
+            text=_BUTTON.get(kind, "Accept"),
+            state=state(proposal is not None and allowed.get(kind, False)),
+        )
+        self.restore_button.configure(state=state(not self._busy and self._view.hidden > 0))
         many = bool(
             proposal
             and proposal.kind == KIND_TEST_THIS
@@ -315,22 +349,103 @@ class LoopPanes:
             state=state(proposal is not None and proposal.kind == KIND_FINISH_OR_CLOSE)
         )
         self.not_now_button.configure(state=state(proposal is not None))
-        self.never_button.configure(state=state(proposal is not None))
+        self.never_button.configure(
+            state=state(proposal is not None and proposal.kind != KIND_FINISH_OR_CLOSE)
+        )
         self.undo_button.configure(state=state(bool(entry and entry.undoable)))
 
     # -- acts ---------------------------------------------------------------------------------------------------
 
+    def _finished(self, proposal: Proposal) -> list[tuple[str, str]]:
+        """``(id, name)`` of the card's finished experiments that can be closed here."""
+
+        finished = getattr(self._loop, "finished_experiments", None)
+        return list(finished(proposal)) if callable(finished) else []
+
     def accept_selected(self) -> None:
         proposal = self.selected_proposal()
-        if proposal is None or self._busy or proposal.kind in _NOT_HERE:
+        if proposal is None or self._busy:
+            return
+        loop = self._loop
+        if proposal.kind == KIND_TEST_THIS:
+            self._prepare_test(proposal)
+            return
+        if proposal.kind == KIND_FINISH_OR_CLOSE:
+            self.close_finished_selected()
             return
         if proposal.kind == KIND_MAKE_DEFAULT and not self._confirm(
             "Change this model's recipe?",
             f"{proposal.title}\n\n{proposal.changes}\n\n{SCOPE_TEXT}\n\nYou can undo it under What changed.",
         ):
             return
-        loop = self._loop
         self._run(lambda: loop.accept(proposal), "Recording your choice...")
+
+    # -- LEARNED-3: Test it, Close finished, Restore -----------------------------------------------------------------
+
+    def _prepare_test(self, proposal: Proposal) -> None:
+        tester = self._tester
+        if tester is None:
+            return
+        loop = self._loop
+        index = self._start_at.get(proposal.proposal_id, 0)
+
+        def prepare() -> str:
+            self._pending = tester.prepare(proposal, index, loop.planning_resources)
+            return "Prepared. Nothing is queued until you confirm."
+
+        self._run(prepare, "Preparing the test from the start picture...")
+
+    def _confirm_pending(self) -> None:
+        pending, self._pending = self._pending, None
+        tester, loop = self._tester, self._loop
+        if pending is None or tester is None:
+            return
+        if not self._confirm("Queue this test?", "\n".join(pending.lines)):
+            self.status_var.set("Not queued. Pick another start picture or press Test it again.")
+            return
+
+        def queue_it() -> str:
+            return tester.admit(
+                pending,
+                lambda proposal, experiment, receipt: loop.record_test(
+                    proposal, experiment, receipt=receipt, channel=CHANNEL_DESKTOP
+                ),
+            )
+
+        self._run(queue_it, "Queueing the test...")
+
+    def close_finished_selected(self) -> None:
+        proposal = self.selected_proposal()
+        if proposal is None or self._busy or proposal.kind != KIND_FINISH_OR_CLOSE:
+            return
+        loop = self._loop
+        finished = self._finished(proposal)
+        if not finished:
+            self.suggestion_detail_var.set(
+                "No experiment here is finished and ready to close. Rate the others in the Learning tab, or close "
+                "the never-finished ones as abandoned."
+            )
+            return
+        names = "\n".join(f"- {name}" for _identity, name in finished[:8])
+        more = f"\nand {len(finished) - 8} more" if len(finished) > 8 else ""
+        if not self._confirm(
+            "Close finished experiments?",
+            f"{len(finished)} finished experiment(s):\n{names}{more}\n\nEach is closed as it stands. No picture, "
+            "rating or job is changed; Reopen in the Experiment Library undoes it.",
+        ):
+            return
+        self._run(lambda: loop.close_finished(proposal), "Closing...")
+
+    def restore_hidden(self) -> None:
+        if self._busy or not self._view.hidden:
+            return
+        if not self._confirm(
+            "Show the hidden cards?",
+            f"{self._view.hidden} card(s) you put aside with Not now or Never are shown again. No setting changes.",
+        ):
+            return
+        loop = self._loop
+        self._run(lambda: loop.restore_hidden(), "Restoring...")
 
     def abandon_selected(self) -> None:
         """LEARNED-1: close the card's never-finished experiments as abandoned (the phone's act, same rules)."""
@@ -360,7 +475,8 @@ class LoopPanes:
             return
         if decision == NEVER and not self._confirm(
             "Never suggest this again?",
-            f"{proposal.title}\n\nThis card will not be offered again for this model and factor.",
+            f"{proposal.title}\n\nThis card will not be offered again for this model and factor, until you "
+            "press Restore hidden. No setting changes.",
         ):
             return
         loop = self._loop

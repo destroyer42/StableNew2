@@ -16,7 +16,7 @@ import hashlib
 import json
 import logging
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +59,8 @@ class Start:
     sha256: str
     job_id: str
     when: str
+    #: Where the PC holds the file (never sent to the phone); the PC's own Test it starts from it.
+    path: Path | None = field(default=None, compare=False)
 
     def wire(self) -> dict[str, str]:
         return {"library_id": self.library_id, "sha256": self.sha256, "when": self.when}
@@ -176,7 +178,9 @@ def find_starts(
                     actual = ""
                 reason = CHANGED if actual != digest else _prove(context, path, digest, model)
             if reason is None:
-                found.append(Start(str(row["library_id"]), digest, entry.job_id, _when(entry)))
+                found.append(
+                    Start(str(row["library_id"]), digest, entry.job_id, _when(entry), path)
+                )
                 break  # one picture a job: the newest jobs differ more than one job's siblings
             if reason != OTHER_MODEL and logged < MAX_LOGGED:
                 logged += 1
@@ -184,31 +188,41 @@ def find_starts(
     return found
 
 
-def line_provider(context: ControlContext, *, ttl: float = 60.0) -> Any:
-    """For the PC's Suggestions pane: ``provider(proposal) -> lines | None``, one line per proven start picture (the
-    phone's list), looked up at most once a ``ttl`` seconds per model."""
+class StartFinder:
+    """The PC's proven start pictures per model, looked up at most once a ``ttl`` seconds per model. Called with a
+    proposal it gives one line per picture (the Suggestions pane); ``starts_of`` gives the pictures themselves."""
 
-    import time
+    def __init__(self, context: ControlContext, ttl: float = 60.0) -> None:
+        self.context = context
+        self._ttl = ttl
+        self._cache: dict[str, tuple[float, list[Start] | None]] = {}
 
-    cache: dict[str, tuple[float, list[str] | None]] = {}
+    def starts_of(self, proposal: Any) -> list[Start] | None:
+        import time
 
-    def provider(proposal: Any) -> list[str] | None:
         key = checkpoint_key(proposal.model)
-        stamp, lines = cache.get(key, (0.0, None))
-        if key not in cache or time.monotonic() - stamp > ttl:
-            found = find_starts(context, proposal.model, card=proposal.proposal_id)
-            lines = (
-                None
-                if found is None
-                else [f"{one.when or 'a finished job'} (job {one.job_id[:8]})" for one in found]
-            )
-            cache[key] = (time.monotonic(), lines)
-        return lines
+        stamp, found = self._cache.get(key, (0.0, None))
+        if key not in self._cache or time.monotonic() - stamp > self._ttl:
+            found = find_starts(self.context, proposal.model, card=proposal.proposal_id)
+            self._cache[key] = (time.monotonic(), found)
+        return found
 
-    return provider
+    def __call__(self, proposal: Any) -> list[str] | None:
+        found = self.starts_of(proposal)
+        if found is None:
+            return None
+        return [f"{one.when or 'a finished job'} (job {one.job_id[:8]})" for one in found]
+
+
+def line_provider(context: ControlContext, *, ttl: float = 60.0) -> StartFinder:
+    """For the PC's Suggestions pane: ``provider(proposal) -> lines | None``, one line per proven start picture (the
+    phone's list)."""
+
+    return StartFinder(context, ttl)
 
 
 __all__ = [
+    "StartFinder",
     "line_provider",
     "MAX_STARTS",
     "NONE_FOUND",

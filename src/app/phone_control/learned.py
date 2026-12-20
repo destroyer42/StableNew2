@@ -39,6 +39,7 @@ from src.app.phone_control.sections_learned import (
     ACT_ACCEPT,
     ACT_NEVER,
     ACT_NOT_NOW,
+    ACT_RESTORE,
     ACT_UNDO,
     MAX_CARDS,
     card_revision,
@@ -52,6 +53,7 @@ from src.learning import experiment_abandon as abandon
 from src.learning import phone_open as work
 from src.learning import proposal_decisions as acts
 from src.learning.learning_digest import (
+    KIND_FINISH_OR_CLOSE,
     KIND_MAKE_DEFAULT,
     KIND_PROMPT_NOTE,
     KIND_TEST_THIS,
@@ -103,6 +105,10 @@ def loop_for(context: ControlContext) -> LearningLoop:
         learning=controller,
     )
     on_ui(app, loop.capture)
+    # LEARNED-3: a model-level test card is not offered while the PC has no proven start picture for its model.
+    finder = getattr(app, "learned_starts", None)
+    if finder is not None:
+        loop.start_check = finder.starts_of
     return loop
 
 
@@ -204,7 +210,9 @@ class LearnedHandler(ControlHandler):
         row = acts.recorded_by(self._loop(context).decisions(), receipt_id)
         if row is None or row.kind == KIND_TEST_THIS and row.decision == acts.ACCEPTED:
             return None
-        act = {acts.ACCEPTED: ACT_ACCEPT, acts.UNDONE: ACT_UNDO}.get(row.decision, row.decision)
+        act = {acts.ACCEPTED: ACT_ACCEPT, acts.UNDONE: ACT_UNDO, acts.RESTORED: ACT_RESTORE}.get(
+            row.decision, row.decision
+        )
         return {"act": act, "message": "Already done: it was recorded the first time."}
 
     def compile(
@@ -224,6 +232,8 @@ class LearnedHandler(ControlHandler):
         try:
             if act == ACT_UNDO:
                 return self._undo(context, loop, proposal_id, str(request.params.get("decision")))
+            if act == ACT_RESTORE:
+                return self._restore(context, loop)
             if act not in (ACT_ACCEPT, ACT_NOT_NOW, ACT_NEVER):
                 raise ActionRefused("setting_invalid")
             proposal = current_card(loop, proposal_id, str(request.params.get("revision")))
@@ -292,11 +302,13 @@ class LearnedHandler(ControlHandler):
                 else "",
             ]
             return _change_nothing(
-                "Make it the default" if default else "Note it",
+                "Make it the default" if default else "Got it",
                 lines,
                 identity,
                 self._apply(context, loop, act, write, favourite=default),
             )
+        if act == ACT_NEVER and proposal.kind == KIND_FINISH_OR_CLOSE:
+            raise _refused(acts.NEVER_FINISH, "operation_unsupported")
         decision = acts.NOT_NOW if act == ACT_NOT_NOW else acts.NEVER
 
         def dismiss(receipt_id: str) -> str:
@@ -304,9 +316,9 @@ class LearnedHandler(ControlHandler):
 
         lines = [
             title,
-            "Hides this card until its evidence changes."
+            "Hides this card until its evidence changes. Restore, under the cards, shows it again."
             if act == ACT_NOT_NOW
-            else "This card is not offered again for this model and factor.",
+            else "This card is not offered again for this model and factor, unless you Restore it.",
             "No setting changes.",
         ]
         return _change_nothing(
@@ -314,6 +326,19 @@ class LearnedHandler(ControlHandler):
             lines,
             identity,
             self._apply(context, loop, act, dismiss, favourite=False),
+        )
+
+    def _restore(self, context: ControlContext, loop: LearningLoop) -> CompiledAction:
+        """LEARNED-4: show every card Not now or Never put aside again."""
+
+        def write(receipt_id: str) -> str:
+            return loop.restore_hidden(channel=acts.CHANNEL_PHONE, receipt=receipt_id)
+
+        return _change_nothing(
+            "Show the hidden cards",
+            ["Shows every card you put aside with Not now or Never again.", "No setting changes."],
+            (ACT_RESTORE,),
+            self._apply(context, loop, ACT_RESTORE, write, favourite=False),
         )
 
     def _undo(
