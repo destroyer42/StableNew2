@@ -51,7 +51,10 @@ def image(job_id: str, priority: JobPriority = JobPriority.NORMAL, **overrides: 
 def svd(job_id: str):
     return make_queue_job(
         job_id,
-        stage_chain=[make_stage_config(StageType.TXT2IMG, enabled=False), make_stage_config("svd_native")],
+        stage_chain=[
+            make_stage_config(StageType.TXT2IMG, enabled=False),
+            make_stage_config("svd_native"),
+        ],
     )
 
 
@@ -88,7 +91,11 @@ def evidence(**fields: Any) -> dict[str, Any]:
 
 
 def failed(**fields: Any) -> dict[str, Any]:
-    return {"success": False, "error": "generation failed", "metadata": {"failure_evidence": evidence(**fields)}}
+    return {
+        "success": False,
+        "error": "generation failed",
+        "metadata": {"failure_evidence": evidence(**fields)},
+    }
 
 
 CONNECTION = {"error_code": GenerateErrorCode.CONNECTION.value, "webui_unavailable": True}
@@ -226,13 +233,18 @@ class Stack:
         }
 
     def queued_order(self) -> list[str]:
-        return [job.job_id for job in self.queue.list_active_jobs_ordered() if job.status is JobStatus.QUEUED]
+        return [
+            job.job_id
+            for job in self.queue.list_active_jobs_ordered()
+            if job.status is JobStatus.QUEUED
+        ]
 
     def start(self) -> None:
         self.runner.start()
 
     def close(self) -> None:
         self.runner.stop(timeout=3)
+        self.coordinator.close()
 
 
 @pytest.fixture
@@ -284,7 +296,9 @@ def done(status: JobStatus) -> bool:
             BackendDependency.REQUIRES_WEBUI,
         ),
         (
-            lambda: image("other", backend_options={"image": {"backend_id": "experimental_diffusers"}}),
+            lambda: image(
+                "other", backend_options={"image": {"backend_id": "experimental_diffusers"}}
+            ),
             BackendDependency.UNRESOLVED,
         ),
         (lambda: svd("s"), BackendDependency.INDEPENDENT_VIDEO),
@@ -299,7 +313,17 @@ def done(status: JobStatus) -> bool:
             BackendDependency.UNRESOLVED,
         ),
     ],
-    ids=["image", "a1111", "forge", "unknown-image-backend", "svd", "comfy", "workflow-no-backend", "animatediff", "training"],
+    ids=[
+        "image",
+        "a1111",
+        "forge",
+        "unknown-image-backend",
+        "svd",
+        "comfy",
+        "workflow-no-backend",
+        "animatediff",
+        "training",
+    ],
 )
 def test_dependency_is_classified_from_the_frozen_identity_only(job, expected):
     assert classify_job(job()).dependency is expected
@@ -310,7 +334,9 @@ def test_a_job_without_a_frozen_record_is_unresolved_and_a_snapshot_is_classifie
 
     assert classify_job(Job(job_id="bare")).dependency is BackendDependency.UNRESOLVED
     historical = image("hist")
-    restored = Job(job_id="hist", snapshot=historical.snapshot)  # no NJR object: persisted snapshot shape only
+    restored = Job(
+        job_id="hist", snapshot=historical.snapshot
+    )  # no NJR object: persisted snapshot shape only
     assert classify_job(restored).dependency is BackendDependency.REQUIRES_WEBUI
 
 
@@ -332,17 +358,44 @@ def test_failure_evidence_is_typed_and_content_free():
 @pytest.mark.parametrize(
     ("fields", "category", "certainty", "suspects", "requeue"),
     [
-        (CONNECTION, FailureCategory.PRE_DISPATCH_UNAVAILABLE, DispatchCertainty.NOT_DISPATCHED, True, True),
         (
-            {"error_code": GenerateErrorCode.OUTCOME_UNKNOWN.value, "request_may_have_executed": True},
+            CONNECTION,
+            FailureCategory.PRE_DISPATCH_UNAVAILABLE,
+            DispatchCertainty.NOT_DISPATCHED,
+            True,
+            True,
+        ),
+        (
+            {
+                "error_code": GenerateErrorCode.OUTCOME_UNKNOWN.value,
+                "request_may_have_executed": True,
+            },
             FailureCategory.OUTCOME_UNKNOWN,
             DispatchCertainty.UNKNOWN,
             True,
             False,
         ),
-        ({"http_status": 500}, FailureCategory.DISPATCHED_HTTP_ERROR, DispatchCertainty.DISPATCHED, True, False),
-        ({"http_status": 422}, FailureCategory.DISPATCHED_HTTP_ERROR, DispatchCertainty.DISPATCHED, False, False),
-        ({"crash_suspected": True, "webui_unavailable": True}, FailureCategory.DISPATCHED_HTTP_ERROR, DispatchCertainty.DISPATCHED, True, False),
+        (
+            {"http_status": 500},
+            FailureCategory.DISPATCHED_HTTP_ERROR,
+            DispatchCertainty.DISPATCHED,
+            True,
+            False,
+        ),
+        (
+            {"http_status": 422},
+            FailureCategory.DISPATCHED_HTTP_ERROR,
+            DispatchCertainty.DISPATCHED,
+            False,
+            False,
+        ),
+        (
+            {"crash_suspected": True, "webui_unavailable": True},
+            FailureCategory.DISPATCHED_HTTP_ERROR,
+            DispatchCertainty.DISPATCHED,
+            True,
+            False,
+        ),
         ({"timeout": True}, FailureCategory.TIMEOUT, DispatchCertainty.UNKNOWN, False, False),
         (
             {"error_code": GenerateErrorCode.INVALID_SAMPLER.value},
@@ -359,7 +412,16 @@ def test_failure_evidence_is_typed_and_content_free():
             False,
         ),
     ],
-    ids=["connection", "outcome-unknown", "http-500", "http-422", "crash-after-500", "timeout", "invalid-sampler", "payload"],
+    ids=[
+        "connection",
+        "outcome-unknown",
+        "http-500",
+        "http-422",
+        "crash-after-500",
+        "timeout",
+        "invalid-sampler",
+        "payload",
+    ],
 )
 def test_assessment_categories(fields, category, certainty, suspects, requeue):
     assessment = assess_evidence(evidence(**fields))
@@ -374,7 +436,11 @@ def test_partial_progress_is_never_safe_to_requeue():
 
 
 def test_ready_gate_result_is_not_dispatched_evidence():
-    result = {"success": False, "error": "WebUI not ready", "metadata": {"execution_path": "ready_gate"}}
+    result = {
+        "success": False,
+        "error": "WebUI not ready",
+        "metadata": {"execution_path": "ready_gate"},
+    }
     assessment = assess_result(result)
     assert (assessment.category, assessment.certainty) == (
         FailureCategory.READINESS_FAILURE,
@@ -384,8 +450,14 @@ def test_ready_gate_result_is_not_dispatched_evidence():
 
 
 def test_non_webui_jobs_are_not_webui_failures():
-    assert assess_result(failed(**CONNECTION), job_runs_webui_stage=False).category is FailureCategory.NOT_WEBUI
-    assert assess_exception(raising(), job_runs_webui_stage=False).category is FailureCategory.NOT_WEBUI
+    assert (
+        assess_result(failed(**CONNECTION), job_runs_webui_stage=False).category
+        is FailureCategory.NOT_WEBUI
+    )
+    assert (
+        assess_exception(raising(), job_runs_webui_stage=False).category
+        is FailureCategory.NOT_WEBUI
+    )
 
 
 # =====================================================================================================================
@@ -409,7 +481,9 @@ def test_confirmed_outage_does_not_cascade_through_twenty_five_image_jobs(make_s
     assert sum(1 for s in statuses.values() if s == "failed") == 0
     assert sum(1 for s in statuses.values() if s == "queued") == 24
     assert stack.calls == ["img-00", "img-01"]  # exactly one job observed the outage
-    assert stack.queued_order() == [f"img-{i:02d}" for i in range(1, 25)]  # original FIFO order preserved
+    assert stack.queued_order() == [
+        f"img-{i:02d}" for i in range(1, 25)
+    ]  # original FIFO order preserved
 
 
 @pytest.mark.parametrize("shape", ["structured", "raised", "ready_gate"])
@@ -419,7 +493,11 @@ def test_structured_and_raised_failures_are_both_classified(make_stack, shape):
             return failed(**CONNECTION)
         if shape == "raised":
             return raising()
-        return {"success": False, "error": "WebUI not ready", "metadata": {"execution_path": "ready_gate"}}
+        return {
+            "success": False,
+            "error": "WebUI not ready",
+            "metadata": {"execution_path": "ready_gate"},
+        }
 
     stack = make_stack(behavior, up=False)
     stack.submit(image("a"), image("b"))
@@ -444,7 +522,9 @@ def test_mixed_queue_independent_video_continues_while_webui_work_stays_queued(m
     stack = make_stack(behavior, up=False)
     stack.submit(image("img-A"), svd("svd-B"), comfy("cfy-C"), image("img-D"), svd("svd-E"))
     stack.start()
-    wait_for(lambda: all(stack.status(j) is JobStatus.COMPLETED for j in ("svd-B", "cfy-C", "svd-E")))
+    wait_for(
+        lambda: all(stack.status(j) is JobStatus.COMPLETED for j in ("svd-B", "cfy-C", "svd-E"))
+    )
     settle()
 
     assert stack.status("img-A") is JobStatus.QUEUED and stack.status("img-D") is JobStatus.QUEUED
@@ -474,10 +554,17 @@ def test_held_higher_priority_images_do_not_block_video_and_order_resumes_after_
     stack.start()
     wait_for(lambda: stack.status("svd-1") is JobStatus.COMPLETED)
     settle()
-    assert stack.queued_order() == ["img-high", "img-n1", "img-n2", "img-low"]  # priority, then FIFO
+    assert stack.queued_order() == [
+        "img-high",
+        "img-n1",
+        "img-n2",
+        "img-low",
+    ]  # priority, then FIFO
 
     stack.backend.up = True
-    wait_for(lambda: all(done(stack.status(j)) for j in ("img-high", "img-n1", "img-n2", "img-low")))
+    wait_for(
+        lambda: all(done(stack.status(j)) for j in ("img-high", "img-n1", "img-n2", "img-low"))
+    )
     executed_images = [c for c in stack.calls if c.startswith("img")]
     assert executed_images == ["img-high", "img-n1", "img-n2", "img-low"]
 
@@ -491,7 +578,9 @@ def test_run_next_cannot_bypass_the_hold_and_claims_eligible_work(make_stack):
     stack = make_stack(up=False, startup_gate=True)
     stack.submit(image("img-1"), svd("svd-1"))
 
-    assert stack.runner.run_next_once() is True  # eligible video is claimed, not the higher-ranked held image
+    assert (
+        stack.runner.run_next_once() is True
+    )  # eligible video is claimed, not the higher-ranked held image
     wait_for(lambda: stack.status("svd-1") is JobStatus.COMPLETED)
     wait_for(lambda: not stack.runner.is_running())
 
@@ -509,7 +598,9 @@ def test_run_next_with_auto_run_off_asks_for_a_fresh_proof_and_dispatches_when_r
     assert stack.runner.run_next_once() is False  # WebUI still down: held, nothing dispatched
     assert stack.status("img-1") is JobStatus.QUEUED
 
-    stack.backend.up = True  # no worker loop is running; the manual press itself re-verifies readiness
+    stack.backend.up = (
+        True  # no worker loop is running; the manual press itself re-verifies readiness
+    )
     assert stack.runner.run_next_once() is True
     wait_for(lambda: stack.status("img-1") is JobStatus.COMPLETED)
     assert stack.queue.is_webui_held() is False
@@ -520,7 +611,9 @@ def test_a_hold_applied_between_selection_and_transition_cannot_dispatch_held_wo
     stack.submit(image("img-1"))
     job = stack.queue.get_job("img-1")
     stack.queue.hold_webui_dispatch(reason="test")  # the hold lands after the caller picked the job
-    assert stack.queue.mark_running(job.job_id) is None  # run_once()'s transition honors it atomically
+    assert (
+        stack.queue.mark_running(job.job_id) is None
+    )  # run_once()'s transition honors it atomically
     assert stack.runner.run_once(job) is None
     assert stack.status("img-1") is JobStatus.QUEUED and stack.calls == []
 
@@ -563,12 +656,17 @@ def test_successful_owned_recovery_is_one_cycle_and_resumes_held_work(make_stack
     wait_for(lambda: all(stack.status(f"img-{i}") is JobStatus.COMPLETED for i in range(4)))
 
     assert manager.restarts == 1  # one owned restart cycle for the incident
-    assert (manager.stops, manager.starts) == (0, 0)  # only the manager's own restart authority acted
+    assert (manager.stops, manager.starts) == (
+        0,
+        0,
+    )  # only the manager's own restart authority acted
     snapshot = stack.coordinator.snapshot()
     assert snapshot["status"] == "healthy" and snapshot["last_recovery_result"] == "succeeded"
     assert snapshot["recovery_attempts"] == 1
     # The triggering job never reached the backend, so it was restored and executed once normally afterwards.
-    assert stack.calls.count("img-0") == 2 and all(stack.calls.count(f"img-{i}") == 1 for i in (1, 2, 3))
+    assert stack.calls.count("img-0") == 2 and all(
+        stack.calls.count(f"img-{i}") == 1 for i in (1, 2, 3)
+    )
 
 
 def test_failed_recovery_keeps_the_hold_visible_and_independent_work_flows(make_stack):
@@ -601,12 +699,17 @@ def test_recovery_budget_is_one_owned_cycle_per_incident(make_stack):
     stack.submit(first, second)
 
     stack.coordinator.recover(stack.coordinator.assess(first, result=failed(**CONNECTION)))
-    again = stack.coordinator.assess(second, result=failed(**CONNECTION))  # same unresolved incident
+    again = stack.coordinator.assess(
+        second, result=failed(**CONNECTION)
+    )  # same unresolved incident
     stack.coordinator.recover(again)
 
     assert manager.restarts == 1  # more failing jobs in one incident never multiply restart cycles
     snapshot = stack.coordinator.snapshot()
-    assert snapshot["recovery_attempts"] == 1 and snapshot["last_recovery_result"] == "budget_exhausted"
+    assert (
+        snapshot["recovery_attempts"] == 1
+        and snapshot["last_recovery_result"] == "budget_exhausted"
+    )
     assert snapshot["incident_id"] == again.incident_id
 
 
@@ -623,7 +726,9 @@ def test_external_runtime_is_never_stopped_started_restarted_or_adopted(make_sta
     assert stack.coordinator.snapshot()["status"] == WebUIHealth.ACTION_REQUIRED.value
     assert stack.status("img-1") is JobStatus.QUEUED and stack.status("img-2") is JobStatus.QUEUED
 
-    backend.up = True  # the operator brought the external runtime back: a fresh proof releases the hold
+    backend.up = (
+        True  # the operator brought the external runtime back: a fresh proof releases the hold
+    )
     wait_for(lambda: not stack.queue.is_webui_held())
     assert (manager.restarts, manager.stops, manager.starts) == (0, 0, 0)
 
@@ -651,7 +756,9 @@ def test_http_500_is_never_replayed(make_stack, backend_up):
 def test_outcome_unknown_stays_terminal_with_its_evidence_and_is_not_requeued(make_stack):
     backend = Backend(up=False)
     manager = FakeManager(backend, owns=True, recovers=True)
-    unknown = failed(error_code=GenerateErrorCode.OUTCOME_UNKNOWN.value, request_may_have_executed=True)
+    unknown = failed(
+        error_code=GenerateErrorCode.OUTCOME_UNKNOWN.value, request_may_have_executed=True
+    )
     stack = make_stack(lambda job: unknown, manager=manager)
     stack.submit(image("img-1"))
     stack.start()
@@ -661,7 +768,9 @@ def test_outcome_unknown_stays_terminal_with_its_evidence_and_is_not_requeued(ma
     job = stack.queue.get_job("img-1")
     assert job.status is JobStatus.FAILED
     assert job.result["metadata"]["failure_evidence"]["error_code"] == "outcome_unknown"
-    assert stack.calls == ["img-1"]  # recovery of the backend is never permission to rerun the generation
+    assert stack.calls == [
+        "img-1"
+    ]  # recovery of the backend is never permission to rerun the generation
 
 
 @pytest.mark.parametrize(
@@ -702,7 +811,9 @@ def test_cuda_out_of_memory_raised_is_an_ordinary_failure(make_stack):
 def test_svd_and_comfy_failures_do_not_trigger_webui_recovery(make_stack):
     backend = Backend(up=False)
     manager = FakeManager(backend, owns=True)
-    stack = make_stack(lambda job: failed(**CONNECTION), manager=manager)  # even connection-typed evidence
+    stack = make_stack(
+        lambda job: failed(**CONNECTION), manager=manager
+    )  # even connection-typed evidence
     stack.submit(svd("svd-1"), comfy("cfy-1"))
     stack.start()
     wait_for(lambda: done(stack.status("svd-1")) and done(stack.status("cfy-1")))
@@ -742,7 +853,9 @@ def test_concurrent_recovery_callers_start_one_owned_restart(make_stack):
     decision = stack.coordinator.assess(job, result=failed(**CONNECTION))
     assert decision.outage_confirmed
 
-    threads = [threading.Thread(target=lambda: stack.coordinator.recover(decision)) for _ in range(4)]
+    threads = [
+        threading.Thread(target=lambda: stack.coordinator.recover(decision)) for _ in range(4)
+    ]
     threads[0].start()
     wait_for(lambda: manager.restarts == 1)
     for thread in threads[1:]:
@@ -760,7 +873,8 @@ def test_manager_restart_is_serialized_with_launch_and_ensure_running(monkeypatc
     from src.api.webui_process_manager import WebUIProcessConfig, WebUIProcessManager
 
     monkeypatch.setattr(
-        "src.utils.single_instance.SingleInstanceLock.is_gui_running", staticmethod(lambda *a, **k: True)
+        "src.utils.single_instance.SingleInstanceLock.is_gui_running",
+        staticmethod(lambda *a, **k: True),
     )
     manager = WebUIProcessManager(
         WebUIProcessConfig(command=["x"], base_url=URL, runtime_identity="forge_webui")
@@ -803,7 +917,9 @@ def test_a_ready_event_alone_does_not_release_without_a_fresh_proof(make_stack):
     stack.backend = backend
     stack.coordinator._probe = backend.probe
     assert stack.queue.is_webui_held()
-    stack.coordinator._on_manager_ready(SimpleNamespace(epoch=1))  # status says ready, the runtime does not
+    stack.coordinator._on_manager_ready(
+        SimpleNamespace(epoch=1)
+    )  # status says ready, the runtime does not
     assert stack.queue.is_webui_held() is True
     backend.up = True
     stack.coordinator._on_manager_ready(SimpleNamespace(epoch=2))  # now the proof holds
@@ -821,7 +937,9 @@ def test_a_ready_event_during_recovery_neither_duplicates_it_nor_releases_stale(
     thread = threading.Thread(target=lambda: stack.coordinator.recover(decision))
     thread.start()
     wait_for(lambda: manager.restarts == 1)
-    backend.up = True  # the manager would also emit READY here; the in-flight recovery owns the release
+    backend.up = (
+        True  # the manager would also emit READY here; the in-flight recovery owns the release
+    )
     assert stack.coordinator.maybe_release(force=True) is False
     assert stack.queue.is_webui_held() is True
     manager.gate.set()
@@ -899,7 +1017,9 @@ def test_restart_restore_regates_webui_work_before_dispatch(tmp_path, make_stack
     stack.start()
     wait_for(lambda: stack.status("svd-1") is JobStatus.COMPLETED)
     settle()
-    assert stack.calls == ["svd-1"]  # image work waits for a fresh readiness proof after the restart
+    assert stack.calls == [
+        "svd-1"
+    ]  # image work waits for a fresh readiness proof after the restart
     stack.backend.up = True
     wait_for(lambda: all(stack.status(j) is JobStatus.COMPLETED for j in ("img-1", "img-2")))
     assert stack.calls == ["svd-1", "img-1", "img-2"]
@@ -920,7 +1040,9 @@ def test_queue_manipulation_keeps_its_semantics_under_a_hold(make_stack):
 
 
 def test_requeue_preserves_identity_lineage_order_and_snapshot(make_stack):
-    stack = make_stack(lambda job: failed(**CONNECTION) if job.job_id == "img-1" else {"success": True}, up=False)
+    stack = make_stack(
+        lambda job: failed(**CONNECTION) if job.job_id == "img-1" else {"success": True}, up=False
+    )
     first, second = image("img-1"), image("img-2")
     stack.submit(first, second)
     fingerprint = [stack.repository.get_job_model(j).snapshot for j in ("img-1", "img-2")]
@@ -932,7 +1054,10 @@ def test_requeue_preserves_identity_lineage_order_and_snapshot(make_stack):
     assert job.status is JobStatus.QUEUED and job.job_id == "img-1"
     assert job.execution_metadata.return_to_queue_count == 1
     assert job.execution_metadata.last_control_action == "outage_requeue_undispatched"
-    assert stack.queued_order() == ["img-1", "img-2"]  # original position, not the back of the queue
+    assert stack.queued_order() == [
+        "img-1",
+        "img-2",
+    ]  # original position, not the back of the queue
     assert [stack.repository.get_job_model(j).snapshot for j in ("img-1", "img-2")] == fingerprint
     assert len({j.job_id for j in stack.queue.list_jobs()}) == 2
 
@@ -999,7 +1124,9 @@ def test_incident_records_are_machine_readable_and_bounded(make_stack):
     assert events == ["outage_confirmed", "recovery_started", "recovery_failed"]
     started = stack.coordinator.snapshot()["recent_incidents"][1]
     assert started["owned"] is True and started["pid"] == 4242 and started["endpoint"] == URL
-    assert "output_tail" not in started  # tails go to the log record, never into the default projection
+    assert (
+        "output_tail" not in started
+    )  # tails go to the log record, never into the default projection
 
 
 # =====================================================================================================================
@@ -1017,7 +1144,10 @@ def test_generate_error_exception_evidence_round_trip():
         details={"request_may_have_executed": True},
     )
     assessment = assess_exception(PipelineStageError(error))
-    assert assessment.category is FailureCategory.OUTCOME_UNKNOWN and assessment.safe_to_requeue is False
+    assert (
+        assessment.category is FailureCategory.OUTCOME_UNKNOWN
+        and assessment.safe_to_requeue is False
+    )
 
 
 def test_operator_readiness_projects_the_hold_through_the_existing_webui_record(make_stack):
@@ -1037,4 +1167,6 @@ def test_operator_readiness_projects_the_hold_through_the_existing_webui_record(
     stack.backend.up = True
     stack.coordinator.maybe_release(force=True)
     healthy = OperatorReadinessService(webui_outage_provider=stack.coordinator.snapshot)
-    assert healthy._webui_outage() is None  # a healthy runtime falls back to the connection authority's record
+    assert (
+        healthy._webui_outage() is None
+    )  # a healthy runtime falls back to the connection authority's record

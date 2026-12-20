@@ -34,6 +34,9 @@ def request_shutdown(service: JobService) -> None:
     """Close admission and signal retirement without waiting on SQLite."""
     service._shutting_down = True  # noqa: SLF001 - JobService state, owned here
     service.job_queue.request_dispatch_fence()
+    close = getattr(getattr(service, "webui_outage", None), "close", None)
+    if callable(close):
+        close(0.0)  # no held-backend re-check may start ComfyUI from here on; never waits
     request = getattr(service.runner, "request_shutdown", None)
     if callable(request):
         request()
@@ -68,6 +71,7 @@ def cancel_current_job(service: JobService, *, return_to_queue: bool) -> Any:
     While the application is closing, the running job is re-queued for the next start rather than cancelled. This
     commits without waiting for the backend; the runner's own settlement makes the same idempotent transition.
     """
+
     def signal_runner() -> None:
         try:
             service.runner.cancel_current(return_to_queue=return_to_queue)
@@ -96,7 +100,9 @@ def is_quiescent(service: JobService) -> bool:
     query = getattr(runner, "is_quiescent", None)
     if callable(query):
         return bool(query())
-    return not bool(runner.is_running())  # a runner that cannot inspect its threads: best available evidence
+    return not bool(
+        runner.is_running()
+    )  # a runner that cannot inspect its threads: best available evidence
 
 
 def stop_with_timeout(target: Any, timeout: float) -> Any:
