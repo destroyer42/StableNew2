@@ -109,6 +109,10 @@ _RATES = [
 ]
 
 
+# How FFmpeg and x264 say that an allocation failed.
+_NO_MEMORY = (b"Cannot allocate memory", b"malloc of size")
+
+
 class UploadRefused(Exception):
     """The upload was not turned into a clean file. ``code`` is the whole message."""
 
@@ -275,7 +279,7 @@ class _Children:
         outcome = self.run(command, stdin, max_output)
         if outcome.returncode != 0:
             # Read here only to choose the code; the text goes nowhere.
-            no_memory = b"Cannot allocate memory" in outcome.stderr
+            no_memory = any(words in outcome.stderr for words in _NO_MEMORY)
             raise UploadRefused("memory_limit" if no_memory else "unreadable")
         return outcome.stdout
 

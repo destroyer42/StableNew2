@@ -507,10 +507,7 @@ def test_a_video_child_is_stopped_at_its_memory_limit(
         return timing
 
     monkeypatch.setattr(media, "_measure", then_shrink)
-    assert refusal(data, "mask_video", "video/mp4", tmp_path / "a") in {
-        "memory_limit",
-        "unreadable",  # an encoder that fails without naming the reason
-    }
+    assert refusal(data, "mask_video", "video/mp4", tmp_path / "a") == "memory_limit"
 
 
 @needs_ffmpeg
