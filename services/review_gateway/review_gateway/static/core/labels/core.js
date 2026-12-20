@@ -68,7 +68,7 @@ export const core =
     "request_lost": "Needs you: a request", "decision_lost": "Needs you: a decision",
     "choice": { "favorite": "Favorite", "keep": "Keep", "lane": "Lane", "delete": "Delete" },
     "was_not_saved": "Needs you: {choice}", "not_accepted": "the PC did not accept it",
-    "dismiss": "Dismiss", "not_saved_title": "Needs you", "nothing_waiting": "Nothing is waiting.",
+    "dismiss": "Dismiss",
     "cancel_waiting": "Cancel waiting jobs",
     "stage": { "txt2img": "txt2img", "img2img": "img2img", "adetailer": "ADetailer", "upscale": "Upscale" },
     "stage_n": "stage {n}", "neither_kept": "Neither kept", "kept_both": "Kept both", "kept_all": "Kept all",

@@ -32,5 +32,6 @@ export default {
     bus.on("route:start", leaveGrid);
     bus.on("decision:undone", gridUndone);
     bus.on("unsent:changed", redrawNeeds);
+    bus.on("requests:changed", redrawNeeds);
   },
 };

@@ -4,10 +4,9 @@
 import { el } from "../../core/dom.js";
 import { row } from "../../core/kit/row.js";
 import { LABELS, t } from "../../core/labels.js";
-import { REJECTED_KEY, readList } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
-import { CHIP_TARGET } from "../../core/unsent.js";
+import { needsCount, openQueueAt } from "../../core/unsent.js";
 
 // The last answers that took a request. They are shown at once the next time, so the folders do not jump under a thumb.
 const LATE_KEY = "rg.home.needs";
@@ -15,14 +14,14 @@ const LATE_KEY = "rg.home.needs";
 let redraw = null; // the strip on screen
 
 function notSaved() {
-  const n = readList(REJECTED_KEY).length;
+  const n = needsCount();
   if (!n) return null;
   const { not_saved_detail: detail } = LABELS.inbox.needs;
-  return { title: t("inbox.needs.not_saved", { n }), detail, iconName: "warning", hook: "inbox.needs-not-saved", to: CHIP_TARGET.needs };
+  return { title: t("inbox.needs.not_saved", { n }), detail, iconName: "warning", hook: "inbox.needs-not-saved", to: () => openQueueAt("needs") };
 }
 
 const line = ({ title, detail, iconName, hook, to }) =>
-  row({ title, detail, iconName, hook, onClick: to ? () => (location.hash = to) : null });
+  row({ title, detail, iconName, hook, onClick: typeof to === "string" ? () => (location.hash = to) : to });
 
 export function needsStrip(context) {
   const given = slots.render("home.needs", context);
@@ -47,5 +46,5 @@ export function needsStrip(context) {
   return node;
 }
 
-// A decision was refused, tried again or dismissed while home is on screen.
+// Something was refused, tried again or dismissed while home is on screen.
 export const redrawNeeds = () => redraw?.();

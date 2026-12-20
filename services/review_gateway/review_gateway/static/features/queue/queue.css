@@ -3,4 +3,4 @@
 .run.queue-row p { margin: var(--s1) 0; overflow-wrap: anywhere; }
 .run.queue-row .tools { margin: var(--s1) 0 0; }
 .run.queue-running { border-color: var(--accent); }
-.queue-heading { margin: var(--s4) 0 var(--s2); font-size: var(--text-m); }
+.queue-heading { margin: var(--s4) 0 var(--s2); font-size: var(--text-m); scroll-margin-top: 5rem; }
