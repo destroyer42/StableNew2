@@ -39,7 +39,14 @@ def catalog(
         return None
     try:
         rows = loader()
-    except Exception:  # noqa: BLE001 - an unreadable registry leaves the list empty, never the section
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        RuntimeError,
+    ):  # an unreadable registry leaves the list empty, never the section
         rows = []
     return {
         **found,

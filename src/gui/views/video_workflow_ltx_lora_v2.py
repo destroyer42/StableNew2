@@ -61,7 +61,14 @@ class LtxLoraPanel(ttk.Frame):
             return
         try:
             found = self._loader()
-        except Exception:  # noqa: BLE001 - a registry that cannot be read leaves the list empty, never the form
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            RuntimeError,
+        ):  # a registry that cannot be read leaves the list empty, never the form
             found = []
         fitting = [row["name"] for row in found if row["fits"]]
         hidden = len(found) - len(fitting)
