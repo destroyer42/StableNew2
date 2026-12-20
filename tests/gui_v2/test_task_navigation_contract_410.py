@@ -60,11 +60,11 @@ def test_there_is_no_history_destination_and_job_history_stays_in_pipeline() -> 
     assert nav.group_for_tab("pipeline").group_id == "create"  # type: ignore[union-attr]
 
 
-def test_only_character_training_is_on_hold_and_says_so() -> None:
-    held = [d for g in nav.TASK_GROUPS for d in g.destinations if d.hold]
-    assert [d.tab_id for d in held] == ["character_training"]
-    assert held[0].display_label == "Character Training (HOLD)"
-    assert "hold" in held[0].hold_reason.lower()
+def test_no_workspace_is_on_hold_and_a_held_one_would_say_so() -> None:
+    assert not [d for g in nav.TASK_GROUPS for d in g.destinations if d.hold]
+    assert nav.get_destination("character_training").display_label == "Character Training"  # type: ignore[union-attr]
+    held = nav.NavDestination("x", "Example", "advanced", hold=True, hold_reason="why")
+    assert held.display_label == "Example (HOLD)"
     assert nav.get_destination("pipeline").display_label == "Pipeline"  # type: ignore[union-attr]
 
 

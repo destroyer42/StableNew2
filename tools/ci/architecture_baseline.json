@@ -538,9 +538,6 @@
     "src/gui/view_contracts/video_runtime_readiness_contract.py": {
       "broad_excepts": 1
     },
-    "src/gui/views/character_training_frame.py": {
-      "broad_excepts": 2
-    },
     "src/gui/views/clip_pairs_pane.py": {
       "broad_excepts": 1
     },
