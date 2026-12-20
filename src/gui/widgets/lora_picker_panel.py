@@ -68,7 +68,9 @@ class LoRAPickerPanel(ttk.Frame):
         self._content_visibility_mode = self._discover_content_visibility_mode()
         self._available_loras: list[str] = []
         self._visible_loras: list[str] = []
-        self._fitting_loras: list[str] = []  # the visible ones the chosen model takes: what the menu lists
+        self._fitting_loras: list[
+            str
+        ] = []  # the visible ones the chosen model takes: what the menu lists
         self._resources: dict[str, LoRAResource] = {}
         self._verified = False
         self._browser: LoRABrowserDialog | None = None
@@ -123,7 +125,9 @@ class LoRAPickerPanel(ttk.Frame):
             row=2, column=0, columnspan=3, sticky="ew"
         )
 
-        self.fit_status = tk.StringVar(value="")  # how many LoRAs the menu leaves out for this model, and why
+        self.fit_status = tk.StringVar(
+            value=""
+        )  # how many LoRAs the menu leaves out for this model, and why
         ttk.Label(header_frame, textvariable=self.fit_status, wraplength=360).grid(
             row=3, column=0, columnspan=3, sticky="ew"
         )
