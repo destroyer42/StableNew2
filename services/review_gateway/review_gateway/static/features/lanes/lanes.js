@@ -1,6 +1,5 @@
-// REVIEW-LANES 3.5: the Lanes row on Review home, the Lanes screen and one lane's Waiting, Started and Finished lists,
-// with select mode for Move to…, Mark done and Delete on many items at once. Owner, 2026-11-28: controls never crowd
-// the screen, so the home row is one line that scrolls sideways.
+// REVIEW-LANES 3.5: the Lanes screen and one lane's Waiting, Started and Finished lists,
+// with select mode for Move to…, Mark done and Delete on many items at once.
 
 import { bus } from "../../core/bus.js";
 import { actionLabel } from "../../core/catalog.js";
@@ -39,31 +38,6 @@ function unsentLine(model) {
   const parts = [model.unsent ? `${plural(model.unsent, "move")} not yet sent` : "", model.sent ? `${plural(model.sent, "move")} sent` : ""];
   const text = parts.filter(Boolean).join(" · ");
   return text ? el("p", { class: "lane-unsent", role: "status", text }) : null;
-}
-
-// --- Review home ----------------------------------------------------------------------------------------------------
-
-export function homeRow() {
-  const model = laneModel();
-  if (!model) return [];
-  const chips = model.lanes
-    .filter((lane) => !lane.system)
-    .map((lane) =>
-      el("button", {
-        type: "button",
-        "data-lane": lane.id,
-        "aria-label": `${lane.label}, ${lane.count}`,
-        text: `${lane.label} ${lane.count}`,
-        hook: `lanes.chip-${lane.id}`,
-        onclick: open(`#/lanes/${lane.id}`),
-      }),
-    );
-  return [
-    el("div", { class: "lanes-home" }, [
-      el("button", { type: "button", class: "lanes-title", text: "Lanes ›", onclick: open("#/lanes") }),
-      el("div", { class: "lane-chips", role: "group", "aria-label": "Lanes" }, chips),
-    ]),
-  ];
 }
 
 // --- the Lanes screen -----------------------------------------------------------------------------------------------

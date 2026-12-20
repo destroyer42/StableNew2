@@ -258,8 +258,7 @@ def test_repair_fetches_the_app_again_and_keeps_pairing_and_unsent_work(phone, g
     ready(phone)
     phone.get_by_role("button", name="Keep", exact=True).click()
     expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text("Saved on this phone (1)")
-    phone.evaluate("location.hash = '#/'")
-    phone.get_by_role("button", name="Settings").click()
+    phone.evaluate("location.hash = '#/settings'")
     # Something only the old copy has, so that its removal shows.
     phone.evaluate(
         "async (name) => (await caches.open(name)).put('/s/stale.js', new Response('old'))",

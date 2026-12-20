@@ -88,6 +88,8 @@ PAGE_LIMIT = 500
 #: be ``runtime`` and carry ``held_reason``.
 #: ``queue_video_hold`` (VIDEO-BACKEND-HOLD-RECHECK): the ``queue`` section's ``held`` may be ``video`` (ComfyUI did
 #: not start, the GPU looks fine) and ``queue_op`` ``try_again`` (no target) lets the PC release that hold.
+#: ``queue_order`` (PHONE-QUEUE-REORDER): the ``queue`` section's ``moves``, ``chip`` and ``queued[].time``, and
+#: ``queue_op`` ``move_up``, ``move_down`` and ``move_back`` with a ``{job}`` target.
 #: ``queue_inbox`` (IG-5): the ``queue`` section's ``batches`` and ``hold_all_batches`` (idle-GPU inbox batches the PC
 #: shows in its Queue panel) and ``queue_op`` ``hold`` and ``resume`` with a ``{batch}`` target (an inbox batch id).
 #: ``use_frame`` (CLIP-REVIEW CR-4): the ``use_frame`` control (Frame: a clip's last or paused frame kept as a new
@@ -163,6 +165,7 @@ FEATURES = (
     "assist_say",
     "movement_setup",
     "pc_notices",  # BACKUP-C-ONLY-NOTICE: pc_status may carry ``notices``; every phone sees them
+    "queue_order",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
