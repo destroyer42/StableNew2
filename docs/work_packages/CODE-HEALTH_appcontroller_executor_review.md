@@ -5,7 +5,7 @@ Status: open
 Status: design review merged (PR #516, 2026-11-28). The owner approved slices 1-6 now and 7-8 later, and decided
 roadmap decisions 12 and 14 (section 12). The section 8 defects are fixed by the CODE-HEALTH bug-fix package
 (section 13). Slice 1 and the executor line ceiling are implemented (section 14), as are slices 2 (section 15),
-3 (section 16), 4 (section 17), 5 (section 18) and 6 (section 19); slices 7-8 are not. Sections 3-7 describe the code as it was reviewed, before any of them.
+3 (section 16), 4 (section 17), 5 (section 18), 6 (section 19) and 8 (AUDIT-29A); 7 is not. Sections 3-7 describe the code as reviewed, before any of them.
 
 Execution class: Architectural assessment (read-only). Model: Claude Code, Opus 5.5, high effort, with two read-only
 search subagents for caller and test mapping. This is a single-model assessment with explicit self-critique
