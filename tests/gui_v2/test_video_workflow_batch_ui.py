@@ -25,6 +25,7 @@ from src.gui.view_contracts.video_batch_contract import (
 )
 from src.gui.view_contracts.video_experiment_contract import WorkOutcome
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
+from tests.helpers.video_tab_driver import drive, drive_part
 
 TI2V_ID = "wan22_ti2v_5b_i2v_v1"
 
@@ -277,13 +278,13 @@ def _tab(tk_root, tmp_path, count=3):
     app, controller, service = _app(tmp_path)
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
     tab.workflow_var.set(TI2V_ID)
-    tab._refresh_workspace_summary()
-    tab._set_text_value(tab.prompt_text, "slow cinematic turn")
+    drive(tab).refresh_summary()
+    drive(tab).set_text(tab.prompt_text, "slow cinematic turn")
     panel = tab.batch_panel
     runner = _ManualRunner()
-    panel._runner = runner
+    drive_part(panel).runner = runner
     paths = _images(tmp_path, count)
-    panel._session.choose_files([str(p) for p in paths])
+    drive_part(panel).session.choose_files([str(p) for p in paths])
     panel.refresh()
     return tab, panel, runner, app, controller, service, paths
 
@@ -301,7 +302,7 @@ def test_the_image_list_lives_in_the_source_card_and_the_one_queue_queues_it(tk_
     )  # PR-VID-UX-360: the saved "Many images" task (Prompt-only since VUX-2)
     tk_root.update_idletasks()
     panel = tab.batch_panel
-    header = tab._header_frame
+    header = drive(tab).header_frame
 
     def ancestors(widget):
         chain = []
@@ -310,12 +311,12 @@ def test_the_image_list_lives_in_the_source_card_and_the_one_queue_queues_it(tk_
             widget = widget.master
         return chain
 
-    source_card = tab._cards.cards["source"]
+    source_card = drive(tab).cards.cards["source"]
     assert source_card in ancestors(panel) and source_card in ancestors(panel.details)
     assert panel.grid_info() and not panel.details.grid_info()  # single mode: no table
     single_height = header.winfo_reqheight()
 
-    panel._session.choose_files([str(p) for p in _images(tmp_path, 25)])
+    drive_part(panel).session.choose_files([str(p) for p in _images(tmp_path, 25)])
     panel.refresh()
     tk_root.update_idletasks()
     assert panel.details.grid_info()
@@ -334,7 +335,7 @@ def test_batch_mode_disables_single_queue_and_clearing_restores_it(tk_root, tmp_
     assert len(panel.tree.get_children()) == 3
     assert str(panel.queue_button.cget("state")) == "disabled"  # nothing previewed yet
 
-    panel._on_clear()
+    drive_part(panel).on_clear()
     assert str(tab.queue_workflow_button.cget("state")) == "normal"
     assert panel.preview_button.winfo_manager() == ""
     assert "Single image mode" in panel.source_var.get()
@@ -344,9 +345,9 @@ def test_batch_mode_disables_single_queue_and_clearing_restores_it(tk_root, tmp_
 @pytest.mark.gui
 def test_choosing_a_single_image_returns_to_single_mode(tk_root, tmp_path):
     tab, panel, _runner, *_rest = _tab(tk_root, tmp_path)
-    assert panel._session.active
+    assert drive_part(panel).session.active
     tab.set_source_image_path(str(_images(tmp_path, 1)[0]))
-    assert not panel._session.active
+    assert not drive_part(panel).session.active
     assert str(tab.queue_workflow_button.cget("state")) == "normal"
 
 
@@ -358,7 +359,7 @@ def test_folder_scan_runs_on_a_worker_and_states_whether_it_is_recursive(
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
     panel = tab.batch_panel
     runner = _ManualRunner()
-    panel._runner = runner
+    drive_part(panel).runner = runner
     root = tmp_path / "folder"
     (root / "nested").mkdir(parents=True)
     Image.new("RGB", (16, 16), "red").save(root / "a.png")
@@ -369,19 +370,25 @@ def test_folder_scan_runs_on_a_worker_and_states_whether_it_is_recursive(
     )
 
     panel.recursive_var.set(True)
-    panel._on_select_folder()  # the Tk callback only schedules the walk
-    assert panel._session.count == 0 and len(runner.jobs) == 1
+    drive_part(panel).on_select_folder()  # the Tk callback only schedules the walk
+    assert drive_part(panel).session.count == 0 and len(runner.jobs) == 1
     assert runner.jobs[0][0].startswith("VideoBatch-Scan-")
     assert "Scanning the folder" in panel.message_var.get()
     assert str(panel.select_folder_button.cget("state")) == "disabled"
     runner.drain()
-    assert panel._session.count == 2 and "including subfolders" in panel._session.message
+    assert (
+        drive_part(panel).session.count == 2
+        and "including subfolders" in drive_part(panel).session.message
+    )
 
-    panel._session.clear()
+    drive_part(panel).session.clear()
     panel.recursive_var.set(False)
-    panel._on_select_folder()
+    drive_part(panel).on_select_folder()
     runner.drain()
-    assert panel._session.count == 1 and "top level only" in panel._session.message
+    assert (
+        drive_part(panel).session.count == 1
+        and "top level only" in drive_part(panel).session.message
+    )
 
 
 @pytest.mark.gui
@@ -389,15 +396,15 @@ def test_choosing_a_single_image_while_a_batch_step_runs_is_refused_not_half_app
     tk_root, tmp_path
 ):
     tab, panel, runner, _app_stub, _controller, _service, _paths = _tab(tk_root, tmp_path)
-    panel._on_preview()  # a worker is outstanding
+    drive_part(panel).on_preview()  # a worker is outstanding
     before = tab.source_image_var.get()
     other = str(_images(tmp_path, 1)[0])
     tab.set_source_image_path(other)
     assert tab.source_image_var.get() == before  # not applied
-    assert panel._session.active and "still running" in tab.status_var.get()
+    assert drive_part(panel).session.active and "still running" in tab.status_var.get()
     runner.drain()
     tab.set_source_image_path(other)  # idle now: the single image is authoritative again
-    assert tab.source_image_var.get() == other and not panel._session.active
+    assert tab.source_image_var.get() == other and not drive_part(panel).session.active
 
 
 @pytest.mark.gui
@@ -405,7 +412,7 @@ def test_queue_runs_the_admission_on_a_worker_and_refreshes_on_the_tk_thread(
     tk_root, tmp_path, monkeypatch
 ):
     tab, panel, _runner, app, _controller, service, _paths = _tab(tk_root, tmp_path)
-    panel._runner = None  # real ThreadRegistry worker + TkUiDispatcher marshal
+    drive_part(panel).runner = None  # real ThreadRegistry worker + TkUiDispatcher marshal
     main = threading.get_ident()
     admitted_on: list[int] = []
     original = service.submit_njrs
@@ -413,7 +420,7 @@ def test_queue_runs_the_admission_on_a_worker_and_refreshes_on_the_tk_thread(
         admitted_on.append(threading.get_ident()),
         original(njrs, policy),
     )[1]
-    session = panel._session
+    session = drive_part(panel).session
 
     def pump(until) -> None:
         deadline = time.monotonic() + 15
@@ -421,10 +428,10 @@ def test_queue_runs_the_admission_on_a_worker_and_refreshes_on_the_tk_thread(
             tk_root.update()
             time.sleep(0.01)
 
-    panel._on_preview()
+    drive_part(panel).on_preview()
     pump(lambda: session.busy)
     assert session.preview_valid
-    panel._on_queue()
+    drive_part(panel).on_queue()
     pump(lambda: session.busy)
     assert len(service.calls) == 1
     assert admitted_on and admitted_on[0] != main  # admission ran off the Tk thread
@@ -436,11 +443,11 @@ def test_queue_runs_the_admission_on_a_worker_and_refreshes_on_the_tk_thread(
 def test_preview_and_queue_run_off_the_callback_and_refresh_queue_on_tk(tk_root, tmp_path):
     tab, panel, runner, app, _controller, service, _paths = _tab(tk_root, tmp_path)
 
-    panel._on_preview()  # the Tk callback only schedules the worker
+    drive_part(panel).on_preview()  # the Tk callback only schedules the worker
     assert len(runner.jobs) == 1 and runner.jobs[0][0].startswith("VideoBatch-Preview-")
     assert "Preparing sources" in panel.message_var.get()
     assert str(panel.preview_button.cget("state")) == "disabled"
-    panel._on_preview()  # duplicate click while building schedules nothing
+    drive_part(panel).on_preview()  # duplicate click while building schedules nothing
     assert len(runner.jobs) == 1
     runner.drain()
     assert "Eligible to queue: 3" in panel.preview_text.get("1.0", "end")
@@ -448,10 +455,10 @@ def test_preview_and_queue_run_off_the_callback_and_refresh_queue_on_tk(tk_root,
     assert panel.queue_button.cget("text") == "Queue 3 Videos"
     assert service.calls == []
 
-    panel._on_queue()
+    drive_part(panel).on_queue()
     assert service.calls == [] and runner.jobs[0][0].startswith("VideoBatch-Queue-")
     assert str(panel.queue_button.cget("state")) == "disabled"
-    panel._on_queue()  # double click
+    drive_part(panel).on_queue()  # double click
     assert len(runner.jobs) == 1
     runner.drain()
     assert len(service.calls) == 1 and len(service.calls[0]) == 3
@@ -466,7 +473,7 @@ def test_preview_and_queue_run_off_the_callback_and_refresh_queue_on_tk(tk_root,
 @pytest.mark.gui
 def test_editing_the_form_after_preview_disables_queue(tk_root, tmp_path):
     tab, panel, runner, _app_stub, _controller, service, _paths = _tab(tk_root, tmp_path)
-    panel._on_preview()
+    drive_part(panel).on_preview()
     runner.drain()
     assert str(panel.queue_button.cget("state")) == "normal"
 
@@ -474,10 +481,10 @@ def test_editing_the_form_after_preview_disables_queue(tk_root, tmp_path):
     assert str(panel.queue_button.cget("state")) == "disabled"
     assert panel.preview_text.get("1.0", "end").strip().startswith("Press Preview plan")
 
-    panel._on_preview()
+    drive_part(panel).on_preview()
     runner.drain()
-    tab._set_text_value(tab.prompt_text, "edited")
-    tab._invalidate_experiment_preview()  # what the <KeyRelease>/<<Paste>> bindings call
+    drive(tab).set_text(tab.prompt_text, "edited")
+    drive(tab).invalidate_experiment_preview()  # what the <KeyRelease>/<<Paste>> bindings call
     assert str(panel.queue_button.cget("state")) == "disabled"
     assert service.calls == []
 
@@ -486,17 +493,17 @@ def test_editing_the_form_after_preview_disables_queue(tk_root, tmp_path):
 def test_blocked_source_row_is_shown_and_excluded_from_the_panel(tk_root, tmp_path):
     tab, panel, runner, _app_stub, _controller, service, paths = _tab(tk_root, tmp_path, count=4)
     paths[1].write_bytes(b"garbage")
-    panel._on_preview()
+    drive_part(panel).on_preview()
     runner.drain()
     rows = {iid: panel.tree.item(iid, "values") for iid in panel.tree.get_children()}
     assert len(rows) == 4 and rows["1"][1] == "BLOCKED" and "Unreadable image" in rows["1"][2]
     assert str(panel.queue_button.cget("state")) == "disabled"
     assert str(panel.exclude_blocked_button.cget("state")) == "normal"
 
-    panel._on_exclude_blocked()
-    assert panel._session.count == 3 and not panel._session.preview_valid
+    drive_part(panel).on_exclude_blocked()
+    assert drive_part(panel).session.count == 3 and not drive_part(panel).session.preview_valid
     assert len(panel.tree.get_children()) == 3
-    panel._on_preview()
+    drive_part(panel).on_preview()
     runner.drain()
     assert str(panel.queue_button.cget("state")) == "normal" and service.calls == []
 
@@ -504,7 +511,7 @@ def test_blocked_source_row_is_shown_and_excluded_from_the_panel(tk_root, tmp_pa
 @pytest.mark.gui
 def test_destroying_the_tab_before_the_worker_completes_is_safe(tk_root, tmp_path):
     tab, panel, runner, _app_stub, _controller, service, _paths = _tab(tk_root, tmp_path)
-    panel._on_preview()
+    drive_part(panel).on_preview()
     tab.destroy()
     runner.drain()  # completion arrives after teardown: no Tk error, nothing queued
     assert service.calls == []
@@ -515,10 +522,10 @@ def test_real_worker_thread_prepares_off_tk_and_delivers_on_the_tk_thread(
     tk_root, tmp_path, monkeypatch
 ):
     _tab_obj, panel, _runner, _app_stub, _controller, _service, _paths = _tab(tk_root, tmp_path)
-    panel._runner = None  # real ThreadRegistry worker + TkUiDispatcher marshal
+    drive_part(panel).runner = None  # real ThreadRegistry worker + TkUiDispatcher marshal
     main = threading.get_ident()
     seen: dict[str, int] = {}
-    session = panel._session
+    session = drive_part(panel).session
     original_run, original_finish = session.run_preview, session.finish_preview
 
     def traced_run(work):
@@ -531,7 +538,7 @@ def test_real_worker_thread_prepares_off_tk_and_delivers_on_the_tk_thread(
 
     monkeypatch.setattr(session, "run_preview", traced_run)
     monkeypatch.setattr(session, "finish_preview", traced_finish)
-    panel._on_preview()
+    drive_part(panel).on_preview()
     assert session.busy == "preview"
     deadline = time.monotonic() + 15
     while session.busy and time.monotonic() < deadline:
@@ -549,7 +556,9 @@ def test_single_source_state_restoration_is_unchanged_and_batch_is_not_persisted
     single = _images(tmp_path, 1)[0]
     tab.restore_video_workflow_state({**state, "source_image_path": str(single)})
     assert tab.source_image_var.get() == str(single)
-    assert panel._session.active  # restoring form fields does not silently drop the batch
+    assert drive_part(
+        panel
+    ).session.active  # restoring form fields does not silently drop the batch
 
 
 # ------------------------------------------------------------------ Review handoff
@@ -566,7 +575,7 @@ class _FakeNotebook:
 @pytest.mark.gui
 def test_handoff_transfers_an_ordered_list_without_queueing(tk_root, tmp_path):
     tab, panel, _runner, _app_stub, _controller, service, _paths = _tab(tk_root, tmp_path)
-    panel._session.clear()
+    drive_part(panel).session.clear()
     window = SimpleNamespace(video_workflow_tab=tab, center_notebook=_FakeNotebook())
     paths = _images(tmp_path, 4)
     chosen = [str(paths[3]), str(paths[1]), str(paths[2])]
@@ -578,10 +587,10 @@ def test_handoff_transfers_an_ordered_list_without_queueing(tk_root, tmp_path):
         status_message="loaded",
     )
     assert routed == chosen
-    assert [s.path for s in panel._session.sources] == chosen  # order preserved
-    assert dict(panel._session.sources[0].lineage) == {"source_job_id": "job-x"}
+    assert [s.path for s in drive_part(panel).session.sources] == chosen  # order preserved
+    assert dict(drive_part(panel).session.sources[0].lineage) == {"source_job_id": "job-x"}
     assert window.center_notebook.selected == [tab] and tab.status_var.get() == "loaded"
-    assert service.calls == [] and not panel._session.preview_valid
+    assert service.calls == [] and not drive_part(panel).session.preview_valid
 
 
 @pytest.mark.gui
@@ -590,7 +599,7 @@ def test_handoff_of_one_image_keeps_the_established_single_source_path(tk_root, 
     window = SimpleNamespace(video_workflow_tab=tab, center_notebook=_FakeNotebook())
     one = str(_images(tmp_path, 1)[0])
     assert route_images_to_video_workflow(main_window=window, image_paths=[one]) == [one]
-    assert tab.source_image_var.get() == one and not panel._session.active
+    assert tab.source_image_var.get() == one and not drive_part(panel).session.active
     # The pre-existing single-image function behaves exactly as before.
     route_image_to_video_workflow(main_window=window, image_path=one)
     assert tab.source_image_var.get() == one
@@ -603,7 +612,7 @@ def test_review_sends_only_the_highlighted_rows_in_list_order(tk_root, tmp_path)
     from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 
     tab, panel, _runner, *_rest = _tab(tk_root, tmp_path)
-    panel._session.clear()
+    drive_part(panel).session.clear()
     window = SimpleNamespace(video_workflow_tab=tab, center_notebook=_FakeNotebook())
     app = SimpleNamespace(main_window=window)
     review = ReviewTabFrame(tk_root, app_controller=app)
@@ -615,7 +624,7 @@ def test_review_sends_only_the_highlighted_rows_in_list_order(tk_root, tmp_path)
     review.images_list.selection_set(3, 4)
     review._on_send_selected_to_video_workflow()
 
-    assert [Path(s.path).name for s in panel._session.sources] == [
+    assert [Path(s.path).name for s in drive_part(panel).session.sources] == [
         "img_01.png",
         "img_03.png",
         "img_04.png",
@@ -629,7 +638,7 @@ def test_review_with_nothing_highlighted_sends_nothing(tk_root, tmp_path, monkey
     from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 
     tab, panel, _runner, *_rest = _tab(tk_root, tmp_path)
-    panel._session.clear()
+    drive_part(panel).session.clear()
     window = SimpleNamespace(video_workflow_tab=tab, center_notebook=_FakeNotebook())
     review = ReviewTabFrame(tk_root, app_controller=SimpleNamespace(main_window=window))
     notices: list[str] = []
@@ -641,7 +650,7 @@ def test_review_with_nothing_highlighted_sends_nothing(tk_root, tmp_path, monkey
     review.images_list.selection_clear(0, "end")
     review._on_send_selected_to_video_workflow()
     assert notices and "Select one or more images" in notices[0]
-    assert not panel._session.active and window.center_notebook.selected == []
+    assert not drive_part(panel).session.active and window.center_notebook.selected == []
     review.destroy()
 
 

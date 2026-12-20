@@ -26,7 +26,7 @@ from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_CONTROLS_VERSION,
     WAN_ANIMATE2_DRIVE_ID,
 )
-from tests.helpers.video_tab_driver import drive
+from tests.helpers.video_tab_driver import drive, drive_part
 
 TI2V_ID = "wan22_ti2v_5b_i2v_v1"
 
@@ -290,9 +290,9 @@ def _ready_tab(tk_root, tmp_path):
     drive(tab).select_workflow()
     panel = tab.experiment_panel
     runner = _ManualRunner()
-    panel._runner = runner
+    drive_part(panel).runner = runner
     panel.choose("Follow strength")
-    panel._candidate_widgets[0]._experiment_var.set("1.5")
+    drive_part(panel).candidate_widgets[0]._experiment_var.set("1.5")
     return tab, panel, runner, app, controller, service, clip
 
 
@@ -402,19 +402,21 @@ def test_form_or_candidate_edit_during_preview_discards_the_stale_result(tk_root
     panel.preview()
     tab.seed_var.set("99")  # form edit while the worker is outstanding
     runner.drain()
-    assert not panel._session.preview_valid
+    assert not drive_part(panel).session.preview_valid
     assert "changed while the preview was building" in panel.message_var.get()
     assert str(panel.queue_button.cget("state")) == "disabled"
 
     panel.preview()
-    panel._candidate_widgets[0]._experiment_var.set("2")  # candidate edit while outstanding
+    drive_part(panel).candidate_widgets[0]._experiment_var.set(
+        "2"
+    )  # candidate edit while outstanding
     runner.drain()
-    assert not panel._session.preview_valid
+    assert not drive_part(panel).session.preview_valid
     assert str(panel.queue_button.cget("state")) == "disabled"
 
     panel.preview()  # a fresh preview on the current inputs is valid again
     runner.drain()
-    assert panel._session.preview_valid and service.calls == []
+    assert drive_part(panel).session.preview_valid and service.calls == []
 
 
 @pytest.mark.gui
@@ -422,13 +424,13 @@ def test_worker_error_is_an_operator_visible_refusal_and_queues_nothing(
     tk_root, tmp_path, monkeypatch
 ):
     _tab, panel, runner, _app_stub, controller, service, clip = _ready_tab(tk_root, tmp_path)
-    panel._candidate_widgets[0]._experiment_var.set("99")
+    drive_part(panel).candidate_widgets[0]._experiment_var.set("99")
     panel.preview()
     runner.drain()
     message = panel.message_var.get()
     assert "Preview refused" in message and "between 0 and 10" in message
 
-    panel._candidate_widgets[0]._experiment_var.set("1.5")
+    drive_part(panel).candidate_widgets[0]._experiment_var.set("1.5")
     panel.preview()
     runner.drain()
     clip.write_bytes(clip.read_bytes() + b"changed")  # bytes change after the preview
@@ -462,10 +464,10 @@ def test_real_worker_thread_completes_on_the_tk_thread(tk_root, tmp_path, monkey
     import time
 
     _tab, panel, _runner, _app_stub, _controller, _service, _clip = _ready_tab(tk_root, tmp_path)
-    panel._runner = None  # use the real ThreadRegistry worker + TkUiDispatcher marshal
+    drive_part(panel).runner = None  # use the real ThreadRegistry worker + TkUiDispatcher marshal
     main = threading.get_ident()
     seen: dict[str, int] = {}
-    session = panel._session
+    session = drive_part(panel).session
     original_run, original_finish = session.run_preview, session.finish_preview
 
     def traced_run(work):
@@ -621,7 +623,7 @@ def test_queueing_an_experiment_makes_an_admitted_job_the_review_entry(
         "open_video_experiment_review",
         lambda parent, controller, job_id="": opened.append(job_id) or object(),
     )
-    panel._on_review_clicked()
+    drive_part(panel).on_review_clicked()
     assert opened == [""] and panel.review_job_id == ""  # nothing queued: the window opens empty
 
     panel.preview()
@@ -630,7 +632,7 @@ def test_queueing_an_experiment_makes_an_admitted_job_the_review_entry(
     runner.drain()
 
     assert panel.review_job_id == "job-0"
-    panel._on_review_clicked()
+    drive_part(panel).on_review_clicked()
     assert opened == ["", "job-0"]
 
 
@@ -669,7 +671,7 @@ def test_a_step_fraction_is_typed_as_a_percentage_and_frozen_as_the_engine_value
     tab, panel, runner, _app_, _controller, _service, _clip = _ready_tab(tk_root, tmp_path)
     panel.choose("When following ends")
     assert panel.baseline_var.get() == "100"
-    panel._candidate_widgets[0]._experiment_var.set("60")
+    drive_part(panel).candidate_widgets[0]._experiment_var.set("60")
     assert drive(tab).experiment_session.candidates == ["0.6"]
     panel.preview()
     runner.drain()

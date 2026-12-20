@@ -22,6 +22,7 @@ from src.video.motion_presets import FIELD_MOTION_PHRASE
 from src.video.motion_prompt_ideas import MotionPromptSource
 from tests.gui_v2.test_motion_ai_suggest import FakeAi
 from tests.helpers.make_video_313 import make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive
 from tests.video.test_motion_prompt_ideas import FakeShelf, _decision
 
 pytestmark = pytest.mark.gui
@@ -103,7 +104,9 @@ def test_the_window_lists_saved_and_kept_and_use_fills_the_field(env) -> None:
     window.lists["kept"].selection_set(0)
     window.use_current()
     assert env.panel.phrase_var.get() == "turns to the window"
-    assert FIELD_MOTION_PHRASE in env.tab._pins.pinned, "a picked idea is the operator's choice"
+    assert FIELD_MOTION_PHRASE in drive(env.tab).pins.pinned, (
+        "a picked idea is the operator's choice"
+    )
     assert env.ai.requests == [], "opening the list asks no AI"
 
 

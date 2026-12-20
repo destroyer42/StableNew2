@@ -19,6 +19,7 @@ from src.app.phone_control.plan import ControlContext
 from src.app.review_gateway_protocol import ActionInput
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from tests.helpers.make_video_313 import make_app, make_image
+from tests.helpers.video_tab_driver import drive
 
 STANDARD_ID = "wan22_i2v_a14b_4step_full_picture_standard_v1"
 SCENE = "a lighthouse keeper on the stairs"
@@ -76,7 +77,7 @@ CASES = {
     "the recommended engine, untouched but for a seed": ({"seed": 1234}, lambda tab: None),
     "a preset, as the preset sets it": (
         {"seed": 7, "preset": "gesture"},
-        lambda tab: tab._on_preset_chosen("Gesture"),
+        lambda tab: drive(tab).on_preset_chosen("Gesture"),
     ),
     "another engine, a typed length and motion words": (
         {
@@ -87,13 +88,13 @@ CASES = {
         },
         lambda tab: (
             tab.workflow_var.set(STANDARD_ID),
-            tab._on_duration_entered("2.0"),
+            drive(tab).on_duration_entered("2.0"),
             tab.motion_intent_panel.phrase_var.set("she waves at the camera"),
         ),
     ),
     "a preset with its length changed": (
         {"seed": 9, "preset": "walk", "duration_seconds": 3.0},
-        lambda tab: (tab._on_preset_chosen("Walk"), tab._on_duration_entered("3.0")),
+        lambda tab: (drive(tab).on_preset_chosen("Walk"), drive(tab).on_duration_entered("3.0")),
     ),
 }
 
@@ -109,7 +110,7 @@ def test_a_phone_clip_is_the_desktop_video_workflow_job(tk_root, tmp_path, case)
     tab, service = _desktop(tk_root, tmp_path, image, digest)
     edit(tab)
     tab.seed_var.set(str(settings["seed"]))
-    tab._on_submit()
+    drive(tab).submit()
     assert service.submitted, tab.status_var.get()
     desktop = service.submitted[-1]
 

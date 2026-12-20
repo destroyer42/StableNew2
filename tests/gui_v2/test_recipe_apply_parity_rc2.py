@@ -24,6 +24,7 @@ from tests.gui_v2.test_phone_clip_parity import SCENE, STANDARD_ID, _phone
 from tests.gui_v2.test_phone_clip_parity import comparable as _comparable
 from tests.gui_v2.test_recipe_bar_rc2 import ManualRunner
 from tests.helpers.make_video_313 import make_app, make_image
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -98,7 +99,7 @@ def test_apply_then_queue_equals_the_phone_job_for_the_same_recipe(tk_root, tmp_
         assert service.submitted == []  # applying fills the form and queues nothing
         if values["seed"] == "random":
             tab.seed_var.set("4321")  # "random" draws at Queue; both sides are given the same draw
-        tab._on_submit()
+        drive(tab).submit()
         assert service.submitted, tab.status_var.get()
         desktop = service.submitted[-1]
         assert desktop.extra_metadata["video_workflow"][RECIPE_FIELD]["id"] == recipe.recipe_id

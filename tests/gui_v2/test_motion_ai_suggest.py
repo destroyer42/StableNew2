@@ -20,6 +20,7 @@ from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.video.motion_presets import FIELD_MOTION_PHRASE
 from src.video.workflow_tasks import TASK_ANIMATE, TASK_BETWEEN, TASK_FOLLOW_CLIP
 from tests.helpers.make_video_313 import make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -94,18 +95,18 @@ def test_suggest_sends_the_image_and_prompt_and_applies_the_phrase(env) -> None:
     assert request.positive_text == "a barn in a field" and request.image_jpeg[:2] == b"\xff\xd8"
     assert "disabled" in env.panel.suggest_button.state()
     env.ai.answer()
-    assert phrase(env) == PHRASE and FIELD_MOTION_PHRASE in env.tab._pins.pinned
+    assert phrase(env) == PHRASE and FIELD_MOTION_PHRASE in drive(env.tab).pins.pinned
     assert env.panel.undo_button.winfo_manager()
     assert "disabled" not in env.panel.suggest_button.state()
 
 
 def test_undo_restores_the_text_and_the_pin_state(env) -> None:
     env.panel.phrase_var.set("")
-    env.tab._pins.pinned.discard(FIELD_MOTION_PHRASE)
+    drive(env.tab).pins.pinned.discard(FIELD_MOTION_PHRASE)
     press_suggest(env)
     env.ai.answer()
     env.panel.undo_button.invoke()
-    assert phrase(env) == "" and FIELD_MOTION_PHRASE not in env.tab._pins.pinned
+    assert phrase(env) == "" and FIELD_MOTION_PHRASE not in drive(env.tab).pins.pinned
     assert not env.panel.undo_button.winfo_manager()
 
 

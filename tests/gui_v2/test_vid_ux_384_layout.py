@@ -20,7 +20,7 @@ from src.gui.views.video_workflow_layout_v2 import (
 )
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from tests.helpers.make_video_313 import make_app, make_image, make_window
-from tests.helpers.video_tab_driver import drive
+from tests.helpers.video_tab_driver import drive, drive_part
 
 pytestmark = pytest.mark.gui
 
@@ -235,7 +235,7 @@ def test_readiness_panel_visibility_matrix(env, task, driving, advisories, state
     drive(tab).task = task
     drive(tab).readiness_opened = opened
     drive(tab).readiness_rendered(_view(advisories=advisories, state=state, driving=driving))
-    assert tab.motion_readiness_panel._relevant is relevant
+    assert drive_part(tab.motion_readiness_panel).relevant is relevant
 
 
 def test_the_chip_summarises_readiness_and_opens_the_details(env):
@@ -249,7 +249,7 @@ def test_the_chip_summarises_readiness_and_opens_the_details(env):
     tab.select_view(VIEW_EVALUATE)
     tab.readiness_chip.invoke()
     assert tab.current_view() == VIEW_CREATE
-    assert tab.motion_readiness_panel._relevant is True
+    assert drive_part(tab.motion_readiness_panel).relevant is True
 
 
 # ---------------------------------------------------------------- Show media

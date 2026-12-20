@@ -52,7 +52,7 @@ from src.video.motion_source_plan import (
 )
 from tests.helpers.make_video_313 import ANIMATE2_ID, make_app, make_image, make_window
 from tests.helpers.motion_library_353 import FakeInspector, make_ports, new_store, write_clip
-from tests.helpers.video_tab_driver import drive
+from tests.helpers.video_tab_driver import drive, drive_part
 
 pytestmark = pytest.mark.gui
 
@@ -160,7 +160,7 @@ def _tab(tk_root, tmp_path, monkeypatch, *, scripted: bool = True, clip: Path | 
     app.main_window = make_window(tab)
     runner = _ManualRunner()
     drive(tab).driver_host._runner = runner
-    tab.motion_prep_panel._runner = runner
+    drive_part(tab.motion_prep_panel).runner = runner
     tab.driver_card.runner = _QueuedRunner()
     # ALIGN-DEFAULT: Queue lines the movement up by itself; these tests are about everything else.
     tab.alignment_host.session.set_queue_unaligned(True)
