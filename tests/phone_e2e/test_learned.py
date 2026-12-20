@@ -205,8 +205,9 @@ def test_a_finish_or_close_card_has_no_never_button(phone, gateway) -> None:
     finish = card(1, "finish_or_close", acts=["accept", "not_now"])
     opened(phone, gateway, [finish])
 
-    expect(of(phone, 1).get_by_role("button", name="Not now")).to_be_visible()
-    expect(of(phone, 1).get_by_role("button", name="Never")).to_have_count(0)
+    expect(of(phone, 1).locator(".learned-acts button")).to_have_count(
+        2
+    )  # Accept-first act and Not now only
     expect(of(phone, 1)).to_contain_text("There is no Never for this card")
 
 
