@@ -75,10 +75,6 @@ class NavGroup:
         return tuple(destination.tab_id for destination in self.destinations)
 
 
-_CHARACTER_TRAINING_HOLD_REASON = (
-    "Character Training is on hold pending a trainer decision; no trainer is bundled."
-)
-
 TASK_GROUPS: tuple[NavGroup, ...] = (
     NavGroup(
         "create",
@@ -124,8 +120,6 @@ TASK_GROUPS: tuple[NavGroup, ...] = (
                 "character_training",
                 "Character Training",
                 "advanced",
-                hold=True,
-                hold_reason=_CHARACTER_TRAINING_HOLD_REASON,
             ),
         ),
     ),
