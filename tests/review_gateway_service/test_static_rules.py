@@ -21,8 +21,8 @@ IMPORT = re.compile(
 )
 DECLARED = re.compile(r"^export\s+(?:async\s+function|function|const|class)\s+(\w+)", re.MULTILINE)
 LISTED = re.compile(r"^export\s+\{(?P<names>[^}]*)\};", re.MULTILINE)
-#: The one dynamic import: main.js loads the features the server names.
-LOADER = "import(`../features/${name}/feature.js`)"
+#: The one dynamic import: core/loader.js loads a feature on the first use of its route, tab or slot.
+LOADER = "import(`../features/${feature.id}/feature.js`)"
 #: PHONE-CORE 2.2 and 7: lines a file. A listed file is over its cap and may only shrink; PC-2 splits it.
 # The worker is one script of three files at the root; the server joins them (static_files.py).
 CAPS = {"core": 300, "features": 400, "sw.js": 300, "sw-media.js": 300, "sw-outbox.js": 300}
@@ -93,7 +93,7 @@ def test_every_import_names_a_page_module_and_something_it_exports() -> None:
         found = list(IMPORT.finditer(source))
         # A form the pattern does not know would go unchecked, so there must be none.
         assert len(found) == len(re.findall(r"^\s*import\b", source, re.MULTILINE)), name
-        rest = source.replace(LOADER, "") if name == "core/main.js" else source
+        rest = source.replace(LOADER, "") if name == "core/loader.js" else source
         assert not re.search(r"\bimport\s*\(", rest), name
         for match in found:
             path = match["path"]

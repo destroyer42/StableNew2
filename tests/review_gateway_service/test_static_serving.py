@@ -280,3 +280,29 @@ def test_the_only_trusted_types_policy_that_may_exist_is_the_workers(rig, path) 
     # Nothing else was loosened for the worker or the manifest: both fall back to these.
     assert directives["script-src"] == directives["default-src"] == "'self'"
     assert "worker-src" not in directives and "manifest-src" not in directives
+
+
+def test_the_page_describes_each_feature_for_the_loader() -> None:
+    """PHONE-UX-25: the core learns each feature's routes, slots and listened topics from the page, not from its code."""
+
+    from review_gateway.static_files import (
+        STATIC_DIR as ROOT,
+    )
+    from review_gateway.static_files import (
+        describe_features,
+        feature_ids,
+        load_static,
+    )
+
+    site = load_static(ROOT)
+    described = {one["id"]: one for one in describe_features(site.files, feature_ids(site.files))}
+
+    assert ["#/queue", "queue"] in described["queue"]["routes"]
+    assert ["#/lanes/:id/:item", "lanes"] in described["lanes"]["routes"]
+    assert "nav.tabs" in described["inbox"]["fills"]
+    assert "session:lost" in described["pairing"]["on"]
+    assert "item.tools" in described["triage"]["asks"]
+    assert "form.tools" in described["create"]["asks"]  # it draws forms with the core controls
+    assert all(one["routes"] or one["fills"] for one in described.values()), (
+        "a feature nothing could load"
+    )

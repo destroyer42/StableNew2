@@ -5,6 +5,7 @@ import { showSettings } from "./about.js";
 import { bus } from "./bus.js";
 import { back, banner, view } from "./dom.js";
 import { showKit } from "./kit/page.js";
+import { createLoader, wire } from "./loader.js";
 import { t } from "./labels.js";
 import { pace, startLive } from "./live.js";
 import { sendLimits } from "./media-cache.js";
@@ -16,22 +17,15 @@ import { applyPrefs } from "./prefs.js";
 import { backTarget, refresh, refreshFor, register, route } from "./router.js";
 import { watchFirstPicture } from "./screen.js";
 import { goBack } from "./select.js";
-import { slots } from "./slots.js";
 import { showBadges, startChip } from "./unsent.js";
 import { LOST, startUp, useSaved } from "./start.js";
 import { applyUpdate, onUpdate, register as registerWorker } from "./sw-client.js";
 
 const REFRESH_MS = 20000;
 const FELL_MS = 1000;
-// What a feature is handed to register itself with. Everything else it imports from core/.
-const core = Object.freeze({ bus, slots });
-
-// The server names the features it has (static_files.py); each is a directory with a feature.js.
-async function loadFeatures() {
-  const names = document.querySelector('meta[name="rg-features"]').content.split(",").filter(Boolean);
-  const loaded = await Promise.all(names.map((name) => import(`../features/${name}/feature.js`)));
-  return loaded.map((module) => module.default).sort((a, b) => a.order - b.order);
-}
+// The server describes the features it has (static_files.py); core/loader.js brings each one in on first use.
+const loader = createLoader();
+wire(loader);
 
 // PHONE-CORE 2.3: the app is saved on the phone, and a new version is offered, never forced. This comes before the
 // features, so a version in which one of them is broken can still be replaced.
@@ -47,7 +41,8 @@ function keepSaved() {
   sendLimits();
 }
 
-// Every feature is in place before the first screen. If one cannot be loaded, the page keeps its fallback text.
+// The core and what every screen asks are in place before the first screen; a route's feature loads when it is first
+// drawn. If one cannot be loaded, the page keeps its fallback text.
 async function start() {
   applyPrefs();
   keepSaved();
@@ -57,10 +52,8 @@ async function start() {
   register({ pattern: "#/settings", tab: "more", render: (params, view) => showSettings(view) });
   register({ pattern: "#/kit", tab: "more", back: () => "#/settings", render: () => showKit() });
   registerTabScreens();
-  for (const feature of await loadFeatures()) {
-    for (const entry of feature.routes || []) register(entry);
-    feature.start?.(core);
-  }
+  loader.registerStubs(); // every route opens from a link; its feature loads when the route is first drawn
+  await loader.start(); // what the core asks on every screen: the tab bar, the unsent overlay
   buildTabs();
 
   back.addEventListener("click", () => goBack() || (location.hash = backTarget())); // selecting ends first
