@@ -137,7 +137,7 @@ def test_create_shows_a_prompt_packs_card_that_opens_the_whole_list(phone, gatew
     tab(phone, "Create").click()
     cards = phone.locator("#view > button")
     expect(cards).to_have_text(
-        [re.compile(r"^Clip lab"), re.compile(r"^Prompt packs1")]
+        [re.compile(r"^From a picture"), re.compile(r"^Clip lab"), re.compile(r"^Prompt packs1")]
     )  # Clip lab is not buried under the packs
     expect(phone.locator("#view .pack-open")).to_have_count(0)  # no pack is listed on Create itself
     for box in cards.evaluate_all(

@@ -207,6 +207,12 @@ class VideoExecutionResolver:
         }
         if intent.legacy:
             return
+        from src.video.video_admission_contract import require_video_request_contract
+
+        try:
+            require_video_request_contract(request)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise VideoContractError("invalid_admission_contract", str(exc)) from exc
         backend = self._registry.get(request.backend_id)
         check = getattr(backend, "validate_workflow", None)
         if callable(check):
