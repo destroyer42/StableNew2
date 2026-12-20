@@ -381,7 +381,7 @@ def test_ideogram_profile_is_optional_exact_and_only_the_qualified_bitsandbytes(
     from src.image_backends.diffusers_readiness import QUALIFIED_BITSANDBYTES_VERSION
 
     parsed = verifier.parse_profiles(CONSTRAINTS.read_text(encoding="utf-8"))
-    assert parsed.ideogram == {"bitsandbytes": QUALIFIED_BITSANDBYTES_VERSION}
+    assert parsed.ideogram == {"bitsandbytes": QUALIFIED_BITSANDBYTES_VERSION, "peft": "0.22.0"}
     assert "bitsandbytes" not in parsed.core
     problems, _state = verifier.evaluate(parsed, {**parsed.core, "bitsandbytes": "0.49.0"})
     assert problems == ["[ideogram] bitsandbytes: installed 0.49.0, expected 0.50.2"]

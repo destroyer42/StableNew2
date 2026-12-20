@@ -134,6 +134,7 @@ class StagedSwapResidency:
         progress: Callable[[dict[str, Any]], None] | None = None,
         clock: Callable[[], float] = time.monotonic,
         device: str = "cuda",
+        after_load: Callable[[Any], None] | None = None,
     ) -> None:
         self._torch = torch
         self._classes = classes
@@ -143,6 +144,8 @@ class StagedSwapResidency:
         self._progress = progress or (lambda _event: None)
         self._clock = clock
         self._device_name = device
+        #: Runs once on the loaded pipeline while every part is in host memory (the LoRA step); ``None`` for most jobs.
+        self._after_load = after_load
         self.log = ResidencyLog()
         self.cap: AllocatorCapDecision | None = None
         self.token_count: int | None = None
@@ -317,7 +320,13 @@ class StagedSwapResidency:
 
     def run(self, settings: GenerationSettings) -> list[Any]:
         self.apply_allocator_cap()
-        self.load()
+        pipe = self.load()
+        if self._after_load is not None:
+            self._progress({"phase": "loading", "component": "lora"})
+            self._after_load(pipe)
+            self.log.events.append("load:lora")
+            self._move(pipe.transformer, "transformer", to_gpu=False)
+            self._release_cache()
         embeddings = self.encode(settings)
         self.prepare_denoise(embeddings, settings.steps, len(settings.seeds))
         return self.generate(settings)

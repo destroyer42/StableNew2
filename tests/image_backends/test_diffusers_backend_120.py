@@ -104,7 +104,7 @@ class FakeRunner:
             and not self.outcome.get("timed_out")
         ):
             returncode = run_job(
-                Path(args[3]), loader=fake_loader(self.world), missing_runtime=lambda: []
+                Path(args[3]), loader=fake_loader(self.world), missing_runtime=lambda _packages: []
             )
             kwargs["cancel"]()  # one more poll after the child wrote its last progress event
         fields = {

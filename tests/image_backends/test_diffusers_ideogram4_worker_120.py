@@ -53,7 +53,9 @@ def run(
     tmp_path: Path, document: dict, world: FakeWorld | None = None, cuda: FakeCuda | None = None
 ) -> tuple[int, dict]:
     (tmp_path / REQUEST_FILE).write_text(json.dumps(document), encoding="utf-8")
-    code = run_job(tmp_path, loader=fake_loader(world, FakeTorch(cuda)), missing_runtime=lambda: [])
+    code = run_job(
+        tmp_path, loader=fake_loader(world, FakeTorch(cuda)), missing_runtime=lambda _packages: []
+    )
     return code, json.loads((tmp_path / RESULT_FILE).read_text(encoding="utf-8"))
 
 
@@ -108,14 +110,17 @@ def test_the_child_revalidates_the_request_and_loads_nothing(
 
 
 def test_missing_request_and_missing_runtime_are_typed_refusals(tmp_path: Path) -> None:
-    assert run_job(tmp_path, loader=fake_loader(), missing_runtime=lambda: []) == EXIT_REFUSED
+    assert (
+        run_job(tmp_path, loader=fake_loader(), missing_runtime=lambda _packages: [])
+        == EXIT_REFUSED
+    )
     assert (
         json.loads((tmp_path / RESULT_FILE).read_text(encoding="utf-8"))["code"]
         == "request_invalid"
     )
     (tmp_path / REQUEST_FILE).write_text(json.dumps(request()), encoding="utf-8")
     assert (
-        run_job(tmp_path, loader=fake_loader(), missing_runtime=lambda: ["bitsandbytes"])
+        run_job(tmp_path, loader=fake_loader(), missing_runtime=lambda _packages: ["bitsandbytes"])
         == EXIT_REFUSED
     )
     result = json.loads((tmp_path / RESULT_FILE).read_text(encoding="utf-8"))
