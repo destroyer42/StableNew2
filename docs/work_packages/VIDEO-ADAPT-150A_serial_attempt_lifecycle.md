@@ -74,7 +74,9 @@ completion timestamp. A conflicting result fails closed.
 
 The successful-result input is a **trusted collector seam**, not remote evidence:
 `PublicationReader.read_validated_publication` must verify an already published
-local set. This tranche supplies only test doubles. It does not implement or
+local set. This tranche supplies only test doubles; the unwired production
+implementation is now described in [150B](VIDEO-ADAPT-150B_result_collection.md).
+150A does not implement or
 claim filesystem containment, decoding, transfer bounds, encoding, atomic media
 publication or manifest validation. ReceiptReader is likewise a typed read-only
 protocol, not authentication or a real Comfy history parser.
@@ -121,7 +123,8 @@ activation must add a version compatibility gate. No current deployment changes.
    uncertain send never repeats. SSH/credentials/endpoint changes need separate
    authorization. Windows default endpoint stays Windows. No Comfy backend edits
    from this tranche compete with #1006/#1010 (the latter remains at f67c6ad).
-3. Integrate canonical bounded frame collection and local encode/publication.
+3. Compose the unwired [150B collector](VIDEO-ADAPT-150B_result_collection.md)
+   with canonical bounded frame collection and local encode/publication.
    Validate exact receipt, allowlisted output descriptors, byte/count/geometry
    limits, hashes and decoded media. Private staging, atomic publication and
    validated final manifest must survive the rename-before-History gap. Connect
