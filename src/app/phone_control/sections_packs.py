@@ -224,7 +224,7 @@ def unit_lines(row: PackRow) -> list[dict[str, Any]]:
             {
                 "type": str(unit.get("modality") or "openpose")[:24],
                 "model": str(unit.get("model") or "")[:120],
-                "weight": float(weight) if usable else 1.0,
+                "weight": float(weight) if usable and weight is not None else 1.0,
                 "picture": str(unit.get("asset") or "").replace("\\", "/").rsplit("/", 1)[-1][:120],
             }
         )
