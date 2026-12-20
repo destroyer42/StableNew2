@@ -84,6 +84,8 @@ def test_a_phone_job_and_a_pc_job_with_the_same_files_freeze_the_same_controls(
 ) -> None:
     clip, image, digest, root, assets, catalog = _clip(tmp_path, KEY, None)
     spec = catalog.get(KEY).spec
+    # The compiled clip is named after the version it ran, not after the default engine of its id.
+    assert catalog.of(*map(str, clip.identity[1:3])).key == KEY
     pc_paths = {name: str(assets[name][1]) for name in ("ttm_video", "ttm_mask")}
     pc = resolve_operator_controls(spec, {"operator_controls": pc_paths})
     config = clip.record.config["video_workflow"]

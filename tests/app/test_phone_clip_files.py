@@ -69,9 +69,7 @@ def test_a_file_changed_after_admission_is_refused_at_dispatch(tmp_path: Path) -
     )
     assets["ttm_mask"][1].write_bytes(b"changed")
     request = SimpleNamespace(stage_config={"operator_controls": frozen})
-    with pytest.raises(
-        ValueError, match="Driving video changed or is missing since queue admission"
-    ):
+    with pytest.raises(ValueError, match="Input video changed or is missing since queue admission"):
         verify_exact_dispatch_inputs(spec, request)
 
 

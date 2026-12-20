@@ -92,7 +92,7 @@ def verify_exact_dispatch_inputs(spec: Any, request: Any) -> None:
     ).items():
         if not Path(file_path).is_file() or file_sha256(Path(file_path)) != file_sha:
             raise ValueError(
-                f"Driving video changed or is missing since queue admission: {file_path}"
+                f"Input video changed or is missing since queue admission: {file_path}"
             )
     if not requires_exact_motion(spec):
         return
