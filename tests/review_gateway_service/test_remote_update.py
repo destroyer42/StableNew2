@@ -277,7 +277,7 @@ def test_admin_requests_leave_decisions_and_retention_alone(admin_rig) -> None:
 
 def test_a_pc_notice_reaches_every_phone_even_without_the_admin_grant(rig) -> None:
     rig.device = rig.pair(scopes=("review", "queue"))
-    line = "The job database backup is on C: only."
+    line = "The job database backup is only on drive C."
     assert rig.sync.put("/sync/v1/pc-status", json=status(rig, notices=[line])).status_code == 200
     assert rig.phone.get("/api/status").json()["pc"]["notices"] == [line]
     assert rig.sync.put("/sync/v1/pc-status", json=status(rig)).status_code == 200

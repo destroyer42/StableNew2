@@ -168,7 +168,9 @@ def test_a_missing_second_drive_falls_back_to_c_and_says_why(database, tmp_path)
     ]
 
     assert [outcome.status for outcome in made] == ["made"] * 3
-    assert all("is missing" in outcome.detail and "C: only" in outcome.detail for outcome in made)
+    assert all(
+        "is missing" in outcome.detail and "only on drive C" in outcome.detail for outcome in made
+    )
     assert [item.path for item in backup.verified_backups(database)] == [made[2].path, made[1].path]
     assert not (
         tmp_path / "no-such-drive"

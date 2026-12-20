@@ -10,7 +10,7 @@ Drill test: `tests/queue/test_job_database_backup.py::test_restore_drill_on_copi
 - **Second drive:** `D:\StableNew-Backups\daily\jobs-<UTC stamp>.sqlite3`. The 7 newest are kept (`KEEP_OFF_DISK_COPIES`).
 - **C:** `state/backups/` keeps only the newest copy (`KEEP_LOCAL_COPIES_WITH_OFF_DISK`) for a fast restore.
 - If `D:\StableNew-Backups` is missing, D: has less than twice the database size free, or the copy fails, the copy stays
-  on C: only, the two newest are kept there (`KEEP_COPIES`), and the app log says why ("Backup is on C: only: ...").
+  on C: only, the two newest are kept there (`KEEP_COPIES`), and the app log says why ("Backup is only on drive C: ...").
   Fix D: and the next daily copy goes back there.
 - When no copy has reached D: for over 48 hours, the PC shows a warning once per start (and in its log) and the phone shows
   the same line on its home screen (`pc_status.notices`, gateway feature `pc_notices`). It never blocks anything and clears
