@@ -15,7 +15,6 @@ is which stays in ``inbox.json`` and ``char-views-clips.key.json``, both outside
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import shutil
 import sys
