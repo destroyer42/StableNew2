@@ -4,13 +4,14 @@
 
 import { ApiError, api } from "./api.js";
 import { judge, requestFor } from "./outbox-rules.js";
-import { QUEUE_KEY, REJECTED_KEY, alone, changeList, latest, tellOthers, without } from "./outbox-store.js";
+import { QUEUE_KEY, REJECTED_KEY, alone, changeList, inTime, latest, tellOthers, without } from "./outbox-store.js";
 import { sendInBackground } from "./sw-client.js";
 
 const LOCK = "rg.outbox.send";
 // The page that holds a decision for Undo lets it go itself. Anyone else waits this much longer, so that an Undo in the
 // last moment is in the list before it is read. sw-outbox.js has the same number.
 const GRACE_MS = 1500;
+const ANSWER_MS = 60000; // a request with no answer must not keep the other tabs and the worker from sending
 
 let sending = false, again = false;
 let retryTimer = 0, retryDelay = 2000;
@@ -21,7 +22,7 @@ export const onSending = (given) => (listener = given);
 
 async function ask(entry) {
   try {
-    return judge(entry, 200, await api(...requestFor(entry)));
+    return judge(entry, 200, await inTime(api(...requestFor(entry)), ANSWER_MS));
   } catch (error) {
     return judge(entry, error instanceof ApiError ? error.status : 0, { error: error.code });
   }

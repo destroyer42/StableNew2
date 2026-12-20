@@ -8,7 +8,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import hook, label, pair
+from tests.phone_e2e.harness import SET_WAITING, hook, label, pair
 from tests.review_gateway_service.rating_samples import choice_task
 
 HEAD = "a" * 40
@@ -30,7 +30,7 @@ def refuse(phone: Any, count: int) -> None:
         }
         for index in range(count)
     ]
-    phone.evaluate("(r) => localStorage.setItem('rg.rejected', JSON.stringify(r))", entries)
+    phone.evaluate(SET_WAITING, {"rg.rejected": entries})
 
 
 def status_with(phone: Any, **pc: Any) -> None:

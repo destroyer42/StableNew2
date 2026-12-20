@@ -8,7 +8,8 @@ import { commitRecords, forgetPages, readRows } from "./outbox-db.js";
 import { OLD_LISTS, finishClearing, leftBehind, moveOld, oldEntries } from "./outbox-move.js";
 import { carryOut, changesTo, copyOf, rowsOf } from "./outbox-rules.js";
 
-export const [QUEUE_KEY, REJECTED_KEY] = OLD_LISTS;
+export const QUEUE_KEY = OLD_LISTS[0];
+export const REJECTED_KEY = OLD_LISTS[1];
 const JOURNAL = "rg.outbox.journal.";
 const PATIENCE_MS = 4000; // a browser whose IndexedDB never answers must not keep the app from starting or sending
 const PAGE = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -23,9 +24,10 @@ let count = 0;
 let turn = Promise.resolve();
 let channel = null;
 
-const inTime = (work, ms = PATIENCE_MS) => {
+// ``work``, or an error when it takes too long.
+export const inTime = (work, ms = PATIENCE_MS) => {
   let timer;
-  const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("no answer from IndexedDB")), ms)));
+  const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("no answer in time")), ms)));
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 };
 
@@ -90,13 +92,14 @@ export async function openOutbox(patience = PATIENCE_MS) {
   const given = { up: false };
   try {
     finishClearing();
-    const move = alone("rg.outbox.move", async () => {
+    const move = async () => {
       await recoverJournals();
       await moveOld(given);
       await forgetPages();
       return readRows();
-    });
-    shown = await inTime(move, patience);
+    };
+    // Timed inside the lock too: a tab whose database hangs must not keep the next one from moving.
+    shown = await inTime(alone("rg.outbox.move", () => inTime(move(), patience)), patience);
     old = false;
     trouble = false;
     if (globalThis.BroadcastChannel) {
