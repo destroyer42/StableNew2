@@ -1,7 +1,8 @@
 """Child process: one untrusted picture on stdin, a new plain RGB PNG on stdout.
 
 Run only by ``phone_upload_media.py``, inside its limits: ``python -I phone_upload_picture_worker.py PNG|JPEG MIN MAX``.
-It imports nothing from the app and answers with an exit code, never with text, so no file content can reach a log.
+It imports nothing from the app and answers with an exit code. Any decoder fault ends it with Python's own code 1, which the
+parent reads as "unreadable"; the parent never reads or logs the text of that fault.
 """
 
 from __future__ import annotations
@@ -9,7 +10,6 @@ from __future__ import annotations
 import io
 import sys
 
-EXIT_UNREADABLE = 10
 EXIT_NOT_ONE_FRAME = 11
 EXIT_SIZE = 12
 EXIT_MEMORY = 13
@@ -49,8 +49,6 @@ def main() -> int:
         result = _convert(sys.stdin.buffer.read(), kind, smallest, largest)
     except MemoryError:
         return EXIT_MEMORY
-    except Exception:  # noqa: BLE001 - any decoder fault is one answer, without its text
-        return EXIT_UNREADABLE
     if isinstance(result, int):
         return result
     sys.stdout.buffer.write(result)
