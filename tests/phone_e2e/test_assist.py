@@ -135,8 +135,8 @@ def test_what_next_fills_the_rework_form_and_only_the_owner_queues(phone, gatewa
     phone.get_by_role("button", name="Apply").first.click()
     expect(phone.get_by_label("Denoise", exact=True)).to_have_value("0.55")
     expect(phone.locator(".sheet .setting-from")).to_have_text("suggested")
-    expect(phone.get_by_role("button", name="Queue", exact=True)).to_be_hidden()
-    phone.get_by_role("button", name="Check the changes").click()
+    expect(hook(phone, "flow.go")).to_be_hidden()
+    hook(phone, "flow.check").click()
     second = unanswered(gateway, "prepare")
     assert second["action_request"]["params"] == {
         "step": "prepare",

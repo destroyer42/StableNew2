@@ -182,7 +182,7 @@ def test_run_again_asks_for_the_exact_recipe_and_queues_it(phone, gateway) -> No
     )
     expect(phone.get_by_text("Run this again")).to_be_visible()
 
-    phone.get_by_role("button", name="Queue", exact=True).click()
+    hook(phone, "flow.go").click()
     confirmed = unanswered(gateway, "confirm")
     assert confirmed["action_request"]["params"] == {
         "step": "confirm",
@@ -215,7 +215,7 @@ def test_a_changed_setting_is_a_variation_and_the_summary_shows_original_to_new(
     )
     phone.locator(".sheet details.adjust summary").click()
     phone.get_by_label("Steps", exact=True).fill("40")
-    phone.get_by_role("button", name="Check the changes").click()
+    hook(phone, "flow.check").click()
 
     second = unanswered(gateway, "prepare")
     assert second["action_request"]["params"]["settings"]["steps"] == 40
@@ -244,7 +244,7 @@ def test_a_version_the_pc_no_longer_has_is_refused_with_its_reason(phone, gatewa
         receipt={"detail": "not_registered", "result": {"replay_job": {"why": why}}},
     )
     expect(phone.get_by_text(why, exact=False)).to_be_visible()
-    expect(phone.get_by_role("button", name="Queue", exact=True)).to_have_count(0)
+    expect(hook(phone, "flow.go")).to_have_count(0)
     assert not requests(gateway, "confirm")
 
 
@@ -256,8 +256,8 @@ def test_with_the_pc_away_the_request_waits_on_the_phone(phone, gateway) -> None
         page=phone,
     )
     open_run_again(phone)
-    expect(phone.get_by_role("button", name="Queue when the PC is back")).to_be_visible()
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    expect(hook(phone, "flow.later")).to_be_visible()
+    hook(phone, "flow.later").click()
     queued = unanswered(gateway, "queue", page=phone)
     assert queued["action_request"]["action"] == "replay_job"
 
