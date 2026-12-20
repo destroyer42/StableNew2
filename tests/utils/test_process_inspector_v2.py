@@ -95,6 +95,38 @@ class _DummyProcess:
     def environ(self) -> dict[str, str]:
         return dict(self.info.get("environ") or {})
 
+    def as_dict(self, attrs=None) -> dict[str, object]:
+        return {key: self.info.get(key) for key in attrs or self.info}
+
+
+def test_the_scan_reads_details_only_of_python_processes(monkeypatch):
+    """psutil's ppid walks the whole process table on Windows; read for every process it made the scan take 10 s."""
+
+    asked: list[tuple[int, tuple[str, ...]]] = []
+
+    class _Counting(_DummyProcess):
+        def as_dict(self, attrs=None):
+            asked.append((self.info["pid"], tuple(attrs)))
+            if self.info["pid"] == 3:
+                raise process_inspector_v2.psutil.NoSuchProcess(3)
+            return super().as_dict(attrs)
+
+    first_read = []
+
+    def process_iter(attrs=None):
+        first_read.extend(attrs)
+        names = {1: "python.exe", 2: "svchost.exe", 3: "python.exe"}
+        return iter(
+            _Counting({"pid": pid, "name": name, "ppid": 7, "create_time": 5.0, "cmdline": ["python", "x.py"]})
+            for pid, name in names.items()
+        )
+
+    monkeypatch.setattr(process_inspector_v2.psutil, "process_iter", process_iter)
+    found = list(process_inspector_v2.iter_python_processes())
+    assert sorted(first_read) == ["name", "pid"]
+    assert asked == [(1, ("ppid", "cwd", "create_time")), (3, ("ppid", "cwd", "create_time"))]
+    assert [(item.pid, item.parent_pid, item.create_time) for item in found] == [(1, 7, 5.0)]
+
 
 def _require_psutil() -> None:
     if process_inspector_v2.psutil is None:
