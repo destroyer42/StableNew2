@@ -52,6 +52,7 @@ def _completed_segments(result: Mapping[str, Any] | None) -> int:
 #: Automatic re-checks while held: seconds to wait before each try (3 tries, 15 minutes in all). After the last,
 #: the hold stays for the operator's "Try again".
 RECHECK_DELAYS_S: tuple[float, ...] = (120.0, 300.0, 480.0)
+RECHECK_THREAD_NAME = "VideoBackendHoldRecheck"
 
 
 def _default_start_backend() -> bool:
@@ -65,6 +66,7 @@ def _default_start_backend() -> bool:
 
 def _default_schedule(delay_s: float, action: Callable[[], None]) -> Any:
     timer = threading.Timer(delay_s, action)
+    timer.name = RECHECK_THREAD_NAME
     timer.daemon = True
     timer.start()
     return timer
@@ -89,9 +91,30 @@ class VideoBackendHold:
         self._lock = threading.Lock()
         self._generation = 0  # a new hold or a release makes older scheduled re-checks do nothing
         self._rechecks_done = 0
+        self._pending: Any = None  # the scheduled re-check's handle
+        self._closed = False
+
+    def close(self, timeout_s: float = 2.0) -> None:
+        """Terminal: cancel the pending re-check and wait for its thread. Idempotent; never releases the hold."""
+
+        with self._lock:
+            self._closed = True
+            self._generation += 1
+            pending = self._drop_pending()
+        if isinstance(pending, threading.Timer) and pending is not threading.current_thread():
+            pending.join(timeout_s)
+
+    def _drop_pending(self) -> Any:
+        """Cancel and forget the scheduled re-check, so its thread ends now. The caller holds the lock."""
+
+        pending, self._pending = self._pending, None
+        if isinstance(pending, threading.Timer):
+            pending.cancel()
+        return pending
 
     def _arm_recheck(self) -> None:
         with self._lock:
+            self._drop_pending()
             self._generation += 1
             self._rechecks_done = 0
             generation = self._generation
@@ -100,9 +123,10 @@ class VideoBackendHold:
     def _schedule_next(self, generation: int) -> None:
         with self._lock:
             index = self._rechecks_done
-        if index >= len(self._delays):
-            return
-        self._schedule(self._delays[index], lambda: self._recheck(generation))
+            if self._closed or index >= len(self._delays):
+                return
+            # Scheduled under the lock, so ``close`` cannot miss a re-check that is being armed.
+            self._pending = self._schedule(self._delays[index], lambda: self._recheck(generation))
 
     def _recheck(self, generation: int) -> None:
         """One automatic try: start ComfyUI; when it answers, release the hold. Never raises."""
@@ -142,6 +166,7 @@ class VideoBackendHold:
         if not self._queue.release_admission_dispatch(HOLD_OWNER):
             return NOT_HELD
         with self._lock:
+            self._drop_pending()
             self._generation += 1  # the operator took over: pending automatic re-checks do nothing
         log_with_ctx(
             logger,
