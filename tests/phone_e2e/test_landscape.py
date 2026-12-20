@@ -123,7 +123,7 @@ def test_the_other_screens_stay_a_centred_column_when_turned(phone, gateway, upr
         assert phone.evaluate("document.documentElement.scrollWidth") <= turned[0]
     for selector in ("#bar", "#view", "#tabs"):
         check_column(phone, width, selector)
-    expect(phone.get_by_role("button", name="Review all (1)")).to_be_in_viewport()
+    expect(hook(phone, "inbox.review-all")).to_be_in_viewport()
 
     phone.evaluate("location.hash = '#/settings'")
     expect(hook(phone, "core.screen-title")).to_be_attached()

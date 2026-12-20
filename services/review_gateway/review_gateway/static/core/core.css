@@ -420,7 +420,7 @@ body:has(.selectbar) #view { padding-bottom: calc(var(--s8) + var(--tabs) + env(
 @media (orientation: landscape) and (max-height: 540px) {
   :root { --side: max(0px, (100vw - 26rem) / 2); }
   body { max-width: 26rem; margin-inline: auto; }
-  #update, #tabs, .selectbar, body > .chiprow, .step, .triage:not(.item-screen) { left: var(--side); right: var(--side); }
+  #update, #tabs, .selectbar, .step, .triage:not(.item-screen) { left: var(--side); right: var(--side); }
   #snackbar { left: calc(var(--side) + var(--s2)); right: calc(var(--side) + var(--s2)); }
   #undo { right: calc(var(--side) + 0.75rem); }
   .sheet { justify-content: center; }
