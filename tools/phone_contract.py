@@ -1,12 +1,29 @@
 """PHONE-UX-29: write every list of the phone contract from its one declared source.
 
 The source is ``docs/schemas/phone_contract/``: ``base.json`` (the payloads every feature shares) and one file a
-feature under ``features/``. A new control, action or catalog section is declared there and nowhere else; see the
-folder's ``README.md``. From it come the files in ``OUTPUTS``, which are committed: the phone, the gateway and the PC
+feature under ``features/``. A new control, action or catalog section is declared there and nowhere else.
+From it come the files in ``OUTPUTS``, which are committed: the phone, the gateway and the PC
 have no build step, and the gateway (which never imports ``src/``) gets a copy of its own.
 
     python tools/phone_contract.py            # write the files
     python tools/phone_contract.py --check    # exit 1 when one of them is not what the source says
+
+A new feature: add ``features/<name>.json`` (``pose_set.json`` is a small example), run the tool, commit both. Its
+members, all optional but ``about``:
+
+- ``about``: one line, what the feature is.
+- ``gateway_features``: the flags ``/sync/health`` lists, so that a PC knows this gateway takes the feature.
+- ``actions``: item actions, with ``media`` and ``group``; ``choice``, ``text``, ``always_shown``, ``batch`` and
+  ``result`` where they apply.
+- ``controls``: item-less requests, with ``target`` (the schema of what it is about); ``media``, ``confirm_params``,
+  ``pc_steps`` and ``result`` where they apply. Its params and steps are read from its definition.
+- ``sections``: catalog sections; ``at_start`` when the app reads it on opening, ``names`` when it has pages.
+- ``definitions``: the schemas ``control_params_<control>``, ``control_result_<control>``, ``section_body_<section>``
+  and any they use.
+
+What is left is code: the handler in ``src/app/phone_control/registry.py`` (a test asks for one), the flag's use on
+the PC, and the page's screen and wording. ``base.json``'s ``order`` is never added to: new names go last by
+themselves. A change that breaks an old phone or PC still needs a new ``schema_version``.
 """
 
 from __future__ import annotations
