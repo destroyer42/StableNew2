@@ -6,6 +6,7 @@ import { sendRequest } from "../../core/ask.js";
 import { refusalText } from "../../core/catalog.js";
 import { closeSheet } from "../../core/dom.js";
 import { checkWithPc, queueForLater } from "../../core/flow.js";
+import { notePack } from "./recent.js";
 
 const CONTROL = "run_pack";
 // One phone admission takes at most this many jobs (src/app/site_phone_queue.py MAX_PHONE_JOBS).
@@ -21,7 +22,10 @@ const PACK_DETAILS = {
 
 const requestOf = (pack) => ({ control: CONTROL, target: { pack: pack.id, digest: pack.digest } });
 
-export const queueLater = (pack, params) => queueForLater(requestOf(pack), params);
+export function queueLater(pack, params) {
+  notePack(pack, params);
+  queueForLater(requestOf(pack), params);
+}
 
 function refusal(answer) {
   const code = answer.receipt && answer.receipt.detail;
@@ -42,6 +46,7 @@ export async function askRun(pack, params, say) {
       say(refusal(answer));
     },
     done: (summary, receipt) => {
+      notePack(pack, params);
       const jobs = summary?.job_count || (receipt.job_ids || []).length;
       return {
         title: `${title}: queued`,
