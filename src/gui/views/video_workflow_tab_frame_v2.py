@@ -149,6 +149,12 @@ from src.gui.views.video_workflow_source_card_v2 import (
     source_badge,
     source_detail_line,
 )
+from src.gui.views.video_workflow_tab_text_v2 import (
+    _SETTINGS_FIELDS,
+    _control_text,
+    _frame_count_label,
+    _settings_title,
+)
 from src.gui.views.video_workflow_task_panel_v2 import (
     SUMMARY_SEPARATOR,
     PinTracker,
@@ -263,36 +269,8 @@ _VIDEO_FILETYPES = [
     ("Video files", "*.mp4 *.webm *.mov *.mkv"),
     ("All files", "*.*"),
 ]
-# PR-VID-UX-360: the fields the Settings editor holds, and how a suggestion's reason is titled.
-_SETTINGS_FIELD_TITLES = {
-    FIELD_LENGTH: "Length",
-    FIELD_MOTION: "Motion",
-    FIELD_SMOOTH: "Smoothing",
-    FIELD_SEED: "Seed",
-    FIELD_NEGATIVE: "Negative",
-    FIELD_MOTION_PHRASE: "Motion words",
-}
-_SETTINGS_FIELDS = frozenset({FIELD_ENGINE, *_SETTINGS_FIELD_TITLES})
 # V1-3: the declared controls a driving-video preset sets (pinned once the operator edits one).
 _PRESET_CONTROLS = (MOTION_PROMPT_CONTROL, "pose_strength", "reference_image_strength")
-
-
-def _control_text(value: Any) -> str:
-    return f"{value:g}" if isinstance(value, float) else str(value if value is not None else "")
-
-
-def _settings_title(field: str) -> str:
-    name = field.removeprefix(CONTROL_FIELD_PREFIX)
-    copy = VIDEO_WORKFLOW_CONTROL_COPY.get(name)
-    return _SETTINGS_FIELD_TITLES.get(field) or (
-        copy[0] if copy else name.replace("_", " ").capitalize()
-    )
-
-
-def _frame_count_label(choice: dict[str, Any]) -> str:
-    """Operator-facing label for one legal length, so nobody has to compute the duration."""
-
-    return f"{int(choice['frames'])} frames (~{float(choice['seconds']):.1f} s)"
 
 
 class VideoWorkflowTabFrameV2(ttk.Frame):

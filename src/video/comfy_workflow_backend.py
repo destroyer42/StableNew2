@@ -73,7 +73,12 @@ from src.video.frames_out import (
     natural_frame_order,
 )
 from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
-from src.video.ltx25_loras import LTX_LORAS_KEY, unlisted_ltx_lora_files, verify_ltx_lora_files
+from src.video.ltx25_loras import (
+    LTX_LORAS_KEY,
+    loras_folders,
+    unlisted_ltx_lora_files,
+    verify_ltx_lora_files,
+)
 from src.video.managed_comfy_runtime import (
     missing_required_flags,
     plan_comfy_launch,
@@ -119,7 +124,7 @@ from src.video.wan_helper_loras import (
     unlisted_helper_files,
     verified_record,
 )
-from src.video.workflow_asset_integrity import configured_asset_issues, model_folders
+from src.video.workflow_asset_integrity import configured_asset_issues
 from src.video.workflow_catalog_wan_animate2 import is_cache_version
 from src.video.workflow_compiler import WorkflowCompiler
 from src.video.workflow_frame_count import (
@@ -750,18 +755,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         if not frozen:
             return
         record = verified_record(spec, frozen)
-        manager = self._resolve_process_manager()
-        config = (
-            getattr(manager, "config", None) if manager else build_default_comfy_process_config()
-        )
-        try:
-            folders = model_folders(
-                tuple(getattr(config, "command", ()) or ()),
-                getattr(config, "working_dir", None),
-                extra_kinds=("loras",),
-            )["loras"]
-        except (OSError, ValueError) as exc:
-            raise ValueError(f"Helper LoRA files cannot be verified: {exc}") from exc
+        folders = loras_folders(getattr(self._resolve_process_manager(), "config", None), "Helper LoRA")
         issues = helper_file_issues(record, folders)
         if issues:
             raise ValueError("; ".join(issues))
