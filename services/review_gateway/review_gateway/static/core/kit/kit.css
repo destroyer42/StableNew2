@@ -150,3 +150,39 @@ button.kit-row { border-color: var(--border); }
 .left-handed .item-screen > .item-bar { direction: rtl; }
 .left-handed .item-screen > .item-bar button { direction: ltr; }
 .left-handed .item-screen > .last { padding-left: 5.75rem; padding-right: 0; }
+
+/* PHONE-UX-33: a phone turned sideways. The strip stays on top; the stage takes the rest of the height and over three
+   quarters of the width; the tray, the buttons and the last decision are one column beside it (left when left-handed).
+   Every other screen stays a portrait column (core.css). */
+@media (orientation: landscape) and (max-height: 540px) {
+  .item-screen.triage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(24%, 15rem);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "strip strip" "stage tray" "stage bar" "stage last";
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  .left-handed .item-screen.triage {
+    grid-template-columns: min(24%, 15rem) minmax(0, 1fr);
+    grid-template-areas: "strip strip" "tray stage" "bar stage" "last stage";
+  }
+  .item-screen.triage > .strip { grid-area: strip; }
+  .item-screen.triage > .stage { grid-area: stage; min-height: 0; }
+  /* the tray's one line wraps, and scrolls up and down when it is long */
+  .item-screen.triage > .tray { grid-area: tray; flex-wrap: wrap; align-content: safe center; justify-content: center; padding: var(--s1); overflow: hidden auto; touch-action: pan-y; }
+  .item-screen.triage > .tray > * { max-width: 100%; }
+  .item-screen.triage > .tray div { flex-wrap: wrap; justify-content: center; }
+  .item-screen.triage > .tray > #state, .item-screen.triage > .tray .refused { max-width: 100%; white-space: normal; }
+  .item-screen.triage > .item-bar { grid-area: bar; grid-template-columns: repeat(auto-fit, minmax(52px, 1fr)); gap: var(--s1); padding: var(--s1); }
+  .item-screen.triage > .item-bar button { font-size: var(--text-xs); padding-inline: 0; }
+  /* more than one item: the two middle buttons on top, reject and keep under them, on their own sides */
+  .item-screen.triage.multi > .item-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .item-screen.triage.multi > .item-bar > * { grid-row: 2; }
+  .item-screen.triage.multi > .item-bar > .middle { grid-row: 1; grid-column: 1 / -1; }
+  /* the last decision: thumbnail and word, the reasons under them, and Undo under both */
+  .item-screen.triage > .last,
+  .left-handed .item-screen.triage > .last { grid-area: last; flex-direction: column; align-items: stretch; padding: 0 var(--s1) calc(var(--target) + var(--s1)); }
+  .item-screen.triage > .last > .chiprow { flex: none; flex-wrap: wrap; height: auto; padding: 0; }
+  .item-screen.triage > .last > .chiprow > .chipline { order: 3; flex: 1 0 100%; min-height: var(--target); }
+}
