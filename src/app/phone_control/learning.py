@@ -281,6 +281,23 @@ def _compiled(
     )
 
 
+def _log_picture_refusal(path: Path, refused: Exception, card_id: str) -> None:
+    """LEARNED-2: which picture a Test it asked for was refused, and why (one of ``learning_start.REASONS``)."""
+
+    from src.app.phone_control import learning_start
+
+    code = str(getattr(refused, "detail", "") or getattr(refused, "code", ""))
+    if isinstance(refused, phone.TestRefused):
+        reason = learning_start.NO_SEED
+    elif code == "operation_unsupported":
+        reason = learning_start.OTHER_MODEL
+    elif code in {"source_changed", "provenance_unverified", "recipe_not_variable"}:
+        reason = learning_start.reason_of(code)
+    else:
+        return
+    learning_start.log_refused(reason, path, card=card_id)
+
+
 class LearningHandler(ControlHandler):
     def ready(self, context: ControlContext, request: Any) -> bool:
         return True
@@ -327,10 +344,15 @@ class LearningHandler(ControlHandler):
             from src.app.phone_control import learned  # it uses this module's helpers
 
             learned_card = learned.test_card(context, card)
-        source = test_source(context, path, digest)
-        recipe = phone.picture_recipe(source.record, seed=source.seed, run=source.run)
-        if learned_card is not None:
-            learned.check_test(learned_card[1], recipe.model, len(values) * images)
+        card_id = learned_card[1].proposal_id if learned_card is not None else ""
+        try:
+            source = test_source(context, path, digest)
+            recipe = phone.picture_recipe(source.record, seed=source.seed, run=source.run)
+            if learned_card is not None:
+                learned.check_test(learned_card[1], recipe.model, len(values) * images)
+        except (ActionRefused, phone.TestRefused) as refused:
+            _log_picture_refusal(path, refused, card_id)
+            raise
         resources = on_ui(context.app, lambda: _resources(tab))
         chosen, notes = phone.checked_values(variable, values, resources)
         payload = phone.picture_payload(recipe, digest, variable, chosen, images)

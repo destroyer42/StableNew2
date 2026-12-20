@@ -26,7 +26,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import clip_helpers, continue_motion
+from src.app.phone_control import clip_files, clip_helpers, continue_motion
 from src.app.phone_control.clip_assembly import (
     GROUP_NAME,
     Clip,
@@ -299,6 +299,9 @@ def make_clip(
     policy = engine.policy
     given = asked
     asked, slots = clip_helpers.split(asked)
+    asked, file_picks = clip_files.split(
+        asked
+    )  # VIDEO-10A-PHONE: Motion Library picks, never paths
     values, clamped = checked(
         "make_video",
         make_video_set(
@@ -327,6 +330,9 @@ def make_clip(
     )
     if helpers:
         form[HELPER_LORAS_KEY] = helper_slots(helpers)  # the tab's own form field
+    files = clip_files.resolve(context.video, engine.spec, file_picks)
+    if files:  # the PC form's own key: admission hashes each file, dispatch checks it again
+        form["operator_controls"] = files
     assert context.output_root is not None  # default_engine
     built, require_current = build_phone_clip(
         context.output_root, path, digest, engine.spec, form, batch=batch

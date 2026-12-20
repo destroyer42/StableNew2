@@ -79,6 +79,7 @@ class KeepRatesWindow(tk.Toplevel):
         on_changed: Callable[[], None] | None = None,
         clip_pairs: Callable[[], ClipPairReport] | None = None,
         sfw: Callable[[], bool] | None = None,
+        starts: Callable[[Any], Any] | None = None,
     ) -> None:
         super().__init__(master)
         self.title("What you keep")
@@ -150,7 +151,9 @@ class KeepRatesWindow(tk.Toplevel):
             self.notebook.add(self.clip_pairs_pane, text="Clip pairs")
             self.clip_pairs_pane.bind("<Map>", self._pane_shown, add="+")
         if loop is not None:
-            self.loop_panes = LoopPanes(self.notebook, loop, confirm=confirm, on_changed=on_changed)
+            self.loop_panes = LoopPanes(
+                self.notebook, loop, confirm=confirm, on_changed=on_changed, starts=starts
+            )
         self.reload()
 
     # -- loading ------------------------------------------------------------------------------------------------
@@ -365,6 +368,8 @@ def open_keep_rates(owner: Any) -> KeepRatesWindow:
             Path(records), Path(database), workspace_paths.root
         ),
         sfw=lambda: str(getattr(owner, "_content_visibility_mode", "nsfw")).lower() == "sfw",
+        # LEARNED-2: the app offers its proven start pictures when it can look (the phone-control context)
+        starts=getattr(getattr(owner, "app_controller", None), "learned_start_lines", None),
     )
     owner._keep_rates_window = window
     return window

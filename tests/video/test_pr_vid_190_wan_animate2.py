@@ -176,7 +176,10 @@ def test_graph_keeps_the_qualified_sampling_settings() -> None:
     )
 
 
-@pytest.mark.skipif(not QUALIFIED_GRAPH.is_file(), reason="set STABLENEW_VID184_QUALIFIED_GRAPH to the PR-VID-184 run5 flat graph")
+@pytest.mark.skipif(
+    not QUALIFIED_GRAPH.is_file(),
+    reason="set STABLENEW_VID184_QUALIFIED_GRAPH to the PR-VID-184 run5 flat graph",
+)
 def test_graph_matches_the_qualified_flat_graph_node_settings() -> None:
     qualified = json.loads(QUALIFIED_GRAPH.read_text(encoding="utf-8"))
     qualified = qualified.get("prompt", qualified)
@@ -195,7 +198,12 @@ def test_graph_matches_the_qualified_flat_graph_node_settings() -> None:
         assert float(o["BasicScheduler"][key]) == float(q["BasicScheduler"][key])
     assert float(o["ModelSamplingSD3"]["shift"]) == float(q["ModelSamplingSD3"]["shift"])
     assert float(o["SamplerCustom"]["cfg"]) == float(q["SamplerCustom"]["cfg"])
-    for key in ("pose_strength", "pose_start_percent", "pose_end_percent", "reference_image_strength"):
+    for key in (
+        "pose_strength",
+        "pose_start_percent",
+        "pose_end_percent",
+        "reference_image_strength",
+    ):
         assert float(o["WanAnimate2ToVideo"][key]) == float(q["WanAnimate2ToVideo"][key])
 
 
@@ -289,7 +297,9 @@ def test_supplied_driving_video_is_frozen_with_its_hash_and_never_modified(tmp_p
     assert clip.read_bytes() == before
 
 
-@pytest.mark.parametrize("name, fragment", [("missing.mp4", "does not exist"), ("clip.txt", "must be a video")])
+@pytest.mark.parametrize(
+    "name, fragment", [("missing.mp4", "does not exist"), ("clip.txt", "must be a video")]
+)
 def test_invalid_driving_video_is_rejected_before_admission(tmp_path, name, fragment) -> None:
     if name.endswith(".txt"):
         (tmp_path / name).write_text("not a video", encoding="utf-8")
@@ -341,7 +351,9 @@ def test_an_unverifiable_external_runtime_is_refused(tmp_path, monkeypatch) -> N
     client = _AnimateComfy(tmp_path)
     backend = ComfyWorkflowVideoBackend(
         client=client,
-        readiness=WorkflowResourceReadiness(ram_probe=lambda: 24.0, gpu_probe=_driver_probe(client.stats)),
+        readiness=WorkflowResourceReadiness(
+            ram_probe=lambda: 24.0, gpu_probe=_driver_probe(client.stats)
+        ),
         transition=_no_transition(),
     )
     with pytest.raises(RuntimeError, match="cannot be verified") as refused:
@@ -350,8 +362,12 @@ def test_an_unverifiable_external_runtime_is_refused(tmp_path, monkeypatch) -> N
     assert client.queued == [] and client.uploaded == []
 
 
-def test_prompt_job_applies_missing_flags_launches_and_releases_the_owned_runtime(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr("src.video.comfy_process_manager.wait_for_comfy_ready", lambda *_a, **_kw: True)
+def test_prompt_job_applies_missing_flags_launches_and_releases_the_owned_runtime(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(
+        "src.video.comfy_process_manager.wait_for_comfy_ready", lambda *_a, **_kw: True
+    )
     required = "--disable-pinned-memory"
     base = fake_comfy_command(tmp_path, required)
     children = []
@@ -366,7 +382,9 @@ def test_prompt_job_applies_missing_flags_launches_and_releases_the_owned_runtim
         process_factory=fake_child,
     )
     client = _AnimateComfy(tmp_path)
-    result = _backend(client, manager).execute(None, _request(tmp_path, WAN_ANIMATE2_PROMPT_ID, frame_count=81))
+    result = _backend(client, manager).execute(
+        None, _request(tmp_path, WAN_ANIMATE2_PROMPT_ID, frame_count=81)
+    )
     prompt = client.queued[0]["prompt"]
     assert prompt["10"]["class_type"] == "WanAnimate2ToVideo"
     assert prompt["10"]["inputs"]["length"] == 81
@@ -407,7 +425,9 @@ def test_changed_driving_video_is_refused_before_upload_or_queue(tmp_path) -> No
     manager = _ManagedFake(tmp_path)
     client = _AnimateComfy(tmp_path)
 
-    with pytest.raises(ValueError, match="changed since queue admission"):
+    with pytest.raises(
+        ValueError, match="Driving video changed or is missing since queue admission"
+    ):
         _backend(client, manager).execute(None, request)
 
     assert client.uploaded == [] and client.queued == []
@@ -480,10 +500,16 @@ class _EchoingLoadVideoComfy(_AnimateComfy):
     def get_history(self, prompt_id=None, **_kw):
         entry = {
             "outputs": {
-                "18": {"images": [{"filename": "staged_driving.mp4", "subfolder": "", "type": "input"}]},
+                "18": {
+                    "images": [{"filename": "staged_driving.mp4", "subfolder": "", "type": "input"}]
+                },
                 "17": {
                     "images": [
-                        {"filename": "wan_animate2_job_00001_.mp4", "subfolder": "stablenew", "type": "output"}
+                        {
+                            "filename": "wan_animate2_job_00001_.mp4",
+                            "subfolder": "stablenew",
+                            "type": "output",
+                        }
                     ]
                 },
             },
@@ -503,4 +529,6 @@ def test_input_previews_are_never_downloaded_or_treated_as_the_artifact(tmp_path
     )
     assert client.downloaded == ["wan_animate2_job_00001_.mp4"]
     assert Path(result.primary_path).name == "wan_animate2_job_00001_.mp4"
-    assert [Path(p).name for p in result.raw_result["video_paths"]] == ["wan_animate2_job_00001_.mp4"]
+    assert [Path(p).name for p in result.raw_result["video_paths"]] == [
+        "wan_animate2_job_00001_.mp4"
+    ]

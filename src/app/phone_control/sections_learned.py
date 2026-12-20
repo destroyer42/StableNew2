@@ -123,7 +123,10 @@ def _why(proposal: Proposal) -> list[str]:
 
 
 def _card(
-    proposal: Proposal, tested: str, open_block: Mapping[str, Any] | None = None
+    proposal: Proposal,
+    tested: str,
+    open_block: Mapping[str, Any] | None = None,
+    starts: Sequence[Any] | None = None,
 ) -> dict[str, Any]:
     card: dict[str, Any] = {
         "id": proposal.proposal_id,
@@ -143,6 +146,9 @@ def _card(
             "model_key": words(checkpoint_key(proposal.model), 120),
             "variable": TEST_VARIABLES.get(proposal.factor, ""),
         }
+        if starts is not None:
+            # LEARNED-2: the PC's proven start pictures, newest first; none means the card cannot be tested yet.
+            card["test"]["starts"] = [found.wire() for found in starts]
     if tested:
         card["tested"] = tested
     if open_block is not None and proposal.kind == KIND_FINISH_OR_CLOSE:
@@ -177,14 +183,20 @@ def learned_section(
     *,
     open_block: Mapping[str, Any] | None = None,
     closed: Sequence[Mapping[str, Any]] | None = None,
+    starts: Mapping[str, Sequence[Any]] | None = None,
 ) -> Section:
-    """``open_block`` (the finish-or-close card's experiments) and ``closed`` (closes made from the phone, to undo)
+    """``starts`` (proposal id -> proven start pictures, LEARNED-2) is given when the PC could look; ``open_block`` (the finish-or-close card's experiments) and ``closed`` (closes made from the phone, to undo)
     are given only for a gateway that lists ``learning_open``; without them the section is as LOOP-3 sent it."""
 
     tested = _tested(decisions)
     proposals = {row.decision_id: row.proposal_id for row in decisions}
     cards = [
-        _card(found, tested.get(found.proposal_id, ""), open_block)
+        _card(
+            found,
+            tested.get(found.proposal_id, ""),
+            open_block,
+            None if starts is None else starts.get(found.proposal_id),
+        )
         for found in view.proposals[:MAX_CARDS]
     ]
     body: dict[str, Any] = {

@@ -19,14 +19,37 @@ controls (first <= second) for inputs the runtime itself rejects when reversed.
 
 from __future__ import annotations
 
+import hashlib
 import math
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 OPERATOR_CONTROLS_KEY = "operator_controls"
 ORDERED_PAIRS_KEY = "operator_control_ordered_pairs"
 KIND_NUMBER = "number"
 KIND_TEXT = "text"
+FILE_VIDEO = "video"
+SHA_SUFFIX = "_sha256"
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def uploaded_file_hashes(controls: Mapping[str, Any] | None) -> dict[str, str]:
+    """Frozen ``{path: sha256}`` of the file controls in an admitted ``operator_controls`` block."""
+
+    found: dict[str, str] = {}
+    for name, value in (controls or {}).items():
+        digest = (controls or {}).get(f"{name}{SHA_SUFFIX}")
+        if not name.endswith(SHA_SUFFIX) and digest and str(value or "").strip():
+            found[str(value)] = str(digest)
+    return found
 
 
 def _spec_name(spec: Any) -> str:
@@ -73,6 +96,10 @@ def operator_controls(spec: Any) -> list[dict[str, Any]]:
         else:
             control["fallback_field"] = str(entry.get("fallback_field") or "")
             control["required"] = bool(entry.get("required", False))
+            if entry.get("file") == FILE_VIDEO:
+                control["file"] = (
+                    FILE_VIDEO  # VIDEO-10A-FORMS: a local video path, hashed at admission
+                )
         controls.append(control)
     return controls
 
@@ -115,9 +142,18 @@ def resolve_operator_controls(spec: Any, form_data: Mapping[str, Any]) -> dict[s
         return None
     supplied = dict(submitted) if isinstance(submitted, Mapping) else {}
     known = {control["name"] for control in controls}
+    files = {c["name"] for c in controls if c.get("file")}
+    # A replay hands back the frozen block: its recorded hashes are ignored and taken again from the file.
+    supplied = {
+        n: v
+        for n, v in supplied.items()
+        if not (n.endswith(SHA_SUFFIX) and n[: -len(SHA_SUFFIX)] in files)
+    }
     unknown = sorted(name for name in supplied if name not in known)
     if unknown:
-        raise ValueError(f"'{_spec_name(spec)}' does not accept the control(s): {', '.join(unknown)}.")
+        raise ValueError(
+            f"'{_spec_name(spec)}' does not accept the control(s): {', '.join(unknown)}."
+        )
 
     resolved: dict[str, Any] = {}
     for control in controls:
@@ -130,9 +166,23 @@ def resolve_operator_controls(spec: Any, form_data: Mapping[str, Any]) -> dict[s
             if not text and control["required"]:
                 raise ValueError(f"'{_spec_name(spec)}' needs a {label}.")
             resolved[name] = text
+            if control.get("file") and text:
+                source = Path(text).expanduser()
+                if not source.is_file():
+                    raise ValueError(
+                        f"{label}: the file '{text}' was not found. Nothing was queued."
+                    )
+                try:
+                    resolved[f"{name}{SHA_SUFFIX}"] = file_sha256(source)
+                except OSError as exc:
+                    raise ValueError(
+                        f"{label}: '{text}' could not be read. Nothing was queued."
+                    ) from exc
             continue
         if not text:
-            resolved[name] = int(control["default"]) if control.get("integer") else control["default"]
+            resolved[name] = (
+                int(control["default"]) if control.get("integer") else control["default"]
+            )
             continue
         try:
             number = float(text)
