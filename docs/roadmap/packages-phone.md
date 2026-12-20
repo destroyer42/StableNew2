@@ -29,85 +29,6 @@ Split before they start, if "Open first" names more than about six files or two 
 
 ## Work packages
 
-### PHONE-UX-13. One request flow (change 13)
-
-```
-Work package PHONE-UX-13: one request flow. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: every request to the PC goes through the same three steps under the same names.
-Open first: static/features/actions/actions.js, static/features/queued/request.js, static/features/recipes/ (list.js, tools.js, editor.js), static/features/clips/ (batch.js, sheets.js), static/features/follow/ (screen.js, ask.js), static/features/assist/assist.js, static/features/prompt/prompt.js, static/features/create/ (packs.js, run.js), static/features/learn/builder.js, static/features/batch/ (tweak.js, sheet.js, loop.js), static/core/ask.js, tests/phone_e2e/test_pc_away.py, tests/phone_e2e/test_compare_and_actions.py.
-Design:
-- Step 1, "Set up": the options, collapsed to a one-line summary of what differs from last time.
-- Step 2, "Check with the PC": the PC answers with what will run, how many jobs and any warnings.
-- Step 3, one button named for the outcome: "Queue", "Queue 12", "Save" or "Update".
-- PC away: step 2 is replaced by "Queue for later", one tap. The PC's warnings show when it is back, in today's place until PHONE-UX-14 adds "Needs you".
-- Build the flow once in the core and have each feature above use it. Retire today's other names for these steps, among them "Ask the PC", "Check and queue", "Check the changes", "Check on the PC" and "Queue when the PC is back".
-- No change to what the PC checks, to the sync contract, or to batches of up to 50 with no Undo after Queue.
-Tests: each feature's request shows the three names in order; PC away is one tap; the phone tests for the features you touched stay green with names updated.
-Merge: standing rule applies.
-```
-
-### PHONE-UX-14. Queue as one activity list, one status chip (changes 14 and 15)
-
-```
-Work package PHONE-UX-14: Queue as one activity list, and one status chip. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: Queue is one list in the order the owner would act on it, one header chip replaces the badges, and Cancel job is safer.
-Open first: static/features/queue/ (queue.js, ops.js, batch.js), static/features/queued/ (queued.js, waiting.js, request.js), static/features/status/status.js, static/core/outbox.js (the badges near lines 72 to 76), static/core/main.js (near lines 51 to 60), static/core/nav.js (showQueue), static/index.html, tests/phone_e2e/test_queue_tab.py, tests/phone_e2e/test_shell.py.
-Design:
-- Queue, top to bottom: "The PC" (on, away or busy, the running job and its Stop, which still asks first); "Needs you" (refused or unsaved items and PC warnings, each with its reason and Try again or Dismiss); "From this phone" (requests the PC has not picked up); "Up next on the PC" (waiting jobs with Run next and Cancel job); "Done today" (finished jobs with Retry). The "coming soon" line goes.
-- Header: one status chip replaces the unsent badge, the rejected badge and what features add through the header.badges slot. It shows the most pressing of "Needs you (N)", "Saved on this phone (N)" and "Sent (N)", shows nothing when all is done, and opens Queue at that section. The PC line and the Staging label stay. The separate rejected screen folds into "Needs you".
-- Change 15: Cancel job stays one tap, sits away from Run next, and is held under a short Undo before it is sent.
-- core/outbox.js is near its line cap: split before adding.
-Tests: section order; the chip's words and target for each state; Cancel job undone within the hold sends nothing; Stop still asks.
-Merge: standing rule applies.
-```
-
-### PHONE-UX-17. Review home (change 17)
-
-```
-Work package PHONE-UX-17: Review home. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: home answers one question, what to look at now.
-Open first: static/features/inbox/inbox.js (showHome, the buttons near lines 97 to 131 and 293), static/features/clipreview/feature.js (the "Review clips" button near line 26), static/core/lists.js, static/core/catalog.js, the features that fill the review.home, home.top and home.bottom slots, tests/phone_e2e/test_shell.py, tests/phone_e2e/test_run_grid.py, tests/phone_e2e/test_gallery_view.py.
-Design:
-- One start button, "Review all (N)", with a segmented filter for All, Pictures and Clips that is remembered. The separate clips button goes.
-- A "Needs you" strip shows only when something does: decisions not saved, warnings from the PC, tests to rate, an update. Each entry opens its place.
-- "Continue" reopens the run the owner left, at the picture they left.
-- Folder rows stay. The Lanes row, Settings and Update leave home, since each has its own tab or group.
-- Home draws at once from the last saved lists and then refreshes.
-Tests: one primary button; the filter changes the count and the stream; the strip appears only with something in it; Continue lands on the same picture; the removed rows are gone.
-Merge: standing rule applies.
-```
-
-### PHONE-UX-18. Create as a launchpad (change 18)
-
-```
-Work package PHONE-UX-18: Create as a launchpad. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: Create is the one place to start any work.
-Open first: static/core/nav.js (showCreate, the "coming soon" lines near 21 to 30), static/features/create/ (packs.js, run.js, variations.js), static/features/clips/picker.js, static/features/lanes/fix.js, static/features/prompt/prompt.js, static/features/replay/, static/features/queued/queued.js, static/core/controls.js (what can run and why not), the features that fill the create.cards slot.
-Design:
-- Short cards that expand. "From a picture or clip": pick an item, then fix face or hands, edit the prompt, make or continue a clip, or run it again with changes. Each opens the feature's existing flow.
-- The cards that exist today stay: Prompt packs, Movements, Learning tests, Recipes.
-- "Recent": the last few requests from this phone, each ready to run again with changes.
-- A card that cannot run is greyed with the reason. It is never hidden and never says "coming soon".
-- "Ask the AI for variations" moves onto the pack row. Today it sits at the bottom of the Edit words sheet.
-- The core imports no feature, so cards keep arriving through the create.cards slot. Widen what a card declares (title, one-line summary, reason when it cannot run, order) rather than importing.
-Tests: each way in reaches its flow; a card that cannot run shows its reason; the variations entry is on the pack row.
-Merge: standing rule applies.
-```
-
-### PHONE-UX-19. More groups and real settings (change 19)
-
-```
-Work package PHONE-UX-19: More groups and real settings. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: More is grouped by purpose and Settings holds settings for this phone.
-Open first: static/core/nav.js (showMore), static/core/settings.js, static/core/about.js, static/core/outbox.js (UNDO_MS, HOLD_MAX_MS), static/core/sw-client.js (persist, repair), the features that fill the more.rows slot, the core item screen module.
-Design:
-- More, in three groups. Improve: Tests to rate, Learned. PC: Update the PC, About this engine. This phone: Settings.
-- Settings, stored on this phone: left-handed layout (mirrors where buttons sit on item screens; swipe directions do not change); vibration on a decision; Undo length of 5, 8, 15 or 30 seconds with 8 as the default; data saver and clip autoplay (store both now; PHONE-UX-26 gives data saver its full effect); text size in three steps that scale the root size; storage used, with a way to clear cached pictures; pairing and device details; About and Repair.
-- The Undo setting feeds the send queue's hold. Its upper bound stays.
-Tests: each setting is kept across a reload and does what it says; mirrored layout keeps swipes; the stage keeps 75% at the largest text size.
-Merge: standing rule applies.
-```
-
 ### PHONE-UX-21. Open from saved lists with one start-up call (change 21)
 
 ```
@@ -121,22 +42,6 @@ Design:
 - Keep the performance marks for time to the first picture that About shows.
 Tests: home draws with the network held back; one start-up call on a warm open; the count of calls is pinned by a test so it cannot creep up.
 Merge: standing rule applies.
-```
-
-### PHONE-UX-23. Sturdier send queue with background sending (change 23)
-
-```
-Work package PHONE-UX-23: sturdier send queue with background sending. Class: Architectural. Model recommendation: Claude Code Opus 5.5, high effort.
-Outcome: decisions waiting to send live in sturdier storage and go out when signal returns, even with the app closed where the browser allows it. No decision is ever lost or sent twice.
-Open first: static/core/outbox.js (rg.unsent and rg.rejected in the browser's small key-value store, UNDO_MS, HOLD_MAX_MS), static/core/applied.js, static/sw.js, static/core/sw-client.js, tests/review_gateway_service/test_offline_queue*.py, tests/phone_e2e/test_resilience_and_tabs.py, tests/phone_e2e/test_pc_away.py, docs/work_packages/RG-160_offline_phone_queue.md (search it, do not read it whole).
-Design:
-- Storage moves to IndexedDB. The one-time move never drops an entry: read the old entries, write the new, verify, and only then clear the old. If any step fails, keep using the old store and say so under "Needs you".
-- The keys that make a repeat send harmless stay the same, and so does the Undo hold.
-- Background sending through the service worker's Background Sync where the browser has it. Sending in the open app stays as the fallback and as the only path elsewhere.
-- One sender at a time across the app, its other tabs and the worker. Prove with a test that a repeat send is harmless on the gateway.
-- outbox.js is at its line cap and sw.js has a 300-line cap: split storage, sending and Undo into modules.
-Tests: the move with entries waiting, with a failure halfway, and run twice; two tabs and the worker never double-send; the queue survives a restart; the offline queue tests stay green.
-Merge: wait for the owner's review.
 ```
 
 ### PHONE-UX-24. Offline review of a downloaded run (change 24)
@@ -168,38 +73,6 @@ Design:
 - Put the number of script files requested before the first paint, before and after, in the PR. On 12 December all 28 features loaded at start.
 Tests: a cold open requests only the core and the current tab's features; every route still opens directly from a link; everything works offline after install.
 Merge: standing rule applies.
-```
-
-### PHONE-UX-26. Phone-sized clips and data saver (change 26)
-
-```
-Work package PHONE-UX-26: phone-sized clips and data saver. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: every clip has a phone-sized version that the phone plays by default, and data saver does what it says.
-Open first: src/app/review_gateway_publish.py (ffmpeg_mobile_transcode near line 261, _add_renditions near 1030), src/app/review_gateway_store.py (set_rendition, without_rendition near 635), gateway/phone_app.py (the media route and its variants), gateway/media.py, static/core/clipframe.js, static/features/clipreview/frame.js, the settings from PHONE-UX-19, tests/app/test_review_gateway_*.py for publishing.
-Design:
-- PC side: today only large or unusual clips get a phone-sized version. Make one for every new clip. Fill in older clips in the background through the existing without_rendition path, a bounded number per pass, and never while the PC is generating. Use the busy test the code already has.
-- Phone: play the phone-sized version by default and fetch the original only on zoom or an explicit "Open original".
-- Data saver: no autoplay, a still picture first, small pictures in grids, and no original unless asked.
-- Expect no change to the sync contract, since versions exist already. If one is needed, stop and report.
-- You cannot measure the owner's PC. Report the time and disk cost per clip on fixtures only, and say so.
-Tests: a new clip gets its version; the background fill is bounded and yields when busy; the phone asks for the phone-sized version; data saver blocks autoplay and originals.
-Merge: wait for the owner's review. This spends PC time and disk.
-```
-
-### PHONE-UX-29. Phone contract from one source (change 29)
-
-```
-Work package PHONE-UX-29: phone contract from one source. Class: Architectural. Model recommendation: Claude Code Opus 5.5, high effort.
-Outcome: a new phone feature is declared once, and the other places are generated from that or checked against it.
-Open first: gateway/contract.py and the schema file it loads (docs/schemas/stablenew.review-gateway-sync.v1.json), src/app/review_gateway_protocol.py, src/app/phone_control/ (registry.py, descriptors.py, the sections files), gateway/static_files.py, tests/review_gateway_service/test_sync_contract.py, tests/review_gateway_service/test_phone_e2e_contract.py, tests/review_gateway_service/test_static_serving.py.
-Design:
-- First list every place a new phone feature has to be declared today. The redesign counted at least nine. Put the list in the PR.
-- Write the design in the PR description before you build: one declared source, most likely the place that already holds the most, from which the schema part, the gateway's validation and the phone's control descriptions are generated or checked.
-- Generation is a tool whose output is committed, with a CI check that the committed output is current. The phone gets no build step.
-- The wire format does not change: the generated schema must equal today's, and a test proves it. If the design needs a new contract version, stop after the design and report.
-- The repository audit listed this and the owner did not pick it then. Check that no other open PR is on the same files.
-Tests: the equality test; adding a sample feature touches the one source and the generated files only; the contract tests stay green.
-Merge: wait for the owner's review.
 ```
 
 ### PHONE-UX-30. As-built page per screen (change 30)
@@ -244,18 +117,4 @@ Write, in at most 400 words:
 - Two or three options, including one with no outside service and its limits, with cost and risk for each, and the differences between phone systems.
 - Your recommendation and the packages it would become.
 The orchestrator takes your paper to the owner. Nothing is built without his yes.
-```
-
-### PHONE-UX-33. Landscape on item screens (change 33)
-
-```
-Work package PHONE-UX-33: landscape on item screens. Class: Narrow. Model recommendation: Claude Code Sonnet 5.5, medium effort.
-Outcome: turning the phone on an item screen gives a wide clip the whole height. This ends "portrait only", which the owner confirmed before this wave.
-Open first: static/manifest.webmanifest (orientation is "portrait" on line 8), the core item screen module and its styles, static/core/core.css, tests/phone_e2e/test_installable.py, tests/phone_e2e/test_triage_space.py, tests/phone_e2e/sizes.py.
-Design:
-- The manifest stops locking to portrait. An installed app cannot lock one screen and free another without full screen, so every other screen keeps its portrait layout as a centred column when turned.
-- Item screens in landscape: the strip on top, the stage filling the rest of the height and at least 75% of the width, and the tray, decision bar and last decision stacked in a side column, on the right, or on the left with the left-handed setting.
-- Swipes keep their meaning.
-Tests: landscape sizes in the sizes file; the stage share in landscape; the other screens stay usable when turned; the install test with the new manifest.
-Merge: standing rule applies.
 ```
