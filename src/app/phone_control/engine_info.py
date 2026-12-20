@@ -157,7 +157,7 @@ def _catalog_entry(engine: Engine) -> dict[str, Any]:
     entry = engine.entry
     support = alignment_support(engine.spec)
     return {
-        "id": engine.workflow_id,
+        "id": engine.key,
         "label": entry["label"],
         "approved": entry["approved"],
         "experimental": entry["experimental"],
@@ -192,7 +192,7 @@ def engine_info_body(
 
     shown: dict[str, dict[str, Any]] = {}
     for engine in catalog.engines:
-        shown[engine.workflow_id] = _catalog_entry(engine)
+        shown[engine.key] = _catalog_entry(engine)
     if follow is not None:
         found = _follow_entry(follow)
         held = shown.get(found["id"])

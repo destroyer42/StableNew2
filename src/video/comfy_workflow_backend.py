@@ -1666,7 +1666,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             for chunk in iter(lambda: source.read(1024 * 1024), b""):
                 digest.update(chunk)
         if digest.hexdigest() != expected_sha256:
-            raise ValueError(f"Driving video changed since queue admission: {path}")
+            raise ValueError(f"Driving video changed or is missing since queue admission: {path}")
 
     @staticmethod
     def _is_comfy_link_value(value: Any) -> bool:

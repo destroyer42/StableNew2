@@ -31,6 +31,8 @@ from src.state.output_routing import (
     OUTPUT_ROUTE_REPROCESS,
     OUTPUT_ROUTE_TESTING,
 )
+from src.video.library_file_picks import library_choices
+from src.video.motion_library.store import LibraryError
 from src.video.motion_presets import MOTION_PROMPT_CONTROL
 
 _MOTION_PROFILES = ("gentle", "balanced", "dynamic")
@@ -229,6 +231,7 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
     tab.workflow_controls_panel.bind_control(
         MOTION_PROMPT_CONTROL, tab.motion_intent_panel.phrase_var
     )
+    tab.workflow_controls_panel.library_choices = lambda name: _library_files(tab, name)
     tab.workflow_controls_panel.grid(row=7, column=0, columnspan=4, sticky="ew", pady=(0, 6))
     tab.workflow_controls_panel.grid_remove()
     # WAN-LORA: up to two pinned helper LoRAs; shown only for a workflow that takes them.
@@ -414,3 +417,16 @@ def build_details_section(tab: Any, body: tk.Misc) -> None:
         app_state=tab.app_state,
     )
     tab.overview_panel.grid(row=4, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+
+
+def _library_files(tab: Any, name: str) -> list[tuple[str, str]]:
+    """VIDEO-10A-PHONE-2: the Motion Library clips tagged for a file control (the phone offers the same ones)."""
+
+    try:
+        return library_choices(tab._library_controller().motion_library(), name)
+    except (
+        LibraryError,
+        OSError,
+        RuntimeError,
+    ):  # no library configured: the field stays a typed path
+        return []

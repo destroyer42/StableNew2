@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable, Mapping
+from functools import partial
 from tkinter import ttk
 from typing import Any
 
@@ -50,6 +51,8 @@ class WorkflowControlsPanel(ttk.LabelFrame):
         self._on_change = on_change
         #: V1-3: told the name of a control the operator edited (never for a value written by ``set_values``).
         self.on_edit: Callable[[str], None] | None = None
+        #: VIDEO-10A-PHONE-2: ``name -> [(label, path)]`` of library clips a file control may take instead of a path.
+        self.library_choices: Callable[[str], list[tuple[str, str]]] | None = None
         self._writing = 0
         self._controls: list[dict[str, Any]] = []
         self._vars: dict[str, tk.StringVar] = {}
@@ -97,7 +100,16 @@ class WorkflowControlsPanel(ttk.LabelFrame):
             label.grid(row=row, column=0, sticky="nw", padx=(0, 8))
             text_widget = tk.Text(self, height=3, wrap="word")
             style_text_widget(text_widget, elevated=True)
-            text_widget.grid(row=row, column=1, columnspan=2, sticky="nsew")
+            text_widget.grid(
+                row=row, column=1, columnspan=1 if control.get("file") else 2, sticky="nsew"
+            )
+            if control.get("file"):
+                button = ttk.Button(
+                    self,
+                    text="From library...",
+                    command=lambda: self._pick_from_library(name, button),
+                )
+                button.grid(row=row, column=2, sticky="ne", padx=(8, 0))
             text_widget.bind("<KeyRelease>", lambda _e: self._changed(name), add="+")
             self._texts[name] = text_widget
             widget = text_widget
@@ -126,6 +138,27 @@ class WorkflowControlsPanel(ttk.LabelFrame):
         if help_text:
             attach_tooltip(label, help_text)
             attach_tooltip(widget, help_text)
+
+    def _take_path(self, name: str, path: str) -> None:
+        self.set_values({name: path})
+        self._changed(name)
+
+    def _pick_from_library(self, name: str, anchor: tk.Widget) -> None:
+        """Offer the tagged Motion Library clips for ``name``; the chosen clip's file path fills the field."""
+
+        found = self.library_choices(name) if self.library_choices is not None else []
+        menu = tk.Menu(self, tearoff=False)
+        for label, path in found:
+            menu.add_command(
+                label=label,
+                command=partial(self._take_path, name, path),
+            )
+        if not found:
+            menu.add_command(
+                label="No clip is tagged for this yet (tag one in the Motion Library)",
+                state="disabled",
+            )
+        menu.tk_popup(anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height())
 
     # ------------------------------------------------------------------ state
 

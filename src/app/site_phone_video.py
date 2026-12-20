@@ -56,6 +56,7 @@ from src.video.video_workflow_njr_builder import (
 from src.video.wan_helper_loras import HELPER_LORAS_KEY, carry_helper_loras
 from src.video.whole_driver_plan import WholeDriverPlan
 from src.video.workflow_contracts import WorkflowSpec
+from src.video.workflow_controls import operator_controls
 from src.video.workflow_frame_count import frame_count_policy, legal_frame_counts, parse_frame_count
 from src.video.workflow_registry import latest_spec_per_workflow
 from src.video.workflow_source_preparation import (
@@ -127,6 +128,26 @@ def _phone_specs(registry: DefaultWorkflowRegistryPort) -> dict[tuple[str, str],
 
 #: PHONE-CONTROL: the clip lab offers the same workflows.
 phone_specs = _phone_specs
+
+
+def phone_file_specs(registry: DefaultWorkflowRegistryPort) -> dict[tuple[str, str], WorkflowSpec]:
+    """VIDEO-10A-PHONE-2: the versions a phone can fill once it also picks the engine's video files (the 1.12.0
+    Time-to-Move drag video and mask). Their extra required inputs are all operator controls: the files come from
+    Motion Library picks, the numbers from their declared defaults."""
+
+    found: dict[tuple[str, str], WorkflowSpec] = {}
+    for spec in registry.list_specs_for_backend("comfy"):
+        names = {control["name"] for control in operator_controls(spec)}
+        if (
+            names
+            and any(control.get("file") for control in operator_controls(spec))
+            and set(spec.required_input_names) <= _PHONE_INPUTS | names
+            and _PHONE_INPUTS | {"negative_prompt"} <= set(spec.declared_input_names)
+            and spec.backend_defaults.get("source_preparation")
+            and frame_count_policy(spec) is not None
+        ):
+            found[spec.registry_key] = spec
+    return found
 
 
 def make_video_spec(specs: dict[tuple[str, str], WorkflowSpec]) -> WorkflowSpec | None:

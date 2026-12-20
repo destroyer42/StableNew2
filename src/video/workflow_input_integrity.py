@@ -4,6 +4,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from fractions import Fraction
+from pathlib import Path
 from typing import Any
 
 from src.video.motion_source_plan import motion_source_contract
@@ -13,6 +14,7 @@ from src.video.motion_source_preparation import (
     sha256_file,
     validate_prepared_record,
 )
+from src.video.workflow_controls import file_sha256, uploaded_file_hashes
 from src.video.workflow_frame_count import frame_count_policy, parse_frame_count
 
 
@@ -84,6 +86,14 @@ def verify_exact_motion(
 
 
 def verify_exact_dispatch_inputs(spec: Any, request: Any) -> None:
+    # VIDEO-10A-FORMS: a file control (the drag video and mask) is refused if it changed since admission.
+    for file_path, file_sha in uploaded_file_hashes(
+        (request.stage_config or {}).get("operator_controls")
+    ).items():
+        if not Path(file_path).is_file() or file_sha256(Path(file_path)) != file_sha:
+            raise ValueError(
+                f"Driving video changed or is missing since queue admission: {file_path}"
+            )
     if not requires_exact_motion(spec):
         return
     stage = request.stage_config or {}
