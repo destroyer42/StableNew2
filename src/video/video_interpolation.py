@@ -303,6 +303,11 @@ def interpolate_cut_frames(
     )
 
 
+#: VIDEO-GAPS: RIFE's scratch frames are read once by ffmpeg and deleted; level 1 is lossless and several times faster
+#: to write than Pillow's default 6, which cost ~15 s for 312 frames.
+SCRATCH_PNG_COMPRESS_LEVEL = 1
+
+
 @dataclass(frozen=True)
 class InterpolatedFrames:
     """RIFE's frames on disk: ``multiplier`` per source frame, output ``i`` at source time ``i / multiplier``."""
@@ -353,7 +358,7 @@ def interpolate_frames_to_dir(
             )
             for frame in frames[:keep]:
                 written.append(target_dir / f"frame_{len(written):06d}.png")
-                frame.save(written[-1])
+                frame.save(written[-1], format="PNG", compress_level=SCRATCH_PNG_COMPRESS_LEVEL)
         finally:
             for frame in frames:
                 frame.close()

@@ -22,11 +22,8 @@ class TestJobHistoryPanelDisplay(unittest.TestCase):
 
     def tearDown(self) -> None:
         """Clean up test fixtures."""
-        if hasattr(self, "panel"):
-            try:
-                self.panel.destroy()
-            except Exception:
-                pass
+        if hasattr(self, "panel") and self.panel.winfo_exists():
+            self.panel.destroy()  # a failure here is a real leak, not noise
 
     def test_columns_are_the_redesigned_set(self) -> None:
         """Completed, Type, Model, Size, Output, Duration, Status, Name; no empty-by-design columns."""

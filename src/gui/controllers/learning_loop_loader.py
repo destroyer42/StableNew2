@@ -27,7 +27,13 @@ from src.learning.evidence_intelligence import IntelligenceSources, assess, load
 from src.learning.experiment_store import LearningExperimentStore
 from src.learning.intelligence_contracts import NextActionSet
 from src.learning.intelligence_sources import read_rating_log
-from src.learning.learning_digest import Digest, DigestFinding, Proposal, load_digest
+from src.learning.learning_digest import (
+    KIND_TEST_THIS,
+    Digest,
+    DigestFinding,
+    Proposal,
+    load_digest,
+)
 from src.learning.learning_journal import JournalEntry, load_journal
 from src.learning.learning_record import LearningRecordWriter
 from src.learning.phone_experiment import planning_context
@@ -71,6 +77,10 @@ class LoopView:
     problems: tuple[str, ...] = ()
     #: Every finding of the digest this view was built from (What next? on the phone reads them).
     findings: tuple[DigestFinding, ...] = ()
+    #: LEARNED-4: test cards left out because their queued test is not closed yet (it is rated under To rate).
+    testing: int = 0
+    #: LEARNED-3: model-level test cards left out because the PC has no proven start picture for the model.
+    no_start: int = 0
 
 
 class LearningLoop:
@@ -98,6 +108,16 @@ class LearningLoop:
         #: The Learning controller: its baseline and resources are what a suggested test is planned with.
         self._learning = learning
         self._planning: tuple[Mapping[str, Any], Mapping[str, Sequence[Any]]] | None = None
+
+    #: LEARNED-3: ``check(proposal) -> proven start pictures | None`` (``None``: this PC cannot look, keep the card).
+    #: A model-level test card with an empty answer is not offered: Test it would fail.
+    start_check: Callable[[Proposal], Sequence[Any] | None] | None = None
+
+    @property
+    def planning_resources(self) -> Mapping[str, Sequence[Any]] | None:
+        """The resource lists ``capture`` read on the GUI thread (``None``: not read)."""
+
+        return None if self._planning is None else self._planning[1]
 
     def capture(self) -> None:
         """GUI thread: the sampler, scheduler and VAE lists publication checks values against, and the baseline
@@ -206,10 +226,125 @@ class LearningLoop:
     def decisions(self) -> tuple[acts.ProposalDecision, ...]:
         return acts.read_decisions(self._records)
 
+    #: LEARNED-1: the History lookup (``None``: the app's own, read-only); a test sets its own.
+    history_lookup: Any = None
+
+    def _store(self) -> Any:
+        from src.learning.experiment_store import LearningExperimentStore
+
+        root = self._experiments_root
+        if root is None or not Path(root).is_dir():
+            return None
+        return LearningExperimentStore(root)
+
+    def _history(self) -> Any:
+        from src.learning.experiment_abandon import default_lookup
+
+        return self.history_lookup or default_lookup()
+
+    def stuck_experiments(self, proposal: Any) -> list[tuple[str, str]]:
+        """``(id, name)`` of the card's experiments that never finished and have no live job."""
+
+        from src.learning import phone_open
+
+        store = self._store()
+        if store is None:
+            return []
+        found = phone_open.stuck_items(
+            store, self._records, list(proposal.targets), self._history()
+        )
+        return [(item.experiment_id, item.name) for item in found]
+
+    def abandon_stuck(self, proposal: Any) -> str:
+        """Close those as abandoned (the phone's act); returns the words to show."""
+
+        from src.learning import phone_open
+
+        store = self._store()
+        if store is None:
+            return "There is no Experiment Library to close from."
+        result = phone_open.abandon_stuck(
+            store, self._records, list(proposal.targets), self._history()
+        )
+        text = f"Closed {len(result.closed) + len(result.already)} never-finished experiment(s) as abandoned."
+        if result.skipped:
+            text += f" {len(result.skipped)} could not be closed: {result.skipped[0][1]}"
+        return text
+
+    def _open_tests(self, decisions: Sequence[acts.ProposalDecision]) -> frozenset[str]:
+        """Ids of the tests queued for a card whose saved session exists and is not closed (LEARNED-4)."""
+
+        from src.learning.experiment_outcome import closure_of
+
+        store = self._store()
+        queued = {row.test_experiment_id for row in decisions if row.test_experiment_id}
+        if store is None or not queued:
+            return frozenset()
+        found = set()
+        for identity in queued:
+            payload = store.load_session(identity)
+            if isinstance(payload, dict) and closure_of(payload) is None:
+                found.add(identity)
+        return frozenset(found)
+
+    def _without_start(self, proposals: Sequence[Proposal]) -> tuple[Proposal, ...]:
+        check = self.start_check
+        if check is None:
+            return tuple(proposals)
+        kept = []
+        for proposal in proposals:
+            modelwide = proposal.kind == KIND_TEST_THIS and proposal.factor == rates.FACTOR_MODEL
+            if modelwide and check(proposal) == []:
+                continue
+            kept.append(proposal)
+        return tuple(kept)
+
+    def _finished_items(self, proposal: Any) -> list[Any]:
+        from src.learning import phone_open
+
+        store = self._store()
+        if store is None:
+            return []
+        found = phone_open.survey(store, self._records, self._history())
+        wanted = set(proposal.targets)
+        return [
+            item
+            for item in found.items
+            if item.experiment_id in wanted
+            and item.state == phone_open.STATE_FINISHED
+            and not item.abandon
+        ]
+
+    def finished_experiments(self, proposal: Any) -> list[tuple[str, str]]:
+        """LEARNED-3: ``(id, name)`` of the card's finished experiments the PC can close as they stand."""
+
+        return [(item.experiment_id, item.name) for item in self._finished_items(proposal)]
+
+    def close_finished(self, proposal: Any) -> str:
+        """LEARNED-3: close those (the phone's act, same rules); returns the words to show."""
+
+        from src.learning import phone_open
+
+        store = self._store()
+        if store is None:
+            return "There is no Experiment Library to close from."
+        items = self._finished_items(proposal)
+        try:
+            result = phone_open.close_finished(
+                store, self._records, items, phone_open.plan_revision(items)
+            )
+        except phone_open.OpenRefused as error:
+            return str(error)
+        text = f"Closed {len(result.closed) + len(result.already)} finished experiment(s)."
+        if result.skipped:
+            text += f" {len(result.skipped)} could not be closed: {result.skipped[0][1]}"
+        return text
+
     def load(self) -> LoopView:
         digest = self._digest()
         decisions = acts.read_decisions(self._records)
-        shown = acts.visible_proposals(digest.proposals, decisions)
+        shown = acts.visible_proposals(digest.proposals, decisions, self._open_tests(decisions))
+        offered = self._without_start(shown)
         journal = load_journal(
             decisions,
             load_profile=self._profiles.store.load,
@@ -217,9 +352,28 @@ class LearningLoop:
             read_snapshots=self._snapshots,
             read_created=self._created,
         )
+        aside = acts.put_aside(digest.proposals, decisions)
         return LoopView(
-            shown, len(digest.proposals) - len(shown), journal, digest.problems, digest.findings
+            offered,
+            len(aside),
+            journal,
+            digest.problems,
+            digest.findings,
+            testing=len(acts.visible_proposals(digest.proposals, decisions)) - len(shown),
+            no_start=len(shown) - len(offered),
         )
+
+    def restore_hidden(self, *, channel: str = acts.CHANNEL_DESKTOP, receipt: str = "") -> str:
+        """LEARNED-4: show every card Not now or Never put aside again (the caller has the owner's yes)."""
+
+        digest = self._digest()
+        decisions = acts.read_decisions(self._records)
+        return acts.restore(
+            self._writer(),
+            acts.put_aside(digest.proposals, decisions),
+            channel=channel,
+            receipt=receipt,
+        ).message
 
     # -- the owner's acts ---------------------------------------------------------------------------------------
 
@@ -266,7 +420,16 @@ class LearningLoop:
             receipt=receipt,
         ).message
 
-    def record_test(self, proposal: Proposal, experiment_id: str, *, receipt: str) -> str:
-        """A phone test the owner confirmed was queued for this card."""
+    def record_test(
+        self,
+        proposal: Proposal,
+        experiment_id: str,
+        *,
+        receipt: str,
+        channel: str = acts.CHANNEL_PHONE,
+    ) -> str:
+        """A test the owner confirmed was queued for this card (from the phone, or the PC's Test it)."""
 
-        return acts.record_test(self._writer(), proposal, experiment_id, receipt=receipt).message
+        return acts.record_test(
+            self._writer(), proposal, experiment_id, receipt=receipt, channel=channel
+        ).message

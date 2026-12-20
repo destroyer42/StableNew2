@@ -360,7 +360,8 @@ def test_only_the_owner_promoted_qualification_candidate_is_an_approved_workflow
         (spec.workflow_id, spec.workflow_version)
         for spec in registry.list_specs_for_backend("comfy")
     }
-    assert runnable == promoted  # nothing else is default-runnable
+    # COMFY-0482-APPROVE: the owner-approved Animate drive 1.6.0 is not a candidate here but is default-runnable.
+    assert runnable == promoted | {("wan_animate2_drive_i2v_v1", "1.6.0")}  # nothing else is
     for name in ("workflow_registry.py", "video_backend_registry.py"):
         assert not pattern.search((REPO_ROOT / "src" / "video" / name).read_text(encoding="utf-8"))
 

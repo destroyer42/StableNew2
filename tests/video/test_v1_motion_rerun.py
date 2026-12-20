@@ -176,7 +176,7 @@ def test_tweaks_are_bounded_and_typed():
         {"colour": "red"},
         {"prompt": 3},
         {"prompt": "x" * (PROMPT_MAX + 1)},
-        {"motion": "x" * 301},
+        {"motion": "x" * 1001},
         {"preset": "zoom"},
         {"duration_seconds": 0},
         {"duration_seconds": 61},

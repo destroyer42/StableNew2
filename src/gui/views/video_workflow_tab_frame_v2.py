@@ -109,6 +109,7 @@ from src.gui.views.video_workflow_motion_intent_v2 import MotionIntentPanel
 from src.gui.views.video_workflow_motion_library_panel_v2 import WorkflowMotionLibraryPanel
 from src.gui.views.video_workflow_motion_prep_panel_v2 import WorkflowMotionPreparationPanel
 from src.gui.views.video_workflow_motion_readiness_panel_v2 import WorkflowMotionReadinessPanel
+from src.gui.views.video_workflow_negative_box import show_negative_box
 from src.gui.views.video_workflow_rate_review_v2 import RateReviewSection
 from src.gui.views.video_workflow_recent_outputs_panel_v2 import WorkflowRecentOutputsPanel
 from src.gui.views.video_workflow_recipe_host import ClipRecipeBar, VideoRecipeHost
@@ -1673,17 +1674,13 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         # submitted when the engine declares it (PR-VID-192).
         self.motion_label.grid_remove()
         self.motion_combo.grid_remove()
-        # VUX-2: Negative shows only for an engine that reads it.
-        for negative_widget in (
-            self.negative_label,
-            self.negative_prompt_text,
-            self.negative_hint_label,
-        ):
-            if enabled("negative_prompt"):
-                negative_widget.grid()
-            else:
-                negative_widget.grid_remove()
+        # VUX-2: Negative shows only for an engine that reads it; at CFG 1 it is locked with a note.
         projection = dict(workflow_meta.get("operator_projection") or {})
+        show_negative_box(
+            (self.negative_label, self.negative_prompt_text, self.negative_hint_label),
+            enabled("negative_prompt"),
+            projection,
+        )
         self.prompt_label.configure(text=str(projection.get("prompt_label") or "Prompt"))
         self.workflow_controls_panel.apply(workflow_meta.get("operator_controls"))
         self.helper_loras_panel.apply(workflow_meta)

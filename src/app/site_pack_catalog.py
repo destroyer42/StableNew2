@@ -40,6 +40,9 @@ class PreparePack:
     global_policy: tuple[tuple[str, Any], ...] = ()
     #: PHONE-PACK-VARIATIONS, for this run only: ``(slot, matrix)`` for a row whose slot values the owner changed.
     row_matrices: tuple[tuple[int, Mapping[str, Any]], ...] = ()
+    #: REFPACK-PHONE, for this run only: ``(slot, units)``, ``controlnet-unit.v1`` dicts laid before the row's own units
+    #: (a face reference first). The pack file is never written.
+    row_units: tuple[tuple[int, tuple[Mapping[str, Any], ...]], ...] = ()
 
 
 class SitePackCatalog:

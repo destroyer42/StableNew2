@@ -288,6 +288,8 @@ class UnifiedJobSummary:
     matrix_expansion_label: str = ""
     #: QUEUE-JOB-DETAILS: what the job is (kind, engine, size, amount), read from its NJR; ``None`` without one.
     facts: JobFacts | None = None
+    #: When the job began running (the queue's naive-UTC clock); ``None`` until it has. The queue chip's elapsed time.
+    started_at: datetime | None = None
 
     @staticmethod
     def _truncate(value: str) -> str:

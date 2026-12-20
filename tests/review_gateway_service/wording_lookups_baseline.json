@@ -32,7 +32,7 @@
   "test_inbox_batches.py": 11,
   "test_installable.py": 14,
   "test_lane_free.py": 26,
-  "test_learned.py": 45,
+  "test_learned.py": 46,
   "test_learning_open.py": 35,
   "test_learning_tests.py": 41,
   "test_more_info.py": 10,

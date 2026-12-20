@@ -12,7 +12,8 @@ do not need the running application:
   owner's switch as small JSON files under ``%LOCALAPPDATA%\\StableNew\\live-update``, outside the checkout, so an
   update can never change them.
 * :func:`launch_updater_process` starts ``scripts/update_and_restart.ps1`` (copied next to the state first, so the
-  old, already-trusted version runs) as a detached process that outlives the app.
+  old, already-trusted version runs) with a hidden console of its own, so it outlives the app, and returns only once
+  the script has reported in (``progress.json``). :func:`updater_alive` says whether that updater is still running.
 
 Every Git call is a fixed argument list (no shell); a requested SHA is validated as 40 lowercase hex characters before
 it reaches Git, and no ref name, path, remote or option ever comes from a request.
@@ -29,10 +30,11 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -84,7 +86,7 @@ REASON_TEXT = {
     ),
     ENVIRONMENT_DRIFT: "The update needs packages this environment does not have; nothing was installed.",
     BUSY_TIMEOUT: "The running job did not finish within the wait limit; the queue continues.",
-    UPDATER_FAILED: "The updater could not be started.",
+    UPDATER_FAILED: "The updater could not be started, or stopped with an error.",
     GIT_FAILED: "Git failed.",
     QUEUE_UNAVAILABLE: "The job queue is not reachable, so the running job cannot be waited for.",
     "old_app_did_not_exit": "StableNew did not exit, so nothing was changed.",
@@ -111,6 +113,8 @@ _ENV_CHECK_TIMEOUT = 300.0
 _JSON_LIMIT = 64 * 1024
 _GITHUB_TIMEOUT = 20.0
 _GITHUB_LIMIT = 4 * 1024 * 1024
+#: How long a started updater has to report in before it is ended and the update refused.
+_UPDATER_START_TIMEOUT = 60.0
 
 
 @dataclass(frozen=True)
@@ -140,6 +144,7 @@ class UpdaterLaunch:
     old_pid: int
     old_sha: str
     target_sha: str
+    update_id: str = field(default="", compare=False)  # which attempt: not part of what is run
 
 
 def valid_sha(value: object) -> bool:
@@ -390,7 +395,14 @@ class LiveUpdateStore:
     """Small JSON files outside the checkout: intent, result, started marker, last receipt, settings."""
 
     NAMES = frozenset(
-        {"intent.json", "result.json", "started.json", "last_result.json", "settings.json"}
+        {
+            "intent.json",
+            "progress.json",
+            "result.json",
+            "started.json",
+            "last_result.json",
+            "settings.json",
+        }
     )
 
     def __init__(self, directory: Path) -> None:
@@ -470,23 +482,64 @@ def updater_command(launch: UpdaterLaunch, *, powershell: str, script: Path) -> 
     ]
 
 
-def launch_updater_process(launch: UpdaterLaunch) -> None:
-    """Start the updater detached from this process; it waits for this process to exit before changing anything."""
+def launch_updater_process(
+    launch: UpdaterLaunch, *, start_timeout: float = _UPDATER_START_TIMEOUT
+) -> None:
+    """Start the updater apart from this process and return once it has reported in.
+
+    It waits for ``old_pid`` to exit before changing anything. Raises ``OSError`` when it does not report in: the
+    caller then keeps running and records that nothing was updated.
+    """
 
     if sys.platform != "win32":
         raise OSError("the live updater runs on Windows only")
     launch.state_dir.mkdir(parents=True, exist_ok=True)
     script = launch.state_dir / "update_and_restart.ps1"
     shutil.copyfile(UPDATER_SCRIPT, script)
+    store = LiveUpdateStore(launch.state_dir)
+    store.remove("progress.json")
     argv = updater_command(launch, powershell=_powershell(), script=script)
-    # CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS (by value: the names exist only on Windows builds of Python).
-    flags = 0x00000200 | 0x00000008
+    # CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW (by value: the names exist only on Windows builds of Python).
+    # Never DETACHED_PROCESS: Windows PowerShell 5.1 started without a console exits 0 without running the script.
+    flags = 0x00000200 | 0x08000000
     breakaway = (
         0x01000000  # CREATE_BREAKAWAY_FROM_JOB: survive a job object that closes with this process
     )
     try:
-        subprocess.Popen(
+        process = subprocess.Popen(
             argv, creationflags=flags | breakaway, close_fds=True, cwd=str(launch.state_dir)
         )
     except OSError:
-        subprocess.Popen(argv, creationflags=flags, close_fds=True, cwd=str(launch.state_dir))
+        process = subprocess.Popen(
+            argv, creationflags=flags, close_fds=True, cwd=str(launch.state_dir)
+        )
+    deadline = time.monotonic() + start_timeout
+    while True:
+        exit_code = process.poll()
+        # Read after the poll, so a report written just before the updater ended still counts.
+        progress = store.read("progress.json")
+        if progress is not None and progress.get("update_id") == launch.update_id:
+            return
+        if exit_code is not None:
+            raise OSError(f"the updater ended at once (exit code {exit_code}) without starting")
+        if time.monotonic() >= deadline:
+            process.kill()  # our own child, still waiting for us: nothing has been changed
+            raise OSError(f"the updater did not report in within {start_timeout:.0f} s")
+        time.sleep(0.1)
+
+
+def updater_alive(update_id: str) -> bool:
+    """True while the updater of this attempt runs (it holds a mutex named after the attempt)."""
+
+    if sys.platform != "win32":
+        return True
+    import ctypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenMutexW.restype = ctypes.c_void_p
+    name = "Local\\StableNew.LiveUpdate." + update_id
+    handle = kernel32.OpenMutexW(0x00100000, False, name)  # SYNCHRONIZE
+    if handle:
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+        return True
+    return ctypes.get_last_error() != 2  # ERROR_FILE_NOT_FOUND; anything else is not proof it ended

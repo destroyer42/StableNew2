@@ -4,11 +4,11 @@
 
 import { recipesEditable } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
-import { chipRow, cleanLine, engines, field, helperCatalog, negativeBox, presets, put, seedControl, selectBox, SETTINGS_VERSION, SHORT, wordsInput } from "./form.js";
+import { chipRow, cleanLine, engines, field, helperCatalog, negativeBox, presets, put, seedControl, selectBox, SETTINGS_VERSION, SHORT, wordsInput, MOTION_MAX, withoutOver } from "./form.js";
 import { helperPicker, takesHelpers } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 
-const TEXT_LIMITS = { motion: 300, prompt: 2000, negative: 2000 };
+const TEXT_LIMITS = { motion: MOTION_MAX, prompt: 2000, negative: 2000 };
 const EACH = "Empty: each clip's own";
 
 export function againBatchSheet(items, frame, ask, lines) {
@@ -19,7 +19,7 @@ export function againBatchSheet(items, frame, ask, lines) {
   length.fill([["", "As it was"], ...SHORT]);
   const step = chipRow("Motion", () => {});
   step.fill([["", "As it was"], ["more_motion", "More motion"], ["less_motion", "Less motion"]]);
-  const motion = wordsInput("Motion words", EACH, TEXT_LIMITS.motion);
+  const motion = wordsInput("Motion words", EACH, TEXT_LIMITS.motion, false, true);
   const prompt = wordsInput("Prompt", EACH, TEXT_LIMITS.prompt, true);
   const negative = negativeBox(EACH);
   const seed = seedControl("Seed", true, () => {});
@@ -41,10 +41,11 @@ export function againBatchSheet(items, frame, ask, lines) {
   const read = () => {
     // The PC refuses the two together; say which is in the way before asking.
     if (step.value() && preset.value) return { problem: "Choose a motion preset or a motion step, not both." };
+    if (motion.problem()) return { problem: motion.problem() };
     const settings = { ...values(), ...helpers.settings() };
     return { params: Object.keys(settings).length ? { settings, settings_version: SETTINGS_VERSION } : {} };
   };
-  const held = () => (recipesEditable() ? { ...values(), ...helpers.all() } : values());
+  const held = () => withoutOver(recipesEditable() ? { ...values(), ...helpers.all() } : values(), ["motion", motion]);
 
   const apply = (wanted, report) => {
     if (wanted.workflow_id !== undefined) report.skip("workflow_id", "each clip keeps its own engine");
@@ -72,8 +73,9 @@ export function againBatchSheet(items, frame, ask, lines) {
       if (typeof wanted[key] !== "string") continue;
       if (!box) report.skip(key, "this PC's form has no negative prompt");
       else {
-        const [text, note] = cut(wanted[key], TEXT_LIMITS[key]);
+        const [text, note] = key === "motion" ? [wanted[key], ""] : cut(wanted[key], TEXT_LIMITS[key]);
         box.value = text;
+        box.recount?.();
         report.fill(key, "", note || `used for all ${many} clips`);
       }
     }
@@ -98,7 +100,10 @@ export function againBatchSheet(items, frame, ask, lines) {
     preset: (value) => {
       if ([...preset.options].some((option) => option.value === value)) preset.value = value;
     },
-    motion: (value) => (motion.value = value),
+    motion: (value) => {
+      motion.value = value;
+      motion.recount();
+    },
     prompt: (value) => (prompt.value = value),
   };
   const hooks = { values: held, apply, ask, context: { batch: many, lines } };

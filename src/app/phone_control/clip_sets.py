@@ -135,7 +135,7 @@ def make_video_set(
             "workflow_id",
             LABELS["workflow_id"],
             "choice",
-            choices=[choice_entry(item.workflow_id, item.label) for item in engines],
+            choices=[choice_entry(item.key, item.label) for item in engines],
             default=default,
         ),
         length_entry(minimum, maximum),

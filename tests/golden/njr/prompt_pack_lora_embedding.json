@@ -80,11 +80,11 @@
    "seed": null,
    "txt2img_prompt_info": {
     "final_negative_prompt": "global-negative",
-    "final_prompt": "goodtoken A fox in the snow <lora:foxstyle:0.8>",
+    "final_prompt": "goodtoken, A fox in the snow, <lora:foxstyle:0.8>",
     "global_negative_applied": false,
     "global_negative_terms": "",
     "original_negative_prompt": "global-negative",
-    "original_prompt": "goodtoken A fox in the snow <lora:foxstyle:0.8>"
+    "original_prompt": "goodtoken, A fox in the snow, <lora:foxstyle:0.8>"
    },
    "variant_index": 0,
    "variant_total": 1
@@ -211,7 +211,7 @@
      "loop_type": "pipeline",
      "variant_mode": "standard"
     },
-    "prompt": "goodtoken A fox in the snow <lora:foxstyle:0.8>",
+    "prompt": "goodtoken, A fox in the snow, <lora:foxstyle:0.8>",
     "prompt_optimizer": {},
     "prompt_pack_id": "adapter-pack.json",
     "prompt_pack_row_index": 0,
@@ -251,7 +251,7 @@
    "loop_type": "pipeline",
    "metadata": {},
    "negative_prompt": "global-negative",
-   "positive_prompt": "goodtoken A fox in the snow <lora:foxstyle:0.8>",
+   "positive_prompt": "goodtoken, A fox in the snow, <lora:foxstyle:0.8>",
    "start_stage": null,
    "variant_mode": "standard"
   },

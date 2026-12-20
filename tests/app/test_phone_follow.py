@@ -54,6 +54,7 @@ from src.video.follow_clip import (
 from src.video.motion_alignment import IDENTITY
 from src.video.motion_intent import length_policy
 from src.video.motion_library.handoff import plan_driving_handoff
+from tests.helpers.experimental_drive import offer_experimental_drive
 from tests.helpers.review_gateway_fakes import validate_def
 
 FFMPEG = resolve_ffmpeg_executable()
@@ -248,6 +249,11 @@ def env(isolated, monkeypatch):
     environment.close()
 
 
+@pytest.fixture
+def experimental_drive(monkeypatch) -> None:
+    offer_experimental_drive(monkeypatch)
+
+
 def stage(njr: Any) -> Any:
     return njr.config["video_workflow"]
 
@@ -282,7 +288,7 @@ def _wire(record: Any, outcome: Any) -> None:
 # -- what the phone is offered ----------------------------------------------------------------------------------------
 
 
-def test_the_engine_section_fits_the_schema_and_names_no_path(isolated) -> None:
+def test_the_engine_section_fits_the_schema_and_names_no_path(isolated, monkeypatch) -> None:
     engine = follow_engine(workflow_controller.VideoWorkflowController(app_controller=None))
     assert engine is not None and engine.workflow_id == ANIMATE2
 
@@ -290,8 +296,7 @@ def test_the_engine_section_fits_the_schema_and_names_no_path(isolated) -> None:
 
     validate_def(dict(section.body), "section_body_follow_engine")
     body = section.body["engine"]
-    assert body["experimental"] is True and body["align_supported"] is True
-    assert body["warnings"], "the experimental warning is shown, never blocking"
+    assert body["experimental"] is False and body["align_supported"] is True
     # ANIM-121-DEFAULT (owner rating 2026-12-06): the picker's Animate-2 is 1.4.0, 121 frames (5 s) at 24 fps;
     # COMFY-0482-PICKER: offered as its ComfyUI 0.48.2 copy 1.6.0 (same graph and length).
     assert body["version"] == "1.6.0"
@@ -301,6 +306,14 @@ def test_the_engine_section_fits_the_schema_and_names_no_path(isolated) -> None:
     assert body["length"]["max_s"] == 5.0
     assert engine.policy.maximum == 121 and engine.policy.advisory_above == 81
     assert "\\" not in json.dumps(dict(section.body))
+
+    offer_experimental_drive(monkeypatch)
+    rollback = follow_engine(workflow_controller.VideoWorkflowController(app_controller=None))
+    section = follow_engine_section(rollback)
+    validate_def(dict(section.body), "section_body_follow_engine")
+    body = section.body["engine"]
+    assert body["experimental"] is True and body["align_supported"] is True
+    assert body["warnings"], "the experimental warning is shown, never blocking"
 
 
 def test_an_engine_less_pc_publishes_a_null_engine() -> None:
@@ -340,7 +353,9 @@ def test_the_settings_are_scalars_the_phone_can_validate(isolated) -> None:
 
 @needs_ffmpeg
 @pytest.mark.parametrize("align", ["fit", "none"])
-def test_a_picture_follows_a_movement_as_one_queued_job(env: Env, align: str) -> None:
+def test_a_picture_follows_a_movement_as_one_queued_job(
+    experimental_drive, env: Env, align: str
+) -> None:
     record, prepared = env.ask(**env.settings(align=align, seed=5))
     assert prepared.outcome == "applied", (prepared.reason, prepared.receipt)
     _wire(record, prepared)
@@ -361,7 +376,9 @@ def test_a_picture_follows_a_movement_as_one_queued_job(env: Env, align: str) ->
 
 
 @needs_ffmpeg
-def test_the_experimental_warning_is_on_the_summary_and_frozen_in_the_job(env: Env) -> None:
+def test_the_experimental_warning_is_on_the_summary_and_frozen_in_the_job(
+    experimental_drive, env: Env
+) -> None:
     summary, answer = env.queue(**env.settings(align="none"))
 
     assert answer.outcome == "applied", (answer.reason, answer.receipt)
@@ -375,7 +392,18 @@ def test_the_experimental_warning_is_on_the_summary_and_frozen_in_the_job(env: E
 
 
 @needs_ffmpeg
-def test_a_job_built_without_the_opt_in_is_refused(env: Env) -> None:
+def test_the_approved_drive_queues_with_no_experimental_warning_or_opt_in(env: Env) -> None:
+    summary, answer = env.queue(**env.settings(align="none"))
+
+    assert answer.outcome == "applied", (answer.reason, answer.receipt)
+    titles = [warning["title"] for warning in summary["warnings"]]
+    assert not any("experimental" in title.lower() for title in titles), titles
+    ((job,),) = env.submitted
+    assert meta(job)["experimental_opt_in"] is False
+
+
+@needs_ffmpeg
+def test_a_job_built_without_the_opt_in_is_refused(experimental_drive, env: Env) -> None:
     from src.app.phone_control.plan import ActionRefused
     from src.app.site_media_files import SiteOutputError
     from src.app.site_phone_video import build_phone_clip
@@ -641,7 +669,9 @@ def test_variants_of_the_movement_each_get_their_own_prepared_clip(env: Env) -> 
 
 
 @needs_ffmpeg
-def test_a_follow_made_while_the_pc_was_away_is_queued_on_arrival(env: Env) -> None:
+def test_a_follow_made_while_the_pc_was_away_is_queued_on_arrival(
+    experimental_drive, env: Env
+) -> None:
     _record, outcome = env.ask("queue", **env.settings(align="none"))
 
     assert outcome.outcome == "applied", (outcome.reason, outcome.receipt)

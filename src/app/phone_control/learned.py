@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from src.app.phone_control import assist_kept, learning, learning_open
+from src.app.phone_control import learning_start as start
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -37,7 +39,9 @@ from src.app.phone_control.sections_learned import (
     ACT_ACCEPT,
     ACT_NEVER,
     ACT_NOT_NOW,
+    ACT_RESTORE,
     ACT_UNDO,
+    MAX_CARDS,
     card_revision,
     learned_section,
     model_label,
@@ -45,9 +49,11 @@ from src.app.phone_control.sections_learned import (
 )
 from src.app.review_gateway_protocol import ControlRequest
 from src.gui.controllers.learning_loop_loader import LearningLoop
+from src.learning import experiment_abandon as abandon
 from src.learning import phone_open as work
 from src.learning import proposal_decisions as acts
 from src.learning.learning_digest import (
+    KIND_FINISH_OR_CLOSE,
     KIND_MAKE_DEFAULT,
     KIND_PROMPT_NOTE,
     KIND_TEST_THIS,
@@ -57,7 +63,7 @@ from src.learning.learning_digest import (
 from src.learning.learning_journal import local_date
 from src.learning.learning_paths import get_learning_experiments_root
 from src.learning.probe_verdict import VerdictStore
-from src.utils.checkpoint_identity import same_checkpoint
+from src.utils.checkpoint_identity import checkpoint_key, same_checkpoint
 
 log = logging.getLogger(__name__)
 
@@ -99,6 +105,10 @@ def loop_for(context: ControlContext) -> LearningLoop:
         learning=controller,
     )
     on_ui(app, loop.capture)
+    # LEARNED-3: a model-level test card is not offered while the PC has no proven start picture for its model.
+    finder = getattr(app, "learned_starts", None)
+    if finder is not None:
+        loop.start_check = finder.starts_of
     return loop
 
 
@@ -200,7 +210,9 @@ class LearnedHandler(ControlHandler):
         row = acts.recorded_by(self._loop(context).decisions(), receipt_id)
         if row is None or row.kind == KIND_TEST_THIS and row.decision == acts.ACCEPTED:
             return None
-        act = {acts.ACCEPTED: ACT_ACCEPT, acts.UNDONE: ACT_UNDO}.get(row.decision, row.decision)
+        act = {acts.ACCEPTED: ACT_ACCEPT, acts.UNDONE: ACT_UNDO, acts.RESTORED: ACT_RESTORE}.get(
+            row.decision, row.decision
+        )
         return {"act": act, "message": "Already done: it was recorded the first time."}
 
     def compile(
@@ -220,6 +232,8 @@ class LearnedHandler(ControlHandler):
         try:
             if act == ACT_UNDO:
                 return self._undo(context, loop, proposal_id, str(request.params.get("decision")))
+            if act == ACT_RESTORE:
+                return self._restore(context, loop)
             if act not in (ACT_ACCEPT, ACT_NOT_NOW, ACT_NEVER):
                 raise ActionRefused("setting_invalid")
             proposal = current_card(loop, proposal_id, str(request.params.get("revision")))
@@ -288,11 +302,13 @@ class LearnedHandler(ControlHandler):
                 else "",
             ]
             return _change_nothing(
-                "Make it the default" if default else "Note it",
+                "Make it the default" if default else "Got it",
                 lines,
                 identity,
                 self._apply(context, loop, act, write, favourite=default),
             )
+        if act == ACT_NEVER and proposal.kind == KIND_FINISH_OR_CLOSE:
+            raise _refused(acts.NEVER_FINISH, "operation_unsupported")
         decision = acts.NOT_NOW if act == ACT_NOT_NOW else acts.NEVER
 
         def dismiss(receipt_id: str) -> str:
@@ -300,9 +316,9 @@ class LearnedHandler(ControlHandler):
 
         lines = [
             title,
-            "Hides this card until its evidence changes."
+            "Hides this card until its evidence changes. Restore, under the cards, shows it again."
             if act == ACT_NOT_NOW
-            else "This card is not offered again for this model and factor.",
+            else "This card is not offered again for this model and factor, unless you Restore it.",
             "No setting changes.",
         ]
         return _change_nothing(
@@ -310,6 +326,19 @@ class LearnedHandler(ControlHandler):
             lines,
             identity,
             self._apply(context, loop, act, dismiss, favourite=False),
+        )
+
+    def _restore(self, context: ControlContext, loop: LearningLoop) -> CompiledAction:
+        """LEARNED-4: show every card Not now or Never put aside again."""
+
+        def write(receipt_id: str) -> str:
+            return loop.restore_hidden(channel=acts.CHANNEL_PHONE, receipt=receipt_id)
+
+        return _change_nothing(
+            "Show the hidden cards",
+            ["Shows every card you put aside with Not now or Never again.", "No setting changes."],
+            (ACT_RESTORE,),
+            self._apply(context, loop, ACT_RESTORE, write, favourite=False),
         )
 
     def _undo(
@@ -366,6 +395,8 @@ class LearnedSectionSource:
         #: LEARN-PHONE-OPEN: also publish the finish-or-close card's experiments and the closes to undo.
         self._open = open_work
         self._built: tuple[Any, Section | None] = (None, None)
+        self._starts_mark: str | None = None
+        self._starts_by_model: dict[str, list[Any] | None] = {}
 
     def _stamp(self, loop: LearningLoop, favourites: Any) -> str:
         paths = [loop.records_path]
@@ -385,23 +416,61 @@ class LearnedSectionSource:
             except OSError:
                 continue
             found.append((str(path), stat.st_size, stat.st_mtime_ns))
-        return json.dumps([found, repr(favourites)])
+        return json.dumps([found, repr(favourites), self._history_mark()])
 
     def _section(self, loop: LearningLoop, view: Any) -> Section:
         decisions = loop.decisions()
+        starts = self._starts(view)
         if not self._open:
-            return learned_section(view, decisions)
+            return learned_section(view, decisions, starts=starts)
         try:
             found = learning_open.parts(self._context)
         except ActionRefused:
-            return learned_section(view, decisions)
-        survey = work.survey(found.store, loop.records_path)
+            return learned_section(view, decisions, starts=starts)
+        survey = work.survey(found.store, loop.records_path, abandon.default_lookup())
         return learned_section(
             view,
             decisions,
             open_block=learning_open.card_block(survey, found),
             closed=learning_open.closed_block(survey),
+            starts=starts,
         )
+
+    def _history_mark(self) -> str:
+        """Changes when History gets a newer finished job, so the proven start pictures are looked for again."""
+
+        from src.queue.job_model import JobStatus
+
+        repository = self._context.repository
+        try:
+            newest = repository.list_jobs(JobStatus.COMPLETED, limit=1) if repository else []
+        except (sqlite3.Error, OSError, ValueError):  # no History: no start pictures are offered
+            return ""
+        return f"{newest[0].job_id}" if newest else ""
+
+    def _starts(self, view: Any) -> dict[str, list[Any]] | None:
+        """LEARNED-2: each test card's proven start pictures (``None``: this PC cannot look, the phone keeps what it
+        did before). Found once per model until History has a newer finished job."""
+
+        mark = self._history_mark()
+        if self._context.repository is None:
+            return None
+        if self._starts_mark != mark:
+            self._starts_mark, self._starts_by_model = mark, {}
+        found: dict[str, list[Any]] = {}
+        for proposal in view.proposals[:MAX_CARDS]:
+            if proposal.kind != KIND_TEST_THIS:
+                continue
+            key = checkpoint_key(proposal.model)
+            if key not in self._starts_by_model:
+                self._starts_by_model[key] = start.find_starts(
+                    self._context, proposal.model, card=proposal.proposal_id
+                )
+            looked = self._starts_by_model[key]
+            if looked is None:
+                return None
+            found[proposal.proposal_id] = looked
+        return found
 
     def __call__(self) -> tuple[Section, ...]:
         self._handler._written = False

@@ -81,7 +81,7 @@ def test_compiled_prompts_use_invocation_for_both_channels_and_keep_other_tokens
     rendered = render_pack_intent(
         resolve_pack_intent(pack_row=row, pack_negative="", apply_global_negative=False)
     )
-    assert rendered.positive.startswith("(styleA:0.8) styleB")
+    assert rendered.positive.startswith("(styleA:0.8), styleB")
     assert rendered.positive.endswith("<lora:detail:0.6>")
     assert rendered.negative == "(bad_hands:1.2), blurry"
     assert "<embedding:" not in rendered.positive + rendered.negative

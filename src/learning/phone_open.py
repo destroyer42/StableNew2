@@ -31,6 +31,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from src.learning import experiment_abandon as abandon
 from src.learning import phone_experiment as phone
 from src.learning.experiment_outcome import (
     OUTCOME_AWAITING_RATINGS,
@@ -43,7 +44,7 @@ from src.learning.experiment_outcome import (
     reopen_experiment,
 )
 from src.learning.learning_digest import ExperimentEntry, is_open_work
-from src.learning.library_status import library_outcomes, ratings_by_experiment
+from src.learning.library_status import ratings_by_experiment
 
 #: Every close made from the phone starts with this, so the phone can list (and only undo) its own.
 MARK = "Closed from the phone"
@@ -51,6 +52,8 @@ CLOSE_NOTE = MARK + "."
 CLOSE_NOTE_UNRATED = MARK + ", still unrated."
 STATE_AWAITING = "awaiting"
 STATE_FINISHED = "finished"
+#: Unfinished, with a queued or running job in History: only "Close as abandoned" is offered.
+STATE_RUNNING = "running"
 #: The phone shows at most this many closed experiments to undo.
 MAX_CLOSED = 10
 
@@ -85,6 +88,8 @@ class OpenItem:
     rateable: bool
     #: Unrated pictures whose files still exist.
     left: int
+    #: LEARNED-1: the saved plan never finished; the close offered is "Close as abandoned".
+    abandon: bool = False
 
 
 @dataclass(frozen=True)
@@ -221,12 +226,50 @@ def closed_from_phone(payload: Mapping[str, Any]) -> str:
     """When this session was closed from the phone (``""`` when it is open or was closed at the desk)."""
 
     block = closure_of(payload)
-    if block is not None and str(block.get("note") or "").startswith(MARK):
+    if block is not None and str(block.get("note") or "").startswith((MARK, abandon.ABANDON_MARK)):
         return str(block["closed_at"])
     return ""
 
 
-def survey(store: Any, records_path: Path | None) -> Survey:
+def _reconciled_item(
+    experiment_id: str,
+    name: str,
+    raw: Mapping[str, Any],
+    ratings: Mapping[str, Any],
+    lookup: abandon.HistoryLookup | None,
+) -> OpenItem | None:
+    """LEARNED-1: the item for one session with its plan read against History.
+
+    A saved plan still "queued" whose jobs are gone is offered as ended with "Close as abandoned"; one with a live job
+    is offered as running, with the same act only.
+    """
+
+    payload = abandon.reconcile_payload(raw, lookup)
+    outcome = derive_outcome(payload, ratings)
+    stuck = payload != raw
+    found = _item(experiment_id, name, payload, ratings, outcome)
+    if found is not None:
+        return replace(found, abandon=True, rateable=False, left=0) if stuck else found
+    if outcome.closed or lookup is None or not abandon.is_live(raw, lookup):
+        return None
+    live = derive_outcome(raw, ratings)
+    return OpenItem(
+        experiment_id,
+        name,
+        STATE_RUNNING,
+        "Still generating",
+        0,
+        revision_of(live),
+        live.study,
+        rateable=False,
+        left=0,
+        abandon=True,
+    )
+
+
+def survey(
+    store: Any, records_path: Path | None, lookup: abandon.HistoryLookup | None = None
+) -> Survey:
     """Every saved experiment the card offers, and the ones closed from the phone. Reads each session once."""
 
     handles = list(store.list_handles())
@@ -236,13 +279,12 @@ def survey(store: Any, records_path: Path | None) -> Survey:
         payload = store.load_session(handle.experiment_id)
         if isinstance(payload, dict) and payload.get("current_experiment"):
             payloads[handle.experiment_id] = payload
-    outcomes = library_outcomes(payloads, records_path)
     ratings = ratings_by_experiment(records_path)
     items: list[OpenItem] = []
     closed: list[ClosedItem] = []
     for identity, payload in payloads.items():
         saved = ratings.get(identity, {})
-        found = _item(identity, names[identity], payload, saved, outcomes[identity])
+        found = _reconciled_item(identity, names[identity], payload, saved, lookup)
         if found is not None:
             items.append(found)
         when = closed_from_phone(payload)
@@ -252,15 +294,19 @@ def survey(store: Any, records_path: Path | None) -> Survey:
     return Survey(tuple(sorted(items, key=_order)), tuple(closed[:MAX_CLOSED]))
 
 
-def item_of(store: Any, records_path: Path | None, experiment_id: str) -> OpenItem | None:
+def item_of(
+    store: Any,
+    records_path: Path | None,
+    experiment_id: str,
+    lookup: abandon.HistoryLookup | None = None,
+) -> OpenItem | None:
     """One experiment as it is now (``None`` when it is not offered: closed, running, unknown or an envelope study)."""
 
     payload = store.load_session(experiment_id)
     if not isinstance(payload, dict) or not payload.get("current_experiment"):
         return None
     ratings = ratings_by_experiment(records_path).get(experiment_id, {})
-    outcome = derive_outcome(payload, ratings)
-    return _item(experiment_id, _name(store, experiment_id), payload, ratings, outcome)
+    return _reconciled_item(experiment_id, _name(store, experiment_id), payload, ratings, lookup)
 
 
 def _name(store: Any, experiment_id: str) -> str:
@@ -277,6 +323,7 @@ def close_one(
     revision: str,
     *,
     now: datetime | None = None,
+    lookup: abandon.HistoryLookup | None = None,
 ) -> str:
     """Close one experiment as it stands. Returns ``"closed"``, or ``"already"`` for one this phone already closed.
 
@@ -290,18 +337,96 @@ def close_one(
     if closed_from_phone(payload):
         return "already"
     ratings = ratings_by_experiment(records_path).get(experiment_id, {})
-    outcome = derive_outcome(payload, ratings)
-    found = _item(experiment_id, _name(store, experiment_id), payload, ratings, outcome)
+    found = _reconciled_item(experiment_id, _name(store, experiment_id), payload, ratings, lookup)
     if found is None:
         raise OpenRefused(NOT_OFFERED)
     if found.revision != revision:
         raise OpenRefused(CHANGED)
+    if found.abandon:
+        return abandon_one(store, records_path, experiment_id, revision, lookup=lookup, now=now)
     note = CLOSE_NOTE_UNRATED if found.state == STATE_AWAITING else CLOSE_NOTE
     try:
         close_experiment(store, experiment_id, payload, ratings, note=note, now=now)
     except ClosureRefused as error:
         raise OpenRefused(str(error)) from error
     return "closed"
+
+
+def abandon_one(
+    store: Any,
+    records_path: Path | None,
+    experiment_id: str,
+    revision: str,
+    *,
+    lookup: abandon.HistoryLookup | None = None,
+    reason: str = abandon.DEFAULT_REASON,
+    now: datetime | None = None,
+) -> str:
+    """LEARNED-1: close one open experiment as abandoned, whether or not its generation finished.
+
+    Returns ``"closed"``, or ``"already"`` for one already closed as abandoned. ``OpenRefused`` (nothing written) when
+    the experiment is gone, closed otherwise, or its evidence changed since it was shown.
+    """
+
+    payload = store.load_session(experiment_id)
+    if not isinstance(payload, dict) or not payload.get("current_experiment"):
+        raise OpenRefused(GONE)
+    if abandon.is_abandoned(payload):
+        return "already"
+    if closure_of(payload) is not None:
+        raise OpenRefused(GONE)
+    ratings = ratings_by_experiment(records_path).get(experiment_id, {})
+    found = _reconciled_item(experiment_id, _name(store, experiment_id), payload, ratings, lookup)
+    if found is None:
+        raise OpenRefused(NOT_OFFERED)
+    if found.revision != revision:
+        raise OpenRefused(CHANGED)
+    try:
+        abandon.abandon_experiment(
+            store, experiment_id, payload, ratings, lookup, reason=reason, now=now
+        )
+    except ClosureRefused as error:
+        raise OpenRefused(str(error)) from error
+    return "closed"
+
+
+def stuck_items(
+    store: Any,
+    records_path: Path | None,
+    experiment_ids: Sequence[str],
+    lookup: abandon.HistoryLookup | None,
+) -> list[OpenItem]:
+    """The listed experiments that never finished and have no live job (what the PC's Close as abandoned acts on)."""
+
+    found = (item_of(store, records_path, identity, lookup) for identity in experiment_ids)
+    return [
+        item for item in found if item is not None and item.abandon and item.state != STATE_RUNNING
+    ]
+
+
+def abandon_stuck(
+    store: Any,
+    records_path: Path | None,
+    experiment_ids: Sequence[str],
+    lookup: abandon.HistoryLookup | None,
+    *,
+    now: datetime | None = None,
+) -> CloseResult:
+    """Close each never-finished experiment of ``experiment_ids`` as abandoned (the phone's act, same rules)."""
+
+    closed: list[str] = []
+    already: list[str] = []
+    skipped: list[tuple[str, str]] = []
+    for item in stuck_items(store, records_path, experiment_ids, lookup):
+        try:
+            result = abandon_one(
+                store, records_path, item.experiment_id, item.revision, lookup=lookup, now=now
+            )
+        except OpenRefused as error:
+            skipped.append((item.experiment_id, str(error)))
+            continue
+        (already if result == "already" else closed).append(item.experiment_id)
+    return CloseResult(tuple(closed), tuple(already), tuple(skipped))
 
 
 def close_finished(
@@ -318,7 +443,7 @@ def close_finished(
     closed (a repeated request) is counted as done. Experiments that still await ratings are never closed here.
     """
 
-    covered = [item for item in plan if item.state == STATE_FINISHED]
+    covered = [item for item in plan if item.state == STATE_FINISHED and not item.abandon]
     if expected != plan_revision(covered):
         raise OpenRefused(CHANGED)
     ratings = ratings_by_experiment(records_path)
@@ -379,12 +504,15 @@ __all__ = [
     "PICTURES_GONE",
     "STATE_AWAITING",
     "STATE_FINISHED",
+    "STATE_RUNNING",
     "ClosedItem",
     "CloseResult",
     "OpenItem",
     "OpenRefused",
     "Survey",
     "close_finished",
+    "abandon_one",
+    "abandon_stuck",
     "close_one",
     "closed_from_phone",
     "item_of",
@@ -393,5 +521,6 @@ __all__ = [
     "plan_revision",
     "reopen_one",
     "revision_of",
+    "stuck_items",
     "survey",
 ]

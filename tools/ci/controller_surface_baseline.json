@@ -14,7 +14,7 @@
   "source_ceilings": {
     "src/api/client.py": 2591,
     "src/api/webui_process_manager.py": 1927,
-    "src/app/review_gateway_protocol.py": 1665,
+    "src/app/review_gateway_protocol.py": 1634,
     "src/gui/controllers/learning_controller.py": 3988,
     "src/gui/job_history_panel_v2.py": 1787,
     "src/gui/main_window_v2.py": 2110,
@@ -29,7 +29,7 @@
     "src/gui/views/review_tab_frame_v2.py": 4082,
     "src/gui/views/storyboard_tab_frame_v2.py": 1551,
     "src/gui/views/svd_tab_frame_v2.py": 1927,
-    "src/gui/views/video_workflow_tab_frame_v2.py": 4055,
+    "src/gui/views/video_workflow_tab_frame_v2.py": 4052,
     "src/image_backends/forge_webui_backend.py": 1544,
     "src/image_backends/forge_zimage_profile.py": 1580,
     "src/pipeline/pipeline_runner.py": 2120,

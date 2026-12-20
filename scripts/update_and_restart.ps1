@@ -47,6 +47,7 @@ $ErrorActionPreference = "Stop"
 $ResultPath = Join-Path $StateDir "result.json"
 $IntentPath = Join-Path $StateDir "intent.json"
 $MarkerPath = Join-Path $StateDir "started.json"
+$ProgressPath = Join-Path $StateDir "progress.json"
 $Launcher = Join-Path $RepoRoot "scripts\launch_stablenew.ps1"
 $Shell = (Get-Process -Id $PID).Path
 $env:GIT_TERMINAL_PROMPT = "0"
@@ -56,6 +57,34 @@ try {
     $UpdateId = [string]((Get-Content -LiteralPath $IntentPath -Raw | ConvertFrom-Json).update_id)
 } catch {
     $UpdateId = ""
+}
+
+$script:Phase = "starting"
+$script:OldAppGone = $false
+# Held until this process ends, however it ends: the app and the CLI see from it that this attempt's updater is running.
+$UpdaterMutex = $null
+if ($UpdateId) {
+    $UpdaterMutex = New-Object System.Threading.Mutex($false, "Local\StableNew.LiveUpdate.$UpdateId")
+}
+
+function Write-Phase {
+    # What this updater is doing now. The first one tells whoever started it that it runs.
+    param([Parameter(Mandatory = $true)][string]$Name)
+
+    $script:Phase = $Name
+    $payload = [ordered]@{
+        update_id = $UpdateId
+        pid = $PID
+        phase = $Name
+        at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    }
+    try {
+        $temporary = "$ProgressPath.tmp"
+        $payload | ConvertTo-Json -Compress | Set-Content -LiteralPath $temporary -Encoding UTF8
+        Move-Item -LiteralPath $temporary -Destination $ProgressPath -Force
+    } catch {
+        # a reader held the file: the previous phase stays, and the update goes on
+    }
 }
 
 function Write-Result {
@@ -219,21 +248,41 @@ function Stop-Refused {
     exit 0
 }
 
-# 1. Wait for the old app to exit (never stop it).
+# Any error the script does not handle itself still ends in a result.
+trap {
+    $message = "$_"
+    $headNow = ""
+    try { $headNow = (Invoke-Git -Arguments @("rev-parse", "HEAD")).Text } catch { }  # no SHA is passed in
+    if ($script:OldAppGone) {
+        # Best effort: the launcher starts nothing when StableNew is already running.
+        try {
+            Start-Process -FilePath $Shell -WindowStyle Minimized -WorkingDirectory $RepoRoot `
+                -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$Launcher`"")
+        } catch { }
+    }
+    Write-Result -Status "refused" -Reason "updater_failed" -NewSha $headNow `
+        -Detail "error while $($script:Phase): $message"
+    exit 1
+}
+
+# 1. Wait for the old app to exit (never stop it). -OldPid 0: there is none to wait for (the CLI, app closed).
+Write-Phase "waiting_for_exit"
 $deadline = (Get-Date).AddSeconds($ExitWaitSeconds)
-while ((Get-Date) -lt $deadline) {
+while ($OldPid -gt 0 -and (Get-Date) -lt $deadline) {
     if (-not (Get-Process -Id $OldPid -ErrorAction SilentlyContinue)) {
         break
     }
     Start-Sleep -Milliseconds 500
 }
-if (Get-Process -Id $OldPid -ErrorAction SilentlyContinue) {
+if ($OldPid -gt 0 -and (Get-Process -Id $OldPid -ErrorAction SilentlyContinue)) {
     Write-Result -Status "refused" -Reason "old_app_did_not_exit" -NewSha $OldSha `
         -Detail "process $OldPid was still running after $ExitWaitSeconds s; nothing was changed"
     exit 0
 }
 
 # 2. Re-check everything the preflight checked that can change between then and now.
+$script:OldAppGone = $true
+Write-Phase "checking"
 $shaPattern = "^[0-9a-f]{40}$"
 if (($OldSha -cnotmatch $shaPattern) -or ($TargetSha -cnotmatch $shaPattern)) {
     Stop-Refused -Reason "invalid_request" -Detail "both SHAs must be 40 lowercase hexadecimal characters"
@@ -265,12 +314,14 @@ if ($ancestor.ExitCode -ne 0) {
 }
 
 # 3. Fast-forward only.
+Write-Phase "fast_forwarding"
 $merge = Invoke-Git @("merge", "--ff-only", $TargetSha)
 if ($merge.ExitCode -ne 0) {
     Stop-Refused -Reason "merge_failed" -Detail $merge.Text
 }
 
 # 4. Start the new build; roll back locally if it does not come up or does not report in.
+Write-Phase "starting_new_build"
 $health = Start-App -Seconds $NewBuildHealthSeconds -EndIfSilent
 $silent = "did not report healthy within $NewBuildHealthSeconds s"
 if ($health -eq "stuck") {
@@ -281,6 +332,7 @@ if ($health -eq "stuck") {
 }
 if ($health -eq "hung" -or $health -like "exited:*") {
     $failure = if ($health -eq "hung") { "$silent and was ended" } else { $health }
+    Write-Phase "rolling_back"
     $reset = Invoke-Git @("reset", "--keep", $OldSha)
     if ($reset.ExitCode -ne 0) {
         Write-Result -Status "refused" -Reason "rollback_failed" -NewSha $TargetSha `

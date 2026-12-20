@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tkinter as tk
 from types import SimpleNamespace
 
 import pytest
@@ -13,6 +14,36 @@ from src.queue.job_history_store import (
 )
 from src.utils.error_envelope_v2 import UnifiedErrorEnvelope
 from tests.helpers.job_helpers import make_test_njr
+
+
+@pytest.fixture(autouse=True)
+def _destroy_panels(monkeypatch):
+    """Every panel a test builds is destroyed on teardown: its right-click Menu counts against Tk's menu
+    allocation, and leaked ones surfaced as "No more menus can be allocated" later in the run."""
+
+    created: list[JobHistoryPanelV2] = []
+    real_init = JobHistoryPanelV2.__init__
+
+    def tracking_init(self, *args, **kwargs):
+        real_init(self, *args, **kwargs)
+        created.append(self)
+
+    monkeypatch.setattr(JobHistoryPanelV2, "__init__", tracking_init)
+    yield
+    for panel in created:
+        try:
+            panel.destroy()
+        except tk.TclError:
+            pass  # the test's own root was destroyed first, which took the panel with it
+
+
+def test_destroying_a_panel_releases_its_menu(tk_root) -> None:
+    before = len(tk_root.tk.call("winfo", "children", "."))
+    panel = JobHistoryPanelV2(tk_root, controller=DummyController(), app_state=AppStateV2())
+    menu = str(panel._history_menu)
+    panel.destroy()
+    assert not tk_root.tk.call("winfo", "exists", menu)
+    assert len(tk_root.tk.call("winfo", "children", ".")) == before
 
 
 class DummyController:

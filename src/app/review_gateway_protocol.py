@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from src.app.review_gateway_details import CLIP_REFUSALS as CLIP_REFUSALS
+from src.app.review_gateway_details import DETAILS as DETAILS
 from src.pipeline.output_naming import DESCRIPTIVE_NAME
 from src.review.clip_review import ClipReview, parse_clip_review
 from src.review.review_lists import ALBUM_ID, ENTRY_ID, MAX_ALBUM_NAME, MAX_NOTE, LaneRequest
@@ -191,7 +193,7 @@ SUGGESTION_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 #: package changes only its own.
 CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "run_pack": frozenset(
-        {"rows", "row_edits", "row_slots", "settings", "settings_version", "recipe", "assist"}
+        "rows row_edits row_slots row_units settings settings_version recipe assist".split()
     ),
     "recipe_save": frozenset(
         {"name", "for", "values", "settings_version", "item", "revision", "copy_of"}
@@ -213,6 +215,7 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "clip_batch": frozenset({"settings", "settings_version", "recipe", "item_motion"}),
     # MORE-INFO-2: More info's full prompt and settings; read only, prepare only.
     "item_settings": frozenset(),
+    "pose_set": frozenset({"bodies", "angles", "size"}),  # REFPACK-POSE-SET
 }
 CONTROLS = frozenset(CONTROL_PARAMS)
 #: What each control may be about (the member that names it; ``""`` is the empty target of a queue-wide op).
@@ -231,6 +234,7 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
     "use_frame": frozenset({"item"}),
     "clip_batch": frozenset({"items"}),
     "item_settings": frozenset({"item"}),
+    "pose_set": frozenset({""}),
 }
 #: REVIEW-LANES: the most items one ``lane_op`` names; PHONE-BATCH OD-B1: the most one batch action takes.
 MAX_LANE_ITEMS = 50
@@ -239,6 +243,7 @@ CONTROL_STEPS: Mapping[str, frozenset[str]] = {
     "assist": frozenset({"prepare"}),
     "queue_op": frozenset({"prepare", "confirm"}),
     "item_settings": frozenset({"prepare"}),
+    "pose_set": frozenset({"prepare", "confirm"}),
 }
 #: Members a confirm may repeat beside its prepare reference.
 CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
@@ -249,8 +254,8 @@ CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
 #: ``motion_prompts`` is MOTION-PROMPTS; ``learned`` is LEARN-LOOP LOOP-3; ``recipes/<n>`` and ``recipe_forms`` are
 #: RECIPES-2; ``motions`` is PHONE-MOTION PM-2.
 SECTION_NAME = re.compile(
-    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist"
-    r"|ai_looks|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
+    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack"
+    r"|pose_set|ai_looks|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
     r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|recipes/[0-9]{1,3}|recipe_forms"
 )
 _PACK_ID = re.compile(r"[0-9a-f]{16}")
@@ -266,42 +271,6 @@ STEPS = frozenset({"prepare", "confirm", "queue"})
 #: An answer that is not final yet: the record is neither recorded nor acknowledged and is asked again later.
 IN_PROGRESS = "in_progress"
 MAX_SEEDS = 8
-#: BUG-CONTINUE-CLIP: why a video has no job to continue from. A gateway without the ``clip_refusals`` feature refuses
-#: an acknowledgement that names one, so it is sent ``provenance_unverified`` instead.
-CLIP_REFUSALS = frozenset({"clip_job_unfinished", "clip_job_unknown", "clip_not_generated"})
-#: Why an action could not be prepared or admitted (``receipt.detail``): closed codes, never compiler text.
-DETAILS = (
-    CLIP_REFUSALS
-    | frozenset(
-        {
-            "not_an_image",
-            "source_changed",
-            "provenance_unverified",
-            "recipe_not_variable",
-            "model_unavailable",
-            "not_registered",  # PHONE-RERUN: the recorded model or workflow version is no longer registered
-            "model_family_refused",
-            "adetailer_unavailable",
-            "detector_unavailable",
-            "operation_unsupported",
-            "not_a_take",
-            "choice_unavailable",
-            "no_change",
-            "prompt_required",
-            "setting_unknown",
-            "setting_invalid",
-            "attest_required",
-            "settings_stale",
-            "control_unavailable",
-            "assist_unavailable",
-            "size_unsupported",
-            "video_unavailable",
-            "app_busy",
-            "app_shutting_down",
-            "compile_failed",
-        }
-    )
-)
 #: ``none``: a control that queues nothing (saving a recipe, a queue operation).
 QUEUE_POSITIONS = frozenset({"next", "last", "none"})
 MAX_SUMMARY_LINES = 8

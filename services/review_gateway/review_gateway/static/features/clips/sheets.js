@@ -13,10 +13,11 @@ import { askBatch } from "./batch.js";
 import { queueClips } from "./clipbatch.js";
 import { continueSheet } from "./continue.js";
 import { continueBatchSheet } from "./continue_batch.js";
+import { filePicker } from "./files.js";
 import { finishingControls } from "./finishing.js";
 import {
   chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, presets, put, ready, seedControl, selectBox, tickBox,
-  variantPicker, variesHelpers, wordsInput,
+  variantPicker, variesHelpers, wordsInput, MOTION_MAX, withoutOver,
 } from "./form.js";
 import { helperVariants } from "./helper_variants.js";
 import { helperPicker } from "./helpers.js";
@@ -131,7 +132,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   const attest = confirmation(many);
   const length = chipRow("Length", () => refresh());
   const preset = selectBox("Motion preset", presets(standard));
-  const motion = wordsInput("Motion words", "she waves at the camera", 300);
+  const motion = wordsInput("Motion words", "she waves at the camera", MOTION_MAX, false, true);
   const prompt = wordsInput("Prompt", batch ? "Empty: each picture's own prompt" : "Empty: the picture's own prompt", 2000, true);
   const promptNote = el("p", { class: "muted", role: "status" });
   const showPromptNote = () => {
@@ -140,10 +141,13 @@ function makeSheet(item, batch = null, done = () => {}) {
   prompt.addEventListener("input", showPromptNote);
   showPromptNote();
   const negative = negativeBox("Empty: the engine's own");
+  // An engine that samples at CFG 1 (its "supports" says "no_negative") ignores the box: said, and the box is off.
+  const negativeNote = el("p", { class: "muted", role: "status", hook: "clips.negative-no-effect" });
   const seed = seedControl("Seed", false, () => {});
   const smooth = tickBox("Smooth playback");
   smooth.input.checked = true; // on unless turned off; only the "off" is sent
   const finishing = finishingControls(); // VIDEO-13-CONTROLS: method, factor, upscale, deflicker (asked, not saved in recipes)
+  const files = filePicker(); // VIDEO-10A-PHONE: the drag video and mask, only for an engine that asks for them
   const helpers = helperPicker(helperCatalog());
   const noHelpers = el("p", { class: "muted", role: "status", text: "No helpers: not every chosen engine takes them." });
   const listed = () => all.filter((engine) => showAll.input.checked || !engine.needs_show_experimental);
@@ -189,6 +193,10 @@ function makeSheet(item, batch = null, done = () => {}) {
     const index = length.value();
     const frames = index === "" ? lengths.default_frames : lengths.presets_frames[Number(index)];
     line.textContent = `${(frames / lengths.fps).toFixed(1)} s · ${frames} frames at ${lengths.fps} fps`;
+    const ignored = Boolean(negative) && Boolean(engine.supports?.includes("no_negative"));
+    negativeNote.textContent = ignored ? "No effect on this engine" : "";
+    negativeNote.hidden = !ignored;
+    if (negative) negative.disabled = ignored;
     warnings.replaceChildren(...engine.warnings.map((text) => el("p", { class: "muted", text: `⚠ ${text}` })));
     // Every engine that would run needs its confirmation shown, the varied ones included.
     const running = tries.key() === "workflow_id" ? tries.values().map((id) => all.find((e) => e.id === id)) : [engine];
@@ -197,6 +205,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     const taking = (running.length ? running : [engine]).filter((candidate) => candidate?.helpers).length;
     const allTake = taking === (running.length || 1);
     helpers.show(allTake);
+    files.show(engine);
     tries.offer(allTake && variesHelpers(engine));
     tries.sync();
     noHelpers.hidden = allTake || !taking || tries.key() !== "workflow_id";
@@ -224,7 +233,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     put(settings, "preset", preset.value === "none" ? undefined : preset.value);
     put(settings, "motion", cleanLine(motion.value));
     put(settings, "prompt", cleanLine(prompt.value));
-    if (negative) put(settings, "negative", cleanLine(negative.value));
+    if (negative && !negative.disabled) put(settings, "negative", cleanLine(negative.value));
     put(settings, "seed", seed.read());
     if (!smooth.input.checked) settings.smooth = false;
     return settings;
@@ -232,7 +241,9 @@ function makeSheet(item, batch = null, done = () => {}) {
   // PHONE-BATCH-MOTION: only with a PC and gateway that take a line for each picture.
   const lines = batch && section("engines")?.body?.batch?.item_motion === true ? motionLines(batch, "make_video", "picture") : null;
   const read = () => {
-    const found = ready({ ...values(), ...finishing.settings(smooth.input.checked), ...helpers.settings(tries.key() === "helper_1") }, tries, attest);
+    const filed = files.settings(chosen());
+    if (filed.problem) return filed;
+    const found = ready({ ...values(), ...filed.settings, ...finishing.settings(smooth.input.checked), ...helpers.settings(tries.key() === "helper_1") }, tries, attest, motion);
     const own = (lines?.entries() || []).map(({ item, words }) => ({ library_id: item.library_id, sha256: item.sha256, motion: words }));
     if (own.length && found.params) found.params.item_motion = own;
     return found;
@@ -240,8 +251,8 @@ function makeSheet(item, batch = null, done = () => {}) {
   // What a recipe holds: the settings left at their default too.
   const held = () =>
     recipesEditable()
-      ? { ...values(), workflow_id: chosen().id, preset: preset.value, smooth: smooth.input.checked, ...helpers.all() }
-      : values();
+      ? withoutOver({ ...values(), workflow_id: chosen().id, preset: preset.value, smooth: smooth.input.checked, ...helpers.all() }, ["motion", motion])
+      : withoutOver(values(), ["motion", motion]);
   const offers = (select, value) => typeof value === "string" && [...select.options].some((option) => option.value === value);
   // A recipe's engine (shown even when it is experimental), length, preset, words, seed and smoothing.
   // RC-4: what the recipe holds and this sheet can use is set; ``report`` names the rest (the desktop's rule).
@@ -270,12 +281,13 @@ function makeSheet(item, batch = null, done = () => {}) {
         report.fill("preset", preset.selectedOptions[0]?.text);
       } else report.skip("preset", `motion preset “${wanted.preset}” is not offered on this PC`);
     }
-    for (const [key, box, limit] of [["motion", motion, 300], ["prompt", prompt, 2000], ["negative", negative, 2000]]) {
+    for (const [key, box, limit] of [["motion", motion, MOTION_MAX], ["prompt", prompt, 2000], ["negative", negative, 2000]]) {
       if (typeof wanted[key] !== "string") continue;
       if (!box) report.skip(key, "this PC's form has no negative prompt");
       else {
-        const [text, note] = cut(wanted[key], limit);
+        const [text, note] = key === "motion" ? [wanted[key], ""] : cut(wanted[key], limit);
         box.value = text;
+        box.recount?.();
         report.fill(key, "", note);
       }
     }
@@ -306,10 +318,11 @@ function makeSheet(item, batch = null, done = () => {}) {
     field("Motion preset", preset),
     field("Motion words", motion),
     field("Prompt", prompt, ...(batch ? [promptNote] : [])),
-    negative && field("Negative prompt", negative),
+    negative && field("Negative prompt", negative, negativeNote),
     field("Seed", ...seed.nodes, ...(batch ? [el("p", { class: "muted", text: "New: each picture its own seed. A number: that seed for all." })] : [])),
     smooth.node,
     ...finishing.nodes,
+    files.node,
     helpers.node,
     noHelpers,
     tries.node,
@@ -325,7 +338,10 @@ function makeSheet(item, batch = null, done = () => {}) {
       refresh();
     },
     preset: (value) => choose(preset, value),
-    motion: (value) => (motion.value = value),
+    motion: (value) => {
+      motion.value = value;
+      motion.recount();
+    },
     prompt: (value) => {
       prompt.value = value;
       showPromptNote();
