@@ -46,6 +46,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from src.app import site_library_video
 from src.app.review_gateway_client import GatewayClient, GatewayConflict, GatewayRejected
 from src.app.review_gateway_clip_groups import ClipGroupFacts, ClipGroupOf, earlier_members
+from src.app.review_gateway_clips import INTERRUPTED, ClipBackfill, stop_when_busy
 from src.app.review_gateway_origin import InputOf
 from src.app.review_gateway_protocol import (
     CONTENT_TYPES,
@@ -81,8 +82,6 @@ log = logging.getLogger(__name__)
 
 IMAGE_LIMIT = 64 * 1024 * 1024
 PREVIEW_EDGE = 1080
-#: A clip at or under this size, already MP4/WebM, is played on the phone from its original (no transcode).
-MOBILE_DIRECT_LIMIT = 64 * 1024 * 1024
 MOBILE_EDGE = 1280
 #: The rolling backfill window; it reaches further back only to where the publisher last caught up.
 BACKFILL_DAYS = 3
@@ -142,6 +141,12 @@ class _Body:
     variant: MediaVariant
     data: bytes | None = None
     path: Path | None = None
+
+
+class _Extra(dict[str, _Body]):
+    """The bodies beside the thumbnail and the original; ``failed`` when no phone-sized clip can be made."""
+
+    failed = False
 
 
 def run_id_for(rel_path: str, created_at: datetime) -> str:
@@ -462,6 +467,7 @@ class GatewayPublisher:
         self._clip_group_of = clip_group_of
         self._ledger = ledger
         self._transcode = transcode
+        self._clips = ClipBackfill(ledger, monotonic)
         self._now = now
         self._batch_of = batch_of
         self._info_of = info_of
@@ -996,7 +1002,28 @@ class GatewayPublisher:
         if newer_than is None and not hold_unlabelled_video and len(rows) < limit:
             self._add_renditions(client, limit - len(rows), cancel, result)
             self._add_inputs(client, limit - len(rows), cancel, result)
+            self._add_clip_versions(client, limit - len(rows), cancel, allow_transcode, result)
         return result
+
+    def _add_clip_versions(
+        self,
+        client: GatewayClient,
+        limit: int,
+        cancel: Event,
+        allow_transcode: Callable[[], bool],
+        result: PublishResult,
+    ) -> None:
+        """PHONE-UX-26A: clips published without a phone-sized version are sent again, while no job runs."""
+
+        if self._transcode is None:
+            return
+
+        def send(key: str, item: LibraryItem) -> str:
+            return self._publish_one(client, key, item, cancel, allow_transcode, clip_only=True)
+
+        result.published += self._clips.run(
+            limit, cancel, allow_transcode, self._unchanged_item, send
+        )
 
     def _add_inputs(
         self, client: GatewayClient, limit: int, cancel: Event, result: PublishResult
@@ -1098,7 +1125,11 @@ class GatewayPublisher:
         item: LibraryItem,
         cancel: Event,
         allow_transcode: Callable[[], bool],
+        *,
+        clip_only: bool = False,
     ) -> str:
+        """``clip_only``: a clip already sent goes again only to add its phone-sized version."""
+
         folder = Path(item.path).parts[0] if Path(item.path).parts else ""
         if folder in _SKIPPED_FOLDERS or item.kind not in ("image", "video"):
             return self._skip(key, item, "skipped")
@@ -1148,10 +1179,22 @@ class GatewayPublisher:
         )
         with (
             self._original(item, path, digest, size, cancel, as_before) as original,
-            self._extra_bodies(item, path, cancel, allow_transcode) as extra,
+            self._extra_bodies(
+                item,
+                path,
+                cancel,
+                allow_transcode,
+                # Other bytes than were sent would be a second item on the gateway.
+                wanted=original is not None
+                and not (clip_only and known and original.variant.sha256 != known["sha256"]),
+            ) as extra,
         ):
             if original is None:
                 return "pending"  # a video that cannot be stripped never leaves the PC
+            if clip_only and "mobile_video" not in extra:
+                if known and original.variant.sha256 != known["sha256"]:
+                    return "other_bytes"
+                return "failed" if extra.failed else INTERRUPTED
             file_digest = digest
             digest = original.variant.sha256
             bodies: dict[str, _Body] = {
@@ -1216,6 +1259,8 @@ class GatewayPublisher:
             self._ledger.set_rendition(key)
             if "item_input" in client.features:
                 self._ledger.set_input_checked(key)
+        elif "mobile_video" in extra or extra.failed:
+            self._ledger.set_rendition(key)  # a failed one is not tried again
         if clip_facts is not None:
             self._join_earlier(client, clip_facts)
         return "published"
@@ -1286,8 +1331,10 @@ class GatewayPublisher:
         path: Path,
         cancel: Event,
         allow_transcode: Callable[[], bool],
-    ) -> Iterator[dict[str, _Body]]:
-        extra: dict[str, _Body] = {}
+        *,
+        wanted: bool = True,
+    ) -> Iterator[_Extra]:
+        extra = _Extra()
         if item.kind == "image":
             with open_scoped(self.root, path) as stream:
                 encoded = encode_preview_1080(stream, item.mime)
@@ -1301,14 +1348,16 @@ class GatewayPublisher:
                 )
             yield extra
             return
-        direct = item.mime in ("video/mp4", "video/webm") and item.version[2] <= MOBILE_DIRECT_LIMIT
-        if direct or self._transcode is None or not allow_transcode():
+        if not wanted or self._transcode is None or not allow_transcode():
             yield extra
             return
         with tempfile.TemporaryDirectory(prefix="stablenew-gateway-") as scratch:
             target = Path(scratch) / "mobile.mp4"
+            stop = stop_when_busy(cancel, allow_transcode, self._monotonic)
             with open_scoped(self.root, path) as source:
-                made = self._transcode(source, target, cancel.is_set)
+                made = self._transcode(source, target, stop)
+            stopped = stop()
+            extra.failed = not made and not stopped and allow_transcode()
             if made and not cancel.is_set():
                 with target.open("rb") as stream:
                     mobile_digest = checked_digest(stream, size_limit=VIDEO_LIMIT)
