@@ -27,9 +27,10 @@ DYNAMIC_IMPORTS = frozenset(
     {"import_module", "__import__", "spec_from_file_location", "run_path", "run_module"}
 )
 #: A string that is the start of a ``tests`` module name or path, to be completed at run time.
-TESTS_PREFIX = re.compile(r"(?:^|[\s\"'])tests(?:[./\\]\w+)*[./\\]$")
-#: How a string names a module: a whole word, a path or dotted part, ``x.py``, or ``import x`` / ``from x`` in child code.
-MENTION = re.compile(r"^(\w+)$|[./\\](\w+)|\b(\w+)\.py\b|\b(?:import|from)\s+(\w+)")
+TESTS_PREFIX = re.compile(r"^tests(?:[./\\]\w+)*[./\\]$")
+#: How a string names a module: a dotted or path name under ``tests``, ``x.py``, or ``import x`` / ``from x`` in child
+#: code. A bare word is no mention (a dict key such as ``"sizes"`` imports nothing) unless an import call takes it.
+MENTION = re.compile(r"\btests(?:[./\\]\w+)+|\b\w+\.py\b|\b(?:import|from)\s+[\w.]+")
 
 
 def _stem(path: str) -> str:
@@ -82,6 +83,9 @@ class _Graph:
                         dynamic = dynamic or not all(
                             isinstance(arg, ast.Constant) for arg in node.args
                         )
+                        for arg in node.args:
+                            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                                found.update(self._resolve(arg.value, by_name, by_suffix))
                 elif isinstance(node, ast.Assign) and any(
                     getattr(t, "id", "") == "pytest_plugins" for t in node.targets
                 ):
@@ -97,8 +101,11 @@ class _Graph:
             for name in names_in(tree, module_names(path)[0]):
                 found.update(self._resolve(name, by_name, by_suffix))
             for text in strings:
-                for match in MENTION.finditer(text):
-                    found.update(stems.get(match[match.lastindex], ()))
+                for match in MENTION.findall(text):
+                    words = re.findall(r"\w+", match)
+                    for word in words[:-1] if words[-1] == "py" else words:
+                        if word not in {"tests", "import", "from"}:
+                            found.update(stems.get(word, ()))
             found.discard(path)
             self.imports[path] = found
 
@@ -157,12 +164,12 @@ def _graph(root: Path, gone: frozenset[str]) -> _Graph:
 
 
 @lru_cache(maxsize=4)
-def _code_texts(root: Path) -> tuple[str, ...]:
+def _code_texts(root: Path) -> tuple[tuple[bool, str], ...]:
     sources = [root / name for name in PYTEST_SETTINGS]
     for tree in CODE_TREES:
         sources.extend((root / tree).rglob("*.py"))
     return tuple(
-        source.read_text(encoding="utf-8-sig", errors="replace")
+        (source.suffix == ".py", source.read_text(encoding="utf-8-sig", errors="replace"))
         for source in sources
         if source.is_file()
     )
@@ -188,7 +195,22 @@ def _named_outside_tests(paths: Sequence[str], root: Path) -> bool:
         return False
     # Whole names only: ``tests.helpers.job`` must not match ``tests.helpers.job_helpers``.
     named = re.compile(r"(?<![\w./])(?:" + "|".join(map(re.escape, spellings)) + r")(?![\w])")
-    return any(named.search(text) for text in _code_texts(root))
+    return any(
+        named.search(text) and (not is_python or _says(text, named))
+        for is_python, text in _code_texts(root)
+    )
+
+
+def _says(source: str, named: re.Pattern[str]) -> bool:
+    """A string or an import in ``source`` names it: a comment is not an importer."""
+
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return True
+    words = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant)]
+    words += names_in(tree, "")
+    return any(isinstance(word, str) and named.search(word) for word in words)
 
 
 def _conftests_for(paths: Iterable[str], files: set[str], *, below: str = "") -> set[str]:

@@ -326,15 +326,12 @@ def _lanes(*files: str) -> dict[str, bool]:
         (["tests/phone_e2e/test_about_screen.py"], {**NONE, "phone_e2e": True}),
         (["tests/phone_e2e/requirements-e2e.txt"], {**NONE, "phone_e2e": True}),
         # CI-SPEED-3: a helper joins the lanes that import it
-        (["tests/helpers/clip_recipe_cases.py"], {**ALL, "ffmpeg_lane": False}),
+        (["tests/helpers/clip_recipe_cases.py"], {**NONE, "phone_e2e": True}),
         (["tests/helpers/video_tab_driver.py"], {**ALL, "phone_e2e": False}),
         (["tests/helpers/host_isolation.py"], ALL),  # the root conftest loads it
         (["tests/data/clip_recipe_apply_cases.json"], ALL),  # data: no import graph describes it
         (["tests/review_gateway_service/wording_lookups_baseline.json"], NONE),
-        (
-            ["tests/review_gateway_service/labels_file.py"],
-            {**ALL, "ffmpeg_lane": False},
-        ),  # imported by tests/app and the journeys
+        (["tests/review_gateway_service/labels_file.py"], {**NONE, "phone_e2e": True}),
         # gateway code is imported by tests/app (Windows lane) and the FFmpeg-guarded tests
         (["services/review_gateway/review_gateway/app.py"], ALL),
         # src and tools: no gateway import, so no browser lane

@@ -122,7 +122,8 @@ def test_unreadable_files_plugins_and_outside_names_run_every_lane(
 
 
 def test_an_outside_name_matches_whole_names_only(tmp_path: Path) -> None:
-    root = _tree(tmp_path, **{"tools/run.py": "# tests.helpers.plain_two\n"})
+    other = "# as in tests/helpers/plain.py\nNAME = 'tests.helpers.plain_two'\n"
+    root = _tree(tmp_path, **{"tools/run.py": other})
     assert _reach(root, "tests/helpers/plain.py") == set()
 
 
@@ -133,7 +134,13 @@ def test_a_lane_that_builds_a_tests_module_name_runs_for_every_helper(tmp_path: 
     assert _reach(root, "tests/pipeline/test_other.py") == set()
 
 
+def test_a_word_or_a_sentence_is_not_a_mention(tmp_path: Path) -> None:
+    text = 'KEY = "plain"\n"""About the phone tests."""\nimportlib.import_module(name)\n'
+    root = _tree(tmp_path, **{"tests/phone_e2e/test_words.py": text})
+    assert _reach(root, "tests/helpers/plain.py") == set()
+
+
 def test_the_real_tree_keeps_shared_helpers_in_their_lanes() -> None:
-    assert _reach(ROOT, "tests/helpers/clip_recipe_cases.py") >= {"phone_e2e", "windows"}
+    assert _reach(ROOT, "tests/helpers/clip_recipe_cases.py") == {"phone_e2e"}
     assert _reach(ROOT, "tests/helpers/video_tab_driver.py") == {"ffmpeg_lane", "windows"}
     assert _reach(ROOT, "tests/helpers/host_isolation.py") is None
