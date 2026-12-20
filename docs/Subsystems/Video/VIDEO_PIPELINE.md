@@ -101,11 +101,11 @@ Retired GFPGAN/secondary/AnimateDiff enabled refuses; disabled stored loads. Com
 
 ### 3.3 Encoding
 
-`VideoCreator.create_video_from_images` preserves given order in private `frame_%06d.png` staging.
-`VideoEncodeSettings`: x264/x265, CRF 16 (draft 20, archival 12), even dimensions, BT.709 matrix/primaries/transfer,
-`setparams`, faststart; legacy preset-valued quality supported. `run_ffmpeg/run_bounded` contains/caps the child
-(900 s frame encode), removes partials on cancel. GIF uses one FFmpeg palette, Pillow fallback. Assembly shares encoder
-settings with its complex-graph filter, not a second `-vf`.
+`VideoCreator.create_video_from_images` stages ordered `frame_%06d.png` privately.
+`VideoEncodeSettings`: x264/x265, CRF 16 (draft 20, archival 12), even sizes, BT.709 matrix/primaries/transfer,
+`setparams`, faststart, legacy presets. `run_ffmpeg/run_bounded`: contained/capped, 900 s encode;
+cancel removes partials. GIF: one FFmpeg palette/Pillow. Assembly shares these settings in its complex filter.
+[150B](../../work_packages/VIDEO-ADAPT-150B_result_collection.md): unwired collector using this encoder.
 
 ## 4. Comfy Video Workflow
 
