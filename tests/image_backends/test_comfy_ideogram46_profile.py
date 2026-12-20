@@ -228,6 +228,16 @@ def test_frozen_graph_hashes_are_pinned() -> None:
     )
 
 
+def test_pinned_graph_hashes_match_the_built_graphs() -> None:
+    from src.image_backends.comfy_ideogram46_graphs import _template
+    from src.image_backends.comfy_ideogram46_profile import IDEOGRAM46_PROFILE_V1
+
+    assert _template(IDEOGRAM46_PROFILE_V1) == {
+        "t2i": IDEOGRAM46_T2I.template_sha256,
+        "magic": IDEOGRAM46_MAGIC.template_sha256,
+    }
+
+
 # -- references, routing, policy -----------------------------------------------------------------------------------
 
 

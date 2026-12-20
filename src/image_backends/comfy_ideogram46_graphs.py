@@ -184,12 +184,19 @@ def _template(profile: Ideogram46Profile) -> dict[str, Any]:
     }
 
 
-_TEMPLATES = _template(IDEOGRAM46_PROFILE_V1)
+# Pinned as literals, not hashed at import: importing this module must not call sha256 (the asset registry's
+# no-rehash tests count every sha256 call in the process). A test recomputes both with _template().
 IDEOGRAM46_T2I = Ideogram46Graph(
-    IDEOGRAM46_PROFILE_V1.graph_id, "1.0.0", T2I_NODE_CLASSES, _TEMPLATES["t2i"]
+    IDEOGRAM46_PROFILE_V1.graph_id,
+    "1.0.0",
+    T2I_NODE_CLASSES,
+    "b9e4e089288c6b205b6cf6cfe2c676ef4b4302aa0e77aa18f5b4853ae36d7e92",
 )
 IDEOGRAM46_MAGIC = Ideogram46Graph(
-    "ideogram_46_magic_prompt", "1.0.0", MAGIC_NODE_CLASSES, _TEMPLATES["magic"]
+    "ideogram_46_magic_prompt",
+    "1.0.0",
+    MAGIC_NODE_CLASSES,
+    "3b6e91117a1da3ee06343f2f708b5e405006eab904620f72d97eea03b86a4fdc",
 )
 
 
