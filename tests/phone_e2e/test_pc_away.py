@@ -163,7 +163,9 @@ def test_a_request_the_pc_refused_or_warned_about_needs_the_owner(phone, gateway
         "lines": [],
         "job_count": 1,
         "queue_position": "none",
-        "warnings": [{"code": "low_memory", "title": "The PC is low on memory", "why": "w"}],
+        "warnings": [
+            {"code": "low_memory", "subject": "-", "title": "The PC is low on memory", "why": "w"}
+        ],
         "expires_at": gateway.clock.stamp(minutes=30),
     }
     gateway.acknowledge(
