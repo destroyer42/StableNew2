@@ -143,10 +143,10 @@ def row_units(raw: Any, rows: Sequence[int]) -> dict[int, tuple[dict[str, Any], 
     for digest, item in poses.items():
         faces.setdefault(digest, item)
     found: dict[int, dict[str, dict[str, Any]]] = {}
-    for item in raw:
-        if not isinstance(item, Mapping) or set(item) != {"row", "kind", "picture"}:
+    for entry in raw:
+        if not isinstance(entry, Mapping) or set(entry) != {"row", "kind", "picture"}:
             raise ActionRefused("setting_invalid")
-        row, kind, digest = item["row"], item["kind"], item["picture"]
+        row, kind, digest = entry["row"], entry["kind"], entry["picture"]
         if type(row) is not int or row not in rows or kind not in ("face", "pose"):
             raise ActionRefused("setting_invalid")
         picture = (
