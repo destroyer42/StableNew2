@@ -9,7 +9,7 @@ import { bus } from "../../core/bus.js";
 import { refreshSection, refusalText, settingsFor } from "../../core/catalog.js";
 import { settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
-import { checkButton, checkWithPc, notSent, stepLine } from "../../core/flow.js";
+import { backButton, checkButton, checkWithPc, notSent, stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { ACTION, alreadyWaiting, keepPrompts, keptPrompts, queueLater } from "./store.js";
 
@@ -229,7 +229,7 @@ function refused(state, answer) {
   const text =
     answer.state === "refused" ? `Not possible: ${refusalText(answer)}` : "The PC needs updating for this.";
   // Back is the editor as it was; before the first answer there is none.
-  say("Edit prompt", text, ...(state.form ? [button("Back", () => editor(state), true)] : []));
+  say("Edit prompt", text, ...(state.form ? [backButton(() => editor(state))] : []));
 }
 
 function check(state, settings) {

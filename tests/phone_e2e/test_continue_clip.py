@@ -240,7 +240,7 @@ def test_without_the_pcs_engine_list_the_plain_sheet_is_kept(phone, gateway) -> 
     )  # no fixes for a clip
     open_action(phone, "Continue clip")
     box(phone, "Continue clip").fill("she sits down")
-    hook(phone, "flow.check").click()
+    hook(phone, "actions.ask").click()  # the fix lane's own sheet, until PHONE-UX-13B
 
     (prepared,) = wait_for(lambda: actions(gateway, "prepare"), what="the prepare request")
     assert prepared["action_request"] == {

@@ -3,7 +3,7 @@
 export const flow =
   /* labels:begin */
   {
-    "steps": "Steps",
+    "steps": "Steps of this request",
     "setup": "Set up",
     "check": "Check with the PC",
     "later": "Queue for later",
