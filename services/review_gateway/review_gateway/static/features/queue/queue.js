@@ -1,5 +1,6 @@
 // PHONE-CONTROL P8 (design 4.3, S4): the Queue tab. What the PC runs and holds, from its "queue" catalog section, with
-// the buttons that ask it to change that (ops.js), then what the other features put in the tab (the waiting list).
+// the buttons that ask it to change that (ops.js). PHONE-UX-14B: in sections, "The PC", what the other features put in
+// the tab (the way to what this phone sent), "Up next on the PC" and "Done today".
 // While the tab is open it looks every few seconds. Everything from the server is put on screen as text.
 
 import { api } from "../../core/api.js";
@@ -8,6 +9,7 @@ import { el, show } from "../../core/dom.js";
 import { bus } from "../../core/bus.js";
 import { pace } from "../../core/live.js";
 import { canQueue, loadScopes } from "../../core/session.js";
+import { t } from "../../core/labels.js";
 import { slots } from "../../core/slots.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
 import { ago, since } from "../../core/text.js";
@@ -141,6 +143,8 @@ const batchButton = (text, op, id) =>
     onclick: () => ask(op, null, id),
   });
 
+const heading = (text, hook, tag = "h2") => el(tag, { class: "queue-heading", text, hook });
+
 const note = (parts) => el("p", { class: "muted", text: parts.filter(Boolean).join(" · ") });
 
 function row(job, extra, buttons) {
@@ -206,7 +210,7 @@ function inboxBatches(queue) {
   const batches = queue.batches;
   if (!Array.isArray(batches) || !batches.length) return [];
   return [
-    el("h2", { class: "queue-heading", text: `Idle-GPU batches (${batches.length})` }),
+    heading(`Idle-GPU batches (${batches.length})`, "queue.batches", "h3"),
     queue.hold_all_batches
       ? el("p", { class: "warning-title", text: "Hold all batches is on at the PC. They wait until it is turned off there." })
       : null,
@@ -216,12 +220,13 @@ function inboxBatches(queue) {
 
 function waiting(queue) {
   const total = queue.queued_total;
-  if (!total) return [el("p", { class: "muted", text: "Nothing is waiting." })];
+  const title = total ? t("queue.section.next_count", { n: total.toLocaleString("en") }) : t("queue.section.next");
+  if (!total) return [heading(title, "queue.section-next"), el("p", { class: "muted", text: "Nothing is waiting." })];
   const shown = queue.queued.slice(0, pages * PAGE);
   const more = queue.queued.length - shown.length;
   const beyond = total - queue.queued.length;
   return [
-    el("h2", { class: "queue-heading", text: `Waiting (${total.toLocaleString("en")})` }),
+    heading(title, "queue.section-next"),
     ...waitingRows(shown),
     more
       ? el("button", {
@@ -240,36 +245,46 @@ function waiting(queue) {
   ];
 }
 
+// "Today" is the phone's calendar day at the gateway's time. The PC sends its last 20 finished jobs, so older ones
+// stay reachable (Retry) under "Earlier".
 function finished(jobs) {
-  if (!jobs.length) return [];
-  const when = new Date(nowAtPc()).toISOString();
+  const when = new Date(nowAtPc());
+  const today = (job) => new Date(job.at).toDateString() === when.toDateString();
+  const finishedRow = (job) => {
+    const failed = job.status === "failed";
+    return row(
+      { ...job, label: `${failed ? "!" : "✓"} ${job.label}` },
+      [failed ? "failed" : "", ago(job.at, when.toISOString())],
+      failed ? [button("Retry", "retry", job.job)] : [],
+    );
+  };
+  const done = jobs.filter(today);
+  const earlier = jobs.filter((job) => !today(job));
   return [
-    el("h2", { class: "queue-heading", text: "Finished" }),
-    ...jobs.map((job) => {
-      const failed = job.status === "failed";
-      return row(
-        { ...job, label: `${failed ? "!" : "✓"} ${job.label}` },
-        [failed ? "failed" : "", ago(job.at, when)],
-        failed ? [button("Retry", "retry", job.job)] : [],
-      );
-    }),
+    heading(t("queue.section.done"), "queue.section-done"),
+    ...(done.length ? done.map(finishedRow) : [el("p", { class: "muted", text: t("queue.none_today") })]),
+    ...(earlier.length ? [heading(t("queue.section.earlier"), "queue.earlier", "h3"), ...earlier.map(finishedRow)] : []),
   ];
 }
 
-function queueNodes(kept) {
+// ``rows``: what the other features put in the tab; it belongs between the PC and what waits on it.
+function queueNodes(kept, line, rows) {
   const queue = kept.body;
   const pause = queue.paused
     ? button("Resume queue", "resume", null, { class: "wide primary" })
     : button("Pause queue", "pause", null, { class: "wide" });
   return [
+    heading(t("queue.section.pc"), "queue.section-pc"),
+    el("p", { class: "muted", id: "queue-pc", text: line }),
     queue.paused ? el("p", { class: "warning-title", text: "The queue is paused." }) : null,
     HELD[queue.held] ? el("p", { class: "warning-title", text: HELD[queue.held] }) : null,
     queue.held_reason ? el("p", { class: "muted", text: `Reason: ${queue.held_reason}.` }) : null,
     queue.held === "video" ? button("Try again", "try_again", null, { class: "wide primary" }) : null,
     runningRow(queue.running),
     pause,
-    ...inboxBatches(queue),
+    ...rows,
     ...waiting(queue),
+    ...inboxBatches(queue),
     ...finished(queue.finished),
   ];
 }
@@ -283,12 +298,13 @@ function draw() {
   const signature = JSON.stringify([kept?.revision, known, allowed, line, away(), busy, pages, minute]);
   if (signature === drawn) return;
   drawn = signature;
+  const rows = slots.render("queue.rows");
   let body;
   if (!known) body = [el("p", { class: "muted", text: "The PC is not reachable from this phone." })];
   else if (!allowed) body = [el("p", { class: "muted", text: "This phone is not allowed to queue, so it is not shown the PC's queue." })];
   else if (!kept) body = [el("p", { class: "muted", text: "The PC has not sent its queue yet. It does once the app there is up to date and on." })];
-  else body = [el("p", { class: "muted", id: "queue-pc", text: line }), ...queueNodes(kept)];
-  show("Queue", false, ...body, ...slots.render("queue.rows"));
+  else body = queueNodes(kept, line, rows);
+  show("Queue", false, ...body, ...(known && allowed && kept ? [] : rows));
 }
 
 export async function render(params, view) {

@@ -31,7 +31,6 @@ export const core =
     "not_allowed": "This phone is not allowed to review.",
     "offline": "Offline: could not reach the PC.", "unreachable": "Could not reach the PC.",
     "tab": { "create": "Create", "queue": "Queue", "more": "More" },
-    "queue_soon": "Seeing and steering the PC's queue is coming soon.",
     "tabs": "Sections",
     "view": "View", "list": "List", "grid": "Grid", "thumbnail_size": "Thumbnail size",
     "smaller_thumbnails": "Smaller thumbnails", "larger_thumbnails": "Larger thumbnails",

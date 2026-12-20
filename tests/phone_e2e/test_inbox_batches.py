@@ -128,4 +128,4 @@ def test_hold_all_batches_is_said_and_a_pc_without_batches_shows_nothing(phone, 
         what="the batch rows gone with the field",
         page=phone,
     )
-    expect(phone.get_by_role("heading", name="Waiting (2)")).to_be_visible()
+    expect(phone.get_by_role("heading", name="Up next on the PC (2)")).to_be_visible()

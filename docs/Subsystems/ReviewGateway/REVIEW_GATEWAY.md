@@ -988,8 +988,8 @@ browser, not on a phone. The control routes and catalog sections it reads are P0
 and while pairing. Review and Lanes come from their features through the `nav.tabs` slot; `setTabCount(id, n)` puts a
 count on a tab (the Lanes total). PHONE-NAV (owner, 2026-11-29) gave Lanes the tab next to Review and moved Rate to a
 **To rate** row under More; `#/rate/...` is unchanged and belongs to the More tab, and "Back" from its list returns to
-where it was opened. Create and Queue say "coming
-soon" (P8 replaced Queue's, section 15); Queue also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has **To rate**, Recipes and, for a
+where it was opened. Create says "coming
+soon"; Queue (section 15) also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has **To rate**, Recipes and, for a
 phone paired for it, **Update the PC…**, with Settings last. The home screen is unchanged and keeps its own buttons. "Back" from a screen
 opened from a tab's screen returns to that tab.
 
@@ -1049,7 +1049,7 @@ there), `no_change`, `operation_unsupported`, `provenance_unverified`, `app_busy
 queued job's priority, so this moves the job to the front of its priority, behind any higher-priority work.
 
 **The phone** (`static/features/queue/`) takes over `#/queue`, reads the section every five seconds while the tab is
-open, shows waiting jobs 20 at a time, and then renders `queue.rows` (the waiting list). Cancelling the running job, and
+open. Sections (PHONE-UX-14B): The PC, `queue.rows` (Sent), Up next (20 a page), Done today, then Earlier. Cancelling the running job, and
 any operation with a warning, shows the PC's summary first; the others confirm themselves. Buttons are off while one
 operation is being asked and while the PC is away. Queue operations are not saved in the outbox.
 
