@@ -37,12 +37,28 @@ async function showQueue(params, view) {
   show(t("core.tab.queue"), false, ...slots.render("queue.rows")); // the queue feature's screen replaces this one
 }
 
+// PHONE-UX-19A: what More holds, by purpose. A row says its group; a group with nothing in it is not drawn (nor is one
+// whose only row takes itself away later: core.css).
+const GROUPS = ["improve", "pc", "phone"];
+
+function moreGroups(rows) {
+  const groups = GROUPS.map((group) => [group, rows.filter((found) => found.group === group).map((found) => found.row)]);
+  return groups
+    .filter(([, own]) => own.length)
+    .map(([group, own]) => {
+      const name = t(`core.more_group.${group}`);
+      const heading = el("h2", { class: "group-heading", text: name });
+      return el("section", { class: "more-group", "aria-label": name, hook: `core.more-${group}` }, [heading, ...own]);
+    });
+}
+
 async function showMore(params, view) {
   await loadScopes();
   if (!view.alive()) return;
   const settings = settingsLink();
   settings.className = "wide";
-  show(t("core.tab.more"), false, ...slots.render("more.rows"), settings); // Settings stays last, as on the home screen
+  const rows = slots.render("more.rows").filter((found) => found.row);
+  show(t("core.tab.more"), false, ...moreGroups([...rows, { group: "phone", row: settings }])); // Settings stays last
 }
 
 // Before the features register, so that a feature's own screen replaces the one here.

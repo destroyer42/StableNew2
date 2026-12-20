@@ -21,7 +21,7 @@ export default {
       const button = entry(() => button.remove());
       return button;
     };
-    slots.contribute("more.rows", shown);
+    slots.contribute("more.rows", () => ({ group: "improve", row: shown() }));
     slots.contribute("home.top", shown);
   },
 };

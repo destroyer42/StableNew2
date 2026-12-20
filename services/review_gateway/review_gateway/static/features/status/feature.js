@@ -15,7 +15,7 @@ export default {
   start({ bus, slots }) {
     slots.contribute("home.top", ({ status }) => statusLines(status));
     slots.contribute("home.bottom", () => updateLink());
-    slots.contribute("more.rows", () => updateLink());
+    slots.contribute("more.rows", () => ({ group: "pc", row: updateLink() }));
     bus.on("app:started", () => location.hash.replace(/^#\/?/, "") && fetchLine());
     bus.on("app:refresh", fetchLine);
     bus.on("live:changed", (topics) => (topics.includes("status") || topics.includes("actions")) && fetchLine());

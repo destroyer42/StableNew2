@@ -206,6 +206,8 @@ body:has(.triage) #tabs { display: none; }
 .covers img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 0.4rem; background: var(--line); }
 
 .wide { width: 100%; min-height: var(--target-large); margin-bottom: var(--s3); }
+.group-heading { margin: var(--s4) 0 var(--s2); font-size: var(--text-m); }
+.more-group:not(:has(button:not([hidden]))) { display: none; }
 
 /* toolbars and badges: shared */
 .tools { display: flex; gap: var(--s2); margin-bottom: var(--s3); }
