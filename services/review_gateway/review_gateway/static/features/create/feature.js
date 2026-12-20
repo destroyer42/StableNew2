@@ -5,6 +5,7 @@
 import { refreshSection } from "../../core/catalog.js";
 import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
+import { itemCard, showFromItem } from "./fromitem.js";
 import { packsCard, showPack, showPacks } from "./packs.js";
 
 async function sync() {
@@ -19,6 +20,7 @@ export default {
   id: "create",
   order: 69, // its card declares order 69 itself: after Clip lab (65) and Learning tests (68)
   routes: [
+    { pattern: "#/create/item", tab: "create", render: (params, view) => showFromItem(view), back: () => "#/create" },
     { pattern: "#/create/packs", tab: "create", render: (params, view) => showPacks(view), back: () => "#/create" },
     {
       pattern: "#/create/pack/:id",
@@ -29,6 +31,7 @@ export default {
     },
   ],
   start({ bus, slots }) {
+    slots.contribute("create.cards", itemCard);
     slots.contribute("create.cards", packsCard);
     slots.contribute("home.prepare", () => void sync());
     bus.on("app:started", sync);

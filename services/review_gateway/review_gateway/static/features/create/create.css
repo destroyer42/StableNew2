@@ -64,3 +64,11 @@
 .create-title { font-weight: 600; }
 .create-line { font-size: var(--text-s); overflow-wrap: anywhere; }
 .create-card.off { padding: var(--s2) var(--s3); border: 1px dashed var(--line); border-radius: 0.5rem; opacity: 0.6; }
+
+/* PHONE-UX-18B: From a picture or clip: the picker's tiles, and what can be done with the one picked. */
+.from-pick { position: relative; }
+.from-kind { position: absolute; left: var(--s1); bottom: var(--s1); padding: 0 var(--s1); border-radius: 0.25rem; background: var(--bg-veil); color: var(--text); font-size: var(--text-s); }
+.from-head { display: flex; align-items: center; gap: var(--s3); }
+.from-head img { width: 4rem; height: 4rem; object-fit: cover; border-radius: 0.5rem; }
+.from-choices { display: flex; flex-direction: column; gap: var(--s2); }
+.from-choices .create-card { margin: 0; }
