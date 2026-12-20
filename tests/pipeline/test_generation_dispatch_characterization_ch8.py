@@ -312,3 +312,25 @@ def test_a_failing_poll_is_logged_once_and_the_picture_still_arrives(monkeypatch
             "Progress polling failed for job ch8-job; cancel and stall handling may not act while this lasts",
         )
     ]
+
+
+def test_a_direct_request_after_a_cancelled_or_stalled_one_starts_clean(
+    monkeypatch, caplog
+) -> None:
+    """The upscale stage calls ``_generate_images`` directly, so only the teardown can clear the earlier state."""
+
+    rig = _Rig()
+    pipeline = _pipeline(monkeypatch, rig)
+    token = _Token()
+    with pytest.raises(PipelineStageError):  # stalls, and WebUI is restarted
+        _generate(pipeline, cancel_token=token)
+    token.cancelled = True  # a late cancel of the finished request
+
+    rig.reset()
+    rig.release.set()
+    with caplog.at_level(logging.WARNING), pytest.raises(PipelineStageError):
+        pipeline._generate_images("img2img", dict(PAYLOAD))
+
+    assert [name for name, _, _ in rig.events] == ["post", "post-returned"]
+    [line] = [r.getMessage() for r in caplog.records if "outcome is unknown" in r.getMessage()]
+    assert "recovery_already_in_progress=False" in line
