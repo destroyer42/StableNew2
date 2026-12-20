@@ -90,14 +90,12 @@ from src.image_backends.forge_klein_assets import (
 from src.image_backends.forge_klein_lora import (
     FLUX1_RULE,
     KLEIN_4B_RULE,
-    ZIMAGE_TURBO_RULE,
     KleinLoraDecision,
     LoraResolver,
     LoraTag,
     RegistryLoraResolver,
     evaluate_klein_loras,
     frozen_selection_problems,
-    lora_fit_problems,
     observe_lora_consumption,
 )
 from src.image_backends.forge_klein_profile import (
@@ -117,11 +115,11 @@ from src.image_backends.forge_klein_readiness import (
     read_host_memory,
 )
 from src.image_backends.forge_module_choice import ModuleChoice, choose_modules
+from src.image_backends.forge_zimage_lora import zimage_lora_selection
 from src.image_backends.forge_zimage_profile import (
     ZImageProfile,
     ZImageProfileError,
     is_zimage_transformer_name,
-    split_zimage_loras,
     validate_zimage_adetailer,
     validate_zimage_config,
     validate_zimage_img2img,
@@ -129,7 +127,6 @@ from src.image_backends.forge_zimage_profile import (
     validate_zimage_upscale,
     verify_zimage_dispatch_state,
     zimage_chain_allowed,
-    zimage_lora_decisions,
     zimage_size_allowed,
 )
 from src.image_backends.image_backend_types import (
@@ -186,23 +183,6 @@ class ForgeUnqualifiedModelError(ForgeUnsupportedIntentError):
         super().__init__(
             f"{readiness.summary()} Generation was not dispatched and the Forge module selection was not changed."
         )
-
-
-def _zimage_lora_selection(
-    profile: ZImageProfile, prompt: str, resolver: Callable[[], LoraResolver]
-) -> tuple[list[str], tuple[KleinLoraDecision, ...], tuple[LoraTag, ...]]:
-    """The Z-Image LoRAs of a prompt and why any is refused, in the evidence shape every profile LoRA uses.
-
-    ``resolver`` is only called for a name outside the profile's pins, so a pinned-only job never reads the registry.
-    """
-
-    if not profile.max_loras:
-        return [], (), ()
-    tags = split_zimage_loras(prompt)[0]
-    pins = {asset.logical_name for asset in profile.loras}
-    needs_evidence = profile.admits_named_loras and any(tag.name not in pins for tag in tags)
-    decisions = zimage_lora_decisions(profile, tags, resolver() if needs_evidence else None)
-    return lora_fit_problems(decisions, ZIMAGE_TURBO_RULE), decisions, tags
 
 
 def _selection_from_config(config: Mapping[str, Any]) -> Any:
@@ -397,7 +377,7 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         ):
             validate_zimage_njr(njr, stage_names)
             if isinstance(profile, ZImageProfile):
-                refused = _zimage_lora_selection(
+                refused = zimage_lora_selection(
                     profile, str(njr.positive_prompt or ""), self._resolver
                 )[0]
                 if refused:
@@ -516,7 +496,7 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             return
         if isinstance(profile, ZImageProfile):
             # validate_zimage_config above judged the tags; the served bytes are verified before dispatch.
-            lora_problems, decisions, tags = _zimage_lora_selection(
+            lora_problems, decisions, tags = zimage_lora_selection(
                 profile, request.prompt, self._resolver
             )
         else:

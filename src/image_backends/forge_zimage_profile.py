@@ -15,16 +15,8 @@ from types import MappingProxyType
 from typing import Any
 
 from src.assets.zimage_lora_pins import ZIMAGE_V3_LORA_FILES
-from src.image_backends.forge_klein_lora import (
-    ZIMAGE_TURBO_RULE,
-    KleinLoraDecision,
-    KleinLoraStatus,
-    LoraResolver,
-    LoraTag,
-    resolver_for_rule,
-    unavailable_decision,
-)
 from src.image_backends.forge_klein_profile import KleinAsset, KleinProfileError, _model_key
+from src.image_backends.forge_zimage_lora import split_zimage_loras, zimage_lora_problems
 
 
 class ZImageProfileError(KleinProfileError):
@@ -489,83 +481,6 @@ def _is_transformer_of(profile: ZImageProfile, name: str | None) -> bool:
 
 
 #: The one tag spelling Forge applies; any other ``<...>`` token stays in the text and is refused with it.
-_LORA_TAG = re.compile(r"<lora:([^<>:]+):([0-9]*\.?[0-9]+)>")
-
-
-def split_zimage_loras(prompt: str) -> tuple[tuple[LoraTag, ...], str]:
-    """The ``<lora:name:strength>`` tags of a prompt, and the text without them."""
-
-    text = str(prompt or "")
-    tags = tuple(LoraTag(match[1], float(match[2])) for match in _LORA_TAG.finditer(text))
-    return tags, _LORA_TAG.sub(" ", text)
-
-
-def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
-    """Why ``profile`` refuses these LoRA tags (empty when it admits them). Nothing is dropped or clamped."""
-
-    problems: list[str] = []
-    if len(tags) > profile.max_loras:
-        problems.append(
-            f"{len(tags)} LoRAs are requested but this profile admits at most {profile.max_loras}"
-        )
-    names = [tag.name for tag in tags]
-    for name in sorted(
-        {name for name in names if names.count(name) > 1}
-    ):  # a repeat would stack past the bound
-        problems.append(f"LoRA '{name}' is requested more than once")
-    pinned = [asset.logical_name for asset in profile.loras]
-    low, high = profile.lora_strength_range
-    for tag in tags:
-        spelled = next((name for name in pinned if name.lower() == tag.name.lower()), tag.name)
-        if profile.admits_named_loras and spelled != tag.name:
-            problems.append(f"LoRA '{tag.name}' must be written exactly as '{spelled}'")
-        if tag.name not in pinned and not profile.admits_named_loras:
-            problems.append(
-                f"LoRA '{tag.name}' is not pinned for this profile (pinned: {', '.join(pinned) or 'none'})"
-            )
-        if not low <= tag.weight <= high:
-            problems.append(
-                f"LoRA '{tag.name}' strength {tag.weight:g} is outside {low:g} to {high:g}"
-            )
-    total = round(sum(tag.weight for tag in tags), 6)  # 0.8 + 0.6 is 1.4, not 1.4000000000000001
-    if len(tags) > 1 and total > profile.lora_combined_strength_max:
-        problems.append(
-            f"LoRA strengths add up to {total:g}, over the combined limit of {profile.lora_combined_strength_max:g}"
-        )
-    return problems
-
-
-def zimage_lora_decisions(
-    profile: ZImageProfile, tags: Any, resolver: LoraResolver | None
-) -> tuple[KleinLoraDecision, ...]:
-    """Pinned files by the profile's own pin (their served bytes are verified at dispatch), the rest by metadata."""
-
-    pins = {asset.logical_name: asset for asset in profile.loras}
-    source = f"{profile.profile_id}:v{profile.version}"
-    resolve = resolver_for_rule(resolver, ZIMAGE_TURBO_RULE)
-    decisions = []
-    for tag in tags:
-        pin = pins.get(tag.name)
-        if pin is not None:
-            decisions.append(
-                KleinLoraDecision(
-                    tag.name,
-                    KleinLoraStatus.COMPATIBLE,
-                    "pinned by the Z-Image profile",
-                    source,
-                    pin.filename,
-                    pin.sha256,
-                )
-            )
-        elif profile.admits_named_loras and resolve is not None:
-            decisions.append(resolve(tag.name))
-        else:
-            decisions.append(
-                unavailable_decision(tag.name, "no LoRA compatibility resolver is available")
-            )
-    return tuple(decisions)
-
-
 def _sections(config: Mapping[str, Any]) -> tuple[Mapping[str, Any], ...]:
     stage = config.get("txt2img")
     return (config, stage) if isinstance(stage, Mapping) else (config,)

@@ -163,7 +163,9 @@ def refuse_unproven_loras(njr: Any) -> None:
         return
     profile = resolve_model_profile(getattr(njr, "backend_options", None))
     kind = getattr(getattr(njr, "source", None), "kind", None)
-    judged = () if getattr(kind, "value", kind) == "learning" else getattr(njr, "lora_tags", None) or ()
+    judged = (
+        () if getattr(kind, "value", kind) == "learning" else getattr(njr, "lora_tags", None) or ()
+    )
     declared = {(str(tag.name), float(tag.weight)) for tag in judged}
     refusal = _typed_lora_refusal(profile, text, None, declared)
     if refusal:
