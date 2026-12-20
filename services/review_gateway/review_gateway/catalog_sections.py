@@ -9,6 +9,10 @@ import json
 import sqlite3
 from typing import Any
 
+from .phone_contract import SECTION_NAME
+
+#: The same names the schema allows (``catalog_section.name``).
+NAME = SECTION_NAME
 #: A technical bound on stored documents; the oldest per-pack ones are dropped first.
 MAX_SECTIONS = 500
 _PREFIX = "section:"
