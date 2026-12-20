@@ -15,7 +15,6 @@ from tests.phone_e2e.test_phone_replay_job import (
     open_review,
     open_run_again,
     receipt_settings,
-    requests,
     summary,
     unanswered,
 )
@@ -72,7 +71,9 @@ def test_a_picture_run_again_is_listed_and_asked_again(phone, gateway) -> None:
     phone.reload()
     expect(hook(phone, "create.recent-row")).to_have_count(1)
     hook(phone, "create.recent-again").click()
-    wait_for(lambda: requests(gateway, "prepare")[1:], what="a second ask", page=phone)
+    # An answered request leaves the outbox, so the second ask is the only one left there.
+    second = unanswered(gateway, "prepare", page=phone)
+    assert second["record_id"] != first["record_id"]
 
 
 def test_a_row_asks_the_ai_for_variations_at_once(phone, gateway) -> None:
