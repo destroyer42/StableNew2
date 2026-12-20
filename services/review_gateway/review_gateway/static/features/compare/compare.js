@@ -3,6 +3,7 @@
 
 import { bus } from "../../core/bus.js";
 import { el, sheet, show, toast } from "../../core/dom.js";
+import { buzz } from "../../core/haptic.js";
 import { t } from "../../core/labels.js";
 import { layoutChoices } from "../../core/itemscreen.js";
 import { finalOf, isStageGroup, memberHeld } from "../../core/groups.js";
@@ -239,7 +240,7 @@ function pick(advance, result, kept, dropped, confirmed = false) {
       ];
     }),
   );
-  if (navigator.vibrate) navigator.vibrate(15);
+  buzz();
   toast(!dropped.length ? "Both kept" : !kept.length ? "Neither kept; both go to the archive" : "Picked; the other goes to the archive");
   advance();
 }

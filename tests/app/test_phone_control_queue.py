@@ -44,6 +44,9 @@ class Host:
     on_pause_queue_v2 = AppController.on_pause_queue_v2
     on_resume_queue_v2 = AppController.on_resume_queue_v2
     move_queue_job_to_front = AppController.move_queue_job_to_front
+    move_queue_job_up = AppController.move_queue_job_up
+    move_queue_job_down = AppController.move_queue_job_down
+    move_queue_job_to_back = AppController.move_queue_job_to_back
     _refreshed_after_queue_edit = AppController._refreshed_after_queue_edit
 
     def __init__(self, jobs, calls: list[str]) -> None:
@@ -60,6 +63,9 @@ class Host:
             "on_resume_queue_v2",
             "on_cancel_job_v2",
             "on_queue_move_to_front_v2",
+            "on_queue_move_up_v2",
+            "on_queue_move_down_v2",
+            "on_queue_move_to_back_v2",
         ):
             method = MethodType(getattr(PipelineController, name), self.pipeline_controller)
             setattr(self.pipeline_controller, name, method)
@@ -97,7 +103,7 @@ class QueueEnv(ControlEnv):
         self.calls: list[str] = []
         for name in ("pause", "resume", "cancel_current", "submit_njrs"):
             recording(self.jobs, name, self.calls)
-        for name in ("move_to_front", "move_up", "move_down", "remove_many"):
+        for name in ("move_to_front", "move_to_back", "move_up", "move_down", "remove_many"):
             recording(self.jobs.job_queue, name, self.calls)
         self.app = Host(self.jobs, self.calls)
         context = ControlContext(app=self.app, ledger=self.ledger)
@@ -323,6 +329,55 @@ def test_run_next_refuses_what_is_already_next_of_its_priority(env):
     assert env.calls == []
 
 
+# -- up, down and back ------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "op, job, call, order",
+    [
+        ("move_up", "c", "move_up", ["a", "c", "b"]),
+        ("move_down", "a", "move_down", ["b", "a", "c"]),
+        ("move_back", "a", "move_to_back", ["b", "c", "a"]),
+    ],
+)
+def test_a_move_is_the_queue_panels_own_and_leaves_the_running_job(env, op, job, call, order):
+    env.add("running")
+    env.add("a", "b", "c")
+    env.start()
+
+    assert env.do(op, job)["outcome"] == "applied"
+
+    assert env.waiting() == order
+    assert env.calls == [call]
+    assert env.status("running") is JobStatus.RUNNING
+    env.runner.cancel_current.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "op, job", [("move_up", "a"), ("move_down", "b"), ("move_back", "b"), ("move_down", "touch-up")]
+)
+def test_a_move_stays_within_the_jobs_priority(env, op, job):
+    env.add("a", "b")
+    env.add("touch-up", priority=JobPriority.HIGH)
+
+    _prepared, ack = env.ask(op, job)
+
+    assert refused(ack) == ("action_unavailable", "no_change")
+    assert env.waiting() == ["touch-up", "a", "b"] and env.calls == []
+
+
+@pytest.mark.parametrize("op", ["move_up", "move_down", "move_back"])
+def test_a_job_that_has_started_is_not_moved(env, op):
+    env.add("running")
+    env.add("a", "b")
+    env.start()
+
+    _prepared, ack = env.ask(op, "running")
+
+    assert refused(ack) == ("action_unavailable", "choice_unavailable")
+    assert env.waiting() == ["a", "b"] and env.calls == []
+
+
 # -- retry ----------------------------------------------------------------------------------------------------------
 
 
@@ -530,6 +585,42 @@ def test_two_thousand_waiting_jobs_are_bounded_and_counted(env):
     assert section.truncated is True
     assert len(body["queued"]) == 50 and body["queued_total"] == 2000
     assert [job["job"] for job in body["queued"][:2]] == ["job-0000", "job-0001"]
+
+
+class Stats:
+    """The duration history: a job of one stage took 90 s; nothing else is known."""
+
+    def __init__(self, seconds: float | None) -> None:
+        self.seconds = seconds
+
+    def estimate_for_facts(self, _facts):
+        return None if self.seconds is None else (self.seconds, False)
+
+
+@pytest.mark.parametrize(
+    "seconds, time, left",
+    [
+        (90.0, "about 2 min", "2 left · about 3 min"),
+        (None, "time unknown", "2 left · time unknown"),
+    ],
+)
+def test_the_chip_and_the_times_are_the_pcs_own_words(env, seconds, time, left):
+    env.add("a", "b")
+    env.app.duration_stats_service = Stats(seconds)
+    waiting = env.jobs.job_queue.list_active_jobs_ordered()
+    env.app.app_state = SimpleNamespace(
+        runtime_status=None, running_job=None, queue_jobs=waiting, is_queue_paused=True
+    )
+
+    payload = envelope(queue_section(env.app, order=True), utc_now())
+
+    validate_def(payload, "catalog_section")
+    validate_def(payload["body"], "section_body_queue")
+    body = payload["body"]
+    assert body["chip"] == {"state": "Paused", "left": left} and body["moves"] is True
+    assert [job["time"] for job in body["queued"]] == [time, time]
+    older = body_of(env)
+    assert not {"chip", "moves"} & set(older) and all("time" not in job for job in older["queued"])
 
 
 def test_the_section_is_built_less_often_while_no_phone_has_been_there(env):

@@ -56,9 +56,10 @@ const UPDATE_POLL_MS = 5000;
 const shortSha = (sha) => (sha ? sha.slice(0, 10) : "unknown");
 
 function queueText(queue) {
-  const waiting = queue.queued ? `, ${queue.queued} queued` : "";
-  const state = { idle: "idle", running: "running a job", paused: "paused", held: "held", unknown: "unknown" }[queue.state];
-  return `Queue: ${state || queue.state}${waiting}`;
+  const waits = queue.state === "idle" && queue.queued; // the PC's chip calls jobs that wait while nothing runs "Waiting"
+  const state = t(`status.queue_state.${waits ? "waiting" : queue.state}`);
+  const line = t("status.queue_line", { state });
+  return queue.queued ? `${line} · ${t("status.queue_left", { n: queue.queued })}` : line;
 }
 
 // PHONE-FAST: every phone sees whether the PC is there and its queue. PHONE-NAV (owner, 2026-11-29): that is one small

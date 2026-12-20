@@ -18,7 +18,12 @@ from src.app.phone_control.plan import ControlContext, Section
 from src.app.review_gateway_protocol import parse_timestamp, scrub_text, utc_now, utc_text
 from src.app.site_phone_queue import PHONE_SUBMISSION
 from src.controller.video_backend_hold import HOLD_REMEDY, video_backend_hold_info
-from src.gui.view_contracts.job_summary_contract import size_and_amount
+from src.gui.view_contracts.job_summary_contract import (
+    estimate_job,
+    format_estimate,
+    size_and_amount,
+)
+from src.gui.view_contracts.queue_chip_state import queue_chip_of
 from src.pipeline.job_models_v2 import NormalizedJobRecord, SourceKind, WorkloadKind
 from src.queue.job_model import Job, JobPriority, JobStatus
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
@@ -40,6 +45,9 @@ INBOX_FEATURE = "queue_inbox"
 #: VIDEO-BACKEND-HOLD-RECHECK: the gateway part that takes ``held: "video"`` (with ``held_reason``) and the ``try_again``
 #: queue op. An older gateway is sent ``held: "gpu"``, the line it knows.
 VIDEO_HOLD_FEATURE = "queue_video_hold"
+#: PHONE-QUEUE-REORDER: the gateway part that takes ``moves``, ``chip`` and each waiting job's ``time`` in the queue
+#: section. ``moves`` says that this PC takes the ``move_up``, ``move_down`` and ``move_back`` queue ops.
+ORDER_FEATURE = "queue_order"
 PHONE_SEEN_WITHIN = timedelta(minutes=10)
 QUIET_EVERY = timedelta(seconds=60)
 
@@ -48,6 +56,8 @@ _LABEL_LIMIT = 120
 _DETAIL_LIMIT = 160
 _STAGE_LIMIT = 60
 _REASON_LIMIT = 300
+_TIME_LIMIT = 40
+_CHIP_LIMIT = 80
 #: Idle-GPU inbox batches shown on the phone; more than this many waiting for one idle PC is not a normal day.
 BATCHES_SHOWN = 20
 _INBOX_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
@@ -236,13 +246,15 @@ def queue_section(
     runtime: bool = False,
     inbox: bool = False,
     video: bool = False,
+    order: bool = False,
 ) -> Section | None:
     """The snapshot now, or ``None`` when the application has no job service.
 
     ``batch`` (PB-5): the gateway takes ``batch_cancel``, which says this PC cancels the waiting jobs of a batch.
     ``runtime``: the gateway shows a runtime admission hold and its reason.
     ``inbox`` (IG-5): the gateway takes ``batches``; added only while the idle-batch inbox is on.
-    ``video``: the gateway shows ``held: "video"`` (ComfyUI did not start, GPU looks fine) and offers Try again."""
+    ``video``: the gateway shows ``held: "video"`` (ComfyUI did not start, GPU looks fine) and offers Try again.
+    ``order``: the gateway takes the queue chip's words, a time for each waiting job and ``moves``."""
 
     service = getattr(app, "job_service", None)  # read through: it may be replaced
     if service is None:
@@ -257,13 +269,15 @@ def queue_section(
         and (running is None or job.job_id != running.job_id)
         and _JOB_ID.fullmatch(job.job_id)
     ]
-    queued = [
-        {
-            **_entry(job.job_id, _live_record(job)),
-            "priority": JobPriority(job.priority).name.lower(),
-        }
-        for job in waiting[:QUEUED_SHOWN]
-    ]
+    stats = getattr(app, "duration_stats_service", None)
+    queued = []
+    for job in waiting[:QUEUED_SHOWN]:
+        record = _live_record(job)
+        row = {**_entry(job.job_id, record), "priority": JobPriority(job.priority).name.lower()}
+        if order:
+            # The PC Queue row's own words: "time unknown" without history, never a guess.
+            row["time"] = _words(format_estimate(estimate_job(stats, record)), _TIME_LIMIT)
+        queued.append(row)
     finished = []
     for found in queue.repository.list_recent_jobs(
         statuses={JobStatus.COMPLETED, JobStatus.FAILED}, limit=FINISHED_SHOWN
@@ -289,6 +303,14 @@ def queue_section(
         body["running"] = _running_entry(app, running, stopping)
     if batch:
         body["batch_cancel"] = True
+    if order:
+        body["moves"] = True
+        if (state := getattr(app, "app_state", None)) is not None:
+            chip = queue_chip_of(state, stats, clock=False)
+            body["chip"] = {
+                "state": _words(chip.line1, _TIME_LIMIT),
+                "left": _words(chip.line2, _CHIP_LIMIT),
+            }
     if body["held"] in ("runtime", "video"):
         hold = queue.admission_hold_info() or {}
         reason = str(hold.get("reason") or "")
@@ -314,12 +336,14 @@ class QueueSectionSource:
         runtime: bool = False,
         inbox: bool = False,
         video: bool = False,
+        order: bool = False,
     ) -> None:
         self._context = context
         self._batch = batch
         self._runtime = runtime
         self._inbox = inbox
         self._video = video
+        self._order = order
         self._clock = clock
         self._built: datetime | None = None
 
@@ -344,6 +368,7 @@ class QueueSectionSource:
             runtime=self._runtime,
             inbox=self._inbox,
             video=self._video,
+            order=self._order,
         )
         if section is None:
             return ()
@@ -355,6 +380,7 @@ __all__ = [
     "BATCH_CANCEL_FEATURE",
     "BATCHES_SHOWN",
     "INBOX_FEATURE",
+    "ORDER_FEATURE",
     "RUNTIME_HOLD_FEATURE",
     "VIDEO_HOLD_FEATURE",
     "BUILD_EVERY",

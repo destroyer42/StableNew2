@@ -6,6 +6,7 @@ import { unitDecision } from "../../core/groups.js";
 import { t } from "../../core/labels.js";
 import { QUEUE_KEY, readList, REJECTED_KEY } from "../../core/outbox.js";
 import { readPages } from "../../core/pages.js";
+import { forgetPlace } from "../../core/place.js";
 import { leaving } from "../../core/router.js";
 import { currentTriage, itemsOf, setFilter } from "../../core/store.js";
 import { isStream, runName } from "../../core/text.js";
@@ -57,6 +58,7 @@ export function updateSummary() {
 
 export function showSummary(triage) {
   const { runId } = triage;
+  forgetPlace();
   let target = "#/";
   const go = () => {
     setFilter("todo");

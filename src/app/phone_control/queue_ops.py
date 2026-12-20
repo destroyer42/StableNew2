@@ -8,6 +8,8 @@ One operation on the one queue, each through the call the desktop already uses; 
   never touches a job that has started;
 * ``run_next``: ``AppController.move_queue_job_to_front``, the desktop's move to the front of the job's own
   priority. No priority changes, nothing passes higher-priority work and the running job is not stopped;
+* ``move_up``, ``move_down`` and ``move_back`` (PHONE-QUEUE-REORDER): the Queue panel's Up, Down and Back buttons,
+  through the same controller calls; like ``run_next`` they stay within the job's own priority;
 * ``retry`` of a failed job: a Replay (``compile_replay_intent``), admitted by ``GatewayActions`` like every phone
   job, through ``admit_phone_records`` into ``JobService.submit_njrs``;
 * ``pause`` and ``resume``: ``AppController.on_pause_queue_v2`` and ``on_resume_queue_v2``;
@@ -39,6 +41,7 @@ from src.app.phone_control.sections_queue import (
     BATCH_CANCEL_FEATURE,
     BUILD_EVERY,
     INBOX_FEATURE,
+    ORDER_FEATURE,
     RUNTIME_HOLD_FEATURE,
     VIDEO_HOLD_FEATURE,
     QueueSectionSource,
@@ -65,7 +68,17 @@ from src.queue.batch_projection import snapshot_metadata
 from src.queue.job_model import Job, JobStatus
 
 #: Operations on one job (``target.job``) and on the whole queue (an empty target).
-JOB_OPS = frozenset({"cancel", "run_next", "retry"})
+JOB_OPS = frozenset({"cancel", "run_next", "retry", "move_up", "move_down", "move_back"})
+#: PHONE-QUEUE-REORDER: the desktop call of each move, its title and what it says. Front is ``run_next``.
+MOVES: Mapping[str, tuple[str, str, str]] = {
+    "move_up": ("move_queue_job_up", "Move up", "It moves one place up."),
+    "move_down": ("move_queue_job_down", "Move down", "It moves one place down."),
+    "move_back": (
+        "move_queue_job_to_back",
+        "Move to the back",
+        "It moves behind the other waiting jobs of its priority.",
+    ),
+}
 QUEUE_OPS = frozenset({"pause", "resume"})
 #: IG-5: operations on one idle-GPU inbox batch (``target.batch``); ``resume`` with no target stays the queue's own.
 INBOX_OPS = frozenset({"hold", "resume"})
@@ -394,6 +407,38 @@ def _run_next(app: Any, service: Any, job_id: str) -> CompiledAction:
     )
 
 
+def _move(app: Any, service: Any, op: str, job_id: str) -> CompiledAction:
+    """Up, Down or Back, as the Queue panel does it: within the waiting jobs of the job's own priority."""
+
+    call, title, line = MOVES[op]
+
+    def place() -> tuple[Job, bool]:
+        """The waiting job, and whether it is already at that end of its priority."""
+
+        waiting = _waiting(service)
+        job = next((job for job in waiting if job.job_id == job_id), None)
+        if job is None:
+            raise ActionRefused("choice_unavailable")  # started, finished or removed
+        level = [other for other in waiting if other.priority == job.priority]
+        return job, level[0 if op == "move_up" else -1] is job
+
+    job, at_end = place()
+    if at_end:
+        raise ActionRefused("no_change")
+
+    def move() -> None:
+        if not getattr(app, call)(job_id) and not place()[1]:
+            raise ActionRefused("operation_unsupported")
+
+    return _change(
+        op,
+        title,
+        (_label(job), line, "The running job is not stopped."),
+        (job_id,),
+        lambda: _on_ui(app, move),
+    )
+
+
 def _retry(service: Any, job_id: str) -> CompiledAction:
     entry = service.job_queue.repository.get_job(job_id)
     if entry is None:
@@ -455,6 +500,8 @@ class QueueOpHandler(ControlHandler):
             return _cancel(app, service, str(job_id))
         if op == "run_next":
             return _run_next(app, service, str(job_id))
+        if op in MOVES:
+            return _move(app, service, op, str(job_id))
         return _retry(service, str(job_id))
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
@@ -488,10 +535,19 @@ class QueueOpHandler(ControlHandler):
                 QueueSectionSource(context, batch=True, runtime=True, inbox=True, video=True),
                 BUILD_EVERY,
                 feature=VIDEO_HOLD_FEATURE,
+                without=ORDER_FEATURE,
+            ),
+            # PHONE-QUEUE-REORDER: the chip's words, each job's time and ``moves``, for a gateway that lists them.
+            SectionSource(
+                QueueSectionSource(
+                    context, batch=True, runtime=True, inbox=True, video=True, order=True
+                ),
+                BUILD_EVERY,
+                feature=ORDER_FEATURE,
             ),
         )
 
 
 HANDLER = QueueOpHandler()
 
-__all__ = ["HANDLER", "HOLD_OPS", "INBOX_OPS", "JOB_OPS", "QUEUE_OPS", "QueueOpHandler"]
+__all__ = ["HANDLER", "HOLD_OPS", "INBOX_OPS", "JOB_OPS", "MOVES", "QUEUE_OPS", "QueueOpHandler"]
