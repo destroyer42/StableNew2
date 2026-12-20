@@ -3,12 +3,14 @@
     python -m tools.qualification.char_views.clips --dry-run
     python -m tools.qualification.char_views.clips --approve
     python -m tools.qualification.char_views.clips --to-inbox --source-root ROOT [--owner-plan]
+    python -m tools.qualification.char_views.clips --collect --jobs-db DB
     python -m tools.qualification.char_views.clips --build-sitting VIDEOS.json [--register]
     python -m tools.qualification.char_views.clips --verdict
 
 ``--dry-run`` uses grey stand-in pictures, validates the batch with the app's own validator into a preview folder and writes
 nothing to the live inbox. ``--approve`` turns the stills sitting's Yes answers (and the pictures already approved in the
-plan) into ``approved.json``. ``VIDEOS.json`` maps each clip key (see ``inbox.json``) to its finished video file. Which arm
+plan) into ``approved.json``. ``--collect`` reads the finished jobs back by id, read-only, and writes ``VIDEOS.json`` in the
+work folder: each clip key (see ``inbox.json``) and its un-smoothed video file. It refuses while a job is unfinished. Which arm
 is which stays in ``inbox.json`` and ``char-views-clips.key.json``, both outside the sitting folder.
 """
 
@@ -32,6 +34,8 @@ from tools.qualification.char_views import stills as stills_mod
 
 TASK_ID = "char-views-clips"
 Encoder = Callable[[Path, Path], bool]
+Reader = Callable[[list[str]], list[dict[str, Any]]]
+Probe = Callable[[Path], tuple[int, int, int]]
 
 
 def _fit(source: Path, size: list[int], target: Path) -> Path:
@@ -168,6 +172,62 @@ def hand_over(
     work.mkdir(parents=True, exist_ok=True)
     record_file.write_text(json.dumps(record, indent=1), encoding="utf-8")
     return record
+
+
+def _video_of(row: Mapping[str, Any]) -> str:
+    """The un-smoothed clip the job recorded, or an empty string."""
+
+    metadata = (row.get("result") or {}).get("metadata") or {}
+    artifact = (metadata.get("diagnostics_descriptor") or {}).get("primary_artifact") or {}
+    return str(artifact.get("primary_path") or "")
+
+
+def collect(
+    plan: Mapping[str, Any], work: Path, *, read: Reader, probe: Probe
+) -> tuple[dict[str, str], dict[str, str]]:
+    """``(videos, failed)`` by clip key, also written to ``VIDEOS.json``. The warm-up clip is thrown away."""
+
+    record_file = work / "inbox.json"
+    if not record_file.is_file():
+        raise plan_mod.Refused(f"no clips were handed over from {work}")
+    record = json.loads(record_file.read_text(encoding="utf-8"))
+    if record["plan_digest"] != plan_mod.digest(plan):
+        raise plan_mod.Refused("the clips were handed over for another plan")
+    rows = read([job["job_id"] for job in record["jobs"]])
+    waiting = [r["status"] for r in rows if r["status"] in ("queued", "running", "not_admitted")]
+    if waiting:
+        raise plan_mod.Refused(
+            f"{len(waiting)} of {len(rows)} jobs are not finished ({', '.join(sorted(set(waiting)))})"
+        )
+    wanted = (*plan["clips"]["size"], plan["clips"]["frames"])
+    videos: dict[str, str] = {}
+    failed: dict[str, str] = {}
+    for job, row in zip(record["jobs"], rows, strict=True):
+        if job["key"].endswith("_warmup"):
+            continue
+        path = _video_of(row)
+        if row["status"] != "completed":
+            failed[job["key"]] = f"{row['status']}: {str(row.get('error_message') or '')[:200]}"
+        elif not path or not Path(path).is_file():
+            failed[job["key"]] = "the job recorded no video file that still exists"
+        elif (found := probe(Path(path))) != wanted:
+            failed[job["key"]] = f"width, height and frames are {found}, the plan says {wanted}"
+        else:
+            videos[job["key"]] = path
+    (work / "VIDEOS.json").write_text(json.dumps(videos, indent=1), encoding="utf-8")
+    return videos, failed
+
+
+def _probe(path: Path) -> tuple[int, int, int]:
+    """Width, height and frame count; zeros for a file that cannot be read, so one bad clip does not stop the rest."""
+
+    from src.video.movie_assembly_compiler import MovieAssemblyAdmissionError, probe_video
+
+    try:
+        facts = probe_video(path)
+    except MovieAssemblyAdmissionError:
+        return 0, 0, 0
+    return facts.width, facts.height, round(facts.duration_seconds * (facts.fps or 0))
 
 
 def build_sitting(
@@ -320,11 +380,12 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     mode = p.add_mutually_exclusive_group(required=True)
-    for flag in ("dry-run", "approve", "to-inbox", "verdict"):
+    for flag in ("dry-run", "approve", "to-inbox", "collect", "verdict"):
         mode.add_argument(f"--{flag}", action="store_true")
     mode.add_argument("--build-sitting", metavar="VIDEOS.json")
     p.add_argument("--workdir", default=str(stills_mod.WORK))
     p.add_argument("--source-root", default="")
+    p.add_argument("--jobs-db", default="")
     p.add_argument("--inbox-root", default="")
     p.add_argument("--owner-plan", action="store_true")
     p.add_argument("--register", action="store_true")
@@ -359,6 +420,18 @@ def main(argv: list[str] | None = None) -> int:
                 owner_plan=args.owner_plan,
             )
             print(f"{len(record['jobs'])} jobs written to {record['file']}")
+        elif args.collect:
+            if not args.jobs_db:
+                raise plan_mod.Refused("--collect needs --jobs-db")
+            videos, failed = collect(
+                plan,
+                work,
+                read=lambda ids: inbox_batch.read_results(args.jobs_db, ids),
+                probe=_probe,
+            )
+            print(f"{len(videos)} clips fine, {len(failed)} failed: {work / 'VIDEOS.json'}")
+            for name, why in failed.items():
+                print(f"  failed {name}: {why}")
         elif args.build_sitting:
             videos = json.loads(Path(args.build_sitting).read_text(encoding="utf-8"))
             spec = build_sitting(plan, approved(), videos, work)
