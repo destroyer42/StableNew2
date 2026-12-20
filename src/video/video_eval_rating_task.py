@@ -430,7 +430,8 @@ def _check_files(spec: RatingSpec) -> None:
 def register_rating_task(data: Mapping[str, Any], folder: str | Path) -> Path:
     """Register one sitting: validate it, check its files and write ``<folder>/<task_id>.json``.
 
-    Registering the same content again is a no-op; different content under a used id is refused.
+    Registering the same content again is a no-op; different content under a used id is refused.  The time it was made
+    (``created_at``, stamped on every call) is not content.
     """
 
     spec = validate_spec(dict(data))
@@ -440,7 +441,7 @@ def register_rating_task(data: Mapping[str, Any], folder: str | Path) -> Path:
     _need(len(encoded) <= _SPEC_LIMIT, "the rating set is too large")
     if target.exists():
         _need(
-            json.loads(target.read_bytes()) == dict(data),
+            {**json.loads(target.read_bytes()), "created_at": data.get("created_at")} == dict(data),
             f"{target.name} is already registered with other content; use a new task_id",
         )
         return target
