@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 
 import pytest
 from review_gateway.contract import Contract
+from review_gateway.start import CONTROL_SECTIONS
 from review_gateway.static_files import load_static
 
 from tests.review_gateway_service.conftest import GATEWAY_ROOT, SCHEMA_PATH
@@ -514,6 +515,14 @@ def test_start_answers_every_part_of_home_in_one_call(rig) -> None:
     assert body["catalog"]["catalog"] is None and body["catalog"]["version"]
     assert set(body["controls"]) == {"settings"}
     assert body["controls"]["settings"]["name"] == "settings"
+
+
+def test_the_phone_and_the_gateway_name_the_same_start_sections() -> None:
+    """PHONE-UX-21-SECTIONS: core/start.js repeats the gateway's list; a name missing there is asked for twice."""
+
+    script = (STATIC / "core" / "start.js").read_text(encoding="utf-8")
+    listed = script.split("const SECTIONS = [", 1)[1].split("]", 1)[0]
+    assert tuple(re.findall(r'"([a-z_]+)"', listed)) == CONTROL_SECTIONS
 
 
 def test_start_gives_a_phone_without_review_its_session_and_nothing_else(rig) -> None:
