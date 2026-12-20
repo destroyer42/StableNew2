@@ -134,7 +134,7 @@ def test_the_left_handed_layout_moves_the_buttons_and_keeps_the_swipes(
     ready(phone)
 
     assert place("triage.keep") < place("triage.delete")
-    check_room(phone, size[1], "left-handed")
+    check_room(phone, size[1], "left-handed", choices=("keep", "favorite", "delete"))
     assert phone.evaluate(CUT) == []
     swipe(phone, 220, 0)  # right still keeps
     undo, words = hook(phone, "core.undo"), hook(phone, "triage.last-word")

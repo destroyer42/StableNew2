@@ -256,10 +256,9 @@ def test_a_waiting_jobs_cancel_can_be_undone_and_then_sends_nothing(phone, gatew
     phone.set_viewport_size({"width": SIZES[0][0], "height": SIZES[0][1]})
     open_queue(phone, gateway, ordered())
     row = waiting_row(phone, 1)
-    first, cancel = (
-        hook(row, "queue.run-next").bounding_box(),
-        cancel_of(phone, 1).bounding_box(),
-    )
+    # The list may be drawn again while it is measured: a button that is just gone has no box.
+    box = lambda one: wait_for(one.bounding_box, what="the button's place", page=phone)  # noqa: E731
+    first, cancel = box(hook(row, "queue.run-next")), box(cancel_of(phone, 1))
     assert cancel["x"] - (first["x"] + first["width"]) > 60, "Cancel job is away from Run next"
     assert cancel["height"] >= 43.5 and cancel["x"] + cancel["width"] <= SIZES[0][0]
 
