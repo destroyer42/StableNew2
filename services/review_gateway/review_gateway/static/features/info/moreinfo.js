@@ -193,7 +193,7 @@ export function infoPanel(item, other, slots = null) {
       ...lines(side).map(([name, value]) => el("p", { text: `${name}: ${value}` })),
       prompt ? el("p", { text: `Prompt text: ${prompt}` }) : null,
       block,
-      el("a", { href: mediaUrl(side, "original"), target: "_blank", rel: "noopener", text: "Open full size" }),
+      el("a", { href: mediaUrl(side, "original"), target: "_blank", rel: "noopener", text: side.kind === "video" ? "Open original" : "Open full size", hook: "info.original" }),
     ];
   };
   const panel = el("div", { class: "info moreinfo", hidden: "", hook: "info.panel" }, [
