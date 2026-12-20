@@ -185,7 +185,7 @@ def test_run_next_is_prepared_and_confirmed_with_one_tap(phone, gateway) -> None
     }
     expect(sheet(phone)).to_have_count(0)
     answer(gateway, confirm, "Run next")
-    expect(phone.locator("#toast")).to_have_text("Moved up")
+    expect(phone.locator("#toast")).to_have_text("Moved to the front")
     expect(phone.get_by_role("button", name="Pause queue")).to_be_enabled()
 
 
@@ -265,6 +265,72 @@ def test_retry_pause_and_resume_ask_the_pc(phone, gateway) -> None:
     phone.get_by_role("button", name="Resume queue").click(timeout=15_000)
     expect(phone.locator("#view")).to_contain_text("The queue is paused.")
     assert params(next_request(phone, gateway)) == ({}, {"step": "prepare", "op": "resume"})
+
+
+def ordered(**changes: Any) -> dict[str, Any]:
+    """The section of a PC that takes moves: three waiting jobs, each with the PC's time for it."""
+
+    return snapshot(
+        moves=True,
+        chip={"state": "Running", "left": "3 left · about 5 min"},
+        queued=[
+            job(1, priority="normal", time="about 2 min"),
+            job(2, priority="normal", time="time unknown"),
+            job(3, priority="normal", time="about 3 min (rough)"),
+        ],
+        queued_total=3,
+        **changes,
+    )
+
+
+def test_a_waiting_job_is_moved_by_the_pc(phone, gateway) -> None:
+    open_queue(phone, gateway, ordered())
+    expect(hook(phone, "queue.chip")).to_have_text("Running · 3 left · about 5 min")
+    rows = phone.locator(".queue-row", has=hook(phone, "queue.move"))
+    expect(rows).to_have_count(3)
+    expect(rows.nth(1)).to_contain_text("time unknown")
+
+    hook(rows.nth(0), "queue.move").click()
+    expect(hook(phone, "queue.move-front")).to_be_disabled()
+    expect(hook(phone, "queue.move-up")).to_be_disabled()
+    expect(hook(phone, "queue.move-back")).to_be_enabled()
+    hook(phone, "queue.move-close").click()
+
+    hook(rows.nth(2), "queue.move").click()
+    expect(hook(phone, "queue.move-down")).to_be_disabled()
+    hook(phone, "queue.move-up").click()
+    expect(sheet(phone)).to_have_count(0)
+    asked = next_request(phone, gateway)
+    assert params(asked) == ({"job": "job-0003"}, {"step": "prepare", "op": "move_up"})
+    answer(gateway, asked, "Move up")
+    confirmed = next_request(phone, gateway)
+    assert params(confirmed)[1]["step"] == "confirm" and params(confirmed)[1]["op"] == "move_up"
+    answer(gateway, confirmed, "Move up")
+    expect(phone.locator("#toast")).to_have_text("Moved up")
+
+
+def test_a_job_that_started_meanwhile_is_not_moved(phone, gateway) -> None:
+    open_queue(phone, gateway, ordered())
+
+    hook(phone, "queue.move").nth(1).click()
+    hook(phone, "queue.move-back").click()
+    asked = next_request(phone, gateway)
+    assert params(asked) == ({"job": "job-0002"}, {"step": "prepare", "op": "move_back"})
+    gateway.acknowledge(
+        asked["record_id"],
+        outcome="refused",
+        reason_code="action_unavailable",
+        receipt={"detail": "choice_unavailable"},
+    )
+    expect(phone.locator("#toast")).to_have_text("That job is not there any more.")
+
+
+def test_an_older_pc_offers_no_moves(phone, gateway) -> None:
+    open_queue(phone, gateway, snapshot())
+
+    expect(phone.locator(".queue-row")).not_to_have_count(0)
+    expect(hook(phone, "queue.move")).to_have_count(0)
+    expect(hook(phone, "queue.chip")).to_have_count(0)
 
 
 def test_a_long_queue_is_shown_in_pages_with_how_many_wait(phone, gateway) -> None:

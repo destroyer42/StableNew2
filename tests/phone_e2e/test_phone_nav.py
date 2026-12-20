@@ -188,7 +188,7 @@ def test_the_pcs_state_is_one_small_line_inside_the_header(phone, gateway, size)
     pair(phone, gateway, scopes=("review", "queue"))
 
     line = hook(phone, "core.pc-line")
-    expect(line).to_have_text("PC last seen just now · Queue: idle")
+    expect(line).to_have_text("PC last seen just now · Queue: Idle")
     for screen in ("#/", "#/queue", "#/more"):
         phone.evaluate(f"location.hash = '{screen}'")
         expect(line).to_be_visible()
@@ -214,7 +214,7 @@ def test_a_long_pc_line_is_cut_short_not_wrapped(phone, gateway) -> None:
     line = hook(phone, "core.pc-line")
     expect(line).to_be_visible()
     line.evaluate(
-        "node => (node.textContent = 'PC last seen 5 min ago · Queue: running a job, 1234 queued '.repeat(3))"
+        "node => (node.textContent = 'PC last seen 5 min ago · Queue: Running · 1234 left '.repeat(3))"
     )
     found = phone.evaluate(HEADER)
     assert (
@@ -231,5 +231,5 @@ def test_with_the_pc_line_in_the_header_the_picture_keeps_three_quarters(
 ) -> None:
     gateway.pc_status(HEAD, MAIN)
     open_review(phone, gateway, size, lists=True)
-    expect(hook(phone, "core.pc-line")).to_contain_text("Queue: idle")
+    expect(hook(phone, "core.pc-line")).to_contain_text("Queue: Idle")
     check_room(phone, size[1], "with the PC's line in the header")

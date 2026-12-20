@@ -14,6 +14,7 @@ import { slots } from "../../core/slots.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
 import { ago, since } from "../../core/text.js";
 import { showWanted } from "../../core/unsent.js";
+import { moveButton } from "./moves.js";
 import { run } from "./ops.js";
 
 const LOOK_MS = 5000;
@@ -171,13 +172,14 @@ function runningRow(job) {
 }
 
 // "Run next" is offered where it would move something: not for the first of its priority, which the list shows.
-function waitingRows(jobs) {
+function waitingRows(jobs, queue) {
   const seen = new Set();
   return jobs.map((job) => {
     const first = !seen.has(job.priority);
     seen.add(job.priority);
-    return row(job, [job.priority === "high" ? "high priority" : ""], [
+    return row(job, [job.time, job.priority === "high" ? "high priority" : ""], [
       first ? null : button("Run next", "run_next", job.job),
+      moveButton(job, queue, { off: busy || away(), ask }),
       button("Cancel job", "cancel", job.job),
     ].filter(Boolean));
   });
@@ -229,7 +231,7 @@ function waiting(queue) {
   const beyond = total - queue.queued.length;
   return [
     heading(title, "queue.section-next"),
-    ...waitingRows(shown),
+    ...waitingRows(shown, queue),
     more
       ? el("button", {
           type: "button",
@@ -278,6 +280,7 @@ function queueNodes(kept, line, rows) {
   return [
     heading(t("queue.section.pc"), "queue.section-pc"),
     el("p", { class: "muted", id: "queue-pc", text: line }),
+    queue.chip ? el("p", { hook: "queue.chip", text: [queue.chip.state, queue.chip.left].filter(Boolean).join(" · ") }) : null,
     queue.paused ? el("p", { class: "warning-title", text: "The queue is paused." }) : null,
     HELD[queue.held] ? el("p", { class: "warning-title", text: HELD[queue.held] }) : null,
     queue.held_reason ? el("p", { class: "muted", text: `Reason: ${queue.held_reason}.` }) : null,

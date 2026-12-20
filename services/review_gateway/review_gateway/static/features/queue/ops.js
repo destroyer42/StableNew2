@@ -13,7 +13,10 @@ import { closeSheet, el, sheet, toast } from "../../core/dom.js";
 
 const DONE = {
   cancel: "Cancelled",
-  run_next: "Moved up",
+  run_next: "Moved to the front",
+  move_up: "Moved up",
+  move_down: "Moved down",
+  move_back: "Moved to the back",
   retry: "Queued again",
   pause: "Paused",
   resume: "Resumed",
@@ -21,7 +24,7 @@ const DONE = {
   try_again: "Trying again",
 };
 // The button of a summary that waits for the owner.
-const GO = { cancel: "Cancel the job", run_next: "Run next", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again" };
+const GO = { cancel: "Cancel the job", run_next: "Run next", move_up: "Move up", move_down: "Move down", move_back: "Move to the back", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold", try_again: "Try again" };
 // The PC's detail codes, as they read for the queue.
 const REFUSED = {
   choice_unavailable: "That job is not there any more.",
