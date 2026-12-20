@@ -346,7 +346,7 @@ class Ideogram46LegMixin:
             "saved_images": 1,
             "partial_success": False,
         }
-        return self._finish_publish(  # type: ignore[attr-defined]
+        return self._finish_publish(  # type: ignore[attr-defined,no-any-return]
             request,
             source,
             target,
