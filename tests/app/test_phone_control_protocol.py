@@ -31,6 +31,7 @@ CONTROLS = (
     "use_frame",
     "clip_batch",
     "item_settings",
+    "pose_set",
 )
 #: The design's own examples (5.3), and one for each control it gives none for.
 EXAMPLES = {
@@ -83,6 +84,8 @@ EXAMPLES = {
     "use_frame": ({"item": ITEM}, {"step": "prepare", "frame": "at", "time_s": 3}),
     # MORE-INFO-2: More info's full prompt and settings; read only, so prepare only.
     "item_settings": ({"item": ITEM}, {"step": "prepare"}),
+    # REFPACK-PHONE: draw the app-made pose set (no target).
+    "pose_set": ({}, {"step": "prepare", "bodies": ["stand"], "angles": [[0, 0], [30, 15]]}),
     "clip_batch": (
         {"items": [ITEM, {"library_id": "d" * 32, "sha256": "e" * 64}]},
         {

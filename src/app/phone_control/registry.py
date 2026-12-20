@@ -22,6 +22,7 @@ from src.app.phone_control import (
     queue_ops,
     recipes,
     replay_job,
+    refpack,
     run_pack,
     storyboards,
 )
@@ -43,6 +44,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "use_frame": frame_still.HANDLER,  # CLIP-REVIEW CR-4
         "clip_batch": clip_batch.HANDLER,  # PHONE-BATCH PB-2
         "item_settings": item_settings.HANDLER,  # MORE-INFO-2
+        "pose_set": refpack.HANDLER,  # REFPACK-PHONE
     }
 )
 #: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) and

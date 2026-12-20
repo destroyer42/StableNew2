@@ -152,6 +152,8 @@ FEATURES = (
     "replay_job",
     "engine_info",
     "item_settings",
+    "pose_set",
+    "row_units",
     "queue_inbox",
     "assist_ready",
     "pack_variations",

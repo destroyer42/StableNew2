@@ -1698,6 +1698,9 @@
                 "recipe_delete": {
                   "$ref": "#/$defs/control_result_recipe_delete"
                 },
+                "pose_set": {
+                  "$ref": "#/$defs/control_result_pose_set"
+                },
                 "recipe_order": {
                   "$ref": "#/$defs/control_result_recipe_order"
                 },
@@ -2517,7 +2520,10 @@
         },
         "form": {
           "description": "LEARN-PHONE-PROBE: 'probe' is a choice sitting reviewing a compatibility probe, with the larger limits. Sent only to a gateway whose health lists 'probe_review'. MOVE-B2: 'setup' is a choice sitting whose answers are drawn movement setups, sent only when health lists 'movement_setup'.",
-          "enum": ["probe", "setup"]
+          "enum": [
+            "probe",
+            "setup"
+          ]
         },
         "created_at": {
           "$ref": "#/$defs/timestamp"
@@ -3029,7 +3035,8 @@
         "motion_harvest",
         "clip_batch",
         "use_frame",
-        "item_settings"
+        "item_settings",
+        "pose_set"
       ]
     },
     "control_target": {
@@ -3276,6 +3283,37 @@
         },
         "assist": {
           "$ref": "#/$defs/assist_ref"
+        },
+        "row_units": {
+          "description": "REFPACK-PHONE, this run only: a Face reference or pose picture laid before a row's own units. picture is the library picture's SHA-256 as the refpack section lists it; never a path. Sent only to a gateway with the row_units feature.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "row",
+              "kind",
+              "picture"
+            ],
+            "properties": {
+              "row": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "kind": {
+                "enum": [
+                  "face",
+                  "pose"
+                ]
+              },
+              "picture": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
         }
       },
       "allOf": [
@@ -5948,6 +5986,26 @@
           "if": {
             "properties": {
               "control": {
+                "const": "pose_set"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_pose_set"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
                 "const": "item_settings"
               }
             }
@@ -6572,6 +6630,40 @@
               },
               "cut": {
                 "const": true
+              },
+              "units": {
+                "description": "REFPACK-PHONE: the row's own ControlNet units, read only: type, model, weight and the reference picture's file name.",
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "model",
+                    "weight",
+                    "picture"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "maxLength": 24
+                    },
+                    "model": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "weight": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 2
+                    },
+                    "picture": {
+                      "type": "string",
+                      "maxLength": 120
+                    }
+                  }
+                }
               }
             }
           }
@@ -8720,6 +8812,191 @@
           "description": "PHONE-BATCH PB-5: the id every job of this batch carries, so the phone can cancel the batch's waiting jobs (sent only to a gateway that lists queue_batch).",
           "type": "string",
           "pattern": "^[A-Za-z0-9-]{8,64}$"
+        }
+      }
+    },
+    "control_params_pose_set": {
+      "description": "REFPACK-PHONE: draw the app-made pose set on the PC (the same service call as the PC's Make pose set). Bodies and angles are the ids the refpack section lists; none means all.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "type": "string"
+        },
+        "summary_revision": {
+          "type": "string"
+        },
+        "bodies": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "maxLength": 16
+          }
+        },
+        "angles": {
+          "type": "array",
+          "maxItems": 15,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": -90,
+              "maximum": 90
+            }
+          }
+        }
+      }
+    },
+    "control_result_pose_set": {
+      "description": "REFPACK-PHONE: the pose pictures the PC drew or found: library names, at most 90.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "identities": {
+          "type": "array",
+          "maxItems": 90,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "written": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 90
+        },
+        "present": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 90
+        }
+      }
+    },
+    "section_body_refpack": {
+      "description": "REFPACK-PHONE: what the phone needs to add a Face reference and make a pose set. pictures: library pictures by SHA-256 (name is the file name only), kind face or pose; bodies and angles are the pose set's choices; face is the default model and weight; made lists the pose pictures already in the library.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pictures",
+        "bodies",
+        "angles",
+        "face",
+        "made"
+      ],
+      "properties": {
+        "pictures": {
+          "type": "array",
+          "maxItems": 300,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "digest",
+              "kind"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "digest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "kind": {
+                "enum": [
+                  "face",
+                  "pose"
+                ]
+              }
+            }
+          }
+        },
+        "bodies": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 16
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 60
+              }
+            }
+          }
+        },
+        "angles": {
+          "type": "array",
+          "maxItems": 15,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "yaw",
+              "pitch",
+              "label"
+            ],
+            "properties": {
+              "yaw": {
+                "type": "integer"
+              },
+              "pitch": {
+                "type": "integer"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 60
+              }
+            }
+          }
+        },
+        "face": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model",
+            "weight"
+          ],
+          "properties": {
+            "model": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "weight": {
+              "type": "number"
+            }
+          }
+        },
+        "made": {
+          "type": "array",
+          "maxItems": 90,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
         }
       }
     }

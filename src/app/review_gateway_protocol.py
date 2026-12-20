@@ -191,7 +191,16 @@ SUGGESTION_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 #: package changes only its own.
 CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "run_pack": frozenset(
-        {"rows", "row_edits", "row_slots", "settings", "settings_version", "recipe", "assist"}
+        {
+            "rows",
+            "row_edits",
+            "row_slots",
+            "row_units",
+            "settings",
+            "settings_version",
+            "recipe",
+            "assist",
+        }
     ),
     "recipe_save": frozenset(
         {"name", "for", "values", "settings_version", "item", "revision", "copy_of"}
@@ -213,6 +222,8 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "clip_batch": frozenset({"settings", "settings_version", "recipe", "item_motion"}),
     # MORE-INFO-2: More info's full prompt and settings; read only, prepare only.
     "item_settings": frozenset(),
+    # REFPACK-PHONE: draw the app-made pose set; bodies and angles as the refpack section lists them.
+    "pose_set": frozenset({"bodies", "angles"}),
 }
 CONTROLS = frozenset(CONTROL_PARAMS)
 #: What each control may be about (the member that names it; ``""`` is the empty target of a queue-wide op).
@@ -231,6 +242,7 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
     "use_frame": frozenset({"item"}),
     "clip_batch": frozenset({"items"}),
     "item_settings": frozenset({"item"}),
+    "pose_set": frozenset({""}),
 }
 #: REVIEW-LANES: the most items one ``lane_op`` names; PHONE-BATCH OD-B1: the most one batch action takes.
 MAX_LANE_ITEMS = 50
@@ -249,7 +261,7 @@ CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
 #: ``motion_prompts`` is MOTION-PROMPTS; ``learned`` is LEARN-LOOP LOOP-3; ``recipes/<n>`` and ``recipe_forms`` are
 #: RECIPES-2; ``motions`` is PHONE-MOTION PM-2.
 SECTION_NAME = re.compile(
-    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist"
+    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack"
     r"|ai_looks|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
     r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|recipes/[0-9]{1,3}|recipe_forms"
 )
