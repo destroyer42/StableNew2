@@ -1,4 +1,5 @@
-// The Settings screen (PHONE-CORE 2.3): which version this is, whether the phone keeps it, and Repair.
+// The Settings screen (PHONE-CORE 2.3): this phone's own settings (prefs-view.js), which version this is, whether the
+// phone keeps it, and Repair.
 
 import { api } from "./api.js";
 import { bus } from "./bus.js";
@@ -8,6 +9,7 @@ import { row } from "./kit/row.js";
 import { t } from "./labels.js";
 import { isLive } from "./live.js";
 import { mediaStats } from "./media-cache.js";
+import { deviceBlock, prefsBlock, storageBlock } from "./prefs-view.js";
 import { screenBlock } from "./screen.js";
 import { describe, repair } from "./sw-client.js";
 
@@ -36,20 +38,6 @@ async function repairAsked(button) {
   await repair();
 }
 
-// The saved phone pictures (PW-2); nothing when there is no worker to keep them.
-const pictureLine = (found) =>
-  found &&
-  el("p", {
-    class: "muted",
-    id: "about-pictures",
-    text: t("core.pictures_saved", {
-      count: found.count,
-      mb: (found.bytes / 1e6).toFixed(1),
-      days: found.days,
-      cap: Math.round(found.capBytes / 1e6),
-    }),
-  });
-
 // PHONE-UX-20: whether the gateway tells this phone of changes, or the phone asks on its timers.
 const liveText = () => t(isLive() ? "core.live_on" : "core.live_off");
 bus.on("live:state", () => {
@@ -68,6 +56,9 @@ export async function showSettings(view) {
   show(
     t("core.settings"),
     true,
+    prefsBlock(),
+    storageBlock(pictures),
+    deviceBlock(),
     el("h2", { class: "section-title", text: t("core.about") }),
     el("p", { id: "about-version", text: t("core.version", { version: pageVersion(), commit: running.slice(0, 7) }) }),
     el("p", {
@@ -75,7 +66,6 @@ export async function showSettings(view) {
       text: t(saved ? "core.saved" : "core.not_saved_yet"),
     }),
     el("p", { id: "about-live", class: "muted", text: liveText(), hook: "core.live" }),
-    pictureLine(pictures),
     kept
       ? null
       : el("p", {

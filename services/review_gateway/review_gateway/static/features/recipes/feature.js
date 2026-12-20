@@ -45,7 +45,7 @@ export default {
     { pattern: "#/recipes/:id/copy", tab: "more", follows: true, render: showCopy, back: (p) => `#/recipes/${encodeURIComponent(p.id)}` },
   ],
   start({ bus, slots }) {
-    slots.contribute("more.rows", moreRow);
+    slots.contribute("more.rows", () => ({ group: "improve", row: moreRow() }));
     // RECIPES-3 RC-4: the Create tab opens the same list, once the PC has sent its recipes (an older PC sends none).
     slots.contribute("create.cards", createCard);
     slots.contribute("form.tools", formTools);
