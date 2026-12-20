@@ -1,7 +1,7 @@
 # PR-COMFY-RUNTIME-100 — Reproducible managed ComfyUI runtime
 
 Status: IMPLEMENTED / PHYSICALLY QUALIFIED / UNDER OWNER REVIEW; NOT MERGED TO `main`. Owner of the boundary: `config/managed_comfy_runtime.json`,
-`constraints/comfy-windows-py313-cu130-v0.38.0.txt`, `scripts/bootstrap_managed_comfy_windows.ps1`,
+`constraints/comfy-windows-py313-cu130-v0.48.2.txt`, `scripts/bootstrap_managed_comfy_windows.ps1`,
 `tools/runtime/verify_managed_comfy.py`. Operator procedure: `docs/runbooks/managed_comfy_runtime.md`.
 
 ## Objective and boundary
@@ -25,7 +25,7 @@ files and their sha256 identities; workflow graphs and operator controls; the re
 | Concern | Authority |
 |---|---|
 | Installation identity (release, commit, Python minor, Torch build, loopback + required flags, custom-node policy) | `config/managed_comfy_runtime.json` |
-| Exact package versions (the complete installed set, 85 pins) | `constraints/comfy-windows-py313-cu130-v0.38.0.txt` |
+| Exact package versions (the complete installed set, 85 pins) | `constraints/comfy-windows-py313-cu130-v0.48.2.txt` |
 | Build | `scripts/bootstrap_managed_comfy_windows.ps1` (own script; never the application bootstrap) |
 | Read-only verification and launch command | `tools/runtime/verify_managed_comfy.py` |
 | Lifecycle | `src/video/comfy_process_manager.py` (unchanged) |

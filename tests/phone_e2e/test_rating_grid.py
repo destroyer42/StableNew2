@@ -131,6 +131,7 @@ def test_rejecting_a_marked_picture_drops_its_mark_and_a_lone_picture_is_its_own
 ) -> None:
     start(phone, gateway)
     phone.get_by_role("button", name="Next").click()
+    expect(phone.locator(".rt-tile")).to_have_count(3)
     mark(phone, "A", "anatomy:yes")
     mark(phone, "A", "reject:bad")
     mark(phone, "B", "reject:blocked")
@@ -138,6 +139,8 @@ def test_rejecting_a_marked_picture_drops_its_mark_and_a_lone_picture_is_its_own
     expect(phone.locator("#rt-submit")).to_have_text("1 of 2 answered")
     assert places(phone, "ABC") == ["", "", "1"]
     phone.get_by_role("button", name="Previous").click()
+    # Both items have a picture B, so wait for the first one's six tiles before opening its menu.
+    expect(phone.locator(".rt-tile")).to_have_count(6)
     mark(phone, "B", "adherence:met")
     mark(phone, "B", "reject:bad")  # a rejected picture keeps no mark
     phone.locator(".rt-more[data-menu='B']").click()

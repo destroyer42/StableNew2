@@ -419,7 +419,8 @@ def _isolate_site_library_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
                     store.wake.set()
                 thread = store.thread
             if thread is not None:
-                thread.join(4)
+                # It stops between two clips, and one clip can take more than 4 s on a loaded CI runner.
+                thread.join(30)
                 assert not thread.is_alive()
 
 
