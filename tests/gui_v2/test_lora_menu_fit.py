@@ -9,7 +9,7 @@ import pytest
 from src.assets.compatibility import CompatibilityStatus
 from src.gui_v2.adaptation_notice import compact_adaptation_notice
 from src.gui_v2.lora_browser import menu_loras, project_adapter
-from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_PROFILES
+from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V2
 from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILES
 from src.image_backends.forge_flux1_profile import FLUX1_DEV_PROFILE_V3
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V8
@@ -56,7 +56,7 @@ def test_without_a_chosen_model_everything_is_listed():
     ("profile", "words"),
     [
         (IDEOGRAM4_PROFILES[-1], "Ideogram 4 runner has no step that loads a LoRA"),
-        (QWEN_IMAGE_PROFILES[-1], "Qwen-Image workflows have no step that loads a LoRA yet"),
+        (QWEN_IMAGE_21_PROFILE_V2, "older version of the workflow has no step that loads a LoRA"),
     ],
 )
 def test_models_with_loras_off_say_why(profile, words):

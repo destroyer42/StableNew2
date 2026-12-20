@@ -150,13 +150,21 @@ LORA_POLICY_KLEIN_4B_EXPLICIT = "klein_4b_explicit_metadata"
 LORA_POLICY_ZIMAGE_PINNED = "zimage_pinned_lora"
 LORA_POLICY_ZIMAGE_NAMED = "zimage_turbo_explicit_metadata"
 LORA_POLICY_FLUX1_NAMED = "flux1_explicit_metadata"
-#: Over the count, these refuse the job and say so; a pack's LoRA is never trimmed away.
-LORA_POLICIES_NEVER_TRIMMED = frozenset(
-    {LORA_POLICY_ZIMAGE_PINNED, LORA_POLICY_ZIMAGE_NAMED, LORA_POLICY_FLUX1_NAMED}
+LORA_POLICY_QWEN_20B_NAMED = "qwen_image_20b_explicit_metadata"
+LORA_POLICY_QWEN_21_NAMED = "qwen_image_21_explicit_metadata"
+_NAMED_POLICIES = frozenset(
+    {
+        LORA_POLICY_ZIMAGE_NAMED,
+        LORA_POLICY_FLUX1_NAMED,
+        LORA_POLICY_QWEN_20B_NAMED,
+        LORA_POLICY_QWEN_21_NAMED,
+    }
 )
+#: Over the count, these refuse the job and say so; a pack's LoRA is never trimmed away.
+LORA_POLICIES_NEVER_TRIMMED = _NAMED_POLICIES | {LORA_POLICY_ZIMAGE_PINNED}
 #: A pack LoRA whose file does not say which model it is for is left out with a visible note, so the job still runs. (Klein's
 #: published contract keeps such a LoRA and refuses the job.) One typed into the prompt text is always refused instead.
-LORA_POLICIES_UNPROVEN_LEFT_OUT = frozenset({LORA_POLICY_ZIMAGE_NAMED, LORA_POLICY_FLUX1_NAMED})
+LORA_POLICIES_UNPROVEN_LEFT_OUT = _NAMED_POLICIES
 
 STAGE_TXT2IMG = "txt2img"
 STAGE_IMG2IMG = "img2img"
@@ -721,7 +729,12 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
             vae=ControlPolicy(fixed, ""), geometry=_size_control(profile),
         ),
         features=_features(
-            _UNSUPPORTED, negative_prompt=_SUPPORTED if profile.supports_negative_prompt else _UNSUPPORTED
+            _UNSUPPORTED, negative_prompt=_SUPPORTED if profile.supports_negative_prompt else _UNSUPPORTED,
+            lora=FeaturePolicy(
+                Support.SUPPORTED, limit=profile.max_loras, stages=(STAGE_TXT2IMG,),
+                compatibility_policy=LORA_POLICY_QWEN_20B_NAMED if profile.structural_transformer
+                else LORA_POLICY_QWEN_21_NAMED,
+            ) if profile.max_loras else _UNSUPPORTED,
         ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(f"{profile.display_name} runs on StableNew's own managed ComfyUI, one image per job, after StableNew "
@@ -743,7 +756,9 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
               )
               + "Plain natural-language prompts only: "
               + ("a negative prompt is sent; " if profile.supports_negative_prompt else "no negative prompt, ")
-              + "no LoRA, embeddings or extra stages. Weights are never downloaded by StableNew. "
+              + (f"up to {profile.max_loras} LoRAs made for this model, no embeddings" if profile.max_loras
+                 else "no LoRA, embeddings")
+              + " or extra stages. Weights are never downloaded by StableNew. "
               + (
                   f"Requires {profile.text_encoder.filename} and {profile.vae.filename}. "
                   f"Licence: {profile.licence}. "

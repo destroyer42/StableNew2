@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Container, Mapping
 from typing import Any
 
+from src.image_backends.comfy_qwen_image_lora import qwen_lora_rule
 from src.image_backends.comfy_qwen_image_profile import (
     QwenImageProfile,
     QwenImageProfileError,
@@ -135,12 +136,14 @@ def _typed_lora_refusal(
         rule, pins = FLUX1_RULE, frozenset[str]()
     elif isinstance(profile, ZImageProfile) and profile.admits_named_loras:
         rule, pins = ZIMAGE_TURBO_RULE, frozenset(asset.logical_name for asset in profile.loras)
+    elif isinstance(profile, QwenImageProfile) and profile.max_loras:
+        rule, pins = qwen_lora_rule(profile), frozenset[str]()
     else:
         return None
     tags, malformed = extract_lora_tags(text)
     typed = [tag for tag in tags if tag.name not in pins and (tag.name, tag.weight) not in declared]
     problems = [f"malformed LoRA tag {tag!r}" for tag in malformed]
-    if isinstance(profile, Flux1Profile) and len(tags) > profile.max_loras:
+    if not isinstance(profile, ZImageProfile) and len(tags) > profile.max_loras:
         problems.append(
             f"{len(tags)} LoRAs are requested but this model takes at most {profile.max_loras}"
         )
@@ -153,7 +156,7 @@ def _typed_lora_refusal(
 
 
 def refuse_unproven_loras(njr: Any) -> None:
-    """Refuse a job whose prompt text loads a LoRA not proven to fit its FLUX.1 or Z-Image model (a no-op otherwise).
+    """Refuse a job whose prompt text loads a LoRA not proven to fit its FLUX.1, Z-Image or Qwen-Image model (a no-op otherwise).
 
     A pack job's own LoRA list was judged when the prompt was adapted. Learning declares LoRAs without that step, so there
     every tag in the text is judged, declared or not.
@@ -169,6 +172,8 @@ def refuse_unproven_loras(njr: Any) -> None:
     declared = {(str(tag.name), float(tag.weight)) for tag in judged}
     refusal = _typed_lora_refusal(profile, text, None, declared)
     if refusal:
+        if isinstance(profile, QwenImageProfile):
+            raise QwenImageProfileError(refusal)
         error = ZImageProfileError if isinstance(profile, ZImageProfile) else Flux1ProfileError
         raise error(refusal)
 
@@ -182,7 +187,8 @@ def profile_prompt_refusal(
     purely; Klein's inline-token decisions need LoRA evidence and stay with the compiler/backend.
     """
     if isinstance(profile, QwenImageProfile):
-        return None  # plain natural-language text; nothing in it is profile-owned
+        # Plain natural-language text; only a LoRA tag in it is profile-owned (and only from the LoRA versions on).
+        return _typed_lora_refusal(profile, text, lora_resolver)
     if isinstance(profile, Ideogram4Profile):
         try:
             validate_ideogram4_config({}, prompt=text)

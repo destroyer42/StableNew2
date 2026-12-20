@@ -700,7 +700,7 @@
     {
       "kind": "image_profile",
       "id": "qwen_image_20b_fp8",
-      "version": 4,
+      "version": 5,
       "runtime": "comfyui",
       "requalify": "comfyui-0.48.2-2026-12-20",
       "evidence": {
@@ -752,14 +752,26 @@
             "note": "Section 6 item 2 status (LIM-IMAGE). The stock graph has no variation node."
           }
         },
-        {"id": "Q7", "limit": "txt2img only, one image, no LoRA, embeddings, ControlNet or other stages; no VAE choice.", "origin": "qualification", "behaviour": "refusal", "log_match": {"profile_label": "Qwen-Image 20B", "reason": "^adetailer(_enabled)? is unsupported"}},
+        {"id": "Q7", "limit": "txt2img only, one image, no embeddings, ControlNet or other stages; no VAE choice.", "origin": "qualification", "behaviour": "refusal", "log_match": {"profile_label": "Qwen-Image 20B", "reason": "^adetailer(_enabled)? is unsupported"}},
+        {
+          "id": "Q7l",
+          "limit": "LoRA: at most 3, strength above 0 and up to 2, and only files shown to be made for Qwen-Image 20B.",
+          "origin": "safety",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/IMAGE_PIPELINE.md",
+            "date": "2026-12-20",
+            "kind": "code_reading",
+            "note": "Set on paper from ComfyUI 0.38.0 and 0.48.2 (key mapping, int8 and fp8 patching); no GPU run. ComfyUI only logs a LoRA of the wrong shape and still makes the picture, so StableNew checks the file's header first."
+          }
+        },
         {"id": "Q8", "limit": "Floors 11 GiB VRAM and 28 GiB RAM warn only; proposals, never measured.", "origin": "resource", "behaviour": "warning"}
       ]
     },
     {
       "kind": "image_profile",
       "id": "qwen_image_21_int8_comfy",
-      "version": 2,
+      "version": 3,
       "runtime": "comfyui",
       "requalify": "comfyui-0.48.2-2026-12-20",
       "evidence": {
@@ -806,14 +818,26 @@
             "note": "Section 6 item 2 status (LIM-IMAGE)."
           }
         },
-        {"id": "Q7", "limit": "txt2img only, one image, no LoRA, embeddings, ControlNet or other stages; no VAE choice.", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "Q7", "limit": "txt2img only, one image, no embeddings, ControlNet or other stages; no VAE choice.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "Q7l",
+          "limit": "LoRA: at most 3, strength above 0 and up to 2, and only files shown to be made for Qwen-Image 2.1.",
+          "origin": "safety",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/IMAGE_PIPELINE.md",
+            "date": "2026-12-20",
+            "kind": "code_reading",
+            "note": "Set on paper from ComfyUI 0.38.0 and 0.48.2 (key mapping, int8 and fp8 patching); no GPU run. ComfyUI only logs a LoRA of the wrong shape and still makes the picture, so StableNew checks the file's header first."
+          }
+        },
         {"id": "Q8", "limit": "Floors 10 GiB VRAM and 12 GiB RAM warn only; proposals, never measured.", "origin": "resource", "behaviour": "warning"}
       ]
     },
     {
       "kind": "image_profile",
       "id": "qwen_image_21_turbo_int8_comfy",
-      "version": 2,
+      "version": 3,
       "runtime": "comfyui",
       "requalify": "comfyui-0.48.2-2026-12-20",
       "evidence": {
@@ -860,7 +884,19 @@
             "note": "Section 6 item 2 status (LIM-IMAGE)."
           }
         },
-        {"id": "Q7", "limit": "txt2img only, one image, no LoRA, embeddings, ControlNet or other stages; no VAE choice.", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "Q7", "limit": "txt2img only, one image, no embeddings, ControlNet or other stages; no VAE choice.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "Q7l",
+          "limit": "LoRA: at most 3, strength above 0 and up to 2, and only files shown to be made for Qwen-Image 2.1.",
+          "origin": "safety",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/IMAGE_PIPELINE.md",
+            "date": "2026-12-20",
+            "kind": "code_reading",
+            "note": "Set on paper from ComfyUI 0.38.0 and 0.48.2 (key mapping, int8 and fp8 patching); no GPU run. ComfyUI only logs a LoRA of the wrong shape and still makes the picture, so StableNew checks the file's header first."
+          }
+        },
         {"id": "Q8", "limit": "Floors 10 GiB VRAM and 12 GiB RAM warn only; proposals, never measured.", "origin": "resource", "behaviour": "warning"}
       ]
     },
