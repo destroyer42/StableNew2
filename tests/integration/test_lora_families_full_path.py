@@ -244,5 +244,5 @@ def test_an_sdxl_pack_keeps_its_exact_text_whatever_its_loras_say(tmp_path, monk
     [record] = builder.build_jobs([entry])
     assert record.positive_prompt.encode() == (
         b"A ceramic teapot on a wooden table., "
-        b"<lora:xl-style:0.5>, <lora:flux-one:0.7>, <lora:nobody-knows:0.9>"
+        b"<lora:xl-style:0.5> <lora:flux-one:0.7> <lora:nobody-knows:0.9>"
     )
