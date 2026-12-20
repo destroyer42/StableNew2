@@ -12,6 +12,8 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, wait_for
+from tests.phone_e2e.sizes import SIZES
+from tests.review_gateway_service.labels_file import label
 
 RECORDS = "/sync/v1/outbox"
 
@@ -238,6 +240,58 @@ def test_a_waiting_job_that_has_started_is_asked_about_before_it_is_stopped(phon
     sheet(phone).get_by_role("button", name="Cancel the job").click()
     again = next_request(phone, gateway)
     assert params(again)[1]["prepared_record"] == confirm["record_id"]
+
+
+def waiting_row(phone, place: int):
+    """The waiting job in this place, the first being 0; the running job's row stands above them."""
+
+    return phone.locator(".queue-row:not(.queue-running)").nth(place)
+
+
+def cancel_of(phone, place: int):
+    return hook(waiting_row(phone, place), "queue.cancel")
+
+
+def test_a_waiting_jobs_cancel_can_be_undone_and_then_sends_nothing(phone, gateway) -> None:
+    phone.set_viewport_size({"width": SIZES[0][0], "height": SIZES[0][1]})
+    open_queue(phone, gateway, ordered())
+    row = waiting_row(phone, 1)
+    first, cancel = (
+        hook(row, "queue.run-next").bounding_box(),
+        cancel_of(phone, 1).bounding_box(),
+    )
+    assert cancel["x"] - (first["x"] + first["width"]) > 60, "Cancel job is away from Run next"
+    assert cancel["height"] >= 43.5 and cancel["x"] + cancel["width"] <= SIZES[0][0]
+
+    cancel_of(phone, 1).click()
+    expect(row).to_contain_text(label("queue.cancel.row"))
+    expect(row.locator("button")).to_have_count(0)
+    phone.wait_for_timeout(1500)
+    assert controls(gateway) == [], "nothing is sent while it can be undone"
+    hook(phone, "kit.snackbar-undo").click()
+
+    expect(cancel_of(phone, 1)).to_be_enabled()
+    phone.wait_for_timeout(6000)
+    assert controls(gateway) == []
+
+
+def test_a_held_cancel_is_sent_when_its_time_is_over_on_any_tab(phone, gateway) -> None:
+    open_queue(phone, gateway, ordered())
+
+    cancel_of(phone, 1).click()
+    cancel_of(phone, 2).click()  # the first has no Undo any more: it goes now
+    prepare = next_request(phone, gateway)
+    assert params(prepare) == ({"job": "job-0002"}, {"step": "prepare", "op": "cancel"})
+    answer(gateway, prepare, "Cancel a waiting job")
+    confirm = next_request(phone, gateway)
+    assert params(confirm)[1]["step"] == "confirm"
+    answer(gateway, confirm, "Cancel a waiting job")
+
+    phone.evaluate("location.hash = '#/settings'")
+    prepare = next_request(phone, gateway)
+    assert params(prepare) == ({"job": "job-0003"}, {"step": "prepare", "op": "cancel"})
+    answer(gateway, prepare, "Cancel a waiting job")
+    assert params(next_request(phone, gateway))[1]["step"] == "confirm"
 
 
 def test_retry_pause_and_resume_ask_the_pc(phone, gateway) -> None:

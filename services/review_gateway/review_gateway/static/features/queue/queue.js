@@ -14,6 +14,7 @@ import { slots } from "../../core/slots.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
 import { ago, since } from "../../core/text.js";
 import { showWanted } from "../../core/unsent.js";
+import { heldJobs, holdCancel, isHeld } from "./hold.js";
 import { moveButton } from "./moves.js";
 import { run } from "./ops.js";
 
@@ -109,7 +110,9 @@ function tick() {
   if (clock) clock.textContent = elapsed(clock.dataset.since);
 }
 
-function ask(op, job, batch) {
+// staying: the answer is waited for only while the tab is open. A cancel that was held goes through anyway: its time may
+// be over after the owner has gone to another tab.
+function ask(op, job, batch, staying = true) {
   const view = open;
   const mark = (value) => {
     if (open !== view) return;
@@ -122,7 +125,7 @@ function ask(op, job, batch) {
     op,
     job,
     batch,
-    alive: () => open === view && view.alive(),
+    alive: () => !staying || (open === view && view.alive()),
     asking: () => mark(true),
     settled: () => mark(false),
   });
@@ -177,10 +180,15 @@ function waitingRows(jobs, queue) {
   return jobs.map((job) => {
     const first = !seen.has(job.priority);
     seen.add(job.priority);
+    if (isHeld(job.job)) return row(job, [t("queue.cancel.row")], []);
     return row(job, [job.time, job.priority === "high" ? "high priority" : ""], [
-      first ? null : button("Run next", "run_next", job.job),
+      first ? null : button("Run next", "run_next", job.job, { hook: "queue.run-next" }),
       moveButton(job, queue, { off: busy || away(), ask }),
-      button("Cancel job", "cancel", job.job),
+      button("Cancel job", "cancel", job.job, {
+        class: "queue-cancel",
+        hook: "queue.cancel",
+        onclick: () => holdCancel(job, { send: () => ask("cancel", job.job, undefined, false), redraw: draw }),
+      }),
     ].filter(Boolean));
   });
 }
@@ -300,7 +308,7 @@ function draw() {
   const allowed = canQueue();
   const line = busy ? "Asking the PC…" : presence();
   const minute = Math.floor(nowAtPc() / 60000); // "2 min ago" moves on
-  const signature = JSON.stringify([kept?.revision, known, allowed, line, away(), busy, pages, minute]);
+  const signature = JSON.stringify([kept?.revision, known, allowed, line, away(), busy, pages, minute, heldJobs()]);
   const rows = slots.render("queue.rows");
   const same = rows.length === drawnRows.length && rows.every((node, at) => node.isEqualNode(drawnRows[at]));
   if (signature === drawn && same) return;

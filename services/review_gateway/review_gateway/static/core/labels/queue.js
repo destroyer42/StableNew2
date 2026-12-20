@@ -13,6 +13,10 @@ export const queue =
       "done": "Done today",
       "earlier": "Earlier"
     },
+    "cancel": {
+      "held": "Cancelling {job}",
+      "row": "Being cancelled"
+    },
     "move": {
       "title": "Move",
       "note": "Among the waiting jobs of its priority.",
