@@ -18,7 +18,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.engine_info_fixture import engine_info_body
-from tests.phone_e2e.harness import SCHEMA_VERSION, hook, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, wait_for
 from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_clip_lab import publish_engines
 from tests.phone_e2e.test_follow import ready
@@ -68,6 +68,27 @@ def test_an_older_pc_has_no_engine_sheet(phone, gateway) -> None:
 
     expect(phone.get_by_role("button", name="About this engine ▸")).to_have_count(0)
     expect(phone.get_by_role("button", name="Follow a movement", exact=True)).to_be_visible()
+
+
+def test_more_opens_the_engine_sheet_without_a_picture(phone, gateway) -> None:
+    """PHONE-UX-19A: the PC group of More has the sheet too; with no picture to fit, it offers no Align button."""
+
+    publish_engine_info(gateway)
+    pair(phone, gateway, scopes=("review", "queue"))
+    wait_for(
+        lambda: phone.evaluate("Boolean(localStorage.getItem('rg.section.engine_info'))"),
+        what="the engine info on the phone",
+        page=phone,
+    )
+    hook(phone, "tabs.more").click()
+    hook(hook(phone, "core.more-pc"), "engineinfo.row").click()
+
+    panel = phone.locator("#engine-info")
+    expect(panel.locator("h2")).to_be_visible()
+    expect(panel.locator(".sheet-actions button")).to_have_count(1)
+    expect(panel.locator("button.primary")).to_have_count(0)
+    panel.locator(".sheet-actions button").click()
+    expect(panel).to_have_count(0)
 
 
 def test_an_engine_with_no_rated_clip_says_so_over_the_make_a_clip_sheet(phone, gateway) -> None:

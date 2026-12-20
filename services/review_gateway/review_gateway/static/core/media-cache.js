@@ -53,6 +53,14 @@ export async function wipeMedia() {
   await Promise.all(names.filter((name) => name.startsWith("rg-media-")).map((name) => caches.delete(name)));
 }
 
+// PHONE-UX-19B: the owner clears them. The worker answers once they are gone, so what is counted next is what is left.
+export async function clearMedia() {
+  const worker = navigator.serviceWorker?.controller;
+  if (worker) await ask(worker, { type: "MEDIA_WIPE" });
+  await wipeMedia();
+  return mediaStats();
+}
+
 // {count, bytes, capBytes, days}, or null when there is no worker to ask.
 export function mediaStats() {
   const worker = navigator.serviceWorker?.controller;

@@ -7,6 +7,7 @@
 
 import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
+import { t } from "../../core/labels.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 
 const NAME = "engine_info";
@@ -118,6 +119,16 @@ function open(context, id) {
   document.body.append(node);
 }
 
+// PHONE-UX-19A: the same sheet from More, about no picture in particular; its chips go from engine to engine.
+const moreRow = (bus) =>
+  el("button", {
+    type: "button",
+    class: "wide",
+    hook: "engineinfo.row",
+    text: t("clips.about_engine"),
+    onclick: () => open({ bus, item: null }),
+  });
+
 async function sync() {
   await loadScopes();
   if (canQueue()) await refreshSection(NAME);
@@ -134,6 +145,7 @@ export default {
           ])
         : null,
     );
+    slots.contribute("more.rows", () => ({ group: "pc", row: offered() ? moreRow(bus) : null }));
     slots.contribute("home.prepare", () => void sync());
     bus.on("app:started", sync);
     bus.on("app:refresh", sync);

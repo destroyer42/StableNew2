@@ -1,6 +1,7 @@
 // RG-160: requests that wait for the PC, and everywhere the page shows them.
 
-import { mark, overlay, suffix, sync, waitingOn, waitingRow } from "./queued.js";
+import { queueRows } from "./activity.js";
+import { mark, overlay, suffix, sync, waitingOn } from "./queued.js";
 import { notReady, offer, sent, unreachable, watch } from "./request.js";
 import { confirmDelete, show } from "./waiting.js";
 
@@ -23,7 +24,7 @@ export default {
     {
       pattern: "#/requests",
       tab: "queue",
-      returns: true, // the header chip's "Sent (N)" opens it from any screen
+      returns: true, // a link opens it from any screen
       back: () => "#/queue",
       render: (params, view) => show(view),
       live: () => ["actions"],
@@ -34,7 +35,7 @@ export default {
     },
   ],
   start({ bus, slots }) {
-    slots.contribute("queue.rows", waitingRow);
+    slots.contribute("queue.rows", queueRows);
     slots.contribute("home.prepare", () => sync());
     slots.contribute("tile.marks", ({ item }) => mark(item));
     slots.contribute("item.status", ({ item }) => suffix(item));

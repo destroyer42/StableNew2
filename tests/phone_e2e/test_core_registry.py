@@ -9,9 +9,9 @@ SLOTS = """async () => {
   const version = document.querySelector('script[type="module"]').src.match(/\\/s\\/([0-9a-f]+)\\//)[1];
   const { createSlots } = await import(`/s/${version}/core/slots.js`);
   const slots = createSlots();
-  slots.contribute("home.top", (ctx) => `first ${ctx.who}`);
-  slots.contribute("home.top", () => null);
-  slots.contribute("home.top", () => ["third", "", "fourth"]);
+  slots.contribute("home.needs", (ctx) => `first ${ctx.who}`);
+  slots.contribute("home.needs", () => null);
+  slots.contribute("home.needs", () => ["third", "", "fourth"]);
   slots.contribute("delete.warn", () => null);
   slots.contribute("delete.warn", () => "second asked");
   slots.contribute("action.open", () => false);
@@ -24,7 +24,7 @@ SLOTS = """async () => {
     unknown = error.message;
   }
   return {
-    rendered: slots.render("home.top", { who: "up" }),
+    rendered: slots.render("home.needs", { who: "up" }),
     asked: slots.ask("delete.warn", {}),
     claimed: slots.claim("action.open", {}),
     unclaimed: slots.claim("item.view", {}),

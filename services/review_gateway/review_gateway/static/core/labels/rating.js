@@ -3,6 +3,7 @@
 export const rating =
   /* labels:begin */
   {
+    "waiting": "To rate ({n})",
     "submit_title": "Submit ratings", "submit": "Submit",
     "submit_confirm": "Submit is final. The PC then records your answers. Submit now?"
   }
