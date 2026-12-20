@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 
 from src.app.site_phone_video import make_video_spec
+from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+from src.controller.whole_driver_clip import _adds_experimental_continuation, plan_for_driver
 from src.video.runtime_version_check import runtime_version_warning
 from src.video.workflow_catalog_comfy_048 import (
     COMFY_048_OWNER_APPROVED,
@@ -150,3 +152,15 @@ def _phone_specs():
     from src.app.site_phone_video import _phone_specs as phone
 
     return phone(DefaultWorkflowRegistryPort())
+
+
+def test_a_long_follow_opts_in_only_for_the_continuation_it_adds_itself() -> None:
+    registry = DefaultWorkflowRegistryPort()
+    chosen = plan_for_driver(registry, 240, engine=("wan_animate2_drive_i2v_v1", "1.6.0"))
+    assert registry.get(
+        chosen.segments[1].workflow_id, chosen.segments[1].workflow_version
+    ).is_experimental
+    assert _adds_experimental_continuation(chosen, registry)
+    # An experimental first workflow is the user's own choice to opt into, never added for them.
+    rollback = plan_for_driver(registry, 240, engine=("wan_animate2_drive_i2v_v1", "1.4.0"))
+    assert not _adds_experimental_continuation(rollback, registry)
