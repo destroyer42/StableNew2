@@ -7,7 +7,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import WAITING, decisions, pair, ready, release_held, wait_for
+from tests.phone_e2e.harness import WAITING, decisions, hook, pair, ready, release_held, wait_for
 
 CHIP = '[data-hook="core.status-chip"]'
 
@@ -41,9 +41,9 @@ def test_the_worker_sends_what_the_page_could_not_and_the_page_hears_of_it(phone
     pair(phone, gateway)
     phone.evaluate("async () => { await navigator.serviceWorker.ready; }")
     phone.route("**/api/decisions", lambda route: route.abort("internetdisconnected"))  # the page's
-    phone.get_by_role("button", name="Review all (1)").click()
+    hook(phone, "inbox.review-all").click()
     ready(phone)
-    phone.get_by_role("button", name="Keep", exact=True).click()
+    hook(phone, "triage.keep").click()
     release_held(phone)
     expect(phone.locator(CHIP)).to_have_text("Saved on this phone (1)")
     (waiting,) = phone.evaluate(WAITING, "rg.unsent")
