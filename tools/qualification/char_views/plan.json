@@ -1,0 +1,182 @@
+{
+ "schema": "stablenew.char-views-plan.v1",
+ "characters": {
+  "woman-a": {
+   "label": "Woman A",
+   "reference": "qual/v64-char-lora/refs/A.png",
+   "reference_sha256": "b3d5afe455950543eaaf1c4804b77358b195237cac79457b1c10f93f04ecc612",
+   "face_box": [
+    130,
+    0,
+    640,
+    510
+   ],
+   "hair": "long, wavy and blonde",
+   "eyes": "light grey-blue",
+   "approved": {
+    "front": {
+     "path": "qual/reports/lora-id-02/run/output/K_front_hs_s1.png",
+     "sha256": "4f743845c19f2d125dbc1b2d63de3fa5a3020b02cdff48ebb0139ac691c4f43d",
+     "source": "sitting lora-id-02-woman-a, answered Yes/Keep"
+    },
+    "threequarter": {
+     "path": "qual/reports/lora-id-02/run/output/K_left34_hs_s2.png",
+     "sha256": "bc30329a70d73ccc67c057baf6bd557fabba61d444c8c64aa09e910cdf89a23b",
+     "source": "sitting lora-id-02-woman-a, answered Yes/Keep"
+    },
+    "profile": {
+     "path": "qual/reports/lora-id-02/run/output/K_profL_hs_s1.png",
+     "sha256": "86950e8dda77665c68fa255e4d3ecff6b8b45162326e62ee63e8ea3ed63895cc",
+     "source": "sitting lora-id-02-woman-a, answered Yes/Keep"
+    }
+   },
+   "generate": [
+    "full_body"
+   ]
+  },
+  "woman-b": {
+   "label": "Woman B",
+   "reference": "qual/v64-char-lora/refs/B.png",
+   "reference_sha256": "11fbecd581ef097b6bcf200eb355cc2358ccf8c2ed4305d6cb7182183084a6f4",
+   "face_box": [
+    200,
+    0,
+    556,
+    356
+   ],
+   "hair": "shoulder-length, wavy and red",
+   "eyes": "light grey-green",
+   "approved": {},
+   "generate": [
+    "front",
+    "threequarter",
+    "profile",
+    "full_body"
+   ]
+  }
+ },
+ "stills": {
+  "seeds": [
+   20261231,
+   20261232,
+   20261233
+  ],
+  "klein": {
+   "steps": 4,
+   "sampler": "euler",
+   "scheduler": "simple"
+  },
+  "models": {
+   "unet": "flux-2-klein-4b-fp8.safetensors",
+   "clip": "qwen_3_4b.safetensors",
+   "vae": "flux2-vae.safetensors"
+  },
+  "prompt": "A new photograph of the same adult woman as in the input picture. Keep her face, facial structure, hair, hairstyle, skin and age exactly unchanged. Her hair is {hair} and her eyes are {eyes}. {view}. {clothes} Plain light grey studio background with nothing else in it, soft even light, sharp focus, natural skin texture.",
+  "head_clothes": "She wears a plain dark grey crew-neck t-shirt.",
+  "body_clothes": "She is fully clothed: a plain dark grey crew-neck t-shirt, dark blue straight jeans and white sneakers.",
+  "views": {
+   "front": {
+    "size": [
+     768,
+     1024
+    ],
+    "title": "front view, head and shoulders",
+    "text": "Head-and-shoulders portrait, her head large in the frame. She faces the camera directly, head straight, eyes to the camera"
+   },
+   "threequarter": {
+    "size": [
+     768,
+     1024
+    ],
+    "title": "three-quarter view, facing left",
+    "text": "Head-and-shoulders portrait. Three-quarter view: her head and body are turned about 45 degrees so that her nose points toward the left edge of the picture. She looks where her head points, not at the camera"
+   },
+   "profile": {
+    "size": [
+     768,
+     1024
+    ],
+    "title": "side profile, facing left",
+    "text": "Head-and-shoulders portrait. Strict side profile: her head and body are turned 90 degrees so that her nose points to the left edge of the picture, only one eye and one ear visible. She looks straight ahead"
+   },
+   "full_body": {
+    "size": [
+     768,
+     1024
+    ],
+    "title": "full body, facing the camera",
+    "text": "Full-length photograph from the top of her head to her shoes, both feet fully visible with a margin below. She stands upright, arms relaxed at her sides, facing the camera"
+   }
+  }
+ },
+ "clips": {
+  "workflow": "wan22_i2v_a14b_4step_full_picture_v1",
+  "version": "1.3.0",
+  "frames": 81,
+  "fps": 16,
+  "size": [
+   544,
+   720
+  ],
+  "views": {
+   "threequarter": "a three-quarter view, turned about 45 degrees to the left",
+   "profile": "a side profile facing left",
+   "full_body": "a full-body view from head to shoes, facing the camera"
+  },
+  "actions": {
+   "turn": "She slowly tilts her head a little and blinks, then holds still.",
+   "walk": "She takes two slow steps in place and shifts her weight."
+  },
+  "words": "The shot shows the woman in {view}. {action} She keeps the same face, hair and clothes. The camera stays still.",
+  "seeds": {
+   "woman-a": {
+    "threequarter": [
+     8101,
+     8102
+    ],
+    "profile": [
+     8103,
+     8104
+    ],
+    "full_body": [
+     8105,
+     8106
+    ]
+   },
+   "woman-b": {
+    "threequarter": [
+     8201,
+     8202
+    ],
+    "profile": [
+     8203,
+     8204
+    ],
+    "full_body": [
+     8205,
+     8206
+    ]
+   }
+  },
+  "arms": {
+   "A": "front",
+   "B": "matching"
+  },
+  "estimate": {
+   "clip_minutes": [
+    1.5,
+    3.7
+   ],
+   "load_minutes": [
+    5,
+    15
+   ]
+  }
+ },
+ "pass_rule": {
+  "b_yes_min": 9,
+  "b_minus_a_yes_min": 3,
+  "pairs": 12,
+  "prefer": "B preferred more often than A"
+ }
+}
