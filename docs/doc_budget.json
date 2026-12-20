@@ -11,7 +11,7 @@
   "total_budget": 7017185,
   "records": {
     "STATUS.md": 14204,
-    "docs/CODEX_MAP.md": 4937,
+    "docs/CODEX_MAP.md": 6252,
     "docs/Subsystems/AiAssist/AI_ASSIST.md": 74633,
     "docs/Subsystems/AiAssist/INTELLIGENT_IMAGE_REVIEW_ROADMAP.md": 14722,
     "docs/Subsystems/AiAssist/PR-AI-111_Offline_Qualification.md": 11247,
@@ -273,6 +273,7 @@
     "docs/work_packages/N6_N13_simple_workspace.md": 13581,
     "docs/work_packages/NAME-INFO_output_names_and_more_info.md": 6029,
     "docs/work_packages/P4-2_unified_njr_compiler_migration.md": 47045,
+    "docs/work_packages/PACK-MODEL-FIRST_model_first_prompt_packs.md": 20809,
     "docs/work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md": 28800,
     "docs/work_packages/PHONE-CONTROL_phone_control_layer.md": 64852,
     "docs/work_packages/PHONE-CORE_installable_offline_phone_app.md": 72276,
