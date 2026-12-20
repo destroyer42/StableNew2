@@ -9,7 +9,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import open_action, pair, wait_for
+from tests.phone_e2e.harness import hook, open_action, pair, wait_for
 from tests.phone_e2e.test_clip_lab import paired, publish_engines
 from tests.phone_e2e.test_continue_clip import publish_clip
 from tests.phone_e2e.test_recipes import controls, publish_recipes, recipe_summary
@@ -55,7 +55,7 @@ def save(
     phone.get_by_role("button", name="Save as recipe").click()
     tool = phone.locator(".recipe-save")
     tool.get_by_label("Recipe name").fill(name)
-    tool.get_by_role("button", name="Check on the PC").click()
+    hook(tool, "flow.check").click()
     [prepared] = wait_for(
         lambda: controls(gateway, "prepare"), what=f"the prepare for {name}", page=phone
     )
@@ -65,7 +65,7 @@ def save(
         receipt={"action_summary": recipe_summary(gateway, "recipe_save", "Save recipe", line)},
     )
     expect(tool.get_by_text(line)).to_be_visible()
-    tool.get_by_role("button", name="Save", exact=True).click()
+    hook(tool, "flow.go").click()
     [confirmed] = wait_for(
         lambda: controls(gateway, "confirm"), what=f"the confirm for {name}", page=phone
     )
@@ -168,7 +168,7 @@ def test_the_save_form_sends_what_the_sheet_holds_when_sent(phone, gateway) -> N
     phone.get_by_role("button", name="2 s", exact=True).click()
     tool = phone.locator(".recipe-save")
     tool.get_by_label("Recipe name").fill("Tiny step")
-    tool.get_by_role("button", name="Check on the PC").click()
+    hook(tool, "flow.check").click()
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
     assert prepared["control_request"]["params"]["values"] == {"duration_seconds": 2}
 
@@ -252,7 +252,7 @@ def test_more_shows_a_rename_once_the_pc_lists_it(phone, gateway) -> None:
     phone.locator(".recipe-row", has_text="Short step").click()
     phone.get_by_role("button", name="Rename").click()
     phone.get_by_label("New name").fill("First step")
-    phone.get_by_role("button", name="Check on the PC").click()
+    hook(phone, "flow.check").click()
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the rename", page=phone)
     line = "Renames “Short step” to “First step”."
     gateway.acknowledge(

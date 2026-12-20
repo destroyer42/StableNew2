@@ -2,7 +2,7 @@
 
 The PC is stood in through the real sync API: it publishes the ``follow_engine`` section and the movements (PM-2), and
 answers each request. The start picture takes at least three quarters of the height under the header with two thin rows
-and Check and queue below it, at both phone sizes. Chromium as Playwright ships it cannot decode H.264, so nothing here
+and Check with the PC below it, at both phone sizes. Chromium as Playwright ships it cannot decode H.264, so nothing here
 plays a video: the journeys read what the page sends and shows.
 """
 
@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, pair, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, wait_for
 from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_continue_clip import actions, publish_clip
 from tests.phone_e2e.test_movements import publish_motions
@@ -107,7 +107,7 @@ def open_follow_from_a_movement(phone, gateway) -> None:
     phone.get_by_role("button", name="Follow this ▸").click()
     phone.get_by_role("button", name=re.compile(r"^Start from picture 1")).click()
     expect(phone.locator("#title")).to_have_text("Follow a movement")
-    expect(phone.get_by_role("button", name="Check and queue")).to_be_visible()
+    expect(hook(phone, "flow.check")).to_be_visible()
 
 
 @pytest.mark.parametrize("size", SIZES)
@@ -121,11 +121,7 @@ def test_the_picture_takes_the_room_and_there_are_two_thin_rows(phone, gateway, 
     first = phone.locator(".follow-movements").bounding_box()
     second = phone.locator(".follow-controls").bounding_box()
     assert first["height"] <= 56 and second["height"] <= 48
-    assert (
-        first["y"]
-        < second["y"]
-        < phone.get_by_role("button", name="Check and queue").bounding_box()["y"]
-    )
+    assert first["y"] < second["y"] < hook(phone, "flow.check").bounding_box()["y"]
     expect(phone.locator(".follow-movement")).to_have_count(4)
     expect(phone.locator(".follow-movement[aria-pressed='true']")).to_have_text("Movement 01")
     assert phone.evaluate("document.documentElement.scrollWidth") <= size[0]
@@ -141,7 +137,7 @@ def test_check_and_queue_sends_the_choices_and_queue_confirms_the_summary(phone,
     phone.get_by_label("Appearance words").fill("a woman in a red coat")
     phone.get_by_role("button", name="Done").click()
 
-    phone.get_by_role("button", name="Check and queue").click()
+    hook(phone, "flow.check").click()
 
     prepared = latest(gateway, "prepare")
     request = prepared["action_request"]
@@ -161,7 +157,7 @@ def test_check_and_queue_sends_the_choices_and_queue_confirms_the_summary(phone,
     expect(phone.get_by_text(WARNING)).to_be_visible()
     expect(phone.get_by_text("1 job, joins the end of the queue")).to_be_visible()
 
-    phone.get_by_role("button", name="Queue", exact=True).click()
+    hook(phone, "flow.go").click()
     confirmed = latest(gateway, "confirm")
     assert confirmed["action_request"]["params"]["summary_revision"] == REVISION
     assert confirmed["action_request"]["params"]["prepared_record"] == prepared["record_id"]
@@ -173,7 +169,7 @@ def test_check_and_queue_sends_the_choices_and_queue_confirms_the_summary(phone,
 
 def test_a_fit_that_cannot_be_done_offers_to_queue_without_lining_up(phone, gateway) -> None:
     open_follow_from_a_movement(phone, gateway)
-    phone.get_by_role("button", name="Check and queue").click()
+    hook(phone, "flow.check").click()
     prepared = latest(gateway, "prepare")
     assert prepared["action_request"]["params"]["settings"]["align"] == "fit"
 
@@ -203,7 +199,7 @@ def test_trying_both_ways_of_lining_up_is_one_request_with_variants(phone, gatew
     phone.get_by_role("button", name="Fit and not lined up").click()
     expect(phone.get_by_role("button", name="Line up: both")).to_be_visible()
 
-    phone.get_by_role("button", name="Check and queue").click()
+    hook(phone, "flow.check").click()
 
     params = latest(gateway, "prepare")["action_request"]["params"]
     assert params["variants"] == {"key": "align", "values": ["fit", "none"]}
@@ -229,7 +225,7 @@ def test_the_make_a_clip_sheet_has_the_two_ways_and_the_second_opens_the_screen(
     phone.get_by_role("button", name="Follow a movement", exact=True).click()
 
     expect(phone.locator("#title")).to_have_text("Follow a movement")
-    expect(phone.get_by_role("button", name="Check and queue")).to_be_visible()
+    expect(hook(phone, "flow.check")).to_be_visible()
 
 
 def test_a_clip_follows_from_its_last_frame_or_the_frame_on_screen(phone, gateway) -> None:
@@ -248,7 +244,7 @@ def test_a_clip_follows_from_its_last_frame_or_the_frame_on_screen(phone, gatewa
     phone.get_by_role("button", name="Start: last frame").click()
     expect(phone.get_by_role("button", name="Start: this frame")).to_be_visible()
 
-    phone.get_by_role("button", name="Check and queue").click()
+    hook(phone, "flow.check").click()
 
     settings = latest(gateway, "prepare")["action_request"]["params"]["settings"]
     assert settings["frame"] == "at" and is_seconds(settings["frame_s"])

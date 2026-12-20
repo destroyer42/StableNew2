@@ -5,6 +5,7 @@
 
 import { actionLabel, refusalText } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { checkButton, goButton, outcomeName, stepLine } from "../../core/flow.js";
 import { mediaUrl } from "../../core/media.js";
 import { allClips } from "../../core/select.js";
 import { batchOffer, runFixes } from "./loop.js";
@@ -92,7 +93,7 @@ export function openTweakSheet(items, done, kept = {}) {
     el("label", { class: "prompt-field" }, [el("span", { text: "How" }), mode]),
     el("p", { class: "muted", text: "Each picture's best: a new picture with the same seed where its history allows, else a rework." }),
     error,
-    el("div", { class: "sheet-actions" }, [button("Close", closeSheet), button("Ask the PC", go, true)]),
+    el("div", { class: "sheet-actions" }, [button("Close", closeSheet), checkButton(go)]),
   );
 }
 
@@ -151,9 +152,9 @@ function row(found, position, onTick) {
 
 function review({ ready, failed, queue }, edit) {
   const ticked = new Set(ready);
-  const go = button("", () => queue([...ticked]), true);
+  const go = goButton("", () => queue([...ticked]));
   const showCount = () => {
-    go.textContent = `Queue ${ticked.size}`;
+    go.textContent = outcomeName({ job_count: ticked.size });
     go.disabled = ticked.size === 0;
   };
   showCount();
@@ -165,6 +166,7 @@ function review({ ready, failed, queue }, edit) {
     }),
   );
   sheet(
+    stepLine(1, { outcome: outcomeName({ job_count: ready.length }) }),
     el("h2", { text: `Edit ${plural(ready.length, "prompt")}` }),
     ready.length ? el("p", { class: "lane-combined", text: counts(ready) }) : null,
     ...rows,

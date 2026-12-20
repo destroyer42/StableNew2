@@ -4,6 +4,7 @@
 import { bus } from "../../core/bus.js";
 import { recipesEditable, section, settingsFor } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { checkButton } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { slots } from "../../core/slots.js";
 import { againSheet } from "./again.js";
@@ -107,7 +108,7 @@ function frame(item, action, title, fields, read, attest, fill = {}, hooks = {})
       error,
       el("div", { class: "sheet-actions" }, [
         el("button", { type: "button", text: "Close", onclick: closeSheet }),
-        el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: send, hook: "clips.ask" }),
+        checkButton(send),
       ]),
     );
     shown();

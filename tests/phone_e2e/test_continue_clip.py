@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, open_action, pair, png, sha, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, hook, open_action, pair, png, sha, wait_for
 
 REVISION = "cd" * 32
 
@@ -129,7 +129,7 @@ def answer(gateway, record: dict, **receipt) -> None:
 
 
 def asked(gateway, opened: dict) -> dict:
-    """The params of the prepare the owner's "Ask the PC" sent."""
+    """The params of the prepare the owner's "Check with the PC" sent."""
 
     found = wait_for(
         lambda: [r for r in actions(gateway, "prepare") if r["record_id"] != opened["record_id"]],
@@ -165,7 +165,7 @@ def test_the_clips_prompts_fill_the_sheet_and_only_what_was_changed_is_sent(phon
     assert box(phone, "Motion").bounding_box()["height"] > before and hidden <= 1
     expect(phone.get_by_text(f"{len(long_motion)} / 1000")).to_be_visible()
     phone.get_by_role("button", name="Last frame").click()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     assert asked(gateway, opened) == {
         "step": "prepare",
@@ -182,7 +182,7 @@ def test_the_frame_on_screen_an_emptied_motion_and_a_cut_prompt(phone, gateway) 
     expect(phone.get_by_text("Too long to edit here; leaving it keeps all of it.")).to_be_visible()
     box(phone, "Motion").fill("")
     phone.get_by_role("button", name="This frame (3.2 s)").click()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     assert asked(gateway, opened)["settings"] == {"motion": "", "frame": "at", "frame_s": 3.2}
 
@@ -195,7 +195,7 @@ def test_a_video_is_continued_after_the_pcs_summary(phone, gateway) -> None:
     expect(box(phone, "Scene prompt")).to_have_value(SCENE)
     expect(box(phone, "Motion")).to_have_value("she sits down")
     box(phone, "Scene prompt").fill(f"{SCENE}, evening")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     assert asked(gateway, opened)["settings"] == {
         "motion": "she sits down",
@@ -205,7 +205,7 @@ def test_a_video_is_continued_after_the_pcs_summary(phone, gateway) -> None:
     answer(gateway, prepared, settings=sheet_set())
     expect(phone.get_by_text("One take from the last frame")).to_be_visible()
 
-    phone.get_by_role("button", name="Queue", exact=True).click()
+    hook(phone, "flow.go").click()
     (confirmed,) = wait_for(lambda: actions(gateway, "confirm"), what="the confirm request")
     assert confirmed["action_request"]["params"]["prepared_record"] == prepared["record_id"]
     gateway.acknowledge(
@@ -226,7 +226,7 @@ def test_an_older_pc_gets_the_one_box_it_understands(phone, gateway) -> None:
     expect(box(phone, "Scene prompt")).to_be_hidden()
     expect(box(phone, "Motion")).to_have_attribute("maxlength", "200")
     box(phone, "Motion").fill("she sits down")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     assert asked(gateway, opened) == {"step": "prepare", "text": "she sits down"}
 
@@ -240,7 +240,7 @@ def test_without_the_pcs_engine_list_the_plain_sheet_is_kept(phone, gateway) -> 
     )  # no fixes for a clip
     open_action(phone, "Continue clip")
     box(phone, "Continue clip").fill("she sits down")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     (prepared,) = wait_for(lambda: actions(gateway, "prepare"), what="the prepare request")
     assert prepared["action_request"] == {

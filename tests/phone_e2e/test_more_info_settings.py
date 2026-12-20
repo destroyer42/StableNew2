@@ -161,7 +161,7 @@ def test_save_as_recipe_sends_the_pc_its_own_values_and_saves_only_on_save(phone
 
     panel.get_by_role("button", name="Save as recipe", exact=True).click()
     panel.get_by_label("Recipe name").fill("Sailor light")
-    panel.get_by_role("button", name="Check on the PC", exact=True).click()
+    hook(panel, "flow.check").click()
 
     (prepared,) = wait_for(lambda: controls(gateway, "recipe_save"), what="the recipe check")
     params = prepared["control_request"]["params"]
@@ -176,7 +176,7 @@ def test_save_as_recipe_sends_the_pc_its_own_values_and_saves_only_on_save(phone
             )
         },
     )
-    expect(panel.get_by_role("button", name="Save", exact=True)).to_be_visible()
+    expect(hook(panel, "flow.go")).to_be_visible()
     assert not controls(
         gateway, "recipe_save", "confirm"
     )  # nothing is saved before the owner's tap

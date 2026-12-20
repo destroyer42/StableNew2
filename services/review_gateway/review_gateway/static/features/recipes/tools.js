@@ -5,6 +5,7 @@ import { bus } from "../../core/bus.js";
 import { settingsFor } from "../../core/catalog.js";
 import { canQueue } from "../../core/session.js";
 import { el, toast } from "../../core/dom.js";
+import { checkButton } from "../../core/flow.js";
 import { FORMS, allRecipes, askPc, editable, isClipForm, isRecipeList, otherClipRecipes, recipeForm, recipesFor, sameName, saveable, sync, valuesLine } from "./book.js";
 import { details, summary } from "../../core/applied.js";
 
@@ -125,7 +126,7 @@ function saver(target, item, descriptors, read) {
       error,
       el("div", { class: "sheet-actions" }, [
         el("button", { type: "button", text: "Cancel", onclick: close }),
-        el("button", { type: "button", class: "primary", text: "Check on the PC", onclick: send }),
+        checkButton(send),
       ]),
       ask,
     );

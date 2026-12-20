@@ -124,7 +124,7 @@ def strength(phone, number: int, half: str):
 
 
 def asked(phone, gateway) -> dict[str, Any]:
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     return latest(gateway, "prepare")["action_request"]["params"]
 
 
@@ -227,7 +227,7 @@ def test_the_pcs_reason_is_shown_and_the_choice_kept(phone, gateway) -> None:
     make_sheet(phone, gateway)
     pick(phone, 1, "helper-a")
     pick(phone, 2, "helper-a")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     record = latest(gateway, "prepare")
     why = "Helper A is chosen twice."
     gateway.acknowledge(

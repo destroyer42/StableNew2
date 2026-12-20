@@ -1,10 +1,11 @@
 // The Follow a movement screen (design 5.1): the start picture takes at least three quarters of the height under the
 // header with the movement looping in a corner inset; row 1 is the movements, row 2 the few things that can be changed
-// (line up, length, words, seed, variants; for a clip, which frame starts), and Check and queue asks the PC for its
+// (line up, length, words, seed, variants; for a clip, which frame starts), and "Check with the PC" asks for its
 // summary. Choices are kept on the phone until the owner is done; nothing is sent before that.
 
 import { refreshSection } from "../../core/catalog.js";
 import { closeSheet, el, show, sheet } from "../../core/dom.js";
+import { checkButton } from "../../core/flow.js";
 import { mediaElement, shownTime } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { askFollow } from "./ask.js";
@@ -165,12 +166,12 @@ function screen(view) {
     );
   }
 
-  const check = button("Check and queue", () => {
+  const check = checkButton(() => {
     error.textContent = variantProblem(held);
     if (error.textContent) return;
     if (clip) start.pause();
     askFollow(item, request(held, clip ? shownTime(start) : 0), () => closeSheet());
-  }, { class: "primary" });
+  });
   const node = el("div", { class: "triage follow" }, [stage, error, movementRow, controls, el("div", { class: "actions follow-actions" }, [check])]);
   show("Follow a movement", true, node);
   draw();

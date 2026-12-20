@@ -5,6 +5,7 @@
 import { actionLabel, settingsFor } from "../../core/catalog.js";
 import { remember, remembered, settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { checkButton } from "../../core/flow.js";
 import { allClips } from "../../core/select.js";
 import { batchOffer, queuedAlready, runFixes } from "./loop.js";
 
@@ -63,7 +64,7 @@ export function openFixSheet(action, items, done, batch) {
     adjust && adjust.node,
     el("div", { class: "sheet-actions" }, [
       el("button", { type: "button", text: "Close", onclick: closeSheet }),
-      el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: go }),
+      checkButton(go),
     ]),
   );
 }

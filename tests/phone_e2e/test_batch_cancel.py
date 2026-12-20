@@ -68,7 +68,7 @@ def queue_clips(phone, gateway, refs, ids) -> None:
 
     hook(phone, "core.do").click()
     phone.locator(".do-entry", has_text="Make clips").click()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     [prepared] = wait_for(
         lambda: [
             r
@@ -84,7 +84,7 @@ def queue_clips(phone, gateway, refs, ids) -> None:
         prepared["record_id"],
         receipt={"action_summary": summary(gateway, len(ids)), "result": result(refs, ids, [])},
     )
-    phone.get_by_role("button", name=f"Queue {len(ids)}", exact=True).click()
+    hook(phone, "flow.go").click()
     [confirmed] = wait_for(
         lambda: [
             r
@@ -162,7 +162,7 @@ def test_the_receipt_of_a_batched_fix_names_the_batch_the_phone_made(phone, gate
     ids = select_tiles(phone, tiles, 2)
     hook(phone, "core.do").click()
     phone.locator(".do-entry", has_text="Fix hands").click()
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     prepares = wait_for(
         lambda: len(fixes(gateway, "prepare")) == 2 and fixes(gateway, "prepare"),
         what="2 prepares",
@@ -174,7 +174,7 @@ def test_the_receipt_of_a_batched_fix_names_the_batch_the_phone_made(phone, gate
         gateway.acknowledge(
             record["record_id"], receipt={"action_summary": fix_summary(gateway, "fix_hands")}
         )
-    phone.locator(".sheet").get_by_role("button", name="Queue 2", exact=True).click()
+    hook(phone, "flow.go").click()
     confirms = wait_for(
         lambda: len(fixes(gateway, "confirm")) == 2 and fixes(gateway, "confirm"),
         what="2 confirms",

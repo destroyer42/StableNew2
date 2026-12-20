@@ -1,6 +1,6 @@
 """PHONE-BATCH PB-3a in a real browser: select pictures, Do ▾ > Fix hands (or face, or both), one settings sheet, N
 prepares each with its own record and the batch reference they share, ONE combined summary, N confirms (one refused item
-and one changed summary named), the PC away ("Queue when the PC is back"), a PC that does not offer batches (no entry in
+and one changed summary named), the PC away ("Queue for later"), a PC that does not offer batches (no entry in
 Do ▾), the counts in a lane (clips and models that cannot are counted out) and Fix all N in a lane through the same
 loop. The PC is stood in through the real sync API; every wait is on something the page shows, and nothing relies on a
 video playing (hosted Chromium cannot decode H.264)."""
@@ -135,7 +135,7 @@ def test_fix_hands_for_three_pictures_is_one_sheet_n_prepares_one_summary_and_n_
     field = phone.get_by_label("Hand denoise", exact=True)
     expect(field).to_have_attribute("placeholder", "As each picture has it")
     field.fill("0.5")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     prepares = wait_for(
         lambda: len(fixes(gateway, "prepare")) == 3 and fixes(gateway, "prepare"),
@@ -166,7 +166,7 @@ def test_fix_hands_for_three_pictures_is_one_sheet_n_prepares_one_summary_and_n_
     )
     expect(sheet.locator("h2")).to_have_text(["Fix hands: 3 pictures"])  # one summary, not three
     expect(sheet.get_by_text("Hand denoise 0.25 → 0.5")).to_be_visible()
-    sheet.get_by_role("button", name="Queue 3", exact=True).click()
+    hook(sheet, "flow.go").click()
 
     confirms = wait_for(
         lambda: len(fixes(gateway, "confirm")) == 3 and fixes(gateway, "confirm"),
@@ -214,7 +214,7 @@ def test_one_picture_the_pc_cannot_fix_is_named_with_its_reason_and_the_others_g
     _refs, tiles = start(phone, gateway, 3)
     ids = select(phone, tiles, 3)
     open_sheet(phone, "Fix hands", 3)
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     prepares = wait_for(
         lambda: len(fixes(gateway, "prepare")) == 3 and fixes(gateway, "prepare"),
@@ -242,7 +242,7 @@ def test_one_picture_the_pc_cannot_fix_is_named_with_its_reason_and_the_others_g
     expect(sheet.locator(".lane-combined")).to_have_text("2 jobs · Fix hands · runs next")
     expect(sheet.get_by_text("1 item cannot be fixed now:")).to_be_visible()
     expect(sheet.get_by_text("the checkpoint cannot run this fix", exact=False)).to_be_visible()
-    sheet.get_by_role("button", name="Queue 2", exact=True).click()
+    hook(sheet, "flow.go").click()
     wait_for(lambda: len(fixes(gateway, "confirm")) == 2, what="2 confirms", page=phone)
     assert {r["target"]["library_id"] for r in fixes(gateway, "confirm")} == {ids[0], ids[2]}
 
@@ -255,11 +255,11 @@ def test_with_the_pc_away_the_batch_waits_in_the_outbox_as_one_queue_step_each(
     )  # the PC never polls: it has not been seen
     ids = select(phone, tiles, 2)
     open_sheet(phone, "Fix hands", 2)
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     expect(phone.get_by_text("The PC is away.", exact=False)).to_be_visible()
     assert fixes(gateway, "prepare") == []
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.later").click()
     expect(phone.locator("#toast")).to_have_text("Saved 2 fixes; the PC runs them when it can")
     expect(phone.locator(".select-tools")).to_have_count(0)
 

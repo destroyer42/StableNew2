@@ -19,6 +19,8 @@ export const flow =
     "sending": "Sent to the PC…",
     "away": "The PC is away. It checks this when it is back and queues it with any warnings.",
     "unreachable": "The PC cannot be reached now. It can check and queue this when it is back.",
+    "gone": "The PC cannot be reached now.",
+    "looking": "Checking that the PC is there…",
     "silent": "The PC has not answered yet. It may be off.",
     "busy": "Too many requests from this phone for now.",
     "not_sent": "Not sent: {code}.",
