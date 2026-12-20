@@ -415,7 +415,7 @@ def _make_video(
     distinct(clips)
     tail = []
     if vary and vary != "workflow_id":
-        tail.append(f"Engine: {catalog.get(str(clips[0].identity[1])).label}")  # type: ignore[union-attr]
+        tail.append(f"Engine: {catalog.of(*map(str, clips[0].identity[1:3])).label}")  # type: ignore[union-attr]
     if vary not in ("motion", "prompt"):
         tail.append(f"Motion prompt: “{_prompt_of(clips[0].record)}”")
     return assemble(clips, vary, tail)
