@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -278,7 +279,15 @@ def compile_video_graph(
     required = video_requirements(request)
     spec = _reviewed_spec(implementation)
     _check(required, spec)
-    compiled = WorkflowCompiler().compile(spec, request)
+    comparison = request
+    if implementation != (request.workflow_id, request.workflow_version):
+        # An offline comparison is not dispatch authority. Keep the original
+        # admission contract intact; production compilation still enforces its
+        # exact allowed implementation. No alternate is queued by this helper.
+        stage = deepcopy(request.stage_config)
+        stage["video_execution"].pop("admission_contract", None)
+        comparison = replace(request, stage_config=stage)
+    compiled = WorkflowCompiler().compile(spec, comparison)
     # A reviewed template still needs the correct bindings. In particular a
     # swapped prompt or source must never pass on graph identity alone.
     if compiled.compiled_inputs != {

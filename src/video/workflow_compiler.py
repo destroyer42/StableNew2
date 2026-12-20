@@ -162,7 +162,7 @@ class WorkflowCompiler:
             dependency.dependency_id: dependency.to_dict() for dependency in spec.dependency_specs
         }
 
-        return CompiledWorkflowRequest(
+        compiled = CompiledWorkflowRequest(
             workflow_id=spec.workflow_id,
             workflow_version=spec.workflow_version,
             backend_id=spec.backend_id,
@@ -177,6 +177,11 @@ class WorkflowCompiler:
                 "request_backend_id": request.backend_id,
             },
         )
+
+        from src.video.video_5b_translator import validate_5b_translation
+
+        validate_5b_translation(spec, request, compiled)
+        return compiled
 
     def compile_registered(
         self,

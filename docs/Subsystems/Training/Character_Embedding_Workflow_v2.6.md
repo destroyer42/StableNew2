@@ -8,6 +8,7 @@ Updated: 2026-12-11
 Asked "Lift the Character Training hold and start the TRAIN-0 assessment?", the owner answered "Yes." (2026-12-11). The
 hold is lifted **for assessment only**; TRAIN-0 (this document) is the current step. **StableNew still cannot train
 anything**, so the tab keeps its HOLD label. No trainer, pilot or download is approved and nothing here was measured.
+Proposed feature (2026-12-20, not built): [CHAR-TRAIN](../../work_packages/CHAR-TRAIN_character_training_in_the_app.md).
 
 **LoRA consumption stays supported** and does not depend on training: `LoRAManager`, its manifest and `StyleLoRAManager`.
 Historical training records must stay readable.
