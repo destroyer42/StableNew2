@@ -4,7 +4,7 @@ The v1 envelope is exactly what PR-IMG-110R measured on the RTX 4070 Ti 12 GB (P
 sides of at most 1024, txt2img only, under the explicit residency policy that ``diffusers_residency`` implements. v2
 (LIM-IDEO) adds four multiples-of-16 sizes at about 1 MP and nothing else; v3 (IDEO-CAPTION) wraps a plain-text prompt
 with caption mapping 2 and changes nothing else; v4 (LIMITS-IMAGE I1) admits any size in the vendor's own limits, with
-a Preview warning above the tested ones. Published versions stay exactly as they were. This
+a Preview warning above the tested ones; v5 (IMG-LORA-IDEOGRAM4) admits one LoRA. Published versions stay exactly as they were. This
 module holds no runtime ownership, I/O, GPU or model work; the backend (``diffusers_backend``) and its contained child do
 that. Not a qualification: no physical run of this product code has been made.
 """
@@ -23,6 +23,7 @@ from src.image_backends.ideogram4_caption import (
     CaptionError,
     resolve_caption,
 )
+from src.image_backends.ideogram4_lora import lora_tag_problems, strip_lora_tags
 from src.image_backends.size_range import SizeRange, size_allowed, size_refusal
 
 DIFFUSERS_BACKEND_ID = "diffusers"
@@ -188,12 +189,15 @@ IDEOGRAM4_PROFILE_V3 = replace(
 IDEOGRAM4_SIZE_RANGE = SizeRange(stride=16, min_side=256, max_side=2048, max_aspect=6.0)
 #: LIMITS-IMAGE I1: v3 plus any size in that range; one above every listed size runs with a Preview warning.
 IDEOGRAM4_PROFILE_V4 = replace(IDEOGRAM4_PROFILE_V3, version=4, size_range=IDEOGRAM4_SIZE_RANGE)
+#: IMG-LORA-IDEOGRAM4: v4 plus one LoRA on the conditional transformer, whose tag is taken out before the caption is made.
+IDEOGRAM4_PROFILE_V5 = replace(IDEOGRAM4_PROFILE_V4, version=5, max_loras=1)
 #: Every published version, oldest first. Fresh work freezes the last one; a persisted reference names its own exactly.
 IDEOGRAM4_PROFILES: tuple[Ideogram4Profile, ...] = (
     IDEOGRAM4_PROFILE_V1,
     IDEOGRAM4_PROFILE_V2,
     IDEOGRAM4_PROFILE_V3,
     IDEOGRAM4_PROFILE_V4,
+    IDEOGRAM4_PROFILE_V5,
 )
 IDEOGRAM4_PROFILE_LATEST = IDEOGRAM4_PROFILES[-1]
 
@@ -244,6 +248,12 @@ _UNSUPPORTED_SECTIONS = (
 _NO_VAE = {"", "none", "automatic", "no vae (model default)"}
 #: Values whose txt2img-stage setting overrides a differing flat mirror when the profile is frozen.
 _STAGE_AUTHORITATIVE = frozenset({"steps", "width", "height"})
+
+
+def caption_source(profile: Ideogram4Profile, prompt: str) -> str:
+    """The prompt text the caption is made from: without LoRA tags where the version takes LoRAs, else untouched."""
+
+    return strip_lora_tags(prompt) if profile.max_loras else prompt
 
 
 def is_ideogram4_model_name(name: str | None) -> bool:
@@ -384,8 +394,10 @@ def validate_ideogram4_config(
             "a negative prompt is unsupported (the model's unconditional branch takes no text)"
         )
     if prompt:
+        if p.max_loras:
+            problems.extend(lora_tag_problems(p.max_loras, prompt))
         try:
-            resolve_caption(prompt, mapping_version=p.caption_mapping_version)
+            resolve_caption(caption_source(p, prompt), mapping_version=p.caption_mapping_version)
         except CaptionError as exc:
             problems.append(str(exc))
     if problems:
@@ -522,11 +534,14 @@ def validate_ideogram4_njr(njr: Any, stage_names: list[str] | None = None) -> No
         raise Ideogram4ProfileError(f"{p.display_name} supports only txt2img")
     if (
         getattr(njr, "input_image_paths", None)
-        or getattr(njr, "lora_tags", None)
+        or (getattr(njr, "lora_tags", None) and not p.max_loras)
         or getattr(njr, "positive_embeddings", None)
         or getattr(njr, "negative_embeddings", None)
     ):
-        raise Ideogram4ProfileError(f"{p.display_name} takes no input images, LoRAs or embeddings")
+        raise Ideogram4ProfileError(
+            f"{p.display_name} takes no input images"
+            + (" or embeddings" if p.max_loras else ", LoRAs or embeddings")
+        )
     validate_ideogram4_config(
         getattr(njr, "config", None) or {},
         prompt=str(getattr(njr, "positive_prompt", "") or ""),
@@ -601,6 +616,7 @@ __all__ = [
     "IDEOGRAM4_PROFILE_V2",
     "IDEOGRAM4_PROFILE_V3",
     "IDEOGRAM4_PROFILE_V4",
+    "IDEOGRAM4_PROFILE_V5",
     "IDEOGRAM4_SIZE_RANGE",
     "Ideogram4Plan",
     "Ideogram4Preset",
@@ -608,6 +624,7 @@ __all__ = [
     "Ideogram4ProfileError",
     "Ideogram4Residency",
     "apply_ideogram4_compile_policy",
+    "caption_source",
     "frozen_profile_is_ideogram4",
     "ideogram4_profile_for_reference",
     "ideogram4_selected",

@@ -70,7 +70,7 @@ def test_versions_are_published_immutably_and_v1_is_untouched() -> None:
     assert ideogram4_profile_for_reference(V1.reference()) is V1
     assert ideogram4_profile_for_reference(V2.reference()) is V2
     for reference in (
-        {"id": V1.profile_id, "version": 5},
+        {"id": V1.profile_id, "version": 99},
         {"id": V1.profile_id, "version": True},
         {"id": "other", "version": 2},
         None,
@@ -189,7 +189,7 @@ def test_stored_work_is_judged_by_its_own_version(width: int, height: int) -> No
     validate_ideogram4_njr(_njr(V1, 1024, 1024))  # replay of a v1 job is unchanged
     with pytest.raises(Ideogram4ProfileError, match="frozen published profile"):
         bad = _njr(V2, width, height)
-        bad.backend_options["image"]["model_profile"] = {"id": V2.profile_id, "version": 5}
+        bad.backend_options["image"]["model_profile"] = {"id": V2.profile_id, "version": 99}
         validate_ideogram4_njr(bad)
 
 
@@ -286,6 +286,6 @@ def test_the_child_refuses_a_size_no_version_publishes(tmp_path: Path) -> None:
     job_dir.mkdir()
     document = dict(runner.requests[0], width=2064, height=2064)
     (job_dir / "request.json").write_text(json.dumps(document), encoding="utf-8")
-    assert run_job(job_dir, loader=fake_loader(), missing_runtime=lambda: []) != 0
+    assert run_job(job_dir, loader=fake_loader(), missing_runtime=lambda _packages: []) != 0
     result = json.loads((job_dir / "result.json").read_text(encoding="utf-8"))
     assert result["ok"] is False and "is not supported" in result["message"]

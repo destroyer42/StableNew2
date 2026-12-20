@@ -81,14 +81,14 @@ def test_identity_is_one_exact_name_and_routes_to_diffusers() -> None:
         assert not is_ideogram4_model_name(name)
         assert required_backend_for_model(name) is None
     assert required_backend_for_model(P.model_name) == "diffusers"
-    assert model_profile_for_model(P.model_name) == L.reference() and L.version == 4
+    assert model_profile_for_model(P.model_name) == L.reference() and L.version == 5
     assert resolve_model_profile({"image": {"model_profile": P.reference()}}) is P
     assert resolve_model_profile({"image": {"model_profile": L.reference()}}) is L
     assert (
         resolve_model_profile({"image": {"model_profile": KLEIN_PROFILE_V2.reference()}})
         is KLEIN_PROFILE_V2
     )
-    for reference in ({"id": P.profile_id, "version": 5}, {"id": P.profile_id, "version": True}):
+    for reference in ({"id": P.profile_id, "version": 99}, {"id": P.profile_id, "version": True}):
         with pytest.raises(KleinProfileError):
             resolve_model_profile({"image": {"model_profile": reference}})
 
@@ -111,7 +111,7 @@ def test_new_work_is_stamped_for_diffusers_but_explicit_identity_is_never_rewrit
     assert ordinary["image"]["backend_id"] != "diffusers"
 
 
-def test_policy_is_txt2img_only_with_presets_sizes_and_nothing_optional() -> None:
+def test_policy_is_txt2img_only_with_presets_sizes_and_one_lora() -> None:
     policy = resolve_model_policy(P.model_name)
     assert policy.family == FAMILY_IDEOGRAM4 and policy.required_backend == "diffusers"
     assert policy.allowed_backends == ("diffusers",) and policy.profile_ref == L.reference()
@@ -121,8 +121,8 @@ def test_policy_is_txt2img_only_with_presets_sizes_and_nothing_optional() -> Non
     assert geometry.offered == L.geometries and geometry.size_rule is L.size_range
     for name in ("sampler", "scheduler", "cfg_scale", "vae"):
         assert policy.control(name).mode is ControlMode.FIXED
+    assert policy.feature("lora").limit == 1
     for feature in (
-        "lora",
         "hires",
         "refiner",
         "adetailer",
@@ -132,7 +132,7 @@ def test_policy_is_txt2img_only_with_presets_sizes_and_nothing_optional() -> Non
     ):
         assert not policy.feature(feature).supported
     assert "Non-commercial" in policy.note and "Not yet physically qualified" in policy.note
-    assert policy.learning_variables() == ("geometry",)
+    assert policy.learning_variables() == ("geometry", "lora_strength")
 
 
 def test_compile_freezes_the_profile_and_stage_values_win() -> None:

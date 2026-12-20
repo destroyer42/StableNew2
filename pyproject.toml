@@ -49,6 +49,7 @@ postprocess = [
 ]
 ideogram = [
     "bitsandbytes==0.50.2",
+    "peft==0.22.0",
 ]
 
 [tool.setuptools.dynamic]

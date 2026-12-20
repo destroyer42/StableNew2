@@ -152,12 +152,14 @@ LORA_POLICY_ZIMAGE_NAMED = "zimage_turbo_explicit_metadata"
 LORA_POLICY_FLUX1_NAMED = "flux1_explicit_metadata"
 LORA_POLICY_QWEN_20B_NAMED = "qwen_image_20b_explicit_metadata"
 LORA_POLICY_QWEN_21_NAMED = "qwen_image_21_explicit_metadata"
+LORA_POLICY_IDEOGRAM4_NAMED = "ideogram4_explicit_metadata"
 _NAMED_POLICIES = frozenset(
     {
         LORA_POLICY_ZIMAGE_NAMED,
         LORA_POLICY_FLUX1_NAMED,
         LORA_POLICY_QWEN_20B_NAMED,
         LORA_POLICY_QWEN_21_NAMED,
+        LORA_POLICY_IDEOGRAM4_NAMED,
     }
 )
 #: Over the count, these refuse the job and say so; a pack's LoRA is never trimmed away.
@@ -583,7 +585,17 @@ def _ideogram4_policy(profile: Ideogram4Profile) -> ModelPolicy:
             vae=ControlPolicy(fixed, ""),
             geometry=_size_control(profile),
         ),
-        features=_features(_UNSUPPORTED),
+        features=_features(
+            _UNSUPPORTED,
+            lora=FeaturePolicy(
+                Support.SUPPORTED,
+                limit=profile.max_loras,
+                stages=(STAGE_TXT2IMG,),
+                compatibility_policy=LORA_POLICY_IDEOGRAM4_NAMED,
+            )
+            if profile.max_loras
+            else _UNSUPPORTED,
+        ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(
             "Ideogram 4 NF4 runs in its own contained Diffusers process, one job at a time, after StableNew releases "
@@ -597,7 +609,13 @@ def _ideogram4_policy(profile: Ideogram4Profile) -> ModelPolicy:
             + "; 1-4 images per job. "
             "For best results paste an Ideogram JSON caption (checked against the official caption schema before "
             "queueing). Plain text is wrapped into an automatic caption, which is not qualified and may come back as a "
-            "grey 'blocked by safety filter' card. No negative prompt, LoRA, embeddings or extra stages. Each job loads "
+            "grey 'blocked by safety filter' card. "
+            + (
+                f"Takes {profile.max_loras} LoRA made for Ideogram 4 (not 4.6). No negative prompt, "
+                if profile.max_loras
+                else "No negative prompt, LoRA, "
+            )
+            + "embeddings or extra stages. Each job loads "
             "the model again "
             "(about 20 s). Non-commercial licence. Not yet physically qualified in StableNew."
         ),
