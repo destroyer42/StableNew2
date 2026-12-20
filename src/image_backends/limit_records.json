@@ -587,7 +587,7 @@
     {
       "kind": "image_profile",
       "id": "ideogram4_nf4_diffusers",
-      "version": 4,
+      "version": 5,
       "runtime": "diffusers",
       "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
@@ -653,7 +653,7 @@
         },
         {
           "id": "I5",
-          "limit": "No img2img, LoRA, embeddings or other stages.",
+          "limit": "No img2img, embeddings or other stages.",
           "origin": "qualification",
           "behaviour": "refusal",
           "evidence": {
@@ -661,6 +661,18 @@
             "date": "unknown",
             "kind": "unknown",
             "note": "The vendor README states none either way (audit I5)."
+          }
+        },
+        {
+          "id": "I5l",
+          "limit": "LoRA: at most one, strength above 0 and up to 2, and only a file shown to be made for Ideogram 4 (not 4.6).",
+          "origin": "safety",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/MODEL_PROFILES.md",
+            "date": "2026-12-20",
+            "kind": "code_reading",
+            "note": "Set on paper from Diffusers 0.40.0 and peft 0.22.0; no GPU run. Diffusers only warns when a LoRA's layers do not match, so StableNew counts them and stops."
           }
         },
         {

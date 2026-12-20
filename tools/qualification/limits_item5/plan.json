@@ -48,7 +48,7 @@
     {
       "id": "I8-ideogram",
       "kind": "floors",
-      "record": "image_profile:ideogram4_nf4_diffusers@4/I8",
+      "record": "image_profile:ideogram4_nf4_diffusers@5/I8",
       "register_text": ["10,700 MiB", "16 GiB"],
       "recorded": {"free_vram_mib": 10700, "free_ram_gib": 16},
       "arms": ["I8-IDEOGRAM"]

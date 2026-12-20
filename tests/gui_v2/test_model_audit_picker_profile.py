@@ -114,7 +114,7 @@ def test_selecting_ideogram_shows_the_latest_sizes_three_step_presets_and_no_neg
     None
 ):
     policy = resolve_model_policy(IDEOGRAM.model_name)
-    assert policy.profile_ref == {"id": IDEOGRAM.profile_id, "version": 4}
+    assert policy.profile_ref == {"id": IDEOGRAM.profile_id, "version": 5}
     assert policy.required_backend == "diffusers"
     projection = project_model_controls(policy, "forge_webui", model_name=IDEOGRAM.model_name)
     sizes = [(w, h) for _label, w, h in projection.presets]
@@ -160,7 +160,7 @@ def test_an_ideogram_selection_freezes_the_latest_profile_on_the_diffusers_backe
     )[0]
     assert record.backend_options["image"] == {
         "backend_id": "diffusers",
-        "model_profile": {"id": IDEOGRAM.profile_id, "version": 4},
+        "model_profile": {"id": IDEOGRAM.profile_id, "version": 5},
     }
     assert (record.width, record.height, record.steps) == (width, height, 12)
 
@@ -191,7 +191,7 @@ def test_the_request_the_runner_sends_for_a_picked_ideogram_job_is_the_latest_pr
     result = ideo_sizes.base.backend(tmp_path, runner).execute(ideo_sizes.base.Pipeline(), request)
     (sent,) = runner.requests
     assert (sent["width"], sent["height"], sent["steps"]) == (width, height, 12)
-    assert result.raw_result["model_profile"] == {"id": IDEOGRAM.profile_id, "version": 4}
+    assert result.raw_result["model_profile"] == {"id": IDEOGRAM.profile_id, "version": 5}
 
 
 @pytest.mark.usefixtures("installed")
