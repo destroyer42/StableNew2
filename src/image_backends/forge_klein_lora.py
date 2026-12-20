@@ -24,7 +24,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any
+from typing import Any, cast
 
 from src.assets.compatibility import (
     EMBEDDED_BASE_MODEL_KEYS,
@@ -129,61 +129,178 @@ def _evidence_items(record: Any) -> list[tuple[str, str]]:
     return items
 
 
-def classify_klein_lora(name: str, record: Any) -> KleinLoraDecision:
-    """Decide Klein-4B compatibility from an ``AssetRecord`` (SHA-256 and metadata already preserved there)."""
+@dataclass(frozen=True, slots=True)
+class LoraFitRule:
+    """What a LoRA's own metadata must say to fit one model (IMG-LORA-FAMILIES)."""
+
+    #: The model as a refusal names it.
+    label: str
+    #: Exact evidence values that establish the model, after ``normalize``.
+    values: frozenset[str]
+    normalize: Callable[[Any], str]
+    #: True for a value that names a different model.
+    names_other: Callable[[Any], bool]
+    #: What ``names_other`` found, as the refusal words it.
+    other_noun: str = "different model"
+    #: The registry's own family for this model; another resolved family is a definitive "no".
+    registry_family: ModelFamily | None = None
+    #: Klein v2 was published with a file-name hint of another family counting against a LoRA; newer rules need metadata.
+    filename_hints_refuse: bool = False
+    #: How the operator can settle a file that says nothing (empty: the published Klein wording).
+    remedy: str = ""
+
+    def establishes(self, raw: Any) -> bool:
+        return self.normalize(raw) in self.values
+
+
+#: Anchored identifiers per image/video family, tested on ``_squash``ed values. They only ever refuse a LoRA.
+_NAMED_FAMILIES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("FLUX.2", re.compile(r"^(?:[a-z0-9]+/)?flux2.*$")),
+    ("FLUX.1", re.compile(r"^(?:[a-z0-9]+/)?flux1.*$")),
+    ("Z-Image", re.compile(r"^(?:[a-z0-9]+/)?zimage.*$")),
+    ("Qwen-Image", re.compile(r"^(?:[a-z0-9]+/)?qwenimage.*$")),
+    ("Ideogram", re.compile(r"^(?:[a-z0-9]+/)?ideogram.*$")),
+    ("Wan", re.compile(r"^(?:[a-z0-9]+/)?wan(?:video|ai)?[0-9].*$")),
+)
+
+
+def _squash(raw: Any) -> str:
+    """One spelling for ``Flux.1 D``, ``flux1_d`` and ``flux-1-d``; a trailing ModelSpec ``/lora`` is dropped."""
+
+    return re.sub(r"[\s._:-]+", "", normalize_evidence_value(raw)).removesuffix("/lora")
+
+
+def _names_family_other_than(family: str) -> Callable[[Any], bool]:
+    def names_other(raw: Any) -> bool:
+        value = _squash(raw)
+        return any(name != family and pattern.match(value) for name, pattern in _NAMED_FAMILIES)
+
+    return names_other
+
+
+def _remedy(example: str) -> str:
+    return (
+        "if you know it was made for this model, put a small text file next to it with the same name ending in "
+        f'.civitai.info instead of .safetensors that says {{"baseModel": "{example}"}}, then refresh the LoRA list'
+    )
+
+
+KLEIN_4B_RULE = LoraFitRule(
+    label="FLUX.2 Klein 4B",
+    values=KLEIN_4B_BASE_MODEL_VALUES,
+    normalize=normalize_evidence_value,
+    names_other=is_other_flux_value,
+    other_noun="different FLUX variant",
+    registry_family=ModelFamily.FLUX,
+    filename_hints_refuse=True,
+)
+#: dev and schnell are the same transformer layout (19 double and 38 single blocks), so one adapter format fits both.
+#: Kontext, Fill and Krea name the family but not these two models: unverified, never refused as another family.
+FLUX1_RULE = LoraFitRule(
+    label="FLUX.1",
+    values=frozenset(
+        {
+            "flux1",
+            "flux1d",
+            "flux1dev",
+            "flux1s",
+            "flux1schnell",
+            "blackforestlabs/flux1dev",
+            "blackforestlabs/flux1schnell",
+        }
+    ),
+    normalize=_squash,
+    names_other=_names_family_other_than("FLUX.1"),
+    registry_family=ModelFamily.FLUX,
+    remedy=_remedy("Flux.1 D"),
+)
+#: A bare ``zimage`` does not say whether the base model or Turbo is meant, so it establishes neither.
+ZIMAGE_TURBO_RULE = LoraFitRule(
+    label="Z-Image-Turbo",
+    values=frozenset({"zimageturbo", "tongyimai/zimageturbo"}),
+    normalize=_squash,
+    names_other=_names_family_other_than("Z-Image"),
+    registry_family=ModelFamily.Z_IMAGE,
+    remedy=_remedy("Z-Image-Turbo"),
+)
+
+
+def classify_lora_fit(rule: LoraFitRule, name: str, record: Any) -> KleinLoraDecision:
+    """Does this ``AssetRecord`` belong to the rule's model? (SHA-256 and metadata are already preserved there.)"""
 
     sha256 = str(getattr(record, "sha256", "") or "")
     items = _evidence_items(record)
-    klein = [(src, raw) for src, raw in items if is_klein_4b_value(raw)]
-    other_flux = [(src, raw) for src, raw in items if is_other_flux_value(raw)]
+    own = [(src, raw) for src, raw in items if rule.establishes(raw)]
+    other = [(src, raw) for src, raw in items if rule.names_other(raw)]
     profile = getattr(record, "compatibility", None)
     status = getattr(profile, "status", None)
     family = getattr(profile, "family", None)
+    usable = rule.filename_hints_refuse or bool(items)
     resolved_other = (
-        status is CompatibilityStatus.RESOLVED
+        usable
+        and status is CompatibilityStatus.RESOLVED
         and family is not None
-        and family not in (ModelFamily.FLUX,)
+        and family is not rule.registry_family
     )
-    registry_conflict = status is CompatibilityStatus.CONFLICTING
+    registry_conflict = usable and status is CompatibilityStatus.CONFLICTING
 
     def decision(kind: KleinLoraStatus, reason: str, source: str = "", raw: str = "") -> KleinLoraDecision:
         return KleinLoraDecision(name, kind, reason, source, raw, sha256)
 
-    if klein and (other_flux or resolved_other or registry_conflict):
-        if resolved_other:
-            assert family is not None
+    if own and (other or resolved_other or registry_conflict):
         contradicting = (
-            other_flux[0][1] if other_flux else (getattr(family, "value", "") if resolved_other else "conflicting registry evidence")
+            other[0][1]
+            if other
+            else (getattr(family, "value", "") if resolved_other else "conflicting registry evidence")
         )
         return decision(
             KleinLoraStatus.CONFLICTING,
-            f"its metadata names FLUX.2 Klein 4B ('{klein[0][1]}') but other evidence contradicts it "
+            f"its metadata names {rule.label} ('{own[0][1]}') but other evidence contradicts it "
             f"('{contradicting}')",
-            *klein[0],
+            *own[0],
         )
     if registry_conflict:
-        return decision(
-            KleinLoraStatus.CONFLICTING, "its metadata names more than one model family"
-        )
-    if resolved_other and not klein:
-        assert family is not None
+        return decision(KleinLoraStatus.CONFLICTING, "its metadata names more than one model family")
+    if resolved_other:
         return decision(
             KleinLoraStatus.INCOMPATIBLE,
-            f"its metadata resolves to the {family.value} family, not FLUX.2 Klein 4B",
+            f"its metadata resolves to the {getattr(family, 'value', '')} family, not {rule.label}",
         )
-    if other_flux:
+    if other:
         return decision(
             KleinLoraStatus.INCOMPATIBLE,
-            f"its metadata names a different FLUX variant ('{other_flux[0][1]}'), not FLUX.2 Klein 4B",
-            *other_flux[0],
+            f"its metadata names a {rule.other_noun} ('{other[0][1]}'), not {rule.label}",
+            *other[0],
         )
-    if klein:
-        return decision(KleinLoraStatus.COMPATIBLE, "explicit FLUX.2 Klein 4B metadata", *klein[0])
+    if own:
+        return decision(KleinLoraStatus.COMPATIBLE, f"explicit {rule.label} metadata", *own[0])
+    if rule.remedy:
+        return decision(
+            KleinLoraStatus.UNVERIFIED,
+            f"its file does not say it was made for {rule.label}; {rule.remedy}",
+        )
     return decision(
         KleinLoraStatus.UNVERIFIED,
         "its local metadata does not establish FLUX.2 Klein 4B (generic FLUX, unknown or absent evidence); "
         "the adapter may still be valid, but StableNew cannot verify it for this model",
     )
+
+
+def classify_klein_lora(name: str, record: Any) -> KleinLoraDecision:
+    """Decide Klein-4B compatibility from an ``AssetRecord``."""
+
+    return classify_lora_fit(KLEIN_4B_RULE, name, record)
+
+
+def resolver_for_rule(resolver: LoraResolver | None, rule: LoraFitRule) -> LoraResolver | None:
+    """``resolver`` asking ``rule``'s question. One that only knows Klein answers "unverified" for another model."""
+
+    if resolver is None or rule is KLEIN_4B_RULE:
+        return resolver
+    bind = getattr(resolver, "for_rule", None)
+    if callable(bind):
+        return cast("LoraResolver", bind(rule))
+    return lambda name: unavailable_decision(name, f"no LoRA evidence for {rule.label} is available")
 
 
 def unavailable_decision(name: str, reason: str) -> KleinLoraDecision:
@@ -225,11 +342,19 @@ def find_lora_record(snapshot: Any, name: str) -> tuple[Any | None, str]:
 class RegistryLoraResolver:
     """Resolve a prompt LoRA name through ``AssetRegistry`` (the single local identity authority)."""
 
-    def __init__(self, registry: Any | None = None, *, cache_only: bool = False) -> None:
+    def __init__(
+        self, registry: Any | None = None, *, cache_only: bool = False, rule: LoraFitRule = KLEIN_4B_RULE
+    ) -> None:
         self._registry = registry
+        self._rule = rule
         #: UI projection mode: read the persisted registry snapshot only (no scan, no hashing). Admission
         #: (the backend) always refreshes, so a stale cache can only make the UI more cautious, never admit.
         self._cache_only = cache_only
+
+    def for_rule(self, rule: LoraFitRule) -> RegistryLoraResolver:
+        """The same registry, answering for another model."""
+
+        return RegistryLoraResolver(self._get_registry(), cache_only=self._cache_only, rule=rule)
 
     def _get_registry(self) -> Any:
         if self._registry is None:
@@ -253,7 +378,7 @@ class RegistryLoraResolver:
         record, reason = self.record_for(name)
         if record is None:
             return unavailable_decision(name, reason)
-        return classify_klein_lora(name, record)
+        return classify_lora_fit(self._rule, name, record)
 
     def locations_for(self, name: str) -> tuple[str, ...]:
         """Local file paths of the named LoRA (used only to bind Forge's served file; never persisted)."""
@@ -295,6 +420,7 @@ def evaluate_klein_loras(
     declared: Sequence[tuple[str, float]] = (),
     lora_strength_overrides: bool = False,
     resolver: LoraResolver | None,
+    rule: LoraFitRule = KLEIN_4B_RULE,
 ) -> tuple[list[str], tuple[KleinLoraDecision, ...], tuple[LoraTag, ...]]:
     """Problems, per-LoRA decisions and the effective tags for a Klein profile that allows LoRA.
 
@@ -303,6 +429,7 @@ def evaluate_klein_loras(
     """
 
     problems: list[str] = []
+    resolver = resolver_for_rule(resolver, rule)
     tags, malformed = extract_lora_tags(prompt)
     problems.extend(f"malformed LoRA tag {tag!r}" for tag in malformed)
     if lora_strength_overrides:
@@ -331,11 +458,16 @@ def evaluate_klein_loras(
             else unavailable_decision(tag.name, "no LoRA compatibility resolver is available")
         )
         decisions.append(decision)
-        if not decision.runnable:
-            problems.append(
-                f"LoRA '{tag.name}' is not verified for FLUX.2 Klein 4B ({decision.status.value}): {decision.reason}"
-            )
+    problems.extend(lora_fit_problems(decisions, rule))
     return problems, tuple(decisions), tags
+
+
+def lora_fit_problems(decisions: Sequence[KleinLoraDecision], rule: LoraFitRule) -> list[str]:
+    return [
+        f"LoRA '{item.name}' is not verified for {rule.label} ({item.status.value}): {item.reason}"
+        for item in decisions
+        if not item.runnable
+    ]
 
 
 def frozen_selection_problems(manifest: Any, profile_ref: Mapping[str, Any],
@@ -406,6 +538,13 @@ def observe_lora_consumption(log_lines: Sequence[str], filename_stem: str) -> di
 
 
 __all__ = [
+    "FLUX1_RULE",
+    "KLEIN_4B_RULE",
+    "ZIMAGE_TURBO_RULE",
+    "LoraFitRule",
+    "classify_lora_fit",
+    "lora_fit_problems",
+    "resolver_for_rule",
     "KLEIN_4B_BASE_MODEL_VALUES",
     "LORA_WEIGHT_MAX",
     "LORA_WEIGHT_MIN_EXCLUSIVE",

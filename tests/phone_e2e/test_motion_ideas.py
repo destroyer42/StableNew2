@@ -259,7 +259,7 @@ def test_branch_take_offers_the_motion_ideas_that_fit_its_box(phone, gateway) ->
     expect(box).to_have_value("leaves drift past")
     assert not actions(gateway, "prepare"), "picking only fills the box"
 
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     (prepared,) = wait_for(lambda: actions(gateway, "prepare"), what="the prepare request")
     assert prepared["action_request"] == {
         "action": "branch_take",

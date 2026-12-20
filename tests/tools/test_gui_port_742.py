@@ -176,10 +176,7 @@ def test_navigation_ids_hold_state_and_unknown_ids():
         "learning",
         "character_training",
     ]
-    assert dict(entries)["character_training"] == "Character Training (HOLD)"
-    assert model.placeholder_body("character_training").startswith(
-        "HOLD: Character Training is on hold"
-    )
+    assert dict(entries)["character_training"] == "Character Training"
     assert model.placeholder_body("learning").startswith("Qualification placeholder")
     assert model.nav_group_labels() == ("Create", "Edit", "Motion", "Learn", "Advanced")
     with pytest.raises(ValueError):

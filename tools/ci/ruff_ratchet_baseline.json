@@ -62,7 +62,6 @@
       "src/image_backends/forge_klein_assets.py",
       "src/image_backends/forge_klein_lora.py",
       "src/image_backends/forge_klein_profile.py",
-      "src/image_backends/model_policy_lora.py",
       "src/image_backends/model_readiness_probe.py",
       "src/image_backends/openpose_capability.py",
       "src/learning/discovered_review_store.py",
@@ -616,9 +615,6 @@
         "BLE001": 2
       },
       "src/gui/view_contracts/video_motion_readiness_contract.py": {
-        "BLE001": 2
-      },
-      "src/gui/views/character_training_frame.py": {
         "BLE001": 2
       },
       "src/gui/views/diagnostics_dashboard_v2.py": {

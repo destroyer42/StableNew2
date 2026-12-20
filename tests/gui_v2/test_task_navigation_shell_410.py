@@ -97,23 +97,17 @@ def test_all_ten_tabs_keep_their_ids_attributes_and_notebook_order(build) -> Non
     assert window.tab_failures() == {}
 
 
-def test_visible_names_are_corrected_and_character_training_is_marked_hold(build) -> None:
+def test_visible_names_are_corrected_and_character_training_is_not_on_hold(build) -> None:
     harness = build()
     window = harness.window
     assert window.root.title() == f"StableNew {app_version()}"
     texts = [window.center_notebook.tab(widget, "text") for widget in window.center_notebook.tabs()]
     assert "Photo Optimize - Adv" in texts
     assert not any("Optomize" in text for text in texts)
-    assert "Character Training - HOLD" in texts
+    assert "Character Training" in texts
     bar = window.task_navigation
     assert bar is not None
-    assert bar.destination_button("character_training").cget("text") == "Character Training (HOLD)"
-    labels = [
-        child.cget("text")
-        for child in window.character_training_tab.winfo_children()[0].winfo_children()
-        if isinstance(child, ttk.Label)
-    ]
-    assert any("HOLD" in str(label) for label in labels)
+    assert bar.destination_button("character_training").cget("text") == "Character Training"
 
 
 def test_one_navigation_surface_replaces_the_native_tab_strip(build) -> None:
@@ -434,7 +428,7 @@ def test_learning_navigation_preserves_the_learning_draft_state(build) -> None:
     )  # the same instance, never rebuilt or reparented
 
 
-def test_character_training_is_visibly_on_hold_and_navigation_runs_nothing(build) -> None:
+def test_opening_character_training_runs_nothing(build) -> None:
     harness = build()
     window = harness.window
     with patch.object(
@@ -443,11 +437,6 @@ def test_character_training_is_visibly_on_hold_and_navigation_runs_nothing(build
         window.task_navigation.group_button("advanced").invoke()
         _pump(window)
     assert _current(window) == "character_training"
-    assert (
-        window.task_navigation.destination_button("character_training")
-        .cget("text")
-        .endswith("(HOLD)")
-    )
     submit.assert_not_called()
 
 

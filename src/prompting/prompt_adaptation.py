@@ -36,7 +36,8 @@ from typing import Any
 from src.image_backends.forge_klein_lora import LoraResolver
 from src.image_backends.model_policy import (
     DIALECT_NATURAL_LANGUAGE,
-    LORA_POLICY_ZIMAGE_PINNED,
+    LORA_POLICIES_NEVER_TRIMMED,
+    LORA_POLICIES_UNPROVEN_LEFT_OUT,
     STAGE_TXT2IMG,
     ModelPolicy,
     Support,
@@ -360,7 +361,7 @@ def _project_loras(
             operations.append(AdaptationOperation(codes["unverified"], scope, EFFECT_DROPPED, details))
             continue
         # A pinned Z-Image LoRA is never dropped for its count or strength: admission refuses and says why.
-        pinned = feature.compatibility_policy == LORA_POLICY_ZIMAGE_PINNED
+        pinned = feature.compatibility_policy in LORA_POLICIES_NEVER_TRIMMED
         if assessment.exact and assessment.blocked and not pinned:
             operations.append(AdaptationOperation(codes["rejected"], scope, EFFECT_DROPPED, details))
             continue
@@ -556,6 +557,7 @@ def _lora_codes(kind: str) -> dict[str, str]:
         "incompatible": OP_STYLE_LORA_DROPPED_INCOMPATIBLE if style else OP_LORA_DROPPED_INCOMPATIBLE,
         "over_limit": OP_STYLE_LORA_DROPPED_OVER_LIMIT if style else OP_LORA_DROPPED_OVER_LIMIT,
         "retained": OP_STYLE_LORA_RETAINED if style else OP_LORA_RETAINED,
+        "left_out": OP_STYLE_LORA_DROPPED_UNVERIFIED if style else OP_LORA_DROPPED_UNVERIFIED,
         "unverified": OP_STYLE_LORA_RETAINED_UNVERIFIED if style else OP_LORA_RETAINED_UNVERIFIED,
         "conflicting": OP_STYLE_LORA_RETAINED_CONFLICTING if style else OP_LORA_RETAINED_CONFLICTING,
     }
@@ -572,6 +574,7 @@ def _select_compile_loras(
     Deleted only on a definitive fact: the policy says LoRA is unsupported, the existing exact evidence says
     ``incompatible``, or a *compatible* LoRA exceeds the target's finite limit. ``unverified`` / ``conflicting`` / missing
     evidence is preserved (and consumes a slot) so the backend's fail-closed admission stays the final authority.
+    FLUX.1 and Z-Image v8/v7 (``LORA_POLICIES_UNPROVEN_LEFT_OUT``) leave such a LoRA out instead, and record why.
     """
 
     feature = policy.feature("lora", STAGE_TXT2IMG)
@@ -595,6 +598,18 @@ def _select_compile_loras(
         if status == STATUS_INCOMPATIBLE:
             operations.append(AdaptationOperation(codes["incompatible"], scope, EFFECT_DROPPED, details))
             continue
+        if status != STATUS_COMPATIBLE and feature.compatibility_policy in LORA_POLICIES_UNPROVEN_LEFT_OUT:
+            cause = (
+                "conflicting"
+                if status == STATUS_CONFLICTING
+                else "not_located"
+                if lora.name in assessment.not_located
+                else "model_not_named"
+            )
+            operations.append(
+                AdaptationOperation(codes["left_out"], scope, EFFECT_DROPPED, {**details, "cause": cause})
+            )
+            continue
         if status != STATUS_COMPATIBLE:
             uncertain += 1
             code = codes["conflicting"] if status == STATUS_CONFLICTING else codes["unverified"]
@@ -606,7 +621,7 @@ def _select_compile_loras(
         if (
             feature.limit is not None
             and len(retained) >= feature.limit
-            and feature.compatibility_policy != LORA_POLICY_ZIMAGE_PINNED  # two pinned LoRAs are refused, not trimmed
+            and feature.compatibility_policy not in LORA_POLICIES_NEVER_TRIMMED  # refused, not trimmed
         ):
             operations.append(
                 AdaptationOperation(codes["over_limit"], scope, EFFECT_DROPPED, {**details, "limit": feature.limit})

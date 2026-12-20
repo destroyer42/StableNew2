@@ -150,7 +150,7 @@ def test_shared_sample_count_is_not_normalized_for_a_single_image_profile(tmp_pa
 
 
 def test_unresolved_inline_adapter_token_refuses_instead_of_guessing(tmp_path):
-    with pytest.raises(ValueError, match="LoRA 'style' is not pinned"):
+    with pytest.raises(ValueError, match="LoRA 'style' is not verified"):
         build(tmp_path, models=[SDXL, ZIMAGE], text="a portrait <lora:style:1> in [[place]]")
 
 

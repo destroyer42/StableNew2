@@ -21,10 +21,12 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V3,
     ZIMAGE_BF16_PROFILE_V5,
     ZIMAGE_BF16_PROFILE_V6,
+    ZIMAGE_BF16_PROFILE_V7,
     ZIMAGE_PROFILE_V4,
     ZIMAGE_PROFILE_V5,
     ZIMAGE_PROFILE_V6,
     ZIMAGE_PROFILE_V7,
+    ZIMAGE_PROFILE_V8,
     ZImageProfileError,
     validate_zimage_img2img,
     validate_zimage_njr,
@@ -46,8 +48,8 @@ from src.pipeline.reprocess_config import REWORK_NOTICES_KEY, rework_notice_line
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 from tests.pipeline.test_zimage_adetailer_v2 import OWNERS, _dispatched
 
-FP8 = ZIMAGE_PROFILE_V7  # what fresh work freezes (v6 plus the masked edit mode, LIMITS-IMAGE Z3)
-FULL = ZIMAGE_BF16_PROFILE_V6
+FP8 = ZIMAGE_PROFILE_V8  # what fresh work freezes (v6 plus the masked edit mode, LIMITS-IMAGE Z3)
+FULL = ZIMAGE_BF16_PROFILE_V7
 FILES = {"fp8": FP8.transformer.filename, "bf16": FULL.transformer.filename}
 CHAINS = [("img2img",), ("img2img", "adetailer")]
 

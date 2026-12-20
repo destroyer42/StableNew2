@@ -27,6 +27,7 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V4,
     ZIMAGE_BF16_PROFILE_V5,
     ZIMAGE_BF16_PROFILE_V6,
+    ZIMAGE_BF16_PROFILE_V7,
     ZIMAGE_PROFILE_V1,
     ZIMAGE_PROFILE_V2,
     ZIMAGE_PROFILE_V3,
@@ -34,6 +35,7 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_PROFILE_V5,
     ZIMAGE_PROFILE_V6,
     ZIMAGE_PROFILE_V7,
+    ZIMAGE_PROFILE_V8,
     ZIMAGE_PROFILES,
     ZImageProfileError,
     latest_zimage_profile,
@@ -54,8 +56,8 @@ from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 from tests.pipeline.test_zimage_adetailer_v2 import OWNERS, _dispatched
 
-FP8 = ZIMAGE_PROFILE_V7
-FULL = ZIMAGE_BF16_PROFILE_V6
+FP8 = ZIMAGE_PROFILE_V8
+FULL = ZIMAGE_BF16_PROFILE_V7
 FILES = {"fp8": FP8.transformer.filename, "bf16": FULL.transformer.filename}
 PROFILES = {"fp8": FP8, "bf16": FULL}
 UPSCALE = {"upscaler": "R-ESRGAN 4x+", "upscaling_resize": 2.0}
@@ -272,7 +274,15 @@ def test_the_new_versions_are_the_old_ones_plus_the_mode_and_the_latest_is_what_
     )
     assert {tuple(p.reference().values()) for p in ZIMAGE_PROFILES if "upscale" in p.modes} == {
         tuple(p.reference().values())
-        for p in (ZIMAGE_PROFILE_V6, FP8, ZIMAGE_BF16_PROFILE_V4, ZIMAGE_BF16_PROFILE_V5, FULL)
+        for p in (
+            ZIMAGE_PROFILE_V6,
+            ZIMAGE_PROFILE_V7,
+            FP8,
+            ZIMAGE_BF16_PROFILE_V4,
+            ZIMAGE_BF16_PROFILE_V5,
+            ZIMAGE_BF16_PROFILE_V6,
+            FULL,
+        )
     }
 
 

@@ -6,6 +6,7 @@ per-user directory::
     profiles/custom/<profile id>/r0001.json   one immutable file per revision
     profiles/learning/<profile id>/r0001.json
     profiles/video/<recipe id>/r0001.json     PHONE-CONTROL P5 clip recipes (``video_recipes``), the same rules
+    profiles/character/<id>/r0001.json        CHAR-TRAIN characters (``characters``), the same rules
     favorites.json                            model identity key -> profile reference
     startup_defaults.json                     the operator's saved startup configuration
 
@@ -55,6 +56,8 @@ _MARKER_FILE = "deleted.json"
 _ENTRY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}__[A-Za-z0-9T-]{1,40}$")
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
 _FILE_SCHEMA = 1
+#: The kinds kept as whole directories that move to the archive and back.
+_ARCHIVABLE_KINDS = (KIND_CUSTOM, "video", "character")
 
 
 class ProfileStoreError(RuntimeError):
@@ -192,7 +195,7 @@ class GenerationProfileStore:
         ``None`` when there is no such profile. The caller notifies listeners once it holds no lock.
         """
 
-        if kind not in (KIND_CUSTOM, "video") or not _ID_RE.match(profile_id):
+        if kind not in _ARCHIVABLE_KINDS or not _ID_RE.match(profile_id):
             raise ProfileError(f"'{profile_id}' is not an archivable {kind} profile id")
         source = self._root / "profiles" / kind / profile_id
         with self.state.lock:
@@ -261,7 +264,7 @@ class GenerationProfileStore:
         ``RecipeGone`` when the entry is not there; the profile is never overwritten when its id is in use again.
         """
 
-        if kind not in (KIND_CUSTOM, "video") or not _ENTRY_RE.match(entry_id):
+        if kind not in _ARCHIVABLE_KINDS or not _ENTRY_RE.match(entry_id):
             raise RecipeGone(f"'{entry_id}' is not an archive entry")
         with self.state.lock:
             source = self.archive_root(kind) / entry_id

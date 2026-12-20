@@ -59,8 +59,8 @@ def test_advanced_shows_every_tab_that_exists_today_in_today_order_plus_generate
     assert advanced == ("generate", *TODAY_TABS)
     assert nav.visible_group_ids(mode.WORKSPACE_ADVANCED) == nav.group_ids()
     assert nav.all_tab_ids() == advanced
-    # Labels and HOLD marking are today's.
-    assert nav.get_destination("character_training").display_label == "Character Training (HOLD)"
+    # CHAR-TRAIN-2A: the tab lists characters and is no longer on hold.
+    assert nav.get_destination("character_training").display_label == "Character Training"
     # VUX-4: the bar label is short so five Motion destinations fit 1280 px at 150%; the tab title stays "SVD Img2Vid".
     assert nav.get_destination("svd").label == "SVD"
 

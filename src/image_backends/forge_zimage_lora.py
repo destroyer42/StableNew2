@@ -1,0 +1,117 @@
+"""The LoRA rules of a Z-Image profile: reading the prompt's tags, the limits, and why a LoRA is refused.
+
+Pure over an injected resolver: no scanning, hashing or network.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
+from src.image_backends.forge_klein_lora import (
+    ZIMAGE_TURBO_RULE,
+    KleinLoraDecision,
+    KleinLoraStatus,
+    LoraResolver,
+    LoraTag,
+    lora_fit_problems,
+    resolver_for_rule,
+    unavailable_decision,
+)
+
+if TYPE_CHECKING:
+    from src.image_backends.forge_zimage_profile import ZImageProfile
+
+_LORA_TAG = re.compile(r"<lora:([^<>:]+):([0-9]*\.?[0-9]+)>")
+
+
+def split_zimage_loras(prompt: str) -> tuple[tuple[LoraTag, ...], str]:
+    """The ``<lora:name:strength>`` tags of a prompt, and the text without them."""
+
+    text = str(prompt or "")
+    tags = tuple(LoraTag(match[1], float(match[2])) for match in _LORA_TAG.finditer(text))
+    return tags, _LORA_TAG.sub(" ", text)
+
+
+def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
+    """Why ``profile`` refuses these LoRA tags (empty when it admits them). Nothing is dropped or clamped."""
+
+    problems: list[str] = []
+    if len(tags) > profile.max_loras:
+        problems.append(
+            f"{len(tags)} LoRAs are requested but this profile admits at most {profile.max_loras}"
+        )
+    names = [tag.name for tag in tags]
+    for name in sorted(
+        {name for name in names if names.count(name) > 1}
+    ):  # a repeat would stack past the bound
+        problems.append(f"LoRA '{name}' is requested more than once")
+    pinned = [asset.logical_name for asset in profile.loras]
+    low, high = profile.lora_strength_range
+    for tag in tags:
+        spelled = next((name for name in pinned if name.lower() == tag.name.lower()), tag.name)
+        if profile.admits_named_loras and spelled != tag.name:
+            problems.append(f"LoRA '{tag.name}' must be written exactly as '{spelled}'")
+        if tag.name not in pinned and not profile.admits_named_loras:
+            problems.append(
+                f"LoRA '{tag.name}' is not pinned for this profile (pinned: {', '.join(pinned) or 'none'})"
+            )
+        if not low <= tag.weight <= high:
+            problems.append(
+                f"LoRA '{tag.name}' strength {tag.weight:g} is outside {low:g} to {high:g}"
+            )
+    total = round(sum(tag.weight for tag in tags), 6)  # 0.8 + 0.6 is 1.4, not 1.4000000000000001
+    if len(tags) > 1 and total > profile.lora_combined_strength_max:
+        problems.append(
+            f"LoRA strengths add up to {total:g}, over the combined limit of {profile.lora_combined_strength_max:g}"
+        )
+    return problems
+
+
+def zimage_lora_decisions(
+    profile: ZImageProfile, tags: Any, resolver: LoraResolver | None
+) -> tuple[KleinLoraDecision, ...]:
+    """Pinned files by the profile's own pin (their served bytes are verified at dispatch), the rest by metadata."""
+
+    pins = {asset.logical_name: asset for asset in profile.loras}
+    source = f"{profile.profile_id}:v{profile.version}"
+    resolve = resolver_for_rule(resolver, ZIMAGE_TURBO_RULE)
+    decisions = []
+    for tag in tags:
+        pin = pins.get(tag.name)
+        if pin is not None:
+            decisions.append(
+                KleinLoraDecision(
+                    tag.name,
+                    KleinLoraStatus.COMPATIBLE,
+                    "pinned by the Z-Image profile",
+                    source,
+                    pin.filename,
+                    pin.sha256,
+                )
+            )
+        elif profile.admits_named_loras and resolve is not None:
+            decisions.append(resolve(tag.name))
+        else:
+            decisions.append(
+                unavailable_decision(tag.name, "no LoRA compatibility resolver is available")
+            )
+    return tuple(decisions)
+
+
+def zimage_lora_selection(
+    profile: ZImageProfile, prompt: str, resolver: Callable[[], LoraResolver]
+) -> tuple[list[str], tuple[KleinLoraDecision, ...], tuple[LoraTag, ...]]:
+    """The Z-Image LoRAs of a prompt and why any is refused, in the evidence shape every profile LoRA uses.
+
+    ``resolver`` is only called for a name outside the profile's pins, so a pinned-only job never reads the registry.
+    """
+
+    if not profile.max_loras:
+        return [], (), ()
+    tags = split_zimage_loras(prompt)[0]
+    pins = {asset.logical_name for asset in profile.loras}
+    needs_evidence = profile.admits_named_loras and any(tag.name not in pins for tag in tags)
+    decisions = zimage_lora_decisions(profile, tags, resolver() if needs_evidence else None)
+    return lora_fit_problems(decisions, ZIMAGE_TURBO_RULE), decisions, tags

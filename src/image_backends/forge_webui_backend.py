@@ -88,8 +88,9 @@ from src.image_backends.forge_klein_assets import (
     verify_zimage_loras,
 )
 from src.image_backends.forge_klein_lora import (
+    FLUX1_RULE,
+    KLEIN_4B_RULE,
     KleinLoraDecision,
-    KleinLoraStatus,
     LoraResolver,
     LoraTag,
     RegistryLoraResolver,
@@ -114,11 +115,11 @@ from src.image_backends.forge_klein_readiness import (
     read_host_memory,
 )
 from src.image_backends.forge_module_choice import ModuleChoice, choose_modules
+from src.image_backends.forge_zimage_lora import zimage_lora_selection
 from src.image_backends.forge_zimage_profile import (
     ZImageProfile,
     ZImageProfileError,
     is_zimage_transformer_name,
-    split_zimage_loras,
     validate_zimage_adetailer,
     validate_zimage_config,
     validate_zimage_img2img,
@@ -182,32 +183,6 @@ class ForgeUnqualifiedModelError(ForgeUnsupportedIntentError):
         super().__init__(
             f"{readiness.summary()} Generation was not dispatched and the Forge module selection was not changed."
         )
-
-
-def _zimage_lora_selection(
-    profile: ZImageProfile, prompt: str
-) -> tuple[tuple[KleinLoraDecision, ...], tuple[LoraTag, ...]]:
-    """The admitted Z-Image LoRAs of a prompt, in the evidence shape every profile LoRA uses (v3 pins; none before)."""
-
-    if not profile.max_loras:
-        return (), ()
-    tags = split_zimage_loras(prompt)[0]
-    pins = {asset.logical_name: asset for asset in profile.loras}
-    source = f"{profile.profile_id}:v{profile.version}"
-    return (
-        tuple(
-            KleinLoraDecision(
-                tag.name,
-                KleinLoraStatus.COMPATIBLE,
-                "pinned by the Z-Image profile",
-                source,
-                pins[tag.name].filename,
-                pins[tag.name].sha256,
-            )
-            for tag in tags
-        ),
-        tags,
-    )
 
 
 def _selection_from_config(config: Mapping[str, Any]) -> Any:
@@ -366,6 +341,7 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             declared=tuple((str(tag.name), float(tag.weight)) for tag in declared or ()),
             lora_strength_overrides=bool(config.get("lora_strengths")),
             resolver=self._resolver(),
+            rule=FLUX1_RULE if isinstance(profile, Flux1Profile) else KLEIN_4B_RULE,
         )
         if tags and tuple(str(stage) for stage in stage_names) == EDIT_STAGE_CHAIN:
             problems.append(
@@ -400,6 +376,12 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             getattr(njr, "base_model", None)
         ):
             validate_zimage_njr(njr, stage_names)
+            if isinstance(profile, ZImageProfile):
+                refused = zimage_lora_selection(
+                    profile, str(njr.positive_prompt or ""), self._resolver
+                )[0]
+                if refused:
+                    raise ZImageProfileError("; ".join(refused))
             return
         if profile is None:
             if selection is not None or _selection_from_config(config) is not None:
@@ -514,8 +496,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             return
         if isinstance(profile, ZImageProfile):
             # validate_zimage_config above judged the tags; the served bytes are verified before dispatch.
-            lora_problems: list[str] = []
-            decisions, tags = _zimage_lora_selection(profile, request.prompt)
+            lora_problems, decisions, tags = zimage_lora_selection(
+                profile, request.prompt, self._resolver
+            )
         else:
             lora_problems, decisions, tags = self._lora_conflicts(
                 profile,
@@ -581,14 +564,16 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
 
     # ------------------------------------------------------------------ served-LoRA binding (PR-IMG-117)
 
-    def _assert_lora_served(self, pipeline: Any, request: ImageExecutionRequest) -> dict[str, Any]:
+    def _assert_lora_served(
+        self, pipeline: Any, request: ImageExecutionRequest, only: tuple[LoraTag, ...] | None = None
+    ) -> dict[str, Any]:
         """Forge itself must list the admitted adapter, and serve the file the registry identified.
 
         Read-only. The registry's SHA-256 identity is the only byte authority; this binds it to the file the
         serving Forge reports (a same-named different file is refused), without a second hashing authority.
         """
 
-        _decisions, tags = self._lora_evidence.get(request.job_id, ((), ()))
+        tags = only if only is not None else self._lora_evidence.get(request.job_id, ((), ()))[1]
         client = getattr(pipeline, "client", None)
         lister = getattr(client, "get_loras", None)
         if not callable(lister):
@@ -1152,9 +1137,17 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             )
         lora_tags = self._lora_evidence.get(request.job_id, ((), ()))[1]
         if lora_tags and isinstance(profile, ZImageProfile):
-            self._identity[request.job_id]["lora_served"] = verify_zimage_loras(
-                profile, tuple(tag.name for tag in lora_tags), client=pipeline.client
+            # The pinned files are checked byte for byte; a LoRA admitted by its metadata is bound to the registry's file.
+            pins = {asset.logical_name for asset in profile.loras}
+            named = tuple(tag for tag in lora_tags if tag.name not in pins)
+            served = verify_zimage_loras(
+                profile,
+                tuple(tag.name for tag in lora_tags if tag.name in pins),
+                client=pipeline.client,
             )
+            if named:
+                served.update(self._assert_lora_served(pipeline, request, named))
+            self._identity[request.job_id]["lora_served"] = served
         elif lora_tags:
             self._identity[request.job_id]["lora_served"] = self._assert_lora_served(
                 pipeline, request
@@ -1462,6 +1455,8 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 model_name=str(request.selected_model or ""),
                 config=request.execution_config,
             )
+            if lora_blocks:
+                evidence["loras"] = lora_blocks
         else:
             evidence = klein_provenance(profile, mode=mode, lora=lora_block)
         if readiness is not None:

@@ -29,7 +29,7 @@ from src.image_backends.model_policy import (
     ModelPolicy,
     Support,
 )
-from src.image_backends.model_policy_lora import assess_lora_selection
+from src.image_backends.model_policy_lora import assess_lora_selection, lora_off_sentence
 
 
 class Severity(str, Enum):
@@ -314,7 +314,7 @@ def project_prompt_target(
         if assessment.exact and not assessment.supported:
             findings.append(PromptFinding(
                 LORA_UNSUPPORTED, Severity.ACTION_REQUIRED, "lora",
-                f"{policy.display_name} does not support LoRAs; the selection is preserved and not changed.",
+                f"{lora_off_sentence(policy)} The selection is preserved and not changed.",
                 {"count": assessment.count},
             ))
         elif assessment.exact:

@@ -10,11 +10,12 @@ from typing import TYPE_CHECKING
 from PIL import Image, ImageTk
 
 from src.assets.lora_preview import read_thumbnail
-from src.gui_v2.lora_browser import PAGE_SIZE, browser_page, project_adapter, target_profile
-from src.image_backends.forge_klein_lora import (
-    KleinLoraDecision,
-    classify_klein_lora,
-    unavailable_decision,
+from src.gui_v2.lora_browser import (
+    PAGE_SIZE,
+    ResourceLoraResolver,
+    browser_page,
+    project_adapter,
+    target_profile,
 )
 from src.image_backends.model_policy_lora import assess_lora_selection
 from src.utils.lora_scanner import LoRAResource
@@ -101,16 +102,9 @@ class LoRABrowserDialog(tk.Toplevel):
         target = target_profile(picker._asset_snapshot, picker._model_name)
         policy_note = "Select a target checkpoint to assess compatibility. No pairing is physically qualified here."
         if picker._policy is not None:
-
-            def resolve(name: str) -> KleinLoraDecision:
-                resource = picker._resources.get(name)
-                return (
-                    classify_klein_lora(name, resource.record)
-                    if resource and resource.record
-                    else unavailable_decision(name, "unavailable")
-                )
-
-            assessment = assess_lora_selection(picker._policy, list(selected.items()), resolve)
+            assessment = assess_lora_selection(
+                picker._policy, list(selected.items()), ResourceLoraResolver(picker._resources)
+            )
             limit = f"; policy limit {assessment.limit}" if assessment.limit is not None else ""
             policy_note = f"{len(selected)} selected{limit}. Preview/compile and backend admission remain required."
             if assessment.blocked:
@@ -132,7 +126,8 @@ class LoRABrowserDialog(tk.Toplevel):
             ttk.Label(card, text=resource.name, wraplength=330).grid(row=0, column=1, sticky="w")
             ttk.Label(
                 card,
-                text=f"{projected.family} ({projected.source})\n{projected.compatibility}",
+                text=f"{projected.family} ({projected.source})\n{projected.compatibility}"
+                + (f"\n{projected.reason}" if projected.reason else ""),
                 wraplength=330,
             ).grid(row=1, column=1, sticky="w")
             keywords = ", ".join(resource.keywords)[:500] or "Unavailable / no trigger evidence"

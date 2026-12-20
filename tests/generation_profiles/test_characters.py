@@ -1,0 +1,144 @@
+"""CHAR-TRAIN-2A: the Character record."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from src.generation_profiles.characters import CharacterLora, CharacterShelf, setup_missing
+from src.generation_profiles.contract import ProfileError
+from src.generation_profiles.store import (
+    GenerationProfileStore,
+    ProfileStoreError,
+    RecipeChanged,
+    RecipeGone,
+)
+
+READY = {
+    "trigger": "chr_a",
+    "class_word": "woman",
+    "build_phrase": "average build",
+    "confirmed_adult": True,
+    "confirmed_ai_generated": True,
+}
+
+
+@pytest.fixture
+def shelf(tmp_path: Path) -> CharacterShelf:
+    return CharacterShelf(GenerationProfileStore(tmp_path / "store"))
+
+
+def picture(folder: Path, number: int) -> Path:
+    path = folder / f"picture{number}.png"
+    Image.new("RGB", (8, 8), (number, 0, 0)).save(path)
+    return path
+
+
+def test_each_save_is_a_new_revision_and_the_old_file_is_untouched(shelf: CharacterShelf) -> None:
+    first = shelf.create("Character A", trigger="chr_a", traits=(" red hair ", ""))
+    path = shelf.store.root / "profiles/character" / first.character_id / "r0001.json"
+    before = path.read_bytes()
+    lora = CharacterLora("stills", "a.safetensors", "0" * 64, 0.8, "run-0001")
+    second = shelf.save(first.character_id, expected_revision=1, trigger="chr_b", loras=(lora,))
+    assert (first.revision, second.revision) == (1, 2)
+    assert first.traits == ("red hair",)
+    assert path.read_bytes() == before
+    assert shelf.revisions(first.character_id) == [first, second]
+    assert shelf.list_latest() == [second]
+
+
+def test_a_save_from_an_old_revision_is_refused(shelf: CharacterShelf) -> None:
+    made = shelf.create("Character A")
+    shelf.save(made.character_id, expected_revision=1, notes="one")
+    with pytest.raises(RecipeChanged):
+        shelf.save(made.character_id, expected_revision=1, notes="two")
+    with pytest.raises(RecipeChanged):
+        shelf.archive(made.character_id, expected_revision=1)
+    assert [item.notes for item in shelf.revisions(made.character_id)] == ["", "one"]
+
+
+def test_archive_and_restore_keep_every_revision_and_picture(
+    shelf: CharacterShelf, tmp_path: Path
+) -> None:
+    made = shelf.create("Character A", pictures=[picture(tmp_path, 1)])
+    saved = shelf.save(made.character_id, expected_revision=1, notes="kept")
+    kept = shelf.reference_path(made.character_id, saved.references[0])
+    entry = shelf.archive(made.character_id, expected_revision=2)
+    assert shelf.list_latest() == []
+    assert [item.latest for item in shelf.archived()] == [saved]
+    assert kept.is_file()
+    with pytest.raises(RecipeGone):
+        shelf.save(made.character_id, expected_revision=2, notes="back")
+    assert shelf.restore(entry) == saved
+    assert shelf.archived() == []
+    assert shelf.revisions(made.character_id) == [made, saved]
+
+
+def test_an_unreadable_newest_revision_is_skipped_and_never_replaced(shelf: CharacterShelf) -> None:
+    made = shelf.create("Character A")
+    broken = shelf.store.root / "profiles/character" / made.character_id / "r0002.json"
+    broken.write_text("{", encoding="utf-8")
+    assert shelf.latest(made.character_id) == made
+    assert shelf.save(made.character_id, expected_revision=1, notes="x").revision == 3
+    assert broken.read_text(encoding="utf-8") == "{"
+
+
+def test_pictures_are_copied_by_content_and_survive_the_original(
+    shelf: CharacterShelf, tmp_path: Path
+) -> None:
+    source = picture(tmp_path, 1)
+    data = source.read_bytes()
+    made = shelf.create("Character A", pictures=[source, source])
+    (reference,) = made.references
+    source.unlink()
+    copy = shelf.reference_path(made.character_id, reference)
+    assert copy.name == f"{reference.sha256[:16]}.png"
+    assert copy.read_bytes() == data
+    assert shelf.reference_problems(made) == []
+    bare = shelf.save(made.character_id, expected_revision=1, references=())
+    assert bare.references == ()
+    assert copy.is_file(), "taking a picture off the record deletes nothing"
+    copy.write_bytes(b"other")
+    assert shelf.reference_problems(made) == [f"{copy.name} has changed"]
+
+
+def test_at_most_eight_pictures_and_only_pictures(shelf: CharacterShelf, tmp_path: Path) -> None:
+    pictures = [picture(tmp_path, number) for number in range(9)]
+    made = shelf.create("Character A", pictures=pictures[:8])
+    assert len(made.references) == 8
+    with pytest.raises(ProfileError, match="at most 8"):
+        shelf.save(made.character_id, expected_revision=1, pictures=pictures[8:])
+    text = tmp_path / "notes.png"
+    text.write_text("no picture", encoding="utf-8")
+    with pytest.raises(ProfileStoreError, match=r"notes\.png"):
+        shelf.create("Character B", pictures=[text])
+    assert shelf.list_latest() == [made]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"name": " "},
+        {"trigger": "two words"},
+        {"class_word": "person"},
+        {"confirmed_adult": "yes"},
+        {"traits": "red hair"},
+        {"revision": 9},
+    ],
+)
+def test_a_bad_field_is_refused_and_nothing_is_written(shelf: CharacterShelf, bad: dict) -> None:
+    with pytest.raises(ProfileError):
+        shelf.create(**{"name": "Character A", **bad})
+    assert shelf.list_latest() == []
+
+
+def test_set_up_needs_both_confirmations(shelf: CharacterShelf, tmp_path: Path) -> None:
+    made = shelf.create("Character A", pictures=[picture(tmp_path, 1)], **READY)
+    assert setup_missing(made) == ()
+    for field, word in (("confirmed_adult", "adult"), ("confirmed_ai_generated", "AI-generated")):
+        values = {**READY, field: False}
+        other = shelf.create("Character B", pictures=[picture(tmp_path, 1)], **values)
+        (missing,) = setup_missing(other)
+        assert word in missing
