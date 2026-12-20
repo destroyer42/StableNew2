@@ -61,6 +61,8 @@ class LoraAssessment:
     #: "incompatible", "conflicting"), straight from the existing evaluator. Only "incompatible" is a definitive
     #: negative; "unverified" (absent/stale/generic evidence) and "conflicting" are never a basis to delete a LoRA.
     statuses: dict[str, str] = field(default_factory=dict)
+    #: Per selected LoRA name: the metadata field that admitted it ("" when a pin or nothing did).
+    sources: dict[str, str] = field(default_factory=dict)
     #: LoRAs the registry could not tie to one file, so nothing was read about their model.
     not_located: frozenset[str] = frozenset()
 
@@ -74,6 +76,21 @@ _METADATA_RULES = {
     LORA_POLICY_KLEIN_4B_EXPLICIT: KLEIN_4B_RULE,
     LORA_POLICY_FLUX1_NAMED: FLUX1_RULE,
 }
+
+
+#: Why a model that could take LoRAs in principle has them off in StableNew today, by the start of its profile id.
+_OFF_REASONS = (
+    ("ideogram4_", "StableNew's Ideogram 4 runner has no step that loads a LoRA"),
+    ("qwen_image_", "StableNew's Qwen-Image workflows have no step that loads a LoRA yet"),
+)
+
+
+def lora_off_sentence(policy: ModelPolicy) -> str:
+    """One plain sentence: this model takes no LoRAs here, and why when the reason is known."""
+
+    profile_id = str((policy.profile_ref or {}).get("id") or "")
+    reason = next((text for prefix, text in _OFF_REASONS if profile_id.startswith(prefix)), "")
+    return f"{policy.display_name} does not support LoRAs" + (f": {reason}." if reason else ".")
 
 
 def _not_located(decisions: Sequence[KleinLoraDecision]) -> frozenset[str]:
@@ -114,6 +131,7 @@ def assess_lora_selection(
             not_verified=sum(1 for decision in decisions if not decision.runnable),
             annotations=annotations,
             statuses=statuses,
+            sources={item.name: item.evidence_source for item in decisions},
             not_located=_not_located(decisions),
             problems=tuple(problems),
             blocking=(
@@ -125,14 +143,13 @@ def assess_lora_selection(
     if lora.compatibility_policy == LORA_POLICY_ZIMAGE_PINNED and lora.supported:
         return _assess_zimage_pinned(policy, selected)
     if selected and not lora.supported and policy.qualified:
-        version = (policy.profile_ref or {}).get("version")
         return LoraAssessment(
             count=count,
             limit=0,
             supported=False,
             exact=True,
             over_limit=True,
-            blocking=f"{policy.display_name} (profile v{version}) does not support LoRAs.",
+            blocking=lora_off_sentence(policy),
         )
     return LoraAssessment(count, lora.limit, lora.supported, False)
 
@@ -189,6 +206,7 @@ def _assess_zimage_named(
             for decision in decisions
         },
         statuses={decision.name: decision.status.value for decision in decisions},
+        sources={item.name: item.evidence_source for item in decisions},
         not_located=_not_located(decisions),
         problems=tuple(problems),
         blocking="This LoRA selection would be rejected before generation: " + "; ".join(problems) if problems else "",
@@ -231,4 +249,4 @@ class LoraEvidenceContext:
         return cached
 
 
-__all__ = ["LoraAssessment", "LoraEvidenceContext", "assess_lora_selection"]
+__all__ = ["LoraAssessment", "LoraEvidenceContext", "assess_lora_selection", "lora_off_sentence"]

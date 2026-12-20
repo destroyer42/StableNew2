@@ -15,7 +15,7 @@ from src.gui.gui_invoker import GuiInvoker
 from src.gui.tooltip import attach_tooltip
 from src.gui.widgets.lora_keyword_dialog import LoRAKeywordDialog
 from src.gui_v2.lora_authoring_view import project_selected_lora
-from src.gui_v2.lora_browser import target_profile, visible_resource
+from src.gui_v2.lora_browser import menu_loras, target_profile, visible_resource
 from src.image_backends.model_policy import ModelPolicy
 from src.utils.lora_keyword_detector import LoRAMetadata
 from src.utils.lora_scanner import LoRAResource, LoRAScanner, get_lora_scanner
@@ -68,6 +68,7 @@ class LoRAPickerPanel(ttk.Frame):
         self._content_visibility_mode = self._discover_content_visibility_mode()
         self._available_loras: list[str] = []
         self._visible_loras: list[str] = []
+        self._fitting_loras: list[str] = []  # the visible ones the chosen model takes: what the menu lists
         self._resources: dict[str, LoRAResource] = {}
         self._verified = False
         self._browser: LoRABrowserDialog | None = None
@@ -120,6 +121,11 @@ class LoRAPickerPanel(ttk.Frame):
         self.insertion_status = tk.StringVar(value="")
         ttk.Label(header_frame, textvariable=self.insertion_status, wraplength=360).grid(
             row=2, column=0, columnspan=3, sticky="ew"
+        )
+
+        self.fit_status = tk.StringVar(value="")  # how many LoRAs the menu leaves out for this model, and why
+        ttk.Label(header_frame, textvariable=self.fit_status, wraplength=360).grid(
+            row=3, column=0, columnspan=3, sticky="ew"
         )
 
         # Add button frame
@@ -191,8 +197,14 @@ class LoRAPickerPanel(ttk.Frame):
             if resource and visible_resource(resource, self._content_visibility_mode):
                 visible.append(name)
         self._visible_loras = sorted(visible)
-        self.lora_name_combo["values"] = self._visible_loras
-        if self.lora_name_var.get() not in self._visible_loras:
+        self._fitting_loras, hidden = menu_loras(
+            [self._resources[name] for name in self._visible_loras],
+            self._policy,
+            target_profile(self._asset_snapshot, self._model_name),
+        )
+        self.fit_status.set(hidden)
+        self.lora_name_combo["values"] = self._fitting_loras
+        if self.lora_name_var.get() not in self._fitting_loras:
             self.lora_name_var.set("")
 
     def _hidden_selection(self, name: str) -> bool:
@@ -206,7 +218,7 @@ class LoRAPickerPanel(ttk.Frame):
         name = self.lora_name_var.get().strip()
         if not name:
             return
-        if name not in self._visible_loras:
+        if name not in self._fitting_loras:
             return
 
         # Check for duplicates
@@ -582,8 +594,11 @@ class LoRAPickerPanel(ttk.Frame):
         self.set_annotations(self._annotations)
 
     def set_model_policy(self, policy: ModelPolicy | None, model_name: str = "") -> None:
+        changed = (policy, model_name) != (self._policy, self._model_name)
         self._policy = policy
         self._model_name = model_name
+        if changed:
+            self._refresh_visible_lora_names()
         self._refresh_selected_projection()
         self._render_browser()
 

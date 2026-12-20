@@ -43,7 +43,7 @@
     {
       "kind": "image_profile",
       "id": "z_image_turbo_fp8_scaled",
-      "version": 7,
+      "version": 8,
       "runtime": "forge",
       "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
@@ -154,14 +154,14 @@
         },
         {
           "id": "Z9",
-          "limit": "LoRA: only the two pinned files (name, size, SHA-256).",
+          "limit": "LoRA: the two pinned files (name, size, SHA-256), and any other file whose own metadata names Z-Image-Turbo.",
           "origin": "safety",
           "behaviour": "refusal",
           "evidence": {
             "ref": "docs/work_packages/ZIMAGE-LORA_qualification.md",
             "date": "2026-11-29",
             "kind": "owner_decision",
-            "note": "Hash pins are exact-asset identity, which the audit keeps."
+            "note": "Hash pins are exact-asset identity, which the audit keeps. The metadata rule of v8 (2026-12-20) is set on paper; no GPU run with a file outside the pins."
           }
         },
         {
@@ -195,7 +195,7 @@
     {
       "kind": "image_profile",
       "id": "z_image_turbo_bf16",
-      "version": 6,
+      "version": 7,
       "runtime": "forge",
       "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
@@ -306,14 +306,14 @@
         },
         {
           "id": "Z9b",
-          "limit": "LoRA strength 0.4 to 1.0 each, at most 1.4 combined; only the two pinned files.",
+          "limit": "LoRA strength 0.4 to 1.0 each, at most 1.4 combined; the two pinned files and any other file whose own metadata names Z-Image-Turbo.",
           "origin": "qualification",
           "behaviour": "refusal",
           "evidence": {
             "ref": "docs/work_packages/ZIMAGE-LORA_qualification.md",
             "date": "2026-11-29",
             "kind": "physical_run",
-            "note": "The FP8 line's bounds, copied to full precision v5 (audit Z9). The run was on the FP8 file; the full-precision check is ready and not run (docs/work_packages/Z9_bf16_lora_slot.md)."
+            "note": "The metadata rule of v7 (2026-12-20) is set on paper, no GPU run. The FP8 line's bounds, copied to full precision v5 (audit Z9). The run was on the FP8 file; the full-precision check is ready and not run (docs/work_packages/Z9_bf16_lora_slot.md)."
           },
           "measured_on": {"ram": "ram_48gb"},
           "requalify": "host-ram-64gb-2026-12-12"
@@ -445,7 +445,7 @@
     {
       "kind": "image_profile",
       "id": "flux1_dev_gguf",
-      "version": 2,
+      "version": 3,
       "runtime": "forge",
       "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
@@ -501,13 +501,25 @@
             "note": "Owner decision 4 of 2026-12-07 (LIMITS-IMAGE); not GPU-run."
           }
         },
-        {"id": "F4", "limit": "txt2img only, one image, no LoRA, no other stage.", "origin": "qualification", "behaviour": "refusal"}
+        {"id": "F4", "limit": "txt2img only, one image, no other stage.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "F5",
+          "limit": "LoRA: at most 3, strength above 0 and up to 2, and only files whose own metadata names FLUX.1 dev or schnell.",
+          "origin": "safety",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/IMAGE_PIPELINE.md",
+            "date": "2026-12-20",
+            "kind": "offline_only",
+            "note": "Set on paper from the pinned Forge's LoRA key mapping; no GPU run. Forge still generates when most of a LoRA's keys do not match, so an unfitting file would give a wrong picture without an error."
+          }
+        }
       ]
     },
     {
       "kind": "image_profile",
       "id": "flux1_schnell",
-      "version": 2,
+      "version": 3,
       "runtime": "forge",
       "requalify": "host-ram-64gb-2026-12-12",
       "evidence": {
@@ -557,7 +569,19 @@
             "note": "Distilled recipe (audit F3)."
           }
         },
-        {"id": "F4", "limit": "txt2img only, one image, no LoRA, no other stage.", "origin": "qualification", "behaviour": "refusal"}
+        {"id": "F4", "limit": "txt2img only, one image, no other stage.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "F5",
+          "limit": "LoRA: at most 3, strength above 0 and up to 2, and only files whose own metadata names FLUX.1 dev or schnell.",
+          "origin": "safety",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/IMAGE_PIPELINE.md",
+            "date": "2026-12-20",
+            "kind": "offline_only",
+            "note": "Set on paper from the pinned Forge's LoRA key mapping; no GPU run. Forge still generates when most of a LoRA's keys do not match, so an unfitting file would give a wrong picture without an error."
+          }
+        }
       ]
     },
     {

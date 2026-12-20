@@ -113,7 +113,7 @@ def validate_profile_njr(njr: Any) -> None:
     before JobService admission. Klein's NJR validation needs live backend evidence and stays with the backend.
     """
     validate_zimage_njr(njr)
-    _refuse_unproven_typed_loras(njr)
+    refuse_unproven_loras(njr)
     validate_ideogram4_njr(njr)
     validate_qwen_image_njr(njr)
     validate_sdxl_comfy_njr(
@@ -152,12 +152,19 @@ def _typed_lora_refusal(
     return "; ".join(problems) or None
 
 
-def _refuse_unproven_typed_loras(njr: Any) -> None:
+def refuse_unproven_loras(njr: Any) -> None:
+    """Refuse a job whose prompt text loads a LoRA not proven to fit its FLUX.1 or Z-Image model (a no-op otherwise).
+
+    A pack job's own LoRA list was judged when the prompt was adapted. Learning declares LoRAs without that step, so there
+    every tag in the text is judged, declared or not.
+    """
     text = str(getattr(njr, "positive_prompt", "") or "")
     if "<" not in text:
         return
     profile = resolve_model_profile(getattr(njr, "backend_options", None))
-    declared = {(str(tag.name), float(tag.weight)) for tag in getattr(njr, "lora_tags", None) or ()}
+    kind = getattr(getattr(njr, "source", None), "kind", None)
+    judged = () if getattr(kind, "value", kind) == "learning" else getattr(njr, "lora_tags", None) or ()
+    declared = {(str(tag.name), float(tag.weight)) for tag in judged}
     refusal = _typed_lora_refusal(profile, text, None, declared)
     if refusal:
         error = ZImageProfileError if isinstance(profile, ZImageProfile) else Flux1ProfileError
