@@ -46,6 +46,7 @@ from tests.helpers.motion_library_353 import (
     new_store,
     write_clip,
 )
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -170,7 +171,7 @@ def library_env(tk_root, tmp_path, monkeypatch):
     tk_root.deiconify()
     store, inspector, ids = _populated(tmp_path)
     video = _video_tab(tk_root)
-    video._motion_library_ports = lambda: make_ports(store, inspector, WORKFLOWS)  # type: ignore[method-assign]
+    drive(video).motion_library_ports = lambda: make_ports(store, inspector, WORKFLOWS)  # type: ignore[method-assign]
     shown: list[str] = []
     tab = MotionLibraryTabFrameV2(
         tk_root,
@@ -194,7 +195,7 @@ def test_the_tab_registers_its_panel_with_the_video_tab_and_reads_the_library_wh
     assert env.video.motion_library_panel is env.tab.panel
     assert _pump_until(env.root, lambda: len(env.tab.panel.clip_grid.ids()) == 2)
     # A clip added elsewhere (Convert Motion, a harvest, Recent outputs) still refreshes the same panel.
-    env.video._refresh_motion_library()
+    drive(env.video).refresh_motion_library()
     assert _pump_until(env.root, lambda: len(env.tab.panel.clip_grid.ids()) == 2)
 
 
@@ -250,8 +251,8 @@ def test_cut_and_convert_open_the_video_tabs_existing_windows(library_env, monke
     monkeypatch.setattr(env.video, "_open_motion_batch", lambda: opened.append("batch"))
     # The panel was built with the tab's bound methods, so rebuild the callbacks the way the tab does.
     panel._on_harvest = env.video.open_motion_harvest
-    panel._on_convert = env.video._open_motion_conversion
-    panel._on_batch_convert = env.video._open_motion_batch
+    panel._on_convert = drive(env.video).open_motion_conversion
+    panel._on_batch_convert = drive(env.video).open_motion_batch
     assert _pump_until(env.root, lambda: len(panel.clip_grid.ids()) == 2)
     clip = env.store.asset_path(env.store.require(env.ids["walk forward"]))
     from src.gui.views import video_workflow_motion_library_panel_v2 as panel_module

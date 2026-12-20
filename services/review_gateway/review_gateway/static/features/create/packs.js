@@ -1,19 +1,22 @@
 // The Prompt packs card on Create, the packs screen and one pack's screen: its rows to pick, a row's words to change for this run, the run's
 // settings and the job count. The rows and settings are the PC's catalog sections; the PC checks everything again.
 
+import { pcAway } from "../../core/ask.js";
 import { refreshSection, section, settingsFor } from "../../core/catalog.js";
-import { settingFields } from "../../core/controls.js";
+import { remember, settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet, show } from "../../core/dom.js";
+import { checkName, optionsLine, stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
-import { MAX_JOBS, askRun, pcAway, queueLater } from "./run.js";
+import { MAX_JOBS, askRun, queueLater } from "./run.js";
+import { unitFields, unitWords, unitsParam } from "./units.js";
 import { rowCount, variationFields } from "./variations.js";
 
 const LIMITS = { positive: 4000, negative: 2000 };
 const NAMES = { positive: "Prompt", negative: "Negative prompt" };
 const FILTER_ABOVE = 8; // packs listed before a filter box is offered
-const choices = new Map(); // pack id -> {digest, rows: Set, edits: {row: {positive?, negative?}}, values, slots: {row: {name: values}}}
+const choices = new Map(); // pack id -> {digest, rows: Set, edits: {row: {positive?, negative?}}, values, slots: {row: {name: values}}, units: {row: {face?, pose?}}}
 
 const packs = () => section("packs")?.body?.packs || [];
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -83,7 +86,7 @@ function rowsOf(pack) {
 function stateOf(pack) {
   const kept = choices.get(pack.id);
   if (kept && kept.digest === pack.digest) return kept;
-  const fresh = { digest: pack.digest, rows: new Set(), edits: {}, values: {}, slots: {} };
+  const fresh = { digest: pack.digest, rows: new Set(), edits: {}, values: {}, slots: {}, units: {} };
   choices.set(pack.id, fresh);
   return fresh;
 }
@@ -112,6 +115,7 @@ function editSheet(pack, row, state, redraw) {
   const error = el("p", { class: "error", role: "alert" });
   const changes = state.slots[row.index];
   const variations = variationFields({ pack, meta: metaOf(pack), row, changes, boxes });
+  const units = unitFields(row, state.units[row.index]);
   const use = () => {
     const words = {};
     for (const name of Object.keys(NAMES)) {
@@ -126,17 +130,21 @@ function editSheet(pack, row, state, redraw) {
       error.textContent = varied.error;
       return;
     }
+    const picked = units ? units.read() : {};
+    if (Object.keys(picked).length) state.units[row.index] = picked;
+    else delete state.units[row.index];
     if (Object.keys(words).length) state.edits[row.index] = words;
     else delete state.edits[row.index];
     if (Object.keys(varied.slots).length) state.slots[row.index] = varied.slots;
     else delete state.slots[row.index];
-    if (state.edits[row.index] || state.slots[row.index]) state.rows.add(row.index);
+    if (state.edits[row.index] || state.slots[row.index] || state.units[row.index]) state.rows.add(row.index);
     closeSheet();
     redraw();
   };
   const reset = () => {
     delete state.edits[row.index];
     delete state.slots[row.index];
+    delete state.units[row.index];
     closeSheet();
     redraw();
   };
@@ -147,19 +155,20 @@ function editSheet(pack, row, state, redraw) {
     keeps ? el("p", { class: "muted", text: `It keeps its ${keeps} as the pack has them.` }) : null,
     row.cut ? el("p", { class: "muted", text: "This row is too long to show whole; editing it replaces all of it." }) : null,
     variations?.node,
+    units?.node,
     error,
     el("div", { class: "sheet-actions" }, [
       el("button", { type: "button", text: "Close", onclick: closeSheet }),
-      edit.positive !== undefined || edit.negative !== undefined || changes
+      edit.positive !== undefined || edit.negative !== undefined || changes || state.units[row.index]
         ? el("button", { type: "button", text: "The pack's words", onclick: reset })
         : null,
-      el("button", { type: "button", class: "primary", text: "Use for this run", onclick: use }),
+      el("button", { type: "button", class: "primary", text: "Use for this run", hook: "create.row_use", onclick: use }),
     ]),
   );
 }
 
 function rowNode(pack, row, state, changed, redraw) {
-  const tick = el("input", { type: "checkbox", "aria-label": `Row ${row.index}` });
+  const tick = el("input", { type: "checkbox", "aria-label": `Row ${row.index}`, hook: "create.row_tick" });
   tick.checked = state.rows.has(row.index);
   tick.addEventListener("change", () => {
     if (tick.checked) state.rows.add(row.index);
@@ -173,17 +182,20 @@ function rowNode(pack, row, state, changed, redraw) {
     class: "link",
     text: row.known ? "Edit words" : "Words not on this phone yet",
     "aria-label": `Edit row ${row.index}`,
+    hook: "create.row_edit",
     onclick: () => editSheet(pack, row, state, redraw),
   });
   editing.disabled = !row.known; // only the whole row can be edited
   const varied = Object.entries(state.slots[row.index] || {});
   const slots = varied.map(([name, values]) => `[[${name}]] ${plural(values.length, "variation")}`).join(", ");
-  return el("div", { class: `pack-row${edit || slots ? " edited" : ""}` }, [
+  const pictures = unitWords(state.units[row.index]);
+  return el("div", { class: `pack-row${edit || slots || pictures ? " edited" : ""}` }, [
     tick,
     el("div", { class: "pack-row-body" }, [
       el("p", { class: "pack-row-text", text: `${row.index}. ${words || "(no words)"}` }),
       edit ? el("p", { class: "setting-from", text: "Your words, for this run only" }) : null,
       slots ? el("p", { class: "setting-from", text: `Your variations, for this run only: ${slots}` }) : null,
+      pictures ? el("p", { class: "setting-from", text: `Your ${pictures} picture, for this run only` }) : null,
       editing,
     ]),
   ]);
@@ -202,6 +214,8 @@ function paramsOf(state, adjust, meta) {
   if (Object.keys(edits).length) params.row_edits = edits;
   const slots = rows.flatMap((row) => Object.entries(state.slots[row] || {}).map(([name, values]) => ({ row, name, values })));
   if (meta && slots.length) params.row_slots = slots;
+  const units = unitsParam(rows, state.units);
+  if (units.length) params.row_units = units;
   const settings = adjust ? adjust.read() : {};
   if (Object.keys(settings).length) Object.assign(params, { settings, settings_version: adjust.version });
   const runs = settings.loop_count;
@@ -244,13 +258,17 @@ function draw(pack, rows, state, away) {
   const adjust = settingFields(descriptors, state.values, {
     changed: () => {
       if (adjust) state.values = adjust.read();
-      count.textContent = countText(state, adjust, meta);
+      changed();
     },
     context: { action: "run_pack" },
   });
   if (adjust) desktopWording(adjust.node);
   const count = el("p", { class: "pack-count", "aria-live": "polite" });
-  const changed = () => (count.textContent = countText(state, adjust, meta));
+  const options = el("p", { class: "muted", hook: "create.options" });
+  const changed = () => {
+    count.textContent = countText(state, adjust, meta);
+    options.textContent = adjust ? optionsLine("run_pack", descriptors, adjust.read()) : "";
+  };
   const redraw = () => draw(pack, rows, state, away);
   const error = el("p", { class: "error", role: "alert" });
   const pick = (all) => () => {
@@ -261,8 +279,9 @@ function draw(pack, rows, state, away) {
     const found = paramsOf(state, adjust, meta);
     error.textContent = found.problem || "";
     if (found.problem) return;
+    remember("run_pack", found.params.settings || {});
     if (away) queueLater(pack, found.params);
-    else askRun(pack, found.params, (refusal) => (error.textContent = refusal || ""), () => queueLater(pack, found.params));
+    else askRun(pack, found.params, (text) => (error.textContent = text));
   };
   const list = section("packs");
   const asOf = list?.received_at ? ` · updated ${ago(list.received_at, new Date().toISOString())}` : "";
@@ -270,6 +289,7 @@ function draw(pack, rows, state, away) {
   show(
     pack.label,
     true,
+    stepLine(0, { away }),
     el("p", { class: "muted", text: `${plural(pack.row_count, "row")}${asOf}` }),
     pack.rows.length < pack.row_count
       ? el("p", { class: "muted", text: `The first ${pack.rows.length} rows can be run from the phone.` })
@@ -279,10 +299,10 @@ function draw(pack, rows, state, away) {
       el("button", { type: "button", text: "No rows", onclick: pick(false) }),
     ]),
     el("div", { class: "pack-rows" }, rows.map((row) => rowNode(pack, row, state, changed, redraw))),
-    adjust ? el("div", { class: "pack-settings" }, [adjust.node]) : null,
+    adjust ? el("div", { class: "pack-settings" }, [adjust.node, options]) : null,
     count,
-    away ? el("p", { class: "muted", text: "The PC is away: it checks this when it is back and queues it with any warnings." }) : null,
+    away ? el("p", { class: "muted", text: t("flow.away") }) : null,
     error,
-    el("button", { type: "button", class: "primary wide", text: away ? "Queue when the PC is back" : "Check and queue", onclick: go }),
+    el("button", { type: "button", class: "primary wide", text: checkName(away), hook: "create.go", onclick: go }),
   );
 }

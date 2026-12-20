@@ -92,7 +92,7 @@ def test_an_edited_editor_names_what_changed_and_keeps_the_edits_until_told(phon
     expect(box(phone, "Motion words")).to_have_value("mine")
 
     # Saved over theirs, the PC refuses: theirs can be loaded, and mine is in the box until then.
-    phone.get_by_role("button", name="Check on the PC").click()
+    hook(phone, "flow.check").click()
     prepared = control(phone, gateway, "prepare")
     assert prepared["control_request"]["params"]["revision"] == 3
     refuse_stale(gateway, prepared)
@@ -116,7 +116,7 @@ def test_a_refused_save_can_be_kept_as_a_copy(phone, gateway) -> None:
     open_sea(phone, gateway)
     box(phone, "Motion words").fill("mine")
     # This phone has not heard yet: it asks, and the PC says the recipe changed.
-    phone.get_by_role("button", name="Check on the PC").click()
+    hook(phone, "flow.check").click()
     refuse_stale(gateway, control(phone, gateway, "prepare"))
     phone.get_by_role("button", name="Save as a copy").click()
 
@@ -176,7 +176,7 @@ def test_a_rename_names_its_revision_and_a_stale_one_is_refused(phone, gateway) 
     phone.locator(".recipe-row", has_text="Desk portrait").click()
     phone.get_by_role("button", name="Rename").click()
     phone.get_by_label("New name").fill("Desk two")
-    phone.get_by_role("button", name="Check on the PC").click()
+    hook(phone, "flow.check").click()
 
     prepared = control(phone, gateway, "prepare")
     assert prepared["control_request"] == {
@@ -209,7 +209,7 @@ def test_an_older_pc_is_sent_the_rename_it_always_was(phone, gateway) -> None:
     phone.locator(".recipe-row", has_text="Desk portrait").click()
     phone.get_by_role("button", name="Rename").click()
     phone.get_by_label("New name").fill("Desk two")
-    phone.get_by_role("button", name="Check on the PC").click()
+    hook(phone, "flow.check").click()
     sent = control(phone, gateway, "prepare")["control_request"]["params"]
     assert sent == {"step": "prepare", "name": "Desk two", "for": "txt2img", "values": {}}
 

@@ -71,6 +71,12 @@ COMFY_048_VALIDATED: Final[Mapping[tuple[str, str], str]] = {
 }
 
 
+#: COMFY-0482-APPROVE: validated copies whose base is experimental but whose clip the owner reviewed and passed
+#: (2026-12-19: "these workflows all passed"). The TI2V 1.7.0 and A14B full-picture 1.3.0 copies are approved already
+#: through their approved bases; the Animate drive 1.6.0 copy is approved here on its own.
+COMFY_048_OWNER_APPROVED: Final = frozenset({("wan_animate2_drive_i2v_v1", "1.6.0")})
+
+
 #: COMFY-0482-PICKER: the version the picker offers for each workflow with a run copy (see ``OWNER_PICKER_VERSIONS``).
 COMFY_048_PICKER_VERSIONS: Final[Mapping[str, str]] = {
     "wan22_ti2v_5b_i2v_v1": "1.7.0",
@@ -160,7 +166,20 @@ def mark_validated_on_comfy_048(specs: Sequence[WorkflowSpec]) -> tuple[Workflow
             defaults["provenance"]["qualification"] = summary
             base_key = (spec.workflow_id, base_version[spec.registry_key])
             base = by_key.get(base_key)
-            if base is not None and base.governance_state == WORKFLOW_GOVERNANCE_APPROVED:
+            base_approved = (
+                base is not None and base.governance_state == WORKFLOW_GOVERNANCE_APPROVED
+            )
+            if spec.registry_key in COMFY_048_OWNER_APPROVED and not base_approved:
+                spec = replace(
+                    spec,
+                    governance_state=WORKFLOW_GOVERNANCE_APPROVED,
+                    governance_notes=(
+                        f"APPROVED (owner, 2026-12-19: the ComfyUI {COMFY_048_VERSION} validation clip passed). "
+                        f"{summary}."
+                    ),
+                    backend_defaults=defaults,
+                )
+            elif base is not None and base_approved:
                 # COMFY-0482-PICKER: the copy of an approved version is the picker's version and keeps its governance,
                 # so Make Video and the recommendation still find an approved workflow. A copy of an experimental
                 # version stays experimental.
@@ -181,6 +200,7 @@ def mark_validated_on_comfy_048(specs: Sequence[WorkflowSpec]) -> tuple[Workflow
 
 
 __all__ = [
+    "COMFY_048_OWNER_APPROVED",
     "COMFY_048_PICKER_VERSIONS",
     "COMFY_048_REVISION",
     "COMFY_048_VALIDATED",

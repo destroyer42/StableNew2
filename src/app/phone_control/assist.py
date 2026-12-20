@@ -149,6 +149,14 @@ _WORKER_AWAY = frozenset(
 )
 #: A text setting longer than an answer's value is offered as words added at its end.
 _ADDED = MAX_ADVICE_VALUE_CHARS
+
+
+def _is_long(spec: Mapping[str, Any]) -> bool:
+    """A text box long enough that words are added to it; the motion box is replaced, however long it may grow."""
+
+    return spec.get("key") != "motion" and (spec.get("max_length") or 0) > _ADDED
+
+
 #: The starts of the lines saying what went into a question; the phone draws a line that starts "Used what ".
 _USED = "Used what the AI saw: "
 _USED_KEPT = "Used what you keep with this model: "
@@ -283,7 +291,7 @@ def vocabulary(
         key, kind = spec.get("key"), spec.get("kind")
         if not isinstance(key, str) or key in _NOT_OFFERED or kind in (None, "attest"):
             continue
-        long_text = kind == "text" and (spec.get("max_length") or 0) > _ADDED
+        long_text = kind == "text" and _is_long(spec)
         if long_text and not bases.get(key):
             continue  # without the text it is added to, a suggestion could only replace it
         label = _plain(str(spec.get("label") or key), 60) or key
@@ -399,7 +407,7 @@ def _converted(spec: Mapping[str, Any], text: str, base: str) -> Any:
             return "keep"
         return int(words) if words.isdigit() else None
     if kind == "text":
-        if (spec.get("max_length") or 0) > _ADDED:
+        if _is_long(spec):
             return f"{base.rstrip(' ,')}, {words}" if base.strip() else None
         return words
     return None
@@ -442,7 +450,7 @@ def advice_suggestions(
         before = words.tried.get(key, words.picture.get(key))
         if before is not None and _shown(before) == _shown(final):
             continue
-        long_text = spec.get("kind") == "text" and (spec.get("max_length") or 0) > _ADDED
+        long_text = spec.get("kind") == "text" and _is_long(spec)
         added = _plain(entry.value, 120) if long_text else ""
         suggestion: dict[str, Any] = {
             "values": {key: final},

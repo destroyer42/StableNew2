@@ -3,6 +3,7 @@
 // moved here; with an older one, and for a profile saved on the desktop, a screen has Rename and Delete.
 
 import { el, show } from "../../core/dom.js";
+import { checkButton } from "../../core/flow.js";
 import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { FORMS, allRecipes, askPc, editable, forLine, formFor, recipeById, saveable, sync, valuesLine } from "./book.js";
@@ -94,7 +95,7 @@ function renamer(recipe, place) {
       done: () => route(), // the screen again, with the PC's new name
     });
   };
-  place.replaceChildren(name, el("div", { class: "sheet-actions" }, [el("button", { type: "button", class: "primary", text: "Check on the PC", onclick: send })]), ask);
+  place.replaceChildren(name, el("div", { class: "sheet-actions" }, [checkButton(send)]), ask);
 }
 
 function deleter(recipe, place) {

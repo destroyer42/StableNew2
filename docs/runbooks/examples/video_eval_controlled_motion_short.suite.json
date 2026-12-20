@@ -1,7 +1,7 @@
 {
   "schema": "stablenew.video-eval-suite.v2",
   "suite_id": "controlled-motion-short",
-  "description": "Controlled-motion baseline (PR-VID-MOTION-410). Unexecuted template: bind your own images and driving videos, and a physical run needs the owner's separate authorization. Full 49-frame group: head turn, right-hand wave and raise both arms, two subjects each, three arms (18 jobs).",
+  "description": "Controlled-motion baseline (PR-VID-MOTION-410). Unexecuted template: bind your own images and driving videos, and a physical run follows the GPU rule in AGENTS.md section 5. Full 49-frame group: head turn, right-hand wave and raise both arms, two subjects each, three arms (18 jobs).",
   "seed": 410,
   "baseline_arm": "baseline",
   "cases": [

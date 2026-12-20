@@ -26,7 +26,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import clip_helpers, continue_motion
+from src.app.phone_control import clip_files, clip_helpers, continue_motion
 from src.app.phone_control.clip_assembly import (
     GROUP_NAME,
     Clip,
@@ -130,6 +130,7 @@ from src.video.motion_rerun import (
     sha256_verifier,
 )
 from src.video.rife_runtime import find_rife_executable
+from src.video.scene_prompt_clean import clip_scene_from_picture_prompt, terms_of
 from src.video.video_workflow_intent import WARNING_SURFACE_FIELD
 from src.video.wan_helper_loras import HELPER_LORAS_KEY, helper_slots
 from src.video.workflow_frame_count import frame_count_policy
@@ -299,6 +300,9 @@ def make_clip(
     policy = engine.policy
     given = asked
     asked, slots = clip_helpers.split(asked)
+    asked, file_picks = clip_files.split(
+        asked
+    )  # VIDEO-10A-PHONE: Motion Library picks, never paths
     values, clamped = checked(
         "make_video",
         make_video_set(
@@ -327,6 +331,9 @@ def make_clip(
     )
     if helpers:
         form[HELPER_LORAS_KEY] = helper_slots(helpers)  # the tab's own form field
+    files = clip_files.resolve(context.video, engine.spec, file_picks)
+    if files:  # the PC form's own key: admission hashes each file, dispatch checks it again
+        form["operator_controls"] = files
     assert context.output_root is not None  # default_engine
     built, require_current = build_phone_clip(
         context.output_root, path, digest, engine.spec, form, batch=batch
@@ -408,7 +415,7 @@ def _make_video(
     distinct(clips)
     tail = []
     if vary and vary != "workflow_id":
-        tail.append(f"Engine: {catalog.get(str(clips[0].identity[1])).label}")  # type: ignore[union-attr]
+        tail.append(f"Engine: {catalog.of(*map(str, clips[0].identity[1:3])).label}")  # type: ignore[union-attr]
     if vary not in ("motion", "prompt"):
         tail.append(f"Motion prompt: “{_prompt_of(clips[0].record)}”")
     return assemble(clips, vary, tail)
@@ -482,7 +489,21 @@ def _make_shown(
 
 
 def _image_prompt(context: ControlContext, path: Path) -> str:
-    return " ".join(str(context.host.image_baseline(path).get("prompt") or "").split())
+    """The picture's prompt as a clip scene: no ``<lora:>`` tags, weights, brackets, embedding names or global tail."""
+
+    baseline = context.host.image_baseline(path)
+    config = baseline.get("config")
+    config = config if isinstance(config, Mapping) else {}
+    drop = [
+        *terms_of(str(config.get("global_positive_prompt") or "")),
+        *terms_of(str(baseline.get("global_positive_prompt") or "")),
+    ]
+    for pair in baseline.get("positive_embeddings") or ():
+        if isinstance(pair, (list, tuple)) and pair:
+            drop.append(str(pair[0]))
+        elif isinstance(pair, str):
+            drop.append(pair)
+    return clip_scene_from_picture_prompt(str(baseline.get("prompt") or ""), drop)
 
 
 # -- Again with changes ------------------------------------------------------------------------------------------------

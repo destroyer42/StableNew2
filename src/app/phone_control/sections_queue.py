@@ -18,6 +18,7 @@ from src.app.phone_control.plan import ControlContext, Section
 from src.app.review_gateway_protocol import parse_timestamp, scrub_text, utc_now, utc_text
 from src.app.site_phone_queue import PHONE_SUBMISSION
 from src.controller.video_backend_hold import HOLD_REMEDY, video_backend_hold_info
+from src.gui.view_contracts.job_summary_contract import size_and_amount
 from src.pipeline.job_models_v2 import NormalizedJobRecord, SourceKind, WorkloadKind
 from src.queue.job_model import Job, JobPriority, JobStatus
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
@@ -97,7 +98,10 @@ def describe(record: NormalizedJobRecord | None) -> tuple[str, str]:
     else:
         label = " + ".join(_STAGE_NAMES.get(stage, stage) for stage in stages) or "A job"
     model = PureWindowsPath(str(record.base_model or "")).name
-    detail = " · ".join(part for part in (" → ".join(stages), model) if part)
+    # QUEUE-JOB-DETAILS: the same size and amount words as the PC Queue row (a clip's checkpoint is empty)
+    detail = " · ".join(
+        part for part in (" → ".join(stages), model, size_and_amount(record)) if part
+    )
     return _words(label, _LABEL_LIMIT) or "A job", _words(detail, _DETAIL_LIMIT)
 
 

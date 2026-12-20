@@ -11,7 +11,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, pair, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair, wait_for
 
 RECORDS = "/sync/v1/outbox"
 
@@ -125,7 +125,7 @@ def test_the_tab_shows_what_runs_waits_and_finished(phone, gateway) -> None:
     expect(running).to_contain_text(phase)
     expect(running.locator("#queue-elapsed")).to_have_text("1:00", timeout=1_000)
     expect(phone.locator("#queue-pc")).to_have_text("The PC is there.")
-    expect(phone.get_by_role("heading", name="Waiting (2)")).to_be_visible()
+    expect(phone.get_by_role("heading", name="Up next on the PC (2)")).to_be_visible()
     expect(phone.locator("#view")).to_contain_text("from the phone")
     expect(phone.locator(".queue-row", has_text="row 91")).to_contain_text("failed")
     expect(phone.locator(".queue-row", has_text="row 90").get_by_role("button")).to_have_count(0)
@@ -137,6 +137,34 @@ def test_the_tab_shows_what_runs_waits_and_finished(phone, gateway) -> None:
         phone.locator(".queue-row", has_text="row 2").get_by_role("button", name="Run next")
     ).to_be_enabled()
     expect(phone.get_by_role("button", name="Sent ›")).to_be_visible()
+
+
+def test_the_sections_are_in_order_with_today_apart_from_earlier(phone, gateway) -> None:
+    finished = [
+        {**job(90), "status": "completed", "at": gateway.clock.stamp()},
+        {**job(91), "status": "failed", "at": gateway.clock.stamp(days=-2)},
+    ]
+    open_queue(phone, gateway, snapshot(finished=finished))
+
+    expect(hook(phone, "queue.section-done")).to_have_text("Done today")
+    order = phone.locator("#view > *").evaluate_all(
+        "nodes => nodes.map((n) => n.dataset.hook"
+        " || n.querySelector('h2')?.textContent.split(' · ')[1]).filter(Boolean)"
+    )
+    assert order == [
+        "queue.section-pc",
+        "row 0",
+        "queue.section-phone",
+        "queued.waiting",
+        "queue.section-next",
+        "row 1",
+        "row 2",
+        "queue.section-done",
+        "row 90",
+        "queue.earlier",
+        "row 91",
+    ]
+    expect(phone.locator("#view")).not_to_contain_text("coming soon")
 
 
 def test_run_next_is_prepared_and_confirmed_with_one_tap(phone, gateway) -> None:
@@ -243,7 +271,7 @@ def test_a_long_queue_is_shown_in_pages_with_how_many_wait(phone, gateway) -> No
     waiting = [job(number, priority="normal") for number in range(1, 51)]
     open_queue(phone, gateway, snapshot(queued=waiting, queued_total=1_842))
 
-    expect(phone.get_by_role("heading", name="Waiting (1,842)")).to_be_visible()
+    expect(phone.get_by_role("heading", name="Up next on the PC (1,842)")).to_be_visible()
     rows = phone.locator(".queue-row", has=phone.get_by_role("button", name="Cancel"))
     expect(rows).to_have_count(21)  # the running job and a page of 20
     phone.get_by_role("button", name="Show 20 more").click()

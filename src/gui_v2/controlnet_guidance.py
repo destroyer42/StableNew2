@@ -23,6 +23,7 @@ from src.assets.controlnet_structure import (
     ControlNetModelOption,
     name_key,
 )
+from src.conditioning import identity_unit
 from src.conditioning.controlnet import (
     CONTRACT,
     MAX_UNITS,
@@ -134,6 +135,8 @@ MODALITY_LABELS: tuple[str, ...] = tuple(guide.label for guide in MODALITY_GUIDE
 def modality_label(modality: Any) -> str:
     """The friendly label, or the stored value untouched when it is not a supported modality."""
 
+    if modality == "identity":
+        return identity_unit.LABEL
     guide = _GUIDES.get(modality) if isinstance(modality, str) else None
     return guide.label if guide is not None else str(modality)
 
@@ -143,6 +146,8 @@ def modality_from_label(label: str) -> str | None:
 
 
 def guide_text(modality: Any) -> str:
+    if modality == "identity":
+        return identity_unit.GUIDE
     guide = _GUIDES.get(modality) if isinstance(modality, str) else None
     if guide is None:
         return "Unsupported modality: this unit is kept as saved and cannot run."

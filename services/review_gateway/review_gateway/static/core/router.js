@@ -4,7 +4,7 @@ import { settingsLink } from "./about.js";
 import { bus } from "./bus.js";
 import { closeSheet, el, show, view } from "./dom.js";
 import { t } from "./labels.js";
-import { flush, showRejected } from "./outbox.js";
+import { flush } from "./outbox.js";
 import { setTriage } from "./store.js";
 import { isStream } from "./text.js";
 
@@ -140,8 +140,6 @@ export const backTarget = () => {
   const from = found?.entry.returns ? openedFrom(location.hash) : undefined;
   return from ?? (found?.entry.back?.(found.params) || (TAB_ROOTS.has(previous) ? previous : "#/"));
 };
-
-register({ pattern: "#/rejected", render: () => showRejected() });
 
 export async function route() {
   const serial = ++renderSerial;

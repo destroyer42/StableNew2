@@ -1,7 +1,7 @@
 {
   "schema": "stablenew.video-eval-suite.v2",
   "suite_id": "controlled-motion-stage-c0-canary",
-  "description": "Unexecuted template (PR-VID-MOTION-410, post-pilot Stage C). Stage C0 canary: one 81-frame job (baseline arm, head turn, subject A) to measure time and VRAM/RAM headroom at the new length before any batch. Bind your own image and driving videos; a physical run needs the owner's separate authorization.",
+  "description": "Unexecuted template (PR-VID-MOTION-410, post-pilot Stage C). Stage C0 canary: one 81-frame job (baseline arm, head turn, subject A) to measure time and VRAM/RAM headroom at the new length before any batch. Bind your own image and driving videos; a physical run follows the GPU rule in AGENTS.md section 5.",
   "seed": 410,
   "baseline_arm": "baseline",
   "cases": [

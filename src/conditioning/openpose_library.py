@@ -94,7 +94,9 @@ def resolve_library_file(root: Path | str | None, identity: str) -> Path:
     except ValueError as exc:
         text = str(exc)
         code = CODE_UNSUPPORTED if "must be one of" in text else CODE_ESCAPE
-        raise OpenPoseInputError(code, f"OpenPose image '{_shown(identity)}' is not valid: {text}") from exc
+        raise OpenPoseInputError(
+            code, f"OpenPose image '{_shown(identity)}' is not valid: {text}"
+        ) from exc
     if root is None:
         raise OpenPoseInputError(
             CODE_NO_LIBRARY,
@@ -112,16 +114,22 @@ def resolve_library_file(root: Path | str | None, identity: str) -> Path:
         resolved = root_resolved.joinpath(*normalized.split("/")).resolve(strict=True)
     except FileNotFoundError as exc:
         raise OpenPoseInputError(
-            CODE_MISSING, f"OpenPose image '{normalized}' is not in the library (it was moved or deleted)."
+            CODE_MISSING,
+            f"OpenPose image '{normalized}' is not in the library (it was moved or deleted).",
         ) from exc
     except OSError as exc:
-        raise OpenPoseInputError(CODE_UNREADABLE, f"OpenPose image '{normalized}' cannot be read.") from exc
+        raise OpenPoseInputError(
+            CODE_UNREADABLE, f"OpenPose image '{normalized}' cannot be read."
+        ) from exc
     if not resolved.is_relative_to(root_resolved):
         raise OpenPoseInputError(
-            CODE_ESCAPE, f"OpenPose image '{normalized}' resolves outside the OpenPose library and was refused."
+            CODE_ESCAPE,
+            f"OpenPose image '{normalized}' resolves outside the OpenPose library and was refused.",
         )
     if not resolved.is_file():
-        raise OpenPoseInputError(CODE_MISSING, f"OpenPose image '{normalized}' is not a file in the library.")
+        raise OpenPoseInputError(
+            CODE_MISSING, f"OpenPose image '{normalized}' is not a file in the library."
+        )
     return resolved
 
 
@@ -161,10 +169,18 @@ def validate_image_bytes(data: bytes) -> tuple[int, int, str]:
                 image.load()
     except OpenPoseInputError:
         raise
-    except (UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
-        raise OpenPoseInputError(CODE_MALFORMED, "The OpenPose image is not a readable image.") from exc
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+    ) as exc:
+        raise OpenPoseInputError(
+            CODE_MALFORMED, "The OpenPose image is not a readable image."
+        ) from exc
     except (OSError, ValueError, SyntaxError, EOFError, MemoryError) as exc:
-        raise OpenPoseInputError(CODE_MALFORMED, "The OpenPose image is corrupt or truncated.") from exc
+        raise OpenPoseInputError(
+            CODE_MALFORMED, "The OpenPose image is corrupt or truncated."
+        ) from exc
     return int(width), int(height), fmt
 
 
@@ -176,7 +192,8 @@ def read_bounded_file(path: Path) -> bytes:
             declared = os.fstat(stream.fileno()).st_size
             if declared > MAX_FILE_BYTES:
                 raise OpenPoseInputError(
-                    CODE_OVERSIZED, f"The OpenPose image is larger than {MAX_FILE_BYTES // (1024 * 1024)} MiB."
+                    CODE_OVERSIZED,
+                    f"The OpenPose image is larger than {MAX_FILE_BYTES // (1024 * 1024)} MiB.",
                 )
             data = stream.read(MAX_FILE_BYTES + 1)
     except OpenPoseInputError:
@@ -184,10 +201,13 @@ def read_bounded_file(path: Path) -> bytes:
     except FileNotFoundError as exc:
         raise OpenPoseInputError(CODE_MISSING, "The OpenPose image file is missing.") from exc
     except OSError as exc:
-        raise OpenPoseInputError(CODE_UNREADABLE, "The OpenPose image file cannot be read.") from exc
+        raise OpenPoseInputError(
+            CODE_UNREADABLE, "The OpenPose image file cannot be read."
+        ) from exc
     if len(data) > MAX_FILE_BYTES:
         raise OpenPoseInputError(
-            CODE_OVERSIZED, f"The OpenPose image is larger than {MAX_FILE_BYTES // (1024 * 1024)} MiB."
+            CODE_OVERSIZED,
+            f"The OpenPose image is larger than {MAX_FILE_BYTES // (1024 * 1024)} MiB.",
         )
     return data
 
@@ -215,14 +235,83 @@ def thumbnail_png(data: bytes, max_side: int = 160) -> bytes:
 
     with Image.open(io.BytesIO(data)) as image:
         image.load()
-        preview = image.convert("RGBA") if image.mode in {"P", "LA", "RGBA"} else image.convert("RGB")
+        preview = (
+            image.convert("RGBA") if image.mode in {"P", "LA", "RGBA"} else image.convert("RGB")
+        )
     preview.thumbnail((max_side, max_side))
     buffer = io.BytesIO()
     preview.save(buffer, format="PNG")
     return buffer.getvalue()
 
 
+@dataclass(frozen=True, slots=True)
+class PoseSetResult:
+    """What ``add_pose_set`` did: identities written new, already present (same pixels), or rewritten (pixels changed)."""
+
+    written: tuple[str, ...]
+    present: tuple[str, ...]
+    rewritten: tuple[str, ...]
+
+    @property
+    def identities(self) -> tuple[str, ...]:
+        return (*self.written, *self.present, *self.rewritten)
+
+
+def add_pose_set(root: Path | str | None, choice: object) -> PoseSetResult:
+    """Draw ``choice`` (a ``pose_draw.PoseSelection``) into ``<library>/app_made/`` (source ``app_made``); worker-side.
+
+    Names say pose and angle, so re-making the set never creates a duplicate: a file whose decoded pixels already equal the
+    drawing is left alone, a changed one is rewritten. Files are written through a temp name and replaced, never half-written.
+    """
+
+    from PIL import Image
+
+    from src.conditioning import pose_draw
+
+    if root is None or not str(root).strip():
+        raise OpenPoseInputError(
+            CODE_NO_LIBRARY, "The OpenPose library is unavailable: configure the WebUI root."
+        )
+    base = Path(root)
+    written: list[str] = []
+    present: list[str] = []
+    rewritten: list[str] = []
+    for body, yaw, pitch in choice.items():  # type: ignore[attr-defined]
+        identity = pose_draw.library_name(body, yaw, pitch, choice.size)  # type: ignore[attr-defined]
+        target = base.joinpath(*identity.split("/"))
+        image = pose_draw.draw(body, yaw, pitch, choice.size)  # type: ignore[attr-defined]
+        existed = target.is_file()
+        if existed:
+            try:
+                with Image.open(target) as old:
+                    if pose_draw.pixels_sha256(old) == pose_draw.pixels_sha256(image):
+                        present.append(identity)
+                        continue
+            except (OSError, ValueError):
+                pass
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_name(target.name + ".tmp")
+        image.save(temp, format="PNG")
+        os.replace(temp, target)
+        (rewritten if existed else written).append(identity)
+    return PoseSetResult(tuple(written), tuple(present), tuple(rewritten))
+
+
+def list_pose_set(root: Path | str | None) -> tuple[str, ...]:
+    """Identities of the app-made pictures in the library (``app_made/refpack_*.png``), sorted."""
+
+    if root is None or not str(root).strip():
+        return ()
+    folder = Path(root) / "app_made"
+    if not folder.is_dir():
+        return ()
+    return tuple(sorted(f"app_made/{p.name}" for p in folder.glob("refpack_*.png") if p.is_file()))
+
+
 __all__ = [
+    "PoseSetResult",
+    "add_pose_set",
+    "list_pose_set",
     "CODE_CHANGED",
     "CODE_DIMENSIONS",
     "CODE_ESCAPE",

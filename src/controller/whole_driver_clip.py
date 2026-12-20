@@ -42,6 +42,7 @@ from src.video.motion_intent import length_policy
 from src.video.motion_source_preparation import STATUS_CANCELLED, prepare_for_form
 from src.video.sequence_job_build import build_sequence_njr
 from src.video.sequence_plan import MAX_SEED_WORKFLOW
+from src.video.video_workflow_intent import EXPERIMENTAL_OPT_IN_FIELD
 from src.video.video_workflow_njr_builder import VideoWorkflowBuild, VideoWorkflowNjrBuilder
 from src.video.whole_driver_plan import WholeDriverPlan, plan_whole_driver, segment_driver_requests
 from src.video.workflow_catalog_wan_animate2 import (
@@ -331,6 +332,20 @@ def plan_origin_record(plan: WholeDriverPlan) -> dict[str, Any]:
     }
 
 
+def _adds_experimental_continuation(plan: WholeDriverPlan, registry: Any) -> bool:
+    """True when the later parts this clip adds itself run an experimental workflow and the first one does not.
+
+    The user chose the first workflow; its continuation is not theirs to pick, so this carries the job's opt-in for it.
+    An experimental first workflow the user did not opt into stays refused."""
+
+    first = plan.segments[0]
+    later = continuation_workflow(first.workflow_id, first.workflow_version)
+    if later is None or registry.get(first.workflow_id, first.workflow_version).is_experimental:
+        return False
+    added = {(part.workflow_id, part.workflow_version) for part in plan.segments[1:]}
+    return added == {later} and bool(registry.get(*later).is_experimental)
+
+
 def build_whole_driver_njr(
     *,
     njr_builder: VideoWorkflowNjrBuilder,
@@ -364,6 +379,8 @@ def build_whole_driver_njr(
         form.pop(key, None)
     first = plan.segments[0]
     form.update(workflow_id=first.workflow_id, workflow_version=first.workflow_version)
+    if _adds_experimental_continuation(plan, registry):
+        form[EXPERIMENTAL_OPT_IN_FIELD] = True
     intent = whole_driver_sequence_intent(
         plan,
         driver_path=driver_path,

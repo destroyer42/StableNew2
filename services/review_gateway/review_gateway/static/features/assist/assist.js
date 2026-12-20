@@ -7,6 +7,7 @@
 import { aiState, askAi, keptAge, keptAsk, resumeAi } from "../../core/aiask.js";
 import { bus } from "../../core/bus.js";
 import { el, toast } from "../../core/dom.js";
+import { checkName } from "../../core/flow.js";
 
 const MAX_WORDS = 300;
 const ASKS = {
@@ -39,7 +40,7 @@ function suggestionNode(target, answer, suggestion) {
     });
     apply.disabled = true;
     apply.textContent = "Done";
-    toast("Filled in. Check the changes, then queue.");
+    toast(`Filled in. Next: ${checkName(false)}.`);
   });
   return el("div", { class: "assist-suggestion" }, [
     el("p", { class: "assist-change", text: `✦ ${suggestion.label}${suggestion.note === "clamped" ? " (kept in range)" : ""}` }),

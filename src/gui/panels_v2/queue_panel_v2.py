@@ -25,6 +25,13 @@ from src.gui.theme_v2 import (
 )
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_tokens import TOKENS
+from src.gui.view_contracts.job_summary_contract import (
+    elapsed_since,
+    estimate_job,
+    estimate_queue,
+    format_job_line,
+    format_queue_total,
+)
 from src.gui.view_contracts.queue_status_contract import (
     resolve_queue_status_display,
     resolve_queue_status_from_label,
@@ -441,40 +448,18 @@ class QueuePanelV2(ttk.Frame):
             mins = int((total_seconds % 3600) // 60)
             return f"Est. total: {hours}h {mins}m"
 
-    def _compute_queue_eta(self) -> tuple[float, str]:
-        """Compute queue ETA using duration stats service.
+    def _duration_stats(self) -> Any:
+        return getattr(self.controller, "duration_stats_service", None) if self.controller else None
 
-        Returns:
-            Tuple of (total_seconds, confidence_indicator)
-            confidence_indicator: '~' for history-based, '?' for fallback, '~?' for mixed
-        """
-        count = len(self._jobs)
-        if count == 0:
-            return (0.0, "")
-
-        # Try to get stats service from controller
-        stats_service = None
-        if self.controller:
-            stats_service = getattr(self.controller, "duration_stats_service", None)
-
-        if stats_service is None:
-            # Fallback to old hardcoded estimate
-            return (count * 60.0, "?")
-
-        try:
-            total_seconds, jobs_with_estimates = stats_service.get_queue_total_estimate(self._jobs)
-        except Exception:
-            return (count * 60.0, "?")
-
-        # Determine confidence indicator
-        if jobs_with_estimates == count:
-            confidence = "~"  # All based on history
-        elif jobs_with_estimates > 0:
-            confidence = "~?"  # Mixed
-        else:
-            confidence = "?"  # All fallback
-
-        return (total_seconds, confidence)
+    def _queue_total_text(self) -> str:
+        """QUEUE-JOB-DETAILS: the waiting jobs' estimates plus the rest of the running job's; never an invented one."""
+        running = [job for job in self._jobs if self._job_status_value(job) == "running"]
+        queued = [job for job in self._jobs if job not in running]
+        started = getattr(getattr(self.app_state, "runtime_status", None), "started_at", None)
+        total = estimate_queue(
+            self._duration_stats(), queued, running[0] if running else None, elapsed_since(started)
+        )
+        return format_queue_total(total)
 
     def _queue_action_state(self) -> QueueActionState:
         """Calculate legality and controller capability for every queue action."""
@@ -1012,50 +997,24 @@ class QueuePanelV2(ttk.Frame):
 
         self._jobs = list(jobs)
 
-        # PR-PIPE-002: Get stats service for per-job ETA
-        stats_service = None
-        if self.controller:
-            stats_service = getattr(self.controller, "duration_stats_service", None)
-
+        # QUEUE-JOB-DETAILS: each row says what the job is and its history-based estimate
+        stats_service = self._duration_stats()
         rendered_rows: list[str] = []
         for i, job in enumerate(self._jobs):
-            # PR-GUI-F2: Add 1-based order number prefix
-            order_num = i + 1
-            base_summary = job.get_display_summary()
-
-            # PR-PIPE-002: Add individual job ETA
-            eta_str = ""
-            if stats_service:
-                estimate = stats_service.get_estimate_for_job(job)
-                try:
-                    estimate_val = float(estimate) if estimate is not None else None
-                except (TypeError, ValueError):
-                    estimate_val = None
-                if estimate_val:
-                    if estimate_val < 60:
-                        eta_str = f" ({int(estimate_val)}s)"
-                    else:
-                        mins = int(estimate_val // 60)
-                        eta_str = f" (~{mins}m)"
-
-            # PR-GUI-F2: Mark running job with indicator
-            if self._running_job_id and job.job_id == self._running_job_id:
-                display_text = f"#{order_num} ▶ {base_summary}{eta_str}"
-            else:
-                display_text = f"#{order_num}  {base_summary}{eta_str}"
-
-            rendered_rows.append(display_text)
+            estimate = estimate_job(stats_service, job) if stats_service is not None else None
+            line = format_job_line(job, estimate)
+            # PR-GUI-F2: 1-based order number prefix, and a marker on the running job
+            marker = "▶" if self._running_job_id and job.job_id == self._running_job_id else " "
+            rendered_rows.append(
+                f"#{i + 1} {marker}{line}" if marker != " " else f"#{i + 1}  {line}"
+            )
 
         count = len(self._jobs)
         count_text = f"({count} job{'s' if count != 1 else ''})"
 
         queue_eta_text = ""
         if count > 0:
-            total_seconds, confidence = self._compute_queue_eta()
-            queue_eta_text = self._format_queue_eta(total_seconds)
-            # Add confidence indicator
-            if confidence:
-                queue_eta_text = f"{queue_eta_text} {confidence}"
+            queue_eta_text = self._queue_total_text()
 
         rendered_signature = tuple(rendered_rows)
         if (

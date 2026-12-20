@@ -3,10 +3,10 @@
 // is a core change.
 
 const NAMES = Object.freeze([
-  "home.top", // render ({status}): above the review folders
+  "home.needs", // render ({status}): the "Needs you" strip's entries, each {title, detail?, iconName, hook, to?} or a
+  // promise of one or null (PHONE-UX-17B); "to" is the address a tap opens
   "home.bottom", // render: below them
   "home.prepare", // ask: promises to wait for before the home screen is drawn
-  "header.badges", // render: buttons in the header
   "tile.marks", // render ({item}): marks on a grid tile
   "item.status", // render ({item}): text added to the item's status line
   "item.info", // render ({item, other}): the "More info" panel; the triage puts later results in it
@@ -20,8 +20,8 @@ const NAMES = Object.freeze([
   // PHONE-CONTROL 4.2: what the control packages plug into.
   "nav.tabs", // render: {id, label, order, hash} of a tab in the bottom bar
   "create.cards", // render: the Create tab's cards, each {id, title, summary, reason (when it cannot run), order, hook, open, count?}
-  "queue.rows", // render: the Queue tab's rows
-  "more.rows", // render: the More tab's rows, after Settings
+  "more.rows", // render: the More tab's rows, each {group: "improve", "pc" or "phone", row: the element, or null}
+  "queue.rows", // render: the Queue tab's sections between "The PC" and "Up next" (a contribution may give a list)
   "form.tools", // render ({target, descriptors, read, item?, action?}): buttons under a settings form
   "item.result", // render ({item}): lines under a result, beside its original
   "words.tools", // render ({item, target, max}): under an action's one-line words box; fills it by "form:apply"

@@ -434,7 +434,7 @@
       "broad_excepts": 3
     },
     "src/gui/panels_v2/queue_panel_v2.py": {
-      "broad_excepts": 17
+      "broad_excepts": 16
     },
     "src/gui/panels_v2/reprocess_panel_v2.py": {
       "broad_excepts": 4
@@ -789,7 +789,10 @@
       "broad_excepts": 1
     },
     "src/pipeline/executor.py": {
-      "broad_excepts": 44
+      "broad_excepts": 40
+    },
+    "src/pipeline/generation_dispatcher.py": {
+      "broad_excepts": 4
     },
     "src/pipeline/image_performance.py": {
       "broad_excepts": 1

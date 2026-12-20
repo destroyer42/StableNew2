@@ -169,7 +169,30 @@ def form_visibility(spec: Any) -> dict[str, bool]:
     }
 
 
+NEGATIVE_NO_EFFECT_NOTE = "No effect on this engine"
+
+
+def negative_prompt_has_no_effect(record: Any) -> bool:
+    """True when the engine samples at CFG 1 (its declared ``fixed_settings["cfg"]``), where the negative prompt is
+    ignored.  ``record`` is a workflow record or its ``operator_projection``; an engine that declares no CFG is not
+    judged."""
+
+    if not isinstance(record, Mapping):
+        return False
+    projection = record.get("operator_projection", record)
+    fixed = projection.get("fixed_settings") if isinstance(projection, Mapping) else None
+    cfg = fixed.get("cfg") if isinstance(fixed, Mapping) else None
+    if isinstance(cfg, bool) or cfg is None:
+        return False
+    try:
+        return float(cfg) <= 1.0
+    except (TypeError, ValueError):
+        return False
+
+
 __all__ = [
+    "NEGATIVE_NO_EFFECT_NOTE",
+    "negative_prompt_has_no_effect",
     "EXPERIMENTAL_OPT_IN_FIELD",
     "VIDEO_EXECUTION_KEY",
     "WARNING_SURFACE_FIELD",

@@ -38,7 +38,7 @@ from src.gui.views.video_workflow_source_card_v2 import (
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.video.workflow_catalog_wan_a14b import WAN_A14B_ID
 from tests.helpers.make_video_313 import RECOMMENDED_ID, make_app, make_image, make_window
-from tests.helpers.video_tab_driver import drive
+from tests.helpers.video_tab_driver import drive, drive_part
 
 pytestmark = pytest.mark.gui
 
@@ -86,9 +86,9 @@ def env(tk_root, tmp_path):
     app.main_window = make_window(tab)
     for thumbnail in (tab.source_preview, tab.end_preview):
         thumbnail._runner = INLINE
-    tab.batch_panel._thumb_runner = INLINE
-    tab.batch_panel._runner = _ManualRunner()
-    tab.plan_preview_panel._runner = _ManualRunner()
+    drive_part(tab.batch_panel).thumb_runner = INLINE
+    drive_part(tab.batch_panel).runner = _ManualRunner()
+    drive_part(tab.plan_preview_panel).runner = _ManualRunner()
     answers: list[tuple[str, str]] = []
     drive(tab).confirm = lambda title, question: answers.append((title, question)) or env_answer[0]
     env_answer = [True]
@@ -269,7 +269,9 @@ def test_the_list_added_in_the_card_turns_several_images_on(env):
     assert _badge(tab).startswith("⚠ No images yet")
     assert tab.queue_workflow_button.instate(["disabled"])
     assert "Add images" in tab.queue_block_reason_var.get()
-    tab.batch_panel._session.choose_files([_picture(env, "a.png"), _picture(env, "b.png")])
+    drive_part(tab.batch_panel).session.choose_files(
+        [_picture(env, "a.png"), _picture(env, "b.png")]
+    )
     tab.batch_panel.refresh()
     assert _badge(tab) == "✔ These 2 images will run, one clip each"
 
@@ -343,7 +345,7 @@ def test_continue_says_which_frame_of_the_clip_will_run(env):
     assert _badge(tab) == "✔ The last frame of this clip will run"
     assert tab.source_image_var.get() == paths[-1]
     assert "joins this clip's Storyboard" in tab.continue_panel.clip_var.get()
-    tab.continue_panel._on_scale("0")
+    drive_part(tab.continue_panel).on_scale("0")
     assert tab.source_image_var.get() == paths[0]
     assert _badge(tab) == "✔ Frame 1 of this clip will run"
 
@@ -462,7 +464,9 @@ def test_preview_plan_never_turns_the_image_list_on(env):
         "_preview_reference_path" not in form
     )  # the list's form never carries the one-picture reference
     assert drive(tab).read_plan_form()["_preview_reference_path"] == tab.source_image_var.get()
-    tab.plan_preview_panel._runner.drain()  # the preview finishes (a running one is never cut short)
+    drive_part(
+        tab.plan_preview_panel
+    ).runner.drain()  # the preview finishes (a running one is never cut short)
     assert drive(tab).batch_session.active is False and tab.queue_workflow_button.instate(
         ["!disabled"]
     )

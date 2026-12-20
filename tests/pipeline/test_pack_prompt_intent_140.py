@@ -24,6 +24,7 @@ from src.pipeline.resolution_layer import (
 )
 from src.prompting.prompt_adaptation import KIND_ACTOR, KIND_PACK, KIND_STYLE
 from src.utils.embedding_prompt_utils import render_embedding_invocation
+from src.utils.negative_helpers_v2 import new_global_terms
 
 
 def _legacy_resolve_from_pack(
@@ -52,7 +53,9 @@ def _legacy_resolve_from_pack(
     lora_tokens = " ".join(f"<lora:{name}:{weight}>" for name, weight in merged_lora_tags)
     positive_parts: list[str] = []
     if pack_row.embeddings:
-        positive_parts.extend(render_embedding_invocation(name, weight) for name, weight in pack_row.embeddings)
+        positive_parts.extend(
+            render_embedding_invocation(name, weight) for name, weight in pack_row.embeddings
+        )
     if actor_trigger_phrases:
         positive_parts.append(", ".join(actor_trigger_phrases))
     if quality:
@@ -61,7 +64,7 @@ def _legacy_resolve_from_pack(
         positive_parts.append(subject)
     if lora_tokens:
         positive_parts.append(lora_tokens)
-    positive = " ".join(part for part in positive_parts if part).strip()
+    positive = ", ".join(part for part in positive_parts if part).strip()
     if not positive:
         positive = "professional photo, high quality"
 
@@ -74,12 +77,15 @@ def _legacy_resolve_from_pack(
         negative_parts.append(pack_negative.strip())
     if pack_row.negative_embeddings:
         negative_parts.extend(
-            render_embedding_invocation(name, weight) for name, weight in pack_row.negative_embeddings
+            render_embedding_invocation(name, weight)
+            for name, weight in pack_row.negative_embeddings
         )
     negative_parts.extend(phrase for phrase in pack_row.negative_phrases if phrase)
     if resolver._safety_negative:
         negative_parts.append(resolver._safety_negative)
-    negative = ", ".join(part for part in negative_parts if part).strip()
+    own = ", ".join(part for part in negative_parts if part)
+    glob = new_global_terms(global_negative, own) if global_applied else ""
+    negative = ", ".join(part for part in (glob, own) if part)
     return PromptResolution(
         positive=positive,
         negative=negative,
@@ -95,8 +101,12 @@ def _legacy_resolve_from_pack(
 ROWS = {
     "plain": PackRow((), "high quality", "a knight in [[env]]", (), (), ()),
     "rich": PackRow(
-        (("styleA", 0.8), ("styleB", 1.0)), "cinematic, (soft light:1.2)", "a [[job]] near [[env]] BREAK end",
-        (("detail", 0.6), ("Actor-Lora", 0.5), ("other", 1.0)), (("bad_hands", 1.2), ("neg2", 1.0)), ("blurry", "", "extra fingers"),
+        (("styleA", 0.8), ("styleB", 1.0)),
+        "cinematic, (soft light:1.2)",
+        "a [[job]] near [[env]] BREAK end",
+        (("detail", 0.6), ("Actor-Lora", 0.5), ("other", 1.0)),
+        (("bad_hands", 1.2), ("neg2", 1.0)),
+        ("blurry", "", "extra fingers"),
     ),
     "empty": PackRow((), "", "", (), (), ()),
 }
@@ -112,19 +122,42 @@ ACTORS = {
 }
 STYLES = {
     "none": None,
-    "applied": {"applied": True, "lora_name": "style-lora", "weight": 0.7, "trigger_phrase": "in style x"},
-    "unapplied": {"applied": False, "lora_name": "style-lora", "weight": 0.7, "trigger_phrase": "in style x"},
+    "applied": {
+        "applied": True,
+        "lora_name": "style-lora",
+        "weight": 0.7,
+        "trigger_phrase": "in style x",
+    },
+    "unapplied": {
+        "applied": False,
+        "lora_name": "style-lora",
+        "weight": 0.7,
+        "trigger_phrase": "in style x",
+    },
     "trigger_only": {"applied": True, "trigger_phrase": "style words only"},
-    "dup_of_actor": {"applied": True, "lora_name": "Actor-Lora", "weight": 0.3, "trigger_phrase": "dup style"},
+    "dup_of_actor": {
+        "applied": True,
+        "lora_name": "Actor-Lora",
+        "weight": 0.3,
+        "trigger_phrase": "dup style",
+    },
 }
 NEGATIVES = [
     {"pack_negative": None, "global_negative": "", "apply_global_negative": True},
-    {"pack_negative": "  pack noise  ", "global_negative": " global hush ", "apply_global_negative": True},
+    {
+        "pack_negative": "  pack noise  ",
+        "global_negative": " global hush ",
+        "apply_global_negative": True,
+    },
     {"pack_negative": "pack", "global_negative": "global", "apply_global_negative": False},
     {"pack_negative": "", "global_negative": "   ", "apply_global_negative": True},
 ]
 MATRIX = [None, {"env": "castle", "job": "wizard"}, {"env": "forest"}]
-GRID = list(itertools.product(ROWS, ACTORS, STYLES, range(len(NEGATIVES)), range(len(MATRIX)), ("", "no nsfw")))
+GRID = list(
+    itertools.product(
+        ROWS, ACTORS, STYLES, range(len(NEGATIVES)), range(len(MATRIX)), ("", "no nsfw")
+    )
+)
 
 
 @pytest.mark.parametrize("row_key,actor_key,style_key,neg_i,matrix_i,safety", GRID)
@@ -132,8 +165,11 @@ def test_wrapper_and_structure_render_equal_the_legacy_resolver_byte_for_byte(
     row_key, actor_key, style_key, neg_i, matrix_i, safety
 ) -> None:
     kwargs = dict(
-        pack_row=ROWS[row_key], matrix_slot_values=MATRIX[matrix_i], actor_resolutions=ACTORS[actor_key],
-        style_lora=STYLES[style_key], **NEGATIVES[neg_i],
+        pack_row=ROWS[row_key],
+        matrix_slot_values=MATRIX[matrix_i],
+        actor_resolutions=ACTORS[actor_key],
+        style_lora=STYLES[style_key],
+        **NEGATIVES[neg_i],
     )
     resolver = UnifiedPromptResolver(max_preview_length=40, safety_negative=safety)
     legacy = _legacy_resolve_from_pack(resolver, **kwargs)
@@ -141,16 +177,21 @@ def test_wrapper_and_structure_render_equal_the_legacy_resolver_byte_for_byte(
     assert resolver.resolve_from_pack(**kwargs) == legacy
     intent = resolver.resolve_intent(**kwargs)
     assert resolver.render_intent(intent) == legacy
-    assert render_pack_intent(
-        resolve_pack_intent(safety_negative=safety, **kwargs), max_preview_length=40
-    ) == legacy
+    assert (
+        render_pack_intent(
+            resolve_pack_intent(safety_negative=safety, **kwargs), max_preview_length=40
+        )
+        == legacy
+    )
 
 
 # --- ownership, ordering, structure ----------------------------------------------------------------------------------
 
 
 def test_matrix_expanded_quality_and_subject_keep_their_roles_and_order() -> None:
-    intent = resolve_pack_intent(pack_row=ROWS["rich"], matrix_slot_values={"env": "castle", "job": "wizard"})
+    intent = resolve_pack_intent(
+        pack_row=ROWS["rich"], matrix_slot_values={"env": "castle", "job": "wizard"}
+    )
     assert intent.quality == "cinematic, (soft light:1.2)"
     assert intent.subject == "a wizard near castle BREAK end"
     rendered = render_pack_intent(intent).positive
@@ -159,12 +200,22 @@ def test_matrix_expanded_quality_and_subject_keep_their_roles_and_order() -> Non
 
 def test_embedding_and_negative_component_order_is_preserved() -> None:
     intent = resolve_pack_intent(
-        pack_row=ROWS["rich"], pack_negative="pack noise", global_negative="global", safety_negative="safe"
+        pack_row=ROWS["rich"],
+        pack_negative="pack noise",
+        global_negative="global",
+        safety_negative="safe",
     )
     assert intent.positive_embeddings == (("styleA", 0.8), ("styleB", 1.0))
     assert render_pack_intent(intent).negative == (
-        "global, pack noise, " + ", ".join(
-            [render_embedding_invocation("bad_hands", 1.2), render_embedding_invocation("neg2", 1.0), "blurry", "extra fingers", "safe"]
+        "global, pack noise, "
+        + ", ".join(
+            [
+                render_embedding_invocation("bad_hands", 1.2),
+                render_embedding_invocation("neg2", 1.0),
+                "blurry",
+                "extra fingers",
+                "safe",
+            ]
         )
     )
 
@@ -174,13 +225,20 @@ def test_lora_execution_order_is_actor_then_pack_then_style_with_kinds() -> None
         pack_row=ROWS["rich"], actor_resolutions=ACTORS["one"], style_lora=STYLES["applied"]
     )
     assert [(lora.name, lora.kind) for lora in intent.loras] == [
-        ("Actor-Lora", KIND_ACTOR), ("detail", KIND_PACK), ("other", KIND_PACK), ("style-lora", KIND_STYLE),
+        ("Actor-Lora", KIND_ACTOR),
+        ("detail", KIND_PACK),
+        ("other", KIND_PACK),
+        ("style-lora", KIND_STYLE),
     ]
-    assert intent.loras[0].weight == 0.9  # the actor contribution wins the duplicate name, as it always did
+    assert (
+        intent.loras[0].weight == 0.9
+    )  # the actor contribution wins the duplicate name, as it always did
 
 
 def test_duplicate_lora_names_are_deduplicated_case_insensitively_first_wins() -> None:
-    intent = resolve_pack_intent(pack_row=ROWS["rich"], actor_resolutions=ACTORS["one"], style_lora=STYLES["dup_of_actor"])
+    intent = resolve_pack_intent(
+        pack_row=ROWS["rich"], actor_resolutions=ACTORS["one"], style_lora=STYLES["dup_of_actor"]
+    )
     names = [lora.name.lower() for lora in intent.loras]
     assert names.count("actor-lora") == 1 and intent.loras[0].kind == KIND_ACTOR
 
@@ -194,18 +252,26 @@ def test_actor_triggers_stay_paired_with_their_actor_lora() -> None:
     assert [t.kind for t in intent.triggers] == [KIND_ACTOR] * 3
 
 
-def test_style_trigger_stays_paired_with_the_style_lora_and_is_rendered_last_among_triggers() -> None:
-    intent = resolve_pack_intent(pack_row=ROWS["plain"], actor_resolutions=ACTORS["one"], style_lora=STYLES["applied"])
+def test_style_trigger_stays_paired_with_the_style_lora_and_is_rendered_last_among_triggers() -> (
+    None
+):
+    intent = resolve_pack_intent(
+        pack_row=ROWS["plain"], actor_resolutions=ACTORS["one"], style_lora=STYLES["applied"]
+    )
     assert [(t.text, t.kind, t.owners) for t in intent.triggers] == [
-        ("actor one", KIND_ACTOR, ("Actor-Lora",)), ("in style x", KIND_STYLE, ("style-lora",)),
+        ("actor one", KIND_ACTOR, ("Actor-Lora",)),
+        ("in style x", KIND_STYLE, ("style-lora",)),
     ]
-    assert render_pack_intent(intent).positive.startswith("actor one, in style x ")
+    assert render_pack_intent(intent).positive.startswith("actor one, in style x, ")
     trigger_only = resolve_pack_intent(pack_row=ROWS["plain"], style_lora=STYLES["trigger_only"])
     assert trigger_only.triggers[0].owners == () and not trigger_only.loras
 
 
 def test_an_empty_row_keeps_the_historic_positive_fallback() -> None:
-    assert render_pack_intent(resolve_pack_intent(pack_row=ROWS["empty"])).positive == "professional photo, high quality"
+    assert (
+        render_pack_intent(resolve_pack_intent(pack_row=ROWS["empty"])).positive
+        == "professional photo, high quality"
+    )
 
 
 def test_the_intent_is_immutable() -> None:

@@ -86,7 +86,7 @@ def _wait(window, done=None) -> None:
         time.sleep(0.01)
 
 
-def _window(tk_root, loop: Loop, *, answer: bool = True, changed: list | None = None):
+def _window(tk_root, loop: Loop, *, answer: bool = True, changed: list | None = None, starts=None):
     asked: list[str] = []
 
     def confirm(title: str, text: str) -> bool:
@@ -99,6 +99,7 @@ def _window(tk_root, loop: Loop, *, answer: bool = True, changed: list | None = 
         loop=loop,  # type: ignore[arg-type]
         confirm=confirm,
         on_changed=lambda: changed.append(True) if changed is not None else None,
+        starts=starts,
     )
     _wait(window)
     return window, asked
@@ -115,9 +116,7 @@ def test_the_window_has_the_two_panes_and_shows_three_cards_then_more(tk_root) -
     assert panes.more_button.cget("text") == "More (2)"
     assert "2 card(s) you put aside" in panes.status_var.get()
     detail = panes.suggestion_detail_var.get()
-    assert (
-        "Accepting: Makes it the recipe." in detail and "Phone pack runs do not read it" in detail
-    )
+    assert "Accept: Makes it the recipe." in detail and "Phone pack runs do not read it" in detail
     assert "not enough yet" in panes.journal_detail_var.get()
 
     panes.more_button.invoke()
@@ -172,15 +171,15 @@ def test_notes_need_no_confirmation_and_tests_cannot_be_accepted_here(tk_root) -
     window, asked = _window(tk_root, loop)
     panes = window.loop_panes
 
-    assert panes.accept_button.cget("text") == "Noted"
+    assert panes.accept_button.cget("text") == "Got it"
     panes.accept_button.invoke()
     _wait(window)
     assert loop.acts == [("accept", "prp-1")] and asked == []
 
     panes.suggestions.selection_set("1")
     panes.suggestion_chosen()
-    assert str(panes.accept_button.cget("state")) == "disabled"
-    assert "not built yet" in panes.suggestion_detail_var.get()
+    assert panes.accept_button.cget("text") == "Test it"
+    assert "not built yet" not in panes.suggestion_detail_var.get()
     panes.not_now_button.invoke()
     _wait(window)
     panes.suggestions.selection_set("1")
@@ -246,3 +245,34 @@ def test_the_learning_tab_wires_the_panes_to_the_apps_profile_service(
     assert list(tmp_path.glob("*.jsonl")) == []  # reading writes nothing
     window.destroy()
     owner.destroy()
+
+
+def test_a_test_card_shows_the_pcs_start_picture_and_pick_another_cycles(tk_root) -> None:
+    lines = ["job-new.png, 18 Dec", "job-old.png, 17 Dec"]
+    window, _asked = _window(
+        tk_root, Loop(LoopView((_card(ld.KIND_TEST_THIS, 1),))), starts=lambda _card: lines
+    )
+    panes = window.loop_panes
+    panes.suggestions.selection_set("0")
+    panes.suggestion_chosen()
+
+    assert "Start picture 1 of 2: job-new.png, 18 Dec" in panes.suggestion_detail_var.get()
+    assert str(panes.another_button.cget("state")) == "normal"
+    panes.another_button.invoke()
+    assert "Start picture 2 of 2: job-old.png, 17 Dec" in panes.suggestion_detail_var.get()
+    panes.another_button.invoke()
+    assert "Start picture 1 of 2" in panes.suggestion_detail_var.get()
+    window.destroy()
+
+
+def test_a_test_card_with_no_proven_picture_says_so_plainly(tk_root) -> None:
+    window, _asked = _window(
+        tk_root, Loop(LoopView((_card(ld.KIND_TEST_THIS, 1),))), starts=lambda _card: []
+    )
+    panes = window.loop_panes
+    panes.suggestions.selection_set("0")
+    panes.suggestion_chosen()
+
+    assert "no finished picture made with this model" in panes.suggestion_detail_var.get()
+    assert str(panes.another_button.cget("state")) == "disabled"
+    window.destroy()

@@ -1,7 +1,7 @@
 {
   "schema": "stablenew.video-eval-suite.v2",
   "suite_id": "controlled-motion-stage-c3-start-pose-contrast",
-  "description": "Unexecuted template (PR-VID-MOTION-410, post-pilot Stage C). Stage C3 start-pose contrast: the same head turn on both subjects with a start-pose-matched driver (facing the camera) and with the pilot's unmatched profile-start driver, baseline arm only (4 jobs) at 81 frames. Compare each subject's two cases to see what a start-pose mismatch does. Bind your own images and driving videos; a physical run needs the owner's separate authorization.",
+  "description": "Unexecuted template (PR-VID-MOTION-410, post-pilot Stage C). Stage C3 start-pose contrast: the same head turn on both subjects with a start-pose-matched driver (facing the camera) and with the pilot's unmatched profile-start driver, baseline arm only (4 jobs) at 81 frames. Compare each subject's two cases to see what a start-pose mismatch does. Bind your own images and driving videos; a physical run follows the GPU rule in AGENTS.md section 5.",
   "seed": 410,
   "baseline_arm": "baseline",
   "cases": [

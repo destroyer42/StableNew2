@@ -304,7 +304,7 @@ def test_fix_all_shows_one_summary_sends_every_confirm_and_names_a_changed_summa
         "2 jobs · Fix hands 1, Fix face 1 · runs after queued work"
     )
     expect(sheet.locator("h2")).to_have_count(1)  # one summary, not two
-    sheet.get_by_role("button", name="Queue 2").click()
+    hook(sheet, "flow.go").click()
 
     confirms = wait_for(
         lambda: len(requests(gateway, "confirm")) == 2 and requests(gateway, "confirm"),

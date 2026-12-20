@@ -49,18 +49,20 @@ Main read at <sha>. The PC app runs <sha, version>. Weekly use <n>% at <time>.
 4. Put yourself on the `Orchestrator:` line. If the session named there before is still in a turn, tell it you have taken over,
    and merge or start nothing until that turn ends.
 5. Tell Rob in a few lines what is running, what is ready, what waits on him and what you are starting.
-6. In the same turn, pick up the work in flight, then start the next package. The app refuses to start a session in a turn
-   Rob did not begin.
+6. In the same turn, pick up the work in flight, then start every ready package at once, up to the limit in section 2. The app
+   refuses to start a session in a turn Rob did not begin.
 
-Rob's opening line covers the work in flight and the next `ready` package in the file's order. Ask before any others; one yes
-can cover a batch. It never covers a row marked `rob`, `waits` or `held`, or anything under "Ask Rob first".
+Rob's opening line covers the work in flight and every `ready` package, in the file's order. It never covers a row
+marked `rob`, `waits` or `held`, or anything under "Ask Rob first".
 
 ## 2. Run packages
 
 - Write each brief with the `brief` skill, from the package's row and prompt on main. Model and effort come from the table in
   `ORCHESTRATED_SESSIONS.md`.
 - Each package gets its own session, its own worktree in `StableNew.worktrees` and a branch `claude/<id>` from fresh
-  `origin/main`. At most three run at once, and never two that touch the same files.
+  `origin/main`. At most five run at once, and never two that touch the same files.
+- In every turn Rob begins, start every `ready` package that fits (owner, 2026-12-20). In turns he did not begin, write the
+  briefs of the next ones to `~/qual/tmp/briefs/`, so his next message starts them all.
 - Start no new package once weekly use reaches 85% (`AGENTS.md` section 7).
 - A package session may commit, push and open a pull request. It never merges, deploys or edits `docs/roadmap/`.
 - Every brief carries these lines (owner, 2026-12-17): "Stop line: 200,000 tokens, checked as soon as reading is done; with
@@ -107,6 +109,22 @@ User-level denies saved no tokens on 2026-12-18 and were removed. If they come b
 connector is named when the wave is proposed, and his yes covers lifting that one deny; (2) lift it only for that task and
 re-add the deny as soon as the task reports done; (3) a child that finds it needs one stops and reports it, you relay it
 and he decides; (4) Chrome and computer-use need a fresh yes every time, even inside a wave yes.
+
+## Exact commands on the PC
+
+Rob set allow rules for these exact forms (2026-12-20). Write them exactly so, with forward slashes, and use them in every brief.
+
+- Start the app (PowerShell tool):
+  `Start-Process C:/Users/rob/projects/StableNew-main/scripts/launch_stablenew.bat -WorkingDirectory C:/Users/rob/projects/StableNew-main`
+- Update the app while it is closed (PowerShell tool; status the same way with `status`):
+  `Set-Location C:/Users/rob/projects/StableNew-main; C:/Users/rob/projects/StableNew-main/.venv/Scripts/python.exe -m src.app.live_update_cli update --expect-sha <sha>`
+- Queue (Bash or PowerShell; subcommand first, then `--caller`):
+  `python C:/Users/rob/projects/StableNew-main/tools/queue_control.py status|pause|resume|wait-idle --caller <name>`
+- Close the app with the PowerShell tool and CloseMainWindow. Never Stop-Process the app.
+- Never use the terminal tool (Run In Terminal) for anything that must run while Rob is away: it asks him every time, and an
+  allow rule cannot stop that. Run `.cmd` files and scripts with the PowerShell tool.
+- Installs, downloads, registry edits, Stop-Process and recursive deletes ask Rob. Plan them for when he is at the PC.
+- Never edit a settings file.
 
 ## Ask Rob first, every time
 

@@ -4,10 +4,12 @@
 // tap. "Test it" is the Learning test builder on a picture of the card's model (P6), with its own summary and Queue.
 
 import { api, idempotencyKey } from "../../core/api.js";
-import { sendRequest, summaryView, waitFor } from "../../core/ask.js";
+import { sendRequest, waitFor } from "../../core/ask.js";
 import { refreshSection, refusalText, section } from "../../core/catalog.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
-import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
+import { checkWithPc, laterButton, notSent, queueForLater } from "../../core/flow.js";
+import { t } from "../../core/labels.js";
+import { mediaUrl } from "../../core/media.js";
 import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { loadRun } from "../../core/store.js";
@@ -28,6 +30,9 @@ const CLASSES = {
   video: "video",
 };
 
+// LEARNED-4: what Not now and Never do, and where the hidden cards come back.
+const ASIDE = "Not now hides this card until its evidence changes. Never hides it for this model and factor. Restore brings both back.";
+const ASIDE_NO_NEVER = "Not now hides this card until its evidence changes. Restore brings it back. There is no Never for this card.";
 const note = (text) => el("p", { class: "muted", text });
 const button = (text, onclick, primary) => el("button", { type: "button", class: primary ? "primary" : "", text, onclick });
 const learned = () => section("learned")?.body || null;
@@ -51,84 +56,51 @@ async function follow(name, before) {
 
 // --- asking the PC ------------------------------------------------------------------------------------------------
 
-// With the PC away the tap waits in the outbox; the PC checks the card when it is back.
-function waitForPc(request) {
-  changeList(QUEUE_KEY, (list) => [
-    ...list,
-    { control: "learned", target: request.target, params: { ...request.params, step: "queue" }, idempotency_key: idempotencyKey() },
-  ]);
-  flush();
-  toast("Saved; the PC does it when it is back");
-  closeSheet();
-}
-
-const say = (title, text, ...actions) =>
-  sheet(
-    el("h2", { text: title }),
-    el("p", { class: "muted learned-said", text }),
-    el("div", { class: "sheet-actions" }, [...actions, button("Close", closeSheet)]),
-  );
-
 const messageOf = (answer) => answer.receipt?.result?.learned?.message || "Done on the PC.";
 
-// ``request``: {target, params}. ``oneTap`` sends the act at once; otherwise the PC's summary comes first.
-// ``canWait`` offers "Wait for the PC" when it cannot be reached (never for a close: the PC shows its summary first).
+// ``request``: {target, params}. ``oneTap`` sends the act at once; otherwise it goes through the one request flow
+// (core/flow.js) and the PC's summary comes first, under a button that says what it does.
+// ``canWait`` offers "Queue for later" when the PC cannot be reached (never for a close: the PC shows its summary first).
 // ``watched`` is the section the asking screen is drawn from (Learning tests asks too, LEARN-PHONE-RATE).
-export async function act(title, request, oneTap, canWait = true, watched = "learned") {
+export async function act(title, { target, params }, oneTap, canWait = true, watched = "learned") {
   const before = section(watched)?.revision;
-  const refreshed = () => refreshSection(watched, 0);
-  const exchange = async (params, waiting) => {
-    const node = say(title, waiting);
-    const alive = () => document.getElementById("sheet") === node;
-    const away = (text) => say(title, text, canWait ? button("Wait for the PC", () => waitForPc(request), true) : null);
-    try {
-      const sent = { control: "learned", target: request.target, params, idempotency_key: idempotencyKey() };
-      const { record_id: recordId } = await sendRequest(sent);
-      const answer = await waitFor(recordId, alive);
-      if (!answer) return;
-      if (answer.state === "pending") return away("The PC has not answered. It may be off.");
-      answered(recordId, answer, params.step);
-    } catch (error) {
-      if (!alive()) return;
-      if (!error.status) return away("The PC cannot be reached now.");
-      say(title, `Not sent: ${error.code || "no connection"}.`);
-    }
-  };
-
-  const answered = (recordId, answer, asked) => {
-    const summary = answer.receipt && answer.receipt.action_summary;
-    if (answer.state === "applied" && asked !== "prepare") {
-      if (asked === "queue") {
-        closeSheet();
-        toast(messageOf(answer));
-      } else {
-        say(`${title}: done`, messageOf(answer));
-      }
-      return void follow(watched, before);
-    }
-    if (answer.state !== "applied" && !(answer.reason_code === "summary_changed" && summary)) {
-      say(title, `Not done. ${refusalText(answer)}`);
-      return void refreshed();
-    }
-    return sheet(
-      answer.state === "applied" ? null : el("p", { class: "error", text: "The PC's summary changed. Check it again." }),
-      ...summaryView(summary),
-      el("div", { class: "sheet-actions" }, [
-        button("Back", closeSheet),
-        button(
-          "Confirm",
-          (event) => {
-            event.currentTarget.disabled = true;
-            exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }, "Sent…");
-          },
-          true,
-        ),
-      ]),
+  const request = { control: "learned", target };
+  const send = (body) => sendRequest({ ...request, params: body, idempotency_key: idempotencyKey() });
+  const later = canWait ? () => queueForLater(request, params) : null;
+  const say = (text, ...actions) =>
+    sheet(
+      el("h2", { text: title }),
+      el("p", { class: "muted", text }),
+      el("div", { class: "sheet-actions" }, [...actions, button("Close", closeSheet)]),
     );
+  const refused = (answer) => {
+    say(`Not done. ${refusalText(answer)}`);
+    void refreshSection(watched, 0);
   };
-
-  const step = oneTap ? "queue" : "prepare";
-  await exchange({ step, ...request.params }, oneTap ? "Telling the PC…" : "Asking the PC for a summary…");
+  if (!oneTap) {
+    const done = (_, receipt) => {
+      void follow(watched, before);
+      return { title: `${title}: done`, text: messageOf({ receipt }) };
+    };
+    return checkWithPc({ title, params, send, later, refused, done, outcome: () => title });
+  }
+  const node = say(t("flow.sending"));
+  const alive = () => document.getElementById("sheet") === node;
+  const away = (text) => say(t(later ? text : "flow.gone"), later && laterButton(later));
+  try {
+    const { record_id: recordId } = await send({ step: "queue", ...params });
+    const answer = await waitFor(recordId, alive);
+    if (!answer) return;
+    if (answer.state === "pending") return away("flow.silent");
+    if (answer.state !== "applied") return refused(answer);
+    closeSheet();
+    toast(messageOf(answer));
+    void follow(watched, before);
+  } catch (error) {
+    if (!alive()) return;
+    if (!error.status) return away("flow.unreachable");
+    say(notSent(error));
+  }
 }
 
 // --- pictures to test with ----------------------------------------------------------------------------------------
@@ -152,7 +124,18 @@ export async function testedModels() {
   return found && new Set(found);
 }
 
-export const testOffered = (card, models) => !models || !card.test || models.has(card.test.model_key);
+// LEARNED-2: when the PC listed the pictures it has proven it can start from (``test.starts``), that list decides and
+// the phone's own pictures do not; with none listed the card says so. Without the list, the phone's models decide.
+export const startsOf = (card) => (Array.isArray(card.test?.starts) ? card.test.starts : null);
+export const testOffered = (card, models) => {
+  const starts = startsOf(card);
+  if (starts) return starts.length > 0;
+  return !models || !card.test || models.has(card.test.model_key);
+};
+export const noStartText = (card) =>
+  startsOf(card)
+    ? `The PC has no finished picture made with ${card.test.model} that it can start a test from (its file may be gone, moved or not in this phone's library). Make a few with it, then come back.`
+    : `This phone has no picture made with ${card.test.model}, so it cannot be tested here.`;
 
 let withPictures = null;
 
@@ -164,15 +147,17 @@ function cardActs(card, models) {
   const isDefault = card.kind === "make_default";
   const found = [];
   if (card.acts.includes("accept")) {
-    const label = isDefault ? "Accept" : "Noted";
-    found.push(button(label, () => act(isDefault ? "Make it the default" : "Note it", { target, params: about("accept") }, !isDefault), true));
+    // LEARNED-3: a note changes nothing, so its button says only that you read it.
+    const label = isDefault ? "Accept" : "Got it";
+    found.push(button(label, () => act(isDefault ? "Make it the default" : "Got it", { target, params: about("accept") }, !isDefault), true));
   }
   if (card.acts.includes("test") && testOffered(card, models)) {
     found.push(button("Test it", () => (location.hash = `#/learned/test/${card.id}`), true));
   }
   if (card.acts.includes("not_now")) found.push(button("Not now", () => act("Not now", { target, params: about("not_now") }, true)));
   if (card.acts.includes("never")) found.push(button("Never", () => act("Never suggest this", { target, params: about("never") }, false)));
-  return el("div", { class: "learned-acts" }, found);
+  const aside = card.acts.includes("never") ? ASIDE : ASIDE_NO_NEVER;
+  return el("div", {}, [el("div", { class: "learned-acts" }, found), card.acts.includes("not_now") ? note(aside) : null]);
 }
 
 export function cardView(card, scope, models = withPictures) {
@@ -189,7 +174,7 @@ export function cardView(card, scope, models = withPictures) {
     ]),
     card.open ? openView(card, act) : null,
     card.acts.includes("test") && !testOffered(card, models)
-      ? el("p", { class: "muted", text: `This phone has no picture made with ${card.test.model}, so it cannot be tested here.` })
+      ? el("p", { class: "muted", text: noStartText(card) })
       : null,
     cardActs(card, models),
   ]);
@@ -207,6 +192,8 @@ function changeView(change, scope) {
     change.undo ? el("div", { class: "learned-acts" }, [button("Undo", undo)]) : null,
   ]);
 }
+
+const restore = () => act("Show the hidden cards", { target: { proposal: "all" }, params: { act: "restore" } }, false);
 
 function draw() {
   const body = learned();
@@ -226,6 +213,7 @@ function draw() {
     rest > 0 ? button(`More (${rest})`, toggle) : showAll && body.cards.length > SHOWN ? button("Fewer", toggle) : null,
     body.more ? note(`${body.more} more are on the PC.`) : null,
     body.hidden ? note(`${body.hidden} you put aside are hidden.`) : null,
+    body.hidden ? button("Restore hidden cards", restore) : null,
     el("h2", { text: "What changed" }),
     ...(body.changes.length ? body.changes.map((change) => changeView(change, body.scope)) : [note("No recipe has been changed yet.")]),
     ...(body.closed?.length ? [el("h2", { text: "Closed from the phone" }), ...closedView(body.closed, act)] : []),
@@ -293,15 +281,20 @@ export async function showCardTest(id, view) {
   if (!section("learning")?.body?.variables?.length) {
     return show(title, true, note("The PC does not offer Learning tests now."));
   }
+  const starts = startsOf(card);
+  if (starts && !starts.length) return show(title, true, note(noStartText(card)));
   let pictures = [];
   let recent = false;
-  try {
-    ({ pictures, recent } = await picturesOf(card.test.model_key));
-  } catch {
-    return view.alive() && show(title, true, note("The PC is not reachable from this phone."));
+  if (!starts) {
+    try {
+      ({ pictures, recent } = await picturesOf(card.test.model_key));
+    } catch {
+      return view.alive() && show(title, true, note("The PC is not reachable from this phone."));
+    }
   }
   if (!view.alive()) return;
   const chosen = { variable: card.test.variable, card: { id: card.id, revision: card.revision, title: card.title } };
+  if (starts) return showStart(title, card, starts, chosen);
   show(
     title,
     true,
@@ -312,5 +305,30 @@ export async function showCardTest(id, view) {
         : `No ${recent ? "recent " : ""}picture on this phone that you have not deleted was made with ${card.test.model}.`,
     ),
     pictureGrid(pictures, "Test with picture", (item) => openTest(item, "", chosen)),
+  );
+}
+
+// LEARNED-2: the PC's own pick (its newest proven picture of the model) with "Pick another" for the next one.
+export function startNodes(card, starts, index, pickAnother, testWith) {
+  const at = index % starts.length;
+  const start = starts[at];
+  const item = { library_id: start.library_id, sha256: start.sha256, kind: "image", variants: ["thumb"] };
+  return [
+    el("p", { text: card.title }),
+    note(`The PC picked a picture made with ${card.test.model}${start.when ? ` on ${start.when}` : ""}. At most 16 pictures are made.`),
+    el("div", { class: "learn-source" }, [el("img", { src: mediaUrl(item, "thumb"), alt: "", loading: "lazy" })]),
+    note(`Picture ${at + 1} of ${starts.length}.`),
+    el("div", { class: "sheet-actions" }, [
+      starts.length > 1 ? button("Pick another", () => pickAnother(index + 1)) : null,
+      button("Test with this picture", () => testWith(item), true),
+    ]),
+  ];
+}
+
+function showStart(title, card, starts, chosen, index = 0) {
+  show(
+    title,
+    true,
+    ...startNodes(card, starts, index, (next) => showStart(title, card, starts, chosen, next), (item) => openTest(item, "", chosen)),
   );
 }

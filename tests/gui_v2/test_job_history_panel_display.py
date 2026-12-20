@@ -22,26 +22,24 @@ class TestJobHistoryPanelDisplay(unittest.TestCase):
 
     def tearDown(self) -> None:
         """Clean up test fixtures."""
-        if hasattr(self, "panel"):
-            try:
-                self.panel.destroy()
-            except Exception:
-                pass
+        if hasattr(self, "panel") and self.panel.winfo_exists():
+            self.panel.destroy()  # a failure here is a real leak, not noise
 
-    def test_columns_include_model_and_seed(self) -> None:
-        """Test that column configuration includes model and seed columns."""
-        columns = self.panel.history_tree["columns"]
-
-        assert "model" in columns
-        assert "seed" in columns
-        assert (
-            len(columns) == 11
-        )  # time, status, model, pack, row, v, b, duration, seed, images, output
-
-        # Verify correct order
-        column_list = list(columns)
-        assert column_list[2] == "model"
-        assert column_list[8] == "seed"
+    def test_columns_are_the_redesigned_set(self) -> None:
+        """Completed, Type, Model, Size, Output, Duration, Status, Name; no empty-by-design columns."""
+        columns = list(self.panel.history_tree["columns"])
+        assert columns == [
+            "time",
+            "type",
+            "model",
+            "size",
+            "output",
+            "duration",
+            "status",
+            "name",
+        ]
+        for dropped in ("row", "v", "b", "seed", "pack", "images"):
+            assert dropped not in columns
 
     def test_extract_model_from_snapshot(self) -> None:
         """Test extracting model from NJR snapshot."""
@@ -195,7 +193,7 @@ class TestJobHistoryPanelDisplay(unittest.TestCase):
 
         values = self.panel._entry_values(entry)
 
-        assert len(values) == 11
+        assert len(values) == 8
         assert isinstance(values, tuple)
         # Verify all fields are strings
         assert all(isinstance(v, str) for v in values)
@@ -213,10 +211,10 @@ class TestJobHistoryPanelDisplay(unittest.TestCase):
         values = self.panel._entry_values(entry)
 
         # Should not raise error and return all visible columns
-        assert len(values) == 11
+        assert len(values) == 8
         # Model and seed should show '-'
         assert values[2] == "-"  # model
-        assert values[8] == "-"  # seed
+        assert values[3] == "-"  # size
 
     def test_extract_full_model_for_tooltip(self) -> None:
         """Test extracting full model name for tooltip."""
@@ -284,7 +282,7 @@ class TestJobHistoryPanelDisplay(unittest.TestCase):
 
         # Verify first entry has correct number of columns
         values = self.panel.history_tree.item(children[0])["values"]
-        assert len(values) == 11
+        assert len(values) == 8
 
     def test_populate_history_skips_tree_rebuild_when_rows_are_unchanged(self) -> None:
         entries = [

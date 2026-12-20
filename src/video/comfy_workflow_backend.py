@@ -62,6 +62,7 @@ from src.video.comfy_progress import (
     progress_socket,
     prompt_progress,
 )
+from src.video.comfy_sequence_release import release_or_hold_for_sequence
 from src.video.comfy_warm_family import claim_key
 from src.video.container_metadata import write_video_container_metadata
 from src.video.depth_map_resolver import DepthMapResolver
@@ -602,6 +603,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         #: and that segment's workflow id and version.
         self._sequence_warm_pid: int | None = None
         self._sequence_warm_key: tuple[str, str] | None = None
+        self._sequence_finishing = False  # a finishing pass ran: the sequence's runtime is released, never held
         #: The process-wide idle hold between consecutive jobs of one workflow (VID-WARM-373).
         self._warm_hold = warm_hold or get_runtime_warm_hold()
         self._base_url = str(base_url or "http://127.0.0.1:8188").rstrip("/")
@@ -701,6 +703,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 _add_memory_warning(exc, memory_notes, request.cancel_token)
                 raise
             if request.hold_runtime:
+                self._sequence_finishing = self._sequence_finishing or bool(comfy_finishing)
                 # Remember which owned process now holds the model, so the next segment is judged warm only if
                 # it is still that very process.
                 self._sequence_warm_pid = self._owned_running_pid()
@@ -1296,23 +1299,14 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             "Install the required ControlNet model, refresh ComfyUI model inventory, and restart ComfyUI before running the conditioned video_workflow stage."
         )
 
-    def release_for_sequence(self, workflows: Sequence[tuple[str, str]]) -> dict[str, Any]:
-        """The one sequence-end release: stop the StableNew-owned runtime if any segment's workflow declares
-        ``release_owned_runtime_after_job``, exactly as a single clip would have after each job.
+    def release_for_sequence(
+        self, workflows: Sequence[tuple[str, str]], completed: bool = False
+    ) -> dict[str, Any]:
+        """The one sequence-end release; a ``completed`` sequence may keep the process warm (VIDEO-SEQ-WARM)."""
 
-        Goes through the existing ownership interface only (``_release_owned_runtime``): a runtime StableNew
-        did not launch and still own is never stopped, and a workflow with no such policy leaves it running."""
-
-        self._sequence_warm_pid = None  # the sequence is over: nothing is warm any more
-        self._sequence_warm_key = None
-        for workflow_id, version in dict.fromkeys(workflows):
-            try:
-                spec = self._workflow_registry.get(workflow_id, version, allow_experimental=True)
-            except KeyError:
-                continue
-            if _release_owned_runtime_after_job(spec):
-                return self._release_owned_runtime()
-        return {"policy": "none_declared", "released": False}
+        return release_or_hold_for_sequence(
+            self, workflows, completed, release_after_job=_release_owned_runtime_after_job
+        )
 
     def _release_sequence_runtime_for_launch(self, spec: Any) -> dict[str, Any] | None:
         """Release the process this sequence holds when the next segment needs a launch it cannot serve.
@@ -1666,7 +1660,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             for chunk in iter(lambda: source.read(1024 * 1024), b""):
                 digest.update(chunk)
         if digest.hexdigest() != expected_sha256:
-            raise ValueError(f"Driving video changed since queue admission: {path}")
+            raise ValueError(f"Driving video changed or is missing since queue admission: {path}")
 
     @staticmethod
     def _is_comfy_link_value(value: Any) -> bool:

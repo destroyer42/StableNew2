@@ -194,3 +194,37 @@ def test_the_seed_has_two_stage_groups_only_for_a_gateway_that_groups() -> None:
         assert [one["order"] for one in found] == list(range(1, len(found) + 1))
         assert [one["role"] for one in found][-1] == "final"
         assert {one["of"] for one in found} == {len(found)}
+
+
+def test_the_seed_offers_the_pose_set_only_to_a_gateway_that_takes_it() -> None:
+    """REFPACK-POSE-SET: staging shows the OpenPose poses row with three pictures made, and a schema-valid section."""
+
+    from tools.review_gateway_stage import seed
+
+    older = _Client({"catalog_sections"})
+    seed(older)  # type: ignore[arg-type]
+    assert "pose_set" not in [name for name, _payload in older.sections]
+
+    newer = _Client({"catalog_sections", "pose_set"})
+    seed(newer)  # type: ignore[arg-type]
+    [payload] = [payload for name, payload in newer.sections if name == "pose_set"]
+    Contract(SCHEMA_PATH).validate("catalog_section", payload)
+    Contract(SCHEMA_PATH).validate("section_body_pose_set", payload["body"])
+    assert payload["body"]["in_library"] == ["stand_yaw00", "apose_yaw00", "wave_yaw00"]
+
+
+def test_the_seed_offers_a_rows_pictures_only_to_a_gateway_that_takes_row_units() -> None:
+    """REFPACK-PHONE: staging lists a face, a made pose and a library pose, and the section fits its schema."""
+
+    from tools.review_gateway_stage import seed
+
+    older = _Client({"catalog_sections"})
+    seed(older)  # type: ignore[arg-type]
+    assert "refpack" not in [name for name, _payload in older.sections]
+
+    newer = _Client({"catalog_sections", "row_units"})
+    seed(newer)  # type: ignore[arg-type]
+    [payload] = [payload for name, payload in newer.sections if name == "refpack"]
+    Contract(SCHEMA_PATH).validate("catalog_section", payload)
+    Contract(SCHEMA_PATH).validate("section_body_refpack", payload["body"])
+    assert [one["kind"] for one in payload["body"]["pictures"]] == ["face", "pose", "library"]

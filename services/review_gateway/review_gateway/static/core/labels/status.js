@@ -4,6 +4,9 @@ export const status =
   /* labels:begin */
   {
     "update_title": "Update the PC", "update": "Update", "after_job": "after the running job", "now": "now",
+    "pc_warning": "Warning from the PC", "cache_warning": "The phone cache is large",
+    "cache_over": "It holds {gb} GB; the warning level is {warn} GB.",
+    "update_ready": "The PC can be updated", "update_changes": "New changes: {n}",
     "update_confirm": "Update the PC to {sha} and restart it {where}? Queued jobs resume after the restart. Nothing is installed."
   }
   /* labels:end */;

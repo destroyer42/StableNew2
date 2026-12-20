@@ -23,6 +23,7 @@ from src.controller.app_controller_services.pack_draft_service import (
     build_pack_config,
     build_pack_entries,
     edited_row,
+    with_run_units,
 )
 from src.controller.outpaint_edit_service import OutpaintSettings, prepare_outpaint_edit
 from src.controller.review_batch_service import (
@@ -138,9 +139,21 @@ class PhonePreviewHost:
         config_snapshot = build_pack_config(
             draft_config, deepcopy(saved_config), stages, randomizer, overrides=command.overrides
         )
-        rows = prompt_pack_rows(load_prompt_pack_document(pack.path)) if command.row_edits else []
-        if any(slot >= len(rows) for slot, _positive, _negative in command.row_edits):
+        rows = (
+            prompt_pack_rows(load_prompt_pack_document(pack.path))
+            if command.row_edits or command.row_units
+            else []
+        )
+        if any(slot >= len(rows) for slot, _positive, _negative in command.row_edits) or any(
+            slot >= len(rows) for slot, _units in command.row_units
+        ):
             raise SiteOutputError("promptpack_changed")
+        row_overrides = {
+            slot: edited_row(rows[slot], positive, negative)
+            for slot, positive, negative in command.row_edits
+        }
+        for slot, units in command.row_units:
+            row_overrides[slot] = with_run_units(row_overrides.get(slot, rows[slot]), units)
         entries = build_pack_entries(
             pack.name,
             pack,
@@ -149,10 +162,7 @@ class PhonePreviewHost:
             stages,
             randomizer,
             slots=command.slots,
-            row_overrides={
-                slot: edited_row(rows[slot], positive, negative)
-                for slot, positive, negative in command.row_edits
-            },
+            row_overrides=row_overrides,
             matrix_overrides=dict(command.row_matrices),
         )
         require_current()

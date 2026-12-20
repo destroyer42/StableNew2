@@ -158,7 +158,7 @@ def test_a_saved_control_request_goes_to_its_own_route(phone, gateway) -> None:
 
     assert sent == [CONTROL]
     assert phone.evaluate("localStorage.getItem('rg.unsent')") == "[]"
-    expect(phone.locator("#unsent")).to_be_hidden()
+    expect(phone.locator('[data-hook="core.status-chip"]')).to_be_hidden()
 
 
 def test_a_control_the_gateway_will_not_take_is_listed_without_a_picture(phone, gateway) -> None:
@@ -169,7 +169,7 @@ def test_a_control_the_gateway_will_not_take_is_listed_without_a_picture(phone, 
 
     save(phone, CONTROL)
     expect(phone.locator("#toast")).to_have_text("Needs you: a request")
-    phone.locator("#rejected").click()
+    phone.locator('[data-hook="core.status-chip"]').click()
     row = phone.locator("#view .run")
     expect(row.get_by_role("heading")).to_have_text("Needs you: Run pack")
     expect(row.locator("img")).to_have_count(0)

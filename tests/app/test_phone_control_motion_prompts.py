@@ -168,7 +168,7 @@ def test_the_ask_carries_saved_phrases_and_a_full_length_idea_reaches_the_phone(
     [request] = env.ai.requests
     assert request.example_phrases == ("the kite dips and climbs",)
 
-    long = ("the camera drifts past the open barn door " * 8)[: MOTION_PHRASE_MAX - 1] + "."
+    long = ("the camera drifts past the open barn door " * 30)[: MOTION_PHRASE_MAX - 1] + "."
     ideas(env, long)
     [ack] = env.acks_for(record)  # the fake gateway checks the ack against the sync schema
 

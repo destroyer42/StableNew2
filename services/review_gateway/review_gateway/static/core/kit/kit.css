@@ -138,7 +138,7 @@ button.kit-row { border-color: var(--border); }
 .item-screen > .stage { flex: 1 1 0; min-height: min(75dvh, calc(100% - 4 * var(--target))); }
 .item-screen > .tray { display: flex; flex: 0 1 3rem; align-items: center; gap: var(--s2); padding: 0 var(--s2); overflow-x: auto; scrollbar-width: none; touch-action: pan-x; font-size: var(--text-s); }
 .item-screen > .item-bar { flex: 0 1 3.75rem; grid-template-columns: repeat(3, 1fr); align-items: stretch; padding: 0 var(--s2); }
-.item-screen .item-bar button { min-height: var(--target); }
+.item-screen .item-bar button { min-height: var(--target); padding-block: 0; line-height: 1.15; } /* two lines fit at the largest text */
 .item-screen > .last { display: flex; flex: 0 1 3rem; align-items: center; min-width: 0; padding-right: 5.75rem; }
 /* A screen with more than one item (compare, stage pairs, clip groups): reject on the left, keep on the right, and the
    two buttons that belong between them share the middle cell. */

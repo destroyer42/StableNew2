@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -58,6 +58,32 @@ def edited_row(row: PackRow, positive: str | None, negative: str | None) -> Pack
         phrases = tuple(phrase.strip() for phrase in negative.split(",") if phrase.strip())
         found = replace(found, negative_phrases=phrases)
     return found
+
+
+def with_run_units(row: PackRow, units: Sequence[Mapping[str, Any]]) -> PackRow:
+    """REFPACK-PHONE: ``row`` with ``units`` laid before its own ControlNet units for one run (identity first, as the
+    compiler wants). A legacy OpenPose declaration becomes one pose unit so the row never carries both. Too many units
+    is refused by the compiler's own validation, which parse_units runs on the result."""
+
+    from src.conditioning.controlnet import CONTRACT, UNIT_CONTRACT, parse_units
+    from src.conditioning.identity_unit import order_identity_first
+
+    own: list[Any] = []
+    if isinstance(row.controlnet_units, Mapping):
+        own = list(row.controlnet_units.get("units") or [])
+    elif row.conditioning is not None and isinstance(row.conditioning, Mapping):
+        own = [
+            {
+                **row.conditioning,
+                "contract": UNIT_CONTRACT,
+                "modality": "openpose",
+                "preprocessor": "None",
+            }
+        ]
+    merged = order_identity_first([*(dict(unit) for unit in units), *own])
+    declaration = {"contract": CONTRACT, "units": merged}
+    parse_units(declaration)  # a defect refuses the run here, not at admission
+    return replace(row, controlnet_units=declaration, conditioning=None)
 
 
 def build_pack_entries(

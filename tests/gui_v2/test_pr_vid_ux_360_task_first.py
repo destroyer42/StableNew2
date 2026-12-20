@@ -17,7 +17,7 @@ from src.gui.views.video_workflow_task_panel_v2 import (
     WorkflowTaskSelector,
 )
 from tests.helpers.make_video_313 import ANIMATE2_ID, RECOMMENDED_ID, TI2V_ID, make_app, make_window
-from tests.helpers.video_tab_driver import drive
+from tests.helpers.video_tab_driver import drive, drive_part
 
 pytestmark = pytest.mark.gui
 
@@ -419,9 +419,9 @@ def test_readiness_details_are_not_inside_the_driving_clip_inputs(env):
     assert not panel.winfo_manager()  # nothing to say in this task: no panel, only the chip
     assert tab.readiness_chip.winfo_manager()
     assert tab.select_task("follow_clip")
-    assert panel._relevant is False  # V1-3: behind the header chip for this task
+    assert drive_part(panel).relevant is False  # V1-3: behind the header chip for this task
     env.tab.readiness_chip.invoke()
-    assert panel._relevant is True  # whether it maps also needs readiness content
+    assert drive_part(panel).relevant is True  # whether it maps also needs readiness content
 
     assert tab.pose_video_frame.winfo_manager() == "grid"
     assert tab.follow_clip_tools.winfo_manager() == "grid"

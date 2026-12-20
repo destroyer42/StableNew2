@@ -13,6 +13,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from src.pipeline.job_facts import JobFacts, job_facts
+from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
+
 if TYPE_CHECKING:
     from src.queue.job_history_store import JobHistoryEntry, JobHistoryStore
     # QueueJobV2 removed - use UnifiedJobSummary or NormalizedJobRecord instead
@@ -25,6 +28,21 @@ STAGE_FALLBACK_SECONDS: dict[str, float] = {
     "upscale": 60.0,
     "refiner": 40.0,
 }
+
+
+def _units(facts: JobFacts) -> int:
+    """Past durations are kept per image; a clip is one unit."""
+    return max(1, facts.images) if facts.kind != "video" else 1
+
+
+def _fact_keys(facts: JobFacts) -> tuple[tuple[Any, ...], ...]:
+    """History buckets of a job, most specific first. Image and video never share one (the kind is in every key)."""
+    amount = facts.frames if facts.kind == "video" else facts.steps
+    return (
+        (facts.kind, facts.chain, facts.engine, facts.width, facts.height, amount),
+        (facts.kind, facts.chain, facts.engine),
+        (facts.kind, facts.chain),
+    )
 
 
 @dataclass
@@ -62,6 +80,8 @@ class DurationStatsService:
         self._max_samples = max_samples_per_chain
         self._min_samples = min_samples_for_stats
         self._stats_cache: dict[tuple[str, ...], StageChainStats] = {}
+        #: QUEUE-JOB-DETAILS: median seconds per unit (image, or clip) of similar past jobs, by ``_fact_keys``.
+        self._fact_medians: dict[tuple[Any, ...], float] = {}
         self._last_refresh: datetime | None = None
 
     def refresh(self) -> None:
@@ -78,6 +98,7 @@ class DurationStatsService:
             # History read failure - log and keep existing cache
             return
 
+        fact_durations: dict[tuple[Any, ...], list[float]] = defaultdict(list)
         for entry in entries:
             duration_ms = entry.duration_ms
             if duration_ms is None or duration_ms <= 0:
@@ -87,6 +108,11 @@ class DurationStatsService:
             chain = self._extract_stage_chain(entry)
             if chain:
                 chain_durations[chain].append(duration_ms)
+            facts = self._extract_facts(entry)
+            if facts is not None:
+                per_unit = duration_ms / 1000.0 / _units(facts)
+                for key in _fact_keys(facts):
+                    fact_durations[key].append(per_unit)
 
         # Compute stats for each chain into a fresh dict and swap it in whole: refresh may run on a background
         # thread while the queue panel reads the cache, so readers must never see a cleared or half-filled one.
@@ -111,8 +137,40 @@ class DurationStatsService:
                 last_updated=now,
             )
 
+        new_facts = {
+            key: statistics.median(values[-self._max_samples :])
+            for key, values in fact_durations.items()
+            if len(values) >= self._min_samples
+        }
+        self._fact_medians = new_facts
         self._stats_cache = new_cache
         self._last_refresh = now
+
+    @staticmethod
+    def _extract_facts(entry: JobHistoryEntry) -> JobFacts | None:
+        """What the finished job was (kind, engine, size, amount), or ``None`` when its snapshot cannot be read."""
+        try:
+            record = normalized_job_from_snapshot(entry.snapshot or {})
+        except (
+            AttributeError,
+            TypeError,
+            ValueError,
+            KeyError,
+        ):  # an unreadable old snapshot leaves that job out
+            return None
+        return job_facts(record) if record is not None else None
+
+    def estimate_for_facts(self, facts: JobFacts) -> tuple[float, bool] | None:
+        """``(seconds, rough)`` from similar past jobs, or ``None`` without enough history (never invented).
+
+        Most specific first: same kind, stages, engine, size and frames (or steps) is exact; the same engine, or only
+        the same kind and stages, is rough. History is per image (or per clip), scaled to this job's image count.
+        """
+        for index, key in enumerate(_fact_keys(facts)):
+            median = self._fact_medians.get(key)
+            if median is not None:
+                return median * _units(facts), index > 0
+        return None
 
     def _extract_stage_chain(self, entry: JobHistoryEntry) -> tuple[str, ...] | None:
         """Extract stage chain from history entry's NJR snapshot."""

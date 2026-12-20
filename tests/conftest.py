@@ -186,6 +186,26 @@ def tk_pump(tk_root):
 
 
 @pytest.fixture(autouse=True)
+def _no_video_hold_recheck_outlives_its_test():
+    """A held video backend schedules re-checks on a timer; left running, it calls ``ensure_running`` on whatever
+    ComfyUI manager a later, unrelated test has registered. Close the coordinator that placed the hold.
+
+    Autouse, so it is torn down after the test's own fixtures have closed what they opened.
+    """
+    yield
+    from src.controller.video_backend_hold import RECHECK_THREAD_NAME
+
+    leaked = [
+        thread
+        for thread in threading.enumerate()
+        if thread.name == RECHECK_THREAD_NAME and not thread.finished.is_set()
+    ]
+    for timer in leaked:
+        timer.cancel()
+    assert not leaked, "this test left a video-backend hold re-check running; close its coordinator"
+
+
+@pytest.fixture(autouse=True)
 def _isolate_process_global_runtime_state():
     """Give each test a clean process-global thread registry and watchdog slot.
 
@@ -399,7 +419,8 @@ def _isolate_site_library_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
                     store.wake.set()
                 thread = store.thread
             if thread is not None:
-                thread.join(4)
+                # It stops between two clips, and one clip can take more than 4 s on a loaded CI runner.
+                thread.join(30)
                 assert not thread.is_alive()
 
 

@@ -1,0 +1,4 @@
+/* REFPACK-POSE-SET: the OpenPose poses row under More and its picker sheet (core.css's .sheet). */
+.poseset-ticks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin: var(--s1) 0 var(--s2); }
+.poseset-ticks label { display: flex; align-items: center; gap: var(--s1); font-size: var(--text-s); }
+.poseset-ticks .made { color: var(--muted); }

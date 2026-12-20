@@ -2,6 +2,7 @@
 
 import { el } from "./dom.js";
 import { fetchAhead } from "./media-cache.js";
+import { autoplays, dataSaver } from "./prefs.js";
 
 export const PREFETCH = 4;
 
@@ -28,7 +29,7 @@ export function mediaElement(item) {
     const variant = item.variants.includes("video") ? "video" : "original";
     const video = el("video", { src: mediaUrl(item, variant), poster, controls: "", loop: "", playsinline: "", preload: "auto" });
     video.muted = true;
-    video.autoplay = true;
+    video.autoplay = autoplays();
     watchFrames(video);
     return video;
   }
@@ -40,6 +41,7 @@ export function mediaElement(item) {
 // drop the requests. Originals are never fetched ahead.
 let ahead = [];
 export function prefetch(items) {
+  if (dataSaver()) return;
   const urls = items.map((item) =>
     mediaUrl(item, item.kind === "image" && item.variants.includes("preview") ? "preview" : "thumb"),
   );

@@ -3,16 +3,13 @@
 Two stacked lines. Line 1 is the state: ``Running · 1:36`` (elapsed time of the current job), ``Paused``, ``Held``,
 ``Waiting`` or ``Idle``. Line 2 is ``121 left · about 1 h 36 min``, or ``time unknown`` when the history behind the
 estimate is empty. The state names come from ``queue_status_contract`` (the Queue panel's own severities); the time
-estimate is the Queue's ``estimate_seconds``, read from the in-memory duration stats (no database query per tick).
+estimate is ``job_summary_contract.estimate_queue``, read from the in-memory duration stats (no database query per tick);
+a job with no history adds nothing and is never given a default stage time. The elapsed time is the running job's real start.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
-
-from src.controller.app_controller_services.pack_model_batch_service import estimate_seconds
 
 SEVERITY_RUNNING = "running"
 SEVERITY_PAUSED = "paused"
@@ -68,35 +65,6 @@ def format_remaining(seconds: float) -> str:
     return f"about {days} d {hours} h" if hours else f"about {days} d"
 
 
-def estimate_remaining(
-    *,
-    running: Any | None,
-    queued: Sequence[Any],
-    stats: Any,
-    elapsed: float | None,
-) -> tuple[float | None, bool]:
-    """``(seconds, complete)``. ``None`` when no job's estimate comes from history (never an invented figure).
-
-    ``complete`` is False when some jobs fell back to the Queue's default stage times.
-    """
-
-    waiting_total, waiting_hist = estimate_seconds(queued, stats)
-    total = waiting_total
-    hist = waiting_hist
-    count = len(queued)
-    if running is not None:
-        run_total, run_hist = estimate_seconds([running], stats)
-        remainder = max(0.0, run_total - (elapsed or 0.0))
-        total += remainder if run_hist else 0.0
-        hist += run_hist
-        count += 1
-        if not run_hist:
-            total += run_total  # fallback figure for the job in flight; "complete" is False below
-    if hist == 0:
-        return None, False
-    return total, hist == count
-
-
 def build_queue_chip(
     *,
     is_paused: bool,
@@ -148,7 +116,6 @@ __all__ = [
     "QueueChipView",
     "TIME_UNKNOWN",
     "build_queue_chip",
-    "estimate_remaining",
     "format_elapsed",
     "format_remaining",
 ]

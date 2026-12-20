@@ -305,7 +305,7 @@ def test_busy_generation_throttles_publishing(tmp_path):
         environment.close()
 
 
-def test_mobile_video_is_transcoded_only_when_needed(env, monkeypatch):
+def test_every_clip_is_transcoded_unless_a_job_runs(env):
     clip = env.root / RUN / "clip.mp4"
     clip.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"x" * 4096)
     stat = clip.stat()
@@ -321,9 +321,6 @@ def test_mobile_video_is_transcoded_only_when_needed(env, monkeypatch):
         return True
 
     publisher = GatewayPublisher(env.library, env.ledger, transcode=transcode)
-    with publisher._extra_bodies(item, clip, Event(), lambda: True) as extra:
-        assert extra == {}  # a small MP4 plays from its original
-    monkeypatch.setattr(review_gateway_publish, "MOBILE_DIRECT_LIMIT", 0)
     with publisher._extra_bodies(item, clip, Event(), lambda: False) as extra:
         assert extra == {}  # never transcode while a job runs
     with publisher._extra_bodies(item, clip, Event(), lambda: True) as extra:

@@ -82,3 +82,14 @@ cooldown semantics.
 A1111 intentional termination logged as `exit_code=1` at ERROR severity; startup
 `ui_heartbeat_stall` bundles; Engine Settings / tracked `presets/settings.json` ownership;
 `STABLENEW_COMFY_BASE_URL` precedence; Animate-2 product quality; output-route behavior.
+
+## STALL-BUNDLE-OFF-PATH (2026-12-19): the wait before the prompt is queued
+
+The backend reports liveness only once the prompt is queued. Before that, a clip job sits in ComfyUI start-up and
+model loading with no report: 34 of 55 slow clips on 18-19 Dec wrote a `queue_runner_stall` bundle at
+`video_workflow`, progress 0.0, `runner_activity_age_s` about 95. `SystemWatchdogV2` now also treats the job as alive
+while its stage is `video_workflow` and the managed ComfyUI process (`get_global_comfy_process_manager().is_running()`)
+is running, for at most `COMFY_ALIVE_MAX_S` (1200 s) of silence. A dead or absent ComfyUI, another stage, or a longer
+silence still stalls at 90 s as before. Stall bundles (`queue_runner_stall`, `ui_heartbeat_stall`) now copy a 2 MB tail
+of the two newest logs (was 20 MB of each of six, about 15 s of GIL-held redaction) and yield between line slices.
+Phone-section builds run on the phone sync worker thread, not the queue runner, and were left unchanged.

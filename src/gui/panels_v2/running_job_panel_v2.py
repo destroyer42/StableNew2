@@ -19,6 +19,12 @@ from src.gui.theme_v2 import (
     STATUS_STRONG_LABEL_STYLE,
     SURFACE_FRAME_STYLE,
 )
+from src.gui.view_contracts.job_summary_contract import (
+    elapsed_since,
+    estimate_job,
+    format_job_line,
+    format_running_eta,
+)
 from src.pipeline.job_models_v2 import RuntimeJobStatus, UnifiedJobSummary
 
 if TYPE_CHECKING:
@@ -343,7 +349,10 @@ class RunningJobPanelV2(ttk.Frame):
             self._record_update_metric((time.perf_counter() - start) * 1000.0)
             return
 
-        job_info_text = job.get_display_summary()
+        # QUEUE-JOB-DETAILS: the same words as the Queue row, with the history-based estimate
+        stats = getattr(self.controller, "duration_stats_service", None)
+        estimate = estimate_job(stats, job)
+        job_info_text = format_job_line(job, estimate)
         pack_text = ""
         stage_text = ""
         seed_text = "Seed: -"
@@ -415,8 +424,10 @@ class RunningJobPanelV2(ttk.Frame):
             # Calculate ETA from progress
             eta_seconds = self._estimate_eta_from_progress(runtime.progress, runtime.started_at)
             eta_text = self._format_eta(eta_seconds)
+        elif stats is not None:
+            # Stage progress has not started: the estimate from similar past jobs, less the time already run
+            eta_text = format_running_eta(estimate, elapsed_since(started_at))
         else:
-            # No ETA available
             eta_text = "ETA: calculating..."
 
         # Button states

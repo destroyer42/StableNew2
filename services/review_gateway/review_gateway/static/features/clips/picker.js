@@ -1,28 +1,11 @@
 // Create > Clip lab: pick a picture to make a clip from, the newest first and older ones on asking.
 
-import { api } from "../../core/api.js";
 import { refreshSection, section } from "../../core/catalog.js";
 import { el, show } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
-import { startGrid, startPage } from "../../core/startpictures.js";
-import { loadRun } from "../../core/store.js";
+import { firstStartPage, startGrid } from "../../core/startpictures.js";
 import { openClipSheet } from "./sheets.js";
-
-const PICTURES = 30;
-const GROUPS = 8; // the newest groups looked through, where the gateway cannot list start pictures
-
-async function recentPictures() {
-  const listed = await startPage("image");
-  if (listed) return listed;
-  const found = [];
-  const { runs } = await api("/api/runs");
-  for (const run of runs.slice(0, GROUPS)) {
-    found.push(...(await loadRun(run.run_id)).filter((item) => item.kind === "image"));
-    if (found.length >= PICTURES) break;
-  }
-  return { items: found.slice(0, PICTURES), next: null };
-}
 
 const note = (text) => el("p", { class: "muted", text });
 
@@ -33,7 +16,7 @@ export async function showClipLab(view) {
   await refreshSection("engines");
   let pictures;
   try {
-    pictures = await recentPictures();
+    pictures = await firstStartPage("image");
   } catch {
     return view.alive() && show("Clip lab", true, note("The PC is not reachable from this phone."));
   }

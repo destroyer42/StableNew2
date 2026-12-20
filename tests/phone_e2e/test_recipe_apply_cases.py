@@ -12,7 +12,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.helpers.clip_recipe_cases import expected, load_cases
-from tests.phone_e2e.harness import open_action, wait_for
+from tests.phone_e2e.harness import hook, open_action, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_clip_helpers import (
     TAKES,
@@ -140,7 +140,7 @@ def test_any_length_applies_on_again_and_is_sent_as_it_is(phone, gateway) -> Non
     expect(phone.get_by_role("button", name="4.3 s", exact=True)).to_have_attribute(
         "aria-pressed", "true"
     )
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     asked = wait_for(lambda: actions(gateway, "prepare"), what="the prepare")[-1]["action_request"]
     assert asked["params"]["settings"]["duration_seconds"] == 4.3
     named = next(recipe for recipe in table() if recipe["name"] == "RC4 E")
@@ -160,7 +160,7 @@ def test_any_length_applies_on_continue_without_a_third_chip_row(phone, gateway)
         ".map((row) => row.getBoundingClientRect().right)"
     )
     assert len(rows) <= 2 and all(right <= PHONE[0] for right in rows), rows
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     fresh = wait_for(
         lambda: [
             r for r in actions(gateway, "prepare") if "settings" in r["action_request"]["params"]

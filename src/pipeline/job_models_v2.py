@@ -10,6 +10,7 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Literal
 
+from src.pipeline.job_facts import JobFacts, job_facts
 from src.pipeline.njr_core_v26 import (
     CURRENT_NJR_SCHEMA_VERSION,
     ImageWorkloadSpec,
@@ -285,6 +286,10 @@ class UnifiedJobSummary:
     completed_at: datetime | None
     #: Which frozen Matrix selection this job is ("" without a Matrix); see ``NormalizedJobRecord.matrix_expansion_label``.
     matrix_expansion_label: str = ""
+    #: QUEUE-JOB-DETAILS: what the job is (kind, engine, size, amount), read from its NJR; ``None`` without one.
+    facts: JobFacts | None = None
+    #: When the job began running (the queue's naive-UTC clock); ``None`` until it has. The queue chip's elapsed time.
+    started_at: datetime | None = None
 
     @staticmethod
     def _truncate(value: str) -> str:
@@ -301,6 +306,7 @@ class UnifiedJobSummary:
         created_at: datetime | None = None,
         completed_at: datetime | None = None,
     ) -> UnifiedJobSummary:
+        facts = job_facts(record)
         return cls(
             job_id=record.job_id,
             prompt_pack_id=record.prompt_pack_id,
@@ -312,12 +318,12 @@ class UnifiedJobSummary:
             else None,
             lora_preview=record.lora_preview,
             embedding_preview=" + ".join(record.positive_embeddings),
-            base_model=record.base_model or "unknown",
+            base_model=record.base_model or facts.engine or "unknown",
             sampler_name=record.sampler_name,
             cfg_scale=record.cfg_scale,
             steps=record.steps,
-            width=record.width,
-            height=record.height,
+            width=record.width or facts.width,
+            height=record.height or facts.height,
             stage_chain_labels=record.stage_chain_labels,
             randomization_enabled=record.randomization_enabled,
             matrix_mode=record.matrix_mode,
@@ -331,6 +337,7 @@ class UnifiedJobSummary:
             status=status.value.upper(),
             created_at=created_at or datetime.utcnow(),
             completed_at=completed_at,
+            facts=facts,
         )
 
     @classmethod
@@ -373,12 +380,14 @@ class UnifiedJobSummary:
         Shows: Pack Name [row=X, v=Y/Z, b=A/B] | estimated images | resolution | steps
         """
         # Primary label is pack name or model
-        primary_label = self.prompt_pack_name if self.prompt_pack_name else self.base_model
+        engine = "" if self.base_model == "unknown" else self.base_model
+        primary_label = self.prompt_pack_name or engine or "Job"
 
         # Build identifying info: prompt row, variant, batch
         id_parts = []
         # Always show row number (0-based in data, show as 1-based)
-        id_parts.append(f"row={self.prompt_pack_row_index}")
+        if self.prompt_pack_name:  # a job without a pack has no prompt row to name
+            id_parts.append(f"row={self.prompt_pack_row_index}")
         # Show variant if not the first or if there's a config variant
         if self.variant_index > 0:
             id_parts.append(f"v={self.variant_index + 1}")
@@ -391,14 +400,14 @@ class UnifiedJobSummary:
 
         id_info = f" [{', '.join(id_parts)}]" if id_parts else ""
 
-        # Image count info
-        if self.estimated_image_count > 1:
-            image_info = f" | {self.estimated_image_count} imgs"
-        else:
-            image_info = " | 1 img"
-
-        # Resolution and settings
-        settings_info = f" | {self.width}Ã—{self.height} | {self.steps}s"
+        # Amount, size and steps: only what the job holds (QUEUE-JOB-DETAILS; never "0x0")
+        image_info = f" | {self.estimated_image_count} img"
+        parts = []
+        if self.width > 0 and self.height > 0:
+            parts.append(f"{self.width}×{self.height}")
+        if self.steps > 0:
+            parts.append(f"{self.steps} steps")
+        settings_info = "".join(f" | {part}" for part in parts)
 
         return f"{primary_label}{id_info}{image_info}{settings_info}"
 

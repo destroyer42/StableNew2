@@ -32,6 +32,13 @@ WHEN = datetime(2026, 11, 27, 16, 48, 12)
 JOB = "8f87e4a2c0de4b1f9a2d1111222233334"
 
 
+@pytest.fixture
+def any_temp_length(monkeypatch):
+    """Exact names are asserted, and a long temp folder would shorten them to fit the path (tested on its own)."""
+
+    monkeypatch.setattr("src.pipeline.output_naming._PATH_LIMIT", 10_000)
+
+
 def picture(path: Path, *, stage="txt2img", history=(), pack=None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.new("RGB", (16, 16)).save(path)
@@ -127,7 +134,7 @@ def pack_njr(output: Path, **extra):
     )
 
 
-def test_a_run_names_its_folder_and_each_stage_file(tmp_path):
+def test_a_run_names_its_folder_and_each_stage_file(tmp_path, any_temp_length):
     PipelineRunner._pack_folder_cache.clear()
     runner = PipelineRunner(
         api_client=MagicMock(), structured_logger=MagicMock(), runs_base_dir=str(tmp_path)
@@ -212,7 +219,7 @@ def test_a_reprocess_of_a_picture_without_a_record_names_only_what_it_knows(tmp_
     )
 
 
-def test_a_clip_and_its_folder_name_the_source_pack_and_model(tmp_path):
+def test_a_clip_and_its_folder_name_the_source_pack_and_model(tmp_path, any_temp_length):
     source = picture(tmp_path / "source.png", pack="000-Style")
     njr = make_pipeline_njr(
         job_id="969e487e785a5a1184df7002e52114e5",
@@ -299,7 +306,7 @@ def test_a_sequence_ledger_is_found_in_new_and_old_folders(tmp_path, folder):
     assert locate_ledger(job, [tmp_path]) == str(ledger.resolve())
 
 
-def test_a_clip_from_a_prepared_copy_is_named_after_the_chosen_picture(tmp_path):
+def test_a_clip_from_a_prepared_copy_is_named_after_the_chosen_picture(tmp_path, any_temp_length):
     """Preparation (and a sequence's later segments) feed the backend a picture with no record."""
 
     source = picture(tmp_path / "source.png", pack="000-Style")

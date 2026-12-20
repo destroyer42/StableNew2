@@ -15,19 +15,20 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
-from src.app.phone_control import clip_helpers
+from src.app.phone_control import clip_files, clip_helpers
 from src.app.phone_control.plan import Section
-from src.app.site_phone_video import phone_specs
+from src.app.site_phone_video import phone_file_specs, phone_specs
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.video_workflow_controller import VideoWorkflowController
 from src.video.licence_attestation import declared_attestation
-from src.video.make_modes import build_mode_catalog, phone_supports
+from src.video.make_modes import build_mode_catalog, mode_engine, phone_supports
 from src.video.motion_intent import LengthPolicy, duration_options, length_policy
 from src.video.motion_presets import PRESETS
+from src.video.video_workflow_intent import negative_prompt_has_no_effect
 from src.video.wan_helper_loras import accepts_helper_loras
 from src.video.workflow_contracts import WorkflowSpec
 from src.video.workflow_picker import recommended_workflow_id
-from src.video.workflow_tasks import TASK_ANIMATE
+from src.video.workflow_tasks import TASK_ANIMATE, eligible_workflows
 
 #: The gateway part that takes the ``clip_batch`` control, and how many pictures one Make clips takes (OD-B1).
 BATCH_FEATURE = "clip_batch"
@@ -53,6 +54,13 @@ class Engine:
     def label(self) -> str:
         return str(self.entry["label"])
 
+    @property
+    def key(self) -> str:
+        """What the phone picks by: the workflow id, or ``<id>--<version>`` for an experimental version that shares its id
+        with the default one (VIDEO-10A-PHONE-2)."""
+
+        return str(self.entry["id"])
+
 
 @dataclass(frozen=True)
 class EngineCatalog:
@@ -61,8 +69,15 @@ class EngineCatalog:
     #: The engines a phone may choose, the recommended one first.
     engines: tuple[Engine, ...]
 
-    def get(self, workflow_id: str) -> Engine | None:
-        return next((item for item in self.engines if item.workflow_id == workflow_id), None)
+    def get(self, key: str) -> Engine | None:
+        """The engine the phone picked by ``key`` (an id, or ``<id>--<version>``); a plain id is the default version."""
+
+        return next((item for item in self.engines if item.key == key), None)
+
+    def of(self, workflow_id: str, version: str) -> Engine | None:
+        """The engine a compiled clip ran: a job carries the workflow id and version, never the phone's key."""
+
+        return self.get(version_key(workflow_id, version)) or self.get(workflow_id)
 
     @property
     def default(self) -> Engine | None:
@@ -86,8 +101,22 @@ def _length(policy: LengthPolicy) -> dict[str, Any]:
     }
 
 
+#: Between the workflow id and the version in an engine's key. Not ``@``: the contract's id pattern is
+#: ``[A-Za-z0-9_.-]``, so this key crosses every gateway unchanged (no schema change).
+VERSION_SEPARATOR = "--"
+
+
+def version_key(workflow_id: str, version: str) -> str:
+    return f"{workflow_id}{VERSION_SEPARATOR}{version}"
+
+
 def _entry(
-    offered: Mapping[str, Any], record: Mapping[str, Any], policy: LengthPolicy, recommended: str
+    offered: Mapping[str, Any],
+    record: Mapping[str, Any],
+    policy: LengthPolicy,
+    recommended: str,
+    *,
+    key: str = "",
 ) -> dict[str, Any]:
     workflow_id = str(offered["workflow_id"])
     attestation = declared_attestation(workflow_id)
@@ -96,13 +125,13 @@ def _entry(
         for item in record.get("policy_warnings") or ()
     ]
     return {
-        "id": workflow_id,
+        "id": key or workflow_id,
         "label": _label(offered["label"]),
         "approved": bool(offered["approved"]),
         "experimental": bool(offered["experimental"]),
         # Offered only once "Show experimental" is on (N13); never decided by the phone.
         "needs_show_experimental": bool(offered["needs_show_experimental"]),
-        "recommended": workflow_id == recommended,
+        "recommended": not key and workflow_id == recommended,
         "attest": None
         if attestation is None
         else {"version": attestation.version, "text": attestation.text},
@@ -116,12 +145,13 @@ def _entry(
     }
 
 
+#: In ``engines[].supports``: the engine samples at CFG 1, so its negative box does nothing.
+NO_NEGATIVE_TOKEN = "no_negative"
+
+
 def _build(registry: Any) -> EngineCatalog:
-    records = tuple(
-        VideoWorkflowController(
-            app_controller=None, workflow_registry=registry
-        ).list_workflow_specs()
-    )
+    controller = VideoWorkflowController(app_controller=None, workflow_registry=registry)
+    records = tuple(controller.list_workflow_specs())
     by_id = {str(record["workflow_id"]): record for record in records}
     fillable = phone_specs(registry)
     modes = build_mode_catalog(records).to_dict()["modes"]
@@ -136,6 +166,7 @@ def _build(registry: Any) -> EngineCatalog:
             continue
         entry = _entry(item, record, policy, recommended)
         engines.append(Engine(item["workflow_id"], record, spec, policy, entry))
+    engines.extend(_version_engines(controller, phone_file_specs(registry), engines))
     engines.sort(
         key=lambda found: (
             not found.entry["recommended"],
@@ -144,6 +175,43 @@ def _build(registry: Any) -> EngineCatalog:
         )
     )
     return EngineCatalog(records, tuple(engines[:MAX_ENGINES]))
+
+
+def _version_engines(
+    controller: VideoWorkflowController,
+    fillable: Mapping[tuple[str, str], WorkflowSpec],
+    engines: list[Engine],
+) -> list[Engine]:
+    """VIDEO-10A-PHONE-2: an experimental version the picker never lists because its workflow id has a default version
+    and takes video files (A14B 1.12.0 Time-to-Move) gets its own entry, keyed ``<id>--<version>``. It is shown only where the phone shows
+    experimental engines (``needs_show_experimental``), labelled as the PC labels it, and never recommended."""
+
+    shown = {item.workflow_id: item for item in engines}
+    extra: list[Engine] = []
+    for (workflow_id, version), spec in sorted(fillable.items()):
+        base = shown.get(workflow_id)
+        if base is None or version == base.spec.workflow_version or not spec.is_experimental:
+            continue
+        record = controller.workflow_record(workflow_id, version)
+        policy = length_policy(record.get("frame_count"))
+        if policy is None or not eligible_workflows(TASK_ANIMATE, [record]):
+            continue
+        offered = mode_engine(record)
+        entry = _entry(
+            {
+                "workflow_id": workflow_id,
+                "label": offered.label,
+                "approved": False,
+                "experimental": True,
+                "needs_show_experimental": True,  # version-picker only on the PC: behind the same opt-in
+            },
+            record,
+            policy,
+            "",
+            key=version_key(workflow_id, version),
+        )
+        extra.append(Engine(workflow_id, record, spec, policy, entry))
+    return extra
 
 
 @lru_cache(maxsize=1)
@@ -167,6 +235,13 @@ def engines_section(
     entries = [dict(item.entry) for item in catalog.engines]
     found = clip_helpers.catalog([item.spec for item in catalog.engines]) if helpers else None
     body: dict[str, Any] = {"engines": entries}
+    for entry, item in zip(entries, catalog.engines, strict=True):
+        if negative_prompt_has_no_effect(item.record):  # said in the existing list, no new member
+            entry["supports"] = [*entry["supports"], NO_NEGATIVE_TOKEN]
+        if clip_files.file_controls(
+            item.spec
+        ):  # VIDEO-10A-PHONE: said in the existing list, no new member
+            entry["supports"] = [*entry["supports"], clip_files.SUPPORTS_TOKEN]
     if found is not None:
         for entry, item in zip(entries, catalog.engines, strict=True):
             entry["helpers"] = accepts_helper_loras(item.spec)
@@ -191,4 +266,5 @@ __all__ = [
     "EngineCatalog",
     "engine_catalog",
     "engines_section",
+    "version_key",
 ]

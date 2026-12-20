@@ -31,6 +31,7 @@ from src.queue.job_model import JobStatus
 from src.review.clip_review import SavedClipRating
 from src.video.follow_clip import follow_engine
 from src.video.make_modes import mode_engine
+from tests.helpers.experimental_drive import offer_experimental_drive
 from tests.helpers.review_gateway_fakes import validate_def
 
 NOON = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
@@ -103,13 +104,18 @@ def test_every_engine_is_said_once_and_the_section_fits_the_schema(follow) -> No
     )
 
 
-def test_approved_experimental_and_warnings_are_the_pickers_own_reading(follow) -> None:
+def test_approved_experimental_and_warnings_are_the_pickers_own_reading(
+    follow, monkeypatch
+) -> None:
+    # The picker's own drive is approved; its rollback version is the experimental reading.
+    offer_experimental_drive(monkeypatch)
+    follow = follow_engine(workflow_controller.VideoWorkflowController(app_controller=None))
     catalog = engine_catalog()
 
     body = engine_info_body(catalog, follow, [], {})
 
     for engine in catalog.engines:
-        said = _entry(body, engine.workflow_id)
+        said = _entry(body, engine.key)
         assert said["approved"] is engine.entry["approved"]
         assert said["experimental"] is engine.entry["experimental"]
         assert said["warnings"] == engine.entry["warnings"][:6]

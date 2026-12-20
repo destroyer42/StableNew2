@@ -62,6 +62,12 @@ function itemRow(item, ask) {
     } else if (item.rate === "pc") {
       status.textContent = "Rated only on the PC, in the Learning tab.";
     }
+    if (item.abandon) {
+      // LEARNED-1: it never finished (or is still generating); the one way out is to give it up, recorded as a decision.
+      status.textContent = item.state === "running" ? "Still generating on the PC." : "Its generation never finished.";
+      rate.append(button("Close as abandoned…", () => ask("Close as abandoned", { act: "abandon", ...about }, false)));
+      return;
+    }
     const unrated = item.state === "awaiting";
     rate.append(button(unrated ? "Close without rating…" : "Close…", () => ask(unrated ? "Close without rating" : "Close this experiment", { act: "close", ...about }, false)));
   };

@@ -13,6 +13,7 @@ from PIL import Image
 from src.gui.tooltip import attach_tooltip, install_full_value_tooltips
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from tests.helpers.hidden_test_windows import show_test_root
+from tests.helpers.video_tab_driver import drive
 
 SPAWN = "src.utils.thread_registry.ThreadRegistry.spawn"
 
@@ -73,7 +74,9 @@ def test_keyboard_focus_on_a_fitting_value_does_not_schedule_a_tooltip(shown_roo
         holder.destroy()
 
 
-def test_keyboard_focus_on_a_truncated_value_shows_the_whole_value_and_help(shown_root: tk.Tk) -> None:
+def test_keyboard_focus_on_a_truncated_value_shows_the_whole_value_and_help(
+    shown_root: tk.Tk,
+) -> None:
     holder, narrow, _wide = _combos(shown_root)
     try:
         narrow.event_generate("<FocusIn>")
@@ -102,14 +105,18 @@ def test_pointer_hover_still_shows_ordinary_help_for_a_fitting_value(shown_root:
 def test_repeated_installation_adds_no_duplicate_handlers(shown_root: tk.Tk) -> None:
     holder, narrow, wide = _combos(shown_root)
     try:
-        before = {seq: narrow.bind(seq) for seq in ("<FocusIn>", "<FocusOut>", "<<ComboboxSelected>>")}
+        before = {
+            seq: narrow.bind(seq) for seq in ("<FocusIn>", "<FocusOut>", "<<ComboboxSelected>>")
+        }
         tooltip = narrow.tooltip
         assert install_full_value_tooltips(holder) == 0
         assert {seq: narrow.bind(seq) for seq in before} == before
         assert narrow.tooltip is tooltip
         narrow.event_generate("<FocusIn>")
         first_job = tooltip._after_id
-        narrow.event_generate("<FocusIn>")  # a second focus event reschedules; it never stacks a second job
+        narrow.event_generate(
+            "<FocusIn>"
+        )  # a second focus event reschedules; it never stacks a second job
         assert tooltip._after_id != first_job and tooltip._after_id is not None
         narrow.event_generate("<FocusOut>")
         assert tooltip._after_id is None
@@ -135,7 +142,12 @@ class _Controller:
             "workflow_id": "exp_a",
             "motion_profile": "gentle",
             "camera_intent": {"preset": "none", "strength": 0.35},
-            "controlnet": {"model": "depth", "weight": 1.0, "guidance_start": 0.0, "guidance_end": 1.0},
+            "controlnet": {
+                "model": "depth",
+                "weight": 1.0,
+                "guidance_start": 0.0,
+                "guidance_end": 1.0,
+            },
             "depth_input": {"mode": "none", "path": ""},
             "output_route": "Reprocess",
         }
@@ -152,7 +164,9 @@ class _Controller:
             for name, experimental in self.SPECS.items()
         ]
 
-    def submit_video_workflow_job(self, *, source_image_path: str, form_data: dict[str, object]) -> str:
+    def submit_video_workflow_job(
+        self, *, source_image_path: str, form_data: dict[str, object]
+    ) -> str:
         self.submissions.append(dict(form_data))
         return "job-1"
 
@@ -160,7 +174,9 @@ class _Controller:
 @pytest.fixture
 def video_tab(shown_root: tk.Tk):
     controller = _Controller()
-    tab = VideoWorkflowTabFrameV2(shown_root, app_controller=controller, app_state=SimpleNamespace())
+    tab = VideoWorkflowTabFrameV2(
+        shown_root, app_controller=controller, app_state=SimpleNamespace()
+    )
     tab.pack(fill="both", expand=True)
     tab.source_image_var.set("C:/tmp/source.png")
     _settle(shown_root, 200)
@@ -202,7 +218,9 @@ def test_ordinary_edits_keep_the_warning_and_the_opt_in(shown_root: tk.Tk, video
     assert "experimental" in tab.queue_block_reason_var.get()
 
 
-def test_submissions_carry_the_per_job_authorisation_of_the_workflow_queued(shown_root: tk.Tk, video_tab) -> None:
+def test_submissions_carry_the_per_job_authorisation_of_the_workflow_queued(
+    shown_root: tk.Tk, video_tab
+) -> None:
     tab, controller = video_tab
     tab.queue_workflow_button.invoke()
     assert controller.submissions[-1]["workflow_id"] == "exp_a"
@@ -241,13 +259,17 @@ def test_an_experimental_workflow_shows_its_warning_inline_beside_an_enabled_que
     assert tab.queue_block_label.master.master is tab.queue_workflow_button.master.master
 
 
-def test_an_approved_workflow_shows_no_warning_and_queue_stays_enabled(shown_root: tk.Tk, video_tab) -> None:
+def test_an_approved_workflow_shows_no_warning_and_queue_stays_enabled(
+    shown_root: tk.Tk, video_tab
+) -> None:
     tab, _controller = video_tab
     _select(tab, "plain", shown_root)
     assert _queue_state(tab) == "normal"
     assert tab.queue_block_reason_var.get() == "" and not tab.queue_block_label.winfo_ismapped()
 
-    _select(tab, "exp_b", shown_root)  # back to an experimental workflow: warned again, still enabled
+    _select(
+        tab, "exp_b", shown_root
+    )  # back to an experimental workflow: warned again, still enabled
     assert _queue_state(tab) == "normal" and tab.queue_block_label.winfo_ismapped()
     _select(tab, "plain", shown_root)
     assert _queue_state(tab) == "normal" and not tab.queue_block_label.winfo_ismapped()
@@ -266,14 +288,14 @@ def test_a_restored_experimental_workflow_is_warned_and_saved_state_never_carrie
 
 def _list_images(tab: VideoWorkflowTabFrameV2, tmp_path: Path) -> None:
     # This tab has no Video Workflow controller to read the images, so the list is set as it would be after reading.
-    tab._batch_session.sources = [
+    drive(tab).batch_session.sources = [
         SimpleNamespace(path=str(_image(tmp_path, name))) for name in ("b1.png", "b2.png")
     ]
     tab.batch_panel.refresh()
 
 
 def _clear_images(tab: VideoWorkflowTabFrameV2) -> None:
-    tab._batch_session.clear()
+    drive(tab).batch_session.clear()
     tab.batch_panel.refresh()
 
 

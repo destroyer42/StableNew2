@@ -122,7 +122,7 @@ def test_the_home_row_opens_three_cards_with_their_evidence_and_more(phone, gate
     expect(of(phone, 1).get_by_role("button", name="Accept")).to_be_visible()
     expect(of(phone, 2).get_by_role("button", name="Test it")).to_be_visible()
     expect(of(phone, 2).get_by_role("button", name="Accept")).to_have_count(0)  # observed
-    expect(of(phone, 3).get_by_role("button", name="Noted")).to_be_visible()
+    expect(of(phone, 3).get_by_role("button", name="Got it")).to_be_visible()
     change = phone.locator(".learned-change")
     expect(change).to_contain_text("Keep rate since: not enough yet.")
     expect(change.get_by_role("button", name="Undo")).to_be_visible()
@@ -171,7 +171,7 @@ def test_accept_shows_the_summary_is_confirmed_and_the_journal_follows(phone, ga
     gateway.acknowledge(prepared["record_id"], receipt={"action_summary": shown})
     expect(phone.get_by_text("Undo is under What changed.")).to_be_visible()
 
-    phone.get_by_role("button", name="Confirm").click()
+    hook(phone, "flow.go").click()
     confirmed = latest(gateway, "learned", "confirm", phone)
     publish_learned(gateway, learned_body([], [CHANGE_ENTRY]))
     gateway.acknowledge(
@@ -201,6 +201,30 @@ def test_not_now_is_one_tap(phone, gateway) -> None:
     expect(phone.locator("#sheet")).to_have_count(0)
 
 
+def test_a_finish_or_close_card_has_no_never_button(phone, gateway) -> None:
+    finish = card(1, "finish_or_close", acts=["accept", "not_now"])
+    opened(phone, gateway, [finish])
+
+    expect(of(phone, 1).locator(".learned-acts button")).to_have_count(
+        2
+    )  # Accept-first act and Not now only
+    expect(of(phone, 1)).to_contain_text("There is no Never for this card")
+
+
+def test_hidden_cards_offer_restore_which_asks_the_pc_to_show_them_again(phone, gateway) -> None:
+    body = learned_body([card(1)])
+    body["hidden"] = 2
+    publish_learned(gateway, body)
+    paired(phone, gateway)
+    phone.goto("/#/learned")
+
+    phone.get_by_role("button", name="Restore hidden cards").click()
+    asked = latest(gateway, "learned", "prepare", phone)
+
+    assert asked["control_request"]["target"] == {"proposal": "all"}
+    assert asked["control_request"]["params"]["act"] == "restore"
+
+
 def test_a_stale_card_is_refused_in_the_pcs_words(phone, gateway) -> None:
     opened(phone, gateway, [card(1)])
 
@@ -215,7 +239,7 @@ def test_a_stale_card_is_refused_in_the_pcs_words(phone, gateway) -> None:
     )
 
     expect(phone.get_by_text(f"Not done. {why}")).to_be_visible()
-    expect(phone.get_by_role("button", name="Confirm")).to_have_count(0)
+    expect(hook(phone, "flow.go")).to_have_count(0)
 
 
 def test_with_the_gateway_out_of_reach_the_act_waits_for_the_pc(phone, gateway) -> None:
@@ -224,8 +248,8 @@ def test_with_the_gateway_out_of_reach_the_act_waits_for_the_pc(phone, gateway) 
 
     of(phone, 1).get_by_role("button", name="Not now").click()
     expect(phone.get_by_text("The PC cannot be reached now.")).to_be_visible()
-    phone.get_by_role("button", name="Wait for the PC").click()
-    expect(phone.get_by_text("Saved; the PC does it when it is back")).to_be_visible()
+    hook(phone, "flow.later").click()
+    expect(phone.get_by_text("Saved; the PC runs it when it can")).to_be_visible()
 
     phone.unroute("**/api/controls")
     phone.evaluate("window.dispatchEvent(new Event('online'))")
@@ -251,7 +275,7 @@ def test_test_it_picks_a_picture_of_the_model_and_the_builder_names_the_card(
     phone.get_by_label("From").fill("20")
     phone.get_by_label("To").fill("40")
     phone.get_by_label("Step").fill("10")
-    phone.get_by_role("button", name="Ask the PC").click()
+    hook(phone, "flow.check").click()
     prepared = latest(gateway, "learning_experiment", "prepare", phone)
     assert prepared["control_request"]["target"] == {"item": item}
     params = prepared["control_request"]["params"]
@@ -321,7 +345,7 @@ def test_test_it_offers_the_kept_stage_of_each_picture_and_never_a_deleted_one(
     no_sideways_scroll(phone)
 
     phone.get_by_role("button", name="Test with picture 1").click()
-    phone.get_by_role("button", name="Ask the PC").click()
+    hook(phone, "flow.check").click()
     base = latest(gateway, "learning_experiment", "prepare", phone)
     assert base["control_request"]["target"] == {"item": kept_base[0]}
     # The file left the PC's folder after the phone listed it: the refusal says so.
@@ -335,7 +359,7 @@ def test_test_it_offers_the_kept_stage_of_each_picture_and_never_a_deleted_one(
     phone.get_by_role("button", name="Close").click()
 
     phone.get_by_role("button", name="Test with picture 2").click()
-    phone.get_by_role("button", name="Ask the PC").click()
+    hook(phone, "flow.check").click()
     final = latest(
         gateway, "learning_experiment", "prepare", phone
     )  # the answered one has left the list

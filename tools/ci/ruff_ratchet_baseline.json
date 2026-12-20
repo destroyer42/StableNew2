@@ -14,7 +14,6 @@
       "src/assets/controlnet_structure.py",
       "src/assets/registry.py",
       "src/conditioning/openpose.py",
-      "src/conditioning/openpose_library.py",
       "src/conditioning/openpose_snapshot.py",
       "src/controller/app_controller.py",
       "src/controller/app_controller_services/runtime_projection_coordinator.py",
@@ -24,7 +23,6 @@
       "src/controller/job_history_service.py",
       "src/controller/job_service.py",
       "src/controller/job_service_dispatch.py",
-      "src/controller/job_service_shutdown.py",
       "src/controller/pipeline_controller.py",
       "src/controller/review_batch_service.py",
       "src/controller/webui_connection_controller.py",
@@ -90,7 +88,6 @@
       "src/pipeline/pipeline_runner.py",
       "src/pipeline/prompt_pack_job_builder.py",
       "src/pipeline/replay_input_verification.py",
-      "src/pipeline/resolution_layer.py",
       "src/prompting/pack_target_readiness.py",
       "src/prompting/prompt_adaptation.py",
       "src/prompting/prompt_compatibility.py",
@@ -112,7 +109,6 @@
       "src/video/comfy_workflow_backend.py",
       "src/video/restoration/upscaler.py",
       "src/video/svd_preprocess.py",
-      "src/video/workflow_controls.py",
       "tests/api/test_forge_client.py",
       "tests/api/test_forge_production_selection.py",
       "tests/api/test_healthcheck_v2.py",
@@ -176,8 +172,6 @@
       "tests/gui_v2/test_prompt_target_130b.py",
       "tests/gui_v2/test_queue_pause_resume_journey_150.py",
       "tests/gui_v2/test_review_batch_200.py",
-      "tests/gui_v2/test_thumbnail_tooltip_recovery_111.py",
-      "tests/gui_v2/test_video_workflow_motion_readiness_ui.py",
       "tests/gui_v2/test_workspace_density_contract_110.py",
       "tests/gui_v2/test_workspace_layout_resilience_v2.py",
       "tests/gui_v2/test_zimage_effective_config_159_gui.py",
@@ -233,7 +227,6 @@
       "tests/pipeline/test_launch_profile_capability_policy.py",
       "tests/pipeline/test_openpose_compile_210.py",
       "tests/pipeline/test_openpose_wire_hygiene_210.py",
-      "tests/pipeline/test_pack_prompt_intent_140.py",
       "tests/pipeline/test_pipeline_runner.py",
       "tests/pipeline/test_pipeline_runner_gpu_survivor_telemetry.py",
       "tests/pipeline/test_pr_harden_009_r1a_txt2img_cancellation.py",
@@ -295,7 +288,6 @@
       "tests/utils/test_gpu_device_health_180.py",
       "tests/utils/test_process_inspector_v2.py",
       "tests/video/test_pr_runtime_110_comfy_liveness.py",
-      "tests/video/test_pr_vid_190_wan_animate2.py",
       "tests/video/test_pr_vid_196_driving_video_inspection.py",
       "tests/video/test_pr_vid_196_source_preview.py",
       "tests/video/test_svd_restoration_adapters.py",
@@ -539,7 +531,7 @@
         "S110": 2
       },
       "src/gui/panels_v2/queue_panel_v2.py": {
-        "BLE001": 16,
+        "BLE001": 15,
         "S110": 6
       },
       "src/gui/panels_v2/reprocess_panel_v2.py": {
@@ -804,8 +796,11 @@
         "C901": 1
       },
       "src/pipeline/executor.py": {
-        "BLE001": 36,
-        "C901": 4
+        "BLE001": 33,
+        "C901": 3
+      },
+      "src/pipeline/generation_dispatcher.py": {
+        "C901": 1
       },
       "src/pipeline/last_run_store_v2_5.py": {
         "BLE001": 2

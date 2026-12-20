@@ -35,9 +35,9 @@
   --s4: 1rem;
   --s5: 1.25rem;
   --s8: 2rem;
-  /* targets: 44px at least; a decision 56px */
-  --target: 2.75rem;
-  --target-large: 3rem;
+  /* targets: 44px at least. In px, so a larger text size does not take the picture's room (PHONE-UX-19B) */
+  --target: 44px;
+  --target-large: 48px;
   --decision: 3.5rem;
   --bar: 3rem;
   --banner: 3rem;
@@ -114,8 +114,10 @@ button { min-width: var(--target); }
   text-overflow: ellipsis;
 }
 
-#unsent { color: var(--favorite); font-size: var(--text-s); }
-#rejected { background: var(--delete); color: var(--on-fill); border-color: var(--delete); font-size: var(--text-xs); padding: var(--s1) var(--s2); }
+/* PHONE-UX-14A: the one status chip; it names the most pressing state (unsent.js) and is at least 44 px to tap */
+#status-chip { font-size: var(--text-xs); padding: var(--s1) var(--s2); min-height: 44px; }
+#status-chip[data-state="needs"] { background: var(--delete); color: var(--on-fill); border-color: var(--delete); }
+#status-chip[data-state="saved"] { color: var(--favorite); }
 
 /* the way to Settings, at the end of the home screen and of a screen that could not load */
 .settings-link { display: block; margin: var(--s4) auto 0; background: none; color: var(--muted); }
@@ -204,6 +206,8 @@ body:has(.triage) #tabs { display: none; }
 .covers img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 0.4rem; background: var(--line); }
 
 .wide { width: 100%; min-height: var(--target-large); margin-bottom: var(--s3); }
+.group-heading { margin: var(--s4) 0 var(--s2); font-size: var(--text-m); }
+.more-group:not(:has(button:not([hidden]))) { display: none; }
 
 /* toolbars and badges: shared */
 .tools { display: flex; gap: var(--s2); margin-bottom: var(--s3); }
@@ -304,6 +308,10 @@ body:has(.triage) #undo {
 }
 .sheet-body h2 { margin: 0 0 var(--s2); font-size: var(--text-l); }
 .sheet-body p { margin: var(--s1) 0; }
+/* PHONE-UX-13: the steps of a request, the one it is at in full colour. */
+.flow-steps { display: flex; flex-wrap: wrap; gap: var(--s1); list-style: none; margin: var(--s2) 0; padding: 0; color: var(--muted); font-size: var(--text-s); }
+.flow-steps li + li::before { content: "›"; margin-right: var(--s1); }
+.flow-steps [aria-current="step"] { color: var(--text); font-weight: 600; }
 .sheet-actions { display: flex; gap: var(--s2); justify-content: flex-end; margin-top: var(--s3); }
 .sheet-body input { width: 100%; box-sizing: border-box; margin: var(--s2) 0; }
 .choices { display: flex; flex-direction: column; gap: var(--s2); margin: var(--s2) 0; }

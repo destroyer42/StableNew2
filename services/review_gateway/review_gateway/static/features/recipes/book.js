@@ -7,6 +7,8 @@ import { idempotencyKey } from "../../core/api.js";
 import { sendRequest, summaryView, waitFor } from "../../core/ask.js";
 import { recipesEditable, refreshSection, refusalText, section, settingsFor } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
+import { stepLine } from "../../core/flow.js";
+import { t } from "../../core/labels.js";
 import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
 
 // What a screen calls each form a recipe can be for (the PC's names).
@@ -128,14 +130,16 @@ export const saveable = (values) => Object.fromEntries(Object.entries(values || 
 const button = (text, onclick, primary = false) =>
   el("button", { type: "button", class: primary ? "primary" : "", text, onclick });
 
-// One control in two steps, drawn into ``place``: the PC's summary, then the button that confirms it. ``done(result)``
-// after the PC applied it. With no answer the request can be left for the PC (a ``queue`` step in the outbox).
+// The one request flow (core/flow.js) drawn into ``place`` under the form instead of a sheet, so the form stays: the
+// PC's summary, then the button that confirms it. ``done(result)`` after the PC applied it. With no answer the request
+// can be left for the PC (a ``queue`` step in the outbox).
 // RC-4: ``refused(code)`` may answer a refusal with buttons (an array of nodes), as the editor does for a recipe that
 // changed or was deleted on the PC; without it, or when it returns nothing, the refusal is only said.
 // ``confirming()`` runs as the confirm is sent (the editor then ignores the list changing under its own save).
 export async function askPc(place, { control, target, params, confirmText, done, later = true, refused = () => null, confirming = () => {} }) {
-  const status = el("p", { class: "muted", text: "Asking the PC…" });
-  place.replaceChildren(status);
+  const steps = () => stepLine(1, { outcome: confirmText });
+  const status = el("p", { class: "muted", text: t("flow.asking") });
+  place.replaceChildren(steps(), status);
   const alive = () => document.body.contains(place);
   const leave = () => {
     changeList(QUEUE_KEY, (list) => [
@@ -147,7 +151,7 @@ export async function askPc(place, { control, target, params, confirmText, done,
   };
   const exchange = async (body) => {
     const { record_id: recordId } = await sendRequest({ control, target, params: body, idempotency_key: idempotencyKey() });
-    const timer = later && body.step === "prepare" && setTimeout(() => alive() && place.append(button("Do it when the PC is back", leave)), 10000);
+    const timer = later && body.step === "prepare" && setTimeout(() => alive() && place.append(button(t("flow.later"), leave)), 10000);
     const answer = await waitFor(recordId, alive);
     clearTimeout(timer);
     return { recordId, answer };
@@ -155,7 +159,7 @@ export async function askPc(place, { control, target, params, confirmText, done,
   try {
     const { recordId, answer } = await exchange({ step: "prepare", ...params });
     if (!answer || !alive()) return;
-    if (answer.state === "pending") return status.replaceChildren("The PC has not answered yet. It may be off.");
+    if (answer.state === "pending") return status.replaceChildren(t("flow.silent"));
     const summary = answer.receipt?.action_summary;
     if (answer.state !== "applied" || !summary) {
       const text = `Not possible: ${refusalText(answer)}`;
@@ -177,9 +181,10 @@ export async function askPc(place, { control, target, params, confirmText, done,
       done(result);
       void follow(control, result);
     }, true);
+    go.dataset.hook = "flow.go";
     if (control === "recipe_delete") go.className = "kit-button kit-delete"; // PHONE-UX-06: a delete confirm is red
-    place.replaceChildren(...summaryView(summary).filter(Boolean), el("div", { class: "sheet-actions" }, [go]));
+    place.replaceChildren(steps(), ...summaryView(summary).filter(Boolean), el("div", { class: "sheet-actions" }, [go]));
   } catch (error) {
-    if (alive()) place.replaceChildren(el("p", { class: "error", text: `Not sent: ${error.code || "no connection"}.` }));
+    if (alive()) place.replaceChildren(el("p", { class: "error", text: t("flow.not_sent", { code: error.code || t("flow.no_connection") }) }));
   }
 }

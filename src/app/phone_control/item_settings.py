@@ -43,7 +43,7 @@ CONTROL = "item_settings"
 #: The bounds of the answer; the schema's ``control_result_item_settings`` holds the same.
 PROMPT_MAX = 4000
 NEGATIVE_MAX = 2000
-MOTION_MAX = 300
+MOTION_MAX = 1000
 SHOT_MAX = 2000
 MAX_SHOTS = 8
 MAX_HELPERS = 4

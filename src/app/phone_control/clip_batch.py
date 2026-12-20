@@ -51,11 +51,12 @@ from src.pipeline.policy_warnings import (
     accepted_warning_records,
 )
 from src.queue.job_model import JobStatus
-from src.video.motion_intent import MOTION_PHRASE_MAX
 from src.video.motion_presets import NO_PRESET_ID
 from src.video.motion_rerun import SEED_MAX
 from src.video.workflow_catalog_wan_a14b import WAN_A14B_MAX_CROP_FRACTION
 
+#: One picture's own motion line: the gateway schema (``item_motion[].motion``) still says 300.
+ITEM_MOTION_MAX: Final = 300
 CONTROL: Final = "clip_batch"
 #: One item that cannot be made is skipped; any other refusal is about the whole request.
 ITEM_DETAILS: Final = frozenset(
@@ -110,7 +111,7 @@ def _own_lines(
         if picture not in named or picture in found:
             raise ActionRefused("setting_invalid")
         try:
-            words, cut = plain_words(one["motion"], MOTION_PHRASE_MAX)
+            words, cut = plain_words(one["motion"], ITEM_MOTION_MAX)
         except SettingError as refused:
             raise ActionRefused(refused.code) from refused
         if cut:
@@ -276,7 +277,7 @@ class ClipBatchHandler(ControlHandler):
         count, selected = len(clips), outcome["item_count"]
         first = clips[0]
         settings = dict(request.settings)
-        engine = engine_catalog().get(first.workflow_id)
+        engine = engine_catalog().of(*map(str, first.identity[1:3]))
         label = engine.label if engine is not None else first.workflow_id
         preset = str(settings.get("preset") or NO_PRESET_ID)
         head = [label, f"{first.seconds:.1f} s"]

@@ -95,7 +95,7 @@ def test_list_workflow_specs_offers_the_approved_a14b_and_ti2v_and_the_experimen
         "wan22_i2v_a14b_svi": True,
         "wan22_ti2v_5b_i2v_720p_v1": False,
         "wan22_ti2v_5b_i2v_v1": False,
-        "wan_animate2_drive_i2v_v1": True,
+        "wan_animate2_drive_i2v_v1": False,  # 1.6.0 owner-approved (COMFY-0482-APPROVE)
         "wan_animate2_prompt_i2v_v1": True,
     }
     spec = next(spec for spec in specs if spec["workflow_id"] == WAN_ID)

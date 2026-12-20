@@ -785,6 +785,11 @@ def main() -> None:
 
     start_batch_inbox(app_controller)
 
+    # QUEUE-API: a local, token-protected endpoint so sessions on this PC can check idle, pause, resume and reorder.
+    from src.app.queue_control_api import start_queue_control
+
+    stop_queue_control = start_queue_control(app_controller)
+
     # SMART-REVIEW-200: the worker's vision model looks at new pictures while its per-user switch is on (the default).
     from src.controller.app_controller_services.auto_look import start_auto_look
 
@@ -843,6 +848,7 @@ def main() -> None:
         scheduler.stop()
         stop_frame_retention()
         stop_database_care()
+        stop_queue_control()
         if review_gateway is not None:
             review_gateway.shutdown()
         if live_update is not None:

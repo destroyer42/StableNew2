@@ -53,11 +53,13 @@ FULL_PICTURE_STANDARD_LONGER = ("wan22_i2v_a14b_4step_full_picture_standard_v1",
 TI2V_COPY = (WAN_ID, "1.7.0")
 TI2V_720P_COPY = ("wan22_ti2v_5b_i2v_720p_v1", "1.2.0")
 A14B_COPY = ("wan22_i2v_a14b_4step_v1", "1.5.0")
+DRIVE_COPY = ("wan_animate2_drive_i2v_v1", "1.6.0")  # COMFY-0482-APPROVE: owner passed the clip
 FULL_PICTURE_COPY = ("wan22_i2v_a14b_4step_full_picture_v1", "1.3.0")
 FULL_PICTURE_STANDARD_COPY = ("wan22_i2v_a14b_4step_full_picture_standard_v1", "1.2.0")
 APPROVED_COPIES = (
     TI2V_COPY,
     TI2V_720P_COPY,
+    DRIVE_COPY,
     A14B_COPY,
     FULL_PICTURE_COPY,
     FULL_PICTURE_STANDARD_COPY,
@@ -201,6 +203,7 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         APPROVED_FRAMES_OUT,
         TI2V_LONGER,
         TI2V_COPY,
+        DRIVE_COPY,
     ]
     assert (
         len(registry.list_offerable_specs("comfy")) == 84

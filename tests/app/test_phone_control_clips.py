@@ -553,3 +553,24 @@ def test_a_variant_with_no_words_is_the_clip_without_them(env) -> None:
         "Motion words as before",
         "Motion words she waves",
     ]
+
+
+def test_engines_that_sample_at_cfg_one_say_their_negative_box_does_nothing() -> None:
+    engines = {entry["id"]: entry for entry in engines_section().body["engines"]}
+    assert "no_negative" in engines[RECOMMENDED_ID]["supports"]  # Wan A14B 4-step: cfg 1
+    assert "no_negative" in engines[LTX_ID]["supports"]  # LTX 2.5: cfg 1
+
+
+def test_the_picture_prompt_becomes_plain_scene_words_for_a_clip() -> None:
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from src.app.phone_control.clips import _image_prompt
+
+    baseline = {
+        "prompt": "masterpiece, (a woman:1.2) in a red dress, <lora:detail_xl:0.8>, smiling",
+        "config": {"global_positive_prompt": "masterpiece"},
+    }
+    host = SimpleNamespace(image_baseline=lambda path: baseline)
+    context = SimpleNamespace(host=host)
+    assert _image_prompt(context, Path("a.png")) == "a woman in a red dress, smiling"

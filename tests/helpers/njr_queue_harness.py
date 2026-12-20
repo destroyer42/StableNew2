@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import base64
 import json
+import shutil
 import tempfile
 import time
-from contextlib import nullcontext
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -33,6 +35,30 @@ if TYPE_CHECKING:
     from src.api.client import SDWebUIClient
 
 _DEFAULT_TIMEOUT = 30.0
+#: How long Windows may keep a just-closed file's folder busy (a scanner's open handle, WinError 145).
+_CLEANUP_SECONDS = 10.0
+
+
+@contextmanager
+def _temporary_workspace() -> Iterator[str]:
+    """A temporary folder whose removal is tried again while Windows still holds it; one that stays is an error."""
+
+    root = tempfile.mkdtemp(prefix="stablenew-journey-")
+    try:
+        yield root
+    finally:
+        deadline = time.monotonic() + _CLEANUP_SECONDS
+        while True:
+            try:
+                shutil.rmtree(root)
+                break
+            except FileNotFoundError:
+                if not Path(root).exists():
+                    break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise
+            time.sleep(0.05)
 
 
 _GENERATION_PREFIX = "/sdapi/v1/"
@@ -185,7 +211,7 @@ def run_njr_via_queue(
         }
 
     if artifact_root is None:
-        workspace_context = tempfile.TemporaryDirectory(prefix="stablenew-journey-")
+        workspace_context = _temporary_workspace()
     else:
         artifact_root.mkdir(parents=True, exist_ok=True)
         workspace_context = nullcontext(str(artifact_root))

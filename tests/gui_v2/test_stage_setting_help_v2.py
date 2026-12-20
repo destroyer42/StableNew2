@@ -5,6 +5,7 @@ import pytest
 from src.gui.views.movie_clips_tab_frame_v2 import MovieClipsTabFrameV2
 from src.gui.views.svd_tab_frame_v2 import SVDTabFrameV2
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
+from tests.helpers.video_tab_driver import drive
 
 
 @pytest.mark.gui
@@ -33,8 +34,14 @@ def test_video_surfaces_expose_setting_help(tk_root) -> None:
     try:
         assert "tested group of svd settings" in svd_tab._setting_tooltips["preset"].text.lower()
         assert "encouraged to add" in svd_tab._setting_tooltips["motion_bucket"].text.lower()
-        assert "authored workflow recipe" in workflow_tab._setting_tooltips["workflow"].text.lower()
-        assert "motion intensity profile" in workflow_tab._setting_tooltips["motion"].text.lower()
+        assert (
+            "authored workflow recipe"
+            in drive(workflow_tab).setting_tooltips["workflow"].text.lower()
+        )
+        assert (
+            "motion intensity profile"
+            in drive(workflow_tab).setting_tooltips["motion"].text.lower()
+        )
         assert "frames per second" in movie_clips_tab._setting_tooltips["fps"].text.lower()
         assert (
             "assembled into the output clip"

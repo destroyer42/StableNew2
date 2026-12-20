@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import pair, wait_for
+from tests.phone_e2e.harness import hook, pair, wait_for
 from tests.phone_e2e.sizes import PHONE, viewport
 from tests.phone_e2e.test_run_pack import (
     DIGEST,
@@ -162,7 +162,7 @@ def test_values_by_hand_and_from_the_ai_are_counted_and_sent_for_this_run(phone,
     expect(phone.locator(".pack-row.edited")).to_contain_text("[[weather]] 3 variations")
     expect(phone.get_by_text("1 row × 6 variations", exact=False)).to_be_visible()
     assert fits_the_width(phone)
-    phone.get_by_role("button", name="Check and queue").click()
+    hook(phone, "create.go").click()
 
     prepared = wait_for(
         lambda: [
@@ -196,7 +196,7 @@ def test_a_pack_that_runs_fewer_than_it_lists_says_so_and_no_change_sends_nothin
     )
     phone.get_by_role("button", name="Use for this run").click()
     phone.get_by_label("Row 1", exact=True).check()
-    phone.get_by_role("button", name="Check and queue").click()
+    hook(phone, "create.go").click()
 
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
     assert prepared["control_request"]["params"] == {"step": "prepare", "rows": [1]}

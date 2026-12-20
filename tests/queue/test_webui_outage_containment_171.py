@@ -233,6 +233,7 @@ class Stack:
 
     def close(self) -> None:
         self.runner.stop(timeout=3)
+        self.coordinator.close()
 
 
 @pytest.fixture

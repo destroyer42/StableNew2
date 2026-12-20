@@ -703,7 +703,9 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan22_i2v_a14b_4step_v1@1.9.0": "0c157b4d8d9b853d7b9c0e7db5849189ea9b2d8048420c433774fabcc700c901",
         "wan22_i2v_a14b_4step_v1@1.10.0": "a303efe7e6b7cab740d08b913ad0bfe2efe87cdb12859d8ca02b3ad1d1b7e058",  # VIDEO-06A
         "wan22_i2v_a14b_4step_v1@1.11.0": "dfb5b09a60deb7b7bfc57b731a36dd01a4a7ba6d9294600bc5afe7c53d32d200",
-        "wan22_i2v_a14b_4step_v1@1.12.0": "918cdcae2dc32fdb2047b8df30499a98ac7a08d0c046bc6d5c33a2410df947de",  # VIDEO-10A
+        # VIDEO-10A-PHONE-REST: only the wording changed ("drag video" to "drag clip" in labels and help);
+        # the graph, models and readiness floors did not.
+        "wan22_i2v_a14b_4step_v1@1.12.0": "8203d228efc74b3646cea7598e21c1c48657c2c71492f0b5461cb7e5627e6856",  # VIDEO-10A
         "wan22_i2v_a14b_4step_v1@1.13.0": "cbf4500dec1cc85bc65395bb56dfe6d56efe618ad507f895f4fe374321032394",  # VIDEO-LIMITS-A14B-OLD
         "wan22_i2v_a14b_4step_v1@1.14.0": "f332dbc5be7c757727ec6249b2f2bb753e7bd7fe6ab2c05acac92219bdc6a922",  # VIDEO-LIMITS-A14B-OLD
         "wan22_i2v_a14b_flf_v1@1.2.0": "2fdbce329103f522fa8d86755b4b4b682630fb4be1b5d4147da52cdd9a0f2d67",
@@ -730,7 +732,7 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan22_ti2v_5b_i2v_v1@1.8.0": "f178e2614fb3c53558f02dc392457560011ee19f2be95659f43796253896a8da",
         "wan_animate2_drive_continue_i2v_v1@1.2.0": "228711e9b90c3287c7b8960c83e3876e33b90e097f2eaa4ce278ec476c5b7501",
         "wan_animate2_drive_continue_i2v_v1@1.3.0": "c462f66e40c7b43c5380da683e3abc695c4dde6c6baca83b136c14bec6f43535",
-        "wan_animate2_drive_i2v_v1@1.6.0": "773c82083acf72ac650e8d919403c9cbca0eead893b5fcdbc9c2f9e4ef89e84a",
+        "wan_animate2_drive_i2v_v1@1.6.0": "26852d8f6bc4a64b6212a82eecf0f1826662a613e6d0fca17f21ae616facf217",
         "wan_animate2_drive_i2v_v1@1.7.0": "816334d00f6834c0a0b54ad07eee9122a9c393b1c77e1da81ba668bec1781a95",
         "wan_animate2_prompt_i2v_v1@1.4.0": "b322c566e0a220d7f930589aa2c31c240bc8f55b7c03420e9ede000d7b62c254",
         "wan_animate2_prompt_i2v_v1@1.5.0": "6ae0d29c3efa7787cdd9227b0b0c3192f18e99dda2193b0a69d815ea5ff2eb4e",
