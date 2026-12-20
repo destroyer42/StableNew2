@@ -143,7 +143,7 @@ def test_the_left_handed_layout_moves_the_buttons_and_keeps_the_swipes(
     assert undo_box["x"] + undo_box["width"] <= words_box["x"] + 1, "Undo covers nothing"
     release_held(phone)
     sent = wait_for(lambda: decisions(gateway.outbox()), what="the decision", page=phone)
-    assert [one["verdict"] for one in sent] == ["keep"]
+    assert [one["decision"]["verdict"] for one in sent] == ["keep"]
 
 
 def test_a_decision_vibrates_only_when_set(phone, gateway) -> None:
