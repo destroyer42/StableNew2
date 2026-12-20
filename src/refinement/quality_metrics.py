@@ -98,8 +98,10 @@ def build_refinement_learning_context(
         scale_band = subject_assessment.get("scale_band")
         if face_count == 0 and scale_band == "no_face":
             face_detected = False
-        elif face_count is not None and face_count > 0 and scale_band in (
-            "micro", "small", "medium", "large"
+        elif (
+            face_count is not None
+            and face_count > 0
+            and scale_band in ("micro", "small", "medium", "large")
         ):
             face_detected = True
     sharpness_variance = None

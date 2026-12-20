@@ -98,6 +98,7 @@ from src.gui.views.video_workflow_layout_v2 import (
     ViewSwitch,
     media_allowed,
 )
+from src.gui.views.video_workflow_ltx_lora_v2 import LtxLoraPanel
 from src.gui.views.video_workflow_media_pane_v2 import (
     VideoWorkflowMediaPane,
     readiness_chip_text,
@@ -304,6 +305,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     workflow_controls_panel: WorkflowControlsPanel
     finish_panel: FinishOptionsPanel
     helper_loras_panel: HelperLorasPanel
+    ltx_lora_panel: LtxLoraPanel
     end_anchor_entry: ttk.Entry
     end_anchor_browse: ttk.Button
     mid_anchors_entry: ttk.Entry
@@ -1087,6 +1089,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             None
         )  # VID-FINISH: a new Make Video starts untrimmed and unlooped
         self.helper_loras_panel.restore(None)  # WAN-LORA: and without helpers
+        self.ltx_lora_panel.restore(None)  # VIDEO-LORA-LTX25: and without a LoRA
 
         controller = self._experiment_controller()
         getter = getattr(controller, "recommended_workflow_id", None)
@@ -1508,6 +1511,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         if for_submission:
             state.update(self._finishing_fields())  # VID-FINISH: per job, never saved with the form
             state.update(self._helper_fields())  # WAN-LORA: per job, never saved with the form
+            state.update(self._ltx_lora_fields())  # VIDEO-LORA-LTX25: likewise
         if for_submission and self._task == TASK_FOLLOW_CLIP:
             waiting = self._driver_block_reason()
             if waiting:  # never queue the unprepared clip while the panel is still preparing it
@@ -1609,6 +1613,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.smooth_var.set(isinstance(interpolation, dict) and bool(interpolation.get("enabled")))
         self.finish_panel.restore(state.get("finishing"), state.get("interpolation"))
         self.helper_loras_panel.restore(state.get("helper_loras"))  # likewise: none chosen
+        self.ltx_lora_panel.restore(state.get("ltx_loras"))
         if self.pose_video_frame.winfo_manager():
             self.pose_video_var.set(str(state.get("pose_video_path") or ""))
         words = str(state.get("motion_phrase") or "")
@@ -1684,6 +1689,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.prompt_label.configure(text=str(projection.get("prompt_label") or "Prompt"))
         self.workflow_controls_panel.apply(workflow_meta.get("operator_controls"))
         self.helper_loras_panel.apply(workflow_meta)
+        self.ltx_lora_panel.apply(workflow_meta)
         self._sync_motion_words()
         # Comparison is offered only for controls the selected workflow declares.
         self.experiment_panel.apply_controls(
@@ -1915,6 +1921,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             parts.append("smoothed" if self._rife_found else "not smoothed: RIFE not found")
         parts.extend(self.finish_panel.summary())
         parts.extend(self.helper_loras_panel.summary())
+        parts.extend(self.ltx_lora_panel.summary())
         if route == ROUTE_VARIANTS:
             panel = self.experiment_panel
             parts.append(f"{panel.variant_count()} variants of {panel.varying}")
@@ -2407,6 +2414,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         )
         helpers = getattr(self, "helper_loras_panel", None)
         modified = modified or (helpers is not None and helpers.value() is not None)
+        lora = getattr(self, "ltx_lora_panel", None)
+        modified = modified or (lora is not None and lora.value() is not None)
         section.set_status("modified" if modified else "", active=modified)
         finish = ", ".join(self.finish_panel.summary())
         self.finish_section.set_status(finish, active=bool(finish))
@@ -3205,6 +3214,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             **self.get_video_workflow_state(),
             **self._finishing_fields(),
             **self._helper_fields(),
+            **self._ltx_lora_fields(),
         }
         edits = rerun_edits(opening.snapshot, form)
         fields[RERUN_LINEAGE_FIELD] = rerun_lineage(opening.snapshot, edits)
@@ -3219,6 +3229,11 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         panel = getattr(self, "helper_loras_panel", None)
         value = panel.value() if panel is not None else None
         return {} if value is None else {"helper_loras": value}
+
+    def _ltx_lora_fields(self) -> dict[str, Any]:
+        panel = getattr(self, "ltx_lora_panel", None)
+        value = panel.value() if panel is not None else None
+        return {} if value is None else {"ltx_loras": value}
 
     def _on_finishing_changed(self) -> None:
         self._refresh_workspace_summary()

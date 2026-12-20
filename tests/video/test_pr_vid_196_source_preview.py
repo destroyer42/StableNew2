@@ -40,7 +40,11 @@ def _image(tmp_path: Path, size: tuple[int, int], name: str = "source.png") -> P
     width, height = size
     image = Image.new("RGB", size)
     image.putdata(
-        [((x * 7 + y) % 256, (y * 5 + x * 2) % 256, (x * y) % 256) for y in range(height) for x in range(width)]
+        [
+            ((x * 7 + y) % 256, (y * 5 + x * 2) % 256, (x * y) % 256)
+            for y in range(height)
+            for x in range(width)
+        ]
     )
     path = tmp_path / name
     image.save(path)
@@ -49,7 +53,10 @@ def _image(tmp_path: Path, size: tuple[int, int], name: str = "source.png") -> P
 
 def _snapshot(root: Path) -> dict[str, tuple[int, str]]:
     return {
-        str(path.relative_to(root)): (path.stat().st_size, hashlib.sha256(path.read_bytes()).hexdigest())
+        str(path.relative_to(root)): (
+            path.stat().st_size,
+            hashlib.sha256(path.read_bytes()).hexdigest(),
+        )
         for path in sorted(root.rglob("*"))
         if path.is_file()
     }
@@ -138,14 +145,18 @@ def test_cover_crop_box_is_pillows_fit_arithmetic():
         for target in [(480, 832), (832, 480), (24, 40), (7, 7)]:
             image = Image.new("RGB", source, "white")
             expected = ImageOps.fit(image, target, method=Image.Resampling.LANCZOS)
-            via_box = image.resize(target, Image.Resampling.LANCZOS, box=cover_crop_box(source, target))
+            via_box = image.resize(
+                target, Image.Resampling.LANCZOS, box=cover_crop_box(source, target)
+            )
             assert via_box.tobytes() == expected.tobytes()
 
 
 def test_exif_orientation_is_applied_to_pixels_and_geometry(tmp_path):
     # Stored 70x40 with orientation 6 (rotate 270 / display rotated): displayed 40x70, portrait.
     image = Image.new("RGB", (70, 40))
-    image.putdata([((x * 3) % 256, (y * 9) % 256, (x + y) % 256) for y in range(40) for x in range(70)])
+    image.putdata(
+        [((x * 3) % 256, (y * 9) % 256, (x + y) % 256) for y in range(40) for x in range(70)]
+    )
     exif = Image.Exif()
     exif[0x0112] = 6
     path = tmp_path / "rotated.png"
@@ -240,7 +251,9 @@ def test_preparation_uses_the_shared_transformation(tmp_path, monkeypatch):
         return real(**kwargs)
 
     monkeypatch.setattr(preparation, "transform_declared_workflow_source", spy)
-    prepare_declared_workflow_source(source_path=source, output_root=tmp_path / "out", policy=POLICY)
+    prepare_declared_workflow_source(
+        source_path=source, output_root=tmp_path / "out", policy=POLICY
+    )
     preview_declared_workflow_source(source_path=source, policy=POLICY)
     assert len(calls) == 2
 
@@ -363,7 +376,10 @@ def test_the_default_budget_is_the_named_constant(tmp_path, monkeypatch):
     with pytest.raises(SourceTooLargeForPreview):
         preview_declared_workflow_source(source_path=source, policy=POLICY)
     monkeypatch.setattr(preparation, "PREVIEW_MAX_SOURCE_PIXELS", 4800)
-    assert preview_declared_workflow_source(source_path=source, policy=POLICY).image.size == (48, 80)
+    assert preview_declared_workflow_source(source_path=source, policy=POLICY).image.size == (
+        48,
+        80,
+    )
 
 
 def test_an_image_above_the_preview_budget_is_still_prepared_normally(tmp_path, monkeypatch):

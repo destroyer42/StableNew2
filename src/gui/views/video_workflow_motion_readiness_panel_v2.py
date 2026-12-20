@@ -113,7 +113,10 @@ class WorkflowMotionReadinessPanel(ttk.LabelFrame):
         self.guidance_text.configure(state="disabled")
 
         self.refresh_button = ttk.Button(
-            self, text="Refresh", style="Dark.TButton", command=lambda: self.request_refresh(force=True)
+            self,
+            text="Refresh",
+            style="Dark.TButton",
+            command=lambda: self.request_refresh(force=True),
         )
         self.refresh_button.grid(row=6, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.render()
@@ -169,8 +172,9 @@ class WorkflowMotionReadinessPanel(ttk.LabelFrame):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=pooled_spawn("Preview the prepared source or probe a driving video without "
-                    "blocking Tk"),
+                spawn=pooled_spawn(
+                    "Preview the prepared source or probe a driving video without blocking Tk"
+                ),
                 dispatch=dispatcher.invoke,
             )
         return self._runner
@@ -227,7 +231,9 @@ class WorkflowMotionReadinessPanel(ttk.LabelFrame):
         self._last_view = view
         if self._on_render is not None:
             self._on_render(view)  # may call set_relevant(); it only stores a flag, so no recursion
-        show = bool(view.source_state != "idle" or view.video_state != "idle" or view.guidance_title)
+        show = bool(
+            view.source_state != "idle" or view.video_state != "idle" or view.guidance_title
+        )
         if not show or not self._relevant:
             self.grid_remove()
             return
@@ -300,7 +306,11 @@ class WorkflowMotionReadinessPanel(ttk.LabelFrame):
             if photo is None:
                 continue
             label = ttk.Label(
-                self.frames_frame, image=photo, text=frame.caption, compound="top", style="Dark.TLabel"
+                self.frames_frame,
+                image=photo,
+                text=frame.caption,
+                compound="top",
+                style="Dark.TLabel",
             )
             self._thumb_labels.append(label)
         if self._thumb_labels:

@@ -125,7 +125,11 @@ class OpenPoseCompiler:
         return self._identity_root if self._identity_root is not None else identity_reference_root()
 
     def _identity_snapshot_root(self) -> Path:
-        return self._snapshot_root if self._snapshot_root is not None else default_snapshot_root().parent / "identity"
+        return (
+            self._snapshot_root
+            if self._snapshot_root is not None
+            else default_snapshot_root().parent / "identity"
+        )
 
     def _probe(self) -> HeaderProbe:
         if self._header_probe is None:
@@ -178,9 +182,15 @@ class OpenPoseBuild:
         target = assess_openpose_target(policy, backend_id)
         source = FAMILY_SOURCE_SNAPSHOT if policy.evidence == EVIDENCE_REGISTRY else policy.evidence
         if target.status == STATUS_UNVERIFIED and model_name:
-            policy, target, source = self._substantiate(model_name, backend_id, policy, target, source)
+            policy, target, source = self._substantiate(
+                model_name, backend_id, policy, target, source
+            )
         sdxl = None
-        if not target.executable and target.reason in (REASON_UNVERIFIED, REASON_CONFLICT, REASON_FAMILY):
+        if not target.executable and target.reason in (
+            REASON_UNVERIFIED,
+            REASON_CONFLICT,
+            REASON_FAMILY,
+        ):
             # N1b: no positive header evidence after the live probe is a warning; observed runs outrank the registry.
             sdxl = controlnet_sdxl_target(policy, model_name, backend_id)
             if not sdxl.allowed:
@@ -270,7 +280,9 @@ class OpenPoseBuild:
     def _image(self, asset: str) -> ValidatedImage:
         cached = self._images.get(asset)
         if cached is None:
-            _path, cached = read_library_image(library_root(self._compiler._resolved_webui_root()), asset)
+            _path, cached = read_library_image(
+                library_root(self._compiler._resolved_webui_root()), asset
+            )
             self._images[asset] = cached
         return cached
 
@@ -280,7 +292,11 @@ def _reference_message(exc: OpenPoseInputError) -> str:
 
     if exc.code == CODE_NO_LIBRARY:
         return "The identity reference folder (state/identity_references) does not exist; add the reference picture first."
-    return str(exc).replace("OpenPose library", "identity reference folder").replace("OpenPose image", "Identity reference picture")
+    return (
+        str(exc)
+        .replace("OpenPose library", "identity reference folder")
+        .replace("OpenPose image", "Identity reference picture")
+    )
 
 
 def controlnet_sdxl_target(

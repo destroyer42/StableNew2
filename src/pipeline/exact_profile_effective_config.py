@@ -47,7 +47,9 @@ class EffectiveProfileConfig:
     def evidence(self) -> dict[str, Any] | None:
         """Frozen, content-free provenance, or ``None`` when nothing was adapted."""
 
-        if not (self.normalizations or self.global_positive or self.global_negative or self.operations):
+        if not (
+            self.normalizations or self.global_positive or self.global_negative or self.operations
+        ):
             return None
         return {
             "contract": EFFECTIVE_CONFIGURATION_CONTRACT,
@@ -100,7 +102,12 @@ def prepare_effective_config(config: dict[str, Any]) -> EffectiveProfileConfig:
     sections = [item for item in (config, config.get("txt2img")) if isinstance(item, dict)]
     prompts = [(section, section.get("prompt")) for section in sections if "prompt" in section]
     normalize_profile_owned_values(config, changes)
-    for section, prompt in prompts:  # the projection blanks prompt channels; here the prompt is the real executable text
+    for (
+        section,
+        prompt,
+    ) in (
+        prompts
+    ):  # the projection blanks prompt channels; here the prompt is the real executable text
         section["prompt"] = prompt
     if status == "composed":
         from src.image_backends.model_policy import resolve_model_policy

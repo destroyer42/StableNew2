@@ -113,7 +113,9 @@ def normalize_asset_identity(value: Any) -> str:
     if len(text) > MAX_IDENTITY_LENGTH:
         raise ValueError("asset path is too long")
     if text.startswith("/") or ":" in text:
-        raise ValueError("asset must be relative to the OpenPose library (no absolute path or drive)")
+        raise ValueError(
+            "asset must be relative to the OpenPose library (no absolute path or drive)"
+        )
     if any(ord(char) < 32 for char in text):
         raise ValueError("asset contains a control character")
     segments = text.split("/")
@@ -222,7 +224,9 @@ def declaration_enabled(raw: Any) -> bool:
 def new_declaration(asset: str, *, model: str = "") -> dict[str, Any]:
     """A fresh, default-valued declaration for a chosen library image (validated; the picker's starting point)."""
 
-    return OpenPoseSelection(asset=normalize_asset_identity(asset), model=str(model or "")).to_dict()
+    return OpenPoseSelection(
+        asset=normalize_asset_identity(asset), model=str(model or "")
+    ).to_dict()
 
 
 __all__ = [

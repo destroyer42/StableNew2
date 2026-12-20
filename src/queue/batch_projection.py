@@ -426,7 +426,9 @@ def _summarize(key: BatchKey, jobs: list[BatchJobView], declared: list[int | Non
         covered_source_count=sum(len(job.source_paths) for job in ordered),
         held_count=sum(1 for job in ordered if job.held_by_webui),
         first_created_at=min(job.created_at for job in ordered),
-        last_activity_at=max(job.completed_at or job.started_at or job.created_at for job in ordered),
+        last_activity_at=max(
+            job.completed_at or job.started_at or job.created_at for job in ordered
+        ),
         workload_kinds=tuple(sorted({job.workload_kind for job in ordered})),
         origin_batch=origin_batch,
         failure_categories=tuple(sorted(failures.items(), key=lambda item: item[0].value)),
@@ -496,7 +498,9 @@ def build_catalog(
     )
 
 
-def retry_children_from_rows(children: Iterable[ReplayChildRow]) -> dict[str, tuple[RetryChildRef, ...]]:
+def retry_children_from_rows(
+    children: Iterable[ReplayChildRow],
+) -> dict[str, tuple[RetryChildRef, ...]]:
     """Index replay children by the parent they replayed; a child's own batch is its retry batch."""
 
     by_parent: dict[str, list[RetryChildRef]] = {}
@@ -518,7 +522,9 @@ def attach_retry_children(
         return summary
     return replace(
         summary,
-        jobs=tuple(replace(job, retry_children=tuple(children.get(job.job_id, ()))) for job in summary.jobs),
+        jobs=tuple(
+            replace(job, retry_children=tuple(children.get(job.job_id, ()))) for job in summary.jobs
+        ),
     )
 
 

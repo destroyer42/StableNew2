@@ -191,7 +191,9 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         if self._vae_combo is not None:
             self._vae_combo.bind("<<ComboboxSelected>>", self._on_vae_chosen, add="+")
         # PR-IMG-MODELS-150: explicit, read-only, background readiness check (nothing runs until the button is pressed).
-        self._model_readiness = ModelReadinessPresenter(self, self.body_frame, controller=self._controller)
+        self._model_readiness = ModelReadinessPresenter(
+            self, self.body_frame, controller=self._controller
+        )
 
     def _build_body(self, parent: ttk.Frame) -> None:
         self._configure_layout_columns(parent)
@@ -666,7 +668,9 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             matches = [display for display, internal in mapping.items() if identity == internal]
             if not matches and identity:
                 entry = picker_entry(entries, identity)
-                if entry is not None and not getattr(getattr(entry, "picker", None), "excluded", False):
+                if entry is not None and not getattr(
+                    getattr(entry, "picker", None), "excluded", False
+                ):
                     name = str(getattr(entry, "name", entry))
                     matches = [display for display, internal in mapping.items() if name == internal]
             self._model_name_map = mapping
@@ -726,7 +730,9 @@ class BaseGenerationPanelV2(BaseStageCardV2):
                 selected = options.resolve(current)
                 if selected is None:
                     self._vae_issue = f"VAE '{current}' was reset to model default because it is incompatible or unavailable."
-                label = next((label for label, name in mapping.items() if name == selected), default)
+                label = next(
+                    (label for label, name in mapping.items() if name == selected), default
+                )
                 if self.vae_var.get() != label:
                     self.vae_var.set(label)
         self._show_picker_status()
@@ -747,7 +753,12 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             text = refusal
         elif projected and projected.blocking:
             text = projected.blocking
-        elif entries and model and self._model_combo is not None and self.model_var.get() not in self._model_combo["values"]:
+        elif (
+            entries
+            and model
+            and self._model_combo is not None
+            and self.model_var.get() not in self._model_combo["values"]
+        ):
             text = self._unavailable_model_message(self.model_var.get())
         else:
             text = self._vae_issue or self.GEOMETRY_HELP
@@ -755,7 +766,9 @@ class BaseGenerationPanelV2(BaseStageCardV2):
 
     @staticmethod
     def _unavailable_model_message(model: str) -> str:
-        return f"Selected model unavailable: {model}. Refresh resources or select an available model."
+        return (
+            f"Selected model unavailable: {model}. Refresh resources or select an available model."
+        )
 
     def _names_from_adapter(
         self,
@@ -1059,7 +1072,8 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             if values.get("width") is not None or values.get("height") is not None:
                 self.resolution_preset_var.set(
                     self._preset_label_from_dimensions(
-                        self._safe_int(self.width_var.get(), 768), self._safe_int(self.height_var.get(), 768)
+                        self._safe_int(self.width_var.get(), 768),
+                        self._safe_int(self.height_var.get(), 768),
                     )
                 )
         finally:
@@ -1118,7 +1132,11 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             return "No VAE (model default)"
         matches = [display for display, internal in self._vae_name_map.items() if internal == value]
         if not matches:
-            matches = [display for display, internal in self._vae_name_map.items() if vae_names_match(internal, value)]
+            matches = [
+                display
+                for display, internal in self._vae_name_map.items()
+                if vae_names_match(internal, value)
+            ]
         return matches[0] if len(matches) == 1 else value
 
     @staticmethod

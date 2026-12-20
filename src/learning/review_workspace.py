@@ -61,12 +61,15 @@ class ExperimentReviewProjection:
             (
                 index
                 for index, sample in enumerate(self.samples)
-                if sample.variant_id == str(variant_id or "") and sample.image_ref == str(image_ref or "")
+                if sample.variant_id == str(variant_id or "")
+                and sample.image_ref == str(image_ref or "")
             ),
             -1,
         )
         ordered = (*self.samples[position + 1 :], *self.samples[: position + 1])
-        return next((sample for sample in ordered if sample.rating is None and reviewable(sample)), None)
+        return next(
+            (sample for sample in ordered if sample.rating is None and reviewable(sample)), None
+        )
 
 
 def build_review_projection(
@@ -104,8 +107,10 @@ def build_review_projection(
         str(getattr(variant, "status", "") or "").lower() in {"completed", "failed"}
         for variant in variants
     )
-    review_complete = execution_complete and bool(samples) and all(
-        sample.rating is not None for sample in samples
+    review_complete = (
+        execution_complete
+        and bool(samples)
+        and all(sample.rating is not None for sample in samples)
     )
     return ExperimentReviewProjection(
         variants=tuple(summaries),

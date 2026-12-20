@@ -113,7 +113,9 @@ def read_tensor_table(path: Path) -> tuple[dict[str, list[int]], dict[str, str],
         ):
             raise ValueError("invalid shape, dtype or offsets")
         start, end = offsets
-        if not 0 <= start <= end <= payload_size or not _shape_matches_extent(shape, end - start, dtype):
+        if not 0 <= start <= end <= payload_size or not _shape_matches_extent(
+            shape, end - start, dtype
+        ):
             raise ValueError("tensor extent disagrees with shape or file size")
         intervals.append((start, end))
         shapes[name] = shape
@@ -169,7 +171,10 @@ def classify_checkpoint_shapes(shapes: dict[str, list[int]]) -> tuple[str, str |
     # Partial or contradictory SDXL marker sets cannot be blessed by a descriptive label when tensor dimensions
     # contradict that envelope.
     error = None
-    if architecture == "unrecognized" and shapes.get(prefix + "label_emb.0.0.weight") in ([1280, 2816], [1536, 2560]):
+    if architecture == "unrecognized" and shapes.get(prefix + "label_emb.0.0.weight") in (
+        [1280, 2816],
+        [1536, 2560],
+    ):
         error = "incomplete or contradictory SDXL tensor signature"
     return architecture, error
 
@@ -181,7 +186,12 @@ def checkpoint_variant_from_metadata(metadata: dict[str, Any]) -> str | None:
     (``modelspec.architecture``/``implementation``/``title``) and is reported as such, never inferred from a filename.
     """
 
-    for key in ("modelspec.architecture", "modelspec.implementation", "modelspec.title", "ss_base_model_version"):
+    for key in (
+        "modelspec.architecture",
+        "modelspec.implementation",
+        "modelspec.title",
+        "ss_base_model_version",
+    ):
         value = str(metadata.get(key) or "").lower()
         if re.search(r"(^|[^a-z0-9])turbo($|[^a-z0-9])", value):
             return "turbo"
@@ -200,7 +210,9 @@ def _transformer_structure(shapes: dict[str, list[int]], dtypes: dict[str, str])
 
     component = classify_tensor_table(shapes, dtypes)
     if component.architecture in (ARCH_QWEN_IMAGE_DIT, ARCH_Z_IMAGE_DIT):
-        architecture = "qwen_image_20b_fp8" if is_qwen_image_20b_fp8(component) else component.architecture
+        architecture = (
+            "qwen_image_20b_fp8" if is_qwen_image_20b_fp8(component) else component.architecture
+        )
         return {"architecture": architecture, "facts": dict(component.facts)}
     variant = classify_flux_variant(component)
     return {"architecture": variant.architecture_id if variant else "unrecognized"}

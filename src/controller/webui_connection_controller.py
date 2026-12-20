@@ -142,7 +142,11 @@ class WebUIConnectionController:
 
     def _owned_process_exited(self) -> bool:
         manager = self._process_manager
-        return bool(manager is not None and getattr(manager, "owns_process", False) and not manager.is_running())
+        return bool(
+            manager is not None
+            and getattr(manager, "owns_process", False)
+            and not manager.is_running()
+        )
 
     def refresh_health(self) -> WebUIConnectionState:
         """Fresh read-only probe, called off Tk; never starts or recovers a process."""
@@ -308,7 +312,9 @@ class WebUIConnectionController:
         clear_readiness_failure_state(base_url)
         self._set_state(WebUIConnectionState.CONNECTING)
         try:
-            if wait_for_webui_ready(base_url, timeout=initial_timeout, poll_interval=retry_interval):
+            if wait_for_webui_ready(
+                base_url, timeout=initial_timeout, poll_interval=retry_interval
+            ):
                 self._logger.debug("WebUI models/options are ready at %s", base_url)
                 self._notify_ready()
                 fast_probe_elapsed_ms = (time.monotonic() - fast_probe_started_at) * 1000.0
@@ -387,7 +393,9 @@ class WebUIConnectionController:
 
     def reconnect(self) -> WebUIConnectionState:
         """Best-effort reconnect helper used by GUI retry buttons (joins an attempt already in flight)."""
-        if self._flight.locked():  # in flight (possibly this thread, via a callback): join it, never reset state
+        if (
+            self._flight.locked()
+        ):  # in flight (possibly this thread, via a callback): join it, never reset state
             return self.ensure_connected(autostart=True)
         self._set_state(WebUIConnectionState.DISCONNECTED)
         try:

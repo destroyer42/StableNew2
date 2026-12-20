@@ -113,7 +113,9 @@ def port_from_endpoint(url: str) -> int:
 # --- launch profile (built, never executed) -------------------------------------------------------------------
 
 
-def build_launch_profile(manifest: dict[str, Any], *, install_dir: Path, model_home: Path, port: int) -> dict[str, Any]:
+def build_launch_profile(
+    manifest: dict[str, Any], *, install_dir: Path, model_home: Path, port: int
+) -> dict[str, Any]:
     """The WebUIProcessManager launch profile: command, working directory and environment, loopback only."""
 
     policy = manifest["launch_policy"]
@@ -160,9 +162,15 @@ def check_launch_command(command: list[str], manifest: dict[str, Any]) -> list[s
 
     policy = manifest["launch_policy"]
     flags = {part for part in command if part.startswith("--")}
-    problems = [f"launch command lacks required flag {flag}" for flag in policy["required_flags"] if flag not in flags]
+    problems = [
+        f"launch command lacks required flag {flag}"
+        for flag in policy["required_flags"]
+        if flag not in flags
+    ]
     if policy["model_reference_flag"] not in flags:
-        problems.append(f"launch command lacks {policy['model_reference_flag']} (the accepted model reference)")
+        problems.append(
+            f"launch command lacks {policy['model_reference_flag']} (the accepted model reference)"
+        )
     problems += [
         f"launch command carries tuning/exposure flag {flag}"
         for flag in sorted(flags)
@@ -179,9 +187,13 @@ def _read_marker(install_dir: Path, manifest: dict[str, Any]) -> dict[str, Any]:
     try:
         marker = json.loads(marker_path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
-        raise ManagedForgeUnavailable(f"no managed Forge install was found at {install_dir}") from None
+        raise ManagedForgeUnavailable(
+            f"no managed Forge install was found at {install_dir}"
+        ) from None
     except (OSError, ValueError) as exc:
-        raise ManagedForgeUnavailable(f"the ownership marker {marker_path} is unreadable ({exc})") from None
+        raise ManagedForgeUnavailable(
+            f"the ownership marker {marker_path} is unreadable ({exc})"
+        ) from None
     if not isinstance(marker, dict):
         raise ManagedForgeUnavailable(f"the ownership marker {marker_path} is not a JSON object")
     return marker
@@ -195,33 +207,59 @@ def verify_pinned_launch(command: list[str], working_dir: str, revision: str) ->
     """
     contract = load_manifest()
     if not command or len(command) < 2 or contract["upstream"]["revision"] != revision:
-        raise ManagedForgeUnavailable("the exact model's Forge pin does not match the managed runtime contract")
+        raise ManagedForgeUnavailable(
+            "the exact model's Forge pin does not match the managed runtime contract"
+        )
     problems = check_launch_command(command, contract)
     if problems:
-        raise ManagedForgeUnavailable("the owned launch violates the managed launch policy: " + "; ".join(problems))
+        raise ManagedForgeUnavailable(
+            "the owned launch violates the managed launch policy: " + "; ".join(problems)
+        )
     interpreter = Path(command[0]).resolve()
     install = interpreter.parent.parent.parent
     source = install / "source"
-    if (interpreter != (install / "venv" / "Scripts" / "python.exe").resolve()
-            or Path(working_dir).resolve() != source.resolve()
-            or command[1] != contract["launch_policy"]["launch_script"]):
-        raise ManagedForgeUnavailable("the owned launch is not bound to the pinned managed installation")
+    if (
+        interpreter != (install / "venv" / "Scripts" / "python.exe").resolve()
+        or Path(working_dir).resolve() != source.resolve()
+        or command[1] != contract["launch_policy"]["launch_script"]
+    ):
+        raise ManagedForgeUnavailable(
+            "the owned launch is not bound to the pinned managed installation"
+        )
     marker = _read_marker(install, contract)
     if marker.get("revision") != revision or marker.get("status") != "verified":
-        raise ManagedForgeUnavailable("the owned installation marker does not verify the required revision")
+        raise ManagedForgeUnavailable(
+            "the owned installation marker does not verify the required revision"
+        )
     try:
         head = subprocess.run(
             ["git", "-C", str(source), "rev-parse", "HEAD"],
-            capture_output=True, text=True, timeout=10, check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
         ).stdout.strip()
         dirty = subprocess.run(
-            ["git", "--no-optional-locks", "-C", str(source), "status", "--porcelain", "--untracked-files=all"],
-            capture_output=True, text=True, timeout=10, check=True,
+            [
+                "git",
+                "--no-optional-locks",
+                "-C",
+                str(source),
+                "status",
+                "--porcelain",
+                "--untracked-files=all",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError) as exc:
         raise ManagedForgeUnavailable("the owned source revision cannot be verified") from exc
     if head != revision or dirty:
-        raise ManagedForgeUnavailable("the owned Forge source is dirty or differs from the exact model's pin")
+        raise ManagedForgeUnavailable(
+            "the owned Forge source is dirty or differs from the exact model's pin"
+        )
     return {"revision": head, "source_state": "clean", "installation_status": "verified"}
 
 
@@ -256,7 +294,9 @@ def resolve_default_launch_profile(
         )
     expected = {
         "interpreter": install_dir / "venv" / "Scripts" / "python.exe",
-        "Forge launch script": install_dir / "source" / str(contract["launch_policy"]["launch_script"]),
+        "Forge launch script": install_dir
+        / "source"
+        / str(contract["launch_policy"]["launch_script"]),
         "data directory": install_dir / str(contract["runtime_dirs"]["data"]),
     }
     for label, path in expected.items():
@@ -274,7 +314,9 @@ def resolve_default_launch_profile(
     profile = build_launch_profile(contract, install_dir=install_dir, model_home=home, port=port)
     problems = check_launch_command(profile["command"], contract)
     if problems:
-        raise ManagedForgeUnavailable("the launch command breaks the qualified contract: " + "; ".join(problems))
+        raise ManagedForgeUnavailable(
+            "the launch command breaks the qualified contract: " + "; ".join(problems)
+        )
     return profile
 
 

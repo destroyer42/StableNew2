@@ -51,7 +51,9 @@ def wrap_width(
     return min(width, maximum) if maximum is not None else width
 
 
-def preview_panel_stacked(body_width: int, *, thumbnail_edge: int, label_min: int, gutter: int = 8) -> bool:
+def preview_panel_stacked(
+    body_width: int, *, thumbnail_edge: int, label_min: int, gutter: int = 8
+) -> bool:
     """True when the Pipeline preview thumbnail must sit under the job info instead of beside it.
 
     Beside it only while the labels keep ``label_min`` px next to the ``thumbnail_edge`` thumbnail; the caller

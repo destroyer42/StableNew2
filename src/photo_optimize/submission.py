@@ -32,7 +32,8 @@ def pipeline_defaults(config: dict[str, Any]) -> dict[str, Any]:
             (
                 str(section[key])
                 for section in (img, txt, config)
-                if key in section and section[key] is not None
+                if key in section
+                and section[key] is not None
                 and (key != "model" or str(section[key]).strip())
             ),
             "",
@@ -142,11 +143,15 @@ def prepare_photo_plan(
         baseline.config = merged
         config = resolve_geometry(baseline, path)
         validate_settings(config)
-        model = (baseline.model or pipeline_defaults(fallback_config)["model"]) if "model" in raw else str(
-            config.get("model")
-            or config.get("img2img", {}).get("model")
-            or config.get("txt2img", {}).get("model")
-            or ""
+        model = (
+            (baseline.model or pipeline_defaults(fallback_config)["model"])
+            if "model" in raw
+            else str(
+                config.get("model")
+                or config.get("img2img", {}).get("model")
+                or config.get("txt2img", {}).get("model")
+                or ""
+            )
         )
         # Empty VAE explicitly means Automatic; it must not inherit the live VAE.
         vae = baseline.vae if "vae" in raw else str(config.get("vae") or "")

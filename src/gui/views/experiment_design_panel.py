@@ -80,7 +80,9 @@ def _speak(panel: Any, text: str, *, ok: bool = False) -> None:
     panel.feedback_var.set(text)
     label = getattr(panel, "feedback_label", None)
     if label is not None:
-        label.configure(foreground=TOKENS.colors.status_success if ok else TOKENS.colors.status_error)
+        label.configure(
+            foreground=TOKENS.colors.status_success if ok else TOKENS.colors.status_error
+        )
 
 
 STUDY_HINTS = {
@@ -134,7 +136,9 @@ class ExperimentDesignPanel(ttk.Frame):
         self._prompt_pack_paths: dict[str, Path] = {}
         self._prompt_option_payloads: dict[str, dict[str, Any]] = {}
         self._study_mode = "controlled"
-        self._restored_probe = False  # a reopened Compatibility Probe session has no design frame of its own
+        self._restored_probe = (
+            False  # a reopened Compatibility Probe session has no design frame of its own
+        )
         self._grid_preview_signature: Any = None
         # Signature of the inputs the current Preview was built from (None: unknown, e.g. built elsewhere).
         self._preview_signature: Any = None
@@ -142,7 +146,9 @@ class ExperimentDesignPanel(ttk.Frame):
         self._design_changed_callback: Any = None
         self._preview_built_callback: Any = None
         self._resource_state = resolve_app_state(self.learning_controller)
-        if self._resource_state is not None and hasattr(self._resource_state, "add_resource_listener"):
+        if self._resource_state is not None and hasattr(
+            self._resource_state, "add_resource_listener"
+        ):
             self._resource_state.add_resource_listener(self._on_resources_updated)
 
         # Configure layout
@@ -165,7 +171,9 @@ class ExperimentDesignPanel(ttk.Frame):
         for sequence in ("<Map>", "<Visibility>", "<Expose>"):
             self.bind(sequence, self._on_shown, add="+")
         if self._resource_state is not None and hasattr(self._resource_state, "subscribe"):
-            self._resource_state.subscribe("content_visibility_mode", self._on_comparison_visibility_changed)
+            self._resource_state.subscribe(
+                "content_visibility_mode", self._on_comparison_visibility_changed
+            )
 
     def _build_ui(self) -> None:
         """Build the experiment design UI."""
@@ -204,7 +212,10 @@ class ExperimentDesignPanel(ttk.Frame):
         # Controlled Variable is the ordinary experiment; the other studies are one disclosure away, not hidden.
         self.study_hint_var = tk.StringVar(value=STUDY_HINTS["Controlled Variable"])
         ttk.Label(
-            study_frame, textvariable=self.study_hint_var, wraplength=360, justify="left",
+            study_frame,
+            textvariable=self.study_hint_var,
+            wraplength=360,
+            justify="left",
             foreground=TOKENS.colors.text_muted,
         ).grid(row=0, column=0, sticky="ew", pady=(0, 4))
         self.study_section = DisclosureSection(study_frame, title="Study objective", expanded=False)
@@ -240,14 +251,18 @@ class ExperimentDesignPanel(ttk.Frame):
 
         # The experiment's own fixed settings.  Learning owns this baseline; the Pipeline is only ever copied in
         # on request, so a Pipeline edit can never change a Learning draft or Preview.
-        self.baseline_section = DisclosureSection(self, title="Learning baseline (settings held fixed)", expanded=True)
+        self.baseline_section = DisclosureSection(
+            self, title="Learning baseline (settings held fixed)", expanded=True
+        )
         self.baseline_section.grid(row=8, column=0, sticky="ew", pady=(0, 10))
         self.baseline_editor = LearningBaselineEditor(
             self.baseline_section.body,
             self.learning_controller,
             stage_provider=lambda: self.stage_var.get(),
             variable_provider=lambda: self._safe_get(getattr(self, "variable_var", None), ""),
-            input_image_provider=lambda: str(self._safe_get(getattr(self, "input_image_var", None), "")).strip(),
+            input_image_provider=lambda: str(
+                self._safe_get(getattr(self, "input_image_var", None), "")
+            ).strip(),
             policy_notes_provider=self._policy_notes,
             on_changed=self._on_baseline_changed,
             study_provider=self._study_key,
@@ -348,7 +363,10 @@ class ExperimentDesignPanel(ttk.Frame):
         self.images_spin.grid(row=0, column=1, sticky="w", padx=(8, 0))
         self.estimate_var = tk.StringVar(value="")
         ttk.Label(
-            images_row, textvariable=self.estimate_var, wraplength=360, justify="left",
+            images_row,
+            textvariable=self.estimate_var,
+            wraplength=360,
+            justify="left",
             foreground=TOKENS.colors.text_muted,
         ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
         self.grid_frame = TwoAxisDesignFrame(
@@ -361,36 +379,50 @@ class ExperimentDesignPanel(ttk.Frame):
         from src.gui.views.prompt_slot_design_frame import PromptSlotDesignFrame
 
         self.prompt_slot_frame = PromptSlotDesignFrame(
-            self, template=self._get_prompt_preview_text, changed=self._notify_design_changed,
-            visible=self._comparison_show_names)
+            self,
+            template=self._get_prompt_preview_text,
+            changed=self._notify_design_changed,
+            visible=self._comparison_show_names,
+        )
         self.prompt_slot_frame.grid(row=11, column=0, sticky="ew", pady=(0, 10))
         self.prompt_slot_frame.grid_remove()
         from src.gui.views.prompt_model_matrix_design_frame import PromptModelMatrixDesignFrame
 
         self.matrix_frame = PromptModelMatrixDesignFrame(
-            self, template=self._get_prompt_preview_text, changed=self._notify_design_changed,
+            self,
+            template=self._get_prompt_preview_text,
+            changed=self._notify_design_changed,
             visible=self._comparison_show_names,
-            models=lambda: sum(bool(var.get()) for var in self.choice_vars.values()))
+            models=lambda: sum(bool(var.get()) for var in self.choice_vars.values()),
+        )
         self.matrix_frame.grid(row=11, column=0, sticky="ew", pady=(0, 10))
         self.matrix_frame.grid_remove()
         from src.gui.views.lora_composition_design_frame import LoraCompositionDesignFrame
 
         self.lora_composition_frame = LoraCompositionDesignFrame(
-            self, prompt=self._get_prompt_preview_text, changed=self._notify_design_changed,
-            visible=self._comparison_show_names, family=self._lora_target_family,
+            self,
+            prompt=self._get_prompt_preview_text,
+            changed=self._notify_design_changed,
+            visible=self._comparison_show_names,
+            family=self._lora_target_family,
             mode=self._lora_visibility_mode,
             loader=getattr(self.learning_controller, "lora_inventory_loader", None),
-            inventory_listener=self._remember_lora_inventory)
+            inventory_listener=self._remember_lora_inventory,
+        )
         self.lora_composition_frame.grid(row=11, column=0, sticky="ew", pady=(0, 10))
         self.lora_composition_frame.grid_remove()
         from src.gui.views.embedding_experiment_design_frame import EmbeddingExperimentDesignFrame
 
         self.embedding_frame = EmbeddingExperimentDesignFrame(
-            self, prompt=self._get_prompt_preview_text, changed=self._notify_design_changed,
-            visible=self._comparison_show_names, family=self._lora_target_family,
+            self,
+            prompt=self._get_prompt_preview_text,
+            changed=self._notify_design_changed,
+            visible=self._comparison_show_names,
+            family=self._lora_target_family,
             fixed=self._embedding_fixed,
             loader=getattr(self.learning_controller, "embedding_inventory_loader", None),
-            inventory_listener=self._remember_embedding_inventory)
+            inventory_listener=self._remember_embedding_inventory,
+        )
         self.embedding_frame.grid(row=11, column=0, sticky="ew", pady=(0, 10))
         self.embedding_frame.grid_remove()
         self.grid_frame.grid_remove()
@@ -491,10 +523,14 @@ class ExperimentDesignPanel(ttk.Frame):
 
         # Feedback
         self.feedback_var = tk.StringVar(value="")
-        self.feedback_label = ttk.Label(self, textvariable=self.feedback_var, foreground="red", wraplength=360)
+        self.feedback_label = ttk.Label(
+            self, textvariable=self.feedback_var, foreground="red", wraplength=360
+        )
         self.feedback_label.grid(row=16, column=0, sticky="w", pady=(0, 10))
         self.cancel_evidence_button = ttk.Button(
-            button_frame, text="Cancel Evidence", state="disabled",
+            button_frame,
+            text="Cancel Evidence",
+            state="disabled",
             command=self._cancel_comparison_evidence,
         )
         self.cancel_evidence_button.grid(row=1, column=0, columnspan=2)
@@ -524,13 +560,23 @@ class ExperimentDesignPanel(ttk.Frame):
         self._on_stage_changed()
         self._suggest_identity()
         for watched in (
-            self.name_var, self.desc_var, self.stage_var, self.variable_var, self.start_var, self.end_var,
-            self.step_var, self.images_var, self.prompt_source_var, self.prompt_pack_var, self.prompt_item_var,
+            self.name_var,
+            self.desc_var,
+            self.stage_var,
+            self.variable_var,
+            self.start_var,
+            self.end_var,
+            self.step_var,
+            self.images_var,
+            self.prompt_source_var,
+            self.prompt_pack_var,
+            self.prompt_item_var,
             self.study_type_var,
         ):
             watched.trace_add("write", self._notify_design_changed)
-        self.feedback_var.trace_add("write", lambda *_: self.feedback_label.configure(
-            foreground=TOKENS.colors.status_error))
+        self.feedback_var.trace_add(
+            "write", lambda *_: self.feedback_label.configure(foreground=TOKENS.colors.status_error)
+        )
         self._built = True
         self._sync_study_presentation()
         self._refresh_estimate()
@@ -555,22 +601,32 @@ class ExperimentDesignPanel(ttk.Frame):
             heading.grid(row=row, column=0, sticky="w", pady=(6, 0))
             self._objective_headings[objective.key] = heading
             row += 1
-            for descriptor in (d for d in study_catalog.STUDIES if d.objective_group == objective.key):
+            for descriptor in (
+                d for d in study_catalog.STUDIES if d.objective_group == objective.key
+            ):
                 if descriptor.slug == "compatibility_probe":
                     choice: ttk.Widget = ttk.Button(
-                        body, text="Compatibility Probe (opens the Model Evidence Catalog)",
+                        body,
+                        text="Compatibility Probe (opens the Model Evidence Catalog)",
                         command=self._open_model_evidence_catalog,
                     )
                 else:
                     choice = ttk.Radiobutton(
-                        body, text=descriptor.label, value=descriptor.label, variable=self.study_type_var,
+                        body,
+                        text=descriptor.label,
+                        value=descriptor.label,
+                        variable=self.study_type_var,
                         command=self._on_study_type_changed,
                     )
                 choice.grid(row=row, column=0, sticky="w", padx=(12, 0))
                 self.objective_choices[descriptor.slug] = choice
                 status = tk.StringVar(value="")
                 label = ttk.Label(
-                    body, textvariable=status, wraplength=340, justify="left", foreground=TOKENS.colors.text_muted
+                    body,
+                    textvariable=status,
+                    wraplength=340,
+                    justify="left",
+                    foreground=TOKENS.colors.text_muted,
                 )
                 label.grid(row=row + 1, column=0, sticky="ew", padx=(32, 0))
                 label.grid_remove()
@@ -636,7 +692,9 @@ class ExperimentDesignPanel(ttk.Frame):
         while widget is not None and getattr(widget, "experiment_panel", None) is not self:
             widget = getattr(widget, "master", None)
         if widget is None:
-            self._say("Open the Model Evidence Catalog from the Learning header to run a Compatibility Probe.")
+            self._say(
+                "Open the Model Evidence Catalog from the Learning header to run a Compatibility Probe."
+            )
             return
         from src.gui.views.model_evidence_window import open_model_evidence
 
@@ -659,7 +717,11 @@ class ExperimentDesignPanel(ttk.Frame):
         live = self._learning_capabilities if self._study_mode == "controlled" else None
         stage = self.stage_var.get() if live is not None else "txt2img"
         return eligible_studies(
-            policy, baseline, get_projected_resources(self.learning_controller), stage=stage, model=model,
+            policy,
+            baseline,
+            get_projected_resources(self.learning_controller),
+            stage=stage,
+            model=model,
             capabilities=live,
         )
 
@@ -682,8 +744,14 @@ class ExperimentDesignPanel(ttk.Frame):
                 elif study is not None and slug == "controlled_variable" and result.variables:
                     text = "You can vary: " + ", ".join(result.variables)
                 if slug == "controlled_variable" and result.unavailable_variables:
-                    skipped = "; ".join(f"{name} ({reason})" for name, reason in result.unavailable_variables)
-                    text = f"{text}\nNot testable here: {skipped}" if text else f"Not testable here: {skipped}"
+                    skipped = "; ".join(
+                        f"{name} ({reason})" for name, reason in result.unavailable_variables
+                    )
+                    text = (
+                        f"{text}\nNot testable here: {skipped}"
+                        if text
+                        else f"Not testable here: {skipped}"
+                    )
                 if study is not None and study.note:
                     text = f"{text}\n{study.note}" if text else study.note
             status.set(text)
@@ -780,14 +848,25 @@ class ExperimentDesignPanel(ttk.Frame):
             images = int(self.images_var.get())
         except (tk.TclError, ValueError):
             images = -1
-        custom = self.custom_prompt_text.get("1.0", tk.END).strip() if self.prompt_source_var.get() == "custom" else ""
+        custom = (
+            self.custom_prompt_text.get("1.0", tk.END).strip()
+            if self.prompt_source_var.get() == "custom"
+            else ""
+        )
         return (
-            self.grid_frame.signature(), images, self.prompt_source_var.get(), self.prompt_pack_var.get(),
-            self.prompt_item_var.get(), custom, getattr(self, "_target_model", None),
+            self.grid_frame.signature(),
+            images,
+            self.prompt_source_var.get(),
+            self.prompt_pack_var.get(),
+            self.prompt_item_var.get(),
+            custom,
+            getattr(self, "_target_model", None),
         )
 
     def _current_experiment(self) -> Any:
-        return getattr(getattr(self.learning_controller, "learning_state", None), "current_experiment", None)
+        return getattr(
+            getattr(self.learning_controller, "learning_state", None), "current_experiment", None
+        )
 
     def _grid_preview_fresh(self) -> bool:
         experiment = self._current_experiment()
@@ -804,7 +883,9 @@ class ExperimentDesignPanel(ttk.Frame):
         self.grid_frame.refresh_summary()
         self._update_policy_buttons()
         if had_preview and not self._grid_preview_fresh():
-            self.feedback_var.set("The grid design changed after Preview; Build Preview again before Run.")
+            self.feedback_var.set(
+                "The grid design changed after Preview; Build Preview again before Run."
+            )
 
     def _enter_grid_mode(self) -> None:
         self.stage_var.set("txt2img")
@@ -861,7 +942,21 @@ class ExperimentDesignPanel(ttk.Frame):
         from src.learning.variable_metadata import get_variable_metadata
 
         previous = self._study_mode
-        self._study_mode = "embedding" if _embedding(self) else "lora_composition" if _lora_composition(self) else "prompt_slot" if _prompt_slot(self) else "grid" if self._is_grid() else "comparison" if self._is_model_comparison() else "matrix" if _matrix(self) else "controlled"
+        self._study_mode = (
+            "embedding"
+            if _embedding(self)
+            else "lora_composition"
+            if _lora_composition(self)
+            else "prompt_slot"
+            if _prompt_slot(self)
+            else "grid"
+            if self._is_grid()
+            else "comparison"
+            if self._is_model_comparison()
+            else "matrix"
+            if _matrix(self)
+            else "controlled"
+        )
         if self._study_mode != "matrix":
             self.matrix_frame.grid_remove()
         if self._study_mode != "prompt_slot":
@@ -875,10 +970,18 @@ class ExperimentDesignPanel(ttk.Frame):
         if self._study_mode != "grid":
             self.grid_frame.grid_remove()
         if previous == "controlled" and self._study_mode != "controlled":
-            self._controlled_design = (self.stage_var.get(), self.variable_var.get(), self.prompt_source_var.get())
+            self._controlled_design = (
+                self.stage_var.get(),
+                self.variable_var.get(),
+                self.prompt_source_var.get(),
+            )
         if self._study_mode in ("prompt_slot", "lora_composition", "embedding"):
             slot_mode = self._study_mode == "prompt_slot"
-            title = {"prompt_slot": "Prompt Slot", "lora_composition": "LoRA Composition", "embedding": "Embedding"}[self._study_mode]
+            title = {
+                "prompt_slot": "Prompt Slot",
+                "lora_composition": "LoRA Composition",
+                "embedding": "Embedding",
+            }[self._study_mode]
             self.stage_var.set("txt2img")
             self.stage_combo.configure(values=("txt2img",), state="disabled")
             self.input_image_frame.grid_remove()
@@ -903,10 +1006,12 @@ class ExperimentDesignPanel(ttk.Frame):
             self._on_comparison_visibility_changed()
             self.name_var.set(f"{title} experiment")
             self._name_auto_generated = False
-            position = {"prompt_slot": "One prompt slot", "lora_composition": "One LoRA position", "embedding": "One embedding position"}[self._study_mode]
-            self.model_target_var.set(
-                f"{position}; registry-verified SDXL txt2img."
-            )
+            position = {
+                "prompt_slot": "One prompt slot",
+                "lora_composition": "One LoRA position",
+                "embedding": "One embedding position",
+            }[self._study_mode]
+            self.model_target_var.set(f"{position}; registry-verified SDXL txt2img.")
         elif self._study_mode == "matrix":
             self._enter_matrix_mode()
         elif self._study_mode == "grid":
@@ -923,7 +1028,9 @@ class ExperimentDesignPanel(ttk.Frame):
             self._on_prompt_source_changed()
             self._show_checklist_widget(get_variable_metadata("Model"))
             self.checklist_frame.configure(text="Models to Compare")
-            self.model_target_var.set("Target-envelope comparison: each model uses its own validated settings and prompt adaptation. Requested seed and geometry are shared; this is not one-variable causal evidence.")
+            self.model_target_var.set(
+                "Target-envelope comparison: each model uses its own validated settings and prompt adaptation. Requested seed and geometry are shared; this is not one-variable causal evidence."
+            )
         else:
             self.stage_combo.configure(values=list_supported_stages(), state="readonly")
             self.prompt_source_combo.configure(state="readonly")
@@ -1065,7 +1172,10 @@ class ExperimentDesignPanel(ttk.Frame):
         pack_path = self._prompt_pack_paths.get(selected_pack)
         payloads = self._load_prompt_payloads_for_pack(pack_path) if pack_path else []
         if (_special(self) or _matrix(self)) and not self._comparison_show_names():
-            payloads = [{**payload, "label": f"Prompt {payload['prompt_index'] + 1}"} for payload in payloads]
+            payloads = [
+                {**payload, "label": f"Prompt {payload['prompt_index'] + 1}"}
+                for payload in payloads
+            ]
         labels = [payload["label"] for payload in payloads]
         self._prompt_option_payloads = {payload["label"]: payload for payload in payloads}
         self.prompt_item_combo.configure(values=labels)
@@ -1118,7 +1228,13 @@ class ExperimentDesignPanel(ttk.Frame):
         """Handle build preview button click."""
         if getattr(self, "_comparison_readiness_busy", False):
             return
-        if not _special(self) and not self._is_model_comparison() and not _matrix(self) and not self._is_grid() and self._learning_capabilities is not None:
+        if (
+            not _special(self)
+            and not self._is_model_comparison()
+            and not _matrix(self)
+            and not self._is_grid()
+            and self._learning_capabilities is not None
+        ):
             try:
                 self._learning_capabilities.require(self.variable_var.get())
             except ValueError as exc:
@@ -1135,14 +1251,36 @@ class ExperimentDesignPanel(ttk.Frame):
 
         # Collect form data
         experiment_data = {
-            **proposal_form_fields(getattr(getattr(self.learning_controller, "learning_state", None), "current_experiment", None)),
-            "study_type": "embedding_experiment" if _embedding(self) else "lora_composition" if _lora_composition(self) else "prompt_slot" if _prompt_slot(self) else "model_comparison" if self._is_model_comparison() else "prompt_model_matrix" if _matrix(self) else "two_axis_grid" if self._is_grid() else "controlled_variable",
+            **proposal_form_fields(
+                getattr(
+                    getattr(self.learning_controller, "learning_state", None),
+                    "current_experiment",
+                    None,
+                )
+            ),
+            "study_type": "embedding_experiment"
+            if _embedding(self)
+            else "lora_composition"
+            if _lora_composition(self)
+            else "prompt_slot"
+            if _prompt_slot(self)
+            else "model_comparison"
+            if self._is_model_comparison()
+            else "prompt_model_matrix"
+            if _matrix(self)
+            else "two_axis_grid"
+            if self._is_grid()
+            else "controlled_variable",
             "prompt_slot": self.prompt_slot_frame.spec() if _prompt_slot(self) else None,
             "prompt_model_matrix": self.matrix_frame.spec() if _matrix(self) else None,
-            "lora_composition": self.lora_composition_frame.spec() if _lora_composition(self) else None,
+            "lora_composition": self.lora_composition_frame.spec()
+            if _lora_composition(self)
+            else None,
             "embedding_experiment": self.embedding_frame.spec() if _embedding(self) else None,
             "grid": self.grid_frame.spec() if self._is_grid() else None,
-            "selected_models": [choice for choice, var in self.choice_vars.items() if var.get()] if self._is_model_comparison() or _matrix(self) else [],
+            "selected_models": [choice for choice, var in self.choice_vars.items() if var.get()]
+            if self._is_model_comparison() or _matrix(self)
+            else [],
             "name": self.name_var.get().strip(),
             "description": self.desc_var.get().strip(),
             "stage": self.stage_var.get(),
@@ -1215,7 +1353,9 @@ class ExperimentDesignPanel(ttk.Frame):
             return
         _call(self, "_mark_validation_failed", "")
 
-        if (self._is_model_comparison() or _matrix(self)) and hasattr(self.learning_controller, "prepare_model_comparison_evidence"):
+        if (self._is_model_comparison() or _matrix(self)) and hasattr(
+            self.learning_controller, "prepare_model_comparison_evidence"
+        ):
             self._start_comparison_evidence(experiment_data)
             return
         self._apply_experiment_preview(experiment_data)
@@ -1239,7 +1379,8 @@ class ExperimentDesignPanel(ttk.Frame):
                 )
                 _speak(
                     self,
-                    guidance or "Experiment definition and plan built successfully. Nothing is queued yet.",
+                    guidance
+                    or "Experiment definition and plan built successfully. Nothing is queued yet.",
                     ok=True,
                 )
                 if self._is_model_comparison():
@@ -1247,26 +1388,43 @@ class ExperimentDesignPanel(ttk.Frame):
                     from src.learning.model_comparison import preview_summary
 
                     _speak(self, "Model Comparison preview ready", ok=True)
-                    self.summary_var.set(preview_summary(thaw_snapshot(
-                        self.learning_controller.learning_state.current_experiment.execution_snapshot_json),
-                        show_names=self._comparison_show_names()))
+                    self.summary_var.set(
+                        preview_summary(
+                            thaw_snapshot(
+                                self.learning_controller.learning_state.current_experiment.execution_snapshot_json
+                            ),
+                            show_names=self._comparison_show_names(),
+                        )
+                    )
                     self._update_policy_buttons()
                 if _matrix(self):
                     from src.learning.experiment_execution import thaw_snapshot
                     from src.learning.prompt_model_matrix import preview_summary as matrix_summary
 
-                    _speak(self, "Prompt x Model Matrix preview ready; Run queues every cell once.", ok=True)
-                    self.summary_var.set(matrix_summary(thaw_snapshot(
-                        self._current_experiment().execution_snapshot_json),
-                        show_names=self._comparison_show_names()))
+                    _speak(
+                        self,
+                        "Prompt x Model Matrix preview ready; Run queues every cell once.",
+                        ok=True,
+                    )
+                    self.summary_var.set(
+                        matrix_summary(
+                            thaw_snapshot(self._current_experiment().execution_snapshot_json),
+                            show_names=self._comparison_show_names(),
+                        )
+                    )
                     self._update_policy_buttons()
                 if self._is_grid():
                     from src.learning.experiment_execution import thaw_snapshot
                     from src.learning.two_axis_grid import preview_summary as grid_summary
 
-                    _speak(self, "Two-Axis Grid preview ready; Run queues every cell once.", ok=True)
-                    self.summary_var.set(grid_summary(thaw_snapshot(
-                        self._current_experiment().execution_snapshot_json)))
+                    _speak(
+                        self, "Two-Axis Grid preview ready; Run queues every cell once.", ok=True
+                    )
+                    self.summary_var.set(
+                        grid_summary(
+                            thaw_snapshot(self._current_experiment().execution_snapshot_json)
+                        )
+                    )
                     self._grid_preview_signature = self._grid_signature()
                     self._update_policy_buttons()
                 _call(self, "_mark_preview_built")
@@ -1283,10 +1441,14 @@ class ExperimentDesignPanel(ttk.Frame):
     def _comparison_selection(self):
         from src.learning.resource_access import get_projected_resources
 
-        return (self.study_type_var.get(), self.prompt_pack_var.get(), self.prompt_item_var.get(),
-                tuple(name for name, var in self.choice_vars.items() if var.get()),
-                repr(get_projected_resources(self.learning_controller).get("models", [])),
-                self._comparison_show_names())
+        return (
+            self.study_type_var.get(),
+            self.prompt_pack_var.get(),
+            self.prompt_item_var.get(),
+            tuple(name for name, var in self.choice_vars.items() if var.get()),
+            repr(get_projected_resources(self.learning_controller).get("models", [])),
+            self._comparison_show_names(),
+        )
 
     def _comparison_show_names(self) -> bool:
         from src.state.content_visibility import (
@@ -1295,14 +1457,19 @@ class ExperimentDesignPanel(ttk.Frame):
         )
 
         state = self._resource_state
-        return normalize_content_visibility_mode(getattr(state, "content_visibility_mode", None)) is ContentVisibilityMode.NSFW
+        return (
+            normalize_content_visibility_mode(getattr(state, "content_visibility_mode", None))
+            is ContentVisibilityMode.NSFW
+        )
 
     def _on_comparison_visibility_changed(self) -> None:
         self._cancel_comparison_evidence()
         if _special(self) or _matrix(self):
             current = self._get_selected_prompt_payload() or {}
             (self.matrix_frame if _matrix(self) else self._special_frame()).refresh_visibility()
-            self.custom_prompt_text.tag_configure("slot_hidden", elide=not self._comparison_show_names())
+            self.custom_prompt_text.tag_configure(
+                "slot_hidden", elide=not self._comparison_show_names()
+            )
             self.custom_prompt_text.tag_add("slot_hidden", "1.0", tk.END)
             self._refresh_prompt_choices()
             for label, payload in self._prompt_option_payloads.items():
@@ -1312,7 +1479,9 @@ class ExperimentDesignPanel(ttk.Frame):
             return
         if not self._is_model_comparison():
             return
-        self.feedback_var.set("Content visibility changed; rebuild Preview if evidence work was interrupted")
+        self.feedback_var.set(
+            "Content visibility changed; rebuild Preview if evidence work was interrupted"
+        )
         experiment = self.learning_controller.learning_state.current_experiment
         if experiment is not None and experiment.execution_snapshot_json:
             from src.learning.experiment_execution import thaw_snapshot
@@ -1320,7 +1489,9 @@ class ExperimentDesignPanel(ttk.Frame):
 
             snapshot = thaw_snapshot(experiment.execution_snapshot_json)
             if snapshot.get("study_type") == "model_comparison":
-                self.summary_var.set(preview_summary(snapshot, show_names=self._comparison_show_names()))
+                self.summary_var.set(
+                    preview_summary(snapshot, show_names=self._comparison_show_names())
+                )
 
     def _start_comparison_evidence(self, data):
         import copy
@@ -1329,15 +1500,23 @@ class ExperimentDesignPanel(ttk.Frame):
         from src.learning.resource_access import get_projected_resources
 
         selection = self._comparison_selection()
-        resources = copy.deepcopy(get_projected_resources(self.learning_controller).get("models", []))
+        resources = copy.deepcopy(
+            get_projected_resources(self.learning_controller).get("models", [])
+        )
         prepare = self.learning_controller.prepare_model_comparison_evidence
         self._comparison_readiness_busy = True
-        self.feedback_var.set("Checking selected checkpoint evidence; first use may read multi-GB files. Cancel Evidence stops this work.")
+        self.feedback_var.set(
+            "Checking selected checkpoint evidence; first use may read multi-GB files. Cancel Evidence stops this work."
+        )
         self.cancel_evidence_button.configure(state="normal")
         self.cancel_evidence_button.grid()
         self._update_policy_buttons()
         show_names = self._comparison_show_names()
-        task = ComparisonEvidenceTask(lambda **kwargs: prepare(data["selected_models"], resources, show_names=show_names, **kwargs))
+        task = ComparisonEvidenceTask(
+            lambda **kwargs: prepare(
+                data["selected_models"], resources, show_names=show_names, **kwargs
+            )
+        )
         self._comparison_evidence_task = task
 
         def poll():
@@ -1357,7 +1536,9 @@ class ExperimentDesignPanel(ttk.Frame):
                     self.cancel_evidence_button.configure(state="disabled")
                     self.cancel_evidence_button.grid_remove()
                     if task.cancelled():
-                        self.feedback_var.set("Evidence work cancelled, timed out, or selection changed; rebuild Preview")
+                        self.feedback_var.set(
+                            "Evidence work cancelled, timed out, or selection changed; rebuild Preview"
+                        )
                     elif kind == "error":
                         self.feedback_var.set(value)
                     else:
@@ -1378,7 +1559,9 @@ class ExperimentDesignPanel(ttk.Frame):
     def destroy(self):
         self._cancel_comparison_evidence()
         if self._resource_state is not None and hasattr(self._resource_state, "unsubscribe"):
-            self._resource_state.unsubscribe("content_visibility_mode", self._on_comparison_visibility_changed)
+            self._resource_state.unsubscribe(
+                "content_visibility_mode", self._on_comparison_visibility_changed
+            )
         poll_id = getattr(self, "_comparison_poll_id", None)
         if poll_id:
             self.after_cancel(poll_id)
@@ -1431,23 +1614,42 @@ class ExperimentDesignPanel(ttk.Frame):
         lora = tuple(
             get(getattr(self, name, None))
             for name in (
-                "lora_mode_var", "lora_selector_var", "lora_start_var", "lora_end_var", "lora_step_var",
+                "lora_mode_var",
+                "lora_selector_var",
+                "lora_start_var",
+                "lora_end_var",
+                "lora_step_var",
                 "lora_fixed_strength_var",
             )
         )
-        loras = tuple(sorted(name for name, var in getattr(self, "lora_choice_vars", {}).items() if get(var)))
+        loras = tuple(
+            sorted(name for name, var in getattr(self, "lora_choice_vars", {}).items() if get(var))
+        )
         return (
-            self.study_type_var.get(), self.name_var.get().strip(), self.desc_var.get().strip(),
-            self.stage_var.get(), self.variable_var.get(), self.input_image_var.get().strip(),
-            get(self.start_var), get(self.end_var), get(self.step_var), get(self.images_var),
-            self.prompt_source_var.get(), self.prompt_pack_var.get(), self.prompt_item_var.get(), custom,
+            self.study_type_var.get(),
+            self.name_var.get().strip(),
+            self.desc_var.get().strip(),
+            self.stage_var.get(),
+            self.variable_var.get(),
+            self.input_image_var.get().strip(),
+            get(self.start_var),
+            get(self.end_var),
+            get(self.step_var),
+            get(self.images_var),
+            self.prompt_source_var.get(),
+            self.prompt_pack_var.get(),
+            self.prompt_item_var.get(),
+            custom,
             tuple(sorted(name for name, var in self.choice_vars.items() if get(var))),
-            lora, loras, self.grid_frame.signature() if self._is_grid() else None,
+            lora,
+            loras,
+            self.grid_frame.signature() if self._is_grid() else None,
             self.prompt_slot_frame.signature() if _prompt_slot(self) else None,
             self.matrix_frame.signature() if _matrix(self) else None,
             self.lora_composition_frame.signature() if _lora_composition(self) else None,
             self.embedding_frame.signature() if _embedding(self) else None,
-            getattr(self, "_target_model", None), self._baseline_signature(),
+            getattr(self, "_target_model", None),
+            self._baseline_signature(),
         )
 
     def _baseline_signature(self) -> str:
@@ -1462,7 +1664,10 @@ class ExperimentDesignPanel(ttk.Frame):
         A Preview built elsewhere (no recorded signature) cannot be judged, so it is not called stale.
         """
         experiment = self._current_experiment()
-        if not getattr(experiment, "execution_snapshot_json", "") or self._preview_signature is None:
+        if (
+            not getattr(experiment, "execution_snapshot_json", "")
+            or self._preview_signature is None
+        ):
             return False
         return bool(self._preview_signature != self.design_signature())
 
@@ -1483,7 +1688,9 @@ class ExperimentDesignPanel(ttk.Frame):
         images = get(self.images_var, 1) or 1
         if _special(self):
             count = len(self._special_frame().spec()["candidates"])
-            self.estimate_var.set(f"{count} candidates x {images} images = {count * int(images)} requested images (maximum 24)")
+            self.estimate_var.set(
+                f"{count} candidates x {images} images = {count * int(images)} requested images (maximum 24)"
+            )
             self._update_policy_buttons()
             return
         if _matrix(self):
@@ -1493,7 +1700,9 @@ class ExperimentDesignPanel(ttk.Frame):
             models = sum(bool(get(var)) for var in self.choice_vars.values())
             try:
                 cells, total = matrix_plan(prompts, models, int(images))
-                self.estimate_var.set(f"{prompts} prompts x {models} models = {cells} cells x {images} images = {total} requested images (maximum 36)")
+                self.estimate_var.set(
+                    f"{prompts} prompts x {models} models = {cells} cells x {images} images = {total} requested images (maximum 36)"
+                )
             except (ValueError, TypeError) as exc:
                 self.estimate_var.set(str(exc))
             self._update_policy_buttons()
@@ -1506,10 +1715,18 @@ class ExperimentDesignPanel(ttk.Frame):
                 grid_cells = plan_summary({"grid": self.grid_frame.spec()}, int(images))[0]
             except (ValueError, TypeError, KeyError):
                 grid_cells = None
-        meta = None if self._is_grid() or self._is_model_comparison() else get_variable_metadata(self.variable_var.get())
+        meta = (
+            None
+            if self._is_grid() or self._is_model_comparison()
+            else get_variable_metadata(self.variable_var.get())
+        )
         selected = [name for name, var in self.choice_vars.items() if get(var)]
         estimate = estimate_design(
-            study_type="model_comparison" if self._is_model_comparison() else "two_axis_grid" if self._is_grid() else "controlled_variable",
+            study_type="model_comparison"
+            if self._is_model_comparison()
+            else "two_axis_grid"
+            if self._is_grid()
+            else "controlled_variable",
             value_type=meta.value_type if meta else "",
             images_per_value=int(images),
             start=float(get(self.start_var, 0.0) or 0.0),
@@ -1517,7 +1734,9 @@ class ExperimentDesignPanel(ttk.Frame):
             step=float(get(self.step_var, 0.0) or 0.0),
             selected_items=selected,
             lora_comparison=get(getattr(self, "lora_mode_var", None)) == "comparison",
-            selected_loras=[name for name, var in getattr(self, "lora_choice_vars", {}).items() if get(var)],
+            selected_loras=[
+                name for name, var in getattr(self, "lora_choice_vars", {}).items() if get(var)
+            ],
             strength_start=float(get(getattr(self, "lora_start_var", None), 0.0) or 0.0),
             strength_end=float(get(getattr(self, "lora_end_var", None), 0.0) or 0.0),
             strength_step=float(get(getattr(self, "lora_step_var", None), 0.0) or 0.0),
@@ -1537,7 +1756,9 @@ class ExperimentDesignPanel(ttk.Frame):
         """The catalog study the Design page is on: the chosen entry, or the reopened probe session's."""
         if self._restored_probe:
             return "compatibility_probe"
-        descriptor = next((d for d in study_catalog.STUDIES if d.label == self.study_type_var.get()), None)
+        descriptor = next(
+            (d for d in study_catalog.STUDIES if d.label == self.study_type_var.get()), None
+        )
         return descriptor.slug if descriptor is not None else "controlled_variable"
 
     def _sync_study_presentation(self) -> None:
@@ -1561,7 +1782,13 @@ class ExperimentDesignPanel(ttk.Frame):
             self._say("The grid design changed after Preview; Build Preview again before Run.")
             self._update_policy_buttons()
             return 0
-        if not _special(self) and not self._is_model_comparison() and not _matrix(self) and not self._is_grid() and self._learning_capabilities is not None:
+        if (
+            not _special(self)
+            and not self._is_model_comparison()
+            and not _matrix(self)
+            and not self._is_grid()
+            and self._learning_capabilities is not None
+        ):
             try:
                 self._learning_capabilities.require(self.variable_var.get())
             except ValueError as exc:
@@ -1589,9 +1816,14 @@ class ExperimentDesignPanel(ttk.Frame):
         sent = admitted() - before
         if sent > 0:
             noun = "job" if sent == 1 else "jobs"
-            self._say(f"Sent {sent} {noun} to the queue. Generation starts when the queue reaches them.", ok=True)
+            self._say(
+                f"Sent {sent} {noun} to the queue. Generation starts when the queue reaches them.",
+                ok=True,
+            )
         else:
-            self._say("Nothing new was queued. Build a Preview first, or the variants already have jobs.")
+            self._say(
+                "Nothing new was queued. Build a Preview first, or the variants already have jobs."
+            )
         return sent
 
     def _on_run_experiment(self) -> None:
@@ -1624,14 +1856,26 @@ class ExperimentDesignPanel(ttk.Frame):
             return None
 
         if data.get("study_type") == "prompt_slot":
-            return self.prompt_slot_frame.validation_error(int(data.get("images_per_value", 0))) or None
+            return (
+                self.prompt_slot_frame.validation_error(int(data.get("images_per_value", 0)))
+                or None
+            )
         if data.get("study_type") == "prompt_model_matrix":
-            return self.matrix_frame.validation_error(
-                int(data.get("images_per_value", 0)), len(data.get("selected_models") or [])) or None
+            return (
+                self.matrix_frame.validation_error(
+                    int(data.get("images_per_value", 0)), len(data.get("selected_models") or [])
+                )
+                or None
+            )
         if data.get("study_type") == "lora_composition":
-            return self.lora_composition_frame.validation_error(int(data.get("images_per_value", 0))) or None
+            return (
+                self.lora_composition_frame.validation_error(int(data.get("images_per_value", 0)))
+                or None
+            )
         if data.get("study_type") == "embedding_experiment":
-            return self.embedding_frame.validation_error(int(data.get("images_per_value", 0))) or None
+            return (
+                self.embedding_frame.validation_error(int(data.get("images_per_value", 0))) or None
+            )
         if data.get("study_type") == "two_axis_grid":
             from src.learning.two_axis_grid import plan_summary
 
@@ -1724,7 +1968,10 @@ class ExperimentDesignPanel(ttk.Frame):
         self._update_policy_buttons()
         if not variable_name:
             return
-        if self._learning_capabilities is not None and variable_name not in self._learning_capabilities.variables:
+        if (
+            self._learning_capabilities is not None
+            and variable_name not in self._learning_capabilities.variables
+        ):
             self.feedback_var.set(self._learning_capabilities.unavailable_text(variable_name))
             return
 
@@ -1792,7 +2039,9 @@ class ExperimentDesignPanel(ttk.Frame):
         widget: tk.Misc | None = self
         while widget is not None:
             parent = getattr(widget, "master", None)
-            if isinstance(parent, ttk.Notebook) and str(parent.tk.call(str(parent), "select")) != str(widget):
+            if isinstance(parent, ttk.Notebook) and str(
+                parent.tk.call(str(parent), "select")
+            ) != str(widget):
                 return False
             widget = parent
         return True
@@ -1883,7 +2132,10 @@ class ExperimentDesignPanel(ttk.Frame):
             return
         if controller is not None and callable(getattr(controller, "authoring_baseline", None)):
             capability = live_capabilities(
-                controller, stage, policy=policy, model=self._target_model,
+                controller,
+                stage,
+                policy=policy,
+                model=self._target_model,
                 baseline=controller.authoring_baseline(),
             )
         else:
@@ -1891,11 +2143,17 @@ class ExperimentDesignPanel(ttk.Frame):
         self._learning_capabilities = capability
         if editor is not None:
             editor.refresh()
-        stages = [s for s in list_supported_stages() if s in policy.stages and
-                  (s not in {"adetailer", "upscale"} or policy.feature(s, s).supported)]
+        stages = [
+            s
+            for s in list_supported_stages()
+            if s in policy.stages
+            and (s not in {"adetailer", "upscale"} or policy.feature(s, s).supported)
+        ]
         self.stage_combo.configure(values=stages)
         self.variable_combo.configure(values=capability.variables)
-        self.model_target_var.set(capability.target + ("\n" + capability.guidance if capability.guidance else ""))
+        self.model_target_var.set(
+            capability.target + ("\n" + capability.guidance if capability.guidance else "")
+        )
         if self.variable_var.get() and self.variable_var.get() not in capability.variables:
             self.feedback_var.set(capability.unavailable_text(self.variable_var.get()))
             self.variable_var.set("")
@@ -1904,6 +2162,7 @@ class ExperimentDesignPanel(ttk.Frame):
         self._update_policy_buttons()
         if self.variable_var.get() == "Model":
             from src.learning.variable_metadata import get_variable_metadata
+
             selected = {name for name, value in self.choice_vars.items() if value.get()}
             self._populate_checklist(get_variable_metadata("Model"))
             for name, value in self.choice_vars.items():
@@ -2017,7 +2276,9 @@ class ExperimentDesignPanel(ttk.Frame):
 
     def _update_policy_buttons(self) -> None:
         if getattr(self, "_comparison_readiness_busy", False):
-            self._set_build_readiness("Checking checkpoint evidence; wait for it or use Cancel Evidence.")
+            self._set_build_readiness(
+                "Checking checkpoint evidence; wait for it or use Cancel Evidence."
+            )
             self.run_button.configure(state="disabled")
             return
         if _special(self):
@@ -2025,16 +2286,27 @@ class ExperimentDesignPanel(ttk.Frame):
             experiment = self._current_experiment()
             from src.learning.model_comparison import study_type
 
-            frozen = bool(getattr(experiment, "execution_snapshot_json", "")) and study_type(experiment) == (
-                "embedding_experiment" if _embedding(self) else "lora_composition" if _lora_composition(self) else "prompt_slot")
-            self.run_button.configure(state="normal" if frozen and not self.preview_is_stale() else "disabled")
+            frozen = bool(getattr(experiment, "execution_snapshot_json", "")) and study_type(
+                experiment
+            ) == (
+                "embedding_experiment"
+                if _embedding(self)
+                else "lora_composition"
+                if _lora_composition(self)
+                else "prompt_slot"
+            )
+            self.run_button.configure(
+                state="normal" if frozen and not self.preview_is_stale() else "disabled"
+            )
             return
         if _matrix(self):
             self._set_build_readiness(self._checked(self._matrix_readiness))
             from src.learning.prompt_model_matrix import is_matrix
 
             frozen = is_matrix(self._current_experiment())
-            self.run_button.configure(state="normal" if frozen and not self.preview_is_stale() else "disabled")
+            self.run_button.configure(
+                state="normal" if frozen and not self.preview_is_stale() else "disabled"
+            )
             return
         if self._is_grid():
             self._set_build_readiness(self.grid_frame.validation_error() or "")
@@ -2043,12 +2315,20 @@ class ExperimentDesignPanel(ttk.Frame):
         if self._is_model_comparison():
             valid = sum(bool(var.get()) for var in self.choice_vars.values()) >= 2
             self._set_build_readiness("" if valid else "Choose at least two models to compare.")
-            experiment = getattr(getattr(self.learning_controller, "learning_state", None), "current_experiment", None)
-            self.run_button.configure(state="normal" if getattr(experiment, "execution_snapshot_json", "") else "disabled")
+            experiment = getattr(
+                getattr(self.learning_controller, "learning_state", None),
+                "current_experiment",
+                None,
+            )
+            self.run_button.configure(
+                state="normal" if getattr(experiment, "execution_snapshot_json", "") else "disabled"
+            )
             return
         capability = self._learning_capabilities
         if capability is None:
-            if getattr(self, "baseline_editor", None) is not None and getattr(self, "_built", False):
+            if getattr(self, "baseline_editor", None) is not None and getattr(
+                self, "_built", False
+            ):
                 self._set_build_readiness("Choose a model in the Learning baseline first.")
                 self.run_button.configure(state="disabled")
             return
@@ -2111,11 +2391,26 @@ class ExperimentDesignPanel(ttk.Frame):
         if meta.resource_key and self.learning_controller:
             choices, mapping = get_resource_choices(self.learning_controller, meta.resource_key)
             self._choice_display_map = dict(mapping)
-        if meta.name == "model" and self._target_policy is not None and not self._is_model_comparison():
+        if (
+            meta.name == "model"
+            and self._target_policy is not None
+            and not self._is_model_comparison()
+        ):
             target = policy_context(self._target_policy, self._target_model, self.stage_var.get())
-            choices = [choice for choice in choices if compatible_context(target, policy_context(
-                resolve_policy(self._choice_display_map.get(choice, choice), self.learning_controller),
-                self._choice_display_map.get(choice, choice), self.stage_var.get()))]
+            choices = [
+                choice
+                for choice in choices
+                if compatible_context(
+                    target,
+                    policy_context(
+                        resolve_policy(
+                            self._choice_display_map.get(choice, choice), self.learning_controller
+                        ),
+                        self._choice_display_map.get(choice, choice),
+                        self.stage_var.get(),
+                    ),
+                )
+            ]
 
         if not choices:
             # No choices available
@@ -2189,6 +2484,7 @@ class ExperimentDesignPanel(ttk.Frame):
             return
         self._cancel_comparison_evidence()
         from src.learning.variable_metadata import get_variable_metadata
+
         if self._is_model_comparison() or _matrix(self):
             selected = {name for name, value in self.choice_vars.items() if value.get()}
             self._populate_checklist(get_variable_metadata("Model"))
@@ -2257,7 +2553,9 @@ class ExperimentDesignPanel(ttk.Frame):
         if _embedding(self):
             self.embedding_frame.sync_baseline()
         if _special(self) or _matrix(self):
-            self.custom_prompt_text.tag_configure("slot_hidden", elide=not self._comparison_show_names())
+            self.custom_prompt_text.tag_configure(
+                "slot_hidden", elide=not self._comparison_show_names()
+            )
             self.custom_prompt_text.tag_add("slot_hidden", "1.0", tk.END)
         self._sync_named_slots()
         self._refresh_identity_preview()
@@ -2273,7 +2571,11 @@ class ExperimentDesignPanel(ttk.Frame):
 
     def _get_prompt_preview_text(self) -> str:
         if self.prompt_source_var.get() == "custom":
-            return self.custom_prompt_text.get("1.0", "end-1c") if _special(self) or _matrix(self) else self.custom_prompt_text.get("1.0", tk.END).strip()
+            return (
+                self.custom_prompt_text.get("1.0", "end-1c")
+                if _special(self) or _matrix(self)
+                else self.custom_prompt_text.get("1.0", tk.END).strip()
+            )
         selected_prompt = self._get_selected_prompt_payload()
         if selected_prompt:
             return str(selected_prompt.get("prompt_text", "") or "")
@@ -2449,9 +2751,13 @@ class ExperimentDesignPanel(ttk.Frame):
                 loras = self.learning_controller._get_current_loras(
                     prompt_workspace_state_override=override
                 )
-                available_loras = [lora["name"] for lora in loras if self._learning_capabilities is None
-                                   or not self._target_policy.qualified
-                                   or lora["name"] in self._learning_capabilities.lora_candidates]
+                available_loras = [
+                    lora["name"]
+                    for lora in loras
+                    if self._learning_capabilities is None
+                    or not self._target_policy.qualified
+                    or lora["name"] in self._learning_capabilities.lora_candidates
+                ]
             except Exception:
                 pass
 
@@ -2551,9 +2857,13 @@ class ExperimentDesignPanel(ttk.Frame):
                 loras = self.learning_controller._get_current_loras(
                     prompt_workspace_state_override=override
                 )
-                available_loras = [lora["name"] for lora in loras if self._learning_capabilities is None
-                                   or not self._target_policy.qualified
-                                   or lora["name"] in self._learning_capabilities.lora_candidates]
+                available_loras = [
+                    lora["name"]
+                    for lora in loras
+                    if self._learning_capabilities is None
+                    or not self._target_policy.qualified
+                    or lora["name"] in self._learning_capabilities.lora_candidates
+                ]
             except Exception:
                 pass
 
@@ -2652,9 +2962,14 @@ class ExperimentDesignPanel(ttk.Frame):
 
         self._restored_probe = study_type(experiment) == "compatibility_probe"
         self.study_type_var.set(
-            {"model_comparison": "Model Comparison", "two_axis_grid": "Two-Axis Grid", "prompt_slot": "Prompt Slot", "lora_composition": "LoRA Composition", "embedding_experiment": "Embedding", "prompt_model_matrix": "Prompt x Model Matrix"}.get(
-                study_type(experiment), "Controlled Variable"
-            )
+            {
+                "model_comparison": "Model Comparison",
+                "two_axis_grid": "Two-Axis Grid",
+                "prompt_slot": "Prompt Slot",
+                "lora_composition": "LoRA Composition",
+                "embedding_experiment": "Embedding",
+                "prompt_model_matrix": "Prompt x Model Matrix",
+            }.get(study_type(experiment), "Controlled Variable")
         )
         self.name_var.set(str(getattr(experiment, "name", "") or ""))
         self.desc_var.set(str(getattr(experiment, "description", "") or ""))
@@ -2694,52 +3009,97 @@ class ExperimentDesignPanel(ttk.Frame):
         if _matrix(self):
             from src.learning.experiment_execution import thaw_snapshot
 
-            frozen = (thaw_snapshot(experiment.execution_snapshot_json).get("prompt_model_matrix")
-                      if getattr(experiment, "execution_snapshot_json", "") else None)
+            frozen = (
+                thaw_snapshot(experiment.execution_snapshot_json).get("prompt_model_matrix")
+                if getattr(experiment, "execution_snapshot_json", "")
+                else None
+            )
             spec = dict(metadata.get("prompt_model_matrix") or {})
             if frozen:
-                spec.update(slot=frozen["slot"], fixed_slots=frozen["fixed_slots"],
-                            candidates=[prompt["value"] for prompt in frozen["prompts"]])
-            self.matrix_frame.load(spec, frozen_template=frozen["template"] if frozen and prompt_source == "pack" else None)
+                spec.update(
+                    slot=frozen["slot"],
+                    fixed_slots=frozen["fixed_slots"],
+                    candidates=[prompt["value"] for prompt in frozen["prompts"]],
+                )
+            self.matrix_frame.load(
+                spec,
+                frozen_template=frozen["template"] if frozen and prompt_source == "pack" else None,
+            )
         if _lora_composition(self):
             from src.learning.experiment_execution import thaw_snapshot
 
-            frozen = (thaw_snapshot(experiment.execution_snapshot_json).get("lora_composition")
-                      if getattr(experiment, "execution_snapshot_json", "") else None)
+            frozen = (
+                thaw_snapshot(experiment.execution_snapshot_json).get("lora_composition")
+                if getattr(experiment, "execution_snapshot_json", "")
+                else None
+            )
             spec = dict(metadata.get("lora_composition") or {})
             if frozen:
-                spec.update(operation=frozen["operation"], original=frozen["original"],
-                            candidates=[{"name": c["name"], "weight": c["weight"]} for c in frozen["candidates"]])
+                spec.update(
+                    operation=frozen["operation"],
+                    original=frozen["original"],
+                    candidates=[
+                        {"name": c["name"], "weight": c["weight"]} for c in frozen["candidates"]
+                    ],
+                )
             self.lora_composition_frame.invalidate()
             self.lora_composition_frame.load(spec)
         if _embedding(self):
             from src.learning.experiment_execution import thaw_snapshot
 
-            frozen = (thaw_snapshot(experiment.execution_snapshot_json).get("embedding_experiment")
-                      if getattr(experiment, "execution_snapshot_json", "") else None)
+            frozen = (
+                thaw_snapshot(experiment.execution_snapshot_json).get("embedding_experiment")
+                if getattr(experiment, "execution_snapshot_json", "")
+                else None
+            )
             spec = dict(metadata.get("embedding_experiment") or {})
             if frozen:
-                spec.update(operation=frozen["operation"], channel=frozen["channel"], original=frozen["original"],
-                            candidates=[{"name": c["name"], "weight": c["weight"]} for c in frozen["candidates"]])
+                spec.update(
+                    operation=frozen["operation"],
+                    channel=frozen["channel"],
+                    original=frozen["original"],
+                    candidates=[
+                        {"name": c["name"], "weight": c["weight"]} for c in frozen["candidates"]
+                    ],
+                )
             self.embedding_frame.invalidate()
             self.embedding_frame.load(spec)
         if _prompt_slot(self):
             from src.learning.experiment_execution import thaw_snapshot
 
-            frozen = (thaw_snapshot(experiment.execution_snapshot_json).get("prompt_slot")
-                      if getattr(experiment, "execution_snapshot_json", "") else None)
+            frozen = (
+                thaw_snapshot(experiment.execution_snapshot_json).get("prompt_slot")
+                if getattr(experiment, "execution_snapshot_json", "")
+                else None
+            )
             spec = dict(metadata.get("prompt_slot") or {})
             if frozen:
-                spec.update(slot=frozen["slot"], fixed_slots=frozen["fixed_slots"],
-                            candidates=[candidate["value"] for candidate in frozen["candidates"]])
-            self.prompt_slot_frame.load(spec, frozen_template=frozen["template"] if frozen and prompt_source == "pack" else None)
+                spec.update(
+                    slot=frozen["slot"],
+                    fixed_slots=frozen["fixed_slots"],
+                    candidates=[candidate["value"] for candidate in frozen["candidates"]],
+                )
+            self.prompt_slot_frame.load(
+                spec,
+                frozen_template=frozen["template"] if frozen and prompt_source == "pack" else None,
+            )
         if self._is_grid():
             self.grid_frame.load(metadata.get("grid"))
             self._grid_preview_signature = (
-                self._grid_signature() if getattr(experiment, "execution_snapshot_json", "") else None
+                self._grid_signature()
+                if getattr(experiment, "execution_snapshot_json", "")
+                else None
             )
             self._update_policy_buttons()
-        selected_items = {str(item) for item in metadata.get("selected_models" if self._is_model_comparison() or _matrix(self) else "selected_items", [])}
+        selected_items = {
+            str(item)
+            for item in metadata.get(
+                "selected_models"
+                if self._is_model_comparison() or _matrix(self)
+                else "selected_items",
+                [],
+            )
+        }
         for item, var in self.choice_vars.items():
             var.set(item in selected_items)
         self._name_auto_generated = False

@@ -259,8 +259,12 @@ class OperatorReadinessService:
                 "python_runtime",
                 "Python runtime",
                 "StableNew requires the standard-GIL Python 3.14 build.",
-                (f"Detected {detected} free-threaded build; the free-threaded build is unsupported.",),
-                ("Launch StableNew with the standard (GIL) Python 3.14 build, then refresh readiness.",),
+                (
+                    f"Detected {detected} free-threaded build; the free-threaded build is unsupported.",
+                ),
+                (
+                    "Launch StableNew with the standard (GIL) Python 3.14 build, then refresh readiness.",
+                ),
                 "sysconfig.Py_GIL_DISABLED",
             )
         if (major, minor) == SUPPORTED_PYTHON_MINOR and self._jit_enabled_provider():
@@ -269,7 +273,9 @@ class OperatorReadinessService:
                 "Python runtime",
                 "StableNew does not support the experimental Python JIT.",
                 (f"Detected {detected} with the experimental JIT enabled (PYTHON_JIT).",),
-                ("Unset PYTHON_JIT (or set it to 0) and relaunch StableNew, then refresh readiness.",),
+                (
+                    "Unset PYTHON_JIT (or set it to 0) and relaunch StableNew, then refresh readiness.",
+                ),
                 "sys._jit",
             )
         if (major, minor) == SUPPORTED_PYTHON_MINOR:
@@ -368,7 +374,11 @@ class OperatorReadinessService:
             return None
         trigger = gpu.get("trigger") if isinstance(gpu.get("trigger"), dict) else {}
         host = gpu.get("host_evidence") if isinstance(gpu.get("host_evidence"), dict) else {}
-        refusal = gpu.get("last_release_refusal") if isinstance(gpu.get("last_release_refusal"), dict) else None
+        refusal = (
+            gpu.get("last_release_refusal")
+            if isinstance(gpu.get("last_release_refusal"), dict)
+            else None
+        )
         reasons = [
             f"Incident {gpu.get('incident_id')}: {gpu.get('evidence_class')} "
             f"(host GPU query: {host.get('reason') or 'unavailable'}; "
@@ -381,7 +391,9 @@ class OperatorReadinessService:
         if refusal is not None:
             reasons.append(f"Last release attempt was refused: {gpu_release_message(refusal)}")
         if gpu.get("persisted") is False:
-            reasons.append("The quarantine could not be saved and will not survive an application restart.")
+            reasons.append(
+                "The quarantine could not be saved and will not survive an application restart."
+            )
         return _action_record(
             "gpu_device",
             "GPU device",
@@ -629,7 +641,9 @@ class OperatorReadinessService:
             display_name="Offline AI Assist",
             state=state,
             summary=f"{status.summary} {egress}{last}",
-            blocking_reasons=status.blockers if state is OperatorReadinessState.ACTION_REQUIRED else (),
+            blocking_reasons=status.blockers
+            if state is OperatorReadinessState.ACTION_REQUIRED
+            else (),
             operator_actions=status.actions,
             source="AI assist installation status",
         )

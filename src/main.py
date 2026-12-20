@@ -184,7 +184,9 @@ def _refuse_second_instance() -> None:
                 owner.destroy()
             return
         except Exception:
-            logging.getLogger(__name__).debug("Could not show the already-running message", exc_info=True)
+            logging.getLogger(__name__).debug(
+                "Could not show the already-running message", exc_info=True
+            )
     print(msg, file=sys.stderr)
 
 
@@ -343,7 +345,9 @@ def _update_window_webui_manager(window, webui_manager: WebUIProcessManager) -> 
             getattr(controller, "webui_connection_controller", None), "attach_process_manager", None
         )
         if callable(attach):
-            attach(webui_manager)  # startup/recovery readiness epochs now reach the connection controller
+            attach(
+                webui_manager
+            )  # startup/recovery readiness epochs now reach the connection controller
 
     # Set up WebUI status monitoring using the proper framework
     if hasattr(window, "status_bar_v2") and window.status_bar_v2:
@@ -384,7 +388,9 @@ def _update_window_webui_manager(window, webui_manager: WebUIProcessManager) -> 
                 if outage is not None and callable(set_outage):
                     set_outage(outage.snapshot)
 
-                def start_connection_op(op_name: str, work, on_result, on_error, on_started=None) -> bool:
+                def start_connection_op(
+                    op_name: str, work, on_result, on_error, on_started=None
+                ) -> bool:
                     """Start one bounded WebUI connection operation off Tk, unless one is running."""
                     nonlocal connection_op_in_flight
                     if connection_op_in_flight:
@@ -746,7 +752,9 @@ def main() -> None:
         try:
             live_update = install_live_update_control(root, app_controller, window)
         except OSError:
-            logging.getLogger(__name__).warning("Live update is unavailable (no local application data folder)")
+            logging.getLogger(__name__).warning(
+                "Live update is unavailable (no local application data folder)"
+            )
         if live_update is not None:
             # LAUNCH-UPDATE-2: admin phones request the same update through the gateway; the worker starts later.
             try:
@@ -777,7 +785,9 @@ def main() -> None:
     from src.app.job_database_care import schedule_job_database_care
 
     stop_database_care = schedule_job_database_care(
-        root, app_controller, warn=lambda title, text: messagebox.showwarning(title, text, parent=root)
+        root,
+        app_controller,
+        warn=lambda title, text: messagebox.showwarning(title, text, parent=root),
     )
 
     # IDLE-GPU-100 IG-3: the idle-batch inbox runs only when its per-user setting is on (off by default).
@@ -840,8 +850,12 @@ def main() -> None:
         )
     finally:
         graceful_exit(
-            app_controller, root, single_instance_lock, logging.getLogger(__name__),
-            window=window, reason="mainloop-exit",
+            app_controller,
+            root,
+            single_instance_lock,
+            logging.getLogger(__name__),
+            window=window,
+            reason="mainloop-exit",
         )
         if site_connection is not None:
             site_connection.shutdown()

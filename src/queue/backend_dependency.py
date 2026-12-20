@@ -114,9 +114,7 @@ def _classify_dependency(
             # AnimateDiff execution is retired (refused at run time); a historical enabled stage is still never
             # assumed independent, so it is held like any other WebUI-dependent job until it is refused.
             return DependencyAssessment(
-                BackendDependency.REQUIRES_WEBUI
-                if stages == {"animatediff"}
-                else unresolved,
+                BackendDependency.REQUIRES_WEBUI if stages == {"animatediff"} else unresolved,
                 "animatediff_via_webui" if stages == {"animatediff"} else "mixed_video_stages",
             )
         if stages == {MOVIE_ASSEMBLY_STAGE}:
@@ -130,7 +128,9 @@ def _classify_dependency(
         if stages == {"video_workflow"}:
             backend = str(_video_block(config, "video_workflow").get("backend_id") or "").strip()
             if backend == COMFY_BACKEND_ID:
-                return DependencyAssessment(BackendDependency.INDEPENDENT_VIDEO, "comfy_video_workflow")
+                return DependencyAssessment(
+                    BackendDependency.INDEPENDENT_VIDEO, "comfy_video_workflow"
+                )
             return DependencyAssessment(unresolved, "video_workflow_backend_unresolved")
         return DependencyAssessment(unresolved, "mixed_video_stages")
     # Training and anything unknown: no independence is assumed.

@@ -73,7 +73,11 @@ def write_snapshot(image: ValidatedImage, root: Path | None = None) -> Path:
     temporary: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="wb", dir=destination.parent, prefix=f".{image.sha256[:16]}.", suffix=".tmp", delete=False
+            mode="wb",
+            dir=destination.parent,
+            prefix=f".{image.sha256[:16]}.",
+            suffix=".tmp",
+            delete=False,
         ) as handle:
             temporary = Path(handle.name)
             handle.write(image.data)
@@ -186,7 +190,9 @@ class FrozenOpenPose:
         else:
             candidate = Path(path_text)
             if candidate.stem != digest or candidate.suffix.lower() not in SUPPORTED_EXTENSIONS:
-                problems.append("snapshot.path is not the content-addressed snapshot of asset_sha256")
+                problems.append(
+                    "snapshot.path is not the content-addressed snapshot of asset_sha256"
+                )
         declaration = {
             "contract": raw.get("contract"),
             "enabled": True,

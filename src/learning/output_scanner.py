@@ -216,7 +216,7 @@ def _record_from_manifest(manifest_path: Path, artifact_path: Path) -> ScanRecor
                     "positive_prompt": positive,
                     "negative_prompt": negative,
                 }
-            )
+            ),
         },
         scan_source="manifest",
         scanned_at=_utc_now_iso(),
@@ -277,7 +277,7 @@ def _record_from_embedded(image_path: Path) -> ScanRecord | None:
                     "positive_prompt": positive,
                     "negative_prompt": negative,
                 }
-            )
+            ),
         },
         scan_source="embedded",
         scanned_at=_utc_now_iso(),

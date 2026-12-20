@@ -211,13 +211,13 @@ def filename_hint_evidence(filename: str, *, location: str) -> FamilyEvidence | 
     family = _normalize_token(filename)
     if family is None:
         return None
-    return FamilyEvidence(
-        family, "filename", filename, EvidenceConfidence.FILENAME_HINT, location
-    )
+    return FamilyEvidence(family, "filename", filename, EvidenceConfidence.FILENAME_HINT, location)
 
 
 def resolve_compatibility_profile(
-    evidence: tuple[FamilyEvidence, ...], *, metadata_field_present: bool = False,
+    evidence: tuple[FamilyEvidence, ...],
+    *,
+    metadata_field_present: bool = False,
     checkpoint_architecture: str | None = None,
 ) -> CompatibilityProfile:
     """Resolve one profile from all gathered evidence without discarding any of it.
@@ -236,14 +236,18 @@ def resolve_compatibility_profile(
     the weakest evidence tier.
     """
 
-    metadata_tier = tuple(item for item in evidence if item.confidence in
-                          (EvidenceConfidence.METADATA, EvidenceConfidence.STRUCTURAL))
+    metadata_tier = tuple(
+        item
+        for item in evidence
+        if item.confidence in (EvidenceConfidence.METADATA, EvidenceConfidence.STRUCTURAL)
+    )
     if metadata_tier:
         for item in metadata_tier:
             if item.confidence is EvidenceConfidence.METADATA and item.family is ModelFamily.SDXL:
                 raw = item.raw_value.lower()
-                if ((checkpoint_architecture == "sdxl_base" and _contains_token(raw, "refiner"))
-                        or (checkpoint_architecture == "sdxl_refiner" and _contains_token(raw, "base"))):
+                if (checkpoint_architecture == "sdxl_base" and _contains_token(raw, "refiner")) or (
+                    checkpoint_architecture == "sdxl_refiner" and _contains_token(raw, "base")
+                ):
                     return CompatibilityProfile(CompatibilityStatus.CONFLICTING, None, evidence)
         families = {item.family for item in metadata_tier}
         if len(families) > 1:
@@ -253,7 +257,9 @@ def resolve_compatibility_profile(
     if metadata_field_present:
         return CompatibilityProfile(CompatibilityStatus.UNKNOWN, None, evidence)
 
-    filename_tier = tuple(item for item in evidence if item.confidence is EvidenceConfidence.FILENAME_HINT)
+    filename_tier = tuple(
+        item for item in evidence if item.confidence is EvidenceConfidence.FILENAME_HINT
+    )
     if not filename_tier:
         return CompatibilityProfile(CompatibilityStatus.UNKNOWN, None, evidence)
     families = {item.family for item in filename_tier}

@@ -170,8 +170,12 @@ class LearningController:
         execution_controller: Any | None = None,  # PR-LEARN-002: LearningExecutionController
     ) -> None:
         self.learning_state = learning_state
-        self.lora_inventory: dict[str, Any] = {}  # last explicit LoRA discovery (LoRA Composition identity)
-        self.embedding_inventory: dict[str, Any] = {}  # last explicit embedding discovery (Embedding identity)
+        self.lora_inventory: dict[
+            str, Any
+        ] = {}  # last explicit LoRA discovery (LoRA Composition identity)
+        self.embedding_inventory: dict[
+            str, Any
+        ] = {}  # last explicit embedding discovery (Embedding identity)
         self.prompt_workspace_state = prompt_workspace_state
         self.pipeline_state = pipeline_state
 
@@ -212,7 +216,9 @@ class LearningController:
 
         # PR-LEARN-012: Set up execution controller callbacks
         if self.execution_controller:
-            self.execution_controller.set_completion_callback(self._apply_variant_completion_evidence)
+            self.execution_controller.set_completion_callback(
+                self._apply_variant_completion_evidence
+            )
             self.execution_controller.set_failure_callback(self._on_variant_job_failed)
             present = getattr(self.execution_controller, "set_presentation_callback", None)
             if callable(present):
@@ -315,7 +321,18 @@ class LearningController:
             "selected_prompt_negative_text": negative_prompt_text,
             "selected_prompt_loras": list(experiment_data.get("selected_prompt_loras", []) or []),
             "grid": experiment_data.get("grid"),
-            **{key: copy.deepcopy(experiment_data.get(key)) for key in ("prompt_slot", "lora_composition", "embedding_experiment", "prompt_model_matrix", "compatibility_probe", "evidence_proposal", "frozen_seed_policy")},
+            **{
+                key: copy.deepcopy(experiment_data.get(key))
+                for key in (
+                    "prompt_slot",
+                    "lora_composition",
+                    "embedding_experiment",
+                    "prompt_model_matrix",
+                    "compatibility_probe",
+                    "evidence_proposal",
+                    "frozen_seed_policy",
+                )
+            },
         }
 
         # Create LearningExperiment from form data
@@ -428,7 +445,9 @@ class LearningController:
                 # Fallback: get available items from app state resources
                 available = get_projected_resources(self).get(meta.resource_key, [])
                 _, mapping = normalize_resource_entries(list(available or []))
-                normalized = list(mapping.values()) if mapping else [str(item) for item in available]
+                normalized = (
+                    list(mapping.values()) if mapping else [str(item) for item in available]
+                )
                 selected = normalized[:5] if normalized else []  # Use first 5 as fallback
                 logger.warning(
                     f"[LearningController]   No items selected, using first {len(selected)} "
@@ -652,7 +671,15 @@ class LearningController:
 
         service = controlled_study_service(study_type(experiment))
         if service is not None:
-            service.build_plan(self, experiment, **({} if comparison_evidence is None else {"comparison_evidence": comparison_evidence}))
+            service.build_plan(
+                self,
+                experiment,
+                **(
+                    {}
+                    if comparison_evidence is None
+                    else {"comparison_evidence": comparison_evidence}
+                ),
+            )
             return
         if study_type(experiment) == "model_comparison":
             self._build_model_comparison_plan(experiment, evidence=comparison_evidence)
@@ -699,7 +726,11 @@ class LearningController:
         negative_prompt = str(
             getattr(experiment, "metadata", {}).get("selected_prompt_negative_text", "") or ""
         )
-        if not negative_prompt and self.prompt_workspace_state and not experiment.metadata.get("evidence_proposal"):
+        if (
+            not negative_prompt
+            and self.prompt_workspace_state
+            and not experiment.metadata.get("evidence_proposal")
+        ):
             negative_prompt = self.prompt_workspace_state.get_current_negative_text() or ""
         baseline = freeze_preview_global_policy(baseline)
         prompt_source = freeze_ordinary_prompt_source(dict(experiment.metadata or {}))
@@ -709,7 +740,9 @@ class LearningController:
         experiment.metadata.update(prompt_source)
         model_context = validate_experiment(self, experiment, baseline, experiment.values)
         problems = authoring.baseline_problems(
-            baseline, stage, input_image_path=experiment.input_image_path,
+            baseline,
+            stage,
+            input_image_path=experiment.input_image_path,
             resources=get_projected_resources(self),
             fixed_by_policy=authoring.policy_owned(model_context),
         )
@@ -734,7 +767,9 @@ class LearningController:
                 "value": value,
                 "settings": authoring.variant_projection(
                     self._variant_config(baseline, preview_experiment, value, seed_policy, True),
-                    stage, "", None,
+                    stage,
+                    "",
+                    None,
                 ),
             }
             for value in experiment.values
@@ -742,10 +777,18 @@ class LearningController:
         variable = internal_variable_name(experiment.variable_under_test)
         experiment.execution_snapshot_json = freeze_snapshot(
             ordinary_snapshot(
-                experiment, baseline=baseline, negative_prompt=negative_prompt, seed_policy=seed_policy,
-                prompt_source=prompt_source, model_context=model_context,
+                experiment,
+                baseline=baseline,
+                negative_prompt=negative_prompt,
+                seed_policy=seed_policy,
+                prompt_source=prompt_source,
+                model_context=model_context,
                 authored=authored_fields(
-                    experiment, baseline, stage, draft_signature=draft_signature, variable=variable,
+                    experiment,
+                    baseline,
+                    stage,
+                    draft_signature=draft_signature,
+                    variable=variable,
                     variant_settings=variant_settings,
                 ),
             )
@@ -770,7 +813,9 @@ class LearningController:
         self._set_workflow_state("planned")
         self._notify_resume_state_changed()
 
-    def _build_model_comparison_plan(self, experiment: LearningExperiment, *, evidence=None) -> None:
+    def _build_model_comparison_plan(
+        self, experiment: LearningExperiment, *, evidence=None
+    ) -> None:
         from src.learning.model_comparison import build_comparison_snapshot
         from src.pipeline.compile_evidence import CompileEvidence
 
@@ -782,8 +827,10 @@ class LearningController:
         if isinstance(policy, dict):
             baseline = apply_global_prompt_policy(baseline, **policy)
         snapshot = build_comparison_snapshot(
-            experiment, baseline,
-            evidence=evidence or CompileEvidence(lora_resolver=getattr(self, "_learning_lora_resolver", None)),
+            experiment,
+            baseline,
+            evidence=evidence
+            or CompileEvidence(lora_resolver=getattr(self, "_learning_lora_resolver", None)),
             policy_resolver=getattr(self, "_learning_policy_resolver", None),
         )
         experiment.execution_snapshot_json = freeze_snapshot(snapshot)
@@ -794,10 +841,15 @@ class LearningController:
         experiment.values = list(snapshot["variant_values"])
         self.learning_state.current_experiment = experiment
         self.load_existing_ratings()
-        self.learning_state.plan = [LearningVariant(
-            experiment_id=experiment.experiment_id, variant_id=f"{experiment.experiment_id}:{index}",
-            param_value=value, planned_images=snapshot["images_per_value"],
-        ) for index, value in enumerate(experiment.values)]
+        self.learning_state.plan = [
+            LearningVariant(
+                experiment_id=experiment.experiment_id,
+                variant_id=f"{experiment.experiment_id}:{index}",
+                param_value=value,
+                planned_images=snapshot["images_per_value"],
+            )
+            for index, value in enumerate(experiment.values)
+        ]
         self._update_plan_table()
         self._set_workflow_state("planned")
         self._notify_resume_state_changed()
@@ -840,7 +892,11 @@ class LearningController:
         self._notify_resume_state_changed()
 
     def _validate_grid_axis(
-        self, experiment: LearningExperiment, baseline: dict[str, Any], variable: str, values: list[Any]
+        self,
+        experiment: LearningExperiment,
+        baseline: dict[str, Any],
+        variable: str,
+        values: list[Any],
     ) -> dict[str, Any]:
         # The same policy seam ordinary previews use, asked once per axis variable.
         context: dict[str, Any] = validate_experiment(  # type: ignore[no-untyped-call]  # existing unannotated seam
@@ -990,8 +1046,15 @@ class LearningController:
             for ref in list(getattr(variant, "image_refs", []) or [])
         ]
         saved = sum(self.is_image_rated(ref) for ref in refs)
-        drafts = sum(not self.is_image_rated(ref) and self.get_review_draft(ref) is not None for ref in refs)
-        return {"saved": saved, "draft": drafts, "unrated": max(0, len(refs) - saved - drafts), "total": len(refs)}
+        drafts = sum(
+            not self.is_image_rated(ref) and self.get_review_draft(ref) is not None for ref in refs
+        )
+        return {
+            "saved": saved,
+            "draft": drafts,
+            "unrated": max(0, len(refs) - saved - drafts),
+            "total": len(refs),
+        }
 
     def get_evidence_progress(self) -> EvidenceProgress:
         """Saved controlled ratings of the current experiment against what a recommendation needs."""
@@ -1001,7 +1064,10 @@ class LearningController:
             if metadata.get("controlled_evidence_valid", True) is not True:
                 continue
             per_value.append(
-                sum(self.is_image_rated(str(ref)) for ref in list(getattr(variant, "image_refs", []) or []))
+                sum(
+                    self.is_image_rated(str(ref))
+                    for ref in list(getattr(variant, "image_refs", []) or [])
+                )
             )
         return evidence_progress(per_value)
 
@@ -1035,7 +1101,9 @@ class LearningController:
         clone.execution_snapshot_json = ""
         # The clone starts from a copy of the source's own baseline (never the live Pipeline) and is editable.
         source_baseline = snapshot.get("baseline_config") or current.baseline_config
-        draft_service.adopt(self.learning_state, source_baseline, None, origin=authoring.ORIGIN_CLONE)
+        draft_service.adopt(
+            self.learning_state, source_baseline, None, origin=authoring.ORIGIN_CLONE
+        )
         clone.baseline_config = draft_service.config_of(self.learning_state)
         clone.baseline_authoring = draft_service.authoring_of(self.learning_state)
         clone.values = []
@@ -1056,7 +1124,10 @@ class LearningController:
             detail_update = getattr(self._plan_table, "update_row_detail", None)
             if callable(detail_update) and 0 <= variant_index < len(self.learning_state.plan):
                 from src.learning.experiment_reconciliation import variant_status_detail
-                detail_update(variant_index, variant_status_detail(self.learning_state.plan[variant_index]))
+
+                detail_update(
+                    variant_index, variant_status_detail(self.learning_state.plan[variant_index])
+                )
         self._refresh_grid_view()
 
     def _update_variant_images(self, variant_index: int, completed: int, planned: int) -> None:
@@ -1087,7 +1158,11 @@ class LearningController:
             return
         if self._plan_table and hasattr(self._plan_table, "clear_highlights"):
             self._plan_table.clear_highlights()
-        pending = [variant for variant in self.learning_state.plan if variant.status == "pending" and not variant.job_id]
+        pending = [
+            variant
+            for variant in self.learning_state.plan
+            if variant.status == "pending" and not variant.job_id
+        ]
         if not pending:
             self._recompute_workflow_state_from_plan()
             return
@@ -1109,7 +1184,11 @@ class LearningController:
                 admission.records, pending, experiment.name, experiment.variable_under_test
             )
             expected = [record.job_id for record in admission.records]
-            if not isinstance(returned, (list, tuple)) or len(returned) != len(expected) or set(returned) != set(expected):
+            if (
+                not isinstance(returned, (list, tuple))
+                or len(returned) != len(expected)
+                or set(returned) != set(expected)
+            ):
                 raise RuntimeError("Learning admission did not confirm the compiled NJR identities")
         except Exception:
             self._update_plan_table()
@@ -1268,29 +1347,52 @@ class LearningController:
             from src.learning.two_axis_grid import materialize_njr as materialize_grid_njr
 
             return materialize_grid_njr(
-                snapshot, variant,
+                snapshot,
+                variant,
                 metadata_factory=lambda config: self._build_learning_metadata(
-                    experiment=experiment, variant=variant, stage_name="txt2img", final_config=config),
+                    experiment=experiment,
+                    variant=variant,
+                    stage_name="txt2img",
+                    final_config=config,
+                ),
                 output_dir=self._resolve_learning_output_dir(snapshot.get("baseline_config") or {}),
-                filename_template=self._resolve_learning_filename_template(snapshot.get("baseline_config") or {}),
+                filename_template=self._resolve_learning_filename_template(
+                    snapshot.get("baseline_config") or {}
+                ),
             )
         if study_type(experiment) == "model_comparison":
             return materialize_njr(
-                snapshot, variant,
+                snapshot,
+                variant,
                 metadata_factory=lambda config: self._build_learning_metadata(
-                    experiment=experiment, variant=variant, stage_name="txt2img", final_config=config),
+                    experiment=experiment,
+                    variant=variant,
+                    stage_name="txt2img",
+                    final_config=config,
+                ),
                 output_dir=self._resolve_learning_output_dir(snapshot.get("baseline_config") or {}),
-                filename_template=self._resolve_learning_filename_template(snapshot.get("baseline_config") or {}),
+                filename_template=self._resolve_learning_filename_template(
+                    snapshot.get("baseline_config") or {}
+                ),
             )
         validate_ordinary_prompt_snapshot(snapshot)
-        if snapshot and snapshot.get("model_policy_context") and variant.param_value not in experiment.values:
+        if (
+            snapshot
+            and snapshot.get("model_policy_context")
+            and variant.param_value not in experiment.values
+        ):
             raise ValueError("Variant is outside the frozen experiment values")
         strict = authoring.has_authoring(snapshot)
         baseline = dict(snapshot.get("baseline_config") or experiment.baseline_config or {})
         if not baseline:
             raise ValueError("The experiment has no frozen baseline. Build Preview before Run.")
-        model_context = validate_experiment(self, experiment, baseline, [variant.param_value],
-                                            frozen_context=snapshot.get("model_policy_context"))
+        model_context = validate_experiment(
+            self,
+            experiment,
+            baseline,
+            [variant.param_value],
+            frozen_context=snapshot.get("model_policy_context"),
+        )
         if not has_frozen_global_prompt_policy(baseline):
             policy_getter = getattr(self.app_controller, "get_current_global_prompt_policy", None)
             policy = policy_getter() if callable(policy_getter) else None
@@ -1313,26 +1415,35 @@ class LearningController:
                 baseline, max(1, int(experiment.images_per_value or 1))
             )
             snapshot = ordinary_snapshot(
-                experiment, baseline=baseline, negative_prompt="", seed_policy=frozen_seed_policy,
-                prompt_source=dict(getattr(experiment, "metadata", {}) or {}), model_context=model_context,
+                experiment,
+                baseline=baseline,
+                negative_prompt="",
+                seed_policy=frozen_seed_policy,
+                prompt_source=dict(getattr(experiment, "metadata", {}) or {}),
+                model_context=model_context,
             )
             snapshot_json = freeze_snapshot(snapshot)
             experiment.execution_snapshot_json = snapshot_json
 
-        final_config = self._variant_config(baseline, experiment, variant.param_value, frozen_seed_policy, strict)
+        final_config = self._variant_config(
+            baseline, experiment, variant.param_value, frozen_seed_policy, strict
+        )
         stage_name = str(experiment.stage or "txt2img").strip().lower() or "txt2img"
         expected: dict[str, Any] | None = None
         if strict:
             expected = authoring.variant_projection(final_config, stage_name, "", None)
             frozen = next(
                 (
-                    entry for entry in snapshot.get("variant_effective_settings") or []
+                    entry
+                    for entry in snapshot.get("variant_effective_settings") or []
                     if isinstance(entry, dict) and entry.get("value") == variant.param_value
                 ),
                 None,
             )
             if frozen is None:
-                raise ValueError("The Preview did not record this variant. Rebuild Preview before Run.")
+                raise ValueError(
+                    "The Preview did not record this variant. Rebuild Preview before Run."
+                )
             drift = authoring.parity_mismatches(frozen.get("settings") or {}, expected)
             if drift:
                 raise ValueError("This variant no longer matches its Preview: " + "; ".join(drift))
@@ -1391,7 +1502,10 @@ class LearningController:
 
         apply_executor_base_prompts(final_config, prompt, negative_prompt, stage_name)
         learning_metadata = self._build_learning_metadata(
-            experiment=experiment, variant=variant, stage_name=stage_name, final_config=final_config,
+            experiment=experiment,
+            variant=variant,
+            stage_name=stage_name,
+            final_config=final_config,
         )
         variant.executed_config = copy.deepcopy(final_config)
         return materialize_ordinary_njr(
@@ -1413,8 +1527,12 @@ class LearningController:
         )
 
     def _variant_config(
-        self, baseline: dict[str, Any], experiment: LearningExperiment, value: Any,
-        seed_policy: dict[str, Any], strict: bool,
+        self,
+        baseline: dict[str, Any],
+        experiment: LearningExperiment,
+        value: Any,
+        seed_policy: dict[str, Any],
+        strict: bool,
     ) -> dict[str, Any]:
         """The one place a variant's effective configuration is derived (Preview projects it, Run compiles it)."""
         final_config = copy.deepcopy(baseline)
@@ -1472,7 +1590,10 @@ class LearningController:
                 "config": final_config,
             },
             "frozen_experiment": self._frozen_job_block(
-                experiment=experiment, variant=variant, snapshot_json=snapshot_json, final_config=final_config
+                experiment=experiment,
+                variant=variant,
+                snapshot_json=snapshot_json,
+                final_config=final_config,
             ),
         }
 
@@ -1632,13 +1753,18 @@ class LearningController:
 
     def copy_pipeline_settings(self, stage: str = "txt2img") -> dict[str, Any]:
         """Explicitly replace the editable baseline with a one-time copy of the Pipeline's settings."""
-        record = draft_service.copy_from_pipeline(self.learning_state, self._get_baseline_config(), stage)
+        record = draft_service.copy_from_pipeline(
+            self.learning_state, self._get_baseline_config(), stage
+        )
         self._notify_resume_state_changed()
         return record
 
     def ensure_baseline(self, stage: str = "txt2img") -> bool:
         """Seed a brand-new experiment's baseline from the Pipeline once.  Never touches an open experiment."""
-        if draft_service.has_draft(self.learning_state) or self.learning_state.current_experiment is not None:
+        if (
+            draft_service.has_draft(self.learning_state)
+            or self.learning_state.current_experiment is not None
+        ):
             return False
         if not self.pipeline_settings_available():
             return False
@@ -1666,9 +1792,14 @@ class LearningController:
         owned: frozenset[str] = frozenset()
         model = selected_model(baseline, stage)
         if model:
-            owned = authoring.policy_owned(policy_context(resolve_policy(model, self, baseline), model, stage))
+            owned = authoring.policy_owned(
+                policy_context(resolve_policy(model, self, baseline), model, stage)
+            )
         return authoring.baseline_problems(
-            baseline, stage, input_image_path=input_image_path, resources=get_projected_resources(self),
+            baseline,
+            stage,
+            input_image_path=input_image_path,
+            resources=get_projected_resources(self),
             fixed_by_policy=owned,
         )
 
@@ -1686,7 +1817,9 @@ class LearningController:
         baseline = draft_service.config_of(self.learning_state)
         if not baseline:
             # Nobody opened the editor (programmatic caller): the same explicit one-time copy, origin recorded.
-            draft_service.copy_from_pipeline(self.learning_state, self._get_baseline_config(), experiment.stage)
+            draft_service.copy_from_pipeline(
+                self.learning_state, self._get_baseline_config(), experiment.stage
+            )
             baseline = draft_service.config_of(self.learning_state)
         experiment.baseline_authoring = draft_service.authoring_of(self.learning_state)
         return baseline
@@ -1893,7 +2026,9 @@ class LearningController:
         self._apply_variant_completion_evidence(variant, result)
         self._on_variant_completion_published(variant, result)
 
-    def _apply_variant_completion_evidence(self, variant: LearningVariant, result: dict[str, Any]) -> None:
+    def _apply_variant_completion_evidence(
+        self, variant: LearningVariant, result: dict[str, Any]
+    ) -> None:
         """Handle completion of a variant job.
 
         PR-LEARN-004: Updates variant status and refreshes UI table.
@@ -1913,7 +2048,9 @@ class LearningController:
         if experiment is not None and evidence.experiment_metadata is not None:
             experiment.metadata = evidence.experiment_metadata
 
-    def _on_variant_completion_published(self, variant: LearningVariant, result: dict[str, Any]) -> None:
+    def _on_variant_completion_published(
+        self, variant: LearningVariant, result: dict[str, Any]
+    ) -> None:
         """Render and checkpoint only after the execution owner publishes safe evidence."""
         # PR-LEARN-005: Extract image references from result
         image_paths = []
@@ -1992,7 +2129,9 @@ class LearningController:
             else:
                 experiment.metadata.pop("resume_persistence_error", None)
         if required and failure:
-            raise RuntimeError(f"Jobs may already be admitted; resume checkpoint failed: {failure}. Do not retry.")
+            raise RuntimeError(
+                f"Jobs may already be admitted; resume checkpoint failed: {failure}. Do not retry."
+            )
 
     def get_workflow_state(self) -> str:
         return self._workflow_state
@@ -2010,14 +2149,20 @@ class LearningController:
 
     def _recompute_workflow_state_from_plan(self) -> None:
         plan = list(self.learning_state.plan or [])
-        if (getattr(self.learning_state.current_experiment, "metadata", {}) or {}).get("resume_persistence_error"):
+        if (getattr(self.learning_state.current_experiment, "metadata", {}) or {}).get(
+            "resume_persistence_error"
+        ):
             self._set_workflow_state("action_required")
             return
         if not plan:
             self._set_workflow_state("idle")
             return
         statuses = {str(v.status or "").lower() for v in plan}
-        if "requires_attention" in statuses or any(v.execution_metadata.get("action_required") or v.execution_metadata.get("admission_error") for v in plan):
+        if "requires_attention" in statuses or any(
+            v.execution_metadata.get("action_required")
+            or v.execution_metadata.get("admission_error")
+            for v in plan
+        ):
             self._set_workflow_state("action_required")
             return
         if statuses.issubset({"pending"}):
@@ -2047,7 +2192,11 @@ class LearningController:
             return False
         for variant in plan:
             status = str(getattr(variant, "status", "") or "").lower()
-            if status in {"pending", "queued", "running", "requires_attention"} or variant.execution_metadata.get("action_required") or variant.execution_metadata.get("admission_error"):
+            if (
+                status in {"pending", "queued", "running", "requires_attention"}
+                or variant.execution_metadata.get("action_required")
+                or variant.execution_metadata.get("admission_error")
+            ):
                 return False
             if status == "completed":
                 refs = list(getattr(variant, "image_refs", []) or [])
@@ -2090,12 +2239,19 @@ class LearningController:
         # Drafts are part of the saved session; dropping them here lost them at the next save.
         self.learning_state.review_drafts = dict(restored.review_drafts or {})
         self.learning_state.baseline_draft = restored.baseline_draft
-        if not draft_service.has_draft(self.learning_state) and restored.current_experiment is not None:
+        if (
+            not draft_service.has_draft(self.learning_state)
+            and restored.current_experiment is not None
+        ):
             # Opening an experiment restores its own baseline; it never reaches for the Pipeline.
             restored_experiment = restored.current_experiment
             draft_service.adopt(
-                self.learning_state, restored_experiment.baseline_config, restored_experiment.baseline_authoring,
-                origin=authoring.ORIGIN_LEGACY if not restored_experiment.baseline_authoring else "",
+                self.learning_state,
+                restored_experiment.baseline_config,
+                restored_experiment.baseline_authoring,
+                origin=authoring.ORIGIN_LEGACY
+                if not restored_experiment.baseline_authoring
+                else "",
             )
         self.load_existing_ratings()
         reconcile = getattr(self.execution_controller, "reconcile", None)
@@ -2261,8 +2417,11 @@ class LearningController:
             from src.learning.two_axis_grid import rating_classification as grid_classification
 
             classification = grid_classification(
-                snapshot, target_variant.param_value, target_variant.execution_metadata,
-                image_ref=image_ref, image_refs=list(target_variant.image_refs),
+                snapshot,
+                target_variant.param_value,
+                target_variant.execution_metadata,
+                image_ref=image_ref,
+                image_refs=list(target_variant.image_refs),
             )
         else:
             classification = rating_classification(
@@ -2270,8 +2429,16 @@ class LearningController:
             )
         base_config.update(
             {
-                "prompt": str(executed_config.get("prompt", snapshot.get("prompt_text") or experiment.prompt_text)),
-                "negative_prompt": str(executed_config.get("negative_prompt", snapshot.get("negative_prompt_text") or "")),
+                "prompt": str(
+                    executed_config.get(
+                        "prompt", snapshot.get("prompt_text") or experiment.prompt_text
+                    )
+                ),
+                "negative_prompt": str(
+                    executed_config.get(
+                        "negative_prompt", snapshot.get("negative_prompt_text") or ""
+                    )
+                ),
                 "stage": str(snapshot.get("stage") or experiment.stage),
                 experiment.variable_under_test.lower(): target_variant.param_value,
             }
@@ -2325,7 +2492,9 @@ class LearningController:
                     "experiment_id": experiment.experiment_id,
                     "variant_id": target_variant.variant_id,
                     "snapshot_sha256": snapshot_digest(snapshot_json) if snapshot_json else "",
-                    **({STORAGE_KEY: STORAGE_JOB_REPOSITORY} if by_hash else {"snapshot": snapshot}),
+                    **(
+                        {STORAGE_KEY: STORAGE_JOB_REPOSITORY} if by_hash else {"snapshot": snapshot}
+                    ),
                     "executed_config": executed_config,
                     "controlled_evidence_valid": bool(
                         dict(getattr(target_variant, "execution_metadata", {}) or {}).get(
@@ -2382,7 +2551,9 @@ class LearningController:
 
         # Write the record; a rating that was not stored must never be reported (or cached) as saved.
         if self._learning_record_writer.append_record(record) is False:
-            raise OSError("The rating could not be written to the learning records file; see the log for details.")
+            raise OSError(
+                "The rating could not be written to the learning records file; see the log for details."
+            )
 
         # Update rating cache
         self._rating_cache[image_ref] = rating
@@ -2443,7 +2614,11 @@ class LearningController:
                 panel.show_recommendation_notice(LOCAL_STUDY_RECOMMENDATION_NOTICE)
             return
         recommendations = self.get_recommendations_for_current_prompt()
-        if recommendations is not None and panel is not None and hasattr(panel, "update_recommendations"):
+        if (
+            recommendations is not None
+            and panel is not None
+            and hasattr(panel, "update_recommendations")
+        ):
             panel.update_recommendations(recommendations)
 
     def on_job_completed_callback(self, job: Any, result: Any) -> None:
@@ -2573,7 +2748,9 @@ class LearningController:
             raise OSError(
                 "Review feedback was not confirmed saved to Learning records; see the log before retrying."
             )
-        record.metadata["recommendation_refresh_error"] = refresh_saved_feedback(self.refresh_recommendations)
+        record.metadata["recommendation_refresh_error"] = refresh_saved_feedback(
+            self.refresh_recommendations
+        )
         return record
 
     def undo_review_feedback(
@@ -3512,7 +3689,9 @@ class LearningController:
         experiment = self._get_discovered_store().load_group(group_id)
         if experiment is None:
             return {"target_stage": target_stage, "stage_patch": {}, "changes": []}
-        item = next((candidate for candidate in experiment.items if candidate.item_id == item_id), None)
+        item = next(
+            (candidate for candidate in experiment.items if candidate.item_id == item_id), None
+        )
         if item is None:
             return {"target_stage": target_stage, "stage_patch": {}, "changes": []}
         recommendations = self._recommendation_engine.recommend(
@@ -3985,4 +4164,6 @@ class LearningController:
                         "Discovered-output scan completion callback failed", exc_info=True
                     )
 
-        get_thread_registry().spawn(target=_run, name="discovered-scan", purpose="discovered output scan")
+        get_thread_registry().spawn(
+            target=_run, name="discovered-scan", purpose="discovered output scan"
+        )

@@ -54,7 +54,9 @@ def frozen_global_positive_policy(config: Mapping[str, Any] | None) -> tuple[str
 
     data = dict(config or {})
     pipeline = data.get("pipeline")
-    enabled = bool(pipeline.get(GLOBAL_POSITIVE_STAGE_FLAG)) if isinstance(pipeline, Mapping) else False
+    enabled = (
+        bool(pipeline.get(GLOBAL_POSITIVE_STAGE_FLAG)) if isinstance(pipeline, Mapping) else False
+    )
     return str(data.get("global_positive_prompt") or "").strip(), enabled
 
 
@@ -71,4 +73,3 @@ def has_frozen_global_prompt_policy(config: Mapping[str, Any] | None) -> bool:
         and GLOBAL_POSITIVE_STAGE_FLAG in pipeline
         and all(key in pipeline for key in GLOBAL_NEGATIVE_STAGE_FLAGS)
     )
-

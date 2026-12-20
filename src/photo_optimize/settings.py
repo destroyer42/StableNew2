@@ -103,8 +103,13 @@ def resolve_geometry(baseline: PhotoOptimizeBaseline, path: str | Path) -> dict[
     elif baseline.geometry_policy == "custom":
         width, height = config["img2img"]["width"], config["img2img"]["height"]
         try:
-            valid = all(not isinstance(v, bool) and math.isfinite(float(v))
-                        and float(v).is_integer() and float(v) > 0 for v in (width, height))
+            valid = all(
+                not isinstance(v, bool)
+                and math.isfinite(float(v))
+                and float(v).is_integer()
+                and float(v) > 0
+                for v in (width, height)
+            )
         except (TypeError, ValueError):
             valid = False
         if not valid:

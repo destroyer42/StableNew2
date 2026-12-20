@@ -62,7 +62,9 @@ def discover_svd_folder_sources(folder: str | Path) -> SVDFolderDiscovery:
     if not root.exists() or not root.is_dir():
         raise SVDInputError(f"SVD source folder does not exist or is not a directory: {root}")
     root = root.resolve()
-    candidates = sorted(root.iterdir(), key=lambda item: (item.name.casefold(), str(item).casefold()))
+    candidates = sorted(
+        root.iterdir(), key=lambda item: (item.name.casefold(), str(item).casefold())
+    )
     sources: list[SVDSourceProbe] = []
     ignored: list[Path] = []
     invalid: list[tuple[Path, str]] = []

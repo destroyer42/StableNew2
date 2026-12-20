@@ -93,7 +93,11 @@ def normalize_saved_geometry(geometry: str, layout: WindowLayout) -> str | None:
     width, height, x, y = parsed
     if width <= 0 or height <= 0:
         return None
-    if x is not None and y is not None and (x <= WINDOW_SENTINEL_OFFSCREEN or y <= WINDOW_SENTINEL_OFFSCREEN):
+    if (
+        x is not None
+        and y is not None
+        and (x <= WINDOW_SENTINEL_OFFSCREEN or y <= WINDOW_SENTINEL_OFFSCREEN)
+    ):
         return None
     usable_w = max(layout.min_width, layout.screen_width - SCREEN_MARGIN_WIDTH)
     usable_h = max(layout.min_height, layout.screen_height - SCREEN_MARGIN_HEIGHT)

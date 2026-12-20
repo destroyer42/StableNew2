@@ -130,10 +130,16 @@ class RuntimeProjectionCoordinator:
             return PreviewProjection(revision, tuple(jobs or []), request.preview_revision, error)
 
         def failed(exc: Exception) -> None:
-            self._logger.error("Preview projection refresh failed", exc_info=(type(exc), exc, exc.__traceback__))
-            self._sink.apply_preview_projection(PreviewProjection(
-                revision, preview_revision=request.preview_revision, error=str(exc),
-            ))
+            self._logger.error(
+                "Preview projection refresh failed", exc_info=(type(exc), exc, exc.__traceback__)
+            )
+            self._sink.apply_preview_projection(
+                PreviewProjection(
+                    revision,
+                    preview_revision=request.preview_revision,
+                    error=str(exc),
+                )
+            )
 
         self._background_tasks.submit(
             "projection:preview",
@@ -146,7 +152,9 @@ class RuntimeProjectionCoordinator:
         )
         return revision
 
-    def refresh_preview_from_state(self, controller: Any, app_state: Any, *, on_complete: Any = None) -> None:
+    def refresh_preview_from_state(
+        self, controller: Any, app_state: Any, *, on_complete: Any = None
+    ) -> None:
         """Capture one draft version and its build diagnostics before scheduling UI publication."""
         build_request = getattr(controller, "build_preview_request", None)
         build_jobs = getattr(controller, "get_preview_jobs_for_request", None)
@@ -164,8 +172,12 @@ class RuntimeProjectionCoordinator:
             snapshot = getattr(controller, "get_preview_build_timing_snapshot", lambda: None)()
             return snapshot.get("error") if isinstance(snapshot, dict) else None
 
-        self.publish_preview_refresh(request, build_preview_jobs=build_jobs,
-                                     get_build_error=get_error, on_complete=on_complete)
+        self.publish_preview_refresh(
+            request,
+            build_preview_jobs=build_jobs,
+            get_build_error=get_error,
+            on_complete=on_complete,
+        )
 
     def publish_running_job(self, job: Any | None) -> int:
         revision = self._next_revision("runtime")

@@ -111,7 +111,9 @@ def assess_openpose_target(
             REASON_FAMILY,
             f"OpenPose conditioning is SDXL-only and this target is {policy.display_name}; select an SDXL checkpoint.",
         )
-    return result(STATUS_SUPPORTED, REASON_SUPPORTED, "SDXL checkpoint on the Forge backend: supported.")
+    return result(
+        STATUS_SUPPORTED, REASON_SUPPORTED, "SDXL checkpoint on the Forge backend: supported."
+    )
 
 
 __all__ = [

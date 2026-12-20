@@ -57,18 +57,36 @@ DIALECT_QUALITY_BOILERPLATE = "dialect_quality_tag_boilerplate"
 #: as "a high quality photograph" must never trigger it.
 QUALITY_TAG_THRESHOLD = 3
 _QUALITY_TAGS = (
-    "masterpiece", "best quality", "high quality", "highres", "absurdres", "ultra detailed", "ultra-detailed",
-    "extremely detailed", "intricate details", "8k", "4k", "uhd", "hdr", "sharp focus", "professional",
+    "masterpiece",
+    "best quality",
+    "high quality",
+    "highres",
+    "absurdres",
+    "ultra detailed",
+    "ultra-detailed",
+    "extremely detailed",
+    "intricate details",
+    "8k",
+    "4k",
+    "uhd",
+    "hdr",
+    "sharp focus",
+    "professional",
 )
 _QUALITY_PATTERN = re.compile(
-    r"(?<![A-Za-z0-9])(" + "|".join(re.escape(tag) for tag in _QUALITY_TAGS) + r")(?![A-Za-z0-9])", re.IGNORECASE
+    r"(?<![A-Za-z0-9])(" + "|".join(re.escape(tag) for tag in _QUALITY_TAGS) + r")(?![A-Za-z0-9])",
+    re.IGNORECASE,
 )
 #: Explicit attention weights such as ``(phrase:1.2)``; a bare parenthetical is ordinary prose. Shared with the adaptation
 #: engine (PR-IMG-130C/140) so detection and adaptation can never recognise different syntax. Deliberately conservative
 #: because automatic compilation acts on it: the weight must be a decimal written directly after the colon and the phrase
 #: may contain no colon, so key/value prose such as ``(ratio: 2)`` or ``(ratio:2)`` is never treated as a weight.
-WEIGHTED_ATTENTION_PATTERN = re.compile(r"\(\s*(?P<inner>[^()\n:]{1,120}?)\s*:(?P<weight>\d+\.\d+|\.\d+)\)")
-BREAK_SEPARATOR_PATTERN = re.compile(r"(?<![A-Za-z0-9])BREAK(?![A-Za-z0-9])")  # the A1111 chunk separator is upper-case
+WEIGHTED_ATTENTION_PATTERN = re.compile(
+    r"\(\s*(?P<inner>[^()\n:]{1,120}?)\s*:(?P<weight>\d+\.\d+|\.\d+)\)"
+)
+BREAK_SEPARATOR_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9])BREAK(?![A-Za-z0-9])"
+)  # the A1111 chunk separator is upper-case
 #: Angle-bracket extra-network tokens (``<lora:...>`` and kin) and matrix ``[[slot]]`` markers are not prompt prose.
 NON_PROSE_PATTERN = re.compile(r"<[^<>\n]*>|\[\[[^\[\]\n]*\]\]")
 
@@ -86,8 +104,11 @@ class PromptFinding:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "code": self.code, "severity": self.severity.value, "scope": self.scope,
-            "message": self.message, "details": dict(self.details),
+            "code": self.code,
+            "severity": self.severity.value,
+            "scope": self.scope,
+            "message": self.message,
+            "details": dict(self.details),
         }
 
 
@@ -154,9 +175,12 @@ class PromptTargetProjection:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "label": self.label, "family": self.family, "policy_id": self.policy_id,
+            "label": self.label,
+            "family": self.family,
+            "policy_id": self.policy_id,
             "profile_ref": dict(self.profile_ref) if self.profile_ref else None,
-            "evidence": self.evidence, "prompt_dialect": self.prompt_dialect,
+            "evidence": self.evidence,
+            "prompt_dialect": self.prompt_dialect,
             "findings": [f.to_dict() for f in self.findings],
         }
 
@@ -191,7 +215,9 @@ def target_is_unverified(policy: ModelPolicy) -> bool:
     """``True`` when StableNew lacks capability evidence for this target (unknown/conflicting family or an unqualified
     family label): nothing may be claimed or deterministically adapted for it."""
 
-    return policy.family == FAMILY_UNKNOWN or (not policy.qualified and policy.feature("lora").support is Support.UNVERIFIED)
+    return policy.family == FAMILY_UNKNOWN or (
+        not policy.qualified and policy.feature("lora").support is Support.UNVERIFIED
+    )
 
 
 def target_label(policy: ModelPolicy, model_name: str | None) -> str:
@@ -202,10 +228,16 @@ def target_label(policy: ModelPolicy, model_name: str | None) -> str:
         version = (policy.profile_ref or {}).get("version")
         return f"Prompt Target: {policy.display_name} — profile v{version}"
     if policy.family == FAMILY_UNKNOWN:
-        suffix = "evidence conflicting — capabilities unverified" if policy.evidence == EVIDENCE_CONFLICTING else "capabilities unverified"
+        suffix = (
+            "evidence conflicting — capabilities unverified"
+            if policy.evidence == EVIDENCE_CONFLICTING
+            else "capabilities unverified"
+        )
         return f"Prompt Target: Unclassified — {model} — {suffix}"
     unverified = policy.feature("lora").support is Support.UNVERIFIED
-    return f"Prompt Target: {policy.display_name} — {model}" + (" — capabilities unverified" if unverified else "")
+    return f"Prompt Target: {policy.display_name} — {model}" + (
+        " — capabilities unverified" if unverified else ""
+    )
 
 
 def _guidance(policy: ModelPolicy) -> tuple[str, ...]:
@@ -216,7 +248,9 @@ def _guidance(policy: ModelPolicy) -> tuple[str, ...]:
             "lists or weighted syntax. Your prompt is never rewritten."
         )
     if target_is_unverified(policy):
-        lines.append("Capabilities for this model are unverified, so the Prompt tools behave as they always have.")
+        lines.append(
+            "Capabilities for this model are unverified, so the Prompt tools behave as they always have."
+        )
     return tuple(lines)
 
 
@@ -231,15 +265,23 @@ def project_prompt_target(
 
     findings: list[PromptFinding] = []
     if target_is_unverified(policy):
-        findings.append(PromptFinding(
-            TARGET_UNVERIFIED, Severity.INFO, "target",
-            "This model's capabilities are unverified; nothing is disabled and nothing is claimed.",
-        ))
+        findings.append(
+            PromptFinding(
+                TARGET_UNVERIFIED,
+                Severity.INFO,
+                "target",
+                "This model's capabilities are unverified; nothing is disabled and nothing is claimed.",
+            )
+        )
     if state.positive_hidden or state.negative_hidden:
-        findings.append(PromptFinding(
-            CONTENT_HIDDEN, Severity.INFO, "target",
-            "Some prompt content is hidden by the content-visibility mode, so diagnostics about it are not shown.",
-        ))
+        findings.append(
+            PromptFinding(
+                CONTENT_HIDDEN,
+                Severity.INFO,
+                "target",
+                "Some prompt content is hidden by the content-visibility mode, so diagnostics about it are not shown.",
+            )
+        )
 
     negative = policy.feature("negative_prompt")
     negative_supported = negative.support is not Support.UNSUPPORTED
@@ -250,19 +292,27 @@ def project_prompt_target(
             "but a non-empty negative prompt is rejected before generation."
         )
         if state.negative_text.strip() and not state.negative_hidden:
-            findings.append(PromptFinding(
-                NEGATIVE_PROMPT_UNSUPPORTED, Severity.ACTION_REQUIRED, "negative",
-                f"A negative prompt is present but {policy.display_name} does not support one. Remove it to run on "
-                "this model; the text is preserved and is not changed.",
-            ))
+            findings.append(
+                PromptFinding(
+                    NEGATIVE_PROMPT_UNSUPPORTED,
+                    Severity.ACTION_REQUIRED,
+                    "negative",
+                    f"A negative prompt is present but {policy.display_name} does not support one. Remove it to run on "
+                    "this model; the text is preserved and is not changed.",
+                )
+            )
 
     global_negative_note = ""
     if not negative_supported and state.global_negative_present:
         global_negative_note = f"Global Negative: stored but not applied for {policy.display_name}."
-        findings.append(PromptFinding(
-            GLOBAL_NEGATIVE_NOT_APPLIED, Severity.INFO, "negative",
-            f"{global_negative_note} It is kept as you set it; the qualified profile deliberately disables global negative terms.",
-        ))
+        findings.append(
+            PromptFinding(
+                GLOBAL_NEGATIVE_NOT_APPLIED,
+                Severity.INFO,
+                "negative",
+                f"{global_negative_note} It is kept as you set it; the qualified profile deliberately disables global negative terms.",
+            )
+        )
 
     embeddings = policy.feature("embeddings")
     additions_allowed = embeddings.support is not Support.UNSUPPORTED
@@ -274,12 +324,19 @@ def project_prompt_target(
         )
         total = state.positive_embedding_count + state.negative_embedding_count
         if total:
-            findings.append(PromptFinding(
-                EMBEDDINGS_UNSUPPORTED, Severity.ACTION_REQUIRED, "embeddings",
-                f"{total} embedding(s) are selected but {policy.display_name} does not support embeddings. Remove them "
-                "to run on this model; they are preserved and not changed.",
-                {"positive": state.positive_embedding_count, "negative": state.negative_embedding_count},
-            ))
+            findings.append(
+                PromptFinding(
+                    EMBEDDINGS_UNSUPPORTED,
+                    Severity.ACTION_REQUIRED,
+                    "embeddings",
+                    f"{total} embedding(s) are selected but {policy.display_name} does not support embeddings. Remove them "
+                    "to run on this model; they are preserved and not changed.",
+                    {
+                        "positive": state.positive_embedding_count,
+                        "negative": state.negative_embedding_count,
+                    },
+                )
+            )
 
     optimizer_available = policy.feature("prompt_optimizer").support is not Support.UNSUPPORTED
     optimizer_note = ""
@@ -289,21 +346,29 @@ def project_prompt_target(
             "Your stored optimizer settings are unchanged."
         )
         if state.optimizer_enabled:
-            findings.append(PromptFinding(
-                OPTIMIZER_NOT_APPLIED, Severity.INFO, "optimizer",
-                f"The Prompt Optimizer is enabled in your settings but is not applied for {policy.display_name}.",
-            ))
+            findings.append(
+                PromptFinding(
+                    OPTIMIZER_NOT_APPLIED,
+                    Severity.INFO,
+                    "optimizer",
+                    f"The Prompt Optimizer is enabled in your settings but is not applied for {policy.display_name}.",
+                )
+            )
 
     lora_policy = policy.feature("lora")
     style_matters = lora_policy.support is Support.UNSUPPORTED or (
         lora_policy.support is Support.SUPPORTED and lora_policy.limit is not None
     )  # only a bounded/unsupported LoRA envelope makes an unevaluated style LoRA relevant
     if state.style_lora_pending and style_matters:
-        findings.append(PromptFinding(
-            STYLE_LORA_NOT_EVALUATED, Severity.INFO, "lora",
-            "A Style Consistency LoRA is selected but its availability has not been evaluated yet, so it is not counted "
-            "here until the style status refreshes.",
-        ))
+        findings.append(
+            PromptFinding(
+                STYLE_LORA_NOT_EVALUATED,
+                Severity.INFO,
+                "lora",
+                "A Style Consistency LoRA is selected but its availability has not been evaluated yet, so it is not counted "
+                "here until the style status refreshes.",
+            )
+        )
 
     selected = list(state.loras)
     if state.style_lora is not None:
@@ -312,36 +377,67 @@ def project_prompt_target(
         assessment = assess_lora_selection(policy, selected, lora_resolver)
         style_included = state.style_lora is not None
         if assessment.exact and not assessment.supported:
-            findings.append(PromptFinding(
-                LORA_UNSUPPORTED, Severity.ACTION_REQUIRED, "lora",
-                f"{lora_off_sentence(policy)} The selection is preserved and not changed.",
-                {"count": assessment.count},
-            ))
+            findings.append(
+                PromptFinding(
+                    LORA_UNSUPPORTED,
+                    Severity.ACTION_REQUIRED,
+                    "lora",
+                    f"{lora_off_sentence(policy)} The selection is preserved and not changed.",
+                    {"count": assessment.count},
+                )
+            )
         elif assessment.exact:
             if assessment.over_limit:
-                findings.append(PromptFinding(
-                    LORA_COUNT_EXCEEDS_LIMIT, Severity.ACTION_REQUIRED, "lora",
-                    f"{assessment.count} LoRAs are selected but {policy.display_name} admits at most {assessment.limit}"
-                    + (" (this includes the applied Style Consistency LoRA)." if style_included else ".")
-                    + " Nothing is removed for you.",
-                    {"count": assessment.count, "limit": assessment.limit, "style_lora_included": style_included},
-                ))
+                findings.append(
+                    PromptFinding(
+                        LORA_COUNT_EXCEEDS_LIMIT,
+                        Severity.ACTION_REQUIRED,
+                        "lora",
+                        f"{assessment.count} LoRAs are selected but {policy.display_name} admits at most {assessment.limit}"
+                        + (
+                            " (this includes the applied Style Consistency LoRA)."
+                            if style_included
+                            else "."
+                        )
+                        + " Nothing is removed for you.",
+                        {
+                            "count": assessment.count,
+                            "limit": assessment.limit,
+                            "style_lora_included": style_included,
+                        },
+                    )
+                )
             if assessment.not_verified:
-                findings.append(PromptFinding(
-                    LORA_NOT_VERIFIED, Severity.ACTION_REQUIRED, "lora",
-                    f"{assessment.not_verified} selected LoRA(s) are not verified for {policy.display_name} and would be "
-                    "rejected before generation.",
-                    {"not_verified": assessment.not_verified, "style_lora_included": style_included},
-                ))
+                findings.append(
+                    PromptFinding(
+                        LORA_NOT_VERIFIED,
+                        Severity.ACTION_REQUIRED,
+                        "lora",
+                        f"{assessment.not_verified} selected LoRA(s) are not verified for {policy.display_name} and would be "
+                        "rejected before generation.",
+                        {
+                            "not_verified": assessment.not_verified,
+                            "style_lora_included": style_included,
+                        },
+                    )
+                )
 
-    if policy.prompt_dialect == DIALECT_NATURAL_LANGUAGE and state.positive_text.strip() and not state.positive_hidden:
+    if (
+        policy.prompt_dialect == DIALECT_NATURAL_LANGUAGE
+        and state.positive_text.strip()
+        and not state.positive_hidden
+    ):
         for code in detect_dialect_patterns(state.positive_text):
-            findings.append(PromptFinding(
-                code, Severity.ADVISORY, "positive",
-                f"This prompt appears to contain {_DIALECT_MESSAGES[code]}, which suits SDXL/A1111 more than "
-                f"{policy.display_name}. Direct natural-language descriptions usually work better. Your original prompt "
-                "is preserved.",
-            ))
+            findings.append(
+                PromptFinding(
+                    code,
+                    Severity.ADVISORY,
+                    "positive",
+                    f"This prompt appears to contain {_DIALECT_MESSAGES[code]}, which suits SDXL/A1111 more than "
+                    f"{policy.display_name}. Direct natural-language descriptions usually work better. Your original prompt "
+                    "is preserved.",
+                )
+            )
 
     return PromptTargetProjection(
         label=target_label(policy, model_name),

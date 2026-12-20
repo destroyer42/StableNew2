@@ -274,7 +274,9 @@ def test_legacy_helper_gets_the_explicit_model_root_without_process_or_path_side
     class _FakeHelper:
         def __init__(self, *args, **kwargs) -> None:
             # Weights are looked up while the helper is built, so the override must be active.
-            captured.update(args=args, kwargs=kwargs, dirs=(detection.WEIGHTS_DIR, parsing.WEIGHTS_DIR))
+            captured.update(
+                args=args, kwargs=kwargs, dirs=(detection.WEIGHTS_DIR, parsing.WEIGHTS_DIR)
+            )
 
     helper_module = types.ModuleType("facelib.utils.face_restoration_helper")
     helper_module.FaceRestoreHelper = _FakeHelper
@@ -304,7 +306,9 @@ def test_legacy_helper_gets_the_explicit_model_root_without_process_or_path_side
     }
     assert captured["dirs"] == (str(tmp_path), str(tmp_path))
     # The override is scoped to construction: facelib's own defaults are restored afterwards.
-    assert detection.WEIGHTS_DIR == parsing.WEIGHTS_DIR == "site-packages/codeformer/weights/facelib"
+    assert (
+        detection.WEIGHTS_DIR == parsing.WEIGHTS_DIR == "site-packages/codeformer/weights/facelib"
+    )
     assert os.getcwd() == cwd and sys.path == path
 
 

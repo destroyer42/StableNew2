@@ -53,7 +53,9 @@ class _FakeComfy:
     def get_history(self, prompt_id: str | None = None, **_kwargs: Any) -> dict[str, Any]:
         self.history_calls += 1
         if self.mode == "failed":
-            return {PROMPT_ID: {"outputs": {}, "status": {"status_str": "error", "completed": False}}}
+            return {
+                PROMPT_ID: {"outputs": {}, "status": {"status_str": "error", "completed": False}}
+            }
         if self.mode == "ambiguous":
             return {PROMPT_ID: {"outputs": {}, "status": {}}}
         if self.mode == "nonterminal" and self.clock.elapsed < self.done_at:
@@ -145,9 +147,7 @@ class _Harness:
         backend = ComfyWorkflowVideoBackend(history_poll_interval=1.0)
         if workflow is not None:
             workflow_id, version = workflow
-            spec = backend._workflow_registry.get(
-                workflow_id, version, allow_experimental=True
-            )
+            spec = backend._workflow_registry.get(workflow_id, version, allow_experimental=True)
             self.effective_timeout = backend._history_timeout_for(spec)
         else:
             self.effective_timeout = timeout
@@ -329,6 +329,8 @@ def test_a_failing_status_path_cannot_break_a_healthy_generation_wait(monkeypatc
 
     harness.pipeline = SimpleNamespace(_emit_status_update=_boom)
 
-    entry = harness.wait(_FakeComfy(clock, done_at=30.0), workflow=("wan22_ti2v_5b_i2v_v1", "1.1.0"))
+    entry = harness.wait(
+        _FakeComfy(clock, done_at=30.0), workflow=("wan22_ti2v_5b_i2v_v1", "1.1.0")
+    )
 
     assert entry["status"]["completed"] is True

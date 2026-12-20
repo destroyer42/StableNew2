@@ -60,6 +60,7 @@ from src.video.comfy_finishing_passes import (
 )
 from src.video.continuity_models import normalize_continuity_link
 from src.video.frames_out import frames_output_fps
+from src.video.ltx25_loras import LTX_LORAS_KEY, resolve_ltx_loras
 from src.video.motion_alignment_preparation import (
     is_aligned_record,
     validate_aligned_record,
@@ -417,6 +418,7 @@ class VideoWorkflowNjrBuilder:
                 parse_frame_count(spec, form_data.get("frame_count"))
             resolve_operator_controls(spec, form_data)
             resolve_helper_loras(spec, form_data.get(HELPER_LORAS_KEY))
+            resolve_ltx_loras(spec, form_data.get(LTX_LORAS_KEY))
         except ValueError as exc:
             return False, str(exc)
 
@@ -991,6 +993,10 @@ class VideoWorkflowNjrBuilder:
             if sequence_plan is not None:
                 check_sequence_helpers(sequence_plan, helpers)
             workflow_config[HELPER_LORAS_KEY] = helpers
+        # VIDEO-LORA-LTX25: the chosen LTX-2 LoRA, frozen with its file's hash.  Absent, the job is unchanged.
+        ltx_loras = resolve_ltx_loras(spec, form_data.get(LTX_LORAS_KEY))
+        if ltx_loras is not None:
+            workflow_config[LTX_LORAS_KEY] = ltx_loras
         # Optional RIFE smoothing of the finished clip (PR-VID-SMOOTH-302). An unsupported factor is refused here;
         # a missing runtime or frame rate only warns (the clip is then kept unsmoothed). Frozen as resolved values so
         # the queued job and any replay smooth the same way.
@@ -1100,6 +1106,8 @@ class VideoWorkflowNjrBuilder:
             extra_metadata["video_workflow"]["operator_controls"] = dict(frozen_controls)
         if helpers is not None:
             extra_metadata["video_workflow"][HELPER_LORAS_KEY] = deepcopy(helpers)
+        if ltx_loras is not None:
+            extra_metadata["video_workflow"][LTX_LORAS_KEY] = deepcopy(ltx_loras)
         if finishing is not None:
             extra_metadata["video_workflow"][FINISHING_KEY] = dict(finishing)
         if driving_provenance is not None:

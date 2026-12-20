@@ -97,19 +97,24 @@ def resolve_owned_forge_data_dir(endpoint: str, *, manager: Any = None) -> Path:
         raise KleinProfileError("No StableNew WebUI process manager is active. " + _MANAGED_ONLY)
     if getattr(manager, "runtime_identity", "") != "forge_webui":
         raise KleinProfileError(
-            f"The active runtime manager is '{getattr(manager, 'runtime_identity', '')}', not forge_webui. " + _MANAGED_ONLY
+            f"The active runtime manager is '{getattr(manager, 'runtime_identity', '')}', not forge_webui. "
+            + _MANAGED_ONLY
         )
     if not getattr(manager, "owns_process", False):
-        raise KleinProfileError("StableNew does not own the Forge process serving this endpoint. " + _MANAGED_ONLY)
+        raise KleinProfileError(
+            "StableNew does not own the Forge process serving this endpoint. " + _MANAGED_ONLY
+        )
     if not endpoint or _normalized_endpoint(manager.endpoint) != _normalized_endpoint(endpoint):
         raise KleinProfileError(
-            f"The managed Forge serves '{getattr(manager, 'endpoint', '')}', not the client endpoint '{endpoint}'. " + _MANAGED_ONLY
+            f"The managed Forge serves '{getattr(manager, 'endpoint', '')}', not the client endpoint '{endpoint}'. "
+            + _MANAGED_ONLY
         )
     command = manager.launch_session_command
     data_dir = data_dir_from_launch_command(list(command)) if command else None
     if data_dir is None:
         raise KleinProfileError(
-            f"The owned Forge launch session declares no {_DATA_DIR_FLAG}, so its model files cannot be located. " + _MANAGED_ONLY
+            f"The owned Forge launch session declares no {_DATA_DIR_FLAG}, so its model files cannot be located. "
+            + _MANAGED_ONLY
         )
     return data_dir
 
@@ -126,8 +131,14 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _verify_one(data_dir: Path, asset: KleinAsset, *, served_path: Path | None = None) -> dict[str, Any]:
-    path = served_path if served_path is not None else data_dir / "models" / asset.models_subdir / asset.filename
+def _verify_one(
+    data_dir: Path, asset: KleinAsset, *, served_path: Path | None = None
+) -> dict[str, Any]:
+    path = (
+        served_path
+        if served_path is not None
+        else data_dir / "models" / asset.models_subdir / asset.filename
+    )
     if not path.is_file():
         raise KleinProfileError(
             f"The {asset.role} {asset.filename} is not installed in the managed Forge model tree "
@@ -135,12 +146,20 @@ def _verify_one(data_dir: Path, asset: KleinAsset, *, served_path: Path | None =
         )
     stat = path.stat()
     if stat.st_size != asset.size:
-        raise KleinProfileError(f"The installed {asset.filename} has {stat.st_size} bytes, expected {asset.size}.")
+        raise KleinProfileError(
+            f"The installed {asset.filename} has {stat.st_size} bytes, expected {asset.size}."
+        )
     key = _stat_key(path, asset.size, stat)
     with _LOCK:
         cached = _VERIFIED.get(key)
     if cached == asset.sha256:
-        return {"name": asset.filename, "size": asset.size, "sha256": cached, "verified": "sha256", "cache": "hit"}
+        return {
+            "name": asset.filename,
+            "size": asset.size,
+            "sha256": cached,
+            "verified": "sha256",
+            "cache": "hit",
+        }
     actual = _sha256(path)
     if actual != asset.sha256:
         raise KleinProfileError(
@@ -148,10 +167,18 @@ def _verify_one(data_dir: Path, asset: KleinAsset, *, served_path: Path | None =
             "refusing to run Klein on files that are not the qualified assets."
         )
     if _stat_key(path, asset.size, path.stat()) != key:
-        raise KleinProfileError(f"The served {asset.filename} changed while its bytes were verified")
+        raise KleinProfileError(
+            f"The served {asset.filename} changed while its bytes were verified"
+        )
     with _LOCK:
         _VERIFIED[key] = actual
-    return {"name": asset.filename, "size": asset.size, "sha256": actual, "verified": "sha256", "cache": "miss"}
+    return {
+        "name": asset.filename,
+        "size": asset.size,
+        "sha256": actual,
+        "verified": "sha256",
+        "cache": "miss",
+    }
 
 
 def verify_klein_assets(
@@ -195,20 +222,26 @@ def await_listed_catalogs(
         missing = pending(models, modules)
         if missing is None:
             if waited:
-                logger.info("[forge/catalog] %s: Forge's catalogs now list the required files", label)
+                logger.info(
+                    "[forge/catalog] %s: Forge's catalogs now list the required files", label
+                )
             return models, modules
         remaining = deadline - _monotonic()
         if remaining <= 0:
             if waited:
                 logger.warning(
                     "[forge/catalog] %s: %s after waiting %.0fs for Forge's catalogs",
-                    label, missing, CATALOG_SETTLE_TIMEOUT_S,
+                    label,
+                    missing,
+                    CATALOG_SETTLE_TIMEOUT_S,
                 )
             return models, modules
         if not waited:
             logger.info(
                 "[forge/catalog] %s: %s; Forge may still be listing its models, re-reading for up to %.0fs",
-                label, missing, remaining,
+                label,
+                missing,
+                remaining,
             )
             waited = True
         _sleep(min(float(CATALOG_POLL_INTERVAL_S), remaining))
@@ -223,12 +256,16 @@ def _matching_paths(entries: Any, name: str) -> set[str]:
         return set()
     key = checkpoint_key(name)
     return {
-        str(item.get("filename") or "") for item in entries if isinstance(item, dict)
+        str(item.get("filename") or "")
+        for item in entries
+        if isinstance(item, dict)
         and key in {checkpoint_key(item.get(k)) for k in ("model_name", "title", "filename")}
     }
 
 
-def _unlisted(models: Any, modules: Any, model_names: list[str], module_names: list[str]) -> str | None:
+def _unlisted(
+    models: Any, modules: Any, model_names: list[str], module_names: list[str]
+) -> str | None:
     if not isinstance(models, list) or not isinstance(modules, list):
         return "a catalog could not be read"
     missing = [name for name in model_names if not _matching_paths(models, name)]
@@ -248,7 +285,8 @@ def verify_zimage_assets(profile: Any, *, client: Any) -> dict[str, Any]:
     manager = _active_manager()
     root = resolve_owned_forge_data_dir(str(client.base_url), manager=manager)
     pin = verify_pinned_launch(
-        manager.launch_session_command, str(getattr(manager._config, "working_dir", "") or ""),
+        manager.launch_session_command,
+        str(getattr(manager._config, "working_dir", "") or ""),
         profile.forge_revision,
     )
     model_names = [a.filename for a in profile.assets if a.role == "transformer"]
@@ -262,7 +300,9 @@ def verify_zimage_assets(profile: Any, *, client: Any) -> dict[str, Any]:
     for asset in profile.assets:
         paths = _matching_paths(models if asset.role == "transformer" else modules, asset.filename)
         if len(paths) != 1 or not next(iter(paths), ""):
-            raise KleinProfileError(f"Forge must list one unambiguous served file for {asset.filename}")
+            raise KleinProfileError(
+                f"Forge must list one unambiguous served file for {asset.filename}"
+            )
         path = Path(next(iter(paths)))
         if not path.is_absolute() or checkpoint_key(path.name) != checkpoint_key(asset.filename):
             raise KleinProfileError(f"Forge's served path does not bind {asset.filename}")
@@ -279,11 +319,15 @@ def verify_zimage_loras(profile: Any, names: tuple[str, ...], *, client: Any) ->
     lister = getattr(client, "get_loras", None)
     listed = lister() if callable(lister) else None
     if not isinstance(listed, list):
-        raise KleinProfileError("Forge's LoRA listing could not be read; refusing to dispatch a LoRA job")
+        raise KleinProfileError(
+            "Forge's LoRA listing could not be read; refusing to dispatch a LoRA job"
+        )
     result: dict[str, Any] = {}
     for name in names:
         asset = next(a for a in profile.loras if a.logical_name == name)
-        entries = [e for e in listed if isinstance(e, dict) and name in (e.get("name"), e.get("alias"))]
+        entries = [
+            e for e in listed if isinstance(e, dict) and name in (e.get("name"), e.get("alias"))
+        ]
         if len(entries) != 1:
             raise KleinProfileError(
                 f"Forge must list exactly one LoRA named '{name}' (it lists {len(entries)}). Put {asset.filename} in "
@@ -291,7 +335,9 @@ def verify_zimage_loras(profile: Any, names: tuple[str, ...], *, client: Any) ->
             )
         path = Path(str(entries[0].get("path") or ""))
         if not path.is_absolute() or path.name.lower() != asset.filename.lower():
-            raise KleinProfileError(f"Forge serves the LoRA '{name}' from a file that is not {asset.filename}")
+            raise KleinProfileError(
+                f"Forge serves the LoRA '{name}' from a file that is not {asset.filename}"
+            )
         result[name] = _verify_one(path.parent, asset, served_path=path)
     return result
 
@@ -344,7 +390,8 @@ def verify_flux1_assets(
     manager = _active_manager()
     root = resolve_owned_forge_data_dir(str(client.base_url), manager=manager)
     pin = (verify_launch or verify_pinned_launch)(
-        manager.launch_session_command, str(getattr(manager._config, "working_dir", "") or ""),
+        manager.launch_session_command,
+        str(getattr(manager._config, "working_dir", "") or ""),
         profile.forge_revision,
     )
     module_names = [asset.filename for asset in profile.modules]
@@ -352,7 +399,9 @@ def verify_flux1_assets(
         client, lambda m, n: _unlisted(m, n, [model_name], module_names), label=profile.display_name
     )
     if not isinstance(models, list) or not isinstance(modules, list):
-        raise KleinProfileError(f"{profile.display_name} requires readable Forge checkpoint and module catalogs")
+        raise KleinProfileError(
+            f"{profile.display_name} requires readable Forge checkpoint and module catalogs"
+        )
     transformer = _served_path(models, model_name, f"the checkpoint {model_name}")
     variant = classify_flux_variant((inspect or inspect_component_file)(transformer))
     if variant is None or variant.variant != profile.transformer_variant or variant.bundled:
@@ -377,7 +426,9 @@ def verify_flux1_assets(
             "variant": variant.variant,
             "precision": variant.precision,
             "container": variant.container,
-            "identity": "recommended_download" if digest == recommended.sha256 else "derivative_or_other_conversion",
+            "identity": "recommended_download"
+            if digest == recommended.sha256
+            else "derivative_or_other_conversion",
             "verified": "structure",
         },
     }

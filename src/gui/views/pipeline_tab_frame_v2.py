@@ -143,7 +143,9 @@ class PipelineTabFrame(ttk.Frame):
         )
         self.sidebar.pack(fill="both", pady=(0, 12), expand=True)
         # PR-HISTORY-610A: the editor for "Regenerate with Changes"; empty (zero height) unless a variation is the draft.
-        self.history_variation_panel = HistoryVariationPanelV2(self.left_inner, app_state=self.app_state)
+        self.history_variation_panel = HistoryVariationPanelV2(
+            self.left_inner, app_state=self.app_state
+        )
         self.history_variation_panel.pack(fill="x", pady=(0, 12), before=self.sidebar)
 
         # PR-GUI-H: prompt_text and refresh_packs_button moved to sidebar Pack Selector card
@@ -359,7 +361,9 @@ class PipelineTabFrame(ttk.Frame):
         # Responsive presentation state (PR-GUI-100): presentation only, never a second state authority.
         self._compact_layout = False
         self._compact_scale: float | None = None
-        self._normal_unfit_width: int | None = None  # widest width at which the normal layout was measured not to fit
+        self._normal_unfit_width: int | None = (
+            None  # widest width at which the normal layout was measured not to fit
+        )
         self._compact_search_width = 0
         self._responsive_eval_width = 0
         self._responsive_after_id: str | None = None
@@ -397,7 +401,15 @@ class PipelineTabFrame(ttk.Frame):
             if callable(restore_startup):
                 try:
                     restore_startup()
-                except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError, tk.TclError):
+                except (
+                    AttributeError,
+                    KeyError,
+                    OSError,
+                    RuntimeError,
+                    TypeError,
+                    ValueError,
+                    tk.TclError,
+                ):
                     logger.warning("startup defaults could not be restored", exc_info=True)
 
         if adetailer_card is not None:
@@ -440,7 +452,9 @@ class PipelineTabFrame(ttk.Frame):
             if not self.winfo_exists() or not self.winfo_viewable():
                 return  # a hidden tab is evaluated when it maps
             self._apply_responsive_layout(self.winfo_width())
-            install_full_value_tooltips(self)  # narrow comboboxes keep their selected model/checkpoint inspectable
+            install_full_value_tooltips(
+                self
+            )  # narrow comboboxes keep their selected model/checkpoint inspectable
         except tk.TclError:
             return
 

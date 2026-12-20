@@ -276,7 +276,13 @@ _SURVIVOR_EXTRA_FIELDS: tuple[tuple[str, str], ...] = (
 )
 _SURVIVOR_TEXT_KEYS = frozenset({"name", "pstate", "throttle_reasons_active"})
 _SURVIVOR_INT_KEYS = frozenset(
-    {"index", "pcie_link_generation", "pcie_link_width", "pcie_link_generation_max", "pcie_link_width_max"}
+    {
+        "index",
+        "pcie_link_generation",
+        "pcie_link_width",
+        "pcie_link_generation_max",
+        "pcie_link_width_max",
+    }
 )
 
 
@@ -329,7 +335,10 @@ def query_gpu_survivor_snapshot(*, timeout_s: float = 1.0) -> GpuQueryResult:
     fields = _SURVIVOR_BASE_FIELDS + _SURVIVOR_EXTRA_FIELDS
     try:
         result = _run_survivor_query(nvidia_smi, fields, timeout_s)
-        if result.returncode != 0 and "not a valid field" in f"{result.stdout}{result.stderr}".lower():
+        if (
+            result.returncode != 0
+            and "not a valid field" in f"{result.stdout}{result.stderr}".lower()
+        ):
             fields = _SURVIVOR_BASE_FIELDS
             result = _run_survivor_query(nvidia_smi, fields, timeout_s)
     except subprocess.TimeoutExpired:
@@ -353,12 +362,16 @@ def query_gpu_survivor_snapshot(*, timeout_s: float = 1.0) -> GpuQueryResult:
                     device[key] = value
                 else:
                     try:
-                        device[key] = int(float(value)) if key in _SURVIVOR_INT_KEYS else float(value)
+                        device[key] = (
+                            int(float(value)) if key in _SURVIVOR_INT_KEYS else float(value)
+                        )
                     except ValueError:
                         device[key] = None
             devices.append(device)
     if not devices:
-        return GpuQueryResult(None, _classify_nvidia_smi_failure(combined, result.returncode), combined[:200])
+        return GpuQueryResult(
+            None, _classify_nvidia_smi_failure(combined, result.returncode), combined[:200]
+        )
 
     host_available_memory_mb: float | None = None
     if psutil is not None:
@@ -371,7 +384,9 @@ def query_gpu_survivor_snapshot(*, timeout_s: float = 1.0) -> GpuQueryResult:
         "devices": devices,
         "host_available_memory_mb": host_available_memory_mb,
     }
-    return GpuQueryResult(snapshot, "ok", "" if fields is not _SURVIVOR_BASE_FIELDS else "base_fields_only")
+    return GpuQueryResult(
+        snapshot, "ok", "" if fields is not _SURVIVOR_BASE_FIELDS else "base_fields_only"
+    )
 
 
 def collect_gpu_survivor_snapshot(*, timeout_s: float = 1.0) -> dict[str, object] | None:

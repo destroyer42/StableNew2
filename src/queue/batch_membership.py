@@ -173,13 +173,19 @@ def _resolve_review(descriptor: Mapping[str, Any], top_level: str | None) -> Mem
     )
 
 
-def _resolve_versioned(descriptor: Mapping[str, Any], top_level: str | None) -> MembershipResolution:
+def _resolve_versioned(
+    descriptor: Mapping[str, Any], top_level: str | None
+) -> MembershipResolution:
     kind_text = _text(descriptor.get("batch_kind"))
     batch_id = _text(descriptor.get("batch_id"))
     if descriptor.get("schema") != BATCH_SCHEMA:
-        return MembershipResolution(MembershipState.UNGROUPED, reasons=("unsupported_batch_schema",))
+        return MembershipResolution(
+            MembershipState.UNGROUPED, reasons=("unsupported_batch_schema",)
+        )
     if kind_text not in _VERSIONED_KINDS or batch_id is None:
-        return MembershipResolution(MembershipState.UNGROUPED, reasons=("invalid_batch_descriptor",))
+        return MembershipResolution(
+            MembershipState.UNGROUPED, reasons=("invalid_batch_descriptor",)
+        )
     index = _count(descriptor.get("source_index"), minimum=0)
     count = _count(descriptor.get("source_count"), minimum=1)
     if index is None or count is None or index >= count:
@@ -208,7 +214,9 @@ def resolve_batch_membership(metadata: Mapping[str, Any] | None) -> MembershipRe
     top_level = _text(data.get(TOP_LEVEL_BATCH_ID_KEY))
     if isinstance(review, Mapping) and isinstance(versioned, Mapping):
         # Two different descriptors on one record: never guess which one is the real identity.
-        return MembershipResolution(MembershipState.AMBIGUOUS, reasons=("multiple_batch_descriptors",))
+        return MembershipResolution(
+            MembershipState.AMBIGUOUS, reasons=("multiple_batch_descriptors",)
+        )
     if isinstance(review, Mapping):
         return _resolve_review(review, top_level)
     if isinstance(versioned, Mapping):
@@ -225,9 +233,7 @@ def replay_origin_of(metadata: Mapping[str, Any] | None) -> ReplayOrigin | None:
     parent = _text(origin.get("parent_job_id"))
     # The archived descriptors are parsed with the same rules as live ones; a replay origin never grants
     # active membership, it only records where the parent came from.
-    archived: dict[str, Any] = {
-        key: origin[key] for key in ACTIVE_BATCH_KEYS if key in origin
-    }
+    archived: dict[str, Any] = {key: origin[key] for key in ACTIVE_BATCH_KEYS if key in origin}
     resolution = resolve_batch_membership(archived)
     if not resolution.is_member or resolution.membership is None:
         return ReplayOrigin(parent, None, None)

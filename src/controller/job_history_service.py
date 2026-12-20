@@ -259,11 +259,13 @@ class JobHistoryService:
                 supplemental_bundle = dict(top_level_bundle)
         normalized = dict(result)
         normalized["video_bundle"] = {
-            "primary_path": supplemental_bundle.get("primary_path") or video_primary.get("primary_path"),
+            "primary_path": supplemental_bundle.get("primary_path")
+            or video_primary.get("primary_path"),
             "stage": supplemental_bundle.get("stage") or video_primary.get("stage"),
             "backend_id": supplemental_bundle.get("backend_id") or video_primary.get("backend_id"),
             "artifact_type": "video",
-            "thumbnail_path": supplemental_bundle.get("thumbnail_path") or video_primary.get("thumbnail_path"),
+            "thumbnail_path": supplemental_bundle.get("thumbnail_path")
+            or video_primary.get("thumbnail_path"),
             "manifest_path": supplemental_bundle.get("manifest_path"),
             "manifest_paths": list(
                 supplemental_bundle.get("manifest_paths")
@@ -271,18 +273,19 @@ class JobHistoryService:
                 or []
             ),
             "output_paths": list(
-                supplemental_bundle.get("output_paths")
-                or video_primary.get("output_paths")
-                or []
+                supplemental_bundle.get("output_paths") or video_primary.get("output_paths") or []
             ),
-            "video_paths": list(supplemental_bundle.get("video_paths") or video_primary.get("video_paths") or []),
-            "gif_paths": list(supplemental_bundle.get("gif_paths") or video_primary.get("gif_paths") or []),
+            "video_paths": list(
+                supplemental_bundle.get("video_paths") or video_primary.get("video_paths") or []
+            ),
+            "gif_paths": list(
+                supplemental_bundle.get("gif_paths") or video_primary.get("gif_paths") or []
+            ),
             "frame_paths": list(
-                supplemental_bundle.get("frame_paths")
-                or video_primary.get("frame_paths")
-                or []
+                supplemental_bundle.get("frame_paths") or video_primary.get("frame_paths") or []
             ),
-            "source_image_path": supplemental_bundle.get("source_image_path") or video_primary.get("source_image_path"),
+            "source_image_path": supplemental_bundle.get("source_image_path")
+            or video_primary.get("source_image_path"),
             "count": supplemental_bundle.get("count") or video_primary.get("count"),
         }
         return normalized
@@ -316,7 +319,8 @@ class JobHistoryService:
             result=effective_result,
             prompt_source=getattr(job, "prompt_source", "manual"),
             prompt_pack_id=getattr(job, "prompt_pack_id", None),
-            prompt_keys=prompt_keys, snapshot=getattr(job, "snapshot", None),
+            prompt_keys=prompt_keys,
+            snapshot=getattr(job, "snapshot", None),
             error_envelope=job.error_envelope,
         )
 
@@ -362,7 +366,9 @@ class JobHistoryService:
                 if view.negative_preview is not None
                 else None
             ),
-            prompt_pack_name=resolver.redact_text(view.prompt_pack_name, item={"name": view.prompt_pack_name}),
+            prompt_pack_name=resolver.redact_text(
+                view.prompt_pack_name, item={"name": view.prompt_pack_name}
+            ),
         )
 
     def _filter_job_views(self, views: list[JobView], visibility_mode: str | None) -> list[JobView]:
@@ -486,7 +492,11 @@ class JobHistoryService:
 
     def _find_manifest_path(self, image_path: Path) -> Path | None:
         candidates = [image_path.with_suffix(".json")]
-        for parent in (image_path.parent, image_path.parent.parent, image_path.parent.parent.parent):
+        for parent in (
+            image_path.parent,
+            image_path.parent.parent,
+            image_path.parent.parent.parent,
+        ):
             if not parent or not parent.exists():
                 continue
             candidates.append(parent / "manifests" / f"{image_path.stem}.json")
@@ -501,7 +511,11 @@ class JobHistoryService:
         return self._find_run_dir(image_path) or manifest_path.parent
 
     def _find_run_dir(self, image_path: Path) -> Path | None:
-        for parent in (image_path.parent, image_path.parent.parent, image_path.parent.parent.parent):
+        for parent in (
+            image_path.parent,
+            image_path.parent.parent,
+            image_path.parent.parent.parent,
+        ):
             if not parent or not parent.exists():
                 continue
             if (parent / "run_metadata.json").exists() or (parent / "manifests").exists():

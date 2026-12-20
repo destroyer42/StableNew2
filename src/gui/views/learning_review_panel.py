@@ -151,7 +151,9 @@ class LearningReviewPanel(ttk.Frame):
         self.metadata_text.pack(fill="x")
 
         # Recommendations section: a plain-language summary first, the evidence one disclosure away.
-        self.recommendations_frame = ttk.LabelFrame(self.side_body, text="Recommendations", padding=5)
+        self.recommendations_frame = ttk.LabelFrame(
+            self.side_body, text="Recommendations", padding=5
+        )
         self.recommendations_frame.grid(row=5, column=0, sticky="ew", pady=(6, 0))
         self.recommendations_frame.columnconfigure(0, weight=1)
         self.recommendation_summary_var = tk.StringVar(
@@ -218,7 +220,9 @@ class LearningReviewPanel(ttk.Frame):
             command=self._on_view_analytics,
         )
         self.analytics_button.pack(side="left", padx=2)
-        self.slot_conclusion_text = ScrolledText(self.recommendations_frame, height=5, wrap="word", state="disabled")
+        self.slot_conclusion_text = ScrolledText(
+            self.recommendations_frame, height=5, wrap="word", state="disabled"
+        )
         self.slot_conclusion_text.grid(row=7, column=0, sticky="ew", pady=4)
         self.slot_conclusion_text.grid_remove()
 
@@ -468,9 +472,13 @@ class LearningReviewPanel(ttk.Frame):
 
     def _rating_progress(self, variants: list[Any] | None = None) -> RatingProgress:
         controller = self._get_learning_controller()
-        plan = list(variants if variants is not None else getattr(self, "_workspace_variants", []) or [])
+        plan = list(
+            variants if variants is not None else getattr(self, "_workspace_variants", []) or []
+        )
         if controller is None:
-            return build_rating_progress(plan, is_saved=lambda _ref: False, has_draft=lambda _ref: False)
+            return build_rating_progress(
+                plan, is_saved=lambda _ref: False, has_draft=lambda _ref: False
+            )
         return build_rating_progress(
             plan,
             is_saved=lambda ref: controller.get_rating_for_image(ref) is not None,
@@ -511,10 +519,19 @@ class LearningReviewPanel(ttk.Frame):
             self.rating_context_var.set("Select a result to rate.")
         controller = self._get_learning_controller()
         chosen = int(self.rating_var.get() or 0)
-        saved = controller.get_rating_for_image(image_ref) if controller is not None and image_ref else None
-        draft = controller.get_review_draft(image_ref) if controller is not None and image_ref else None
+        saved = (
+            controller.get_rating_for_image(image_ref)
+            if controller is not None and image_ref
+            else None
+        )
+        draft = (
+            controller.get_review_draft(image_ref) if controller is not None and image_ref else None
+        )
         if image_ref and not self._image_available(image_ref):
-            text, color = "This image file is unavailable; it stays unrated.", TOKENS.colors.status_warning
+            text, color = (
+                "This image file is unavailable; it stays unrated.",
+                TOKENS.colors.status_warning,
+            )
         elif saved is not None and chosen == saved and not draft:
             text, color = f"Saved: {saved} of 5.", TOKENS.colors.status_success
         elif saved is not None and chosen != saved:
@@ -551,10 +568,16 @@ class LearningReviewPanel(ttk.Frame):
         note = ""
         if rec_list:
             changes, note = describe_apply_changes(
-                self._stage_cards(), str(getattr(recommendations, "stage", "txt2img") or "txt2img"), rec_list
+                self._stage_cards(),
+                str(getattr(recommendations, "stage", "txt2img") or "txt2img"),
+                rec_list,
             )
         summary = build_recommendation_summary(
-            recommendations, mode=mode, evidence_message=evidence, changes=changes, changes_note=note
+            recommendations,
+            mode=mode,
+            evidence_message=evidence,
+            changes=changes,
+            changes_note=note,
         )
         self.recommendation_summary_var.set(summary.headline)
         scope = [summary.tier_label] if summary.has_recommendations else []
@@ -636,7 +659,9 @@ class LearningReviewPanel(ttk.Frame):
             or 0
         )
         if self._image_full_paths:
-            selected_image_index = max(0, min(selected_image_index, len(self._image_full_paths) - 1))
+            selected_image_index = max(
+                0, min(selected_image_index, len(self._image_full_paths) - 1)
+            )
             self.image_listbox.selection_set(selected_image_index)
             self.image_listbox.activate(selected_image_index)
             self._on_image_selected(None)
@@ -732,7 +757,8 @@ class LearningReviewPanel(ttk.Frame):
         progress = self._rating_progress(variants)
         if progress.to_rate or progress.missing or progress.awaiting:
             self.feedback_label.config(
-                text=f"Nothing else can be rated right now: {progress.describe()}.", foreground="orange"
+                text=f"Nothing else can be rated right now: {progress.describe()}.",
+                foreground="orange",
             )
         else:
             self.feedback_label.config(text="All completed samples are rated", foreground="green")
@@ -747,7 +773,9 @@ class LearningReviewPanel(ttk.Frame):
         chosen = [variants[index] for index in selected if 0 <= index < len(variants)]
         if not chosen and self.current_variant is not None:
             chosen = [self.current_variant]
-        image_paths = [str(ref) for variant in chosen for ref in (getattr(variant, "image_refs", []) or [])]
+        image_paths = [
+            str(ref) for variant in chosen for ref in (getattr(variant, "image_refs", []) or [])
+        ]
         image_paths = image_paths[:4]
         if not image_paths:
             self.feedback_label.config(text="No completed samples to compare", foreground="red")
@@ -779,10 +807,13 @@ class LearningReviewPanel(ttk.Frame):
                     fit_to_widget=True,
                 )
                 thumbnail.grid(row=1, column=0, sticky="nsew")
-                thumbnail.set_image_reference(image_path, subject={
-                    "name": image_path,
-                    "prompt": visibility_prompt(self.current_experiment),
-                })
+                thumbnail.set_image_reference(
+                    image_path,
+                    subject={
+                        "name": image_path,
+                        "prompt": visibility_prompt(self.current_experiment),
+                    },
+                )
             except Exception as exc:
                 ttk.Label(frame, text=f"Unable to load\n{Path(image_path).name}\n{exc}").grid(
                     row=1, column=0, sticky="nsew"
@@ -792,9 +823,13 @@ class LearningReviewPanel(ttk.Frame):
         from src.gui.views.qualification_review_window import QualificationReviewWindow
 
         controller = self._get_learning_controller()
-        experiment = getattr(getattr(controller, "learning_state", None), "current_experiment", None)
+        experiment = getattr(
+            getattr(controller, "learning_state", None), "current_experiment", None
+        )
         if experiment is None or not experiment.metadata.get("evidence_proposal"):
-            self.feedback_label.configure(text="Open a qualification experiment from the Library first.")
+            self.feedback_label.configure(
+                text="Open a qualification experiment from the Library first."
+            )
             return
         self._capture_current_draft()
         window = getattr(self, "_qualification_window", None)
@@ -825,8 +860,17 @@ class LearningReviewPanel(ttk.Frame):
                 )
 
                 state = resolve_app_state(self._get_learning_controller())
-                visible = normalize_content_visibility_mode(getattr(state, "content_visibility_mode", None)) is ContentVisibilityMode.NSFW
-                self.metadata_text.insert(tk.END, candidate_caption(study, experiment, variant.param_value, visible=visible) + "\n")
+                visible = (
+                    normalize_content_visibility_mode(
+                        getattr(state, "content_visibility_mode", None)
+                    )
+                    is ContentVisibilityMode.NSFW
+                )
+                self.metadata_text.insert(
+                    tk.END,
+                    candidate_caption(study, experiment, variant.param_value, visible=visible)
+                    + "\n",
+                )
         else:
             self.metadata_text.insert(tk.END, "No experiment data available")
 
@@ -900,10 +944,17 @@ class LearningReviewPanel(ttk.Frame):
         if result.get("study_type") in DISPLAYED_STUDIES:
             self.slot_conclusion_text.grid()
             if result["study_type"] == "prompt_model_matrix":
-                self.slot_conclusion_text.insert("1.0", result["message"] + "\n" + "\n".join(
-                    f"Prompt {row['prompt_label']} x {row['model_label']}: {row['sample_count']} completed, "
-                    f"{row['saved_count']} valid rated; mean {row['average_overall']}, variability {row['rating_stddev']}; "
-                    + ("controlled" if row["controlled"] else "uncontrolled/unverified") for row in result["values"]))
+                self.slot_conclusion_text.insert(
+                    "1.0",
+                    result["message"]
+                    + "\n"
+                    + "\n".join(
+                        f"Prompt {row['prompt_label']} x {row['model_label']}: {row['sample_count']} completed, "
+                        f"{row['saved_count']} valid rated; mean {row['average_overall']}, variability {row['rating_stddev']}; "
+                        + ("controlled" if row["controlled"] else "uncontrolled/unverified")
+                        for row in result["values"]
+                    ),
+                )
                 self.slot_conclusion_text.configure(state="disabled")
                 return
             named = result["study_type"] != "prompt_slot"
@@ -915,17 +966,30 @@ class LearningReviewPanel(ttk.Frame):
             )
 
             state = resolve_app_state(self._get_learning_controller())
-            visible = normalize_content_visibility_mode(getattr(state, "content_visibility_mode", None)) is ContentVisibilityMode.NSFW
-            self.slot_conclusion_text.insert("1.0", result["message"] + "\n" + "\n".join(
-                f"Candidate {row['value']}"
-                + (f" ({candidate_label_text(result['study_type'], self.current_experiment, row['value'], visible=visible)})" if named else "")
-                + f": {row['sample_count']} completed, {row['saved_count']} valid rated; "
-                f"mean {row['average_overall']}, variability {row['rating_stddev']}; "
-                + ("controlled" if row["controlled"] else "uncontrolled/unverified") for row in result["values"]))
+            visible = (
+                normalize_content_visibility_mode(getattr(state, "content_visibility_mode", None))
+                is ContentVisibilityMode.NSFW
+            )
+            self.slot_conclusion_text.insert(
+                "1.0",
+                result["message"]
+                + "\n"
+                + "\n".join(
+                    f"Candidate {row['value']}"
+                    + (
+                        f" ({candidate_label_text(result['study_type'], self.current_experiment, row['value'], visible=visible)})"
+                        if named
+                        else ""
+                    )
+                    + f": {row['sample_count']} completed, {row['saved_count']} valid rated; "
+                    f"mean {row['average_overall']}, variability {row['rating_stddev']}; "
+                    + ("controlled" if row["controlled"] else "uncontrolled/unverified")
+                    for row in result["values"]
+                ),
+            )
         else:
             self.slot_conclusion_text.grid_remove()
         self.slot_conclusion_text.configure(state="disabled")
-
 
     def _extract_filename(self, path: str) -> str:
         """Extract filename from full path."""
@@ -956,7 +1020,9 @@ class LearningReviewPanel(ttk.Frame):
             return
         # Untouched controls (the default context flags only) are not a draft: merely viewing an image must not
         # leave one behind.
-        touched = details["context_flags"] != {key: key == "people" for key in details["context_flags"]}
+        touched = details["context_flags"] != {
+            key: key == "people" for key in details["context_flags"]
+        }
         if rating or notes or details["subscores"] or touched:
             controller.save_review_draft(
                 image_ref,
@@ -1059,7 +1125,9 @@ class LearningReviewPanel(ttk.Frame):
         existing_rating = self._get_rating_for_image(image_ref)
         if existing_rating is not None:
             controller = self._get_learning_controller()
-            if controller is not None and self._matches_saved_rating(controller, image_ref, rating, notes, details):
+            if controller is not None and self._matches_saved_rating(
+                controller, image_ref, rating, notes, details
+            ):
                 # Already stored exactly as shown: appending again would only duplicate the record.
                 self.feedback_label.config(text="Already saved - no change.", foreground="green")
                 self._update_rating_status()
@@ -1092,13 +1160,19 @@ class LearningReviewPanel(ttk.Frame):
                     try:
                         self.display_variant_results(self.current_variant, self.current_experiment)
                     except Exception as exc:
-                        logging.getLogger(__name__).exception("Rating saved, but the review display could not refresh")
+                        logging.getLogger(__name__).exception(
+                            "Rating saved, but the review display could not refresh"
+                        )
                         problems.append(str(exc))
                 if problems:
-                    self._save_warning = f"Rating saved; some displays could not refresh: {'; '.join(problems)}"
+                    self._save_warning = (
+                        f"Rating saved; some displays could not refresh: {'; '.join(problems)}"
+                    )
                     self.feedback_label.config(text=self._save_warning, foreground="orange")
                 else:
-                    self.feedback_label.config(text="Rating saved successfully!", foreground="green")
+                    self.feedback_label.config(
+                        text="Rating saved successfully!", foreground="green"
+                    )
                 return True
             else:
                 self.feedback_label.config(text="Rating system not available", foreground="red")
@@ -1148,7 +1222,8 @@ class LearningReviewPanel(ttk.Frame):
             self.display_variant_results(self.current_variant, self.current_experiment)
         # After the redisplay, which resets the label.
         self.feedback_label.config(
-            text=summary.describe(), foreground="green" if summary.committed and not summary.failed else "orange"
+            text=summary.describe(),
+            foreground="green" if summary.committed and not summary.failed else "orange",
         )
 
     def _discard_draft(self) -> None:
@@ -1393,11 +1468,15 @@ class LearningReviewPanel(ttk.Frame):
             return False
 
         current, _reason = describe_apply_changes(
-            self._stage_cards(), str(getattr(recommendations, "stage", "txt2img") or "txt2img"), rec_list
+            self._stage_cards(),
+            str(getattr(recommendations, "stage", "txt2img") or "txt2img"),
+            rec_list,
         )
         old_values = {name: old for name, old, _new in current}
         lines = [
-            f"  • {param}: {old_values[param]} → {value}" if param in old_values else f"  • {param} → {value}"
+            f"  • {param}: {old_values[param]} → {value}"
+            if param in old_values
+            else f"  • {param} → {value}"
             for param, value in changes
         ]
         message = (

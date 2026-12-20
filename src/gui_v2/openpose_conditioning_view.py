@@ -90,7 +90,12 @@ def describe_openpose(
     if not selection.enabled:
         return OpenPoseView(
             False,
-            (StatusLine(SEVERITY_INFO, "OpenPose conditioning is switched off for this slot; the selection is kept."),),
+            (
+                StatusLine(
+                    SEVERITY_INFO,
+                    "OpenPose conditioning is switched off for this slot; the selection is kept.",
+                ),
+            ),
             selection,
         )
     lines: list[StatusLine] = []
@@ -106,7 +111,9 @@ def describe_openpose(
         )
     if not selection.model:
         blocked = True
-        lines.append(StatusLine(SEVERITY_WARNING, "Choose a ControlNet model (an SDXL OpenPose model)."))
+        lines.append(
+            StatusLine(SEVERITY_WARNING, "Choose a ControlNet model (an SDXL OpenPose model).")
+        )
     elif model_status == MODEL_MISSING:
         # Known-missing (the installed list was read and the model is not in it) is not "unknown": it cannot run.
         blocked = True
@@ -133,59 +140,90 @@ def describe_openpose(
             )
         )
     elif model_status == STATUS_SDXL:
-        lines.append(StatusLine(SEVERITY_OK, f"ControlNet model '{selection.model}' is identified as SDXL."))
+        lines.append(
+            StatusLine(SEVERITY_OK, f"ControlNet model '{selection.model}' is identified as SDXL.")
+        )
     if selection.model:
         modality = pose_model_hint(selection.model)
         if modality.status == "incompatible":
             blocked = True
-            lines.append(StatusLine(
-                SEVERITY_ERROR,
-                f"'{selection.model}' is a known {modality.detail} model name and cannot consume an OpenPose map. "
-                "SDXL architecture evidence is not pose-modality evidence. Choose an SDXL OpenPose model; "
-                "the saved choice is kept.",
-            ))
+            lines.append(
+                StatusLine(
+                    SEVERITY_ERROR,
+                    f"'{selection.model}' is a known {modality.detail} model name and cannot consume an OpenPose map. "
+                    "SDXL architecture evidence is not pose-modality evidence. Choose an SDXL OpenPose model; "
+                    "the saved choice is kept.",
+                )
+            )
         else:
-            lines.append(StatusLine(
-                SEVERITY_WARNING,
-                "OpenPose training modality is unverified; SDXL tensor widths and a model name do not qualify it. "
-                "Confirm the model's documented input is a pre-rendered OpenPose map.",
-            ))
-    lines.append(StatusLine(
-        SEVERITY_INFO,
-        "Preprocessor None passes the supplied pixels; a photograph, depth map or stylized skeleton is not "
-        "automatically converted to the model's OpenPose format. Use its documented colored skeleton on black.",
-    ))
+            lines.append(
+                StatusLine(
+                    SEVERITY_WARNING,
+                    "OpenPose training modality is unverified; SDXL tensor widths and a model name do not qualify it. "
+                    "Confirm the model's documented input is a pre-rendered OpenPose map.",
+                )
+            )
+    lines.append(
+        StatusLine(
+            SEVERITY_INFO,
+            "Preprocessor None passes the supplied pixels; a photograph, depth map or stylized skeleton is not "
+            "automatically converted to the model's OpenPose format. Use its documented colored skeleton on black.",
+        )
+    )
     mode_help = {
         "Balanced": "balances prompt and pose influence",
         "My prompt is more important": "reduces pose priority relative to the prompt",
         "ControlNet is more important": "prioritizes conditioning and can overpower the prompt",
     }
-    lines.append(StatusLine(
-        SEVERITY_INFO,
-        f"Strength {selection.weight:g}, guidance {selection.guidance_start:g}-{selection.guidance_end:g}. "
-        f"{selection.control_mode} {mode_help[selection.control_mode]}. Increasing strength/end can exaggerate "
-        "conditioning; it cannot repair a model/input mismatch. Saved values are unchanged.",
-    ))
+    lines.append(
+        StatusLine(
+            SEVERITY_INFO,
+            f"Strength {selection.weight:g}, guidance {selection.guidance_start:g}-{selection.guidance_end:g}. "
+            f"{selection.control_mode} {mode_help[selection.control_mode]}. Increasing strength/end can exaggerate "
+            "conditioning; it cannot repair a model/input mismatch. Saved values are unchanged.",
+        )
+    )
     if image_facts is not None:
-        lines.append(StatusLine(SEVERITY_INFO, geometry_feedback(
-            int(image_facts["width"]), int(image_facts["height"]), selection.resize_mode,
-        )))
+        lines.append(
+            StatusLine(
+                SEVERITY_INFO,
+                geometry_feedback(
+                    int(image_facts["width"]),
+                    int(image_facts["height"]),
+                    selection.resize_mode,
+                ),
+            )
+        )
         if image_facts.get("has_transparency"):
-            lines.append(StatusLine(
-                SEVERITY_WARNING,
-                "This map has transparent pixels. Pinned Forge composites them on white, not black; use an "
-                "opaque map with the model's documented background. StableNew does not rewrite it.",
-            ))
+            lines.append(
+                StatusLine(
+                    SEVERITY_WARNING,
+                    "This map has transparent pixels. Pinned Forge composites them on white, not black; use an "
+                    "opaque map with the model's documented background. StableNew does not rewrite it.",
+                )
+            )
     if target is not None:
         if target.status == STATUS_SUPPORTED:
-            lines.append(StatusLine(SEVERITY_OK, "The selected checkpoint and backend can run OpenPose conditioning."))
+            lines.append(
+                StatusLine(
+                    SEVERITY_OK,
+                    "The selected checkpoint and backend can run OpenPose conditioning.",
+                )
+            )
         elif target.status == TARGET_UNVERIFIED:
             blocked = True
             lines.append(StatusLine(SEVERITY_INFO, target.message))
         elif target.status == STATUS_UNSUPPORTED:
             blocked = True
-            lines.append(StatusLine(SEVERITY_WARNING, f"{target.message} Your selection is kept and will not be sent."))
-    return OpenPoseView(not blocked and target is not None and target.executable, tuple(lines), selection)
+            lines.append(
+                StatusLine(
+                    SEVERITY_WARNING,
+                    f"{target.message} Your selection is kept and will not be sent.",
+                )
+            )
+    return OpenPoseView(
+        not blocked and target is not None and target.executable, tuple(lines), selection
+    )
 
 
 def effective_summary(selection: OpenPoseSelection) -> tuple[str, ...]:

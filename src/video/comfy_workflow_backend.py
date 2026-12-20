@@ -73,6 +73,12 @@ from src.video.frames_out import (
     natural_frame_order,
 )
 from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
+from src.video.ltx25_loras import (
+    LTX_LORAS_KEY,
+    ltx_lora_file_issues,
+    unlisted_ltx_lora_files,
+    verified_ltx_record,
+)
 from src.video.managed_comfy_runtime import (
     missing_required_flags,
     plan_comfy_launch,
@@ -205,9 +211,7 @@ def _file_sha256(path: Any) -> str | None:
         return None
 
 
-def _control_provenance(
-    spec: Any, request: Any, stage_config: Mapping[str, Any]
-) -> dict[str, Any]:
+def _control_provenance(spec: Any, request: Any, stage_config: Mapping[str, Any]) -> dict[str, Any]:
     """Frozen workflow controls plus one self-contained record a later Learning package can read.
 
     Emitted only for jobs that carry operator controls or a driving video (data-driven, not by
@@ -274,7 +278,9 @@ def _with_output_role(
         return payload
     retained = {Path(str(item)).resolve() for item in retained_paths}
     role = (
-        OUTPUT_ROLE_RETAINED_SOURCE if Path(str(path)).resolve() in retained else OUTPUT_ROLE_PRIMARY
+        OUTPUT_ROLE_RETAINED_SOURCE
+        if Path(str(path)).resolve() in retained
+        else OUTPUT_ROLE_PRIMARY
     )
     return {**payload, "output_role": role}
 
@@ -384,7 +390,11 @@ class HistoryPollRetry:
             logger.warning(
                 "%s status poll for prompt %s got no answer (%s); retrying until the job's timeout "
                 "(%d unanswered in a row, %d in all)",
-                self._label, self._prompt_id, exc, self.consecutive, self.total,
+                self._label,
+                self._prompt_id,
+                exc,
+                self.consecutive,
+                self.total,
             )
         return _HISTORY_POLL_BACKOFF_S[min(self.consecutive, len(_HISTORY_POLL_BACKOFF_S)) - 1]
 
@@ -526,10 +536,14 @@ def _sequence_ref_pad_hash(spec: Any, stage_config: Mapping[str, Any]) -> tuple[
         binding.binding_name in _SEQUENCE_SOURCE_BINDINGS for binding in spec.input_bindings
     ):
         return None
-    path = str(_mapping_dict(stage_config.get("source_preparation")).get("prepared_image_path") or "")
+    path = str(
+        _mapping_dict(stage_config.get("source_preparation")).get("prepared_image_path") or ""
+    )
     plan = _mapping_dict(stage_config.get("sequence_metadata"))
     identity = _mapping_dict(plan.get("identity"))
-    if identity and any(binding.binding_name == "identity_image" for binding in spec.input_bindings):
+    if identity and any(
+        binding.binding_name == "identity_image" for binding in spec.input_bindings
+    ):
         if path != str(identity.get("path") or ""):
             raise ValueError(
                 "This take re-reads the storyboard's original picture, but the job names another file for it."
@@ -603,7 +617,9 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         #: and that segment's workflow id and version.
         self._sequence_warm_pid: int | None = None
         self._sequence_warm_key: tuple[str, str] | None = None
-        self._sequence_finishing = False  # a finishing pass ran: the sequence's runtime is released, never held
+        self._sequence_finishing = (
+            False  # a finishing pass ran: the sequence's runtime is released, never held
+        )
         #: The process-wide idle hold between consecutive jobs of one workflow (VID-WARM-373).
         self._warm_hold = warm_hold or get_runtime_warm_hold()
         self._base_url = str(base_url or "http://127.0.0.1:8188").rstrip("/")
@@ -648,13 +664,18 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         verify_aligned_dispatch(request.stage_config or {}, _aligned_subject_path(spec, request))
         if spec.backend_defaults.get("asset_integrity"):
             manager = self._resolve_process_manager()
-            config = getattr(manager, "config", None) if manager else build_default_comfy_process_config()
+            config = (
+                getattr(manager, "config", None)
+                if manager
+                else build_default_comfy_process_config()
+            )
             issues = configured_asset_issues(spec, config)
             if issues:
                 raise ValueError("; ".join(issues))
         # LIMITS-VIDEO: a not_qualified policy warns and runs; a later failure of this job names it.
         unqualified = not_qualified_warning(self._readiness.policy_for(spec))
         self._verify_helper_lora_files(spec, stage_config)
+        self._verify_ltx_lora_files(spec, stage_config)
         require_secondary_motion_block_disabled(stage_config.get("secondary_motion"))
         # An illegal frozen length fails before any runtime is started or dispatched.
         if frame_count_policy(spec) is not None:
@@ -678,7 +699,9 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             logger.info("Workflow '%s' warm-hold claim: %s", spec.workflow_id, claim.to_dict())
         # VUX-9: a sequence segment whose launch (attention profile, required flags) the process the sequence holds
         # cannot serve releases it first, so the check below and the start judge a fresh launch for this segment.
-        profile_switch = self._release_sequence_runtime_for_launch(spec) if request.hold_runtime else None
+        profile_switch = (
+            self._release_sequence_runtime_for_launch(spec) if request.hold_runtime else None
+        )
 
         # A declared launch requirement (e.g. the qualified pinned-memory-off policy) must be
         # provable from StableNew's own managed launch configuration before anything starts.
@@ -696,8 +719,13 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             # the sequence's own end-of-job release (release_for_sequence) is the only one.
             try:
                 result = self._execute_on_runtime(
-                    pipeline, request, spec, stage_config, workflow_id,
-                    warm_claim=claim, memory_notes=memory_notes,
+                    pipeline,
+                    request,
+                    spec,
+                    stage_config,
+                    workflow_id,
+                    warm_claim=claim,
+                    memory_notes=memory_notes,
                 )
             except Exception as exc:
                 _add_memory_warning(exc, memory_notes, request.cancel_token)
@@ -720,8 +748,13 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         # original exception always propagates (its message names any low-memory warning).
         try:
             result = self._execute_on_runtime(
-                pipeline, request, spec, stage_config, workflow_id,
-                warm_claim=claim, memory_notes=memory_notes,
+                pipeline,
+                request,
+                spec,
+                stage_config,
+                workflow_id,
+                warm_claim=claim,
+                memory_notes=memory_notes,
             )
         except BaseException as exc:
             _add_memory_warning(exc, memory_notes, request.cancel_token)
@@ -764,6 +797,29 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         if issues:
             raise ValueError("; ".join(issues))
 
+    def _verify_ltx_lora_files(self, spec: Any, stage_config: Mapping[str, Any]) -> None:
+        """VIDEO-LORA-LTX25: the chosen LoRA is in a ComfyUI loras folder and holds the bytes that were admitted."""
+
+        frozen = stage_config.get(LTX_LORAS_KEY)
+        if not frozen:
+            return
+        record = verified_ltx_record(spec, frozen)
+        manager = self._resolve_process_manager()
+        config = (
+            getattr(manager, "config", None) if manager else build_default_comfy_process_config()
+        )
+        try:
+            folders = model_folders(
+                tuple(getattr(config, "command", ()) or ()),
+                getattr(config, "working_dir", None),
+                extra_kinds=("loras",),
+            )["loras"]
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"LoRA files cannot be verified: {exc}") from exc
+        issues = ltx_lora_file_issues(record, folders)
+        if issues:
+            raise ValueError("; ".join(issues))
+
     def _unload_owned_models(self, client: ComfyApiClient) -> bool:
         """Ask the ComfyUI StableNew owns to unload its models; never one it does not own.  Best effort."""
 
@@ -797,7 +853,11 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             return self._release_owned_runtime()
 
         held = self._warm_hold.hold(
-            runtime=RUNTIME_COMFY, key=key, pid=pid, seconds=seconds, release=release_if_same_process
+            runtime=RUNTIME_COMFY,
+            key=key,
+            pid=pid,
+            seconds=seconds,
+            release=release_if_same_process,
         )
         if not held.get("held"):
             logger.info("Warm hold not armed (%s); releasing as usual", held.get("reason"))
@@ -843,7 +903,9 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         if attention_profile is not None:
             attention_manager = self._resolve_process_manager()
             if attention_manager is None:
-                raise ComfyStartupError("A Comfy Kitchen attention profile requires a StableNew-owned ComfyUI.")
+                raise ComfyStartupError(
+                    "A Comfy Kitchen attention profile requires a StableNew-owned ComfyUI."
+                )
             runtime_base_url = attention_manager.verified_a14b_endpoint(runtime_base_url)
             client = self._client or ComfyApiClient(base_url=runtime_base_url, direct=True)
         else:
@@ -868,6 +930,12 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         if unlisted:
             raise RuntimeError(
                 f"ComfyUI does not offer the helper LoRA file(s): {', '.join(unlisted)}. "
+                "Restart ComfyUI after adding them."
+            )
+        unlisted_ltx = unlisted_ltx_lora_files(stage_config.get(LTX_LORAS_KEY), object_info)
+        if unlisted_ltx:
+            raise RuntimeError(
+                f"ComfyUI does not offer the LoRA file(s): {', '.join(unlisted_ltx)}. "
                 "Restart ComfyUI after adding them."
             )
         frozen_upscale_block = (stage_config.get(FINISHING_KEY) or {}).get("upscale")
@@ -921,12 +989,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 system_stats=system_stats,
                 warm_sequence=sequence_warm or held_warm,
                 owned_warm_reuse=held_warm
-                or (
-                    sequence_warm
-                    and self._holds_same_models(
-                        spec, self._sequence_warm_key
-                    )
-                ),
+                or (sequence_warm and self._holds_same_models(spec, self._sequence_warm_key)),
             )
             # Record the measurements and memory warnings even if allocation or dispatch later fails.
             logger.info(
@@ -966,15 +1029,22 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             # A job cancelled while it was still preparing must not dispatch anything.
             _raise_if_cancelled(request.cancel_token, "before the workflow was queued")
             if attention_manager is not None:
-                if attention_evidence is None or self._owned_running_pid() != attention_evidence["pid"]:
-                    raise ComfyStartupError("The verified attention-profile ComfyUI process changed before dispatch.")
+                if (
+                    attention_evidence is None
+                    or self._owned_running_pid() != attention_evidence["pid"]
+                ):
+                    raise ComfyStartupError(
+                        "The verified attention-profile ComfyUI process changed before dispatch."
+                    )
                 attention_manager.verified_a14b_endpoint(runtime_base_url)
             # Not retried: a DispatchOutcomeUnknown here means Comfy may already be running this prompt.
             try:
                 queue_response = client.queue_prompt(queue_payload)
             except DispatchOutcomeUnknown:
                 if _is_cancelled(token):
-                    logger.warning("Comfy dispatch outcome is unknown during cancellation; no prompt ID was acknowledged")
+                    logger.warning(
+                        "Comfy dispatch outcome is unknown during cancellation; no prompt ID was acknowledged"
+                    )
                 raise
             prompt_id = str(queue_response.get("prompt_id") or "").strip()
             if not prompt_id:
@@ -990,7 +1060,10 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             )
         if str(spec.backend_defaults.get("output_transport") or "") == "comfy_view":
             history_entry = self._localize_comfy_outputs(
-                client, history_entry, Path(request.output_dir), cancel_token=token,
+                client,
+                history_entry,
+                Path(request.output_dir),
+                cancel_token=token,
                 video_stem=_output_stem(request),
             )
         _raise_if_cancelled(token, "before finalizing workflow outputs")
@@ -1057,6 +1130,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         if stage_config.get(HELPER_LORAS_KEY):
             # Verified against the pins before dispatch; the compiled graph in the manifest shows the chain.
             provenance_extra[HELPER_LORAS_KEY] = deepcopy(stage_config[HELPER_LORAS_KEY])
+        if stage_config.get(LTX_LORAS_KEY):
+            provenance_extra[LTX_LORAS_KEY] = deepcopy(stage_config[LTX_LORAS_KEY])
         if frames_out_record is not None:
             provenance_extra["frames_out"] = frames_out_record.summary()
         if attention_evidence is not None:
@@ -1382,7 +1457,12 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
 
         manager = self._resolve_process_manager()
         try:
-            if manager is not None and manager.owns_process and manager.is_running() and manager.pid:
+            if (
+                manager is not None
+                and manager.owns_process
+                and manager.is_running()
+                and manager.pid
+            ):
                 return int(manager.pid)
         except Exception:  # noqa: BLE001 - an unreadable manager means "not provably warm"
             return None
@@ -1401,7 +1481,11 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         """Refuse a known incompatible launch before runtime handoff or release."""
 
         manager = self._resolve_process_manager()
-        config = getattr(manager, "config", None) if manager is not None else build_default_comfy_process_config()
+        config = (
+            getattr(manager, "config", None)
+            if manager is not None
+            else build_default_comfy_process_config()
+        )
         command = getattr(config, "command", ()) or ()
         required = workflow_launch_requirements(command, _required_launch_flags(spec))
         if not required and not getattr(config, "autostart_enabled", False):
@@ -1423,7 +1507,9 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 )
             return
         if required and isinstance(config, ComfyProcessConfig) and not config.autostart_enabled:
-            raise ComfyStartupError("This workflow requires a StableNew-owned ComfyUI, but automatic start is off.")
+            raise ComfyStartupError(
+                "This workflow requires a StableNew-owned ComfyUI, but automatic start is off."
+            )
         try:
             plan_comfy_launch(
                 command,
@@ -1443,10 +1529,18 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         """
 
         if get_thread_registry().is_shutdown_requested():
-            return {"policy": "release_owned_runtime_after_job", "released": False, "deferred": "app_shutdown"}
+            return {
+                "policy": "release_owned_runtime_after_job",
+                "released": False,
+                "deferred": "app_shutdown",
+            }
         manager = self._resolve_process_manager()
         if manager is None:
-            return {"policy": "release_owned_runtime_after_job", "ownership": "none", "released": False}
+            return {
+                "policy": "release_owned_runtime_after_job",
+                "ownership": "none",
+                "released": False,
+            }
         try:
             owned = bool(manager.owns_process)
             pid = manager.pid
@@ -1512,13 +1606,25 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     ) from exc
         if manager is not None:
             config = getattr(manager, "config", None)
-            base_url = str(getattr(config or getattr(manager, "_config", None), "base_url", "") or "").strip()
-            if isinstance(config, ComfyProcessConfig) and not config.autostart_enabled and not manager.is_running():
+            base_url = str(
+                getattr(config or getattr(manager, "_config", None), "base_url", "") or ""
+            ).strip()
+            if (
+                isinstance(config, ComfyProcessConfig)
+                and not config.autostart_enabled
+                and not manager.is_running()
+            ):
                 if required_flags:
-                    raise ComfyStartupError("This workflow requires a StableNew-owned ComfyUI, but automatic start is off.")
-                wait_for_comfy_ready(base_url or self._base_url, timeout=15.0, poll_interval=0.5, **options)
+                    raise ComfyStartupError(
+                        "This workflow requires a StableNew-owned ComfyUI, but automatic start is off."
+                    )
+                wait_for_comfy_ready(
+                    base_url or self._base_url, timeout=15.0, poll_interval=0.5, **options
+                )
                 return base_url or self._base_url
-            launch_options: dict[str, Any] = dict(options) if isinstance(manager, ComfyProcessManager) else {}
+            launch_options: dict[str, Any] = (
+                dict(options) if isinstance(manager, ComfyProcessManager) else {}
+            )
             if required_flags:
                 launch_options["required_flags"] = required_flags
             if attention_profile is not None:
@@ -1545,8 +1651,11 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 f"Workflow '{compiled.workflow_id}' compiled without a queueable Comfy prompt payload"
             )
         stage_config = request.stage_config or {}
-        spec = self._workflow_registry.get(compiled.workflow_id, compiled.workflow_version,
-                                          allow_experimental=bool(request.experimental_opt_in))
+        spec = self._workflow_registry.get(
+            compiled.workflow_id,
+            compiled.workflow_version,
+            allow_experimental=bool(request.experimental_opt_in),
+        )
         verify_exact_dispatch_inputs(spec, request)
         verify_aligned_dispatch(request.stage_config or {}, _aligned_subject_path(spec, request))
         _raise_if_cancelled(request.cancel_token, "after verifying workflow inputs")
@@ -1555,10 +1664,16 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 stage_config["pose_video_path"],
                 str(stage_config.get("pose_video_sha256") or ""),
             )
-        input_hashes: dict[str, str | None] | None = {
-            str(request.input_image_path): (stage_config.get("reference_identity") or {}).get("prepared_sha256"),
-            str(stage_config.get("pose_video_path")): stage_config.get("pose_video_sha256"),
-        } if spec.backend_defaults.get("motion_source_policy") else None
+        input_hashes: dict[str, str | None] | None = (
+            {
+                str(request.input_image_path): (stage_config.get("reference_identity") or {}).get(
+                    "prepared_sha256"
+                ),
+                str(stage_config.get("pose_video_path")): stage_config.get("pose_video_sha256"),
+            }
+            if spec.backend_defaults.get("motion_source_policy")
+            else None
+        )
         end_sha = str(stage_config.get("end_anchor_sha256") or "")
         if end_sha and request.end_anchor_path:
             # V1 end frame: a changed prepared end image is refused at upload, like the driving clip.
@@ -1698,7 +1813,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         client: ComfyApiClient,
         raw_value: Any,
         uploaded_cache: dict[str, str],
-        *, expected_sha256: str | None = None,
+        *,
+        expected_sha256: str | None = None,
     ) -> Any:
         path_text = str(raw_value or "").strip()
         if not path_text:
@@ -1709,8 +1825,11 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         cache_key = str(path.resolve()) if path.exists() else str(path)
         if cache_key in uploaded_cache:
             return uploaded_cache[cache_key]
-        uploaded = (client.upload_image(path, expected_sha256=expected_sha256)
-                    if expected_sha256 else client.upload_image(path))
+        uploaded = (
+            client.upload_image(path, expected_sha256=expected_sha256)
+            if expected_sha256
+            else client.upload_image(path)
+        )
         name = str(uploaded.get("name") or path.name).strip()
         subfolder = str(uploaded.get("subfolder") or "").strip().strip("/\\")
         relative_name = f"{subfolder}/{name}" if subfolder else name
@@ -1800,7 +1919,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 if not report_failure_logged:
                     report_failure_logged = True
                     logger.warning(
-                        "Liveness status could not be reported for job %s", job_id,
+                        "Liveness status could not be reported for job %s",
+                        job_id,
                         exc_info=True,
                     )
 
@@ -1872,7 +1992,9 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     + (f": {detail}" if detail else "")
                 )
             if entry and _history_ready(entry):
-                if phase_shown and report_liveness is not None:  # the outputs are fetched next; drop the sampling ETA
+                if (
+                    phase_shown and report_liveness is not None
+                ):  # the outputs are fetched next; drop the sampling ETA
                     report_liveness(time.monotonic() - started, ComfyPhase("saving"))
                 return entry
             # Drained on every poll; only what is shown: history above stays the authority.
@@ -1915,8 +2037,12 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
 
     @staticmethod
     def _localize_comfy_outputs(
-        client: ComfyApiClient, history_entry: Mapping[str, Any], output_dir: Path,
-        *, cancel_token: Any = None, video_stem: str = "",
+        client: ComfyApiClient,
+        history_entry: Mapping[str, Any],
+        output_dir: Path,
+        *,
+        cancel_token: Any = None,
+        video_stem: str = "",
     ) -> dict[str, Any]:
         """Fetch Comfy-side outputs into the StableNew run directory (which stays the artifact
         authority) and point the history descriptors at the local copies. A clip is saved under ``video_stem``
@@ -1942,8 +2068,13 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     _raise_if_cancelled(cancel_token, "before downloading workflow outputs")
                     name = str(descriptor["filename"])
                     options: dict[str, Any] = (
-                        {"check_cancelled": lambda: _raise_if_cancelled(cancel_token, "during output download")}
-                        if cancel_token is not None and isinstance(client, ComfyApiClient) else {}
+                        {
+                            "check_cancelled": lambda: _raise_if_cancelled(
+                                cancel_token, "during output download"
+                            )
+                        }
+                        if cancel_token is not None and isinstance(client, ComfyApiClient)
+                        else {}
                     )
                     target = Path(name).name
                     kind = Path(name).suffix.lower()

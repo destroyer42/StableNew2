@@ -55,7 +55,12 @@ def served_checkpoint_files(client: Any, model_name: str) -> set[str] | None:
         for entry in entries
         if isinstance(entry, Mapping)
         and entry.get("filename")
-        and wanted in {checkpoint_key(entry.get("title")), checkpoint_key(entry.get("model_name")), checkpoint_key(entry.get("filename"))}
+        and wanted
+        in {
+            checkpoint_key(entry.get("title")),
+            checkpoint_key(entry.get("model_name")),
+            checkpoint_key(entry.get("filename")),
+        }
     }
 
 
@@ -72,8 +77,12 @@ def probe_model_readiness(
     name = str(model_name or "").strip()
     if profile_available:
         return assess_model_readiness(
-            name, checkpoint=None, catalog=None, selected=None,
-            profile_available=True, profile_verified=profile_verified,
+            name,
+            checkpoint=None,
+            catalog=None,
+            selected=None,
+            profile_available=True,
+            profile_verified=profile_verified,
         )
     read = evidence or _default_reader
     files = served_checkpoint_files(client, name) if name else None
@@ -84,7 +93,9 @@ def probe_model_readiness(
             name,
             ReadinessStatus.UNKNOWN_OR_CONFLICTING,
             "served_file_ambiguous",
-            ("Forge lists more than one different file under this name, so the served checkpoint cannot be identified.",),
+            (
+                "Forge lists more than one different file under this name, so the served checkpoint cannot be identified.",
+            ),
         )
     checkpoint = read(next(iter(files)))
     if checkpoint is None or checkpoint.error or not checkpoint.dependency_bearing:
@@ -112,7 +123,9 @@ def probe_model_readiness(
         observed = reader() if callable(reader) else None
         selected = list(observed) if isinstance(observed, list) else None
     except Exception:  # noqa: BLE001 - a failed read is "unavailable", reported as such
-        logger.debug("Forge catalog/selection read failed while probing model readiness", exc_info=True)
+        logger.debug(
+            "Forge catalog/selection read failed while probing model readiness", exc_info=True
+        )
     return assess_model_readiness(name, checkpoint=checkpoint, catalog=catalog, selected=selected)
 
 

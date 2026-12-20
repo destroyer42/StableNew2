@@ -147,7 +147,9 @@ class PhotoOptimizeTabFrameV2(
         self.show_archived_var = tk.BooleanVar(value=False)
         self.settings_error_var = tk.StringVar()
         self.baseline_save_status_var = tk.StringVar()
-        self.submission_summary_var = tk.StringVar(value="Select photos; each retains its own target settings.")
+        self.submission_summary_var = tk.StringVar(
+            value="Select photos; each retains its own target settings."
+        )
         self.migration_status_var = tk.StringVar(value="")
         self.adetailer_model_var = tk.StringVar()
         self.adetailer_confidence_var = tk.DoubleVar(value=0.35)
@@ -222,7 +224,9 @@ class PhotoOptimizeTabFrameV2(
         if self.store is None:
             self.submission_summary_var.set("Loading and verifying Photo Optimize workspace…")
             self._workspace_executor = get_gui_work_pool().executor("photo-workspace")
-            self._workspace_future = self._workspace_executor.submit(get_photo_optimize_store, output_root=output_root)
+            self._workspace_future = self._workspace_executor.submit(
+                get_photo_optimize_store, output_root=output_root
+            )
             self._workspace_poll_id = self.after(50, self._poll_workspace)
 
     def _poll_workspace(self) -> None:
@@ -232,7 +236,9 @@ class PhotoOptimizeTabFrameV2(
             return
         try:
             self.store = self._workspace_future.result()
-            self.submission_summary_var.set("Workspace ready. Select photos; each retains its own target settings.")
+            self.submission_summary_var.set(
+                "Workspace ready. Select photos; each retains its own target settings."
+            )
             self._render_migration_report()
             self._refresh_assets(select_asset_id=self._restored_asset_id)
         except Exception as exc:
@@ -273,12 +279,15 @@ class PhotoOptimizeTabFrameV2(
 
     def _run_photo_operation(self, operation: Any, completed: Any) -> None:
         if self._operation_future is not None:
-            messagebox.showwarning("Photo operation pending", "Wait for the current photo operation to finish.")
+            messagebox.showwarning(
+                "Photo operation pending", "Wait for the current photo operation to finish."
+            )
             return
         self._operation_executor = get_gui_work_pool().executor("photo-intent")
         self._operation_future = self._operation_executor.submit(operation)
         future = self._operation_future
         executor = self._operation_executor
+
         def poll():
             self._operation_poll_id = None
             if not future.done():
@@ -291,9 +300,8 @@ class PhotoOptimizeTabFrameV2(
             finally:
                 executor.shutdown(wait=False)
                 self._operation_future = None
+
         self._operation_poll_id = self.after(50, poll)
-
-
 
     def _on_import_photos(self) -> None:
         if not self._workspace_ready():
@@ -308,6 +316,7 @@ class PhotoOptimizeTabFrameV2(
         if not files:
             return
         defaults = self._build_import_defaults()
+
         def import_files():
             imported_ids, errors = [], []
             for file_path in files:
@@ -317,11 +326,13 @@ class PhotoOptimizeTabFrameV2(
                 except (OSError, ValueError) as exc:
                     errors.append(str(exc))
             return imported_ids, errors
+
         def imported(result):
             ids, errors = result
             self._refresh_assets(select_asset_id=ids[0] if ids else None)
             if errors:
                 messagebox.showerror("Import failed", "\n".join(errors))
+
         self._run_photo_operation(import_files, imported)
 
     def _build_import_defaults(self) -> dict[str, Any]:
@@ -344,7 +355,6 @@ class PhotoOptimizeTabFrameV2(
             "source": "manual",
         }
 
-
     def _refresh_assets(self, select_asset_id: str | None = None) -> None:
         """Enumerate the workspace on a worker (latest request wins) and publish the list when it is current."""
 
@@ -363,7 +373,9 @@ class PhotoOptimizeTabFrameV2(
             purpose="Enumerate managed photo sidecars without blocking Tk",
         )
 
-    def _apply_asset_list(self, assets: list[PhotoOptimizeAsset], select_asset_id: str | None) -> None:
+    def _apply_asset_list(
+        self, assets: list[PhotoOptimizeAsset], select_asset_id: str | None
+    ) -> None:
         had_assets = bool(self._asset_index_by_row)
         selected = self._selected_asset_ids(batch_all=False)
         self.assets_list.delete(0, tk.END)
@@ -376,14 +388,17 @@ class PhotoOptimizeTabFrameV2(
                 label = f"{label} ({len(asset.history)})"
             self.assets_list.insert(tk.END, label)
             self._asset_index_by_row.append(asset.asset_id)
-        self.active_photo_combo.configure(values=[
-            f"{asset.source_filename} [{asset.asset_id}]" for asset in assets
-        ])
+        self.active_photo_combo.configure(
+            values=[f"{asset.source_filename} [{asset.asset_id}]" for asset in assets]
+        )
 
         target_asset_id = select_asset_id or self._restored_asset_id or self._current_asset_id
         if self._restored_asset_ids is not None:
-            restored = [asset_id for asset_id in self._restored_asset_ids
-                        if asset_id in self._asset_index_by_row]
+            restored = [
+                asset_id
+                for asset_id in self._restored_asset_ids
+                if asset_id in self._asset_index_by_row
+            ]
             self._restored_asset_ids = None
             for asset_id in restored:
                 self.assets_list.selection_set(self._asset_index_by_row.index(asset_id))
@@ -399,7 +414,9 @@ class PhotoOptimizeTabFrameV2(
         if retained and select_asset_id is None:
             for asset_id in retained:
                 self.assets_list.selection_set(self._asset_index_by_row.index(asset_id))
-            self._show_asset(target_asset_id if target_asset_id in self._asset_index_by_row else retained[0])
+            self._show_asset(
+                target_asset_id if target_asset_id in self._asset_index_by_row else retained[0]
+            )
             return
         if had_assets and not retained and select_asset_id is None:
             if target_asset_id in self._asset_index_by_row:
@@ -468,7 +485,9 @@ class PhotoOptimizeTabFrameV2(
         """
 
         if getattr(event, "type", None) == tk.EventType.KeyPress:
-            self._asset_list_pick = "active"  # the class binding moves the active row, then notifies
+            self._asset_list_pick = (
+                "active"  # the class binding moves the active row, then notifies
+            )
         else:
             row = int(cast(Any, self.assets_list).nearest(event.y))
             self._asset_list_pick = row if row >= 0 else None
@@ -490,7 +509,11 @@ class PhotoOptimizeTabFrameV2(
             if self._current_asset is not None:
                 self._refresh_preview(self._current_asset)
             return
-        if picked is not None and picked in {int(i) for i in idxs} and picked < len(self._asset_index_by_row):
+        if (
+            picked is not None
+            and picked in {int(i) for i in idxs}
+            and picked < len(self._asset_index_by_row)
+        ):
             # The operator clicked (or moved to) this photo: show it and make it the active photo.
             self._show_asset(self._asset_index_by_row[picked])
             return
@@ -543,7 +566,8 @@ class PhotoOptimizeTabFrameV2(
         if prior is not None and prior != asset.asset_id:
             self._submit_dirty_draft(prior)  # typed while this photo was loading
         elif prior == asset.asset_id and (
-            self._baseline_saves.is_dirty(asset.asset_id) or self._baseline_saves.is_busy(asset.asset_id)
+            self._baseline_saves.is_dirty(asset.asset_id)
+            or self._baseline_saves.is_busy(asset.asset_id)
         ):
             return
         self._cancel_baseline_flush()
@@ -606,15 +630,11 @@ class PhotoOptimizeTabFrameV2(
             stages.append("upscale")
         return stages
 
-
-
     def _show_interrogate_unavailable(self) -> None:
         messagebox.showinfo(
             "Interrogate unavailable",
             "Prompt interrogation is not wired in this MVP. Set the baseline prompt manually.",
         )
-
-
 
     def _show_batch_logic_help(self) -> None:
         messagebox.showinfo(
@@ -636,7 +656,9 @@ class PhotoOptimizeTabFrameV2(
             return
         self._baseline_saves.note_edit(self._current_asset.asset_id)
         self._cancel_baseline_flush()
-        self._baseline_debounce_id = self.after(BASELINE_SAVE_DEBOUNCE_MS, self._flush_baseline_timer)
+        self._baseline_debounce_id = self.after(
+            BASELINE_SAVE_DEBOUNCE_MS, self._flush_baseline_timer
+        )
 
     def _cancel_baseline_flush(self) -> None:
         if self._baseline_debounce_id is not None:
@@ -913,16 +935,35 @@ class PhotoOptimizeTabFrameV2(
         try:
             data = normalize_settings(config or {})
             fields = {
-                "img2img": {"sampler": "sampler_name", "scheduler": "scheduler", "steps": "steps", "cfg": "cfg_scale",
-                           "denoise": "denoising_strength", "width": "width", "height": "height"},
-                "adetailer": {"model": "adetailer_model", "confidence": "adetailer_confidence",
-                             "steps": "adetailer_steps", "cfg": "adetailer_cfg",
-                             "denoise": "adetailer_denoise", "sampler": "adetailer_sampler",
-                             "scheduler": "scheduler"},
-                "upscale": {"upscaler": "upscaler", "factor": "upscaling_resize", "steps": "steps",
-                           "denoise": "denoising_strength", "sampler": "sampler_name",
-                           "scheduler": "scheduler", "tile_size": "tile_size",
-                           "face_restore": "face_restore", "face_restore_method": "face_restore_method"},
+                "img2img": {
+                    "sampler": "sampler_name",
+                    "scheduler": "scheduler",
+                    "steps": "steps",
+                    "cfg": "cfg_scale",
+                    "denoise": "denoising_strength",
+                    "width": "width",
+                    "height": "height",
+                },
+                "adetailer": {
+                    "model": "adetailer_model",
+                    "confidence": "adetailer_confidence",
+                    "steps": "adetailer_steps",
+                    "cfg": "adetailer_cfg",
+                    "denoise": "adetailer_denoise",
+                    "sampler": "adetailer_sampler",
+                    "scheduler": "scheduler",
+                },
+                "upscale": {
+                    "upscaler": "upscaler",
+                    "factor": "upscaling_resize",
+                    "steps": "steps",
+                    "denoise": "denoising_strength",
+                    "sampler": "sampler_name",
+                    "scheduler": "scheduler",
+                    "tile_size": "tile_size",
+                    "face_restore": "face_restore",
+                    "face_restore_method": "face_restore_method",
+                },
             }
             for stage, mapping in fields.items():
                 for name, key in mapping.items():
@@ -1028,18 +1069,35 @@ class PhotoOptimizeTabFrameV2(
 
         samplers = self._resource_values("samplers")
         schedulers = self._resource_values("schedulers")
-        upscalers = self._resource_values("upscalers", fallback=["Latent", "4xUltrasharp_4xUltrasharpV10", "R-ESRGAN 4x+"])
+        upscalers = self._resource_values(
+            "upscalers", fallback=["Latent", "4xUltrasharp_4xUltrasharpV10", "R-ESRGAN 4x+"]
+        )
         adetailer_models = self._resource_values(
             "adetailer_models",
             fallback=["face_yolov8n.pt", "hand_yolov8n.pt", "mediapipe_face_full"],
         )
         self._set_combobox_values(self.img2img_sampler_combo, self.img2img_sampler_var, samplers)
-        self._set_combobox_values(self.img2img_scheduler_combo, self.img2img_scheduler_var, schedulers)
+        self._set_combobox_values(
+            self.img2img_scheduler_combo, self.img2img_scheduler_var, schedulers
+        )
         editor = self.__dict__.get("batch_editor")
         if editor is not None:
-            editor.resources({kind: [self._resource_internal_name(item) for item in
-                                    self._resource_entries(resource_map, kind)]
-                              for kind in ("models", "vaes", "samplers", "schedulers", "upscalers", "adetailer_models")})
+            editor.resources(
+                {
+                    kind: [
+                        self._resource_internal_name(item)
+                        for item in self._resource_entries(resource_map, kind)
+                    ]
+                    for kind in (
+                        "models",
+                        "vaes",
+                        "samplers",
+                        "schedulers",
+                        "upscalers",
+                        "adetailer_models",
+                    )
+                }
+            )
         self._set_combobox_values(
             self.adetailer_sampler_combo, self.adetailer_sampler_var, samplers
         )
@@ -1259,7 +1317,9 @@ class PhotoOptimizeTabFrameV2(
         self.show_archived_var.set(bool(payload.get("show_archived", False)))
         self.show_image_previews_var.set(bool(payload.get("show_image_previews", True)))
         scope = "Batch Edit" if payload.get("editing_scope") == "Batch Edit" else "Single Photo"
-        self.edit_workspaces.select(self.batch_workspace if scope == "Batch Edit" else self.single_workspace)
+        self.edit_workspaces.select(
+            self.batch_workspace if scope == "Batch Edit" else self.single_workspace
+        )
         self.edit_scope_var.set(scope)
         if selected_asset_id:
             self._restored_asset_id = str(selected_asset_id)

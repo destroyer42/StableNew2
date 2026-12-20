@@ -132,7 +132,9 @@ class PromptTabFrame(ttk.Frame):
             except Exception:
                 pass
             # A saved pack changes what the compiler reads, so a Preview built from it must not stay current.
-            self.workspace_state.pack_saved_listener = self.app_state.pack_save_listener(self._packs_dir)
+            self.workspace_state.pack_saved_listener = self.app_state.pack_save_listener(
+                self._packs_dir
+            )
         self.workspace_state.set_current_slot_index(0)
         self._suppress_editor_change = False
         self._prompt_optimizer_guard = False
@@ -386,7 +388,10 @@ class PromptTabFrame(ttk.Frame):
         self.pack_name_label = ttk.Label(header_frame, text="Editor", style=PAGE_BODY_LABEL_STYLE)
         header_frame.add(self.pack_name_label)
         self.adapt_button = ttk.Button(
-            header_frame, text="Adapt for Target…", command=self._open_adaptation_preview, state="disabled"
+            header_frame,
+            text="Adapt for Target…",
+            command=self._open_adaptation_preview,
+            state="disabled",
         )
         header_frame.add(self.adapt_button)
         self.ai_suggestions = PromptAiSuggestions(self, header_frame)
@@ -394,7 +399,10 @@ class PromptTabFrame(ttk.Frame):
             header_frame, textvariable=self.target_banner_var, style=PAGE_BODY_LABEL_STYLE
         )
         header_frame.add(self.target_banner_label)
-        attach_tooltip(self.adapt_button, "Preview how this prompt would be adapted for the selected model. Nothing is changed.")
+        attach_tooltip(
+            self.adapt_button,
+            "Preview how this prompt would be adapted for the selected model. Nothing is changed.",
+        )
         self.target_detail_label = ttk.Label(
             self.center_frame, textvariable=self.target_detail_var, wraplength=640, justify="left"
         )
@@ -431,7 +439,9 @@ class PromptTabFrame(ttk.Frame):
         # Positive prompt header (row 0)
         positive_header = ttk.Frame(self.prompts_tab)
         positive_header.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 2))
-        ttk.Label(positive_header, text="Prompt Details", style=PAGE_BODY_LABEL_STYLE).pack(side="left")
+        ttk.Label(positive_header, text="Prompt Details", style=PAGE_BODY_LABEL_STYLE).pack(
+            side="left"
+        )
 
         # Quick insert buttons frame (updated dynamically)
         self.positive_quick_insert_frame = ttk.Frame(positive_header)
@@ -483,7 +493,9 @@ class PromptTabFrame(ttk.Frame):
         # Negative prompt header (row 3)
         negative_header = ttk.Frame(self.prompts_tab)
         negative_header.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(0, 2))
-        ttk.Label(negative_header, text="Negative Prompt", style=PAGE_BODY_LABEL_STYLE).pack(side="left")
+        ttk.Label(negative_header, text="Negative Prompt", style=PAGE_BODY_LABEL_STYLE).pack(
+            side="left"
+        )
         ttk.Label(
             negative_header, textvariable=self.negative_note_var, wraplength=520, justify="left"
         ).pack(side="left", padx=(8, 0))
@@ -568,7 +580,9 @@ class PromptTabFrame(ttk.Frame):
         self.controlnet_picker.pack(fill="x", pady=(6, 0))
 
     def _build_template_panel(self) -> None:
-        self.template_panel = ttk.LabelFrame(self.template_scroll.inner, text="Cinematic Template", padding=6)
+        self.template_panel = ttk.LabelFrame(
+            self.template_scroll.inner, text="Cinematic Template", padding=6
+        )
         self.template_panel.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         self.template_panel.columnconfigure(1, weight=1)
 
@@ -666,7 +680,9 @@ class PromptTabFrame(ttk.Frame):
 
     def _set_template_selection(self, template_id: str) -> None:
         self.template_selector_var.set(template_id)
-        self.template_choice_var.set(self._template_id_to_choice.get(template_id, NO_TEMPLATE_LABEL))
+        self.template_choice_var.set(
+            self._template_id_to_choice.get(template_id, NO_TEMPLATE_LABEL)
+        )
 
     def _refresh_template_preview(self) -> None:
         template_id = self.template_selector_var.get().strip()
@@ -682,7 +698,9 @@ class PromptTabFrame(ttk.Frame):
         hidden = authored == REDACTED_TEXT
         if not authored:
             authored = (
-                "(template selected, fill variables to preview)" if template_id else "(freeform prompt only)"
+                "(template selected, fill variables to preview)"
+                if template_id
+                else "(freeform prompt only)"
             )
         self.template_breakdown_var.set(
             REDACTED_TEXT if hidden else preview_breakdown(preview, template_id)
@@ -777,7 +795,9 @@ class PromptTabFrame(ttk.Frame):
     def _on_template_choice_selected(self, _event: object | None = None) -> None:
         if self._template_guard:
             return
-        self.template_selector_var.set(self._template_choice_to_id.get(self.template_choice_var.get(), ""))
+        self.template_selector_var.set(
+            self._template_choice_to_id.get(self.template_choice_var.get(), "")
+        )
         self._on_template_selection_changed()
 
     def _on_template_selection_changed(self, _event=None) -> None:
@@ -928,7 +948,12 @@ class PromptTabFrame(ttk.Frame):
 
     def _style_selection_key(self) -> str:
         style_config = self.workspace_state.get_pack_style_lora_config()
-        return repr((sorted((str(k), repr(v)) for k, v in style_config.items()), self._current_style_base_model()))
+        return repr(
+            (
+                sorted((str(k), repr(v)) for k, v in style_config.items()),
+                self._current_style_base_model(),
+            )
+        )
 
     def _resolve_selected_style_lora(self) -> ResolvedStyleLoRA | None:
         """The existing Style Consistency availability resolution (may scan LoRA directories, unchanged behavior)."""
@@ -979,7 +1004,9 @@ class PromptTabFrame(ttk.Frame):
         self._style_lora_guard = True
         try:
             self.style_lora_var.set(
-                self._style_id_to_choice.get(self._saved_style_id().lower(), self._style_lora_none_label)
+                self._style_id_to_choice.get(
+                    self._saved_style_id().lower(), self._style_lora_none_label
+                )
             )
         finally:
             self._style_lora_guard = False
@@ -1017,7 +1044,8 @@ class PromptTabFrame(ttk.Frame):
         else:
             resolved, pending = self._cached_style_selection()
         definition = next(
-            (item for item in self._style_definitions if item.style_id.lower() == style_id.lower()), None
+            (item for item in self._style_definitions if item.style_id.lower() == style_id.lower()),
+            None,
         )
         phrase_visible = definition is None or self._visibility_resolver().is_visible(
             {"name": definition.display_name, "keywords": [definition.trigger_phrase]}
@@ -1153,7 +1181,9 @@ class PromptTabFrame(ttk.Frame):
             "Warn when a prompt contains more than this many parsed chunks. This does not truncate the prompt.",
         )
         ttk.Checkbutton(
-            parent, text="Show bucket diagnostics", variable=self._optimizer_diagnostics_var,
+            parent,
+            text="Show bucket diagnostics",
+            variable=self._optimizer_diagnostics_var,
             command=lambda: self._refresh_metadata(scan_style=False),
         ).grid(row=threshold_row + 1, column=0, columnspan=2, sticky="w")
         ttk.Label(
@@ -1378,7 +1408,8 @@ class PromptTabFrame(ttk.Frame):
             return
         try:
             self.workspace_state.set_slot_openpose(
-                self.workspace_state.get_current_slot_index(), self.openpose_picker.get_declaration()
+                self.workspace_state.get_current_slot_index(),
+                self.openpose_picker.get_declaration(),
             )
             self._mark_pack_modified()
         except Exception:
@@ -1389,7 +1420,9 @@ class PromptTabFrame(ttk.Frame):
     def _on_controlnet_changed(self) -> None:
         if self._suppress_editor_change:
             return
-        self.workspace_state.set_slot_controlnet_units(self.workspace_state.get_current_slot_index(), self.controlnet_picker.get_declaration())
+        self.workspace_state.set_slot_controlnet_units(
+            self.workspace_state.get_current_slot_index(), self.controlnet_picker.get_declaration()
+        )
         self._mark_pack_modified()
         self._sync_conditioning_exclusion()
         self._refresh_metadata()
@@ -1435,7 +1468,9 @@ class PromptTabFrame(ttk.Frame):
         existing = self.editor.get("1.0", "end").rstrip("\n")
         style, _pending = self._cached_style_selection()
         auto_applied = (
-            [str(style.trigger_phrase)] if style is not None and style.applied and style.trigger_phrase else []
+            [str(style.trigger_phrase)]
+            if style is not None and style.applied and style.trigger_phrase
+            else []
         )
         plan = plan_trigger_insertion(
             self.workspace_state.get_current_prompt_text(), split_keywords(keywords), auto_applied
@@ -1504,7 +1539,9 @@ class PromptTabFrame(ttk.Frame):
         if template_id:
             known_template = self._prompt_template_lookup.get(template_id)
             preview_lines.append(
-                f"Template: {known_template.label} ({template_id})" if known_template else f"Template: {template_id}"
+                f"Template: {known_template.label} ({template_id})"
+                if known_template
+                else f"Template: {template_id}"
             )
             template_values = dict(getattr(current_slot, "template_variables", {}) or {})
             if template_values:
@@ -1631,11 +1668,15 @@ class PromptTabFrame(ttk.Frame):
         if not selection.enabled:
             lines.append("Status: switched off for this slot (the selection is kept).")
         elif view.executable:
-            lines.append("Status: will be sent to Forge as one ControlNet unit on the base txt2img stage.")
+            lines.append(
+                "Status: will be sent to Forge as one ControlNet unit on the base txt2img stage."
+            )
         else:
             lines.append("Status: will not run as saved:")
             lines.extend(
-                f"  - {line.text.replace(selection.asset, shown)}" for line in view.lines if line.severity != "ok"
+                f"  - {line.text.replace(selection.asset, shown)}"
+                for line in view.lines
+                if line.severity != "ok"
             )
         return lines
 
@@ -1645,7 +1686,9 @@ class PromptTabFrame(ttk.Frame):
 
         self._model_projection = projection
         if hasattr(self, "lora_picker"):
-            self.lora_picker.set_model_policy(getattr(projection, "policy", None), getattr(projection, "model_name", ""))
+            self.lora_picker.set_model_policy(
+                getattr(projection, "policy", None), getattr(projection, "model_name", "")
+            )
         if hasattr(self, "openpose_picker"):
             self.openpose_picker.set_target(getattr(projection, "openpose", None))
         if hasattr(self, "controlnet_picker"):
@@ -1664,12 +1707,20 @@ class PromptTabFrame(ttk.Frame):
         return PromptStateSnapshot(
             positive_text=positive,
             negative_text=negative,
-            positive_hidden=bool(positive.strip()) and resolver.redact_text(positive, item=subject) == REDACTED_TEXT,
-            negative_hidden=bool(negative.strip()) and resolver.redact_text(negative, item=subject) == REDACTED_TEXT,
-            positive_embedding_count=len(normalize_embedding_entries(getattr(slot, "positive_embeddings", []))),
-            negative_embedding_count=len(normalize_embedding_entries(getattr(slot, "negative_embeddings", []))),
+            positive_hidden=bool(positive.strip())
+            and resolver.redact_text(positive, item=subject) == REDACTED_TEXT,
+            negative_hidden=bool(negative.strip())
+            and resolver.redact_text(negative, item=subject) == REDACTED_TEXT,
+            positive_embedding_count=len(
+                normalize_embedding_entries(getattr(slot, "positive_embeddings", []))
+            ),
+            negative_embedding_count=len(
+                normalize_embedding_entries(getattr(slot, "negative_embeddings", []))
+            ),
             loras=tuple((str(name), float(weight)) for name, weight in getattr(slot, "loras", [])),
-            style_lora=(style.lora_name, float(style.weight)) if style is not None and style.applied else None,
+            style_lora=(style.lora_name, float(style.weight))
+            if style is not None and style.applied
+            else None,
             optimizer_enabled=bool(self._prompt_optimizer_vars["enabled"].get()),
             global_negative_present=bool(str(global_negative or "").strip()),
             style_lora_pending=style_pending,
@@ -1711,11 +1762,17 @@ class PromptTabFrame(ttk.Frame):
         return PromptAdaptationInput(
             positive_text=state.positive_text,
             negative_text=state.negative_text,
-            positive_embeddings=tuple(normalize_embedding_entries(getattr(slot, "positive_embeddings", []))),
-            negative_embeddings=tuple(normalize_embedding_entries(getattr(slot, "negative_embeddings", []))),
+            positive_embeddings=tuple(
+                normalize_embedding_entries(getattr(slot, "positive_embeddings", []))
+            ),
+            negative_embeddings=tuple(
+                normalize_embedding_entries(getattr(slot, "negative_embeddings", []))
+            ),
             loras=state.loras,
             style_lora=state.style_lora,
-            style_trigger_phrase=str(style.trigger_phrase or "") if style is not None and style.applied else "",
+            style_trigger_phrase=str(style.trigger_phrase or "")
+            if style is not None and style.applied
+            else "",
             style_lora_pending=state.style_lora_pending,
             optimizer_enabled=state.optimizer_enabled,
             global_negative_present=state.global_negative_present,
@@ -1729,10 +1786,15 @@ class PromptTabFrame(ttk.Frame):
             return None
         state = self._snapshot_prompt_state()
         source = self._adaptation_input(state)
-        plan = adapt_prompt_for_target(projection.policy, source, lora_resolver=self._target_resolver())
+        plan = adapt_prompt_for_target(
+            projection.policy, source, lora_resolver=self._target_resolver()
+        )
         model = build_adaptation_preview(
-            plan, source, target_label=target.label,
-            positive_hidden=state.positive_hidden, negative_hidden=state.negative_hidden,
+            plan,
+            source,
+            target_label=target.label,
+            positive_hidden=state.positive_hidden,
+            negative_hidden=state.negative_hidden,
         )
         if self._adaptation_dialog is not None:
             self._adaptation_dialog.close()
@@ -1741,7 +1803,9 @@ class PromptTabFrame(ttk.Frame):
 
     def _build_prompt_optimizer_preview(self, positive_text: str, negative_text: str) -> list[str]:
         return editor_comparison_lines(
-            positive_text, negative_text, self.get_prompt_optimizer_config(),
+            positive_text,
+            negative_text,
+            self.get_prompt_optimizer_config(),
             target=self._prompt_target,
             visible=self._content_visibility_mode == "nsfw",
             diagnostics=self._optimizer_diagnostics_var.get(),
@@ -1934,7 +1998,9 @@ class PromptTabFrame(ttk.Frame):
         except Exception as exc:
             messagebox.showerror("Validation Error", f"Failed to validate pack: {exc}")
             return
-        text = chr(10).join((f"Pack: {getattr(pack, 'name', '') or '(unnamed)'}", *readiness.lines()))
+        text = chr(10).join(
+            (f"Pack: {getattr(pack, 'name', '') or '(unnamed)'}", *readiness.lines())
+        )
         if not readiness.structure.valid:
             messagebox.showerror("Validation Failed", text)
         elif readiness.refusals or readiness.structure.warnings:

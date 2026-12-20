@@ -104,7 +104,9 @@ def _clip(tmp_path: Path, name: str = "drive.mp4") -> Path:
 
 
 def _inspect(path: Path, runner, **kwargs):
-    return inspect_driving_video(path, runner=runner, ffprobe="ffprobe-stub", ffmpeg="ffmpeg-stub", **kwargs)
+    return inspect_driving_video(
+        path, runner=runner, ffprobe="ffprobe-stub", ffmpeg="ffmpeg-stub", **kwargs
+    )
 
 
 # ------------------------------------------------------------------------------ probe parsing
@@ -296,7 +298,9 @@ def test_undecodable_and_truncated_frames_leave_a_partial_result(tmp_path):
         ProcessOutcome(returncode=1),  # decoder error
         ProcessOutcome(returncode=0, stdout=_png(160, 90)[:40]),  # truncated PNG
     ]
-    result = _inspect(clip, ScriptedRunner(ProcessOutcome(returncode=0, stdout=_probe_json()), frames))
+    result = _inspect(
+        clip, ScriptedRunner(ProcessOutcome(returncode=0, stdout=_probe_json()), frames)
+    )
     assert result.status == STATUS_PARTIAL
     assert len(result.frames) == 1
     assert [issue.code for issue in result.issues] == [ISSUE_FRAME_DECODE_FAILED] * 2
@@ -307,7 +311,9 @@ def test_oversized_decoded_frame_is_rejected(tmp_path):
     clip = _clip(tmp_path)
     frames = [ProcessOutcome(returncode=0, stdout=_png(PREVIEW_MAX_EDGE + 1, 10))]
     result = _inspect(
-        clip, ScriptedRunner(ProcessOutcome(returncode=0, stdout=_probe_json()), frames), frame_count=1
+        clip,
+        ScriptedRunner(ProcessOutcome(returncode=0, stdout=_probe_json()), frames),
+        frame_count=1,
     )
     assert result.frames == () and result.issues[0].code == ISSUE_FRAME_DECODE_FAILED
 
@@ -491,14 +497,32 @@ def test_bounded_process_reports_a_missing_executable():
 # ------------------------------------------------------------------------------ real FFmpeg
 
 
-def _make_clip(tmp_path: Path, *, size: str = "320x180", fps: int = 30, seconds: float = 2.0,
-               name: str = "clip.mp4", extra: Sequence[str] = ()) -> Path:
+def _make_clip(
+    tmp_path: Path,
+    *,
+    size: str = "320x180",
+    fps: int = 30,
+    seconds: float = 2.0,
+    name: str = "clip.mp4",
+    extra: Sequence[str] = (),
+) -> Path:
     path = tmp_path / name
     subprocess.run(
         [
-            str(FFMPEG), "-v", "error", "-y", "-f", "lavfi", "-i",
-            f"testsrc=size={size}:rate={fps}", "-t", str(seconds), "-pix_fmt", "yuv420p",
-            *extra, str(path),
+            str(FFMPEG),
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            f"testsrc=size={size}:rate={fps}",
+            "-t",
+            str(seconds),
+            "-pix_fmt",
+            "yuv420p",
+            *extra,
+            str(path),
         ],
         check=True,
         capture_output=True,
@@ -541,8 +565,19 @@ def test_real_rotated_clip_reports_display_orientation(tmp_path):
     plain = _make_clip(tmp_path, name="plain.mp4")
     rotated = tmp_path / "rotated.mp4"
     subprocess.run(
-        [str(FFMPEG), "-v", "error", "-y", "-display_rotation", "90", "-i", str(plain),
-         "-c", "copy", str(rotated)],
+        [
+            str(FFMPEG),
+            "-v",
+            "error",
+            "-y",
+            "-display_rotation",
+            "90",
+            "-i",
+            str(plain),
+            "-c",
+            "copy",
+            str(rotated),
+        ],
         check=True,
         capture_output=True,
         timeout=120,
@@ -592,8 +627,19 @@ def test_real_corrupt_and_truncated_files_fail_fast_and_leave_no_residue(tmp_pat
 def test_real_audio_only_file_has_no_video_stream(tmp_path):
     audio = tmp_path / "tone.m4a"
     subprocess.run(
-        [str(FFMPEG), "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440",
-         "-t", "1", str(audio)],
+        [
+            str(FFMPEG),
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440",
+            "-t",
+            "1",
+            str(audio),
+        ],
         check=True,
         capture_output=True,
         timeout=120,

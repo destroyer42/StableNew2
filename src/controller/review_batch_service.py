@@ -1,4 +1,5 @@
 """Transient Review compilation/preflight; JobService remains the admission authority."""
+
 from __future__ import annotations
 
 import hashlib
@@ -97,9 +98,10 @@ class ReviewBatchPreview:
             for item in self.blocked:
                 if item.assessment is not None:
                     raise OperationNotSupportedError(item.assessment)
-            raise ValueError("Nothing queued. Blocked sources:\n" + "\n".join(
-                f"{item.path}: {item.error}" for item in self.blocked
-            ))
+            raise ValueError(
+                "Nothing queued. Blocked sources:\n"
+                + "\n".join(f"{item.path}: {item.error}" for item in self.blocked)
+            )
         if not self.jobs:
             raise ValueError("Nothing queued: no compiled Review jobs")
         for item in self.items:
@@ -139,7 +141,11 @@ def parent_job_model(controller: Any, job_id: Any) -> str:
         return ""
     snapshot = getattr(job, "snapshot", None)
     value = snapshot.get("base_model") if isinstance(snapshot, dict) else None
-    return value.strip() if isinstance(value, str) and value.strip().lower() not in {"", "unknown", "n/a"} else ""
+    return (
+        value.strip()
+        if isinstance(value, str) and value.strip().lower() not in {"", "unknown", "n/a"}
+        else ""
+    )
 
 
 def _listed_samplers(controller: Any) -> tuple[str, ...]:
@@ -172,19 +178,30 @@ def _require_history_iterate_identity(
         return
     expected_job = str(claim.get("job_id") or metadata.get("source_job_id") or "")
     if embedded_job_id and expected_job and str(embedded_job_id) != expected_job:
-        raise ValueError("Image identity contradicts the History job it was opened from; refusing to re-attribute it")
+        raise ValueError(
+            "Image identity contradicts the History job it was opened from; refusing to re-attribute it"
+        )
     expected_artifact = str(metadata.get("source_artifact_id") or "")
     if expected_artifact and expected_artifact != f"sha256:{source_sha256}":
-        raise ValueError("The recorded image changed since it was opened from History; reopen it from History")
+        raise ValueError(
+            "The recorded image changed since it was opened from History; reopen it from History"
+        )
 
 
 require_history_iterate_identity = _require_history_iterate_identity
 
 
 def prepare_review_batch(
-    controller: Any, *, image_paths: list[str], stages: list[str], fallback_config: dict[str, Any],
-    prompt_delta: str = "", negative_prompt_delta: str = "", prompt_mode: str = "append",
-    negative_prompt_mode: str = "append", batch_size: int = 1,
+    controller: Any,
+    *,
+    image_paths: list[str],
+    stages: list[str],
+    fallback_config: dict[str, Any],
+    prompt_delta: str = "",
+    negative_prompt_delta: str = "",
+    prompt_mode: str = "append",
+    negative_prompt_mode: str = "append",
+    batch_size: int = 1,
     source_metadata_by_image: dict[str, dict[str, Any]] | None = None,
     group_by_model: bool = False,
     guided: GuidedReprocess | None = None,
@@ -212,17 +229,25 @@ def prepare_review_batch(
         raise ValueError("Images and target stages are required for reprocessing")
     if set(stages) - {"adetailer", "upscale", "img2img"}:
         raise ValueError(f"Invalid Review stages: {stages}")
-    if prompt_mode not in {"append", "replace", "modify"} or negative_prompt_mode not in {"append", "replace", "modify"}:
+    if prompt_mode not in {"append", "replace", "modify"} or negative_prompt_mode not in {
+        "append",
+        "replace",
+        "modify",
+    }:
         raise ValueError("Prompt modes must be append, replace or modify")
     if batch_size <= 0:
         raise ValueError("batch_size must be >= 1")
     if guided is not None and (
         guided.action not in (Action.REPROCESS, Action.FACE, Action.HANDS)
         or guided.resources is None
-        or (guided.stage == "adetailer" and classify_detector(guided.detector) != (
-            "face" if guided.action is Action.FACE else "hand"
-        ))
-        or len(image_paths) != 1 or batch_size != 1 or stages != [guided.stage]
+        or (
+            guided.stage == "adetailer"
+            and classify_detector(guided.detector)
+            != ("face" if guided.action is Action.FACE else "hand")
+        )
+        or len(image_paths) != 1
+        or batch_size != 1
+        or stages != [guided.stage]
     ):
         raise ValueError("A guided correction prepares exactly one source and one stage.")
     if adetailer_passes is not None and (
@@ -241,14 +266,20 @@ def prepare_review_batch(
     def extra(chunk: list[ReprocessSourceItem], _output: str) -> dict[str, Any]:
         metadata = dict(chunk[0].metadata)
         result = build_review_chunk_lineage_block(metadata, target_stage=" -> ".join(stages))
-        result.update(batch_id=batch_id, parent_job_id=metadata.get("source_job_id"),
-                      parent_artifact_id=metadata.get("source_artifact_id"))
+        result.update(
+            batch_id=batch_id,
+            parent_job_id=metadata.get("source_job_id"),
+            parent_artifact_id=metadata.get("source_artifact_id"),
+        )
         if guided is not None:
             result[CORRECTION_KEY] = correction_context(
                 guided.source, guided.category, guided.region, guided.action
             )
-        result["review_batch"] = {"batch_id": batch_id, "source_count": source_count,
-                                  "group_by_model": group_by_model}
+        result["review_batch"] = {
+            "batch_id": batch_id,
+            "source_count": source_count,
+            "group_by_model": group_by_model,
+        }
         if metadata.get(REWORK_NOTICES_KEY):
             result[REWORK_NOTICES_KEY] = list(metadata[REWORK_NOTICES_KEY])
         result.update(extra_metadata or {})
@@ -276,27 +307,41 @@ def prepare_review_batch(
             if not baseline and metadata_result.status not in {"missing", "ok"}:
                 origin = f"fallback (metadata {metadata_result.status})"
             model = str(baseline.get("model") or "")
-            prompt = ReviewWorkflowAdapter.apply_prompt_delta(str(baseline.get("prompt") or ""), prompt_delta, prompt_mode)
-            negative = ReviewWorkflowAdapter.apply_prompt_delta(str(baseline.get("negative_prompt") or ""), negative_prompt_delta, negative_prompt_mode)
+            prompt = ReviewWorkflowAdapter.apply_prompt_delta(
+                str(baseline.get("prompt") or ""), prompt_delta, prompt_mode
+            )
+            negative = ReviewWorkflowAdapter.apply_prompt_delta(
+                str(baseline.get("negative_prompt") or ""),
+                negative_prompt_delta,
+                negative_prompt_mode,
+            )
             negative = "" if clear_negative_prompt else negative
             metadata: dict[str, Any] = {"baseline_source": origin}
-            source_meta = (source_metadata_by_image or {}).get(str(path)) or (source_metadata_by_image or {}).get(str(path.resolve()))
+            source_meta = (source_metadata_by_image or {}).get(str(path)) or (
+                source_metadata_by_image or {}
+            ).get(str(path.resolve()))
             if isinstance(source_meta, dict):
                 metadata.update(source_meta)
             kv = read_image_metadata(path)
             embedded_job_id = kv.get(ImageMetadataContractV26.KEY_JOB_ID)
-            _require_history_iterate_identity(metadata, embedded_job_id or baseline.get("job_id"), source_sha256)
-            parent_job_id = embedded_job_id or baseline.get("job_id") or metadata.get("source_job_id")
-            metadata.update(source_job_id=parent_job_id,
-                            source_artifact_id=f"sha256:{source_sha256}",
-                            source_path=str(path.resolve()))
+            _require_history_iterate_identity(
+                metadata, embedded_job_id or baseline.get("job_id"), source_sha256
+            )
+            parent_job_id = (
+                embedded_job_id or baseline.get("job_id") or metadata.get("source_job_id")
+            )
+            metadata.update(
+                source_job_id=parent_job_id,
+                source_artifact_id=f"sha256:{source_sha256}",
+                source_path=str(path.resolve()),
+            )
             config = dict(baseline.get("config") or {})
             if guided is not None:
                 target = resolve_target(baseline, fallback_config, guided.stage)
-                if (
-                    (target.model, target.backend) != (guided.model, guided.backend)
-                    or target.backend != configured_image_backend_id()
-                ):
+                if (target.model, target.backend) != (
+                    guided.model,
+                    guided.backend,
+                ) or target.backend != configured_image_backend_id():
                     raise ValueError("The correction target changed. Reopen Inspect & Improve.")
                 assert guided.resources is not None
                 refusal = target_refusal(
@@ -338,52 +383,99 @@ def prepare_review_batch(
             if "img2img" in stages and not metadata.get(KLEIN_EDIT_METADATA_KEY):
                 named = (config_overrides or {}).get("img2img") or {}
                 config, notices = inherit_recorded_img2img(
-                    config, baseline, size=size, upright=rotated,
+                    config,
+                    baseline,
+                    size=size,
+                    upright=rotated,
                     samplers=() if "sampler_name" in named else _listed_samplers(controller),
                 )
                 if notices:
                     metadata[REWORK_NOTICES_KEY] = notices
-            if "adetailer" in stages:  # over the stage card, under what the source recorded and the request names
-                config = builder._merge_nested_dicts(zimage_rework_adetailer_defaults(model), config)
+            if (
+                "adetailer" in stages
+            ):  # over the stage card, under what the source recorded and the request names
+                config = builder._merge_nested_dicts(
+                    zimage_rework_adetailer_defaults(model), config
+                )
             if config_overrides:
                 config = builder._merge_nested_dicts(config, dict(config_overrides))
             source = ReprocessSourceItem(
-                input_image_path=str(path), prompt=prompt, negative_prompt=negative,
-                model=model or None, vae=vae, config=config,
+                input_image_path=str(path),
+                prompt=prompt,
+                negative_prompt=negative,
+                model=model or None,
+                vae=vae,
+                config=config,
                 metadata=metadata,
             )
             plan = builder.build_grouped_reprocess_jobs(
-                items=[source], stages=stages, fallback_config=fallback_config,
-                batch_size=1, pack_name="ReviewReprocess", source="review_tab", extra_metadata_builder=extra,
+                items=[source],
+                stages=stages,
+                fallback_config=fallback_config,
+                batch_size=1,
+                pack_name="ReviewReprocess",
+                source="review_tab",
+                extra_metadata_builder=extra,
                 output_dir=output_dir,
             )
             record = plan.jobs[0]
-            if guided is not None:  # N1b: the unclassified-target warning travels to Preview; Queue accepts it
-                record = with_pending_warnings(record, target_verdict(guided.action, target).warnings)
+            if (
+                guided is not None
+            ):  # N1b: the unclassified-target warning travels to Preview; Queue accepts it
+                record = with_pending_warnings(
+                    record, target_verdict(guided.action, target).warnings
+                )
             model = record.base_model
             assessment = assess_njr(record)
             if not assessment.ready:
                 raise OperationNotSupportedError(assessment)
             after = path.stat()
             fingerprint = (after.st_size, after.st_mtime_ns)
-            if fingerprint != (before.st_size, before.st_mtime_ns) or hash_source(path) != source_sha256:
+            if (
+                fingerprint != (before.st_size, before.st_mtime_ns)
+                or hash_source(path) != source_sha256
+            ):
                 raise ValueError("Source changed while preparing; preview again")
             sources.append(source)
             jobs.extend(plan.jobs)
-            rows.append(ReviewBatchItem(str(path), model, prompt, origin,
-                                       fingerprint=fingerprint, source_sha256=source_sha256))
+            rows.append(
+                ReviewBatchItem(
+                    str(path),
+                    model,
+                    prompt,
+                    origin,
+                    fingerprint=fingerprint,
+                    source_sha256=source_sha256,
+                )
+            )
         except (ValueError, OSError, TypeError, AssistError) as exc:
-            rows.append(ReviewBatchItem(str(path), model, prompt, origin, error=str(exc),
-                                       assessment=exc.assessment if isinstance(exc, OperationNotSupportedError) else None))
+            rows.append(
+                ReviewBatchItem(
+                    str(path),
+                    model,
+                    prompt,
+                    origin,
+                    error=str(exc),
+                    assessment=exc.assessment
+                    if isinstance(exc, OperationNotSupportedError)
+                    else None,
+                )
+            )
 
     # Preserve explicitly requested legacy compatible multi-source jobs. Default remains one job per source.
     if batch_size > 1 and sources:
         plan = builder.build_grouped_reprocess_jobs(
-            items=sources, stages=stages, fallback_config=fallback_config, batch_size=batch_size,
-            pack_name="ReviewReprocess", source="review_tab", extra_metadata_builder=extra,
+            items=sources,
+            stages=stages,
+            fallback_config=fallback_config,
+            batch_size=batch_size,
+            pack_name="ReviewReprocess",
+            source="review_tab",
+            extra_metadata_builder=extra,
             output_dir=output_dir,
         )
         jobs = plan.jobs
+
     def group_key(job: NormalizedJobRecord) -> tuple[str, str]:
         profile = job.backend_options.get("image", {}).get("model_profile") or {}
         return job.base_model.casefold(), json.dumps(profile, sort_keys=True)
@@ -391,4 +483,6 @@ def prepare_review_batch(
     group_count = len({group_key(job) for job in jobs})
     if group_by_model:
         jobs.sort(key=group_key)
-    return ReviewBatchPreview(batch_id, tuple(rows), tuple(jobs), group_count, group_by_model, guided is not None)
+    return ReviewBatchPreview(
+        batch_id, tuple(rows), tuple(jobs), group_count, group_by_model, guided is not None
+    )

@@ -125,7 +125,11 @@ def test_both_ids_are_experimental_and_refused_without_the_opt_in(workflow_id: s
     registry = build_default_workflow_registry()
     spec = _spec(workflow_id)
 
-    assert registry.list_versions(workflow_id) == [*LTX25_VERSIONS, "1.2.0"]  # 1.2.0: LIMITS-VIDEO
+    assert registry.list_versions(workflow_id) == [
+        *LTX25_VERSIONS,
+        "1.2.0",  # LIMITS-VIDEO
+        "1.3.0",  # VIDEO-LORA-LTX25
+    ]
     assert spec.governance_state == "experimental" and spec.is_experimental
     assert spec.pinned_revision == f"catalog:{workflow_id}@{LTX25_VERSION}"
     assert "(Experimental)" in spec.display_name

@@ -48,13 +48,20 @@ class _LazyRegistry:
 
 
 class CompileEvidence:
-    def __init__(self, *, family_lookup: FamilyLookup | None = None, lora_resolver: LoraResolver | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        family_lookup: FamilyLookup | None = None,
+        lora_resolver: LoraResolver | None = None,
+    ) -> None:
         registry = _LazyRegistry()
         self._registry = registry
         self._injected_lora_resolver = lora_resolver is not None
         self._selection_prepared = False
         self._family_lookup: FamilyLookup = family_lookup or RegistryFamilyLookup(registry)
-        self.lora_evidence = LoraEvidenceContext(lora_resolver or RegistryLoraResolver(registry, cache_only=True))
+        self.lora_evidence = LoraEvidenceContext(
+            lora_resolver or RegistryLoraResolver(registry, cache_only=True)
+        )
         self._policies: dict[str, ModelPolicy] = {}
         self.policy_lookups = 0
         self.model_identities: dict[str, dict[str, Any]] = {}
@@ -66,7 +73,9 @@ class CompileEvidence:
         if not self._injected_lora_resolver:
             from src.prompting.pack_lora_evidence import prepare_selection_evidence
 
-            self.lora_evidence = prepare_selection_evidence(self._registry._get(), cancelled=cancelled)
+            self.lora_evidence = prepare_selection_evidence(
+                self._registry._get(), cancelled=cancelled
+            )
         self._selection_prepared = True
 
     def pin_policy(self, model_name: str | None, policy: ModelPolicy) -> None:

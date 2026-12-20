@@ -333,11 +333,7 @@ class DiscoveredReviewTable(ttk.Frame):
         if item.width and item.height:
             dimensions = f"{item.width} x {item.height}"
         unavailable = item.extra_fields.get("artifact_availability") == "missing"
-        meta_parts = [
-            part
-            for part in (item.stage, item.model, item.sampler, dimensions)
-            if part
-        ]
+        meta_parts = [part for part in (item.stage, item.model, item.sampler, dimensions) if part]
         if unavailable:
             meta_parts.append("Artifact unavailable")
         self._preview_meta_var.set(" | ".join(meta_parts) or "Image selected")

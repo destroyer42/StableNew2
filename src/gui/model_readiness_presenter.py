@@ -23,7 +23,9 @@ from src.image_backends.model_readiness_probe import probe_model_readiness
 
 logger = logging.getLogger(__name__)
 
-NOT_CHECKED = "Model readiness: not checked. Use Check readiness to inspect the selected model (read-only)."
+NOT_CHECKED = (
+    "Model readiness: not checked. Use Check readiness to inspect the selected model (read-only)."
+)
 
 
 class ModelReadinessPresenter:
@@ -38,7 +40,9 @@ class ModelReadinessPresenter:
         self._panel = panel
         self._controller = controller
         self._probe = probe or (
-            lambda client, model: probe_model_readiness(client, model, profile_available=model_profile_for_model(model) is not None)
+            lambda client, model: probe_model_readiness(
+                client, model, profile_available=model_profile_for_model(model) is not None
+            )
         )
         self._request_id = 0
         self._shown_model = ""
@@ -96,7 +100,10 @@ class ModelReadinessPresenter:
 
         try:
             get_thread_registry().spawn(
-                target=work, name="ModelReadinessCheck", daemon=False, purpose="Read-only model readiness probe"
+                target=work,
+                name="ModelReadinessCheck",
+                daemon=False,
+                purpose="Read-only model readiness probe",
             )
         except Exception:  # noqa: BLE001
             logger.warning("Model readiness worker could not start")

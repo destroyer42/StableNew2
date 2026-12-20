@@ -130,14 +130,19 @@ class OpenPosePickerPanel(ttk.LabelFrame):
         header.columnconfigure(1, weight=1)
         self.enable_var = tk.BooleanVar(value=False)
         self.enable_check = ttk.Checkbutton(
-            header, text="Use pose reference", variable=self.enable_var, command=self._on_enable_toggled
+            header,
+            text="Use pose reference",
+            variable=self.enable_var,
+            command=self._on_enable_toggled,
         )
         self.enable_check.grid(row=0, column=0, sticky="w")
         self.summary_var = tk.StringVar(value="")
         ttk.Label(header, textvariable=self.summary_var, justify="left").grid(
             row=0, column=1, sticky="w", padx=(8, 0)
         )
-        self.refresh_button = ttk.Button(header, text="↻ Refresh", width=10, command=self.refresh_library)
+        self.refresh_button = ttk.Button(
+            header, text="↻ Refresh", width=10, command=self.refresh_library
+        )
         self.refresh_button.grid(row=0, column=2, padx=(4, 0))
         self.remove_button = ttk.Button(header, text="Remove", width=8, command=self._on_remove)
         self.remove_button.grid(row=0, column=3, padx=(4, 0))
@@ -171,13 +176,15 @@ class OpenPosePickerPanel(ttk.LabelFrame):
 
         preview = ttk.Frame(body)
         preview.grid(row=0, column=1, sticky="n", padx=(8, 0))
-        self.thumbnail_label = ttk.Label(preview, text="No pose selected", anchor="center", justify="center")
+        self.thumbnail_label = ttk.Label(
+            preview, text="No pose selected", anchor="center", justify="center"
+        )
         self.thumbnail_label.configure(width=22)
         self.thumbnail_label.grid(row=0, column=0)
         self.selected_var = tk.StringVar(value="")
-        ttk.Label(preview, textvariable=self.selected_var, wraplength=_THUMB_EDGE + 40, justify="center").grid(
-            row=1, column=0, pady=(4, 0)
-        )
+        ttk.Label(
+            preview, textvariable=self.selected_var, wraplength=_THUMB_EDGE + 40, justify="center"
+        ).grid(row=1, column=0, pady=(4, 0))
 
         settings = ttk.Frame(self)
         settings.grid(row=2, column=0, sticky="ew", pady=(6, 0))
@@ -203,7 +210,9 @@ class OpenPosePickerPanel(ttk.LabelFrame):
         self.weight_var = tk.StringVar(value=f"{DEFAULT_WEIGHT:g}")
         self.start_var = tk.StringVar(value=f"{DEFAULT_GUIDANCE_START:g}")
         self.end_var = tk.StringVar(value=f"{DEFAULT_GUIDANCE_END:g}")
-        self.weight_spin = self._spin(numbers, "Strength", self.weight_var, MIN_WEIGHT, MAX_WEIGHT, 0.05)
+        self.weight_spin = self._spin(
+            numbers, "Strength", self.weight_var, MIN_WEIGHT, MAX_WEIGHT, 0.05
+        )
         self.start_spin = self._spin(numbers, "Guidance start", self.start_var, 0.0, 1.0, 0.05)
         self.end_spin = self._spin(numbers, "Guidance end", self.end_var, 0.0, 1.0, 0.05)
         self.control_mode_var = tk.StringVar(value=DEFAULT_CONTROL_MODE)
@@ -211,7 +220,11 @@ class OpenPosePickerPanel(ttk.LabelFrame):
         mode_pair = ttk.Frame(numbers)
         ttk.Label(mode_pair, text="Control mode").pack(side="left")
         self.control_mode_combo = ttk.Combobox(
-            mode_pair, textvariable=self.control_mode_var, values=CONTROL_MODES, state="readonly", width=26
+            mode_pair,
+            textvariable=self.control_mode_var,
+            values=CONTROL_MODES,
+            state="readonly",
+            width=26,
         )
         self.control_mode_combo.pack(side="left", padx=(4, 0))
         numbers.add(mode_pair)
@@ -219,23 +232,33 @@ class OpenPosePickerPanel(ttk.LabelFrame):
         resize_pair = ttk.Frame(numbers)
         ttk.Label(resize_pair, text="Resize").pack(side="left")
         self.resize_mode_combo = ttk.Combobox(
-            resize_pair, textvariable=self.resize_mode_var, values=RESIZE_MODES, state="readonly", width=16
+            resize_pair,
+            textvariable=self.resize_mode_var,
+            values=RESIZE_MODES,
+            state="readonly",
+            width=16,
         )
         self.resize_mode_combo.pack(side="left", padx=(4, 0))
         numbers.add(resize_pair)
         self.resize_mode_combo.bind("<<ComboboxSelected>>", lambda _e: self._on_choice_changed())
-        attach_tooltip(self.control_mode_combo,
-                       "Balanced balances prompt and pose. ControlNet is more important increases pose priority; "
-                       "strength and guidance end can exaggerate input influence. Defaults and saved values are kept.")
-        attach_tooltip(self.resize_mode_combo,
-                       "Just Resize stretches; Crop and Resize may cut off limbs; Resize and Fill pads borders. "
-                       "Match pose and generation aspect ratios for predictable framing.")
+        attach_tooltip(
+            self.control_mode_combo,
+            "Balanced balances prompt and pose. ControlNet is more important increases pose priority; "
+            "strength and guidance end can exaggerate input influence. Defaults and saved values are kept.",
+        )
+        attach_tooltip(
+            self.resize_mode_combo,
+            "Just Resize stretches; Crop and Resize may cut off limbs; Resize and Fill pads borders. "
+            "Match pose and generation aspect ratios for predictable framing.",
+        )
         ttk.Label(
             settings, text="Preprocessor: None (pre-rendered OpenPose image)", foreground="#a0a0a0"
         ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         self.notes_var = tk.StringVar(value="")
-        self.notes_label = ttk.Label(self, textvariable=self.notes_var, wraplength=560, justify="left")
+        self.notes_label = ttk.Label(
+            self, textvariable=self.notes_var, wraplength=560, justify="left"
+        )
         self.notes_label.grid(row=3, column=0, sticky="ew", pady=(6, 0))
 
     def _spin(
@@ -300,14 +323,20 @@ class OpenPosePickerPanel(ttk.LabelFrame):
     def current_view(self) -> OpenPoseView:
         """What the operator is told about the current selection (a projection of what is already loaded)."""
 
-        identities = self._listing.identities if self._listing_loaded and not self._listing.error else None
-        selection = parse_declaration(self._declaration) if self._declaration_dict() is not None else None
+        identities = (
+            self._listing.identities if self._listing_loaded and not self._listing.error else None
+        )
+        selection = (
+            parse_declaration(self._declaration) if self._declaration_dict() is not None else None
+        )
         return describe_openpose(
             self._declaration,
             target=self._target,
             library_identities=identities,
             model_status=self._model_status(selection.model) if selection is not None else None,
-            image_facts=self._image_facts if selection is not None and selection.asset == self._shown_identity else None,
+            image_facts=self._image_facts
+            if selection is not None and selection.asset == self._shown_identity
+            else None,
         )
 
     def refresh_library(self) -> None:
@@ -334,7 +363,9 @@ class OpenPosePickerPanel(ttk.LabelFrame):
                 self._registry = AssetRegistry()
         return self._registry
 
-    def _threaded_runner(self, work: Callable[[], Any], done: Callable[[Any, Exception | None], None]) -> None:
+    def _threaded_runner(
+        self, work: Callable[[], Any], done: Callable[[Any, Exception | None], None]
+    ) -> None:
         def target() -> None:
             try:
                 result, error = work(), None
@@ -386,7 +417,9 @@ class OpenPosePickerPanel(ttk.LabelFrame):
     def _is_hidden(self, identity: str) -> bool:
         if self._content_visibility_mode != "sfw":
             return False
-        return not ContentVisibilityResolver(self._content_visibility_mode).is_visible({"name": identity})
+        return not ContentVisibilityResolver(self._content_visibility_mode).is_visible(
+            {"name": identity}
+        )
 
     def _shown_name(self, identity: str) -> str:
         return REDACTED_TEXT if self._is_hidden(identity) else identity
@@ -417,7 +450,9 @@ class OpenPosePickerPanel(ttk.LabelFrame):
             widget.configure(state="readonly" if declaration is not None else "disabled")
         self.model_combo.configure(state="normal" if not invalid else "disabled")
         self.enable_check.configure(state="normal" if declaration is not None else "disabled")
-        self.remove_button.configure(state="normal" if self._declaration is not None else "disabled")
+        self.remove_button.configure(
+            state="normal" if self._declaration is not None else "disabled"
+        )
         self.search_entry.configure(state="disabled" if invalid else "normal")
         if selection is not None:
             self.enable_var.set(selection.enabled)
@@ -444,13 +479,19 @@ class OpenPosePickerPanel(ttk.LabelFrame):
             elif self._listing.error:
                 self.summary_var.set(f"The library scan failed: {self._listing.error}")
             elif not self._listing.configured:
-                self.summary_var.set("Configure the Stable Diffusion WebUI root to use an OpenPose library.")
+                self.summary_var.set(
+                    "Configure the Stable Diffusion WebUI root to use an OpenPose library."
+                )
             elif not self._listing.folder_exists:
-                self.summary_var.set("Create models/OpenPose under the WebUI root and add pose images.")
+                self.summary_var.set(
+                    "Create models/OpenPose under the WebUI root and add pose images."
+                )
             elif not self._listing.entries:
                 self.summary_var.set("The OpenPose library has no PNG/JPEG/WEBP images yet.")
             else:
-                self.summary_var.set(f"{len(self._listing.entries)} pose image(s) available. Select one to use it.")
+                self.summary_var.set(
+                    f"{len(self._listing.entries)} pose image(s) available. Select one to use it."
+                )
             self.notes_var.set("" if self._target is None else self._target.message)
             return
         if view.executable:
@@ -463,7 +504,9 @@ class OpenPosePickerPanel(ttk.LabelFrame):
             self.summary_var.set("OpenPose selection saved.")
         notes = "\n".join(line.text for line in view.lines if line.severity != SEVERITY_OK)
         if view.selection is not None and self._is_hidden(view.selection.asset):
-            notes = notes.replace(view.selection.asset, REDACTED_TEXT)  # a flagged name never leaks via a status line
+            notes = notes.replace(
+                view.selection.asset, REDACTED_TEXT
+            )  # a flagged name never leaks via a status line
         self.notes_var.set(notes)
 
     def _apply_filter(self) -> None:
@@ -497,7 +540,9 @@ class OpenPosePickerPanel(ttk.LabelFrame):
         self.thumbnail_label.configure(image=self._photo, text="")
 
     def _request_thumbnail(self, identity: str) -> None:
-        if identity == self._pending_identity or (identity == self._shown_identity and self._photo is not None):
+        if identity == self._pending_identity or (
+            identity == self._shown_identity and self._photo is not None
+        ):
             return
         if self._is_hidden(identity):
             self._show_thumbnail(None, REDACTED_TEXT)
@@ -521,9 +566,16 @@ class OpenPosePickerPanel(ttk.LabelFrame):
                 return  # a newer selection owns the preview
             self._pending_identity = ""
             if error is not None or result is None:
-                reason = str(error) if isinstance(error, OpenPoseInputError) else "Preview unavailable"
+                reason = (
+                    str(error) if isinstance(error, OpenPoseInputError) else "Preview unavailable"
+                )
                 self._shown_identity = ""
-                self._show_thumbnail(None, "Missing or unreadable image" if isinstance(error, OpenPoseInputError) else reason)
+                self._show_thumbnail(
+                    None,
+                    "Missing or unreadable image"
+                    if isinstance(error, OpenPoseInputError)
+                    else reason,
+                )
                 return
             self._shown_identity = identity
             png, self._image_facts = result
@@ -583,8 +635,12 @@ class OpenPosePickerPanel(ttk.LabelFrame):
             if not model:
                 from src.conditioning.openpose_diagnostics import pose_model_hint
 
-                verified = [o.name for o in self._models if o.evidence.status == STATUS_SDXL
-                            and pose_model_hint(o.name).status != "incompatible"]
+                verified = [
+                    o.name
+                    for o in self._models
+                    if o.evidence.status == STATUS_SDXL
+                    and pose_model_hint(o.name).status != "incompatible"
+                ]
                 model = verified[0] if len(verified) == 1 else ""
             try:
                 self._declaration = new_declaration(identity, model=model)

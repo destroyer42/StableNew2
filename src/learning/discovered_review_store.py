@@ -136,7 +136,10 @@ class DiscoveredReviewStore:
                 if extra_fields.get("artifact_availability") != "missing":
                     extra_fields["artifact_availability"] = "missing"
                     availability_changed = True
-                if extra_fields.get("artifact_unavailable_reason") != "artifact file is unavailable":
+                if (
+                    extra_fields.get("artifact_unavailable_reason")
+                    != "artifact file is unavailable"
+                ):
                     extra_fields["artifact_unavailable_reason"] = "artifact file is unavailable"
                     availability_changed = True
             item_dict["extra_fields"] = extra_fields
@@ -169,7 +172,12 @@ class DiscoveredReviewStore:
         removed with its scanner review state, and its index references are
         discarded atomically with the next index write.
         """
-        counts = {"groups_examined": 0, "missing_items": 0, "groups_removed": 0, "index_entries_removed": 0}
+        counts = {
+            "groups_examined": 0,
+            "missing_items": 0,
+            "groups_removed": 0,
+            "index_entries_removed": 0,
+        }
         removable_origins = {"filesystem_scan"}
         if include_legacy:
             removable_origins.add("legacy_unknown")

@@ -30,11 +30,15 @@ from src.assets.checkpoint_structure import (
 
 COMPONENT_CONTRACT = "component_evidence/1"
 
-ROLE_TRANSFORMER = "transformer"  # diffusion transformer without a bundled text encoder/VAE (dependency-bearing)
+ROLE_TRANSFORMER = (
+    "transformer"  # diffusion transformer without a bundled text encoder/VAE (dependency-bearing)
+)
 ROLE_TEXT_ENCODER = "text_encoder"
 ROLE_VAE = "vae"
 ROLE_PREVIEW_DECODER = "preview_decoder"
-ROLE_BUNDLED = "bundled_checkpoint"  # a self-contained checkpoint (for example an SDXL UNet checkpoint)
+ROLE_BUNDLED = (
+    "bundled_checkpoint"  # a self-contained checkpoint (for example an SDXL UNet checkpoint)
+)
 ROLE_UNRECOGNIZED = "unrecognized"
 
 ARCH_FLUX2_DIT = "flux2_dit"
@@ -62,12 +66,24 @@ _JOINT_STACK = 3
 #: FLUX-style DiTs patchify the latent 2x2, so the transformer input is ``4 x latent_channels``.
 _PATCH_FACTOR = 4
 
-_BUNDLED_TEXT_ENCODER_PREFIXES = ("cond_stage_model.", "conditioner.", "text_encoders.", "text_encoder.")
+_BUNDLED_TEXT_ENCODER_PREFIXES = (
+    "cond_stage_model.",
+    "conditioner.",
+    "text_encoders.",
+    "text_encoder.",
+)
 _BUNDLED_VAE_PREFIXES = ("first_stage_model.", "vae.")
 _QUANTIZED_DTYPES = frozenset({"F8_E4M3", "F8_E5M2", "U8", "I8"})
 #: Final key components that are quantization scales. An ordinary RMSNorm parameter named ``norm.scale`` is not one.
 _QUANT_SCALE_SUFFIXES = frozenset(
-    {"weight_scale", "scale_weight", "input_scale", "scale_input", "weight_scale_2", "weight_scale_inv"}
+    {
+        "weight_scale",
+        "scale_weight",
+        "input_scale",
+        "scale_input",
+        "weight_scale_2",
+        "weight_scale_inv",
+    }
 )
 
 
@@ -150,14 +166,25 @@ def _indices(shapes: Mapping[str, Any], pattern: str) -> int:
 
 def _strip_transformer_prefix(shapes: Mapping[str, list[int]]) -> dict[str, list[int]]:
     prefix = "model.diffusion_model."
-    if any(name.startswith(prefix + "double_blocks.") or name.startswith(prefix + "transformer_blocks.") for name in shapes):
-        return {name[len(prefix):] if name.startswith(prefix) else name: shape for name, shape in shapes.items()}
+    if any(
+        name.startswith(prefix + "double_blocks.")
+        or name.startswith(prefix + "transformer_blocks.")
+        for name in shapes
+    ):
+        return {
+            name[len(prefix) :] if name.startswith(prefix) else name: shape
+            for name, shape in shapes.items()
+        }
     return dict(shapes)
 
 
-def _flux_transformer(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> ComponentEvidence | None:
+def _flux_transformer(
+    shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]
+) -> ComponentEvidence | None:
     table = _strip_transformer_prefix(shapes)
-    native = "img_in.weight" in table and "txt_in.weight" in table and _prefixed(table, "double_blocks.")
+    native = (
+        "img_in.weight" in table and "txt_in.weight" in table and _prefixed(table, "double_blocks.")
+    )
     diffusers = (
         "x_embedder.weight" in table
         and "context_embedder.weight" in table
@@ -166,7 +193,9 @@ def _flux_transformer(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]
     if not native and not diffusers:
         return None
     if native:
-        hidden, in_channels = table["img_in.weight"][:2] if len(table["img_in.weight"]) == 2 else (None, None)
+        hidden, in_channels = (
+            table["img_in.weight"][:2] if len(table["img_in.weight"]) == 2 else (None, None)
+        )
         joint = table["txt_in.weight"][1] if len(table["txt_in.weight"]) == 2 else None
         doubles = _indices(table, r"^double_blocks\.(\d+)\.")
         singles = _indices(table, r"^single_blocks\.(\d+)\.")
@@ -177,14 +206,21 @@ def _flux_transformer(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]
     else:
         shape = table["x_embedder.weight"]
         hidden, in_channels = (shape[0], shape[1]) if len(shape) == 2 else (None, None)
-        joint = table["context_embedder.weight"][1] if len(table["context_embedder.weight"]) == 2 else None
+        joint = (
+            table["context_embedder.weight"][1]
+            if len(table["context_embedder.weight"]) == 2
+            else None
+        )
         doubles = _indices(table, r"^transformer_blocks\.(\d+)\.")
         singles = _indices(table, r"^single_transformer_blocks\.(\d+)\.")
         flux2 = "double_stream_modulation_img.linear.weight" in table
         key_format = "diffusers"
         guidance = "time_text_embed.guidance_embedder.linear_1.weight" in table
         vector = table.get("time_text_embed.text_embedder.linear_1.weight")
-    bundled = any(_prefixed(shapes, prefix) for prefix in _BUNDLED_TEXT_ENCODER_PREFIXES + _BUNDLED_VAE_PREFIXES)
+    bundled = any(
+        _prefixed(shapes, prefix)
+        for prefix in _BUNDLED_TEXT_ENCODER_PREFIXES + _BUNDLED_VAE_PREFIXES
+    )
     facts: dict[str, Any] = {
         "key_format": key_format,
         "hidden_size": hidden,
@@ -211,11 +247,21 @@ def _flux_transformer(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]
     )
 
 
-def _z_image_dit(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> ComponentEvidence | None:
+def _z_image_dit(
+    shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]
+) -> ComponentEvidence | None:
     qkv = shapes.get("layers.0.attention.qkv.weight")
-    if not qkv or len(qkv) != 2 or not _prefixed(shapes, "layers.0.adaLN_modulation") or "cap_embedder.0.weight" not in shapes:
+    if (
+        not qkv
+        or len(qkv) != 2
+        or not _prefixed(shapes, "layers.0.adaLN_modulation")
+        or "cap_embedder.0.weight" not in shapes
+    ):
         return None
-    bundled = any(_prefixed(shapes, prefix) for prefix in _BUNDLED_TEXT_ENCODER_PREFIXES + _BUNDLED_VAE_PREFIXES)
+    bundled = any(
+        _prefixed(shapes, prefix)
+        for prefix in _BUNDLED_TEXT_ENCODER_PREFIXES + _BUNDLED_VAE_PREFIXES
+    )
     facts: dict[str, Any] = {
         "hidden_size": qkv[1],
         "layers": _indices(shapes, r"^layers\.(\d+)\."),
@@ -224,25 +270,38 @@ def _z_image_dit(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> 
     }
     caption = shapes["cap_embedder.0.weight"]
     if len(caption) == 1:
-        facts["required_text_encoder_hidden_size"] = caption[0]  # the caption embedder's input width
+        facts["required_text_encoder_hidden_size"] = caption[
+            0
+        ]  # the caption embedder's input width
     patch_in = shapes.get("x_embedder.weight")
     if patch_in and len(patch_in) == 2 and patch_in[1] % _PATCH_FACTOR == 0:
         # The patch embedder's input is the latent channels times the 2x2 patch (64 -> the 16-channel FLUX.1 VAE).
         facts["required_vae_latent_channels"] = patch_in[1] // _PATCH_FACTOR
     return ComponentEvidence(
-        ROLE_TRANSFORMER if not bundled else ROLE_BUNDLED, ARCH_Z_IMAGE_DIT, facts, dependency_bearing=not bundled
+        ROLE_TRANSFORMER if not bundled else ROLE_BUNDLED,
+        ARCH_Z_IMAGE_DIT,
+        facts,
+        dependency_bearing=not bundled,
     )
 
 
-def _qwen_image_dit(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> ComponentEvidence | None:
+def _qwen_image_dit(
+    shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]
+) -> ComponentEvidence | None:
     img_in, txt_in = shapes.get("img_in.weight"), shapes.get("txt_in.weight")
     if (
-        not img_in or not txt_in or len(img_in) != 2 or len(txt_in) != 2
+        not img_in
+        or not txt_in
+        or len(img_in) != 2
+        or len(txt_in) != 2
         or "txt_norm.weight" not in shapes
         or "transformer_blocks.0.attn.add_q_proj.weight" not in shapes
     ):
         return None
-    bundled = any(_prefixed(shapes, prefix) for prefix in _BUNDLED_TEXT_ENCODER_PREFIXES + _BUNDLED_VAE_PREFIXES)
+    bundled = any(
+        _prefixed(shapes, prefix)
+        for prefix in _BUNDLED_TEXT_ENCODER_PREFIXES + _BUNDLED_VAE_PREFIXES
+    )
     facts: dict[str, Any] = {
         "hidden_size": img_in[0],
         "layers": _indices(shapes, r"^transformer_blocks\.(\d+)\."),
@@ -259,7 +318,10 @@ def _qwen_image_dit(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) 
     if img_in[1] % _PATCH_FACTOR == 0:
         facts["required_vae_latent_channels"] = img_in[1] // _PATCH_FACTOR
     return ComponentEvidence(
-        ROLE_TRANSFORMER if not bundled else ROLE_BUNDLED, ARCH_QWEN_IMAGE_DIT, facts, dependency_bearing=not bundled
+        ROLE_TRANSFORMER if not bundled else ROLE_BUNDLED,
+        ARCH_QWEN_IMAGE_DIT,
+        facts,
+        dependency_bearing=not bundled,
     )
 
 
@@ -280,12 +342,18 @@ def is_qwen_image_20b_fp8(component: ComponentEvidence) -> bool:
     )
 
 
-def _qwen_image_vae(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> ComponentEvidence | None:
+def _qwen_image_vae(
+    shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]
+) -> ComponentEvidence | None:
     decoder_in = shapes.get("decoder.conv1.weight")
     encoder_in = shapes.get("encoder.conv1.weight")
     if (
-        not decoder_in or not encoder_in or len(decoder_in) != 5 or len(encoder_in) != 5
-        or not _prefixed(shapes, "decoder.upsamples.") or "decoder.head.2.weight" not in shapes
+        not decoder_in
+        or not encoder_in
+        or len(decoder_in) != 5
+        or len(encoder_in) != 5
+        or not _prefixed(shapes, "decoder.upsamples.")
+        or "decoder.head.2.weight" not in shapes
     ):
         return None
     facts: dict[str, Any] = {
@@ -299,7 +367,11 @@ def _qwen_image_vae(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) 
 
 def _qwen3(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> ComponentEvidence | None:
     embed = shapes.get("model.embed_tokens.weight") or shapes.get("embed_tokens.weight")
-    if not embed or len(embed) != 2 or not any(".self_attn.q_norm.weight" in name for name in shapes):
+    if (
+        not embed
+        or len(embed) != 2
+        or not any(".self_attn.q_norm.weight" in name for name in shapes)
+    ):
         return None  # q/k norm tensors distinguish Qwen3 from earlier Qwen decoders
     layers = _indices(shapes, r"layers\.(\d+)\.")
     vocab, hidden = embed
@@ -320,7 +392,9 @@ def _qwen3(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> Compon
     return ComponentEvidence(ROLE_TEXT_ENCODER, ARCH_QWEN3, facts)
 
 
-def _qwen3_vl(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> ComponentEvidence | None:
+def _qwen3_vl(
+    shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]
+) -> ComponentEvidence | None:
     embed = shapes.get("model.language_model.embed_tokens.weight")
     if not embed or len(embed) != 2 or not _prefixed(shapes, "model.visual."):
         return None
@@ -340,16 +414,22 @@ def _qwen3_vl(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> Com
     return ComponentEvidence(ROLE_TEXT_ENCODER, ARCH_QWEN3_VL, facts)
 
 
-def _unrecognized_dit(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> ComponentEvidence | None:
+def _unrecognized_dit(
+    shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]
+) -> ComponentEvidence | None:
     """A transformer-only DiT of no known layout: text input, timestep input and single-stream blocks, nothing bundled."""
 
     table = _strip_transformer_prefix(shapes)
     txt_in = table.get("txt_in.weight")
     if (
-        not txt_in or len(txt_in) != 2
+        not txt_in
+        or len(txt_in) != 2
         or "time_in.in_layer.weight" not in table
         or not _prefixed(table, "single_blocks.")
-        or any(_prefixed(shapes, prefix) for prefix in _BUNDLED_TEXT_ENCODER_PREFIXES + _BUNDLED_VAE_PREFIXES)
+        or any(
+            _prefixed(shapes, prefix)
+            for prefix in _BUNDLED_TEXT_ENCODER_PREFIXES + _BUNDLED_VAE_PREFIXES
+        )
     ):
         return None
     facts: dict[str, Any] = {
@@ -359,19 +439,31 @@ def _unrecognized_dit(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]
         "tensor_count": len(shapes),
         "bundled_text_encoder_or_vae": False,
     }
-    return ComponentEvidence(ROLE_TRANSFORMER, ARCH_UNRECOGNIZED_DIT, facts, dependency_bearing=True)
+    return ComponentEvidence(
+        ROLE_TRANSFORMER, ARCH_UNRECOGNIZED_DIT, facts, dependency_bearing=True
+    )
 
 
 def _vae(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> ComponentEvidence | None:
     conv_in = shapes.get("decoder.conv_in.weight")
     if not conv_in or len(conv_in) != 4 or "decoder.conv_out.weight" not in shapes:
         return None
-    mid = "native" if _prefixed(shapes, "decoder.mid.") else "diffusers" if _prefixed(shapes, "decoder.mid_block.") else "unknown"
+    mid = (
+        "native"
+        if _prefixed(shapes, "decoder.mid.")
+        else "diffusers"
+        if _prefixed(shapes, "decoder.mid_block.")
+        else "unknown"
+    )
     latent = conv_in[1]
     has_bn = "bn.running_mean" in shapes
     # The family comes from the layout evidence, never from the channel count alone: several families share 4 channels.
-    family = "flux2_vae" if latent == 32 and has_bn else "flux1_ae" if latent == 16 and not has_bn else (
-        "ldm_kl_4ch" if latent == 4 else "unknown_vae"
+    family = (
+        "flux2_vae"
+        if latent == 32 and has_bn
+        else "flux1_ae"
+        if latent == 16 and not has_bn
+        else ("ldm_kl_4ch" if latent == 4 else "unknown_vae")
     )
     facts: dict[str, Any] = {
         "latent_channels": latent,
@@ -384,10 +476,16 @@ def _vae(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> Componen
     return ComponentEvidence(ROLE_VAE, ARCH_FLUX_VAE if conv_in[1] in (16, 32) else "vae", facts)
 
 
-def _standalone_encoder(shapes: Mapping[str, list[int]], _dtypes: Mapping[str, str]) -> ComponentEvidence | None:
+def _standalone_encoder(
+    shapes: Mapping[str, list[int]], _dtypes: Mapping[str, str]
+) -> ComponentEvidence | None:
     # Paired embedding and attention keys identify standalone CLIP or T5 without relying on a filename.
     for embedding, attention, architecture in (
-        ("text_model.embeddings.token_embedding.weight", "text_model.encoder.layers.0.self_attn.", "clip_text"),
+        (
+            "text_model.embeddings.token_embedding.weight",
+            "text_model.encoder.layers.0.self_attn.",
+            "clip_text",
+        ),
         ("token_embedding.weight", "transformer.resblocks.0.attn.", "clip_text"),
         ("shared.weight", "encoder.block.0.layer.0.SelfAttention.", "t5_text"),
         ("encoder.embed_tokens.weight", "encoder.block.0.layer.0.SelfAttention.", "t5_text"),
@@ -397,42 +495,66 @@ def _standalone_encoder(shapes: Mapping[str, list[int]], _dtypes: Mapping[str, s
     return None
 
 
-def _preview_decoder(shapes: Mapping[str, list[int]], _dtypes: Mapping[str, str]) -> ComponentEvidence | None:
-    if _prefixed(shapes, "taesd_decoder.") or (
-        "decoder.0.weight" in shapes and "decoder.1.conv.0.weight" in shapes
-    ) or (
-        "0.weight" in shapes and "1.conv.0.weight" in shapes and "3.weight" in shapes
+def _preview_decoder(
+    shapes: Mapping[str, list[int]], _dtypes: Mapping[str, str]
+) -> ComponentEvidence | None:
+    if (
+        _prefixed(shapes, "taesd_decoder.")
+        or ("decoder.0.weight" in shapes and "decoder.1.conv.0.weight" in shapes)
+        or ("0.weight" in shapes and "1.conv.0.weight" in shapes and "3.weight" in shapes)
     ):
         return ComponentEvidence(ROLE_PREVIEW_DECODER, "taesd")
     return None
 
 
 def classify_tensor_table(
-    shapes: Mapping[str, list[int]], dtypes: Mapping[str, str], metadata: Mapping[str, Any] | None = None
+    shapes: Mapping[str, list[int]],
+    dtypes: Mapping[str, str],
+    metadata: Mapping[str, Any] | None = None,
 ) -> ComponentEvidence:
     """Classify an already-validated header. First matching structural signature wins; otherwise unrecognized."""
 
     precision = precision_facts(shapes, dtypes)
     for classify in (
-        _flux_transformer, _z_image_dit, _qwen_image_dit, _unrecognized_dit,
-        _qwen3, _qwen3_vl, _standalone_encoder, _qwen_image_vae, _vae, _preview_decoder,
+        _flux_transformer,
+        _z_image_dit,
+        _qwen_image_dit,
+        _unrecognized_dit,
+        _qwen3,
+        _qwen3_vl,
+        _standalone_encoder,
+        _qwen_image_vae,
+        _vae,
+        _preview_decoder,
     ):
         found = classify(shapes, dtypes)
         if found is not None:
             facts = {**found.facts, **precision}
-            if found.architecture == ARCH_UNRECOGNIZED_DIT and (metadata or {}).get("model") == "f3-image-small":
+            if (
+                found.architecture == ARCH_UNRECOGNIZED_DIT
+                and (metadata or {}).get("model") == "f3-image-small"
+            ):
                 facts["declared_architecture"] = "f3-image-small"
             return replace(found, facts=facts)
     shape_architecture, _error = classify_checkpoint_shapes(dict(shapes))
-    if shape_architecture != "unrecognized" or _prefixed(shapes, "model.diffusion_model.input_blocks."):
+    if shape_architecture != "unrecognized" or _prefixed(
+        shapes, "model.diffusion_model.input_blocks."
+    ):
         architecture = (
-            ARCH_SDXL_UNET if shape_architecture == "sdxl_base"
-            else ARCH_UNET_BUNDLE_UNRECOGNIZED if shape_architecture == "unrecognized"
+            ARCH_SDXL_UNET
+            if shape_architecture == "sdxl_base"
+            else ARCH_UNET_BUNDLE_UNRECOGNIZED
+            if shape_architecture == "unrecognized"
             else shape_architecture  # sd1 / sd2 / sdxl_inpaint / sdxl_refiner: never mislabelled as ordinary SDXL
         )
         return ComponentEvidence(
-            ROLE_BUNDLED, architecture,
-            {"tensor_count": len(shapes), "checkpoint_architecture": shape_architecture, **precision},
+            ROLE_BUNDLED,
+            architecture,
+            {
+                "tensor_count": len(shapes),
+                "checkpoint_architecture": shape_architecture,
+                **precision,
+            },
         )
     return ComponentEvidence(facts={"tensor_count": len(shapes), **precision})
 
@@ -445,10 +567,15 @@ def classify_gguf_evidence(evidence: Any) -> ComponentEvidence:
     not read is a FLUX transformer of unknown variant, which is enough for the dependency gate to refuse it.
     """
 
-    container = {"container": "gguf", "gguf_quantization": getattr(evidence, "quantization", None),
-                 "precision_layout": "gguf_quantized"}
+    container = {
+        "container": "gguf",
+        "gguf_quantization": getattr(evidence, "quantization", None),
+        "precision_layout": "gguf_quantized",
+    }
     if not getattr(evidence, "parsed", False):
-        return ComponentEvidence(error=getattr(evidence, "error", None) or "unreadable GGUF container")
+        return ComponentEvidence(
+            error=getattr(evidence, "error", None) or "unreadable GGUF container"
+        )
     shapes = dict(getattr(evidence, "tensor_shapes", {}) or {})
     dtypes = dict(getattr(evidence, "tensor_types", {}) or {})
     if shapes:
@@ -458,11 +585,18 @@ def classify_gguf_evidence(evidence: Any) -> ComponentEvidence:
                 return replace(found, facts={**found.facts, **container, "dtype": ""})
     if str(getattr(evidence, "architecture", "") or "").lower() == "flux":
         return ComponentEvidence(
-            ROLE_TRANSFORMER, ARCH_FLUX_GGUF_UNREAD,
-            {**container, "declared_architecture": "flux", "tensor_count": getattr(evidence, "tensor_count", None)},
+            ROLE_TRANSFORMER,
+            ARCH_FLUX_GGUF_UNREAD,
+            {
+                **container,
+                "declared_architecture": "flux",
+                "tensor_count": getattr(evidence, "tensor_count", None),
+            },
             dependency_bearing=True,
         )
-    return ComponentEvidence(facts={**container, "tensor_count": getattr(evidence, "tensor_count", None)})
+    return ComponentEvidence(
+        facts={**container, "tensor_count": getattr(evidence, "tensor_count", None)}
+    )
 
 
 def inspect_component_file(path: Path | str) -> ComponentEvidence:

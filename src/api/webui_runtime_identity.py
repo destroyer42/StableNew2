@@ -50,9 +50,13 @@ SD_MODULES_PATH = "/sdapi/v1/sd-modules"
 SD_VAE_PATH = "/sdapi/v1/sd-vae"
 
 _FORGE_FLAG_KEY = "forge_ref_a1111_home"
-_FORGE_OPTION_KEYS = frozenset({
-    "forge_additional_modules", "forge_preset", "forge_unet_storage_dtype",
-})
+_FORGE_OPTION_KEYS = frozenset(
+    {
+        "forge_additional_modules",
+        "forge_preset",
+        "forge_unet_storage_dtype",
+    }
+)
 
 #: ``fetch(path)`` returns the parsed JSON body, or ``None`` for any failure / non-200 response.
 JsonFetch = Callable[[str], Any]
@@ -88,7 +92,9 @@ class WebUIRuntimeConfigurationError(ValueError):
 class WebUIRuntimeIdentityMismatch(RuntimeError):
     """The connected endpoint cannot execute the requested image backend identity."""
 
-    def __init__(self, backend_id: str, observed: WebUIRuntimeIdentity, *, detail: str = "") -> None:
+    def __init__(
+        self, backend_id: str, observed: WebUIRuntimeIdentity, *, detail: str = ""
+    ) -> None:
         self.backend_id = backend_id
         self.observed = observed
         self.detail = detail
@@ -110,12 +116,13 @@ class WebUIRuntimeIdentityMismatch(RuntimeError):
                 )
         super().__init__(
             f"WebUI runtime identity mismatch: {reason}. Generation was not dispatched; no backend "
-            "fallback is performed."
-            + (f" [identity: {detail}]" if detail else "")
+            "fallback is performed." + (f" [identity: {detail}]" if detail else "")
         )
 
 
-def normalize_webui_runtime_identity(value: Any, *, default: str = DEFAULT_WEBUI_RUNTIME_IDENTITY) -> str:
+def normalize_webui_runtime_identity(
+    value: Any, *, default: str = DEFAULT_WEBUI_RUNTIME_IDENTITY
+) -> str:
     """Return a known WebUI-family identity, or ``default`` for a missing/blank value.
 
     An explicit but unrecognized value raises :class:`WebUIRuntimeConfigurationError` (never silently coerced).
@@ -237,7 +244,11 @@ def _endpoint_state(value: Any, well_formed: bool) -> str:
 
 
 def classify_runtime_identity(
-    cmd_flags: Any, sd_modules: Any, sd_vae: Any, *, options: Any = None,
+    cmd_flags: Any,
+    sd_modules: Any,
+    sd_vae: Any,
+    *,
+    options: Any = None,
 ) -> WebUIRuntimeIdentity:
     """Pure classification of already-fetched read-only responses."""
 
@@ -289,7 +300,9 @@ def probe_runtime_identity(fetch: JsonFetch) -> WebUIRuntimeIdentity:
     if all(value is None for value in responses.values()):
         return UNKNOWN_RUNTIME_IDENTITY
     return classify_runtime_identity(
-        responses[CMD_FLAGS_PATH], responses[SD_MODULES_PATH], responses[SD_VAE_PATH],
+        responses[CMD_FLAGS_PATH],
+        responses[SD_MODULES_PATH],
+        responses[SD_VAE_PATH],
         options=responses[OPTIONS_PATH],
     )
 

@@ -154,8 +154,11 @@ class PipelineRunner:
         # NJR.base_model is a generic projection of the first populated stage model. An image job's
         # downstream StageConfig.model may itself be a stale alias, so it is never Base Generation intent.
         base_stage = next(
-            (stage for stage in njr.stage_chain if stage.enabled
-             and stage.stage_type in {"txt2img", "img2img"}),
+            (
+                stage
+                for stage in njr.stage_chain
+                if stage.enabled and stage.stage_type in {"txt2img", "img2img"}
+            ),
             None,
         )
         if base_stage is not None and base_stage.model and base_stage.model.strip():
@@ -976,8 +979,11 @@ class PipelineRunner:
             if stage_ctx.image_performance is not None:
                 self._attach_image_performance(stage_ctx, outcome=terminal_outcome)
                 self._write_run_metadata_file(
-                    njr=njr, run_id=dirs.run_id, route_root=dirs.route_root,
-                    metadata=metadata, variants=stage_ctx.variants,
+                    njr=njr,
+                    run_id=dirs.run_id,
+                    route_root=dirs.route_root,
+                    metadata=metadata,
+                    variants=stage_ctx.variants,
                 )
             raise
         except Exception as exc:
@@ -1047,11 +1053,16 @@ class PipelineRunner:
             if client and hasattr(client, "free_vram"):
                 logger.info("Running best-effort pre-job memory cleanup.")
                 observe_cleanup(
-                    client, trace, reason="job_start", unload_model=False, refresh_checkpoints=False,
+                    client,
+                    trace,
+                    reason="job_start",
+                    unload_model=False,
+                    refresh_checkpoints=False,
                 )
         except Exception:
             logger.warning(
-                "Pre-job memory cleanup failed for job %s; the job continues", job_id,
+                "Pre-job memory cleanup failed for job %s; the job continues",
+                job_id,
                 exc_info=True,
             )
 
@@ -1090,7 +1101,9 @@ class PipelineRunner:
 
         for name in ("take_no_output_reason", "take_model_sync_failure"):
             take = getattr(self._pipeline, name, None)
-            reason = take() if callable(take) else None  # only swaps an attribute; a stand-in may return anything
+            reason = (
+                take() if callable(take) else None
+            )  # only swaps an attribute; a stand-in may return anything
             if isinstance(reason, str) and reason.strip():
                 return reason
         return fallback_reason(stage_name)
@@ -1119,12 +1132,17 @@ class PipelineRunner:
         # REPROCESSING SUPPORT: input_image_paths are the starting images, start_stage the first stage to run.
         ctx.paths, start_stage = self._reprocess_inputs(njr)
         ctx.final_image_stage = next(
-            (stage.stage_name for stage in reversed(ctx.plan.jobs)
-             if stage.stage_name in {"txt2img", "img2img", "adetailer", "upscale"}),
+            (
+                stage.stage_name
+                for stage in reversed(ctx.plan.jobs)
+                if stage.stage_name in {"txt2img", "img2img", "adetailer", "upscale"}
+            ),
             None,
         )
         if ctx.final_image_stage is not None:
-            ctx.requested_image_count = len(ctx.paths) if start_stage else max(1, njr.images_per_prompt or 1)
+            ctx.requested_image_count = (
+                len(ctx.paths) if start_stage else max(1, njr.images_per_prompt or 1)
+            )
         reached_start_stage = start_stage is None  # no start_stage: begin immediately
         telemetry = ctx.survivor_telemetry
         for stage in ctx.plan.jobs:
@@ -1194,7 +1212,9 @@ class PipelineRunner:
         if metrics:
             metrics.update(
                 requested_image_count=ctx.requested_image_count,
-                returned_base_image_count=base_count if base_count is not None else ctx.returned_base_images,
+                returned_base_image_count=base_count
+                if base_count is not None
+                else ctx.returned_base_images,
                 final_output_image_count=final_count,
                 stage_execution_count=ctx.image_stage_executions,
             )
@@ -1322,7 +1342,10 @@ class PipelineRunner:
         names = self._job_output_names
         self._pipeline._current_pack_block = names.pack_block() if names is not None else None
         # PHONE-REWORK-KNOBS: what a phone changed, and any sampling lock, are written into each stage manifest.
-        manifest_extra = {**phone_settings_block(njr.extra_metadata), **lock_manifest_block(njr.extra_metadata)}
+        manifest_extra = {
+            **phone_settings_block(njr.extra_metadata),
+            **lock_manifest_block(njr.extra_metadata),
+        }
         setattr(self._pipeline, "_current_phone_settings", manifest_extra)  # noqa: B010
         self._pipeline._provenance_incomplete = []
         try:
@@ -1333,7 +1356,9 @@ class PipelineRunner:
                 snapshot_envelope(njr.job_id, njr.to_queue_snapshot())
             )
         except Exception as exc:  # noqa: BLE001 - recorded below, never silent
-            logger.warning("NJR identity could not be computed for %s: %s", njr.job_id, exc, exc_info=True)
+            logger.warning(
+                "NJR identity could not be computed for %s: %s", njr.job_id, exc, exc_info=True
+            )
             self._pipeline._current_njr_sha256 = None
             self._pipeline._provenance_incomplete.append(
                 {"reason": "njr_sha256_unavailable", "error": f"{type(exc).__name__}: {exc}"[:300]}
@@ -1353,9 +1378,7 @@ class PipelineRunner:
         adaptive_refinement_intent = extract_adaptive_refinement_intent(
             getattr(njr, "intent_config", None) or {}
         )
-        if adaptive_refinement_intent.get("enabled") and adaptive_refinement_intent.get(
-            "mode"
-        ) in {
+        if adaptive_refinement_intent.get("enabled") and adaptive_refinement_intent.get("mode") in {
             "observe",
             "adetailer",
             "full",
@@ -1470,9 +1493,11 @@ class PipelineRunner:
             metadata[METADATA_KEY] = build_failure_evidence(exc)
             if metadata[METADATA_KEY].get("dispatch_certainty") == "unknown":
                 metadata["action_required"] = True
-            metadata["completed_output_paths"] = list(current_stage_paths or []) if any(
-                event.get("phase") == "exit" for event in stage_events
-            ) else []
+            metadata["completed_output_paths"] = (
+                list(current_stage_paths or [])
+                if any(event.get("phase") == "exit" for event in stage_events)
+                else []
+            )
         except Exception:
             logger.debug("failure evidence unavailable", exc_info=True)
 
@@ -1661,39 +1686,39 @@ class PipelineRunner:
             None,
         )
         request = ImageExecutionRequest(
-                backend_id=backend_id,
-                stage_name=stage_name,
-                stage_config=dict(stage_config),
-                output_dir=run_dir,
-                input_image_path=input_image_path,
-                image_name=image_name,
-                prompt=prompt,
-                negative_prompt=negative_prompt,
-                selected_model=selected_model,
-                selected_vae=selected_vae,
-                sampler=str(stage_data.get("sampler_name") or getattr(njr, "sampler_name", "") or "")
-                or None,
-                scheduler=str(stage_data.get("scheduler") or getattr(njr, "scheduler", "") or "")
-                or None,
-                steps=stage_data.get("steps") or getattr(njr, "steps", None) or None,
-                cfg_scale=stage_data.get("cfg_scale") or getattr(njr, "cfg_scale", None) or None,
-                width=getattr(njr, "width", None) or None,
-                height=getattr(njr, "height", None) or None,
-                seed=requested_seed,
-                image_count=image_count,
-                learning_sample_names=learning_sample_names,
-                execution_config=dict(raw_config) if isinstance(raw_config, Mapping) else {},
-                job_id=njr.job_id,
-                backend_options=thaw_json(getattr(njr, "backend_options", {})),
-                cancel_token=cancel_token,
-                context_metadata={
-                    "job_id": njr.job_id,
-                    "stage": stage_name,
-                    "provenance": thaw_json(getattr(njr, "extra_metadata", {})),
-                },
-                stage_chain=tuple(
-                    stage.stage_type for stage in getattr(njr, "stage_chain", ()) if stage.enabled
-                ),
+            backend_id=backend_id,
+            stage_name=stage_name,
+            stage_config=dict(stage_config),
+            output_dir=run_dir,
+            input_image_path=input_image_path,
+            image_name=image_name,
+            prompt=prompt,
+            negative_prompt=negative_prompt,
+            selected_model=selected_model,
+            selected_vae=selected_vae,
+            sampler=str(stage_data.get("sampler_name") or getattr(njr, "sampler_name", "") or "")
+            or None,
+            scheduler=str(stage_data.get("scheduler") or getattr(njr, "scheduler", "") or "")
+            or None,
+            steps=stage_data.get("steps") or getattr(njr, "steps", None) or None,
+            cfg_scale=stage_data.get("cfg_scale") or getattr(njr, "cfg_scale", None) or None,
+            width=getattr(njr, "width", None) or None,
+            height=getattr(njr, "height", None) or None,
+            seed=requested_seed,
+            image_count=image_count,
+            learning_sample_names=learning_sample_names,
+            execution_config=dict(raw_config) if isinstance(raw_config, Mapping) else {},
+            job_id=njr.job_id,
+            backend_options=thaw_json(getattr(njr, "backend_options", {})),
+            cancel_token=cancel_token,
+            context_metadata={
+                "job_id": njr.job_id,
+                "stage": stage_name,
+                "provenance": thaw_json(getattr(njr, "extra_metadata", {})),
+            },
+            stage_chain=tuple(
+                stage.stage_type for stage in getattr(njr, "stage_chain", ()) if stage.enabled
+            ),
         )
         if survivor_telemetry is not None:
             survivor_telemetry.record_event("generation_dispatched")
@@ -1934,7 +1959,8 @@ class PipelineRunner:
                     self._learning_record_writer.write(record)
             except Exception:
                 logger.warning(
-                    "Learning record was NOT written for job %s", getattr(run_result, "run_id", None),
+                    "Learning record was NOT written for job %s",
+                    getattr(run_result, "run_id", None),
                     exc_info=True,
                 )
         if self._learning_record_callback:
@@ -1942,7 +1968,8 @@ class PipelineRunner:
                 self._learning_record_callback(record)
             except Exception:
                 logger.warning(
-                    "Learning record callback failed for job %s", getattr(run_result, "run_id", None),
+                    "Learning record callback failed for job %s",
+                    getattr(run_result, "run_id", None),
                     exc_info=True,
                 )
         return record
@@ -2069,7 +2096,11 @@ def normalize_run_result(value: Any, default_run_id: str | None = None) -> dict[
     if isinstance(value, Mapping):
         try:
             mapping = dict(value)
-            if mapping.get("output_paths") or mapping.get("stage_outputs") or mapping.get("stage_checkpoints"):
+            if (
+                mapping.get("output_paths")
+                or mapping.get("stage_outputs")
+                or mapping.get("stage_checkpoints")
+            ):
                 # Do not erase partial-work proof while normalizing a failed adapter result.
                 metadata = dict(mapping.get("metadata") or {})
                 metadata["completed_output_paths"] = list(mapping.get("output_paths") or ())

@@ -25,10 +25,9 @@ TIMEOUT = 10
 def _source(tmp_path, name="source.png", offset=0):
     path = tmp_path / name
     image = Image.new("RGB", (60, 80))
-    image.putdata([
-        ((x * 3 + offset) % 256, y * 3, (x + y) % 256)
-        for y in range(80) for x in range(60)
-    ])
+    image.putdata(
+        [((x * 3 + offset) % 256, y * 3, (x + y) % 256) for y in range(80) for x in range(60)]
+    )
     image.save(path)
     return path
 
@@ -45,8 +44,10 @@ def _expected_path(source, output):
 def _assert_png(path, source, size=(24, 40)):
     with Image.open(source) as original:
         expected = ImageOps.fit(
-            original.convert("RGB"), size,
-            method=Image.Resampling.LANCZOS, centering=(0.5, 0.5),
+            original.convert("RGB"),
+            size,
+            method=Image.Resampling.LANCZOS,
+            centering=(0.5, 0.5),
         )
     with Image.open(path) as actual:
         assert actual.format == "PNG"
@@ -82,7 +83,9 @@ def _synchronize_saves(monkeypatch, callers):
     return saved
 
 
-def test_first_preparation_and_repeat_preserve_filename_provenance_and_source(tmp_path, monkeypatch):
+def test_first_preparation_and_repeat_preserve_filename_provenance_and_source(
+    tmp_path, monkeypatch
+):
     source = _source(tmp_path)
     original = source.read_bytes()
     output = tmp_path / "output"
@@ -113,7 +116,9 @@ def test_first_preparation_and_repeat_preserve_filename_provenance_and_source(tm
 
 
 @pytest.mark.parametrize("callers", [2, 4])
-def test_concurrent_first_preparations_publish_identical_complete_png(tmp_path, monkeypatch, callers):
+def test_concurrent_first_preparations_publish_identical_complete_png(
+    tmp_path, monkeypatch, callers
+):
     source = _source(tmp_path)
     original = source.read_bytes()
     output = tmp_path / "output"
@@ -150,9 +155,12 @@ def test_experiment_preview_overlaps_normal_video_workflow_submission(tmp_path, 
         return ["normal-video-job"]
 
     output = tmp_path / "output"
-    controller = VideoWorkflowController(app_controller=SimpleNamespace(
-        output_dir=str(output), job_service=SimpleNamespace(submit_njrs=submit),
-    ))
+    controller = VideoWorkflowController(
+        app_controller=SimpleNamespace(
+            output_dir=str(output),
+            job_service=SimpleNamespace(submit_njrs=submit),
+        )
+    )
     form = {
         "workflow_id": WAN_ANIMATE2_DRIVE_ID,
         "workflow_version": WAN_ANIMATE2_CONTROLS_VERSION,
@@ -166,11 +174,16 @@ def test_experiment_preview_overlaps_normal_video_workflow_submission(tmp_path, 
     saved = _synchronize_saves(monkeypatch, 2)
     with ThreadPoolExecutor(max_workers=2) as pool:
         preview = pool.submit(
-            controller.preview_experiment, source_image_path=source, form_data=form,
-            variable_name="pose_strength", candidates=["1.5"],
+            controller.preview_experiment,
+            source_image_path=source,
+            form_data=form,
+            variable_name="pose_strength",
+            candidates=["1.5"],
         )
         normal = pool.submit(
-            controller.submit_video_workflow_job, source_image_path=source, form_data=normal_form,
+            controller.submit_video_workflow_job,
+            source_image_path=source,
+            form_data=normal_form,
         )
         plan = preview.result(timeout=TIMEOUT)
         assert normal.result(timeout=TIMEOUT) == "normal-video-job"
@@ -181,7 +194,10 @@ def test_experiment_preview_overlaps_normal_video_workflow_submission(tmp_path, 
     assert all(arm.njr.input_image_paths == (str(final),) for arm in plan.arms)
     expected_provenance = dict(plan.frozen.source_preparation)
     assert normal_njr.config["video_workflow"]["source_preparation"] == expected_provenance
-    assert normal_form["_stable_new_submission_projection"]["source_preparation"] == expected_provenance
+    assert (
+        normal_form["_stable_new_submission_projection"]["source_preparation"]
+        == expected_provenance
+    )
     assert plan.frozen.prepared_source_sha256 == hashlib.sha256(final.read_bytes()).hexdigest()
     assert len(set(saved)) == 2
     _assert_png(final, source, (480, 832))
@@ -207,7 +223,9 @@ def test_concurrent_different_sources_remain_independent(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("winner_published", [False, True])
 def test_publication_failure_cleans_only_own_temp_and_preserves_winner(
-    tmp_path, monkeypatch, winner_published,
+    tmp_path,
+    monkeypatch,
+    winner_published,
 ):
     source = _source(tmp_path)
     original = source.read_bytes()
@@ -262,7 +280,9 @@ def test_save_failure_cleans_incomplete_temp(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("destination", ["identical", "different", "missing"])
 def test_permission_error_reuses_only_a_byte_identical_published_winner(
-    tmp_path, monkeypatch, destination,
+    tmp_path,
+    monkeypatch,
+    destination,
 ):
     source = _source(tmp_path)
     output = tmp_path / "output"
