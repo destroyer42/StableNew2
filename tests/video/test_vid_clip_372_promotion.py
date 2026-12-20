@@ -498,7 +498,10 @@ def test_preflight_warns_before_launch_when_the_managed_install_is_another_versi
     tmp_path: Path,
 ) -> None:
     spec = _spec(WAN_A14B_ID, WAN_A14B_VERSION)
-    contract = load_managed_comfy_contract()
+    # The managed runtime moved on to 0.48.2; this workflow's evidence is from an older one.
+    contract = dataclasses.replace(
+        load_managed_comfy_contract(), version=qualified_comfyui_version(spec)
+    )
     install = tmp_path / contract.install_dir_name
     command = tuple(
         build_managed_launch_command(
