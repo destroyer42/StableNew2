@@ -13,6 +13,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+from src.queue.serial_attempt_repository import owns_serial_attempt
 from src.utils import LogContext, log_with_ctx
 from src.utils.thread_registry import get_thread_registry
 
@@ -79,11 +80,15 @@ def cancel_current_job(service: JobService, *, return_to_queue: bool) -> Any:
             service.runner.cancel_current()
 
     shutting_down = is_shutting_down(service)
-    if shutting_down:
-        signal_runner()
     running = service._find_running_job()  # noqa: SLF001
     if running is None:
         running = getattr(service.runner, "current_job", None)
+    if running and owns_serial_attempt(service.job_queue.repository, running.job_id):
+        return (
+            running  # detach without signalling a remote cancellation or cleaning local processes
+        )
+    if shutting_down:
+        signal_runner()
     if running and shutting_down:
         if service.job_queue.requeue_for_app_close(running.job_id) is not None:
             service.cleanup_external_processes(running.job_id, reason="app_close")

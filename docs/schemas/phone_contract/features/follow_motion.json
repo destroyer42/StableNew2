@@ -1,0 +1,169 @@
+{
+  "about": "PHONE-MOTION PM-3: a picture or a clip follows a saved motion.",
+  "gateway_features": [
+    "follow_motion"
+  ],
+  "actions": {
+    "follow_motion": {
+      "media": "either",
+      "group": "extension",
+      "result": "control_result_follow_motion"
+    }
+  },
+  "sections": {
+    "follow_engine": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "control_result_follow_motion": {
+      "description": "PHONE-MOTION PM-3: why a follow_motion could not be prepared or admitted. Only code is closed and worded by the phone; why is a short reason from the PC's line-up check (a fit that cannot be done), with every path removed. A fit_failed offers Queue without lining up.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "engine_unavailable",
+            "movement_missing",
+            "movement_changed",
+            "align_unsupported",
+            "fit_failed",
+            "prepare_failed",
+            "frame_failed"
+          ]
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
+        }
+      }
+    },
+    "section_body_follow_engine": {
+      "description": "PHONE-MOTION PM-3: the engine Follow a movement runs on (the Follow a driving video picker's default), or null when this PC has none. Driving engines are never in the engines section. warnings are the titles of the engine's own warnings (experimental: Queue on the summary is the job's recorded opt-in). length is the engine's range at fps; default_prompt is what is sent when the appearance words are empty. No path.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine"
+      ],
+      "properties": {
+        "engine": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "version",
+                "label",
+                "experimental",
+                "warnings",
+                "length",
+                "align_supported",
+                "default_prompt",
+                "motion_presets"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,120}$"
+                },
+                "version": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,40}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "experimental": {
+                  "type": "boolean"
+                },
+                "warnings": {
+                  "type": "array",
+                  "maxItems": 6,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "length": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "min_s",
+                    "max_s",
+                    "default_s",
+                    "fps"
+                  ],
+                  "properties": {
+                    "min_s": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 86400
+                    },
+                    "max_s": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 86400
+                    },
+                    "default_s": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 86400
+                    },
+                    "fps": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 240
+                    }
+                  }
+                },
+                "align_supported": {
+                  "type": "boolean"
+                },
+                "default_prompt": {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                "motion_presets": {
+                  "type": "array",
+                  "maxItems": 16,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "version",
+                      "label"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

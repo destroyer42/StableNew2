@@ -1,0 +1,63 @@
+{
+  "about": "PHONE-RERUN: run a finished job again.",
+  "gateway_features": [
+    "replay_job"
+  ],
+  "actions": {
+    "replay_job": {
+      "media": "image",
+      "group": "extension",
+      "result": "control_result_replay_job"
+    }
+  },
+  "sections": {
+    "replay": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "control_result_replay_job": {
+      "description": "PHONE-RERUN: why a replay_job could not be prepared. not_registered: the picture's recorded model, backend or workflow version is no longer registered on the PC, so the queue's own check refuses it; there is no run-on-the-current-version fallback. why is the PC's reason, with every path removed.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "why": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
+        }
+      }
+    },
+    "section_body_replay": {
+      "description": "PHONE-RERUN: said only when the PC can run a finished picture's job again (the replay_job feature). variation names the settings a variation may change. A phone offers Run again only where this section exists.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actions",
+        "variation"
+      ],
+      "properties": {
+        "actions": {
+          "type": "array",
+          "maxItems": 1,
+          "items": {
+            "enum": [
+              "replay_job"
+            ]
+          }
+        },
+        "variation": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "enum": [
+              "steps",
+              "cfg",
+              "seed"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

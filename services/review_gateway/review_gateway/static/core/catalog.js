@@ -3,6 +3,7 @@
 
 import { api } from "./api.js";
 import { bus } from "./bus.js";
+import { SECTION_NAME } from "./contract.js";
 import { el } from "./dom.js";
 import { pace } from "./live.js";
 import { readSetting, writeSetting } from "./settings.js";
@@ -194,9 +195,6 @@ export function refusalText(answer) {
 // {name, revision, published_at, received_at, truncated, body}. "catalog:changed" says a name's copy changed.
 
 const SECTION = "rg.section.";
-// The gateway's own names; anything else is not put into an address.
-const SECTION_NAME =
-  /^(settings|engines|packs|refpack|pose_set|recipes|recipes\/[0-9]{1,3}|recipe_forms|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|ai_looks|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3})$/;
 const asked = new Map(); // name -> when the gateway was last asked for it
 const unanswered = new Set(); // the names it gave no answer for that time
 

@@ -278,6 +278,6 @@ def test_the_section_name_is_allowed_on_the_pc_and_the_gateway():
     assert catalog_sections.NAME.fullmatch("motion_prompts")
     script = (
         Path(__file__).resolve().parents[2]
-        / "services/review_gateway/review_gateway/static/core/catalog.js"
+        / "services/review_gateway/review_gateway/static/core/contract.js"
     ).read_text(encoding="utf-8")
     assert "|motion_prompts|" in script

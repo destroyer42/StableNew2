@@ -1,0 +1,276 @@
+{
+  "about": "The PC's AI help: advice, prompt words and what to do next.",
+  "gateway_features": [
+    "assist_ready",
+    "assist_retry",
+    "assist_say"
+  ],
+  "controls": {
+    "assist": {
+      "target": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "item": {}
+            },
+            "required": [
+              "item"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "pack": {},
+              "digest": {}
+            },
+            "required": [
+              "pack",
+              "digest"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "sections": {
+    "assist": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "control_params_assist": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare"
+          ]
+        },
+        "ask": {
+          "enum": [
+            "prompt_rewrite",
+            "slot_proposal",
+            "rework_advice",
+            "motion_ideas",
+            "phone_action"
+          ]
+        },
+        "for": {
+          "description": "P7: the descriptor set of the form the help is for (its target, such as another_model, prompt_edit or make_video). The AI may suggest only its settings.",
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "settings": {
+          "$ref": "#/$defs/settings_values"
+        },
+        "retry": {
+          "description": "PHONE-AI-RETRY: the same ask as one the model refused, for the uncensored model. The PC sends it only while it holds that refused ask; the phone never names a model.",
+          "enum": [
+            "uncensored"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "ask"
+            ]
+          }
+        }
+      ]
+    },
+    "control_result_assist": {
+      "description": "P7: the AI's suggestions for one form, each as that form's own setting keys and values, already checked by the PC like a phone request. Nothing is queued: the phone fills the form and the owner asks for it. On a refusal (assist_unavailable) only ask, for, unavailable (the closed reason) and retry.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ask": {
+          "enum": [
+            "prompt_rewrite",
+            "slot_proposal",
+            "rework_advice",
+            "motion_ideas",
+            "phone_action"
+          ]
+        },
+        "for": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "suggestion_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
+        },
+        "said": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "action": {
+          "description": "PHONE-AI-SAY (phone_action): the action the owner's sentence asks for, or none. The suggestions are then settings for that action's form, and may be empty; unavailable (and retry) then say why.",
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "offered": {
+          "description": "PHONE-AI-SAY: the actions the PC let the AI pick from for this item.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,40}$"
+          }
+        },
+        "suggestions": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "values",
+              "label",
+              "why"
+            ],
+            "properties": {
+              "values": {
+                "$ref": "#/$defs/settings_values"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "note": {
+                "enum": [
+                  "clamped"
+                ]
+              }
+            }
+          }
+        },
+        "variations": {
+          "description": "PHONE-PACK-VARIATIONS (slot_proposal about a pack row): suggestions that passed the PC's judge. A new slot has positive, the row's words with its [[name]] marker placed; without it the values are more for a slot the pack has. Nothing is applied until the owner ticks it.",
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "values"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "values": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "positive": {
+                "type": "string",
+                "maxLength": 4000
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 300
+              }
+            }
+          }
+        },
+        "by": {
+          "enum": [
+            "",
+            "local",
+            "remote"
+          ]
+        },
+        "preview": {
+          "type": "boolean"
+        },
+        "retry": {
+          "description": "PHONE-AI-RETRY: the model refused and this ask may be sent again, with params.retry, to the uncensored model.",
+          "enum": [
+            "uncensored"
+          ]
+        },
+        "unavailable": {
+          "enum": [
+            "not_set_up",
+            "cannot_load",
+            "generating",
+            "busy",
+            "timed_out",
+            "no_answer",
+            "refused",
+            "nothing_usable",
+            "worker_away",
+            "retry_gone"
+          ]
+        }
+      }
+    },
+    "section_body_assist": {
+      "description": "Whether the PC's AI help would answer an ask now, as one closed word: ready; working (it has another request); checking (the AI worker's first check is not back); generating (only the PC's own AI is set up, and it waits while the PC generates); pc_only (the AI worker is away and the PC's own AI stands in); away (the AI worker is not answering); off (not set up). It is what the PC last saw, and an ask is always checked again. No model, host, path or prompt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "ready",
+            "working",
+            "checking",
+            "generating",
+            "pc_only",
+            "away",
+            "off"
+          ]
+        },
+        "say": {
+          "description": "PHONE-AI-SAY: this PC takes the phone_action ask, so the phone offers Say what you want. Sent only to a gateway whose health lists assist_say.",
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

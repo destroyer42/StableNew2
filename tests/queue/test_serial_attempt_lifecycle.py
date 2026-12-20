@@ -164,10 +164,9 @@ def test_close_restart_preserves_attempt_and_blocks_next_claim(setup, tmp_path, 
     if state == "receipt_ready":
         current = advance_attempt(repo, current, receipt(current))
     before = repo.get_job_model(identity.job_id)
-    # The future close projection is read-only; real close wiring is held.
+    # Normal close detaches without changing the authoritative attempt.
     assert service.recovery(identity.job_id).attempt == current
-    with pytest.raises(AttemptConflict):
-        queue.requeue_for_app_close(identity.job_id)
+    assert queue.requeue_for_app_close(identity.job_id) is None
     assert repo.get_job_model(identity.job_id).execution_metadata.return_to_queue_count == 0
     repo.close()
     with JobRepository(tmp_path / "jobs.sqlite3") as reopened:
@@ -180,10 +179,12 @@ def test_close_restart_preserves_attempt_and_blocks_next_claim(setup, tmp_path, 
         row = reopened.get_job_model(identity.job_id)
         assert row.status == JobStatus.RUNNING
         assert row.snapshot == before.snapshot and row.started_at == before.started_at
-        with pytest.raises(AttemptConflict):
-            restored.claim_next_job()
+        assert restored.claim_next_job() is None
         assert reopened.get_job_model("second").status == JobStatus.QUEUED
-        assert [item.job_id for item in restored.list_active_jobs_ordered()] == ["second"]
+        assert [item.job_id for item in restored.list_active_jobs_ordered()] == [
+            identity.job_id,
+            "second",
+        ]
 
 
 @pytest.mark.parametrize("status", list(JobStatus))
@@ -219,8 +220,7 @@ def test_unknown_or_malformed_attempt_never_becomes_ordinary_recovery(setup, pay
     assert repo.recover_interrupted_jobs() == 0
     with pytest.raises(AttemptConflict):
         service.recovery(identity.job_id)
-    with pytest.raises(AttemptConflict):
-        queue.claim_next_job()
+    assert queue.claim_next_job() is None
 
 
 def test_target_authorization_and_unknown_outcome_perform_no_reads(setup):
@@ -459,8 +459,7 @@ def test_registered_synthetic_windows_then_mac_pair_uses_one_existing_queue(tmp_
                 lifecycle = SerialAttemptService(repo, authorized_target_id=target, enabled=True)
                 current = acknowledged(lifecycle, identity)
                 if target == "windows_pilot":
-                    with pytest.raises(AttemptConflict):
-                        queue.claim_next_job()
+                    assert queue.claim_next_job() is None
                 reads, publications = Mock(), Mock()
                 evidence = receipt(current)
                 reads.read_receipt.return_value = evidence
@@ -549,5 +548,4 @@ def test_old_metadata_round_trip_and_malformed_marked_json_fail_closed(setup):
     assert repo.recover_interrupted_jobs() == 0
     with pytest.raises(AttemptConflict):
         service.recovery(identity.job_id)
-    with pytest.raises(AttemptConflict):
-        queue.claim_next_job()
+    assert queue.claim_next_job() is None
