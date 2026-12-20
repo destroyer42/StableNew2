@@ -68,3 +68,12 @@ def test_only_the_global_terms_are_deduplicated_never_the_rows_own_text() -> Non
     assert merge_global_negative("bad, bad", "GLOBAL")[1] == "bad, bad, GLOBAL"
     assert merge_global_negative("bad, bad", "bad")[1] == "bad, bad"
     assert new_global_terms("A, a, B", "b") == "A"
+
+
+def test_a_weighted_group_is_one_term_and_never_loses_a_bracket() -> None:
+    own = "(worst quality, low quality:1.2), text"
+    assert new_global_terms("(worst quality, low quality:1.4), Text, blurry", own) == (
+        "(worst quality, low quality:1.4), blurry"
+    )
+    assert new_global_terms("(Worst quality,  low quality:1.2), blurry", own) == "blurry"
+    assert dedupe_prompt_terms(r"smile \(, cat, [a, b], cat, [a, b]") == r"smile \(, cat, [a, b]"

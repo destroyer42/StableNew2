@@ -7,19 +7,36 @@ def _key(term: str) -> str:
     return " ".join(term.lower().split())
 
 
+def _terms(text: str | None) -> list[str]:
+    """The comma terms; a comma inside brackets stays, so ``(bad, worse:1.2)`` is one term and is never split."""
+    terms, start, depth, escaped = [], 0, 0, False
+    value = text or ""
+    for index, char in enumerate(value):
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char in "([":
+            depth += 1
+        elif char in ")]":
+            depth = max(0, depth - 1)
+        elif char == "," and not depth:
+            terms.append(value[start:index])
+            start = index + 1
+    return [*terms, value[start:]]
+
+
 def new_global_terms(global_terms: str | None, existing: str | None) -> str:
     """The global terms not already in ``existing`` (case-insensitive, each once); ``existing`` itself is never touched."""
-    present = {_key(term) for term in (existing or "").split(",")}
-    return dedupe_prompt_terms(
-        ", ".join(t for t in (global_terms or "").split(",") if _key(t) not in present)
-    )
+    present = {_key(term) for term in _terms(existing)}
+    return dedupe_prompt_terms(", ".join(t for t in _terms(global_terms) if _key(t) not in present))
 
 
 def dedupe_prompt_terms(text: str | None) -> str:
     """Drop repeated comma terms (case-insensitive), keeping the first of each and the order."""
     seen: set[str] = set()
     kept: list[str] = []
-    for term in (text or "").split(","):
+    for term in _terms(text):
         term = term.strip()
         key = " ".join(term.lower().split())
         if not term or key in seen:
