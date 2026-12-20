@@ -91,6 +91,8 @@ def panel(monkeypatch):
         _resources={},
         _available_loras=[],
         _visible_loras=[],
+        _fitting_loras=[],
+        fit_status=Value(),
         _verified=False,
         _entry_widgets={},
         _annotations={},

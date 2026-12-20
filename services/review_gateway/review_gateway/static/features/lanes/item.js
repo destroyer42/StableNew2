@@ -10,7 +10,7 @@ import { actionLabel } from "../../core/catalog.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
 import { chooseLane, defaultLane, holdLists, keepMembers, waitsText } from "../../core/lanefree.js";
 import { choiceNodes, decisionSheet, laneChips, laneText, membersFor, noteLeavingAlbum } from "../../core/lists.js";
-import { mediaUrl } from "../../core/media.js";
+import { clipPreload, mediaUrl } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { itemScreen, swipeStage } from "../../core/itemscreen.js";
 import { icon } from "../../core/kit/icons.js";
@@ -87,7 +87,7 @@ function mediaOf(item) {
   const fallback = (node) =>
     node.addEventListener("error", () => node.getAttribute("src").endsWith("/original") || node.setAttribute("src", mediaUrl(item, "original")));
   if (item.kind === "video") {
-    const video = el("video", { src: mediaUrl(item, "video"), poster: mediaUrl(item, "thumb"), controls: "", loop: "", playsinline: "", preload: "auto" });
+    const video = el("video", { src: mediaUrl(item, "video"), poster: mediaUrl(item, "thumb"), controls: "", loop: "", playsinline: "", preload: clipPreload() });
     video.muted = true;
     fallback(video);
     return video;

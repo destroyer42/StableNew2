@@ -4,6 +4,17 @@ export const create =
   /* labels:begin */
   {
     "none": "Nothing to run from here yet.",
+    "row_ask": "Ask the AI for variations",
+    "recent": {
+      "title": "Recent",
+      "summary": "What you asked the PC to make, to run again with changes.",
+      "none": "Nothing has been sent from this phone yet.",
+      "again": "Run again with changes",
+      "rows": "Rows picked: {n}",
+      "picture": "Picture",
+      "clip": "Clip",
+      "pack_changed": "The pack changed on the PC, so this run cannot be set up again."
+    },
     "needs_queue": "This phone may not queue work on the PC.",
     "item": {
       "title": "From a picture or clip",

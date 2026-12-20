@@ -23,13 +23,18 @@ function watchFrames(video) {
   video.requestVideoFrameCallback(seen);
 }
 
+// PHONE-UX-26: under data saver nothing starts by itself, whatever the autoplay setting says, and a player reads only
+// what it needs to show its still picture and length.
+export const startsItself = () => autoplays() && !dataSaver();
+export const clipPreload = () => (dataSaver() ? "metadata" : "auto");
+
 export function mediaElement(item) {
   const poster = mediaUrl(item, "thumb");
   if (item.kind === "video") {
     const variant = item.variants.includes("video") ? "video" : "original";
-    const video = el("video", { src: mediaUrl(item, variant), poster, controls: "", loop: "", playsinline: "", preload: "auto" });
+    const video = el("video", { src: mediaUrl(item, variant), poster, controls: "", loop: "", playsinline: "", preload: clipPreload() });
     video.muted = true;
-    video.autoplay = autoplays();
+    video.autoplay = startsItself();
     watchFrames(video);
     return video;
   }

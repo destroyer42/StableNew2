@@ -4,6 +4,7 @@
 
 import { aiState, askAi, keptAsk, resumeAi } from "../../core/aiask.js";
 import { el } from "../../core/dom.js";
+import { t } from "../../core/labels.js";
 
 export const MAX_ROW_VARIATIONS = 64; // src/app/phone_control/pack_variations.py
 const MAX_NEW = 4;
@@ -69,7 +70,7 @@ function chips(values, on, toggle) {
 }
 
 // {node, read()} for one row, or null when the PC or the gateway is older. ``boxes`` are the sheet's two word boxes.
-// read() gives {slots: {name: values}} of what differs from the pack, or {error}.
+// ask() asks the AI unless an ask is already kept, and brings its ideas into view. read() gives {slots: {name: values}} of what differs from the pack, or {error}.
 export function variationFields({ pack, meta, row, changes, boxes }) {
   if (!meta?.slots) return null;
   const own = new Map(meta.slots.map((slot) => [slot.name, slot]));
@@ -244,7 +245,7 @@ export function variationFields({ pack, meta, row, changes, boxes }) {
     total,
     error,
     wish,
-    el("div", { class: "variation-add" }, [button("Ask the AI for variations", ask.again), aiState()]),
+    el("div", { class: "variation-add" }, [el("button", { type: "button", text: t("create.row_ask"), hook: "create.ask_ai", onclick: ask.again }), aiState()]),
     panel,
   ]);
 
@@ -258,5 +259,9 @@ export function variationFields({ pack, meta, row, changes, boxes }) {
     }
     return { slots: found };
   };
-  return { node, read };
+  const askNow = () => {
+    if (!kept) ask.again();
+    panel.scrollIntoView({ block: "nearest" });
+  };
+  return { node, read, ask: askNow };
 }

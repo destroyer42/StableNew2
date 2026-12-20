@@ -102,7 +102,7 @@ def test_values_by_hand_and_from_the_ai_are_counted_and_sent_for_this_run(phone,
     assert fits_the_width(phone)
 
     phone.get_by_label("What should vary").fill("colder weather and the light")
-    phone.get_by_role("button", name="Ask the AI for variations").click()
+    hook(phone, "create.ask_ai").click()
     [asked] = wait_for(lambda: controls(gateway, "prepare"), what="the ask", page=phone)
     assert asked["control_request"] == {
         "control": "assist",

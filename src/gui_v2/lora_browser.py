@@ -2,17 +2,25 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, EvidenceConfidence
 from src.assets.registry import AssetKind, AssetRegistrySnapshot
 from src.controller.content_visibility_resolver import ContentVisibilityResolver
-from src.image_backends.forge_klein_lora import classify_klein_lora, unavailable_decision
+from src.image_backends.forge_klein_lora import (
+    KLEIN_4B_RULE,
+    KleinLoraDecision,
+    LoraFitRule,
+    classify_lora_fit,
+    unavailable_decision,
+)
 from src.image_backends.model_policy import EVIDENCE_REGISTRY, ModelPolicy
-from src.image_backends.model_policy_lora import assess_lora_selection
+from src.image_backends.model_policy_lora import assess_lora_selection, lora_off_sentence
 from src.utils.lora_scanner import LoRAResource
 
 PAGE_SIZE = 4
+_KNOWN_FAMILIES = frozenset({"sd1", "sd2", "sdxl", "sd3", "flux", "qwen_image", "z_image"})
 
 
 def target_profile(snapshot: AssetRegistrySnapshot, model_name: str) -> CompatibilityProfile | None:
@@ -53,10 +61,37 @@ def browser_page(
 
 
 @dataclass(frozen=True)
+class ResourceLoraResolver:
+    """The scanned files as a LoRA resolver that answers each model's own question (``for_rule``)."""
+
+    resources: Mapping[str, LoRAResource]
+    rule: LoraFitRule = KLEIN_4B_RULE
+
+    def for_rule(self, rule: LoraFitRule) -> ResourceLoraResolver:
+        return ResourceLoraResolver(self.resources, rule)
+
+    def __call__(self, name: str) -> KleinLoraDecision:
+        resource = self.resources.get(name)
+        if resource is None or resource.record is None:
+            return unavailable_decision(name, "its local metadata could not be read")
+        return classify_lora_fit(self.rule, name, resource.record)
+
+
+#: Why a menu leaves a LoRA out: it names another model, it does not clearly say, or the model takes none.
+UNFIT_OTHER_MODEL = "other_model"
+UNFIT_UNKNOWN = "unknown"
+UNFIT_LORAS_OFF = "loras_off"
+
+
+@dataclass(frozen=True)
 class AdapterProjection:
     family: str = "Unknown / unverified family"
     compatibility: str = "Unknown / unverified compatibility"
     source: str = "No model-family evidence"
+    #: Why the model's LoRA menu leaves this file out (an ``UNFIT_*`` value), or "" when it is listed.
+    unfit: str = ""
+    #: The sentence a refusal would use, for a file an exact model does not take.
+    reason: str = ""
 
 
 def project_adapter(
@@ -82,20 +117,23 @@ def project_adapter(
     )
     sources = ", ".join(sorted({item.source for item in evidence})) or "No model-family evidence"
     status = "Unknown / unverified compatibility"
+    unfit = reason = ""
     if policy is not None:
-        decision = (
-            classify_klein_lora(resource.name, record)
-            if record
-            else unavailable_decision(resource.name, "unavailable")
+        assessment = assess_lora_selection(
+            policy, [(resource.name, 0.8)], ResourceLoraResolver({resource.name: resource})
         )
-        assessment = assess_lora_selection(policy, [(resource.name, 0.8)], lambda _name: decision)
         if assessment.exact:
             exact_status = assessment.statuses.get(resource.name)
+            if not assessment.supported:
+                unfit, reason = UNFIT_LORAS_OFF, assessment.blocking
+            elif exact_status != "compatible":
+                unfit = UNFIT_OTHER_MODEL if exact_status == "incompatible" else UNFIT_UNKNOWN
+                reason = assessment.annotations.get(resource.name, "")
             if exact_status == "compatible":
                 status = (
                     "Possibly compatible — explicit profile metadata; pair not physically qualified"
                 )
-                sources = decision.evidence_source
+                sources = assessment.sources.get(resource.name) or "Pinned for this model"
             elif exact_status == "incompatible" or (not assessment.supported):
                 status = "Incompatible with target policy"
             elif exact_status == "conflicting":
@@ -113,14 +151,8 @@ def project_adapter(
         ):
             if family == policy.family:
                 status = "Possibly compatible — family evidence only; pair not physically qualified"
-            elif family in {"sd1", "sd2", "sdxl", "sd3", "flux"} and policy.family in {
-                "sd1",
-                "sd2",
-                "sdxl",
-                "sd3",
-                "flux",
-            }:
-                status = "Incompatible family evidence"
+            elif family in _KNOWN_FAMILIES and policy.family in _KNOWN_FAMILIES:
+                status, unfit = "Incompatible family evidence", UNFIT_OTHER_MODEL
     if profile and profile.status is CompatibilityStatus.CONFLICTING:
         family, status = "Conflicting model-family evidence", "Unknown / conflicting metadata"
     if resource.errors:
@@ -128,4 +160,36 @@ def project_adapter(
     elif not evidence and profile and profile.evidence:
         # Filename hints remain observable in the registry; they cannot decide a pairing here.
         status = "Unknown / unverified compatibility (filename hint only)"
-    return AdapterProjection(family, status, sources)
+    return AdapterProjection(family, status, sources, unfit, reason)
+
+
+def menu_loras(
+    resources: Iterable[LoRAResource],
+    policy: ModelPolicy | None,
+    target: CompatibilityProfile | None = None,
+) -> tuple[list[str], str]:
+    """The names a model's LoRA menu lists, and one line on what it leaves out and why ("" when nothing is)."""
+
+    names: list[str] = []
+    counts = {UNFIT_OTHER_MODEL: 0, UNFIT_UNKNOWN: 0, UNFIT_LORAS_OFF: 0}
+    for resource in resources:
+        unfit = project_adapter(resource, policy, target).unfit
+        if unfit:
+            counts[unfit] += 1
+        else:
+            names.append(resource.name)
+    total = sum(counts.values())
+    if policy is None or not total:
+        return names, ""
+    if counts[UNFIT_LORAS_OFF]:
+        return names, f"{total} hidden. {lora_off_sentence(policy)}"
+    parts = []
+    if counts[UNFIT_OTHER_MODEL]:
+        parts.append(f"{counts[UNFIT_OTHER_MODEL]} made for another model")
+    if counts[UNFIT_UNKNOWN]:
+        parts.append(f"{counts[UNFIT_UNKNOWN]} not clearly labelled for this one")
+    return names, (
+        f"{total} hidden because they are not known to fit {policy.display_name}: "
+        + ", ".join(parts)
+        + ". Browse shows each one and why."
+    )

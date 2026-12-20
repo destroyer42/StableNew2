@@ -13,18 +13,24 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from src.image_backends.forge_klein_lora import (
+    FLUX1_RULE,
+    KLEIN_4B_RULE,
+    ZIMAGE_TURBO_RULE,
     KleinLoraDecision,
+    LoraFitRule,
     LoraResolver,
     LoraTag,
     evaluate_klein_loras,
+    lora_fit_problems,
+    resolver_for_rule,
     unavailable_decision,
 )
-from src.image_backends.forge_zimage_profile import (
-    zimage_lora_problems,
-    zimage_profile_for_reference,
-)
+from src.image_backends.forge_zimage_lora import zimage_lora_decisions, zimage_lora_problems
+from src.image_backends.forge_zimage_profile import zimage_profile_for_reference
 from src.image_backends.model_policy import (
+    LORA_POLICY_FLUX1_NAMED,
     LORA_POLICY_KLEIN_4B_EXPLICIT,
+    LORA_POLICY_ZIMAGE_NAMED,
     LORA_POLICY_ZIMAGE_PINNED,
     ModelPolicy,
 )
@@ -52,10 +58,40 @@ class LoraAssessment:
     #: "incompatible", "conflicting"), straight from the existing evaluator. Only "incompatible" is a definitive
     #: negative; "unverified" (absent/stale/generic evidence) and "conflicting" are never a basis to delete a LoRA.
     statuses: dict[str, str] = field(default_factory=dict)
+    #: Per selected LoRA name: the metadata field that admitted it ("" when a pin or nothing did).
+    sources: dict[str, str] = field(default_factory=dict)
+    #: LoRAs the registry could not tie to one file, so nothing was read about their model.
+    not_located: frozenset[str] = frozenset()
 
     @property
     def blocked(self) -> bool:
         return bool(self.blocking)
+
+
+#: The policies decided by a LoRA's own metadata, and the shared rule each one asks.
+_METADATA_RULES = {
+    LORA_POLICY_KLEIN_4B_EXPLICIT: KLEIN_4B_RULE,
+    LORA_POLICY_FLUX1_NAMED: FLUX1_RULE,
+}
+
+
+#: Why a model that could take LoRAs in principle has them off in StableNew today, by the start of its profile id.
+_OFF_REASONS = (
+    ("ideogram4_", "StableNew's Ideogram 4 runner has no step that loads a LoRA"),
+    ("qwen_image_", "StableNew's Qwen-Image workflows have no step that loads a LoRA yet"),
+)
+
+
+def lora_off_sentence(policy: ModelPolicy) -> str:
+    """One plain sentence: this model takes no LoRAs here, and why when the reason is known."""
+
+    profile_id = str((policy.profile_ref or {}).get("id") or "")
+    reason = next((text for prefix, text in _OFF_REASONS if profile_id.startswith(prefix)), "")
+    return f"{policy.display_name} does not support LoRAs" + (f": {reason}." if reason else ".")
+
+
+def _not_located(decisions: Sequence[KleinLoraDecision]) -> frozenset[str]:
+    return frozenset(item.name for item in decisions if not item.runnable and not item.sha256)
 
 
 def assess_lora_selection(
@@ -63,12 +99,15 @@ def assess_lora_selection(
 ) -> LoraAssessment:
     lora = policy.feature("lora")
     count = len(selected)
-    if lora.compatibility_policy == LORA_POLICY_KLEIN_4B_EXPLICIT and lora.supported:
+    rule = _METADATA_RULES.get(lora.compatibility_policy or "")
+    if rule is not None and lora.supported:
         limit = int(lora.limit or 0)
         if not selected:
             return LoraAssessment(0, limit, True, True)
         prompt = " ".join(f"<lora:{name}:{weight:g}>" for name, weight in selected)
-        problems, decisions, tags = evaluate_klein_loras(max_loras=limit, prompt=prompt, resolver=resolver)
+        problems, decisions, tags = evaluate_klein_loras(
+            max_loras=limit, prompt=prompt, resolver=resolver, rule=rule
+        )
         by_name = {decision.name: decision for decision in decisions}
         annotations: dict[str, str] = {}
         statuses: dict[str, str] = {}
@@ -78,9 +117,9 @@ def assess_lora_selection(
                 continue
             statuses[name] = decision.status.value
             annotations[name] = (
-                "verified for FLUX.2 Klein 4B"
+                f"verified for {rule.label}"
                 if decision.runnable
-                else f"not verified for FLUX.2 Klein 4B ({decision.status.value}): {decision.reason}"
+                else f"not verified for {rule.label} ({decision.status.value}): {decision.reason}"
             )
         return LoraAssessment(
             count=count,
@@ -91,31 +130,40 @@ def assess_lora_selection(
             not_verified=sum(1 for decision in decisions if not decision.runnable),
             annotations=annotations,
             statuses=statuses,
+            sources={item.name: item.evidence_source for item in decisions},
+            not_located=_not_located(decisions),
             problems=tuple(problems),
             blocking=(
-                "This LoRA selection would be rejected before generation: " + "; ".join(problems) if problems else ""
+                "This LoRA selection would be rejected before generation: " + "; ".join(problems)
+                if problems
+                else ""
             ),
         )
+    if lora.compatibility_policy == LORA_POLICY_ZIMAGE_NAMED and lora.supported:
+        return _assess_zimage_named(policy, selected, resolver)
     if lora.compatibility_policy == LORA_POLICY_ZIMAGE_PINNED and lora.supported:
         return _assess_zimage_pinned(policy, selected)
     if selected and not lora.supported and policy.qualified:
-        version = (policy.profile_ref or {}).get("version")
         return LoraAssessment(
             count=count,
             limit=0,
             supported=False,
             exact=True,
             over_limit=True,
-            blocking=f"{policy.display_name} (profile v{version}) does not support LoRAs.",
+            blocking=lora_off_sentence(policy),
         )
     return LoraAssessment(count, lora.limit, lora.supported, False)
 
 
-def _assess_zimage_pinned(policy: ModelPolicy, selected: Sequence[tuple[str, float]]) -> LoraAssessment:
+def _assess_zimage_pinned(
+    policy: ModelPolicy, selected: Sequence[tuple[str, float]]
+) -> LoraAssessment:
     """The profile's own pins decide by name; the served bytes are verified at dispatch. No registry evidence."""
 
     profile = zimage_profile_for_reference(policy.profile_ref)
-    assert profile is not None  # only a published Z-Image profile policy carries this compatibility policy
+    assert (
+        profile is not None
+    )  # only a published Z-Image profile policy carries this compatibility policy
     pinned = {asset.logical_name for asset in profile.loras}
     tags = tuple(LoraTag(str(name), float(weight)) for name, weight in selected)
     problems = zimage_lora_problems(profile, tags)
@@ -128,13 +176,55 @@ def _assess_zimage_pinned(policy: ModelPolicy, selected: Sequence[tuple[str, flo
         over_limit=len(tags) > profile.max_loras,
         not_verified=len(unpinned),
         annotations={
-            tag.name: "not a pinned Z-Image LoRA" if tag.name in unpinned else "pinned for this Z-Image profile"
+            tag.name: "not a pinned Z-Image LoRA"
+            if tag.name in unpinned
+            else "pinned for this Z-Image profile"
             for tag in tags
         },
         # A name outside the pins can never run on this profile: the same definitive negative as "incompatible".
-        statuses={tag.name: "incompatible" if tag.name in unpinned else "compatible" for tag in tags},
+        statuses={
+            tag.name: "incompatible" if tag.name in unpinned else "compatible" for tag in tags
+        },
         problems=tuple(problems),
-        blocking="This LoRA selection would be rejected before generation: " + "; ".join(problems) if problems else "",
+        blocking="This LoRA selection would be rejected before generation: " + "; ".join(problems)
+        if problems
+        else "",
+    )
+
+
+def _assess_zimage_named(
+    policy: ModelPolicy, selected: Sequence[tuple[str, float]], resolver: LoraResolver | None
+) -> LoraAssessment:
+    """The two pinned files by name; any other LoRA by what its own metadata says (the rule every model shares)."""
+
+    profile = zimage_profile_for_reference(policy.profile_ref)
+    assert (
+        profile is not None
+    )  # only a published Z-Image profile policy carries this compatibility policy
+    tags = tuple(LoraTag(str(name), float(weight)) for name, weight in selected)
+    decisions = zimage_lora_decisions(profile, tags, resolver)
+    problems = zimage_lora_problems(profile, tags) + lora_fit_problems(decisions, ZIMAGE_TURBO_RULE)
+    label = ZIMAGE_TURBO_RULE.label
+    return LoraAssessment(
+        count=len(tags),
+        limit=profile.max_loras,
+        supported=True,
+        exact=True,
+        over_limit=len(tags) > profile.max_loras,
+        not_verified=sum(1 for decision in decisions if not decision.runnable),
+        annotations={
+            decision.name: f"verified for {label}"
+            if decision.runnable
+            else f"not verified for {label} ({decision.status.value}): {decision.reason}"
+            for decision in decisions
+        },
+        statuses={decision.name: decision.status.value for decision in decisions},
+        sources={item.name: item.evidence_source for item in decisions},
+        not_located=_not_located(decisions),
+        problems=tuple(problems),
+        blocking="This LoRA selection would be rejected before generation: " + "; ".join(problems)
+        if problems
+        else "",
     )
 
 
@@ -149,7 +239,18 @@ class LoraEvidenceContext:
     def __init__(self, resolver: LoraResolver | None) -> None:
         self._resolver = resolver
         self._decisions: dict[str, KleinLoraDecision] = {}
+        self._by_rule: dict[str, LoraEvidenceContext] = {}
         self.lookups = 0
+
+    def for_rule(self, rule: LoraFitRule) -> LoraEvidenceContext:
+        """The context that answers for another model, kept so each name is still resolved once per model."""
+
+        context = self._by_rule.get(rule.label)
+        if context is None:
+            context = self._by_rule[rule.label] = LoraEvidenceContext(
+                resolver_for_rule(self._resolver, rule)
+            )
+        return context
 
     def __call__(self, name: str) -> KleinLoraDecision:
         key = str(name)
@@ -165,4 +266,4 @@ class LoraEvidenceContext:
         return cached
 
 
-__all__ = ["LoraAssessment", "LoraEvidenceContext", "assess_lora_selection"]
+__all__ = ["LoraAssessment", "LoraEvidenceContext", "assess_lora_selection", "lora_off_sentence"]
