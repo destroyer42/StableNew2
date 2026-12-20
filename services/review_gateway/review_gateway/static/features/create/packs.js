@@ -91,6 +91,18 @@ function stateOf(pack) {
   return fresh;
 }
 
+// PHONE-UX-18C: what Create > Recent needs: the pack as the PC offers it now, and the screen set up as a run was.
+export const offeredPack = (id) => packs().find((pack) => pack.id === id);
+
+export function restorePack(id, digest, params) {
+  const slots = {};
+  for (const { row, name, values } of params.row_slots || []) slots[row] = { ...slots[row], [name]: values };
+  const units = {};
+  for (const { row, kind, picture } of params.row_units || []) units[row] = { ...units[row], [kind]: picture };
+  const state = { digest, rows: new Set(params.rows), edits: { ...params.row_edits }, values: { ...params.settings }, slots, units };
+  choices.set(id, state);
+}
+
 // The run's settings say "as the desktop has it" where the shared form says "as the image has it".
 function desktopWording(node) {
   for (const option of node.querySelectorAll("option")) {
@@ -101,7 +113,7 @@ function desktopWording(node) {
   }
 }
 
-function editSheet(pack, row, state, redraw) {
+function editSheet(pack, row, state, redraw, askNow = false) {
   const edit = state.edits[row.index] || {};
   const boxes = {};
   const fields = Object.keys(NAMES).map((name) => {
@@ -165,9 +177,11 @@ function editSheet(pack, row, state, redraw) {
       el("button", { type: "button", class: "primary", text: "Use for this run", hook: "create.row_use", onclick: use }),
     ]),
   );
+  if (askNow) variations?.ask();
 }
 
 function rowNode(pack, row, state, changed, redraw) {
+  const askable = row.known && Boolean(metaOf(pack)?.slots);
   const tick = el("input", { type: "checkbox", "aria-label": `Row ${row.index}`, hook: "create.row_tick" });
   tick.checked = state.rows.has(row.index);
   tick.addEventListener("change", () => {
@@ -196,7 +210,18 @@ function rowNode(pack, row, state, changed, redraw) {
       edit ? el("p", { class: "setting-from", text: "Your words, for this run only" }) : null,
       slots ? el("p", { class: "setting-from", text: `Your variations, for this run only: ${slots}` }) : null,
       pictures ? el("p", { class: "setting-from", text: `Your ${pictures} picture, for this run only` }) : null,
-      editing,
+      el("div", { class: "pack-row-tools" }, [
+        editing,
+        askable
+          ? el("button", {
+              type: "button",
+              class: "link",
+              text: t("create.row_ask"),
+              hook: "create.row_ask",
+              onclick: () => editSheet(pack, row, state, redraw, true),
+            })
+          : null,
+      ]),
     ]),
   ]);
 }
