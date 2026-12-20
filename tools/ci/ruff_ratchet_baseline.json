@@ -796,8 +796,11 @@
         "C901": 1
       },
       "src/pipeline/executor.py": {
-        "BLE001": 36,
-        "C901": 4
+        "BLE001": 33,
+        "C901": 3
+      },
+      "src/pipeline/generation_dispatcher.py": {
+        "C901": 1
       },
       "src/pipeline/last_run_store_v2_5.py": {
         "BLE001": 2

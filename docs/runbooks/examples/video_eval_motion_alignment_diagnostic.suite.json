@@ -1,7 +1,7 @@
 {
   "schema": "stablenew.video-eval-suite.v2",
   "suite_id": "motion-alignment-diagnostic",
-  "description": "Unexecuted template (PR-VID-MOTION-420). Bind your own images and driving videos, then replace each case's alignment numbers with the alignment you accepted in Align Motion for that exact source image and driver (an alignment never transfers to another subject). Both arms share the seed, workflow, version, length, controls, original driver and temporal frame selection; only the spatial alignment differs. A physical run needs the owner's separate authorization. Diagnostic sample: one subject across the four alignment scenarios (8 jobs, includes the pilot cells).",
+  "description": "Unexecuted template (PR-VID-MOTION-420). Bind your own images and driving videos, then replace each case's alignment numbers with the alignment you accepted in Align Motion for that exact source image and driver (an alignment never transfers to another subject). Both arms share the seed, workflow, version, length, controls, original driver and temporal frame selection; only the spatial alignment differs. A physical run follows the GPU rule in AGENTS.md section 5. Diagnostic sample: one subject across the four alignment scenarios (8 jobs, includes the pilot cells).",
   "seed": 420,
   "baseline_arm": "unaligned",
   "arms": [

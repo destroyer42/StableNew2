@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -134,6 +136,10 @@ class Desk:
         self._n += 1
         name = f"shape_{self._n}.png"
         Image.new("RGB", (32, 32), (self._n, 80, 160)).save(self.output / name)
+        # Windows stamps a file up to 16 ms behind time.time(), so a picture written right after the look's start
+        # could carry an earlier time than that start and be skipped as backlog. Put it clearly after.
+        written = time.time() + 1.0
+        os.utime(self.output / name, (written, written))
         digest = hashlib.sha256((self.output / name).read_bytes()).hexdigest()
         at = utc_text(datetime.now(UTC) + timedelta(minutes=minutes))
         state = more.get("state", "published")
@@ -279,8 +285,6 @@ def test_the_first_picture_of_a_day_of_1100_still_gets_its_look(started) -> None
 
 
 def test_an_old_file_sent_to_the_phone_again_is_still_backlog(started) -> None:
-    import os
-
     started.publish()
     os.utime(started.output / "shape_1.png", (1_000_000, 1_000_000))
     assert started.run() == [IDLE_SECONDS] and not started.service.asks

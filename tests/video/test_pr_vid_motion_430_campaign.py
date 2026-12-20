@@ -61,12 +61,12 @@ def test_each_stage_loads_validates_and_has_the_documented_size(name, tmp_path):
     assert not result.errors, result.errors
 
 
-def test_the_campaign_is_bounded_at_thirty_jobs_before_reuse_and_never_authorizes_itself():
+def test_the_campaign_is_bounded_at_thirty_jobs_before_reuse_and_points_to_the_gpu_rule():
     assert sum(EXPECTED_JOBS.values()) == 30
     for name in FILES:
         data = raw(name)
         assert "Unexecuted template" in data["description"]
-        assert "separate authorization" in data["description"]
+        assert "follows the GPU rule in AGENTS.md section 5" in data["description"]
         assert "multi-engine" in data["description"]
 
 

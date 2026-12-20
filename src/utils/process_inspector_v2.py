@@ -70,11 +70,12 @@ def iter_python_processes() -> Iterator[ProcessInfo]:
     if psutil is None:
         return
 
-    # Keep attrs minimal/safe. Do NOT include "cmdline" or "environ" here.
-    safe_attrs = ("pid", "ppid", "name", "cwd", "create_time")
+    # Only the name is read for every process. On Windows each ppid lookup walks the whole process table, so reading it
+    # for all of them took 8-10 s on a PC with 500 processes. Do NOT include "cmdline" or "environ" in either read.
+    detail_attrs = ("ppid", "cwd", "create_time")
 
     with hold_process_scan_lock():
-        for proc in psutil.process_iter(attrs=safe_attrs):
+        for proc in psutil.process_iter(attrs=("pid", "name")):
             try:
                 info = proc.info
             except (psutil.NoSuchProcess, psutil.ZombieProcess, psutil.AccessDenied):
@@ -89,6 +90,10 @@ def iter_python_processes() -> Iterator[ProcessInfo]:
                 continue
 
             pid = int(info.get("pid") or 0)
+            try:
+                info = proc.as_dict(attrs=detail_attrs)
+            except (psutil.Error, OSError):
+                continue
             parent_pid = _safe_int(info.get("ppid"))
 
             # cmdline (guarded; may throw WinError 87 / AccessDenied)

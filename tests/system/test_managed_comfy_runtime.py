@@ -43,8 +43,8 @@ def test_contract_pins_an_exact_stable_release_python_313_and_the_cuda_torch_fam
     manifest = _manifest()
 
     assert verifier.validate_manifest(manifest) == []
-    assert manifest["upstream"]["release"] == "v0.38.0"
-    assert manifest["upstream"]["revision"] == "6b747c0428c343e1417219641db93a4fb7cb69ae"
+    assert manifest["upstream"]["release"] == "v0.48.2"
+    assert manifest["upstream"]["revision"] == "d17e3b67206f516a278a7b4b22bd312cdb0ec2ca"
     assert manifest["python"] == {
         "minor": "3.13",
         "implementation": "CPython",
@@ -118,7 +118,7 @@ def test_comfy_constraints_are_exact_separate_and_target_this_release() -> None:
     assert parsed.core["torchvision"] == manifest["torch"]["torchvision"]
     assert re.fullmatch(r"\d+\.\d+(\.\d+)?", parsed.core["pip"])
     assert {"comfy-kitchen", "comfy-aimdo", "comfyui-frontend-package"} <= set(parsed.core)
-    assert "ComfyUI v0.38.0" in header and manifest["upstream"]["revision"] in header
+    assert "ComfyUI v0.48.2" in header and manifest["upstream"]["revision"] in header
     assert "CPython 3.13" in header and "cu130" in header
     for forbidden in ("file:", "://", "git+", "@ ", "-e ", "C:/", "C:\\", "master"):
         assert forbidden not in "\n".join(line.split("#", 1)[0] for line in text.splitlines())
@@ -281,8 +281,8 @@ def test_constraints_pin_the_complete_installed_set_including_torch_and_the_reso
     assert all(re.fullmatch(r"\d+(\.\d+)*(\+cu130)?", version) for version in pinned.values())
 
 
-def test_candidate_constraints_record_their_release_and_keep_the_torch_family() -> None:
-    # VIDEO-01's candidate is built with bootstrap overrides; the manifest does not point at it yet.
+def test_managed_constraints_record_their_release_and_keep_the_torch_family() -> None:
+    # The manifest points at this file since COMFY-0482-HOME.
     text = (ROOT / "constraints" / "comfy-windows-py313-cu130-v0.48.2.txt").read_text(encoding="utf-8")
     pinned = pins.parse_profiles(text).all_pins
     manifest = _manifest()

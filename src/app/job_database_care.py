@@ -135,7 +135,7 @@ def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[
                 operator_log(f"Backed up to {outcome.path}")
                 if outcome.detail:  # the copy exists, but not on the second drive
                     logger.warning("Job database backup: %s", outcome.detail)
-                    tell_once("off_disk", f"Backup is on C: only: {outcome.detail}")
+                    tell_once("off_disk", f"Backup is only on drive C: {outcome.detail}")
                 else:
                     told.discard("off_disk")
             elif outcome.status == "low_disk":

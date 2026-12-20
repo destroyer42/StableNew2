@@ -503,12 +503,12 @@ def test_runtime_install_root_port_and_release_are_options():
         Path("m"),
         port=8191,
         install_root=Path("kept"),
-        release="0.48.2",
+        release="0.38.0",
     )
     contract = runtime._contract()
-    assert (contract.release, contract.version) == ("v0.48.2", "0.48.2")
-    assert contract.install_dir_name == "v0.48.2-py313" and runtime.base_url.endswith(":8191")
-    assert cli.Runtime(run_mod.Layout(Path("x")), Path("m"))._contract().version == "0.38.0"
+    assert (contract.release, contract.version) == ("v0.38.0", "0.38.0")
+    assert contract.install_dir_name == "v0.38.0-py313" and runtime.base_url.endswith(":8191")
+    assert cli.Runtime(run_mod.Layout(Path("x")), Path("m"))._contract().version == "0.48.2"
 
 
 def test_default_vram_probe_is_the_single_field_reader():
