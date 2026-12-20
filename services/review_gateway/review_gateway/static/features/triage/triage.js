@@ -6,6 +6,7 @@
 
 import { bus } from "../../core/bus.js";
 import { el, show, toast } from "../../core/dom.js";
+import { buzz } from "../../core/haptic.js";
 import { swipeStage } from "../../core/itemscreen.js";
 import { closeSheetThen } from "../../core/kit/sheet.js";
 import { LABELS, t } from "../../core/labels.js";
@@ -169,7 +170,7 @@ function decide(verdict, favorite, confirmed = false) {
   const suggest = lists && verdict === "delete" && !rated ? slots.ask("delete.suggest", { item }).flat() : [];
   const [held] = decideUndoably([[item, verdict, favorite, tags, stays]], "triage");
   if (lists) showChips(item, verdict, favorite, held, lists, stays.lane, { suggest });
-  if (navigator.vibrate) navigator.vibrate(15);
+  buzz();
   const done = t(favorite ? "triage.done_favorite" : verdict === "keep" ? "triage.done_keep" : "triage.done_delete");
   const waits = stays.lane ? waitsText(hold, stays.lane) : "";
   toast(waits ? `${done} · ${waits}` : done);
