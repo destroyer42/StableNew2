@@ -1,6 +1,7 @@
 """AUDIT-28A: the number of private reaches into the Video Workflow tab from tests may not grow.
 
-A "reach" is a private name on the tab or one of its panels (``tab._name``, ``panel._name`` ...) in a test file that imports ``VideoWorkflowTabFrameV2``,
+A "reach" is a private name on the tab or one of its panels (``tab._name``, ``panel._name`` ...)
+in a test file that imports ``VideoWorkflowTabFrameV2``,
 ``video_workflow_tab_frame_v2`` or ``make_video_313``.  Tests go through ``tests/helpers/video_tab_driver.py``
 (``drive(tab).submit()``), the one place that names the tab's privates, so the later move of logic out of
 the tab changes one helper instead of dozens of tests.
