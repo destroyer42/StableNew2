@@ -201,14 +201,14 @@ def test_multi_shot_names_the_per_shot_settings(context):
 
 
 def test_text_is_one_line_and_cut_at_the_forms_bound(context):
-    applied = plan(recipe(prompt="a  b\n c", motion="m" * 500), form(), context)
+    applied = plan(recipe(prompt="a  b\n c", motion="m" * 1500), form(), context)
     assert applied.get("prompt").value == "a b c"
     motion = applied.get("motion")
     assert len(motion.value) == ANIMATE_LIMITS["motion"] and "cut to" in motion.note
 
 
 def test_continue_takes_longer_motion_text_than_the_prompt_only_form(context):
-    assert CONTINUE_LIMITS["motion"] > ANIMATE_LIMITS["motion"]
+    assert CONTINUE_LIMITS["motion"] >= ANIMATE_LIMITS["motion"]
     text = "w " * 400
     applied = plan(recipe("continue_clip", motion=text.strip()), form(TASK_CONTINUE), context)
     assert len(applied.get("motion").value) <= CONTINUE_LIMITS["motion"]

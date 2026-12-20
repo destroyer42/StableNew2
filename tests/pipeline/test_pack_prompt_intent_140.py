@@ -15,6 +15,7 @@ import pytest
 
 from src.pipeline import resolution_layer as rl
 from src.pipeline.prompt_pack_parser import PackRow
+from src.utils.negative_helpers_v2 import dedupe_prompt_terms
 from src.pipeline.resolution_layer import (
     PackPromptIntent,
     PromptResolution,
@@ -61,7 +62,7 @@ def _legacy_resolve_from_pack(
         positive_parts.append(subject)
     if lora_tokens:
         positive_parts.append(lora_tokens)
-    positive = " ".join(part for part in positive_parts if part).strip()
+    positive = ", ".join(part for part in positive_parts if part).strip()
     if not positive:
         positive = "professional photo, high quality"
 
@@ -79,7 +80,7 @@ def _legacy_resolve_from_pack(
     negative_parts.extend(phrase for phrase in pack_row.negative_phrases if phrase)
     if resolver._safety_negative:
         negative_parts.append(resolver._safety_negative)
-    negative = ", ".join(part for part in negative_parts if part).strip()
+    negative = dedupe_prompt_terms(", ".join(part for part in negative_parts if part))
     return PromptResolution(
         positive=positive,
         negative=negative,
@@ -199,7 +200,7 @@ def test_style_trigger_stays_paired_with_the_style_lora_and_is_rendered_last_amo
     assert [(t.text, t.kind, t.owners) for t in intent.triggers] == [
         ("actor one", KIND_ACTOR, ("Actor-Lora",)), ("in style x", KIND_STYLE, ("style-lora",)),
     ]
-    assert render_pack_intent(intent).positive.startswith("actor one, in style x ")
+    assert render_pack_intent(intent).positive.startswith("actor one, in style x, ")
     trigger_only = resolve_pack_intent(pack_row=ROWS["plain"], style_lora=STYLES["trigger_only"])
     assert trigger_only.triggers[0].owners == () and not trigger_only.loras
 

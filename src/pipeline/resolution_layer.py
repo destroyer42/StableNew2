@@ -23,7 +23,7 @@ from src.prompting.prompt_adaptation import (
     adapt_structured_prompt,
 )
 from src.utils.embedding_prompt_utils import render_embedding_invocation
-from src.utils.negative_helpers_v2 import merge_global_positive
+from src.utils.negative_helpers_v2 import dedupe_prompt_terms, merge_global_positive
 from src.utils.prompt_pack_utils import resolve_matrix_slot_value
 
 MAX_PREVIEW_PROMPT_LENGTH = 120
@@ -488,7 +488,7 @@ def render_pack_intent(
         positive_parts.append(intent.subject)
     if lora_tokens:
         positive_parts.append(lora_tokens)
-    positive = " ".join(part for part in positive_parts if part).strip()
+    positive = ", ".join(part for part in positive_parts if part).strip()
 
     # BUGFIX: Ensure positive prompt is never empty - prevents negative becoming positive
     if not positive:
@@ -506,7 +506,7 @@ def render_pack_intent(
         negative_parts.extend(phrase for phrase in intent.negative_phrases if phrase)
         if intent.safety_negative:
             negative_parts.append(intent.safety_negative)
-    negative = ", ".join(part for part in negative_parts if part).strip()
+    negative = dedupe_prompt_terms(", ".join(part for part in negative_parts if part))
 
     return PromptResolution(
         positive=positive,

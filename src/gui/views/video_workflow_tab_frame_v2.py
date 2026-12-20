@@ -166,6 +166,7 @@ from src.video.driver_intent import (
 )
 from src.video.licence_attestation import ATTESTATION_KEY
 from src.video.make_modes import MakeCard, cards_for
+from src.video.video_workflow_intent import NEGATIVE_NO_EFFECT_NOTE, negative_prompt_has_no_effect
 from src.video.motion_alignment_support import (
     OUTCOME_FIELD,
     OUTCOME_STALE,
@@ -1684,6 +1685,14 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             else:
                 negative_widget.grid_remove()
         projection = dict(workflow_meta.get("operator_projection") or {})
+        # An engine that samples at CFG 1 ignores the negative: say so and lock the box (same rule as the phone).
+        no_effect = negative_prompt_has_no_effect(projection)
+        set_state(self.negative_prompt_text, not no_effect)
+        self.negative_hint_label.configure(
+            text=NEGATIVE_NO_EFFECT_NOTE
+            if no_effect
+            else "Things that should not appear in the clip."
+        )
         self.prompt_label.configure(text=str(projection.get("prompt_label") or "Prompt"))
         self.workflow_controls_panel.apply(workflow_meta.get("operator_controls"))
         self.helper_loras_panel.apply(workflow_meta)

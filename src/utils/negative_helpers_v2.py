@@ -3,6 +3,20 @@
 from __future__ import annotations
 
 
+def dedupe_prompt_terms(text: str | None) -> str:
+    """Drop repeated comma terms (case-insensitive), keeping the first of each and the order."""
+    seen: set[str] = set()
+    kept: list[str] = []
+    for term in (text or "").split(","):
+        term = term.strip()
+        key = " ".join(term.lower().split())
+        if not term or key in seen:
+            continue
+        seen.add(key)
+        kept.append(term)
+    return ", ".join(kept)
+
+
 def merge_global_negative(
     base_negative: str | None,
     global_terms: str | None,
@@ -14,7 +28,7 @@ def merge_global_negative(
         return base, base, False, ""
     if base == global_clean or base.endswith(f", {global_clean}"):
         return base, base, False, ""
-    final = f"{base}, {global_clean}" if base else global_clean
+    final = dedupe_prompt_terms(f"{base}, {global_clean}" if base else global_clean)
     return base, final, True, global_clean
 
 

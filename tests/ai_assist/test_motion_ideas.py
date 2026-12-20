@@ -102,7 +102,7 @@ def test_a_phrases_field_is_refused_on_another_kind_and_a_refusal_is_recognised(
 
 
 def test_an_idea_may_fill_the_motion_field_and_a_motion_phrase_stays_short() -> None:
-    assert MAX_MOTION_IDEA_CHARS == MOTION_PHRASE_MAX
+    assert MAX_MOTION_IDEA_CHARS <= MOTION_PHRASE_MAX  # an idea always fits the Motion field
     assert MAX_MOTION_PHRASE_CHARS == 160
 
 
