@@ -5,6 +5,8 @@ Everything the gateway sends is untrusted. Each payload is checked field by fiel
 anything path-shaped are refused. Items are named only by library id plus SHA-256 (RG-100 invariant 3).
 PHONE-CONTROL adds ``control_request``: an item-less request about opaque ids, each control with a closed set of
 members; what they mean is checked by the control's own handler.
+PHONE-UX-29: the lists of actions, controls and sections are ``review_gateway_contract``'s, written from
+``docs/schemas/phone_contract/``; declare a new one there.
 REVIEW-LANES adds reason ids, a note, a lane and a stage pair to a decision, checked for shape only: what they mean
 is ``src/review/review_lists.py``'s business, and an unknown id never refuses a record.
 CLIP-REVIEW adds ``clip_review`` to a decision; its values are closed sets (``src/review/clip_review.py``), so an
@@ -25,6 +27,23 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from src.app.review_gateway_contract import ACTIONS as ACTIONS
+from src.app.review_gateway_contract import BATCH_ACTIONS as BATCH_ACTIONS
+from src.app.review_gateway_contract import CHOICE_ACTIONS as CHOICE_ACTIONS
+from src.app.review_gateway_contract import CLIP_ACTIONS as CLIP_ACTIONS
+from src.app.review_gateway_contract import CLIP_BATCH_ACTIONS as CLIP_BATCH_ACTIONS
+from src.app.review_gateway_contract import CONTROL_CONFIRM_PARAMS as CONTROL_CONFIRM_PARAMS
+from src.app.review_gateway_contract import CONTROL_PARAMS as CONTROL_PARAMS
+from src.app.review_gateway_contract import CONTROL_STEPS as CONTROL_STEPS
+from src.app.review_gateway_contract import CONTROL_TARGETS as CONTROL_TARGETS
+from src.app.review_gateway_contract import EXTENSION_ACTIONS as EXTENSION_ACTIONS
+from src.app.review_gateway_contract import SECTION_NAME as SECTION_NAME
+from src.app.review_gateway_contract import SHOWN_ACTIONS as SHOWN_ACTIONS
+from src.app.review_gateway_contract import SLICE_ONE_ACTIONS as SLICE_ONE_ACTIONS
+from src.app.review_gateway_contract import SLICE_TWO_ACTIONS as SLICE_TWO_ACTIONS
+from src.app.review_gateway_contract import STORYBOARD_ACTIONS as STORYBOARD_ACTIONS
+from src.app.review_gateway_contract import TEXT_ACTIONS as TEXT_ACTIONS
+from src.app.review_gateway_contract import TWEAK_BATCH_ACTIONS as TWEAK_BATCH_ACTIONS
 from src.app.review_gateway_details import CLIP_REFUSALS as CLIP_REFUSALS
 from src.app.review_gateway_details import DETAILS as DETAILS
 from src.pipeline.output_naming import DESCRIPTIVE_NAME
@@ -53,26 +72,6 @@ SUPERSEDED = "superseded"
 #: A stage group id has the shape of an album id: 16 hex.
 _GROUP_ID = ALBUM_ID
 MAX_REASONS_PER_DECISION = 8
-ACTIONS = frozenset(
-    {
-        "fix_face",
-        "fix_hands",
-        "fix_both",
-        "more_like_this",
-        "another_model",
-        "aspect_ratio",
-        "prompt_tweak",
-        "make_video",
-        "rerun_clip",
-        "continue_clip",
-        "prompt_edit",
-        "follow_motion",
-        "replay_job",
-        "storyboard_from_image",
-        "storyboard_from_clip",
-        "branch_take",
-    }
-)
 #: ``admin`` (LAUNCH-UPDATE-2, D2) is only ever put in an offer the desktop creates for remote update.
 SCOPES = frozenset({"review", "queue", "admin"})
 OUTCOMES = frozenset({"applied", "refused", "duplicate"})
@@ -151,29 +150,7 @@ REASON_CODES = frozenset(
     | UPDATE_REASONS
 )
 
-#: RG-140 slice 1.
-SLICE_ONE_ACTIONS = frozenset({"fix_face", "fix_hands", "fix_both", "more_like_this"})
-#: RG-140 slice 2.
-SLICE_TWO_ACTIONS = frozenset({"another_model", "aspect_ratio", "prompt_tweak", "make_video"})
-#: V1-6: actions on a video item (all the others take an image). Never offline: no ``queue`` step (RG-160).
-CLIP_ACTIONS = frozenset({"continue_clip"})
-#: PHONE-CONTROL: compiled by their package's handler (``phone_control.registry``), refused until it lands.
-EXTENSION_ACTIONS = frozenset({"prompt_edit", "rerun_clip", "follow_motion", "replay_job"})
-#: PHONE-STORYBOARD: make a Storyboard from a picture or a clip, or another take of a shot. Never offline either.
-STORYBOARD_ACTIONS = frozenset({"storyboard_from_image", "storyboard_from_clip", "branch_take"})
-PHONE_ACTIONS = (
-    SLICE_ONE_ACTIONS | SLICE_TWO_ACTIONS | CLIP_ACTIONS | EXTENSION_ACTIONS | STORYBOARD_ACTIONS
-)
-#: PHONE-BATCH PB-3a: the actions whose requests may name the batch they belong to (``params.batch``).
-BATCH_ACTIONS = frozenset({"fix_face", "fix_hands", "fix_both"})
-#: PHONE-BATCH PB-3b: Tweak prompt for many pictures is ``prompt_edit`` with edits (``params.settings``) and a batch.
-TWEAK_BATCH_ACTIONS = frozenset({"prompt_edit"})
-#: BATCH-CONTINUE: Continue and Again with changes for many clips are ``continue_clip`` and ``rerun_clip`` with a batch.
-CLIP_BATCH_ACTIONS = frozenset({"continue_clip", "rerun_clip"})
-#: Actions whose prepare names one of the PC's options (``params.choice``); without one the PC lists them.
-CHOICE_ACTIONS = frozenset({"another_model", "aspect_ratio"})
-#: Actions whose prepare carries one line of the owner's words (``params.text``): required for ``prompt_tweak``.
-TEXT_ACTIONS = frozenset({"prompt_tweak", "make_video", "continue_clip"}) | STORYBOARD_ACTIONS
+PHONE_ACTIONS = ACTIONS
 CHOICE_ID = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 #: Changed settings (``params.settings``): the codec checks shape and size only; which keys and values mean something
 #: is decided by the PC's descriptor sets.
@@ -189,75 +166,9 @@ RECIPE_ID = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 SUGGESTION_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 
 # -- PHONE-CONTROL (design 5.3) -------------------------------------------------------------------------------------
-#: The members of each control's ``params`` beside the step and its prepare reference. One line a control: the owning
-#: package changes only its own.
-CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
-    "run_pack": frozenset(
-        "rows row_edits row_slots row_units settings settings_version recipe assist".split()
-    ),
-    "recipe_save": frozenset(
-        {"name", "for", "values", "settings_version", "item", "revision", "copy_of"}
-    ),
-    "recipe_delete": frozenset(),
-    "recipe_order": frozenset({"order", "order_revision"}),
-    "learning_experiment": frozenset({"variable", "values", "images_per_value", "card"}),
-    "learning_proposal": frozenset(),
-    "assist": frozenset({"ask", "for", "text", "row", "settings", "retry"}),
-    "queue_op": frozenset({"op"}),
-    "lane_op": frozenset({"op", "action", "settings", "settings_version", "recipe"}),
-    # LEARN-PHONE-OPEN: ``experiment`` names the open experiment a rate, close or reopen is about.
-    "learned": frozenset({"act", "revision", "decision", "experiment"}),
-    "motion_harvest": frozenset({"first_s", "last_s", "name", "label"}),
-    # CLIP-REVIEW CR-4: Frame. ``frame`` is ``last`` or ``at``; ``time_s`` is the paused time, with ``at`` only.
-    "use_frame": frozenset({"frame", "time_s"}),
-    # PHONE-BATCH PB-2: Make clips. No ``variants``: a batch has one setting set for N pictures.
-    # PHONE-BATCH-MOTION: ``item_motion`` gives a picture its own motion words.
-    "clip_batch": frozenset({"settings", "settings_version", "recipe", "item_motion"}),
-    # MORE-INFO-2: More info's full prompt and settings; read only, prepare only.
-    "item_settings": frozenset(),
-    "pose_set": frozenset({"bodies", "angles", "size"}),  # REFPACK-POSE-SET
-}
 CONTROLS = frozenset(CONTROL_PARAMS)
-#: What each control may be about (the member that names it; ``""`` is the empty target of a queue-wide op).
-CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
-    "run_pack": frozenset({"pack"}),
-    "recipe_save": frozenset({"recipe"}),
-    "recipe_delete": frozenset({"recipe"}),
-    "recipe_order": frozenset({"recipe"}),
-    "learning_experiment": frozenset({"item"}),
-    "learning_proposal": frozenset({"proposal"}),
-    "assist": frozenset({"item", "pack"}),
-    "queue_op": frozenset({"job", "batch", ""}),  # PB-5: ``batch``, the waiting jobs of a batch
-    "lane_op": frozenset({"lane"}),
-    "learned": frozenset({"proposal"}),
-    "motion_harvest": frozenset({"item"}),
-    "use_frame": frozenset({"item"}),
-    "clip_batch": frozenset({"items"}),
-    "item_settings": frozenset({"item"}),
-    "pose_set": frozenset({""}),
-}
 #: REVIEW-LANES: the most items one ``lane_op`` names; PHONE-BATCH OD-B1: the most one batch action takes.
 MAX_LANE_ITEMS = 50
-#: The steps a control takes, where not all of them.
-CONTROL_STEPS: Mapping[str, frozenset[str]] = {
-    "assist": frozenset({"prepare"}),
-    "queue_op": frozenset({"prepare", "confirm"}),
-    "item_settings": frozenset({"prepare"}),
-    "pose_set": frozenset({"prepare", "confirm"}),
-}
-#: Members a confirm may repeat beside its prepare reference.
-CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
-    "queue_op": frozenset({"op"}),
-    "lane_op": frozenset({"op"}),
-}
-#: The catalog sections (design 5.1), each its own document. ``review_lists`` and ``lanes`` are REVIEW-LANES;
-#: ``motion_prompts`` is MOTION-PROMPTS; ``learned`` is LEARN-LOOP LOOP-3; ``recipes/<n>`` and ``recipe_forms`` are
-#: RECIPES-2; ``motions`` is PHONE-MOTION PM-2.
-SECTION_NAME = re.compile(
-    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack"
-    r"|pose_set|ai_looks|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
-    r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|recipes/[0-9]{1,3}|recipe_forms"
-)
 _PACK_ID = re.compile(r"[0-9a-f]{16}")
 _JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _BATCH_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
@@ -788,7 +699,7 @@ def _action_request(value: Any) -> ActionRequest:
         raise _fail()
     if action == "prompt_tweak" and asks and text is None:
         raise _fail()
-    if step == "queue" and action in CLIP_ACTIONS | STORYBOARD_ACTIONS:
+    if step == "queue" and action in SHOWN_ACTIONS:
         raise _fail()  # V1-6: a continuation (and a Storyboard) is always shown before it is made
     if step == "queue" and action in CHOICE_ACTIONS and choice is None:
         raise _fail()  # nothing could list the options: the PC was away when it was made

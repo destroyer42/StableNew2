@@ -26,6 +26,13 @@ from .contract import SCHEMA_VERSION, Contract, ContractError
 from .errors import GatewayError
 from .events import Events
 from .media import MediaStore, MediaWriter
+from .phone_contract import (
+    EITHER_KIND_ACTIONS,
+    PHONE_ACTIONS,
+    PHONE_CONTROLS,
+    VIDEO_ACTIONS,
+    VIDEO_CONTROLS,
+)
 from .wakeups import ANSWER_WAITERS, OUTBOX_WAITERS, Wakeup
 
 Clock = Callable[[], datetime]
@@ -54,54 +61,6 @@ NAMED_RUNS = 50
 STREAM = "all"
 #: PHONE-FAST review sections, in the order the phone lists them. An item without one counts as "other".
 SOURCES = ("pipeline", "learning", "reprocess", "video", "testing", "other")
-#: The item actions taken from a phone. The PC refuses anything it does not implement, so an older PC answers a newer
-#: request with ``invalid_record``; PHONE-CONTROL reserves ``prompt_edit`` and ``rerun_clip`` for their packages.
-PHONE_ACTIONS = frozenset(
-    {
-        "fix_face",
-        "fix_hands",
-        "fix_both",
-        "more_like_this",
-        "another_model",
-        "aspect_ratio",
-        "prompt_tweak",
-        "make_video",
-        "continue_clip",
-        "prompt_edit",
-        "rerun_clip",
-        "follow_motion",
-        "replay_job",
-        "storyboard_from_image",
-        "storyboard_from_clip",
-        "branch_take",
-    }
-)
-#: The actions on a video; every other one takes an image.
-VIDEO_ACTIONS = frozenset({"continue_clip", "rerun_clip", "storyboard_from_clip", "branch_take"})
-#: PHONE-MOTION PM-3: an action on an image or on a video (the PC checks which it can follow).
-EITHER_KIND_ACTIONS = frozenset({"follow_motion"})
-#: PHONE-CONTROL: the item-less requests, as the schema lists them (``control_name``).
-PHONE_CONTROLS = frozenset(
-    {
-        "run_pack",
-        "recipe_save",
-        "recipe_delete",
-        "recipe_order",
-        "learning_experiment",
-        "learning_proposal",
-        "assist",
-        "queue_op",
-        "lane_op",
-        "learned",
-        "motion_harvest",
-        "use_frame",
-        "clip_batch",
-        "item_settings",
-        "pose_set",
-    }
-)
-#: PHONE-MOTION: controls about a video item (CLIP-REVIEW CR-4: and Frame).
-VIDEO_CONTROLS = frozenset({"motion_harvest", "use_frame"})
 #: RG-140: not a quota (the owner set none, 2026-11-26). A technical bound on one phone's *unanswered* action requests,
 #: far above a person's use (a whole 300-item batch fixed while the PC sleeps fits). It protects the outbox and the PC's
 #: next sync from a phone stuck resending in a loop with fresh keys; answered requests never count.

@@ -1,0 +1,578 @@
+{
+  "about": "LEARN-LOOP LOOP-3: what was learned; accept, rate, close and reopen.",
+  "gateway_features": [
+    "learning_loop"
+  ],
+  "controls": {
+    "learned": {
+      "target": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "proposal"
+        ],
+        "properties": {
+          "proposal": {}
+        }
+      }
+    }
+  },
+  "sections": {
+    "learned": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "control_params_learned": {
+      "description": "LOOP-3: act on one Learned card. accept, not_now and never name the card's revision; undo names the journal entry (decision). LEARN-PHONE-OPEN (a gateway listing learning_open): on the finish-or-close card, rate and close name one open experiment and the evidence the phone was shown (experiment, revision), rate_all and close_all name the revision of the whole list, and reopen names the experiment whose close it takes back. A confirm sends only its prepare.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "act": {
+          "enum": [
+            "accept",
+            "not_now",
+            "never",
+            "undo",
+            "rate",
+            "rate_all",
+            "close",
+            "close_all",
+            "abandon",
+            "reopen",
+            "restore"
+          ]
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{24}$"
+        },
+        "decision": {
+          "$ref": "#/$defs/uuid"
+        },
+        "experiment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "required": [
+              "act"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "act": {
+                "const": "undo"
+              }
+            },
+            "required": [
+              "act"
+            ]
+          },
+          "then": {
+            "required": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "act": {
+                "enum": [
+                  "accept",
+                  "not_now",
+                  "never",
+                  "rate",
+                  "rate_all",
+                  "close",
+                  "close_all",
+                  "abandon"
+                ]
+              }
+            },
+            "required": [
+              "act"
+            ]
+          },
+          "then": {
+            "required": [
+              "revision"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "act": {
+                "enum": [
+                  "rate",
+                  "close",
+                  "reopen"
+                ]
+              }
+            },
+            "required": [
+              "act"
+            ]
+          },
+          "then": {
+            "required": [
+              "experiment"
+            ]
+          }
+        }
+      ]
+    },
+    "control_result_learned": {
+      "description": "LOOP-3: what the PC did for a Learned act, or why it refused, in its own words.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "act": {
+          "enum": [
+            "accept",
+            "not_now",
+            "never",
+            "undo",
+            "rate",
+            "rate_all",
+            "close",
+            "close_all",
+            "abandon",
+            "reopen",
+            "restore"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
+        }
+      }
+    },
+    "section_body_learned": {
+      "description": "LOOP-3 (LEARN-LOOP design 6.3): Learning's proposal cards the owner has not put aside (ranked; the phone shows three and More) and the latest 'What changed' entries. Derived by the PC each time; no path.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "cards",
+        "more",
+        "hidden",
+        "changes",
+        "problems"
+      ],
+      "properties": {
+        "scope": {
+          "type": "string",
+          "maxLength": 400,
+          "pattern": "^[^\\\\/]*$"
+        },
+        "cards": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "revision",
+              "kind",
+              "title",
+              "will",
+              "why",
+              "evidence",
+              "evidence_class",
+              "limitation",
+              "acts"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^prp-[0-9a-f]{16}$"
+              },
+              "revision": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{24}$"
+              },
+              "kind": {
+                "enum": [
+                  "make_default",
+                  "test_this",
+                  "prompt_note",
+                  "finish_or_close"
+                ]
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 160,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              },
+              "will": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "why": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "pattern": "^[^\\\\/]*$"
+                }
+              },
+              "evidence": {
+                "type": "string",
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "evidence_class": {
+                "enum": [
+                  "controlled",
+                  "observational",
+                  "envelope",
+                  "video"
+                ]
+              },
+              "limitation": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "acts": {
+                "type": "array",
+                "maxItems": 4,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "accept",
+                    "test",
+                    "not_now",
+                    "never"
+                  ]
+                }
+              },
+              "test": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "model",
+                  "model_key",
+                  "variable"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "pattern": "^[^\\\\/]*$"
+                  },
+                  "model_key": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "pattern": "^[^\\\\/]*$"
+                  },
+                  "variable": {
+                    "enum": [
+                      "",
+                      "cfg_scale",
+                      "steps",
+                      "sampler"
+                    ]
+                  },
+                  "starts": {
+                    "description": "LEARNED-2 (optional): the pictures the PC has proven it can start this test from, newest first (at most 5). Present and empty: the PC found none, so the card says so and offers no test. Absent: the PC could not look, and the phone offers what it holds.",
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "library_id",
+                        "sha256",
+                        "when"
+                      ],
+                      "properties": {
+                        "library_id": {
+                          "$ref": "#/$defs/library_id"
+                        },
+                        "sha256": {
+                          "$ref": "#/$defs/sha256"
+                        },
+                        "when": {
+                          "type": "string",
+                          "maxLength": 12
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "tested": {
+                "type": "string",
+                "maxLength": 10,
+                "pattern": "^[0-9-]*$"
+              },
+              "open": {
+                "description": "LEARN-PHONE-OPEN (only for a gateway listing learning_open; only on a finish_or_close card): the open experiments the card lists, so the phone can send one that awaits ratings to To rate, or close it. awaiting and finished count every experiment; items are the first 60 (more counts the rest). offer counts those a sitting can be made for now; rate_revision and close_revision name the whole offer list and the whole finished list for rate_all and close_all. An item's revision is the evidence it was derived from; its rate says whether a sitting can be sent (offer), is in To rate (sent, with its task), can only be rated on the PC (pc) or has nothing to rate (none).",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "awaiting",
+                  "finished",
+                  "offer",
+                  "rate_revision",
+                  "close_revision",
+                  "items",
+                  "more"
+                ],
+                "properties": {
+                  "awaiting": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "finished": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "offer": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "rate_revision": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{24}$"
+                  },
+                  "close_revision": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{24}$"
+                  },
+                  "more": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "items": {
+                    "type": "array",
+                    "maxItems": 60,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "name",
+                        "state",
+                        "label",
+                        "unrated",
+                        "revision",
+                        "rate",
+                        "task"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 120,
+                          "pattern": "^[^\\\\/]*$"
+                        },
+                        "state": {
+                          "enum": [
+                            "awaiting",
+                            "finished",
+                            "running"
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "maxLength": 120,
+                          "pattern": "^[^\\\\/]*$"
+                        },
+                        "unrated": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "revision": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{24}$"
+                        },
+                        "rate": {
+                          "enum": [
+                            "offer",
+                            "sent",
+                            "pc",
+                            "none"
+                          ]
+                        },
+                        "task": {
+                          "type": "string",
+                          "pattern": "^([a-z0-9][a-z0-9-]{2,63})?$"
+                        },
+                        "abandon": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "more": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hidden": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "changes": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "proposal",
+              "headline",
+              "because",
+              "keep",
+              "undo"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/uuid"
+              },
+              "proposal": {
+                "type": "string",
+                "pattern": "^prp-[0-9a-f]{16}$"
+              },
+              "headline": {
+                "type": "string",
+                "maxLength": 240,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              },
+              "because": {
+                "type": "string",
+                "maxLength": 400,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "keep": {
+                "type": "string",
+                "maxLength": 400,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "undo": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "problems": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[^\\\\/]*$"
+          }
+        },
+        "closed": {
+          "description": "LEARN-PHONE-OPEN (only for a gateway listing learning_open): the experiments closed from the phone, newest first, each with Undo (the reopen act). A close made in the Learning tab is not listed.",
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "proposal",
+              "name",
+              "date"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              "proposal": {
+                "type": "string",
+                "pattern": "^prp-[0-9a-f]{16}$"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "date": {
+                "type": "string",
+                "maxLength": 10,
+                "pattern": "^[0-9-]*$"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

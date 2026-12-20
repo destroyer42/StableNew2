@@ -6,16 +6,9 @@ Called by ``store.Store`` inside its own connection or write lock. A section is 
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
 from typing import Any
 
-#: The same names the schema allows (``catalog_section.name``).
-NAME = re.compile(
-    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
-    r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"  # REVIEW-LANES
-    r"|recipes/[0-9]{1,3}|recipe_forms"  # RECIPES-2
-)
 #: A technical bound on stored documents; the oldest per-pack ones are dropped first.
 MAX_SECTIONS = 500
 _PREFIX = "section:"
