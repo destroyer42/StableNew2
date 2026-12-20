@@ -326,6 +326,7 @@ def test_a_direct_request_after_a_cancelled_or_stalled_one_starts_clean(
         _generate(pipeline, cancel_token=token)
     token.cancelled = True  # a late cancel of the finished request
 
+    caplog.clear()
     rig.reset()
     rig.release.set()
     with caplog.at_level(logging.WARNING), pytest.raises(PipelineStageError):
