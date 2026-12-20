@@ -90,7 +90,7 @@ A ratchet lets recorded debt shrink and never grow. A regression (a file absent 
 | Ratchet | Baseline (`tools/ci/`) | Measured | Update |
 |---|---|---|---|
 | mypy | `mypy_baseline.json` | strict errors per `src` file | `run_mypy_ratchet.py --update` |
-| format | `ruff_ratchet_baseline.json` (`format.files`) | files `ruff format --check .` would change; others must be formatted | `ruff format <file>` for a new file; `run_ruff_ratchets.py --update` after formatting a baselined one |
+| format | `ruff_ratchet_baseline.json` (`format.files`) | files `ruff format --check .` would change; others must be formatted | `python tools/ci/format_changed.py` (changed files only; `--check` to verify; never `ruff format` on a folder); `run_ruff_ratchets.py --update` after formatting a baselined one |
 | blind/silent excepts | same (`rules.counts`) | per `src` file `BLE001`, `S110`, `S112` | `run_ruff_ratchets.py --update` |
 | complexity | same | functions over `C901` 25 per `src` file; `noqa` does not exempt: split | same |
 | architecture | `architecture_baseline.json` | `daemon=True`; `threading.Thread(` outside `src/utils/thread_registry.py`; `src/utils` importing a higher layer; `src/controller` importing `src.gui`; `src/ai_assist` importing outside `ai_assist`, `utils`, `prompting`; non-atomic writes outside `src/utils/atomic_io.py` and `NON_ATOMIC_WRITE_ALLOWLIST`; `except Exception`, bare `except:` | `run_architecture_ratchets.py --update` |
