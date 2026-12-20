@@ -195,40 +195,6 @@ Rules for this session (shared by every AUDIT-28 and AUDIT-29 package):
 
 ## Packages AUDIT-28 and AUDIT-29
 
-### AUDIT-28C. Move the remaining video tab test files to the driver (recommendation 28, part 3)
-
-```
-Work package AUDIT-28C: move the remaining video tab test files to the driver. Class: Standard, tests only. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 3 to 5M cache read.
-Needs: AUDIT-28B merged.
-Outcome: every video tab test reaches the tab through VideoTabDriver, and the ceiling is the count of what is deliberately left.
-Open first: tests/helpers/video_tab_driver.py, tests/system/test_video_tab_private_reach_ceiling.py, then list the files that still reach tab._ with: grep -rlE "\btab\._" tests, limited to files that import VideoWorkflowTabFrameV2, video_workflow_tab_frame_v2 or make_video_313. At 2b027ed3 that was 23 files with 1 to 7 reaches each (76 in all), among them test_video_workflow_motion_readiness_ui.py, test_pr_vid_ux_311_runtime_strip.py, test_pr_vid_seq_331a_sequence_ui.py, test_pr_vid_cam_343_hidden_camera_field.py, test_video_workflow_batch_ui.py and test_phone_clip_parity.py.
-Design:
-- Same rules as AUDIT-28A and 28B.
-- Also check for the same tab reached under other names (for example frame._ or t._ on a VideoWorkflowTabFrameV2). Migrate those you find in these files and widen the ceiling test's pattern to count them, in the same PR.
-- Where a reach is left on purpose (a test of a private helper's own logic), keep it, name it in the PR, and set the ceiling to what is left.
-- No change under src/.
-Tests: every changed file passes with the same number of tests; the ceiling test passes at its new value.
-Merge: standing rule applies.
-```
-
-### AUDIT-29A. The generation dispatcher, CODE-HEALTH slice 8 (recommendation 29, part 1)
-
-```
-Work package AUDIT-29A: the generation dispatcher (slice 8 of the CODE-HEALTH plan). Class: Architectural, behaviour-preserving. Model recommendation: Claude Code Opus 5.5, high effort, with an independent verify-change pass (the repository's .claude/skills/verify-change) before the PR is marked ready. Expected usage: about 8 to 12M cache read.
-Needs: no open PR that changes src/pipeline/executor.py (check with git log and the open PR list), and AUDIT-26 either merged or not running.
-Outcome: the WebUI image dispatch and its progress poll thread live in their own module, src/pipeline/generation_dispatcher.py, which owns the poll worker, its three Events and the stall and cancel state, and receives per-run state explicitly. src/pipeline/executor.py shrinks by about 700 to 800 lines.
-Open first: docs/work_packages/CODE-HEALTH_appcontroller_executor_review.md, by section only: section 5 (the executor bullets "Per-run state" and "The poll thread"), section 7 (row 8), section 11 (what not to do) and section 18 (slice 5, the pattern to follow). In src/pipeline/executor.py, by grep: _generate_images (near line 1470), _generate_images_with_recovery (1474), _poll_progress_loop (1651), _generate_images_with_progress (2048), the stall constants near lines 185 to 200. Then src/pipeline/runtime_admission.py (how slice 5 passed ports), tools/ci/controller_surface_baseline.json (executor ceiling 4,856).
-Design:
-- Characterization first, committed before the move and passing on the old code: a deterministic fake-clock test of stall, then interrupt, then restart ordering, from the thread's point of view, plus the cancel path. Use the existing harness from tests/pipeline/test_stage_artifact_characterization_ch2.py where it fits.
-- Move the four functions above and the poll-loop helpers they alone use into src/pipeline/generation_dispatcher.py, unchanged in behaviour. The dispatcher keeps no state from one run to the next. The client, the job id, the status sink, the cancel token, the process manager and the snapshots reach it as ports read at call time, as RuntimeAdmission does.
-- Existing patches must keep working without editing the tests. Tests patch these executor module names, and the dispatcher must see a patched value: time (15 patches), get_global_webui_process_manager (23), collect_gpu_snapshot (14), collect_process_risk_snapshot (3), STALL_INTERRUPT_THRESHOLD_BY_STAGE (13), PROGRESS_STALL_THRESHOLD_SEC (13), STALL_INTERRUPT_THRESHOLD_SEC (11), POST_INTERRUPT_STALL_GRACE_SEC (3), POST_PROGRESS_RESPONSE_STALL_THRESHOLD_SEC (2), _capture_webui_tail (3). Bind them through the executor module at call time, the way slice 5 did. Tests also patch these Pipeline methods, so they stay on Pipeline as one-line seams: _generate_images (7) and _generate_images_with_progress (5).
-- Keep as they are: _progress_lock (removing it is a behaviour question), the one-second teardown wait, the restart started from the poll thread, and the small window where _active_managed_stall_escalation and _dispatch_cancel_token are assigned after submit. List anything else odd you find in the PR; fix nothing.
-- New file limits from AUDIT-03: a new src file may not pass 800 lines. If the dispatcher would, stop and report. Lower the executor's file-size ceiling and, if they fall, its mypy and broad-except entries, through each check's own update command. The dispatcher's complexity entries come from the same update command and must equal the moved functions' old entries; no other entry changes.
-- Docs: CODE-HEALTH_appcontroller_executor_review.md is frozen. Change only its Status line at the top to say slice 8 is done in this PR, in the same number of bytes or fewer (shorten the wording around it). Put the before and after table and the found-not-fixed list in the PR body.
-Tests: the new characterization test; tests/pipeline/test_executor_progress_polling.py, test_pr_harden_009_r1d_managed_stall_policy.py, test_pr_harden_009_r1a_txt2img_cancellation.py, test_pr_harden_009_r2_img2img_cancellation.py, test_adetailer_progress_semantics.py, test_stage_admission_sequence_characterization_ch5.py and test_stage_artifact_characterization_ch2.py, all unchanged.
-Merge: wait for the owner's review.
-```
-
 ### AUDIT-29B. Move txt2img, img2img, upscale and SVD stage bodies into their own modules (recommendation 29, part 2)
 
 ```
