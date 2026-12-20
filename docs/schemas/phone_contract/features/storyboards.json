@@ -1,0 +1,47 @@
+{
+  "about": "PHONE-STORYBOARD: make a Storyboard from a picture or a clip, or another take of a shot.",
+  "actions": {
+    "storyboard_from_image": {
+      "media": "image",
+      "group": "storyboard",
+      "text": true,
+      "always_shown": true,
+      "result": "control_result_storyboard"
+    },
+    "storyboard_from_clip": {
+      "media": "video",
+      "group": "storyboard",
+      "text": true,
+      "always_shown": true,
+      "result": "control_result_storyboard"
+    },
+    "branch_take": {
+      "media": "video",
+      "group": "storyboard",
+      "text": true,
+      "always_shown": true
+    }
+  },
+  "definitions": {
+    "control_result_storyboard": {
+      "description": "PHONE-STORYBOARD: the Storyboard a confirmed storyboard_from_image or storyboard_from_clip saved on the PC.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "storyboard_id",
+        "title"
+      ],
+      "properties": {
+        "storyboard_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    }
+  }
+}

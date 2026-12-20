@@ -1,0 +1,487 @@
+{
+  "about": "Clips: make one from a picture, continue it, run it again with changes; one or a batch.",
+  "gateway_features": [
+    "clip_helpers",
+    "clip_batch",
+    "batch_clips",
+    "clip_motion"
+  ],
+  "actions": {
+    "make_video": {
+      "media": "image",
+      "group": "slice_two",
+      "text": true
+    },
+    "rerun_clip": {
+      "media": "video",
+      "group": "extension",
+      "batch": "clips"
+    },
+    "continue_clip": {
+      "media": "video",
+      "group": "clip",
+      "text": true,
+      "always_shown": true,
+      "batch": "clips"
+    }
+  },
+  "controls": {
+    "clip_batch": {
+      "target": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {}
+        },
+        "required": [
+          "items"
+        ]
+      }
+    }
+  },
+  "sections": {
+    "engines": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "control_params_clip_batch": {
+      "description": "PHONE-BATCH PB-2: Make clips. One make_video settings set for the named pictures; the PC checks every value per picture. There is no variants member.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "settings": {
+          "$ref": "#/$defs/settings_values"
+        },
+        "settings_version": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "recipe": {
+          "$ref": "#/$defs/recipe_ref"
+        },
+        "item_motion": {
+          "description": "PHONE-BATCH-MOTION: the motion words of the pictures that have their own; the others use settings.motion. Only pictures named in target.items, each once. Sent only when the engines section's batch says item_motion.",
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "library_id",
+              "sha256",
+              "motion"
+            ],
+            "properties": {
+              "library_id": {
+                "$ref": "#/$defs/library_id"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "motion": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_clip_batch": {
+      "description": "PHONE-BATCH PB-2: what the PC answers for clip_batch beside the summary and job ids (also with a refusal, so the phone can name the items that were skipped). queued_count is the number of jobs; skipped lists the pictures that were left out, each with the closed code of why. estimate_s is the median-based GPU time estimate and is absent with too few samples; queued_ahead is how many jobs were waiting or running.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "item_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "queued_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "skipped": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "library_id",
+              "sha256",
+              "detail"
+            ],
+            "properties": {
+              "library_id": {
+                "$ref": "#/$defs/library_id"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "detail": {
+                "type": "string",
+                "pattern": "^[a-z_]{1,40}$"
+              }
+            }
+          }
+        },
+        "estimate_s": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "queued_ahead": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "batch_id": {
+          "description": "PHONE-BATCH PB-5: the id every job of this batch carries, so the phone can cancel the batch's waiting jobs (sent only to a gateway that lists queue_batch).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{8,64}$"
+        }
+      }
+    },
+    "section_body_engines": {
+      "description": "PHONE-CONTROL P4: the video engines a phone clip may use, from the shared Make-mode table (src/video/make_modes.py). Ids are workflow ids the PC checks again; no path.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engines"
+      ],
+      "properties": {
+        "engines": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "approved",
+              "experimental",
+              "needs_show_experimental",
+              "recommended",
+              "attest",
+              "warnings",
+              "length",
+              "supports",
+              "motion_presets"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "approved": {
+                "type": "boolean"
+              },
+              "experimental": {
+                "type": "boolean"
+              },
+              "needs_show_experimental": {
+                "type": "boolean"
+              },
+              "recommended": {
+                "type": "boolean"
+              },
+              "attest": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "version",
+                      "text"
+                    ],
+                    "properties": {
+                      "version": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    }
+                  }
+                ]
+              },
+              "warnings": {
+                "type": "array",
+                "maxItems": 6,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "length": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "min_s",
+                  "max_s",
+                  "default_s",
+                  "default_frames",
+                  "fps",
+                  "presets_s",
+                  "presets_frames"
+                ],
+                "properties": {
+                  "min_s": {
+                    "type": "number"
+                  },
+                  "max_s": {
+                    "type": "number"
+                  },
+                  "default_s": {
+                    "type": "number"
+                  },
+                  "default_frames": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "fps": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 240
+                  },
+                  "presets_s": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "presets_frames": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              },
+              "supports": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z_]{1,20}$"
+                }
+              },
+              "motion_presets": {
+                "type": "array",
+                "maxItems": 12,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "version",
+                    "label"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9_]{1,40}$"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    }
+                  }
+                }
+              },
+              "helpers": {
+                "description": "PHONE-HELPERS: this engine takes helper LoRAs. Sent, with helper_loras, only to a gateway that lists the clip_helpers feature.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "helper_loras": {
+          "description": "PHONE-HELPERS: the PC's pinned helper LoRAs and the desktop's bounds. workflows names every '<workflow id> <version>' that takes them. The phone sends the choice as the settings helper_N, helper_N_high and helper_N_low; the PC validates it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "slots",
+            "minimum",
+            "maximum",
+            "combined_maximum",
+            "step",
+            "helpers",
+            "workflows"
+          ],
+          "properties": {
+            "slots": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "minimum": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "maximum": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "combined_maximum": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "step": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "helpers": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "label",
+                  "default",
+                  "halves"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9._-]{1,40}$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[^\\\\/]*$"
+                  },
+                  "default": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "halves": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 2,
+                    "items": {
+                      "enum": [
+                        "high",
+                        "low"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "workflows": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,80} [0-9A-Za-z_.-]{1,24}$"
+              }
+            }
+          }
+        },
+        "batch": {
+          "description": "PHONE-BATCH PB-2: this PC makes clips of many pictures (the clip_batch control), at most max_items at once. Sent only to a gateway whose health lists clip_batch.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "max_items"
+          ],
+          "properties": {
+            "max_items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "item_motion": {
+              "description": "PHONE-BATCH-MOTION: this PC takes clip_batch's item_motion. Sent only to a gateway whose health lists clip_motion.",
+              "const": true
+            }
+          }
+        }
+      }
+    }
+  }
+}

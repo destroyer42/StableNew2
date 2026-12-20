@@ -28,31 +28,12 @@ from starlette.responses import JSONResponse, Response
 
 from .errors import GatewayError
 from .listing import PAGE_MAX
+from .phone_contract import CONTROL_SECTIONS
 from .store import SOURCES
 
 Handler = Callable[[Request], Awaitable[Response]]
 
 RUNS_FIRST_PAGE = 30
-#: The catalog sections the app reads when it opens, as the phone's feature folders ask for them.
-CONTROL_SECTIONS = (
-    "settings",
-    "engines",
-    "packs",
-    "recipes",
-    "learning",
-    "learned",
-    "queue",
-    "motions",
-    "follow_engine",
-    "replay",
-    "engine_info",
-    "assist",
-    "ai_looks",
-    "pose_set",
-    "refpack",
-    "review_lists",
-    "lanes",
-)
 
 
 def _asking(request: Request, query: dict[str, str], **path_params: str) -> Request:

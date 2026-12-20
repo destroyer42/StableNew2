@@ -1,0 +1,68 @@
+{
+  "about": "The reference pack's progress; the phone only shows it.",
+  "sections": {
+    "refpack": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "section_body_refpack": {
+      "description": "REFPACK-PHONE: what the phone needs to add a Face reference unit. pictures: library pictures by SHA-256 (name is the file name only), kind face (the identity_references folder), pose (the app-made pose set) or library (any other OpenPose picture); face is the default model and weight.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pictures",
+        "face"
+      ],
+      "properties": {
+        "pictures": {
+          "type": "array",
+          "maxItems": 300,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "digest",
+              "kind"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "digest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "kind": {
+                "enum": [
+                  "face",
+                  "pose",
+                  "library"
+                ]
+              }
+            }
+          }
+        },
+        "face": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model",
+            "weight"
+          ],
+          "properties": {
+            "model": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "weight": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    }
+  }
+}

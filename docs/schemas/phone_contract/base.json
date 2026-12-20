@@ -1,0 +1,3786 @@
+{
+  "about": "The payloads every phone feature shares. A new feature is a file of its own in features/ and changes nothing here. order is the order these lists had before they had a source, kept so that the schema's bytes stayed the same; it is never added to.",
+  "gateway_features": [
+    "item_batch",
+    "item_parent",
+    "item_withdraw",
+    "item_source",
+    "item_input",
+    "rating_tasks",
+    "deferred_actions",
+    "item_info",
+    "item_file_name",
+    "control_requests",
+    "catalog_sections",
+    "clip_refusals",
+    "item_stage_group",
+    "outbox_wait",
+    "clip_ratings",
+    "clip_source",
+    "motion_media",
+    "clip_groups",
+    "probe_review",
+    "movement_setup",
+    "pc_notices"
+  ],
+  "order": {
+    "definitions": [
+      "schema_version",
+      "sha256",
+      "library_id",
+      "run_id",
+      "timestamp",
+      "uuid",
+      "item_ref",
+      "item_withdrawal",
+      "item_source",
+      "item_sources",
+      "media_variant",
+      "item_batch",
+      "item_info",
+      "item_manifest",
+      "decision",
+      "clip_review",
+      "action_name",
+      "action_request",
+      "action_warning",
+      "action_summary",
+      "choice_id",
+      "action_choices",
+      "setting_descriptor",
+      "action_settings",
+      "outbox_record",
+      "outbox_page",
+      "acknowledgement",
+      "immich_receipt",
+      "device_revocation",
+      "pairing_offer",
+      "commit_sha",
+      "deploy_request",
+      "deploy_status",
+      "admin_request",
+      "update_reason",
+      "update_receipt",
+      "pc_status",
+      "rating_id",
+      "rating_key",
+      "rating_criterion",
+      "rating_clip",
+      "rating_item",
+      "rating_task",
+      "rating_answer",
+      "rating_submission",
+      "rating_submission_page",
+      "rating_reveal_table",
+      "rating_acknowledgement",
+      "choice_catalog",
+      "settings_values",
+      "settings_version",
+      "recipe_ref",
+      "assist_ref",
+      "action_batch_ref",
+      "variants",
+      "control_name",
+      "control_target",
+      "control_params_run_pack",
+      "control_params_recipe_save",
+      "control_params_recipe_delete",
+      "control_params_recipe_order",
+      "control_params_learning_experiment",
+      "control_params_learning_proposal",
+      "control_params_assist",
+      "control_params_queue_op",
+      "control_params_lane_op",
+      "control_params_learned",
+      "control_params_motion_harvest",
+      "control_params_use_frame",
+      "control_params_pose_set",
+      "control_params_item_settings",
+      "control_result_item_settings",
+      "control_result_use_frame",
+      "control_result_run_pack",
+      "control_result_recipe_save",
+      "control_result_recipe_delete",
+      "control_result_recipe_order",
+      "control_result_learning_experiment",
+      "control_result_learning_proposal",
+      "control_result_assist",
+      "control_result_queue_op",
+      "control_result_lane_op",
+      "control_result_learned",
+      "control_result_storyboard",
+      "control_result_follow_motion",
+      "control_result_replay_job",
+      "section_body_pose_set",
+      "section_body_ai_looks",
+      "section_body_assist",
+      "section_body_engine_info",
+      "section_body_replay",
+      "control_result_motion_harvest",
+      "control_request",
+      "setting_set",
+      "section_body_settings",
+      "section_body_engines",
+      "section_body_packs",
+      "section_body_pack",
+      "pack_label",
+      "section_body_recipes",
+      "section_body_recipe_forms",
+      "section_body_motion_prompts",
+      "section_body_follow_engine",
+      "section_body_motions",
+      "section_body_learning",
+      "section_body_learned",
+      "section_body_queue",
+      "section_body_review_lists",
+      "section_body_lanes",
+      "catalog_section",
+      "review_id",
+      "short_digest",
+      "album_name",
+      "review_label",
+      "decision_lane",
+      "stage_pair",
+      "stage_group",
+      "clip_group",
+      "lane_item",
+      "control_params_clip_batch",
+      "action_result_fix_batch",
+      "action_result_tweak_batch",
+      "control_result_clip_batch",
+      "control_result_pose_set",
+      "section_body_refpack"
+    ],
+    "actions": [
+      "fix_face",
+      "fix_hands",
+      "fix_both",
+      "more_like_this",
+      "another_model",
+      "aspect_ratio",
+      "prompt_tweak",
+      "make_video",
+      "rerun_clip",
+      "continue_clip",
+      "prompt_edit",
+      "follow_motion",
+      "replay_job",
+      "storyboard_from_image",
+      "storyboard_from_clip",
+      "branch_take"
+    ],
+    "batch_actions": [
+      "fix_face",
+      "fix_hands",
+      "fix_both",
+      "prompt_edit",
+      "continue_clip",
+      "rerun_clip"
+    ],
+    "controls": [
+      "run_pack",
+      "recipe_save",
+      "recipe_delete",
+      "recipe_order",
+      "learning_experiment",
+      "learning_proposal",
+      "assist",
+      "queue_op",
+      "lane_op",
+      "learned",
+      "motion_harvest",
+      "clip_batch",
+      "use_frame",
+      "item_settings",
+      "pose_set"
+    ],
+    "results": [
+      "run_pack",
+      "recipe_save",
+      "recipe_delete",
+      "pose_set",
+      "recipe_order",
+      "learning_experiment",
+      "learning_proposal",
+      "assist",
+      "queue_op",
+      "lane_op",
+      "learned",
+      "motion_harvest",
+      "use_frame",
+      "item_settings",
+      "follow_motion",
+      "replay_job",
+      "storyboard_from_image",
+      "storyboard_from_clip",
+      "clip_batch",
+      "fix_face",
+      "fix_hands",
+      "fix_both",
+      "prompt_edit"
+    ],
+    "section_names": [
+      "settings",
+      "engines",
+      "packs",
+      "recipes",
+      "learning",
+      "learned",
+      "queue",
+      "motion_prompts",
+      "motions",
+      "follow_engine",
+      "replay",
+      "engine_info",
+      "assist",
+      "refpack",
+      "pose_set",
+      "ai_looks",
+      "recipe_forms",
+      "recipes/[0-9]{1,3}",
+      "review_lists",
+      "lanes",
+      "pack/[0-9a-f]{16}(/[0-9]{1,3})?",
+      "lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
+    ],
+    "start_sections": [
+      "settings",
+      "engines",
+      "packs",
+      "recipes",
+      "learning",
+      "learned",
+      "queue",
+      "motions",
+      "follow_engine",
+      "replay",
+      "engine_info",
+      "assist",
+      "ai_looks",
+      "pose_set",
+      "refpack",
+      "review_lists",
+      "lanes"
+    ],
+    "gateway_features": [
+      "item_batch",
+      "item_parent",
+      "item_withdraw",
+      "item_source",
+      "item_input",
+      "rating_tasks",
+      "deferred_actions",
+      "item_info",
+      "item_file_name",
+      "rework_settings",
+      "control_requests",
+      "catalog_sections",
+      "review_lanes",
+      "clip_refusals",
+      "item_stage_group",
+      "outbox_wait",
+      "lane_item_unavailable",
+      "learning_loop",
+      "clip_ratings",
+      "clip_source",
+      "lane_hold",
+      "clip_helpers",
+      "recipe_editor",
+      "motion_harvest",
+      "motion_media",
+      "follow_motion",
+      "clip_batch",
+      "phone_batch",
+      "batch_tweak",
+      "batch_clips",
+      "queue_batch",
+      "queue_runtime_hold",
+      "queue_video_hold",
+      "use_frame",
+      "clip_groups",
+      "learning_open",
+      "learning_rate_rows",
+      "probe_review",
+      "replay_job",
+      "engine_info",
+      "item_settings",
+      "pose_set",
+      "row_units",
+      "queue_inbox",
+      "assist_ready",
+      "pack_variations",
+      "ai_looks",
+      "clip_motion",
+      "assist_retry",
+      "assist_say",
+      "movement_setup",
+      "pc_notices",
+      "queue_order"
+    ]
+  },
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://github.com/destroyer42/StableNew2/docs/schemas/stablenew.review-gateway-sync.v1.json",
+    "title": "StableNew review gateway sync contract v1",
+    "description": "Payloads exchanged between the StableNew PC sync worker (RG-120) and the review gateway (RG-110). The PC initiates every exchange. Items are identified by library id plus SHA-256 and never by path (RG-100 invariant 3). Outbox records are requests the PC validates, applies or refuses (invariant 4). A breaking change bumps schema_version.",
+    "oneOf": [
+      {
+        "$ref": "#/$defs/item_manifest"
+      },
+      {
+        "$ref": "#/$defs/outbox_page"
+      },
+      {
+        "$ref": "#/$defs/acknowledgement"
+      },
+      {
+        "$ref": "#/$defs/immich_receipt"
+      },
+      {
+        "$ref": "#/$defs/device_revocation"
+      },
+      {
+        "$ref": "#/$defs/pairing_offer"
+      },
+      {
+        "$ref": "#/$defs/deploy_request"
+      },
+      {
+        "$ref": "#/$defs/deploy_status"
+      },
+      {
+        "$ref": "#/$defs/pc_status"
+      },
+      {
+        "$ref": "#/$defs/rating_task"
+      },
+      {
+        "$ref": "#/$defs/rating_submission_page"
+      },
+      {
+        "$ref": "#/$defs/rating_acknowledgement"
+      },
+      {
+        "$ref": "#/$defs/item_withdrawal"
+      },
+      {
+        "$ref": "#/$defs/item_sources"
+      },
+      {
+        "$ref": "#/$defs/choice_catalog"
+      },
+      {
+        "$ref": "#/$defs/catalog_section"
+      }
+    ]
+  },
+  "definitions": {
+    "schema_version": {
+      "const": "stablenew.review-gateway-sync.v1"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "library_id": {
+      "description": "Opaque, stable Output Library item id assigned by the PC. Never a path.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{8,64}$"
+    },
+    "run_id": {
+      "description": "Output run folder name, used only for grouping.",
+      "type": "string",
+      "pattern": "^[0-9]{8}_[0-9]{6}_[A-Za-z0-9._ -]{1,96}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "item_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "library_id",
+        "sha256"
+      ],
+      "properties": {
+        "library_id": {
+          "$ref": "#/$defs/library_id"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "item_withdrawal": {
+      "description": "PC to gateway (PHONE-FAST): stop showing items published earlier that are not a job's output, such as video frames. Not a decision: an item with a decision or a waiting request is left alone, and nothing is sent to Immich. Sent only to a gateway that lists the item_withdraw feature.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "library_ids"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "item_withdrawal"
+        },
+        "library_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/library_id"
+          }
+        }
+      }
+    },
+    "item_source": {
+      "description": "PHONE-FAST: which review section an item belongs to, derived by the PC from its output folder and kind. A category id only; no folder name or path crosses.",
+      "enum": [
+        "pipeline",
+        "learning",
+        "reprocess",
+        "video",
+        "testing",
+        "other"
+      ]
+    },
+    "item_sources": {
+      "description": "PC to gateway (PHONE-FAST): the review sections of items published before manifests carried one. Sent only to a gateway that lists the item_source feature. REVIEW-LANES: an entry may also carry the item's stage_group, only to a gateway that lists item_stage_group.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "items"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "item_sources"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "library_id",
+              "source"
+            ],
+            "properties": {
+              "library_id": {
+                "$ref": "#/$defs/library_id"
+              },
+              "source": {
+                "$ref": "#/$defs/item_source"
+              },
+              "stage_group": {
+                "$ref": "#/$defs/stage_group"
+              },
+              "clip_group": {
+                "$ref": "#/$defs/clip_group"
+              }
+            }
+          }
+        }
+      }
+    },
+    "media_variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "bytes",
+        "content_type"
+      ],
+      "properties": {
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967296
+        },
+        "content_type": {
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "video/mp4",
+            "video/webm"
+          ]
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        }
+      }
+    },
+    "item_batch": {
+      "description": "The named batch (N5 packs x models) the job that made this item was queued in, from its provenance.metadata.batch. Display and grouping only: the phone inbox groups by batch when there is one, and by run_id otherwise. A PC sends it only to a gateway whose health lists the 'item_batch' feature.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "batch_id",
+        "name"
+      ],
+      "properties": {
+        "batch_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "cell": {
+          "description": "This item's cell of the batch: the PromptPack name and the checkpoint file name (never a path).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pack": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "model": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        }
+      }
+    },
+    "item_info": {
+      "description": "NAME-INFO: what the phone's More info shows, derived by the PC from the job's immutable record and the file's own metadata. Display only, never used for decisions; no path (RG-100 invariant 3). Sent only to a gateway that lists the item_info feature. seed is text because it can exceed JavaScript's exact integers.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "stage_path": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "model_name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "pack": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "prompt_number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9999
+        },
+        "variant": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9999
+        },
+        "made_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "seed": {
+          "type": "string",
+          "pattern": "^[0-9]{1,19}$"
+        },
+        "batch": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "phone_settings": {
+          "description": "PHONE-REWORK-KNOBS: what the phone changed for the rework that made this item. Sent only to a gateway that lists the rework_settings feature.",
+          "type": "string",
+          "maxLength": 300
+        },
+        "file_name": {
+          "description": "The output's file name (no folder), only when it follows the descriptive scheme; Immich uploads under it.",
+          "type": "string",
+          "pattern": "^[0-9]{8}-[0-9]{4}_[A-Za-z0-9._+-]{1,120}\\.(png|jpe?g|webp|mp4|webm)$"
+        },
+        "source_image": {
+          "description": "CLIP-REVIEW CR-2: the clip was made from a source image, so the phone offers Same person. Sent only to a gateway that lists the clip_source feature.",
+          "const": true
+        },
+        "helpers": {
+          "description": "PHONE-HELPERS: the helper LoRA slots a clip ran, for the phone's Again with changes. Sent only to a gateway that lists the clip_helpers feature.",
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "high",
+              "low"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9._-]{1,40}$"
+              },
+              "high": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "low": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "item_manifest": {
+      "description": "PC to gateway: one publishable item. Media bodies are uploaded separately and addressed by their sha256. Idempotent by (library_id, sha256).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "item",
+        "kind",
+        "run_id",
+        "created_at",
+        "media"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "item_manifest"
+        },
+        "item": {
+          "$ref": "#/$defs/item_ref"
+        },
+        "source": {
+          "$ref": "#/$defs/item_source"
+        },
+        "input": {
+          "description": "PHONE-FAST: the image a desk job made this one from, shown beside it; it does not regroup the item. Sent only to a gateway whose health lists item_input, and never with parent.",
+          "$ref": "#/$defs/item_ref"
+        },
+        "input_missing": {
+          "description": "PHONE-FAST: the item was made from an input image the PC cannot find among its outputs.",
+          "const": true
+        },
+        "parent": {
+          "description": "PHONE-FAST: the item this one is a phone rework of. Sent only to a gateway whose health lists item_parent.",
+          "$ref": "#/$defs/item_ref"
+        },
+        "kind": {
+          "enum": [
+            "image",
+            "video"
+          ]
+        },
+        "run_id": {
+          "$ref": "#/$defs/run_id"
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "duration_s": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "media": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "thumb_320",
+            "original"
+          ],
+          "properties": {
+            "thumb_320": {
+              "$ref": "#/$defs/media_variant"
+            },
+            "preview_1080": {
+              "$ref": "#/$defs/media_variant"
+            },
+            "mobile_video": {
+              "$ref": "#/$defs/media_variant"
+            },
+            "original": {
+              "$ref": "#/$defs/media_variant"
+            }
+          }
+        },
+        "batch": {
+          "$ref": "#/$defs/item_batch"
+        },
+        "info": {
+          "$ref": "#/$defs/item_info"
+        },
+        "display": {
+          "description": "Display-only text, rendered as text on the phone (S7). Never used for decisions.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "model": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "prompt_excerpt": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "seed": {
+              "type": "integer"
+            },
+            "job_id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "workflow": {
+              "type": "string",
+              "maxLength": 120
+            }
+          }
+        },
+        "stage_group": {
+          "$ref": "#/$defs/stage_group"
+        },
+        "clip_group": {
+          "$ref": "#/$defs/clip_group"
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "favorite"
+      ],
+      "properties": {
+        "verdict": {
+          "description": "hold (LANE-FREE): a lane without a decision; it needs lane and nothing else. Sent only when review_lists lists lane_hold.",
+          "enum": [
+            "keep",
+            "delete",
+            "hold"
+          ]
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "Only meaningful with keep; the PC refuses favorite with delete."
+        },
+        "tags": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 6,
+          "items": {
+            "enum": [
+              "face",
+              "hands",
+              "anatomy",
+              "artifact",
+              "prompt_miss",
+              "needs_fix"
+            ]
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/review_id"
+          },
+          "uniqueItems": true
+        },
+        "note": {
+          "description": "REVIEW-LANES: the owner's words. The PC strips control characters and paths from it.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "lane": {
+          "description": "Only with keep.",
+          "$ref": "#/$defs/decision_lane"
+        },
+        "lists_revision": {
+          "description": "The revision of the review_lists body the phone rendered.",
+          "$ref": "#/$defs/sha256"
+        },
+        "pair": {
+          "$ref": "#/$defs/stage_pair"
+        },
+        "clip_review": {
+          "$ref": "#/$defs/clip_review"
+        }
+      },
+      "description": "REVIEW-LANES adds reasons, note, lane, lists_revision and pair, all optional; sent only by a phone that holds the PC's review_lists section from a gateway whose health lists review_lanes. The gateway checks shape only; the PC drops an unknown or misplaced id and records it. tags stays for older phones."
+    },
+    "clip_review": {
+      "description": "CLIP-REVIEW: how the owner rated a finished clip, sent only to a gateway whose health lists clip_ratings and for a PC whose review_lists says clip_ratings. Unset members are absent. action means whether the asked-for action happened; best marks the best of a variant group.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v"
+      ],
+      "properties": {
+        "v": {
+          "type": "integer",
+          "const": 1
+        },
+        "motion": {
+          "enum": [
+            "good",
+            "bad"
+          ]
+        },
+        "action": {
+          "enum": [
+            "yes",
+            "partly",
+            "no"
+          ]
+        },
+        "prompt": {
+          "enum": [
+            "good",
+            "bad"
+          ]
+        },
+        "identity": {
+          "enum": [
+            "good",
+            "bad"
+          ]
+        },
+        "group": {
+          "$ref": "#/$defs/short_digest"
+        },
+        "best": {
+          "type": "boolean"
+        },
+        "group_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        }
+      }
+    },
+    "action_name": {
+      "enum": {
+        "$declared": "action_names"
+      }
+    },
+    "action_request": {
+      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away. PHONE-REWORK-KNOBS: the rework actions (fix_face, fix_hands, fix_both, another_model, aspect_ratio) may carry settings on prepare or queue: the values the owner changed, keyed as the PC's action_settings list them. Absent means the action as it always was. PHONE-CONTROL: any action may carry settings (up to 40 keys), settings_version, recipe, variants and assist on prepare or queue; the PC refuses what an action does not offer. prompt_edit and rerun_clip are reserved and answered action_unavailable/control_unavailable until their package lands. PHONE-MOTION PM-3: follow_motion is for an image or a video item, takes its settings (motion_asset, align, frame, frame_s, duration_seconds, prompt, preset, seed, smooth) and variants, may be queued while the PC is away, and is sent only to a gateway whose health lists follow_motion; its refusals carry result.follow_motion. PHONE-BATCH PB-3a: fix_face, fix_hands and fix_both may carry batch on prepare or queue (the phone's own one request per picture, with a reference shared by the whole selection); sent only to a gateway whose health lists phone_batch. PB-3b: prompt_edit may carry it too, with word edits in settings; sent only to a gateway whose health lists batch_tweak. A prompt_edit prepare's receipt.settings then carries, beside each of the positive and negative descriptors' recorded value, the preview: the prompt the edits make of this picture's own. PHONE-STORYBOARD: storyboard_from_image (an image item), storyboard_from_clip and branch_take (video items) take an optional text (a title; for branch_take what happens next instead), in prepare and confirm only, and are sent by a page whose gateway knows them. The two storyboard_from actions queue nothing: their receipt carries result with the saved Storyboard. branch_take queues one sibling of the take that made the clip, and is refused not_a_take for any other clip. PHONE-RERUN: replay_job is for a finished image item. With no settings it is a Replay, the stored recipe as a new linked job; with steps, cfg or seed it is a Variation. It may be queued while the PC is away, is sent only to a gateway whose health lists replay_job, and is refused not_registered, with result.replay_job.why, when the recorded model or workflow version is no longer registered.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "params"
+      ],
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/action_name"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "step"
+          ],
+          "properties": {
+            "step": {
+              "enum": [
+                "prepare",
+                "confirm",
+                "queue"
+              ]
+            },
+            "count": {
+              "description": "more_like_this only, on prepare or queue: how many new seeds.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            },
+            "prepared_record": {
+              "$ref": "#/$defs/uuid"
+            },
+            "summary_revision": {
+              "$ref": "#/$defs/sha256"
+            },
+            "choice": {
+              "description": "another_model and aspect_ratio only, on prepare or queue: one id from the action_choices the PC listed. Without it the PC answers with the list.",
+              "$ref": "#/$defs/choice_id"
+            },
+            "text": {
+              "description": "prompt_tweak (required: words added to the prompt), make_video (optional: the motion prompt) continue_clip (optional: what happens next), storyboard_from_image and storyboard_from_clip (optional: a title) and branch_take (optional: what happens instead) only, on prepare or queue. One line of plain text; the PC scrubs anything it shows back.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+            },
+            "settings": {
+              "$ref": "#/$defs/settings_values"
+            },
+            "settings_version": {
+              "$ref": "#/$defs/settings_version"
+            },
+            "recipe": {
+              "$ref": "#/$defs/recipe_ref"
+            },
+            "variants": {
+              "$ref": "#/$defs/variants"
+            },
+            "assist": {
+              "$ref": "#/$defs/assist_ref"
+            },
+            "batch": {
+              "$ref": "#/$defs/action_batch_ref"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "step": {
+                    "const": "confirm"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "prepared_record",
+                  "summary_revision"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "count"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "choice"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "text"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "settings"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "settings_version"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "recipe"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "variants"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "assist"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "batch"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "prepared_record"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "summary_revision"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "not": {
+                  "const": "more_like_this"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "not": {
+                  "required": [
+                    "count"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "not": {
+                  "enum": {
+                    "$declared": "choice_actions"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "not": {
+                  "required": [
+                    "choice"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "not": {
+                  "enum": {
+                    "$declared": "text_actions"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "not": {
+                  "required": [
+                    "text"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "prompt_tweak"
+              },
+              "params": {
+                "properties": {
+                  "step": {
+                    "enum": [
+                      "prepare",
+                      "queue"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "required": [
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "enum": {
+                  "$declared": "choice_actions"
+                }
+              },
+              "params": {
+                "properties": {
+                  "step": {
+                    "const": "queue"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "required": [
+                  "choice"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "enum": {
+                  "$declared": "shown_actions"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "properties": {
+                  "step": {
+                    "enum": [
+                      "prepare",
+                      "confirm"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "action_warning": {
+      "description": "One N1 policy warning as the PC shows it (S12): PC-authored text, scrubbed of paths, rendered as text only.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "subject",
+        "title"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,64}$"
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "fix": {
+          "type": "string",
+          "maxLength": 800
+        }
+      }
+    },
+    "action_summary": {
+      "description": "PC to gateway, inside an acknowledgement receipt: the one-screen summary of what an action would queue (RG-140). The phone shows it before Queue; 'revision' fingerprints everything shown plus the compiled recipe without ids and seeds.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "revision",
+        "title",
+        "lines",
+        "job_count",
+        "queue_position",
+        "warnings",
+        "expires_at"
+      ],
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/action_name"
+            },
+            {
+              "$ref": "#/$defs/control_name"
+            }
+          ]
+        },
+        "revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "lines": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "changes": {
+          "description": "PHONE-REWORK-KNOBS (PHONE-CONTROL 5.5): one entry a changed setting, shown as 'label from → to' ('label: + to' when from is empty: added words). note only when it says something. The revision fingerprints them.",
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "label",
+              "from",
+              "to"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,40}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "from": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "to": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "note": {
+                "enum": [
+                  "clamped",
+                  "policy_owned",
+                  "not_applied",
+                  "from_recipe",
+                  "from_ai"
+                ]
+              }
+            }
+          }
+        },
+        "settings_resolved": {
+          "description": "Per rework setting, what the source picture was made with (source 'recorded'), or else what the PC will use, from its desktop settings or the backend's default. Shown, and fingerprinted by revision.",
+          "type": "object",
+          "maxProperties": 40,
+          "propertyNames": {
+            "pattern": "^[a-z0-9_]{1,40}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "value",
+              "source"
+            ],
+            "properties": {
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "source": {
+                "enum": [
+                  "recorded",
+                  "desktop",
+                  "default"
+                ]
+              }
+            }
+          }
+        },
+        "job_count": {
+          "description": "A transport bound, not a quota.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "queue_position": {
+          "enum": [
+            "next",
+            "last",
+            "none"
+          ]
+        },
+        "warnings": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/action_warning"
+          }
+        },
+        "expires_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "choice_id": {
+      "description": "An option id the PC made (RG-140 slice 2): a checkpoint's id or an aspect ratio such as 2x3. Never a path.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+    },
+    "action_choices": {
+      "description": "PC to gateway, inside an acknowledgement receipt (RG-140 slice 2): what the phone may pick for another_model (the PC's checkpoints) or aspect_ratio. Labels are PC-written and scrubbed of paths; 'current' marks the image's own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "items"
+      ],
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/action_name"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/choice_id"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "current": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "selected": {
+          "$ref": "#/$defs/choice_id"
+        }
+      }
+    },
+    "setting_descriptor": {
+      "description": "One setting a phone may change on a rework (PHONE-REWORK-KNOBS). The phone renders the kinds it knows (number, integer, choice, seed, text), ignores any other kind or member, and sends only what the owner changed, so a new control needs no phone change.",
+      "type": "object",
+      "required": [
+        "key",
+        "label",
+        "kind"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z]{1,20}$"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_length": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4000
+        },
+        "choices": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "label"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+                  },
+                  "warnings": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 19
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "description": "Choice entries are {id, label, warnings} objects (the choice_catalog model shape); a plain string is its own id and label, and the phone accepts both."
+        },
+        "default": {
+          "description": "What this image's job would use now; absent in the catalog, which names no image.",
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 80
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "default_label": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "help": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "group": {
+          "enum": [
+            "basic",
+            "advanced"
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 20
+        }
+      }
+    },
+    "action_settings": {
+      "description": "What one rework action lets the phone change. In an acknowledgement receipt it carries the image's own current values; in the choice_catalog it carries none. Sent only to a gateway that lists the rework_settings feature.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "settings_version",
+        "settings"
+      ],
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/action_name"
+            },
+            {
+              "$ref": "#/$defs/control_name"
+            }
+          ]
+        },
+        "settings_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "hint": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "settings": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/setting_descriptor"
+          }
+        }
+      }
+    },
+    "outbox_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_id",
+        "idempotency_key",
+        "device_id",
+        "created_at",
+        "kind"
+      ],
+      "properties": {
+        "record_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{16,128}$"
+        },
+        "device_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "target": {
+          "$ref": "#/$defs/item_ref"
+        },
+        "kind": {
+          "enum": [
+            "decision",
+            "action_request",
+            "admin_request",
+            "control_request"
+          ]
+        },
+        "decision": {
+          "$ref": "#/$defs/decision"
+        },
+        "action_request": {
+          "$ref": "#/$defs/action_request"
+        },
+        "admin_request": {
+          "$ref": "#/$defs/admin_request"
+        },
+        "control_request": {
+          "$ref": "#/$defs/control_request"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "decision"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "decision",
+              "target"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "action_request"
+                  ]
+                },
+                {
+                  "required": [
+                    "admin_request"
+                  ]
+                },
+                {
+                  "required": [
+                    "control_request"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "action_request"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "action_request",
+              "target"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "decision"
+                  ]
+                },
+                {
+                  "required": [
+                    "admin_request"
+                  ]
+                },
+                {
+                  "required": [
+                    "control_request"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "admin_request"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "admin_request"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "target"
+                  ]
+                },
+                {
+                  "required": [
+                    "decision"
+                  ]
+                },
+                {
+                  "required": [
+                    "action_request"
+                  ]
+                },
+                {
+                  "required": [
+                    "control_request"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "control_request"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "control_request"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "target"
+                  ]
+                },
+                {
+                  "required": [
+                    "decision"
+                  ]
+                },
+                {
+                  "required": [
+                    "action_request"
+                  ]
+                },
+                {
+                  "required": [
+                    "admin_request"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Gateway to PC: one phone request. Decisions and action requests name an item target; an admin_request (LAUNCH-UPDATE-2) has none. A control_request (PHONE-CONTROL) names what it is about inside control_request.target."
+    },
+    "outbox_page": {
+      "description": "Gateway to PC, in reply to the PC's list request: pending records in creation order.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "records"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "outbox_page"
+        },
+        "records": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/outbox_record"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "enrolled_devices": {
+          "description": "Devices enrolled from pairing offers since the PC's last acknowledgement, so the desktop can list and revoke them.",
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "device_id",
+              "offer_id",
+              "enrolled_at"
+            ],
+            "properties": {
+              "device_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{8,64}$"
+              },
+              "offer_id": {
+                "$ref": "#/$defs/uuid"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "enrolled_at": {
+                "$ref": "#/$defs/timestamp"
+              },
+              "last_seen_at": {
+                "description": "When the phone last made an authenticated request, to the hour. Sent only to a PC that asks with ?device_fields=last_seen_at; absent when the phone has made none.",
+                "$ref": "#/$defs/timestamp"
+              }
+            }
+          }
+        }
+      }
+    },
+    "acknowledgement": {
+      "description": "PC to gateway: the authoritative outcome of one outbox record. The gateway purges nothing before this arrives (S9).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "record_id",
+        "outcome",
+        "acknowledged_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "acknowledgement"
+        },
+        "record_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "outcome": {
+          "enum": [
+            "applied",
+            "refused",
+            "duplicate"
+          ]
+        },
+        "reason_code": {
+          "enum": [
+            "digest_mismatch",
+            "unknown_item",
+            "revoked_device",
+            "not_granted",
+            "invalid_record",
+            "favorite_with_delete",
+            "archive_failed",
+            "admission_refused",
+            "summary_changed",
+            "action_unavailable",
+            "prepare_required",
+            "already_decided",
+            "invalid_request",
+            "remote_update_disabled",
+            "update_unavailable",
+            "update_in_progress",
+            "rate_limited",
+            "request_expired",
+            "wrong_branch",
+            "wrong_upstream",
+            "origin_mismatch",
+            "dirty_checkout",
+            "fetch_failed",
+            "git_failed",
+            "target_moved",
+            "already_current",
+            "not_fast_forward",
+            "not_github_signed",
+            "github_unavailable",
+            "environment_drift",
+            "queue_unavailable",
+            "busy_timeout",
+            "updater_failed",
+            "updater_lost",
+            "old_app_did_not_exit",
+            "checkout_changed",
+            "merge_failed",
+            "rolled_back",
+            "rollback_failed"
+          ]
+        },
+        "receipt": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "review_evidence_id": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "archived": {
+              "type": "boolean"
+            },
+            "job_ids": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "choices": {
+              "$ref": "#/$defs/action_choices"
+            },
+            "action_summary": {
+              "$ref": "#/$defs/action_summary"
+            },
+            "settings": {
+              "$ref": "#/$defs/action_settings"
+            },
+            "detail": {
+              "description": "Why an action could not be prepared or admitted, as a closed code (never compiler text, which can name paths).",
+              "enum": [
+                "not_an_image",
+                "source_changed",
+                "provenance_unverified",
+                "clip_job_unfinished",
+                "clip_job_unknown",
+                "clip_not_generated",
+                "recipe_not_variable",
+                "model_unavailable",
+                "not_registered",
+                "model_family_refused",
+                "adetailer_unavailable",
+                "detector_unavailable",
+                "operation_unsupported",
+                "not_a_take",
+                "choice_unavailable",
+                "no_change",
+                "prompt_required",
+                "setting_unknown",
+                "setting_invalid",
+                "attest_required",
+                "settings_stale",
+                "control_unavailable",
+                "assist_unavailable",
+                "size_unsupported",
+                "video_unavailable",
+                "app_busy",
+                "app_shutting_down",
+                "compile_failed"
+              ]
+            },
+            "update": {
+              "$ref": "#/$defs/update_receipt"
+            },
+            "job_ids_truncated": {
+              "type": "boolean"
+            },
+            "result": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "$declared": "results"
+              }
+            }
+          }
+        },
+        "acknowledged_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "refused"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reason_code"
+            ]
+          }
+        }
+      ]
+    },
+    "immich_receipt": {
+      "description": "Gateway to PC (listed with the outbox): the result of uploading a kept item to Immich (D3). Idempotent by Immich checksum.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "record_id",
+        "item",
+        "status",
+        "at"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "immich_receipt"
+        },
+        "record_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "item": {
+          "$ref": "#/$defs/item_ref"
+        },
+        "status": {
+          "enum": [
+            "uploaded",
+            "duplicate",
+            "failed"
+          ]
+        },
+        "immich_asset_id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "album": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "favorite": {
+          "type": "boolean"
+        },
+        "error_code": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "lane_album": {
+          "description": "REVIEW-LANES: the Gallery album (the decision's lane.album) the asset was also added to, or with immich_album_refused the one that was refused. album stays the run album.",
+          "type": "string",
+          "maxLength": 80
+        }
+      }
+    },
+    "device_revocation": {
+      "description": "PC to gateway: revoke a device enrolled from this desktop (S11). The gateway can also revoke locally.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "device_id",
+        "revoked_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "device_revocation"
+        },
+        "device_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
+        },
+        "revoked_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "pairing_offer": {
+      "description": "PC to gateway: a single-use phone enrollment offer (D5, S1). The desktop shows the code; only its salted hash is sent. The gateway enforces expiry and an attempt cap, then reports the enrolled device id in the next outbox page's device list or by refusal. The 'admin' scope (LAUNCH-UPDATE-2, D2) is only ever in an offer the desktop creates for remote update.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "offer_id",
+        "code_salt",
+        "code_sha256",
+        "scopes",
+        "expires_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "pairing_offer"
+        },
+        "offer_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "code_salt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "code_sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "sha256(code_salt || code) in lowercase hex."
+        },
+        "scopes": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "review",
+              "queue",
+              "admin"
+            ]
+          }
+        },
+        "device_label": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "expires_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      }
+    },
+    "commit_sha": {
+      "description": "A full Git commit id of StableNew's repository, lowercase.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "deploy_request": {
+      "description": "PC to gateway (DEPLOY-2): deploy this commit of main to the gateway. The gateway only hands the commit id to its root deployer, which checks with GitHub that it is a signed merge on main and newer than the deployed commit. Refused while the console switch is off.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "request_id",
+        "target_sha",
+        "requested_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "deploy_request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "target_sha": {
+          "$ref": "#/$defs/commit_sha"
+        },
+        "requested_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "deploy_status": {
+      "description": "Gateway to PC (DEPLOY-2): the console switch, the deployed commit, a request still waiting for the deployer, and the deployer's last result (outcome running while it works).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "remote_deploy",
+        "deployed_commit",
+        "pending",
+        "last"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "deploy_status"
+        },
+        "remote_deploy": {
+          "enum": [
+            "enabled",
+            "disabled"
+          ]
+        },
+        "deployed_commit": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/commit_sha"
+            }
+          ]
+        },
+        "pending": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "request_id",
+                "target_sha"
+              ],
+              "properties": {
+                "request_id": {
+                  "$ref": "#/$defs/uuid"
+                },
+                "target_sha": {
+                  "$ref": "#/$defs/commit_sha"
+                }
+              }
+            }
+          ]
+        },
+        "last": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "action",
+                "request_id",
+                "target",
+                "old_commit",
+                "new_commit",
+                "outcome",
+                "schema_changed",
+                "finished_at"
+              ],
+              "properties": {
+                "action": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "enum": [
+                        "deploy",
+                        "rollback"
+                      ]
+                    }
+                  ]
+                },
+                "request_id": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/uuid"
+                    }
+                  ]
+                },
+                "target": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/commit_sha"
+                    }
+                  ]
+                },
+                "old_commit": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/commit_sha"
+                    }
+                  ]
+                },
+                "new_commit": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/commit_sha"
+                    }
+                  ]
+                },
+                "outcome": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[a-z_]{1,40}$"
+                    }
+                  ]
+                },
+                "schema_changed": {
+                  "type": "boolean"
+                },
+                "finished_at": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/timestamp"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "admin_request": {
+      "description": "LAUNCH-UPDATE-2: a remote update request from a phone holding the 'admin' grant. It names only the origin/main commit the phone was shown (D3); the PC fetches origin itself, refuses 'target_moved' when origin/main is any other commit and runs its own preflight. No ref, path, remote or option comes from it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "expected_sha"
+      ],
+      "properties": {
+        "action": {
+          "enum": [
+            "update_and_restart"
+          ]
+        },
+        "expected_sha": {
+          "$ref": "#/$defs/commit_sha"
+        }
+      }
+    },
+    "update_reason": {
+      "description": "Why a live update did not happen or what it ended as (LAUNCH-UPDATE reason codes).",
+      "enum": [
+        "invalid_request",
+        "remote_update_disabled",
+        "update_unavailable",
+        "update_in_progress",
+        "rate_limited",
+        "request_expired",
+        "wrong_branch",
+        "wrong_upstream",
+        "origin_mismatch",
+        "dirty_checkout",
+        "fetch_failed",
+        "git_failed",
+        "target_moved",
+        "already_current",
+        "not_fast_forward",
+        "not_github_signed",
+        "github_unavailable",
+        "environment_drift",
+        "queue_unavailable",
+        "busy_timeout",
+        "updater_failed",
+        "updater_lost",
+        "old_app_did_not_exit",
+        "checkout_changed",
+        "merge_failed",
+        "rolled_back",
+        "rollback_failed"
+      ]
+    },
+    "update_receipt": {
+      "description": "PC to gateway: the outcome of one live update, in an acknowledgement receipt and as the last result in pc_status. Commit ids and closed codes only, never Git or launcher text. 'health' is the updater's start check of the new app: 'unconfirmed' means it was started but did not report in within the wait.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "applied",
+            "refused",
+            "already_current"
+          ]
+        },
+        "reason_code": {
+          "$ref": "#/$defs/update_reason"
+        },
+        "source": {
+          "enum": [
+            "desktop",
+            "remote"
+          ]
+        },
+        "old_sha": {
+          "$ref": "#/$defs/commit_sha"
+        },
+        "new_sha": {
+          "$ref": "#/$defs/commit_sha"
+        },
+        "target_sha": {
+          "$ref": "#/$defs/commit_sha"
+        },
+        "health": {
+          "enum": [
+            "confirmed",
+            "unconfirmed",
+            "exited"
+          ]
+        },
+        "finished_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "pc_status": {
+      "description": "PC to gateway (LAUNCH-UPDATE-2, D3): the PC's checkout and queue state, so an admin phone can offer 'Update to <sha>'. Commit ids and counts only: no paths, no commit text, no job names. The gateway keeps the latest one and shows it only to devices holding the 'admin' grant.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "published_at",
+        "checkout",
+        "queue",
+        "remote_update_enabled",
+        "update"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "pc_status"
+        },
+        "published_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "checkout": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "head_sha": {
+              "$ref": "#/$defs/commit_sha"
+            },
+            "origin_main_sha": {
+              "$ref": "#/$defs/commit_sha"
+            },
+            "commits_behind": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "fetched_at": {
+              "$ref": "#/$defs/timestamp"
+            }
+          }
+        },
+        "queue": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "queued"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "idle",
+                "running",
+                "paused",
+                "held",
+                "unknown"
+              ]
+            },
+            "queued": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          }
+        },
+        "remote_update_enabled": {
+          "type": "boolean"
+        },
+        "notices": {
+          "description": "Short lines the phone shows every owner (feature pc_notices), for example that the daily backup has stayed on C: for over 48 hours. At most 3, no paths to files.",
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "update": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "idle",
+                "in_progress"
+              ]
+            },
+            "phase": {
+              "enum": [
+                "checking",
+                "waiting_for_job",
+                "restarting"
+              ]
+            },
+            "record_id": {
+              "$ref": "#/$defs/uuid"
+            }
+          }
+        },
+        "last_result": {
+          "$ref": "#/$defs/update_receipt"
+        }
+      }
+    },
+    "rating_id": {
+      "description": "A rating task id chosen on the PC (RG-170). Never a path.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,63}$"
+    },
+    "rating_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,40}$"
+    },
+    "rating_criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "criterion_id",
+        "label",
+        "type",
+        "required"
+      ],
+      "properties": {
+        "criterion_id": {
+          "$ref": "#/$defs/rating_key"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "type": {
+          "enum": [
+            "choice",
+            "score",
+            "rank",
+            "enum",
+            "setup"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "scope": {
+          "description": "RG-RANK: 'clip' marks a ranking's per-picture criterion (reject, anatomy or adherence; an optional enum). Absent means item. Only a per-picture criterion may offer a single option; the gateway checks the rest.",
+          "enum": [
+            "item",
+            "clip"
+          ]
+        },
+        "options": {
+          "description": "At most 8, and 9 in a 'probe' form, which the gateway checks.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 9,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "value",
+              "label"
+            ],
+            "properties": {
+              "value": {
+                "$ref": "#/$defs/rating_key"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "recommended": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "rating_clip": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "clip_id",
+        "label",
+        "media"
+      ],
+      "properties": {
+        "clip_id": {
+          "$ref": "#/$defs/rating_key"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "media": {
+          "$ref": "#/$defs/media_variant"
+        }
+      }
+    },
+    "rating_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "item_id"
+      ],
+      "properties": {
+        "item_id": {
+          "$ref": "#/$defs/rating_key"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "reference": {
+          "$ref": "#/$defs/media_variant"
+        },
+        "checklist": {
+          "description": "RG-RANK: up to 6 lines the owner checks each picture of a ranking against; shown once above the grid.",
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "clips": {
+          "description": "At most 16 in a 'probe' form, else 12 for a ranking (RG-RANK) and 6 for any other kind, which the gateway checks.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/rating_clip"
+          }
+        }
+      }
+    },
+    "rating_task": {
+      "description": "PC to gateway (RG-170): one rating sitting or feedback question. Opaque ids and SHA-256 media only; no paths, file names or arm identities. Sent only to a gateway whose health lists 'rating_tasks'.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "task_id",
+        "title",
+        "kind",
+        "state",
+        "created_at",
+        "criteria",
+        "items"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "rating_task"
+        },
+        "task_id": {
+          "$ref": "#/$defs/rating_id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "kind": {
+          "enum": [
+            "pairs",
+            "scores",
+            "ranking",
+            "choice"
+          ]
+        },
+        "state": {
+          "enum": [
+            "open",
+            "done",
+            "withdrawn"
+          ]
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "follow_up_of": {
+          "$ref": "#/$defs/rating_id"
+        },
+        "form": {
+          "description": "LEARN-PHONE-PROBE: 'probe' is a choice sitting reviewing a compatibility probe, with the larger limits. Sent only to a gateway whose health lists 'probe_review'. MOVE-B2: 'setup' is a choice sitting whose answers are drawn movement setups, sent only when health lists 'movement_setup'.",
+          "enum": [
+            "probe",
+            "setup"
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "criteria": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/rating_criterion"
+          }
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 60,
+          "items": {
+            "$ref": "#/$defs/rating_item"
+          }
+        }
+      }
+    },
+    "rating_answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "item_id",
+        "clip_id",
+        "values"
+      ],
+      "properties": {
+        "item_id": {
+          "$ref": "#/$defs/rating_key"
+        },
+        "clip_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{0,40}$"
+        },
+        "values": {
+          "type": "object",
+          "maxProperties": 16
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    },
+    "rating_submission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "submission_id",
+        "task_id",
+        "device_id",
+        "created_at",
+        "answers"
+      ],
+      "properties": {
+        "submission_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "task_id": {
+          "$ref": "#/$defs/rating_id"
+        },
+        "device_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "answers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 780,
+          "items": {
+            "$ref": "#/$defs/rating_answer"
+          }
+        }
+      }
+    },
+    "rating_submission_page": {
+      "description": "Gateway to PC (RG-170): submitted ratings the PC has not answered yet. Requests the PC validates, applies or refuses.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "submissions"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "rating_submission_page"
+        },
+        "submissions": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/rating_submission"
+          }
+        }
+      }
+    },
+    "rating_reveal_table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "columns",
+        "rows"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 60
+          }
+        },
+        "rows": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 120
+            }
+          }
+        }
+      }
+    },
+    "rating_acknowledgement": {
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "outcome"
+            ],
+            "properties": {
+              "outcome": {
+                "const": "refused"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reason_code"
+            ]
+          }
+        }
+      ],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "submission_id",
+        "outcome",
+        "acknowledged_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "rating_acknowledgement"
+        },
+        "submission_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "outcome": {
+          "enum": [
+            "applied",
+            "refused"
+          ]
+        },
+        "acknowledged_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "reason_code": {
+          "enum": [
+            "already_rated",
+            "clip_changed",
+            "unknown_task",
+            "revoked_device",
+            "not_granted",
+            "invalid_record",
+            "write_failed"
+          ]
+        },
+        "reveal": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/rating_reveal_table"
+          }
+        }
+      }
+    },
+    "choice_catalog": {
+      "description": "PC to gateway (RG-160): exactly what the phone may choose, so it can make a request while the PC is away. Names and warning text only: no paths. The gateway keeps the latest one, shows it only to a phone with the queue grant and decides nothing from it: the PC checks every choice again when the request arrives. Sent only to a gateway that lists the deferred_actions feature.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "published_at",
+        "models",
+        "warnings",
+        "ratios",
+        "video",
+        "image_backend_ready",
+        "truncated"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "choice_catalog"
+        },
+        "published_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "models": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "warnings"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/choice_id"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[^\\\\/\\u0000-\\u001f\\u007f]+$"
+              },
+              "warnings": {
+                "description": "Indexes into the catalog's warnings.",
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 19
+                }
+              }
+            }
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "title"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,64}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "pattern": "^[^\\\\\\u0000-\\u001f\\u007f]+$"
+              },
+              "why": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "pattern": "^[^\\\\\\u0000-\\u001f\\u007f]+$"
+              },
+              "fix": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "pattern": "^[^\\\\\\u0000-\\u001f\\u007f]+$"
+              }
+            }
+          }
+        },
+        "ratios": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/choice_id"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[^\\\\/\\u0000-\\u001f\\u007f]+$"
+              }
+            }
+          }
+        },
+        "video": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "available"
+          ],
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[^\\\\/\\u0000-\\u001f\\u007f]+$"
+            }
+          }
+        },
+        "models_as_of": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "image_backend_ready": {
+          "type": "boolean"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "settings_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "actions": {
+          "description": "PHONE-REWORK-KNOBS: what each rework lets the phone change, for a request made while the PC is away. Sent only to a gateway that lists the rework_settings feature.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/action_settings"
+          }
+        }
+      }
+    },
+    "settings_values": {
+      "description": "{key: value} for keys of a published descriptor set. Shape and size only: the PC refuses an unknown key (setting_unknown) or a wrong value (setting_invalid), clamps one outside its bounds, and uses text only as prompt text.",
+      "type": "object",
+      "maxProperties": 40,
+      "propertyNames": {
+        "pattern": "^[a-z0-9_]{1,40}$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string",
+            "maxLength": 4000
+          },
+          {
+            "type": "number",
+            "minimum": -1000000000000000000,
+            "maximum": 1000000000000000000
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      }
+    },
+    "settings_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "recipe_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revision"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      }
+    },
+    "assist_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "suggestion_id"
+      ],
+      "properties": {
+        "suggestion_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
+        }
+      }
+    },
+    "action_batch_ref": {
+      "description": "PHONE-BATCH PB-3a: the phone batch a fix_face, fix_hands or fix_both belongs to, on prepare or queue only. id is a lower-case UUID the phone made for the whole selection; index is this picture's zero-based place in it and count how many pictures were selected. The PC compiles the fixes of one id as one Review batch (History shows one) and records the reference in each job's phone_control provenance. Sent only to a gateway whose health lists phone_batch. PB-3b: prompt_edit may carry it too, with the word edits of Tweak prompt in params.settings (replace_from, replace_to, remove, add, negative_add: text, applied by the PC to each picture's own prompt); the PC then records the group the results arrive in (phone_batch: schema stablenew.phone-batch.v1, batch_id, name) and sends it as the item's batch. Sent only to a gateway whose health lists batch_tweak. BATCH-CONTINUE: continue_clip and rerun_clip (a clip's Continue and Again with changes) may carry it too, one request per clip with the sheet's settings in params.settings; an Again batch is queued as one named Review batch, and a Continue batch records the reference only in each job's phone provenance. Sent only to a gateway whose health lists batch_clips.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "index",
+        "count"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 49
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        }
+      }
+    },
+    "variants": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "values"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "values": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "number",
+                "minimum": -1000000000000000000,
+                "maximum": 1000000000000000000
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "control_name": {
+      "enum": {
+        "$declared": "control_names"
+      }
+    },
+    "control_target": {
+      "description": "What a control is about, as opaque ids the PC resolves against its own current lists. Never a path.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pack",
+            "digest"
+          ],
+          "properties": {
+            "pack": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            "digest": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "recipe"
+          ],
+          "properties": {
+            "recipe": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "item"
+          ],
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/item_ref"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "job"
+          ],
+          "properties": {
+            "job": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "proposal"
+          ],
+          "properties": {
+            "proposal": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "batch"
+          ],
+          "properties": {
+            "batch": {
+              "description": "PHONE-BATCH PB-5: the id of a batch the phone made (the reference of a batched fix or Tweak prompt, or the batch_id of a Make clips receipt or batch group). IG-5: for queue_op hold and resume, the id of an idle-GPU inbox batch (lower-case letters, digits, dot, underscore, dash); the PC holds cancel to the first form.",
+              "type": "string",
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                },
+                {
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lane",
+            "items"
+          ],
+          "properties": {
+            "lane": {
+              "$ref": "#/$defs/review_id"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/item_ref"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/item_ref"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          }
+        }
+      ]
+    },
+    "control_request": {
+      "description": "PHONE-CONTROL 5.3: an item-less phone request (a control), with the same steps, receipts and read-back as action_request. Each control has its own params definition; the PC checks everything again.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "control",
+        "target",
+        "params"
+      ],
+      "properties": {
+        "control": {
+          "$ref": "#/$defs/control_name"
+        },
+        "target": {
+          "$ref": "#/$defs/control_target"
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "allOf": {
+        "$declared": "control_branches"
+      }
+    },
+    "setting_set": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target",
+        "settings_version",
+        "settings"
+      ],
+      "properties": {
+        "target": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/action_name"
+            },
+            {
+              "$ref": "#/$defs/control_name"
+            }
+          ]
+        },
+        "settings_version": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "hint": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "settings": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/setting_descriptor"
+              },
+              {
+                "properties": {
+                  "label": {
+                    "pattern": "^[^\\\\/]*$"
+                  },
+                  "choices": {
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[^\\\\/]*$"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "pattern": "^[^\\\\/]*$"
+                            },
+                            "label": {
+                              "pattern": "^[^\\\\/]*$"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "pack_label": {
+      "description": "PHONE-CONTROL P3: a pack's or row's short name: plain text, never a path.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\\\/\\u0000-\\u001f\\u007f]+$"
+    },
+    "catalog_section": {
+      "description": "PC to gateway (PHONE-CONTROL 5.1), and gateway to phone with received_at added: one part of what the phone may choose. revision is the SHA-256 of the canonical body; at most 60 KiB. The body is checked against section_body_<the name before any slash>. Sent only to a gateway that lists the catalog_sections feature.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "name",
+        "revision",
+        "published_at",
+        "truncated",
+        "body"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "catalog_section"
+        },
+        "name": {
+          "type": "string",
+          "pattern": {
+            "$declared": "section_pattern"
+          }
+        },
+        "revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "published_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "body": {
+          "type": "object"
+        }
+      }
+    },
+    "review_id": {
+      "description": "REVIEW-LANES: an opaque, stable reason, lane or criterion id from the PC's review_lists.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,31}$"
+    },
+    "short_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "album_name": {
+      "description": "An Immich album name. Never a path.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "review_label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "decision_lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/review_id"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/action_name"
+            },
+            {
+              "const": "desk"
+            }
+          ]
+        },
+        "album": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/short_digest"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "$ref": "#/$defs/album_name"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "stage_pair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "role"
+      ],
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/short_digest"
+        },
+        "role": {
+          "enum": [
+            "chosen",
+            "superseded",
+            "both",
+            "neither"
+          ]
+        }
+      },
+      "description": "REVIEW-LANES: the stage group a decision belongs to. superseded is only valid with delete."
+    },
+    "stage_group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "order",
+        "of",
+        "role",
+        "stage_path"
+      ],
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/short_digest"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 4
+        },
+        "role": {
+          "enum": [
+            "final",
+            "earlier"
+          ]
+        },
+        "stage_path": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-z0-9_]+(\\+[a-z0-9_]+){0,7}$"
+        }
+      },
+      "description": "REVIEW-LANES: one of a job's stage versions of one picture. group is the first 16 hex of the SHA-256 of the job id and the name of the job's first image in the chain (a job with batch_size above one makes several groups). Sent only to a gateway whose health lists item_stage_group."
+    },
+    "clip_group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "order",
+        "of"
+      ],
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/short_digest"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 6
+        },
+        "varies": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        }
+      },
+      "description": "CLIP-REVIEW CR-3: this clip's place in a group of variants the PC formed (a phone variants batch, or a clip and its re-runs from one source image). group is the first 16 hex of the SHA-256 of the oldest member's job id, order the clip's place by age, of the group's size (at most six) and varies the short label of what differs (Seed 41). Sent only to a gateway whose health lists clip_groups. An item_sources entry carries it for an earlier member of a group a later clip joined; the gateway sets it only on an item with no group or the same group."
+    },
+    "lane_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "library_id",
+        "sha256",
+        "media",
+        "state",
+        "since"
+      ],
+      "properties": {
+        "library_id": {
+          "$ref": "#/$defs/library_id"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "media": {
+          "enum": [
+            "image",
+            "clip"
+          ]
+        },
+        "state": {
+          "enum": [
+            "waiting",
+            "started",
+            "done"
+          ]
+        },
+        "since": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "held": {
+          "description": "LANE-FREE: in the lane without a Keep or a Delete.",
+          "const": true
+        },
+        "favorite": {
+          "description": "LANE-FREE: kept as a Favourite, which a move keeps. Only to a gateway listing 'lane_hold'.",
+          "const": true
+        },
+        "action": {
+          "$ref": "#/$defs/review_id"
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/review_id"
+          }
+        },
+        "album": {
+          "$ref": "#/$defs/album_name"
+        },
+        "unavailable": {
+          "description": "Rework actions the PC refuses for this picture's own model: the phone shows them disabled. Only to a gateway listing 'lane_item_unavailable'.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "family",
+            "actions"
+          ],
+          "properties": {
+            "family": {
+              "$ref": "#/$defs/review_id"
+            },
+            "actions": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/review_id"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

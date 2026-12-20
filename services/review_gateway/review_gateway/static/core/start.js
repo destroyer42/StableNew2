@@ -5,6 +5,7 @@
 
 import { api } from "./api.js";
 import { section } from "./catalog.js";
+import { START_SECTIONS } from "./contract.js";
 import { addressOf, holdPage } from "./pages.js";
 import { beginStart, prime } from "./prime.js";
 import { heldScopes, setScopes } from "./session.js";
@@ -15,26 +16,6 @@ const SAVED_KEY = "rg.start"; // {address, sections, status, scopes}: what the l
 const SEEN_KEY = "rg.seen"; // the home screen's: section -> when this phone last opened it
 const LISTS = 500; // the size of the page the home screen reads (the gateway's bound)
 const FIRST_RUNS = 1; // the call's own first page of runs: no screen of home asks for it
-// The catalog sections the features read when they open (the gateway's CONTROL_SECTIONS).
-const SECTIONS = [
-  "settings",
-  "engines",
-  "packs",
-  "recipes",
-  "learning",
-  "learned",
-  "queue",
-  "motions",
-  "follow_engine",
-  "replay",
-  "engine_info",
-  "assist",
-  "ai_looks",
-  "pose_set",
-  "refpack",
-  "review_lists",
-  "lanes",
-];
 
 const homeAddress = () => addressOf("/api/sections", { ...readSetting(SEEN_KEY, {}), groups: "1" }, LISTS);
 const withoutClock = (status) => (status ? { ...status, now: undefined } : null);
@@ -56,7 +37,7 @@ function hold(data, saved) {
   if (data.status) prime("/api/status", data.status);
   if (data.catalog) prime("/api/catalog", data.catalog);
   if (data.controls) {
-    for (const name of SECTIONS) prime(`/api/catalog/${name}`, data.controls[name] ?? { $missing: 404 });
+    for (const name of START_SECTIONS) prime(`/api/catalog/${name}`, data.controls[name] ?? { $missing: 404 });
   }
   if (data.sections) prime(address, data.sections);
   const full = data.sections && !data.sections.unchanged ? data.sections : saved?.sections;
@@ -74,7 +55,7 @@ function hold(data, saved) {
 export function startUp(saved) {
   const query = new URLSearchParams({ ...readSetting(SEEN_KEY, {}), groups: "1", limit: String(FIRST_RUNS) });
   if (saved?.sections?.version) query.set("sections_version", saved.sections.version);
-  const controls = SECTIONS.map((name) => [name, section(name)?.revision])
+  const controls = START_SECTIONS.map((name) => [name, section(name)?.revision])
     .filter(([, revision]) => revision)
     .map(([name, revision]) => `${name}:${revision}`);
   if (controls.length) query.set("controls", controls.join(","));
