@@ -5,6 +5,8 @@ selected model target before the executable strings and the immutable NJR exist.
 `Intent -> Compiler -> immutable NJR -> JobService -> SQLite Queue/Repository -> PipelineRunner.run_njr -> Handler/Executor -> Artifact/History`.
 Execution Profile: Claude Code Sonnet 5.5 XHigh.
 
+Proposed next step: [pick the model first](../../work_packages/PACK-MODEL-FIRST_model_first_prompt_packs.md).
+
 ## Outcome
 
 **One authored PromptPack, many immutable target-specific NJRs.** The PromptPack is authored once and is never copied, saved or
