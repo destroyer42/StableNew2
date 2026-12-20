@@ -13,7 +13,7 @@ Modules: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.
 | Running a job | `src/pipeline/pipeline_runner.py` → `src/pipeline/executor.py` → `src/api/client.py` |
 | Operator Site, Output Library | `src/app/site_queue_bridge.py`; [Site](runbooks/stablenew_operator_site.md), [Library](runbooks/stablenew_output_library.md) |
 | Phone gateway (never imports `src/`) | `services/review_gateway/`, [living doc](Subsystems/ReviewGateway/REVIEW_GATEWAY.md), [runbook](runbooks/review_gateway.md), [real-phone checks](runbooks/phone_real_device_checklist.md) |
-| Phone: PC side, tests, deploy | `src/app/phone_control/`, `src/app/review_gateway_sync.py`, `tests/phone_e2e/`, `tools/review_gateway_promote.py` |
+| Phone: PC side, tests, deploy | [a new feature is declared here](schemas/phone_contract/README.md), `src/app/phone_control/`, `src/app/review_gateway_sync.py`, `tests/phone_e2e/`, `tools/review_gateway_promote.py` |
 | Update and restart | `src/app/live_update.py`, `scripts/update_and_restart.ps1`; [closed app](runbooks/live_update_headless.md) |
 | PromptPacks, matrix | `docs/Subsystems/PromptPacks/PROMPTPACKS_AND_PROMPTING.md`; `src/pipeline/prompt_pack_job_builder.py`, `src/randomizer/` |
 | Prompt adaptation | `src/prompting/`, `docs/Subsystems/Prompting/` |
