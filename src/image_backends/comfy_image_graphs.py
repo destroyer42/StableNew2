@@ -24,10 +24,13 @@ from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_20B_FP8_PROFILE_V2,
     QWEN_IMAGE_20B_FP8_PROFILE_V3,
     QWEN_IMAGE_20B_FP8_PROFILE_V4,
+    QWEN_IMAGE_20B_FP8_PROFILE_V5,
     QWEN_IMAGE_21_PROFILE_V1,
     QWEN_IMAGE_21_PROFILE_V2,
+    QWEN_IMAGE_21_PROFILE_V3,
     QWEN_IMAGE_21_TURBO_PROFILE_V1,
     QWEN_IMAGE_21_TURBO_PROFILE_V2,
+    QWEN_IMAGE_21_TURBO_PROFILE_V3,
     QwenImageProfile,
 )
 from src.image_backends.size_range import size_allowed
@@ -56,6 +59,8 @@ class GraphSlots:
     negative: str = ""
     #: A step count the profile admits; ``0`` takes the profile's own.
     steps: int = 0
+    #: ``(Comfy lora file name, weight)`` pairs, chained in order (only the graphs of a profile that takes LoRAs).
+    loras: tuple[tuple[str, float], ...] = ()
 
 
 def _common_nodes(profile: QwenImageProfile, slots: GraphSlots) -> dict[str, dict[str, Any]]:
@@ -168,6 +173,31 @@ def _qwen_image_t2i_fp8_v13(slots: GraphSlots) -> dict[str, dict[str, Any]]:
     """Graph 1.3.0 (profile v4): the 1.1.0 nodes; v4 admits sizes beyond the listed ones."""
 
     return _fp8_nodes(QWEN_IMAGE_20B_FP8_PROFILE_V4, slots)
+
+
+def _with_loras(
+    builder: Callable[[GraphSlots], dict[str, dict[str, Any]]],
+) -> Callable[[GraphSlots], dict[str, dict[str, Any]]]:
+    """``builder``'s nodes with a LoRA chain (``20+``) between the model loader and node ``2``; the same without one."""
+
+    def build(slots: GraphSlots) -> dict[str, dict[str, Any]]:
+        nodes = builder(slots)
+        model: list[Any] = nodes["2"]["inputs"]["model"]
+        for index, (lora_name, weight) in enumerate(slots.loras):
+            node_id = str(20 + index)
+            nodes[node_id] = {
+                "class_type": "LoraLoaderModelOnly",
+                "inputs": {
+                    "model": model,
+                    "lora_name": lora_name,
+                    "strength_model": float(weight),
+                },
+            }
+            model = [node_id, 0]
+        nodes["2"]["inputs"]["model"] = model
+        return nodes
+
+    return build
 
 
 def _fp8_nodes(p: QwenImageProfile, slots: GraphSlots) -> dict[str, dict[str, Any]]:
@@ -339,7 +369,12 @@ class ComfyImageGraph:
         vae: str = "",
         negative_prompt: str = "",
         steps: int | None = None,
+        loras: tuple[tuple[str, float], ...] = (),
     ) -> dict[str, Any]:
+        if len(loras) > self.profile.max_loras:
+            raise ComfyImageGraphError(
+                f"{self.profile.display_name} v{self.profile.version} takes at most {self.profile.max_loras} LoRAs"
+            )
         if steps is not None and not self.profile.steps_allowed(steps):
             raise ComfyImageGraphError(
                 f"{self.profile.display_name} steps {steps!r} are not a step count this version runs"
@@ -373,6 +408,7 @@ class ComfyImageGraph:
                 vae,
                 negative_prompt,
                 steps or 0,
+                tuple(loras),
             )
         )
 
@@ -387,7 +423,9 @@ class ComfyImageGraph:
 
     def _template(self) -> dict[str, Any]:
         width, height = self.profile.geometries[0]
-        return self.builder(GraphSlots("<prompt>", 0, width, height, "<prefix>"))
+        # One LoRA where the profile takes any, so the pinned template covers every node class the graph can contain.
+        loras = (("<lora>", 1.0),) if self.profile.max_loras else ()
+        return self.builder(GraphSlots("<prompt>", 0, width, height, "<prefix>", loras=loras))
 
     def reference(self) -> dict[str, str]:
         return {
@@ -479,6 +517,22 @@ QWEN_IMAGE_21_TURBO_T2I_V11 = ComfyImageGraph(
 QWEN_IMAGE_20B_FP8_T2I_V13 = ComfyImageGraph(
     "qwen_image_20b_fp8_t2i", "1.3.0", QWEN_IMAGE_20B_FP8_PROFILE_V4, _qwen_image_t2i_fp8_v13
 )
+# IMG-LORA-FAMILIES 2: the same nodes plus the LoRA chain. The 20B builder reads v4's values, which v5 keeps unchanged.
+QWEN_IMAGE_21_T2I_V12 = ComfyImageGraph(
+    "qwen_image_21_t2i", "1.2.0", QWEN_IMAGE_21_PROFILE_V3, _with_loras(_qwen_image_21_t2i)
+)
+QWEN_IMAGE_21_TURBO_T2I_V12 = ComfyImageGraph(
+    "qwen_image_21_turbo_t2i",
+    "1.2.0",
+    QWEN_IMAGE_21_TURBO_PROFILE_V3,
+    _with_loras(_qwen_image_21_turbo_t2i),
+)
+QWEN_IMAGE_20B_FP8_T2I_V14 = ComfyImageGraph(
+    "qwen_image_20b_fp8_t2i",
+    "1.4.0",
+    QWEN_IMAGE_20B_FP8_PROFILE_V5,
+    _with_loras(_qwen_image_t2i_fp8_v13),
+)
 _GRAPHS = {
     (g.graph_id, g.version): g
     for g in (
@@ -490,6 +544,9 @@ _GRAPHS = {
         QWEN_IMAGE_21_T2I_V11,
         QWEN_IMAGE_21_TURBO_T2I_V11,
         QWEN_IMAGE_20B_FP8_T2I_V13,
+        QWEN_IMAGE_21_T2I_V12,
+        QWEN_IMAGE_21_TURBO_T2I_V12,
+        QWEN_IMAGE_20B_FP8_T2I_V14,
     )
 }
 
@@ -508,11 +565,14 @@ __all__ = [
     "QWEN_IMAGE_20B_FP8_T2I_V11",
     "QWEN_IMAGE_20B_FP8_T2I_V12",
     "QWEN_IMAGE_20B_FP8_T2I_V13",
+    "QWEN_IMAGE_20B_FP8_T2I_V14",
     "QWEN_IMAGE_21_T2I",
     "QWEN_IMAGE_21_T2I_V11",
+    "QWEN_IMAGE_21_T2I_V12",
     "QWEN_IMAGE_21_TURBO_SIGMAS",
     "QWEN_IMAGE_21_TURBO_T2I",
     "QWEN_IMAGE_21_TURBO_T2I_V11",
+    "QWEN_IMAGE_21_TURBO_T2I_V12",
     "SAVE_NODE_ID",
     "SDXL_T2I",
     "ComfyImageGraph",

@@ -191,10 +191,22 @@ QWEN_IMAGE_21_TURBO_PROFILE_V2 = replace(
     graph_version="1.1.0",
     size_range=QWEN_IMAGE_SIZE_RANGE,
 )
+#: IMG-LORA-FAMILIES 2: the newest version of each profile adds LoRAs (``comfy_qwen_image_lora``). ComfyUI chains any
+#: number; three is StableNew's bound, not the model's. Not run on the GPU yet. Earlier versions keep refusing LoRAs.
+QWEN_IMAGE_MAX_LORAS = 3
+QWEN_IMAGE_21_PROFILE_V3 = replace(
+    QWEN_IMAGE_21_PROFILE_V2, version=3, graph_version="1.2.0", max_loras=QWEN_IMAGE_MAX_LORAS
+)
+QWEN_IMAGE_21_TURBO_PROFILE_V3 = replace(
+    QWEN_IMAGE_21_TURBO_PROFILE_V2,
+    version=3,
+    graph_version="1.2.0",
+    max_loras=QWEN_IMAGE_MAX_LORAS,
+)
 #: What fresh work on a 2.1 transformer freezes.
 QWEN_IMAGE_PROFILES: tuple[QwenImageProfile, ...] = (
-    QWEN_IMAGE_21_PROFILE_V2,
-    QWEN_IMAGE_21_TURBO_PROFILE_V2,
+    QWEN_IMAGE_21_PROFILE_V3,
+    QWEN_IMAGE_21_TURBO_PROFILE_V3,
 )
 QWEN_IMAGE_20B_FP8_PROFILE_V1 = QwenImageProfile(
     profile_id="qwen_image_20b_fp8",
@@ -277,17 +289,26 @@ QWEN_IMAGE_20B_FP8_PROFILE_V4 = replace(
     graph_version="1.3.0",
     size_range=QWEN_IMAGE_SIZE_RANGE,
 )
+QWEN_IMAGE_20B_FP8_PROFILE_V5 = replace(
+    QWEN_IMAGE_20B_FP8_PROFILE_V4,
+    version=5,
+    graph_version="1.4.0",
+    max_loras=QWEN_IMAGE_MAX_LORAS,
+)
 #: Every published version of the 20B profile; the last one is what fresh work on a 20B transformer freezes.
 QWEN_IMAGE_20B_FP8_PROFILES: tuple[QwenImageProfile, ...] = (
     QWEN_IMAGE_20B_FP8_PROFILE_V1,
     QWEN_IMAGE_20B_FP8_PROFILE_V2,
     QWEN_IMAGE_20B_FP8_PROFILE_V3,
     QWEN_IMAGE_20B_FP8_PROFILE_V4,
+    QWEN_IMAGE_20B_FP8_PROFILE_V5,
 )
 LATEST_QWEN_IMAGE_20B_FP8_PROFILE = QWEN_IMAGE_20B_FP8_PROFILES[-1]
 _PUBLISHED: tuple[QwenImageProfile, ...] = (
     QWEN_IMAGE_21_PROFILE_V1,
     QWEN_IMAGE_21_TURBO_PROFILE_V1,
+    QWEN_IMAGE_21_PROFILE_V2,
+    QWEN_IMAGE_21_TURBO_PROFILE_V2,
     *QWEN_IMAGE_PROFILES,
     *QWEN_IMAGE_20B_FP8_PROFILES,
 )
@@ -694,12 +715,13 @@ def validate_qwen_image_njr(njr: Any, stage_names: list[str] | None = None) -> N
         raise QwenImageProfileError(f"{profile.display_name} supports only txt2img")
     if (
         getattr(njr, "input_image_paths", None)
-        or getattr(njr, "lora_tags", None)
+        or (getattr(njr, "lora_tags", None) and not profile.max_loras)
         or getattr(njr, "positive_embeddings", None)
         or getattr(njr, "negative_embeddings", None)
     ):
         raise QwenImageProfileError(
-            f"{profile.display_name} takes no input images, LoRAs or embeddings"
+            f"{profile.display_name} takes no input images, "
+            + ("or embeddings" if profile.max_loras else "LoRAs or embeddings")
         )
     validate_qwen_image_config(
         profile,
@@ -774,10 +796,13 @@ __all__ = [
     "QWEN_IMAGE_20B_FP8_PROFILE_V2",
     "QWEN_IMAGE_20B_FP8_PROFILE_V3",
     "QWEN_IMAGE_20B_FP8_PROFILE_V4",
+    "QWEN_IMAGE_20B_FP8_PROFILE_V5",
     "QWEN_IMAGE_21_PROFILE_V1",
     "QWEN_IMAGE_21_PROFILE_V2",
+    "QWEN_IMAGE_21_PROFILE_V3",
     "QWEN_IMAGE_21_TURBO_PROFILE_V1",
     "QWEN_IMAGE_21_TURBO_PROFILE_V2",
+    "QWEN_IMAGE_21_TURBO_PROFILE_V3",
     "QWEN_IMAGE_FAMILY",
     "QWEN_IMAGE_PROFILES",
     "QWEN_IMAGE_SIZE_RANGE",
