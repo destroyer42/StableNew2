@@ -2,7 +2,7 @@
 
 Status: open
 
-Design, waiting for the owner's yes. No code yet. Line numbers are from `main` at `6aa70cd1d` (2026-12-20).
+Design, accepted by the owner on 2026-12-20. No code yet. Line numbers are from `main` at `6aa70cd1d` (2026-12-20).
 
 ## 1. Summary
 
@@ -16,7 +16,7 @@ Design, waiting for the owner's yes. No code yet. Line numbers are from `main` a
 - **Existing packs** are not changed and give the same SDXL jobs. Queued jobs and replays never change.
 - **Build.** Six packages. The first changes no pack file: it shows, on both phone and PC, what applies to the chosen
   model and what each pack would lose.
-- **Needed from the owner:** four answers, section 10. Each has a recommendation.
+- **Owner decisions:** all four recommended answers accepted on 2026-12-20, section 10.
 
 ## 2. What each model allows today
 
@@ -242,16 +242,18 @@ confirmation. With the PC away the edit can be used for a queued run, but a save
 The PC screens already get the rules through `src/gui_v2/model_policy_projection.py` and
 `src/gui/model_policy_panel_projection.py`. The new screens extend those; they hold no rules of their own.
 
-## 10. Questions for the owner
+## 10. Owner decisions
 
-1. **One pack with a section per model?** Recommended: **yes**. The alternative is a separate pack per model, which is
-   simpler to picture but must be kept in step by hand.
-2. **Should packs not written for the chosen model stay visible, marked "Converted", and still run?** Recommended:
-   **yes**. Otherwise almost every pack vanishes when a model other than SDXL is picked.
-3. **May the AI helper draft words for a model, with each row saved only after a yes?** Recommended: **yes**, never
-   automatically and never at queue time.
-4. **When a pack has no settings for the chosen model, use that model's recommended settings instead of the pack's SDXL
-   ones?** Recommended: **yes** for jobs made on the new screens. Other routes stay as they are.
+Decided 20 Dec 2026: the owner answered yes to all four questions, as recommended.
+
+1. **One pack with a section per model.** Decided: **yes**. A separate pack per model is not built, because it would
+   have to be kept in step by hand.
+2. **Packs not written for the chosen model stay visible, marked "Converted", and still run.** Decided: **yes**.
+   Otherwise almost every pack would vanish when a model other than SDXL is picked.
+3. **The AI helper may draft words for a model; each row is saved only after a yes.** Decided: **yes**. Never
+   automatically, never at queue time.
+4. **When a pack has no settings for the chosen model, the model's recommended settings are used instead of the pack's
+   SDXL ones.** Decided: **yes**, for jobs made on the new screens. Other routes stay as they are.
 
 ## 11. Build packages
 
