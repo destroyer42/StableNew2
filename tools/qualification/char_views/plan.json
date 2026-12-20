@@ -6,10 +6,10 @@
    "reference": "qual/v64-char-lora/refs/A.png",
    "reference_sha256": "b3d5afe455950543eaaf1c4804b77358b195237cac79457b1c10f93f04ecc612",
    "face_box": [
-    130,
-    0,
-    640,
-    510
+    200,
+    70,
+    500,
+    370
    ],
    "hair": "long, wavy and blonde",
    "eyes": "light grey-blue",
@@ -39,10 +39,10 @@
    "reference": "qual/v64-char-lora/refs/B.png",
    "reference_sha256": "11fbecd581ef097b6bcf200eb355cc2358ccf8c2ed4305d6cb7182183084a6f4",
    "face_box": [
-    200,
-    0,
-    556,
-    356
+    240,
+    40,
+    525,
+    325
    ],
    "hair": "shoulder-length, wavy and red",
    "eyes": "light grey-green",
