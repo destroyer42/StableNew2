@@ -132,6 +132,7 @@ def video_requirements(request: VideoExecutionRequest) -> VideoRequirements:
         "workflow_version",
         "backend_id",
         "experimental_opt_in",
+        "admission_contract",
     }
     if extra_intent:
         raise ValueError(f"Unsupported video_execution fields: {sorted(extra_intent)}")
