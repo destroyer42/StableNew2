@@ -7,6 +7,7 @@
 import { bus } from "../../core/bus.js";
 import { el, show, toast } from "../../core/dom.js";
 import { swipeStage } from "../../core/itemscreen.js";
+import { forgetPlace, notePlace } from "../../core/place.js";
 import { closeSheetThen } from "../../core/kit/sheet.js";
 import { LABELS, t } from "../../core/labels.js";
 import { holdLists, keepMembers, waitsText } from "../../core/lanefree.js";
@@ -36,6 +37,7 @@ export async function showTriage(runId, libraryId, view) {
   const useTodo = currentFilter() === "todo" && todo.length && (!libraryId || todo.some((i) => i.library_id === libraryId));
   const list = [...(useTodo ? todo : items)];
   if (!list.length) {
+    forgetPlace();
     bus.emit("grid:wanted", runId);
     return;
   }
@@ -80,6 +82,7 @@ export function renderItem() {
   triage.tags = new Set(item.decision ? item.decision.tags : []);
   keepAhead(triage);
   history.replaceState(null, "", `#/triage/${encodeURIComponent(runId)}/${item.library_id}`);
+  notePlace(runId, item.library_id);
   // Another feature may show this item its own way (a compare, a clip); it gets the triage's controls to do it with,
   // the chip row of the decision before it to hold (REVIEW-LANES) and the decide screen's zones (PHONE-UX-07).
   const about = { item, title: runName(runId), index, total: reviewTotal(), atStart: index === 0, atEnd: isLast(index), step, openViewer };

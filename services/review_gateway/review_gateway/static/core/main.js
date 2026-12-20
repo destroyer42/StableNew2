@@ -1,7 +1,7 @@
 // StableNew phone review: start-up. Everything from the server is put on screen as text (textContent), never as
 // markup.
 
-import { settingsLink, showSettings } from "./about.js";
+import { showSettings } from "./about.js";
 import { bus } from "./bus.js";
 import { back, banner, view } from "./dom.js";
 import { showKit } from "./kit/page.js";
@@ -58,7 +58,6 @@ async function start() {
     for (const entry of feature.routes || []) register(entry);
     feature.start?.(core);
   }
-  slots.contribute("home.bottom", settingsLink); // after the features' own, so it stays last
   buildTabs();
 
   back.addEventListener("click", () => goBack() || (location.hash = backTarget())); // selecting ends first

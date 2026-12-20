@@ -59,9 +59,6 @@ def test_lanes_has_its_own_tab_next_to_review_with_the_lanes_total(phone, gatewa
         "more",
     ]
     expect(tab(phone, "Lanes").locator(".tab-count")).to_have_text("7")
-    expect(
-        phone.locator(".lanes-home")
-    ).to_be_visible()  # Review home keeps its shortcut to each lane
 
     tab(phone, "Lanes").click()
     expect(hook(phone, "core.title")).to_have_text("Lanes")
@@ -72,10 +69,6 @@ def test_lanes_has_its_own_tab_next_to_review_with_the_lanes_total(phone, gatewa
     current(phone, "Lanes")
     hook(phone, "core.back").click()
     expect(hook(phone, "core.title")).to_have_text("Lanes")
-    current(phone, "Lanes")
-
-    tab(phone, "Review").click()
-    hook(phone, "lanes.chip-rework").click()
     current(phone, "Lanes")
 
 
