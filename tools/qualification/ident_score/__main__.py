@@ -13,6 +13,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from src.characters.dataset.faces import PICTURE_SUFFIXES
 from src.utils.atomic_io import atomic_write_json
 from tools.qualification.ident_score import models
 from tools.qualification.ident_score.score import (
@@ -23,8 +24,6 @@ from tools.qualification.ident_score.score import (
     score_images,
 )
 from tools.qualification.ident_score.sheet import write_sheet
-
-PICTURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 
 
 def parse_threshold(values: Sequence[str] | None) -> Threshold:
