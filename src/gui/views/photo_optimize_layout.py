@@ -1,5 +1,4 @@
 """Photo Optimize presentation builders, extracted from the tab without new execution authority."""
-
 from __future__ import annotations
 
 import tkinter as tk
@@ -35,7 +34,9 @@ from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from .photo_optimize_editors import PhotoBatchEditor
 
 _ACTIVE_NAME_MAX = 32
-MANAGED_PHOTO_SET_ROLE = "Managed Photo Set — persistent per-photo settings and results. For one-off edits, use Quick Edit (Review)."
+MANAGED_PHOTO_SET_ROLE = (
+    "Managed Photo Set — persistent per-photo settings and results. For one-off edits, use Quick Edit (Review)."
+)
 MANAGED_PHOTO_SET_FLOW = (
     "Flow: Import → select photo(s) → edit the baseline or batch settings → review the frozen plan → queue → "
     "review results and promote a baseline. "
@@ -277,9 +278,7 @@ class PhotoOptimizeLayoutMixin:
                 name = name[: _ACTIVE_NAME_MAX - 1] + "…"
             listbox = self.__dict__["assets_list"]
             rows = len(self.__dict__["_asset_index_by_row"])
-            archived = sum(
-                1 for label in listbox.get(0, tk.END) if str(label).startswith("[Archived]")
-            )
+            archived = sum(1 for label in listbox.get(0, tk.END) if str(label).startswith("[Archived]"))
             text = selection_summary(
                 visible=rows - archived,
                 selected=len(listbox.curselection()),
@@ -333,20 +332,12 @@ class PhotoOptimizeLayoutMixin:
         if mode == BODY_SPLIT:
             body.rowconfigure(2, weight=1)
         placements = body_placements(mode)
-        regions = {
-            "assets": self.assets_frame,
-            "preview": self.preview_frame,
-            "editor": self.controls_frame,
-        }
+        regions = {"assets": self.assets_frame, "preview": self.preview_frame, "editor": self.controls_frame}
         last_column = len(weights) - 1
         for name, region in regions.items():
             placement = placements[name]
-            right = (
-                0 if placement.column + placement.columnspan - 1 >= last_column else REGION_GUTTER
-            )
-            stacked_above = (mode == BODY_STACKED and name != "editor") or (
-                mode == BODY_SPLIT and name == "assets"
-            )
+            right = 0 if placement.column + placement.columnspan - 1 >= last_column else REGION_GUTTER
+            stacked_above = (mode == BODY_STACKED and name != "editor") or (mode == BODY_SPLIT and name == "assets")
             region.grid(
                 row=placement.row,
                 column=placement.column,
@@ -364,9 +355,7 @@ class PhotoOptimizeLayoutMixin:
         body = self.body_scroll.inner
         self.body_mode = None
 
-        assets_frame = ttk.LabelFrame(
-            body, text="Assets — batch selection", style="Dark.TLabelframe", padding=8
-        )
+        assets_frame = ttk.LabelFrame(body, text="Assets — batch selection", style="Dark.TLabelframe", padding=8)
         self.assets_frame = assets_frame
         assets_frame.columnconfigure(0, weight=1)
         assets_frame.rowconfigure(0, weight=1)
@@ -407,17 +396,11 @@ class PhotoOptimizeLayoutMixin:
         self.assets_actions_frame = list_controls
         list_controls.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         ttk.Label(list_controls, text="Active Single Photo", style="Dark.TLabel").pack(anchor="w")
-        self.active_photo_combo = ttk.Combobox(
-            list_controls, state="readonly", style="Dark.TCombobox"
-        )
+        self.active_photo_combo = ttk.Combobox(list_controls, state="readonly", style="Dark.TCombobox")
         self.active_photo_combo.pack(fill="x")
         self.active_photo_combo.bind("<<ComboboxSelected>>", self._on_active_photo_choice)
-        active_note = ttk.Label(
-            list_controls,
-            text="Changes editor only; batch highlights stay.",
-            style="Dark.TLabel",
-            wraplength=240,
-        )
+        active_note = ttk.Label(list_controls, text="Changes editor only; batch highlights stay.",
+                                style="Dark.TLabel", wraplength=240)
         active_note.pack(anchor="w", pady=(0, 6))
         self._bind_wrap(active_note, assets_frame, margin=40)
         for text, action in (
@@ -425,16 +408,9 @@ class PhotoOptimizeLayoutMixin:
             ("Clear List", lambda: self._archive_assets(clear_all=True)),
             ("Restore Selected", self._restore_assets),
         ):
-            ttk.Button(list_controls, text=text, command=action, style="Dark.TButton").pack(
-                anchor="w"
-            )
-        ttk.Checkbutton(
-            list_controls,
-            text="Show Archived",
-            variable=self.show_archived_var,
-            command=self._refresh_assets,
-            style="Dark.TCheckbutton",
-        ).pack(anchor="w")
+            ttk.Button(list_controls, text=text, command=action, style="Dark.TButton").pack(anchor="w")
+        ttk.Checkbutton(list_controls, text="Show Archived", variable=self.show_archived_var,
+                        command=self._refresh_assets, style="Dark.TCheckbutton").pack(anchor="w")
 
         preview_frame = ttk.LabelFrame(
             body,
@@ -453,9 +429,9 @@ class PhotoOptimizeLayoutMixin:
         ttk.Label(self.image_previews_frame, text="Original", style="Dark.TLabel").grid(
             row=0, column=0, sticky="w", pady=(0, 4)
         )
-        ttk.Label(
-            self.image_previews_frame, text="Selected candidate (preview only)", style="Dark.TLabel"
-        ).grid(row=0, column=1, sticky="w", pady=(0, 4))
+        ttk.Label(self.image_previews_frame, text="Selected candidate (preview only)", style="Dark.TLabel").grid(
+            row=0, column=1, sticky="w", pady=(0, 4)
+        )
         self.original_preview = ThumbnailWidget(
             self.image_previews_frame,
             width=PREVIEW_MAX_EDGE,
@@ -474,7 +450,9 @@ class PhotoOptimizeLayoutMixin:
             min_edge=PREVIEW_MIN_EDGE,
         )
         self.latest_preview.grid(row=1, column=1, sticky="new")
-        self.latest_preview.set_viewer_host(navigator=cast(Any, self)._result_viewer_navigator())
+        self.latest_preview.set_viewer_host(
+            navigator=cast(Any, self)._result_viewer_navigator()
+        )
 
         self.meta_label = ttk.Label(
             preview_frame,
@@ -501,12 +479,8 @@ class PhotoOptimizeLayoutMixin:
         self.edit_workspaces.bind("<<NotebookTabChanged>>", self._on_workspace_changed)
         self.batch_editor = PhotoBatchEditor(self.batch_workspace, review=self._review_batch_edit)
         self.batch_editor.grid(row=0, column=0, sticky="nsew")
-        ttk.Checkbutton(
-            list_controls,
-            text="Show Image Previews",
-            variable=self.show_image_previews_var,
-            command=self._toggle_image_previews,
-        ).pack(anchor="w")
+        ttk.Checkbutton(list_controls, text="Show Image Previews", variable=self.show_image_previews_var,
+                        command=self._toggle_image_previews).pack(anchor="w")
 
         baseline_box = ttk.LabelFrame(
             self.single_workspace,
@@ -517,9 +491,9 @@ class PhotoOptimizeLayoutMixin:
         baseline_box.grid(row=0, column=0, sticky="nsew", pady=(0, 6))
         baseline_box.columnconfigure(0, weight=1)
 
-        ttk.Label(
-            baseline_box, text="Saved positive prompt (this photo only)", style="Dark.TLabel"
-        ).grid(row=0, column=0, sticky="w", pady=(0, 4))
+        ttk.Label(baseline_box, text="Saved positive prompt (this photo only)", style="Dark.TLabel").grid(
+            row=0, column=0, sticky="w", pady=(0, 4)
+        )
         self.baseline_prompt_text = tk.Text(
             baseline_box,
             width=24,
@@ -533,9 +507,9 @@ class PhotoOptimizeLayoutMixin:
         )
         self.baseline_prompt_text.grid(row=1, column=0, sticky="ew", pady=(0, 8))
 
-        ttk.Label(
-            baseline_box, text="Saved negative prompt (this photo only)", style="Dark.TLabel"
-        ).grid(row=2, column=0, sticky="w", pady=(0, 4))
+        ttk.Label(baseline_box, text="Saved negative prompt (this photo only)", style="Dark.TLabel").grid(
+            row=2, column=0, sticky="w", pady=(0, 4)
+        )
         self.baseline_negative_text = tk.Text(
             baseline_box,
             width=24,
@@ -599,30 +573,16 @@ class PhotoOptimizeLayoutMixin:
         geometry_row = ttk.Frame(baseline_box, style="Panel.TFrame")
         geometry_row.grid(row=11, column=0, sticky="ew", pady=(6, 0))
         ttk.Label(geometry_row, text="Geometry", style="Dark.TLabel").pack(side="left")
-        ttk.Combobox(
-            geometry_row,
-            textvariable=self.geometry_mode_var,
-            values=["auto", "custom"],
-            state="readonly",
-            width=8,
-            style="Dark.TCombobox",
-        ).pack(side="left", padx=6)
-        ttk.Label(
-            geometry_row,
-            text="Auto = working image; Custom = width/height above",
-            style="Dark.TLabel",
-        ).pack(side="left")
-        settings_error = ttk.Label(
-            baseline_box, textvariable=self.settings_error_var, style="Dark.TLabel", wraplength=420
-        )
+        ttk.Combobox(geometry_row, textvariable=self.geometry_mode_var, values=["auto", "custom"],
+                     state="readonly", width=8, style="Dark.TCombobox").pack(side="left", padx=6)
+        ttk.Label(geometry_row, text="Auto = working image; Custom = width/height above",
+                  style="Dark.TLabel").pack(side="left")
+        settings_error = ttk.Label(baseline_box, textvariable=self.settings_error_var, style="Dark.TLabel",
+                                   wraplength=420)
         settings_error.grid(row=12, column=0, sticky="ew")
         self._bind_wrap(settings_error, baseline_box, margin=24)
-        save_status = ttk.Label(
-            baseline_box,
-            textvariable=self.__dict__["baseline_save_status_var"],
-            style="Dark.TLabel",
-            wraplength=420,
-        )
+        save_status = ttk.Label(baseline_box, textvariable=self.__dict__["baseline_save_status_var"],
+                                style="Dark.TLabel", wraplength=420)
         save_status.grid(row=13, column=0, sticky="ew")
         self._bind_wrap(save_status, baseline_box, margin=24)
 
@@ -658,9 +618,9 @@ class PhotoOptimizeLayoutMixin:
         optimize_box.grid(row=1, column=0, sticky="new", pady=(0, 6))
         optimize_box.columnconfigure(1, weight=1)
 
-        ttk.Label(
-            optimize_box, text="Saved positive prompt for active photo", style="Dark.TLabel"
-        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        ttk.Label(optimize_box, text="Saved positive prompt for active photo", style="Dark.TLabel").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 4)
+        )
         self.current_prompt_text = tk.Text(
             optimize_box,
             width=24,
@@ -699,9 +659,9 @@ class PhotoOptimizeLayoutMixin:
         )
         self.prompt_delta_text.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(0, 8))
 
-        ttk.Label(
-            optimize_box, text="Saved negative prompt for active photo", style="Dark.TLabel"
-        ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        ttk.Label(optimize_box, text="Saved negative prompt for active photo", style="Dark.TLabel").grid(
+            row=4, column=0, columnspan=2, sticky="w", pady=(0, 4)
+        )
         self.current_negative_text = tk.Text(
             optimize_box,
             width=24,
@@ -771,9 +731,7 @@ class PhotoOptimizeLayoutMixin:
 
         run_row = ttk.Frame(optimize_box, style="Panel.TFrame")
         run_row.grid(row=9, column=0, columnspan=2, sticky="ew", pady=(0, 8))
-        ttk.Label(run_row, text="Max photos per compatible job", style="Dark.TLabel").pack(
-            side="left", padx=(0, 8)
-        )
+        ttk.Label(run_row, text="Max photos per compatible job", style="Dark.TLabel").pack(side="left", padx=(0, 8))
         ttk.Spinbox(
             run_row,
             from_=1,
@@ -852,26 +810,18 @@ class PhotoOptimizeLayoutMixin:
             style="Dark.TButton",
             command=self._revert_baseline,
         ).pack(side="left", fill="x", expand=True)
-        ttk.Radiobutton(
-            history_box,
-            text="Image + recorded prompt/settings",
-            variable=self.promotion_mode_var,
-            value="recorded",
-        ).grid(row=2, column=0, sticky="w")
-        ttk.Radiobutton(
-            history_box,
-            text="Image only + retain current prompt/settings",
-            variable=self.promotion_mode_var,
-            value="image_only",
-        ).grid(row=3, column=0, sticky="w")
-        result_status = ttk.Label(
-            history_box, textvariable=self.result_status_var, wraplength=460, style="Dark.TLabel"
-        )
+        ttk.Radiobutton(history_box, text="Image + recorded prompt/settings", variable=self.promotion_mode_var,
+                        value="recorded").grid(row=2, column=0, sticky="w")
+        ttk.Radiobutton(history_box, text="Image only + retain current prompt/settings", variable=self.promotion_mode_var,
+                        value="image_only").grid(row=3, column=0, sticky="w")
+        result_status = ttk.Label(history_box, textvariable=self.result_status_var, wraplength=460,
+                                  style="Dark.TLabel")
         result_status.grid(row=4, column=0, columnspan=2, sticky="ew")
         self._bind_wrap(result_status, history_box, margin=24)
 
         body.bind("<Configure>", self._on_body_configure, add="+")
         self._apply_body_layout(BODY_WIDE)
+
 
     def _build_stage_config_editor(self, parent: ttk.LabelFrame, *, row: int) -> None:
         frame = ttk.LabelFrame(
@@ -963,12 +913,9 @@ class PhotoOptimizeLayoutMixin:
             style="Dark.TSpinbox",
         )
         self.geometry_height_entry.grid(row=2, column=3, sticky="ew", pady=(6, 0))
-        ttk.Label(img2img_box, text="Scheduler", style="Dark.TLabel").grid(
-            row=3, column=0, sticky="w"
-        )
-        self.img2img_scheduler_combo = ttk.Combobox(
-            img2img_box, textvariable=self.img2img_scheduler_var, style="Dark.TCombobox"
-        )
+        ttk.Label(img2img_box, text="Scheduler", style="Dark.TLabel").grid(row=3, column=0, sticky="w")
+        self.img2img_scheduler_combo = ttk.Combobox(img2img_box, textvariable=self.img2img_scheduler_var,
+                                                   style="Dark.TCombobox")
         self.img2img_scheduler_combo.grid(row=3, column=1, columnspan=3, sticky="ew")
 
         adetailer_box = ttk.LabelFrame(

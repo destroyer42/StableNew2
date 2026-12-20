@@ -137,10 +137,7 @@ class LearningTabFrame(ttk.Frame):
             if app_controller
             else None
         )
-        if (
-            execution_controller is not None
-            and getattr(execution_controller, "_closed", False) is True
-        ):
+        if execution_controller is not None and getattr(execution_controller, "_closed", False) is True:
             execution_controller = None
 
         # PR-LEARN-012: If execution controller doesn't exist on app_controller, create it
@@ -176,22 +173,15 @@ class LearningTabFrame(ttk.Frame):
         from src.learning.qualification_batch import QualificationBatchService
 
         self.qualification_batch = (
-            QualificationBatchService(
-                self.experiment_store,
-                self.learning_controller.execution_controller,
-                compile_qualification_state,
-            )
-            if self.learning_controller.execution_controller is not None
-            else None
+            QualificationBatchService(self.experiment_store, self.learning_controller.execution_controller,
+                                      compile_qualification_state)
+            if self.learning_controller.execution_controller is not None else None
         )
         if self.qualification_batch is not None:
             from src.utils.thread_registry import get_thread_registry
 
-            get_thread_registry().spawn(
-                target=self.qualification_batch.restore,
-                name="learning-batch-restore",
-                purpose="reconcile saved Learning batch IDs",
-            )
+            get_thread_registry().spawn(target=self.qualification_batch.restore,
+                                        name="learning-batch-restore", purpose="reconcile saved Learning batch IDs")
 
         # Configure main layout
         self.columnconfigure(0, weight=1)
@@ -268,27 +258,17 @@ class LearningTabFrame(ttk.Frame):
             text="Save Stored Drafts...",
             command=self._on_commit_stored_drafts,
         )
-        self.stored_drafts_button.grid(
-            row=1, column=5, columnspan=3, sticky="e", padx=(4, 0), pady=(6, 0)
-        )
+        self.stored_drafts_button.grid(row=1, column=5, columnspan=3, sticky="e", padx=(4, 0), pady=(6, 0))
         from src.gui.views.keep_rates_window import open_keep_rates
         from src.gui.views.model_evidence_window import open_model_evidence
 
         evidence_actions = ttk.Frame(self.header_frame)
         evidence_actions.grid(row=2, column=5, columnspan=3, sticky="e", pady=4)
-        ttk.Button(
-            evidence_actions,
-            text="Model Evidence Catalog",
-            command=lambda: open_model_evidence(self),
-        ).pack(side="right")
-        self.test_next_button = ttk.Button(
-            evidence_actions, text="What Should I Test Next?", command=self._on_test_next
-        )
+        ttk.Button(evidence_actions, text="Model Evidence Catalog", command=lambda: open_model_evidence(self)).pack(side="right")
+        self.test_next_button = ttk.Button(evidence_actions, text="What Should I Test Next?", command=self._on_test_next)
         self.test_next_button.pack(side="right", padx=(0, 4))
         # LEARN-JOIN: read-only keep and favourite rates; shown in Simple and Advanced.
-        self.keep_rates_button = ttk.Button(
-            evidence_actions, text="What You Keep", command=lambda: open_keep_rates(self)
-        )
+        self.keep_rates_button = ttk.Button(evidence_actions, text="What You Keep", command=lambda: open_keep_rates(self))
         self.keep_rates_button.pack(side="right", padx=(0, 4))
         attach_tooltip(
             self.stored_drafts_button,
@@ -317,22 +297,14 @@ class LearningTabFrame(ttk.Frame):
         self._outcome_var = tk.StringVar(value="")
         outcome_row = ttk.Frame(self.header_frame)
         outcome_row.grid(row=3, column=0, columnspan=8, sticky="w", pady=(2, 0))
-        self.outcome_label = ttk.Label(
-            outcome_row, textvariable=self._outcome_var, style=BODY_LABEL_STYLE
-        )
+        self.outcome_label = ttk.Label(outcome_row, textvariable=self._outcome_var, style=BODY_LABEL_STYLE)
         self.outcome_label.pack(side="left")
         self.close_experiment_button = ttk.Button(
-            outcome_row,
-            text="Close Experiment",
-            command=self._on_close_current_experiment,
-            state="disabled",
+            outcome_row, text="Close Experiment", command=self._on_close_current_experiment, state="disabled"
         )
         self.close_experiment_button.pack(side="left", padx=(8, 0))
         self.reopen_experiment_button = ttk.Button(
-            outcome_row,
-            text="Reopen Experiment",
-            command=self._on_reopen_current_experiment,
-            state="disabled",
+            outcome_row, text="Reopen Experiment", command=self._on_reopen_current_experiment, state="disabled"
         )
         self.reopen_experiment_button.pack(side="left", padx=(4, 0))
         attach_tooltip(
@@ -364,7 +336,9 @@ class LearningTabFrame(ttk.Frame):
             self.body_frame, on_step=self._on_step_selected, on_primary=self._on_primary_action
         )
         self.workflow_bar.grid(row=0, column=0, sticky="ew", padx=2, pady=(2, 2))
-        self.designed_horizontal_panes = ttk.Panedwindow(self.body_frame, orient=tk.HORIZONTAL)
+        self.designed_horizontal_panes = ttk.Panedwindow(
+            self.body_frame, orient=tk.HORIZONTAL
+        )
         self.designed_horizontal_panes.grid(row=1, column=0, sticky="nsew")
 
         design_host = ttk.Frame(self.designed_horizontal_panes, style=SURFACE_FRAME_STYLE)
@@ -402,11 +376,7 @@ class LearningTabFrame(ttk.Frame):
         self.preview_card.grid(row=0, column=0, sticky="ew", padx=2, pady=(4, 2))
         self.run_progress_var = tk.StringVar(value="")
         self.run_progress_label = ttk.Label(
-            summary_host,
-            textvariable=self.run_progress_var,
-            style=BODY_LABEL_STYLE,
-            wraplength=900,
-            justify="left",
+            summary_host, textvariable=self.run_progress_var, style=BODY_LABEL_STYLE, wraplength=900, justify="left"
         )
         self.run_progress_label.grid(row=1, column=0, sticky="w", padx=6, pady=(4, 2))
         self.run_progress_label.grid_remove()
@@ -442,9 +412,7 @@ class LearningTabFrame(ttk.Frame):
 
         self._apply_step_layout(STEP_DESIGN)
         # Recommendations selector: contextual, beside the recommendations it governs.
-        ttk.Label(self.review_panel.mode_host, text="When I apply:", style=BODY_LABEL_STYLE).pack(
-            side="left"
-        )
+        ttk.Label(self.review_panel.mode_host, text="When I apply:", style=BODY_LABEL_STYLE).pack(side="left")
         self.automation_mode_box = ttk.Combobox(
             self.review_panel.mode_host,
             textvariable=self._automation_mode_label_var,
@@ -482,8 +450,12 @@ class LearningTabFrame(ttk.Frame):
             row=0, column=0, columnspan=2, sticky="ew", padx=2, pady=(4, 0)
         )
 
-        self._discovered_split = ttk.Panedwindow(self._discovered_tab_frame, orient=tk.HORIZONTAL)
-        self._discovered_split.grid(row=1, column=0, columnspan=2, sticky="nsew", padx=2, pady=4)
+        self._discovered_split = ttk.Panedwindow(
+            self._discovered_tab_frame, orient=tk.HORIZONTAL
+        )
+        self._discovered_split.grid(
+            row=1, column=0, columnspan=2, sticky="nsew", padx=2, pady=4
+        )
         self._discovered_navigation_split = ttk.Panedwindow(
             self._discovered_split, orient=tk.VERTICAL
         )
@@ -800,7 +772,9 @@ class LearningTabFrame(ttk.Frame):
             wraplength=520,
         )
         self.staged_queue_help_panel.pack(fill="x", pady=(0, 6))
-        suggestion_frame = ttk.LabelFrame(derive_frame, text="Learning Suggestions", padding=(6, 4))
+        suggestion_frame = ttk.LabelFrame(
+            derive_frame, text="Learning Suggestions", padding=(6, 4)
+        )
         suggestion_frame.pack(fill="x", pady=(0, 6))
         ttk.Label(
             suggestion_frame,
@@ -948,9 +922,7 @@ class LearningTabFrame(ttk.Frame):
             plan,
             rating=rating,
             preview_stale=panel.preview_is_stale(),
-            study_type=comparison_study_type(experiment)
-            if experiment is not None
-            else "controlled_variable",
+            study_type=comparison_study_type(experiment) if experiment is not None else "controlled_variable",
             evidence_message=progress.message(),
             evidence_ready=progress.ready,
             design_blocker=panel.design_blocker(),
@@ -962,15 +934,10 @@ class LearningTabFrame(ttk.Frame):
         primary = projection.primary
         panel = self.experiment_panel
         if primary.enabled and primary.action == ACTION_RUN and not panel.can_run():
-            primary = replace(
-                primary, enabled=False, reason="Run is not available for this design yet."
-            )
+            primary = replace(primary, enabled=False, reason="Run is not available for this design yet.")
         elif primary.enabled and primary.action == ACTION_BUILD_PREVIEW:
             if str(panel.build_button.cget("state")) == "disabled":
-                reason = (
-                    getattr(panel, "readiness_reason", lambda: "")()
-                    or "Complete the design to build a Preview."
-                )
+                reason = getattr(panel, "readiness_reason", lambda: "")() or "Complete the design to build a Preview."
                 primary = replace(primary, enabled=False, reason=reason)
         return replace(projection, primary=primary), facts
 
@@ -983,20 +950,11 @@ class LearningTabFrame(ttk.Frame):
             projection, facts = self._guide_projection()
             experiment = self.learning_controller.learning_state.current_experiment
             snapshot = str(getattr(experiment, "execution_snapshot_json", "") or "")
-            key = (
-                projection,
-                hash(snapshot),
-                self._grid_present,
-                getattr(experiment, "name", ""),
-                facts.in_flight,
-                self._content_visibility_mode,
-            )
+            key = (projection, hash(snapshot), self._grid_present, getattr(experiment, "name", ""), facts.in_flight, self._content_visibility_mode)
             if not force and key == self._guide_key:
                 return
             self._guide_key = key
-            self.workflow_bar.render(
-                projection, experiment_name=str(getattr(experiment, "name", "") or "")
-            )
+            self.workflow_bar.render(projection, experiment_name=str(getattr(experiment, "name", "") or ""))
             summary = build_preview_summary(
                 experiment,
                 self.learning_controller.learning_state.plan,
@@ -1008,11 +966,7 @@ class LearningTabFrame(ttk.Frame):
                 for v in self.learning_controller.learning_state.plan
             )
             self.run_progress_var.set(
-                "Run progress: "
-                + (
-                    ", ".join(f"{n} {name}" for name, n in sorted(counts.items()))
-                    or "nothing planned"
-                )
+                "Run progress: " + (", ".join(f"{n} {name}" for name, n in sorted(counts.items())) or "nothing planned")
                 + f" | {projection.rating.describe()}"
             )
             self._apply_step_layout(projection.viewed_step)
@@ -1074,9 +1028,7 @@ class LearningTabFrame(ttk.Frame):
             if self._grid_present:
                 workspace.append(self.grid_view)
         else:
-            workspace = (
-                [self.grid_view, self.review_host] if self._grid_present else [self.review_host]
-            )
+            workspace = [self.grid_view, self.review_host] if self._grid_present else [self.review_host]
         return [self.workspace_host], workspace
 
     @staticmethod
@@ -1093,11 +1045,7 @@ class LearningTabFrame(ttk.Frame):
     def _apply_step_layout(self, step: str) -> None:
         top, workspace = self._desired_panes(step)
         self._set_panes(self.designed_horizontal_panes, top, {})
-        self._set_panes(
-            self.workspace_panes,
-            workspace,
-            {self.summary_host: 1, self.plan_host: 2, self.grid_view: 3, self.review_host: 3},
-        )
+        self._set_panes(self.workspace_panes, workspace, {self.summary_host: 1, self.plan_host: 2, self.grid_view: 3, self.review_host: 3})
         if step == STEP_PREVIEW:
             self.preview_card.grid()
             self.run_progress_label.grid_remove()
@@ -1250,15 +1198,11 @@ class LearningTabFrame(ttk.Frame):
 
         recovered = reconciliation_summary(self.learning_controller.learning_state.plan)
         experiment = self.learning_controller.learning_state.current_experiment
-        persistence_error = (getattr(experiment, "metadata", {}) or {}).get(
-            "resume_persistence_error"
-        )
+        persistence_error = (getattr(experiment, "metadata", {}) or {}).get("resume_persistence_error")
         if recovered:
             self._summary_var.set(f"{self._summary_var.get()} | {recovered}")
         if persistence_error:
-            self._summary_var.set(
-                f"{self._summary_var.get()} | Resume save failed: {persistence_error}; do not retry jobs"
-            )
+            self._summary_var.set(f"{self._summary_var.get()} | Resume save failed: {persistence_error}; do not retry jobs")
         self._refresh_outcome()
         conclusion = dict(summary.get("conclusion") or {})
         if getattr(self, "review_panel", None) is not None:
@@ -1333,9 +1277,7 @@ class LearningTabFrame(ttk.Frame):
         self._outcome_var.set(text)
         can_close = closure is None and not closure_blocker(payload)
         self.close_experiment_button.configure(state="normal" if can_close else "disabled")
-        self.reopen_experiment_button.configure(
-            state="normal" if closure is not None else "disabled"
-        )
+        self.reopen_experiment_button.configure(state="normal" if closure is not None else "disabled")
 
     @staticmethod
     def _close_prompt(outcome: Any) -> str:
@@ -1439,17 +1381,13 @@ class LearningTabFrame(ttk.Frame):
             display_name = str(getattr(experiment, "name", "") or "Learning Experiment")
             durable_id = str(getattr(experiment, "experiment_id", "") or "") or None
             handle = self.experiment_store.save_session(
-                display_name=display_name,
-                payload=payload,
-                experiment_id=durable_id,
+                display_name=display_name, payload=payload, experiment_id=durable_id,
             )
             self._active_experiment_id = handle.experiment_id
         ui_store = get_ui_state_store()
         learning_state = self.get_learning_session_state()
         self._safe_refresh_guide()
-        if not ui_store.update_state(
-            {"learning": learning_state if isinstance(learning_state, dict) else {}}
-        ):
+        if not ui_store.update_state({"learning": learning_state if isinstance(learning_state, dict) else {}}):
             raise RuntimeError("Learning resume UI state could not be saved")
 
     def _restore_from_store_payload(
@@ -1557,38 +1495,16 @@ class LearningTabFrame(ttk.Frame):
         ttk.Label(top, text="Show:").pack(side="left")
         self.library_filter_var = tk.StringVar(value="Open")
         self.library_filter_box = ttk.Combobox(
-            top,
-            textvariable=self.library_filter_var,
-            values=self.LIBRARY_FILTERS,
-            state="readonly",
-            width=8,
+            top, textvariable=self.library_filter_var, values=self.LIBRARY_FILTERS, state="readonly", width=8
         )
         self.library_filter_box.pack(side="left", padx=(4, 0))
-        columns = (
-            "id",
-            "variable",
-            "stage",
-            "status",
-            "outcome",
-            "variants",
-            "images",
-            "review",
-            "updated",
-            "history",
-        )
+        columns = ("id", "variable", "stage", "status", "outcome", "variants", "images", "review", "updated", "history")
         tree = ttk.Treeview(window, columns=columns, show="tree headings", selectmode="browse")
         self.library_tree = tree
         tree.heading("#0", text="Experiment")
         headings = {
-            "id": "ID",
-            "variable": "Variable",
-            "stage": "Stage",
-            "status": "Status",
-            "outcome": "Outcome",
-            "variants": "Variants",
-            "images": "Images",
-            "review": "Review",
-            "updated": "Updated",
+            "id": "ID", "variable": "Variable", "stage": "Stage", "status": "Status", "outcome": "Outcome",
+            "variants": "Variants", "images": "Images", "review": "Review", "updated": "Updated",
             "history": "Job History",
         }
         for column in columns:
@@ -1612,9 +1528,7 @@ class LearningTabFrame(ttk.Frame):
             if not selection:
                 return
             experiment_id = str(selection[0])
-            if self._restore_from_store_payload(
-                self.experiment_store.load_session(experiment_id), experiment_id=experiment_id
-            ):
+            if self._restore_from_store_payload(self.experiment_store.load_session(experiment_id), experiment_id=experiment_id):
                 window.destroy()
 
         def _close_selected() -> None:
@@ -1628,19 +1542,11 @@ class LearningTabFrame(ttk.Frame):
                 _populate()
 
         ttk.Button(actions, text="Open / Review", command=_open_selected).pack(side="left")
-        self.library_close_button = ttk.Button(
-            actions, text="Close Experiment", command=_close_selected
-        )
+        self.library_close_button = ttk.Button(actions, text="Close Experiment", command=_close_selected)
         self.library_close_button.pack(side="left", padx=(6, 0))
-        self.library_reopen_button = ttk.Button(
-            actions, text="Reopen Experiment", command=_reopen_selected
-        )
+        self.library_reopen_button = ttk.Button(actions, text="Reopen Experiment", command=_reopen_selected)
         self.library_reopen_button.pack(side="left", padx=(4, 0))
-        ttk.Button(
-            actions,
-            text="New Experiment",
-            command=lambda: (self._on_new_experiment(), window.destroy()),
-        ).pack(side="right")
+        ttk.Button(actions, text="New Experiment", command=lambda: (self._on_new_experiment(), window.destroy())).pack(side="right")
         tree.bind("<Double-1>", lambda _event: _open_selected())
         self.library_filter_box.bind("<<ComboboxSelected>>", _populate)
         self._populate_library(tree)
@@ -1666,31 +1572,17 @@ class LearningTabFrame(ttk.Frame):
                 continue
             experiment = dict(payload.get("current_experiment") or {})
             plan = list(payload.get("plan") or [])
-            completed = sum(
-                int(item.get("completed_images", 0) or 0) for item in plan if isinstance(item, dict)
-            )
-            total = sum(
-                int(item.get("planned_images", 0) or 0) for item in plan if isinstance(item, dict)
-            )
+            completed = sum(int(item.get("completed_images", 0) or 0) for item in plan if isinstance(item, dict))
+            total = sum(int(item.get("planned_images", 0) or 0) for item in plan if isinstance(item, dict))
             ratings = self.learning_record_writer.get_ratings_for_experiment(handle.experiment_id)
             lifecycle = classify_experiment_lifecycle(payload, saved_rating_count=len(ratings))
             tree.insert(
-                "",
-                "end",
-                iid=handle.experiment_id,
-                text=handle.display_name,
-                values=(
-                    handle.experiment_id[-8:],
-                    experiment.get("variable_under_test", ""),
-                    experiment.get("stage", ""),
-                    lifecycle,
-                    "Checking...",
-                    len(plan),
-                    f"{completed}/{total}",
-                    f"{len(ratings)}/{completed}",
-                    handle.updated_at.replace("T", " ")[:19],
-                    "Checking job history..." if has_open_jobs(payload) else "",
-                ),
+                "", "end", iid=handle.experiment_id, text=handle.display_name,
+                values=(handle.experiment_id[-8:], experiment.get("variable_under_test", ""),
+                        experiment.get("stage", ""), lifecycle, "Checking...",
+                        len(plan), f"{completed}/{total}", f"{len(ratings)}/{completed}",
+                        handle.updated_at.replace("T", " ")[:19],
+                        "Checking job history..." if has_open_jobs(payload) else ""),
             )
             payloads[handle.experiment_id] = payload
             if has_open_jobs(payload):
@@ -1735,18 +1627,14 @@ class LearningTabFrame(ttk.Frame):
 
         try:
             get_thread_registry().spawn(
-                target=work,
-                name="learning-library-outcome",
-                purpose="derive Library experiment outcomes",
+                target=work, name="learning-library-outcome", purpose="derive Library experiment outcomes"
             )
         except RuntimeError:
             for experiment_id in payloads:
                 if tree.exists(experiment_id):
                     tree.set(experiment_id, "outcome", "Outcome unavailable")
 
-    def _refresh_library_status(
-        self, tree: Any, to_check: list[tuple[str, dict[str, Any], int]]
-    ) -> None:
+    def _refresh_library_status(self, tree: Any, to_check: list[tuple[str, dict[str, Any], int]]) -> None:
         """Read saved queued/running jobs by exact ID off the GUI thread; never saves, tracks or replays."""
         if not to_check:
             return
@@ -1775,25 +1663,16 @@ class LearningTabFrame(ttk.Frame):
                 except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
                     # one unreadable session never hides the others
                     _log.exception("Library status check failed for %s", experiment_id)
-                    status = LibraryStatus(
-                        "Requires Attention", "Job history could not be read; open it to reconcile."
-                    )
+                    status = LibraryStatus("Requires Attention", "Job history could not be read; open it to reconcile.")
                 dispatcher.invoke(functools.partial(show, experiment_id, status))
 
         try:
             get_thread_registry().spawn(
-                target=work,
-                name="learning-library-status",
-                purpose="read Library job history by exact ID",
+                target=work, name="learning-library-status", purpose="read Library job history by exact ID"
             )
         except RuntimeError:
             for experiment_id, _payload, _count in to_check:
-                show(
-                    experiment_id,
-                    LibraryStatus(
-                        tree.set(experiment_id, "status"), "Job history check unavailable."
-                    ),
-                )
+                show(experiment_id, LibraryStatus(tree.set(experiment_id, "status"), "Job history check unavailable."))
 
     def _on_load_experiment(self) -> None:
         session_path = filedialog.askopenfilename(
@@ -1907,9 +1786,7 @@ class LearningTabFrame(ttk.Frame):
 
     def _refresh_discovered_inbox(self) -> None:
         self._load_inbox_off_thread(
-            "discovered",
-            self.learning_controller.refresh_discovered_inbox,
-            self.discovered_inbox_panel.load_handles,
+            "discovered", self.learning_controller.refresh_discovered_inbox, self.discovered_inbox_panel.load_handles
         )
 
     def _load_inbox_off_thread(self, key: str, read: Any, show: Any) -> None:
@@ -2016,9 +1893,7 @@ class LearningTabFrame(ttk.Frame):
         counts = self.learning_controller.clean_missing_discovered_outputs(
             include_legacy=include_legacy
         )
-        self.discovered_inbox_panel._scan_status_label.configure(
-            text=f"Pruned {counts['missing_items']} missing item(s); removed {counts['groups_removed']} empty scanner group(s)."
-        )
+        self.discovered_inbox_panel._scan_status_label.configure(text=f"Pruned {counts['missing_items']} missing item(s); removed {counts['groups_removed']} empty scanner group(s).")
         self._refresh_discovered_inbox()
 
     def _on_discovered_reopen_group(self, group_id: str) -> None:
@@ -2026,15 +1901,10 @@ class LearningTabFrame(ttk.Frame):
         self._refresh_discovered_inbox()
 
     def _on_discovered_rebuild_scanned(self) -> None:
-        if not messagebox.askyesno(
-            "Rebuild Scanned Inbox",
-            "Reset scanner-owned review groups and scanner index, then rescan this folder? Images, manifests, and imported groups are preserved.",
-        ):
+        if not messagebox.askyesno("Rebuild Scanned Inbox", "Reset scanner-owned review groups and scanner index, then rescan this folder? Images, manifests, and imported groups are preserved."):
             return
         counts = self.learning_controller.reset_scanned_discovered_outputs()
-        self.discovered_inbox_panel._scan_status_label.configure(
-            text=f"Removed {counts['groups_removed']} scanner group(s); rescanning..."
-        )
+        self.discovered_inbox_panel._scan_status_label.configure(text=f"Removed {counts['groups_removed']} scanner group(s); rescanning...")
         self._on_discovered_rescan()
 
     def _on_discovered_scan_complete(self, result: Any) -> None:
@@ -2055,9 +1925,7 @@ class LearningTabFrame(ttk.Frame):
 
     def _refresh_staged_curation_inbox(self) -> None:
         self._load_inbox_off_thread(
-            "staged",
-            self.learning_controller.list_staged_curation_handles,
-            self.staged_inbox_panel.load_handles,
+            "staged", self.learning_controller.list_staged_curation_handles, self.staged_inbox_panel.load_handles
         )
 
     def _on_staged_open_group(self, group_id: str) -> None:
@@ -2220,9 +2088,7 @@ class LearningTabFrame(ttk.Frame):
             )
             or "Candidate selected"
         )
-        self._staged_preview_thumbnail.set_image_reference(
-            str(getattr(item, "artifact_path", "") or ""), subject=item
-        )
+        self._staged_preview_thumbnail.set_image_reference(str(getattr(item, "artifact_path", "") or ""), subject=item)
         self._clear_staged_reason_tags()
         self._staged_notes_text.delete("1.0", tk.END)
         prior_review_summary = self.learning_controller.get_prior_review_summary(
@@ -2596,7 +2462,9 @@ class LearningTabFrame(ttk.Frame):
         selection = self._staged_candidate_tree.selection()
         candidate_id = str(selection[0]) if selection else ""
         latest = self._staged_latest_events.get(candidate_id)
-        target = self._target_stage_for_decision(str(getattr(latest, "decision", "") or ""))
+        target = self._target_stage_for_decision(
+            str(getattr(latest, "decision", "") or "")
+        )
         return (candidate_id, target) if candidate_id and target else None
 
     def _preview_staged_suggestions(self) -> None:

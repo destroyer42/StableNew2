@@ -9,11 +9,8 @@ from src.learning import study_catalog
 
 
 def build_experiment_conclusion(
-    plan: list[Any],
-    rating_details: dict[str, dict[str, Any]],
-    review_drafts: dict[str, Any],
-    *,
-    study_type: str = "controlled_variable",
+    plan: list[Any], rating_details: dict[str, dict[str, Any]], review_drafts: dict[str, Any],
+    *, study_type: str = "controlled_variable"
 ) -> dict[str, Any]:
     """Summarize persisted sample evidence without creating a second rating."""
     # Each study that owns a conclusion names it in the catalog; every other study uses the generic builder below.
@@ -73,11 +70,8 @@ def build_experiment_conclusion(
         "controlled_valid": controlled and not comparison and not grid,
         "study_type": study_type,
         "comparison_claim": (
-            "target_envelope_preference"
-            if comparison
-            else "exploratory_two_variable_observation"
-            if grid
-            else "controlled_variable"
+            "target_envelope_preference" if comparison
+            else "exploratory_two_variable_observation" if grid else "controlled_variable"
         ),
         "causal_one_variable": not (comparison or grid),
         "saved": saved_total,
@@ -88,14 +82,11 @@ def build_experiment_conclusion(
         "sufficient_evidence": eligible,
         "message": (
             "Exploratory two-variable grid: observed ratings are descriptive per cell; no winner is chosen."
-            if grid
-            else (
-                f"{winner} was preferred under its frozen target envelope; model-specific settings and prompt adaptation may differ."
-                if eligible
-                else "Insufficient saved evidence for a target-envelope preference."
-            )
-            if comparison
-            else f"Highest-rated tested value: {winner}"
+            if grid else
+            (f"{winner} was preferred under its frozen target envelope; model-specific settings and prompt adaptation may differ."
+             if eligible else "Insufficient saved evidence for a target-envelope preference.")
+            if comparison else
+            f"Highest-rated tested value: {winner}"
             if eligible
             else "Insufficient controlled saved evidence for a causal winner."
         ),

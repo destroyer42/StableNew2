@@ -35,23 +35,15 @@ class BatchRetryDialog(tk.Toplevel):
         ).grid(row=0, column=0, sticky="ew", padx=12, pady=(12, 6))
 
         columns = ("source", "failure", "result")
-        self.rows = ttk.Treeview(
-            self, columns=columns, show="headings", height=min(10, len(plan.items))
-        )
-        for name, title, width in (
-            ("source", "Source", 180),
-            ("failure", "Failure", 190),
-            ("result", "Retry", 260),
-        ):
+        self.rows = ttk.Treeview(self, columns=columns, show="headings", height=min(10, len(plan.items)))
+        for name, title, width in (("source", "Source", 180), ("failure", "Failure", 190), ("result", "Retry", 260)):
             self.rows.heading(name, text=title)
             self.rows.column(name, width=width, stretch=name == "result")
         for item in plan.items:
             verdict = "Ready" if item.eligible else "Cannot retry: " + " ".join(item.reasons)
             if item.notices:
                 verdict += " | Note: " + " ".join(item.notices)
-            self.rows.insert(
-                "", "end", iid=item.job_id, values=(item.source_label, item.failure_label, verdict)
-            )
+            self.rows.insert("", "end", iid=item.job_id, values=(item.source_label, item.failure_label, verdict))
         self.rows.grid(row=1, column=0, sticky="nsew", padx=12)
 
         self.notice = ttk.Label(self, wraplength=560, justify="left", foreground="#a14a00")

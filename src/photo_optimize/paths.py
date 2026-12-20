@@ -1,5 +1,4 @@
 """Windows extended paths for managed photo files with long provenance names."""
-
 from __future__ import annotations
 
 import errno
@@ -41,18 +40,10 @@ def rename_without_replace(source: Path, destination: Path) -> None:
         library = ctypes.CDLL(None, use_errno=True)
         rename = getattr(library, "renameat2", None)
         if rename is not None:
-            rename.argtypes = [
-                ctypes.c_int,
-                ctypes.c_char_p,
-                ctypes.c_int,
-                ctypes.c_char_p,
-                ctypes.c_uint,
-            ]
+            rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
             rename.restype = ctypes.c_int
             if rename(-100, os.fsencode(source), -100, os.fsencode(destination), 1) == 0:
                 return
             code = ctypes.get_errno()
             raise OSError(code, os.strerror(code), str(destination))
-    raise OSError(
-        errno.ENOTSUP, "Safe no-replace directory publication is unavailable", str(destination)
-    )
+    raise OSError(errno.ENOTSUP, "Safe no-replace directory publication is unavailable", str(destination))

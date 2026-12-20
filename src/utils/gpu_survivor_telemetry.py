@@ -147,7 +147,9 @@ class GpuSurvivorTelemetry:
         """Record an observer-only execution boundary without changing runtime state."""
 
         with self._lock:
-            self._record_event(str(event), outcome=outcome, include_presence=include_presence)
+            self._record_event(
+                str(event), outcome=outcome, include_presence=include_presence
+            )
 
     def close(self, *, outcome: str) -> None:
         """Stop sampling and add one final best-effort job event."""
@@ -249,9 +251,7 @@ class GpuSurvivorTelemetry:
         """Append and fsync one small record; all I/O failure is contained."""
 
         try:
-            encoded = (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode(
-                "utf-8"
-            )
+            encoded = (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
             with self._lock:
                 self._output_dir.mkdir(parents=True, exist_ok=True)
                 self._rotate_if_needed(len(encoded))
@@ -271,10 +271,7 @@ class GpuSurvivorTelemetry:
 
     def _rotate_if_needed(self, incoming_size: int) -> None:
         try:
-            if (
-                not self._path.exists()
-                or self._path.stat().st_size + incoming_size <= self._max_bytes
-            ):
+            if not self._path.exists() or self._path.stat().st_size + incoming_size <= self._max_bytes:
                 return
             for index in range(self._backup_count, 0, -1):
                 source = self._path if index == 1 else self._path.with_suffix(f".jsonl.{index - 1}")

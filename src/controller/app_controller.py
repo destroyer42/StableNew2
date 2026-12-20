@@ -263,9 +263,7 @@ class CancelToken:
 
 class AppController:
     _queue_submit_in_progress: bool = False
-    _stopping_display: StoppingDisplay | None = (
-        None  # set in __init__; None on half-built test controllers
-    )
+    _stopping_display: StoppingDisplay | None = None  # set in __init__; None on half-built test controllers
 
     def _spawn_tracked_thread(
         self,
@@ -391,19 +389,13 @@ class AppController:
             build_queue_projection=self._build_queue_projection,
             load_history_entries=self._load_history_entries,
             summarize_running_job=self._build_running_job_summary,
-            describe_dispatch_hold=lambda: describe_dispatch_hold(
-                getattr(self.job_service, "job_queue", None)
-            ),
+            describe_dispatch_hold=lambda: describe_dispatch_hold(getattr(self.job_service, "job_queue", None)),
             logger=logger,
         )
         self._stopping_display = StoppingDisplay(
-            current_runner_job=lambda: getattr(
-                getattr(self.job_service, "runner", None), "current_job", None
-            ),
+            current_runner_job=lambda: getattr(getattr(self.job_service, "runner", None), "current_job", None),
             publish_running_job=self._runtime_projection_coordinator.publish_running_job,
-            schedule_later=lambda ms, fn: defer_on_ui_loop(
-                getattr(self, "main_window", None), ms, fn, self._dispatch_via_root_after
-            ),
+            schedule_later=lambda ms, fn: defer_on_ui_loop(getattr(self, "main_window", None), ms, fn, self._dispatch_via_root_after),
         )
         self._diagnostics_coordinator = DiagnosticsCoordinator()
         self._application_runtime_coordinator: ApplicationRuntimeCoordinator | None = None
@@ -454,9 +446,7 @@ class AppController:
         self.webui_process_manager = webui_process_manager
         self._cancel_token: CancelToken | None = None
         self._worker_thread: threading.Thread | None = None
-        self._packs_dir = (
-            Path(packs_dir) if packs_dir is not None else self._config_manager.packs_dir
-        )
+        self._packs_dir = Path(packs_dir) if packs_dir is not None else self._config_manager.packs_dir
         repository_path = workspace_paths.job_repository()
         if os.environ.get("PYTEST_CURRENT_TEST"):
             repository_path = (
@@ -483,9 +473,7 @@ class AppController:
                 app_state=lambda: getattr(self, "app_state", None),
                 webui_process_manager=lambda: getattr(self, "webui_process_manager", None),
                 pipeline_controller=lambda: getattr(self, "pipeline_controller", None),
-                webui_connection_controller=lambda: getattr(
-                    self, "webui_connection_controller", None
-                ),
+                webui_connection_controller=lambda: getattr(self, "webui_connection_controller", None),
                 process_auto_scanner=lambda: getattr(self, "process_auto_scanner", None),
                 optional_dependency_snapshot=lambda: self._optional_dependency_snapshot,
                 main_window=lambda: getattr(self, "main_window", None),
@@ -537,13 +525,9 @@ class AppController:
         if pipeline_job_service is not None:
             self.job_service = pipeline_job_service
         elif self.job_service is None:
-            raise RuntimeCompositionError(
-                "PipelineController supplied no JobService and none was injected"
-            )
+            raise RuntimeCompositionError("PipelineController supplied no JobService and none was injected")
         outage = getattr(self.job_service, "webui_outage", None)
-        if (
-            job_service is None and outage is not None
-        ):  # not injected: restored WebUI jobs await a readiness proof
+        if job_service is None and outage is not None:  # not injected: restored WebUI jobs await a readiness proof
             outage.enable_startup_gate()
 
         if self.job_service and hasattr(self.job_service, "set_job_lifecycle_logger"):
@@ -551,13 +535,10 @@ class AppController:
         self.ai_assist = AiAssistIntegration(lambda: self.job_service, self._ui_dispatch)
 
         # PR-PIPE-002: Initialize duration stats service for queue ETA
-        history_store = (
-            getattr(self.job_service, "history_store", None) if self.job_service else None
-        )
+        history_store = getattr(self.job_service, "history_store", None) if self.job_service else None
         self._duration_stats_service = DurationStatsService(history_store=history_store)
         self._runtime_projection_coordinator.publish_duration_stats_refresh(  # off the UI thread: reads job history
-            self._duration_stats_service,
-            on_error=lambda exc: self._append_log(f"[duration_stats] {exc}"),
+            self._duration_stats_service, on_error=lambda exc: self._append_log(f"[duration_stats] {exc}")
         )
 
         # PR-LEARN-012: Initialize LearningExecutionController (NEW implementation)
@@ -565,7 +546,7 @@ class AppController:
         from src.learning.execution_controller import LearningExecutionController
 
         # Initialize learning state if not exists
-        if not hasattr(self, "_learning_state"):
+        if not hasattr(self, '_learning_state'):
             self._learning_state = LearningState()
 
         self.learning_execution_controller = LearningExecutionController(
@@ -584,9 +565,7 @@ class AppController:
             register_completion = getattr(self.job_service, "register_completion_handler", None)
             if callable(register_completion):
                 register_completion(self._learning_completion_handler)
-            self._photo_optimize_completion_handler = (
-                self._create_photo_optimize_completion_handler()
-            )
+            self._photo_optimize_completion_handler = self._create_photo_optimize_completion_handler()
             if callable(register_completion):
                 register_completion(self._photo_optimize_completion_handler)
 
@@ -651,7 +630,6 @@ class AppController:
         # PR-HB-004: Initialize persistence worker with UI callback dispatcher
         try:
             from src.services.persistence_worker import get_persistence_worker
-
             worker = get_persistence_worker()
             if self.main_window and hasattr(self.main_window, "run_in_main_thread"):
                 worker._ui_callback_dispatcher = self.main_window.run_in_main_thread
@@ -661,9 +639,7 @@ class AppController:
 
         # Preview compilation may run on a worker, including the admission compile.
         self.get_current_global_prompt_policy()
-        self.pipeline_controller.get_current_global_prompt_policy = (
-            self.get_current_global_prompt_policy
-        )  # type: ignore[attr-defined]
+        self.pipeline_controller.get_current_global_prompt_policy = self.get_current_global_prompt_policy  # type: ignore[attr-defined]
         # Let the GUI wire its callbacks to us
         if self.main_window is not None:
             self._bind_app_state_visibility_listener()
@@ -822,7 +798,6 @@ class AppController:
 
             # Update last heartbeat timestamp
             import time
-
             self.last_ui_heartbeat_ts = time.monotonic()
 
             # Apply updates based on dirty flags
@@ -884,7 +859,6 @@ class AppController:
         This callback receives status updates during job execution and forwards them
         to app_state for display in the running job panel.
         """
-
         def _status_callback(status_data: dict[str, Any]) -> None:
             try:
                 from src.pipeline.job_models_v2 import RuntimeJobStatus
@@ -923,13 +897,15 @@ class AppController:
                     stage_index=int(
                         status_data.get("stage_index")
                         if "stage_index" in status_data
-                        else getattr(previous_status, "stage_index", default_stage_index) or 0
+                        else getattr(previous_status, "stage_index", default_stage_index)
+                        or 0
                     ),
                     total_stages=total_stages,
                     progress=float(
                         status_data.get("progress")
                         if "progress" in status_data
-                        else getattr(previous_status, "progress", 0.0) or 0.0
+                        else getattr(previous_status, "progress", 0.0)
+                        or 0.0
                     ),
                     eta_seconds=(
                         status_data.get("eta_seconds")
@@ -950,12 +926,14 @@ class AppController:
                     current_step=int(
                         status_data.get("current_step")
                         if "current_step" in status_data
-                        else getattr(previous_status, "current_step", 0) or 0
+                        else getattr(previous_status, "current_step", 0)
+                        or 0
                     ),
                     total_steps=int(
                         status_data.get("total_steps")
                         if "total_steps" in status_data
-                        else getattr(previous_status, "total_steps", 0) or 0
+                        else getattr(previous_status, "total_steps", 0)
+                        or 0
                     ),
                 )
                 self._queue_runtime_status_update(runtime_status)
@@ -967,9 +945,7 @@ class AppController:
     def _get_latest_runtime_status(self) -> Any | None:
         lock = getattr(self, "_runtime_status_lock", None)
         if lock is None:
-            return getattr(self, "_pending_runtime_status", None) or getattr(
-                self, "_last_runtime_status", None
-            )
+            return getattr(self, "_pending_runtime_status", None) or getattr(self, "_last_runtime_status", None)
         with lock:
             pending_status = getattr(self, "_pending_runtime_status", None)
         return pending_status or getattr(self, "_last_runtime_status", None)
@@ -1065,7 +1041,6 @@ class AppController:
 
     def _flush_runtime_status_update(self) -> None:
         import time
-
         runtime_status = None
         with self._runtime_status_lock:
             runtime_status = self._pending_runtime_status
@@ -1142,29 +1117,11 @@ class AppController:
             controller = getattr(self, "pipeline_controller", None)
             if controller is None:
                 raise RuntimeError("PipelineController is unavailable")
-            records = controller.get_preview_jobs_for_request(
-                PreviewRequest(base_config=dict(config), use_state_fallback=False)
-            )
+            records = controller.get_preview_jobs_for_request(PreviewRequest(base_config=dict(config), use_state_fallback=False))
             if not records:
                 raise ValueError("No normalized image job could be built from the supplied intent")
-            submitted = int(
-                controller.submit_preview_jobs_to_queue(
-                    records=records,
-                    source="run_txt2img_once",
-                    prompt_source="manual",
-                    run_config={
-                        "run_mode": "queue",
-                        "source": "run_txt2img_once",
-                        "prompt_source": "manual",
-                    },
-                )
-                or 0
-            )
-            result = {
-                "success": submitted == len(records),
-                "submitted_jobs": submitted,
-                "job_ids": [record.job_id for record in records[:submitted]],
-            }
+            submitted = int(controller.submit_preview_jobs_to_queue(records=records, source="run_txt2img_once", prompt_source="manual", run_config={"run_mode": "queue", "source": "run_txt2img_once", "prompt_source": "manual"}) or 0)
+            result = {"success": submitted == len(records), "submitted_jobs": submitted, "job_ids": [record.job_id for record in records[:submitted]]}
             self._update_status(f"Submitted {submitted} image job(s) to the queue")
             return result
         except Exception as exc:
@@ -1183,12 +1140,10 @@ class AppController:
             return normalize_run_result(result)
         except Exception as exc:
             logger.exception(f"[learning] Pipeline run failed for step {step}: {exc}")
-            return normalize_run_result(
-                {
-                    "success": False,
-                    "error": str(exc),
-                }
-            )
+            return normalize_run_result({
+                "success": False,
+                "error": str(exc),
+            })
 
     def _create_learning_completion_handler(self):
         """Create a completion handler that routes to learning subsystem.
@@ -1334,9 +1289,7 @@ class AppController:
             prepare = getattr(pipeline_controller, "prepare_queue_run_submission", None)
             if callable(prepare):
                 if self._run_submission_in_progress:
-                    self._append_log(
-                        "[controller] Run submission already in progress; ignoring duplicate request."
-                    )
+                    self._append_log("[controller] Run submission already in progress; ignoring duplicate request.")
                     return False
                 run_config = self._build_run_config(mode, source)
                 prepared = prepare(run_config=run_config, source=source.value)
@@ -1385,9 +1338,7 @@ class AppController:
             else:
                 ready = True
             if ready:
-                preview_jobs = self._get_run_submission_service().accepted_preview_jobs(
-                    self.app_state, controller
-                )
+                preview_jobs = self._get_run_submission_service().accepted_preview_jobs(self.app_state, controller)
                 had_preview_jobs = bool(preview_jobs)
                 if preview_jobs:
                     submitted = int(
@@ -1411,9 +1362,7 @@ class AppController:
             transition = getattr(controller, "_safe_gui_transition", None)
             if error is not None:
                 report_queue_refusal(self.app_state, error)
-                self._append_log(
-                    f"[controller] Run submission error: {error!r} (source={origin_source})"
-                )
+                self._append_log(f"[controller] Run submission error: {error!r} (source={origin_source})")
                 if callable(transition):
                     try:
                         transition(GUIState.ERROR)
@@ -1421,9 +1370,7 @@ class AppController:
                         pass
                 return
             if not ready:
-                report_queue_refusal(
-                    self.app_state, "The WebUI is not ready. Wait for it to connect."
-                )
+                report_queue_refusal(self.app_state, "The WebUI is not ready. Wait for it to connect.")
                 self._append_log(
                     f"[controller] Run submission aborted because WebUI is not ready (source={origin_source})"
                 )
@@ -1588,9 +1535,7 @@ class AppController:
             if count > 0:
                 self._append_log(f"[controller] Replayed job {job_id} ({count} queued).")
                 return True
-            self._append_log(
-                f"[controller] Replay job {job_id} was not queued; snapshot unavailable or admission refused."
-            )
+            self._append_log(f"[controller] Replay job {job_id} was not queued; snapshot unavailable or admission refused.")
             report_queue_refusal(self.app_state, "The replay's stored job could not be read.")
         except Exception as exc:  # noqa: BLE001
             report_queue_refusal(getattr(self, "app_state", None), exc)
@@ -1636,12 +1581,8 @@ class AppController:
             # Debug logging
             self._append_log(f"[reprocess] Stages enabled: {', '.join(stages)}")
             if "upscale" in stages:
-                self._append_log(
-                    f"[reprocess] DEBUG: config['upscale'] = {config.get('upscale', 'NOT SET')}"
-                )
-                self._append_log(
-                    f"[reprocess] DEBUG: config['upscaler'] flat key = {config.get('upscaler', 'NOT SET')}"
-                )
+                self._append_log(f"[reprocess] DEBUG: config['upscale'] = {config.get('upscale', 'NOT SET')}")
+                self._append_log(f"[reprocess] DEBUG: config['upscaler'] flat key = {config.get('upscaler', 'NOT SET')}")
 
             items = [ReprocessSourceItem(input_image_path=str(path)) for path in image_paths]
             plan = builder.build_grouped_reprocess_jobs(
@@ -1679,31 +1620,21 @@ class AppController:
     ) -> int:
         """Preserve the existing direct controller API with whole-selection preparation."""
         preview = prepare_review_batch(
-            self,
-            image_paths=image_paths,
-            stages=stages,
-            prompt_delta=prompt_delta,
-            negative_prompt_delta=negative_prompt_delta,
-            prompt_mode=prompt_mode,
-            negative_prompt_mode=negative_prompt_mode,
-            batch_size=batch_size,
+            self, image_paths=image_paths, stages=stages, prompt_delta=prompt_delta,
+            negative_prompt_delta=negative_prompt_delta, prompt_mode=prompt_mode,
+            negative_prompt_mode=negative_prompt_mode, batch_size=batch_size,
             source_metadata_by_image=source_metadata_by_image,
             fallback_config=self.build_reprocess_config(stages),
         )
         return self.submit_review_reprocess_batch(preview)
 
-    def preview_review_reprocess_batch(
-        self, *, on_preview: Any, on_error: Any, **request: Any
-    ) -> None:
+    def preview_review_reprocess_batch(self, *, on_preview: Any, on_error: Any, **request: Any) -> None:
         """Capture GUI settings once; compile source files off the GUI thread."""
         fallback = deepcopy(self.build_reprocess_config(request["stages"]))
         captured = deepcopy(request)
         self._background_tasks.submit(
-            "review:batch",
-            lambda: prepare_review_batch(self, fallback_config=fallback, **captured),
-            on_result=on_preview,
-            on_error=on_error,
-            name="ReviewBatchPreview",
+            "review:batch", lambda: prepare_review_batch(self, fallback_config=fallback, **captured),
+            on_result=on_preview, on_error=on_error, name="ReviewBatchPreview",
             purpose="Compile the complete Review selection without admission",
         )
 
@@ -1712,23 +1643,15 @@ class AppController:
         submitted_count = self._submit_reprocess_njrs(list(preview.jobs), source="review_tab")
         logger.info(
             "[reprocess] Review batch %s: %s jobs, %s sources; group_by_model=%s",
-            preview.batch_id,
-            submitted_count,
-            len(preview.items),
-            preview.group_by_model,
+            preview.batch_id, submitted_count, len(preview.items), preview.group_by_model,
         )
         return submitted_count
 
-    def submit_review_reprocess_batch_async(
-        self, preview: ReviewBatchPreview, *, on_submitted: Any, on_error: Any
-    ) -> None:
+    def submit_review_reprocess_batch_async(self, preview: ReviewBatchPreview, *, on_submitted: Any, on_error: Any) -> None:
         """Recheck bytes and use the same admission boundary without blocking Tk."""
         self._background_tasks.submit(
-            f"review:admit:{preview.batch_id}",
-            lambda: self.submit_review_reprocess_batch(preview),
-            on_result=on_submitted,
-            on_error=on_error,
-            name="ReviewBatchAdmission",
+            f"review:admit:{preview.batch_id}", lambda: self.submit_review_reprocess_batch(preview),
+            on_result=on_submitted, on_error=on_error, name="ReviewBatchAdmission",
             purpose="Verify source hashes and admit the confirmed Review batch",
         )
 
@@ -1861,7 +1784,8 @@ class AppController:
                     "source": "image_edit",
                     "item_count": len(chunk),
                     "operations": [
-                        (item.image_edit.to_dict() if item.image_edit else {}) for item in chunk
+                        (item.image_edit.to_dict() if item.image_edit else {})
+                        for item in chunk
                     ],
                     "prompt_mode": prompt_mode,
                     "prompt_delta": prompt_delta,
@@ -1911,37 +1835,26 @@ class AppController:
         return caption
 
     def on_optimize_photo_assets(
-        self,
-        *,
-        assets: list[dict[str, Any]],
-        stages: list[str],
-        prompt_delta: str = "",
-        negative_prompt_delta: str = "",
-        prompt_mode: str = "append",
-        negative_prompt_mode: str = "append",
+        self, *, assets: list[dict[str, Any]], stages: list[str],
+        prompt_delta: str = "", negative_prompt_delta: str = "",
+        prompt_mode: str = "append", negative_prompt_mode: str = "append",
         batch_size: int = 1,
         pipeline_defaults_snapshot: dict[str, Any] | None = None,
     ) -> int:
         plan = self.prepare_photo_optimize_plan(
-            assets=assets,
-            stages=stages,
-            batch_size=batch_size,
-            prompt_delta=prompt_delta,
-            negative_prompt_delta=negative_prompt_delta,
-            prompt_mode=prompt_mode,
-            negative_prompt_mode=negative_prompt_mode,
+            assets=assets, stages=stages, batch_size=batch_size,
+            prompt_delta=prompt_delta, negative_prompt_delta=negative_prompt_delta,
+            prompt_mode=prompt_mode, negative_prompt_mode=negative_prompt_mode,
             pipeline_defaults_snapshot=pipeline_defaults_snapshot,
         )
         return self.submit_prepared_photo_plan(plan)
 
     def prepare_photo_optimize_plan(self, **intent):
         from src.controller.photo_optimize_submission import prepare
-
         return prepare(self, get_photo_optimize_store(), **intent)
 
     def submit_prepared_photo_plan(self, plan):
         from src.controller.photo_optimize_submission import submit
-
         return submit(self, plan)
 
     def extract_reprocess_baseline(self, image_path: Path) -> dict[str, Any]:
@@ -1981,7 +1894,7 @@ class AppController:
 
         store = get_photo_optimize_store()
         processed_asset_ids: list[str] = []
-        for index, asset_info in enumerate(assets[: len(output_paths)]):
+        for index, asset_info in enumerate(assets[:len(output_paths)]):
             if not isinstance(asset_info, dict):
                 continue
             asset_id = str(asset_info.get("asset_id") or "")
@@ -1998,9 +1911,7 @@ class AppController:
                 negative_prompt_delta=str(photo_meta.get("negative_prompt_delta") or ""),
                 effective_prompt=str(asset_info.get("effective_prompt") or ""),
                 effective_negative_prompt=str(asset_info.get("effective_negative_prompt") or ""),
-                stages=[
-                    str(item) for item in asset_info.get("stages") or photo_meta.get("stages") or []
-                ],
+                stages=[str(item) for item in asset_info.get("stages") or photo_meta.get("stages") or []],
                 config_snapshot=asset_info.get("config_snapshot") or {},
                 job_ids=[job.job_id],
                 geometry_policy=str(asset_info.get("geometry_policy") or ""),
@@ -2055,7 +1966,6 @@ class AppController:
         self.get_current_global_prompt_policy()
         self._update_status("Idle")
         self.load_packs()
-
     def _bind_app_state_visibility_listener(self) -> None:
         app_state = getattr(self, "app_state", None)
         if app_state is None or not hasattr(app_state, "subscribe"):
@@ -2254,9 +2164,7 @@ class AppController:
         if self._stopping_display is not None:
             self._stopping_display.begin()
 
-    def _clear_running_row(
-        self, job: Job
-    ) -> None:  # a cancelled job's row waits for the runner to release it
+    def _clear_running_row(self, job: Job) -> None:  # a cancelled job's row waits for the runner to release it
         self._clear_runtime_status_cache()
         if not (self._stopping_display and self._stopping_display.keeps_row(job)):
             self._runtime_projection_coordinator.publish_running_job(None)
@@ -2314,7 +2222,11 @@ class AppController:
         self._last_queue_projection_timing = payload
         if elapsed_ms < _QUEUE_PROJECTION_TIMING_INFO_MS:
             return
-        level = logging.WARNING if elapsed_ms >= _QUEUE_PROJECTION_TIMING_WARN_MS else logging.INFO
+        level = (
+            logging.WARNING
+            if elapsed_ms >= _QUEUE_PROJECTION_TIMING_WARN_MS
+            else logging.INFO
+        )
         log_with_ctx(
             logger,
             level,
@@ -2351,11 +2263,8 @@ class AppController:
         terminal_states = {JobStatus.COMPLETED, JobStatus.FAILED}
         try:
             if isinstance(store, JobRepository):
-                return store.list_recent_jobs(
-                    limit=limit or 20,
-                    statuses=terminal_states,
-                    stop=self._background_tasks.shutdown_event,
-                )
+                return store.list_recent_jobs(limit=limit or 20, statuses=terminal_states,
+                                              stop=self._background_tasks.shutdown_event)
             if hasattr(store, "list_recent_jobs"):
                 return list(store.list_recent_jobs(limit=limit or 20, statuses=terminal_states))
             entries = store.list_jobs(limit=limit or 20)
@@ -2386,16 +2295,12 @@ class AppController:
                 summary = UnifiedJobSummary.from_normalized_record(njr)
                 status_value = getattr(job, "status", None)
                 status_text = (
-                    status_value.value
-                    if hasattr(status_value, "value")
-                    else str(status_value or "")
+                    status_value.value if hasattr(status_value, "value") else str(status_value or "")
                 ).strip()
                 if status_text:
                     summary = replace(summary, status=status_text.upper())
                 if self._stopping_display and self._stopping_display.holds(job):
-                    summary = replace(
-                        summary, status=STOPPING_LABEL
-                    )  # display only, see stopping_display
+                    summary = replace(summary, status=STOPPING_LABEL)  # display only, see stopping_display
                 return summary
             except Exception as exc:
                 logger.warning(
@@ -2433,33 +2338,23 @@ class AppController:
 
     def move_queue_job_up(self, job_id: str) -> bool:
         """Move a job up in the queue and persist the new ordering."""
-        return self._refreshed_after_queue_edit(
-            self.pipeline_controller.on_queue_move_up_v2(job_id)
-        )
+        return self._refreshed_after_queue_edit(self.pipeline_controller.on_queue_move_up_v2(job_id))
 
     def move_queue_job_down(self, job_id: str) -> bool:
         """Move a job down in the queue and persist the new ordering."""
-        return self._refreshed_after_queue_edit(
-            self.pipeline_controller.on_queue_move_down_v2(job_id)
-        )
+        return self._refreshed_after_queue_edit(self.pipeline_controller.on_queue_move_down_v2(job_id))
 
     def move_queue_job_to_front(self, job_id: str) -> bool:
         """Move a job to the front of the queue."""
-        return self._refreshed_after_queue_edit(
-            self.pipeline_controller.on_queue_move_to_front_v2(job_id)
-        )
+        return self._refreshed_after_queue_edit(self.pipeline_controller.on_queue_move_to_front_v2(job_id))
 
     def move_queue_job_to_back(self, job_id: str) -> bool:
         """Move a job to the back of the queue."""
-        return self._refreshed_after_queue_edit(
-            self.pipeline_controller.on_queue_move_to_back_v2(job_id)
-        )
+        return self._refreshed_after_queue_edit(self.pipeline_controller.on_queue_move_to_back_v2(job_id))
 
     def on_queue_remove_job_v2(self, job_id: str) -> bool:
         """Remove a job from the queue."""
-        return self._refreshed_after_queue_edit(
-            self.pipeline_controller.on_queue_remove_job_v2(job_id)
-        )
+        return self._refreshed_after_queue_edit(self.pipeline_controller.on_queue_remove_job_v2(job_id))
 
     def on_queue_remove_jobs_v2(
         self, job_ids: Iterable[str] | None, *, reason: str | None = None, on_done: Any = None
@@ -2546,9 +2441,7 @@ class AppController:
         if window is None or not hasattr(window, "open_engine_settings_dialog"):
             return
         try:
-            window.open_engine_settings_dialog(
-                config_manager=self._config_manager, **dialog_options
-            )
+            window.open_engine_settings_dialog(config_manager=self._config_manager, **dialog_options)
         except Exception:
             pass
 
@@ -2985,9 +2878,7 @@ class AppController:
 
     def _apply_pipeline_stage_flags(self, pipeline_section: dict[str, Any]) -> None:
         if not pipeline_section:
-            logger.warning(
-                "[controller] _apply_pipeline_stage_flags called with empty pipeline_section"
-            )
+            logger.warning("[controller] _apply_pipeline_stage_flags called with empty pipeline_section")
             return
 
         logger.info(
@@ -3034,9 +2925,7 @@ class AppController:
             enabled = bool(toggle())
             self._append_log(f"[controller] Help mode {'enabled' if enabled else 'disabled'}.")
             return
-        self._append_log(
-            "[controller] Help clicked, but no app state help-mode toggle is available."
-        )
+        self._append_log("[controller] Help clicked, but no app state help-mode toggle is available.")
 
     def on_refresh_clicked(self) -> None:
         self._append_log("[controller] Refresh clicked.")
@@ -3085,11 +2974,8 @@ class AppController:
 
     def _start_shutdown_watchdog(self) -> threading.Thread:
         thread = self._thread_registry.spawn(
-            self._shutdown_watchdog,
-            name="ShutdownWatchdog",
-            daemon=True,
-            purpose="Observe the application shutdown deadline",
-            suppress_daemon_warning=True,
+            self._shutdown_watchdog, name="ShutdownWatchdog", daemon=True,
+            purpose="Observe the application shutdown deadline", suppress_daemon_warning=True,
         )
         self._shutdown_watchdog_thread = thread
         return thread
@@ -3324,7 +3210,7 @@ class AppController:
     # ------------------------------------------------------------------
     # Preview / Right Zone
     # ------------------------------------------------------------------
-    # TODO: set preview_label image or text based on latest run or preview.
+        # TODO: set preview_label image or text based on latest run or preview.
 
     def _empty_resource_map(self) -> dict[str, list[Any]]:
         return build_empty_resource_map()
@@ -3401,10 +3287,7 @@ class AppController:
         self._ui_dispatch(self._on_webui_ready_on_ui_thread)
 
     def _on_webui_ready_on_ui_thread(self) -> None:
-        for reset in (
-            "clear_startup_probe_grace",
-            "clear_runtime_failure_state",
-        ):  # proven READY: drop stale state
+        for reset in ("clear_startup_probe_grace", "clear_runtime_failure_state"):  # proven READY: drop stale state
             try:
                 getattr(self._api_client, reset, lambda: None)()
             except Exception:
@@ -3677,9 +3560,7 @@ class AppController:
         """The working stage settings as they would be saved: stage cards, LoRA strengths, output and stage flags."""
         current_config = self._collect_current_stage_configs()
         if self.app_state and self.app_state.lora_strengths:
-            current_config["lora_strengths"] = [
-                cfg.to_dict() for cfg in self.app_state.lora_strengths
-            ]
+            current_config["lora_strengths"] = [cfg.to_dict() for cfg in self.app_state.lora_strengths]
         if not current_config:
             return {}
         pipeline = current_config.setdefault("pipeline", {})
@@ -3707,9 +3588,7 @@ class AppController:
         """Digest of the working stage settings, so the sidebar can tell unsaved edits from a freshly loaded source."""
         try:
             config = self._collect_working_config_for_pack_save()
-            return hashlib.sha256(
-                json.dumps(config, sort_keys=True, default=str).encode("utf-8")
-            ).hexdigest()
+            return hashlib.sha256(json.dumps(config, sort_keys=True, default=str).encode("utf-8")).hexdigest()
         except Exception:  # noqa: BLE001 - an unreadable working state is reported as unknown, never as clean
             return ""
 
@@ -3734,9 +3613,7 @@ class AppController:
         for pack_id in report.succeeded:
             self._append_log(f"[controller] Applied {report.source} to pack '{pack_id}'")
         for failure in report.failed:
-            self._append_log(
-                f"[controller] Failed to apply {report.source} to pack '{failure.pack_id}': {failure.error}"
-            )
+            self._append_log(f"[controller] Failed to apply {report.source} to pack '{failure.pack_id}': {failure.error}")
 
     def _collect_current_stage_configs(self, *, strict: bool = False) -> dict[str, Any]:
         """Read the stage cards, requiring successful exports for a pack override."""
@@ -3752,18 +3629,14 @@ class AppController:
             export = getattr(card, "to_config_dict", None)
             if not callable(export):
                 if strict and stage == "txt2img":
-                    raise ValueError(
-                        "Txt2img settings are unavailable. Reopen the Pipeline tab and try again."
-                    )
+                    raise ValueError("Txt2img settings are unavailable. Reopen the Pipeline tab and try again.")
                 continue
             try:
                 values = export()
                 if stage == "adetailer":
                     current_config["adetailer"] = {
                         **values,
-                        "adetailer_enabled": bool(
-                            self._get_pipeline_stage_flags_from_state()["adetailer"]
-                        ),
+                        "adetailer_enabled": bool(self._get_pipeline_stage_flags_from_state()["adetailer"]),
                     }
                 else:
                     current_config.update(values)
@@ -3788,13 +3661,9 @@ class AppController:
     def _capture_pack_draft_config(self) -> PackDraftConfig:
         stage_overrides = None
         if getattr(self, "override_pack_config_enabled", False):
-            stage_overrides = build_stage_overrides(
-                self._collect_current_stage_configs(strict=True)
-            )
+            stage_overrides = build_stage_overrides(self._collect_current_stage_configs(strict=True))
             if stage_overrides.txt2img is None or stage_overrides.txt2img.seed is None:
-                raise ValueError(
-                    "Txt2img Seed is unavailable. Reopen the Pipeline tab and try again."
-                )
+                raise ValueError("Txt2img Seed is unavailable. Reopen the Pipeline tab and try again.")
         return PackDraftConfig(
             base_config=deepcopy(self._run_config_with_lora()),
             global_prompt_policy=self.get_current_global_prompt_policy(),
@@ -3815,11 +3684,7 @@ class AppController:
             return
         negative = (getattr(self.app_state, "negative_prompt", "") or "").strip()
         added = self.app_state.add_job_draft_part(prompt, negative, estimated_images=1) is not False
-        self._append_log(
-            "[controller] Added current prompt pair to job draft"
-            if added
-            else "[controller] Prompt not added: discard the open History variation first"
-        )
+        self._append_log("[controller] Added current prompt pair to job draft" if added else "[controller] Prompt not added: discard the open History variation first")
         if hasattr(self, "_ui_thread_id") or getattr(self, "main_window", None) is not None:
             self._mark_ui_dirty(preview=True)
             return
@@ -3835,9 +3700,7 @@ class AppController:
         self.app_state.invalidate_preview()
         scheduler = getattr(self, "_ui_scheduler", None)
         main_window = getattr(self, "main_window", None)
-        dispatcher = (
-            getattr(main_window, "run_in_main_thread", None) if main_window is not None else None
-        )
+        dispatcher = getattr(main_window, "run_in_main_thread", None) if main_window is not None else None
         if callable(scheduler) or callable(dispatcher) or self._get_ui_root() is not None:
             self._mark_ui_dirty(preview=True)
             return
@@ -3850,11 +3713,8 @@ class AppController:
         self.current_operation_label = "Refreshing preview from state"
         self.last_ui_action = "_refresh_preview_from_state_async()"
         self._runtime_projection_coordinator.refresh_preview_from_state(
-            controller,
-            self.app_state,
-            on_complete=lambda *_: self._clear_active_operation(
-                "_refresh_preview_from_state_async()"
-            ),
+            controller, self.app_state,
+            on_complete=lambda *_: self._clear_active_operation("_refresh_preview_from_state_async()"),
         )
 
     def on_clear_job_draft(self) -> None:
@@ -3909,9 +3769,7 @@ class AppController:
         cache_dir: str | None = None,
         local_files_only: bool = False,
     ) -> list[str]:
-        return self._video_actions.get_supported_svd_models(
-            cache_dir=cache_dir, local_files_only=local_files_only
-        )
+        return self._video_actions.get_supported_svd_models(cache_dir=cache_dir, local_files_only=local_files_only)
 
     def build_svd_defaults(self) -> dict[str, Any]:
         return self._video_actions.build_svd_defaults()
@@ -3925,20 +3783,11 @@ class AppController:
     def validate_svd_source_image(self, path: str | Path) -> tuple[bool, str | None]:
         return self._video_actions.validate_svd_source_image(path)
 
-    def get_svd_postprocess_capabilities(
-        self,
-        form_data: dict[str, Any] | None = None,
-        *,
-        source_image_path: str | Path | None = None,
-    ) -> dict[str, dict[str, object]]:
-        return self._video_actions.get_svd_postprocess_capabilities(
-            form_data, source_image_path=source_image_path
-        )
+    def get_svd_postprocess_capabilities(self, form_data: dict[str, Any] | None = None, *, source_image_path: str | Path | None = None) -> dict[str, dict[str, object]]:
+        return self._video_actions.get_svd_postprocess_capabilities(form_data, source_image_path=source_image_path)
 
     def submit_svd_job(self, *, source_image_path: str | Path, form_data: dict[str, Any]) -> str:
-        return self._video_actions.submit_svd_job(
-            source_image_path=source_image_path, form_data=form_data
-        )
+        return self._video_actions.submit_svd_job(source_image_path=source_image_path, form_data=form_data)
 
     def preview_svd_folder_batch(self, *, folder_path: str | Path) -> dict[str, object]:
         return self._video_actions.preview_svd_folder_batch(folder_path=folder_path)
@@ -3950,9 +3799,7 @@ class AppController:
         form_data: dict[str, Any],
         match_source_aspect: bool,
     ) -> list[str]:
-        return self._video_actions.submit_svd_folder_batch(
-            folder_path=folder_path, form_data=form_data, match_source_aspect=match_source_aspect
-        )
+        return self._video_actions.submit_svd_folder_batch(folder_path=folder_path, form_data=form_data, match_source_aspect=match_source_aspect)
 
     def sync_queue_state_after_direct_submission(self) -> None:
         return self._video_actions.sync_queue_state_after_direct_submission()
@@ -3978,9 +3825,7 @@ class AppController:
         source_image_path: str | Path,
         form_data: dict[str, Any],
     ) -> str:
-        return self._video_actions.submit_video_workflow_job(
-            source_image_path=source_image_path, form_data=form_data
-        )
+        return self._video_actions.submit_video_workflow_job(source_image_path=source_image_path, form_data=form_data)
 
     def send_image_to_video_workflow(
         self, image_path: str | Path, lineage: dict[str, str] | None = None
@@ -4040,3 +3885,4 @@ class AppController:
             if getattr(entry, "job_id", None) == job_id:
                 return entry
         return None
+

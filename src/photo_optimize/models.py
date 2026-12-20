@@ -68,15 +68,10 @@ class PhotoOptimizeBaseline:
             config=deepcopy(data.get("config") or {}),
             source=str(data.get("source") or "manual"),
             working_image_path=str(data.get("working_image_path") or ""),
-            geometry_policy=str(
-                data.get("geometry_policy")
-                or (
-                    "custom"
-                    if (data.get("config") or {}).get("img2img", {}).get("width")
-                    and (data.get("config") or {}).get("img2img", {}).get("height")
-                    else "auto"
-                )
-            ),
+            geometry_policy=str(data.get("geometry_policy") or (
+                "custom" if (data.get("config") or {}).get("img2img", {}).get("width")
+                and (data.get("config") or {}).get("img2img", {}).get("height") else "auto"
+            )),
         )
 
 
@@ -215,11 +210,7 @@ class PhotoOptimizeAsset:
             "baseline": self.baseline.to_dict(),
             "history": [entry.to_dict() for entry in self.history],
             "baseline_snapshots": [entry.to_dict() for entry in self.baseline_snapshots],
-            **(
-                {"original_baseline": self.original_baseline.to_dict()}
-                if self.original_baseline is not None
-                else {}
-            ),
+            **({"original_baseline": self.original_baseline.to_dict()} if self.original_baseline is not None else {}),
             **({"original_sha256": self.original_sha256} if self.original_sha256 else {}),
             "tags": list(self.tags or []),
             "notes": self.notes,
@@ -247,11 +238,8 @@ class PhotoOptimizeAsset:
             managed_original_path=str(data.get("managed_original_path") or ""),
             asset_type=str(data.get("asset_type") or "external_photo"),
             archived=bool(data.get("archived", False)),
-            original_baseline=(
-                PhotoOptimizeBaseline.from_dict(data["original_baseline"])
-                if isinstance(data.get("original_baseline"), dict)
-                else None
-            ),
+            original_baseline=(PhotoOptimizeBaseline.from_dict(data["original_baseline"])
+                               if isinstance(data.get("original_baseline"), dict) else None),
             original_sha256=str(data.get("original_sha256") or ""),
             baseline=PhotoOptimizeBaseline.from_dict(data.get("baseline") or {}),
             history=history,

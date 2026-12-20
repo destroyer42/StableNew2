@@ -53,9 +53,7 @@ class WorkspacePaths:
         output = Path(output_root) if output_root is not None else Path("output")
         if not output.is_absolute():
             output = self._root / output
-        path = (
-            get_output_route_root(output, OUTPUT_ROUTE_PHOTO_OPTIMIZE, create=False) / "workspace"
-        )
+        path = get_output_route_root(output, OUTPUT_ROUTE_PHOTO_OPTIMIZE, create=False) / "workspace"
         if create:
             path.mkdir(parents=True, exist_ok=True)
         return path

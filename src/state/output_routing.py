@@ -186,10 +186,9 @@ def resolve_output_artifact_path(
 
 def is_photo_optimize_workspace(path: str | Path) -> bool:
     parts = [part.lower() for part in Path(path).parts]
-    return any(
-        pair == ["photooptimize", "workspace"]
-        for pair in (parts[index : index + 2] for index in range(len(parts) - 1))
-    )
+    return any(pair == ["photooptimize", "workspace"] for pair in (
+        parts[index:index + 2] for index in range(len(parts) - 1)
+    ))
 
 
 def iter_output_run_dirs(base_output_dir: str | Path = "output") -> list[Path]:
@@ -201,11 +200,8 @@ def iter_output_run_dirs(base_output_dir: str | Path = "output") -> list[Path]:
         if not child.is_dir() or child.name == ARCHIVE_DIR_NAME:
             continue
         if child.name in KNOWN_OUTPUT_ROUTE_DIRS:
-            run_dirs.extend(
-                grandchild
-                for grandchild in child.iterdir()
-                if grandchild.is_dir() and not is_photo_optimize_workspace(grandchild)
-            )
+            run_dirs.extend(grandchild for grandchild in child.iterdir()
+                            if grandchild.is_dir() and not is_photo_optimize_workspace(grandchild))
         else:
             run_dirs.append(child)
     run_dirs.sort(key=lambda path: path.stat().st_mtime, reverse=True)

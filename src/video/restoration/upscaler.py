@@ -102,9 +102,7 @@ class RRDBUpscaler:
             output = output[:, :, 0 : h - pad_h * self.scale, 0 : w - pad_w * self.scale]
         if self.pre_pad != 0:
             _, _, h, w = output.size()
-            output = output[
-                :, :, 0 : h - self.pre_pad * self.scale, 0 : w - self.pre_pad * self.scale
-            ]
+            output = output[:, :, 0 : h - self.pre_pad * self.scale, 0 : w - self.pre_pad * self.scale]
         return output
 
     def _tiled(self, tensor: Any) -> Any:

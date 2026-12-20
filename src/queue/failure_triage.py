@@ -199,10 +199,7 @@ def triage_failure(
             )
         if category is FailureCategory.PRE_DISPATCH_UNAVAILABLE:
             return build(
-                TriageCategory.PRE_DISPATCH_UNAVAILABLE,
-                certainty=certainty,
-                typed=True,
-                stage=stage,
+                TriageCategory.PRE_DISPATCH_UNAVAILABLE, certainty=certainty, typed=True, stage=stage
             )
         if category is FailureCategory.READINESS_FAILURE:
             return build(
@@ -219,10 +216,7 @@ def triage_failure(
         if category is FailureCategory.ORDINARY:
             if evidence.get("identity_refused"):
                 return build(
-                    TriageCategory.READINESS_OR_IDENTITY,
-                    certainty=certainty,
-                    typed=True,
-                    stage=stage,
+                    TriageCategory.READINESS_OR_IDENTITY, certainty=certainty, typed=True, stage=stage
                 )
             if assessment.error_code in _CONFIGURATION_CODES:
                 return build(

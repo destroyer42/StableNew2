@@ -103,9 +103,7 @@ class AppStateV2:
     queue_refusal: str | None = None
     #: Serializes the Preview lifecycle (invalidate / claim for admission / guarded publish) across the UI thread,
     #: background Preview builds and queue-submission workers.
-    _preview_lock: threading.RLock = field(
-        default_factory=threading.RLock, repr=False, compare=False
-    )
+    _preview_lock: threading.RLock = field(default_factory=threading.RLock, repr=False, compare=False)
     log_events: list[JobLifecycleLogEvent] = field(default_factory=list)
     log_events_max: int = 500
     operator_log: list[str] = field(default_factory=list)
@@ -146,12 +144,7 @@ class AppStateV2:
         self._pipeline_prompt_text = ""
         self._pipeline_upscale_params: tuple[float, str, int] = (2.0, "", 0)
 
-    _PIPELINE_STAGE_DEFAULTS = {
-        "txt2img": True,
-        "img2img": False,
-        "adetailer": False,
-        "upscale": False,
-    }
+    _PIPELINE_STAGE_DEFAULTS = {"txt2img": True, "img2img": False, "adetailer": False, "upscale": False}
 
     @property
     def config_adapter(self) -> GuiConfigAdapterV26:
@@ -167,9 +160,7 @@ class AppStateV2:
         queue = getattr(invoker, "schedule", None) or invoker.invoke
         queue(fn)
 
-    def get_pipeline_stage_flags(
-        self, *, defaults: dict[str, bool] | None = None
-    ) -> dict[str, bool]:
+    def get_pipeline_stage_flags(self, *, defaults: dict[str, bool] | None = None) -> dict[str, bool]:
         """Return the live Pipeline stage-toggle projection (``defaults`` fills stages never published)."""
         flags = dict(defaults if defaults is not None else self._PIPELINE_STAGE_DEFAULTS)
         flags.update(self._pipeline_stage_enabled)
@@ -202,11 +193,7 @@ class AppStateV2:
             normalized_tile = int(tile_size)
         except (TypeError, ValueError):
             normalized_tile = 0
-        self._pipeline_upscale_params = (
-            normalized_factor,
-            str(model or "").strip(),
-            normalized_tile,
-        )
+        self._pipeline_upscale_params = (normalized_factor, str(model or "").strip(), normalized_tile)
 
     def get_pipeline_upscale_params(self) -> tuple[float, str, int]:
         return self._pipeline_upscale_params
@@ -792,9 +779,7 @@ class AppStateV2:
             self._notify("preview_jobs")
         return True
 
-    def set_preview_jobs(
-        self, jobs: list[NormalizedJobRecord] | None, *, error: str | None = None
-    ) -> None:
+    def set_preview_jobs(self, jobs: list[NormalizedJobRecord] | None, *, error: str | None = None) -> None:
         logger.debug(f"[AppState] set_preview_jobs called with {len(jobs) if jobs else 0} jobs")
         if jobs is None:
             jobs = []

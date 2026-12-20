@@ -292,6 +292,32 @@ def ltx_lora_file_issues(frozen: Any, folders: Sequence[Path]) -> tuple[str, ...
     return tuple(issues)
 
 
+def verify_ltx_lora_files(spec: Any, stage_config: Mapping[str, Any], config: Any) -> None:
+    """Before dispatch: the frozen LoRA is in a ComfyUI loras folder (from ``config``) and holds the admitted bytes."""
+
+    frozen = stage_config.get(LTX_LORAS_KEY)
+    if not frozen:
+        return
+    from src.video.workflow_asset_integrity import model_folders
+
+    if config is None:
+        from src.video.comfy_process_manager import build_default_comfy_process_config
+
+        config = build_default_comfy_process_config()
+    record = verified_ltx_record(spec, frozen)
+    try:
+        folders = model_folders(
+            tuple(getattr(config, "command", ()) or ()),
+            getattr(config, "working_dir", None),
+            extra_kinds=("loras",),
+        )["loras"]
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"LoRA files cannot be verified: {exc}") from exc
+    issues = ltx_lora_file_issues(record, folders)
+    if issues:
+        raise ValueError("; ".join(issues))
+
+
 def unlisted_ltx_lora_files(frozen: Any, object_info: Mapping[str, Any]) -> tuple[str, ...]:
     """Chosen file names the running ComfyUI does not offer to ``LoraLoaderModelOnly``."""
 
@@ -323,5 +349,6 @@ __all__ = [
     "normalize_evidence_value",
     "resolve_ltx_loras",
     "unlisted_ltx_lora_files",
+    "verify_ltx_lora_files",
     "verified_ltx_record",
 ]

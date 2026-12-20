@@ -48,11 +48,7 @@ class CheckpointMiss(str, Enum):
 
     @property
     def digest_reusable(self) -> bool:
-        return self in (
-            CheckpointMiss.CURRENT,
-            CheckpointMiss.STRUCTURE_STALE,
-            CheckpointMiss.SIDECAR_CHANGED,
-        )
+        return self in (CheckpointMiss.CURRENT, CheckpointMiss.STRUCTURE_STALE, CheckpointMiss.SIDECAR_CHANGED)
 
 
 _HASH_REASONS = frozenset(
@@ -103,13 +99,8 @@ class RefreshCounters:
 
     def snapshot(self) -> RefreshCounters:
         return RefreshCounters(
-            self.hashes_computed,
-            self.hash_cache_hits,
-            self.header_reads,
-            self.sidecar_reads,
-            self.bytes_hashed,
-            self.hash_seconds,
-            dict(self.reasons),
+            self.hashes_computed, self.hash_cache_hits, self.header_reads, self.sidecar_reads, self.bytes_hashed,
+            self.hash_seconds, dict(self.reasons),
         )
 
     def as_dict(self) -> dict[str, object]:

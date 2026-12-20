@@ -112,26 +112,16 @@ def build_failure_evidence(exc: BaseException) -> dict[str, Any]:
     except (TypeError, ValueError):
         status = None
     message = str(diagnostics.get("error_message") or exc).lower()
-    stage = (
-        str(
-            getattr(error, "stage", None)
-            or summary.get("stage")
-            or getattr(exc, "stage", None)
-            or ""
-        ).strip()
-        or None
-    )
-    may_have_executed = details.get(
-        "request_may_have_executed", getattr(exc, "request_may_have_executed", None)
-    )
+    stage = str(
+        getattr(error, "stage", None) or summary.get("stage") or getattr(exc, "stage", None) or ""
+    ).strip() or None
+    may_have_executed = details.get("request_may_have_executed", getattr(exc, "request_may_have_executed", None))
     from src.utils.error_envelope_v2 import get_attached_envelope
 
     envelope = get_attached_envelope(exc)
     context = _mapping(envelope.context) if envelope is not None else {}
     try:
-        recovery_attempts = int(
-            context.get("recovery_attempt_count") or details.get("recovery_attempt_count") or 0
-        )
+        recovery_attempts = int(context.get("recovery_attempt_count") or details.get("recovery_attempt_count") or 0)
     except (TypeError, ValueError):
         recovery_attempts = 0
     from src.api.webui_identity_attestation import identity_gap
@@ -155,9 +145,7 @@ def build_failure_evidence(exc: BaseException) -> dict[str, Any]:
         "webui_unavailable": bool(diagnostics.get("webui_unavailable")),
         "crash_suspected": bool(diagnostics.get("crash_suspected")),
         "accelerator_fault": fault.value if fault is not None else None,
-        "request_may_have_executed": bool(may_have_executed)
-        if may_have_executed is not None
-        else None,
+        "request_may_have_executed": bool(may_have_executed) if may_have_executed is not None else None,
         "timeout": any(keyword in message for keyword in _TIMEOUT_KEYWORDS),
         "recovery_attempts": recovery_attempts,
         "exception_type": type(exc).__name__,
@@ -166,11 +154,8 @@ def build_failure_evidence(exc: BaseException) -> dict[str, Any]:
         "observed_identity": exc.observed.identity if identity_failure else None,
         "identity_gap": identity_gap(exc.observed) if identity_failure else None,
         "recovery_classification": details.get("recovery_classification"),
-        "transport_exception_type": details.get("original_exception")
-        or (
-            type(exc.original_exception).__name__
-            if getattr(exc, "original_exception", None) is not None
-            else None
+        "transport_exception_type": details.get("original_exception") or (
+            type(exc.original_exception).__name__ if getattr(exc, "original_exception", None) is not None else None
         ),
         "generation_endpoint": details.get("endpoint", getattr(exc, "endpoint", None)),
         "attempt_count": details.get("attempt_count", getattr(exc, "attempt_count", None)),
@@ -182,10 +167,7 @@ def build_failure_evidence(exc: BaseException) -> dict[str, Any]:
 def completed_work(result: Mapping[str, Any]) -> bool:
     """True when the result shows any stage already produced output (re-running would duplicate it)."""
 
-    if any(
-        result.get(key)
-        for key in ("variants", "output_paths", "stage_outputs", "stage_checkpoints")
-    ):
+    if any(result.get(key) for key in ("variants", "output_paths", "stage_outputs", "stage_checkpoints")):
         return True
     metadata = _mapping(result.get("metadata"))
     if metadata.get("completed_output_paths") or metadata.get("completed_work"):
@@ -232,19 +214,14 @@ def assess_evidence(
             identity_gap=str(data.get("identity_gap") or "") or None,
         )
 
-    if (
-        code == GenerateErrorCode.OUTCOME_UNKNOWN.value
-        or data.get("request_may_have_executed") is True
-    ):
+    if code == GenerateErrorCode.OUTCOME_UNKNOWN.value or data.get("request_may_have_executed") is True:
         # The POST may have run: never replayed, never silently returned to the queue.
         return done(FailureCategory.OUTCOME_UNKNOWN, DispatchCertainty.UNKNOWN, suspects=True)
     if data.get("identity_refused"):
         from src.api.webui_identity_attestation import SETTLE_GAPS
 
         # Missing evidence may be an outage; positive contradictory identity is never a restart/fallback signal.
-        missing = (
-            data.get("observed_identity") == "unknown" and data.get("identity_gap") in SETTLE_GAPS
-        )
+        missing = data.get("observed_identity") == "unknown" and data.get("identity_gap") in SETTLE_GAPS
         return done(
             FailureCategory.READINESS_FAILURE if missing else FailureCategory.ORDINARY,
             DispatchCertainty.NOT_DISPATCHED,
@@ -252,23 +229,12 @@ def assess_evidence(
             requeue=missing,
         )
     if data.get("recovery_classification") == "true_ready_timeout":
-        return done(
-            FailureCategory.READINESS_FAILURE,
-            DispatchCertainty.NOT_DISPATCHED,
-            suspects=True,
-            requeue=True,
-        )
+        return done(FailureCategory.READINESS_FAILURE, DispatchCertainty.NOT_DISPATCHED, suspects=True, requeue=True)
     if status is not None and status >= 400:
-        return done(
-            FailureCategory.DISPATCHED_HTTP_ERROR,
-            DispatchCertainty.DISPATCHED,
-            suspects=status >= 500,
-        )
+        return done(FailureCategory.DISPATCHED_HTTP_ERROR, DispatchCertainty.DISPATCHED, suspects=status >= 500)
     if data.get("crash_suspected"):
         # A prior HTTP 500 on the dispatched POST followed by a refused connection: the request did run.
-        return done(
-            FailureCategory.DISPATCHED_HTTP_ERROR, DispatchCertainty.DISPATCHED, suspects=True
-        )
+        return done(FailureCategory.DISPATCHED_HTTP_ERROR, DispatchCertainty.DISPATCHED, suspects=True)
     if code == GenerateErrorCode.CONNECTION.value or data.get("webui_unavailable"):
         return done(
             FailureCategory.PRE_DISPATCH_UNAVAILABLE,
@@ -281,9 +247,7 @@ def assess_evidence(
     return done(FailureCategory.ORDINARY, DispatchCertainty.NOT_APPLICABLE)
 
 
-def assess_result(
-    result: Mapping[str, Any] | None, *, job_runs_webui_stage: bool = True
-) -> FailureAssessment:
+def assess_result(result: Mapping[str, Any] | None, *, job_runs_webui_stage: bool = True) -> FailureAssessment:
     """Assess a normalized unsuccessful result (no exception required)."""
 
     data = _mapping(result)

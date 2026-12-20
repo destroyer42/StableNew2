@@ -108,9 +108,7 @@ def _terminate_single_process(proc: psutil.Process, *, timeout: float) -> None:
             proc.kill()
             proc.wait(timeout=max(0.1, timeout / 2))
         except Exception:
-            logger.warning(
-                "Could not kill external process %s", getattr(proc, "pid", None), exc_info=True
-            )
+            logger.warning("Could not kill external process %s", getattr(proc, "pid", None), exc_info=True)
     except (psutil.NoSuchProcess, psutil.ZombieProcess):  # type: ignore[attr-defined]
         return
     except Exception as exc:
@@ -368,11 +366,7 @@ class JobService:
         try:
             self.run_next_now()
         except Exception:
-            logger.warning(
-                "Immediate dispatch failed for job %s; the queue worker is started instead",
-                job.job_id,
-                exc_info=True,
-            )
+            logger.warning("Immediate dispatch failed for job %s; the queue worker is started instead", job.job_id, exc_info=True)
         if not self.runner.is_running():
             self.runner.start()
 
@@ -491,12 +485,8 @@ class JobService:
             ok, details = self._validate_normalized_record(record)
             if not ok:
                 raise ValueError(details.get("message", "Invalid normalized job record"))
-        jobs = [
-            self._job_from_njr(r, policy=submission_policy) for r in require_readable_sources(batch)
-        ]
-        self.job_queue.submit_many(
-            jobs, experiment_snapshots=experiment_snapshots
-        )  # raises => none admitted
+        jobs = [self._job_from_njr(r, policy=submission_policy) for r in require_readable_sources(batch)]
+        self.job_queue.submit_many(jobs, experiment_snapshots=experiment_snapshots)  # raises => none admitted
         if hasattr(self, "_on_queue_activity") and self._on_queue_activity:
             self._on_queue_activity()
         for job in jobs:
@@ -507,9 +497,7 @@ class JobService:
             if submission_policy.start_when_idle and not self.runner.is_running():
                 self.run_next_now()
         except Exception:
-            logger.exception(
-                "NJR batch admitted; runner startup failed; admitted jobs retained: %s", job_ids
-            )
+            logger.exception("NJR batch admitted; runner startup failed; admitted jobs retained: %s", job_ids)
         return job_ids
 
     def submit_queued(self, job: Job, *, emit_queue_updated: bool = True) -> None:
@@ -935,7 +923,7 @@ class JobService:
                 "current_job_id": getattr(current_job, "job_id", None),
                 "queued_job_ids": [job.job_id for job in queued_jobs],
                 "job_count": len(jobs),
-            },
+                },
             **job_service_outage.diagnostics(self),
             "cached_metadata": metadata_cache,
             "containers": containers,

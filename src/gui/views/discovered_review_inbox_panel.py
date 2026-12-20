@@ -139,9 +139,7 @@ class DiscoveredReviewInboxPanel(ttk.Frame):
             toolbar, text="Clean Missing References...", command=self._on_prune_clicked
         )
         self._prune_btn.grid(row=0, column=8, padx=(4, 0), sticky="e")
-        self._rebuild_btn = ttk.Button(
-            toolbar, text="Rebuild Scanned Inbox...", command=self._on_rebuild_clicked
-        )
+        self._rebuild_btn = ttk.Button(toolbar, text="Rebuild Scanned Inbox...", command=self._on_rebuild_clicked)
         self._rebuild_btn.grid(row=0, column=9, padx=(4, 0), sticky="e")
 
         self._scan_root_label = ttk.Label(
@@ -271,11 +269,7 @@ class DiscoveredReviewInboxPanel(ttk.Frame):
             return
         new_count = int(getattr(result, "new_group_count", 0) or 0)
         record_count = int(getattr(result, "record_count", 0) or 0)
-        message = (
-            "Scan succeeded: no new groups"
-            if new_count == 0
-            else f"Scan succeeded: {new_count} new group(s)"
-        )
+        message = "Scan succeeded: no new groups" if new_count == 0 else f"Scan succeeded: {new_count} new group(s)"
         self._scan_status_label.configure(text=f"{message} ({record_count} eligible artifact(s))")
 
     # ------------------------------------------------------------------

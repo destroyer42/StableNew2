@@ -62,33 +62,27 @@ def classify_controlnet_shapes(shapes: dict[str, list[int]]) -> ControlNetEviden
         if name.endswith("attn2.to_k.weight") and len(shape) == 2
     }
     adm = {
-        shape[1] for name, shape in shapes.items() if name.endswith(_ADM_KEYS) and len(shape) == 2
+        shape[1]
+        for name, shape in shapes.items()
+        if name.endswith(_ADM_KEYS) and len(shape) == 2
     }
     if _SDXL_CONTEXT in contexts or _SDXL_ADM in adm:
         if contexts - {_SDXL_CONTEXT} or (adm and adm != {_SDXL_ADM}):
-            return ControlNetEvidence(
-                STATUS_UNVERIFIED, "contradictory SDXL markers", "safetensors_header"
-            )
-        return ControlNetEvidence(
-            STATUS_SDXL, "SDXL cross-attention/conditioning widths", "safetensors_header"
-        )
+            return ControlNetEvidence(STATUS_UNVERIFIED, "contradictory SDXL markers", "safetensors_header")
+        return ControlNetEvidence(STATUS_SDXL, "SDXL cross-attention/conditioning widths", "safetensors_header")
     if contexts and contexts <= _OTHER_CONTEXTS and not adm:
         width = ", ".join(str(item) for item in sorted(contexts))
         return ControlNetEvidence(
             STATUS_NOT_SDXL, f"text-context width {width} (SD 1.x/2.x family)", "safetensors_header"
         )
-    return ControlNetEvidence(
-        STATUS_UNVERIFIED, "no recognizable SD architecture markers", "safetensors_header"
-    )
+    return ControlNetEvidence(STATUS_UNVERIFIED, "no recognizable SD architecture markers", "safetensors_header")
 
 
 def inspect_controlnet_file(path: Path) -> ControlNetEvidence:
     """Header-only family evidence for one ControlNet weight file (never raises)."""
 
     if path.suffix.lower() not in {".safetensors", ".sft"}:
-        return ControlNetEvidence(
-            STATUS_UNVERIFIED, "not a safetensors file; architecture cannot be read safely"
-        )
+        return ControlNetEvidence(STATUS_UNVERIFIED, "not a safetensors file; architecture cannot be read safely")
     try:
         shapes, _dtypes, _metadata = read_tensor_table(path)
     except (OSError, ValueError):
@@ -110,14 +104,11 @@ def locate_controlnet_file(controlnet_root: Path | None, model_name: str) -> Pat
     return matches[0] if len(matches) == 1 else None
 
 
-def controlnet_evidence_for_name(
-    controlnet_root: Path | None, model_name: str
-) -> ControlNetEvidence:
+def controlnet_evidence_for_name(controlnet_root: Path | None, model_name: str) -> ControlNetEvidence:
     path = locate_controlnet_file(controlnet_root, model_name)
     if path is None:
         return ControlNetEvidence(
-            STATUS_UNVERIFIED,
-            "the weight file was not found (or is ambiguous) in models/ControlNet",
+            STATUS_UNVERIFIED, "the weight file was not found (or is ambiguous) in models/ControlNet"
         )
     return inspect_controlnet_file(path)
 
@@ -130,9 +121,7 @@ class ControlNetModelOption:
     evidence: ControlNetEvidence
 
 
-def list_controlnet_models(
-    controlnet_root: Path | None, *, limit: int = 500
-) -> list[ControlNetModelOption]:
+def list_controlnet_models(controlnet_root: Path | None, *, limit: int = 500) -> list[ControlNetModelOption]:
     """Installed ControlNet weights with header-derived SDXL evidence, sorted by name (worker-side)."""
 
     if controlnet_root is None or not controlnet_root.is_dir():

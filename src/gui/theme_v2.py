@@ -19,9 +19,7 @@ ACCENT_GOLD_HOVER = TOKENS.colors.accent_primary_hover
 SURFACE_HOVER = TOKENS.colors.surface_hover
 SURFACE_SELECTED = TOKENS.colors.surface_selected
 SURFACE_TERTIARY = TOKENS.colors.surface_tertiary
-SELECTED_HOVER = (
-    design_system.Colors.SECONDARY_HOVER
-)  # hovering an already-selected header or toggle
+SELECTED_HOVER = design_system.Colors.SECONDARY_HOVER  # hovering an already-selected header or toggle
 FOCUS_RING = TOKENS.colors.focus_ring
 PADDING_SM = TOKENS.spacing.sm
 PADDING_MD = TOKENS.spacing.md
@@ -79,11 +77,7 @@ def _configure_base_widget_styles(style: ttk.Style) -> None:
     )
     style.map(
         "TButton",
-        background=[
-            ("disabled", BACKGROUND_ELEVATED),
-            ("pressed", SURFACE_SELECTED),
-            ("active", SURFACE_HOVER),
-        ],
+        background=[("disabled", BACKGROUND_ELEVATED), ("pressed", SURFACE_SELECTED), ("active", SURFACE_HOVER)],
         foreground=[("disabled", TEXT_DISABLED)],
         bordercolor=[("focus", FOCUS_RING)],
         embossed=[("disabled", 0)],
@@ -113,11 +107,7 @@ def _configure_base_widget_styles(style: ttk.Style) -> None:
     style.map(
         "TNotebook.Tab",
         background=[("selected", SURFACE_SELECTED), ("active", SURFACE_HOVER)],
-        foreground=[
-            ("disabled", TEXT_DISABLED),
-            ("selected", ACCENT_GOLD),
-            ("active", TEXT_PRIMARY),
-        ],
+        foreground=[("disabled", TEXT_DISABLED), ("selected", ACCENT_GOLD), ("active", TEXT_PRIMARY)],
         bordercolor=[("selected", ACCENT_GOLD)],
         embossed=[("disabled", 0)],
     )
@@ -373,9 +363,7 @@ def _configure_entry_styles(style: ttk.Style) -> None:
             ("active", SURFACE_HOVER),
         ],
         foreground=[("disabled", TEXT_DISABLED)],
-        bordercolor=[
-            ("focus", ACCENT_GOLD)
-        ],  # PR-GUI-110: keyboard focus is visible, not a 1 px grey ring
+        bordercolor=[("focus", ACCENT_GOLD)],  # PR-GUI-110: keyboard focus is visible, not a 1 px grey ring
         embossed=[("disabled", 0)],
     )
 
@@ -488,11 +476,7 @@ def _configure_notice_styles(style: ttk.Style) -> None:
             names.prefix,
             background=role.background,
             foreground=role.label_foreground,
-            font=(
-                design_system.Typography.FAMILY,
-                design_system.Typography.SM,
-                design_system.Typography.BOLD,
-            ),
+            font=(design_system.Typography.FAMILY, design_system.Typography.SM, design_system.Typography.BOLD),
         )
 
 

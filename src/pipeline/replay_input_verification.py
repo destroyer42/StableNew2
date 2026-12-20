@@ -67,9 +67,7 @@ def assembly_input_checks(spec: Mapping[str, Any]) -> list[InputCheck]:
     audio = _mapping(spec.get("audio"))
     if audio.get("path"):
         checks.append(
-            InputCheck(
-                "assembly audio track", str(audio["path"]), _recorded_sha(audio.get("sha256"))
-            )
+            InputCheck("assembly audio track", str(audio["path"]), _recorded_sha(audio.get("sha256")))
         )
     return checks
 
@@ -108,9 +106,7 @@ def frozen_input_checks(record: NormalizedJobRecord) -> list[InputCheck]:
         checks.append(InputCheck("source image", path, expected))
     pose = _mapping(workflow.get("pose_video"))
     if pose.get("path"):
-        checks.append(
-            InputCheck("driving video", str(pose["path"]), _recorded_sha(pose.get("sha256")))
-        )
+        checks.append(InputCheck("driving video", str(pose["path"]), _recorded_sha(pose.get("sha256"))))
     config = _mapping(_mapping(record.config).get("video_workflow"))
     for mid in config.get("mid_anchor_paths") or ():
         if isinstance(mid, str) and mid:
@@ -136,26 +132,14 @@ def frozen_input_checks(record: NormalizedJobRecord) -> list[InputCheck]:
     raw_units = _mapping(record.config).get(SLOT_FIELD)
     if raw_units is not None:
         for index, unit in enumerate(FrozenControlNet.from_config(raw_units).units):
-            checks.append(
-                InputCheck(
-                    f"ControlNet unit {index + 1} ({unit.modality})",
-                    unit.image.snapshot_path,
-                    unit.image.asset_sha256,
-                )
-            )
+            checks.append(InputCheck(f"ControlNet unit {index + 1} ({unit.modality})", unit.image.snapshot_path, unit.image.asset_sha256))
     mask = _mapping(edit.get("mask"))
     if mask.get("path"):
-        checks.append(
-            InputCheck("inpainting mask", str(mask["path"]), _recorded_sha(mask.get("sha256")))
-        )
+        checks.append(InputCheck("inpainting mask", str(mask["path"]), _recorded_sha(mask.get("sha256"))))
     original = _mapping(edit.get("original"))
     if original.get("path"):
         checks.append(
-            InputCheck(
-                "outpaint original image",
-                str(original["path"]),
-                _recorded_sha(original.get("sha256")),
-            )
+            InputCheck("outpaint original image", str(original["path"]), _recorded_sha(original.get("sha256")))
         )
     return checks
 

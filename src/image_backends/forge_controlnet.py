@@ -126,8 +126,7 @@ def validate_openpose_intent(
     except OpenPoseDeclarationError as exc:
         raise OpenPoseDispatchError(
             CODE_RECORD,
-            "The frozen OpenPose conditioning is invalid and was not dispatched: "
-            + "; ".join(exc.problems),
+            "The frozen OpenPose conditioning is invalid and was not dispatched: " + "; ".join(exc.problems),
         ) from exc
 
 
@@ -183,9 +182,7 @@ def admit_openpose(
             CODE_RUNTIME,
             "Forge's ControlNet module list could not be read (/controlnet/module_list), so this job was not dispatched.",
         )
-    if not any(
-        str(module).strip().lower() == PREPROCESSOR_NONE.lower() for module in catalog.modules
-    ):
+    if not any(str(module).strip().lower() == PREPROCESSOR_NONE.lower() for module in catalog.modules):
         raise OpenPoseDispatchError(
             CODE_MODULE,
             "Forge's ControlNet does not advertise the 'None' preprocessor, which is required to use a pre-rendered "
@@ -215,11 +212,7 @@ def admit_openpose(
             "module": PREPROCESSOR_NONE,
             "controlnet_version": catalog.version,
             "model_sdxl": {"status": sdxl.status, "detail": sdxl.detail, "source": sdxl.source},
-            "model_modality": {
-                "status": modality.status,
-                "source": modality.source,
-                "detail": modality.detail,
-            },
+            "model_modality": {"status": modality.status, "source": modality.source, "detail": modality.detail},
         },
     )
 
@@ -276,9 +269,7 @@ def apply_openpose_wire_unit(
             CODE_UNADMITTED,
             "OpenPose conditioning reached dispatch without Forge admission; refusing to send the request.",
         )
-    image_bytes = verify_frozen(
-        frozen
-    )  # raises OpenPoseInputError when the snapshot is missing or changed
+    image_bytes = verify_frozen(frozen)  # raises OpenPoseInputError when the snapshot is missing or changed
     scripts = dict(payload.get("alwayson_scripts") or {})
     if any(str(key).strip().lower() == SCRIPT_KEY.lower() for key in scripts):
         raise OpenPoseDispatchError(
@@ -299,9 +290,7 @@ def apply_openpose_wire_unit(
         "save_detected_map": False,
         "input_diagnostics": input_image_facts(image_bytes),
         "geometry": geometry_feedback(
-            frozen.width,
-            frozen.height,
-            frozen.resize_mode,
+            frozen.width, frozen.height, frozen.resize_mode,
             target=(int(payload.get("width") or 0), int(payload.get("height") or 0)),
         ),
     }

@@ -401,9 +401,7 @@ class JobRepository(JobHistoryStore):
             return
         started = time.perf_counter()
         logger.info("Building %s (one-time; speeds up history and startup)", CREATED_AT_INDEX)
-        connection.execute(
-            f"CREATE INDEX IF NOT EXISTS {CREATED_AT_INDEX} ON jobs(created_at DESC)"
-        )
+        connection.execute(f"CREATE INDEX IF NOT EXISTS {CREATED_AT_INDEX} ON jobs(created_at DESC)")
         logger.info("Built %s in %.1fs", CREATED_AT_INDEX, time.perf_counter() - started)
 
     @contextmanager
@@ -513,9 +511,7 @@ class JobRepository(JobHistoryStore):
             connection.close()
 
     @staticmethod
-    def read_snapshots_for_jobs(
-        path: str | Path, job_ids: Sequence[str]
-    ) -> dict[str, dict[str, Any]]:
+    def read_snapshots_for_jobs(path: str | Path, job_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
         """The stored NJR snapshots of ``job_ids`` from an existing repository, read-only (LEARN-JOIN).
 
         Primary-key lookups in bounded chunks on a short-lived ``mode=ro`` connection: no schema change, no write,
@@ -647,10 +643,7 @@ class JobRepository(JobHistoryStore):
             payload_summary=f"{record.positive_prompt[:64]} | {record.base_model}",
             snapshot_refs=frozenset(
                 snapshot_references(
-                    (
-                        getattr(workload, "metadata", None),
-                        getattr(record.provenance, "metadata", None),
-                    )
+                    (getattr(workload, "metadata", None), getattr(record.provenance, "metadata", None))
                 )
             ),
         )
@@ -783,9 +776,7 @@ class JobRepository(JobHistoryStore):
 
     def count_experiment_snapshots(self) -> int:
         with self._lock:
-            row = self._connection.execute(
-                "SELECT COUNT(*) AS value FROM experiment_snapshots"
-            ).fetchone()
+            row = self._connection.execute("SELECT COUNT(*) AS value FROM experiment_snapshots").fetchone()
         return int(row["value"])
 
     def transition_job(
@@ -843,9 +834,7 @@ class JobRepository(JobHistoryStore):
         row = connection.execute("SELECT * FROM jobs WHERE job_id = ?", (job.job_id,)).fetchone()
         if row is None:
             raise JobRepositoryError(f"Unknown job identity {job.job_id!r}")
-        guard_attempt_write(
-            row["execution_metadata"], job.execution_metadata.serial_attempt, serial_attempt_fence
-        )
+        guard_attempt_write(row["execution_metadata"], job.execution_metadata.serial_attempt, serial_attempt_fence)
         if status == JobStatus.RUNNING:
             guard_serial_claim(connection, job.job_id)
         current = JobStatus(row["status"])
@@ -975,13 +964,9 @@ class JobRepository(JobHistoryStore):
 
     def persist_runtime_state(self, job: Job) -> None:
         with self.transaction() as connection:
-            row = connection.execute(
-                "SELECT execution_metadata FROM jobs WHERE job_id = ?", (job.job_id,)
-            ).fetchone()
+            row = connection.execute("SELECT execution_metadata FROM jobs WHERE job_id = ?", (job.job_id,)).fetchone()
             if row is not None:
-                guard_attempt_write(
-                    row["execution_metadata"], job.execution_metadata.serial_attempt
-                )
+                guard_attempt_write(row["execution_metadata"], job.execution_metadata.serial_attempt)
             cursor = connection.execute(
                 """
                 UPDATE jobs SET progress = ?, eta_seconds = ?, worker_id = ?,
@@ -1033,13 +1018,9 @@ class JobRepository(JobHistoryStore):
             rows = [row for row in rows if not has_serial_attempt(row["execution_metadata"])]
             now = datetime.utcnow().isoformat()
             for row in rows:
-                metadata = _execution_metadata_from_dict(
-                    _json_loads(row["execution_metadata"], {}, column="execution_metadata", row=row)
-                )
+                metadata = _execution_metadata_from_dict(_json_loads(row["execution_metadata"], {}, column="execution_metadata", row=row))
                 metadata.last_control_action = "restart_interrupted_action_required"
-                prior_envelope = deserialize_envelope(
-                    _json_loads(row["error_envelope"], None, column="error_envelope", row=row)
-                )
+                prior_envelope = deserialize_envelope(_json_loads(row["error_envelope"], None, column="error_envelope", row=row))
                 message = (
                     "StableNew exited while this job was running. Its generation outcome may "
                     "be ambiguous, so it was not automatically replayed. Inspect available "
@@ -1136,10 +1117,7 @@ class JobRepository(JobHistoryStore):
             return [self._row_to_history(row, connection) for row in rows]
 
     def list_recent_jobs(
-        self,
-        *,
-        statuses: set[JobStatus] | None = None,
-        limit: int = 50,
+        self, *, statuses: set[JobStatus] | None = None, limit: int = 50,
         stop: threading.Event | None = None,
     ) -> list[JobHistoryEntry]:
         selected = tuple(sorted(statuses or (), key=lambda status: status.value))
@@ -1160,11 +1138,7 @@ class JobRepository(JobHistoryStore):
             try:
                 rows = connection.execute(sql, tuple(parameters)).fetchall()
             except sqlite3.OperationalError as exc:
-                if (
-                    stop is not None
-                    and stop.is_set()
-                    and exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT
-                ):
+                if stop is not None and stop.is_set() and exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
                     return []
                 raise
             finally:
@@ -1192,9 +1166,7 @@ class JobRepository(JobHistoryStore):
                 rows = connection.execute(
                     f"SELECT * FROM jobs WHERE job_id IN ({placeholders})", tuple(chunk)
                 ).fetchall()
-                result.update(
-                    (row["job_id"], self._row_to_history(row, connection)) for row in rows
-                )
+                result.update((row["job_id"], self._row_to_history(row, connection)) for row in rows)
         return result
 
     def read_phone_job_page(
@@ -1221,9 +1193,7 @@ class JobRepository(JobHistoryStore):
         """Read-only paged search (see ``src.queue.history_query``); no schema, index or lifecycle effect."""
 
         with self._reader() as connection:
-            return run_history_query(
-                connection, query, lambda row: self._row_to_history(row, connection)
-            )
+            return run_history_query(connection, query, lambda row: self._row_to_history(row, connection))
 
     def read_batch_candidate_page(
         self, *, before_cursor: int | None = None, window: int = 2000
@@ -1241,9 +1211,7 @@ class JobRepository(JobHistoryStore):
         size = max(1, int(window))
         with self._reader() as connection:
             if before_cursor is None:
-                top = connection.execute(
-                    "SELECT COALESCE(MAX(rowid), 0) AS top FROM jobs"
-                ).fetchone()["top"]
+                top = connection.execute("SELECT COALESCE(MAX(rowid), 0) AS top FROM jobs").fetchone()["top"]
             else:
                 top = int(before_cursor)
             low = max(0, int(top) - size)
@@ -1269,9 +1237,7 @@ class JobRepository(JobHistoryStore):
         size = max(1, int(window))
         with self._reader() as connection:
             if before_cursor is None:
-                top = connection.execute(
-                    "SELECT COALESCE(MAX(rowid), 0) AS top FROM jobs"
-                ).fetchone()["top"]
+                top = connection.execute("SELECT COALESCE(MAX(rowid), 0) AS top FROM jobs").fetchone()["top"]
             else:
                 top = int(before_cursor)
             low = max(0, int(top) - size)
@@ -1318,9 +1284,7 @@ class JobRepository(JobHistoryStore):
 
         with self._reader() as connection:
             if before_cursor is None:
-                top = int(
-                    connection.execute("SELECT COALESCE(MAX(rowid), 0) FROM jobs").fetchone()[0]
-                )
+                top = int(connection.execute("SELECT COALESCE(MAX(rowid), 0) FROM jobs").fetchone()[0])
             else:
                 top = int(before_cursor)
             low = max(0, top - size)
@@ -1440,9 +1404,7 @@ class JobRepository(JobHistoryStore):
             started_at=_parse_datetime(row["started_at"]),
             completed_at=_parse_datetime(row["completed_at"]),
             error_message=row["error_message"],
-            error_envelope=deserialize_envelope(
-                _json_loads(row["error_envelope"], None, column="error_envelope", row=row)
-            ),
+            error_envelope=deserialize_envelope(_json_loads(row["error_envelope"], None, column="error_envelope", row=row)),
             result=self._read_result(row, connection),
             execution_metadata=_execution_metadata_from_dict(
                 _json_loads(row["execution_metadata"], {}, column="execution_metadata", row=row)
@@ -1564,17 +1526,13 @@ class JobRepository(JobHistoryStore):
         """
 
         with self._reader() as connection:
-            return self._count_action_rows(
-                connection.execute("SELECT execution_metadata FROM jobs"), action
-            )
+            return self._count_action_rows(connection.execute("SELECT execution_metadata FROM jobs"), action)
 
     @staticmethod
     def _count_action_rows(rows: Iterable[sqlite3.Row], action: str) -> int:
         count = 0
         for row in rows:
-            metadata = _json_loads(
-                row["execution_metadata"], {}, column="execution_metadata", row=row
-            )
+            metadata = _json_loads(row["execution_metadata"], {}, column="execution_metadata", row=row)
             if isinstance(metadata, dict) and metadata.get("last_control_action") == action:
                 count += 1
         return count
@@ -1601,11 +1559,7 @@ class JobRepository(JobHistoryStore):
             row = self._connection.execute(
                 "SELECT artifact_references FROM jobs WHERE job_id = ?", (job_id,)
             ).fetchone()
-        return (
-            list(_json_loads(row["artifact_references"], [], column="artifact_references", row=row))
-            if row is not None
-            else []
-        )
+        return list(_json_loads(row["artifact_references"], [], column="artifact_references", row=row)) if row is not None else []
 
     def get_lineage(self, job_id: str) -> tuple[str | None, str | None]:
         with self._lock:
@@ -1737,9 +1691,7 @@ class JobRepository(JobHistoryStore):
             updated_at=_parse_datetime(row["updated_at"]) or datetime.utcnow(),
             started_at=_parse_datetime(row["started_at"]),
             completed_at=_parse_datetime(row["completed_at"]),
-            randomizer_metadata=_json_loads(
-                row["randomizer_metadata"], {}, column="randomizer_metadata", row=row
-            ),
+            randomizer_metadata=_json_loads(row["randomizer_metadata"], {}, column="randomizer_metadata", row=row),
             error_message=row["error_message"],
             result=self._read_result(row, connection),
             worker_id=row["worker_id"],
@@ -1756,9 +1708,7 @@ class JobRepository(JobHistoryStore):
             progress=float(row["progress"] or 0.0),
             eta_seconds=row["eta_seconds"],
         )
-        job.error_envelope = deserialize_envelope(
-            _json_loads(row["error_envelope"], None, column="error_envelope", row=row)
-        )
+        job.error_envelope = deserialize_envelope(_json_loads(row["error_envelope"], None, column="error_envelope", row=row))
         job._normalized_record = record
         return job
 
@@ -1785,9 +1735,7 @@ class JobRepository(JobHistoryStore):
             prompt_pack_id=row["prompt_pack_id"],
             snapshot=_json_loads(row["njr_snapshot"], {}, column="njr_snapshot", row=row),
             duration_ms=duration_ms,
-            error_envelope=deserialize_envelope(
-                _json_loads(row["error_envelope"], None, column="error_envelope", row=row)
-            ),
+            error_envelope=deserialize_envelope(_json_loads(row["error_envelope"], None, column="error_envelope", row=row)),
         )
 
     @contextmanager

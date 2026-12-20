@@ -35,22 +35,13 @@ _STATUS_CHOICES = {status.value.upper(): status for status in JobStatus}
 _CATEGORY_CHOICES = {label: category for category, label in CATEGORY_LABELS.items()}
 # The right column is ~400px wide: triage-critical columns come first and the rest scroll horizontally.
 _BATCH_COLUMNS = (
-    ("kind", "Kind", 100),
-    ("id", "ID", 66),
-    ("state", "State", 150),
-    ("progress", "Finished", 84),
-    ("jobs", "Jobs / sources", 130),
+    ("kind", "Kind", 100), ("id", "ID", 66), ("state", "State", 150),
+    ("progress", "Finished", 84), ("jobs", "Jobs / sources", 130),
 )
 _JOB_COLUMNS = (
-    ("pos", "#", 30),
-    ("source", "Source", 120),
-    ("status", "Status", 98),
-    ("type", "Type", 70),
-    ("model", "Model / workflow", 120),
-    ("size", "Size", 72),
-    ("outputs", "Output", 84),
-    ("failure", "Failure", 150),
-    ("retry", "Retried as", 90),
+    ("pos", "#", 30), ("source", "Source", 120), ("status", "Status", 98), ("type", "Type", 70),
+    ("model", "Model / workflow", 120), ("size", "Size", 72), ("outputs", "Output", 84),
+    ("failure", "Failure", 150), ("retry", "Retried as", 90),
 )
 # Shown only when at least one visible job has a value (no empty-by-design columns).
 _OPTIONAL_JOB_COLUMNS = ("failure", "retry")
@@ -84,9 +75,8 @@ class BatchOperationsPanelV2(ttk.Frame):
         self.columnconfigure(0, weight=1)
         self.session: BatchOperationsSession | None = None
         if service is None:
-            ttk.Label(
-                self, text="Batch operations are unavailable: no job service is attached."
-            ).grid(row=0, column=0, sticky="w", padx=8, pady=8)
+            ttk.Label(self, text="Batch operations are unavailable: no job service is attached.").grid(
+                row=0, column=0, sticky="w", padx=8, pady=8)
             return
         self._build()
         self.session = BatchOperationsSession(
@@ -122,18 +112,14 @@ class BatchOperationsPanelV2(ttk.Frame):
         self.refresh_button = ttk.Button(bar, text="Refresh", command=self.refresh)
         self.refresh_button.grid(row=0, column=0, padx=(0, 8))
         self.status_var = tk.StringVar(value="Expand to load batches.")
-        self.status_label = ttk.Label(
-            bar, textvariable=self.status_var, wraplength=280, justify="left"
-        )
+        self.status_label = ttk.Label(bar, textvariable=self.status_var, wraplength=280, justify="left")
         self.status_label.grid(row=0, column=1, sticky="ew")
 
         self.batch_tree = self._tree(1, _BATCH_COLUMNS, height=4, mode="browse")
         self.batch_tree.bind("<<TreeviewSelect>>", self._on_batch_selected, add="+")
 
         self.summary_var = tk.StringVar()
-        self.summary_label = ttk.Label(
-            self, textvariable=self.summary_var, justify="left", wraplength=360
-        )
+        self.summary_label = ttk.Label(self, textvariable=self.summary_var, justify="left", wraplength=360)
         self.summary_label.grid(row=2, column=0, sticky="ew", pady=(6, 2))
 
         # GUI-COMPLETE-760: the filters and actions wrap instead of being cut off on a narrow column.
@@ -143,16 +129,14 @@ class BatchOperationsPanelV2(ttk.Frame):
         status_pair = ttk.Frame(filters)
         ttk.Label(status_pair, text="Status:").pack(side="left", padx=(0, 4))
         self.status_filter = ttk.Combobox(
-            status_pair, state="readonly", width=12, values=[ALL_STATUSES, *_STATUS_CHOICES]
-        )
+            status_pair, state="readonly", width=12, values=[ALL_STATUSES, *_STATUS_CHOICES])
         self.status_filter.set(ALL_STATUSES)
         self.status_filter.pack(side="left")
         filters.add(status_pair)
         category_pair = ttk.Frame(filters)
         ttk.Label(category_pair, text="Failure:").pack(side="left", padx=(0, 4))
         self.category_filter = ttk.Combobox(
-            category_pair, state="readonly", width=24, values=[ALL_CATEGORIES, *_CATEGORY_CHOICES]
-        )
+            category_pair, state="readonly", width=24, values=[ALL_CATEGORIES, *_CATEGORY_CHOICES])
         self.category_filter.set(ALL_CATEGORIES)
         self.category_filter.pack(side="left")
         filters.add(category_pair)
@@ -190,21 +174,11 @@ class BatchOperationsPanelV2(ttk.Frame):
             setattr(self, name, button)
         self._set_job_area_visible(False)
         self.hint_var = tk.StringVar()
-        self.hint_label = ttk.Label(
-            self, textvariable=self.hint_var, justify="left", wraplength=360
-        )
+        self.hint_label = ttk.Label(self, textvariable=self.hint_var, justify="left", wraplength=360)
         self.hint_label.grid(row=7, column=0, sticky="ew", pady=(4, 0))
         self.rowconfigure(4, weight=1)
-        for widget in (
-            self.batch_tree,
-            self.job_tree,
-            self.refresh_button,
-            self.status_filter,
-            self.category_filter,
-        ):
-            widget.bind(
-                "<F5>", lambda _event: self.refresh(), add="+"
-            )  # F5 refreshes from anywhere in the view
+        for widget in (self.batch_tree, self.job_tree, self.refresh_button, self.status_filter, self.category_filter):
+            widget.bind("<F5>", lambda _event: self.refresh(), add="+")  # F5 refreshes from anywhere in the view
 
     def _tree(
         self, row: int, columns: tuple[tuple[str, str, int], ...], *, height: int, mode: str
@@ -213,13 +187,10 @@ class BatchOperationsPanelV2(ttk.Frame):
         frame.grid(row=row, column=0, sticky="nsew")
         frame.columnconfigure(0, weight=1)
         tree = ttk.Treeview(
-            frame, columns=[c[0] for c in columns], show="headings", height=height, selectmode=mode
-        )
+            frame, columns=[c[0] for c in columns], show="headings", height=height, selectmode=mode)
         for name, title, width in columns:
             tree.heading(name, text=title)
-            tree.column(
-                name, width=width, minwidth=28, stretch=name in {"source", "state", "failure"}
-            )
+            tree.column(name, width=width, minwidth=28, stretch=name in {"source", "state", "failure"})
         scroll = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
         across = ttk.Scrollbar(frame, orient="horizontal", command=tree.xview)
         tree.configure(yscrollcommand=scroll.set, xscrollcommand=across.set)
@@ -316,9 +287,7 @@ class BatchOperationsPanelV2(ttk.Frame):
         finally:
             self._rendering = False
 
-    def _replace_rows(
-        self, tree: ttk.Treeview, rows: list[tuple[str, tuple[Any, ...]]], keep: tuple[str, ...]
-    ) -> None:
+    def _replace_rows(self, tree: ttk.Treeview, rows: list[tuple[str, tuple[Any, ...]]], keep: tuple[str, ...]) -> None:
         tree.delete(*tree.get_children())
         for iid, values in rows:
             tree.insert("", "end", iid=iid, values=values)
@@ -335,23 +304,12 @@ class BatchOperationsPanelV2(ttk.Frame):
             self._replace_rows(
                 self.batch_tree,
                 [
-                    (
-                        r.token,
-                        (
-                            r.kind,
-                            r.short_id,
-                            f"{r.state} ({r.note})" if r.note else r.state,
-                            r.progress,
-                            r.jobs,
-                        ),
-                    )
+                    (r.token, (r.kind, r.short_id, f"{r.state} ({r.note})" if r.note else r.state, r.progress, r.jobs))
                     for r in rows
                 ],
                 keep,
             )
-        elif (
-            keep and tuple(self.batch_tree.selection()) != keep and self.batch_tree.exists(keep[0])
-        ):
+        elif keep and tuple(self.batch_tree.selection()) != keep and self.batch_tree.exists(keep[0]):
             self.batch_tree.selection_set(keep)
 
     def _render_jobs(self, session: BatchOperationsSession) -> None:
@@ -361,20 +319,7 @@ class BatchOperationsPanelV2(ttk.Frame):
             self._replace_rows(
                 self.job_tree,
                 [
-                    (
-                        r.job_id,
-                        (
-                            r.position,
-                            r.source,
-                            r.status,
-                            r.type_label,
-                            r.model,
-                            r.size,
-                            r.outputs,
-                            r.failure,
-                            r.retry,
-                        ),
-                    )
+                    (r.job_id, (r.position, r.source, r.status, r.type_label, r.model, r.size, r.outputs, r.failure, r.retry))
                     for r in rows
                 ],
                 session.selected_ids,
@@ -429,9 +374,7 @@ class BatchOperationsPanelV2(ttk.Frame):
             # The output actions are disabled for many routine reasons; only SFW mode is surprising enough to
             # spell out, once, instead of leaving three greyed buttons unexplained.
             if session.review_state().reason == SFW_OUTPUTS_REASON:
-                blocked.append(
-                    f"Open in Review / Open Output Folder / Movie Clips: {SFW_OUTPUTS_REASON}"
-                )
+                blocked.append(f"Open in Review / Open Output Folder / Movie Clips: {SFW_OUTPUTS_REASON}")
         self.hint_var.set(" | ".join(blocked))
         if session.busy:
             self.status_var.set(f"Working ({session.busy.lower()})...")
@@ -450,15 +393,13 @@ class BatchOperationsPanelV2(ttk.Frame):
     # -- hooks (Tk thread) --------------------------------------------------------------------------------------
 
     def _confirm_cancel(self, plan: Any) -> bool:
-        return bool(
-            messagebox.askyesno(
-                "Cancel remaining jobs",
-                f"Cancel the {len(plan.target_job_ids)} job(s) of {plan.key.label} that are still queued?\n\n"
-                f"{plan.untouched_count} other job(s) are running, finished or already cancelled and will not be "
-                "touched. A job that starts before it is cancelled keeps running.",
-                parent=self.winfo_toplevel(),
-            )
-        )
+        return bool(messagebox.askyesno(
+            "Cancel remaining jobs",
+            f"Cancel the {len(plan.target_job_ids)} job(s) of {plan.key.label} that are still queued?\n\n"
+            f"{plan.untouched_count} other job(s) are running, finished or already cancelled and will not be "
+            "touched. A job that starts before it is cancelled keeps running.",
+            parent=self.winfo_toplevel(),
+        ))
 
     def _review_retry(self, plan: Any) -> tuple[str, ...] | None:
         return BatchRetryDialog(self, plan).show()
@@ -471,10 +412,8 @@ class BatchOperationsPanelV2(ttk.Frame):
             raise RuntimeError("The main window is not available")
         # 0 means the operator chose Cancel when asked to replace unsent Review work.
         handed = route_images_to_review(
-            main_window=main_window,
-            image_paths=list(paths),
-            status_message="Opened {count} batch output image(s) from Queue/History.",
-        )
+            main_window=main_window, image_paths=list(paths),
+            status_message="Opened {count} batch output image(s) from Queue/History.")
         # Report what Review lists (a file named twice is listed once), not how many paths were offered.
         listed = getattr(getattr(main_window, "review_tab", None), "selected_images", None)
         return len(listed) if handed and isinstance(listed, list) else len(handed)
@@ -486,10 +425,7 @@ class BatchOperationsPanelV2(ttk.Frame):
         if main_window is None:
             raise RuntimeError("The main window is not available")
         route_bundle_to_movie_clips(
-            main_window=main_window,
-            bundle=bundle,
-            status_message="Loaded batch output into Movie Clips.",
-        )
+            main_window=main_window, bundle=bundle, status_message="Loaded batch output into Movie Clips.")
 
     def _open_folder(self, path: str) -> None:
         opener = self._folder_opener

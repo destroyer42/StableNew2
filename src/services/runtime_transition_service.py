@@ -204,9 +204,7 @@ def _configured_endpoint(setting_name: str, environment_name: str, default: str)
     from src.utils.config import ConfigManager
 
     settings = ConfigManager().load_settings()
-    return str(settings.get(setting_name) or "").strip() or os.environ.get(
-        environment_name, default
-    )
+    return str(settings.get(setting_name) or "").strip() or os.environ.get(environment_name, default)
 
 
 def _default_webui_endpoint_presence() -> bool:
@@ -422,15 +420,10 @@ class RuntimeTransitionCoordinator:
             )
         if not present:
             return (
-                (
-                    RuntimeOwnershipState.ABSENT
-                    if manager is None
-                    else RuntimeOwnershipState.NOT_RUNNING
-                ),
-                [],
-                [],
-                None,
-            )
+                RuntimeOwnershipState.ABSENT
+                if manager is None
+                else RuntimeOwnershipState.NOT_RUNNING
+            ), [], [], None
         try:
             observed = str(self.webui_endpoint_identity() or "")
         except Exception:  # noqa: BLE001 - an unreadable identity is simply unknown
@@ -438,9 +431,7 @@ class RuntimeTransitionCoordinator:
         if observed == target:
             return RuntimeOwnershipState.ABSENT, [], [], None
         if observed == other or target == RUNTIME_FORGE_WEBUI:
-            described = (
-                other if observed == other else "an external WebUI that is not positively Forge"
-            )
+            described = other if observed == other else "an external WebUI that is not positively Forge"
             return (
                 RuntimeOwnershipState.EXTERNAL,
                 [],
@@ -531,12 +522,7 @@ class RuntimeTransitionCoordinator:
                 "StableNew will not adopt, stop, or restart it; close it yourself (or free its "
                 "resources) before this job can proceed.",
             )
-        return (
-            (RuntimeOwnershipState.ABSENT if absent else RuntimeOwnershipState.NOT_RUNNING),
-            [],
-            [],
-            None,
-        )
+        return (RuntimeOwnershipState.ABSENT if absent else RuntimeOwnershipState.NOT_RUNNING), [], [], None
 
     def _get_manager(self, runtime_id: str) -> Any:
         if runtime_id == RUNTIME_A1111_WEBUI:

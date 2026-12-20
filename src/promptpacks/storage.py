@@ -227,14 +227,9 @@ def slots_with_conditioning(document: dict[str, Any]) -> list[int]:
 
     slots = (document.get("pack_data") or {}).get("slots", [])
     return [
-        int(slot.get("index", position))
-        if isinstance(slot.get("index", position), int)
-        else position
+        int(slot.get("index", position)) if isinstance(slot.get("index", position), int) else position
         for position, slot in enumerate(slots)
-        if isinstance(slot, dict)
-        and (
-            slot.get(OPENPOSE_SLOT_FIELD) is not None or slot.get(CONTROLNET_SLOT_FIELD) is not None
-        )
+        if isinstance(slot, dict) and (slot.get(OPENPOSE_SLOT_FIELD) is not None or slot.get(CONTROLNET_SLOT_FIELD) is not None)
     ]
 
 

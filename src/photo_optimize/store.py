@@ -48,9 +48,7 @@ def _new_asset_id() -> str:
 
 
 class PhotoOptimizeStore:
-    def __init__(
-        self, root: Path | str | None = None, *, legacy_root: Path | str | None = None
-    ) -> None:
+    def __init__(self, root: Path | str | None = None, *, legacy_root: Path | str | None = None) -> None:
         self._root = Path(root) if root else PHOTO_OPTIMIZE_ROOT
         self._assets_dir = io_path(self._root / "assets")
         self._staging_dir = io_path(self._root / "staging_runs")
@@ -73,10 +71,8 @@ class PhotoOptimizeStore:
                     probe.write(b"Photo workspace write check")
                     probe.flush()
         except OSError as exc:
-            raise OSError(
-                f"Photo Optimize workspace is not writable at {self._root}: {exc}. "
-                "Check folder permissions and free space; no fallback store was opened."
-            ) from exc
+            raise OSError(f"Photo Optimize workspace is not writable at {self._root}: {exc}. "
+                          "Check folder permissions and free space; no fallback store was opened.") from exc
 
     def retry_migration(self) -> MigrationReport:
         """Worker-side retry of retained legacy inputs, through this same store."""
@@ -280,25 +276,19 @@ class PhotoOptimizeStore:
 
     def _apply_result_promotion_locked(self, plan: Any) -> Any:
         fresh = prepare_promotion(self, plan.asset_id, plan.candidate, mode=plan.mode)
-        if (
-            fresh.fingerprint != plan.fingerprint
-            or fresh.image_sha256 != plan.image_sha256
-            or fresh.after.to_dict() != plan.after.to_dict()
-        ):
+        if (fresh.fingerprint != plan.fingerprint or fresh.image_sha256 != plan.image_sha256
+                or fresh.after.to_dict() != plan.after.to_dict()):
             raise ValueError("Photo or result changed since review; nothing promoted, review again")
         asset = self.get_asset(plan.asset_id)
         if asset is None or digest(self.sidecar_path(plan.asset_id)) != plan.fingerprint:
             raise ValueError("Photo changed since review; nothing promoted")
         if not fresh.changed:
             return asset
-        asset.baseline_snapshots.append(
-            PhotoOptimizeBaselineSnapshot(
-                snapshot_id=f"baseline_{uuid.uuid4().hex[:8]}",
-                created_at=_utc_now(),
-                reason=f"promote {plan.candidate.label()} ({plan.mode})",
-                baseline=deepcopy(asset.baseline),
-            )
-        )
+        asset.baseline_snapshots.append(PhotoOptimizeBaselineSnapshot(
+            snapshot_id=f"baseline_{uuid.uuid4().hex[:8]}", created_at=_utc_now(),
+            reason=f"promote {plan.candidate.label()} ({plan.mode})",
+            baseline=deepcopy(asset.baseline),
+        ))
         asset.baseline = deepcopy(fresh.after)
         return self.save_asset(asset)
 
@@ -308,16 +298,10 @@ class PhotoOptimizeStore:
             raise KeyError(asset_id)
         if not asset.history or not asset.history[-1].output_paths:
             raise ValueError("Asset has no optimize output to promote")
-        candidate = next(
-            c
-            for c in list_candidates(asset)
-            if c.kind == "history"
-            and c.history_index == len(asset.history) - 1
-            and c.output_index == len(asset.history[-1].output_paths) - 1
-        )
-        return self.apply_result_promotion(
-            self.prepare_result_promotion(asset_id, candidate, mode="recorded")
-        )
+        candidate = next(c for c in list_candidates(asset) if c.kind == "history"
+                         and c.history_index == len(asset.history) - 1
+                         and c.output_index == len(asset.history[-1].output_paths) - 1)
+        return self.apply_result_promotion(self.prepare_result_promotion(asset_id, candidate, mode="recorded"))
 
     def revert_baseline(self, asset_id: str) -> PhotoOptimizeAsset:
         with self.asset_lock(asset_id):
@@ -388,10 +372,7 @@ class PhotoOptimizeStore:
         if asset is None:
             raise KeyError(asset_id)
 
-        if any(
-            entry.run_id == run_id and entry.job_ids == list(job_ids or [])
-            for entry in asset.history
-        ):
+        if any(entry.run_id == run_id and entry.job_ids == list(job_ids or []) for entry in asset.history):
             return asset
         copied_output_paths: list[str] = []
         copied_manifest_paths: list[str] = []
@@ -402,21 +383,15 @@ class PhotoOptimizeStore:
             target_name = f"{run_id}_{output_file.name}"
             target_output = io_path(self.outputs_dir(asset_id) / target_name)
             if target_output.exists():
-                raise FileExistsError(
-                    f"Photo output already exists; history was preserved: {target_output}"
-                )
+                raise FileExistsError(f"Photo output already exists; history was preserved: {target_output}")
             shutil.copy2(output_file, target_output)
             copied_output_paths.append(str(target_output))
 
             manifest_source = self.find_manifest_for_output(output_file)
             if manifest_source is not None and manifest_source.exists():
-                target_manifest = io_path(
-                    self.manifests_dir(asset_id) / f"{target_output.stem}.json"
-                )
+                target_manifest = io_path(self.manifests_dir(asset_id) / f"{target_output.stem}.json")
                 if target_manifest.exists():
-                    raise FileExistsError(
-                        f"Photo manifest already exists; history was preserved: {target_manifest}"
-                    )
+                    raise FileExistsError(f"Photo manifest already exists; history was preserved: {target_manifest}")
                 shutil.copy2(manifest_source, target_manifest)
                 copied_manifest_paths.append(str(target_manifest))
 
@@ -475,15 +450,10 @@ def get_photo_optimize_store(*, output_root: Path | str | None = None) -> PhotoO
     with _store_lock:
         if _global_store is None:
             from src.config.app_config import output_dir_default
-
-            root = _wp.photo_optimize_root(
-                output_root=output_root or output_dir_default(), create=False
-            )
+            root = _wp.photo_optimize_root(output_root=output_root or output_dir_default(), create=False)
             # Tests may inject PHOTO_OPTIMIZE_ROOT; never migrate operator data then.
             if PHOTO_OPTIMIZE_ROOT != _wp.photo_optimize_root(create=False):
                 _global_store = PhotoOptimizeStore(PHOTO_OPTIMIZE_ROOT)
             else:
-                _global_store = PhotoOptimizeStore(
-                    root, legacy_root=_wp.legacy_photo_optimize_root()
-                )
+                _global_store = PhotoOptimizeStore(root, legacy_root=_wp.legacy_photo_optimize_root())
     return _global_store

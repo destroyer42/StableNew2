@@ -60,16 +60,12 @@ class PromptTargetPresenter:
         self._banner_var.set(projection.label)
         # The "unverified" guidance line already says it; every other finding is listed, most urgent first.
         ordered = sorted(projection.findings, key=lambda f: _RANK[f.severity])
-        lines = list(projection.guidance) + [
-            f.message for f in ordered if f.code != TARGET_UNVERIFIED
-        ]
+        lines = list(projection.guidance) + [f.message for f in ordered if f.code != TARGET_UNVERIFIED]
         self._show_detail("\n".join(lines), warn=bool(projection.action_required))
         self._negative_note_var.set(projection.negative_note)
         self._optimizer_note_var.set(projection.optimizer_note)
         self._set_optimizer_available(projection.optimizer_available)
-        self._set_embedding_additions(
-            projection.embedding_additions_allowed, projection.embeddings_note
-        )
+        self._set_embedding_additions(projection.embedding_additions_allowed, projection.embeddings_note)
         self._set_adapt_available(projection.adaptation_available)
 
     def _set_adapt_available(self, available: bool) -> None:

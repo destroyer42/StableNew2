@@ -159,8 +159,7 @@ def candidate_ineligibility(policy: Any) -> str | None:
             "capability policy; target evidence is unavailable or conflicting"
         )
     if not policy.explicit_capabilities or (
-        policy.evidence == EVIDENCE_REGISTRY
-        and policy.policy_id not in QUALIFIED_REGISTRY_POLICY_IDS
+        policy.evidence == EVIDENCE_REGISTRY and policy.policy_id not in QUALIFIED_REGISTRY_POLICY_IDS
     ):
         return (
             f"family {policy.family} is not qualified for Model Comparison: it has registry evidence but no "
@@ -431,9 +430,7 @@ def build_arm(
         "selected_model": policy_context(policy, model, "txt2img")["selected_model"],
         "source_intent_sha256": source_sha,
         "model_policy_context": policy_context(policy, model, "txt2img"),
-        "checkpoint_evidence": copy.deepcopy(
-            getattr(evidence, "model_identities", {}).get(model, {})
-        ),
+        "checkpoint_evidence": copy.deepcopy(getattr(evidence, "model_identities", {}).get(model, {})),
         "prompt_adaptation": manifest,
         "effective_intent": pack_prompt_intent_to_dict(adapted.intent),
         "adapted_positive_prompt": adapted_rendered.positive,
@@ -526,30 +523,15 @@ def build_comparison_snapshot(
         policy = policy_resolver(model) if policy_resolver else evidence.policy_for(model)
         policy = arm_policy(policy, model, backend, targets)
         config, positive_mode, offered_positive = prepare_arm_envelope(
-            baseline,
-            model,
-            policy,
-            index=index,
-            backend=backend,
-            geometry=geometry,
-            options=options,
-            shared_positive=shared_positive,
+            baseline, model, policy, index=index, backend=backend, geometry=geometry,
+            options=options, shared_positive=shared_positive,
         )
         arms.append(
             build_arm(
-                index=index,
-                model=model,
-                policy=policy,
-                intent=intent,
-                source_sha=source_sha,
-                config=config,
-                positive_mode=positive_mode,
-                offered_positive=offered_positive,
-                shared_positive=shared_positive,
-                evidence=evidence,
-                optimizer_enabled=optimizer_enabled,
-                seed_policy=seed_policy,
-                geometry=geometry,
+                index=index, model=model, policy=policy, intent=intent, source_sha=source_sha,
+                config=config, positive_mode=positive_mode, offered_positive=offered_positive,
+                shared_positive=shared_positive, evidence=evidence,
+                optimizer_enabled=optimizer_enabled, seed_policy=seed_policy, geometry=geometry,
                 backend=backend,
             )
         )
@@ -678,13 +660,7 @@ def _verify_global_positive(study: dict, arm: dict, config: dict, rendered: Any)
     if mode == GLOBAL_POSITIVE_EXECUTOR:
         if not requested or executor_terms != shared["text"] or contribution or composed_operations:
             raise mismatch
-    elif (
-        requested
-        or executor_terms
-        or terms not in ("", shared["text"])
-        or contribution
-        or composed_operations
-    ):
+    elif requested or executor_terms or terms not in ("", shared["text"]) or contribution or composed_operations:
         raise mismatch
     return rendered.positive
 
@@ -727,7 +703,10 @@ def verify_arm(
         or arm.get("shared_geometry") != study.get("shared_geometry")
     ):
         raise ValueError("Frozen comparison source/geometry/identity mismatch")
-    if arm.get("comparison_claim") != claim or arm.get("causal_one_variable") is not False:
+    if (
+        arm.get("comparison_claim") != claim
+        or arm.get("causal_one_variable") is not False
+    ):
         raise ValueError("Model Comparison must retain target-envelope interpretation")
     context = arm["model_policy_context"]
     checkpoint = arm.get("checkpoint_evidence") or {}
@@ -738,12 +717,7 @@ def verify_arm(
                 raise ValueError("Frozen checkpoint profile evidence mismatch; rebuild preview")
         elif authority == "asset_registry":
             sha = checkpoint.get("sha256", "")
-            if (
-                context.get("evidence") not in SDXL_RUN_EVIDENCE
-                or not isinstance(sha, str)
-                or len(sha) != 64
-                or any(c not in "0123456789abcdef" for c in sha)
-            ):
+            if context.get("evidence") not in SDXL_RUN_EVIDENCE or not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
                 raise ValueError("Frozen checkpoint identity evidence is invalid; rebuild preview")
         else:
             raise ValueError("Frozen checkpoint identity authority is unknown; rebuild preview")
@@ -1051,15 +1025,9 @@ def preview_summary(snapshot: dict, *, show_names: bool = False) -> str:
         profile = context.get("profile_ref")
         target = f"{profile['id']} v{profile['version']}" if profile else context["family"]
         name = arm["selected_model"].replace("\\", "/").rsplit("/", 1)[-1]
-        label = (
-            f"Arm {arm['candidate_index'] + 1}: {name}"
-            if show_names
-            else f"Arm {arm['candidate_index'] + 1}"
-        )
+        label = f"Arm {arm['candidate_index'] + 1}: {name}" if show_names else f"Arm {arm['candidate_index'] + 1}"
         identity = arm.get("checkpoint_evidence", {})
-        sources = list(
-            dict.fromkeys(item["source"] for item in identity.get("family_evidence", []))
-        )
+        sources = list(dict.fromkeys(item["source"] for item in identity.get("family_evidence", [])))
         provenance = ", ".join(sources) or identity.get("authority", "frozen policy")
         # Pre-parity studies carry no global-positive record and keep their original summary; a study with no stored
         # terms has nothing to report.

@@ -542,10 +542,7 @@ class WebUIProcessManager:
                 logging.ERROR,
                 "Failed to start WebUI process",
                 ctx=ctx,
-                extra_fields={
-                    "error": str(exc),
-                    "containment": isinstance(exc, WebUIContainmentError),
-                },
+                extra_fields={"error": str(exc), "containment": isinstance(exc, WebUIContainmentError)},
             )
             return False
 
@@ -633,6 +630,7 @@ class WebUIProcessManager:
             return self._start_locked()
 
     def _start_locked(self) -> subprocess.Popen:
+
         # CRITICAL: Don't start WebUI if StableNew GUI is not running
         # This prevents orphaned processes from crashed sessions from spawning WebUI
         from src.utils.single_instance import SingleInstanceLock
@@ -741,9 +739,7 @@ class WebUIProcessManager:
                     require_suspended=True,
                     # launch_contained owns the child and its container until adoption completes: a failure or an
                     # interrupt anywhere up to and including adoption kills and releases them there, exactly once.
-                    adopt=lambda process, owned: self._adopt_launch(
-                        process, owned, run_session_id, ctx
-                    ),
+                    adopt=lambda process, owned: self._adopt_launch(process, owned, run_session_id, ctx),
                     cwd=self._config.working_dir or None,
                     env=self._config.build_env(),
                     stdout=popen_stdout,
@@ -857,9 +853,7 @@ class WebUIProcessManager:
             _best_effort("stop orphan monitor", self._stop_orphan_monitor)
             _best_effort("stop output capture", self._stop_output_capture)
             for stream in (getattr(process, "stdout", None), getattr(process, "stderr", None)):
-                if stream is not None and not any(
-                    stream is item for item in self._abandoned_streams
-                ):
+                if stream is not None and not any(stream is item for item in self._abandoned_streams):
                     _best_effort("close output stream", stream.close)
         finally:
             self._abandoned_streams = []
@@ -1056,11 +1050,7 @@ class WebUIProcessManager:
             self._stopping = False
 
     def _stop_live_process(
-        self,
-        process: subprocess.Popen,
-        pid: int | None,
-        owned_descendants: list[Any],
-        grace_seconds: float,
+        self, process: subprocess.Popen, pid: int | None, owned_descendants: list[Any], grace_seconds: float
     ) -> bool:
         """The deliberate part of stop_webui: terminate, wait, kill, release; its exit is logged as a stop."""
         # Try graceful termination first
@@ -1352,9 +1342,7 @@ class WebUIProcessManager:
         finally:
             if self._stopping:
                 self._last_exit_cause = None
-                logger.info(
-                    "WebUI process stopped by StableNew (exit code %s)", self._last_exit_code
-                )
+                logger.info("WebUI process stopped by StableNew (exit code %s)", self._last_exit_code)
             else:
                 self._log_process_crash_tail(self._last_exit_code)
             self._process = None
@@ -1623,19 +1611,13 @@ def load_managed_forge_runtime_profile(path: str | Path) -> dict[str, Any]:
 
     profile = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     command = profile.get("command")
-    if (
-        not isinstance(command, list)
-        or not command
-        or not all(isinstance(c, str) and c for c in command)
-    ):
+    if not isinstance(command, list) or not command or not all(isinstance(c, str) and c for c in command):
         raise ValueError("Managed Forge profile needs a non-empty string 'command' list")
     if str(profile.get("runtime_identity") or "forge_webui") != "forge_webui":
         raise ValueError("Managed Forge profile must declare runtime_identity forge_webui")
     endpoint = str(profile.get("endpoint") or "")
     if not endpoint.startswith("http://127.0.0.1:"):
-        raise ValueError(
-            "Managed Forge profile endpoint must be an explicit loopback http://127.0.0.1:<port>"
-        )
+        raise ValueError("Managed Forge profile endpoint must be an explicit loopback http://127.0.0.1:<port>")
     if not str(profile.get("working_dir") or "").strip():
         raise ValueError("Managed Forge profile needs a working_dir")
     return profile
@@ -1708,10 +1690,7 @@ def _build_forge_process_config(
                 f"webui_base_url {explicit_url!r} must equal the managed Forge endpoint {endpoint!r}"
             )
     return _forge_process_config(
-        profile,
-        base_url=endpoint,
-        autostart_enabled=autostart_enabled,
-        fallback_timeout=configured_timeout,
+        profile, base_url=endpoint, autostart_enabled=autostart_enabled, fallback_timeout=configured_timeout
     )
 
 

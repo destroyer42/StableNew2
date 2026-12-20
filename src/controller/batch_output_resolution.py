@@ -43,9 +43,7 @@ def resolve_job_outputs(
     """Existing, usable outputs of ``job_ids`` in selection order, then artifact order."""
 
     images: list[str] = []
-    seen: set[str] = (
-        set()
-    )  # the same file recorded under two spellings (relative/absolute, case) is one output
+    seen: set[str] = set()  # the same file recorded under two spellings (relative/absolute, case) is one output
     videos: list[str] = []
     folders: list[str] = []
     unavailable: list[tuple[str, str, str]] = []
@@ -71,10 +69,7 @@ def resolve_job_outputs(
                 folders.append(folder)
             if ref.kind is OutputKind.VIDEO and ref.path not in videos:
                 videos.append(ref.path)
-            elif (
-                ref.kind is OutputKind.IMAGE
-                and os.path.normcase(os.path.abspath(ref.path)) not in seen
-            ):
+            elif ref.kind is OutputKind.IMAGE and os.path.normcase(os.path.abspath(ref.path)) not in seen:
                 if not verify_images or _is_valid_image(path):
                     seen.add(os.path.normcase(os.path.abspath(ref.path)))
                     images.append(ref.path)
@@ -86,12 +81,7 @@ def resolve_job_outputs(
     if unavailable:
         messages.append(f"{len(unavailable)} recorded output file(s) are missing or unreadable.")
     return OutputResolution(
-        tuple(images),
-        tuple(videos),
-        tuple(folders),
-        tuple(unavailable),
-        tuple(without),
-        tuple(messages),
+        tuple(images), tuple(videos), tuple(folders), tuple(unavailable), tuple(without), tuple(messages)
     )
 
 

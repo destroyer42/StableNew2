@@ -57,9 +57,7 @@ def _redact_script_image_value(value: Any) -> Any:
         return _omitted(value) if value else value
     if isinstance(value, dict):
         return {
-            key: _omitted(member)
-            if key in _SCRIPT_IMAGE_MEMBERS and isinstance(member, str) and member
-            else member
+            key: _omitted(member) if key in _SCRIPT_IMAGE_MEMBERS and isinstance(member, str) and member else member
             for key, member in value.items()
         }
     return value

@@ -69,20 +69,13 @@ class PackReadiness:
         return self.structure.valid and not self.refusals
 
     def lines(self) -> tuple[str, ...]:
-        out = [
-            f"Evaluated: {self.evaluated}.",
-            "Structure: valid." if self.structure.valid else "Structure: INVALID.",
-        ]
+        out = [f"Evaluated: {self.evaluated}.", "Structure: valid." if self.structure.valid else "Structure: INVALID."]
         out.extend(f"  - {item}" for item in (*self.structure.errors, *self.structure.warnings))
         out.append(self.target_label)
         if not self.target_checked:
-            out.append(
-                "  - No exact capability evidence for this target; nothing is claimed or refused here."
-            )
+            out.append("  - No exact capability evidence for this target; nothing is claimed or refused here.")
         out.extend(f"  - Will be refused: {item}" for item in self.refusals)
-        out.extend(
-            f"  - Will be adapted at compile (pack unchanged): {item}" for item in self.notes
-        )
+        out.extend(f"  - Will be adapted at compile (pack unchanged): {item}" for item in self.notes)
         if self.limits:
             out.append(self.limits)
         return tuple(out)
@@ -110,12 +103,8 @@ def validate_pack_structure(pack: Any) -> PackStructure:
         multi = getattr(prompt_slot, "controlnet_units", None)
         if multi is not None:
             if getattr(prompt_slot, "openpose", None) is not None:
-                errors.append(
-                    f"Slot {int(prompt_slot.index) + 1}: choose either legacy OpenPose or ordered ControlNet units"
-                )
-            errors.extend(
-                f"Slot {int(prompt_slot.index) + 1}: {problem}" for problem in unit_problems(multi)
-            )
+                errors.append(f"Slot {int(prompt_slot.index) + 1}: choose either legacy OpenPose or ordered ControlNet units")
+            errors.extend(f"Slot {int(prompt_slot.index) + 1}: {problem}" for problem in unit_problems(multi))
         raw = getattr(prompt_slot, "openpose", None)
         if raw is None:
             continue
@@ -183,9 +172,7 @@ def assess_pack_readiness(
                 width, height = size
         assessment = assess_operation(
             policy,
-            OperationRequest(
-                stages=("txt2img",), backend_id=backend_id, width=width, height=height
-            ),
+            OperationRequest(stages=("txt2img",), backend_id=backend_id, width=width, height=height),
         )
         refusals.extend(problem.message for problem in assessment.problems)
 
@@ -240,30 +227,22 @@ def assess_pack_readiness(
         declared = getattr(slot, "controlnet_units", None)
         if units_enabled(declared):
             try:  # owner decision Q2: observed runs count per ControlNet modality
-                modalities = tuple(
-                    unit.modality for unit in parse_units(declared) if unit.settings.enabled
-                )
+                modalities = tuple(unit.modality for unit in parse_units(declared) if unit.settings.enabled)
             except ValueError:
                 modalities = ()
-            unit_sdxl = controlnet_sdxl_target(
-                policy, model_name, str(backend_id or ""), modalities
-            )
+            unit_sdxl = controlnet_sdxl_target(policy, model_name, str(backend_id or ""), modalities)
             units_target = (
                 assess_openpose_target(unit_sdxl.policy, backend_id) if unit_sdxl.allowed else None
             )
             if units_target is None or not units_target.executable:
-                reason = unit_sdxl.block or (
-                    units_target.message if units_target is not None else ""
-                )
+                reason = unit_sdxl.block or (units_target.message if units_target is not None else "")
                 refusals.append(f"row {int(getattr(slot, 'index', 0)) + 1}: {reason}")
             elif unit_sdxl.warning is not None:
                 units_warned = True
         raw = getattr(slot, "openpose", None)
         if raw is None or declaration_problems(raw) or not declaration_enabled(raw):
             continue  # invalid declarations are structural errors; disabled ones are not executed
-        rescued = (
-            openpose_target.reason in ("conflicting_evidence", "family") and sdxl.allowed
-        )  # N1b warning
+        rescued = openpose_target.reason in ("conflicting_evidence", "family") and sdxl.allowed  # N1b warning
         if openpose_target.blocked and not rescued:
             refusals.append(f"row {int(getattr(slot, 'index', 0)) + 1}: {openpose_target.message}")
         elif openpose_target.status == OPENPOSE_TARGET_UNVERIFIED or rescued:

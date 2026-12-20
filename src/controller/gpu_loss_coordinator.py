@@ -127,11 +127,7 @@ class GpuLossCoordinator:
             register = getattr(self._queue, "register_state_listener", None)
             if callable(register):
                 register(self._on_queue_state)
-        info = (
-            self._queue.gpu_quarantine_info()
-            if replay_active and hasattr(self._queue, "gpu_quarantine_info")
-            else None
-        )
+        info = self._queue.gpu_quarantine_info() if replay_active and hasattr(self._queue, "gpu_quarantine_info") else None
         if info:
             with self._lock:
                 self._announced = str(info.get("incident_id") or "")
@@ -141,11 +137,7 @@ class GpuLossCoordinator:
                 logger.debug("GPU incident listener failed", exc_info=True)
 
     def _on_queue_state(self) -> None:
-        info = (
-            self._queue.gpu_quarantine_info()
-            if hasattr(self._queue, "gpu_quarantine_info")
-            else None
-        )
+        info = self._queue.gpu_quarantine_info() if hasattr(self._queue, "gpu_quarantine_info") else None
         incident = str(info.get("incident_id") or "") if info else ""
         with self._lock:
             if not incident or incident == self._announced:
@@ -167,10 +159,8 @@ class GpuLossCoordinator:
         except Exception:  # noqa: BLE001 - a failing probe is "evidence unavailable", never "lost"
             logger.debug("GPU host probe raised", exc_info=True)
             return HostGpuEvidence(HostGpuState.UNAVAILABLE, "probe_error")
-        return (
-            evidence
-            if isinstance(evidence, HostGpuEvidence)
-            else HostGpuEvidence(HostGpuState.UNAVAILABLE, "probe_invalid")
+        return evidence if isinstance(evidence, HostGpuEvidence) else HostGpuEvidence(
+            HostGpuState.UNAVAILABLE, "probe_invalid"
         )
 
     # -- assessment --------------------------------------------------------------------------------------------------
@@ -199,11 +189,7 @@ class GpuLossCoordinator:
             GpuLossEvidenceClass.SUSPECTED_DEVICE_LOSS,
             GpuLossEvidenceClass.EVIDENCE_UNAVAILABLE,
         }:
-            self._record(
-                assessment.evidence_class.value,
-                job_id=getattr(job, "job_id", None),
-                assessment=assessment,
-            )
+            self._record(assessment.evidence_class.value, job_id=getattr(job, "job_id", None), assessment=assessment)
         return assessment
 
     def _queue_quarantined(self) -> bool:
@@ -240,20 +226,14 @@ class GpuLossCoordinator:
 
     # -- operator-gated release --------------------------------------------------------------------------------------
 
-    def release(
-        self, *, operator_confirmed: bool, incident_id: str | None = None
-    ) -> GpuReleaseResult:
+    def release(self, *, operator_confirmed: bool, incident_id: str | None = None) -> GpuReleaseResult:
         """Release the quarantine only with explicit operator confirmation and fresh positive host evidence.
 
         A reboot, a healthy WebUI endpoint or a manager READY event are never inputs: recovery of the GPU makes the
         release *possible*; only the operator's confirmation, checked against NVIDIA's own enumeration, performs it.
         """
 
-        info = (
-            self._queue.gpu_quarantine_info()
-            if hasattr(self._queue, "gpu_quarantine_info")
-            else None
-        )
+        info = self._queue.gpu_quarantine_info() if hasattr(self._queue, "gpu_quarantine_info") else None
         if info is None:
             return GpuReleaseResult(False, NOT_QUARANTINED)
         active = str(info.get("incident_id") or "")
@@ -277,9 +257,7 @@ class GpuLossCoordinator:
         self._record("quarantine_released", incident_id=active, host=host)
         return GpuReleaseResult(True, RELEASED, active, host)
 
-    def _refuse(
-        self, reason: str, incident_id: str, host: HostGpuEvidence | None = None
-    ) -> GpuReleaseResult:
+    def _refuse(self, reason: str, incident_id: str, host: HostGpuEvidence | None = None) -> GpuReleaseResult:
         with self._lock:
             self._last_refusal = {
                 "reason": reason,
@@ -295,11 +273,7 @@ class GpuLossCoordinator:
     def snapshot(self) -> dict[str, Any]:
         """Deterministic, content-free, side-effect-free projection (never runs the host probe)."""
 
-        info = (
-            self._queue.gpu_quarantine_info()
-            if hasattr(self._queue, "gpu_quarantine_info")
-            else None
-        )
+        info = self._queue.gpu_quarantine_info() if hasattr(self._queue, "gpu_quarantine_info") else None
         try:
             summary = dict(self._queue.dispatch_summary())
         except Exception:  # noqa: BLE001 - a queue double without the API projects as nothing held

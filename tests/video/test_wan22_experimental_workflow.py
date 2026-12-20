@@ -204,14 +204,10 @@ def test_experimental_needs_opt_in_and_disabled_never_runs() -> None:
     assert registry.get(WAN_ID, WAN_V1, allow_experimental=True).is_experimental
     # PR-VID-GOV-316: only 1.2.0 is approved (and so runnable without an opt-in); the published
     # fixed-length and variable-length revisions stay experimental.
-    runnable = [
-        (s.workflow_id, s.workflow_version) for s in registry.list_specs_for_backend("comfy")
-    ]
+    runnable = [(s.workflow_id, s.workflow_version) for s in registry.list_specs_for_backend("comfy")]
     assert (WAN_ID, WAN_V1) not in runnable and (WAN_ID, "1.1.0") not in runnable
     assert (WAN_ID, "1.2.0") in runnable
-    offerable = [
-        (s.workflow_id, s.workflow_version) for s in registry.list_offerable_specs("comfy")
-    ]
+    offerable = [(s.workflow_id, s.workflow_version) for s in registry.list_offerable_specs("comfy")]
     assert {(WAN_ID, WAN_V1), (WAN_ID, "1.1.0"), (WAN_ID, "1.2.0")} <= set(offerable)
 
     disabled = WorkflowRegistry()
@@ -299,9 +295,7 @@ def test_readiness_uses_driver_free_vram_plus_comfy_held_and_warns_below_the_thr
     no_gpu = _readiness(ok_stats).evaluate(spec, system_stats={"devices": []})
     assert not no_gpu.ready and "no CUDA device" in no_gpu.message
     undeclared = build_synthetic_contract_registry().get(SYNTHETIC_ANCHOR_ID)
-    assert (
-        _readiness(ok_stats).evaluate(undeclared, system_stats={}).ready
-    )  # only declared policies
+    assert _readiness(ok_stats).evaluate(undeclared, system_stats={}).ready  # only declared policies
 
 
 def test_comfys_own_free_figure_is_not_trusted_and_an_unreadable_driver_fails_closed() -> None:
@@ -352,11 +346,7 @@ def test_success_compiles_the_wan_graph_and_returns_a_canonical_local_artifact(t
         ({"info": _object_info(missing_node="KSampler")}, True, 24.0, "node_ksampler"),
         # No CUDA device is not a number, so it still refuses; low VRAM alone runs (see the memory-policy tests).
         (
-            {
-                "stats": {
-                    "devices": [{"type": "cpu", "index": 0, "vram_total": 0, "_driver_free_mib": 0}]
-                }
-            },
+            {"stats": {"devices": [{"type": "cpu", "index": 0, "vram_total": 0, "_driver_free_mib": 0}]}},
             True,
             24.0,
             "not resource-ready",

@@ -47,12 +47,8 @@ def describe_matrix_freeze(metadata: Mapping[str, Any]) -> str:
 
 
 def freeze_prompt_pack_source(
-    prompt_source: Mapping[str, Any],
-    *,
-    global_negative: str = "",
-    structured: bool = False,
-    apply_global_negative: bool = True,
-    include_selected_negative: bool = True,
+    prompt_source: Mapping[str, Any], *, global_negative: str = "", structured: bool = False,
+    apply_global_negative: bool = True, include_selected_negative: bool = True
 ) -> dict[str, Any]:
     """Resolve one row/vector; selected negative can be an independent input.
 
@@ -78,9 +74,7 @@ def freeze_prompt_pack_source(
     from src.conditioning.controlnet import enabled
 
     if enabled(getattr(row, "controlnet_units", None)):
-        raise ValueError(
-            "Selected PromptPack row has ControlNet units, which Learning experiments and Model Comparison do not support."
-        )
+        raise ValueError("Selected PromptPack row has ControlNet units, which Learning experiments and Model Comparison do not support.")
     conditioning = getattr(row, "conditioning", None)
     if conditioning is not None and not (
         isinstance(conditioning, Mapping) and conditioning.get("enabled") is False
@@ -129,8 +123,7 @@ def freeze_prompt_pack_source(
         matrix_slot_values=vector,
         pack_negative=(
             str(source.get("selected_prompt_negative_text") or "")
-            if include_selected_negative and not structured
-            else ""
+            if include_selected_negative and not structured else ""
         ),
         global_negative=global_negative,
         apply_global_negative=apply_global_negative,
@@ -140,33 +133,25 @@ def freeze_prompt_pack_source(
         serialized = pack_prompt_intent_to_dict(resolved)
         source["source_intent"] = serialized
         source["source_intent_sha256"] = hashlib.sha256(
-            json.dumps(
-                serialized,
-                sort_keys=True,
-                separators=(",", ":"),
-                ensure_ascii=True,
-                allow_nan=False,
-            ).encode("utf-8")
+            json.dumps(serialized, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
         ).hexdigest()
     total = 1
     for values in slots.values():
         total *= len(values)
-    source.update(
-        {
-            "matrix_source_mode": mode,
-            "matrix_referenced_variables": referenced,
-            "matrix_used": bool(referenced),
-            "matrix_freeze_policy": "first_canonical_required_slots" if referenced else "unused",
-            "matrix_values": vector,
-            "matrix_combination_index": 1 if slots else 0,
-            "matrix_combination_total": total if slots else 0,
-            "rendered_positive_prompt": resolution.positive,
-            "rendered_negative_prompt": resolution.negative,
-            "selected_prompt_loras": [
-                {"name": name, "weight": weight} for name, weight in resolution.lora_tags
-            ],
-        }
-    )
+    source.update({
+        "matrix_source_mode": mode,
+        "matrix_referenced_variables": referenced,
+        "matrix_used": bool(referenced),
+        "matrix_freeze_policy": "first_canonical_required_slots" if referenced else "unused",
+        "matrix_values": vector,
+        "matrix_combination_index": 1 if slots else 0,
+        "matrix_combination_total": total if slots else 0,
+        "rendered_positive_prompt": resolution.positive,
+        "rendered_negative_prompt": resolution.negative,
+        "selected_prompt_loras": [
+            {"name": name, "weight": weight} for name, weight in resolution.lora_tags
+        ],
+    })
     return source
 
 
@@ -266,16 +251,12 @@ def freeze_source_seeds(
             try:
                 base = int(str(sha)[:8], 16) % (2**31 - SECOND_SEED_OFFSET - 1)
             except ValueError as exc:
-                raise ValueError(
-                    f"source {source_id!r} has no usable digest to derive a seed from"
-                ) from exc
+                raise ValueError(f"source {source_id!r} has no usable digest to derive a seed from") from exc
         frozen[str(source_id)] = {"seed": base, "second_seed": base + SECOND_SEED_OFFSET}
     return frozen
 
 
-def apply_source_seed(
-    config: dict[str, Any], seeds: Mapping[str, Any], *, second: bool = False
-) -> int:
+def apply_source_seed(config: dict[str, Any], seeds: Mapping[str, Any], *, second: bool = False) -> int:
     """Write one source's frozen seed (or its second seed) into an isolated execution config; returns it."""
 
     value = _valid_seed(seeds.get("second_seed" if second else "seed"))
@@ -294,14 +275,10 @@ def normalize_actual_seed_vector(value: Any) -> list[int]:
     if not isinstance(value, (list, tuple)):
         return []
     normalized = [_valid_seed(item) for item in value]
-    return (
-        [int(item) for item in normalized] if all(item is not None for item in normalized) else []
-    )
+    return [int(item) for item in normalized] if all(item is not None for item in normalized) else []
 
 
-def seed_vector_matches(
-    policy: Mapping[str, Any], actual_seeds: Any, actual_subseeds: Any = None
-) -> bool:
+def seed_vector_matches(policy: Mapping[str, Any], actual_seeds: Any, actual_subseeds: Any = None) -> bool:
     """Compare backend readback to an already-established observed vector."""
 
     expected = normalize_actual_seed_vector(policy.get("observed_seed_vector"))
@@ -310,6 +287,4 @@ def seed_vector_matches(
         return False
     if float(policy.get("subseed_strength", 0.0) or 0.0) <= 0:
         return True
-    return normalize_actual_seed_vector(actual_subseeds) == normalize_actual_seed_vector(
-        policy.get("observed_subseed_vector")
-    )
+    return normalize_actual_seed_vector(actual_subseeds) == normalize_actual_seed_vector(policy.get("observed_subseed_vector"))

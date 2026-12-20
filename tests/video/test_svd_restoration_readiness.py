@@ -48,10 +48,7 @@ def _config(assets: dict[str, str], **enabled: bool) -> SVDConfig:
                     "codeformer_weight_path": assets["codeformer"],
                     "facelib_model_root": assets["facelib"],
                 },
-                "upscale": {
-                    "enabled": enabled.get("upscale", False),
-                    "model_path": assets["esrgan"],
-                },
+                "upscale": {"enabled": enabled.get("upscale", False), "model_path": assets["esrgan"]},
             }
         }
     )
@@ -252,7 +249,9 @@ def test_torchvision_compat_shim_and_package_root_mutation_are_gone() -> None:
         tree = ast.parse(text)
         assert "functional_tensor" not in text, path.name
         assert "_install_torchvision_compat_shims" not in text, path.name
-        calls = {ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
+        calls = {
+            ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)
+        }
         assert "os.chdir" not in calls, path.name
         assert "sys.path.insert" not in calls, path.name
         assert "site.getsitepackages" not in calls, path.name

@@ -62,15 +62,9 @@ GAP_INDETERMINATE = "indeterminate"
 CONTRADICTORY_GAPS = frozenset({GAP_CONFLICTING_VAE, GAP_OPTIONS_WITHOUT_FORGE_KEYS})
 
 #: Missing/incomplete/malformed evidence: the only gaps the initial-establishment settle may wait through.
-SETTLE_GAPS = frozenset(
-    {
-        GAP_COMPLETE_LOSS,
-        GAP_OPTIONS_UNAVAILABLE,
-        GAP_OPTIONS_MALFORMED,
-        GAP_MODULES_UNAVAILABLE,
-        GAP_MODULES_MALFORMED,
-    }
-)
+SETTLE_GAPS = frozenset({
+    GAP_COMPLETE_LOSS, GAP_OPTIONS_UNAVAILABLE, GAP_OPTIONS_MALFORMED, GAP_MODULES_UNAVAILABLE, GAP_MODULES_MALFORMED,
+})
 
 #: OPTIONS-RETRY: a refused Forge stage that is only missing one read (a slow or failed GET) is probed again after
 #: these pauses. No further probe starts once the bound is spent (each endpoint read has its own 5 s timeout).
@@ -114,17 +108,9 @@ def identity_gap(observed: WebUIRuntimeIdentity) -> str | None:
     if options_ok and not any_forge_option:
         return GAP_OPTIONS_WITHOUT_FORGE_KEYS
     if not options_ok:
-        return (
-            GAP_OPTIONS_MALFORMED
-            if state.get("options") == "malformed"
-            else GAP_OPTIONS_UNAVAILABLE
-        )
+        return GAP_OPTIONS_MALFORMED if state.get("options") == "malformed" else GAP_OPTIONS_UNAVAILABLE
     if not evidence.get("sd_modules_list"):
-        return (
-            GAP_MODULES_MALFORMED
-            if state.get("sd_modules") == "malformed"
-            else GAP_MODULES_UNAVAILABLE
-        )
+        return GAP_MODULES_MALFORMED if state.get("sd_modules") == "malformed" else GAP_MODULES_UNAVAILABLE
     return GAP_INDETERMINATE
 
 
@@ -267,11 +253,7 @@ class ManagedWebUIIdentityAttestor:
 
     def _drop_locked(self, reason: str) -> None:
         if self._attested is not None:
-            logger.info(
-                "[identity] Forge attestation (%s) invalidated: %s",
-                self._attested.describe(),
-                reason,
-            )
+            logger.info("[identity] Forge attestation (%s) invalidated: %s", self._attested.describe(), reason)
         self._attested = None
         self._reuse_logged = False
 
@@ -311,40 +293,28 @@ class ManagedWebUIIdentityAttestor:
                 # First reuse per attested session only; later stages of the same session stay quiet.
                 logger.info(
                     "[identity] source=%s %s gap=%s: a transient non-positive probe reused the attested session",
-                    SOURCE_SAME_SESSION,
-                    attested.describe(),
-                    gap,
+                    SOURCE_SAME_SESSION, attested.describe(), gap,
                 )
             return IdentityDecision(SOURCE_SAME_SESSION, True, observed, gap, attested)
 
-    def _establish_locked(
-        self, before: OwnedWebUISession | None, after: OwnedWebUISession | None
-    ) -> None:
+    def _establish_locked(self, before: OwnedWebUISession | None, after: OwnedWebUISession | None) -> None:
         """A real positive Forge probe may attest the owned session it ran against, and only that session."""
 
         usable = (
             before is not None
             and after is not None
-            and before.same_launch(
-                after
-            )  # a probe that straddled a restart proves nothing about either session
+            and before.same_launch(after)  # a probe that straddled a restart proves nothing about either session
             and after.declared_identity == FORGE_WEBUI_IDENTITY
         )
         if not usable:
-            if self._attested is not None and (
-                after is None or not self._attested.same_launch(after)
-            ):
-                self._drop_locked(
-                    "a live Forge classification arrived for a different or unowned session"
-                )
+            if self._attested is not None and (after is None or not self._attested.same_launch(after)):
+                self._drop_locked("a live Forge classification arrived for a different or unowned session")
             return
         if self._attested is not None and self._attested.same_launch(after):
             return
         self._drop_locked("a new owned session was positively classified")
         self._attested = after
-        logger.info(
-            "[identity] Forge positively classified; attested owned session %s", after.describe()
-        )
+        logger.info("[identity] Forge positively classified; attested owned session %s", after.describe())
 
 
 def verify_backend_runtime_identity(
@@ -376,9 +346,7 @@ def verify_backend_runtime_identity(
         assert_runtime_matches_backend(backend_id, observed)
         return decision
     if not decision.allowed:
-        raise WebUIRuntimeIdentityMismatch(
-            backend_id, decision.observed, detail=decision.describe()
-        )
+        raise WebUIRuntimeIdentityMismatch(backend_id, decision.observed, detail=decision.describe())
     return decision
 
 
@@ -410,28 +378,19 @@ def _reprobe(
     notes: tuple[str, ...] = ()
     total = len(IDENTITY_REPROBE_BACKOFF_SECONDS)
     for number, pause in enumerate(IDENTITY_REPROBE_BACKOFF_SECONDS, start=1):
-        if (
-            not _one_read_missing(decision)
-            or attestor._clock() - started + pause >= IDENTITY_REPROBE_BOUND_SECONDS
-        ):
+        if not _one_read_missing(decision) or attestor._clock() - started + pause >= IDENTITY_REPROBE_BOUND_SECONDS:
             break
-        notes += (
-            f"Forge identity could not be read (gap={decision.gap}); retry {number} of {total}",
-        )
+        notes += (f"Forge identity could not be read (gap={decision.gap}); retry {number} of {total}",)
         warn(notes[-1])
         attestor._sleeper(pause)
         before = attestor.current_session(endpoint)
         observed = classify_client_runtime(client)
-        decision = attestor.decide(
-            FORGE_WEBUI_IDENTITY, observed, before, attestor.current_session(endpoint)
-        )
+        decision = attestor.decide(FORGE_WEBUI_IDENTITY, observed, before, attestor.current_session(endpoint))
     return replace(decision, reprobes=notes)
 
 
 def _settle_eligible(
-    attestor: ManagedWebUIIdentityAttestor,
-    decision: IdentityDecision,
-    anchor: OwnedWebUISession | None,
+    attestor: ManagedWebUIIdentityAttestor, decision: IdentityDecision, anchor: OwnedWebUISession | None
 ) -> bool:
     """Whether a refused Forge stage may wait for the first real positive proof of this exact owned session.
 
@@ -444,8 +403,7 @@ def _settle_eligible(
         anchor is not None
         and anchor.declared_identity == FORGE_WEBUI_IDENTITY
         and not decision.allowed
-        and decision.source
-        in (SOURCE_NO_ATTESTATION, SOURCE_SESSION_CHANGED)  # a dropped proof leaves none
+        and decision.source in (SOURCE_NO_ATTESTATION, SOURCE_SESSION_CHANGED)  # a dropped proof leaves none
         and decision.observed.identity == UNKNOWN_WEBUI_IDENTITY
         and decision.gap in SETTLE_GAPS
         and attestor.attested_session() is None
@@ -471,16 +429,10 @@ def _settle_initial_identity(
     started = clock()
     deadline = started + attestor._settle_seconds
     attempts, gap, final = 1, first.gap, first
-    logger.info(
-        "[identity] initial_identity_settle begin: %s bound=%.1fs",
-        anchor.describe(),
-        attestor._settle_seconds,
-    )
+    logger.info("[identity] initial_identity_settle begin: %s bound=%.1fs", anchor.describe(), attestor._settle_seconds)
 
     def finish(outcome: str, decision: IdentityDecision) -> IdentityDecision:
-        report = IdentitySettleReport(
-            outcome, attempts, max(0.0, clock() - started), attestor._settle_seconds, gap
-        )
+        report = IdentitySettleReport(outcome, attempts, max(0.0, clock() - started), attestor._settle_seconds, gap)
         logger.info("[identity] %s %s", report.describe(), anchor.describe())
         return replace(decision, settle=report)
 
@@ -491,26 +443,17 @@ def _settle_initial_identity(
         attestor._sleeper(min(attestor._poll_seconds, deadline - now))
         before = attestor.current_session(endpoint)
         if before is None or not anchor.same_launch(before):
-            attestor.invalidate(
-                "the owned runtime session changed during the initial identity settle"
-            )
-            return finish(
-                SETTLE_SESSION_CHANGED,
-                replace(final, source=SOURCE_SESSION_CHANGED, session=before),
-            )
+            attestor.invalidate("the owned runtime session changed during the initial identity settle")
+            return finish(SETTLE_SESSION_CHANGED, replace(final, source=SOURCE_SESSION_CHANGED, session=before))
         observed = classify_client_runtime(client)
         attempts += 1
         after = attestor.current_session(endpoint)
         gap = identity_gap(observed)
         if after is None or not anchor.same_launch(after):
-            attestor.invalidate(
-                "the owned runtime session changed during the initial identity settle"
-            )
+            attestor.invalidate("the owned runtime session changed during the initial identity settle")
             return finish(
                 SETTLE_SESSION_CHANGED,
-                replace(
-                    final, source=SOURCE_SESSION_CHANGED, observed=observed, gap=gap, session=after
-                ),
+                replace(final, source=SOURCE_SESSION_CHANGED, observed=observed, gap=gap, session=after),
             )
         decision = attestor.decide(FORGE_WEBUI_IDENTITY, observed, before, after)
         if decision.allowed:
@@ -519,9 +462,7 @@ def _settle_initial_identity(
             return finish(SETTLE_CONTRADICTION, decision)
         if gap not in SETTLE_GAPS:
             return finish(SETTLE_STOPPED, decision)
-        final = replace(
-            first, observed=decision.observed, gap=gap
-        )  # the original refusal, with the latest evidence
+        final = replace(first, observed=decision.observed, gap=gap)  # the original refusal, with the latest evidence
 
 
 _DEFAULT_ATTESTOR = ManagedWebUIIdentityAttestor()

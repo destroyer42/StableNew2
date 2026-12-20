@@ -176,9 +176,7 @@ def prepare_comparison_evidence(
             model, resources, index, show_names=show_names
         )
     # The canonical policy for an exact profile is a whole-name match that needs no registry evidence.
-    exact_authority = {
-        model for model in models if resolve_model_policy(model).exact_identity_authority
-    }
+    exact_authority = {model for model in models if resolve_model_policy(model).exact_identity_authority}
     stale = [
         paths[model]
         for model in models
@@ -215,9 +213,7 @@ def prepare_comparison_evidence(
                 )
 
         try:
-            refreshed = registry.refresh(
-                checkpoint_paths=stale, cancelled=cancelled, progress=reading
-            )
+            refreshed = registry.refresh(checkpoint_paths=stale, cancelled=cancelled, progress=reading)
             if progress:
                 cost = refreshed.counters
                 progress(

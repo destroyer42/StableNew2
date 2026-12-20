@@ -174,9 +174,7 @@ class BatchOperationsSession:
         """A job the shared policy would hide in the current mode: none of its content is displayed or opened."""
 
         # Everything that names the job's content takes part (file name AND directories of sources/outputs).
-        named = " ".join(
-            [job.source_label, *job.source_paths, *(ref.path for ref in job.artifacts)]
-        )
+        named = " ".join([job.source_label, *job.source_paths, *(ref.path for ref in job.artifacts)])
         label = _SEPARATORS.sub(" ", named)
         return not self._resolver().decide({**job.visibility_subject, "label": label}).visible
 
@@ -218,9 +216,7 @@ class BatchOperationsSession:
 
         return self._spawn(f"BatchOps-Refresh-{token}", work, done)
 
-    def _spawn(
-        self, name: str, work: Callable[[], WorkOutcome], done: Callable[[WorkOutcome], None]
-    ) -> bool:
+    def _spawn(self, name: str, work: Callable[[], WorkOutcome], done: Callable[[WorkOutcome], None]) -> bool:
         try:
             self._runner.start(name, work, done)
         except Exception as exc:  # noqa: BLE001 - e.g. no thread available: never leave a spinner/busy stuck
@@ -237,10 +233,8 @@ class BatchOperationsSession:
             self.selected_key, self.selected_ids = None, ()
         stale_detail = self.selected_key is not None and requested != self.selected_key
         self.detail = (
-            (catalog.get(self.selected_key) if stale_detail else snapshot.selected)
-            if self.selected_key is not None
-            else None
-        )
+            catalog.get(self.selected_key) if stale_detail else snapshot.selected
+        ) if self.selected_key is not None else None
         if self.detail is not None:
             known = {job.job_id for job in self.detail.jobs}
             self.selected_ids = tuple(job_id for job_id in self.selected_ids if job_id in known)
@@ -250,14 +244,10 @@ class BatchOperationsSession:
         if catalog.truncated:
             notes.append("The scan limit was reached; older batches may be missing.")
         if catalog.ambiguous_job_ids:
-            notes.append(
-                f"{len(catalog.ambiguous_job_ids)} job(s) have conflicting batch identifiers."
-            )
+            notes.append(f"{len(catalog.ambiguous_job_ids)} job(s) have conflicting batch identifiers.")
         self._message = " ".join(notes) or self._message
         self._changed()
-        if (
-            stale_detail
-        ):  # selection moved while the read was in flight: load the current one's detail
+        if stale_detail:  # selection moved while the read was in flight: load the current one's detail
             self.refresh()
 
     # -- selection and filters ---------------------------------------------------------------------------------
@@ -310,9 +300,7 @@ class BatchOperationsSession:
         rows = []
         for item in self.snapshot.catalog.summaries:
             declared = item.declared_source_count
-            jobs = _plural(item.job_count, "job") + (
-                f" / {_plural(declared, 'source')}" if declared else ""
-            )
+            jobs = _plural(item.job_count, "job") + (f" / {_plural(declared, 'source')}" if declared else "")
             holds = ", ".join(
                 part
                 for part in (
@@ -324,13 +312,8 @@ class BatchOperationsSession:
             note = "conflicting membership" if item.conflicting else holds
             rows.append(
                 BatchRow(
-                    item.key.to_token(),
-                    KIND_LABELS[item.key.kind],
-                    item.key.short_id,
-                    jobs,
-                    item.state.value,
-                    f"{_finished(item)}/{item.job_count} finished",
-                    note,
+                    item.key.to_token(), KIND_LABELS[item.key.kind], item.key.short_id, jobs,
+                    item.state.value, f"{_finished(item)}/{item.job_count} finished", note,
                 )
             )
         return tuple(rows)
@@ -341,37 +324,20 @@ class BatchOperationsSession:
             hidden = self._hidden(job)
             produced = [ref for ref in job.artifacts if ref.available is not False]
             missing = len(job.artifacts) - len(produced)
-            summary = summarize_job(
-                job.snapshot, None, job_id=job.job_id, output_count=len(produced)
-            )
-            made = (
-                summary.output
-                if produced and summary.kind in ("image", "video")
-                else f"{len(produced)} file(s)"
-            )
-            outputs = (
-                "none" if not job.artifacts else made + (f", {missing} missing" if missing else "")
-            )
+            summary = summarize_job(job.snapshot, None, job_id=job.job_id, output_count=len(produced))
+            made = summary.output if produced and summary.kind in ("image", "video") else f"{len(produced)} file(s)"
+            outputs = "none" if not job.artifacts else made + (f", {missing} missing" if missing else "")
             retry = ", ".join(f"{c.job_id[:8]} ({c.status.value})" for c in job.retry_children)
-            held = (
-                " (held - GPU)"
-                if job.held_by_gpu_loss
-                else (" (held)" if job.held_by_webui else "")
-            )
+            held = " (held - GPU)" if job.held_by_gpu_loss else (" (held)" if job.held_by_webui else "")
             status = job.status.value.upper() + held
             rows.append(
                 JobRow(
                     job.job_id,
                     "-" if job.source_index is None else str(job.source_index + 1),
                     REDACTED_TEXT if hidden else self._safe(job.source_label) or job.job_id[:8],
-                    REDACTED_TEXT if hidden else self._safe(job.model_label),
-                    status,
-                    job.priority_label,
-                    job.failure.label if job.failure else "",
-                    "hidden" if hidden else outputs,
-                    retry,
-                    summary.type_label,
-                    summary.size or "-",
+                    REDACTED_TEXT if hidden else self._safe(job.model_label), status, job.priority_label,
+                    job.failure.label if job.failure else "", "hidden" if hidden else outputs, retry,
+                    summary.type_label, summary.size or "-",
                 )
             )
         return tuple(rows)
@@ -384,23 +350,11 @@ class BatchOperationsSession:
         lines = [
             f"{item.key.label} - {item.state.value}",
             f"{item.job_count} job(s)"
-            + (
-                f", {item.declared_source_count} declared source(s)"
-                if item.declared_source_count
-                else ""
-            )
-            + (
-                f", {item.covered_source_count} source image(s) in jobs"
-                if item.key.kind.value == "review"
-                else ""
-            ),
+            + (f", {item.declared_source_count} declared source(s)" if item.declared_source_count else "")
+            + (f", {item.covered_source_count} source image(s) in jobs" if item.key.kind.value == "review" else ""),
             f"Queued {counts.queued} - Running {counts.running} - Completed {counts.completed} - "
             f"Failed {counts.failed} - Cancelled {counts.cancelled}"
-            + (
-                f" - {item.held_count} queued job(s) held by a WebUI outage"
-                if item.held_count
-                else ""
-            )
+            + (f" - {item.held_count} queued job(s) held by a WebUI outage" if item.held_count else "")
             + (
                 f" - {item.gpu_held_count} queued job(s) held by a GPU device-loss quarantine"
                 if item.gpu_held_count
@@ -414,9 +368,7 @@ class BatchOperationsSession:
         if self.snapshot is not None and self.snapshot.queue_paused:
             lines.append("The queue is paused.")
         if self.snapshot is not None and self.snapshot.webui_hold:
-            lines.append(
-                "WebUI-dependent work is held: " + str(self.snapshot.webui_hold.get("reason"))
-            )
+            lines.append("WebUI-dependent work is held: " + str(self.snapshot.webui_hold.get("reason")))
         lines.extend(item.notes)
         return "\n".join(lines)
 
@@ -431,9 +383,7 @@ class BatchOperationsSession:
             f"queue order {job.queue_order}",
         ]
         if hidden:
-            lines.append(
-                f"Content hidden in SFW mode ({REDACTED_TEXT}): source, model, message and outputs are not shown."
-            )
+            lines.append(f"Content hidden in SFW mode ({REDACTED_TEXT}): source, model, message and outputs are not shown.")
         else:
             lines.append(f"Source: {self._safe(', '.join(job.source_paths)) or '-'}")
             lines.append(f"Model / workflow: {self._safe(job.model_label) or '-'}")
@@ -447,8 +397,7 @@ class BatchOperationsSession:
         if job.failure is not None:
             failure = job.failure
             lines.append(
-                f"Failure: {failure.label}"
-                + ("" if failure.typed else " (no typed evidence; not classified)")
+                f"Failure: {failure.label}" + ("" if failure.typed else " (no typed evidence; not classified)")
                 + (f"  Stage: {failure.stage}" if failure.stage else "")
             )
             if not hidden:
@@ -459,20 +408,12 @@ class BatchOperationsSession:
             if failure.action_required:
                 lines.append("Action required: inspect existing outputs before generating again.")
         if job.checkpoints:
-            lines.append(
-                "Stage checkpoints: "
-                + ", ".join(f"{c.stage_name} ({c.output_count} output(s))" for c in job.checkpoints)
-            )
+            lines.append("Stage checkpoints: " + ", ".join(
+                f"{c.stage_name} ({c.output_count} output(s))" for c in job.checkpoints))
         if not hidden:
             for ref in job.artifacts[:MAX_LISTED_OUTPUTS]:
-                state = {True: "available", False: "missing or moved", None: "not checked"}[
-                    ref.available
-                ]
-                lines.append(
-                    self._safe(
-                        f"Output [{ref.kind.value}, {state}]: {PurePath(ref.path).name}  ({ref.path})"
-                    )
-                )
+                state = {True: "available", False: "missing or moved", None: "not checked"}[ref.available]
+                lines.append(self._safe(f"Output [{ref.kind.value}, {state}]: {PurePath(ref.path).name}  ({ref.path})"))
             if len(job.artifacts) > MAX_LISTED_OUTPUTS:
                 lines.append(f"... and {len(job.artifacts) - MAX_LISTED_OUTPUTS} more output(s)")
         if job.parent_job_id:
@@ -500,9 +441,7 @@ class BatchOperationsSession:
         queued = self.detail.counts.queued if self.detail else 0
         if not queued:
             return ActionState(False, "No queued jobs remain in this batch.")
-        return ActionState(
-            True, f"Cancel the {queued} job(s) still queued. Started jobs are left alone."
-        )
+        return ActionState(True, f"Cancel the {queued} job(s) still queued. Started jobs are left alone.")
 
     def retry_state(self) -> ActionState:
         if reason := self._blocked():
@@ -522,22 +461,15 @@ class BatchOperationsSession:
         if not selected:
             return ActionState(False, "Select one or more jobs.")
         usable = [
-            ref
-            for job in selected
-            if not self._hidden(job)
-            for ref in job.artifacts
+            ref for job in selected if not self._hidden(job) for ref in job.artifacts
             if ref.available is not False and (kind is None or ref.kind is kind)
         ]
         if not usable and any(self._hidden(job) for job in selected):
             return ActionState(False, SFW_OUTPUTS_REASON)
-        return ActionState(
-            bool(usable), "Uses the selected jobs' recorded outputs." if usable else empty
-        )
+        return ActionState(bool(usable), "Uses the selected jobs' recorded outputs." if usable else empty)
 
     def review_state(self) -> ActionState:
-        return self._output_state(
-            OutputKind.IMAGE, "The selected jobs have no recorded image to review."
-        )
+        return self._output_state(OutputKind.IMAGE, "The selected jobs have no recorded image to review.")
 
     def folder_state(self) -> ActionState:
         return self._output_state(None, "The selected jobs have no recorded output.")
@@ -588,9 +520,7 @@ class BatchOperationsSession:
             return False
         key = self.selected_key
         return self._run(
-            "Cancel",
-            lambda: self._service.plan_cancel_remaining(key),
-            lambda plan: self._confirm_cancel(key, plan),
+            "Cancel", lambda: self._service.plan_cancel_remaining(key), lambda plan: self._confirm_cancel(key, plan)
         )
 
     def _confirm_cancel(self, key: BatchKey, plan: Any) -> None:
@@ -611,9 +541,7 @@ class BatchOperationsSession:
             return False
         key, ids = self.selected_key, self.selected_ids
         return self._run(
-            "Retry",
-            lambda: self._service.preflight_retry(key, ids),
-            lambda plan: self._review_retry(plan),
+            "Retry", lambda: self._service.preflight_retry(key, ids), lambda plan: self._review_retry(plan)
         )
 
     def _redacted_plan(self, plan: Any) -> Any:
@@ -624,14 +552,12 @@ class BatchOperationsSession:
         for item in plan.items:
             job = by_id.get(item.job_id)
             hidden = job is not None and self._hidden(job)
-            items.append(
-                replace(
-                    item,
-                    source_label=REDACTED_TEXT if hidden else self._safe(item.source_label),
-                    reasons=tuple(REDACTED_TEXT if hidden else self._safe(r) for r in item.reasons),
-                    notices=tuple(REDACTED_TEXT if hidden else self._safe(n) for n in item.notices),
-                )
-            )
+            items.append(replace(
+                item,
+                source_label=REDACTED_TEXT if hidden else self._safe(item.source_label),
+                reasons=tuple(REDACTED_TEXT if hidden else self._safe(r) for r in item.reasons),
+                notices=tuple(REDACTED_TEXT if hidden else self._safe(n) for n in item.notices),
+            ))
         return replace(plan, items=tuple(items))
 
     def _review_retry(self, plan: Any) -> None:
@@ -648,11 +574,7 @@ class BatchOperationsSession:
     def open_outputs(self, target: str) -> bool:
         """``target`` is ``review`` (images), ``folder`` or ``movie_clips`` (videos)."""
 
-        gate = {
-            "review": self.review_state,
-            "folder": self.folder_state,
-            "movie_clips": self.movie_clips_state,
-        }[target]()
+        gate = {"review": self.review_state, "folder": self.folder_state, "movie_clips": self.movie_clips_state}[target]()
         if not self._begin("Outputs", gate):
             return False
         key = self.selected_key
@@ -668,17 +590,12 @@ class BatchOperationsSession:
         by_id = {job.job_id: job for job in (self.detail.jobs if self.detail else ())}
         if any(job_id in by_id and self._hidden(by_id[job_id]) for job_id in requested):
             # The mode (or the data) changed while the files were being resolved: hand nothing off.
-            self._finish(
-                "The display mode changed while outputs were being resolved; nothing was opened.",
-                refresh=False,
-            )
+            self._finish("The display mode changed while outputs were being resolved; nothing was opened.", refresh=False)
             return
         problems = " ".join(resolution.messages)
         if target == "review":
             if not resolution.images:
-                self._finish(
-                    f"No usable image to open in Review. {problems}".strip(), refresh=False
-                )
+                self._finish(f"No usable image to open in Review. {problems}".strip(), refresh=False)
                 return
             count = self.hooks.open_in_review(resolution.images)
             if not count:
@@ -689,31 +606,17 @@ class BatchOperationsSession:
             if not resolution.videos:
                 self._finish(f"No available video to open. {problems}".strip(), refresh=False)
                 return
-            self.hooks.open_movie_clips(
-                {
-                    "primary_path": resolution.videos[0],
-                    "artifact_type": "video",
-                    "output_paths": list(resolution.videos),
-                    "video_paths": list(resolution.videos),
-                }
-            )
-            self._finish(
-                f"Sent {len(resolution.videos)} video(s) to Movie Clips. {problems}".strip(),
-                refresh=False,
-            )
+            self.hooks.open_movie_clips({
+                "primary_path": resolution.videos[0], "artifact_type": "video",
+                "output_paths": list(resolution.videos), "video_paths": list(resolution.videos)})
+            self._finish(f"Sent {len(resolution.videos)} video(s) to Movie Clips. {problems}".strip(), refresh=False)
         else:
             if not resolution.folders:
                 self._finish(f"No existing output folder. {problems}".strip(), refresh=False)
                 return
             self.hooks.open_folder(resolution.folders[0])
-            extra = (
-                f" ({len(resolution.folders) - 1} more folder(s))"
-                if len(resolution.folders) > 1
-                else ""
-            )
-            self._finish(
-                f"Opened {resolution.folders[0]}{extra}. {problems}".strip(), refresh=False
-            )
+            extra = f" ({len(resolution.folders) - 1} more folder(s))" if len(resolution.folders) > 1 else ""
+            self._finish(f"Opened {resolution.folders[0]}{extra}. {problems}".strip(), refresh=False)
 
 
 __all__ = [

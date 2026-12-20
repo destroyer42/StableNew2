@@ -28,12 +28,8 @@ class PromptAdaptationDialog(tk.Toplevel):
         columns.pack(fill="both", expand=True, padx=8)
         columns.columnconfigure(0, weight=1)
         columns.columnconfigure(1, weight=1)
-        self.original_text_widget = self._column(
-            columns, 0, "Original positive prompt", model.original_positive
-        )
-        self.adapted_text_widget = self._column(
-            columns, 1, "Adapted positive prompt", model.adapted_positive
-        )
+        self.original_text_widget = self._column(columns, 0, "Original positive prompt", model.original_positive)
+        self.adapted_text_widget = self._column(columns, 1, "Adapted positive prompt", model.adapted_positive)
 
         self._label(f"Original negative: {model.original_negative}", pady=(8, 0))
         self._label(f"Adapted negative: {model.adapted_negative}")
@@ -70,10 +66,7 @@ class PromptAdaptationDialog(tk.Toplevel):
     def visible_text(self) -> str:
         """Everything the dialog shows (labels and both read-only text boxes), for tests and diagnostics."""
 
-        boxes = [
-            self.original_text_widget.get("1.0", "end"),
-            self.adapted_text_widget.get("1.0", "end"),
-        ]
+        boxes = [self.original_text_widget.get("1.0", "end"), self.adapted_text_widget.get("1.0", "end")]
         return "\n".join(self._rendered + boxes)
 
     def close(self) -> None:

@@ -139,9 +139,7 @@ class AppStateProjectionSink:
             return
         # Revision check and assignment are one atomic step in AppStateV2 (a queue admission may be claiming it).
         app_state.accept_preview_result(
-            list(projection.preview_jobs),
-            revision=projection.preview_revision,
-            error=projection.error,
+            list(projection.preview_jobs), revision=projection.preview_revision, error=projection.error
         )
 
     def _apply_webui(self, projection: WebUIProjection) -> None:

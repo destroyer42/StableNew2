@@ -401,10 +401,7 @@ def apply_klein_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
         if flat in config:
             config[flat] = value
     optimizer = config.get("prompt_optimizer")
-    config["prompt_optimizer"] = {
-        **(optimizer if isinstance(optimizer, Mapping) else {}),
-        "enabled": False,
-    }
+    config["prompt_optimizer"] = {**(optimizer if isinstance(optimizer, Mapping) else {}), "enabled": False}
     pipeline = dict(config.get("pipeline") or {})
     pipeline["apply_global_positive_txt2img"] = False
     for key in (

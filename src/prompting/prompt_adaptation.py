@@ -162,12 +162,7 @@ class AdaptationOperation:
         object.__setattr__(self, "details", MappingProxyType(dict(self.details)))
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "code": self.code,
-            "scope": self.scope,
-            "effect": self.effect,
-            "details": dict(self.details),
-        }
+        return {"code": self.code, "scope": self.scope, "effect": self.effect, "details": dict(self.details)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -290,9 +285,7 @@ def _normalize_break(text: str) -> tuple[str, int]:
     return result, count
 
 
-def _adapt_texts(
-    texts: tuple[str, ...], scope: str, operations: list[AdaptationOperation]
-) -> tuple[str, ...]:
+def _adapt_texts(texts: tuple[str, ...], scope: str, operations: list[AdaptationOperation]) -> tuple[str, ...]:
     """Apply the dialect rules to each prose component on its own; one summed operation per rule (never per component)."""
 
     flattened = normalized = 0
@@ -304,15 +297,9 @@ def _adapt_texts(
         normalized += count
         adapted.append(text)
     if flattened:
-        operations.append(
-            AdaptationOperation(
-                OP_WEIGHTED_FLATTENED, scope, EFFECT_REWRITTEN, {"count": flattened}
-            )
-        )
+        operations.append(AdaptationOperation(OP_WEIGHTED_FLATTENED, scope, EFFECT_REWRITTEN, {"count": flattened}))
     if normalized:
-        operations.append(
-            AdaptationOperation(OP_BREAK_NORMALIZED, scope, EFFECT_REWRITTEN, {"count": normalized})
-        )
+        operations.append(AdaptationOperation(OP_BREAK_NORMALIZED, scope, EFFECT_REWRITTEN, {"count": normalized}))
     return tuple(adapted)
 
 
@@ -344,24 +331,15 @@ def _project_loras(
 
     if feature.support is Support.UNSUPPORTED:
         for index, _lora in enumerate(source.loras):
-            operations.append(
-                AdaptationOperation(
-                    OP_LORA_DROPPED_UNSUPPORTED, SCOPE_LORA, EFFECT_DROPPED, {"index": index}
-                )
-            )
+            operations.append(AdaptationOperation(OP_LORA_DROPPED_UNSUPPORTED, SCOPE_LORA, EFFECT_DROPPED, {"index": index}))
         if style is not None or source.style_lora_pending:
             operations.append(
                 AdaptationOperation(
-                    OP_STYLE_LORA_DROPPED_UNSUPPORTED,
-                    SCOPE_STYLE,
-                    EFFECT_DROPPED,
-                    {"evaluated": style is not None},
+                    OP_STYLE_LORA_DROPPED_UNSUPPORTED, SCOPE_STYLE, EFFECT_DROPPED, {"evaluated": style is not None}
                 )
             )
         if style is not None and trigger.strip():
-            operations.append(
-                AdaptationOperation(OP_STYLE_TRIGGER_DROPPED, SCOPE_STYLE, EFFECT_DROPPED, {})
-            )
+            operations.append(AdaptationOperation(OP_STYLE_TRIGGER_DROPPED, SCOPE_STYLE, EFFECT_DROPPED, {}))
         return (), None, ""
     if feature.support is not Support.SUPPORTED:
         # Unverified LoRA support: no destructive guess in either direction.
@@ -370,9 +348,7 @@ def _project_loras(
     retained: list[tuple[str, float]] = []
     retained_style: tuple[str, float] | None = None
     # Slot LoRAs in authored order; the applied style LoRA is evaluated after every slot LoRA.
-    candidates: list[tuple[bool, int, tuple[str, float]]] = [
-        (False, i, lora) for i, lora in enumerate(source.loras)
-    ]
+    candidates: list[tuple[bool, int, tuple[str, float]]] = [(False, i, lora) for i, lora in enumerate(source.loras)]
     if style is not None:
         candidates.append((True, 0, style))
 
@@ -382,29 +358,21 @@ def _project_loras(
         details: dict[str, Any] = {} if is_style else {"index": index}
         assessment = assess_lora_selection(policy, [lora], lora_resolver)
         if assessment.exact and assessment.not_verified:
-            operations.append(
-                AdaptationOperation(codes["unverified"], scope, EFFECT_DROPPED, details)
-            )
+            operations.append(AdaptationOperation(codes["unverified"], scope, EFFECT_DROPPED, details))
             continue
         # A pinned Z-Image LoRA is never dropped for its count or strength: admission refuses and says why.
         pinned = feature.compatibility_policy in LORA_POLICIES_NEVER_TRIMMED
         if assessment.exact and assessment.blocked and not pinned:
-            operations.append(
-                AdaptationOperation(codes["rejected"], scope, EFFECT_DROPPED, details)
-            )
+            operations.append(AdaptationOperation(codes["rejected"], scope, EFFECT_DROPPED, details))
             continue
         # the style LoRA is last, so it counts here too
         if feature.limit is not None and len(retained) >= feature.limit and not pinned:
             operations.append(
-                AdaptationOperation(
-                    codes["over_limit"], scope, EFFECT_DROPPED, {**details, "limit": feature.limit}
-                )
+                AdaptationOperation(codes["over_limit"], scope, EFFECT_DROPPED, {**details, "limit": feature.limit})
             )
             continue
         if assessment.exact:
-            operations.append(
-                AdaptationOperation(codes["retained"], scope, EFFECT_RETAINED, details)
-            )
+            operations.append(AdaptationOperation(codes["retained"], scope, EFFECT_RETAINED, details))
         if is_style:
             retained_style = lora
         else:
@@ -413,21 +381,12 @@ def _project_loras(
     if source.style_lora_pending and style is None:
         # Never silently accepted: an unevaluated style is not part of the projection, and nothing scans to find out.
         operations.append(
-            AdaptationOperation(
-                OP_STYLE_LORA_DROPPED_UNVERIFIED,
-                SCOPE_STYLE,
-                EFFECT_DROPPED,
-                {"reason": "not_evaluated"},
-            )
+            AdaptationOperation(OP_STYLE_LORA_DROPPED_UNVERIFIED, SCOPE_STYLE, EFFECT_DROPPED, {"reason": "not_evaluated"})
             if feature.compatibility_policy
-            else AdaptationOperation(
-                OP_STYLE_LORA_NOT_EVALUATED, SCOPE_STYLE, EFFECT_NOT_APPLIED, {}
-            )
+            else AdaptationOperation(OP_STYLE_LORA_NOT_EVALUATED, SCOPE_STYLE, EFFECT_NOT_APPLIED, {})
         )
     if style is not None and retained_style is None and trigger.strip():
-        operations.append(
-            AdaptationOperation(OP_STYLE_TRIGGER_DROPPED, SCOPE_STYLE, EFFECT_DROPPED, {})
-        )
+        operations.append(AdaptationOperation(OP_STYLE_TRIGGER_DROPPED, SCOPE_STYLE, EFFECT_DROPPED, {}))
     return tuple(retained), retained_style, trigger if retained_style is not None else ""
 
 
@@ -467,72 +426,46 @@ def adapt_prompt_for_target(
             loras=source.loras,
             style_lora=source.style_lora,
             style_trigger_phrase=source.style_trigger_phrase,
-            operations=(
-                AdaptationOperation(OP_TARGET_UNVERIFIED, SCOPE_TARGET, EFFECT_REFUSED, {}),
-            ),
+            operations=(AdaptationOperation(OP_TARGET_UNVERIFIED, SCOPE_TARGET, EFFECT_REFUSED, {}),),
         )
 
     operations: list[AdaptationOperation] = []
     natural_language = policy.prompt_dialect == DIALECT_NATURAL_LANGUAGE
 
-    positive = (
-        _adapt_text(source.positive_text, SCOPE_POSITIVE, operations)
-        if natural_language
-        else source.positive_text
-    )
+    positive = _adapt_text(source.positive_text, SCOPE_POSITIVE, operations) if natural_language else source.positive_text
 
     negative_unsupported = policy.feature("negative_prompt").support is Support.UNSUPPORTED
     if negative_unsupported:
         negative = ""
         if source.negative_text.strip():
-            operations.append(
-                AdaptationOperation(OP_NEGATIVE_DROPPED, SCOPE_NEGATIVE, EFFECT_DROPPED, {})
-            )
+            operations.append(AdaptationOperation(OP_NEGATIVE_DROPPED, SCOPE_NEGATIVE, EFFECT_DROPPED, {}))
     elif natural_language:
         negative = _adapt_text(source.negative_text, SCOPE_NEGATIVE, operations)
     else:
         negative = source.negative_text
 
-    positive_embeddings, negative_embeddings = (
-        source.positive_embeddings,
-        source.negative_embeddings,
-    )
+    positive_embeddings, negative_embeddings = source.positive_embeddings, source.negative_embeddings
     if policy.feature("embeddings").support is Support.UNSUPPORTED:
         if positive_embeddings:
             operations.append(
                 AdaptationOperation(
-                    OP_POSITIVE_EMBEDDING_DROPPED,
-                    SCOPE_EMBEDDINGS,
-                    EFFECT_DROPPED,
-                    {"count": len(positive_embeddings)},
+                    OP_POSITIVE_EMBEDDING_DROPPED, SCOPE_EMBEDDINGS, EFFECT_DROPPED, {"count": len(positive_embeddings)}
                 )
             )
         if negative_embeddings:
             operations.append(
                 AdaptationOperation(
-                    OP_NEGATIVE_EMBEDDING_DROPPED,
-                    SCOPE_EMBEDDINGS,
-                    EFFECT_DROPPED,
-                    {"count": len(negative_embeddings)},
+                    OP_NEGATIVE_EMBEDDING_DROPPED, SCOPE_EMBEDDINGS, EFFECT_DROPPED, {"count": len(negative_embeddings)}
                 )
             )
         positive_embeddings, negative_embeddings = (), ()
 
     loras, style_lora, style_trigger = _project_loras(policy, source, lora_resolver, operations)
 
-    if (
-        source.optimizer_enabled
-        and policy.feature("prompt_optimizer").support is Support.UNSUPPORTED
-    ):
-        operations.append(
-            AdaptationOperation(OP_OPTIMIZER_NOT_APPLIED, SCOPE_OPTIMIZER, EFFECT_NOT_APPLIED, {})
-        )
+    if source.optimizer_enabled and policy.feature("prompt_optimizer").support is Support.UNSUPPORTED:
+        operations.append(AdaptationOperation(OP_OPTIMIZER_NOT_APPLIED, SCOPE_OPTIMIZER, EFFECT_NOT_APPLIED, {}))
     if negative_unsupported and source.global_negative_present:
-        operations.append(
-            AdaptationOperation(
-                OP_GLOBAL_NEGATIVE_NOT_APPLIED, SCOPE_NEGATIVE, EFFECT_NOT_APPLIED, {}
-            )
-        )
+        operations.append(AdaptationOperation(OP_GLOBAL_NEGATIVE_NOT_APPLIED, SCOPE_NEGATIVE, EFFECT_NOT_APPLIED, {}))
 
     changed = (
         positive != source.positive_text
@@ -621,16 +554,12 @@ def _lora_codes(kind: str) -> dict[str, str]:
     style = kind == KIND_STYLE
     return {
         "unsupported": OP_STYLE_LORA_DROPPED_UNSUPPORTED if style else OP_LORA_DROPPED_UNSUPPORTED,
-        "incompatible": OP_STYLE_LORA_DROPPED_INCOMPATIBLE
-        if style
-        else OP_LORA_DROPPED_INCOMPATIBLE,
+        "incompatible": OP_STYLE_LORA_DROPPED_INCOMPATIBLE if style else OP_LORA_DROPPED_INCOMPATIBLE,
         "over_limit": OP_STYLE_LORA_DROPPED_OVER_LIMIT if style else OP_LORA_DROPPED_OVER_LIMIT,
         "retained": OP_STYLE_LORA_RETAINED if style else OP_LORA_RETAINED,
         "left_out": OP_STYLE_LORA_DROPPED_UNVERIFIED if style else OP_LORA_DROPPED_UNVERIFIED,
         "unverified": OP_STYLE_LORA_RETAINED_UNVERIFIED if style else OP_LORA_RETAINED_UNVERIFIED,
-        "conflicting": OP_STYLE_LORA_RETAINED_CONFLICTING
-        if style
-        else OP_LORA_RETAINED_CONFLICTING,
+        "conflicting": OP_STYLE_LORA_RETAINED_CONFLICTING if style else OP_LORA_RETAINED_CONFLICTING,
     }
 
 
@@ -653,11 +582,7 @@ def _select_compile_loras(
         for position, lora in enumerate(loras):
             scope = SCOPE_STYLE if lora.kind == KIND_STYLE else SCOPE_LORA
             details = {"index": position, "kind": lora.kind}
-            operations.append(
-                AdaptationOperation(
-                    _lora_codes(lora.kind)["unsupported"], scope, EFFECT_DROPPED, details
-                )
-            )
+            operations.append(AdaptationOperation(_lora_codes(lora.kind)["unsupported"], scope, EFFECT_DROPPED, details))
         return (), 0
     if feature.support is not Support.SUPPORTED:
         return loras, 0  # unverified LoRA support: no destructive guess
@@ -671,14 +596,9 @@ def _select_compile_loras(
         assessment = assess_lora_selection(policy, [(lora.name, lora.weight)], lora_resolver)
         status = assessment.statuses.get(lora.name) if assessment.exact else STATUS_COMPATIBLE
         if status == STATUS_INCOMPATIBLE:
-            operations.append(
-                AdaptationOperation(codes["incompatible"], scope, EFFECT_DROPPED, details)
-            )
+            operations.append(AdaptationOperation(codes["incompatible"], scope, EFFECT_DROPPED, details))
             continue
-        if (
-            status != STATUS_COMPATIBLE
-            and feature.compatibility_policy in LORA_POLICIES_UNPROVEN_LEFT_OUT
-        ):
+        if status != STATUS_COMPATIBLE and feature.compatibility_policy in LORA_POLICIES_UNPROVEN_LEFT_OUT:
             cause = (
                 "conflicting"
                 if status == STATUS_CONFLICTING
@@ -687,37 +607,28 @@ def _select_compile_loras(
                 else "model_not_named"
             )
             operations.append(
-                AdaptationOperation(
-                    codes["left_out"], scope, EFFECT_DROPPED, {**details, "cause": cause}
-                )
+                AdaptationOperation(codes["left_out"], scope, EFFECT_DROPPED, {**details, "cause": cause})
             )
             continue
         if status != STATUS_COMPATIBLE:
             uncertain += 1
             code = codes["conflicting"] if status == STATUS_CONFLICTING else codes["unverified"]
             operations.append(
-                AdaptationOperation(
-                    code, scope, EFFECT_RETAINED, {**details, "status": status or "unverified"}
-                )
+                AdaptationOperation(code, scope, EFFECT_RETAINED, {**details, "status": status or "unverified"})
             )
             retained.append(lora)
             continue
         if (
             feature.limit is not None
             and len(retained) >= feature.limit
-            and feature.compatibility_policy
-            not in LORA_POLICIES_NEVER_TRIMMED  # refused, not trimmed
+            and feature.compatibility_policy not in LORA_POLICIES_NEVER_TRIMMED  # refused, not trimmed
         ):
             operations.append(
-                AdaptationOperation(
-                    codes["over_limit"], scope, EFFECT_DROPPED, {**details, "limit": feature.limit}
-                )
+                AdaptationOperation(codes["over_limit"], scope, EFFECT_DROPPED, {**details, "limit": feature.limit})
             )
             continue
         if assessment.exact:
-            operations.append(
-                AdaptationOperation(codes["retained"], scope, EFFECT_RETAINED, details)
-            )
+            operations.append(AdaptationOperation(codes["retained"], scope, EFFECT_RETAINED, details))
         retained.append(lora)
     return tuple(retained), uncertain
 
@@ -803,9 +714,7 @@ def adapt_structured_prompt(
             loras=source.loras,
             triggers=source.triggers,
             channel=True,
-            operations=[
-                AdaptationOperation(OP_TARGET_UNVERIFIED, SCOPE_TARGET, EFFECT_REFUSED, {})
-            ],
+            operations=[AdaptationOperation(OP_TARGET_UNVERIFIED, SCOPE_TARGET, EFFECT_REFUSED, {})],
         )
 
     operations: list[AdaptationOperation] = []
@@ -817,26 +726,17 @@ def adapt_structured_prompt(
     global_positive = prose_out[0].strip() if composing else ""
     positive = prose_out[1:] if composing else prose_out
     if composing:
-        operations.append(
-            AdaptationOperation(OP_GLOBAL_POSITIVE_COMPOSED, SCOPE_POSITIVE, EFFECT_REWRITTEN, {})
-        )
+        operations.append(AdaptationOperation(OP_GLOBAL_POSITIVE_COMPOSED, SCOPE_POSITIVE, EFFECT_REWRITTEN, {}))
     elif source.global_positive.strip():
         operations.append(
-            AdaptationOperation(
-                OP_GLOBAL_POSITIVE_NOT_APPLIED,
-                SCOPE_POSITIVE,
-                EFFECT_NOT_APPLIED,
-                {"enabled": False},
-            )
+            AdaptationOperation(OP_GLOBAL_POSITIVE_NOT_APPLIED, SCOPE_POSITIVE, EFFECT_NOT_APPLIED, {"enabled": False})
         )
 
     channel = policy.feature("negative_prompt").support is not Support.UNSUPPORTED
     if not channel:
         negative = tuple("" for _ in source.negative_prose)
         if any(text.strip() for text in source.negative_prose):
-            operations.append(
-                AdaptationOperation(OP_NEGATIVE_DROPPED, SCOPE_NEGATIVE, EFFECT_DROPPED, {})
-            )
+            operations.append(AdaptationOperation(OP_NEGATIVE_DROPPED, SCOPE_NEGATIVE, EFFECT_DROPPED, {}))
     elif natural_language:
         negative = _adapt_texts(source.negative_prose, SCOPE_NEGATIVE, operations)
     else:
@@ -846,21 +746,11 @@ def adapt_structured_prompt(
     if policy.feature("embeddings").support is Support.UNSUPPORTED:
         if pos_emb:
             operations.append(
-                AdaptationOperation(
-                    OP_POSITIVE_EMBEDDING_DROPPED,
-                    SCOPE_EMBEDDINGS,
-                    EFFECT_DROPPED,
-                    {"count": len(pos_emb)},
-                )
+                AdaptationOperation(OP_POSITIVE_EMBEDDING_DROPPED, SCOPE_EMBEDDINGS, EFFECT_DROPPED, {"count": len(pos_emb)})
             )
         if neg_emb:
             operations.append(
-                AdaptationOperation(
-                    OP_NEGATIVE_EMBEDDING_DROPPED,
-                    SCOPE_EMBEDDINGS,
-                    EFFECT_DROPPED,
-                    {"count": len(neg_emb)},
-                )
+                AdaptationOperation(OP_NEGATIVE_EMBEDDING_DROPPED, SCOPE_EMBEDDINGS, EFFECT_DROPPED, {"count": len(neg_emb)})
             )
         pos_emb, neg_emb = (), ()
     if not channel:
@@ -873,16 +763,12 @@ def adapt_structured_prompt(
         retained, uncertain = lora_selection.selected, 0
         for position, lora in enumerate(source.loras):
             decision = lora_selection.assessment.decisions[position]
-            operations.append(
-                AdaptationOperation(
-                    "lora_retained_explicit_selection"
-                    if position == lora_selection.index
-                    else "lora_omitted_explicit_selection",
-                    SCOPE_STYLE if lora.kind == KIND_STYLE else SCOPE_LORA,
-                    EFFECT_RETAINED if position == lora_selection.index else EFFECT_DROPPED,
-                    {"index": position, "kind": lora.kind, "status": decision.status.value},
-                )
-            )
+            operations.append(AdaptationOperation(
+                "lora_retained_explicit_selection" if position == lora_selection.index else "lora_omitted_explicit_selection",
+                SCOPE_STYLE if lora.kind == KIND_STYLE else SCOPE_LORA,
+                EFFECT_RETAINED if position == lora_selection.index else EFFECT_DROPPED,
+                {"index": position, "kind": lora.kind, "status": decision.status.value},
+            ))
     kept = {lora.name.lower() for lora in retained}
     triggers: list[TriggerContribution] = []
     for position, trigger in enumerate(source.triggers):
@@ -900,23 +786,12 @@ def adapt_structured_prompt(
         )
     if any(lora.kind == KIND_PACK and lora not in retained for lora in source.loras):
         # Honest limitation: a PromptPack-row LoRA has no trigger metadata, so authored prose is never guessed or deleted.
-        operations.append(
-            AdaptationOperation(OP_PACK_TRIGGER_UNOWNED, SCOPE_LORA, EFFECT_NOT_APPLIED, {})
-        )
+        operations.append(AdaptationOperation(OP_PACK_TRIGGER_UNOWNED, SCOPE_LORA, EFFECT_NOT_APPLIED, {}))
 
-    if (
-        source.optimizer_enabled
-        and policy.feature("prompt_optimizer").support is Support.UNSUPPORTED
-    ):
-        operations.append(
-            AdaptationOperation(OP_OPTIMIZER_NOT_APPLIED, SCOPE_OPTIMIZER, EFFECT_NOT_APPLIED, {})
-        )
+    if source.optimizer_enabled and policy.feature("prompt_optimizer").support is Support.UNSUPPORTED:
+        operations.append(AdaptationOperation(OP_OPTIMIZER_NOT_APPLIED, SCOPE_OPTIMIZER, EFFECT_NOT_APPLIED, {}))
     if not channel and source.global_negative_present:
-        operations.append(
-            AdaptationOperation(
-                OP_GLOBAL_NEGATIVE_NOT_APPLIED, SCOPE_NEGATIVE, EFFECT_NOT_APPLIED, {}
-            )
-        )
+        operations.append(AdaptationOperation(OP_GLOBAL_NEGATIVE_NOT_APPLIED, SCOPE_NEGATIVE, EFFECT_NOT_APPLIED, {}))
     return build(
         adaptable=True,
         complete=uncertain == 0,

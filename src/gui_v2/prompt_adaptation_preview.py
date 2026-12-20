@@ -69,9 +69,7 @@ _TEXT_DERIVED = {pa.OP_WEIGHTED_FLATTENED, pa.OP_BREAK_NORMALIZED, pa.OP_NEGATIV
 _HIDDEN_STEP = "Some prompt text is hidden by the content-visibility mode, so text-level steps are not itemized."
 
 
-def _text_hidden(
-    operation: pa.AdaptationOperation, positive_hidden: bool, negative_hidden: bool
-) -> bool:
+def _text_hidden(operation: pa.AdaptationOperation, positive_hidden: bool, negative_hidden: bool) -> bool:
     if operation.code not in _TEXT_DERIVED:
         return False
     return positive_hidden if operation.scope == pa.SCOPE_POSITIVE else negative_hidden
@@ -118,9 +116,7 @@ def build_adaptation_preview(
     else:
         summary = f"{target_label}. Adaptation would make no changes for this target. Your PromptPack is not changed."
 
-    original_positive = (
-        HIDDEN_PLACEHOLDER if positive_hidden else (source.positive_text or "(empty)")
-    )
+    original_positive = HIDDEN_PLACEHOLDER if positive_hidden else (source.positive_text or "(empty)")
     adapted_positive = HIDDEN_PLACEHOLDER if positive_hidden else (plan.positive_text or "(empty)")
 
     authored_negative = bool(source.negative_text.strip())
@@ -153,10 +149,7 @@ def build_adaptation_preview(
         if source.style_lora is not None:
             loras += " (including the Style Consistency LoRA in the count)"
 
-    dropped_lora = any(
-        "lora" in operation.code and operation.effect == pa.EFFECT_DROPPED
-        for operation in plan.operations
-    )
+    dropped_lora = any("lora" in operation.code and operation.effect == pa.EFFECT_DROPPED for operation in plan.operations)
     notes: list[str] = ["Preview only: automatic adaptation during generation is not enabled."]
     if dropped_lora:
         notes.append(
@@ -165,15 +158,11 @@ def build_adaptation_preview(
         )
     shown = [op for op in plan.operations if not _text_hidden(op, positive_hidden, negative_hidden)]
     suppressed = len(shown) != len(plan.operations)
-    steps = tuple(_describe(operation) for operation in shown) + (
-        (_HIDDEN_STEP,) if suppressed else ()
-    )
+    steps = tuple(_describe(operation) for operation in shown) + ((_HIDDEN_STEP,) if suppressed else ())
     diagnostics = plan.to_diagnostics()
     if suppressed or negative_hidden:
         diagnostics["operations"] = [operation.to_dict() for operation in shown]
-        diagnostics["counts"]["negative_present"] = (
-            None if negative_hidden else diagnostics["counts"]["negative_present"]
-        )
+        diagnostics["counts"]["negative_present"] = None if negative_hidden else diagnostics["counts"]["negative_present"]
     return AdaptationPreviewModel(
         target_label=target_label,
         adaptable=plan.adaptable,

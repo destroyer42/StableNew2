@@ -148,17 +148,9 @@ def measure_horizontal_extent(content: tk.Misc, viewport_width: int) -> tuple[in
     stack: list[tuple[tk.Misc, int]] = [(content, 10**9)]
     while stack:
         widget, clip_right = stack.pop()
-        child_clip = (
-            clip_right
-            if widget is content
-            else min(clip_right, widget.winfo_rootx() + widget.winfo_width())
-        )
+        child_clip = clip_right if widget is content else min(clip_right, widget.winfo_rootx() + widget.winfo_width())
         stack.extend((child, child_clip) for child in widget.winfo_children())
-        if (
-            isinstance(widget, _ACTIONABLE_CLASSES)
-            and widget.winfo_ismapped()
-            and widget.winfo_width() > 1
-        ):
+        if isinstance(widget, _ACTIONABLE_CLASSES) and widget.winfo_ismapped() and widget.winfo_width() > 1:
             right = widget.winfo_rootx() + widget.winfo_width()
             required = max(required, right - origin + max(0, right - clip_right))
     return required, int(viewport_width)

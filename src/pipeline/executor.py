@@ -560,19 +560,11 @@ class Pipeline:
         )
         return application.config, updated_analysis
 
-    def _attach_manifest_artifact(
-        self, *, metadata: dict[str, Any], **record: Any
-    ) -> dict[str, Any]:
-        return attach_manifest_artifact(
-            metadata, job_id=getattr(self, "_current_job_id", None), **record
-        )
+    def _attach_manifest_artifact(self, *, metadata: dict[str, Any], **record: Any) -> dict[str, Any]:
+        return attach_manifest_artifact(metadata, job_id=getattr(self, "_current_job_id", None), **record)
 
     def _write_manifest_file(self, **manifest: Any) -> None:
-        write_manifest_file(
-            write_json=atomic_write_json,
-            extra=getattr(self, "_current_phone_settings", None),
-            **manifest,
-        )
+        write_manifest_file(write_json=atomic_write_json, extra=getattr(self, "_current_phone_settings", None), **manifest)
 
     def _artifact_writer(self) -> StageArtifactWriter:
         """The one save-the-picture-and-records path, bound to this run."""
@@ -686,17 +678,13 @@ class Pipeline:
         self, base_negative: str, apply_global: bool, global_terms: str
     ) -> tuple[str, str, bool, str]:
         """Compute original/final negative prompts plus metadata."""
-        return merge_global_negative(
-            base_negative, str(global_terms or "").strip() if apply_global else ""
-        )
+        return merge_global_negative(base_negative, str(global_terms or "").strip() if apply_global else "")
 
     def _merge_stage_positive(
         self, base_positive: str, apply_global: bool, global_terms: str
     ) -> tuple[str, str, bool, str]:
         """Compute original/final positive prompts plus metadata."""
-        return merge_global_positive(
-            base_positive, str(global_terms or "").strip() if apply_global else ""
-        )
+        return merge_global_positive(base_positive, str(global_terms or "").strip() if apply_global else "")
 
     def _global_prompt_terms(self, config: Mapping[str, Any], key: str) -> tuple[str, str]:
         """Read frozen NJR terms, with an explicit compatibility fallback."""
@@ -908,12 +896,8 @@ class Pipeline:
         trace = self._image_performance
         stage = trace.active
         with trace.operation(
-            "model_sync",
-            "stage_preparation",
-            requested_checkpoint=operator_model_title(model),
-            switch_requested=False,
-            switch_verified=False,
-            observed_checkpoint=None,
+            "model_sync", "stage_preparation", requested_checkpoint=operator_model_title(model),
+            switch_requested=False, switch_verified=False, observed_checkpoint=None,
         ) as evidence:
             try:
                 result = self._model_synchronizer.synchronize(model)
@@ -965,10 +949,7 @@ class Pipeline:
             return False
 
         def keys(names: Sequence[str]) -> list[str]:
-            return sorted(
-                str(name).replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0].lower()
-                for name in names
-            )
+            return sorted(str(name).replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0].lower() for name in names)
 
         return keys(observed) == keys(modules)
 
@@ -979,6 +960,7 @@ class Pipeline:
         if index < 0 or index >= len(self._current_stage_chain):
             return []
         return [str(stage or "") for stage in self._current_stage_chain[index + 1 :]]
+
 
     # Runtime admission (CODE-HEALTH slice 5). The logic is RuntimeAdmission's (src/pipeline/runtime_admission.py);
     # these are the stage bodies' seams, which tests patch, and _admit_stage runs them in the one fixed order.
@@ -1022,32 +1004,19 @@ class Pipeline:
         """
         passes = {} if enabled_passes is None else {"enabled_passes": enabled_passes}
         pressure = self._assess_stage_pressure(
-            stage_name=stage_name,
-            width=width,
-            height=height,
-            batch_size=batch_size,
-            steps=steps,
-            **passes,
+            stage_name=stage_name, width=width, height=height, batch_size=batch_size, steps=steps, **passes
         )
         if upscale_source is not None:
             config, orig_width, orig_height = upscale_source
             pressure = self._maybe_autodowngrade_upscale_for_pressure(
-                config=config,
-                orig_width=orig_width,
-                orig_height=orig_height,
-                pressure_assessment=pressure,
+                config=config, orig_width=orig_width, orig_height=orig_height, pressure_assessment=pressure
             )
         self._mitigate_stage_pressure(pressure)
         if launch_policy:
             self._maybe_apply_workload_launch_policy(
-                stage_name=stage_name,
-                requested_model=requested_model,
-                pressure_assessment=pressure,
-                **passes,
+                stage_name=stage_name, requested_model=requested_model, pressure_assessment=pressure, **passes
             )
-        admission = self._ensure_runtime_admissible(
-            stage_name=stage_name, pressure_assessment=pressure
-        )
+        admission = self._ensure_runtime_admissible(stage_name=stage_name, pressure_assessment=pressure)
         return pressure, admission
 
     def _ensure_hypernetwork(self, name: str | None, strength: float | None) -> None:
@@ -1188,9 +1157,7 @@ class Pipeline:
                 reason,
             )
             return False
-        if profile_override and not RuntimeAdmission.manager_supports_launch_profile(
-            manager, profile_override
-        ):
+        if profile_override and not RuntimeAdmission.manager_supports_launch_profile(manager, profile_override):
             logger.warning(
                 "Executor WebUI recovery for stage=%s reason=%s skipped: the manager does not "
                 "support launch profile %s; its runtime was left untouched",
@@ -1212,10 +1179,7 @@ class Pipeline:
             logger.debug("Failed to set startup probe grace before recovery", exc_info=True)
         try:
             with self._image_performance.operation(
-                "managed_runtime_recovery",
-                reason,
-                runtime_stage=stage,
-                profile=profile_override,
+                "managed_runtime_recovery", reason, runtime_stage=stage, profile=profile_override,
             ) as evidence:
                 recovered = manager.restart_webui(
                     wait_ready=True,
@@ -1680,9 +1644,7 @@ class Pipeline:
 
         logger.error("[adetailer/localized] %s", message)
         return PipelineStageError(
-            GenerateError(
-                code=GenerateErrorCode.ADETAILER_CONFIG, message=message, stage="adetailer"
-            )
+            GenerateError(code=GenerateErrorCode.ADETAILER_CONFIG, message=message, stage="adetailer")
         )
 
     def run_adetailer(
@@ -1870,17 +1832,9 @@ class Pipeline:
             ad_neg_final,
             self._extract_prompt_patch_payload(adaptive_refinement),
         )
-        if (
-            not explicit_profile
-            or patch_application.positive.applied_add
-            or patch_application.positive.applied_remove
-        ):
+        if not explicit_profile or patch_application.positive.applied_add or patch_application.positive.applied_remove:
             final_prompt = patch_application.positive.patched
-        if (
-            not explicit_profile
-            or patch_application.negative.applied_add
-            or patch_application.negative.applied_remove
-        ):
+        if not explicit_profile or patch_application.negative.applied_add or patch_application.negative.applied_remove:
             ad_neg_final = patch_application.negative.patched
         prompt_optimizer_result, prompt_optimizer_config, prompt_optimizer_analysis = (
             self._run_prompt_optimizer(
@@ -2054,9 +2008,7 @@ class Pipeline:
             reason = "face and hand passes are both off"
             if performance is not None:
                 performance.passthrough = True
-            logger.info(
-                "[adetailer/no-pass] %s; no request sent, input passes through unchanged", reason
-            )
+            logger.info("[adetailer/no-pass] %s; no request sent, input passes through unchanged", reason)
             return {
                 "name": Path(input_image_path).stem,
                 "stage": "adetailer",
@@ -2202,14 +2154,7 @@ class Pipeline:
                 generation={
                     key: payload[key]
                     for key in (
-                        *(
-                            "prompt",
-                            "negative_prompt",
-                            "sampler_name",
-                            "steps",
-                            "cfg_scale",
-                            "seed",
-                        ),
+                        *("prompt", "negative_prompt", "sampler_name", "steps", "cfg_scale", "seed"),
                         *("scheduler", "override_settings", "distilled_cfg_scale"),
                     )
                     if key in payload
@@ -2290,9 +2235,7 @@ class Pipeline:
                 ) from exc
             if performance is not None:
                 evidence = localized_outcome.record
-                performance.passes = adetailer_passes(
-                    face=face_args, hands=hand_args, verified=evidence
-                )
+                performance.passes = adetailer_passes(face=face_args, hands=hand_args, verified=evidence)
                 performance.mask_count = evidence["effective_mask_count"]
                 performance.passthrough = localized_outcome.image is None
             if localized_outcome.image is None:
@@ -2556,7 +2499,9 @@ class Pipeline:
             apply_global_positive = pipeline_section.get(
                 "apply_global_positive_txt2img", False if frozen_policy else True
             )
-            apply_global_negative = pipeline_section.get("apply_global_negative_txt2img", True)
+            apply_global_negative = pipeline_section.get(
+                "apply_global_negative_txt2img", True
+            )
             frozen_positive, policy_source = self._global_prompt_terms(
                 config, "global_positive_prompt"
             )
@@ -2569,9 +2514,7 @@ class Pipeline:
                 verify_zimage_dispatch_state,
             )
 
-            exact_zimage = isinstance(
-                resolve_model_profile(config.get("backend_options")), ZImageProfile
-            )
+            exact_zimage = isinstance(resolve_model_profile(config.get("backend_options")), ZImageProfile)
             original_positive_prompt = prompt
             original_negative_prompt = negative_prompt
             prompt_patch = self._extract_prompt_patch_payload(adaptive_refinement)
@@ -2585,16 +2528,10 @@ class Pipeline:
 
             # Apply global positive (prepends quality/style terms).
             if exact_zimage and not (apply_global_positive and frozen_positive):
-                enhanced_positive, positive_global_applied, positive_global_terms = (
-                    patched_positive,
-                    False,
-                    "",
-                )
+                enhanced_positive, positive_global_applied, positive_global_terms = patched_positive, False, ""
             else:
                 _, enhanced_positive, positive_global_applied, positive_global_terms = (
-                    self._merge_stage_positive(
-                        patched_positive, apply_global_positive, frozen_positive
-                    )
+                    self._merge_stage_positive(patched_positive, apply_global_positive, frozen_positive)
                 )
             if positive_global_applied:
                 logger.debug(
@@ -2782,8 +2719,7 @@ class Pipeline:
                     payload["hr_sampler_name"] = hr_sampler_name
             except Exception:
                 logger.warning(
-                    "hr_sampler_name was left out of the payload for job %s",
-                    self._current_job_id,
+                    "hr_sampler_name was left out of the payload for job %s", self._current_job_id,
                     exc_info=True,
                 )
 
@@ -2817,8 +2753,7 @@ class Pipeline:
                 )
             except Exception:
                 logger.warning(
-                    "Could not log the prompt for job %s",
-                    self._current_job_id,
+                    "Could not log the prompt for job %s", self._current_job_id,
                     exc_info=True,
                 )
 
@@ -2887,9 +2822,7 @@ class Pipeline:
             from src.image_backends.forge_flux1_profile import project_flux1_wire_payload
 
             payload = project_zimage_wire_payload(config, payload, prompt=original_positive_prompt)
-            payload = project_flux1_wire_payload(
-                config, payload
-            )  # PR-IMG-FLUX-130: distilled guidance; no-op otherwise
+            payload = project_flux1_wire_payload(config, payload)  # PR-IMG-FLUX-130: distilled guidance; no-op otherwise
             zimage_selection = verify_zimage_dispatch_state(config, self.client)
             # PR-IMG-CNET-210: one ControlNet unit joins alwayson_scripts only on the request that is actually sent. The
             # unit-free ``payload`` stays the copy used for logs and manifests (it never carries image bytes), and the
@@ -2899,24 +2832,14 @@ class Pipeline:
                 classify_response,
             )
 
-            conditioning_config = (
-                config
-                if config.get(OPENPOSE_SLOT_FIELD) is not None
-                or config.get("controlnet_units") is not None
-                else txt2img_config
-            )
-            conditioning_field = (
-                "controlnet_units"
-                if conditioning_config.get("controlnet_units") is not None
-                else OPENPOSE_SLOT_FIELD
-            )
+            conditioning_config = config if config.get(OPENPOSE_SLOT_FIELD) is not None or config.get("controlnet_units") is not None else txt2img_config
+            conditioning_field = "controlnet_units" if conditioning_config.get("controlnet_units") is not None else OPENPOSE_SLOT_FIELD
             wire_payload, conditioning_evidence = apply_conditioning(conditioning_config, payload)
             from src.pipeline.learning_sample_evidence import managed_runtime_observation
 
             learning_runtime_before = (
                 managed_runtime_observation(get_global_webui_process_manager())
-                if learning_sample_names
-                else None
+                if learning_sample_names else None
             )
             response = self._generate_images_with_progress(
                 "txt2img",
@@ -2931,9 +2854,7 @@ class Pipeline:
                 generated_expected = max(
                     1, int(payload.get("batch_size", 1) or 1) * int(payload.get("n_iter", 1) or 1)
                 )
-                response, output_evidence = classify_response(
-                    response, conditioning_config, expected=generated_expected
-                )
+                response, output_evidence = classify_response(response, conditioning_config, expected=generated_expected)
                 conditioning_evidence = {**conditioning_evidence, **output_evidence}
 
             returned = response.get("images") if isinstance(response, dict) else None
@@ -2965,15 +2886,9 @@ class Pipeline:
             run_dir = self._resolve_run_dir(output_dir)
             base_metadata = {
                 "stage": "txt2img",
-                **(
-                    {
-                        "zimage_effective_request": dict(payload),
-                        "zimage_selection": zimage_selection,
-                        "zimage_profile": txt2img_config.get("zimage_provenance"),
-                    }
-                    if zimage_selection is not None
-                    else {}
-                ),
+                **({"zimage_effective_request": dict(payload), "zimage_selection": zimage_selection,
+                    "zimage_profile": txt2img_config.get("zimage_provenance")}
+                   if zimage_selection is not None else {}),
                 "timestamp": datetime.now().strftime("%Y%m%d_%H%M%S"),
                 "original_prompt": original_positive_prompt,
                 "final_prompt": payload.get("prompt", enhanced_positive),
@@ -3043,7 +2958,9 @@ class Pipeline:
                     )
                 else:
                     # Single image: use original name
-                    batch_image_name = f"{image_name}_s01" if learning_sample_names else image_name
+                    batch_image_name = (
+                        f"{image_name}_s01" if learning_sample_names else image_name
+                    )
 
                 # PR-FILENAME-001: Apply collision failsafe
                 image_path = unique_image_path(output_dir, batch_image_name)
@@ -3055,9 +2972,7 @@ class Pipeline:
                     image_path.name,
                 )
                 image_metadata = dict(base_metadata)
-                record_image_seeds(
-                    image_metadata, gen_info, batch_idx, payload, self._build_seed_metadata
-                )
+                record_image_seeds(image_metadata, gen_info, batch_idx, payload, self._build_seed_metadata)
                 image_metadata["name"] = batch_image_name
                 image_metadata["path"] = str(image_path)
                 image_metadata["output_path"] = str(image_path)
@@ -3065,10 +2980,7 @@ class Pipeline:
                     from src.pipeline.learning_sample_evidence import observed_sample
 
                     sample = observed_sample(
-                        str(image_path),
-                        batch_idx,
-                        gen_info,
-                        num_images_received,
+                        str(image_path), batch_idx, gen_info, num_images_received,
                         str(getattr(self, "_current_job_id", "") or ""),
                     )
                     if sample is not None:
@@ -3102,9 +3014,7 @@ class Pipeline:
                 batch_image_name = image_name
             else:
                 logger.error("No images were saved successfully")
-                self._note_no_output(
-                    "txt2img", "the returned images could not be saved to the output folder"
-                )
+                self._note_no_output("txt2img", "the returned images could not be saved to the output folder")
                 return None
 
             saved_image_count = len(saved_paths)
@@ -3236,12 +3146,8 @@ class Pipeline:
                 metadata["learning_samples"] = {
                     "contract": "learning_samples/1",
                     "runtime_before": learning_runtime_before,
-                    "runtime_after": managed_runtime_observation(
-                        get_global_webui_process_manager()
-                    ),
-                    "samples": [
-                        m["learning_sample"] for _, m in saved_variants if m.get("learning_sample")
-                    ],
+                    "runtime_after": managed_runtime_observation(get_global_webui_process_manager()),
+                    "samples": [m["learning_sample"] for _, m in saved_variants if m.get("learning_sample")],
                 }
             # Manifests already saved per-variant in the loop above
             return metadata
@@ -3294,11 +3200,7 @@ class Pipeline:
                 frozen_outpaint = verified_outpaint(config)
             input_image_b64 = (
                 base64.b64encode(frozen_edit[0]).decode("ascii")
-                if frozen_edit is not None
-                else self._load_image_base64(
-                    input_image_path,
-                    **({"upright": True} if "apply_exif_orientation" in config else {}),
-                )
+                if frozen_edit is not None else self._load_image_base64(input_image_path, **({"upright": True} if "apply_exif_orientation" in config else {}))
             )
             if not input_image_b64:
                 logger.error(f"Failed to load input image: {input_image_path}")
@@ -3366,8 +3268,7 @@ class Pipeline:
                     )
                 except Exception:
                     logger.warning(
-                        "Could not log the global negative terms for job %s",
-                        self._current_job_id,
+                        "Could not log the global negative terms for job %s", self._current_job_id,
                         exc_info=True,
                     )
 
@@ -3392,8 +3293,7 @@ class Pipeline:
             if mask_image_path:
                 mask_image_b64 = (
                     base64.b64encode(frozen_edit[1]).decode("ascii")
-                    if frozen_edit is not None
-                    else self._load_image_base64(Path(str(mask_image_path)))
+                    if frozen_edit is not None else self._load_image_base64(Path(str(mask_image_path)))
                 )
                 if not mask_image_b64:
                     logger.error(f"Failed to load mask image: {mask_image_path}")
@@ -3410,14 +3310,7 @@ class Pipeline:
                     1 if config.get("inpainting_mask_invert", False) else 0
                 )
 
-            payload.update(
-                sampler_config,
-                **{
-                    k: float(config[k])
-                    for k in ("distilled_cfg_scale",)
-                    if config.get(k) is not None
-                },
-            )  # a locked shift (Z-Image Turbo 9.0)
+            payload.update(sampler_config, **{k: float(config[k]) for k in ("distilled_cfg_scale",) if config.get(k) is not None})  # a locked shift (Z-Image Turbo 9.0)
 
             # Apply aesthetic adjustments AFTER global negative safety terms so they layer on top
             prompt_after, negative_after = self._apply_aesthetic_to_payload(
@@ -3451,8 +3344,7 @@ class Pipeline:
                 )
             except Exception:
                 logger.warning(
-                    "Could not log the prompt for job %s",
-                    self._current_job_id,
+                    "Could not log the prompt for job %s", self._current_job_id,
                     exc_info=True,
                 )
 
@@ -3467,8 +3359,7 @@ class Pipeline:
                 )
             except Exception:
                 logger.warning(
-                    "Could not log the request parameters for job %s",
-                    self._current_job_id,
+                    "Could not log the request parameters for job %s", self._current_job_id,
                     exc_info=True,
                 )
 
@@ -3495,9 +3386,7 @@ class Pipeline:
 
                 try:
                     preserved, outpaint_evidence = preserve_original(
-                        response["images"][0],
-                        frozen_outpaint.original_bytes,
-                        frozen_outpaint.record,
+                        response["images"][0], frozen_outpaint.original_bytes, frozen_outpaint.record
                     )
                 except ValueError as exc:
                     logger.error(f"Outpaint finalization refused; no artifact was published: {exc}")
@@ -3609,9 +3498,7 @@ class Pipeline:
                 return metadata
             else:
                 logger.error(f"Failed to save img2img image: {image_path}")
-                self._note_no_output(
-                    "img2img", "the returned image could not be saved to the output folder"
-                )
+                self._note_no_output("img2img", "the returned image could not be saved to the output folder")
                 return None
 
         except CancellationError:
@@ -3857,12 +3744,8 @@ class Pipeline:
                     gc.collect()
                     if hasattr(self.client, "free_vram"):
                         observe_cleanup(
-                            self.client,
-                            self._image_performance,
-                            reason="pressure_mitigation",
-                            stage="upscale",
-                            unload_model=False,
-                            force_gc=True,
+                            self.client, self._image_performance, reason="pressure_mitigation",
+                            stage="upscale", unload_model=False, force_gc=True,
                         )
 
             except Exception as exc:
@@ -3951,8 +3834,7 @@ class Pipeline:
                     )
                 except Exception:
                     logger.warning(
-                        "Could not log the request parameters for job %s",
-                        self._current_job_id,
+                        "Could not log the request parameters for job %s", self._current_job_id,
                         exc_info=True,
                     )
 
@@ -3983,8 +3865,7 @@ class Pipeline:
                             logger.info("Global negative skipped for upscale(img2img) stage")
                 except Exception:
                     logger.warning(
-                        "Global negative terms were NOT applied to the upscale prompt for job %s; upscaling without them",
-                        self._current_job_id,
+                        "Global negative terms were NOT applied to the upscale prompt for job %s; upscaling without them", self._current_job_id,
                         exc_info=True,
                     )
 
@@ -4236,28 +4117,19 @@ class Pipeline:
                         )
                 except Exception:
                     logger.warning(
-                        "Memory check after upscale failed for job %s",
-                        self._current_job_id,
+                        "Memory check after upscale failed for job %s", self._current_job_id,
                         exc_info=True,
                     )
 
                 return metadata
             else:
                 logger.error(f"Failed to save upscaled image: {image_path}")
-                self._note_no_output(
-                    "upscale", "the upscaled image could not be saved to the output folder"
-                )
+                self._note_no_output("upscale", "the upscaled image could not be saved to the output folder")
                 return None
 
         except CancellationError:
             raise
-        except (
-            PipelineStageError,
-            WebUIRuntimeIdentityMismatch,
-            WebUIGenerationOutcomeUnknownError,
-            WebUIUnavailableError,
-            HTTPError,
-        ):
+        except (PipelineStageError, WebUIRuntimeIdentityMismatch, WebUIGenerationOutcomeUnknownError, WebUIUnavailableError, HTTPError):
             raise
         except Exception as e:
             import traceback
