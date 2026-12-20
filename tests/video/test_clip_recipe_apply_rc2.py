@@ -29,7 +29,11 @@ from src.video.clip_recipe_apply import (
     save_target,
     values_to_save,
 )
-from src.video.finishing_controls import DEFAULT_SMOOTH_METHOD
+from src.video.finishing_controls import (
+    DEFAULT_SMOOTH_FACTOR,
+    DEFAULT_SMOOTH_METHOD,
+    SMOOTH_FACTOR_CHOICES,
+)
 from src.video.motion_presets import NO_PRESET_ID
 from src.video.workflow_tasks import (
     TASK_ANIMATE,
@@ -526,7 +530,7 @@ def test_the_method_and_factor_are_applied_with_the_form_s_own_words(context):
 
 
 def test_an_old_recipe_without_the_method_resets_it_to_the_default(context):
-    """VIDEO-13-RECIPE-RESET: no key means RIFE, not whatever the Finish panel last held; the factor is untouched."""
+    """VIDEO-13-RECIPE-RESET: no key means RIFE, not whatever the Finish panel last held."""
 
     applied = plan(recipe(smooth=True), form(smooth_method="film"), context)
     write = applied.get("smooth_method")
@@ -535,6 +539,20 @@ def test_an_old_recipe_without_the_method_resets_it_to_the_default(context):
     assert "smooth_method" not in keys(
         plan(recipe(smooth=True), form(), context)
     )  # already the default: no noise
+
+
+def test_an_old_recipe_without_the_factor_resets_it_to_the_default(context):
+    """VIDEO-13-RECIPE-FACTOR: no key means the default factor, not the one of the recipe applied before."""
+
+    applied = plan(recipe(smooth=True), form(smooth_factor="4"), context)
+    write = applied.get("smooth_factor")
+    assert (write.value, write.shown) == (
+        DEFAULT_SMOOTH_FACTOR,
+        dict(SMOOTH_FACTOR_CHOICES)[DEFAULT_SMOOTH_FACTOR],
+    )
+    assert "smooth_method" not in keys(applied)
+    kept = plan(recipe(smooth_factor="2"), form(smooth_factor="4"), context)
+    assert kept.get("smooth_factor").value == "2"
 
 
 def test_a_recipe_with_the_method_keeps_its_value(context):
