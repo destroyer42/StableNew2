@@ -146,25 +146,28 @@ def test_schedule_never_runs_under_pytest() -> None:
     assert not calls
 
 
-@pytest.mark.skipif(os.name != "nt", reason="NTFS junctions")
-def test_junction_is_not_followed(tmp_path: Path) -> None:
+def test_directory_link_is_not_followed(tmp_path: Path) -> None:
+    """An NTFS junction on Windows (no admin needed), a directory symlink elsewhere."""
+
     import subprocess
 
     outside = tmp_path / "outside"
     victim = _file(outside / "victim.png", 100)
     root = tmp_path / "input"
     root.mkdir()
-    made = subprocess.run(
-        ["cmd", "/c", "mklink", "/J", str(root / "junc"), str(outside)],
-        capture_output=True,
-        check=False,
-    )
-    if made.returncode != 0:
-        pytest.skip("cannot create a junction here")
+    link = root / "junc"
+    if os.name == "nt":
+        made = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True, check=False
+        )
+        assert made.returncode == 0, made.stderr
+    else:
+        link.symlink_to(outside, target_is_directory=True)
     result = prune_comfy_input(root)
     assert result.deleted == 0 and victim.exists()
-    assert (root / "junc").exists()
-    os.rmdir(root / "junc")
+    assert link.exists()
+    if os.name == "nt":
+        os.rmdir(link)
 
 
 def test_attach_registers_queue_empty_and_runs_at_startup(monkeypatch: pytest.MonkeyPatch) -> None:
