@@ -414,3 +414,18 @@ body:has(.selectbar) #view { padding-bottom: calc(var(--s8) + var(--tabs) + env(
 .gallery.grid.size-2 { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); }
 .gallery.grid.size-3 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
 .badge.state.moved { color: var(--favorite); }
+
+/* PHONE-UX-33: turned sideways, every screen but the item screen (kit.css) is a centred column as wide as an upright
+   phone; the full-size picture viewers still take the whole screen. */
+@media (orientation: landscape) and (max-height: 540px) {
+  :root { --side: max(0px, (100vw - 26rem) / 2); }
+  body { max-width: 26rem; margin-inline: auto; }
+  #update, #tabs, .selectbar, body > .chiprow, .step, .triage:not(.item-screen) { left: var(--side); right: var(--side); }
+  #snackbar { left: calc(var(--side) + var(--s2)); right: calc(var(--side) + var(--s2)); }
+  #undo { right: calc(var(--side) + 0.75rem); }
+  .sheet { justify-content: center; }
+  .sheet-body { max-width: 26rem; }
+  /* a short screen scrolls rather than squeezing its picture away */
+  .triage:not(.item-screen) { overflow-y: auto; }
+  .triage:not(.item-screen) > .stage { flex: 1 0 12rem; }
+}
