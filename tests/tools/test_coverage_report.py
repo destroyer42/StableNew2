@@ -152,3 +152,14 @@ def test_the_report_script_uses_the_standard_library_only(name: str) -> None:
     source = (ROOT / "tools" / "ci" / "coverage_report.py").read_text(encoding="utf-8")
     modules = set(re.findall(r"^(?:from|import) (\w+)", source, flags=re.MULTILINE))
     assert modules <= set(sys.stdlib_module_names) | {"__future__"}
+
+
+def test_workflow_sets_the_coverage_data_file_through_the_step_environment() -> None:
+    """The xvfb action runs every line of ``run`` as a bare command, so a ``VAR=value`` prefix exits 127."""
+
+    start = WORKFLOW.index("GabrielBB/xvfb-action")
+    step = WORKFLOW[start : WORKFLOW.index("Upload shard coverage data")]
+    data_file = "coverage-data/coverage-shard-${{ matrix.shard }}.data"
+    assert f"COVERAGE_FILE: {data_file}" in step and f"path: {data_file}" in WORKFLOW
+    lines = step[step.index("run: |") :].splitlines()[1:]
+    assert not [line for line in lines if re.match(r"\s*[A-Z_]+=", line)]

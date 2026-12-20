@@ -110,6 +110,22 @@ connector is named when the wave is proposed, and his yes covers lifting that on
 re-add the deny as soon as the task reports done; (3) a child that finds it needs one stops and reports it, you relay it
 and he decides; (4) Chrome and computer-use need a fresh yes every time, even inside a wave yes.
 
+## Exact commands on the PC
+
+Rob set allow rules for these exact forms (2026-12-20). Write them exactly so, with forward slashes, and use them in every brief.
+
+- Start the app (PowerShell tool):
+  `Start-Process C:/Users/rob/projects/StableNew-main/scripts/launch_stablenew.bat -WorkingDirectory C:/Users/rob/projects/StableNew-main`
+- Update the app while it is closed (PowerShell tool; status the same way with `status`):
+  `Set-Location C:/Users/rob/projects/StableNew-main; C:/Users/rob/projects/StableNew-main/.venv/Scripts/python.exe -m src.app.live_update_cli update --expect-sha <sha>`
+- Queue (Bash or PowerShell; subcommand first, then `--caller`):
+  `python C:/Users/rob/projects/StableNew-main/tools/queue_control.py status|pause|resume|wait-idle --caller <name>`
+- Close the app with the PowerShell tool and CloseMainWindow. Never Stop-Process the app.
+- Never use the terminal tool (Run In Terminal) for anything that must run while Rob is away: it asks him every time, and an
+  allow rule cannot stop that. Run `.cmd` files and scripts with the PowerShell tool.
+- Installs, downloads, registry edits, Stop-Process and recursive deletes ask Rob. Plan them for when he is at the PC.
+- Never edit a settings file.
+
 ## Ask Rob first, every time
 
 Any deploy; closing or restarting the PC app; any GPU run; any model download; opening the real job database; changing any
