@@ -102,6 +102,12 @@ beside those CHAR-LIB 4.1 already lists:
    hints leave new jobs; old job records stay readable.
 8. **What the earlier "contract code only after a pass" decision holds back:** packages 6 and 7. The record, tab, reference sheet, data
    set and clips do not contain trainer code (question 1).
+9. **Extra pictures and weight per group (package 6).** A character's data set can get more pictures later, marked by group: face
+   close-ups, waist-up, body, hands, feet. Each group has a weight, which the trainer adapter turns into repeats. The adjusted set
+   is a new step run and trains a new version from the start; the earlier LoRA stays registered beside it. The first training uses
+   the plain mix, so that it shows what needs fixing. Added pictures follow section 1 and the same blind rating. Hand and foot
+   pictures with wrong fingers or toes are rejected, because the LoRA would learn them. Continuing a finished LoRA, or stacking a
+   second small one, is not part of this package.
 
 ## 6. Screens
 
@@ -148,7 +154,7 @@ A step that is not built yet is shown as "not available yet" with the reason, ne
 | 3B | Training-stills step: render through the queue, score, To Rate, export | queue job, score, rating hook, both screens | 700 + 500 | 2A, 2B, 3A, the LORA-ID-04 result |
 | 4 | New-character start on the phone, and the reference-sheet step | both screens, the same queue job | 450 + 350 | 3B |
 | 5 | Training-clips step | clip recipe, both screens | 400 + 300 | 3B |
-| 6 | Memory measurement, trainer adapter, runner and training step | `src/training/`, runner | 800 + 600 | **A LORA-ID-06 or -07 pass** |
+| 6 | Memory measurement, trainer adapter, runner and training step, with extra pictures and weight per group | `src/training/`, runner | 800 + 600 | **A LORA-ID-06 or -07 pass** |
 | 7 | Checkpoint test, blind pick, register and use in packs and clips | LoRA registry, packs, clip recipes | 600 + 500 | 6 |
 
 2A and 3A can run at the same time. The old training form and its job path stay readable until package 6 replaces them; 2A only
