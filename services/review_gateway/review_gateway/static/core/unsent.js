@@ -1,23 +1,24 @@
 // PHONE-UX-14A: the header's one status chip. It names the most pressing of "Needs you (N)" (decisions and requests the
 // gateway refused), "Saved on this phone (N)" (not yet accepted) and "Sent (N)" (waiting for the PC), shows nothing
-// when all is done, and opens the screen that holds that state.
+// when all is done, and opens the Queue at the section that holds that state (PHONE-UX-14C).
 
 import { bus } from "./bus.js";
 import { t } from "./labels.js";
 import { QUEUE_KEY, REJECTED_KEY, readList } from "./outbox.js";
 
-// Where a tap goes. 14B and 14C point these at the Queue's own sections.
-export const CHIP_TARGET = { needs: "#/rejected", saved: "#/queue", sent: "#/requests" };
+const QUEUE = "#/queue";
+const CHIP_TARGET = { needs: "queue.section-needs", saved: "queue.section-phone", sent: "queue.section-phone" };
 
-let sentCount = 0; // requests the PC has not answered: only the queued feature knows them
+let requests = { needs: 0, sent: 0 }; // those the PC answered with a problem, or not yet: only the queued feature knows
+let wanted = ""; // the section a tap asked for, until the Queue is drawn
 
 // The most pressing state, or null: {state, n}.
 export function chipState() {
-  const needs = readList(REJECTED_KEY).length;
+  const needs = readList(REJECTED_KEY).length + requests.needs;
   if (needs) return { state: "needs", n: needs };
   const saved = readList(QUEUE_KEY).length;
   if (saved) return { state: "saved", n: saved };
-  return sentCount ? { state: "sent", n: sentCount } : null;
+  return requests.sent ? { state: "sent", n: requests.sent } : null;
 }
 
 export function showBadges() {
@@ -34,18 +35,26 @@ export function showBadges() {
   }
 }
 
-// Called by the feature that knows how many requests wait for the PC.
-export function setSent(n) {
-  if (n === sentCount) return;
-  sentCount = n;
+// Called by the feature that knows how many requests wait for the PC, and how many need the owner.
+export function setRequests(now) {
+  requests = now;
   showBadges();
+}
+
+// The Queue calls this once it is drawn: the section the chip was tapped for comes into view.
+export function showWanted() {
+  if (wanted) document.querySelector(`[data-hook="${wanted}"]`)?.scrollIntoView();
+  wanted = "";
 }
 
 export function startChip() {
   const chip = document.getElementById("status-chip");
   chip.addEventListener("click", () => {
     const now = chipState();
-    if (now) location.hash = CHIP_TARGET[now.state];
+    if (!now) return;
+    wanted = CHIP_TARGET[now.state];
+    if (location.hash === QUEUE) showWanted();
+    else location.hash = QUEUE;
   });
   bus.on("unsent:changed", showBadges);
   showBadges();

@@ -6,11 +6,15 @@ export const queue =
     "chip": { "needs": "Needs you ({n})", "saved": "Saved on this phone ({n})", "sent": "Sent ({n})" },
     "section": {
       "pc": "The PC",
+      "needs": "Needs you ({n})",
+      "phone": "From this phone",
       "next": "Up next on the PC",
       "next_count": "Up next on the PC ({n})",
       "done": "Done today",
       "earlier": "Earlier"
     },
+    "decision_saved": "1 decision is saved here. It goes out when this phone reaches the PC.",
+    "decisions_saved": "{n} decisions are saved here. They go out when this phone reaches the PC.",
     "none_today": "Nothing has finished today."
   }
   /* labels:end */;

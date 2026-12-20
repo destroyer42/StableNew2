@@ -7,10 +7,13 @@ import { mediaUrl } from "../../core/media.js";
 import { changeLine, describeSettings } from "../../core/controls.js";
 import { QUEUE_KEY, changeList, without } from "../../core/outbox.js";
 import { route } from "../../core/router.js";
-import { catalog, dismiss, dismissed, lastReply, presence, sync, unsent, usable } from "./queued.js";
+import { badge, catalog, dismiss, dismissed, lastReply, presence, sync, unsent, usable } from "./queued.js";
 import { sheetFor } from "./request.js";
 
 let listing = 0;
+
+// After a button on a row: this screen is drawn again; on the Queue tab badge() has already redrawn the rows.
+const redraw = () => location.hash === "#/requests" && route();
 // BUG-FORGE-WAIT: what Forge makes. Video and clip requests run on ComfyUI and never wait for Forge.
 const NEEDS_FORGE = new Set([
   "fix_face",
@@ -53,7 +56,8 @@ async function cancel(recordId) {
   } catch {
     toast("Could not reach the PC");
   }
-  route();
+  if (location.hash === "#/requests") route();
+  else sync();
 }
 
 // PHONE-REWORK-KNOBS: what a waiting request changes: the PC's "original → new" once it has answered.
@@ -66,7 +70,8 @@ function changed(entry, summary) {
 function row(entry, text, buttons, warnings = []) {
   // A control request may be about no item, and then has no picture.
   const item = entry.library_id ? entry : entry.target?.item || entry.target?.items?.[0]; // PB-2: a batch shows its first
-  return el("section", { class: `run request-row${item ? "" : " no-item"}` }, [
+  const id = entry.record_id || entry.idempotency_key;
+  return el("section", { class: `run request-row${item ? "" : " no-item"}`, "data-entry": id }, [
     item ? el("img", { src: mediaUrl(item, "thumb"), alt: "", loading: "lazy" }) : null,
     el("div", {}, [
       el("h2", { text: actionLabel(entry.control || entry.action) }),
@@ -85,7 +90,8 @@ const button = (text, onclick) => el("button", { type: "button", text, onclick }
 function entryRow(entry) {
   const forget = () => {
     dismiss(entry.record_id);
-    route();
+    badge();
+    redraw();
   };
   const buttons =
     entry.state === "pending"
@@ -94,6 +100,7 @@ function entryRow(entry) {
           entry.state === "refused" && usable() && !entry.control
             ? button("Try again", () => {
                 dismiss(entry.record_id);
+                badge();
                 const item = { library_id: entry.library_id, sha256: entry.sha256, kind: "image" };
                 sheetFor(item, entry.action, { text: entry.text || "", settings: entry.settings || undefined });
               })
@@ -104,19 +111,21 @@ function entryRow(entry) {
   return row(entry, describe(entry, lastReply().image_backend_ready), buttons, summary ? summary.warnings : []);
 }
 
+const localRow = (entry) =>
+  row(entry, "Saved on this phone", [
+    button("Cancel request", () => {
+      changeList(QUEUE_KEY, without(entry.idempotency_key));
+      badge();
+      redraw();
+    }),
+  ]);
+
 async function show_(view) {
   const asking = ++listing;
   await sync();
   if (!view.alive() || asking !== listing) return;
   const gone = dismissed();
-  const local = unsent().map((entry) =>
-    row(entry, "Saved on this phone", [
-      button("Cancel request", () => {
-        changeList(QUEUE_KEY, without(entry.idempotency_key));
-        route();
-      }),
-    ]),
-  );
+  const local = unsent().map(localRow);
   const latest = lastReply();
   const remote = (latest ? latest.requests : []).filter((e) => !gone.has(e.record_id));
   // PHONE-STUCK: what the PC has answered is kept apart from what still waits, and the page is titled for what it has.
@@ -157,4 +166,4 @@ function confirmDelete(proceed) {
   );
 }
 
-export { confirmDelete, show_ as show };
+export { confirmDelete, entryRow, localRow, show_ as show };

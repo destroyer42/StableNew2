@@ -25,10 +25,15 @@ def test_a_decision_the_gateway_will_not_take_is_kept_as_not_saved(phone, gatewa
     lost = phone.locator('[data-hook="core.status-chip"]')
     expect(lost).to_have_text("Needs you (1)")
     lost.click()
-    assert phone.evaluate("location.hash") == "#/rejected"
+    expect(hook(phone, "queue.section-needs")).to_have_text("Needs you (1)")
+    assert phone.evaluate("location.hash") == "#/queue"  # PHONE-UX-14C: no screen of its own
     expect(phone.get_by_role("heading", name="Needs you: Keep")).to_be_visible()
     expect(phone.get_by_role("button", name="Try again")).to_be_visible()
     assert decisions(gateway.outbox()) == []
+
+    phone.get_by_role("button", name="Dismiss").click()
+    expect(hook(phone, "queue.section-needs")).to_have_count(0)
+    expect(lost).to_be_hidden()
 
 
 def test_a_decision_made_while_the_gateway_is_unreachable_is_sent_once_when_it_is_back(
@@ -128,7 +133,9 @@ def seed(phone, unsent: int, rejected: int) -> None:
     )
 
 
-def test_the_header_chip_names_the_most_pressing_state_and_opens_its_screen(phone, gateway) -> None:
+def test_the_header_chip_names_the_most_pressing_state_and_opens_its_section(
+    phone, gateway
+) -> None:
     """PHONE-UX-14A: one chip replaces the unsent and rejected badges; the most pressing state wins."""
     pair(phone, gateway)
     phone.context.route("**/api/decisions", lambda route: route.abort("internetdisconnected"))
@@ -139,11 +146,14 @@ def test_the_header_chip_names_the_most_pressing_state_and_opens_its_screen(phon
     seed(phone, unsent=2, rejected=1)  # needs you wins over what is saved
     expect(chip).to_have_text("Needs you (1)")
     chip.click()
-    assert phone.evaluate("location.hash") == "#/rejected"
+    expect(hook(phone, "queue.section-needs")).to_be_in_viewport()
+    assert phone.evaluate("location.hash") == "#/queue"
 
     seed(phone, unsent=2, rejected=0)
     expect(chip).to_have_text("Saved on this phone (2)")
     chip.click()
+    expect(hook(phone, "queue.section-phone")).to_be_in_viewport()
+    expect(hook(phone, "queue.decisions-saved")).to_contain_text("2 decisions")
     assert phone.evaluate("location.hash") == "#/queue"
 
     seed(phone, unsent=0, rejected=0)  # all done: nothing in the header

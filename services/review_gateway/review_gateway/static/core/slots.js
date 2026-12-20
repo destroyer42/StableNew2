@@ -19,7 +19,7 @@ const NAMES = Object.freeze([
   // PHONE-CONTROL 4.2: what the control packages plug into.
   "nav.tabs", // render: {id, label, order, hash} of a tab in the bottom bar
   "create.cards", // render: the Create tab's cards, each {id, title, summary, reason (when it cannot run), order, hook, open, count?}
-  "queue.rows", // render: the Queue tab's rows
+  "queue.rows", // render: the Queue tab's sections between "The PC" and "Up next" (a contribution may give a list)
   "more.rows", // render: the More tab's rows, after Settings
   "form.tools", // render ({target, descriptors, read, item?, action?}): buttons under a settings form
   "item.result", // render ({item}): lines under a result, beside its original

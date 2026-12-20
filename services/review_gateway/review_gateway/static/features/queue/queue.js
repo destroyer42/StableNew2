@@ -1,6 +1,6 @@
 // PHONE-CONTROL P8 (design 4.3, S4): the Queue tab. What the PC runs and holds, from its "queue" catalog section, with
 // the buttons that ask it to change that (ops.js). PHONE-UX-14B: in sections, "The PC", what the other features put in
-// the tab (the way to what this phone sent), "Up next on the PC" and "Done today".
+// the tab ("Needs you" and "From this phone"), "Up next on the PC" and "Done today".
 // While the tab is open it looks every few seconds. Everything from the server is put on screen as text.
 
 import { api } from "../../core/api.js";
@@ -13,6 +13,7 @@ import { t } from "../../core/labels.js";
 import { slots } from "../../core/slots.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
 import { ago, since } from "../../core/text.js";
+import { showWanted } from "../../core/unsent.js";
 import { run } from "./ops.js";
 
 const LOOK_MS = 5000;
@@ -34,6 +35,7 @@ let busy = false; // one operation is asked at a time
 let pc = { now: null, age: undefined, offline: false }; // the gateway's last word on the PC; undefined: not yet asked
 let asked = -Infinity; // when the gateway was last asked about the PC
 let drawn = ""; // what is on screen, so an unchanged queue is not redrawn under a finger
+let drawnRows = []; // and the other features' part of it
 
 export function leave() {
   clearInterval(timer);
@@ -296,16 +298,21 @@ function draw() {
   const line = busy ? "Asking the PC…" : presence();
   const minute = Math.floor(nowAtPc() / 60000); // "2 min ago" moves on
   const signature = JSON.stringify([kept?.revision, known, allowed, line, away(), busy, pages, minute]);
-  if (signature === drawn) return;
-  drawn = signature;
   const rows = slots.render("queue.rows");
+  const same = rows.length === drawnRows.length && rows.every((node, at) => node.isEqualNode(drawnRows[at]));
+  if (signature === drawn && same) return;
+  [drawn, drawnRows] = [signature, rows];
   let body;
   if (!known) body = [el("p", { class: "muted", text: "The PC is not reachable from this phone." })];
   else if (!allowed) body = [el("p", { class: "muted", text: "This phone is not allowed to queue, so it is not shown the PC's queue." })];
   else if (!kept) body = [el("p", { class: "muted", text: "The PC has not sent its queue yet. It does once the app there is up to date and on." })];
   else body = queueNodes(kept, line, rows);
   show("Queue", false, ...body, ...(known && allowed && kept ? [] : rows));
+  showWanted();
 }
+
+// What this phone saved or sent changed.
+export const redraw = () => draw();
 
 export async function render(params, view) {
   const scopes = await loadScopes(); // what this phone may see depends on it; none: nobody answered
