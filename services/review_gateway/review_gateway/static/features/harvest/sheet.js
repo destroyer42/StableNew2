@@ -5,8 +5,9 @@
 import { idempotencyKey } from "../../core/api.js";
 import { sendRequest, waitFor } from "../../core/ask.js";
 import { harvestRefusal, refusalText } from "../../core/catalog.js";
-import { closeSheet, el, sheet, toast } from "../../core/dom.js";
-import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
+import { closeSheet, el, sheet } from "../../core/dom.js";
+import { goButton, laterButton, notSent, queueForLater, stepLine } from "../../core/flow.js";
+import { t } from "../../core/labels.js";
 
 const MOTIONS = ["wave", "turn", "dance", "walk"];
 const MAX_NAME = 120;
@@ -58,8 +59,9 @@ export function harvestSheet(cut, after) {
   other.hidden = true;
   const chips = el("div", { class: "chips harvest-motions", role: "group", "aria-label": "Movement (optional)" });
   const said = el("div", { class: "harvest-said", "aria-live": "polite" });
-  const save = button("Save movement", () => confirm(), "primary");
-  const away = button("Harvest when the PC is back", () => later());
+  const save = goButton(t("flow.save"), () => confirm());
+  const away = laterButton(() => later());
+  away.className = ""; // Save stays the main button
 
   const members = () => {
     const found = { first_s: cut.first, last_s: cut.last };
@@ -106,6 +108,7 @@ export function harvestSheet(cut, after) {
 
   const node = sheet(
     el("h2", { text: "Harvest movement" }),
+    stepLine(1, { outcome: t("flow.save") }),
     name,
     chips,
     other,
@@ -125,7 +128,7 @@ export function harvestSheet(cut, after) {
   const failed = (error) => {
     if (!alive()) return;
     away.hidden = Boolean(error.status);
-    say(error.status ? `Not sent: ${error.code || "no connection"}.` : "The PC cannot be reached now.", "error");
+    say(error.status ? notSent(error) : t("flow.gone"), "error");
   };
 
   const notPossible = (answer) => {
@@ -138,13 +141,13 @@ export function harvestSheet(cut, after) {
     const params = { step: "prepare", ...members() };
     prepared = null;
     away.hidden = false;
-    say("Asking the PC for a summary…");
+    say(t("flow.asking"));
     try {
       const found = await exchange(params);
       if (!found || !alive()) return;
       const { recordId, answer } = found;
       const summary = answer.receipt?.action_summary;
-      if (answer.state === "pending") return say("The PC has not answered. It may be off.", "error");
+      if (answer.state === "pending") return say(t("flow.silent"), "error");
       if (answer.state !== "applied" || !summary) return notPossible(answer);
       prepared = { recordId, revision: summary.revision, name: params.name, label: params.label };
       away.hidden = true;
@@ -175,7 +178,7 @@ export function harvestSheet(cut, after) {
       if (answer.state === "pending") return say("Still working. The PC finishes it on its own.");
       if (answer.reason_code === "summary_changed" && summary) {
         prepared = { ...kept, recordId, revision: summary.revision };
-        return summarise(summary, answer.receipt.result?.motion_harvest, "The PC's summary changed. Check it again.");
+        return summarise(summary, answer.receipt.result?.motion_harvest, t("flow.changed"));
       }
       prepared = null;
       notPossible(answer);
@@ -188,11 +191,7 @@ export function harvestSheet(cut, after) {
 
   // "queue": the PC checks and harvests it when the request arrives. The marks stay until it is saved.
   function later() {
-    const params = { step: "queue", ...members() };
-    changeList(QUEUE_KEY, (list) => [...list, { control: "motion_harvest", target, params, idempotency_key: idempotencyKey() }]);
-    flush();
-    toast("Saved; the PC harvests it when it is back");
-    closeSheet();
+    queueForLater({ control: "motion_harvest", target }, members());
   }
 
   asking = prepare();

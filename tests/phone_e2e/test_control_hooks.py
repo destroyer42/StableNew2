@@ -11,7 +11,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import LOAD, RUN, open_action, pair, ready, wait_for
+from tests.phone_e2e.harness import LOAD, RUN, WAITING, hook, open_action, pair, ready, wait_for
 from tests.phone_e2e.test_rework_settings import FIX_FACE, publish_catalog
 
 SECTION = "/api/catalog/settings"
@@ -117,7 +117,7 @@ def test_the_offline_sheet_takes_the_settings_section_over_the_choice_catalog(
 
     open_action(phone, "Fix face")
     sheet = phone.locator(".sheet")
-    expect(sheet.get_by_text("Queue when the PC is back")).to_be_visible()
+    expect(hook(sheet, "flow.later")).to_be_visible()
     sheet.locator("details.adjust > summary").click()
     expect(sheet.get_by_label("Denoise from the section")).to_be_visible()
     expect(sheet.get_by_label("Sampler")).to_have_count(0)  # the catalog's list is not used
@@ -157,7 +157,7 @@ def test_a_saved_control_request_goes_to_its_own_route(phone, gateway) -> None:
     save(phone, CONTROL)
 
     assert sent == [CONTROL]
-    assert phone.evaluate("localStorage.getItem('rg.unsent')") == "[]"
+    assert phone.evaluate(WAITING, "rg.unsent") == []
     expect(phone.locator('[data-hook="core.status-chip"]')).to_be_hidden()
 
 

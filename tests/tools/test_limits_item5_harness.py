@@ -29,7 +29,7 @@ from tools.qualification.limits_item5 import plan as plan_mod
 from tools.qualification.limits_item5 import report as report_mod
 from tools.qualification.limits_item5 import results as results_mod
 
-PLAN_DIGEST = "da59dc67c98f3c14187f837073c3384a36f4ce9f7c66457b14d59c95e4ac4053"
+PLAN_DIGEST = "53a24059fb1fbab8977254eb6d6cd7ab5c140572d4db5498d6bbae4a8bb34b8d"
 RECIPES = {
     key: {"recipe": f"item5-{key}", "revision": 1}
     for key in ("ideogram4", "qwen20", "qwen21", "qwen21_turbo")

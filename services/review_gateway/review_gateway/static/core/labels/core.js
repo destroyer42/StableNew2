@@ -67,6 +67,8 @@ export const core =
     "undone": "Undone", "undo": "Undo",
     "request_lost": "Needs you: a request", "decision_lost": "Needs you: a decision",
     "choice": { "favorite": "Favorite", "keep": "Keep", "lane": "Lane", "delete": "Delete" },
+    "not_moved": "Waiting decisions were not moved",
+    "not_moved_why": "They are safe on this phone and are still sent. The app tries the move again when it is next opened.",
     "was_not_saved": "Needs you: {choice}", "not_accepted": "the PC did not accept it",
     "dismiss": "Dismiss",
     "cancel_waiting": "Cancel waiting jobs",

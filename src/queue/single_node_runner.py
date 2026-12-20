@@ -19,6 +19,7 @@ from src.queue.dispatch_evidence import NEVER_INVOKED, NO_EVIDENCE, assess_dispa
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_queue import JobQueue
 from src.queue.resource_peaks import RESULT_KEY as RESOURCE_PEAKS_KEY
+from src.queue.serial_attempt_repository import owns_serial_attempt
 from src.utils import LogContext, log_with_ctx
 from src.utils.error_envelope_v2 import get_attached_envelope, wrap_exception
 
@@ -410,6 +411,8 @@ class SingleNodeJobRunner:
         While the application is closing, the pending Cancel is the close itself: the job is re-queued instead. An
         operator Cancel was committed before that, so its job is no longer RUNNING and stays cancelled.
         """
+        if owns_serial_attempt(self.job_queue.repository, job.job_id):
+            return self.job_queue.repository.get_job_model(job.job_id) or job
         if self._shutting_down:
             closed = (
                 self.job_queue.requeue_for_app_close(job.job_id)
@@ -945,6 +948,10 @@ class SingleNodeJobRunner:
         return self._current_job
 
     def cancel_current(self, *, return_to_queue: bool = False) -> None:
+        if self._current_job and owns_serial_attempt(
+            self.job_queue.repository, self._current_job.job_id
+        ):
+            return
         self._cancel_return_to_queue = bool(return_to_queue)
         self._cancel_current.set()
         token = self._current_cancel_token

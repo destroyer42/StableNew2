@@ -195,7 +195,7 @@ def test_the_swap_runs_through_the_real_compile_of_a_raw_draft() -> None:
     assert {item["setting"] for item in evidence["normalized"]} == set(VARIATION)
     assert record.backend_options["image"]["model_profile"] == {
         "id": QWEN.profile_id,
-        "version": 2,  # fresh work freezes the latest version
+        "version": 3,  # fresh work freezes the latest version
     }
 
 

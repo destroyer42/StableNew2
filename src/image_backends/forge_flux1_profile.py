@@ -211,13 +211,24 @@ FLUX1_DEV_PROFILE_V2 = replace(
     guidance_range=(0.0, 30.0),
 )
 FLUX1_SCHNELL_PROFILE_V2 = replace(FLUX1_SCHNELL_PROFILE_V1, version=2, size_range=FLUX1_SIZE_RANGE)
+#: IMG-LORA-FAMILIES: v3 adds LoRA tags whose own metadata names FLUX.1. The pinned Forge chains any number; three is
+#: StableNew's bound, not the model's. Not run on the GPU yet. v1 and v2 keep refusing every LoRA.
+FLUX1_MAX_LORAS = 3
+FLUX1_DEV_PROFILE_V3 = replace(FLUX1_DEV_PROFILE_V2, version=3, max_loras=FLUX1_MAX_LORAS)
+FLUX1_SCHNELL_PROFILE_V3 = replace(FLUX1_SCHNELL_PROFILE_V2, version=3, max_loras=FLUX1_MAX_LORAS)
 _BY_VARIANT = {
     profile.transformer_variant: profile
-    for profile in (FLUX1_DEV_PROFILE_V2, FLUX1_SCHNELL_PROFILE_V2)
+    for profile in (FLUX1_DEV_PROFILE_V3, FLUX1_SCHNELL_PROFILE_V3)
 }
 _PROFILES = {
     (profile.profile_id, profile.version): profile
-    for profile in (FLUX1_DEV_PROFILE_V1, FLUX1_SCHNELL_PROFILE_V1, *_BY_VARIANT.values())
+    for profile in (
+        FLUX1_DEV_PROFILE_V1,
+        FLUX1_SCHNELL_PROFILE_V1,
+        FLUX1_DEV_PROFILE_V2,
+        FLUX1_SCHNELL_PROFILE_V2,
+        *_BY_VARIANT.values(),
+    )
 }
 FLUX1_PROFILE_IDS = frozenset(profile_id for profile_id, _ in _PROFILES)
 
@@ -226,7 +237,7 @@ def flux1_profile_for_variant(layout: tuple[str, bool] | None) -> Flux1Profile |
     return _BY_VARIANT.get(layout[0]) if layout is not None and not layout[1] else None
 
 
-_LATEST = FLUX1_DEV_PROFILE_V2
+_LATEST = FLUX1_DEV_PROFILE_V3
 
 #: Operator-facing refusal per FLUX layout class that has no executable profile (the gate and the GUI both use it).
 FLUX_VARIANT_REFUSALS: Mapping[str, str] = {

@@ -4,6 +4,7 @@
 
 import { bus } from "./bus.js";
 import { t } from "./labels.js";
+import { notMoved } from "./outbox-store.js";
 import { QUEUE_KEY, REJECTED_KEY, readList } from "./outbox.js";
 
 const QUEUE = "#/queue";
@@ -12,8 +13,8 @@ const CHIP_TARGET = { needs: "queue.section-needs", saved: "queue.section-phone"
 let requests = { needs: 0, sent: 0 }; // those the PC answered with a problem, or not yet: only the queued feature knows
 let wanted = ""; // the section a tap asked for, until the Queue is drawn
 
-// Decisions and requests that were not accepted or went wrong.
-export const needsCount = () => readList(REJECTED_KEY).length + requests.needs;
+// Decisions and requests that were not accepted or went wrong, and a send list that could not be moved.
+export const needsCount = () => readList(REJECTED_KEY).length + requests.needs + (notMoved() ? 1 : 0);
 
 // The most pressing state, or null: {state, n}.
 export function chipState() {

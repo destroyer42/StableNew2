@@ -37,11 +37,13 @@ from src.image_backends.diffusers_ideogram4_profile import (
     Ideogram4Plan,
     Ideogram4Profile,
     Ideogram4ProfileError,
+    caption_source,
     is_ideogram4_model_name,
     resolve_plan,
     validate_ideogram4_config,
     validate_ideogram4_njr,
 )
+from src.image_backends.diffusers_lora_admission import Ideogram4LoraAdmission
 from src.image_backends.diffusers_readiness import (
     GpuMemory,
     InstallationStatus,
@@ -90,6 +92,7 @@ _FAILURE_MESSAGES = {
     "caption_too_long": "the caption is too long",
     "caption_invalid": "the caption failed verification",
     "runtime_missing": "a required Python package is missing",
+    "lora_invalid": "the LoRA could not be used",
     "request_invalid": "the job request was rejected by the model process",
     "failed": "the model process failed",
 }
@@ -192,6 +195,7 @@ class DiffusersImageBackend:
         temp_root: str | None = None,
         clock: Callable[[], float] = time.monotonic,
         rng: random.Random | None = None,
+        loras: Ideogram4LoraAdmission | None = None,
     ) -> None:
         self._transition = transition or RuntimeTransitionCoordinator()
         self._installation = installation
@@ -202,6 +206,7 @@ class DiffusersImageBackend:
         self._temp_root = temp_root
         self._clock = clock
         self._rng = rng
+        self._loras = loras or Ideogram4LoraAdmission()
 
     # -- admission ---------------------------------------------------------------------------------------------
 
@@ -226,12 +231,13 @@ class DiffusersImageBackend:
     def validate_njr_intent(self, njr: Any, stage_names: list[str]) -> None:
         """Reject work this backend cannot run before the runner dispatches any stage (pure)."""
 
-        self._require_profile(getattr(njr, "backend_options", None))
+        profile = self._require_profile(getattr(njr, "backend_options", None))
         if not is_ideogram4_model_name(getattr(njr, "base_model", None)):
             raise Ideogram4ProfileError(
                 f"{IDEOGRAM4_PROFILE_V1.display_name} requires its exact model selection"
             )
         validate_ideogram4_njr(njr, list(stage_names))
+        self._loras.check_njr(profile, njr)
 
     def _validate_request(
         self, request: ImageExecutionRequest
@@ -252,7 +258,8 @@ class DiffusersImageBackend:
         )
         try:
             caption = resolve_caption(
-                request.prompt, mapping_version=profile.caption_mapping_version
+                caption_source(profile, request.prompt),
+                mapping_version=profile.caption_mapping_version,
             )
         except CaptionError as exc:
             raise Ideogram4ProfileError(
@@ -320,6 +327,7 @@ class DiffusersImageBackend:
 
     def execute(self, pipeline: Any, request: ImageExecutionRequest) -> ImageExecutionResult | None:
         caption, plan = self._validate_request(request)
+        lora = self._loras.resolve(plan.profile, request.prompt)
         self._raise_if_cancelled(request.cancel_token)
         installation = self._check_installation()
         transition = self._transition.prepare_for(self.transition_target)
@@ -331,7 +339,7 @@ class DiffusersImageBackend:
         job_dir = Path(tempfile.mkdtemp(prefix="stablenew-ideogram4-", dir=self._temp_root))
         try:
             try:
-                outcome, document = self._run_child(pipeline, request, caption, plan, job_dir)
+                outcome, document = self._run_child(pipeline, request, caption, plan, job_dir, lora)
             except Exception as exc:
                 if not self._cancelled(request.cancel_token):
                     append_memory_warning(exc, floors["warnings"])
@@ -349,6 +357,7 @@ class DiffusersImageBackend:
                     "lease": transition.to_dict(),
                     "floors": floors,
                     "teardown": teardown,
+                    **({"loras": [{**lora, **document["lora"]}]} if lora else {}),
                 },
             )
         finally:
@@ -393,6 +402,7 @@ class DiffusersImageBackend:
         caption: CaptionResolution,
         plan: Ideogram4Plan,
         job_dir: Path,
+        lora: Mapping[str, Any] | None = None,
     ) -> tuple[ProcessOutcome, dict[str, Any]]:
         from src.image_backends.diffusers_ideogram4_worker import (
             PROGRESS_FILE,
@@ -418,6 +428,11 @@ class DiffusersImageBackend:
                 "mu": plan.preset.mu,
                 "std": plan.preset.std,
                 "seeds": list(plan.seeds),
+                **(
+                    {"lora": {key: lora[key] for key in ("path", "sha256", "weight")}}
+                    if lora
+                    else {}
+                ),
             },
             ensure_ascii=False,
         )
@@ -459,6 +474,15 @@ class DiffusersImageBackend:
             summary = _FAILURE_MESSAGES.get(code, "the model process failed")
             raise Ideogram4ExecutionError(
                 code, f"Ideogram 4 failed: {summary}" + (f" ({detail})" if detail else "")
+            )
+        applied = document.get("lora")
+        if lora and not (
+            isinstance(applied, dict)
+            and applied.get("layers")
+            and all(applied.get(key) == lora[key] for key in ("sha256", "weight"))
+        ):
+            raise Ideogram4ExecutionError(
+                "lora_invalid", "The Ideogram 4 model process did not report the LoRA as applied"
             )
         return outcome, document
 

@@ -148,6 +148,25 @@ DIALECT_UNSPECIFIED = "unspecified"
 #: Names of the existing per-profile LoRA compatibility policy a ``FeaturePolicy`` may point to.
 LORA_POLICY_KLEIN_4B_EXPLICIT = "klein_4b_explicit_metadata"
 LORA_POLICY_ZIMAGE_PINNED = "zimage_pinned_lora"
+LORA_POLICY_ZIMAGE_NAMED = "zimage_turbo_explicit_metadata"
+LORA_POLICY_FLUX1_NAMED = "flux1_explicit_metadata"
+LORA_POLICY_QWEN_20B_NAMED = "qwen_image_20b_explicit_metadata"
+LORA_POLICY_QWEN_21_NAMED = "qwen_image_21_explicit_metadata"
+LORA_POLICY_IDEOGRAM4_NAMED = "ideogram4_explicit_metadata"
+_NAMED_POLICIES = frozenset(
+    {
+        LORA_POLICY_ZIMAGE_NAMED,
+        LORA_POLICY_FLUX1_NAMED,
+        LORA_POLICY_QWEN_20B_NAMED,
+        LORA_POLICY_QWEN_21_NAMED,
+        LORA_POLICY_IDEOGRAM4_NAMED,
+    }
+)
+#: Over the count, these refuse the job and say so; a pack's LoRA is never trimmed away.
+LORA_POLICIES_NEVER_TRIMMED = _NAMED_POLICIES | {LORA_POLICY_ZIMAGE_PINNED}
+#: A pack LoRA whose file does not say which model it is for is left out with a visible note, so the job still runs. (Klein's
+#: published contract keeps such a LoRA and refuses the job.) One typed into the prompt text is always refused instead.
+LORA_POLICIES_UNPROVEN_LEFT_OUT = _NAMED_POLICIES
 
 STAGE_TXT2IMG = "txt2img"
 STAGE_IMG2IMG = "img2img"
@@ -350,7 +369,12 @@ def _zimage_lora_note(profile: ZImageProfile) -> str:
     names = " and ".join(asset.logical_name for asset in profile.loras)
     return (
         f"Up to {profile.max_loras} LoRA tags are admitted: {names}, each at strength {low:g} to {high:g} and "
-        f"{profile.lora_combined_strength_max:g} together; anything else is refused. "
+        f"{profile.lora_combined_strength_max:g} together; "
+        + (
+            "so is any LoRA whose own file says it was made for Z-Image-Turbo. "
+            if profile.admits_named_loras
+            else "anything else is refused. "
+        )
     )
 
 
@@ -430,7 +454,9 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
                 lora=FeaturePolicy(
                     Support.SUPPORTED,
                     limit=profile.max_loras,
-                    compatibility_policy=LORA_POLICY_ZIMAGE_PINNED,
+                    compatibility_policy=LORA_POLICY_ZIMAGE_NAMED
+                    if profile.admits_named_loras
+                    else LORA_POLICY_ZIMAGE_PINNED,
                     stages=(STAGE_TXT2IMG,),
                 )
                 if profile.max_loras
@@ -559,7 +585,17 @@ def _ideogram4_policy(profile: Ideogram4Profile) -> ModelPolicy:
             vae=ControlPolicy(fixed, ""),
             geometry=_size_control(profile),
         ),
-        features=_features(_UNSUPPORTED),
+        features=_features(
+            _UNSUPPORTED,
+            lora=FeaturePolicy(
+                Support.SUPPORTED,
+                limit=profile.max_loras,
+                stages=(STAGE_TXT2IMG,),
+                compatibility_policy=LORA_POLICY_IDEOGRAM4_NAMED,
+            )
+            if profile.max_loras
+            else _UNSUPPORTED,
+        ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(
             "Ideogram 4 NF4 runs in its own contained Diffusers process, one job at a time, after StableNew releases "
@@ -573,7 +609,13 @@ def _ideogram4_policy(profile: Ideogram4Profile) -> ModelPolicy:
             + "; 1-4 images per job. "
             "For best results paste an Ideogram JSON caption (checked against the official caption schema before "
             "queueing). Plain text is wrapped into an automatic caption, which is not qualified and may come back as a "
-            "grey 'blocked by safety filter' card. No negative prompt, LoRA, embeddings or extra stages. Each job loads "
+            "grey 'blocked by safety filter' card. "
+            + (
+                f"Takes {profile.max_loras} LoRA made for Ideogram 4 (not 4.6). No negative prompt, "
+                if profile.max_loras
+                else "No negative prompt, LoRA, "
+            )
+            + "embeddings or extra stages. Each job loads "
             "the model again "
             "(about 20 s). Non-commercial licence. Not yet physically qualified in StableNew."
         ),
@@ -617,14 +659,30 @@ def _flux1_policy(profile: Flux1Profile) -> ModelPolicy:
             vae=ControlPolicy(fixed, ""),
             geometry=_size_control(profile),
         ),
-        features=_features(_UNSUPPORTED),
+        features=_features(
+            _UNSUPPORTED,
+            lora=FeaturePolicy(
+                Support.SUPPORTED,
+                limit=profile.max_loras,
+                compatibility_policy=LORA_POLICY_FLUX1_NAMED,
+                stages=(STAGE_TXT2IMG,),
+            )
+            if profile.max_loras
+            else _UNSUPPORTED,
+        ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(
             f"{profile.display_name} on managed Forge: {profile.sampler} / {profile.scheduler} / "
             f"{profile.steps} steps{' by default' if profile.steps_range else ''} / CFG {profile.cfg_scale:g}, "
             "one image, txt2img only. "
             f"Requires {', '.join(asset.filename for asset in profile.modules)}. "
-            "The transformer SHA-256 is recorded at dispatch. No negative prompt, LoRA, embeddings or extra stages. "
+            "The transformer SHA-256 is recorded at dispatch. "
+            + (
+                f"Up to {profile.max_loras} LoRAs, each with a file that says it was made for FLUX.1. "
+                "No negative prompt, embeddings or extra stages. "
+                if profile.max_loras
+                else "No negative prompt, LoRA, embeddings or extra stages. "
+            )
             + (
                 "Apache-2.0. "
                 if profile.transformer_variant == VARIANT_FLUX1_SCHNELL
@@ -689,7 +747,12 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
             vae=ControlPolicy(fixed, ""), geometry=_size_control(profile),
         ),
         features=_features(
-            _UNSUPPORTED, negative_prompt=_SUPPORTED if profile.supports_negative_prompt else _UNSUPPORTED
+            _UNSUPPORTED, negative_prompt=_SUPPORTED if profile.supports_negative_prompt else _UNSUPPORTED,
+            lora=FeaturePolicy(
+                Support.SUPPORTED, limit=profile.max_loras, stages=(STAGE_TXT2IMG,),
+                compatibility_policy=LORA_POLICY_QWEN_20B_NAMED if profile.structural_transformer
+                else LORA_POLICY_QWEN_21_NAMED,
+            ) if profile.max_loras else _UNSUPPORTED,
         ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(f"{profile.display_name} runs on StableNew's own managed ComfyUI, one image per job, after StableNew "
@@ -711,7 +774,9 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
               )
               + "Plain natural-language prompts only: "
               + ("a negative prompt is sent; " if profile.supports_negative_prompt else "no negative prompt, ")
-              + "no LoRA, embeddings or extra stages. Weights are never downloaded by StableNew. "
+              + (f"up to {profile.max_loras} LoRAs made for this model, no embeddings" if profile.max_loras
+                 else "no LoRA, embeddings")
+              + " or extra stages. Weights are never downloaded by StableNew. "
               + (
                   f"Requires {profile.text_encoder.filename} and {profile.vae.filename}. "
                   f"Licence: {profile.licence}. "

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import open_action, wait_for
+from tests.phone_e2e.harness import hook, open_action, wait_for
 from tests.phone_e2e.test_ai_answers import IDEA, clip_sheet, close
 from tests.phone_e2e.test_assist import answer, assists, fits_the_phone
 from tests.phone_e2e.test_pack_variations import edit_row_one, publish_slot_pack
@@ -140,7 +140,7 @@ def test_variation_ideas_are_retried_with_the_words_that_were_refused(phone, gat
     gateway.outbox_page()
     edit_row_one(phone, gateway)
     phone.get_by_label("What should vary").fill("colder weather")
-    phone.get_by_role("button", name="Ask the AI for variations").click()
+    hook(phone, "create.ask_ai").click()
     first = next_ask(gateway)
     panel = phone.locator(".variation-ideas")
     refuse(gateway, first, ask="slot_proposal")

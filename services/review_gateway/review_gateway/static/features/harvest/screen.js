@@ -7,6 +7,8 @@ import { idempotencyKey } from "../../core/api.js";
 import { sendRequest, waitFor } from "../../core/ask.js";
 import { harvestRefusal, refreshSection, refusalText, section } from "../../core/catalog.js";
 import { el, show } from "../../core/dom.js";
+import { notSent } from "../../core/flow.js";
+import { t } from "../../core/labels.js";
 import { reviewLists } from "../../core/lists.js";
 import { mediaElement, mediaUrl } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
@@ -146,7 +148,7 @@ function screen(item, view) {
   // The facts prepare: an untouched request, answered with the clip's rate or why it cannot be harvested.
   async function ask() {
     blocked = "";
-    tell("Asking the PC about this clip…");
+    tell(t("flow.asking"));
     draw();
     try {
       const { record_id: recordId } = await sendRequest({
@@ -157,7 +159,7 @@ function screen(item, view) {
       });
       const answer = await waitFor(recordId, alive);
       if (!answer || !alive()) return;
-      if (answer.state === "pending") return tell("The PC has not answered. Your marks are kept.", true);
+      if (answer.state === "pending") return tell(`${t("flow.silent")} Your marks are kept.`, true);
       const result = answer.receipt?.result?.motion_harvest;
       if (answer.state === "applied" && result?.fps) {
         facts = result;
@@ -168,7 +170,7 @@ function screen(item, view) {
       }
       draw();
     } catch (error) {
-      if (alive()) tell(error.status ? `Not sent: ${error.code || "no connection"}.` : "The PC cannot be reached now. Your marks are kept.", true);
+      if (alive()) tell(error.status ? notSent(error) : `${t("flow.gone")} Your marks are kept.`, true);
     }
   }
 

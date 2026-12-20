@@ -15,42 +15,18 @@ from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from typing import Any
 
-from src.image_backends.forge_klein_profile import KleinProfileError, _model_key
+from src.image_backends.comfy_qwen_image_assets import (
+    QWEN_IMAGE_FAMILY,
+    QWEN_IMAGE_LICENCE,
+    QWEN_IMAGE_REPO_ID,
+    QWEN_IMAGE_REVISION,
+    ComfyModelAsset,
+    QwenImageProfileError,
+    QwenImageResources,
+)
+from src.image_backends.forge_klein_profile import _model_key
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
 from src.image_backends.size_range import SizeRange, size_allowed, size_refusal
-
-QWEN_IMAGE_FAMILY = "qwen_image"
-QWEN_IMAGE_REPO_ID = "Comfy-Org/Qwen-Image-2.1"
-QWEN_IMAGE_REVISION = "aacf31a6d48e707f352ecba714cee0680da3479b"
-QWEN_IMAGE_LICENCE = "Qwen Research License (non-commercial: research or evaluation only)"
-
-
-class QwenImageProfileError(KleinProfileError):
-    """Qwen-Image intent is outside its v1 envelope."""
-
-
-@dataclass(frozen=True, slots=True)
-class ComfyModelAsset:
-    """One exact model file in a configured Comfy model folder (never downloaded or moved by StableNew)."""
-
-    role: str
-    folder: str
-    filename: str
-    size: int
-    sha256: str
-
-
-@dataclass(frozen=True, slots=True)
-class QwenImageResources:
-    """Fail-closed floors and the wait cap. Proposals from public facts; physical qualification must confirm them."""
-
-    #: Free VRAM Comfy reports (``system_stats``) before the graph is queued.
-    min_free_vram_bytes: int = 10 * 1024**3
-    #: Free host RAM Comfy reports before the graph is queued (the weights are paged in from disk).
-    min_free_ram_bytes: int = 12 * 1024**3
-    #: Longest wait for the one prompt's history entry, including a cold model load.
-    history_timeout_seconds: float = 900.0
-
 
 _TEXT_ENCODER = ComfyModelAsset(
     "text_encoder",
@@ -191,10 +167,22 @@ QWEN_IMAGE_21_TURBO_PROFILE_V2 = replace(
     graph_version="1.1.0",
     size_range=QWEN_IMAGE_SIZE_RANGE,
 )
+#: IMG-LORA-FAMILIES 2: the newest version of each profile adds LoRAs (``comfy_qwen_image_lora``). ComfyUI chains any
+#: number; three is StableNew's bound, not the model's. Not run on the GPU yet. Earlier versions keep refusing LoRAs.
+QWEN_IMAGE_MAX_LORAS = 3
+QWEN_IMAGE_21_PROFILE_V3 = replace(
+    QWEN_IMAGE_21_PROFILE_V2, version=3, graph_version="1.2.0", max_loras=QWEN_IMAGE_MAX_LORAS
+)
+QWEN_IMAGE_21_TURBO_PROFILE_V3 = replace(
+    QWEN_IMAGE_21_TURBO_PROFILE_V2,
+    version=3,
+    graph_version="1.2.0",
+    max_loras=QWEN_IMAGE_MAX_LORAS,
+)
 #: What fresh work on a 2.1 transformer freezes.
 QWEN_IMAGE_PROFILES: tuple[QwenImageProfile, ...] = (
-    QWEN_IMAGE_21_PROFILE_V2,
-    QWEN_IMAGE_21_TURBO_PROFILE_V2,
+    QWEN_IMAGE_21_PROFILE_V3,
+    QWEN_IMAGE_21_TURBO_PROFILE_V3,
 )
 QWEN_IMAGE_20B_FP8_PROFILE_V1 = QwenImageProfile(
     profile_id="qwen_image_20b_fp8",
@@ -277,17 +265,26 @@ QWEN_IMAGE_20B_FP8_PROFILE_V4 = replace(
     graph_version="1.3.0",
     size_range=QWEN_IMAGE_SIZE_RANGE,
 )
+QWEN_IMAGE_20B_FP8_PROFILE_V5 = replace(
+    QWEN_IMAGE_20B_FP8_PROFILE_V4,
+    version=5,
+    graph_version="1.4.0",
+    max_loras=QWEN_IMAGE_MAX_LORAS,
+)
 #: Every published version of the 20B profile; the last one is what fresh work on a 20B transformer freezes.
 QWEN_IMAGE_20B_FP8_PROFILES: tuple[QwenImageProfile, ...] = (
     QWEN_IMAGE_20B_FP8_PROFILE_V1,
     QWEN_IMAGE_20B_FP8_PROFILE_V2,
     QWEN_IMAGE_20B_FP8_PROFILE_V3,
     QWEN_IMAGE_20B_FP8_PROFILE_V4,
+    QWEN_IMAGE_20B_FP8_PROFILE_V5,
 )
 LATEST_QWEN_IMAGE_20B_FP8_PROFILE = QWEN_IMAGE_20B_FP8_PROFILES[-1]
 _PUBLISHED: tuple[QwenImageProfile, ...] = (
     QWEN_IMAGE_21_PROFILE_V1,
     QWEN_IMAGE_21_TURBO_PROFILE_V1,
+    QWEN_IMAGE_21_PROFILE_V2,
+    QWEN_IMAGE_21_TURBO_PROFILE_V2,
     *QWEN_IMAGE_PROFILES,
     *QWEN_IMAGE_20B_FP8_PROFILES,
 )
@@ -694,12 +691,13 @@ def validate_qwen_image_njr(njr: Any, stage_names: list[str] | None = None) -> N
         raise QwenImageProfileError(f"{profile.display_name} supports only txt2img")
     if (
         getattr(njr, "input_image_paths", None)
-        or getattr(njr, "lora_tags", None)
+        or (getattr(njr, "lora_tags", None) and not profile.max_loras)
         or getattr(njr, "positive_embeddings", None)
         or getattr(njr, "negative_embeddings", None)
     ):
         raise QwenImageProfileError(
-            f"{profile.display_name} takes no input images, LoRAs or embeddings"
+            f"{profile.display_name} takes no input images, "
+            + ("or embeddings" if profile.max_loras else "LoRAs or embeddings")
         )
     validate_qwen_image_config(
         profile,
@@ -774,10 +772,13 @@ __all__ = [
     "QWEN_IMAGE_20B_FP8_PROFILE_V2",
     "QWEN_IMAGE_20B_FP8_PROFILE_V3",
     "QWEN_IMAGE_20B_FP8_PROFILE_V4",
+    "QWEN_IMAGE_20B_FP8_PROFILE_V5",
     "QWEN_IMAGE_21_PROFILE_V1",
     "QWEN_IMAGE_21_PROFILE_V2",
+    "QWEN_IMAGE_21_PROFILE_V3",
     "QWEN_IMAGE_21_TURBO_PROFILE_V1",
     "QWEN_IMAGE_21_TURBO_PROFILE_V2",
+    "QWEN_IMAGE_21_TURBO_PROFILE_V3",
     "QWEN_IMAGE_FAMILY",
     "QWEN_IMAGE_PROFILES",
     "QWEN_IMAGE_SIZE_RANGE",

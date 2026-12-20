@@ -217,7 +217,7 @@ def test_authored_captions_are_untouched_and_an_unknown_mapping_is_refused() -> 
 def test_the_versions_carry_their_mapping() -> None:
     assert [p.caption_mapping_version for p in (V1, V2, V3)] == [1, 1, 2]
     assert (IDEOGRAM4_PROFILE_LATEST.version, IDEOGRAM4_PROFILE_LATEST.caption_mapping_version) == (
-        4,
+        5,
         2,
     )
     for field in ("geometries", "presets", "components", "residency", "revision", "modes"):

@@ -72,6 +72,19 @@ export async function register() {
   await persist();
 }
 
+// PHONE-UX-23: asks for the worker to send what waits once there is a signal, also with the app closed. False where the
+// browser has no Background Sync: the open app then is the only sender.
+export async function sendInBackground() {
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    if (!registration?.sync || !navigator.locks) return false;
+    await registration.sync.register("rg-outbox");
+    return true;
+  } catch {
+    return false; // switched off by the owner or the browser
+  }
+}
+
 // Asks the browser not to evict this phone's saved work under storage pressure.
 export async function persist() {
   if (!navigator.storage?.persist) return false;

@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import decisions, hook, pair, ready, release_held, wait_for
+from tests.phone_e2e.harness import (
+    SET_WAITING,
+    decisions,
+    hook,
+    pair,
+    ready,
+    release_held,
+    wait_for,
+)
 from tests.review_gateway_service.rating_samples import choice_task
 
 HEAD = "1" * 40
@@ -124,13 +132,11 @@ ENTRY = {"library_id": "lib", "sha256": "a" * 64, "verdict": "keep", "favorite":
 
 
 def seed(phone, unsent: int, rejected: int) -> None:
-    """Put entries in the phone's two lists, as another tab would, and let the page notice."""
+    """Put entries in the phone's two lists, and let the page notice."""
     entries = lambda name, n: [{**ENTRY, "idempotency_key": f"{name}-{i}"} for i in range(n)]  # noqa: E731
     phone.evaluate(
-        "([u, r]) => { localStorage.setItem('rg.unsent', JSON.stringify(u));"
-        " localStorage.setItem('rg.rejected', JSON.stringify(r));"
-        " window.dispatchEvent(new Event('storage')); }",
-        [entries("u", unsent), entries("r", rejected)],
+        SET_WAITING,
+        {"rg.unsent": entries("u", unsent), "rg.rejected": entries("r", rejected)},
     )
 
 

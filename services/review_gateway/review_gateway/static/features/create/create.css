@@ -72,3 +72,11 @@
 .from-head img { width: 4rem; height: 4rem; object-fit: cover; border-radius: 0.5rem; }
 .from-choices { display: flex; flex-direction: column; gap: var(--s2); }
 .from-choices .create-card { margin: 0; }
+
+/* PHONE-UX-18C: the row's two links, and Create > Recent. */
+.pack-row-tools { display: flex; flex-wrap: wrap; column-gap: var(--s3); }
+.recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.recent-row { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s2); border: 1px solid var(--line); border-radius: 0.5rem; }
+.recent-row img { width: 4rem; height: 4rem; flex: none; object-fit: cover; border-radius: 0.5rem; }
+.recent-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.recent-body p { margin: 0 0 var(--s1); }

@@ -86,3 +86,4 @@ spandrel-extra-arches==0.2.0
 
 # profile: ideogram
 bitsandbytes==0.50.2
+peft==0.22.0

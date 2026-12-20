@@ -10,7 +10,7 @@ How to keep this true:
 
 ## 1. Scope and the canonical path
 
-This document covers everything between "a validated NJR exists" and "the runner is called": admission, the SQLite lifecycle authority, the runnable queue projection, the single worker thread, cancellation, shutdown, and the runtime layer that keeps a WebUI/Comfy/GPU failure from corrupting that lifecycle (process managers, identity, outage hold, GPU quarantine, transition policy, readiness projection). Compilers and the runner internals are out of scope (see `docs/Subsystems/Image/IMAGE_PIPELINE.md`).
+This document covers NJR admission, SQLite lifecycle, queue projections, workers, cancellation, shutdown and runtime safety.
 
 Authority: `AGENTS.md`, `docs/ARCHITECTURE_v2.6.md`. The path, with what each step is today:
 
@@ -36,7 +36,7 @@ Legal transitions are `_ALLOWED_TRANSITIONS` in `job_repository.py`: queued -> r
 - Tables `repository_metadata` (also the settings store), `jobs`, `legacy_imports`. A `CHECK` constraint restricts `status`; `REPOSITORY_SCHEMA_VERSION = 1` and a mismatch raises. There is no migration framework: any new status or column needs one (importer for old stores: `src/migrations/sqlite_job_importer.py`).
 - `record_job_submissions` commits a whole batch in one transaction; a job's identity must match its NJR snapshot (`_canonical_snapshot`). Callbacks fire only after commit.
 - `transition_job(candidate, status, expected_status=...)` is the durable commit point and never writes to its `candidate`: it reads the durable status inside the write transaction (a different status raises `JobStatusChanged` before any write, an illegal edge raises `InvalidLifecycleTransition`), resets progress/ETA in the *row* for terminal states, and returns the committed row read in the same transaction. When it returns the transition is committed; when it raises nothing was written. `update_progress` is guarded on `status = 'running'`.
-- `recover_interrupted_jobs` preserves marked serial attempts before ordinary recovery; other RUNNING rows become FAILED with `INTERRUPTED_RESTART_ACTION_REQUIRED`, never replayed. Normal local close still requeues (section 11.9). The disabled [150A foundation](../../work_packages/VIDEO-ADAPT-150A_serial_attempt_lifecycle.md) fences attempt writes/claims in this repository; its service has no production caller, transport or close integration.
+- On startup unmarked RUNNING rows become FAILED (`INTERRUPTED_RESTART_ACTION_REQUIRED`). Marked rows hold every claim, including malformed markers. [150C](../../work_packages/VIDEO-ADAPT-150C_startup_close.md) reconciles only with explicit readers before runner construction. Normal close detaches marked rows and requeues local work (11.9).
 - Settings keys in `repository_metadata`: `queue_paused`, `auto_run_enabled`, `gpu_dispatch_quarantine`.
 - Observers (`register_callback`, used by `JobHistoryService`) run synchronously inside `transition_job` and their exceptions are swallowed (`_emit`).
 

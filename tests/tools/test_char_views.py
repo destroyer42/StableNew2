@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from tools.qualification.char_views import clips, stills
@@ -97,3 +98,55 @@ def test_pass_rule_needs_all_three_conditions():
     assert not judged(5, 8, 7)  # under 9 of 12
     assert not judged(7, 9, 7)  # only 2 more
     assert not judged(6, 9, 6)  # not preferred more often
+
+
+def _handed_over(tmp_path: Path) -> tuple[Path, list[dict]]:
+    work = tmp_path / "w"
+    record = clips.hand_over(
+        PLAN,
+        _approved(tmp_path),
+        work=work,
+        source_root=tmp_path,
+        inbox_root=tmp_path / "inbox",
+    )
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"x")
+    artifact = {"diagnostics_descriptor": {"primary_artifact": {"primary_path": str(video)}}}
+    return work, [
+        {"job_id": job["job_id"], "status": "completed", "result": {"metadata": dict(artifact)}}
+        for job in record["jobs"]
+    ]
+
+
+def test_collect_writes_the_videos_without_the_warm_up(tmp_path):
+    work, rows = _handed_over(tmp_path)
+    videos, failed = clips.collect(
+        PLAN, work, read=lambda ids: rows, probe=lambda path: (544, 720, 81)
+    )
+    assert not failed
+    assert set(videos) == {clip.key for clip in plan_mod.clips_of(PLAN)}
+    assert json.loads((work / "VIDEOS.json").read_text(encoding="utf-8")) == videos
+
+
+def test_collect_waits_for_every_job(tmp_path):
+    work, rows = _handed_over(tmp_path)
+    rows[-1]["status"] = "queued"
+    with pytest.raises(plan_mod.Refused, match="1 of 25 jobs are not finished"):
+        clips.collect(PLAN, work, read=lambda ids: rows, probe=lambda path: (544, 720, 81))
+    assert not (work / "VIDEOS.json").exists()
+
+
+def test_collect_names_the_clips_that_failed(tmp_path):
+    work, rows = _handed_over(tmp_path)
+    rows[1] = {"job_id": rows[1]["job_id"], "status": "failed", "error_message": "out of memory"}
+    rows[2]["result"] = {}
+    videos, failed = clips.collect(
+        PLAN, work, read=lambda ids: rows, probe=lambda path: (544, 720, 81)
+    )
+    assert len(videos) == 22
+    assert sorted(why.split(":")[0] for why in failed.values()) == [
+        "failed",
+        "the job recorded no video file that still exists",
+    ]
+    _, failed = clips.collect(PLAN, work, read=lambda ids: rows, probe=lambda path: (544, 720, 80))
+    assert len(failed) == 24

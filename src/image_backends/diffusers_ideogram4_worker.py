@@ -25,6 +25,11 @@ if (
 ):  # isolated mode (-I) puts neither the script directory nor the repository on sys.path
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from src.image_backends.diffusers_ideogram4_lora_step import (  # noqa: E402
+    LORA_PACKAGE,
+    load_lora,
+    lora_from_request,
+)
 from src.image_backends.diffusers_ideogram4_profile import (  # noqa: E402
     IDEOGRAM4_PROFILE_LATEST,
     IDEOGRAM4_PROFILE_V1,
@@ -59,12 +64,8 @@ def _write_json(path: Path, document: Mapping[str, Any]) -> None:
     atomic_write_json(path, dict(document), ensure_ascii=False)
 
 
-def _missing_runtime() -> list[str]:
-    return [
-        name
-        for name in IDEOGRAM4_PROFILE_V1.runtime_packages
-        if importlib.util.find_spec(name) is None
-    ]
+def _missing_runtime(packages: tuple[str, ...]) -> list[str]:
+    return [name for name in packages if importlib.util.find_spec(name) is None]
 
 
 def default_loader() -> tuple[Any, LoaderClasses]:
@@ -132,13 +133,14 @@ def _settings(request: Mapping[str, Any]) -> GenerationSettings:
 def run_job(
     job_dir: Path,
     loader: LoaderFactory = default_loader,
-    missing_runtime: Callable[[], list[str]] = _missing_runtime,
+    missing_runtime: Callable[[tuple[str, ...]], list[str]] = _missing_runtime,
 ) -> int:
     """Execute the single job in ``job_dir``; returns the process exit code (a result is always written)."""
 
     try:
         request = json.loads((job_dir / REQUEST_FILE).read_text(encoding="utf-8"))
         settings = _settings(request)
+        lora = lora_from_request(request)
     except ResidencyRefusal as exc:
         _write_json(job_dir / RESULT_FILE, {"ok": False, "code": exc.code, "message": str(exc)})
         return EXIT_REFUSED
@@ -148,7 +150,8 @@ def run_job(
             {"ok": False, "code": CODE_REQUEST_INVALID, "message": str(exc)[:500]},
         )
         return EXIT_REFUSED
-    missing = missing_runtime()
+    packages = IDEOGRAM4_PROFILE_V1.runtime_packages + ((LORA_PACKAGE,) if lora else ())
+    missing = missing_runtime(packages)
     if missing:
         _write_json(
             job_dir / RESULT_FILE,
@@ -168,6 +171,7 @@ def run_job(
 
     torch: Any = None
     residency: StagedSwapResidency | None = None
+    applied: dict[str, Any] = {}
     try:
         torch, classes = loader()
         residency = StagedSwapResidency(
@@ -177,6 +181,7 @@ def run_job(
             revision=IDEOGRAM4_PROFILE_V1.revision,
             policy=IDEOGRAM4_PROFILE_V1.residency,
             progress=progress,
+            after_load=(lambda pipe: applied.update(load_lora(pipe, lora))) if lora else None,
         )
         torch.cuda.reset_peak_memory_stats()
         images = residency.run(settings)
@@ -207,7 +212,8 @@ def run_job(
                 "swap_seconds": residency.log.swap_seconds,
                 "max_resident_transformers": max(residency.log.resident_at_forward, default=0),
                 "memory": residency.peak_memory(),
-                "runtime": _runtime_versions(),
+                "runtime": _runtime_versions(packages),
+                **({"lora": applied} if lora else {}),
             },
         )
         return EXIT_OK
@@ -233,11 +239,11 @@ def run_job(
         return EXIT_FAILED
 
 
-def _runtime_versions() -> dict[str, str]:
+def _runtime_versions(packages: tuple[str, ...]) -> dict[str, str]:
     from importlib import metadata
 
     versions: dict[str, str] = {"python": sys.version.split()[0]}
-    for name in IDEOGRAM4_PROFILE_V1.runtime_packages:
+    for name in packages:
         try:
             versions[name] = metadata.version(name)
         except metadata.PackageNotFoundError:

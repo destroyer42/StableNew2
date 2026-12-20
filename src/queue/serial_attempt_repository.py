@@ -39,6 +39,26 @@ def has_serial_attempt(raw: str) -> bool:
     return isinstance(data, dict) and KEY in data
 
 
+def pending_attempt_ids(repository: JobRepository) -> frozenset[str]:
+    """Include malformed/future markers without parsing them into ordinary jobs."""
+    with repository._reader() as connection:
+        rows = connection.execute(
+            "SELECT job_id, execution_metadata FROM jobs WHERE status = 'running'"
+        )
+        return frozenset(
+            row["job_id"] for row in rows if has_serial_attempt(row["execution_metadata"])
+        )
+
+
+def owns_serial_attempt(repository: JobRepository, job_id: str) -> bool:
+    """A marked row must never enter local cancellation or close replay, even with a stale projection."""
+    with repository._reader() as connection:
+        row = connection.execute(
+            "SELECT execution_metadata FROM jobs WHERE job_id = ?", (job_id,)
+        ).fetchone()
+        return row is not None and has_serial_attempt(row["execution_metadata"])
+
+
 def _metadata(raw: str) -> dict[str, Any]:
     try:
         data = json.loads(raw)

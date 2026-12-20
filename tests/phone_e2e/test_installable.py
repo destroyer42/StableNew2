@@ -101,6 +101,9 @@ def test_the_app_is_installable_and_the_worker_controls_the_page(phone, gateway)
     assert (data["id"], data["start_url"], data["scope"]) == ("/", "/", "/")
     assert manifest["parsed"]["scope"] == f"{gateway.url}/"
     assert data["display"] == "standalone"
+    assert (
+        "orientation" not in data
+    )  # PHONE-UX-33: turning follows the phone's own rotation setting
     # Chromium's own installability verdict is not asserted: headless reports no problem even with no manifest.
     for icon in data["icons"]:
         size = phone.evaluate(

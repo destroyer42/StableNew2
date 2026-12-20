@@ -215,7 +215,7 @@ def test_a_recipe_fills_another_pictures_form_and_is_named_in_the_request(phone,
     expect(phone.locator(".sheet .setting-from")).to_have_text("from recipe")
     expect(phone.locator(".recipe-note")).to_contain_text("Filled from “Soft face”")
 
-    phone.get_by_role("button", name="Check the changes").click()
+    hook(phone, "flow.check").click()
     asked = wait_for(
         lambda: unanswered_with_settings(gateway), what="the rework with the recipe", page=phone
     )
@@ -417,7 +417,7 @@ def test_a_recipe_fills_the_waiting_sheet_while_the_pc_is_away(phone, gateway) -
     phone.get_by_role("button", name="Recipes (1) ▾").click()
     phone.locator(".recipe-pick", has_text="Soft face").click()
     expect(phone.get_by_label("Denoise", exact=True)).to_have_value("0.45")
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.later").click()
     expect(phone.locator('[data-hook="core.status-chip"]')).to_have_text(
         "Saved on this phone (1)"
     )  # review moves on, so its toast is replaced
