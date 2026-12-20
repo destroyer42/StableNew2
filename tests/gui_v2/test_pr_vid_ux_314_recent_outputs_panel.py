@@ -25,6 +25,7 @@ from src.video.recent_video_outputs import RecentVideoOutput
 from src.video.review_preview import PreviewResult
 from tests.helpers.make_video_313 import TI2V_ID, make_app, make_image, make_window
 from tests.helpers.video_review_211 import finish, new_repository, persist, video_result
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -286,7 +287,7 @@ def test_the_tab_reads_the_repository_only_when_shown_and_lists_a_finished_clip(
             tk_root.update()
         assert reads == []  # a hidden tab does not touch the repository
 
-        tab._on_tab_shown()  # what Tk does when the tab is mapped
+        drive(tab).on_tab_shown()  # what Tk does when the tab is mapped
         panel = tab.recent_outputs_panel
         assert _pump_until(tk_root, lambda: panel.session.loaded)
         assert reads and reads[0] != threading.get_ident()  # read on a worker

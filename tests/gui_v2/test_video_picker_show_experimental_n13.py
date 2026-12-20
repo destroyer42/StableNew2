@@ -8,6 +8,7 @@ import pytest
 
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from tests.helpers.make_video_313 import ANIMATE2_ID, RECOMMENDED_ID, make_app, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -26,7 +27,7 @@ def tab(tk_root, tmp_path):
 
 
 def _offered(tab) -> list[str]:
-    return [tab._workflow_label_to_id[label] for label in tab.workflow_combo["values"]]
+    return [drive(tab).workflow_label_to_id[label] for label in tab.workflow_combo["values"]]
 
 
 def test_show_experimental_is_off_and_the_arms_and_prompt_mode_are_not_offered(tab) -> None:

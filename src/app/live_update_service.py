@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 
 SOURCES = frozenset({"desktop", "remote"})
 HOLD_REASON = "live-update"
-#: An intent with no updater result after this long is abandoned, so it cannot block every later update.
+#: An intent with no updater result after this long (and no updater known to have ended) is abandoned, so it cannot block every later update.
 STALE_INTENT_SECONDS = 1800.0
 
 
@@ -74,6 +74,7 @@ class LiveUpdateService:
         rate_limit_seconds: float = 600.0,
         poll_seconds: float = 5.0,
         git_lock: threading.Lock | None = None,
+        updater_alive: Callable[[str], bool] = lu.updater_alive,
     ) -> None:
         self.store = store
         self.repo_root = Path(repo_root)
@@ -82,6 +83,7 @@ class LiveUpdateService:
         self._busy = busy
         self._launch = launch_updater
         self._pid = int(pid)
+        self._updater_alive = updater_alive
         self._clock = clock
         self._sleep = sleep
         self._max_wait = float(max_wait_seconds)
@@ -187,8 +189,9 @@ class LiveUpdateService:
             )
 
         now = self._clock()
+        update_id = uuid.uuid4().hex
         intent = {
-            "update_id": uuid.uuid4().hex,
+            "update_id": update_id,
             "source": source,
             "record_id": record_id,
             "old_sha": check.old_sha,
@@ -200,10 +203,17 @@ class LiveUpdateService:
         }
         self.phase = "starting the updater"
         try:
+            for name in ("progress.json", "result.json", "started.json"):
+                self.store.remove(name)  # nothing left by an earlier attempt answers for this one
             self.store.write("intent.json", intent)
             self._launch(
                 lu.UpdaterLaunch(
-                    self.repo_root, self.store.directory, self._pid, check.old_sha, check.target_sha
+                    self.repo_root,
+                    self.store.directory,
+                    self._pid,
+                    check.old_sha,
+                    check.target_sha,
+                    update_id,
                 )
             )
         except (OSError, ValueError) as error:
@@ -211,7 +221,13 @@ class LiveUpdateService:
             self._release()
             log.warning("Live update: the updater could not be started: %s", error)
             return self._refused(
-                source, record_id, lu.UPDATER_FAILED, check.old_sha, check.target_sha, str(error)
+                source,
+                record_id,
+                lu.UPDATER_FAILED,
+                check.old_sha,
+                check.target_sha,
+                str(error),
+                update_id=update_id,
             )
         log.info(
             "Live update: restarting to move %s -> %s", check.old_sha[:12], check.target_sha[:12]
@@ -241,6 +257,7 @@ class LiveUpdateService:
         old_sha: str = "",
         target_sha: str = "",
         detail: str = "",
+        update_id: str = "",
     ) -> dict[str, Any]:
         receipt = {
             "source": source,
@@ -253,6 +270,8 @@ class LiveUpdateService:
             "detail": detail,
             "finished_at": _utc(self._clock()),
         }
+        if update_id:
+            receipt["update_id"] = update_id
         previous = self.store.read("last_result.json") or {}
         if "restart_at" in previous:
             receipt["restart_at"] = previous["restart_at"]  # the rate limit counts restarts only
@@ -272,9 +291,12 @@ class LiveUpdateService:
         detail: str = "",
         *,
         record: bool = True,
+        update_id: str = "",
     ) -> Outcome:
         if record:
-            self._record(source, record_id, "refused", reason, old_sha, target_sha, detail)
+            self._record(
+                source, record_id, "refused", reason, old_sha, target_sha, detail, update_id
+            )
         log.info("Live update refused: %s", reason)
         return Outcome("refused", reason, old_sha, target_sha, detail)
 
@@ -302,10 +324,14 @@ class LiveUpdateService:
         intent = self.store.read("intent.json")
         if intent is None:
             return None
+        update_id = intent.get("update_id")
+        progress = self.store.read("progress.json") or {}
+        # Asked before the result is read: an updater that has just ended has already written it.
+        ended = progress.get("update_id") == update_id and not self._updater_alive(str(update_id))
         result = self.store.read("result.json")
-        if result is None or result.get("update_id") != intent.get("update_id"):
+        if result is None or result.get("update_id") != update_id:
             restart_at = intent.get("restart_at")
-            if (
+            if not ended and (
                 not isinstance(restart_at, int | float)
                 or self._clock() - restart_at < STALE_INTENT_SECONDS
             ):
@@ -314,12 +340,13 @@ class LiveUpdateService:
                 "status": "refused",
                 "reason": lu.UPDATER_LOST,
                 "new_sha": "",
+                "detail": f"last step reported: {progress.get('phase')}" if ended else "",
                 "finished_at": _utc(self._clock()),
             }
         receipt = {**intent, **result}
         receipt.pop("pid", None)
         self.store.write("last_result.json", receipt)
-        for name in ("result.json", "started.json", "intent.json"):
+        for name in ("progress.json", "result.json", "started.json", "intent.json"):
             self.store.remove(name)
         log.info(
             "Live update result: %s %s (%s -> %s)",

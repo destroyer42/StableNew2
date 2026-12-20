@@ -130,6 +130,7 @@ from src.video.motion_rerun import (
     sha256_verifier,
 )
 from src.video.rife_runtime import find_rife_executable
+from src.video.scene_prompt_clean import clip_scene_from_picture_prompt, terms_of
 from src.video.video_workflow_intent import WARNING_SURFACE_FIELD
 from src.video.wan_helper_loras import HELPER_LORAS_KEY, helper_slots
 from src.video.workflow_frame_count import frame_count_policy
@@ -488,7 +489,21 @@ def _make_shown(
 
 
 def _image_prompt(context: ControlContext, path: Path) -> str:
-    return " ".join(str(context.host.image_baseline(path).get("prompt") or "").split())
+    """The picture's prompt as a clip scene: no ``<lora:>`` tags, weights, brackets, embedding names or global tail."""
+
+    baseline = context.host.image_baseline(path)
+    config = baseline.get("config")
+    config = config if isinstance(config, Mapping) else {}
+    drop = [
+        *terms_of(str(config.get("global_positive_prompt") or "")),
+        *terms_of(str(baseline.get("global_positive_prompt") or "")),
+    ]
+    for pair in baseline.get("positive_embeddings") or ():
+        if isinstance(pair, (list, tuple)) and pair:
+            drop.append(str(pair[0]))
+        elif isinstance(pair, str):
+            drop.append(pair)
+    return clip_scene_from_picture_prompt(str(baseline.get("prompt") or ""), drop)
 
 
 # -- Again with changes ------------------------------------------------------------------------------------------------

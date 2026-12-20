@@ -259,9 +259,29 @@ def test_eta_uses_recent_history_and_says_where_each_part_came_from(harness: Har
     assert plan.eta_seconds == 360.0 and plan.eta_jobs_from_history == 4
     assert "about 6 min" in plan.summary_lines()[1]
 
-    defaults = harness.plan(_request())
-    assert defaults.eta_jobs_from_history == 0 and defaults.eta_seconds == 4 * 30.0
-    assert any("per-stage defaults" in line for line in defaults.summary_lines())
+    unknown = harness.plan(_request())
+    assert unknown.eta_jobs_from_history == 0 and unknown.eta_seconds is None
+    assert "Estimated time: unknown" in unknown.summary_lines()[1]
+    assert "No time estimate: no similar recent runs." in unknown.summary_lines()
+
+
+def test_eta_leaves_out_jobs_without_history_like_the_queue_chip(harness: Harness):
+    """QUEUE-BATCH-ETA-DEFAULTS: a job with no similar run adds nothing, as in the queue's own total."""
+
+    class Stats:
+        def __init__(self) -> None:
+            self.asked = 0
+
+        def estimate_for_facts(self, _facts):  # type: ignore[no-untyped-def]
+            self.asked += 1
+            return (90.0, False) if self.asked == 1 else None
+
+        def get_estimate_for_chain(self, _chain):  # type: ignore[no-untyped-def]
+            raise AssertionError("the chip does not fall back to the chain either")
+
+    plan = harness.plan(_request(), stats=Stats())
+    assert plan.eta_seconds == 90.0 and plan.eta_jobs_from_history == 1
+    assert any("covers 1 of 4 job(s)" in line for line in plan.summary_lines())
 
 
 def test_request_problems_and_default_name():

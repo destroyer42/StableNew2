@@ -25,7 +25,7 @@ from src.video.driving_video_inspection import DrivingVideoFacts
 from src.video.motion_intent import MOTION_INTENT_FIELD
 from src.video.motion_source_plan import SCHEMA, motion_source_contract
 from tests.helpers.make_video_313 import ANIMATE2_ID, make_app, make_image, make_window
-from tests.helpers.video_tab_driver import drive
+from tests.helpers.video_tab_driver import drive, drive_part
 
 pytestmark = pytest.mark.gui
 
@@ -106,7 +106,7 @@ def env(tk_root, tmp_path, monkeypatch):
     app.main_window = make_window(tab)
     runner = _ManualRunner()
     drive(tab).driver_host._runner = runner
-    tab.motion_prep_panel._runner = runner
+    drive_part(tab.motion_prep_panel).runner = runner
     # ALIGN-DEFAULT: Queue lines the movement up by itself; these tests are about everything else.
     tab.alignment_host.session.set_queue_unaligned(True)
     clip = tmp_path / "walk.mp4"
@@ -210,7 +210,7 @@ def test_a_driver_clip_is_queued_in_under_five_steps_with_no_frame_counts_shown(
     assert not offending, offending
     assert not tab.frame_count_frame.winfo_manager()  # the raw length list is for the other tasks
     assert not tab.advanced_section.is_expanded()
-    assert not tab.motion_readiness_panel._relevant
+    assert not drive_part(tab.motion_readiness_panel).relevant
 
 
 def test_queue_waits_while_the_driver_is_being_read_or_prepared(env):
@@ -282,7 +282,7 @@ def test_presets_set_the_motion_controls_and_keep_the_operators_edits(env):
     values = tab.workflow_controls_panel.get_values()
     assert values["pose_strength"] == "1" and values["pose_prompt"].startswith("walks")
 
-    tab.workflow_controls_panel._vars["pose_strength"].set("1.4")  # the operator's own
+    drive_part(tab.workflow_controls_panel).vars["pose_strength"].set("1.4")  # the operator's own
     tab.motion_intent_panel.choose_preset("Dance")
     env.runner.drain()
     assert tab.workflow_controls_panel.get_values()["pose_strength"] == "1.4"

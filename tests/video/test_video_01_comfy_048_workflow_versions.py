@@ -10,6 +10,7 @@ from src.video import workflow_registry
 from src.video.storyboard_motion import MotionTake, new_take_workflow
 from src.video.wan_helper_loras import HELPER_WORKFLOWS
 from src.video.workflow_catalog_comfy_048 import (
+    COMFY_048_OWNER_APPROVED,
     COMFY_048_REVISION,
     COMFY_048_VALIDATED,
     COMFY_048_VERSION,
@@ -80,7 +81,10 @@ def test_only_identity_provenance_governance_and_picker_flag_differ(
     new = asdict(REGISTRY.get_offerable(workflow_id, version))
     ran = (workflow_id, version) in COMFY_048_VALIDATED
     # A copy that ran keeps its base's governance (an approved base has an approved copy); one that did not is experimental.
-    assert new["governance_state"] == (old["governance_state"] if ran else "experimental")
+    approved_by_owner = (workflow_id, version) in COMFY_048_OWNER_APPROVED
+    assert new["governance_state"] == (
+        "approved" if approved_by_owner else old["governance_state"] if ran else "experimental"
+    )
     assert new["pinned_revision"] == f"catalog:{workflow_id}@{version}"
     assert new["backend_defaults"].pop("picker_default") is False
     old["backend_defaults"].pop("picker_default", None)

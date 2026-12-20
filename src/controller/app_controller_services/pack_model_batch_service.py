@@ -39,7 +39,6 @@ from src.controller.app_controller_services.pack_model_batch_recipes import (
 from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.pipeline.job_facts import facts_of
 from src.pipeline.policy_warnings import PolicyWarning, pending_warnings, with_provenance_metadata
-from src.services.duration_stats_service import STAGE_FALLBACK_SECONDS
 from src.utils.checkpoint_identity import checkpoint_key
 
 log = logging.getLogger(__name__)
@@ -48,7 +47,6 @@ BATCH_METADATA_KEY = "batch"
 BATCH_SCHEMA = "stablenew.batch.v1"
 #: Above this many images the summary adds a size line (warn, don't block: Queue stays enabled).
 LARGE_BATCH_IMAGES = 500
-_DEFAULT_STAGE_SECONDS = 30.0
 
 CompileEntries = Callable[[list[PackJobEntry]], list[Any]]
 
@@ -132,7 +130,7 @@ class BatchPlan:
     request: BatchRequest
     cells: tuple[BatchCell, ...]
     warnings: tuple[PolicyWarning, ...] = ()
-    eta_seconds: float = 0.0
+    eta_seconds: float | None = None  # only what recent runs say; None when they say nothing
     eta_jobs_from_history: int = 0
     recipes: Mapping[str, ModelRecipe] = field(default_factory=dict)
 
@@ -152,25 +150,26 @@ class BatchPlan:
     def queueable(self) -> bool:
         return self.jobs > 0
 
+    def _time_words(self) -> str:
+        return "unknown" if self.eta_seconds is None else format_duration(self.eta_seconds)
+
     def summary_lines(self) -> list[str]:
         request = self.request
         lines = [
             f'Batch "{request.name}": {len(request.pack_ids)} pack(s) x {len(request.models)} model(s) = '
             f"{len(self.cells)} combination(s)",
-            f"Jobs: {self.jobs}    Images: {self.images}    Estimated time: {format_duration(self.eta_seconds)}",
+            f"Jobs: {self.jobs}    Images: {self.images}    Estimated time: {self._time_words()}",
         ]
         if self.jobs:
             if self.eta_jobs_from_history == self.jobs:
-                lines.append("Time estimate from recent runs with the same stages.")
+                lines.append("Time estimate from similar recent runs.")
             elif self.eta_jobs_from_history:
                 lines.append(
-                    f"Time estimate: {self.eta_jobs_from_history} of {self.jobs} job(s) from recent runs with the "
-                    "same stages; the rest use per-stage defaults."
+                    f"Time estimate covers {self.eta_jobs_from_history} of {self.jobs} job(s); the rest have no "
+                    "similar recent run, so their time is not in it."
                 )
             else:
-                lines.append(
-                    "Time estimate uses per-stage defaults (no recent runs with the same stages)."
-                )
+                lines.append("No time estimate: no similar recent runs.")
         if self.images > LARGE_BATCH_IMAGES:
             lines.append(
                 f"This is a large batch ({self.images} images). It still queues as one batch."
@@ -322,31 +321,31 @@ def collect_warnings(records: Iterable[Any]) -> tuple[PolicyWarning, ...]:
     return tuple(found.values())
 
 
-def estimate_seconds(records: Iterable[Any], stats: Any = None) -> tuple[float, int]:
-    """Summed per-job estimate and how many jobs it took from recent history (the Queue's ETA source)."""
+def estimate_seconds(records: Iterable[Any], stats: Any = None) -> tuple[float | None, int]:
+    """Summed estimate of the jobs with similar recent runs, and how many those are. No history adds nothing.
 
-    total = 0.0
-    from_history = 0
-    for record in records:
+    The queue chip's rule (``job_summary_contract.estimate_job``): never an invented number, ``None`` without any.
+    """
+
+    found = [
+        seconds for record in records if (seconds := _history_seconds(record, stats)) is not None
+    ]
+    return (sum(found) if found else None), len(found)
+
+
+def _history_seconds(record: Any, stats: Any) -> float | None:
+    if stats is None:
+        return None
+    try:
+        by_facts = getattr(stats, "estimate_for_facts", None)
+        if callable(by_facts):
+            match = by_facts(facts_of(record))  # QUEUE-JOB-DETAILS
+            return None if match is None else float(match[0])
         chain = tuple(getattr(record, "stage_chain_labels", ()) or ("txt2img",))
-        estimate = None
-        if stats is not None:
-            try:
-                by_facts = getattr(stats, "estimate_for_facts", None)
-                found = (
-                    by_facts(facts_of(record)) if callable(by_facts) else None
-                )  # QUEUE-JOB-DETAILS
-                estimate = found[0] if found is not None else stats.get_estimate_for_chain(chain)
-            except Exception:  # noqa: BLE001 - an unreadable history estimate falls back to defaults
-                estimate = None
-        if estimate is not None:
-            from_history += 1
-            total += float(estimate)
-        else:
-            total += sum(
-                STAGE_FALLBACK_SECONDS.get(stage.lower(), _DEFAULT_STAGE_SECONDS) for stage in chain
-            )
-    return total, from_history
+        seconds = stats.get_estimate_for_chain(chain)
+        return None if seconds is None else float(seconds)
+    except Exception:  # noqa: BLE001 - an unreadable history gives no number
+        return None
 
 
 def build_plan(

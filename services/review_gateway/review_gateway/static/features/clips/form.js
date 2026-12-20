@@ -18,10 +18,38 @@ export const selectBox = (label, options) =>
 // One line of plain text: the PC refuses control characters, so they never leave the phone.
 export const cleanLine = (value) => value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
 
-export const wordsInput = (label, placeholder, max, long = false) => {
-  const input = el(long ? "textarea" : "input", { "aria-label": label, placeholder, maxlength: String(max), autocomplete: "off" });
+// The longest motion words Make Video, Again and Continue take (the PC's MOTION_PHRASE_MAX).
+export const MOTION_MAX = 1000;
+
+// Counted the way the PC counts it: one line of plain text.
+export const wordCount = (input) => cleanLine(input.value).length;
+
+// ``warn``: no silent cut at the limit. A text over it is said, with its length, under the box; ``problem()`` names it.
+export const wordsInput = (label, placeholder, max, long = false, warn = false) => {
+  const input = el(long ? "textarea" : "input", { "aria-label": label, placeholder, autocomplete: "off" });
+  if (!warn) input.maxLength = max;
   if (long) input.rows = 3;
+  if (warn) {
+    const note = el("p", { class: "muted", role: "status", hook: "clips.too-long" });
+    note.hidden = true;
+    const show = () => {
+      const size = wordCount(input);
+      note.hidden = size <= max;
+      note.textContent = size > max ? `${label}: ${size} characters, ${size - max} over the ${max} limit. Shorten it; nothing is cut for you.` : "";
+      if (!note.parentNode && input.parentNode) input.after(note);
+    };
+    input.addEventListener("input", show);
+    input.problem = () => (wordCount(input) > max ? `${label} is ${wordCount(input)} characters; the limit is ${max}. Shorten it.` : "");
+    input.recount = show;
+  }
   return input;
+};
+
+// A form's settings with any text over its limit left out, so a recipe never keeps cut text.
+export const withoutOver = (settings, ...boxes) => {
+  const kept = { ...settings };
+  for (const [key, box] of boxes) if (box.problem?.()) delete kept[key];
+  return kept;
 };
 
 // One of several, as buttons: [[value, text]]. ``value()`` is the chosen one.
@@ -215,7 +243,9 @@ export const put = (settings, key, value) => {
 export const negativeBox = (placeholder) => (recipesEditable() ? wordsInput("Negative prompt", placeholder, 2000, true) : null);
 
 // A sheet's request: its settings, the confirmation, and the variants asked for (or a problem to say first).
-export function ready(settings, tries, attest) {
+export function ready(settings, tries, attest, ...boxes) {
+  const over = boxes.map((box) => box.problem?.()).find(Boolean);
+  if (over) return { problem: over };
   const confirmed = attest.settings();
   if (confirmed.problem) return confirmed;
   const key = tries.key();

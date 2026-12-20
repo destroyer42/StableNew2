@@ -41,7 +41,7 @@ from src.video import video_workflow_njr_builder as builder
 from src.video.driving_video_inspection import PreviewFrame
 from src.video.motion_alignment_lineup import LineUp
 from src.video.workflow_catalog_wan_animate2 import WAN_ANIMATE2_DRIVE_ID
-from tests.helpers.video_tab_driver import drive
+from tests.helpers.video_tab_driver import drive, drive_part
 
 TI2V_ID = "wan22_ti2v_5b_i2v_v1"
 FFMPEG = resolve_ffmpeg_executable()
@@ -410,7 +410,7 @@ def _tab(
     drive(tab).set_text(tab.prompt_text, "A person in a studio, camera locked")
     panel = tab.motion_prep_panel
     runner = _ManualRunner()
-    panel._runner = runner
+    drive_part(panel).runner = runner
     return tab, panel, runner, service, messages, clip
 
 
@@ -457,7 +457,7 @@ def test_a_failed_preparation_does_not_admit_a_job(tk_root, tmp_path, monkeypatc
     tab, panel, runner, service, messages, _clip = _tab(
         tk_root, tmp_path, monkeypatch
     )  # not a video
-    panel._on_prepare()
+    drive_part(panel).on_prepare()
     assert len(runner.jobs) == 1 and panel.last_view.state == STATE_RUNNING
     runner.drain()
 
@@ -469,7 +469,7 @@ def test_a_failed_preparation_does_not_admit_a_job(tk_root, tmp_path, monkeypatc
     assert messages.errors and "Motion source preparation failed" in messages.errors[-1]
     assert "Use original video" in messages.errors[-1]
     # Choosing the original video is an explicit, visible decision; then the job is admitted as before.
-    panel._on_clear()
+    drive_part(panel).on_clear()
     line_up = tab.alignment_host._runner = _ManualRunner()
     drive(tab).submit()
     line_up.drain()
@@ -479,11 +479,11 @@ def test_a_failed_preparation_does_not_admit_a_job(tk_root, tmp_path, monkeypatc
 @pytest.mark.gui
 def test_a_running_or_cancelled_preparation_does_not_admit_a_job(tk_root, tmp_path, monkeypatch):
     tab, panel, runner, service, messages, _clip = _tab(tk_root, tmp_path, monkeypatch)
-    panel._on_prepare()
+    drive_part(panel).on_prepare()
     drive(tab).submit()
     assert service.calls == [] and "still running" in messages.errors[-1]
 
-    panel._on_cancel()
+    drive_part(panel).on_cancel()
     runner.drain()  # the worker sees the cancel before it starts any process
     assert panel.last_view.state == STATE_CANCELLED and panel.last_view.status.endswith(
         "Nothing was kept."
@@ -498,11 +498,11 @@ def test_a_running_or_cancelled_preparation_does_not_admit_a_job(tk_root, tmp_pa
 @pytest.mark.gui
 def test_batch_and_experiment_forms_carry_the_same_block(tk_root, tmp_path, monkeypatch):
     tab, panel, runner, service, _messages, clip = _tab(tk_root, tmp_path, monkeypatch)
-    panel._on_prepare()
+    drive_part(panel).on_prepare()
     runner.drain()  # fails: the clip is not a video
     form = drive(tab).read_batch_form()
     assert "failed" in form[BLOCKED_FIELD]
-    source, experiment_form = tab.experiment_panel._read_form()
+    source, experiment_form = drive_part(tab.experiment_panel).read_form()
     assert BLOCKED_FIELD in experiment_form
 
     controller = drive(tab).experiment_controller()
@@ -527,9 +527,9 @@ def test_batch_and_experiment_forms_carry_the_same_block(tk_root, tmp_path, monk
 @pytest.mark.gui
 def test_closing_the_tab_cancels_a_running_preparation(tk_root, tmp_path, monkeypatch):
     tab, panel, runner, *_ = _tab(tk_root, tmp_path, monkeypatch)
-    panel._on_prepare()
+    drive_part(panel).on_prepare()
     [(_name, work, on_done)] = runner.jobs
-    event = panel._session._inflight.cancel
+    event = drive_part(panel).session._inflight.cancel
     tab.destroy()
     assert event.is_set()  # the preparation is told to stop
     on_done(work())  # its late completion arrives after teardown: no Tk error, nothing applied
@@ -548,15 +548,15 @@ def test_prepare_preview_and_queue_use_the_same_file_end_to_end(tk_root, tmp_pat
     panel.start_var.set("0.4")
     panel.convert_var.set(True)
 
-    panel._on_prepare()
+    drive_part(panel).on_prepare()
     runner.drain()
     view = panel.last_view
     assert view.state == STATE_READY, view.status
-    assert len(view.frames) == 3 and len(panel._thumb_labels) == 3
+    assert len(view.frames) == 3 and len(drive_part(panel).thumb_labels) == 3
     assert any("Enters: wan_animate2_drive_i2v_v1 1.6.0" in line for line in view.identity_lines)
     assert any("converted from 30 fps to 24 fps" in line for line in view.explanation_lines)
 
-    record = panel._session.submission_fields()[PREPARED_FIELD]
+    record = drive_part(panel).session.submission_fields()[PREPARED_FIELD]
     # ALIGN-DEFAULT: Queue tries to line the movement up; when that fails, the prepared file still runs.
     failed = LineUp("failed_fallback", reason="No person.")
     monkeypatch.setattr(alignment_host, "line_up", lambda *_args, **_kwargs: failed)
@@ -589,7 +589,7 @@ def test_preparation_runs_off_the_tk_thread_and_renders_on_it(tk_root, tmp_path,
     )
     _make_clip(clip, frames=60)
     tab.pose_video_var.set(str(clip))
-    panel._runner = None  # the real ThreadRegistry worker + TkUiDispatcher marshal
+    drive_part(panel).runner = None  # the real ThreadRegistry worker + TkUiDispatcher marshal
     main = threading.get_ident()
     seen: dict[str, list[int]] = {"worker": [], "render": []}
     controller = drive(tab).experiment_controller()
@@ -607,9 +607,9 @@ def test_preparation_runs_off_the_tk_thread_and_renders_on_it(tk_root, tmp_path,
         original_render()
 
     panel.render = traced_render
-    panel._on_prepare()
+    drive_part(panel).on_prepare()
     deadline = time.monotonic() + 60
-    while panel._session.busy and time.monotonic() < deadline:
+    while drive_part(panel).session.busy and time.monotonic() < deadline:
         tk_root.update()
         time.sleep(0.01)
     tk_root.update()
