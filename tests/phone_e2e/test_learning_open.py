@@ -10,7 +10,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import wait_for
+from tests.phone_e2e.harness import hook, wait_for
 from tests.phone_e2e.sizes import PHONE
 from tests.phone_e2e.test_learned import (
     card,
@@ -168,7 +168,7 @@ def test_send_all_shows_the_pcs_summary_and_is_confirmed_once(phone, gateway) ->
     gateway.acknowledge(prepared["record_id"], receipt={"action_summary": shown})
     expect(phone.get_by_text("Sends 1 experiment(s) to To rate.")).to_be_visible()
 
-    phone.get_by_role("button", name="Confirm").click()
+    hook(phone, "flow.go").click()
     confirmed = latest(gateway, "learned", "confirm", phone)
     gateway.acknowledge(
         confirmed["record_id"],
@@ -203,7 +203,7 @@ def test_closing_an_experiment_that_awaits_ratings_is_confirmed_on_the_pcs_summa
     )
     gateway.acknowledge(prepared["record_id"], receipt={"action_summary": shown})
     expect(phone.get_by_text("Closes it unrated: insufficient evidence")).to_be_visible()
-    phone.get_by_role("button", name="Confirm").click()
+    hook(phone, "flow.go").click()
     confirmed = latest(gateway, "learned", "confirm", phone)
     assert set(confirmed["control_request"]["params"]) == {
         "step",
@@ -233,7 +233,7 @@ def test_a_close_never_waits_for_an_away_pc(phone, gateway) -> None:
     row(phone, 3).get_by_role("button", name="Close…").click()
 
     expect(phone.get_by_text("The PC cannot be reached now.")).to_be_visible()
-    expect(phone.get_by_role("button", name="Wait for the PC")).to_have_count(0)
+    expect(hook(phone, "flow.later")).to_have_count(0)
 
 
 def test_rate_on_phone_may_wait_for_an_away_pc(phone, gateway) -> None:
@@ -243,7 +243,7 @@ def test_rate_on_phone_may_wait_for_an_away_pc(phone, gateway) -> None:
 
     row(phone, 1).get_by_role("button", name="Rate on phone").click()
     expect(phone.get_by_text("The PC cannot be reached now.")).to_be_visible()
-    phone.get_by_role("button", name="Wait for the PC").click()
+    hook(phone, "flow.later").click()
 
     phone.unroute("**/api/controls")
     phone.evaluate("window.dispatchEvent(new Event('online'))")
@@ -268,7 +268,7 @@ def test_a_stale_list_is_refused_in_the_pcs_words(phone, gateway) -> None:
     )
 
     expect(phone.get_by_text(f"Not done. {why}")).to_be_visible()
-    expect(phone.get_by_role("button", name="Confirm")).to_have_count(0)
+    expect(hook(phone, "flow.go")).to_have_count(0)
 
 
 def test_a_close_made_from_the_phone_is_listed_and_undone_in_one_tap(phone, gateway) -> None:

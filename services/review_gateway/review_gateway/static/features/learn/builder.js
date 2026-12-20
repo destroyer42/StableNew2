@@ -5,6 +5,7 @@
 
 import { section } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { checkButton } from "../../core/flow.js";
 import { isStageGroup, membersOf, stageLabels } from "../../core/groups.js";
 import { mediaUrl } from "../../core/media.js";
 import { askTest } from "./ask.js";
@@ -191,7 +192,7 @@ export function openTest(item, refusal = "", chosen = {}) {
     error,
     el("div", { class: "sheet-actions" }, [
       el("button", { type: "button", text: "Close", onclick: closeSheet }),
-      el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: send }),
+      checkButton(send),
     ]),
   );
   draw();

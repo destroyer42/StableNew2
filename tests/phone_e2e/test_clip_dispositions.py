@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import ready, release_held, wait_for
+from tests.phone_e2e.harness import hook, ready, release_held, wait_for
 from tests.phone_e2e.test_clip_lab import publish_engines
 from tests.phone_e2e.test_clip_review import (
     RATING_LISTS,
@@ -197,7 +197,7 @@ def test_again_is_a_keep_into_the_again_lane_and_opens_its_sheet_and_queues_noth
 
     sheet.get_by_role("button", name="Again with changes", exact=True).click()
     phone.get_by_label("Seed", exact=True).select_option("same")
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
 
     prepared = wait_for(
         lambda: requests(gateway, "action_request", "prepare"), what="the Again prepare"

@@ -175,7 +175,7 @@ def test_the_star_saves_the_sheets_words_after_the_pcs_summary(phone, gateway) -
         "warnings": [],
     }
     gateway.acknowledge(prepare["record_id"], receipt={"action_summary": summary})
-    phone.get_by_role("button", name="Save", exact=True).click()
+    hook(phone, "flow.go").click()
     (confirm,) = wait_for(
         lambda: controls(gateway, "recipe_save", "confirm"), what="the save's confirm"
     )

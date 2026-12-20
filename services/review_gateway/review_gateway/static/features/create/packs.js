@@ -1,13 +1,15 @@
 // The Prompt packs card on Create, the packs screen and one pack's screen: its rows to pick, a row's words to change for this run, the run's
 // settings and the job count. The rows and settings are the PC's catalog sections; the PC checks everything again.
 
+import { pcAway } from "../../core/ask.js";
 import { refreshSection, section, settingsFor } from "../../core/catalog.js";
-import { settingFields } from "../../core/controls.js";
+import { remember, settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet, show } from "../../core/dom.js";
+import { checkName, optionsLine, stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
-import { MAX_JOBS, askRun, pcAway, queueLater } from "./run.js";
+import { MAX_JOBS, askRun, queueLater } from "./run.js";
 import { unitFields, unitWords, unitsParam } from "./units.js";
 import { rowCount, variationFields } from "./variations.js";
 
@@ -256,13 +258,17 @@ function draw(pack, rows, state, away) {
   const adjust = settingFields(descriptors, state.values, {
     changed: () => {
       if (adjust) state.values = adjust.read();
-      count.textContent = countText(state, adjust, meta);
+      changed();
     },
     context: { action: "run_pack" },
   });
   if (adjust) desktopWording(adjust.node);
   const count = el("p", { class: "pack-count", "aria-live": "polite" });
-  const changed = () => (count.textContent = countText(state, adjust, meta));
+  const options = el("p", { class: "muted", hook: "create.options" });
+  const changed = () => {
+    count.textContent = countText(state, adjust, meta);
+    options.textContent = adjust ? optionsLine("run_pack", descriptors, adjust.read()) : "";
+  };
   const redraw = () => draw(pack, rows, state, away);
   const error = el("p", { class: "error", role: "alert" });
   const pick = (all) => () => {
@@ -273,8 +279,9 @@ function draw(pack, rows, state, away) {
     const found = paramsOf(state, adjust, meta);
     error.textContent = found.problem || "";
     if (found.problem) return;
+    remember("run_pack", found.params.settings || {});
     if (away) queueLater(pack, found.params);
-    else askRun(pack, found.params, (refusal) => (error.textContent = refusal || ""), () => queueLater(pack, found.params));
+    else askRun(pack, found.params, (text) => (error.textContent = text));
   };
   const list = section("packs");
   const asOf = list?.received_at ? ` · updated ${ago(list.received_at, new Date().toISOString())}` : "";
@@ -282,6 +289,7 @@ function draw(pack, rows, state, away) {
   show(
     pack.label,
     true,
+    stepLine(0, { away }),
     el("p", { class: "muted", text: `${plural(pack.row_count, "row")}${asOf}` }),
     pack.rows.length < pack.row_count
       ? el("p", { class: "muted", text: `The first ${pack.rows.length} rows can be run from the phone.` })
@@ -291,10 +299,10 @@ function draw(pack, rows, state, away) {
       el("button", { type: "button", text: "No rows", onclick: pick(false) }),
     ]),
     el("div", { class: "pack-rows" }, rows.map((row) => rowNode(pack, row, state, changed, redraw))),
-    adjust ? el("div", { class: "pack-settings" }, [adjust.node]) : null,
+    adjust ? el("div", { class: "pack-settings" }, [adjust.node, options]) : null,
     count,
-    away ? el("p", { class: "muted", text: "The PC is away: it checks this when it is back and queues it with any warnings." }) : null,
+    away ? el("p", { class: "muted", text: t("flow.away") }) : null,
     error,
-    el("button", { type: "button", class: "primary wide", text: away ? "Queue when the PC is back" : "Check and queue", hook: "create.go", onclick: go }),
+    el("button", { type: "button", class: "primary wide", text: checkName(away), hook: "create.go", onclick: go }),
   );
 }

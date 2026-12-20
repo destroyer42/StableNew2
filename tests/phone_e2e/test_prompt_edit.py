@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, open_action, pair, ready, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, open_action, pair, ready, wait_for
 
 POSITIVE = "a lighthouse, golden hour, <b>x</b>"
 NEGATIVE = "blurry"
@@ -156,7 +156,7 @@ def test_editing_the_prompt_shows_the_diff_and_queues_it(phone, gateway) -> None
     phone.get_by_label("Steps", exact=True).fill("40")
     prompt.fill("a lighthouse, <b>x</b>, in the snow")
 
-    phone.get_by_role("button", name="Check the changes").click()
+    hook(phone, "flow.check").click()
     second = unanswered(gateway, "prepare")
     assert second["action_request"]["params"] == {
         "step": "prepare",
@@ -179,16 +179,16 @@ def test_editing_the_prompt_shows_the_diff_and_queues_it(phone, gateway) -> None
     expect(phone.get_by_text("Prompt golden hour → removed")).to_be_visible()
 
     # Back keeps what was typed.
-    phone.locator(".sheet").get_by_role("button", name="Back").click()
+    hook(phone, "flow.back").click()
     expect(phone.get_by_label("Prompt", exact=True)).to_have_value(
         "a lighthouse, <b>x</b>, in the snow"
     )
-    phone.get_by_role("button", name="Check the changes").click()
+    hook(phone, "flow.check").click()
     third = unanswered(gateway, "prepare")
     gateway.acknowledge(
         third["record_id"], receipt={"action_summary": summary(gateway, "c" * 64, DIFF)}
     )
-    phone.get_by_role("button", name="Queue", exact=True).click()
+    hook(phone, "flow.go").click()
     confirmed = unanswered(gateway, "confirm")
     params = confirmed["action_request"]["params"]
     assert params == {
@@ -224,13 +224,13 @@ def test_rework_asks_for_its_own_form_and_keeps_the_typed_prompt(phone, gateway)
     )
     # Emptying the prompt never leaves the phone.
     phone.get_by_label("Prompt", exact=True).fill("")
-    phone.get_by_role("button", name="Check the changes").click()
+    hook(phone, "flow.check").click()
     expect(phone.get_by_text("The prompt cannot be empty.")).to_be_visible()
     assert not actions(gateway, "prepare")
 
     phone.get_by_label("Prompt", exact=True).fill("a blue heron")
     phone.get_by_label("Negative prompt").fill("")
-    phone.get_by_role("button", name="Check the changes").click()
+    hook(phone, "flow.check").click()
     checked = unanswered(gateway, "prepare")
     assert checked["action_request"]["params"]["settings"] == {
         "positive": "a blue heron",
@@ -246,7 +246,7 @@ def test_rework_asks_for_its_own_form_and_keeps_the_typed_prompt(phone, gateway)
     expect(
         phone.get_by_text("there are no words to use for the prompt", exact=False)
     ).to_be_visible()
-    phone.locator(".sheet").get_by_role("button", name="Back").click()
+    hook(phone, "flow.back").click()
     expect(phone.get_by_label("Prompt", exact=True)).to_have_value("a blue heron")
 
 
@@ -269,12 +269,12 @@ def test_an_edit_made_offline_waits_and_is_sent_once(phone, gateway) -> None:
         phone.get_by_text("This is the prompt as last read from it.", exact=False)
     ).to_be_visible()
     expect(phone.get_by_label("Prompt", exact=True)).to_have_value(POSITIVE)
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.check").click()
     expect(phone.get_by_text("Change the prompt or a setting first.")).to_be_visible()
     phone.get_by_label("Prompt", exact=True).fill("a lighthouse in the snow")
     phone.locator(".sheet details.adjust summary").click()
     phone.get_by_label("Steps", exact=True).fill("40")
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.check").click()
     expect(phone.locator("#toast")).to_have_text("Saved; the PC runs it when it can")
 
     gateway.start()
@@ -310,7 +310,7 @@ def test_a_picture_whose_prompt_the_phone_never_read_can_still_be_edited_away(
     expect(phone.get_by_label("Prompt", exact=True)).to_have_value("")
     phone.get_by_role("button", name="Rework this picture").click()
     phone.get_by_label("Prompt", exact=True).fill("a blue heron")
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.check").click()
 
     gateway.start()
     phone.evaluate("window.dispatchEvent(new Event('online'))")
