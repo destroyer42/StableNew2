@@ -128,6 +128,7 @@ def test_the_startup_snapshot_lists_the_approved_ti2v_workflow_without_starting_
             "workflow:wan22_ti2v_5b_i2v_v1@1.3.0",
             "workflow:wan22_ti2v_5b_i2v_v1@1.6.0",  # LIMITS-VIDEO: the longer-length revision
             "workflow:wan22_ti2v_5b_i2v_v1@1.7.0",  # COMFY-0482-PICKER: approved 0.48.2 copy
+            "workflow:wan_animate2_drive_i2v_v1@1.6.0",  # COMFY-0482-APPROVE: owner-approved 0.48.2 copy
         ]
     )
     for key in capabilities:  # both approved revisions (1.2.0 and the frames-out 1.3.0)
@@ -166,6 +167,7 @@ def test_a_snapshot_with_comfy_object_info_probes_only_the_approved_workflow_ver
             "workflow:wan22_ti2v_5b_i2v_v1@1.3.0",
             "workflow:wan22_ti2v_5b_i2v_v1@1.6.0",  # LIMITS-VIDEO: the longer-length revision
             "workflow:wan22_ti2v_5b_i2v_v1@1.7.0",
+            "workflow:wan_animate2_drive_i2v_v1@1.6.0",  # COMFY-0482-APPROVE
         }
     )
     # The stock nodes are present but this object_info offers no model files: reported as missing
