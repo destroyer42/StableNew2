@@ -122,7 +122,7 @@ def test_the_home_row_opens_three_cards_with_their_evidence_and_more(phone, gate
     expect(of(phone, 1).get_by_role("button", name="Accept")).to_be_visible()
     expect(of(phone, 2).get_by_role("button", name="Test it")).to_be_visible()
     expect(of(phone, 2).get_by_role("button", name="Accept")).to_have_count(0)  # observed
-    expect(of(phone, 3).get_by_role("button", name="Noted")).to_be_visible()
+    expect(of(phone, 3).get_by_role("button", name="Got it")).to_be_visible()
     change = phone.locator(".learned-change")
     expect(change).to_contain_text("Keep rate since: not enough yet.")
     expect(change.get_by_role("button", name="Undo")).to_be_visible()
@@ -199,6 +199,30 @@ def test_not_now_is_one_tap(phone, gateway) -> None:
 
     expect(phone.get_by_text("Hidden until it changes.")).to_be_visible()
     expect(phone.locator("#sheet")).to_have_count(0)
+
+
+def test_a_finish_or_close_card_has_no_never_button(phone, gateway) -> None:
+    finish = card(1, "finish_or_close", acts=["accept", "not_now"])
+    opened(phone, gateway, [finish])
+
+    expect(of(phone, 1).locator(".learned-acts button")).to_have_count(
+        2
+    )  # Accept-first act and Not now only
+    expect(of(phone, 1)).to_contain_text("There is no Never for this card")
+
+
+def test_hidden_cards_offer_restore_which_asks_the_pc_to_show_them_again(phone, gateway) -> None:
+    body = learned_body([card(1)])
+    body["hidden"] = 2
+    publish_learned(gateway, body)
+    paired(phone, gateway)
+    phone.goto("/#/learned")
+
+    phone.get_by_role("button", name="Restore hidden cards").click()
+    asked = latest(gateway, "learned", "prepare", phone)
+
+    assert asked["control_request"]["target"] == {"proposal": "all"}
+    assert asked["control_request"]["params"]["act"] == "restore"
 
 
 def test_a_stale_card_is_refused_in_the_pcs_words(phone, gateway) -> None:

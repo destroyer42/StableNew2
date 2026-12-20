@@ -4026,7 +4026,8 @@
             "close",
             "close_all",
             "abandon",
-            "reopen"
+            "reopen",
+            "restore"
           ]
         },
         "revision": {
@@ -4938,7 +4939,8 @@
             "close",
             "close_all",
             "abandon",
-            "reopen"
+            "reopen",
+            "restore"
           ]
         },
         "message": {
