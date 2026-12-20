@@ -1,4 +1,4 @@
-"""REFPACK-PHONE: the pose_set control, the refpack section, run-only row units and the read-only unit lines."""
+"""REFPACK-PHONE: the refpack section (the pose_set control is test_phone_pose_set), run-only row units and the read-only unit lines."""
 
 from __future__ import annotations
 
@@ -8,10 +8,9 @@ from types import SimpleNamespace
 import pytest
 
 from src.app.phone_control import refpack
-from src.app.phone_control.plan import ActionRefused, ControlContext
+from src.app.phone_control.plan import ActionRefused
 from src.app.phone_control.sections_packs import unit_lines
-from src.app.review_gateway_protocol import ControlRequest
-from src.conditioning import identity_unit, pose_set_service
+from src.conditioning import identity_unit
 from src.conditioning.openpose_catalog import LibraryEntry, LibraryListing
 from src.controller.app_controller_services.pack_draft_service import with_run_units
 from src.pipeline.prompt_pack_parser import PackRow
@@ -19,49 +18,6 @@ from src.pipeline.prompt_pack_parser import PackRow
 
 def _row(**extra):
     return PackRow((), "q", "s", (), (), (), **extra)
-
-
-def _request(**params):
-    return ControlRequest("pose_set", "confirm", {}, params)
-
-
-@pytest.fixture
-def library(tmp_path, monkeypatch):
-    registry = SimpleNamespace(webui_root=str(tmp_path))
-    monkeypatch.setattr(refpack, "_registry_factory", lambda: registry)
-    monkeypatch.setattr(
-        "src.conditioning.openpose_catalog.refresh_listing", lambda reg: LibraryListing()
-    )
-    return tmp_path
-
-
-def test_pose_set_matches_pc_service_byte_for_byte(library, tmp_path_factory):
-    compiled = refpack.HANDLER.compile(
-        ControlContext(), _request(bodies=["stand"], angles=[[0, 0], [30, 0]]), None, lambda: 1
-    )
-    assert compiled.apply is not None and compiled.records == ()
-    answer = compiled.apply("r1")
-    assert answer["written"] == 2 and len(answer["identities"]) == 2
-    other = tmp_path_factory.mktemp("pc")
-    pose_set_service.make_pose_set(
-        ["stand"],
-        [(0, 0), (30, 0)],
-        registry_factory=lambda: SimpleNamespace(webui_root=str(other)),
-    )
-    for identity in answer["identities"]:
-        phone = library.joinpath("models", "OpenPose", *identity.split("/")).read_bytes()
-        pc = other.joinpath("models", "OpenPose", *identity.split("/")).read_bytes()
-        assert phone == pc
-    again = compiled.apply("r1")  # idempotent: nothing is rewritten
-    assert again["written"] == 0 and again["present"] == 2
-
-
-@pytest.mark.parametrize(
-    "params", [{"bodies": ["nobody"]}, {"bodies": "stand"}, {"angles": [[1]]}, {"angles": [[7, 0]]}]
-)
-def test_pose_set_refuses_a_choice_outside_the_set(library, params):
-    with pytest.raises(ActionRefused):
-        refpack.HANDLER.compile(ControlContext(), _request(**params), None, lambda: 1)
 
 
 def _pictures(monkeypatch, names=("app_made/refpack_stand_yaw00.png", "faces/ann.png")):
@@ -82,7 +38,27 @@ def test_section_lists_pictures_by_digest_without_paths(monkeypatch):
     assert {p["digest"] for p in body["pictures"]} == set(digests.values())
     assert all("/" not in p["name"] for p in body["pictures"])
     assert body["face"] == {"model": identity_unit.DEFAULT_MODEL, "weight": 0.8}
-    assert len(body["bodies"]) == 6 and len(body["angles"]) == 15
+    kinds = {p["name"]: p["kind"] for p in body["pictures"]}
+    assert kinds == {"refpack_stand_yaw00.png": "pose", "ann.png": "library"}
+
+
+def test_identity_references_folder_is_listed_for_faces(monkeypatch, tmp_path):
+    _pictures(monkeypatch)
+    folder = tmp_path / "identity_references"
+    folder.mkdir()
+    (folder / "me.png").write_bytes(b"not read as a picture, only hashed")
+    (folder / "notes.txt").write_text("x")
+    monkeypatch.setattr(
+        "src.conditioning.openpose_library.identity_reference_root", lambda: folder
+    )
+    body = refpack.section().body
+    mine = [p for p in body["pictures"] if p["name"] == "me.png"]
+    assert [p["kind"] for p in mine] == ["face"] and all("notes" not in p["name"] for p in body["pictures"])
+    digest = mine[0]["digest"]
+    face = refpack.row_units([{"row": 1, "kind": "face", "picture": digest}], (1,))[1][0]
+    assert face["asset"] == "me.png"
+    with pytest.raises(ActionRefused):  # a pose unit never reads the reference folder
+        refpack.row_units([{"row": 1, "kind": "pose", "picture": digest}], (1,))
 
 
 def test_row_units_make_face_first_then_pose(monkeypatch):

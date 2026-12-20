@@ -409,7 +409,9 @@ class RunPackHandler(ControlHandler):
         return [descriptor_set(resources, _policy(context))]
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
-        return section_sources(context) if context.host is not None else ()
+        if context.host is None:
+            return ()
+        return (*section_sources(context), *refpack.section_sources())
 
     def compile(
         self, context: ControlContext, request: ControlRequest, item: Any, seeds: Any
