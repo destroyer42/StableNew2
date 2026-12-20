@@ -13,11 +13,11 @@ launches only an unoccupied endpoint and terminates only a process it started.
 | Authority | File |
 |---|---|
 | Installation identity (release, revision, Python minor, Torch build, launch policy, custom-node policy) | `config/managed_comfy_runtime.json` |
-| Every installed package at an exact version (the complete set, including `pip` and Torch `+cu130`) | `constraints/comfy-windows-py313-cu130-v0.38.0.txt` |
+| Every installed package at an exact version (the complete set, including `pip` and Torch `+cu130`) | `constraints/comfy-windows-py313-cu130-v0.48.2.txt` |
 | Build / verify | `scripts/bootstrap_managed_comfy_windows.ps1`, `tools/runtime/verify_managed_comfy.py` |
 | Workflow graphs, model hashes, controls, readiness floors | the workflow catalog (`src/video/workflow_catalog*.py`), not the runtime contract |
 
-The runtime is ComfyUI `v0.38.0` (commit `6b747c0428c343e1417219641db93a4fb7cb69ae`) on an official
+The runtime is ComfyUI `v0.48.2` (commit `d17e3b67206f516a278a7b4b22bd312cdb0ec2ca`) on an official
 standard-GIL CPython 3.13.x, with Torch `2.14.0+cu130` and CUDA 13.0, and **no third-party nodes**. Model
 files are referenced through `extra_model_paths.yaml`, never copied or downloaded by the bootstrap.
 
@@ -43,12 +43,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap_managed_comfy_windo
   -PythonPath "C:\Path\to\Python313\python.exe"
 ```
 
-The default install is `%LOCALAPPDATA%\StableNew\ManagedComfy\v0.38.0-py313\{source,venv}`. Keep the
+The default install is `%LOCALAPPDATA%\StableNew\ManagedComfy\v0.48.2-py313\{source,venv}`. Keep the
 install root short (long paths break deep packages). The helper:
 
 1. validates the interpreter (standard-GIL 3.13, JIT off) and refuses anything else, including a reused venv
    created by another interpreter;
-2. clones **only the exact tag** `v0.38.0` and requires `HEAD` to equal the pinned commit before installing
+2. clones **only the exact tag** `v0.48.2` and requires `HEAD` to equal the pinned commit before installing
    anything (it never tracks a branch or pulls);
 3. creates the venv, installs exactly the pinned `pip`, then the CUDA Torch family from the PyTorch cu130
    index, then ComfyUI's own `requirements.txt` — every install under `-c` the constraints file;
@@ -71,7 +71,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap_managed_comfy_windo
 ```
 
 The verifier checks, read-only: Python is the supported standard-GIL minor; the source `HEAD` is the pinned
-revision, the checkout is clean and reports `0.38.0`; every pinned package is installed at its pin **and no
+revision, the checkout is clean and reports `0.48.2`; every pinned package is installed at its pin **and no
 package outside the pins is installed** (this runtime carries exactly its constraints, so a stray
 `pip install` or a custom node's dependency is drift); `custom_nodes` holds only Comfy's own entries and
 listed StableNew nodes at their SHA-256 (an absent one is a note, not drift); Torch
@@ -108,8 +108,8 @@ installation is not found, the dialog lists what is missing and changes nothing.
 1. Print the command for your install. Use the port from your `comfy_base_url`:
 
    ```powershell
-   & "$env:LOCALAPPDATA\StableNew\ManagedComfy\v0.38.0-py313\venv\Scripts\python.exe" `
-     .\tools\runtime\verify_managed_comfy.py --install-dir "$env:LOCALAPPDATA\StableNew\ManagedComfy\v0.38.0-py313" `
+   & "$env:LOCALAPPDATA\StableNew\ManagedComfy\v0.48.2-py313\venv\Scripts\python.exe" `
+     .\tools\runtime\verify_managed_comfy.py --install-dir "$env:LOCALAPPDATA\StableNew\ManagedComfy\v0.48.2-py313" `
      --port 8000 --print-command
    ```
 

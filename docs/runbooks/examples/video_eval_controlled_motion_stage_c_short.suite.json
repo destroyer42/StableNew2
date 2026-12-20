@@ -1,7 +1,7 @@
 {
   "schema": "stablenew.video-eval-suite.v2",
   "suite_id": "controlled-motion-stage-c-short",
-  "description": "Controlled-motion baseline (PR-VID-MOTION-410). Unexecuted template: bind your own images and driving videos, and a physical run needs the owner's separate authorization. Stage C remainder of the 49-frame group: raise both arms, two subjects, three arms (6 jobs). The rest of Stage C is the long suite.",
+  "description": "Controlled-motion baseline (PR-VID-MOTION-410). Unexecuted template: bind your own images and driving videos, and a physical run follows the GPU rule in AGENTS.md section 5. Stage C remainder of the 49-frame group: raise both arms, two subjects, three arms (6 jobs). The rest of Stage C is the long suite.",
   "seed": 410,
   "baseline_arm": "baseline",
   "cases": [

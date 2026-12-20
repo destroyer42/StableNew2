@@ -1,7 +1,7 @@
 {
   "schema": "stablenew.video-eval-suite.v2",
   "suite_id": "controlled-motion-stage-b",
-  "description": "Controlled-motion baseline (PR-VID-MOTION-410). Unexecuted template: bind your own images and driving videos, and a physical run needs the owner's separate authorization. Stage B diagnostic transfer sample: head turn and right-hand wave, two subjects, three arms (12 jobs; the three head_turn_a cells repeat Stage A and are reused when its inputs and settings are identical).",
+  "description": "Controlled-motion baseline (PR-VID-MOTION-410). Unexecuted template: bind your own images and driving videos, and a physical run follows the GPU rule in AGENTS.md section 5. Stage B diagnostic transfer sample: head turn and right-hand wave, two subjects, three arms (12 jobs; the three head_turn_a cells repeat Stage A and are reused when its inputs and settings are identical).",
   "seed": 410,
   "baseline_arm": "baseline",
   "cases": [

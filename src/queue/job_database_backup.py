@@ -246,7 +246,7 @@ def back_up(
 
     problem = _copy_off_disk(final, off_disk_dir / name, size, closing)
     if problem:
-        message = f"{problem}; the backup stays on C: only: {final}"
+        message = f"{problem}; the backup is only on drive C: {final}"
         logger.warning("Job database backup not copied to the second drive: %s", message)
         _prune(database, final, folder, KEEP_COPIES)
         return BackupOutcome("made", message, final)
