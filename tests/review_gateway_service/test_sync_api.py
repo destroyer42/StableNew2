@@ -267,6 +267,8 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "replay_job",
             "engine_info",
             "item_settings",
+            "pose_set",
+            "row_units",
             "queue_inbox",
             "assist_ready",
             "pack_variations",

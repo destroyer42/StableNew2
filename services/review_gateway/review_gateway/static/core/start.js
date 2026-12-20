@@ -30,6 +30,8 @@ const SECTIONS = [
   "engine_info",
   "assist",
   "ai_looks",
+  "pose_set",
+  "refpack",
   "review_lists",
   "lanes",
 ];

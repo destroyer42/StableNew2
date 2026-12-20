@@ -23,6 +23,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import PureWindowsPath
 from typing import Any
 
+from src.app.phone_control import refpack
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.pack_variations import MAX_ROW_VARIATIONS, RowVariations, row_variations
 from src.app.phone_control.plan import (
@@ -408,7 +409,9 @@ class RunPackHandler(ControlHandler):
         return [descriptor_set(resources, _policy(context))]
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
-        return section_sources(context) if context.host is not None else ()
+        if context.host is None:
+            return ()
+        return (*section_sources(context), *refpack.section_sources())
 
     def compile(
         self, context: ControlContext, request: ControlRequest, item: Any, seeds: Any
@@ -424,6 +427,7 @@ class RunPackHandler(ControlHandler):
         rows = _rows(request.params.get("rows"), pack)
         edits = _edits(request.params.get("row_edits"), rows, pack)
         variations = row_variations(request.params.get("row_slots"), rows, pack, edits)
+        units = refpack.row_units(request.params.get("row_units"), rows)
         resources = context.host.gateway_resources()
         form = descriptor_set(resources, _policy(context))
         requested = dict(request.settings)
@@ -482,6 +486,7 @@ class RunPackHandler(ControlHandler):
             stages=tuple(sorted(stages.items())),
             global_policy=tuple(sorted(words.items())),
             row_matrices=tuple((row - 1, found.matrix) for row, found in variations.items()),
+            row_units=tuple((row - 1, found) for row, found in sorted(units.items())),
         )
         draft = self._compiled(context, command)
         records = tuple(draft.records)

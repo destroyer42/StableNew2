@@ -29,6 +29,9 @@ const CLASSES = {
   video: "video",
 };
 
+// LEARNED-4: what Not now and Never do, and where the hidden cards come back.
+const ASIDE = "Not now hides this card until its evidence changes. Never hides it for this model and factor. Restore brings both back.";
+const ASIDE_NO_NEVER = "Not now hides this card until its evidence changes. Restore brings it back. There is no Never for this card.";
 const note = (text) => el("p", { class: "muted", text });
 const button = (text, onclick, primary) => el("button", { type: "button", class: primary ? "primary" : "", text, onclick });
 const learned = () => section("learned")?.body || null;
@@ -176,15 +179,17 @@ function cardActs(card, models) {
   const isDefault = card.kind === "make_default";
   const found = [];
   if (card.acts.includes("accept")) {
-    const label = isDefault ? "Accept" : "Noted";
-    found.push(button(label, () => act(isDefault ? "Make it the default" : "Note it", { target, params: about("accept") }, !isDefault), true));
+    // LEARNED-3: a note changes nothing, so its button says only that you read it.
+    const label = isDefault ? "Accept" : "Got it";
+    found.push(button(label, () => act(isDefault ? "Make it the default" : "Got it", { target, params: about("accept") }, !isDefault), true));
   }
   if (card.acts.includes("test") && testOffered(card, models)) {
     found.push(button("Test it", () => (location.hash = `#/learned/test/${card.id}`), true));
   }
   if (card.acts.includes("not_now")) found.push(button("Not now", () => act("Not now", { target, params: about("not_now") }, true)));
   if (card.acts.includes("never")) found.push(button("Never", () => act("Never suggest this", { target, params: about("never") }, false)));
-  return el("div", { class: "learned-acts" }, found);
+  const aside = card.acts.includes("never") ? ASIDE : ASIDE_NO_NEVER;
+  return el("div", {}, [el("div", { class: "learned-acts" }, found), card.acts.includes("not_now") ? note(aside) : null]);
 }
 
 export function cardView(card, scope, models = withPictures) {
@@ -220,6 +225,8 @@ function changeView(change, scope) {
   ]);
 }
 
+const restore = () => act("Show the hidden cards", { target: { proposal: "all" }, params: { act: "restore" } }, false);
+
 function draw() {
   const body = learned();
   if (!body) return show(TITLE, true, note("The PC has not offered anything here yet."));
@@ -238,6 +245,7 @@ function draw() {
     rest > 0 ? button(`More (${rest})`, toggle) : showAll && body.cards.length > SHOWN ? button("Fewer", toggle) : null,
     body.more ? note(`${body.more} more are on the PC.`) : null,
     body.hidden ? note(`${body.hidden} you put aside are hidden.`) : null,
+    body.hidden ? button("Restore hidden cards", restore) : null,
     el("h2", { text: "What changed" }),
     ...(body.changes.length ? body.changes.map((change) => changeView(change, body.scope)) : [note("No recipe has been changed yet.")]),
     ...(body.closed?.length ? [el("h2", { text: "Closed from the phone" }), ...closedView(body.closed, act)] : []),

@@ -20,7 +20,7 @@ import logging
 import os
 import time
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,6 +30,7 @@ from src.generation_profiles.service import GenerationProfileService
 from src.generation_profiles.store import ProfileStoreError
 from src.learning.learning_digest import (
     CLASS_CONTROLLED,
+    KIND_FINISH_OR_CLOSE,
     KIND_MAKE_DEFAULT,
     KIND_PROMPT_NOTE,
     KIND_TEST_THIS,
@@ -50,11 +51,14 @@ ACCEPTED = "accepted"
 NOT_NOW = "not_now"
 NEVER = "never"
 UNDONE = "undone"
-DECISIONS = (ACCEPTED, NOT_NOW, NEVER, UNDONE)
+#: LEARNED-4: the owner took a hidden card back ("Restore"); it shows again whatever Not now or Never said before.
+RESTORED = "restored"
+DECISIONS = (ACCEPTED, NOT_NOW, NEVER, UNDONE, RESTORED)
 
 CHANNEL_DESKTOP = "desktop"
 CHANNEL_PHONE = "phone"
 
+NEVER_FINISH = "Never is not offered for the finish-or-close card: it would hide every open experiment for good. Use Not now."
 STALE = (
     "The evidence or the favourite changed since this card was shown. Nothing was changed; refresh."
 )
@@ -210,30 +214,62 @@ def read_decisions(records_path: str | os.PathLike[str]) -> tuple[ProposalDecisi
     return tuple(found)
 
 
+def _hidden_by_owner(proposal: Proposal, latest: Mapping[str, ProposalDecision]) -> bool:
+    last = latest.get(proposal.proposal_id)
+    if last is None:
+        return False
+    if last.decision == NEVER:
+        return True
+    if last.evidence_fingerprint != proposal.fingerprint:
+        return False
+    return last.decision == NOT_NOW or (last.decision == ACCEPTED and last.kind == KIND_PROMPT_NOTE)
+
+
+def _testing(
+    proposal: Proposal, decisions: Sequence[ProposalDecision], open_tests: Collection[str]
+) -> bool:
+    """A test card whose recorded test (the latest queued for it) is not closed yet: it is in To rate, not a suggestion."""
+
+    if proposal.kind != KIND_TEST_THIS or not open_tests:
+        return False
+    queued = [
+        row.test_experiment_id
+        for row in decisions
+        if row.proposal_id == proposal.proposal_id
+        and row.decision == ACCEPTED
+        and row.test_experiment_id
+    ]
+    return bool(queued) and queued[-1] in open_tests
+
+
 def visible_proposals(
-    proposals: Iterable[Proposal], decisions: Sequence[ProposalDecision]
+    proposals: Iterable[Proposal],
+    decisions: Sequence[ProposalDecision],
+    open_tests: Collection[str] = (),
 ) -> tuple[Proposal, ...]:
     """The proposals the owner has not put aside, in the digest's order.
 
-    "Never" hides a proposal for its model and factor. "Not now", and a noted prompt note, hide it until its
-    fingerprint changes. A make-default is not hidden by having been accepted: the digest omits it while it is the
-    recipe, and offers it again after an Undo or another favourite.
+    "Never" hides a proposal for its model and factor until Restore. "Not now", and a noted prompt note, hide it until
+    its fingerprint changes (or Restore). A make-default is not hidden by having been accepted: the digest omits it
+    while it is the recipe, and offers it again after an Undo or another favourite. A test card whose queued test is
+    in ``open_tests`` (not closed yet) is left out: the test is rated under To rate, and a second one would repeat it.
     """
 
-    never = {row.proposal_id for row in decisions if row.decision == NEVER}
     latest = {row.proposal_id: row for row in decisions}
+    return tuple(
+        proposal
+        for proposal in proposals
+        if not _hidden_by_owner(proposal, latest) and not _testing(proposal, decisions, open_tests)
+    )
 
-    def hidden(proposal: Proposal) -> bool:
-        if proposal.proposal_id in never:
-            return True
-        last = latest.get(proposal.proposal_id)
-        if last is None or last.evidence_fingerprint != proposal.fingerprint:
-            return False
-        return last.decision == NOT_NOW or (
-            last.decision == ACCEPTED and last.kind == KIND_PROMPT_NOTE
-        )
 
-    return tuple(proposal for proposal in proposals if not hidden(proposal))
+def put_aside(
+    proposals: Iterable[Proposal], decisions: Sequence[ProposalDecision]
+) -> tuple[Proposal, ...]:
+    """The proposals Not now or Never hides (what "Restore" brings back)."""
+
+    latest = {row.proposal_id: row for row in decisions}
+    return tuple(p for p in proposals if _hidden_by_owner(p, latest))
 
 
 # -- acts ---------------------------------------------------------------------------------------------------------
@@ -266,11 +302,42 @@ def dismiss(
 
     if decision not in (NOT_NOW, NEVER):
         raise DecisionRefused("Only Not now or Never can be recorded this way.")
+    if decision == NEVER and proposal.kind == KIND_FINISH_OR_CLOSE:
+        raise DecisionRefused(NEVER_FINISH)
     row = _row(proposal, decision, timestamp=clock(), channel=channel, receipt=receipt)
     if not _append(writer, row):
         raise DecisionNotRecorded("Not saved: the decision could not be written. See the log.")
     until = "until the evidence changes" if decision == NOT_NOW else "for this model and factor"
     return Outcome(row, f"Recorded. The card stays hidden {until}.")
+
+
+def restore(
+    writer: LearningRecordWriter,
+    proposals: Sequence[Proposal],
+    *,
+    channel: str = CHANNEL_DESKTOP,
+    receipt: str = "",
+    clock: Callable[[], str] = _now,
+) -> Outcome:
+    """Show every card in ``proposals`` again (each gets one ``restored`` row; nothing else is written)."""
+
+    if not proposals:
+        raise DecisionRefused("Nothing is hidden now.")
+    row = None
+    for index, proposal in enumerate(proposals):
+        row = _row(
+            proposal,
+            RESTORED,
+            timestamp=clock(),
+            channel=channel,
+            receipt=receipt if index == 0 else "",
+        )
+        if not _append(writer, row):
+            raise DecisionNotRecorded(
+                "Not restored: the decision could not be written. See the log."
+            )
+    assert row is not None
+    return Outcome(row, f"{len(proposals)} card(s) are shown again.")
 
 
 def recorded_by(decisions: Sequence[ProposalDecision], receipt: str) -> ProposalDecision | None:

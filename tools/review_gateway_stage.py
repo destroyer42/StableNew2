@@ -35,6 +35,7 @@ from src.app import review_gateway_settings as rework_settings
 from src.app.phone_control import run_pack
 from src.app.phone_control import sections_recipes as recipe_sections
 from src.app.phone_control.plan import ControlContext, Section
+from src.app.phone_control.pose_set import pose_section as pose_set_section
 from src.app.phone_control.sections import envelope, settings_section
 from src.app.phone_control.sections_engines import engines_section
 from src.app.phone_control.sections_learned import learned_section
@@ -51,6 +52,7 @@ from src.app.review_gateway_client import (
     GatewayUnauthorized,
     GatewayUnavailable,
 )
+from src.conditioning import identity_unit
 from src.gui.controllers.learning_loop_loader import LoopView
 from src.learning import decision_rates as rates
 from src.learning import learning_digest as digest_kinds
@@ -630,6 +632,33 @@ def pack_fixture() -> list[Section]:
     return [settings, packs_section([(pack, len(pages))]), *page_sections(pack, pages)]
 
 
+def refpack_fixture() -> Section:
+    """REFPACK-PHONE: the pictures a pack row's run-only Face reference and Pose units may use, as the PC lists them
+    (a made pose, a library pose and a face from the identity folder); the default model and weight are the app's."""
+
+    body = {
+        "pictures": [
+            {
+                "name": "staging_face.png",
+                "digest": hashlib.sha256(b"face").hexdigest(),
+                "kind": "face",
+            },
+            {
+                "name": "refpack_stand_yaw00.png",
+                "digest": hashlib.sha256(b"stand").hexdigest(),
+                "kind": "pose",
+            },
+            {
+                "name": "sitting.png",
+                "digest": hashlib.sha256(b"sit").hexdigest(),
+                "kind": "library",
+            },
+        ],
+        "face": {"model": identity_unit.DEFAULT_MODEL, "weight": identity_unit.DEFAULT_WEIGHT},
+    }
+    return Section("refpack", body)
+
+
 def recipes_fixture() -> Section:
     """PHONE-CONTROL P5: sample recipes (pictures for the fixtures' model, one from the desktop, and two clips), so
     More > Recipes, a rework form's Recipes and the clip lab's Recipes have something to show and fill."""
@@ -883,11 +912,29 @@ def seed(client: GatewayClient) -> int:
         ]
         if all(sent):
             print("published a sample pack and the run's settings")
+    # REFPACK-PHONE: the pictures a pack row's run-only units may use.
+    if {"catalog_sections", "row_units"} <= features and client.send_catalog_section(
+        "refpack", envelope(refpack_fixture(), datetime.now(UTC))
+    ):
+        print("published the pictures for a row's Face reference and Pose")
     # PHONE-CONTROL P5: staging has no PC to save one, so a few sample recipes.
     if "catalog_sections" in features and client.send_catalog_section(
         "recipes", envelope(recipes_fixture(), datetime.now(UTC))
     ):
         print("published sample recipes")
+    # REFPACK-POSE-SET: the OpenPose poses row under More; staging has no PC, so a few of the set as already made.
+    if {"catalog_sections", "pose_set"} <= features and client.send_catalog_section(
+        "pose_set",
+        envelope(
+            pose_set_section(
+                lambda: tuple(
+                    f"app_made/refpack_{body}_yaw00.png" for body in ("stand", "apose", "wave")
+                )
+            ),
+            datetime.now(UTC),
+        ),
+    ):
+        print("published the OpenPose pose set")
     return EXIT_OK
 
 

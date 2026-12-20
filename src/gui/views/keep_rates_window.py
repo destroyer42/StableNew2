@@ -80,6 +80,7 @@ class KeepRatesWindow(tk.Toplevel):
         clip_pairs: Callable[[], ClipPairReport] | None = None,
         sfw: Callable[[], bool] | None = None,
         starts: Callable[[Any], Any] | None = None,
+        tester: Any = None,
     ) -> None:
         super().__init__(master)
         self.title("What you keep")
@@ -152,7 +153,12 @@ class KeepRatesWindow(tk.Toplevel):
             self.clip_pairs_pane.bind("<Map>", self._pane_shown, add="+")
         if loop is not None:
             self.loop_panes = LoopPanes(
-                self.notebook, loop, confirm=confirm, on_changed=on_changed, starts=starts
+                self.notebook,
+                loop,
+                confirm=confirm,
+                on_changed=on_changed,
+                starts=starts,
+                tester=tester,
             )
         self.reload()
 
@@ -359,6 +365,10 @@ def open_keep_rates(owner: Any) -> KeepRatesWindow:
             learning=learning,
             app_root=workspace_paths.root,
         )
+        # LEARNED-3: a model-level test card is not offered while the PC has no proven start picture for it.
+        finder = getattr(getattr(owner, "app_controller", None), "learned_starts", None)
+        if finder is not None:
+            loop.start_check = finder.starts_of
     window = KeepRatesWindow(
         owner,
         lambda: load_keep_rates(records, database),
@@ -370,6 +380,7 @@ def open_keep_rates(owner: Any) -> KeepRatesWindow:
         sfw=lambda: str(getattr(owner, "_content_visibility_mode", "nsfw")).lower() == "sfw",
         # LEARNED-2: the app offers its proven start pictures when it can look (the phone-control context)
         starts=getattr(getattr(owner, "app_controller", None), "learned_start_lines", None),
+        tester=getattr(getattr(owner, "app_controller", None), "learned_tester", None),
     )
     owner._keep_rates_window = window
     return window

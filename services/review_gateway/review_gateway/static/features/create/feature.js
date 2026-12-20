@@ -12,6 +12,7 @@ async function sync() {
   if (!canQueue()) return;
   await refreshSection("packs");
   refreshSection("settings"); // the run's settings, kept for the screen with the PC away
+  refreshSection("refpack"); // the pictures a row's run-only units may use (none from an older PC)
 }
 
 export default {
