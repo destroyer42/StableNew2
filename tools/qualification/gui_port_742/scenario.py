@@ -309,10 +309,7 @@ def run_scenario(driver: Driver, *, count: int = 500) -> list[StepRecord]:
     o = driver.observe()
     hold_body = placeholder_body("character_training")
     seen["hold"] = (o.tab_id, o.page_body)
-    ok &= (
-        o.tab_id == "character_training"
-        and o.page_body == hold_body
-    )
+    ok &= o.tab_id == "character_training" and o.page_body == hold_body
     rejected = not driver.navigate("not-a-tab")
     ok &= rejected and driver.observe().tab_id == "character_training"
     ok &= driver.navigate("pipeline")

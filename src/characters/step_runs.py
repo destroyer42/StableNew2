@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
@@ -166,7 +167,7 @@ def current_run(run: StepRun, lookup: JobLookup | None) -> StepRun:
         return replace(run, reason=stale)
     try:
         known = lookup(run.job_ids)
-    except Exception:  # noqa: BLE001 - an unreadable history is said, never guessed
+    except (OSError, sqlite3.Error, RuntimeError, ValueError):  # an unreadable history is said, never guessed
         return replace(run, reason=stale)
     states = [str(known.get(job_id, "missing")) for job_id in run.job_ids]
     if any(state in ("queued", "running") for state in states):
