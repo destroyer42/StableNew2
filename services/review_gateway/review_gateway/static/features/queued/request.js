@@ -5,6 +5,8 @@ import { bus } from "../../core/bus.js";
 import { PICKERS, REWORK, WORDS, actionLabel, settingsFor, warningBlock } from "../../core/catalog.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
 import { remember, remembered, settingFields } from "../../core/controls.js";
+import { OFFER_AFTER_MS, laterButton, stepLine } from "../../core/flow.js";
+import { t } from "../../core/labels.js";
 import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
 import { route } from "../../core/router.js";
 import { closeAfterRework, findItem, key, markRework } from "../../core/store.js";
@@ -22,12 +24,9 @@ import {
   usable,
 } from "./queued.js";
 
-// A PC that is there answers a summary within seconds; after this long the phone offers not to wait for it.
-const OFFER_AFTER_MS = 10000;
 const NOT_READY = new Set(["adetailer_unavailable", "model_unavailable"]);
 // V1-6: never left waiting for an away PC; the PC refuses a `queue` step for these.
 const NOT_DEFERRABLE = new Set(["continue_clip", "storyboard_from_image", "storyboard_from_clip", "branch_take"]);
-const AWAY_SAVE = "The PC checks this when it is back and queues it with any warnings.";
 
 let asked = {}; // what the open online request was made with
 
@@ -60,7 +59,7 @@ function add(item, action, extra) {
   if (REWORK.has(action)) markRework(item, true);
   flush();
   badge();
-  toast("Saved; the PC runs it when it can");
+  toast(t("flow.kept"));
   if (REWORK.has(action)) closeAfterRework(item); // review moves on, as it does for a rework queued online
   else {
     closeSheet();
@@ -107,7 +106,7 @@ function sheetFor(item, action, extra = {}, note = "") {
   });
   const choices = !picker ? [] : action === "another_model" ? known.models : known.ratios;
   if (!choices.some((entry) => entry.id === choice)) choice = "";
-  const queue = el("button", { type: "button", class: "primary", text: "Queue when the PC is back", hook: "queued.leave" });
+  const queue = laterButton(() => keep());
   const buttons = choices.map((entry) => {
     const warned = entry.warnings && entry.warnings.length;
     const button = el("button", { type: "button", text: warned ? `${entry.label} ⚠` : entry.label });
@@ -124,7 +123,7 @@ function sheetFor(item, action, extra = {}, note = "") {
     warnings.replaceChildren(...found.map(warningBlock));
     queue.disabled = picker && !choice;
   }
-  queue.addEventListener("click", () => {
+  function keep() {
     // One line of plain text: the PC refuses control characters, so they never leave the phone.
     const text = input ? input.value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 200) : "";
     if (words && words.required && !text) {
@@ -135,7 +134,7 @@ function sheetFor(item, action, extra = {}, note = "") {
     const settings = adjust ? adjust.read() : {};
     if (adjust) remember(action, settings);
     add(item, action, { choice, text, settings, recipe: adjust ? adjust.recipe() : null });
-  });
+  }
   const asOf = known.models_as_of
     ? ` · list as of ${new Date(known.models_as_of).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}`
     : "";
@@ -147,6 +146,7 @@ function sheetFor(item, action, extra = {}, note = "") {
         : warningBlock({ title: "The PC had no approved clip workflow.", why: "It checks again when it takes the request." });
   sheet(
     el("h2", { text: label }),
+    stepLine(0, { away: true }),
     el("p", { class: "muted", text: `${presence()}${picker ? asOf : ""}` }),
     note ? el("p", { text: note }) : null,
     picker ? el("p", { class: "muted", text: PICKERS[action] }) : null,
@@ -160,7 +160,7 @@ function sheetFor(item, action, extra = {}, note = "") {
     adjust && adjust.node,
     alreadyWaiting(item, action) ? warningBlock({ title: "Already waiting. Queue another?" }) : null,
     error,
-    el("p", { class: "muted", text: AWAY_SAVE }),
+    el("p", { class: "muted", text: t("flow.away") }),
     el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Close", onclick: closeSheet }), queue]),
   );
   select();
@@ -198,14 +198,7 @@ function watch(node, item, action, recordId, step) {
     if (document.getElementById("sheet") !== node || !usable()) return;
     const holder = node.querySelector(".sheet-actions") || el("div", { class: "sheet-actions" });
     if (!holder.parentNode) node.querySelector(".sheet-body").append(holder);
-    holder.append(
-      el("button", {
-        type: "button",
-        class: "primary",
-        text: "Queue when the PC is back",
-        onclick: () => leave(item, action, extra, recordId, step),
-      }),
-    );
+    holder.append(laterButton(() => leave(item, action, extra, recordId, step)));
   }, OFFER_AFTER_MS);
 }
 

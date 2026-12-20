@@ -355,7 +355,7 @@ def test_rate_these_registers_one_sitting_through_lane_op(phone, gateway) -> Non
             }
         },
     )
-    phone.get_by_role("button", name="Make the sitting").click()
+    hook(phone, "flow.go").click()
     (confirmed,) = wait_for(lambda: requests(gateway, "confirm"), what="the lane_op confirm")
     assert confirmed["control_request"]["params"]["prepared_record"] == prepared["record_id"]
 

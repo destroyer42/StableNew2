@@ -10,6 +10,8 @@ import { bus } from "../../core/bus.js";
 import { refusalText } from "../../core/catalog.js";
 import { remembered } from "../../core/controls.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
+import { goButton, notSent, outcomeName, stepLine } from "../../core/flow.js";
+import { t } from "../../core/labels.js";
 
 const AT_ONCE = 50; // the lane_op bound, kept for Fix all too: one sitting or one summary at a time
 // The rework actions that need nothing but their settings; a picker (Another model) is asked item by item.
@@ -23,8 +25,6 @@ export const ratableIn = (items) => {
   const ready = items.filter(ratable);
   return ready.some((item) => item.media !== "clip") ? ready : [];
 };
-
-const notSent = (error) => (error.status === 429 ? "Too many requests from this phone for now." : `Not sent: ${error.code || "no connection"}.`);
 
 async function ask(body, alive) {
   const { record_id: recordId } = await sendRequest({ ...body, idempotency_key: idempotencyKey() });
@@ -48,33 +48,30 @@ export async function rateThese(lane, items) {
   const chosen = items.slice(0, AT_ONCE);
   const target = { lane: lane.id, items: chosen.map((item) => ({ library_id: item.library_id, sha256: item.sha256 })) };
   const title = `Rate these ${chosen.length}`;
-  const node = sheet(el("h2", { text: title }), el("p", { class: "muted", text: "Asking the PC…" }));
+  const node = sheet(el("h2", { text: title }), stepLine(1, { outcome: t("flow.save") }), el("p", { class: "muted", text: t("flow.asking") }));
   const alive = () => document.getElementById("sheet") === node || document.getElementById("sheet")?.dataset.rate === "1";
   const fail = (text) => alive() && sheet(el("h2", { text: title }), el("p", { class: "error", text }), el("div", { class: "sheet-actions" }, [el("button", { type: "button", class: "primary", text: "Close", onclick: closeSheet })]));
   const control = (params) => ({ control: "lane_op", target, params: { ...params, op: "rate_sitting" } });
   const review = (recordId, summary, changed) => {
-    const go = el("button", {
-      type: "button",
-      class: "primary",
-      text: "Make the sitting",
-      onclick: async (event) => {
-        event.currentTarget.disabled = true;
-        try {
-          const { answer } = await ask(control({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }), alive);
-          if (!answer) return;
-          const again = answer.receipt && answer.receipt.action_summary;
-          if (answer.reason_code === "summary_changed" && again) return review(recordId, again, true);
-          if (answer.state !== "applied") return fail(answer.state === "pending" ? "The PC has not answered yet." : `Not possible: ${refusalText(answer)}`);
-          closeSheet();
-          toast("The sitting is in Rate");
-          location.hash = "#/rate";
-        } catch (error) {
-          fail(notSent(error));
-        }
-      },
+    const outcome = outcomeName(summary);
+    const go = goButton(outcome, async (event) => {
+      event.currentTarget.disabled = true;
+      try {
+        const { answer } = await ask(control({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision }), alive);
+        if (!answer) return;
+        const again = answer.receipt && answer.receipt.action_summary;
+        if (answer.reason_code === "summary_changed" && again) return review(recordId, again, true);
+        if (answer.state !== "applied") return fail(answer.state === "pending" ? t("flow.silent") : `Not possible: ${refusalText(answer)}`);
+        closeSheet();
+        toast("The sitting is in Rate");
+        location.hash = "#/rate";
+      } catch (error) {
+        fail(notSent(error));
+      }
     });
     const shown = sheet(
-      changed ? el("p", { class: "error", text: "The PC's summary changed. Check it again." }) : null,
+      stepLine(1, { outcome }),
+      changed ? el("p", { class: "error", text: t("flow.changed") }) : null,
       ...summaryView(summary),
       el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Close", onclick: closeSheet }), go]),
     );
@@ -84,7 +81,7 @@ export async function rateThese(lane, items) {
     const { recordId, answer } = await ask(control({ step: "prepare" }), alive);
     if (!answer) return;
     const summary = answer.receipt && answer.receipt.action_summary;
-    if (answer.state !== "applied" || !summary) return fail(answer.state === "pending" ? "The PC has not answered yet." : `Not possible: ${refusalText(answer)}`);
+    if (answer.state !== "applied" || !summary) return fail(answer.state === "pending" ? t("flow.silent") : `Not possible: ${refusalText(answer)}`);
     review(recordId, summary, false);
   } catch (error) {
     fail(notSent(error));
