@@ -148,6 +148,12 @@ DIALECT_UNSPECIFIED = "unspecified"
 #: Names of the existing per-profile LoRA compatibility policy a ``FeaturePolicy`` may point to.
 LORA_POLICY_KLEIN_4B_EXPLICIT = "klein_4b_explicit_metadata"
 LORA_POLICY_ZIMAGE_PINNED = "zimage_pinned_lora"
+LORA_POLICY_ZIMAGE_NAMED = "zimage_turbo_explicit_metadata"
+LORA_POLICY_FLUX1_NAMED = "flux1_explicit_metadata"
+#: Over the count, these refuse the job and say so; a pack's LoRA is never trimmed away.
+LORA_POLICIES_NEVER_TRIMMED = frozenset(
+    {LORA_POLICY_ZIMAGE_PINNED, LORA_POLICY_ZIMAGE_NAMED, LORA_POLICY_FLUX1_NAMED}
+)
 
 STAGE_TXT2IMG = "txt2img"
 STAGE_IMG2IMG = "img2img"
@@ -350,7 +356,12 @@ def _zimage_lora_note(profile: ZImageProfile) -> str:
     names = " and ".join(asset.logical_name for asset in profile.loras)
     return (
         f"Up to {profile.max_loras} LoRA tags are admitted: {names}, each at strength {low:g} to {high:g} and "
-        f"{profile.lora_combined_strength_max:g} together; anything else is refused. "
+        f"{profile.lora_combined_strength_max:g} together; "
+        + (
+            "so is any LoRA whose own file says it was made for Z-Image-Turbo. "
+            if profile.admits_named_loras
+            else "anything else is refused. "
+        )
     )
 
 
@@ -430,7 +441,9 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
                 lora=FeaturePolicy(
                     Support.SUPPORTED,
                     limit=profile.max_loras,
-                    compatibility_policy=LORA_POLICY_ZIMAGE_PINNED,
+                    compatibility_policy=LORA_POLICY_ZIMAGE_NAMED
+                    if profile.admits_named_loras
+                    else LORA_POLICY_ZIMAGE_PINNED,
                     stages=(STAGE_TXT2IMG,),
                 )
                 if profile.max_loras
@@ -617,14 +630,30 @@ def _flux1_policy(profile: Flux1Profile) -> ModelPolicy:
             vae=ControlPolicy(fixed, ""),
             geometry=_size_control(profile),
         ),
-        features=_features(_UNSUPPORTED),
+        features=_features(
+            _UNSUPPORTED,
+            lora=FeaturePolicy(
+                Support.SUPPORTED,
+                limit=profile.max_loras,
+                compatibility_policy=LORA_POLICY_FLUX1_NAMED,
+                stages=(STAGE_TXT2IMG,),
+            )
+            if profile.max_loras
+            else _UNSUPPORTED,
+        ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(
             f"{profile.display_name} on managed Forge: {profile.sampler} / {profile.scheduler} / "
             f"{profile.steps} steps{' by default' if profile.steps_range else ''} / CFG {profile.cfg_scale:g}, "
             "one image, txt2img only. "
             f"Requires {', '.join(asset.filename for asset in profile.modules)}. "
-            "The transformer SHA-256 is recorded at dispatch. No negative prompt, LoRA, embeddings or extra stages. "
+            "The transformer SHA-256 is recorded at dispatch. "
+            + (
+                f"Up to {profile.max_loras} LoRAs, each with a file that says it was made for FLUX.1. "
+                "No negative prompt, embeddings or extra stages. "
+                if profile.max_loras
+                else "No negative prompt, LoRA, embeddings or extra stages. "
+            )
             + (
                 "Apache-2.0. "
                 if profile.transformer_variant == VARIANT_FLUX1_SCHNELL

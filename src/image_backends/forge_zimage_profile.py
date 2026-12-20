@@ -15,7 +15,15 @@ from types import MappingProxyType
 from typing import Any
 
 from src.assets.zimage_lora_pins import ZIMAGE_V3_LORA_FILES
-from src.image_backends.forge_klein_lora import LoraTag
+from src.image_backends.forge_klein_lora import (
+    ZIMAGE_TURBO_RULE,
+    KleinLoraDecision,
+    KleinLoraStatus,
+    LoraResolver,
+    LoraTag,
+    resolver_for_rule,
+    unavailable_decision,
+)
 from src.image_backends.forge_klein_profile import KleinAsset, KleinProfileError, _model_key
 
 
@@ -99,6 +107,8 @@ class ZImageProfile:
     max_loras: int = 0
     #: The only LoRA files this version admits (name, size, SHA-256); the same pins as the curated asset catalog.
     loras: tuple[KleinAsset, ...] = ()
+    #: IMG-LORA-FAMILIES: also admit any LoRA whose own metadata names Z-Image-Turbo (the backend reads the evidence).
+    admits_named_loras: bool = False
     #: Inclusive strength bounds of a LoRA tag.
     lora_strength_range: tuple[float, float] = (0.4, 1.0)
     #: The most the strengths of all requested LoRAs may add up to (it matters only when two are admitted).
@@ -202,6 +212,10 @@ ZIMAGE_PROFILE_V7 = replace(
 ZIMAGE_BF16_PROFILE_V6 = replace(
     ZIMAGE_BF16_PROFILE_V5, version=6, modes=(*ZIMAGE_BF16_PROFILE_V5.modes, MASKED_EDIT_MODE)
 )
+#: IMG-LORA-FAMILIES: FP8 v8 and full precision v7 admit, next to the two pinned files, any LoRA whose own metadata names
+#: Z-Image-Turbo, under the same count and strength bounds. No GPU run yet. Older versions keep the two pins only.
+ZIMAGE_PROFILE_V8 = replace(ZIMAGE_PROFILE_V7, version=8, admits_named_loras=True)
+ZIMAGE_BF16_PROFILE_V7 = replace(ZIMAGE_BF16_PROFILE_V6, version=7, admits_named_loras=True)
 #: Every published version. The last one listed for a transformer file is what fresh work on that file freezes.
 ZIMAGE_PROFILES = (
     ZIMAGE_PROFILE_V1,
@@ -211,12 +225,14 @@ ZIMAGE_PROFILES = (
     ZIMAGE_PROFILE_V5,
     ZIMAGE_PROFILE_V6,
     ZIMAGE_PROFILE_V7,
+    ZIMAGE_PROFILE_V8,
     ZIMAGE_BF16_PROFILE_V1,
     ZIMAGE_BF16_PROFILE_V2,
     ZIMAGE_BF16_PROFILE_V3,
     ZIMAGE_BF16_PROFILE_V4,
     ZIMAGE_BF16_PROFILE_V5,
     ZIMAGE_BF16_PROFILE_V6,
+    ZIMAGE_BF16_PROFILE_V7,
 )
 ZIMAGE_PROFILE_IDS = frozenset(profile.profile_id for profile in ZIMAGE_PROFILES)
 
@@ -235,7 +251,7 @@ def zimage_profile_for_model(name: str | None) -> ZImageProfile | None:
 def latest_zimage_profile(model_name: str | None = None) -> ZImageProfile:
     """The version fresh work freezes for ``model_name`` (without an exact name: the FP8 file's)."""
 
-    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V7
+    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V8
 
 
 def zimage_profile_for_reference(reference: Any) -> ZImageProfile | None:
@@ -500,7 +516,7 @@ def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
     pinned = [asset.logical_name for asset in profile.loras]
     low, high = profile.lora_strength_range
     for tag in tags:
-        if tag.name not in pinned:
+        if tag.name not in pinned and not profile.admits_named_loras:
             problems.append(
                 f"LoRA '{tag.name}' is not pinned for this profile (pinned: {', '.join(pinned) or 'none'})"
             )
@@ -514,6 +530,35 @@ def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
             f"LoRA strengths add up to {total:g}, over the combined limit of {profile.lora_combined_strength_max:g}"
         )
     return problems
+
+
+def zimage_lora_decisions(
+    profile: ZImageProfile, tags: Any, resolver: LoraResolver | None
+) -> tuple[KleinLoraDecision, ...]:
+    """Pinned files by the profile's own pin (their served bytes are verified at dispatch), the rest by metadata."""
+
+    pins = {asset.logical_name: asset for asset in profile.loras}
+    source = f"{profile.profile_id}:v{profile.version}"
+    resolve = resolver_for_rule(resolver, ZIMAGE_TURBO_RULE)
+    decisions = []
+    for tag in tags:
+        pin = pins.get(tag.name)
+        if pin is not None:
+            decisions.append(
+                KleinLoraDecision(
+                    tag.name,
+                    KleinLoraStatus.COMPATIBLE,
+                    "pinned by the Z-Image profile",
+                    source,
+                    pin.filename,
+                    pin.sha256,
+                )
+            )
+        elif profile.admits_named_loras and resolve is not None:
+            decisions.append(resolve(tag.name))
+        else:
+            decisions.append(unavailable_decision(tag.name, "no LoRA compatibility resolver is available"))
+    return tuple(decisions)
 
 
 def _sections(config: Mapping[str, Any]) -> tuple[Mapping[str, Any], ...]:

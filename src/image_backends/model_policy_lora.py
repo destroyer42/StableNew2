@@ -13,18 +13,27 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from src.image_backends.forge_klein_lora import (
+    FLUX1_RULE,
+    KLEIN_4B_RULE,
+    ZIMAGE_TURBO_RULE,
     KleinLoraDecision,
+    LoraFitRule,
     LoraResolver,
     LoraTag,
     evaluate_klein_loras,
+    lora_fit_problems,
+    resolver_for_rule,
     unavailable_decision,
 )
 from src.image_backends.forge_zimage_profile import (
+    zimage_lora_decisions,
     zimage_lora_problems,
     zimage_profile_for_reference,
 )
 from src.image_backends.model_policy import (
+    LORA_POLICY_FLUX1_NAMED,
     LORA_POLICY_KLEIN_4B_EXPLICIT,
+    LORA_POLICY_ZIMAGE_NAMED,
     LORA_POLICY_ZIMAGE_PINNED,
     ModelPolicy,
 )
@@ -58,17 +67,25 @@ class LoraAssessment:
         return bool(self.blocking)
 
 
+#: The policies decided by a LoRA's own metadata, and the shared rule each one asks.
+_METADATA_RULES = {
+    LORA_POLICY_KLEIN_4B_EXPLICIT: KLEIN_4B_RULE,
+    LORA_POLICY_FLUX1_NAMED: FLUX1_RULE,
+}
+
+
 def assess_lora_selection(
     policy: ModelPolicy, selected: Sequence[tuple[str, float]], resolver: LoraResolver | None
 ) -> LoraAssessment:
     lora = policy.feature("lora")
     count = len(selected)
-    if lora.compatibility_policy == LORA_POLICY_KLEIN_4B_EXPLICIT and lora.supported:
+    rule = _METADATA_RULES.get(lora.compatibility_policy or "")
+    if rule is not None and lora.supported:
         limit = int(lora.limit or 0)
         if not selected:
             return LoraAssessment(0, limit, True, True)
         prompt = " ".join(f"<lora:{name}:{weight:g}>" for name, weight in selected)
-        problems, decisions, tags = evaluate_klein_loras(max_loras=limit, prompt=prompt, resolver=resolver)
+        problems, decisions, tags = evaluate_klein_loras(max_loras=limit, prompt=prompt, resolver=resolver, rule=rule)
         by_name = {decision.name: decision for decision in decisions}
         annotations: dict[str, str] = {}
         statuses: dict[str, str] = {}
@@ -78,9 +95,9 @@ def assess_lora_selection(
                 continue
             statuses[name] = decision.status.value
             annotations[name] = (
-                "verified for FLUX.2 Klein 4B"
+                f"verified for {rule.label}"
                 if decision.runnable
-                else f"not verified for FLUX.2 Klein 4B ({decision.status.value}): {decision.reason}"
+                else f"not verified for {rule.label} ({decision.status.value}): {decision.reason}"
             )
         return LoraAssessment(
             count=count,
@@ -96,6 +113,8 @@ def assess_lora_selection(
                 "This LoRA selection would be rejected before generation: " + "; ".join(problems) if problems else ""
             ),
         )
+    if lora.compatibility_policy == LORA_POLICY_ZIMAGE_NAMED and lora.supported:
+        return _assess_zimage_named(policy, selected, resolver)
     if lora.compatibility_policy == LORA_POLICY_ZIMAGE_PINNED and lora.supported:
         return _assess_zimage_pinned(policy, selected)
     if selected and not lora.supported and policy.qualified:
@@ -138,6 +157,36 @@ def _assess_zimage_pinned(policy: ModelPolicy, selected: Sequence[tuple[str, flo
     )
 
 
+def _assess_zimage_named(
+    policy: ModelPolicy, selected: Sequence[tuple[str, float]], resolver: LoraResolver | None
+) -> LoraAssessment:
+    """The two pinned files by name; any other LoRA by what its own metadata says (the rule every model shares)."""
+
+    profile = zimage_profile_for_reference(policy.profile_ref)
+    assert profile is not None  # only a published Z-Image profile policy carries this compatibility policy
+    tags = tuple(LoraTag(str(name), float(weight)) for name, weight in selected)
+    decisions = zimage_lora_decisions(profile, tags, resolver)
+    problems = zimage_lora_problems(profile, tags) + lora_fit_problems(decisions, ZIMAGE_TURBO_RULE)
+    label = ZIMAGE_TURBO_RULE.label
+    return LoraAssessment(
+        count=len(tags),
+        limit=profile.max_loras,
+        supported=True,
+        exact=True,
+        over_limit=len(tags) > profile.max_loras,
+        not_verified=sum(1 for decision in decisions if not decision.runnable),
+        annotations={
+            decision.name: f"verified for {label}"
+            if decision.runnable
+            else f"not verified for {label} ({decision.status.value}): {decision.reason}"
+            for decision in decisions
+        },
+        statuses={decision.name: decision.status.value for decision in decisions},
+        problems=tuple(problems),
+        blocking="This LoRA selection would be rejected before generation: " + "; ".join(problems) if problems else "",
+    )
+
+
 class LoraEvidenceContext:
     """One bounded, read-only LoRA evidence context (PR-PROMPT-140): each name is resolved at most once.
 
@@ -149,7 +198,16 @@ class LoraEvidenceContext:
     def __init__(self, resolver: LoraResolver | None) -> None:
         self._resolver = resolver
         self._decisions: dict[str, KleinLoraDecision] = {}
+        self._by_rule: dict[str, LoraEvidenceContext] = {}
         self.lookups = 0
+
+    def for_rule(self, rule: LoraFitRule) -> LoraEvidenceContext:
+        """The context that answers for another model, kept so each name is still resolved once per model."""
+
+        context = self._by_rule.get(rule.label)
+        if context is None:
+            context = self._by_rule[rule.label] = LoraEvidenceContext(resolver_for_rule(self._resolver, rule))
+        return context
 
     def __call__(self, name: str) -> KleinLoraDecision:
         key = str(name)
