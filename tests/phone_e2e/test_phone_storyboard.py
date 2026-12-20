@@ -37,7 +37,7 @@ def asked(phone, gateway, label: str, words: str) -> dict:
 
     phone.get_by_role("button", name=label, exact=True).click()
     phone.get_by_role("textbox", name=label, exact=True).fill(words)
-    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    hook(phone, "flow.check").click()
     (prepared,) = wait_for(lambda: actions(gateway, "prepare"), what="the prepare request")
     return prepared
 
@@ -80,8 +80,8 @@ def test_a_storyboard_from_a_picture_costs_the_picture_no_room(phone, gateway, s
     )
     gateway.acknowledge(prepared["record_id"], receipt={"action_summary": shown})
     expect(phone.get_by_text("Title: the harbour")).to_be_visible()
-    expect(phone.get_by_role("button", name="Queue", exact=True)).to_have_count(0)
-    phone.get_by_role("button", name="Create", exact=True).click()
+    expect(hook(phone, "flow.go")).to_have_count(0)
+    hook(phone, "flow.go").click()
 
     made = {"storyboard_id": "a" * 32, "title": "the harbour"}
     gateway.acknowledge(
@@ -120,7 +120,7 @@ def test_a_clip_offers_a_storyboard_and_another_take_under_more(phone, gateway, 
     shown = summary(gateway, "branch_take", "Branch this take", "Another take of shot 2", jobs=1)
     gateway.acknowledge(prepared["record_id"], receipt={"action_summary": shown})
     expect(phone.get_by_text("Another take of shot 2")).to_be_visible()
-    phone.get_by_role("button", name="Queue", exact=True).click()
+    hook(phone, "flow.go").click()
 
     gateway.acknowledge(
         confirmed(gateway, prepared)["record_id"],

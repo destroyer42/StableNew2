@@ -88,7 +88,7 @@ def test_fix_face_shows_the_pcs_summary_as_text_then_queues_and_shows_the_receip
     expect(phone.get_by_text("<b>not</b> markup", exact=False)).to_be_visible()
     assert phone.locator(".sheet b").count() == 0
 
-    phone.get_by_role("button", name="Queue", exact=True).click()
+    hook(phone, "flow.go").click()
     (confirmed,) = wait_for(lambda: actions(gateway, "confirm"), what="the confirm request")
     params = confirmed["action_request"]["params"]
     assert params["prepared_record"] == prepared["record_id"]

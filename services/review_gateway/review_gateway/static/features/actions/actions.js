@@ -15,6 +15,8 @@ import {
 } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { remember, remembered, settingFields } from "../../core/controls.js";
+import { checkButton, goButton, notSent, outcomeName, stepLine } from "../../core/flow.js";
+import { t } from "../../core/labels.js";
 import { canQueue } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
 import { closeAfterRework, markRework } from "../../core/store.js";
@@ -57,7 +59,7 @@ export function actionRow(item, place) {
   const refused = new Set(item.unavailable?.actions || []);
   const row = el(
     "div",
-    { class: "fixes", role: "group", "aria-label": "Ask the PC" },
+    { class: "fixes", role: "group", "aria-label": t("flow.check") },
     offered.map(([action, text]) => {
       const suggested = item.laneState && item.action === action && !refused.has(action);
       const node = el("button", { type: "button", text, onclick: () => ask(item, action), ...(suggested ? { class: "primary" } : {}) });
@@ -93,13 +95,14 @@ function askWords(item, action) {
   input.addEventListener("keydown", (event) => event.key === "Enter" && go());
   sheet(
     el("h2", { text: label }),
+    stepLine(0),
     el("p", { class: "muted", text: hint }),
     input,
     ...tools,
     error,
     el("div", { class: "sheet-actions" }, [
       el("button", { type: "button", text: "Close", onclick: closeSheet }),
-      el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: go, hook: "actions.ask" }),
+      checkButton(go),
     ]),
   );
   input.focus();
@@ -157,7 +160,7 @@ async function openAction(item, action, asked = {}) {
   const extra = withSettings(action, asked);
   if (slots.claim("action.open", { why: "ask", item, action, extra })) return;
   const label = actionLabel(action);
-  const asking = PICKERS[action] && !extra.choice ? "Asking the PC for its options…" : "Asking the PC for a summary…";
+  const asking = PICKERS[action] && !extra.choice ? "Asking the PC for its options…" : t("flow.asking");
   const node = sheet(el("h2", { text: label }), el("p", { class: "muted", text: asking }));
   const alive = () => document.getElementById("sheet") === node;
   const cancel = () =>
@@ -182,13 +185,13 @@ async function openAction(item, action, asked = {}) {
     if (answer) showAnswer(item, action, recordId, answer, cancel, fail, extra);
   } catch (error) {
     if (!error.status && alive() && slots.claim("action.open", { why: "unreachable", item, action })) return;
-    fail(error.status === 429 ? "Too many requests from this phone for now." : `Not sent: ${error.code || "no connection"}.`);
+    fail(notSent(error));
   }
 }
 
 function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
   const label = actionLabel(action);
-  if (answer.state === "pending") return fail("The PC has not answered yet. It may be off; ask again later.");
+  if (answer.state === "pending") return fail(t("flow.silent"));
   const summary = answer.receipt && answer.receipt.action_summary;
   const choices = answer.receipt && answer.receipt.choices;
   if (answer.state === "applied" && choices && !summary) return showChoices(item, action, choices);
@@ -234,61 +237,53 @@ function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
     context: { item, action },
   });
   if (adjust) shownValues = JSON.stringify(adjust.read());
-  const check = el("button", {
-    type: "button",
-    class: "primary",
-    text: "Check the changes",
-    hidden: "",
-    onclick: () => {
-      const settings = adjust.read();
-      remember(action, settings);
-      openAction(item, action, {
-        ...extra,
-        ...(choices ? { choice: choices.selected } : {}),
-        settings,
-        assist: adjust.assist() || undefined, // PHONE-CONTROL P7: filled from an AI suggestion (left out if not)
-        recipe: adjust.recipe() || undefined, // PHONE-CONTROL P5: the recipe the form was filled from
-      });
-    },
+  const check = checkButton(() => {
+    const settings = adjust.read();
+    remember(action, settings);
+    openAction(item, action, {
+      ...extra,
+      ...(choices ? { choice: choices.selected } : {}),
+      settings,
+      assist: adjust.assist() || undefined, // PHONE-CONTROL P7: filled from an AI suggestion (left out if not)
+      recipe: adjust.recipe() || undefined, // PHONE-CONTROL P5: the recipe the form was filled from
+    });
   });
+  check.hidden = true;
   // After a reset the fields can match what the PC would do without this summary's settings: ask again then too.
   const offerCheck = () => {
     const edited = JSON.stringify(adjust.read()) !== shownValues;
     check.hidden = !edited;
     queue.hidden = edited;
   };
-  const queue = el("button", {
-        type: "button",
-        class: "primary",
-        text: summary.queue_position === "none" ? "Create" : "Queue",
-        onclick: async (event) => {
-          event.currentTarget.disabled = true;
-          const alive = () => document.getElementById("sheet") === node;
-          // This sheet replaced the one the request started on, so a refusal is shown while this one is open.
-          const failHere = (text) => alive() && sheet(el("h2", { text: label }), el("p", { class: "error", text }), cancel());
-          try {
-            const sent = await sendRequest({
-              library_id: item.library_id,
-              sha256: item.sha256,
-              action,
-              params: { step: "confirm", prepared_record: recordId, summary_revision: summary.revision },
-              idempotency_key: idempotencyKey(),
-            });
-            if (REWORK.has(action)) markRework(item, true);
-            node.querySelector(".sheet-actions").replaceChildren(
-              el("p", { class: "muted", text: "Sent…" }),
-              el("button", { type: "button", text: "Close", onclick: () => closeAfterRework(item) }),
-            );
-            bus.emit("action:asked", { node, item, action, recordId: sent.record_id, step: "confirm" });
-            const result = await waitFor(sent.record_id, alive);
-            if (result) showAnswer(item, action, sent.record_id, result, cancel, failHere, extra);
-          } catch (error) {
-            failHere(`Not sent: ${error.code || "no connection"}.`);
-          }
-        },
+  const outcome = outcomeName(summary);
+  const queue = goButton(outcome, async (event) => {
+    event.currentTarget.disabled = true;
+    const alive = () => document.getElementById("sheet") === node;
+    // This sheet replaced the one the request started on, so a refusal is shown while this one is open.
+    const failHere = (text) => alive() && sheet(el("h2", { text: label }), el("p", { class: "error", text }), cancel());
+    try {
+      const sent = await sendRequest({
+        library_id: item.library_id,
+        sha256: item.sha256,
+        action,
+        params: { step: "confirm", prepared_record: recordId, summary_revision: summary.revision },
+        idempotency_key: idempotencyKey(),
       });
+      if (REWORK.has(action)) markRework(item, true);
+      node.querySelector(".sheet-actions").replaceChildren(
+        el("p", { class: "muted", text: t("flow.sending") }),
+        el("button", { type: "button", text: "Close", onclick: () => closeAfterRework(item) }),
+      );
+      bus.emit("action:asked", { node, item, action, recordId: sent.record_id, step: "confirm" });
+      const result = await waitFor(sent.record_id, alive);
+      if (result) showAnswer(item, action, sent.record_id, result, cancel, failHere, extra);
+    } catch (error) {
+      failHere(notSent(error));
+    }
+  });
   const node = sheet(
-    answer.state === "refused" ? el("p", { class: "error", text: "The PC's summary changed. Check it again." }) : null,
+    stepLine(1, { outcome }),
+    answer.state === "refused" ? el("p", { class: "error", text: t("flow.changed") }) : null,
     ...summaryView(summary),
     adjust && adjust.node,
     el("div", { class: "sheet-actions" }, [

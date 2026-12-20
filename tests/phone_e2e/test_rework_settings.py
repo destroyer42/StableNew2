@@ -155,9 +155,9 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
     assert phone.locator(".sheet b").count() == 0  # S7: PC text is text
 
     denoise.fill("0.55")
-    expect(phone.get_by_role("button", name="Queue", exact=True)).to_be_hidden()
+    expect(hook(phone, "flow.go")).to_be_hidden()
     expect(section.locator("summary")).to_have_text("Adjust options (1 changed)")
-    phone.get_by_role("button", name="Check the changes").click()
+    hook(phone, "flow.check").click()
     second = unanswered(gateway, "prepare")
     assert second["action_request"]["params"] == {
         "step": "prepare",
@@ -174,7 +174,7 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
     expect(phone.get_by_text("Add to prompt: + <b>x</b> (clamped)")).to_be_visible()
     assert phone.locator(".sheet b").count() == 0
 
-    phone.get_by_role("button", name="Queue", exact=True).click()
+    hook(phone, "flow.go").click()
     confirmed = unanswered(gateway, "confirm")
     params = confirmed["action_request"]["params"]
     assert params["prepared_record"] == second["record_id"]
@@ -229,7 +229,7 @@ def test_a_rework_made_offline_keeps_its_settings_and_sends_them_later(phone, ga
     phone.get_by_label("Seed", exact=True).select_option("number")
     phone.get_by_label("Seed number").fill("12345")
     phone.get_by_label("Add to prompt", exact=True).fill("golden hour")
-    phone.get_by_role("button", name="Queue when the PC is back").click()
+    hook(phone, "flow.later").click()
     expect(phone.locator("#toast")).to_have_text("Saved; the PC runs it when it can")
 
     gateway.start()
@@ -281,8 +281,8 @@ def test_a_rework_made_offline_keeps_its_settings_and_sends_them_later(phone, ga
     section.get_by_role("button", name="Reset to defaults").click()
     expect(section.locator("summary")).to_have_text("Adjust options")
     expect(phone.get_by_label("Denoise", exact=True)).to_have_value("0.31")
-    expect(phone.get_by_role("button", name="Queue", exact=True)).to_be_hidden()
-    phone.get_by_role("button", name="Check the changes").click()
+    expect(hook(phone, "flow.go")).to_be_hidden()
+    hook(phone, "flow.check").click()
     assert "settings" not in unanswered(gateway, "prepare")["action_request"]["params"]
 
 

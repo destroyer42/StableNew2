@@ -8,7 +8,7 @@ import re
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import pair, wait_for
+from tests.phone_e2e.harness import hook, pair, wait_for
 from tests.phone_e2e.test_review_lanes_triage import publish_lists
 from tests.phone_e2e.test_review_lanes_view import (
     entry,
@@ -85,4 +85,4 @@ def test_a_mixed_lane_offers_rate_these_and_shows_the_pcs_clips_left_out_line(
     )
 
     expect(phone.get_by_text("1 clip left out: clips are not rated here.")).to_be_visible()
-    expect(phone.get_by_role("button", name="Make the sitting")).to_be_visible()
+    expect(hook(phone, "flow.go")).to_be_visible()
