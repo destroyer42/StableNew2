@@ -146,3 +146,7 @@ button.kit-row { border-color: var(--border); }
 .item-screen .item-bar > .middle { display: flex; gap: var(--s2); min-width: 0; }
 .item-screen .item-bar > .middle > button { flex: 1 1 0; min-width: 0; }
 .item-screen.multi .item-bar button { font-size: var(--text-xs); line-height: 1.15; padding: var(--s1); }
+/* PHONE-UX-19D: the left-handed layout (Settings): the choices change sides, their words do not turn round. */
+.left-handed .item-screen > .item-bar { direction: rtl; }
+.left-handed .item-screen > .item-bar button { direction: ltr; }
+.left-handed .item-screen > .last { padding-left: 5.75rem; padding-right: 0; }

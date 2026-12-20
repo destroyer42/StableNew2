@@ -10,7 +10,16 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import CONTROLLED, hook, pair, ready, wait_for
+from tests.phone_e2e.harness import (
+    CONTROLLED,
+    decisions,
+    hook,
+    pair,
+    ready,
+    release_held,
+    swipe,
+    wait_for,
+)
 from tests.phone_e2e.sizes import SIZES
 from tests.phone_e2e.test_rendition_cache import emptied, fetch_ahead, kept, path, previews
 from tests.phone_e2e.test_triage_space import check_room, open_review
@@ -82,6 +91,78 @@ def test_the_picture_keeps_its_room_at_the_largest_text(phone, gateway, size) ->
 
     check_room(phone, size[1], "largest text")
     assert phone.evaluate(CUT) == []
+
+
+#: The milliseconds the last decision made is held, as the phone kept it.
+HELD = """() => {
+  const left = JSON.parse(localStorage.getItem("rg.unsent")).map((one) => one.held_until - Date.now());
+  return Math.max(...left);
+}"""
+
+
+@pytest.mark.parametrize("seconds", [5, 8, 15, 30])
+def test_a_decision_is_held_as_long_as_set(phone, gateway, seconds) -> None:
+    open_review(phone, gateway, SIZES[0], lists=True)
+    if seconds != 8:  # 8 is what a phone starts with
+        to_settings(phone)
+        pick(phone, "undo", str(seconds))
+        phone.reload()
+        is_picked(phone, "undo", str(seconds))
+        phone.go_back()
+        ready(phone)
+
+    hook(phone, "triage.keep").click()
+
+    left = phone.evaluate(HELD)
+    assert seconds * 1000 - 4000 < left <= seconds * 1000
+    hook(phone, "core.undo").click()
+    expect(hook(phone, "core.undo")).to_be_hidden()
+    assert decisions(gateway.outbox()) == []
+
+
+@pytest.mark.parametrize("size", SIZES, ids=lambda size: f"{size[0]}x{size[1]}")
+def test_the_left_handed_layout_moves_the_buttons_and_keeps_the_swipes(
+    phone, gateway, size
+) -> None:
+    open_review(phone, gateway, size, lists=True)
+    place = lambda name: hook(phone, name).bounding_box()["x"]  # noqa: E731
+    assert place("triage.delete") < place("triage.keep")
+
+    to_settings(phone)
+    pick(phone, "left", "on")
+    phone.go_back()
+    ready(phone)
+
+    assert place("triage.keep") < place("triage.delete")
+    check_room(phone, size[1], "left-handed")
+    assert phone.evaluate(CUT) == []
+    swipe(phone, 220, 0)  # right still keeps
+    undo, words = hook(phone, "core.undo"), hook(phone, "triage.last-word")
+    expect(words).to_have_text(label("triage.kept"))
+    undo_box, words_box = undo.bounding_box(), words.bounding_box()
+    assert undo_box["x"] + undo_box["width"] <= words_box["x"] + 1, "Undo covers nothing"
+    release_held(phone)
+    sent = wait_for(lambda: decisions(gateway.outbox()), what="the decision", page=phone)
+    assert [one["verdict"] for one in sent] == ["keep"]
+
+
+def test_a_decision_vibrates_only_when_set(phone, gateway) -> None:
+    phone.add_init_script(
+        "window.buzzed = 0; navigator.vibrate = () => { window.buzzed += 1; return true; }"
+    )
+    open_review(phone, gateway, SIZES[0], lists=True)
+    hook(phone, "triage.keep").click()
+    ready(phone)
+    assert phone.evaluate("window.buzzed") == 1
+
+    to_settings(phone)
+    pick(phone, "vibrate", "off")
+    phone.go_back()
+    ready(phone)
+    hook(phone, "triage.keep").click()
+
+    expect(hook(phone, "triage.last-word")).to_have_text(label("triage.kept"))
+    assert phone.evaluate("window.buzzed") == 1
 
 
 def test_the_data_saver_fetches_no_picture_before_it_is_opened(phone, gateway) -> None:
