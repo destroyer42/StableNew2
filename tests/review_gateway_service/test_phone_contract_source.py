@@ -150,7 +150,8 @@ def test_every_declared_control_and_extended_action_has_its_handler() -> None:
 def test_the_control_descriptions_keep_to_the_declared_shape() -> None:
     definitions = committed_schema()["$defs"]
     entry = definitions["setting_descriptor"]["properties"]
-    assert set(descriptors.KINDS) == set(entry["kind"]["enum"])
+    # The schema leaves the kinds open on purpose: the phone ignores one it does not know.
+    assert all(re.fullmatch(entry["kind"]["pattern"], kind) for kind in descriptors.KINDS)
     assert descriptors.MAX_CHOICES == entry["choices"]["maxItems"]
     assert (
         descriptors.MAX_SETTINGS == definitions["setting_set"]["properties"]["settings"]["maxItems"]
