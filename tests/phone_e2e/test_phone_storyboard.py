@@ -80,7 +80,7 @@ def test_a_storyboard_from_a_picture_costs_the_picture_no_room(phone, gateway, s
     )
     gateway.acknowledge(prepared["record_id"], receipt={"action_summary": shown})
     expect(phone.get_by_text("Title: the harbour")).to_be_visible()
-    expect(hook(phone, "flow.go")).to_have_count(0)
+    expect(hook(phone, "flow.go")).to_have_text("Save")  # nothing is queued
     hook(phone, "flow.go").click()
 
     made = {"storyboard_id": "a" * 32, "title": "the harbour"}
