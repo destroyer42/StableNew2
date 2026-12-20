@@ -35,6 +35,7 @@ from tests.helpers.motion_library_353 import (
     new_store,
     write_clip,
 )
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -495,7 +496,7 @@ def test_the_tab_applies_a_handoff_to_the_driving_field_and_freezes_identity_onl
     plan = plan_driving_handoff(store, ids["dance"], {**DRIVING_WORKFLOW})
     assert plan.ok
 
-    tab._apply_library_handoff(plan)
+    drive(tab).apply_library_handoff(plan)
 
     assert tab.pose_video_var.get() == str(plan_clip)
     state = tab.get_video_workflow_state(for_submission=True)

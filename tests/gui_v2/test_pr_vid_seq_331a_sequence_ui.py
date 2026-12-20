@@ -17,6 +17,7 @@ from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.queue.job_history_store import JobHistoryEntry, JobStatus
 from src.video.sequence_shots import MAX_SHOTS, MIN_SHOTS
 from tests.helpers.make_video_313 import TI2V_ID, make_app, make_image
+from tests.helpers.video_tab_driver import drive, drive_part
 
 pytestmark = pytest.mark.gui
 
@@ -39,12 +40,12 @@ def env(tk_root, tmp_path, monkeypatch):
 
 def _ready(env, shots: int = 2) -> Any:
     env.tab.workflow_var.set(TI2V_ID)
-    env.tab._on_workflow_id_changed()
+    drive(env.tab).on_workflow_id_changed()
     env.tab.source_image_var.set(make_image(env.tmp / "source.png", (480, 832)))
     env.tab.prompt_text.delete("1.0", "end")
     env.tab.prompt_text.insert("1.0", "the person waves")
     panel = env.tab.sequence_panel
-    while len(panel._rows) < shots:
+    while len(drive_part(panel).rows) < shots:
         panel.add_shot()
     return panel
 
@@ -55,35 +56,39 @@ def _ready(env, shots: int = 2) -> Any:
 def test_the_panel_starts_with_the_minimum_shots_and_stays_within_the_limits(env) -> None:
     panel = _ready(env)
 
-    assert len(panel._rows) == MIN_SHOTS
+    assert len(drive_part(panel).rows) == MIN_SHOTS
     assert (
-        str(panel._rows[0].keyframe_entry.cget("state")) == "disabled"
+        str(drive_part(panel).rows[0].keyframe_entry.cget("state")) == "disabled"
     )  # shot 1 starts from the source image
-    panel._remove_row(panel._rows[0])
-    assert len(panel._rows) == MIN_SHOTS and "at least" in panel.status_var.get()
-    while len(panel._rows) < MAX_SHOTS:
+    drive_part(panel).remove_row(drive_part(panel).rows[0])
+    assert len(drive_part(panel).rows) == MIN_SHOTS and "at least" in panel.status_var.get()
+    while len(drive_part(panel).rows) < MAX_SHOTS:
         assert panel.add_shot()
     assert not panel.add_shot() and "at most" in panel.status_var.get()
-    panel._remove_row(panel._rows[2])
-    assert [row.label.cget("text") for row in panel._rows][:3] == ["Shot 1", "Shot 2", "Shot 3"]
+    drive_part(panel).remove_row(drive_part(panel).rows[2])
+    assert [row.label.cget("text") for row in drive_part(panel).rows][:3] == [
+        "Shot 1",
+        "Shot 2",
+        "Shot 3",
+    ]
 
 
 def test_lengths_offered_are_the_selected_workflows_legal_choices(env) -> None:
     panel = _ready(env)
-    labels = list(env.tab._frame_count_labels)
+    labels = list(drive(env.tab).frame_count_labels)
 
-    assert labels and list(panel._rows[0].length_combo.cget("values")) == labels
-    assert panel.shots()[0].frame_count == env.tab._frame_count_labels[labels[0]]
+    assert labels and list(drive_part(panel).rows[0].length_combo.cget("values")) == labels
+    assert panel.shots()[0].frame_count == drive(env.tab).frame_count_labels[labels[0]]
 
 
 def test_a_workflow_that_declares_no_lengths_cannot_queue_a_sequence(env) -> None:
     panel = _ready(env)
-    env.tab._apply_frame_count_choices({}, True)  # what selecting such a workflow does
+    drive(env.tab).apply_frame_count_choices({}, True)  # what selecting such a workflow does
 
-    assert not env.tab._frame_count_labels
+    assert not drive(env.tab).frame_count_labels
     assert str(panel.queue_button.cget("state")) == "disabled"
     assert "no length policy" in panel.status_var.get()
-    panel._on_queue()
+    drive_part(panel).on_queue()
     assert env.service.calls == []
 
 
@@ -93,13 +98,13 @@ def test_a_workflow_that_declares_no_lengths_cannot_queue_a_sequence(env) -> Non
 def test_queue_sequence_admits_one_njr_with_the_typed_plan_through_submit_njrs(env) -> None:
     panel = _ready(env, shots=3)
     keyframe = make_image(env.tmp / "keyframe.png", (480, 832), "red")
-    panel._rows[0].prompt_var.set("waves")
-    panel._rows[1].prompt_var.set("turns away")
-    panel._rows[2].prompt_var.set("sits down")
-    panel._rows[2].keyframe_var.set(keyframe)
+    drive_part(panel).rows[0].prompt_var.set("waves")
+    drive_part(panel).rows[1].prompt_var.set("turns away")
+    drive_part(panel).rows[2].prompt_var.set("sits down")
+    drive_part(panel).rows[2].keyframe_var.set(keyframe)
     panel.clip_name_var.set("walk")
 
-    panel._on_queue()
+    drive_part(panel).on_queue()
 
     assert len(env.service.calls) == 1 and len(env.service.submitted) == 1  # ONE submit, ONE NJR
     plan = dict(env.service.submitted[0].stage_chain[0].extra)["sequence_metadata"]
@@ -119,23 +124,23 @@ def test_queue_sequence_admits_one_njr_with_the_typed_plan_through_submit_njrs(e
 
 def test_a_refusal_is_shown_inline_and_queues_nothing(env) -> None:
     panel = _ready(env)
-    panel._rows[1].keyframe_var.set(str(env.tmp / "missing.png"))
+    drive_part(panel).rows[1].keyframe_var.set(str(env.tmp / "missing.png"))
 
-    panel._on_queue()
+    drive_part(panel).on_queue()
 
     assert env.service.calls == []
     assert panel.status_var.get().startswith("Not queued:")
 
     env.tab.source_image_var.set("")
-    panel._on_queue()
+    drive_part(panel).on_queue()
     assert "Choose a source image first" in panel.status_var.get() and env.service.calls == []
 
 
 def test_a_keyframe_of_the_wrong_size_is_refused_by_admission_not_approximated(env) -> None:
     panel = _ready(env)
-    panel._rows[1].keyframe_var.set(make_image(env.tmp / "small.png", (64, 96)))
+    drive_part(panel).rows[1].keyframe_var.set(make_image(env.tmp / "small.png", (64, 96)))
 
-    panel._on_queue()
+    drive_part(panel).on_queue()
 
     assert env.service.calls == [] and panel.status_var.get().startswith("Not queued:")
 
@@ -143,7 +148,7 @@ def test_a_keyframe_of_the_wrong_size_is_refused_by_admission_not_approximated(e
 def test_check_progress_before_anything_is_queued_says_so(env) -> None:
     panel = _ready(env)
 
-    panel._on_progress()
+    drive_part(panel).on_progress()
 
     assert "No sequence has been queued" in panel.status_var.get()
 
@@ -313,17 +318,19 @@ def test_the_panels_plan_is_the_plan_a_direct_submission_of_the_same_intent_free
         ShotDraft(prompt="waves", frame_count=17, seed="11"),
         ShotDraft(prompt="turns", frame_count=21, seed="12", keyframe_path=keyframe),
     ]
-    for row, shot in zip(panel._rows, shots, strict=True):
+    for row, shot in zip(drive_part(panel).rows, shots, strict=True):
         row.prompt_var.set(shot.prompt)
         row.keyframe_var.set(shot.keyframe_path)
         row.length_var.set(
-            next(k for k, v in env.tab._frame_count_labels.items() if v == shot.frame_count)
+            next(k for k, v in drive(env.tab).frame_count_labels.items() if v == shot.frame_count)
         )
         row.seed_var.set(shot.seed)
     # Both submissions share one source image, form and sequence id, so the digest differs only if the plans do.
-    panel._session.submit = _with_sequence_id(panel._session.submit, "fixed-id")  # type: ignore[method-assign]
+    drive_part(panel).session.submit = _with_sequence_id(
+        drive_part(panel).session.submit, "fixed-id"
+    )  # type: ignore[method-assign]
 
-    panel._on_queue()
+    drive_part(panel).on_queue()
     source, form = (
         env.tab.source_image_var.get(),
         env.tab.get_video_workflow_state(for_submission=True),
@@ -363,11 +370,11 @@ def _with_sequence_id(submit: Any, sequence_id: str) -> Any:
 
 def test_the_main_queue_in_multi_shot_queues_the_sequence_not_one_clip(env) -> None:
     panel = _ready(env, shots=3)
-    panel._rows[0].prompt_var.set("waves")
-    panel._rows[1].prompt_var.set("turns away")
-    panel._rows[2].prompt_var.set("sits down")
+    drive_part(panel).rows[0].prompt_var.set("waves")
+    drive_part(panel).rows[1].prompt_var.set("turns away")
+    drive_part(panel).rows[2].prompt_var.set("sits down")
     assert env.tab.select_task("sequence")
-    env.tab._on_submit()  # the header Queue button's command
+    drive(env.tab).submit()  # the header Queue button's command
 
     assert len(env.service.submitted) == 1
     plan = dict(env.service.submitted[0].stage_chain[0].extra)["sequence_metadata"]

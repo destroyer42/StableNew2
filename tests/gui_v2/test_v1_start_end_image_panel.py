@@ -15,6 +15,7 @@ from src.pipeline.njr_core_v26 import thaw_json
 from src.video.driver_intent import DEFAULT_BETWEEN_PROMPT
 from src.video.workflow_catalog_wan_a14b import WAN_A14B_FLF_ID
 from tests.helpers.make_video_313 import RECOMMENDED_ID, make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -37,7 +38,7 @@ def env(tk_root, tmp_path, monkeypatch):
 
 def _queue(env):
     count = len(env.service.submitted)
-    env.tab._on_submit()
+    drive(env.tab).submit()
     assert len(env.service.submitted) == count + 1, env.tab.status_var.get()
     return env.service.submitted[-1]
 
@@ -54,7 +55,7 @@ def test_a_clip_between_two_images_is_queued_with_the_experimental_engine(env):
     assert not tab.advanced_section.is_expanded() and not tab.keyframes_section.winfo_manager()
     assert "experimental" in tab.queue_block_reason_var.get().lower()
     tab.source_image_var.set(env.start)
-    tab._on_browse_end_anchor()
+    drive(tab).on_browse_end_anchor()
     assert tab.motion_intent_panel.composed_var.get() == f"Sends: {DEFAULT_BETWEEN_PROMPT}"
     tab.motion_intent_panel.enter_duration("3")
     njr = _queue(env)
@@ -69,7 +70,7 @@ def test_queue_without_an_end_image_says_what_is_missing(env):
     tab = env.tab
     assert tab.select_task("between_images")
     tab.source_image_var.set(env.start)
-    tab._on_submit()
+    drive(tab).submit()
     assert env.service.submitted == []
     assert "end anchor image" in tab.status_var.get()
 
@@ -80,7 +81,7 @@ def test_a_wider_end_image_is_warned_about_beside_queue(env):
     tab.source_image_var.set(env.start)
     wide = make_image(env.tmp / "wide.png", size=(1280, 720))
     tab.end_anchor_var.set(wide)
-    tab._refresh_queue_gate()
+    drive(tab).refresh_queue_gate()
     assert "end picture is cut away" in tab.queue_block_reason_var.get()
     assert str(tab.queue_workflow_button.cget("state")) == "normal"
 
@@ -89,7 +90,7 @@ def test_leaving_the_task_returns_to_the_approved_engine_without_the_end_image(e
     tab = env.tab
     assert tab.select_task("between_images")
     tab.source_image_var.set(env.start)
-    tab._on_browse_end_anchor()
+    drive(tab).on_browse_end_anchor()
     assert tab.select_task("animate")
     assert tab.workflow_var.get() == RECOMMENDED_ID
     assert not tab.end_image_frame.winfo_manager()

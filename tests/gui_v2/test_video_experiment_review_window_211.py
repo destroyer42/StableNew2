@@ -35,6 +35,7 @@ from tests.helpers.video_review_211 import (
     persist_plan,
     video_result,
 )
+from tests.helpers.video_tab_driver import drive, drive_part
 
 
 def _sync_runner() -> BackgroundWorkRunner:
@@ -537,12 +538,12 @@ def test_video_workflow_tab_review_button_opens_the_last_queued_experiment(tk_ro
     )
     panel = tab.experiment_panel
 
-    panel._on_review_clicked()
+    drive_part(panel).on_review_clicked()
     assert opened == [""]  # no experiment queued yet: the window opens empty for a typed job id
-    panel._review_job_id = "job-from-queue"
-    panel._on_review_clicked()
+    drive_part(panel).review_job_id = "job-from-queue"
+    drive_part(panel).on_review_clicked()
     assert opened == ["", "job-from-queue"]
-    tab._on_experiment_queued(["job-1", "job-2"])
+    drive(tab).on_experiment_queued(["job-1", "job-2"])
     assert "Queued 2 experiment jobs" in tab.status_var.get()
 
 

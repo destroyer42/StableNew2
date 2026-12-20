@@ -9,6 +9,7 @@ import pytest
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.pipeline.njr_core_v26 import thaw_json
 from tests.helpers.make_video_313 import RECOMMENDED_ID, make_app, make_image, make_window
+from tests.helpers.video_tab_driver import drive, drive_part
 
 pytestmark = pytest.mark.gui
 
@@ -31,7 +32,9 @@ def _choose(tab, index: int, label: str) -> None:
     panel = tab.helper_loras_panel
     panel.helper_vars[index].set(label)
     panel.helper_combos[index].event_generate("<<ComboboxSelected>>")
-    panel._fill_defaults(index)  # an unmapped combobox does not deliver the virtual event
+    drive_part(panel).fill_defaults(
+        index
+    )  # an unmapped combobox does not deliver the virtual event
 
 
 def test_the_default_engine_lists_the_pinned_helpers_and_nothing_else(env) -> None:
@@ -55,8 +58,8 @@ def test_a_chosen_helper_is_summarised_queued_and_not_saved_with_the_form(env) -
         {"helper": "dr34ml4y-i2v-v2", "high": "0.6", "low": "0.6"}
     ]
     assert "helper_loras" not in tab.get_video_workflow_state()
-    tab._refresh_run_summary()
-    assert f"helper {DR_LABEL} 0.6/0.6" in tab._run_summary.summary_var.get()
+    drive(tab).refresh_run_summary()
+    assert f"helper {DR_LABEL} 0.6/0.6" in drive(tab).run_summary.summary_var.get()
 
     env.controller.submit_video_workflow_job(
         source_image_path=tab.source_image_var.get(),

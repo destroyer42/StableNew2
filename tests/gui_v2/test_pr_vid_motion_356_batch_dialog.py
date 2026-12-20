@@ -21,6 +21,7 @@ from src.video.motion_conversion.ports import BatchPorts, WorkflowChoice
 from src.video.motion_conversion.workbench import ConversionWorkbench
 from tests.helpers.motion_conversion_354 import fake_environ, fake_install, write_bvh, write_fbx
 from tests.helpers.motion_library_353 import FFMPEG, FakeInspector, needs_ffmpeg, new_store
+from tests.helpers.video_tab_driver import drive
 
 pytestmark = pytest.mark.gui
 
@@ -285,12 +286,12 @@ def test_the_tab_opens_one_batch_dialog_with_the_controllers_ports_and_queues_no
     tab = VideoWorkflowTabFrameV2(
         tk_root, app_controller=_Controller(), app_state=SimpleNamespace()
     )
-    tab._recent_controller = _Library()
-    tab._open_motion_batch()
-    first = tab._motion_batch_dialog
+    drive(tab).recent_controller = _Library()
+    drive(tab).open_motion_batch()
+    first = drive(tab).motion_batch_dialog
     assert first.winfo_exists() and requested == [("", "")]
-    tab._open_motion_batch()
-    assert tab._motion_batch_dialog is first and len(requested) == 1
+    drive(tab).open_motion_batch()
+    assert drive(tab).motion_batch_dialog is first and len(requested) == 1
     assert _Controller.submissions == []
     first.destroy()
     tab.destroy()

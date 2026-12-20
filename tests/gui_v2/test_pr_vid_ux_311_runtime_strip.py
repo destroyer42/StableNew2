@@ -34,6 +34,7 @@ from src.video.workflow_preflight import (
     WorkflowPreflight,
 )
 from tests.gui_v2.test_video_workflow_motion_prep_ui import _JobService, _ManualRunner
+from tests.helpers.video_tab_driver import drive
 
 TI2V_ID = "wan22_ti2v_5b_i2v_v1"
 
@@ -201,9 +202,11 @@ def _tab(tk_root, tmp_path: Path, monkeypatch, probes: _Probes, *, shown: bool =
     Image.new("RGB", (600, 900), (20, 120, 200)).save(source)
     tab.set_source_image_path(str(source))
     tab.workflow_var.set(TI2V_ID)
-    tab._refresh_workspace_summary()
+    drive(tab).refresh_summary()
     if shown:
-        tab._on_tab_shown()  # what Tk does when the tab is mapped (the test root is withdrawn)
+        drive(
+            tab
+        ).on_tab_shown()  # what Tk does when the tab is mapped (the test root is withdrawn)
     return tab, runner
 
 
@@ -288,10 +291,14 @@ def test_selecting_another_workflow_discards_the_previous_workflows_answer(
     assert tab.queue_workflow_button.instate(["disabled"])
 
     other = next(
-        meta["workflow_id"] for meta in tab._workflow_map.values() if meta["workflow_id"] != TI2V_ID
+        meta["workflow_id"]
+        for meta in drive(tab).workflow_map.values()
+        if meta["workflow_id"] != TI2V_ID
     )
-    tab.workflow_var.set(next(k for k, v in tab._workflow_map.items() if v["workflow_id"] == other))
-    tab._refresh_workspace_summary()
+    tab.workflow_var.set(
+        next(k for k, v in drive(tab).workflow_map.items() if v["workflow_id"] == other)
+    )
+    drive(tab).refresh_summary()
     tab.runtime_readiness_strip.request_refresh()  # the tab is shown (the test root is withdrawn)
 
     # The new selection is being probed; the old workflow's blocked gate must not describe it.
@@ -318,11 +325,11 @@ def test_a_hidden_tab_probes_nothing_until_it_is_shown(tk_root, tmp_path, monkey
     probes = _Probes()
     tab, runner = _tab(tk_root, tmp_path, monkeypatch, probes, shown=False)
 
-    tab._refresh_workspace_summary()
+    drive(tab).refresh_summary()
     assert runner.jobs == [] and probes.requested == 0  # no host read at start-up
     assert tab.runtime_readiness_strip._session.view().state == STATE_IDLE
 
-    tab._on_tab_shown()
+    drive(tab).on_tab_shown()
     runner.drain()
 
     assert probes.requested == 1
