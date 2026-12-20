@@ -1,4 +1,4 @@
-"""Disabled lifecycle seam; no production wiring, transport or process control."""
+"""Explicit opt-in lifecycle seam; no transport or process control."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ class PublicationReader(Protocol):
     Read/validate an already published local artifact set against this receipt.
     Return canonical result only after content, manifest and lineage verification;
     None means incomplete. No download, encode, publish or cleanup in this method.
-    The production implementation and its filesystem tests belong to the next tranche.
+    SerialResultCollector supplies this validation; recovery never invokes collection.
     """
 
     def read_validated_publication(self, receipt: AttemptReceipt) -> dict[str, Any] | None: ...

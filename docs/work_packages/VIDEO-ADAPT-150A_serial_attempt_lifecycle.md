@@ -93,13 +93,13 @@ protocol, not authentication or a real Comfy history parser.
 4. Finish through the fenced repository transition, refresh the queue projection
    under its existing transition protocol, then permit the next canonical claim.
 
-The repository backstop is implemented and tested. **Steps 1, 3 and 4 are not
-wired into application startup, worker or close.** `SerialAttemptService` requires
-`enabled=True` at explicit construction and has no production caller. No UI,
+The repository backstop is implemented and tested. [150C](VIDEO-ADAPT-150C_startup_close.md)
+adds default-off injected startup recovery, queue projection and close detach;
+no remote worker or dispatch adapter is supplied. `SerialAttemptService` requires
+`enabled=True` at explicit construction; 150C calls it only with explicit injected adapters. No UI,
 settings or normal path can create an attempt. Its `recovery()` projection works
 on a read-only repository and can be used for detach; it does not cancel anything.
-Generic close requeue of a marked row refuses safely, but this is not a finished
-close UX. Ordinary local close/restart behavior is unchanged.
+Normal close detaches a marked row without changing its durable ownership. Ordinary local close/restart behavior is unchanged.
 
 There is no schema migration, new SQLite table or new status. Older rows retain
 the same JSON shape and behavior. Rolling back to code unaware of serial attempts
