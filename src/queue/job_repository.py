@@ -10,13 +10,19 @@ import time
 from collections import deque
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from src.pipeline.history_variation_marker import is_history_variation
 from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.queue.execution_metadata import (
+    execution_metadata_from_dict as _execution_metadata_from_dict,
+)
+from src.queue.execution_metadata import (
+    execution_metadata_to_dict as _execution_metadata_to_dict,
+)
 from src.queue.history_query import HistoryPage, HistoryQuery, run_history_query
 from src.queue.job_history_store import (
     INTERRUPTED_RESTART_ACTION_REQUIRED,
@@ -30,13 +36,16 @@ from src.queue.job_history_store import (
 )
 from src.queue.job_model import (
     Job,
-    JobExecutionMetadata,
     JobPriority,
     JobStatus,
-    RetryAttempt,
-    StageCheckpoint,
 )
 from src.queue.result_blocks import REFERENCE_MARKER, externalize, restore
+from src.queue.serial_attempt import AttemptConflict, SerialAttempt
+from src.queue.serial_attempt_repository import (
+    guard_attempt_write,
+    guard_serial_claim,
+    has_serial_attempt,
+)
 from src.utils.contention_lock import ContentionLock
 from src.utils.error_envelope_v2 import (
     UnifiedErrorEnvelope,
@@ -199,54 +208,6 @@ def _canonical_snapshot(job: Job) -> tuple[dict[str, Any], NormalizedJobRecord]:
     # same strict reader after a process restart. Runtime state lives in columns.
     canonical = snapshot_envelope(job.job_id, serialized_record)
     return canonical, record
-
-
-def _execution_metadata_to_dict(metadata: JobExecutionMetadata) -> dict[str, Any]:
-    return {
-        "external_pids": list(metadata.external_pids),
-        "retry_attempts": [asdict(item) for item in metadata.retry_attempts],
-        "stage_checkpoints": [asdict(item) for item in metadata.stage_checkpoints],
-        "last_control_action": metadata.last_control_action,
-        "return_to_queue_count": metadata.return_to_queue_count,
-    }
-
-
-def _execution_metadata_from_dict(raw: Mapping[str, Any] | None) -> JobExecutionMetadata:
-    data = dict(raw or {})
-    retries = []
-    for item in data.get("retry_attempts") or []:
-        if not isinstance(item, Mapping):
-            continue
-        retries.append(
-            RetryAttempt(
-                stage=str(item.get("stage") or "pipeline"),
-                attempt_index=int(item.get("attempt_index") or 0),
-                max_attempts=int(item.get("max_attempts") or 0),
-                reason=str(item.get("reason") or ""),
-                timestamp=float(item.get("timestamp") or 0.0),
-            )
-        )
-    checkpoints = []
-    for item in data.get("stage_checkpoints") or []:
-        if not isinstance(item, Mapping):
-            continue
-        checkpoints.append(
-            StageCheckpoint(
-                stage_name=str(item.get("stage_name") or ""),
-                completed_at=float(item.get("completed_at") or 0.0),
-                output_paths=[str(path) for path in item.get("output_paths") or [] if path],
-                metadata=dict(item.get("metadata") or {}),
-            )
-        )
-    return JobExecutionMetadata(
-        external_pids=[int(pid) for pid in data.get("external_pids") or []],
-        retry_attempts=retries,
-        stage_checkpoints=checkpoints,
-        last_control_action=(
-            str(data["last_control_action"]) if data.get("last_control_action") else None
-        ),
-        return_to_queue_count=int(data.get("return_to_queue_count") or 0),
-    )
 
 
 def _artifact_references(result: Mapping[str, Any] | None) -> list[str]:
@@ -667,6 +628,8 @@ class JobRepository(JobHistoryStore):
     def _prepare_submission(self, job: Job) -> _PreparedSubmission:
         """Canonical snapshot, fingerprint and lineage for one job (no database access)."""
 
+        if job.execution_metadata.serial_attempt is not None:
+            raise AttemptConflict("Attempts must be created after the canonical claim")
         snapshot, record = _canonical_snapshot(job)
         serialized_snapshot = snapshot_json(snapshot)
         parent_job_id, parent_artifact_id = _lineage(snapshot)
@@ -864,12 +827,16 @@ class JobRepository(JobHistoryStore):
         result: dict[str, Any] | None = None,
         expected_status: JobStatus | None = None,
         to_queue_front: bool = False,
+        serial_attempt_fence: SerialAttempt | None = None,
     ) -> tuple[Job, JobHistoryEntry]:
         """One guarded lifecycle UPDATE inside the caller's open transaction; nothing is written when it raises."""
 
         row = connection.execute("SELECT * FROM jobs WHERE job_id = ?", (job.job_id,)).fetchone()
         if row is None:
             raise JobRepositoryError(f"Unknown job identity {job.job_id!r}")
+        guard_attempt_write(row["execution_metadata"], job.execution_metadata.serial_attempt, serial_attempt_fence)
+        if status == JobStatus.RUNNING:
+            guard_serial_claim(connection, job.job_id)
         current = JobStatus(row["status"])
         if expected_status is not None and current != expected_status:
             raise JobStatusChanged(job.job_id, expected_status, current)
@@ -997,6 +964,9 @@ class JobRepository(JobHistoryStore):
 
     def persist_runtime_state(self, job: Job) -> None:
         with self.transaction() as connection:
+            row = connection.execute("SELECT execution_metadata FROM jobs WHERE job_id = ?", (job.job_id,)).fetchone()
+            if row is not None:
+                guard_attempt_write(row["execution_metadata"], job.execution_metadata.serial_attempt)
             cursor = connection.execute(
                 """
                 UPDATE jobs SET progress = ?, eta_seconds = ?, worker_id = ?,
@@ -1043,6 +1013,9 @@ class JobRepository(JobHistoryStore):
                 FROM jobs WHERE status = 'running'
                 """
             ).fetchall()
+            # Preserve pilot ownership BEFORE ordinary interrupted-job recovery.
+            # Unknown versions remain protected too; explicit reconciliation fails closed.
+            rows = [row for row in rows if not has_serial_attempt(row["execution_metadata"])]
             now = datetime.utcnow().isoformat()
             for row in rows:
                 metadata = _execution_metadata_from_dict(_json_loads(row["execution_metadata"], {}, column="execution_metadata", row=row))

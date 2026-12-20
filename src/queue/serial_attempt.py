@@ -1,0 +1,212 @@
+"""Typed, inert attempt contract for the disabled serial pilot (no transport)."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import asdict, dataclass, replace
+from enum import Enum
+from typing import Any
+
+
+class AttemptConflict(RuntimeError):
+    """Stale, malformed or unauthorized attempt operation; retain ownership."""
+
+
+class AttemptState(str, Enum):
+    PREPARED = "prepared"
+    DISPATCH_UNKNOWN = "dispatch_unknown"
+    ACKNOWLEDGED = "acknowledged"
+    RECEIPT_READY = "receipt_ready"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class ReceiptOutcome(str, Enum):
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+def _identifier(value: str) -> None:
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
+        raise AttemptConflict("Expected an opaque identifier, not an address or path")
+
+
+def _digest(value: str) -> None:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise AttemptConflict("Expected a lowercase SHA-256 identity")
+
+
+@dataclass(frozen=True)
+class AttemptIdentity:
+    job_id: str
+    attempt_id: str
+    target_id: str
+    njr_fingerprint: str
+    prepared_input_sha256: str
+    request_sha256: str
+
+    def __post_init__(self) -> None:
+        for value in (self.job_id, self.attempt_id, self.target_id):
+            _identifier(value)
+        for value in (self.njr_fingerprint, self.prepared_input_sha256, self.request_sha256):
+            _digest(value)
+
+
+@dataclass(frozen=True)
+class AttemptAcknowledgement:
+    identity: AttemptIdentity
+    prompt_id: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.identity, AttemptIdentity):
+            raise AttemptConflict("Expected a typed attempt identity")
+        _identifier(self.prompt_id)
+
+
+@dataclass(frozen=True)
+class AttemptReceipt:
+    acknowledgement: AttemptAcknowledgement
+    outcome: ReceiptOutcome
+    receipt_sha256: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.acknowledgement, AttemptAcknowledgement):
+            raise AttemptConflict("Expected a typed acknowledgement")
+        _digest(self.receipt_sha256)
+        if not isinstance(self.outcome, ReceiptOutcome):
+            raise AttemptConflict("Unknown receipt outcome")
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class SerialAttempt:
+    identity: AttemptIdentity
+    revision: int = 0
+    state: AttemptState = AttemptState.PREPARED
+    acknowledgement: AttemptAcknowledgement | None = None
+    receipt: AttemptReceipt | None = None
+    version: int = 1
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.identity, AttemptIdentity):
+            raise AttemptConflict("Expected a typed attempt identity")
+        if self.acknowledgement is not None and not isinstance(
+            self.acknowledgement, AttemptAcknowledgement
+        ):
+            raise AttemptConflict("Expected a typed acknowledgement")
+        if self.receipt is not None and not isinstance(self.receipt, AttemptReceipt):
+            raise AttemptConflict("Expected a typed receipt")
+        if type(self.version) is not int or self.version != 1:
+            raise AttemptConflict("Unsupported attempt version")
+        if type(self.revision) is not int or self.revision < 0:
+            raise AttemptConflict("Invalid attempt revision")
+        if not isinstance(self.state, AttemptState):
+            raise AttemptConflict("Unknown attempt state")
+        needs_ack = self.state not in {AttemptState.PREPARED, AttemptState.DISPATCH_UNKNOWN}
+        needs_receipt = self.state in {
+            AttemptState.RECEIPT_READY,
+            AttemptState.COMPLETED,
+            AttemptState.FAILED,
+        }
+        if needs_ack != (self.acknowledgement is not None):
+            raise AttemptConflict("Attempt acknowledgement/state mismatch")
+        if needs_receipt != (self.receipt is not None):
+            raise AttemptConflict("Attempt receipt/state mismatch")
+        if self.acknowledgement and self.acknowledgement.identity != self.identity:
+            raise AttemptConflict("Acknowledgement belongs to another attempt")
+        if self.receipt and self.receipt.acknowledgement != self.acknowledgement:
+            raise AttemptConflict("Receipt belongs to another acknowledgement")
+        if (
+            self.state == AttemptState.COMPLETED
+            and self.receipt is not None
+            and self.receipt.outcome != ReceiptOutcome.SUCCEEDED
+        ):
+            raise AttemptConflict("Completion requires a successful receipt")
+        if (
+            self.state == AttemptState.FAILED
+            and self.receipt is not None
+            and self.receipt.outcome != ReceiptOutcome.FAILED
+        ):
+            raise AttemptConflict("Failure requires a failed receipt")
+
+    def dispatch_intent(self) -> SerialAttempt:
+        if self.state != AttemptState.PREPARED:
+            raise AttemptConflict("Dispatch already fenced; never resubmit")
+        return replace(self, revision=self.revision + 1, state=AttemptState.DISPATCH_UNKNOWN)
+
+    def acknowledge(self, acknowledgement: AttemptAcknowledgement) -> SerialAttempt:
+        if self.acknowledgement == acknowledgement:
+            return self
+        if self.state != AttemptState.DISPATCH_UNKNOWN:
+            raise AttemptConflict("Acknowledgement requires dispatch intent")
+        return replace(
+            self,
+            revision=self.revision + 1,
+            state=AttemptState.ACKNOWLEDGED,
+            acknowledgement=acknowledgement,
+        )
+
+    def observe(self, receipt: AttemptReceipt) -> SerialAttempt:
+        if self.receipt == receipt:
+            return self
+        if self.state != AttemptState.ACKNOWLEDGED:
+            raise AttemptConflict("Receipt requires the exact acknowledgement")
+        return replace(
+            self, revision=self.revision + 1, state=AttemptState.RECEIPT_READY, receipt=receipt
+        )
+
+    def finish(self) -> SerialAttempt:
+        if self.state != AttemptState.RECEIPT_READY or self.receipt is None:
+            raise AttemptConflict("Completion requires a validated terminal receipt")
+        state = (
+            AttemptState.COMPLETED
+            if self.receipt.outcome == ReceiptOutcome.SUCCEEDED
+            else AttemptState.FAILED
+        )
+        return replace(self, revision=self.revision + 1, state=state)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> SerialAttempt:
+        # Strict shape/version decoding: a future or corrupt attempt cannot become
+        # an unmarked ordinary job and accidentally enter whole-job recovery.
+        try:
+            data = dict(raw)
+            data["identity"] = AttemptIdentity(**data["identity"])
+            data["state"] = AttemptState(data["state"])
+            ack = data.get("acknowledgement")
+            if ack is not None:
+                data["acknowledgement"] = AttemptAcknowledgement(
+                    identity=AttemptIdentity(**ack["identity"]), prompt_id=ack["prompt_id"]
+                )
+                if set(ack) != {"identity", "prompt_id"}:
+                    raise AttemptConflict("Unknown acknowledgement fields")
+            receipt = data.get("receipt")
+            if receipt is not None:
+                ack = receipt["acknowledgement"]
+                data["receipt"] = AttemptReceipt(
+                    AttemptAcknowledgement(AttemptIdentity(**ack["identity"]), ack["prompt_id"]),
+                    ReceiptOutcome(receipt["outcome"]),
+                    receipt["receipt_sha256"],
+                )
+                if set(receipt) != {"acknowledgement", "outcome", "receipt_sha256"} or set(ack) != {
+                    "identity",
+                    "prompt_id",
+                }:
+                    raise AttemptConflict("Unknown receipt fields")
+            if set(data) != {
+                "identity",
+                "revision",
+                "state",
+                "acknowledgement",
+                "receipt",
+                "version",
+            }:
+                raise AttemptConflict("Incomplete attempt record")
+            return cls(**data)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise AttemptConflict("Malformed durable attempt") from exc
