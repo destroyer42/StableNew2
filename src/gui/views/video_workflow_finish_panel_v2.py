@@ -206,6 +206,28 @@ class FinishOptionsPanel(ttk.Frame):
     def smooth_factor(self) -> str:
         return _key_of(_SMOOTH_FACTORS, self.smooth_factor_var.get(), DEFAULT_SMOOTH_FACTOR)
 
+    def deflicker_selected(self) -> bool:
+        return bool(self.deflicker_var.get())
+
+    def finishing_knobs(self) -> dict[str, str]:
+        """RECIPE-FINISHING-KEYS: the typed knob texts (blank left out) and the Deflicker direction's key."""
+
+        found = {key: text for key, var in self.knob_vars.items() if (text := var.get().strip())}
+        found["deflicker_direction"] = _key_of(
+            _DIRECTIONS, self.direction_var.get(), DIRECTION_AUTO
+        )
+        return found
+
+    def choose_upscale(self, choice: str) -> None:
+        """Set the upscale box and method as ``upscale_choice`` reads them (``off``, ``seedvr2``, ``relayvsr``)."""
+
+        self.upscale_var.set(choice != UPSCALE_OFF)
+        if choice != UPSCALE_OFF:
+            self.upscale_method_var.set(_UPSCALE_METHODS[choice])
+
+    def choose_direction(self, choice: str) -> None:
+        self.direction_var.set(_DIRECTIONS[choice])
+
     def value(self) -> dict[str, Any] | None:
         """The form's ``finishing`` block, or ``None`` when nothing is chosen. Text is validated by the builder."""
 

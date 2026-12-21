@@ -85,6 +85,48 @@ NUMBER_KNOBS: Final = (
 #: Every key ``finishing_block`` takes in ``knobs``, and the default each number knob's pass uses.
 KNOB_KEYS: Final = (*(row[0] for row in NUMBER_KNOBS), "deflicker_direction")
 NUMBER_KNOB_DEFAULTS: Final = {row[0]: row[5] for row in NUMBER_KNOBS}
+NUMBER_KNOB_RANGES: Final = {row[0]: (row[2], row[3]) for row in NUMBER_KNOBS}
+
+#: RECIPE-FINISHING-KEYS: the finishing keys a clip recipe may hold besides the smoothing method and factor. Each is
+#: kept only when it differs from its default, and the planner and both screens read this list, not their own.
+RECIPE_FINISHING_KEYS: Final = (
+    "upscale",
+    "deflicker",
+    "deflicker_direction",
+    *(row[0] for row in NUMBER_KNOBS),
+)
+
+#: The choice keys (recipe/form key -> ``(value, label)`` pairs, the first being the default) and their defaults.
+CHOICE_TABLES: Final = {
+    "smooth_method": SMOOTH_METHOD_CHOICES,
+    "smooth_factor": SMOOTH_FACTOR_CHOICES,
+    "upscale": UPSCALE_CHOICES,
+    "deflicker_direction": DIRECTION_CHOICES,
+}
+CHOICE_DEFAULTS: Final = {key: table[0][0] for key, table in CHOICE_TABLES.items()}
+
+#: How each finishing key is named to a person, on the phone's sheets and in the PC's recipe messages.
+FINISHING_LABELS: Final = {
+    "smooth_method": "Smoothing method",
+    "smooth_factor": "Smoothing factor",
+    "upscale": "Upscale",
+    "deflicker": "Deflicker",
+    "deflicker_direction": "Deflicker direction",
+    **{row[0]: row[1] for row in NUMBER_KNOBS},
+}
+
+
+def knob_value(key: str, value: Any) -> float | None:
+    """A number knob's value as a number inside the node's range, or ``None`` for anything else (text, a bool, NaN)."""
+
+    if key not in NUMBER_KNOB_RANGES or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    low, high = NUMBER_KNOB_RANGES[key]
+    return number if low <= number <= high else None
 
 
 def _one_of(value: Any, choices: tuple[tuple[str, str], ...], what: str) -> str:
@@ -199,8 +241,13 @@ __all__ = [
     "DIRECTION_CHOICES",
     "FACTOR_AUTO",
     "RIFE_METHOD",
+    "CHOICE_DEFAULTS",
+    "CHOICE_TABLES",
+    "FINISHING_LABELS",
     "KNOB_KEYS",
     "NUMBER_KNOBS",
+    "NUMBER_KNOB_RANGES",
+    "RECIPE_FINISHING_KEYS",
     "NUMBER_KNOB_DEFAULTS",
     "SMOOTH_FACTOR_CHOICES",
     "SMOOTH_METHOD_CHOICES",
@@ -209,5 +256,6 @@ __all__ = [
     "controls_form_fields",
     "finishing_block",
     "interpolation_block",
+    "knob_value",
     "upscale_choice_of",
 ]
