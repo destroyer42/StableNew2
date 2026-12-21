@@ -540,59 +540,13 @@ def render_pack_intent(
 
 
 class UnifiedPromptResolver:
-    """Deterministic merger for GUI prompt inputs, pack prompts, and negatives."""
+    """Renders pack rows and structured pack intents into prompts (the old free-text ``resolve`` merger was retired: no callers)."""
 
     def __init__(
         self, *, max_preview_length: int = MAX_PREVIEW_PROMPT_LENGTH, safety_negative: str = ""
     ) -> None:
         self._max_preview_length = max_preview_length
         self._safety_negative = safety_negative.strip()
-
-    def resolve(
-        self,
-        *,
-        gui_prompt: str,
-        pack_prompt: str | None = None,
-        prepend_text: str | None = None,
-        global_negative: str = "",
-        apply_global_negative: bool = True,
-        negative_override: str | None = None,
-        pack_negative: str | None = None,
-        preset_negative: str | None = None,
-    ) -> ResolvedPrompt:
-        positives: list[str] = []
-        for part in (prepend_text, gui_prompt, pack_prompt):
-            if part:
-                cleaned = part.strip()
-                if cleaned and (not positives or positives[-1] != cleaned):
-                    positives.append(cleaned)
-        positive = " ".join(positives).strip()
-
-        negative_parts = []
-        if negative_override:
-            negative_parts.append(negative_override.strip())
-        global_applied = False
-        if apply_global_negative and global_negative:
-            negative_parts.append(global_negative.strip())
-            global_applied = True
-        if pack_negative:
-            negative_parts.append(pack_negative.strip())
-        if preset_negative:
-            negative_parts.append(preset_negative.strip())
-        if self._safety_negative:
-            negative_parts.append(self._safety_negative)
-        negative = ", ".join(part for part in negative_parts if part).strip()
-
-        positive_preview = _truncate(positive, self._max_preview_length)
-        negative_preview = _truncate(negative, self._max_preview_length)
-
-        return ResolvedPrompt(
-            positive=positive,
-            positive_preview=positive_preview,
-            negative=negative,
-            negative_preview=negative_preview,
-            global_negative_applied=global_applied,
-        )
 
     @staticmethod
     def _substitute_matrix_tokens(template: str, slots: Mapping[str, str] | None) -> str:
