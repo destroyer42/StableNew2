@@ -118,6 +118,18 @@ def test_a_phone_that_may_not_queue_sees_no_waiting_list_on_the_queue_tab(phone,
     expect(hook(phone, "queued.waiting")).to_have_count(0)
 
 
+def test_a_phone_without_the_update_grant_is_told_why_and_where_to_get_it(phone, gateway) -> None:
+    pair(phone, gateway)
+
+    tab(phone, "more").click()
+    expect(hook(phone, "status.update-pc")).to_have_count(0)
+    expect(hook(phone, "status.update-why")).to_have_text(label("status.update_not_granted"))
+    assert "Pair for remote update" in label("status.update_not_granted")
+
+    phone.evaluate("location.hash = '#/update'")
+    expect(hook(phone, "status.update-why")).to_have_text(label("status.update_not_granted"))
+
+
 def test_more_holds_settings_and_back_returns_to_more(phone, gateway) -> None:
     pair(phone, gateway)
 
