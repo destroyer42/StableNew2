@@ -661,9 +661,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         # LIMITS-VIDEO: a not_qualified policy warns and runs; a later failure of this job names it.
         unqualified = not_qualified_warning(self._readiness.policy_for(spec))
         self._verify_helper_lora_files(spec, stage_config)
-        verify_ltx_lora_files(
-            spec, stage_config, getattr(self._resolve_process_manager(), "config", None)
-        )
+        verify_ltx_lora_files(spec, stage_config, getattr(self._resolve_process_manager(), "config", None))
         require_secondary_motion_block_disabled(stage_config.get("secondary_motion"))
         # An illegal frozen length fails before any runtime is started or dispatched.
         if frame_count_policy(spec) is not None:
@@ -757,9 +755,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         if not frozen:
             return
         record = verified_record(spec, frozen)
-        folders = loras_folders(
-            getattr(self._resolve_process_manager(), "config", None), "Helper LoRA"
-        )
+        folders = loras_folders(getattr(self._resolve_process_manager(), "config", None), "Helper LoRA")
         issues = helper_file_issues(record, folders)
         if issues:
             raise ValueError("; ".join(issues))
@@ -871,9 +867,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 "Restart ComfyUI after adding them."
             )
         if unlisted_ltx := unlisted_ltx_lora_files(stage_config.get(LTX_LORAS_KEY), object_info):
-            raise RuntimeError(
-                f"ComfyUI does not offer the LoRA file(s): {', '.join(unlisted_ltx)}."
-            )
+            raise RuntimeError(f"ComfyUI does not offer the LoRA file(s): {', '.join(unlisted_ltx)}.")
         frozen_upscale_block = (stage_config.get(FINISHING_KEY) or {}).get("upscale")
         if (
             frozen_upscale_block is not None
