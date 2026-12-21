@@ -209,6 +209,29 @@ def test_family_settings_apply_without_choosing_a_checkpoint(tmp_path: Path) -> 
     assert "other_family" not in json.dumps(record.config, default=str)
 
 
+@pytest.mark.parametrize(
+    "key",
+    [
+        "sd_model",
+        "refiner_model_name",
+        "refiner_checkpoint",
+        "adetailer_checkpoint_model",
+        "adetailer_checkpoint_selection",
+    ],
+)
+def test_family_settings_drop_every_checkpoint_choosing_key(key: str) -> None:
+    settings = {
+        "z_image": {
+            "txt2img": {"steps": 9, key: "x.safetensors"},
+            "adetailer": {"enabled": True, key: "x.safetensors"},
+        }
+    }
+    assert model_settings_for({"model_settings": settings}, "z_image") == {
+        "txt2img": {"steps": 9},
+        "adetailer": {"enabled": True},
+    }
+
+
 def test_matrix_slots_work_inside_a_section(tmp_path: Path) -> None:
     (tmp_path / "packs").mkdir()
     slots = [
@@ -310,6 +333,46 @@ def test_backup_before_first_section_and_restore(tmp_path: Path) -> None:
     assert json.loads(path.read_text(encoding="utf-8"))["pack_data"]["slots"][0]["text"] == "row a"
     assert original  # the restored file is the version from before sections
     assert not list(packs.glob("*backup*"))
+
+
+def test_copy_slot_deep_copies_model_sections(tmp_path: Path) -> None:
+    from src.gui.prompt_workspace_state import PromptWorkspaceState
+
+    path = _write(
+        tmp_path / "p.json",
+        [{"index": 0, "text": "row a", "model_sections": {"z_image": {"text": "za"}}}],
+    )
+    state = PromptWorkspaceState()
+    state.load_pack(path)
+
+    state.copy_slot(0)
+    copied = state.get_slot(1)
+    assert copied.model_sections == {"z_image": {"text": "za"}}
+    copied.model_sections["z_image"]["text"] = (
+        "changed"  # editing the copy must not touch the original
+    )
+
+    assert state.get_slot(0).model_sections == {"z_image": {"text": "za"}}
+
+
+def test_unversioned_pack_is_backed_up_before_its_first_section(tmp_path: Path) -> None:
+    packs = tmp_path / "packs"
+    packs.mkdir()
+    path = packs / "old.json"
+    path.write_text(
+        json.dumps({"pack_data": {"name": "old", "slots": [{"index": 0, "text": "row a"}]}}),
+        encoding="utf-8",
+    )
+    original = path.read_text(encoding="utf-8")
+
+    model = PromptPackModel.load_from_file(path)
+    model.slots[0].model_sections = {"z_image": {"text": "za"}}
+    model.save_to_file()
+
+    backup = backup_path_for(path)
+    assert backup.is_file()
+    assert backup.read_text(encoding="utf-8") == original
+    assert "model_sections" in path.read_text(encoding="utf-8")
 
 
 def test_restore_without_backup_is_refused(tmp_path: Path) -> None:

@@ -419,7 +419,11 @@ class PromptPackModel:
         if document_has_sections(payload):
             # Before the first section reaches this file, keep the version from before sections (design section 8).
             try:
-                on_disk = load_prompt_pack_document(target) if target.is_file() else None
+                on_disk = (
+                    load_prompt_pack_document(target, allow_unversioned=True)
+                    if target.is_file()
+                    else None
+                )
             except (OSError, ValueError):
                 on_disk = None
             backup_before_first_section(target, on_disk)

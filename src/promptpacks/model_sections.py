@@ -60,7 +60,17 @@ SECTION_PARTS: tuple[str, ...] = (
 )
 #: Keys a family's settings may not set: the checkpoint is the run's choice, never the section's (rule 4).
 _CHECKPOINT_KEYS: frozenset[str] = frozenset(
-    {"model", "model_name", "sd_model_checkpoint", "base_model", "refiner_checkpoint"}
+    {
+        "model",
+        "model_name",
+        "sd_model",
+        "sd_model_checkpoint",
+        "base_model",
+        "refiner_checkpoint",
+        "refiner_model_name",
+        "adetailer_checkpoint_model",
+        "adetailer_checkpoint_selection",
+    }
 )
 #: Backups sit beside the packs folder, never inside it, so a backup never shows up as a pack.
 BACKUP_FOLDER_SUFFIX = "_section_backups"
