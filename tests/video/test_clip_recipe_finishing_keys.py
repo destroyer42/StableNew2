@@ -17,8 +17,8 @@ from src.app.phone_control.plan import ActionRefused
 from src.gui.views.video_workflow_finish_panel_v2 import FinishOptionsPanel
 from src.gui.views.video_workflow_recipe_host import VideoRecipeHost, write_plan
 from src.video.clip_recipe_apply import (
-    MODE_SHOT,
     LABELS,
+    MODE_SHOT,
     TARGET_KEYS,
     WRITE_ORDER,
     ApplyContext,
