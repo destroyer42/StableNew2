@@ -3,6 +3,8 @@ and the pinned catalog, never taken from the code under test. No file, client or
 
 import builtins
 import os
+import subprocess
+import sys
 from copy import deepcopy
 from dataclasses import replace
 from fractions import Fraction
@@ -312,9 +314,26 @@ def test_bad_request_or_digest_fails_before_projection():
         )
 
 
-def test_validation_is_deterministic_read_only_and_share_independent(
-    monkeypatch, tmp_path, projection
-):
+def test_validation_is_deterministic_read_only_and_share_independent(tmp_path):
+    # The filesystem guard is process-wide. Even a short patch can intercept a
+    # different test's worker or prevent pytest from formatting its traceback.
+    subprocess.run(
+        [
+            sys.executable,
+            "-E",
+            "-c",
+            "from tests.video.test_video_adapter_contract import _check_projection; "
+            "_check_projection()",
+            str(tmp_path),
+        ],
+        cwd=Path(__file__).resolve().parents[2],
+        check=True,
+        timeout=60,
+    )
+
+
+def _check_projection():
+    projection = project_single_image_5b(_request(), prepared_sha256=PREPARED_SHA)
     request = _request()
     before = deepcopy(request)
     bad = replace(projection, fps=Fraction(16, 1), seed=2**31)
@@ -323,10 +342,8 @@ def test_validation_is_deterministic_read_only_and_share_independent(
     def forbidden(*args, **kwargs):
         raise AssertionError("filesystem or network touched")
 
-    monkeypatch.chdir(tmp_path)  # an empty directory: neither prepared.png nor original.png exists
-    # Scope the filesystem patches to the calls under test so they are undone before
-    # pytest writes its report / cleans temp folders at session end.
-    with monkeypatch.context() as patched:
+    with pytest.MonkeyPatch.context() as patched:
+        patched.chdir(sys.argv[1])  # Neither prepared.png nor original.png exists.
         patched.setattr(builtins, "open", forbidden)
         patched.setattr(os, "stat", forbidden)
         patched.setattr(Path, "exists", forbidden)
