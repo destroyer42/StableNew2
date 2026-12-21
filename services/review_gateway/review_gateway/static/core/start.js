@@ -15,6 +15,10 @@ export const LOST = "lost"; // what startUp resolves to when the gateway says th
 const SAVED_KEY = "rg.start"; // {address, sections, status, scopes}: what the last start brought
 const SEEN_KEY = "rg.seen"; // the home screen's: section -> when this phone last opened it
 const LISTS = 500; // the size of the page the home screen reads (the gateway's bound)
+// PHONE-START-HANG: how long the start call may take before the reads stop waiting for it and ask for themselves.
+// Shorter than a read's own limit (core/api.js): the gateway answers it in well under a second, and every tab waits
+// behind it.
+export const START_MS = 6000;
 const FIRST_RUNS = 1; // the call's own first page of runs: no screen of home asks for it
 
 const homeAddress = () => addressOf("/api/sections", { ...readSetting(SEEN_KEY, {}), groups: "1" }, LISTS);
@@ -59,7 +63,7 @@ export function startUp(saved) {
     .filter(([, revision]) => revision)
     .map(([name, revision]) => `${name}:${revision}`);
   if (controls.length) query.set("controls", controls.join(","));
-  const going = api(`/api/start?${query}`).then(
+  const going = api(`/api/start?${query}`, undefined, { limit: START_MS }).then(
     (data) => {
       const grants = heldScopes();
       hold(data, saved);
