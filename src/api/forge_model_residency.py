@@ -94,7 +94,11 @@ def observe_response(response: object, endpoint: str, payload: object = None) ->
         else:
             try:
                 name = response.json().get("sd_model_checkpoint")  # type: ignore[attr-defined]
-            except Exception:  # noqa: BLE001 - evidence only; a body that is not options JSON says nothing
+            except (
+                AttributeError,
+                TypeError,
+                ValueError,
+            ):  # a body that is not options JSON says nothing
                 name = None
             if name:
                 record_model_loaded(str(name))

@@ -322,7 +322,14 @@ def _global_comfy_manager() -> Any:
 def _safely(getter: Callable[[], Any]) -> Any:
     try:
         return getter()
-    except Exception:  # noqa: BLE001 - a status read never raises into the GUI
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        KeyError,
+        RuntimeError,
+        OSError,
+    ):  # a status read never raises into the GUI
         return None
 
 
