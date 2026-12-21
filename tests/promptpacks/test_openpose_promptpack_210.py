@@ -59,21 +59,46 @@ def test_a_pack_without_the_field_loads_and_saves_without_gaining_one(tmp_path: 
     assert all("controlnet_openpose" not in slot for slot in _saved_slots(path))
 
 
-def test_the_declaration_round_trips_exactly_per_slot(tmp_path: Path) -> None:
+def _pose_unit(slot) -> dict:
+    """The one pose unit a slot's legacy declaration was converted into on load (POSE-UI-ONE-PICKER)."""
+
+    units = slot.controlnet_units["units"]
+    assert len(units) == 1 and units[0]["modality"] == "openpose"
+    return units[0]
+
+
+def _carried(unit: dict, declaration: dict) -> bool:
+    """The unit holds every setting of the declaration (asset, model, weight, guidance, mode, resize, enabled)."""
+
+    return all(unit[key] == value for key, value in declaration.items() if key != "contract")
+
+
+def test_the_declaration_is_converted_to_a_unit_per_slot_and_saved_as_units_only(
+    tmp_path: Path,
+) -> None:
     path = _write(
         tmp_path / "pose.json",
-        [_slot(0, "standing", controlnet_openpose=DECLARATION_A), _slot(1, "walking", controlnet_openpose=DECLARATION_B)],
+        [
+            _slot(0, "standing", controlnet_openpose=DECLARATION_A),
+            _slot(1, "walking", controlnet_openpose=DECLARATION_B),
+        ],
     )
 
     pack = PromptPackModel.load_from_file(path, min_slots=2)
-    assert pack.slots[0].openpose == DECLARATION_A and pack.slots[1].openpose == DECLARATION_B
+    assert pack.slots[0].openpose is None and pack.slots[1].openpose is None
+    assert pack.slots[0].legacy_converted and pack.slots[1].legacy_converted
+    assert _carried(_pose_unit(pack.slots[0]), DECLARATION_A)
+    assert _carried(_pose_unit(pack.slots[1]), DECLARATION_B)
     pack.save_to_file(path)
     reloaded = PromptPackModel.load_from_file(path, min_slots=2)
 
     saved = _saved_slots(path)
-    assert saved[0]["controlnet_openpose"] == DECLARATION_A
-    assert saved[1]["controlnet_openpose"] == DECLARATION_B
-    assert [slot.openpose for slot in reloaded.slots[:2]] == [DECLARATION_A, DECLARATION_B]
+    assert all("controlnet_openpose" not in slot for slot in saved[:2])
+    assert _carried(saved[0]["controlnet_units"]["units"][0], DECLARATION_A)
+    assert _carried(saved[1]["controlnet_units"]["units"][0], DECLARATION_B)
+    assert not any(slot.legacy_converted for slot in reloaded.slots)
+    assert _carried(_pose_unit(reloaded.slots[0]), DECLARATION_A)
+    assert _carried(_pose_unit(reloaded.slots[1]), DECLARATION_B)
 
 
 def test_setting_and_clearing_through_the_workspace_persists_exactly(tmp_path: Path) -> None:
@@ -90,17 +115,19 @@ def test_setting_and_clearing_through_the_workspace_persists_exactly(tmp_path: P
     assert saved[1]["controlnet_openpose"] == DECLARATION_B
 
 
-def test_copying_a_slot_deep_copies_the_declaration(tmp_path: Path) -> None:
-    path = _write(tmp_path / "pose.json", [_slot(0, "a", controlnet_openpose=copy.deepcopy(DECLARATION_A))])
+def test_copying_a_slot_deep_copies_the_converted_unit(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path / "pose.json", [_slot(0, "a", controlnet_openpose=copy.deepcopy(DECLARATION_A))]
+    )
     state = PromptWorkspaceState()
     state.load_pack(path)
 
     state.copy_slot(0)
     copied = state.get_slot(1)
-    assert copied.openpose == DECLARATION_A
-    copied.openpose["weight"] = 0.1  # editing the copy must not touch the original
+    assert _carried(_pose_unit(copied), DECLARATION_A)
+    _pose_unit(copied)["weight"] = 0.1  # editing the copy must not touch the original
 
-    assert state.get_slot(0).openpose["weight"] == 1.0
+    assert _pose_unit(state.get_slot(0))["weight"] == 1.0
 
 
 def test_removing_a_slot_never_leaks_its_declaration_onto_another(tmp_path: Path) -> None:
