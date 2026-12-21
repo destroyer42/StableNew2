@@ -392,3 +392,19 @@ def test_a_stage_is_switched_on_for_this_run_only(site):
     assert {change["key"]: change["to"] for change in phone.changes}["upscale"] == "on"
     assert site.app._build_stage_flags() == before  # the desktop's own stages are not changed
     assert compiled(site, settings={"upscale": False}).changes == ()  # already off on the desktop
+
+
+def test_face_pass_keeps_the_character_lora_for_this_run_only(site):
+    """LORA-ID-08: the phone setting reaches the frozen job's stage and provenance; the desktop's own config is untouched."""
+
+    on = compiled(site, settings={"adetailer": True, "face_lora": True})
+    assert all(
+        job.provenance.metadata.get("adetailer_keep_character_lora") is True for job in on.records
+    )
+    stage = next(s for s in on.records[0].stage_chain if s.stage_type == "adetailer")
+    assert stage.extra.get("adetailer_keep_character_lora") is True
+
+    off = compiled(site, settings={"adetailer": True})
+    assert all(
+        "adetailer_keep_character_lora" not in job.provenance.metadata for job in off.records
+    )

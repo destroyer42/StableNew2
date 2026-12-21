@@ -47,6 +47,7 @@ from src.app.site_media_files import SiteOutputError
 from src.app.site_pack_catalog import PreparePack
 from src.app.site_phone_queue import MAX_PHONE_JOBS
 from src.assets.hidden_checkpoints import is_hidden
+from src.pipeline import adetailer_character_lora
 from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.site_create_settings import NUMBERS, option_names
@@ -59,6 +60,8 @@ SETTINGS_VERSION = 2  # 2: the run's global prompts (PHONE-HELPER-GLOBALS)
 MAX_RUN_ROWS = 200
 #: The image stages a run may switch on or off over the desktop's (txt2img always runs).
 STAGES = {"adetailer": "ADetailer", "upscale": "Upscale"}
+#: LORA-ID-08: a run setting (not a stage): the face pass carries the picture's character LoRA tag(s).
+FACE_LORA = "face_lora"
 _LABELS = {
     "model": "Checkpoint",
     "sampler": "Sampler",
@@ -73,6 +76,7 @@ _LABELS = {
     "subseed": "Variation seed",
     "subseed_strength": "Variation strength",
     **STAGES,
+    FACE_LORA: "Face pass keeps the character LoRA",
     "global_positive_prompt": "Global positive prompt",
     "apply_global_positive_txt2img": "Add global positive",
     "global_negative_prompt": "Global negative prompt",
@@ -206,6 +210,12 @@ def descriptor_set(
         entry("seed", "Seed", "seed", default="keep", help="Keep: as the desktop has it."),
         entry("sampler", "Sampler", "choice", choices=choices("sampler")),
         entry("adetailer", "ADetailer", "toggle", help="The face pass after each picture."),
+        entry(
+            FACE_LORA,
+            _LABELS[FACE_LORA],
+            "toggle",
+            help="The face pass gets the same LoRA tag and weight; face denoise 0.3. Off: as before.",
+        ),
         entry("upscale", "Upscale", "toggle", help="Upscale each picture."),
         *(_policy_entries(policy) if policy is not None else ()),
         entry("scheduler", "Scheduler", "choice", choices=choices("scheduler"), group="advanced"),
@@ -306,6 +316,9 @@ def _values(record: NormalizedJobRecord) -> dict[str, Any]:
             "subseed_strength", record.config.get("subseed_strength", 0)
         ),
         "adetailer": "adetailer" in labels,
+        FACE_LORA: bool(
+            (record.provenance.metadata or {}).get(adetailer_character_lora.PROVENANCE_KEY)
+        ),
         "upscale": "upscale" in labels,
         **_policy_values(record),
     }
@@ -447,9 +460,12 @@ class RunPackHandler(ControlHandler):
         clamped = set(outcome.clamped)
         overrides: dict[str, Any] = {}
         stages: dict[str, bool] = {}
+        keep_face_lora: bool | None = None
         words: dict[str, Any] = {}
         for key, value in values.items():
-            if key in STAGES:
+            if key == FACE_LORA:
+                keep_face_lora = bool(value)
+            elif key in STAGES:
                 stages[key] = value
             elif key in POLICY:
                 words[POLICY[key]] = value
@@ -484,6 +500,7 @@ class RunPackHandler(ControlHandler):
                 (number - 1, words[0], words[1]) for number, words in sorted(edits.items())
             ),
             stages=tuple(sorted(stages.items())),
+            keep_face_lora=keep_face_lora,
             global_policy=tuple(sorted(words.items())),
             row_matrices=tuple((row - 1, found.matrix) for row, found in variations.items()),
             row_units=tuple((row - 1, found) for row, found in sorted(units.items())),
@@ -495,7 +512,7 @@ class RunPackHandler(ControlHandler):
                 "size_unsupported"
             )  # one phone admission takes at most this many jobs
         before = _values(records[0])
-        if values or stages or words:
+        if values or stages or words or keep_face_lora is not None:
             plain_run = PreparePack(command.request_id, pack.info, pack.digest, slots[:1])
             before = _values(self._compiled(context, plain_run).records[0])
         return self._summary(

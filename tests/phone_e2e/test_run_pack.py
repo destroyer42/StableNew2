@@ -63,6 +63,7 @@ RUN_SET = {
         },
         {"key": "seed", "label": "Seed", "kind": "seed", "default": "keep"},
         {"key": "adetailer", "label": "ADetailer", "kind": "toggle"},
+        {"key": "face_lora", "label": "Face pass keeps the character LoRA", "kind": "toggle"},
         {
             "key": "global_positive_prompt",
             "label": "Global positive prompt",
