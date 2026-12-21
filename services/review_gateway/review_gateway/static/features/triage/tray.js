@@ -33,7 +33,7 @@ export function statusText(item) {
   if (!item.decision) {
     if (item.original_missing) return t("triage.no_original");
     if (!item.compare) return t("triage.not_decided");
-    return t(item.compare.desk ? "triage.reprocess_result" : "triage.rework_result");
+    return t(item.compare.desk ? "triage.reprocess_result" : item.kind === "video" ? "triage.take_result" : "triage.rework_result");
   }
   if (item.decision.verdict === "hold") return heldText(item);
   const choice = LABELS.triage[item.decision.favorite ? "favorite" : item.decision.verdict === "keep" ? "keep" : "delete"];

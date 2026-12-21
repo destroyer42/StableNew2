@@ -44,6 +44,9 @@ class CompiledAction:
     #: V1-6: a Storyboard take, built only when admitted (``records`` is then empty): it is given the admission
     #: of its records and returns the admitted job ids.
     build: Callable[[Callable[[list[Any]], Sequence[str]]], list[str]] | None = None
+    #: PHONE-AGAIN-TAKES-2: the one clip it makes replaces the clip acted on, so the phone shows the two side by side
+    #: and the owner chooses (the same pairing a picture's re-work gets).
+    pairs_original: bool = False
     #: The settings the phone changed (``{key, label, from, to, note}``), their values, and the settings it may
     #: change with their current values (``None`` when there are none).
     changes: tuple[Mapping[str, str], ...] = ()

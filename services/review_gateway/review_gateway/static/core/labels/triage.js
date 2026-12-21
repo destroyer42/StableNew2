@@ -6,7 +6,7 @@ export const triage =
     "lane": "Lane", "a_lane": "a lane", "in_lane": "In {where} · not decided",
     "sent_for_rework": "Sent for rework", "which_to_keep": "Which to keep?",
     "no_original": "Not decided · original not found", "not_decided": "Not decided",
-    "reprocess_result": "Reprocess result: which is better?", "rework_result": "Rework result: which is better?",
+    "reprocess_result": "Reprocess result: which is better?", "rework_result": "Rework result: which is better?", "take_result": "New take: which is better?",
     "sending": " · saved on this phone", "waiting": " · sent", "refused": " needs you: {reason}",
     "no_reason": "no reason given", "not_saved": " needs you: {reason}", "not_accepted": "not accepted",
     "applied": " · done",
@@ -36,7 +36,7 @@ export const triage =
     "full_failed": "Could not load the full-resolution picture.",
     "compare": {
       "neither": "Neither", "original": "Original", "both": "Both", "all": "All", "this": "This", "final": "Final",
-      "rework": "Rework", "reprocess": "Reprocess", "favorite_final": "★ Final",
+      "rework": "Rework", "take": "New take", "reprocess": "Reprocess", "favorite_final": "★ Final",
       "keep_original": "Keep original", "keep_result": "Keep {what}", "keep_both": "Keep both", "keep_all": "Keep all",
       "keep_named": "Keep {name}", "keep_final": "Keep final", "keep_final_favorite": "Keep final as favorite",
       "lane_final": "Lane for the final", "lane_result": "Lane for the result", "view": "Compare view",

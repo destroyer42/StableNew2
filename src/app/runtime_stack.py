@@ -395,6 +395,24 @@ def _gateway_job_of_clip(app: Any) -> Any:
     return lambda path: clip_source_job(path, repository=repository_of(app))
 
 
+def _gateway_take_marker(app: Any, root: Path) -> Any:
+    """PHONE-AGAIN-TAKES-2: ``path -> setter of the mark of the Storyboard take that clip is`` (``None``: no take)."""
+
+    from src.app.site_phone_continue import phone_storyboard_service, published_clip_job
+    from src.controller.take_again import mark_take, take_of_job
+    from src.review.review_lineage import repository_of
+
+    def marker(path: Path) -> Any:
+        repository = repository_of(app)
+        service = phone_storyboard_service(repository, root, lambda: app.job_service)
+        job = published_clip_job(service.job_repository(), path)
+        if take_of_job(service, job) is None:
+            return None
+        return lambda mark: mark_take(service, job, mark)
+
+    return marker
+
+
 def _gateway_video_of_job(app: Any) -> Any:
     """CLIP-REVIEW: the engine and workflow of the job that made a rated clip."""
 
@@ -467,6 +485,7 @@ def build_review_gateway_sync(
         batch_of_job=_gateway_batch_of_job(app, batch_identity),
         job_of_clip=_gateway_job_of_clip(app),
         video_of_job=_gateway_video_of_job(app),
+        take_marker=_gateway_take_marker(app, root),
     )
 
     def busy() -> bool:

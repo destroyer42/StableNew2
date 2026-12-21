@@ -703,7 +703,7 @@ class GatewayActions:
         except Exception as error:  # noqa: BLE001 - answered, never retried into a second admission
             log.error("A phone action was not admitted (%s)", type(error).__name__)
             return _refused(ADMISSION_REFUSED, detail="compile_failed")
-        if ask.control is None and ask.name in REWORK_ACTIONS:
+        if ask.control is None and (ask.name in REWORK_ACTIONS or compiled.pairs_original):
             self._ledger.remember_rework(job_ids, ask.library_id, ask.sha256)
         if compiled.after_admit is not None:
             try:

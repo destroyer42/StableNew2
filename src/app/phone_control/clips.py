@@ -86,6 +86,7 @@ from src.controller.continue_clip import (
     inspect_continuation,
 )
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+from src.controller.take_again import TAKE_CHANGE_KEYS, TakeAgainRefused, take_change
 from src.pipeline.policy_warnings import SURFACE_PHONE
 from src.state.output_routing import OUTPUT_ROUTE_REPROCESS
 from src.video.finishing_controls import (
@@ -583,7 +584,7 @@ def _rerun_seed(value: Any, drawn: int) -> tuple[int | str, int | None]:
 
 
 #: PHONE-AGAIN-TAKES: what Again with changes can change on a Storyboard take (the rest needs a single clip).
-TAKE_AGAIN_KEYS: Final = frozenset({"prompt", "motion", "negative", "duration_seconds", "seed"})
+TAKE_AGAIN_KEYS: Final = TAKE_CHANGE_KEYS
 TAKE_AGAIN_LIMIT: Final = (
     "On a Storyboard take, Again with changes can change the prompt, motion words, negative prompt, length and seed; "
     "motion presets, motion steps, helper LoRAs and variants are for single clips."
@@ -619,35 +620,12 @@ def _again_take(
         clip.workflow_id,
     )
     tree, take = branched_take(service, clip)
-    change: dict[str, Any] = {}
-    lines: list[str] = []
-    scene = values.get("prompt") or clip.prompt
-    phrase = values["motion"] if "motion" in values else clip.motion_phrase
-    if values.get("prompt") or "motion" in values:
-        change["prompt"] = compose_prompt(scene, phrase)
-        change["motion"] = phrase
-        lines.append(
-            "Changed: "
-            + (
-                "prompt and motion words."
-                if values.get("prompt") and "motion" in values
-                else "prompt."
-                if values.get("prompt")
-                else "motion words."
-            )
-        )
-    if values.get("negative"):
-        change["negative"] = str(values["negative"])
-        lines.append("Changed: negative prompt.")
-    if "duration_seconds" in values:
-        if clip.policy is None or take.motion is not None:
-            raise _again_refused(
-                "This take's length is set by its engine or driving clip; it cannot be changed here."
-            )
-        change["frame_count"] = frames_for_duration(
-            float(values["duration_seconds"]), clip.policy
-        ).frames
-        lines.append(f"Length: {values['duration_seconds']:g} s.")
+    try:
+        made = take_change(clip, take, values)
+    except TakeAgainRefused as refusal:
+        raise _again_refused(str(refusal)) from refusal
+    change: dict[str, Any] = made.as_dict()
+    lines = list(made.lines)
     wanted = asked.get("seed")
     if wanted == "keep":
         change["seed"] = take.seed_intent or None

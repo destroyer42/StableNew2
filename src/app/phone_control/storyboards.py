@@ -296,6 +296,7 @@ def _branch(
         reprocess=False,
         kind="video",
         build=build,
+        pairs_original=bool(change.get("again")),
     )
 
 
