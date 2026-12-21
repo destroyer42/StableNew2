@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from src.api.forge_model_residency import forget_model_residency
 from src.api.process_exit_cause import describe_exit_cause
+from src.api.webui_display_facts import WebUIDisplayFacts
 from src.api.webui_runtime_identity import (
     FORGE_WEBUI_IDENTITY,
     explicit_webui_base_url,
@@ -180,12 +180,7 @@ class WebUIProcessManager:
         # Counts stop_webui calls that terminated a live owned process, so a startup wait can tell a deliberate
         # release (e.g. a runtime transition ahead of a ComfyUI job) from a crash or a slow boot.
         self._deliberate_stop_count = 0
-        # BACKEND-STATUS-TRUE (display facts only; nothing here decides when WebUI starts or stops): the reason the
-        # next deliberate stop was announced with (``note_planned_stop``), why the last owned process ended
-        # deliberately, and a one-line note when it ended on its own. Cleared by the next launch.
-        self._planned_stop_reason: str | None = None
-        self._last_stop_reason: str | None = None
-        self._last_crash_note: str | None = None
+        self.display_facts = WebUIDisplayFacts()  # status-bar evidence only
         self._start_time: float | None = None
         self._health_cache: bool | None = None
         self._pid: int | None = None
@@ -227,7 +222,6 @@ class WebUIProcessManager:
 
     def add_ready_listener(self, listener: Callable[[WebUIReadyEvent], None]) -> None:
         """Observe readiness epochs. A listener added after a proof receives the current epoch once."""
-
         with self._ready_lock:
             if listener in self._ready_listeners:
                 return
@@ -280,7 +274,6 @@ class WebUIProcessManager:
 
     def exit_diagnostics(self) -> dict[str, Any] | None:
         """Truthful facts about a process that exited (``None`` while it is alive or was never started)."""
-
         process = self._process
         if process is None:
             return None
@@ -354,7 +347,6 @@ class WebUIProcessManager:
 
     def unexpected_exit_since(self, started_monotonic: float) -> dict[str, Any] | None:
         """The unexpected exit observed at or after ``started_monotonic`` (a job's start), if any."""
-
         self.observe_unexpected_exit()
         record = self._unexpected_exit
         if record is None or float(record.get("observed_at_monotonic", 0.0)) < started_monotonic:
@@ -402,24 +394,6 @@ class WebUIProcessManager:
     def deliberate_stop_count(self) -> int:
         """How many times ``stop_webui`` has terminated a live owned process (monotonic)."""
         return self._deliberate_stop_count
-
-    def note_planned_stop(self, reason: str | None) -> None:
-        """Record why StableNew is about to stop the owned process (e.g. ``comfy``): display evidence only."""
-        self._planned_stop_reason = str(reason) if reason else None
-
-    @property
-    def last_stop_reason(self) -> str | None:
-        """Why StableNew last stopped the owned process on purpose (``stablenew`` when no reason was given)."""
-        if self._last_stop_reason is None and self._stopping:
-            return (
-                self._planned_stop_reason or "stablenew"
-            )  # the stop is under way: still a stop, not a crash
-        return self._last_stop_reason
-
-    @property
-    def last_crash_note(self) -> str | None:
-        """A one-line note when the owned process last ended on its own (cleared by the next launch)."""
-        return self._last_crash_note
 
     @property
     def runtime_identity(self) -> str:
@@ -521,7 +495,6 @@ class WebUIProcessManager:
 
     def ensure_running(self) -> bool:
         """Ensure one healthy owned process (serialized with ``start``: concurrent callers converge on one outcome)."""
-
         with self._start_lock:
             return self._ensure_running_locked()
 
@@ -824,10 +797,7 @@ class WebUIProcessManager:
         self._claim_global_registration()
         self._start_time = time.time()
         self._proven_ready_since_launch = False
-        self._last_stop_reason = None
-        self._last_crash_note = None
-        self._planned_stop_reason = None
-        forget_model_residency()  # a fresh process: what it has loaded is unknown until a job or option read says
+        self.display_facts.launched()
         launch_msg = format_launch_message(
             run_session_id=run_session_id,
             pid=self._pid,
@@ -1369,21 +1339,14 @@ class WebUIProcessManager:
         except Exception:
             self._last_exit_code = None
         finally:
-            forget_model_residency()  # the process is gone, and so is whatever it had loaded
+            self.display_facts.ended(stopping=self._stopping, exit_code=self._last_exit_code)
             if self._stopping:
                 self._last_exit_cause = None
-                self._last_stop_reason = self._planned_stop_reason or "stablenew"
-                self._last_crash_note = None
                 logger.info(
                     "WebUI process stopped by StableNew (exit code %s)", self._last_exit_code
                 )
             else:
-                self._last_stop_reason = None
-                self._last_crash_note = (
-                    f"the process exited on its own (exit code {self._last_exit_code})"
-                )
                 self._log_process_crash_tail(self._last_exit_code)
-            self._planned_stop_reason = None
             self._process = None
             self._pid = None
             self._owns_process = False

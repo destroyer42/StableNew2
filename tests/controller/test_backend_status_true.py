@@ -165,8 +165,7 @@ def _manager(**kw):
         "is_running": lambda: False,
         "is_starting_up": lambda: False,
         "owns_process": False,
-        "last_stop_reason": None,
-        "last_crash_note": None,
+        "display_facts": SimpleNamespace(last_stop_reason=None, last_crash_note=None),
         "runtime_identity": "forge_webui",
     }
     base.update(kw)
@@ -176,7 +175,9 @@ def _manager(**kw):
 def test_source_reads_the_hand_off_stop_and_does_not_probe() -> None:
     source = BackendStatusSource(
         connection_controller=_Controller(S.ERROR, epoch=2),
-        webui_manager_getter=lambda: _manager(last_stop_reason="comfy"),
+        webui_manager_getter=lambda: _manager(
+            display_facts=SimpleNamespace(last_stop_reason="comfy", last_crash_note=None)
+        ),
         outage_snapshot_getter=lambda: {"status": "healthy", "message": "WebUI is available."},
         comfy_manager_getter=lambda: SimpleNamespace(is_running=lambda: True, owns_process=True),
     )
@@ -256,15 +257,49 @@ def test_manager_records_a_planned_stop_and_a_crash_separately() -> None:
             def poll(self):
                 return 0
 
-        manager.note_planned_stop("comfy")
+        manager.display_facts.note_planned_stop("comfy")
         manager._stopping = True
         manager._finalize_process(_Proc())  # type: ignore[arg-type]
         manager._stopping = False
-        assert manager.last_stop_reason == "comfy" and manager.last_crash_note is None
+        assert (
+            manager.display_facts.last_stop_reason == "comfy"
+            and manager.display_facts.last_crash_note is None
+        )
 
         manager._finalize_process(_Proc())  # type: ignore[arg-type]
-        assert manager.last_stop_reason is None and "exit code 0" in (manager.last_crash_note or "")
+        assert manager.display_facts.last_stop_reason is None and "exit code 0" in (
+            manager.display_facts.last_crash_note or ""
+        )
     finally:
         from src.api.webui_process_manager import clear_global_webui_process_manager
 
         clear_global_webui_process_manager(manager)
+
+
+def test_observe_response_notes_checkpoint_calls_without_changing_the_response() -> None:
+    sentinel = object()
+    assert residency.observe_response(None, "/sdapi/v1/txt2img") is None
+    assert residency.get_model_residency().state == "unknown"
+    assert (
+        residency.observe_response(
+            sentinel, "/sdapi/v1/options", {"sd_model_checkpoint": "m.safetensors"}
+        )
+        is sentinel
+    )
+    assert residency.get_model_residency() == residency.ModelResidency("loaded", "m.safetensors")
+    residency.observe_response(sentinel, "/sdapi/v1/unload-checkpoint")
+    assert residency.get_model_residency().state == "unloaded"
+    residency.observe_response(sentinel, "/sdapi/v1/txt2img")
+    assert residency.get_model_residency() == residency.ModelResidency("loaded", "m.safetensors")
+
+
+def test_a_runtime_transition_announces_why_it_stops_the_webui() -> None:
+    from src.services.runtime_transition_service import RuntimeTransitionCoordinator
+
+    notes = []
+    manager = SimpleNamespace(
+        display_facts=SimpleNamespace(note_planned_stop=notes.append),
+        stop_webui=lambda: notes.append("stopped"),
+    )
+    RuntimeTransitionCoordinator._stop_managed_runtime("a1111_webui", manager, target="comfy")
+    assert notes == ["comfy", "stopped"]

@@ -275,6 +275,7 @@ class BackendStatusSource:
         manager = _safely(self._webui_manager)
         outage = _safely(self._outage) or {}
         residency = get_model_residency()
+        display = getattr(manager, "display_facts", None)
         running = bool(_safely(lambda: manager.is_running())) if manager is not None else False
         identity = (
             str(getattr(manager, "runtime_identity", "") or "") if manager is not None else ""
@@ -291,8 +292,8 @@ class BackendStatusSource:
             starting=bool(_safely(lambda: manager.is_starting_up()))
             if manager is not None
             else False,
-            planned_stop_reason=_str_or_none(getattr(manager, "last_stop_reason", None)),
-            crash_note=_str_or_none(getattr(manager, "last_crash_note", None)),
+            planned_stop_reason=_str_or_none(getattr(display, "last_stop_reason", None)),
+            crash_note=_str_or_none(getattr(display, "last_crash_note", None)),
             start_failure=_str_or_none(getattr(connection, "start_failure", None)),
             ever_ready=bool(getattr(connection, "ready_epoch", 0)),
             model_state=residency.state,

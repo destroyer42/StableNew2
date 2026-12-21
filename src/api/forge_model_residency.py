@@ -77,6 +77,30 @@ def forget_model_residency() -> None:
         _current = ModelResidency()
 
 
+def observe_response(response: object, endpoint: str, payload: object = None) -> object:
+    """Note what a WebUI call that already happened says about the checkpoint; returns ``response`` unchanged."""
+
+    if response is None:
+        return response
+    if endpoint.endswith("/unload-checkpoint"):
+        record_model_unloaded()
+    elif endpoint.endswith(("/txt2img", "/img2img")):
+        record_model_loaded()
+    elif endpoint.endswith("/options"):
+        if isinstance(payload, dict):
+            name = payload.get("sd_model_checkpoint")
+            if name:
+                record_model_loaded(str(name))
+        else:
+            try:
+                name = response.json().get("sd_model_checkpoint")  # type: ignore[attr-defined]
+            except Exception:  # noqa: BLE001 - evidence only; a body that is not options JSON says nothing
+                name = None
+            if name:
+                record_model_loaded(str(name))
+    return response
+
+
 def get_model_residency() -> ModelResidency:
     with _lock:
         return _current

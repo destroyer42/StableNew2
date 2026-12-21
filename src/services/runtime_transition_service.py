@@ -442,9 +442,9 @@ class RuntimeTransitionCoordinator:
                     # StableNew owns the slot and it already holds the target identity.
                     return RuntimeOwnershipState.ABSENT, [], [], None
                 try:
-                    note = getattr(manager, "note_planned_stop", None)
-                    if callable(note):
-                        note(f"swap_to_{target}")
+                    facts = getattr(manager, "display_facts", None)
+                    if facts is not None:
+                        facts.note_planned_stop(f"swap_to_{target}")
                     manager.stop_webui()
                     released = not bool(manager.is_running())
                 except Exception as exc:  # noqa: BLE001 - report, never mutate further
@@ -610,7 +610,7 @@ class RuntimeTransitionCoordinator:
         # Each owner's own release boundary; no duplicated shutdown logic.
         if runtime_id == RUNTIME_A1111_WEBUI:
             # BACKEND-STATUS-TRUE: say why, so the status bar shows a planned stop and not an error.
-            note = getattr(manager, "note_planned_stop", None)
+            note = getattr(getattr(manager, "display_facts", None), "note_planned_stop", None)
             if callable(note):
                 note(target)
             manager.stop_webui()
