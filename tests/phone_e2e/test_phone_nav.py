@@ -96,7 +96,8 @@ def test_rate_is_under_more_and_still_opens_from_there_and_from_its_address(phon
 
 
 def test_more_is_grouped_by_purpose_and_shows_no_empty_group(phone, gateway) -> None:
-    """PHONE-UX-19A: Improve, PC, This phone. This phone may only review: nothing of the PC's is offered to it."""
+    """PHONE-UX-19A: Improve, PC, This phone. This phone may only review: no PC action is offered to it, only the note
+    saying why Update is missing (PHONE-ADMIN-GRANT-WHY)."""
 
     gateway.rating_task(choice_task())
     pair(phone, gateway)
@@ -105,7 +106,10 @@ def test_more_is_grouped_by_purpose_and_shows_no_empty_group(phone, gateway) -> 
     improve = hook(phone, "core.more-improve")
     expect(improve.locator("h2")).to_have_text(label("core.more_group.improve"))
     expect(hook(improve, "rating.to-rate")).to_be_visible()
-    expect(hook(phone, "core.more-pc")).to_have_count(0)
+    pc = hook(phone, "core.more-pc")
+    expect(pc.locator("h2")).to_have_text(label("core.more_group.pc"))
+    expect(hook(pc, "status.update-why")).to_have_text(label("status.update_not_granted"))
+    expect(hook(pc, "status.update-pc")).to_have_count(0)
     mine = hook(phone, "core.more-phone")
     expect(mine.locator("h2")).to_have_text(label("core.more_group.phone"))
     expect(hook(mine, "core.settings")).to_be_visible()

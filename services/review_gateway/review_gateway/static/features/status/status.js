@@ -160,6 +160,7 @@ let updateTimer = 0;
 
 export async function showUpdate(view) {
   await loadScopes();
+  if (!view.alive()) return; // the user has moved on
   if (!canUpdate()) {
     if (lacksUpdateGrant()) return show(t("status.update_title"), true, notGranted()); // says why and where to get it
     throw new ApiError(403, "not_granted");
