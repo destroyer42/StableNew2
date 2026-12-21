@@ -581,7 +581,7 @@
       "broad_excepts": 28
     },
     "src/gui/views/prompt_tab_frame_v2.py": {
-      "broad_excepts": 32
+      "broad_excepts": 30
     },
     "src/gui/views/recipes_tab_v2.py": {
       "broad_excepts": 5

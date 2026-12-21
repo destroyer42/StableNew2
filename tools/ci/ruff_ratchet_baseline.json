@@ -652,9 +652,9 @@
         "S112": 1
       },
       "src/gui/views/prompt_tab_frame_v2.py": {
-        "BLE001": 32,
+        "BLE001": 30,
         "C901": 1,
-        "S110": 14
+        "S110": 13
       },
       "src/gui/views/review_tab_frame_v2.py": {
         "BLE001": 9,
