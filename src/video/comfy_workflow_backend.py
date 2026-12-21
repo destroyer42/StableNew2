@@ -30,15 +30,10 @@ from src.utils.atomic_io import atomic_write_json
 from src.utils.settings_storage import SETTINGS_FILENAME, resolve_settings_dir
 from src.utils.thread_registry import get_thread_registry
 from src.video.stage_timings import stage_timings_provenance
-from src.video.clip_finishing import (
-    FINISHING_KEY,
-)
+from src.video.clip_finishing import FINISHING_KEY
 from src.video.comfy_api_client import ComfyApiClient
 from src.video.comfy_dependency_probe import ComfyDependencyProbe, missing_dependency_message
-from src.video.comfy_finishing_passes import (
-    RELAYVSR_PASS,
-    requested_node_refusal,
-)
+from src.video.comfy_finishing_passes import RELAYVSR_PASS, requested_node_refusal
 from src.video.comfy_finishing_stage import (
     ComfyFinishingSteps,
     _add_memory_warning,
