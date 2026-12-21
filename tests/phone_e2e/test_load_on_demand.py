@@ -10,7 +10,9 @@ from tests.phone_e2e.harness import hook, pair
 
 
 def scripts(phone, address: str) -> set[str]:
-    """The feature folders whose scripts the page asks for when it is opened at ``address``."""
+    """The feature folders whose scripts the page asks for when it is opened at ``address``.
+
+    Only scripts count: the page links the styles of every feature at once."""
 
     asked: list[str] = []
     phone.on("request", lambda request: asked.append(request.url))
@@ -18,7 +20,9 @@ def scripts(phone, address: str) -> set[str]:
     phone.reload()
     expect(hook(phone, "core.title")).to_be_visible()
     return {
-        found[1] for url in asked if (found := re.search(r"/s/[0-9a-f]+/features/([a-z]+)/", url))
+        found[1]
+        for url in asked
+        if (found := re.search(r"/s/[0-9a-f]+/features/([a-z]+)/[^?#]*\.js", url))
     }
 
 
