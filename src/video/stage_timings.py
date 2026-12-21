@@ -218,3 +218,9 @@ def build_video_stage_timings(history_entry: Mapping[str, Any] | None) -> VideoS
         cached_node_count=cached_count,
         reasons=reasons,
     )
+
+
+def stage_timings_provenance(history_entry: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The provenance fragment the backend writes next to the other video provenance."""
+
+    return {METADATA_KEY: build_video_stage_timings(history_entry).to_dict()}
