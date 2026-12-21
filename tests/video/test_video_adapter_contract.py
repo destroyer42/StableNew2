@@ -324,14 +324,17 @@ def test_validation_is_deterministic_read_only_and_share_independent(
         raise AssertionError("filesystem or network touched")
 
     monkeypatch.chdir(tmp_path)  # an empty directory: neither prepared.png nor original.png exists
-    monkeypatch.setattr(builtins, "open", forbidden)
-    monkeypatch.setattr(os, "stat", forbidden)
-    monkeypatch.setattr(Path, "exists", forbidden)
-    monkeypatch.setattr(Path, "resolve", forbidden)
-    again = project_single_image_5b(request, prepared_sha256=PREPARED_SHA)
-    assert again == projection
-    assert validate_projection(bad, KEY) == first
-    assert validate_projection(projection, KEY) == ()
+    # Scope the filesystem patches to the calls under test so they are undone before
+    # pytest writes its report / cleans temp folders at session end.
+    with monkeypatch.context() as patched:
+        patched.setattr(builtins, "open", forbidden)
+        patched.setattr(os, "stat", forbidden)
+        patched.setattr(Path, "exists", forbidden)
+        patched.setattr(Path, "resolve", forbidden)
+        again = project_single_image_5b(request, prepared_sha256=PREPARED_SHA)
+        assert again == projection
+        assert validate_projection(bad, KEY) == first
+        assert validate_projection(projection, KEY) == ()
     assert request == before
     with pytest.raises(AttributeError):
         projection.seed = 1  # frozen

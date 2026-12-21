@@ -32,6 +32,7 @@ from src.assets.compatibility import (
     CompatibilityStatus,
     ModelFamily,
 )
+from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
 
 #: Exact normalized values (lowercase, ``/`` separators) that identify FLUX.2 Klein 4B. The distilled model
 #: and the base model share the 4B architecture; adapters are trained on the base and run on the distilled
@@ -49,7 +50,7 @@ KLEIN_4B_BASE_MODEL_VALUES = frozenset(
 #: ``black-forest-labs/FLUX.2-dev``, ``flux1_dev``). Anchored at both ends: never a substring test.
 _OTHER_FLUX_VALUE = re.compile(r"^(?:[a-z0-9_.-]+/)?flux[._-]?[12](?:[._-][a-z0-9._-]*)?$")
 
-_LORA_TAG = re.compile(r"<\s*(lora|lyco)\s*:([^>]*)>", re.IGNORECASE)
+_LORA_TAG = compile_tag(LORA_OR_LYCO, body="capture_any", capture_kind=True)
 
 #: Weight bounds for the bounded v2 slice. Zero is a no-op adapter and is refused; the upper bound is the
 #: conservative limit of this slice (the qualified adapter's published range is 0.5-1.0), not a model claim.

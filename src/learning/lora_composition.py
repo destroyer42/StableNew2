@@ -36,6 +36,7 @@ from src.pipeline.resolution_layer import (
     resolve_pack_intent,
     substitute_matrix_tokens,
 )
+from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
 from src.utils.prompt_pack_utils import normalize_matrix_slot_name
 
 STUDY_TYPE = "lora_composition"
@@ -74,7 +75,7 @@ _ASSET_PHRASES = {
     STATUS_AMBIGUOUS: "is ambiguous: its name matches more than one local asset",
     STATUS_INCOMPATIBLE: "is incompatible with the target model",
 }
-_TOKEN = re.compile(r"<\s*(?:lora|lyco)\s*:[^>]*>", re.IGNORECASE)
+_TOKEN = compile_tag(LORA_OR_LYCO)
 
 
 def _key(name: str) -> str:

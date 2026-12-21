@@ -7,9 +7,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from src.prompting.lora_syntax import compile_tag
 from src.utils.embedding_prompt_utils import extract_embedding_entries, strip_embedding_entries
 
-LORA_TAG_RE = re.compile(r"<lora:([^:>]+):([^>]+)>")
+LORA_TAG_RE = compile_tag(body="name_weight", spaced=False, ignore_case=False)
 MATRIX_TOKEN_RE = re.compile(r"\[\[([a-zA-Z0-9_]+)\]\]")
 
 
