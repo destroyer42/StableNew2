@@ -44,12 +44,10 @@ LTX defaults, the audio workflow's experimental status, every limit record other
 
 ## 4. Left (hand-over)
 
-- Phone: `src/app/phone_control/clip_ltx_lora.py` (flat settings `ltx_lora`, `ltx_lora_strength`, catalog, checked) is
-  written and untested and is NOT wired. Wiring needs: the `engines` section members `ltx_lora` (engine entry) and
-  `ltx_lora` (body) in `docs/schemas/stablenew.review-gateway-sync.v1.json` (it is `additionalProperties: false`),
-  a new gateway feature (like `clip_helpers`, in `sync_app.py`) so an older gateway is never sent them,
-  `engines_section(...)`, `clips.py` `_make_clip` (`split`, `checked`, `form["ltx_loras"]`), the sheet control
-  in `static/features/clips/` (modelled on `helpers.js`) and tests like `tests/review_gateway_service/test_clip_helpers.py`.
+- Phone (VIDEO-LORA-LTX25-PHONE, built): gateway feature `clip_ltx_lora`; the `engines` section's `ltx_lora` member and
+  per-engine `ltx_lora` flag (schema in `docs/schemas/phone_contract/features/clips.json`); the Make clip / Make clips
+  sheet's LTX LoRA control (`static/features/clips/ltx_lora.js`); flat settings `ltx_lora`, `ltx_lora_strength` into
+  `ltx_loras`. Not wired: Again, Continue, sequences, recipes.
 - Carry on Continue / Again / sequences and recipes (Wan's `carry_helper_loras` equivalent) is not built; the PC form
   and a single new clip are the first step.
 - Tests for the PC panel and builder/compiler end to end with a fake resolver.
