@@ -13,7 +13,9 @@ from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 
-_LORA_TOKEN_RE = re.compile(r"<lora:([^:>]+):([^>]+)>", re.IGNORECASE)
+from src.prompting.lora_syntax import compile_tag, opener_source
+
+_LORA_TOKEN_RE = compile_tag(body="name_weight", spaced=False)
 
 
 def format_lora_token(name: str, weight: float) -> str:
@@ -141,7 +143,7 @@ PHONE_VARIABLE = "lora_strength"
 #: Strength values are kept to this many decimals (a phone sweep has two).
 WEIGHT_PLACES = 3
 MIN_WEIGHTS, MAX_WEIGHTS = 2, 8
-_LYCO_RE = re.compile(r"<\s*lyco\s*:", re.IGNORECASE)
+_LYCO_RE = re.compile(opener_source(("lyco",)), re.IGNORECASE)
 
 
 class LoraVariantRefused(ValueError):

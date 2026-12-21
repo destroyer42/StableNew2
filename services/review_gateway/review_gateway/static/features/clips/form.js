@@ -230,6 +230,8 @@ export const MAX_VARIANTS = 4;
 export const engines = () => section("engines")?.body?.engines || [];
 // PHONE-HELPERS: absent from an older PC or gateway, and then no sheet offers helpers.
 export const helperCatalog = () => section("engines")?.body?.helper_loras;
+// VIDEO-LORA-LTX25-PHONE: absent from an older PC or gateway, and then no sheet offers an LTX LoRA.
+export const ltxLoraCatalog = () => section("engines")?.body?.ltx_lora;
 // VARY-HELPERS: said by the PC on an engine whose helpers it can vary; absent from an older PC.
 export const variesHelpers = (engine) => Boolean(engine?.supports?.includes("vary_helpers"));
 export const presets = (engine) => [["none", "None"], ...(engine?.motion_presets || []).map((p) => [p.id, p.label])];

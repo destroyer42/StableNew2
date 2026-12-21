@@ -6,6 +6,7 @@ import re
 from collections import OrderedDict
 from typing import Literal, cast
 
+from src.prompting.lora_syntax import compile_tag
 from src.prompting.prompt_bucket_rules import PromptBucketRules
 from src.prompting.prompt_classifier import classify_chunk_rule_based, classify_chunk_score_based
 from src.prompting.prompt_deduper import dedupe_prompt_chunks
@@ -31,7 +32,7 @@ from src.utils.embedding_prompt_utils import (
 
 _EMBEDDING_TOKEN_RE = re.compile(r"<\s*embedding:[^>]+>", re.IGNORECASE)
 _EMBEDDING_ONLY_RE = re.compile(r"^(?:\s*<\s*embedding:[^>]+>\s*)+$", re.IGNORECASE)
-_LORA_TOKEN_RE = re.compile(r"<\s*lora\s*:[^>]+>", re.IGNORECASE)
+_LORA_TOKEN_RE = compile_tag(body="any1")
 
 ChunkList = list[PromptChunk]
 BucketValues = ChunkList | list[str]

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,6 +12,7 @@ from src.prompting.contracts import (
     PromptRecommendation,
     PromptSourceContext,
 )
+from src.prompting.lora_syntax import compile_tag
 from src.prompting.prompt_intent_analyzer import PromptIntentAnalyzer
 from src.prompting.prompt_optimizer_service import PromptOptimizerService
 from src.prompting.prompt_splitter import split_prompt_chunks
@@ -22,6 +22,8 @@ from src.prompting.prompt_types import (
     PromptOptimizationPairResult,
 )
 from src.utils.embedding_prompt_utils import extract_embedding_entries
+
+_LORA_RE = compile_tag(body="name_weight")
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,9 +203,8 @@ def _bucket_counts(
 
 
 def _extract_loras(text: str) -> list[dict[str, Any]]:
-    pattern = re.compile(r"<\s*lora\s*:([^:>]+):([^>]+)>", re.IGNORECASE)
     loras: list[dict[str, Any]] = []
-    for match in pattern.finditer(str(text or "")):
+    for match in _LORA_RE.finditer(str(text or "")):
         name = match.group(1).strip()
         weight = _optional_float(match.group(2).strip())
         if name:

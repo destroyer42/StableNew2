@@ -6,6 +6,14 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from src.prompting.lora_syntax import compile_tag
+
+# Both spellings: {lora:name:weight} and <lora:name:weight>.
+_BRACE_PATTERN = compile_tag(
+    body="name_opt_decimal", spaced=False, ignore_case=False, delimiters="brace"
+)
+_ANGLE_PATTERN = compile_tag(body="name_opt_decimal", spaced=False, ignore_case=False)
+
 
 @dataclass
 class LoraReference:
@@ -28,10 +36,8 @@ def parse_loras(text: str) -> list[LoraReference]:
     refs: list[LoraReference] = []
 
     # Support both {lora:name:weight} and <lora:name:weight> formats
-    brace_pattern = re.compile(r"\{lora:([^:}]+)(?::([0-9.]+))?\}")
-    angle_pattern = re.compile(r"<lora:([^:>]+)(?::([0-9.]+))?>")
 
-    for pattern in [brace_pattern, angle_pattern]:
+    for pattern in [_BRACE_PATTERN, _ANGLE_PATTERN]:
         for match in pattern.finditer(text or ""):
             name = match.group(1).strip()
             weight_raw = match.group(2)
