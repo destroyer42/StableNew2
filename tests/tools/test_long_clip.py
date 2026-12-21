@@ -262,7 +262,11 @@ def test_all_trials_produce_a_report_and_one_neutral_sitting(plan, completed, tm
     assert all(
         i["clips"][0]["path"] == f"clips/s{n:02d}.mp4" for n, i in enumerate(spec["items"], 1)
     )
-    assert not any(text in spec_path.read_text() for text in ("riflex", "1.11.0", "241", "p0-"))
+    # Only the text a rater can see: the whole file also holds ids and paths that may contain "241" by chance.
+    spec_text = json.dumps(
+        [spec.get(key) for key in ("title", "instructions", "criteria", "items")], default=str
+    )
+    assert not any(text in spec_text for text in ("riflex", "1.11.0", "241", "p0-"))
     # Registration is intercepted, never writes to a real rating folder or app.
     with pytest.MonkeyPatch.context() as patch:
         calls = []
