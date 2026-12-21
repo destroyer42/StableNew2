@@ -20,6 +20,13 @@ from src.gui.view_contracts.video_review_contract import ClipTiming, ComparisonC
 from src.video.review_preview import PreviewClip, PreviewResult, prepare_review_preview
 
 PLAYBACK_TICK_MS = 33
+#: The four ways to settle a remake (the choice keys are those of ``src.controller.take_again.CHOICES``).
+REMAKE_CHOICES = (
+    ("original", "Keep original"),
+    ("remake", "Keep new take"),
+    ("both", "Keep both"),
+    ("neither", "Keep neither"),
+)
 
 
 class _Side:
@@ -43,6 +50,7 @@ class StoryboardCompareWindowV2(tk.Toplevel):
         *,
         clips: Sequence[tuple[str, str]],
         preview_fn: Callable[..., PreviewResult] = prepare_review_preview,
+        on_choice: Callable[[str], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self.title("Compare takes side by side")
@@ -76,8 +84,29 @@ class StoryboardCompareWindowV2(tk.Toplevel):
         )
         self.slider.pack(side="left", fill="x", expand=True, padx=8)
         ttk.Label(self, textvariable=self.position_var).pack(anchor="w", padx=8, pady=(0, 8))
+        self._on_choice = on_choice
+        self.choice_buttons: dict[str, ttk.Button] = {}
+        if (
+            on_choice is not None
+        ):  # PHONE-AGAIN-TAKES-3: an original and its remake; the owner settles the pair
+            chooser = ttk.Frame(self)
+            chooser.pack(fill="x", padx=8, pady=(0, 8))
+            ttk.Label(chooser, text="Which do you want to keep?").pack(side="left", padx=(0, 8))
+            for choice, text in REMAKE_CHOICES:
+                button = ttk.Button(chooser, text=text, command=lambda c=choice: self.choose(c))
+                button.pack(side="left", padx=2)
+                self.choice_buttons[choice] = button
         for index, (_label, path) in enumerate(self.clips):
             self._decode(index, path)
+
+    def choose(self, choice: str) -> None:
+        """Settle an original and its remake (``original``, ``remake``, ``both`` or ``neither``) and close."""
+
+        callback = self._on_choice
+        if callback is None:
+            return
+        callback(choice)
+        self.destroy()
 
     def has_rating_controls(self) -> bool:
         return False

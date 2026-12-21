@@ -21,6 +21,7 @@ from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunne
 from src.gui.views.video_workflow_recent_outputs_panel_v2 import WorkflowRecentOutputsPanel
 from src.gui.views.video_workflow_rerun_host import RerunHost
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
+from src.gui.views.video_workflow_take_again_v2 import TakeAgainHost
 from src.pipeline.history_variation_marker import VARIATION_KEY
 from src.pipeline.njr_core_v26 import SourceKind, thaw_json
 from src.queue.job_history_store import JobHistoryEntry
@@ -73,6 +74,15 @@ def env(tk_root, tmp_path):
         tab,
         repository=lambda: repo,
         on_opened=tab.apply_rerun,
+        on_refused=drive(tab).fail,
+        on_status=tab.status_var.set,
+        runner=_inline_runner(),
+    )
+    # PHONE-AGAIN-TAKES-3: Re-run asks first whether the job is a Storyboard take; that read runs inline too.
+    tab._take_again_host = TakeAgainHost(
+        tab,
+        service=lambda: app.get_video_workflow_controller().storyboards,
+        on_queued=tab._on_take_again_queued,
         on_refused=drive(tab).fail,
         on_status=tab.status_var.set,
         runner=_inline_runner(),

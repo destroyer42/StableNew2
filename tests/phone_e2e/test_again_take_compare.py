@@ -84,8 +84,10 @@ def open_pair(phone, gateway) -> tuple[dict[str, str], dict[str, str]]:
 def test_a_remade_take_is_shown_beside_the_original_as_two_clips(phone, gateway) -> None:
     open_pair(phone, gateway)
 
-    expect(hook(phone, "compare.stage")).to_be_visible()
+    # ``compare.stage`` is the picture compare's stage; a clip compare shows its two players as ``compare.clip``.
     expect(hook(phone, "compare.clip")).to_have_count(2)
+    expect(hook(phone, "compare.clip").first).to_be_visible()
+    expect(hook(phone, "compare.clip").last).to_be_visible()
     for choice in CHOICES:
         expect(hook(phone, choice)).to_be_visible()
 

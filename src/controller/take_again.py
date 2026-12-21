@@ -174,6 +174,37 @@ def mark_take(service: StoryboardSubmissionService, job_id: str, mark: str) -> b
     return True
 
 
+#: Remakes the desktop queued this run, per Storyboard: ``(original take id, remake take id)``.  The phone pairs
+#: through its ledger; the desktop keeps the pairs here until the owner settles them (a restart forgets them, the
+#: takes and their marks stay).
+_PENDING: dict[str, list[tuple[str, str]]] = {}
+
+
+def remember_remake(storyboard_id: str, original_take: str, remake_take: str) -> None:
+    pairs = _PENDING.setdefault(storyboard_id, [])
+    if (original_take, remake_take) not in pairs:
+        pairs.append((original_take, remake_take))
+
+
+def pending_remakes(storyboard_id: str) -> tuple[tuple[str, str], ...]:
+    return tuple(_PENDING.get(storyboard_id, ()))
+
+
+def forget_remake(storyboard_id: str, original_take: str, remake_take: str) -> None:
+    pairs = _PENDING.get(storyboard_id, [])
+    if (original_take, remake_take) in pairs:
+        pairs.remove((original_take, remake_take))
+
+
+def settle_takes(
+    tree: StoryboardTree, original_take: str, remake_take: str, choice: str
+) -> StoryboardTree:
+    """``tree`` with the two takes marked for the owner's ``choice`` (the desktop compare window)."""
+
+    original, remake = mark_for_choice(choice)
+    return tree.with_mark(original_take, original).with_mark(remake_take, remake)
+
+
 def settle(
     service: StoryboardSubmissionService, original_job: str, remake_job: str, choice: str
 ) -> None:
@@ -192,10 +223,14 @@ __all__ = [
     "TakeAgainRefused",
     "TakeChange",
     "mark_for_choice",
+    "forget_remake",
     "mark_take",
+    "pending_remakes",
+    "remember_remake",
     "remake_of",
     "remake_take",
     "settle",
+    "settle_takes",
     "take_change",
     "take_of_job",
 ]
