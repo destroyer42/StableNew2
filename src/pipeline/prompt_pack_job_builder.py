@@ -90,6 +90,12 @@ from src.prompting.prompt_adaptation import (
     SCOPE_CONFIG,
     AdaptationOperation,
 )
+from src.promptpacks.model_sections import (
+    apply_row_section,
+    document_has_sections,
+    merge_settings,
+    model_settings_for,
+)
 from src.promptpacks.storage import load_prompt_pack_document, prompt_pack_rows
 from src.randomizer import RandomizationPlanV2, RandomizationSeedMode
 from src.training.lora_manager import LoRAManager
@@ -178,9 +184,8 @@ def _align_adetailer_enablement(config: dict[str, Any], enabled: bool) -> None:
 
     pipeline = config.get("pipeline")
     section = config.get("adetailer")
-    present = (
-        (isinstance(pipeline, dict) and "adetailer_enabled" in pipeline)
-        or (isinstance(section, dict) and ("enabled" in section or "adetailer_enabled" in section))
+    present = (isinstance(pipeline, dict) and "adetailer_enabled" in pipeline) or (
+        isinstance(section, dict) and ("enabled" in section or "adetailer_enabled" in section)
     )
     if not present and not enabled:
         return
@@ -290,17 +295,27 @@ class PromptPackNormalizedJobBuilder:
                         review.validate()
                     if prompt.intent.loras:
                         if not assessments and hasattr(review, "notify"):
-                            review.notify("Preparing exact PromptPack LoRA evidence in the background...")
-                        evidence.prepare_lora_selection(cancelled=getattr(review, "cancelled", None))
-                    assessments.append(assess_target_loras(
-                        policy, prompt.intent.loras, evidence.lora_evidence,
-                        label=f"{prompt.entry.pack_name or prompt.entry.pack_id} / row {prompt.entry.pack_row_index or 0} / variant {prompt.matrix_index + 1}",
-                    ))
+                            review.notify(
+                                "Preparing exact PromptPack LoRA evidence in the background..."
+                            )
+                        evidence.prepare_lora_selection(
+                            cancelled=getattr(review, "cancelled", None)
+                        )
+                    assessments.append(
+                        assess_target_loras(
+                            policy,
+                            prompt.intent.loras,
+                            evidence.lora_evidence,
+                            label=f"{prompt.entry.pack_name or prompt.entry.pack_id} / row {prompt.entry.pack_row_index or 0} / variant {prompt.matrix_index + 1}",
+                        )
+                    )
                     targets.append(prompt)
         choices = [SelectionChoice("auto") for _ in assessments]
         if any(item.requires_choice for item in assessments):
             if review is None:
-                raise KleinSelectionError("Multiple verified Klein LoRAs require batch operator selection before admission")
+                raise KleinSelectionError(
+                    "Multiple verified Klein LoRAs require batch operator selection before admission"
+                )
             choices = review(assessments)
             if choices is None:
                 raise KleinSelectionError("Klein LoRA selection cancelled; no jobs admitted")
@@ -312,7 +327,9 @@ class PromptPackNormalizedJobBuilder:
             review.validate()
         # All evidence and operator decisions are complete before the first NJR exists.
         for prompt in prepared:
-            records.extend(self._build_jobs_for_entry(prompt.entry, evidence=evidence, prepared=prompt))
+            records.extend(
+                self._build_jobs_for_entry(prompt.entry, evidence=evidence, prepared=prompt)
+            )
 
         if assessments and hasattr(review, "validate"):
             review.validate()
@@ -335,11 +352,15 @@ class PromptPackNormalizedJobBuilder:
         if matrix is None:
             pack_path = self._resolve_pack_json_path(entry.pack_id)
             if not pack_path:
-                _logger.debug(f"[Matrix Expansion] No pack path found for {entry.pack_id}, skipping expansion")
+                _logger.debug(
+                    f"[Matrix Expansion] No pack path found for {entry.pack_id}, skipping expansion"
+                )
                 return [entry], None, ()
             metadata = self._load_pack_metadata_cached(pack_path)
             if not metadata:
-                _logger.debug(f"[Matrix Expansion] No JSON metadata for {entry.pack_id}, skipping expansion")
+                _logger.debug(
+                    f"[Matrix Expansion] No JSON metadata for {entry.pack_id}, skipping expansion"
+                )
                 return [entry], None, ()
             pack_data = metadata.get("pack_data", {})
             matrix = pack_data.get("matrix", {}) if isinstance(pack_data, Mapping) else {}
@@ -353,15 +374,20 @@ class PromptPackNormalizedJobBuilder:
             if issue.severity == SEVERITY_WARNING:
                 _logger.warning("[Matrix Expansion] %s: %s", entry.pack_id, issue.message)
         if not plan.expands:
-            _logger.debug(f"[Matrix Expansion] No matrix slots in {entry.pack_id}, skipping expansion")
+            _logger.debug(
+                f"[Matrix Expansion] No matrix slots in {entry.pack_id}, skipping expansion"
+            )
             return [entry], plan, ()
 
         indexes = plan.selected_indexes()
         if plan.truncated:
             _logger.info(
                 "[Matrix Expansion] %s: %s of %s combinations selected (limit %s from %s)",
-                entry.pack_id, plan.selected_count, plan.theoretical_count,
-                plan.effective_limit, plan.limit_source,
+                entry.pack_id,
+                plan.selected_count,
+                plan.theoretical_count,
+                plan.effective_limit,
+                plan.limit_source,
             )
         names = plan.dimension_names()
         expanded_entries = [
@@ -420,6 +446,21 @@ class PromptPackNormalizedJobBuilder:
                 )
             )
             self._resolved_config_cache[resolved_cache_key] = copy.deepcopy(cached_resolved)
+        # PMF-3: a pack with model sections compiles the chosen family's part. A pack without any records nothing new.
+        section_family = self._section_family(entry, cached_resolved, evidence)
+        family_settings = self._family_settings(entry, section_family)
+        if family_settings:
+            family_key = (*resolved_cache_key, ("model_settings", section_family))
+            family_resolved = self._resolved_config_cache.get(family_key)
+            if family_resolved is None:
+                family_resolved = copy.deepcopy(
+                    self._config_manager.resolve_config(
+                        pack_overrides=merge_settings(pack_config, family_settings),
+                        runtime_params=runtime_params,
+                    )
+                )
+                self._resolved_config_cache[family_key] = copy.deepcopy(family_resolved)
+            cached_resolved = family_resolved
         # Source intent (what the operator configured) stays separate from the effective executable config: the model
         # compile policy normalizes values (negative, global terms, optimizer) that the adaptation manifest must still see.
         source_config = copy.deepcopy(cached_resolved)
@@ -459,18 +500,38 @@ class PromptPackNormalizedJobBuilder:
             resolved_actors,
             resolved_style_lora,
         )
+        pack_row, row_parts = self._section_row(entry, section_family)
         intent = self._resolve_source_intent(
             entry,
             source_config,
             merged_config,
             resolved_actors,
             resolved_style_lora,
+            pack_row=pack_row,
         )
-        return _PreparedPrompt(entry, matrix_variant_index, matrix_variant_count, source_config,
-                               merged_config, stage_chain, record_metadata, resolved_style_lora, intent, policy,
-                               pack_config.get("version"),
-                               global_positive=global_positive, global_positive_enabled=global_positive_enabled,
-                               normalizations=tuple(normalizations))
+        if section_family and (row_parts or family_settings):
+            # Which section was used, never its words; the effective words are already the record's prompt.
+            record_metadata["pack_model_section"] = {
+                "family": section_family,
+                "row_parts": list(row_parts),
+                "settings": bool(family_settings),
+            }
+        return _PreparedPrompt(
+            entry,
+            matrix_variant_index,
+            matrix_variant_count,
+            source_config,
+            merged_config,
+            stage_chain,
+            record_metadata,
+            resolved_style_lora,
+            intent,
+            policy,
+            pack_config.get("version"),
+            global_positive=global_positive,
+            global_positive_enabled=global_positive_enabled,
+            normalizations=tuple(normalizations),
+        )
 
     def _source_global_positive(self, source_config: dict[str, Any]) -> tuple[str, bool]:
         """The stored global positive terms and enablement exactly as the executor would have read them."""
@@ -485,43 +546,75 @@ class PromptPackNormalizedJobBuilder:
         return text.strip(), bool(pipeline.get("apply_global_positive_txt2img", not frozen))
 
     def _build_jobs_for_entry(
-        self, entry: PackJobEntry, *, matrix_variant_index: int = 0, matrix_variant_count: int = 1,
-        evidence: CompileEvidence | None = None, prepared: _PreparedPrompt | None = None,
+        self,
+        entry: PackJobEntry,
+        *,
+        matrix_variant_index: int = 0,
+        matrix_variant_count: int = 1,
+        evidence: CompileEvidence | None = None,
+        prepared: _PreparedPrompt | None = None,
     ) -> list[NormalizedJobRecord]:
-        evidence = evidence or CompileEvidence(family_lookup=self._model_family_lookup, lora_resolver=self._lora_resolver)
-        prepared = prepared or self._prepare_entry(entry, matrix_variant_index=matrix_variant_index,
-                                                  matrix_variant_count=matrix_variant_count, evidence=evidence)
+        evidence = evidence or CompileEvidence(
+            family_lookup=self._model_family_lookup, lora_resolver=self._lora_resolver
+        )
+        prepared = prepared or self._prepare_entry(
+            entry,
+            matrix_variant_index=matrix_variant_index,
+            matrix_variant_count=matrix_variant_count,
+            evidence=evidence,
+        )
         if prepared is None:
             return []
-        merged_config, record_metadata, resolved_style_lora = prepared.config, prepared.metadata, prepared.style
+        merged_config, record_metadata, resolved_style_lora = (
+            prepared.config,
+            prepared.metadata,
+            prepared.style,
+        )
         stage_chain = prepared.stages
         matrix_variant_index, matrix_variant_count = prepared.matrix_index, prepared.matrix_count
         randomizer_metadata = entry.randomizer_metadata or {}
         pack_config = {"version": prepared.revision}
         adapted = adapt_pack_intent(
-            prepared.intent, evidence.policy_for(self._selected_model_name(prepared.source_config)),
-            lora_resolver=evidence.lora_evidence, optimizer_enabled=self._optimizer_enabled(prepared.source_config),
+            prepared.intent,
+            evidence.policy_for(self._selected_model_name(prepared.source_config)),
+            lora_resolver=evidence.lora_evidence,
+            optimizer_enabled=self._optimizer_enabled(prepared.source_config),
             lora_selection=prepared.selection,
-            global_positive=prepared.global_positive, apply_global_positive=prepared.global_positive_enabled,
+            global_positive=prepared.global_positive,
+            apply_global_positive=prepared.global_positive_enabled,
         )
-        prompt_resolution, adaptation_plan = self._prompt_resolver.render_intent(adapted.intent), adapted.plan
+        prompt_resolution, adaptation_plan = (
+            self._prompt_resolver.render_intent(adapted.intent),
+            adapted.plan,
+        )
         if adapted.global_positive:
             prompt_resolution = compose_global_positive(prompt_resolution, adapted.global_positive)
         if prepared.normalizations:
-            adaptation_plan = replace(adaptation_plan, changed=True, operations=(
-                *adaptation_plan.operations,
-                *(AdaptationOperation(OP_PROFILE_VALUE_NORMALIZED, SCOPE_CONFIG, EFFECT_REWRITTEN, change)
-                  for change in prepared.normalizations),
-            ))
+            adaptation_plan = replace(
+                adaptation_plan,
+                changed=True,
+                operations=(
+                    *adaptation_plan.operations,
+                    *(
+                        AdaptationOperation(
+                            OP_PROFILE_VALUE_NORMALIZED, SCOPE_CONFIG, EFFECT_REWRITTEN, change
+                        )
+                        for change in prepared.normalizations
+                    ),
+                ),
+            )
         if prepared.selection is not None:
             # Source actor/style metadata is evidence, never effective LoRA participation.
             record_metadata = copy.deepcopy(record_metadata)
             record_metadata[SELECTION_METADATA_KEY] = prepared.selection.to_dict()
             from src.pipeline.resolution_layer import pack_prompt_intent_to_dict
+
             record_metadata["source_prompt_intent"] = pack_prompt_intent_to_dict(prepared.intent)
             if "actors" in record_metadata:
                 record_metadata["source_actors"] = record_metadata.pop("actors")
-            if resolved_style_lora and not any(lora.kind == "style" for lora in adapted.intent.loras):
+            if resolved_style_lora and not any(
+                lora.kind == "style" for lora in adapted.intent.loras
+            ):
                 resolved_style_lora = {**resolved_style_lora, "applied": False}
                 record_metadata["style_lora"] = resolved_style_lora
         # Frozen, content-free adaptation evidence; the effective prompt/embeddings/LoRAs it describes are already in the NJR.
@@ -530,7 +623,9 @@ class PromptPackNormalizedJobBuilder:
             "contract": PROMPT_ADAPTATION_CONTRACT,
             **adaptation_plan.to_diagnostics(),
         }
-        merged_config, adetailer_decision = compile_adetailer(merged_config, prompt_resolution.positive)
+        merged_config, adetailer_decision = compile_adetailer(
+            merged_config, prompt_resolution.positive
+        )
         if adetailer_decision:
             stage_chain = self._build_stage_chain(
                 merged_config, {stage.stage_type: stage.enabled for stage in stage_chain}
@@ -548,7 +643,11 @@ class PromptPackNormalizedJobBuilder:
         )
         if prepared.conditioning is not None:
             # Structured conditioning is frozen next to the other execution settings (never prompt text, never bytes).
-            field = CONTROLNET_SLOT_FIELD if isinstance(prepared.conditioning.frozen, FrozenControlNet) else OPENPOSE_SLOT_FIELD
+            field = (
+                CONTROLNET_SLOT_FIELD
+                if isinstance(prepared.conditioning.frozen, FrozenControlNet)
+                else OPENPOSE_SLOT_FIELD
+            )
             config_for_builder[field] = prepared.conditioning.frozen.to_config()
             provenance_metadata["conditioning"] = {
                 field: {
@@ -556,8 +655,12 @@ class PromptPackNormalizedJobBuilder:
                     "target": dict(prepared.conditioning.target),
                 }
             }
-            if prepared.conditioning.target.get("policy_warnings"):  # N1b: shown at Preview, accepted on Queue
-                provenance_metadata[PENDING_WARNINGS_KEY] = list(prepared.conditioning.target["policy_warnings"])
+            if prepared.conditioning.target.get(
+                "policy_warnings"
+            ):  # N1b: shown at Preview, accepted on Queue
+                provenance_metadata[PENDING_WARNINGS_KEY] = list(
+                    prepared.conditioning.target["policy_warnings"]
+                )
 
         randomizer_plan = self._build_randomizer_plan(entry, merged_config)
         batch_settings = self._build_batch_settings(merged_config)
@@ -677,7 +780,8 @@ class PromptPackNormalizedJobBuilder:
                             "base_seed": randomizer_plan.base_seed,
                         },
                         matrix_slot_values=dict(entry.matrix_slot_values or {}),
-                        matrix_mode=(prepared.matrix_expansion or {}).get("mode") or matrix_section.get("mode"),
+                        matrix_mode=(prepared.matrix_expansion or {}).get("mode")
+                        or matrix_section.get("mode"),
                         matrix_prompt_mode=matrix_section.get("prompt_mode"),
                         matrix_name=matrix_section.get("name"),
                         config_variant_label=item.config_variant.label,
@@ -723,13 +827,16 @@ class PromptPackNormalizedJobBuilder:
         config: dict[str, Any],
         resolved_actors: list[dict[str, Any]] | None,
         resolved_style_lora: dict[str, Any] | None,
+        *,
+        pack_row: PackRow | None = None,
     ) -> PackPromptIntent:
         """Freeze structured authored intent before target adaptation and operator review.
 
         ``config`` is the effective (model-compile-policy) config; it receives the legacy global-prompt flag exactly as before.
         """
 
-        pack_row = self._selected_pack_row(entry)
+        if pack_row is None:
+            pack_row = self._selected_pack_row(entry)
         if pack_row is None:
             pack_row = PackRow(
                 embeddings=(),
@@ -761,6 +868,32 @@ class PromptPackNormalizedJobBuilder:
         )
         return intent
 
+    def _section_family(
+        self, entry: PackJobEntry, resolved: dict[str, Any], evidence: CompileEvidence
+    ) -> str | None:
+        """The chosen model's family when the pack has model sections; ``None`` for a pack without any (no lookup)."""
+
+        path = self._resolve_pack_json_path(entry.pack_id)
+        if path is None or not document_has_sections(self._load_pack_metadata_cached(path)):
+            return None
+        return evidence.policy_for(self._selected_model_name(resolved)).family or None
+
+    def _family_settings(self, entry: PackJobEntry, family: str | None) -> dict[str, Any] | None:
+        if not family:
+            return None
+        path = self._resolve_pack_json_path(entry.pack_id)
+        return model_settings_for(self._load_pack_metadata_cached(path), family) if path else None
+
+    def _section_row(
+        self, entry: PackJobEntry, family: str | None
+    ) -> tuple[PackRow | None, tuple[str, ...]]:
+        """The persisted row with ``family``'s section applied. Words typed for one run (``row_override``) win."""
+
+        row = self._selected_pack_row(entry)
+        if row is None or not family or isinstance(entry.row_override, PackRow):
+            return row, ()
+        return apply_row_section(row, family)
+
     def _selected_pack_row(self, entry: PackJobEntry) -> PackRow | None:
         """The structured row this entry compiles (the persisted row index, clamped to the last row), if any.
 
@@ -777,7 +910,9 @@ class PromptPackNormalizedJobBuilder:
             row_index = len(pack_rows) - 1
         return pack_rows[row_index]
 
-    def _freeze_conditioning(self, prepared: list[_PreparedPrompt], evidence: CompileEvidence) -> None:
+    def _freeze_conditioning(
+        self, prepared: list[_PreparedPrompt], evidence: CompileEvidence
+    ) -> None:
         """Verify and freeze every slot's OpenPose conditioning before any NJR exists (one defect aborts the build)."""
 
         build = None
@@ -786,7 +921,9 @@ class PromptPackNormalizedJobBuilder:
             raw = getattr(row, "conditioning", None) if row is not None else None
             multi = getattr(row, "controlnet_units", None) if row is not None else None
             if raw is not None and multi is not None:
-                raise ValueError("Use either legacy OpenPose or ordered ControlNet units for a slot, not both.")
+                raise ValueError(
+                    "Use either legacy OpenPose or ordered ControlNet units for a slot, not both."
+                )
             if raw is None and multi is None:
                 continue
             if build is None:
@@ -805,9 +942,13 @@ class PromptPackNormalizedJobBuilder:
             )
             if multi is not None:
                 prompt.conditioning = compile_units(
-                    build, multi,
+                    build,
+                    multi,
                     stage_names=tuple(stage.stage_type for stage in prompt.stages if stage.enabled),
-                    label=label, model_name=model_name, backend_id=str(backend_id), policy_for=evidence.policy_for,
+                    label=label,
+                    model_name=model_name,
+                    backend_id=str(backend_id),
+                    policy_for=evidence.policy_for,
                 )
             else:
                 prompt.conditioning = build.compile_slot(
@@ -835,16 +976,16 @@ class PromptPackNormalizedJobBuilder:
             rows = self._load_pack_rows(prompt.entry.pack_id)
             pose_slots = (
                 tuple(
-                    index + 1
-                    for index, row in enumerate(rows)
-                    if _row_declares_conditioning(row)
+                    index + 1 for index, row in enumerate(rows) if _row_declares_conditioning(row)
                 ),
                 len(rows),
             )
         warnings = conditioning_advisories(conditioning, target_size=size, pose_slots=pose_slots)
         if warnings and conditioning is not None:
             existing = list(conditioning.target.get(PENDING_WARNINGS_KEY) or ())
-            conditioning.target[PENDING_WARNINGS_KEY] = existing + [item.as_dict() for item in warnings]
+            conditioning.target[PENDING_WARNINGS_KEY] = existing + [
+                item.as_dict() for item in warnings
+            ]
 
     @staticmethod
     def _selected_model_name(source_config: dict[str, Any]) -> str | None:
@@ -1189,7 +1330,11 @@ class PromptPackNormalizedJobBuilder:
                 prompt_keys = {name for names in FACE_PROMPT_FIELDS for name in names}
                 prompt_keys.update(("adetailer_hands_prompt", "adetailer_hands_negative_prompt"))
                 stage_cfg = replace(
-                    stage_cfg, extra={**stage_cfg.extra, **{key: data[key] for key in prompt_keys if key in data}}
+                    stage_cfg,
+                    extra={
+                        **stage_cfg.extra,
+                        **{key: data[key] for key in prompt_keys if key in data},
+                    },
                 )
             chain.append(stage_cfg)
         # Retired AnimateDiff execution: refuse an enabled stage before any NJR exists. The disabled placeholder
