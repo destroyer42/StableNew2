@@ -73,6 +73,12 @@ from src.video.frames_out import (
     natural_frame_order,
 )
 from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
+from src.video.ltx25_loras import (
+    LTX_LORAS_KEY,
+    loras_folders,
+    unlisted_ltx_lora_files,
+    verify_ltx_lora_files,
+)
 from src.video.managed_comfy_runtime import (
     missing_required_flags,
     plan_comfy_launch,
@@ -118,7 +124,7 @@ from src.video.wan_helper_loras import (
     unlisted_helper_files,
     verified_record,
 )
-from src.video.workflow_asset_integrity import configured_asset_issues, model_folders
+from src.video.workflow_asset_integrity import configured_asset_issues
 from src.video.workflow_catalog_wan_animate2 import is_cache_version
 from src.video.workflow_compiler import WorkflowCompiler
 from src.video.workflow_frame_count import (
@@ -655,6 +661,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         # LIMITS-VIDEO: a not_qualified policy warns and runs; a later failure of this job names it.
         unqualified = not_qualified_warning(self._readiness.policy_for(spec))
         self._verify_helper_lora_files(spec, stage_config)
+        verify_ltx_lora_files(spec, stage_config, getattr(self._resolve_process_manager(), "config", None))
         require_secondary_motion_block_disabled(stage_config.get("secondary_motion"))
         # An illegal frozen length fails before any runtime is started or dispatched.
         if frame_count_policy(spec) is not None:
@@ -748,18 +755,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         if not frozen:
             return
         record = verified_record(spec, frozen)
-        manager = self._resolve_process_manager()
-        config = (
-            getattr(manager, "config", None) if manager else build_default_comfy_process_config()
-        )
-        try:
-            folders = model_folders(
-                tuple(getattr(config, "command", ()) or ()),
-                getattr(config, "working_dir", None),
-                extra_kinds=("loras",),
-            )["loras"]
-        except (OSError, ValueError) as exc:
-            raise ValueError(f"Helper LoRA files cannot be verified: {exc}") from exc
+        folders = loras_folders(getattr(self._resolve_process_manager(), "config", None), "Helper LoRA")
         issues = helper_file_issues(record, folders)
         if issues:
             raise ValueError("; ".join(issues))
@@ -870,6 +866,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 f"ComfyUI does not offer the helper LoRA file(s): {', '.join(unlisted)}. "
                 "Restart ComfyUI after adding them."
             )
+        if unlisted_ltx := unlisted_ltx_lora_files(stage_config.get(LTX_LORAS_KEY), object_info):
+            raise RuntimeError(f"ComfyUI does not offer the LoRA file(s): {', '.join(unlisted_ltx)}.")
         frozen_upscale_block = (stage_config.get(FINISHING_KEY) or {}).get("upscale")
         if (
             frozen_upscale_block is not None
@@ -1057,6 +1055,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         if stage_config.get(HELPER_LORAS_KEY):
             # Verified against the pins before dispatch; the compiled graph in the manifest shows the chain.
             provenance_extra[HELPER_LORAS_KEY] = deepcopy(stage_config[HELPER_LORAS_KEY])
+        if stage_config.get(LTX_LORAS_KEY):
+            provenance_extra[LTX_LORAS_KEY] = deepcopy(stage_config[LTX_LORAS_KEY])
         if frames_out_record is not None:
             provenance_extra["frames_out"] = frames_out_record.summary()
         if attention_evidence is not None:

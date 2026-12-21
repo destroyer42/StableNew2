@@ -16,13 +16,15 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from src.prompting.lora_syntax import compile_tag
+
 SEED_MAX = 4_294_967_295
 #: A text field's length where its descriptor names none.
 TEXT_MAX = 400
 
 #: The prompt syntax that names a file on the PC. An unterminated tag counts: its body runs to the end.
 _FILE_TAGS = (
-    re.compile(r"<\s*(?:lora|lyco|embedding|hypernet(?:work)?)\s*:(?P<body>[^>]*)", re.IGNORECASE),
+    compile_tag(("lora", "lyco", "embedding", "hypernet(?:work)?"), body="named_any", close=False),
     re.compile(r"(?<![<\w])embedding:(?P<body>[^\s,()<>]+)", re.IGNORECASE),  # ComfyUI's form
     re.compile(r"__(?P<body>[^\s,]{1,200}?)__"),  # a wildcard
 )

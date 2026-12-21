@@ -34,6 +34,7 @@ from src.pipeline.matrix_expansion_plan import (
     plan_matrix_expansion,
 )
 from src.pipeline.prompt_pack_parser import PackRow
+from src.promptpacks.model_sections import written_for
 from src.promptpacks.storage import load_prompt_pack_document, prompt_pack_rows
 from src.utils.prompt_packs import PromptPackInfo
 
@@ -49,6 +50,8 @@ LABEL_CHARS = 60
 #: The gateway feature that lets a phone add variations to a run, and what of a pack's slots its page holds. A pack
 #: with more slots than this offers none; a slot the page cannot hold as it is stored is named, counted and ``fixed``.
 VARIATIONS_FEATURE = "pack_variations"
+#: PMF-1: the gateway feature for the ``pack_fit`` section (an older gateway would refuse the section's name).
+FIT_FEATURE = "pack_fit"
 MAX_SHOWN_SLOTS = 12
 MAX_SHOWN_VALUES = 64
 SHOWN_NAME_CHARS = 64
@@ -104,6 +107,9 @@ class Pack:
     matrix: Any = None
     #: The desktop's "max variants": the compiler's limit for a stored Matrix that has none.
     limit_hint: int = 0
+    #: PMF-1: the family the basic wording was written for, and the pack's saved settings (its size).
+    written_for: str = ""
+    preset: Any = None
 
     @cached_property
     def plan(self) -> MatrixExpansionPlan:
@@ -144,13 +150,15 @@ def read_pack(info: PromptPackInfo, limit_hint: int = 0) -> Pack | None:
         rows = tuple(prompt_pack_rows(document))
         data = document.get("pack_data")
         matrix = data.get("matrix") if isinstance(data, dict) else None
+        family = written_for(document)
+        preset = document.get("preset_data")
         if pack_digest(info.path) != digest or not rows:
             return None
     except (OSError, ValueError, TypeError, KeyError) as error:
         log.debug("A pack was left out of the phone's list (%s)", type(error).__name__)
         return None
     label = _label(info.name, "Pack")
-    return Pack(pack_id(info.name), label, info, digest, rows, matrix, limit_hint)
+    return Pack(pack_id(info.name), label, info, digest, rows, matrix, limit_hint, family, preset)
 
 
 def _limit_hint(app: Any) -> int:
@@ -383,6 +391,15 @@ def build_sections(context: ControlContext, slots: bool = False) -> list[Section
     return [packs_section(listed), *found]
 
 
+def fit_section(context: ControlContext) -> Section:
+    """PMF-1: the ``pack_fit`` section, each pack's mark for each model family the PC has."""
+
+    from src.app.phone_control.pack_fit import fit_body
+
+    body, truncated = fit_body(context, visible_packs(context))
+    return Section("pack_fit", body, truncated)
+
+
 def section_sources(context: ControlContext) -> tuple[SectionSource, ...]:
     """Read once a minute: the pack files are small and only sent again when they change. One source for a gateway
     that takes variations and one for an older one, whose schema holds no slots."""
@@ -396,10 +413,12 @@ def section_sources(context: ControlContext) -> tuple[SectionSource, ...]:
             build_every=60.0,
             feature=VARIATIONS_FEATURE,
         ),
+        SectionSource(lambda: [fit_section(context)], build_every=60.0, feature=FIT_FEATURE),
     )
 
 
 __all__ = [
+    "FIT_FEATURE",
     "LIMITS",
     "MAX_PACKS",
     "MAX_ROWS",

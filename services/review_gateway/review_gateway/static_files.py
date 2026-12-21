@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -33,11 +34,20 @@ WORKER_OUTBOX = "sw-outbox.js"
 WORKER_PARTS = (WORKER_MEDIA, WORKER_OUTBOX)
 VERSION_MARK = "{{V}}"
 FEATURES_MARK = "{{FEATURES}}"
+#: PHONE-UX-25: what the core needs of each feature before its code is loaded (``describe_features``).
+MANIFEST_MARK = "{{FEATURE_MANIFEST}}"
 STYLES_MARK = "{{STYLES}}"
 #: PHONE-CORE PS-1: the header's environment label ("Staging"); nothing on production, which sets none.
 ENVIRONMENT_MARK = "{{ENVIRONMENT}}"
 #: The ``order`` a feature's entry gives itself (``features/<id>/feature.js``).
 _ORDER = re.compile(rb"^\s*order:\s*(\d+),", re.MULTILINE)
+#: Core modules that ask a slot for whoever imports them.
+CORE_ASKS = {"controls.js": "form.tools", "select.js": "select.actions"}
+_PATTERN = re.compile(r'pattern:\s*"([^"]+)"')
+_TAB = re.compile(r'\btab:\s*"([a-z]+)"')
+_FILLS = re.compile(r'\.contribute\(\s*"([a-z.]+)"')
+_LISTENS = re.compile(r'\bbus\.on\(\s*"([a-z:]+)"')
+_ASKS = re.compile(r'\.(?:render|ask|claim)\(\s*"([a-z.]+)"')
 
 
 @dataclass(frozen=True)
@@ -80,6 +90,45 @@ def feature_ids(files: Mapping[str, StaticFile]) -> list[str]:
     return [feature for _order, feature in sorted(found)]
 
 
+def describe_features(files: Mapping[str, StaticFile], ids: list[str]) -> list[dict[str, object]]:
+    """PHONE-UX-25: per feature, read from its own files, so there is no second list to keep true: its ``routes``
+    (``[pattern, tab]``), the slots it ``fills`` and the slots it ``asks`` (its code renders them). The core loads a
+    feature's code on the first use of one of these."""
+
+    described = []
+    for feature in ids:
+        entry_file = files[f"features/{feature}/feature.js"]
+        entry = entry_file.body.decode("utf-8")
+        order = _ORDER.search(entry_file.body)
+        marks = list(_PATTERN.finditer(entry))
+        routes = []
+        for at, mark in enumerate(marks):
+            stop = marks[at + 1].start() if at + 1 < len(marks) else len(entry)
+            tab = _TAB.search(entry[mark.end() : stop])
+            routes.append([mark[1], tab[1] if tab else "review"])
+        own = [
+            file.body.decode("utf-8")
+            for name, file in files.items()
+            if name.startswith(f"features/{feature}/") and name.endswith(".js")
+        ]
+        asks = {name for source in own for name in _ASKS.findall(source)}
+        # The core asks these for a feature that uses its form or selection code.
+        for module, slot in CORE_ASKS.items():
+            if any(re.search(rf'core/{module}"', source) for source in own):
+                asks.add(slot)
+        described.append(
+            {
+                "id": feature,
+                "order": int(order[1]) if order else 0,
+                "routes": routes,
+                "fills": sorted(set(_FILLS.findall(entry))),
+                "asks": sorted(asks),
+                "on": sorted(set(_LISTENS.findall(entry))),
+            }
+        )
+    return described
+
+
 def load_static(root: Path = STATIC_DIR, *, environment_label: str = "") -> StaticSite:
     files = {}
     fixed = {}
@@ -109,9 +158,11 @@ def load_static(root: Path = STATIC_DIR, *, environment_label: str = "") -> Stat
         for name in features
         if f"features/{name}/{name}.css" in files
     )
+    manifest_json = json.dumps(describe_features(files, features), separators=(",", ":"))
     index = (
         template.replace(VERSION_MARK.encode(), version.encode())
         .replace(FEATURES_MARK.encode(), ",".join(features).encode())
+        .replace(MANIFEST_MARK.encode(), html.escape(manifest_json).encode())
         .replace(STYLES_MARK.encode(), styles.encode())
         .replace(ENVIRONMENT_MARK.encode(), badge.encode("utf-8"))
     )

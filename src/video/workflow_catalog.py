@@ -19,6 +19,7 @@ from src.video.workflow_catalog_limit_revisions import (
 )
 from src.video.workflow_catalog_ltx25 import build_ltx25_specs
 from src.video.workflow_catalog_ltx25_flf import build_ltx25_flf_specs
+from src.video.workflow_catalog_ltx25_lora import build_ltx25_lora_specs
 from src.video.workflow_catalog_wan_a14b import build_wan_a14b_specs
 from src.video.workflow_catalog_wan_a14b_long import build_wan_a14b_long_specs
 from src.video.workflow_catalog_wan_a14b_motion import build_wan_a14b_motion_specs
@@ -66,9 +67,9 @@ def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
     )
     revised = (*published, *build_limit_revision_specs(published))
     copied = (*revised, *build_comfy_048_specs(revised))
-    return mark_validated_on_comfy_048(
-        (*copied, *build_limit_revision_specs(copied, WARN_REVISIONS))
-    )
+    warned = (*copied, *build_limit_revision_specs(copied, WARN_REVISIONS))
+    # VIDEO-LORA-LTX25: the LoRA versions copy the newest LTX-2.5 versions, so they come last.
+    return mark_validated_on_comfy_048((*warned, *build_ltx25_lora_specs(warned)))
 
 
 __all__ = [

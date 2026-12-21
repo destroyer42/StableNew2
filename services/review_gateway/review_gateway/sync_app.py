@@ -113,6 +113,7 @@ PAGE_LIMIT = 500
 #: ``assist_say`` (PHONE-AI-SAY): the ``assist`` control's ``phone_action`` ask, ``result.assist.action`` and
 #: ``offered``, and the ``assist`` section's ``say``.
 #: ``movement_setup`` (MOVE-B2): rating sets with ``form: setup`` (the phone's Movement setup screen).
+#: ``pack_fit`` (PMF-1): the ``pack_fit`` section (each pack's mark for each model family the PC has).
 #: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

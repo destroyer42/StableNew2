@@ -56,6 +56,8 @@ from src.image_backends.comfy_image_readiness import (
     probe_object_info,
     probe_sdxl_graph,
 )
+from src.image_backends.comfy_klein_leg import KleinComfyLegMixin
+from src.image_backends.comfy_klein_profile import is_klein_comfy_selection
 from src.image_backends.comfy_qwen_image_lora import (
     lora_shape_problem,
     qwen_lora_selection,
@@ -149,7 +151,7 @@ def _safe_component(value: Any, fallback: str) -> str:
     return text[:64] or fallback
 
 
-class ComfyImageBackend(Ideogram46LegMixin):
+class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
     backend_id = COMFY_IMAGE_BACKEND_ID
     capabilities = ImageBackendCapabilities(
         backend_id=COMFY_IMAGE_BACKEND_ID,
@@ -224,10 +226,20 @@ class ComfyImageBackend(Ideogram46LegMixin):
         ):
             self._validate_ideogram46_njr(njr, list(stage_names))
             return
+        if is_klein_comfy_selection(
+            getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
+        ):
+            self._validate_klein_comfy_njr(njr, list(stage_names))
+            return
         if is_sdxl_comfy_selection(
             getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
         ):
-            validate_sdxl_comfy_njr(njr, list(stage_names), family_lookup=self._family_lookup)
+            validate_sdxl_comfy_njr(
+                njr,
+                list(stage_names),
+                family_lookup=self._family_lookup,
+                lora_resolver=self._lora_resolver,
+            )
             return
         self._require_profile(
             getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
@@ -314,6 +326,8 @@ class ComfyImageBackend(Ideogram46LegMixin):
     def execute(self, pipeline: Any, request: ImageExecutionRequest) -> ImageExecutionResult | None:
         if is_ideogram46_selection(request.backend_options, request.selected_model):
             return self._execute_ideogram46(pipeline, request)
+        if is_klein_comfy_selection(request.backend_options, request.selected_model):
+            return self._execute_klein_comfy(pipeline, request)
         if is_sdxl_comfy_selection(request.backend_options, request.selected_model):
             return self._execute_sdxl(pipeline, request)
         profile, graph, plan = self._validate_request(request)
@@ -474,6 +488,7 @@ class ComfyImageBackend(Ideogram46LegMixin):
             negative_embedding_names=tuple(names.get("negative_embeddings") or ()),
             family_lookup=self._family_lookup,
             rng=self._rng,
+            lora_resolver=self._lora_resolver,
         )
 
     def _execute_sdxl(

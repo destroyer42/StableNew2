@@ -230,6 +230,8 @@ export const MAX_VARIANTS = 4;
 export const engines = () => section("engines")?.body?.engines || [];
 // PHONE-HELPERS: absent from an older PC or gateway, and then no sheet offers helpers.
 export const helperCatalog = () => section("engines")?.body?.helper_loras;
+// VIDEO-LORA-LTX25-PHONE: absent from an older PC or gateway, and then no sheet offers an LTX LoRA.
+export const ltxLoraCatalog = () => section("engines")?.body?.ltx_lora;
 // VARY-HELPERS: said by the PC on an engine whose helpers it can vary; absent from an older PC.
 export const variesHelpers = (engine) => Boolean(engine?.supports?.includes("vary_helpers"));
 export const presets = (engine) => [["none", "None"], ...(engine?.motion_presets || []).map((p) => [p.id, p.label])];
@@ -240,7 +242,24 @@ export const put = (settings, key, value) => {
 };
 
 // RECIPES-2: the negative prompt, where the PC takes one; else no box.
-export const negativeBox = (placeholder) => (recipesEditable() ? wordsInput("Negative prompt", placeholder, 2000, true) : null);
+// PHONE-NEG-NOTE: the Again and Continue sheets keep each clip's own engine; when every clip runs one that samples at CFG 1
+// (the PC says "no_negative" in its supports, as for Make Video) the negative prompt is ignored: said, and nothing else changes.
+export const NEGATIVE_NO_EFFECT = "No effect on this engine";
+// A clip's ``info.model_name`` is "<workflow id> <version>"; a clip that names no engine is not claimed to ignore it.
+const engineOf = (item) => {
+  const id = String(item.info?.model_name || "").split(" ")[0];
+  return engines().find((engine) => engine.id === id);
+};
+export const negativeIgnored = (items) =>
+  items.length > 0 && items.every((item) => engineOf(item)?.supports?.includes("no_negative"));
+export const negativeNote = (items) =>
+  negativeIgnored(items) ? el("p", { class: "muted", role: "status", hook: "clips.negative-no-effect", text: NEGATIVE_NO_EFFECT }) : null;
+export const negativeBox = (placeholder) => {
+  if (!recipesEditable()) return null;
+  const box = wordsInput("Negative prompt", placeholder, 2000, true);
+  box.dataset.hook = "clips.negative";
+  return box;
+};
 
 // A sheet's request: its settings, the confirmation, and the variants asked for (or a problem to say first).
 export function ready(settings, tries, attest, ...boxes) {

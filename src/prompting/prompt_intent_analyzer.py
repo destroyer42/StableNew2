@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.prompting.contracts import PromptContext, PromptIntentBundle
+from src.prompting.lora_syntax import compile_tag
 from src.prompting.prompt_bucket_rules import build_default_prompt_bucket_rules
 from src.prompting.prompt_splitter import detect_lora_syntax, split_prompt_chunks
 
@@ -14,7 +15,7 @@ _SENSITIVE_TOKEN_RE = re.compile(
     r"\b(nsfw|nude|naked|breast|breasts|nipples?|vagina|penis|cum|sex|explicit|lingerie)\b",
     re.IGNORECASE,
 )
-_LORA_NAME_RE = re.compile(r"<\s*lora\s*:([^:>]+):([^>]+)>", re.IGNORECASE)
+_LORA_NAME_RE = compile_tag(body="name_weight")
 
 
 _SUBJECT = r"(?:person|woman|man|girl|boy|adult|child|teen(?:ager)?|friend)"

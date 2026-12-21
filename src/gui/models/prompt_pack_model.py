@@ -8,6 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from src.conditioning.openpose import SLOT_FIELD as OPENPOSE_SLOT_FIELD
+from src.promptpacks.model_sections import (
+    SECTIONS_FIELD,
+    backup_before_first_section,
+    document_has_sections,
+    normalize_row_sections,
+)
 from src.promptpacks.storage import (
     CURRENT_PROMPTPACK_SCHEMA_VERSION,
     export_prompt_pack,
@@ -57,6 +63,9 @@ class PromptSlot:
     #: preserved and surfaced by validation, never silently dropped) and edited only by the OpenPose picker.
     openpose: Any = None
     controlnet_units: Any = None
+    #: Per-family parts of this row (PMF-3), ``{family: {text, negative, loras, ...}}``; ``None`` means none. Travels
+    #: with the slot object, so reorder and clone keep each row's own sections.
+    model_sections: Any = None
 
 
 class _Absent:
@@ -299,6 +308,7 @@ class PromptPackModel:
                 loras=loras,
                 openpose=copy.deepcopy(slot.get(OPENPOSE_SLOT_FIELD)),
                 controlnet_units=copy.deepcopy(slot.get("controlnet_units")),
+                model_sections=normalize_row_sections(slot.get(SECTIONS_FIELD)),
             )
         slot_count = max(min_slots, max_index + 1, len(raw_slots))
         slots = [
@@ -336,6 +346,7 @@ class PromptPackModel:
             or bool(slot.template_id)
             or getattr(slot, "openpose", None) is not None
             or getattr(slot, "controlnet_units", None) is not None
+            or bool(normalize_row_sections(getattr(slot, "model_sections", None)))
         ]
 
         # Build pack data section (matrix, slots, etc.)
@@ -378,6 +389,11 @@ class PromptPackModel:
                 serialized_slot.pop("controlnet_units", None)
             else:
                 serialized_slot["controlnet_units"] = copy.deepcopy(slot.controlnet_units)
+            sections = normalize_row_sections(getattr(slot, "model_sections", None))
+            if sections is None:
+                serialized_slot.pop(SECTIONS_FIELD, None)
+            else:
+                serialized_slot[SECTIONS_FIELD] = sections
             serialized_slots.append(serialized_slot)
 
         pack_data = {
@@ -400,6 +416,17 @@ class PromptPackModel:
                 "preset_data": self._preset_data_for_save(target),
             }
         )
+        if document_has_sections(payload):
+            # Before the first section reaches this file, keep the version from before sections (design section 8).
+            try:
+                on_disk = (
+                    load_prompt_pack_document(target, allow_unversioned=True)
+                    if target.is_file()
+                    else None
+                )
+            except (OSError, ValueError):
+                on_disk = None
+            backup_before_first_section(target, on_disk)
         try:
             save_prompt_pack_document(target, payload)
         except Exception as exc:

@@ -6462,6 +6462,10 @@
               "helpers": {
                 "description": "PHONE-HELPERS: this engine takes helper LoRAs. Sent, with helper_loras, only to a gateway that lists the clip_helpers feature.",
                 "type": "boolean"
+              },
+              "ltx_lora": {
+                "description": "VIDEO-LORA-LTX25-PHONE: this engine takes an LTX LoRA. Sent, with ltx_lora, only to a gateway that lists the clip_ltx_lora feature.",
+                "type": "boolean"
               }
             }
           }
@@ -6573,6 +6577,74 @@
             "item_motion": {
               "description": "PHONE-BATCH-MOTION: this PC takes clip_batch's item_motion. Sent only to a gateway whose health lists clip_motion.",
               "const": true
+            }
+          }
+        },
+        "ltx_lora": {
+          "description": "VIDEO-LORA-LTX25-PHONE: the LTX-2.5 LoRA choice. loras lists the file names that fit LTX-2 (the PC form's own list; not_listed counts the ones that do not). The phone sends the choice as the settings ltx_lora (a name or none) and ltx_lora_strength; the PC validates it. Sent only to a gateway that lists the clip_ltx_lora feature.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "slots",
+            "minimum",
+            "maximum",
+            "default",
+            "licence_note",
+            "step",
+            "loras",
+            "not_listed",
+            "workflows"
+          ],
+          "properties": {
+            "slots": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "minimum": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "maximum": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "default": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "licence_note": {
+              "type": "string",
+              "maxLength": 600
+            },
+            "step": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "loras": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            },
+            "not_listed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "workflows": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,80} [0-9A-Za-z_.-]{1,24}$"
+              }
             }
           }
         }
@@ -8581,7 +8653,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|characters|pack_fit)$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -9101,6 +9173,228 @@
             "weight": {
               "type": "number"
             }
+          }
+        }
+      }
+    },
+    "section_body_characters": {
+      "description": "CHAR-TRAIN-2B: the PC's characters and the state of each one's six training steps (CHAR-TRAIN-2A). Read only: nothing here starts, edits or rates anything. done counts the finished steps out of total; state is a short plain line (Waiting for you, Running, Needs a look, Set up, Next: <step>, All done). A step the app cannot do yet has available false and says why in reason, and the phone shows it as not available yet. No path, prompt, seed, picture or reference.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "characters"
+      ],
+      "properties": {
+        "characters": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "done",
+              "total",
+              "state",
+              "steps"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "done": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 6
+              },
+              "state": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "steps": {
+                "type": "array",
+                "maxItems": 6,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "title",
+                    "state",
+                    "label",
+                    "detail",
+                    "available",
+                    "reason"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    },
+                    "state": {
+                      "enum": [
+                        "not_started",
+                        "running",
+                        "waiting_for_owner",
+                        "done",
+                        "failed",
+                        "cancelled"
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "detail": {
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "section_body_pack_fit": {
+      "description": "PACK-MODEL-FIRST PMF-1: models are the model families of the PC's visible checkpoints that StableNew can identify (id is the policy family, label its display name); a checkpoint it cannot identify adds none. packs[].id and digest are those of the packs section; fits holds one mark per model id, from the same function the PC's pack list reads. mark: written_for_it (a section for this family, or its basic wording was written for it), converted (runs, with left_out), not_checked (a LoRA in it is not identified yet), cannot_run (with reasons, plain text without paths). left_out counts rows for negative and weights, distinct names for loras and embeddings. No path, no LoRA or embedding name. Nothing is written.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "models",
+        "packs"
+      ],
+      "properties": {
+        "models": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 60
+              }
+            }
+          }
+        },
+        "packs": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "digest",
+              "fits"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16}$"
+              },
+              "digest": {
+                "$ref": "#/$defs/sha256"
+              },
+              "fits": {
+                "type": "object",
+                "maxProperties": 12,
+                "propertyNames": {
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/pack_fit_mark"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "pack_fit_mark": {
+      "description": "PMF-1: one pack's mark for one model family.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mark"
+      ],
+      "properties": {
+        "mark": {
+          "enum": [
+            "written_for_it",
+            "converted",
+            "not_checked",
+            "cannot_run"
+          ]
+        },
+        "left_out": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "what",
+              "count"
+            ],
+            "properties": {
+              "what": {
+                "enum": [
+                  "negative",
+                  "loras",
+                  "embeddings",
+                  "weights"
+                ]
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              }
+            }
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "maxLength": 160
           }
         }
       }

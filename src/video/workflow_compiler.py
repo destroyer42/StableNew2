@@ -7,6 +7,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from src.video.ltx25_loras import LTX_LORAS_KEY, apply_ltx_loras
 from src.video.video_backend_types import VideoExecutionRequest
 from src.video.wan_helper_loras import HELPER_LORAS_KEY, apply_helper_loras
 from src.video.workflow_contracts import CompiledWorkflowRequest, WorkflowSpec
@@ -157,6 +158,10 @@ class WorkflowCompiler:
         helpers = (request.stage_config or {}).get(HELPER_LORAS_KEY)
         if helpers:
             payload["prompt"] = apply_helper_loras(spec, payload.get("prompt") or {}, helpers)
+        # VIDEO-LORA-LTX25: the job's frozen LTX-2 LoRA, after the transformer loader.  Absent, nothing changes.
+        ltx_loras = (request.stage_config or {}).get(LTX_LORAS_KEY)
+        if ltx_loras:
+            payload["prompt"] = apply_ltx_loras(spec, payload.get("prompt") or {}, ltx_loras)
 
         dependency_snapshot = {
             dependency.dependency_id: dependency.to_dict() for dependency in spec.dependency_specs

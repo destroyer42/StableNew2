@@ -59,22 +59,6 @@ Tests: download, cut the network, decide a whole run, restore the network, and e
 Merge: wait for the owner's review.
 ```
 
-### PHONE-UX-25. Load screens on demand (change 25)
-
-```
-Work package PHONE-UX-25: load screens on demand. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: the app starts with the core and the current tab, and loads each other feature when it is first used.
-Open first: static/core/main.js (the one dynamic import), static/core/slots.js, static/core/router.js, gateway/static_files.py (feature_ids and how the shell lists features), static/sw.js (precache), tests/review_gateway_service/test_static_rules.py (the loader rule and the feature entry rule), tests/review_gateway_service/test_static_serving.py, tests/phone_e2e/test_core_registry.py.
-Design:
-- Each feature declares cheaply what the core needs before its code loads: id, order, its routes, its tab if any, and the slots it fills. The core imports the feature's code on the first use of a route, tab or slot.
-- A feature that shows a count on home or in the header at start gets it from the start-up answer (PHONE-UX-21), so home imports no feature for it.
-- This prompt allows one static rule to change: the loader and feature entry rules in test_static_rules.py are rewritten to fit the new loader. Keep one loader in the core, and do not delete the rules.
-- The service worker still precaches every file, so loading on demand works with no signal.
-- Put the number of script files requested before the first paint, before and after, in the PR. On 12 December all 28 features loaded at start.
-Tests: a cold open requests only the core and the current tab's features; every route still opens directly from a link; everything works offline after install.
-Merge: standing rule applies.
-```
-
 ### PHONE-UX-30. As-built page per screen (change 30)
 
 ```
