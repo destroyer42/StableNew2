@@ -15,6 +15,7 @@ from typing import Any
 import requests
 from requests.adapters import HTTPAdapter
 
+from src.api.forge_model_residency import observe_response
 from src.api.healthcheck import (
     clear_readiness_failure_state,
     get_readiness_failure_state,
@@ -960,7 +961,6 @@ class SDWebUIClient:
         **kwargs: Any,
     ):
         """Context manager that closes responses after use."""
-
         response = self._perform_request(
             method,
             endpoint,
@@ -973,7 +973,7 @@ class SDWebUIClient:
             **kwargs,
         )
         try:
-            yield response
+            yield observe_response(response, endpoint, kwargs.get("json"))
         finally:
             if response is not None:
                 response.close()

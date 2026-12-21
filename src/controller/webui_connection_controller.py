@@ -49,6 +49,9 @@ class WebUIConnectionController:
         ready_callbacks: list[Callable[[], None]] | None = None,
     ) -> None:
         self._state = WebUIConnectionState.DISCONNECTED
+        # BACKEND-STATUS-TRUE: why the last start attempt failed (a real failure, as opposed to a probe finding the
+        # runtime absent). Cleared by every state other than ERROR, so it is only ever reported next to an ERROR.
+        self._start_failure: str | None = None
         self._logger = logger or logging.getLogger(__name__)
         self._base_url_provider = base_url_provider or effective_webui_base_url
         self._ready_callbacks: list[Callable[[], None]] = list(ready_callbacks or [])
@@ -158,11 +161,27 @@ class WebUIConnectionController:
             # A periodic probe cannot overwrite an explicit Launch/Retry in progress.
             if self._state is not WebUIConnectionState.CONNECTING:
                 self._state = WebUIConnectionState.READY if ready else WebUIConnectionState.ERROR
+                if ready:
+                    self._start_failure = None
         return self.get_state()
 
     def _set_state(self, state: WebUIConnectionState) -> None:
         with self._state_lock:
             self._state = state
+            if state is not WebUIConnectionState.ERROR:
+                self._start_failure = None
+
+    @property
+    def start_failure(self) -> str | None:
+        """Why the last Launch/Retry/start attempt failed, while the state is still ERROR (read-only, no network)."""
+        with self._state_lock:
+            return self._start_failure if self._state is WebUIConnectionState.ERROR else None
+
+    def note_start_failure(self, reason: str | None) -> None:
+        """Record that a start attempt failed for a real reason (called by the Launch/Retry paths on an exception)."""
+        with self._state_lock:
+            self._start_failure = str(reason or "start failed")[:200]
+            self._state = WebUIConnectionState.ERROR
 
     @property
     def ready_epoch(self) -> int:
@@ -193,6 +212,7 @@ class WebUIConnectionController:
     def _notify_ready(self) -> None:
         with self._state_lock:
             self._state = WebUIConnectionState.READY
+            self._start_failure = None
             self._ready_epoch += 1
         callbacks = list(self._ready_callbacks)
         for callback in callbacks:
@@ -260,6 +280,7 @@ class WebUIConnectionController:
             stale = self._state is WebUIConnectionState.READY
             if not stale:
                 self._state = WebUIConnectionState.ERROR
+                self._start_failure = str(error or "start failed")[:200]
         if stale:
             log_with_ctx(
                 self._logger,

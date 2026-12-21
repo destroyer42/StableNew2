@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from src.api.process_exit_cause import describe_exit_cause
+from src.api.webui_display_facts import WebUIDisplayFacts
 from src.api.webui_runtime_identity import (
     FORGE_WEBUI_IDENTITY,
     explicit_webui_base_url,
@@ -179,6 +180,7 @@ class WebUIProcessManager:
         # Counts stop_webui calls that terminated a live owned process, so a startup wait can tell a deliberate
         # release (e.g. a runtime transition ahead of a ComfyUI job) from a crash or a slow boot.
         self._deliberate_stop_count = 0
+        self.display_facts = WebUIDisplayFacts()  # status-bar evidence only
         self._start_time: float | None = None
         self._health_cache: bool | None = None
         self._pid: int | None = None
@@ -220,7 +222,6 @@ class WebUIProcessManager:
 
     def add_ready_listener(self, listener: Callable[[WebUIReadyEvent], None]) -> None:
         """Observe readiness epochs. A listener added after a proof receives the current epoch once."""
-
         with self._ready_lock:
             if listener in self._ready_listeners:
                 return
@@ -273,7 +274,6 @@ class WebUIProcessManager:
 
     def exit_diagnostics(self) -> dict[str, Any] | None:
         """Truthful facts about a process that exited (``None`` while it is alive or was never started)."""
-
         process = self._process
         if process is None:
             return None
@@ -347,7 +347,6 @@ class WebUIProcessManager:
 
     def unexpected_exit_since(self, started_monotonic: float) -> dict[str, Any] | None:
         """The unexpected exit observed at or after ``started_monotonic`` (a job's start), if any."""
-
         self.observe_unexpected_exit()
         record = self._unexpected_exit
         if record is None or float(record.get("observed_at_monotonic", 0.0)) < started_monotonic:
@@ -496,7 +495,6 @@ class WebUIProcessManager:
 
     def ensure_running(self) -> bool:
         """Ensure one healthy owned process (serialized with ``start``: concurrent callers converge on one outcome)."""
-
         with self._start_lock:
             return self._ensure_running_locked()
 
@@ -799,6 +797,7 @@ class WebUIProcessManager:
         self._claim_global_registration()
         self._start_time = time.time()
         self._proven_ready_since_launch = False
+        self.display_facts.launched()
         launch_msg = format_launch_message(
             run_session_id=run_session_id,
             pid=self._pid,
@@ -1345,6 +1344,7 @@ class WebUIProcessManager:
                 logger.info("WebUI process stopped by StableNew (exit code %s)", self._last_exit_code)
             else:
                 self._log_process_crash_tail(self._last_exit_code)
+            self.display_facts.ended(stopping=self._stopping, exit_code=self._last_exit_code)
             self._process = None
             self._pid = None
             self._owns_process = False
