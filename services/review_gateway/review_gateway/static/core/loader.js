@@ -10,8 +10,10 @@ import { slots } from "./slots.js";
 const EVERYWHERE = ["nav.tabs", "items.overlay"];
 // Slots the core asks on one tab's screens only.
 const BY_TAB = { "create.cards": "create", "more.rows": "more", "queue.rows": "queue" };
-// A feature that listens for one of these is there from the start: the event would be lost before it is loaded.
-const EAGER_TOPICS = ["session:lost", "action:asked", "outbox:sent"];
+// A feature that listens for one of these is there from the start: it reads its own part of what the PC publishes
+// (and keeps it for the screens that show it) when the app starts and on every refresh, and an event would be lost
+// before it is loaded.
+const EAGER_TOPICS = ["session:lost", "action:asked", "outbox:sent", "app:started", "app:refresh"];
 // An action the person takes, told to whoever listens: a feature that is not loaded yet is brought in and told, once.
 // (The state topics - "route:start", "app:refresh", "items:changed" and the like - never pull code in.)
 const WAKING = new Set([
@@ -132,7 +134,7 @@ export function createLoader() {
     async start() {
       wake();
       const eager = features.filter((feature) => feature.on.some((topic) => EAGER_TOPICS.includes(topic)));
-      await loadAll([...EVERYWHERE.flatMap(fillers), ...eager], 0);
+      await loadAll([...EVERYWHERE.flatMap(fillers), ...eager]);
     },
   };
 }
