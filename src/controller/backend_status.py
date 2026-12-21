@@ -254,7 +254,7 @@ class BackendStatusSource:
         *,
         connection_controller: Any = None,
         webui_manager_getter: Callable[[], Any] | None = None,
-        outage_snapshot_getter: Callable[[], dict | None] | None = None,
+        outage_snapshot_getter: Callable[[], dict[str, Any] | None] | None = None,
         comfy_manager_getter: Callable[[], Any] | None = None,
     ) -> None:
         self._connection = connection_controller
