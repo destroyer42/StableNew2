@@ -108,5 +108,6 @@ def test_stable_tab_identities_and_legacy_order_are_unchanged() -> None:
         "generate",
         "motion_library",
         "recipes",
+        "analytics",
     )
     assert sorted(all_tab_ids()) == sorted(LEGACY_TAB_ORDER)
