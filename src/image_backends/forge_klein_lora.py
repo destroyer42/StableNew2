@@ -396,11 +396,16 @@ class RegistryLoraResolver:
         result = registry.refresh(kinds={AssetKind.LORA})
         return find_lora_record(result.snapshot, name)
 
-    def __call__(self, name: str) -> KleinLoraDecision:
+    def decide(self, name: str) -> tuple[KleinLoraDecision, Any | None]:
+        """The fit decision for ``name`` and the ``AssetRecord`` it was read from (None when unverified)."""
+
         record, reason = self.record_for(name)
         if record is None:
-            return unavailable_decision(name, reason)
-        return classify_lora_fit(self._rule, name, record)
+            return unavailable_decision(name, reason), None
+        return classify_lora_fit(self._rule, name, record), record
+
+    def __call__(self, name: str) -> KleinLoraDecision:
+        return self.decide(name)[0]
 
     def locations_for(self, name: str) -> tuple[str, ...]:
         """Local file paths of the named LoRA (used only to bind Forge's served file; never persisted)."""
