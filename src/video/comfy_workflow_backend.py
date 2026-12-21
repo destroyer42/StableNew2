@@ -29,6 +29,7 @@ from src.services.runtime_warm_hold import RuntimeWarmHold, WarmHoldClaim, get_r
 from src.utils.atomic_io import atomic_write_json
 from src.utils.settings_storage import SETTINGS_FILENAME, resolve_settings_dir
 from src.utils.thread_registry import get_thread_registry
+from src.video.stage_timings import METADATA_KEY as STAGE_TIMINGS_KEY, build_video_stage_timings
 from src.video.clip_finishing import (
     FINISHING_KEY,
 )
@@ -1052,6 +1053,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             **_control_provenance(spec, request, stage_config),
         }
         provenance_extra.update(finishing_records)
+        # Typed per-stage time from the history entry already fetched above (MATRIX-M5); no new request.
+        provenance_extra[STAGE_TIMINGS_KEY] = build_video_stage_timings(history_entry).to_dict()
         if stage_config.get(HELPER_LORAS_KEY):
             # Verified against the pins before dispatch; the compiled graph in the manifest shows the chain.
             provenance_extra[HELPER_LORAS_KEY] = deepcopy(stage_config[HELPER_LORAS_KEY])
