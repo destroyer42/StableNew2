@@ -1,0 +1,129 @@
+{
+  "about": "PMF-1: what each prompt pack says for each model family the PC has (model first on the pack list).",
+  "gateway_features": [
+    "pack_fit"
+  ],
+  "sections": {
+    "pack_fit": {}
+  },
+  "definitions": {
+    "section_body_pack_fit": {
+      "description": "PACK-MODEL-FIRST PMF-1: models are the model families of the PC's visible checkpoints that StableNew can identify (id is the policy family, label its display name); a checkpoint it cannot identify adds none. packs[].id and digest are those of the packs section; fits holds one mark per model id, from the same function the PC's pack list reads. mark: written_for_it (a section for this family, or its basic wording was written for it), converted (runs, with left_out), not_checked (a LoRA in it is not identified yet), cannot_run (with reasons, plain text without paths). left_out counts rows for negative and weights, distinct names for loras and embeddings. No path, no LoRA or embedding name. Nothing is written.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "models",
+        "packs"
+      ],
+      "properties": {
+        "models": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 60
+              }
+            }
+          }
+        },
+        "packs": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "digest",
+              "fits"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16}$"
+              },
+              "digest": {
+                "$ref": "#/$defs/sha256"
+              },
+              "fits": {
+                "type": "object",
+                "maxProperties": 12,
+                "propertyNames": {
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/pack_fit_mark"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "pack_fit_mark": {
+      "description": "PMF-1: one pack's mark for one model family.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mark"
+      ],
+      "properties": {
+        "mark": {
+          "enum": [
+            "written_for_it",
+            "converted",
+            "not_checked",
+            "cannot_run"
+          ]
+        },
+        "left_out": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "what",
+              "count"
+            ],
+            "properties": {
+              "what": {
+                "enum": [
+                  "negative",
+                  "loras",
+                  "embeddings",
+                  "weights"
+                ]
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              }
+            }
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "maxLength": 160
+          }
+        }
+      }
+    }
+  }
+}

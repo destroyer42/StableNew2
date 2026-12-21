@@ -94,6 +94,7 @@ SECTION_NAME = re.compile(
     r"|lanes"
     r"|pack/[0-9a-f]{16}(/[0-9]{1,3})?"
     r"|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
+    r"|pack_fit"
 )
 #: The catalog sections the app reads when it opens.
 CONTROL_SECTIONS = (
@@ -170,4 +171,5 @@ FEATURES = (
     "movement_setup",
     "pc_notices",
     "queue_order",
+    "pack_fit",
 )

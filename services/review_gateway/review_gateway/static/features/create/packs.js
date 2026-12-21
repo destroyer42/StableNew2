@@ -42,29 +42,93 @@ export function packsCard() {
   };
 }
 
-// #/create/packs: every pack the PC offers, by name, with a filter when there are many.
+// PMF-1: the marks the PC worked out for each model family (section pack_fit), in the design's order. None from an
+// older PC or gateway: the list is then names only, as before.
+const MARKS = ["written_for_it", "converted", "not_checked", "cannot_run"];
+const MARK_TITLES = { written_for_it: "Written for it", converted: "Converted", not_checked: "Not checked", cannot_run: "Cannot run" };
+const LEFT_OUT = { negative: ["negative prompt", "negative prompts"], loras: ["LoRA", "LoRAs"], embeddings: ["embedding", "embeddings"], weights: ["word weights", "word weights"] };
+const MODEL_KEY = "stablenew.packs.model";
+const fitBody = () => section("pack_fit")?.body || null;
+export function leftOutText(items) {
+  return (items || []).map(({ what, count }) => {
+    const [one, many] = LEFT_OUT[what] || [what, what];
+    return what === "negative" || what === "weights" ? one : `${count} ${count === 1 ? one : many}`;
+  }).join(", ");
+}
+export function fitLine(fit) {
+  if (!fit) return "";
+  if (fit.mark === "cannot_run") return fit.reasons?.length ? fit.reasons[0] : "";
+  return fit.left_out?.length ? `leaves out ${leftOutText(fit.left_out)}` : "";
+}
+function chosenModel(models) {
+  let saved = "";
+  try { saved = localStorage.getItem(MODEL_KEY) || ""; } catch { saved = ""; }
+  return models.some((model) => model.id === saved) || saved === "none" ? saved : models[0]?.id || "none";
+}
+// The pack's mark for the model, when the PC worked one out for this version of the pack.
+function fitOf(body, pack, model) {
+  const found = body?.packs?.find((entry) => entry.id === pack.id);
+  return found && found.digest === pack.digest ? found.fits?.[model] || null : null;
+}
+
+// #/create/packs: model first, then every pack the PC offers in the groups of the chosen model, with a filter when
+// there are many. "Not identified" shows every pack as it is.
 export async function showPacks(view) {
   await loadScopes();
   if (!view.alive()) return;
   if (!canQueue()) return show("Prompt packs", true, el("p", { class: "muted", text: "This phone may not queue work on the PC." }));
   await refreshSection("packs");
+  try { await refreshSection("pack_fit"); } catch { /* an older gateway has no marks */ }
   if (!view.alive()) return;
   const listed = packs();
   if (!listed.length) return show("Prompt packs", true, el("p", { class: "muted", text: "The PC has not published its packs yet." }));
-  const buttons = listed.map((pack) =>
-    el("button", { type: "button", class: "pack-open", hook: "create.pack", onclick: () => (location.hash = `#/create/pack/${pack.id}`) }, [
+  const body = fitBody();
+  const models = body?.models || [];
+  const model = models.length ? chosenModel(models) : "none";
+  const picker = models.length
+    ? el("select", { "aria-label": "Model", hook: "create.packs.model", onchange: (event) => {
+        try { localStorage.setItem(MODEL_KEY, event.target.value); } catch { /* not remembered */ }
+        showPacks(view);
+      } }, [
+        ...models.map((entry) => el("option", { value: entry.id, text: entry.label, ...(entry.id === model ? { selected: "" } : {}) })),
+        el("option", { value: "none", text: "Not identified", ...(model === "none" ? { selected: "" } : {}) }),
+      ])
+    : null;
+  const entries = listed.map((pack) => {
+    const fit = model === "none" ? null : fitOf(body, pack, model);
+    const line = fitLine(fit);
+    const button = el("button", { type: "button", class: "pack-open", hook: "create.pack", onclick: () => (location.hash = `#/create/pack/${pack.id}`) }, [
       el("span", { class: "pack-name", text: pack.label }),
       el("span", { class: "muted", text: plural(pack.row_count, "row") }),
-    ]),
-  );
+      line ? el("span", { class: "muted pack-fit", text: line }) : null,
+    ]);
+    return { pack, fit, button };
+  });
   const filter = el("input", { type: "search", placeholder: "Find a pack", "aria-label": "Find a pack" });
   filter.addEventListener("input", () => {
     const wanted = filter.value.trim().toLowerCase();
-    listed.forEach((pack, index) => (buttons[index].hidden = !pack.label.toLowerCase().includes(wanted)));
+    entries.forEach(({ pack, button }) => (button.hidden = !pack.label.toLowerCase().includes(wanted)));
   });
+  const groups = [];
+  if (model !== "none" && entries.some((entry) => entry.fit)) {
+    for (const mark of MARKS) {
+      const inGroup = entries.filter((entry) => entry.fit?.mark === mark);
+      if (!inGroup.length) continue;
+      const title = `${MARK_TITLES[mark]} (${inGroup.length})`;
+      const buttons = inGroup.map((entry) => entry.button);
+      groups.push(mark === "cannot_run"
+        ? el("details", { class: "pack-group" }, [el("summary", { text: title }), ...buttons])
+        : el("section", { class: "pack-group", "aria-label": MARK_TITLES[mark] }, [el("h3", { text: title }), ...buttons]));
+    }
+    const unmarked = entries.filter((entry) => !entry.fit).map((entry) => entry.button);
+    if (unmarked.length) groups.push(el("section", { class: "pack-group" }, [el("h3", { text: "Not worked out yet" }), ...unmarked]));
+  } else {
+    groups.push(...entries.map((entry) => entry.button));
+  }
   show("Prompt packs", true, el("section", { class: "pack-list", "aria-label": "Packs" }, [
+    picker ? el("label", { class: "pack-model" }, [el("span", { text: "Model " }), picker]) : null,
     listed.length > FILTER_ABOVE ? filter : null,
-    ...buttons,
+    ...groups,
   ]));
 }
 
