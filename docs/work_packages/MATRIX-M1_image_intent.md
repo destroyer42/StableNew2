@@ -1,6 +1,8 @@
 # MATRIX-M1: image probe intent through the product's own builders
 
-Status: open (Rob reviews). Builds on [MATRIX-M0](MATRIX-M0_spec_probe_plan.md). Offline: no job runs, no batch inbox
+Status: open
+
+Rob reviews. Builds on [MATRIX-M0](MATRIX-M0_spec_probe_plan.md). Offline: no job runs, no batch inbox
 write, no download, no GPU, no ledger write. Video intent is M4; masks and ControlNet are M6.
 
 ## What it does
