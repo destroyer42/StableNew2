@@ -21,7 +21,7 @@ from src.characters.step_runs import (
     StepRunStore,
     StepView,
 )
-from src.generation_profiles.characters import CharacterShelf
+from src.generation_profiles.characters import HIDDEN_NAME, CharacterShelf, hidden_in_sfw
 from src.generation_profiles.store import ProfileStoreError
 
 log = logging.getLogger(__name__)
@@ -72,7 +72,9 @@ def character_state(views: Sequence[StepView]) -> str:
     return "Set up"
 
 
-def characters_body(shelf: CharacterShelf, lookup: JobLookup | None = None) -> dict[str, Any]:
+def characters_body(
+    shelf: CharacterShelf, lookup: JobLookup | None = None, mode: Any = None
+) -> dict[str, Any]:
     """The ``characters`` section body. A character that cannot be read is left out, not guessed at."""
 
     runs = StepRunStore(shelf)
@@ -83,14 +85,15 @@ def characters_body(shelf: CharacterShelf, lookup: JobLookup | None = None) -> d
         except (ProfileStoreError, OSError) as exc:
             log.warning("characters section: %s left out: %s", character.character_id, exc)
             continue
+        hidden = hidden_in_sfw(character, mode)
         found.append(
             {
                 "id": character.character_id,
-                "name": (character.name or character.character_id)[:80],
+                "name": HIDDEN_NAME if hidden else (character.name or character.character_id)[:80],
                 "done": sum(1 for view in views if view.state == DONE),
                 "total": len(views),
                 "state": character_state(views),
-                "steps": [_step(view) for view in views],
+                "steps": [] if hidden else [_step(view) for view in views],
             }
         )
     return {"characters": found}
@@ -111,8 +114,12 @@ def _lookup(repository: Any) -> JobLookup | None:
     return lookup
 
 
-def characters_section(shelf: CharacterShelf | None = None, *, repository: Any = None) -> Section:
-    return Section("characters", characters_body(shelf or CharacterShelf(), _lookup(repository)))
+def characters_section(
+    shelf: CharacterShelf | None = None, *, repository: Any = None, mode: Any = None
+) -> Section:
+    return Section(
+        "characters", characters_body(shelf or CharacterShelf(), _lookup(repository), mode)
+    )
 
 
 __all__ = ["FEATURE", "MAX_CHARACTERS", "character_state", "characters_body", "characters_section"]

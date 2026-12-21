@@ -12,7 +12,7 @@ from src.app.phone_control.characters import characters_body, characters_section
 from src.app.phone_control.plan import ControlContext
 from src.app.phone_control.sections import section_sources
 from src.characters.step_runs import STEPS, WAITING, StepRunStore
-from src.generation_profiles.characters import CharacterShelf
+from src.generation_profiles.characters import HIDDEN_NAME, CharacterShelf
 from src.generation_profiles.store import GenerationProfileStore
 from tests.helpers.review_gateway_fakes import validate_def
 
@@ -95,6 +95,24 @@ def test_a_step_waiting_for_the_owner_puts_the_character_in_waiting_for_you(
     stills = one["steps"][2]
     assert stills["label"] == "Waiting for you"
     assert stills["available"] is True
+
+
+def test_sfw_mode_hides_an_adult_character_as_the_pc_tab_does(
+    shelf: CharacterShelf, tmp_path: Path
+) -> None:
+    made(shelf, tmp_path, "Adult one")
+    made(shelf, tmp_path, "Safe one", content="sfw")
+
+    sfw = {one["name"]: one for one in characters_body(shelf, mode="sfw")["characters"]}
+    nsfw = {one["name"]: one for one in characters_body(shelf, mode="nsfw")["characters"]}
+
+    validate_def({"characters": list(sfw.values())}, "section_body_characters")
+    assert set(sfw) == {HIDDEN_NAME, "Safe one"}
+    assert sfw[HIDDEN_NAME]["steps"] == []
+    assert len(sfw["Safe one"]["steps"]) == 6
+    assert set(nsfw) == {"Adult one", "Safe one"}
+    assert all(len(one["steps"]) == 6 for one in nsfw.values())
+    assert "Adult one" not in str(sfw)
 
 
 def test_reading_writes_nothing(shelf: CharacterShelf, tmp_path: Path) -> None:

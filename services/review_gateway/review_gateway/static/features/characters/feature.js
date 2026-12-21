@@ -28,6 +28,15 @@ function stepRow(step) {
 function showCharacter(id) {
   const one = (list() || []).find((found) => found.id === id);
   if (!one) return showList();
+  if (!one.steps.length)
+    return render([
+      el("h2", { text: one.name }),
+      el("p", { class: "muted", hook: "characters.hidden", text: "Turn SFW mode off on the PC to open this character." }),
+      el("div", { class: "sheet-actions" }, [
+        el("button", { type: "button", hook: "characters.back", text: "Back", onclick: showList }),
+        el("button", { type: "button", text: "Close", onclick: close }),
+      ]),
+    ]);
   render([
     el("h2", { text: one.name }),
     el("p", { class: "muted", text: `${progress(one)} steps done · ${one.state}` }),
