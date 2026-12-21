@@ -6,7 +6,7 @@ import { confirmSheet } from "../../core/confirm.js";
 import { t } from "../../core/labels.js";
 import { pace } from "../../core/live.js";
 import { refresh, route } from "../../core/router.js";
-import { canUpdate, loadScopes } from "../../core/session.js";
+import { canUpdate, lacksUpdateGrant, loadScopes } from "../../core/session.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
 import { REASONS, ago, since } from "../../core/text.js";
 
@@ -160,7 +160,11 @@ let updateTimer = 0;
 
 export async function showUpdate(view) {
   await loadScopes();
-  if (!canUpdate()) throw new ApiError(403, "not_granted");
+  if (!view.alive()) return; // the user has moved on
+  if (!canUpdate()) {
+    if (lacksUpdateGrant()) return show(t("status.update_title"), true, notGranted()); // says why and where to get it
+    throw new ApiError(403, "not_granted");
+  }
   const data = await api("/api/admin");
   if (!view.alive()) return;
   const status = data.pc_status;
@@ -244,8 +248,12 @@ export async function showUpdate(view) {
   }
 }
 
-// Only a phone paired for remote update is offered it.
+const notGranted = () => el("p", { class: "muted", hook: "status.update-why", text: t("status.update_not_granted") });
+
+// Only a phone paired for remote update is offered it; one known to lack the grant is told why it is not.
 export const updateLink = () =>
   canUpdate()
     ? el("button", { type: "button", class: "pc-link", hook: "status.update-pc", text: "Update the PC…", onclick: () => (location.hash = "#/update") })
-    : null;
+    : lacksUpdateGrant()
+      ? notGranted()
+      : null;

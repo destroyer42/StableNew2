@@ -153,6 +153,12 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | KLEIN-COMFY-3 | Face pass on Comfy Klein via the core MediaPipe face nodes plus StableNewFaceTrackCrop and FacePaste (check single-picture use), blind on/off sitting | waits | KLEIN-COMFY-PARITY | PR 1084 findings; [research](research/video_64gb.md) |
 | CNET-SDXL-QUAL-RUN | Run the SDXL Canny and Depth harness: `--plan`, then `--submit` (24 jobs in its own managed Forge, app closed), `--collect`, `--build-sitting --register`, `--verdict` | waits | An idle-GPU slot, app closed | PR 1083; docs/work_packages/CNET-SDXL-QUAL_canny_depth.md; [research](research/video_64gb.md) |
 | CNET-SDXL-INBOX-INTENT | Optional: the batch inbox has no ControlNet intent, so outside tools cannot queue ControlNet jobs to the live app | held | Only if Rob wants it | PR 1083; [research](research/video_64gb.md) |
+| CAT-RUN-1 | Settings-only model tests, group 1: 10 tests through the batch inbox on approved models (negative prompts, long prompt, native 2K, layout control, smoothing). Two need a saved recipe first (Klein Base 9B, FLUX.1 schnell) | waits | MATRIX-M3, so results land in the matrix; then an idle GPU slot | [run list](research/settings_only_tests.md) |
+| CAT-RUN-2 | Group 2: 11 tests of experimental video workflows through an eval suite, ending in blind sittings where eyes are needed | waits | MATRIX-M3, as CAT-RUN-1; then an idle GPU slot | [run list](research/settings_only_tests.md) |
+| CAT-RUN-3 | Group 3: 13 tests left with a harness already in the repo (LoRA checks, Ideogram 4.6, Qwen-Edit 2511, 720p clips); overlaps IMG-LORA-GPU-CHECKS, so run those together | rob | Rob names or approves LoRA files for FLUX.1, Qwen-Image and Qwen-Image 2.1 | [run list](research/settings_only_tests.md) |
+| CAT-RUN-4 | Group 4: 14 tests Rob starts or rates in the app (masked edits, SVD, LTX-2.5 clips with sound, smoothing or two shots, the VIDEO-06B sitting) | rob | Rob at the PC | [run list](research/settings_only_tests.md) |
+| CAT-RUN-5 | Group 5: 15 video tests that need new job fields (SeedVR2, continue, helper LoRA); add an Align Motion field to that package | waits | MATRIX-M4 | [run list](research/settings_only_tests.md) |
+| CAT-RUN-6 | Group 6: 13 tests the app's own model profile refuses today; each needs a new profile or workflow version | rob | Rob chooses which profiles are worth it | [run list](research/settings_only_tests.md) |
 
 ## Repository audit
 

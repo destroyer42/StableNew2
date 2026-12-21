@@ -10,6 +10,7 @@ export const status =
       "idle": "Idle", "running": "Running", "paused": "Paused", "held": "Held", "waiting": "Waiting", "unknown": "Unknown"
     },
     "cache_over": "It holds {gb} GB; the warning level is {warn} GB.",
+    "update_not_granted": "This phone may not update the PC. On the PC, open Phone review and press Pair for remote update, then pair this phone again.",
     "update_ready": "The PC can be updated", "update_changes": "New changes: {n}",
     "update_confirm": "Update the PC to {sha} and restart it {where}? Queued jobs resume after the restart. Nothing is installed."
   }
