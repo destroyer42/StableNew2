@@ -10,6 +10,7 @@ from __future__ import annotations
 import time
 import tkinter as tk
 from collections.abc import Callable, Sequence
+from functools import partial
 from tkinter import ttk
 from typing import Any
 
@@ -94,7 +95,7 @@ class StoryboardCompareWindowV2(tk.Toplevel):
             chooser.pack(fill="x", padx=8, pady=(0, 8))
             ttk.Label(chooser, text="Which do you want to keep?").pack(side="left", padx=(0, 8))
             for choice, text in REMAKE_CHOICES:
-                button = ttk.Button(chooser, text=text, command=lambda c=choice: self.choose(c))
+                button = ttk.Button(chooser, text=text, command=partial(self.choose, choice))
                 button.pack(side="left", padx=2)
                 self.choice_buttons[choice] = button
         for index, (_label, path) in enumerate(self.clips):
