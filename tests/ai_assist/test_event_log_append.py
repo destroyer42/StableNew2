@@ -477,3 +477,31 @@ def test_writer_lock_timeout_is_visible_and_the_record_waits_for_the_next_write(
     assert "kept for the next write" in caplog.text
     assert _on_worker(lambda: EventLog(path).append({"request_id": "after"}))
     assert _ids(EventLog(path)) == ["blocked", "after"]
+
+
+def test_tk_append_returns_at_once_while_a_worker_is_in_its_retries_and_order_is_kept(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from src.ai_assist import events
+
+    path = tmp_path / "events.jsonl"
+    log = EventLog(path)
+    entered, release = threading.Event(), threading.Event()
+    real = events._writer_lock
+
+    def held(target, timeout=None):
+        entered.set()
+        assert release.wait(10)
+        return real(target, timeout)
+
+    monkeypatch.setattr(events, "_writer_lock", held)
+    worker = threading.Thread(target=lambda: log.append({"request_id": "w1"}))
+    worker.start()
+    assert entered.wait(10)
+    monkeypatch.setattr(events, "_on_tk_thread", lambda: True)
+    assert log.append({"request_id": "tk1"}) is False  # returned without waiting for the worker
+    release.set()
+    worker.join()
+    monkeypatch.undo()
+    assert _on_worker(lambda: log.append({"request_id": "w2"})) is True
+    assert _ids(EventLog(path)) == ["w1", "tk1", "w2"]
