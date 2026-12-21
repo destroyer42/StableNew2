@@ -26,7 +26,7 @@ from src.image_backends.model_policy import (
     drop_unsupported_seed_variation,
     normalize_profile_owned_values,
 )
-from src.pipeline import config_contract_v26
+from src.pipeline import adetailer_character_lora, config_contract_v26
 from src.pipeline.adetailer_profiles import FACE_PROMPT_FIELDS, compile_adetailer
 from src.pipeline.animatediff_retirement import refuse_enabled_animatediff
 from src.pipeline.compile_evidence import CompileEvidence
@@ -633,6 +633,14 @@ class PromptPackNormalizedJobBuilder:
                 merged_config, {stage.stage_type: stage.enabled for stage in stage_chain}
             )
             provenance_metadata["adetailer_mode"] = adetailer_decision
+        face_section = merged_config.get("adetailer")
+        if (
+            isinstance(face_section, dict)
+            and adetailer_character_lora.keep_character_lora(face_section)
+            and any(stage.stage_type == "adetailer" and stage.enabled for stage in stage_chain)
+        ):
+            # LORA-ID-08: the face pass keeps the character LoRA; recorded so a result can be read back.
+            provenance_metadata[adetailer_character_lora.PROVENANCE_KEY] = True
         if prepared.matrix_expansion is not None:
             provenance_metadata["matrix_expansion"] = copy.deepcopy(prepared.matrix_expansion)
         config_for_builder = self._build_config_payload(
