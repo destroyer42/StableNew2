@@ -26,7 +26,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import clip_files, clip_helpers, continue_motion
+from src.app.phone_control import clip_files, clip_helpers, clip_ltx_lora, continue_motion
 from src.app.phone_control.clip_assembly import (
     GROUP_NAME,
     Clip,
@@ -62,6 +62,7 @@ from src.app.phone_control.plan import (
 from src.app.phone_control.sections_engines import (
     BATCH_FEATURE,
     ITEM_MOTION_FEATURE,
+    LTX_LORA_FEATURE,
     Engine,
     EngineCatalog,
     engine_catalog,
@@ -95,6 +96,7 @@ from src.video.finishing_controls import (
     controls_form_fields,
 )
 from src.video.handoff_frame import DEFAULT_PICK, PICK_AT, HandoffError
+from src.video.ltx25_loras import LTX_LORAS_KEY
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     LengthPolicy,
@@ -300,6 +302,7 @@ def make_clip(
     policy = engine.policy
     given = asked
     asked, slots = clip_helpers.split(asked)
+    asked, ltx_slots = clip_ltx_lora.split(asked)  # VIDEO-LORA-LTX25-PHONE
     asked, file_picks = clip_files.split(
         asked
     )  # VIDEO-10A-PHONE: Motion Library picks, never paths
@@ -331,6 +334,13 @@ def make_clip(
     )
     if helpers:
         form[HELPER_LORAS_KEY] = helper_slots(helpers)  # the tab's own form field
+    ltx = (
+        []
+        if ltx_slots is None
+        else clip_ltx_lora.checked("make_video", engine.spec, ltx_slots, SETTINGS_VERSION)
+    )
+    if ltx:
+        form[LTX_LORAS_KEY] = ltx  # the PC form's own key: frozen with the file's hash
     files = clip_files.resolve(context.video, engine.spec, file_picks)
     if files:  # the PC form's own key: admission hashes each file, dispatch checks it again
         form["operator_controls"] = files
@@ -344,6 +354,9 @@ def make_clip(
     if helpers:
         values["helpers"] = shown["helpers"] = clip_helpers.text(helpers)
         was["helpers"] = (clip_helpers.NO_HELPER, "")
+    if ltx:
+        values["ltx_lora"] = shown["ltx_lora"] = clip_ltx_lora.text(ltx)
+        was["ltx_lora"] = (clip_ltx_lora.NO_LORA, "")
     clip_helpers.show_varied(vary, given, helpers, values, shown, was)
     identity = (
         "make_video",
@@ -357,6 +370,7 @@ def make_clip(
         attest_version,
         digest,
         *((str(helpers),) if helpers else ()),
+        *(("ltx_lora", str(ltx)) if ltx else ()),
         *(("negative", str(values["negative"])) if values.get("negative") else ()),
         *(
             (key, str(values[key]))
@@ -835,7 +849,7 @@ class ClipHandler(ControlHandler):
         # One ``engines`` section for each gateway: without helpers, with them, (PB-2) with Make clips as well, and
         # (PHONE-BATCH-MOTION) with a motion line for each picture.
         helpers, batch = clip_helpers.HELPERS_FEATURE, BATCH_FEATURE
-        lines = ITEM_MOTION_FEATURE
+        lines, ltx = ITEM_MOTION_FEATURE, LTX_LORA_FEATURE
         return (
             SectionSource(lambda: (engines_section(),), build_every=60.0, without=helpers),
             SectionSource(
@@ -854,6 +868,14 @@ class ClipHandler(ControlHandler):
                 lambda: (engines_section(helpers=True, batch=True, item_motion=True),),
                 build_every=60.0,
                 feature=lines,
+                without=ltx,
+            ),
+            SectionSource(  # VIDEO-LORA-LTX25-PHONE: the LTX LoRA choice
+                lambda: (
+                    engines_section(helpers=True, batch=True, item_motion=True, ltx_lora=True),
+                ),
+                build_every=60.0,
+                feature=ltx,
             ),
         )
 

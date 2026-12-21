@@ -171,5 +171,6 @@ FEATURES = (
     "movement_setup",
     "pc_notices",
     "queue_order",
+    "clip_ltx_lora",
     "pack_fit",
 )

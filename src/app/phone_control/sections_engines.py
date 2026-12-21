@@ -15,12 +15,13 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
-from src.app.phone_control import clip_files, clip_helpers
+from src.app.phone_control import clip_files, clip_helpers, clip_ltx_lora
 from src.app.phone_control.plan import Section
 from src.app.site_phone_video import phone_file_specs, phone_specs
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.video_workflow_controller import VideoWorkflowController
 from src.video.licence_attestation import declared_attestation
+from src.video.ltx25_loras import accepts_ltx_loras
 from src.video.make_modes import build_mode_catalog, mode_engine, phone_supports
 from src.video.motion_intent import LengthPolicy, duration_options, length_policy
 from src.video.motion_presets import PRESETS
@@ -34,6 +35,7 @@ from src.video.workflow_tasks import TASK_ANIMATE, eligible_workflows
 BATCH_FEATURE = "clip_batch"
 #: The gateway part that takes a motion line for each picture of a ``clip_batch`` (PHONE-BATCH-MOTION).
 ITEM_MOTION_FEATURE = "clip_motion"
+LTX_LORA_FEATURE = "clip_ltx_lora"
 MAX_BATCH_ITEMS = 50
 #: The section's transport bounds, not quotas.
 MAX_ENGINES = 16
@@ -226,10 +228,16 @@ def engine_catalog(registry: Any = None) -> EngineCatalog:
 
 
 def engines_section(
-    registry: Any = None, *, helpers: bool = False, batch: bool = False, item_motion: bool = False
+    registry: Any = None,
+    *,
+    helpers: bool = False,
+    batch: bool = False,
+    item_motion: bool = False,
+    ltx_lora: bool = False,
 ) -> Section:
     """``helpers``: for a gateway that takes the helper LoRA members. ``batch`` (PHONE-BATCH PB-2, ``clip_batch``): for
-    a gateway that takes the ``clip_batch`` control; the section then says this PC makes clips of many pictures."""
+    a gateway that takes the ``clip_batch`` control; the section then says this PC makes clips of many pictures.
+    ``ltx_lora`` (VIDEO-LORA-LTX25-PHONE, ``clip_ltx_lora``): for a gateway that takes the LTX LoRA members."""
 
     catalog = engine_catalog(registry)
     entries = [dict(item.entry) for item in catalog.engines]
@@ -250,6 +258,12 @@ def engines_section(
             ]:  # VARY-HELPERS: said in an existing list, so no new contract member
                 entry["supports"] = [*entry["supports"], clip_helpers.VARY_TOKEN]
         body["helper_loras"] = found
+    if ltx_lora:
+        lora = clip_ltx_lora.catalog([item.spec for item in catalog.engines])
+        if lora is not None:
+            for entry, item in zip(entries, catalog.engines, strict=True):
+                entry["ltx_lora"] = accepts_ltx_loras(item.spec)
+            body["ltx_lora"] = lora
     if batch:
         body["batch"] = {"max_items": MAX_BATCH_ITEMS}
         if item_motion:  # PHONE-BATCH-MOTION: this PC takes a motion line for each picture
@@ -260,6 +274,7 @@ def engines_section(
 __all__ = [
     "BATCH_FEATURE",
     "ITEM_MOTION_FEATURE",
+    "LTX_LORA_FEATURE",
     "MAX_BATCH_ITEMS",
     "MAX_ENGINES",
     "Engine",
