@@ -4,8 +4,9 @@
 features.json, timings.json, qual_facts.json, ratings.json); ``theirs`` is the attached page's data
 (duet_analysis.json). Rules:
 
-* Where both sources hold a figure for the same model, stage kind (warm or cold) and host RAM class, ``ours`` is shown
-  and ``theirs`` goes under ``also_recorded``. Warm/cold unknown, or a different RAM class, never pairs: both stay.
+* Where both sources hold a figure for the same model, stage, warm or cold and host RAM class, ``ours`` is shown and
+  ``theirs`` goes under ``also_recorded``. Another stage (a different size or an edit), warm/cold unknown, or another
+  RAM class never pairs: both stay as rows.
 * The same model and feature in both sources: ``ours`` state is shown, the other state is kept under ``also_recorded``.
 * A name no rule matches, or a model only one source has, is kept and listed in ``unmatched``.
 * A missing figure stays null ("Not measured"); nothing is estimated and no RAM class is averaged.
@@ -201,6 +202,13 @@ def _resolve(
     return None, key
 
 
+def _stage_key(stage: str) -> str:
+    """The stage without its warm/cold word and bracketed remark: ``txt2img, warm (bake-off)`` -> ``txt2img``."""
+
+    text = re.sub(r"\([^)]*\)", " ", stage.lower())
+    return slug(re.sub(r"\b(warm|cold)\b", " ", text))
+
+
 def _date_text(dates: Any) -> str:
     if isinstance(dates, list):
         items = [str(d) for d in dates if d]
@@ -273,14 +281,17 @@ def merge_timings(
                 "also_recorded": [],
             }
         )
-    first_ours: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+
+    def group_of(row: dict[str, Any]) -> tuple[str, ...]:
+        return (row["area"], row["_key"], row["warm_cold"], row["host"], _stage_key(row["stage"]))
+
+    first_ours: dict[tuple[str, ...], dict[str, Any]] = {}
     for row in rows:
-        if is_known(row["_key"]) and row["warm_cold"] != "unknown":
-            first_ours.setdefault((row["area"], row["_key"], row["warm_cold"], row["host"]), row)
+        if is_known(row["_key"]) and row["warm_cold"] != "unknown" and row["seconds"] is not None:
+            first_ours.setdefault(group_of(row), row)
     for row in theirs_rows:
-        group = (row["area"], row["_key"], row["warm_cold"], row["host"])
         shown = (
-            first_ours.get(group)
+            first_ours.get(group_of(row))
             if is_known(row["_key"]) and row["warm_cold"] != "unknown"
             else None
         )

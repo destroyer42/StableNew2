@@ -58,12 +58,17 @@ class Overview:
 def overview(doc: dict[str, Any]) -> Overview:
     per_area = Counter(m["area"] for m in doc["models"])
     states = Counter(f["state"] for f in doc["features"])
-    fastest: dict[str, str] = {}
+    fastest: dict[
+        str, str
+    ] = {}  # known models only: an unmatched experiment arm is not a model's speed
     for area in mc.AREAS:
         warm = [
             t
             for t in doc["timings"]
-            if t["area"] == area and t["warm_cold"] == "warm" and t["seconds"] is not None
+            if t["area"] == area
+            and t["warm_cold"] == "warm"
+            and t["seconds"] is not None
+            and t.get("model_id")
         ]
         if warm:
             best = min(warm, key=lambda t: t["seconds"])
@@ -348,16 +353,21 @@ class MatrixView:
 
 
 def matrix(doc: dict[str, Any], area: str, *, text: str = "") -> MatrixView:
+    """One row per model: both sources' names for a model share the row of its catalogue name."""
+
     needle = text.strip().lower()
+    names = {m["id"]: m["name"] for m in doc["models"]}
     cells: dict[tuple[str, str], MatrixCell] = {}
     models: list[str] = []
     features: list[str] = []
     for row in doc["features"]:
         if row["area"] != area:
             continue
-        if needle and needle not in f"{row['model_name']} {row['feature']}".lower():
+        model, feature = names.get(row.get("model_id"), row["model_name"]), row["feature"]
+        if needle and needle not in f"{model} {row['model_name']} {feature}".lower():
             continue
-        model, feature = row["model_name"], row["feature"]
+        if (model, feature) in cells:
+            model = row["model_name"]  # two records of one model: keep both rather than hide one
         if model not in models:
             models.append(model)
         if feature not in features:

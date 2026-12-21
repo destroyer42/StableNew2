@@ -269,3 +269,26 @@ def test_things_to_test_lists_possible_and_likely_cheapest_first() -> None:
         "inpaint"
     ]
     assert view.rows[1]["how"] == "needs a mask file"
+
+
+def test_another_stage_stays_its_own_row_and_an_empty_figure_never_hides_one() -> None:
+    page = theirs()
+    row = dict(page["timings"][1])
+    page["timings"] = [row, {**row, "stage": "txt2img 2048x2048, warm", "seconds": 30.0}]
+    own = ours()
+    doc = merge_all(own, page)
+    assert [t["seconds"] for t in doc["timings"] if t["origin"] == "theirs"] == [30.0]
+    own["timings"][0]["median_s"] = None
+    doc = merge_all(own, page)
+    assert [t["seconds"] for t in doc["timings"] if t["origin"] == "theirs"] == [5.9, 30.0]
+
+
+def test_the_matrix_has_one_row_for_a_model_both_sources_name_differently() -> None:
+    view = cv.matrix(merged(), "image")
+    assert view.models == ("Klein Four",)
+    assert {"hires", "txt2img"} <= set(view.features)
+    assert cv.matrix(merged(), "image", text="Klein 4B").models == ("Klein Four",)
+
+
+def test_an_unmatched_arm_is_never_the_fastest_model() -> None:
+    assert "mystery-arm" not in cv.overview(merged()).fastest_warm["image"]
