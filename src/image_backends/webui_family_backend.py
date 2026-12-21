@@ -212,6 +212,23 @@ class WebUIFamilyImageBackend:
             where="SDXL",
         )
 
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """A subclass that overrides ``validate_njr_intent`` (Forge) still gets the SDXL LoRA check, first."""
+
+        super().__init_subclass__(**kwargs)
+        inner = cls.__dict__.get("validate_njr_intent")
+        if inner is None:
+            return
+
+        def validate_njr_intent(self: Any, njr: Any, stage_names: list[str]) -> None:
+            self._enforce_sdxl_loras(
+                getattr(njr, "positive_prompt", ""), getattr(njr, "base_model", "")
+            )
+            inner(self, njr, stage_names)
+
+        validate_njr_intent.__doc__ = inner.__doc__
+        cls.validate_njr_intent = validate_njr_intent  # type: ignore[method-assign]
+
     def _reject_foreign_model_profile(self, backend_options: Any) -> None:
         """A model profile is only meaningful on the backend it was qualified for."""
 
@@ -274,8 +291,6 @@ class WebUIFamilyImageBackend:
         """Pure intent check, run before any runtime side effect (raise to refuse)."""
 
         self._reject_foreign_model_profile(request.backend_options)
-        if request.stage_name in ("txt2img", "img2img"):
-            self._enforce_sdxl_loras(request.prompt, request.selected_model)
         if request.stage_name == "adetailer":
             self._require_adetailer_mode_supported(request.stage_config)
         validate_frozen_mask_target(
@@ -329,6 +344,8 @@ class WebUIFamilyImageBackend:
             )
 
     def execute(self, pipeline: Any, request: ImageExecutionRequest) -> ImageExecutionResult | None:
+        if request.stage_name in ("txt2img", "img2img"):
+            self._enforce_sdxl_loras(request.prompt, request.selected_model)
         self._validate_request(request)
         trace = getattr(pipeline, "_image_performance", None)
         # Release conflicting StableNew-owned runtime residency (owned Comfy, the other WebUI

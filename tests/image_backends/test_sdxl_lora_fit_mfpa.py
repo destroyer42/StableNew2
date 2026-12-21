@@ -130,22 +130,34 @@ def _request(prompt: str, model: str = "juggernaut.safetensors") -> ImageExecuti
 
 def test_forge_path_refuses_and_warns_with_the_same_words(resolver, caplog) -> None:
     backend = _backend(resolver)
+    pipeline = Mock()
     with pytest.raises(SdxlLoraError) as refused:
-        backend._validate_request(_request(_tags(("sd15_old", 0.8))))
+        backend.execute(pipeline, _request(_tags(("sd15_old", 0.8))))
     with pytest.raises(SdxlLoraError, match="at most 8"):
-        backend._validate_request(_request(_tags(*[(f"l{i}", 1.0) for i in range(9)])))
+        backend.execute(pipeline, _request(_tags(*[(f"l{i}", 1.0) for i in range(9)])))
     with caplog.at_level(logging.WARNING):
-        backend._validate_request(_request(_tags(*[(f"l{i}", 1.0) for i in range(5)])))
+        backend._enforce_sdxl_loras(
+            _tags(*[(f"l{i}", 1.0) for i in range(5)]), "juggernaut.safetensors"
+        )
     assert "5 LoRAs are used" in caplog.text
-    # the queue-time check (what a phone-originated job meets too) says the same
+    backend._transition.prepare_for.assert_not_called()  # refused before any runtime work
+    # the queue-time check (what a phone-originated job meets too) says the same, also through a subclass override
     njr = SimpleNamespace(
         positive_prompt=_tags(("sd15_old", 0.8)),
         base_model="juggernaut.safetensors",
         backend_options={},
     )
-    with pytest.raises(SdxlLoraError) as at_queue:
-        backend.validate_njr_intent(njr, ["txt2img"])
-    assert str(at_queue.value) == str(refused.value)
+
+    class Overriding(A1111WebUIImageBackend):
+        def validate_njr_intent(self, njr, stage_names):
+            raise AssertionError("the SDXL check must run first")
+
+    override = Overriding(transition=Mock(), identity_attestor=Mock())
+    override.sdxl_lora_resolver, override.sdxl_family_lookup = resolver, SDXL_LOOKUP
+    for target in (backend, override):
+        with pytest.raises(SdxlLoraError) as at_queue:
+            target.validate_njr_intent(njr, ["txt2img"])
+        assert str(at_queue.value) == str(refused.value)
 
 
 def test_forge_path_leaves_other_checkpoints_and_unregistered_ones_alone(resolver) -> None:
@@ -157,7 +169,9 @@ def test_forge_path_leaves_other_checkpoints_and_unregistered_ones_alone(resolve
         _request(_tags(("sd15_old", 5.0)))
     )  # an SD1.5 checkpoint: not this rule
     backend.sdxl_family_lookup = Mock(return_value=None)
-    backend._validate_request(_request(_tags(("sd15_old", 5.0))))  # family unknown: runs as today
+    backend._enforce_sdxl_loras(
+        _tags(("sd15_old", 5.0)), "a.safetensors"
+    )  # family unknown: runs as today
 
 
 def _plan(prompt: str, resolver, model: str = "juggernaut.safetensors"):
@@ -188,7 +202,7 @@ def test_comfy_path_has_the_same_refusals_and_passes_in_limit_jobs(resolver) -> 
         _plan(_tags(("sd15_old", 0.8)), resolver)
     forge_words = pytest.raises(SdxlLoraError)
     with forge_words as forge:
-        _backend(resolver)._validate_request(_request(_tags(("sd15_old", 0.8))))
+        _backend(resolver)._enforce_sdxl_loras(_tags(("sd15_old", 0.8)), "juggernaut.safetensors")
     assert str(refused.value) == str(forge.value)
     with pytest.raises(SdxlComfyError, match="outside the SDXL range"):
         _plan(_tags(("l0", 3.0)), resolver)
