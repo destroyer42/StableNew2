@@ -1,0 +1,37 @@
+# CNET-SDXL-QUAL: do SDXL ControlNet Canny and Depth work on real models?
+
+Status: open
+
+## Design (written before any run)
+
+**Question.** With the real SDXL checkpoint and the real Canny and Depth ControlNet weights, does the picture keep the
+layout of the reference, without getting worse as a picture? OpenPose is out of scope.
+
+**Fixed.** Checkpoint `juggernautXL_ragnarokBy.safetensors` (the app's saved default), 1024x1024, DPM++ 2M Karras,
+34 steps, CFG 6.1, clip skip 2, no hires, no ADetailer, global prompts frozen off. Control models
+`diffusers_xl_canny_full` and `diffusers_xl_depth_full` (the names the admission policy knows). Maps are pre-rendered
+with the app's own providers (Canny: OpenCV adapter; Depth: Depth Anything V2 Small) and sent with preprocessor None.
+Guidance 0.0 to 1.0, default control mode. Jobs are compiled by `PromptPackNormalizedJobBuilder` with `controlnet_units`
+on each pack row, the path the PC ControlNet editor uses.
+
+**References.** Four drawn scenes without people, made by the harness (no personal pictures): building front, room
+interior, still life, street. Each gets a prompt that changes subject and style so that following the structure is
+visible (for example "a stone town hall in winter at dusk").
+
+**Arms.** Per reference and control: A0 no ControlNet, A5 weight 0.5, A9 weight 0.9, all with the same seed and prompt.
+Each control has its own seed per reference, so the two no-ControlNet pictures differ. 4 x 2 x 3 = 24 jobs, one per item.
+
+**Sitting.** Blind, items in digest order, 12 pictures in each of 2 sittings. An item shows the reference beside its
+control map (same for every arm, so the no-ControlNet items look like the others) and one output. Questions: "Does the
+picture keep the layout of the reference?" (yes / partly / no) and "Is it a good picture?" (1 to 5). The key
+(`sittings/<task>.key.json`) holds the arm and stays in the study folder.
+
+**Pass rule (per control).** Weight 0.9 is rated "yes" on at least 3 of the 4 references, and its mean quality is no
+more than 1 point below the mean of the no-ControlNet arm. Weight 0.5 is reported, not judged. The no-ControlNet arm
+should be mostly "no" or "partly"; if it is "yes" on 3 of 4 the prompts are too weak and the test says nothing.
+
+**Failure reading.** Every ControlNet job errors: the path is broken, report the error. 0.9 looks like no-ControlNet:
+the unit was not applied (check the unit record in the job result).
+
+**Cost.** 24 jobs, about 25 minutes of GPU including one Forge start. The harness runs its own queue and Forge, so the
+app must be closed. Nothing else is queued.
