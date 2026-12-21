@@ -25,8 +25,8 @@ from src.queue.serial_attempt import (
 from src.services.serial_attempt_service import RecoveryAction, SerialAttemptService
 from src.utils.atomic_io import atomic_write_bytes, atomic_write_json
 from src.utils.managed_process import ProcessOutcome
-from src.utils.njr_identity import snapshot_fingerprint
 from src.video import serial_result_collector as module
+from src.video.serial_attempt_binding import fixture_output_prefix
 from src.video.serial_result_collector import SerialResultCollector, verify_encoded_video
 from src.video.serial_result_contract import (
     MAX_FRAME_BYTES,
@@ -36,7 +36,7 @@ from src.video.serial_result_contract import (
     sha256,
 )
 from src.video.video_artifact_helpers import extract_primary_video_path, video_bundle_from_result
-from tests.queue.test_serial_attempt_lifecycle import job
+from tests.helpers.serial_pilot import pilot_job
 
 
 def png(index=0, size=(480, 832), *, format="PNG"):
@@ -46,9 +46,9 @@ def png(index=0, size=(480, 832), *, format="PNG"):
 
 
 class Source:
-    def __init__(self, acknowledgement):
+    def __init__(self, acknowledgement, prefix="stablenew/pilot"):
         self.acknowledgement = acknowledgement
-        self.frames = {f"stablenew/pilot_{i:05d}_.png": png(i) for i in range(1, 18)}
+        self.frames = {f"{prefix}_{i:05d}_.png": png(i) for i in range(1, 18)}
         self.reads = []
 
     def evidence(self):
@@ -254,28 +254,24 @@ def test_rename_before_history_gap_reopens_without_reads(case, monkeypatch):
 
 
 def test_150a_finishes_history_only_after_validated_publication_on_reopen(case, tmp_path):
-    # Reuse 150A's synthetic NJR fixture; this exercises its seam, not runtime composition.
     initial, _, _, _ = case
     database = tmp_path / "jobs.sqlite3"
     repo = JobRepository(database)
     queue = JobQueue(repository=repo)
-    queue.submit(job("collector"))
+    queue.submit(pilot_job(tmp_path, "collector"))
     claimed = queue.claim_next_job()
-    identity = replace(
-        initial.contract.acknowledgement.identity,
-        job_id=claimed.job_id,
-        njr_fingerprint=snapshot_fingerprint(repo.get_job_model(claimed.job_id).snapshot),
-    )
-    service = SerialAttemptService(repo, authorized_target_id=identity.target_id, enabled=True)
+    service = SerialAttemptService(repo, authorized_target_id="mac_pilot", enabled=True)
+    identity = service.bind(claimed.job_id, "attempt_1")
     pending = service.record_dispatch_intent(service.begin(identity))
     ack = AttemptAcknowledgement(identity, "prompt_1")
     attempt = service.acknowledge(pending, ack)
+    prefix = fixture_output_prefix(identity.job_id, identity.attempt_id)
     collector = SerialResultCollector(
-        replace(initial.contract, acknowledgement=ack),
+        replace(initial.contract, acknowledgement=ack, output_prefix=prefix),
         staging_root=tmp_path / "private",
         output_root=tmp_path / "output",
     )
-    source = Source(ack)
+    source = Source(ack, prefix)
     evidence = source.evidence()
     terminal = receipt(ack, evidence)
     receipts = SimpleNamespace(read_receipt=lambda _: terminal)

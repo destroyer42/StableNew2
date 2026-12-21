@@ -33,3 +33,6 @@ export async function loadScopes() {
 export const canQueue = () => Array.isArray(scopes) && scopes.includes("queue");
 
 export const canUpdate = () => Array.isArray(scopes) && scopes.includes("admin");
+
+// Scopes are loaded and lack "admin": the phone is known not to hold the update grant (not loaded yet is "unknown").
+export const lacksUpdateGrant = () => Array.isArray(scopes) && !scopes.includes("admin");
