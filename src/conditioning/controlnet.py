@@ -52,6 +52,52 @@ def legacy_settings(raw: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def unit_from_legacy(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """One Pose / Body Position unit carrying every setting of a legacy openpose.v1 declaration (map, model, strength,
+    guidance start/end, control mode, resize, enabled). Nothing is validated or dropped here: a defective legacy value
+    stays defective in the unit, where the readiness lines and the compiler name it as before."""
+
+    return {
+        **raw,
+        "contract": UNIT_CONTRACT,
+        "modality": "openpose",
+        "preprocessor": raw.get("preprocessor", "None"),
+    }
+
+
+def convert_legacy_slot(legacy: Any, units: Any) -> tuple[Any, bool]:
+    """``(units declaration, converted)`` for a slot that may carry a legacy OpenPose value next to ordered units.
+
+    The legacy reference becomes the first pose unit (the legacy path always ran alone, so it keeps the front; a face
+    reference still goes before every pose unit). A slot
+    with no legacy value, a legacy value that is not a mapping, a malformed units declaration or no room for another
+    pose unit comes back unchanged with ``False``: nothing is ever dropped silently."""
+
+    if not isinstance(legacy, Mapping):
+        return units, False
+    if units is None:
+        return {"contract": CONTRACT, "units": [unit_from_legacy(legacy)]}, True
+    if (
+        not isinstance(units, Mapping)
+        or set(units) != {"contract", "units"}
+        or units.get("contract") != CONTRACT
+        or not isinstance(units.get("units"), list)
+        or not all(isinstance(unit, Mapping) for unit in units["units"])
+    ):
+        return units, False
+    own = [dict(unit) for unit in units["units"]]
+    if sum(1 for unit in own if unit.get("modality") in MODALITIES) >= MAX_UNITS:
+        return units, False
+    from src.conditioning.identity_unit import (
+        order_identity_first,
+    )  # imports this module, so not at the top
+
+    ordered = order_identity_first(
+        [unit_from_legacy(legacy), *own]
+    )  # a face reference always comes first
+    return {"contract": CONTRACT, "units": ordered}, True
+
+
 def _identity_modules(modality: str) -> frozenset[str]:
     return frozenset(item.module for item in IDENTITY_MODELS.values() if item.modality == modality)
 

@@ -65,21 +65,14 @@ def with_run_units(row: PackRow, units: Sequence[Mapping[str, Any]]) -> PackRow:
     compiler wants). A legacy OpenPose declaration becomes one pose unit so the row never carries both. Too many units
     is refused by the compiler's own validation, which parse_units runs on the result."""
 
-    from src.conditioning.controlnet import CONTRACT, UNIT_CONTRACT, parse_units
+    from src.conditioning.controlnet import CONTRACT, parse_units, unit_from_legacy
     from src.conditioning.identity_unit import order_identity_first
 
     own: list[Any] = []
     if isinstance(row.controlnet_units, Mapping):
         own = list(row.controlnet_units.get("units") or [])
     elif row.conditioning is not None and isinstance(row.conditioning, Mapping):
-        own = [
-            {
-                **row.conditioning,
-                "contract": UNIT_CONTRACT,
-                "modality": "openpose",
-                "preprocessor": "None",
-            }
-        ]
+        own = [unit_from_legacy(row.conditioning)]
     merged = order_identity_first([*(dict(unit) for unit in units), *own])
     declaration = {"contract": CONTRACT, "units": merged}
     parse_units(declaration)  # a defect refuses the run here, not at admission

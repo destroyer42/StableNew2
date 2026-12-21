@@ -125,7 +125,6 @@ def panel(tk_root, webui, tmp_path, monkeypatch):
         tk_root,
         registry_factory=registry,
         runner=_immediate,
-        confirm=lambda _t, _m: True,
         lazy=False,
     )
     widget.pack()

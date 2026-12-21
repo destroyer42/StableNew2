@@ -12,6 +12,7 @@ and are named as such in ``SCOPE_NOTE``.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -273,6 +274,24 @@ def target_notice(target: Any) -> str:
     )
 
 
+_UNIT_PROBLEM = re.compile(r"^ControlNet unit (\d+): ")
+
+
+def _name_unit_kind(problem: str, raw: Any) -> str:
+    """``ControlNet unit 1: ...`` becomes ``unit 1 (Pose / Body Position): ...`` so the unit it is about is clear."""
+
+    found = _UNIT_PROBLEM.match(problem)
+    units = raw.get("units") if isinstance(raw, Mapping) else None
+    if found is None or not isinstance(units, list):
+        return problem
+    position = int(found.group(1))
+    unit = units[position - 1] if 0 < position <= len(units) else None
+    if not isinstance(unit, Mapping):
+        return problem
+    kind = modality_label(unit.get("modality", "?"))
+    return f"unit {position} ({kind}): " + problem[found.end() :]
+
+
 def describe_readiness(
     raw: Any,
     *,
@@ -294,8 +313,8 @@ def describe_readiness(
             STATE_CONFLICT if legacy_present else STATE_NONE,
             (),
             (
-                "This slot already uses legacy OpenPose conditioning; ordered units are unavailable until you "
-                "explicitly replace it."
+                "This slot also has an old OpenPose reference that could not be turned into a unit; "
+                "Preview refuses this slot until it is removed."
                 if legacy_present
                 else "No ControlNet units. Choose what a unit should control to add one (up to two, in order)."
             ),
@@ -303,7 +322,8 @@ def describe_readiness(
     problems = declaration_problems(raw)
     if problems:
         pending = [
-            item.replace("asset is empty", "no reference map chosen yet") for item in problems
+            _name_unit_kind(item.replace("asset is empty", "no reference map chosen yet"), raw)
+            for item in problems
         ]
         awaiting = all(item.endswith("asset is empty") for item in problems)
         return ConditioningReadiness(
@@ -439,6 +459,8 @@ def ordered_summary(raw: Any, shown: Callable[[str], str] = str) -> str:
 
 def unit_choice_label(index: int, unit: Mapping[str, Any]) -> str:
     suffix = "" if unit.get("enabled", True) is True else " (disabled)"
+    if not str(unit.get("asset", "")).strip():
+        suffix += " (no picture)" if unit.get("modality") == "identity" else " (no map)"
     return f"Unit {index + 1}: {modality_label(unit.get('modality', '?'))}{suffix}"
 
 

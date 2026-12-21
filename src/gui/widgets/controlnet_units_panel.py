@@ -18,7 +18,7 @@ import tkinter as tk
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from tkinter import messagebox, ttk
+from tkinter import ttk
 from typing import Any, cast
 
 from src.assets.controlnet_structure import list_controlnet_models
@@ -85,11 +85,10 @@ _NUMERIC_DEFAULTS = {
 _WRAP_MIN = 200
 _WRAP_MAX = 520
 _WRAP_MARGIN = 40
-_LEGACY_SWITCH_WARNING = (
-    "This slot uses the legacy OpenPose reference. Ordered units cannot coexist with it in one slot.\n\n"
-    "Continuing removes the legacy OpenPose reference and its settings from this slot's pack (save the pack to keep "
-    "the change). Nothing is converted automatically; you will choose each unit's map and model yourself.\n\n"
-    "Switch this slot to ordered units?"
+CONVERTED_NOTE = "Converted from the old OpenPose reference; save the pack to keep it."
+_LEFTOVER_NOTE = (
+    "This slot also has an old OpenPose reference that could not be turned into a unit (both pose units are in use "
+    "or the unit list is not readable). It is kept as saved; Preview refuses this slot until one is removed."
 )
 
 
@@ -99,10 +98,8 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         parent: Any,
         *,
         on_change_callback: Callable[[], None] | None = None,
-        on_replace_legacy: Callable[[], None] | None = None,
         registry_factory: Callable[[], Any] | None = None,
         runner: Runner | None = None,
-        confirm: Callable[[str, str], bool] | None = None,
         map_service_factory: Callable[[], Any] | None = None,
         forge_data_dir_factory: Callable[[], Any] | None = None,
         lazy: bool = True,
@@ -115,15 +112,12 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
             **kwargs,
         )
         self._callback = on_change_callback
-        self._on_replace_legacy = on_replace_legacy
         self._registry_factory = registry_factory
         self._map_service_factory = map_service_factory
         self._creator: ReferenceMapDialog | None = None
-        self._confirm = confirm or (
-            lambda title, message: bool(messagebox.askyesno(title, message, parent=self))
-        )
         self._raw: Any = None
         self._legacy: Any = None
+        self._converted = False
         self._selected = 0
         self._target: Any = None
         self._hidden = False
@@ -168,12 +162,6 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         self.legacy_frame = ttk.Frame(self)
         self.legacy_var = tk.StringVar()
         self._label(self.legacy_frame, textvariable=self.legacy_var).pack(fill="x")
-        self.replace_legacy_button = ttk.Button(
-            self.legacy_frame,
-            text="Switch this slot to ordered units…",
-            command=self.replace_legacy,
-        )
-        self.replace_legacy_button.pack(anchor="w", pady=(4, 0))
         self.legacy_frame.grid(row=0, column=0, sticky="ew", pady=(0, 6))
 
     def _build_chooser(self) -> None:
@@ -433,6 +421,12 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         self._legacy = copy.deepcopy(raw)
         self._render()
 
+    def set_converted(self, converted: bool) -> None:
+        """Say that this slot's unit was converted from a legacy OpenPose reference on load (display only)."""
+
+        self._converted = bool(converted)
+        self._render()
+
     def set_target(self, target: Any) -> None:
         self._target = target
         self._render_target_notice()
@@ -539,16 +533,6 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
             self.advanced.grid(row=7, column=0, sticky="ew", pady=(2, 0))
         else:
             self.advanced.grid_remove()
-
-    def replace_legacy(self) -> None:
-        """Drop the slot's legacy OpenPose value so ordered units can be used; only after the operator confirms."""
-
-        if self._legacy is None or self._on_replace_legacy is None:
-            return
-        if not self._confirm("Switch to ordered ControlNet units", _LEGACY_SWITCH_WARNING):
-            return
-        self._on_replace_legacy()
-        self.set_legacy_declaration(None)
 
     # ------------------------------------------------------------------ operator-invoked map creation
 
@@ -762,21 +746,10 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
 
     def _render_gating(self, units: list[Any] | None) -> None:
         legacy = self._legacy is not None
-        if legacy:
-            self.legacy_var.set(
-                "Legacy OpenPose: this slot already has conditioning saved as a single legacy OpenPose reference "
-                "(edited in the section above). Its settings are preserved and it still runs as before. "
-                "Ordered units are a different declaration and cannot coexist with it"
-                + (
-                    "; both are saved here, so Preview will refuse this slot until you remove one."
-                    if units
-                    else "."
-                )
-            )
+        note = _LEFTOVER_NOTE if legacy else (CONVERTED_NOTE if self._converted else "")
+        self.legacy_var.set(note)
+        if note:
             self.legacy_frame.grid()
-            self.replace_legacy_button.configure(
-                state="normal" if self._on_replace_legacy is not None else "disabled"
-            )
         else:
             self.legacy_frame.grid_remove()
         room = accepts_new_unit(self._raw) and units is not None and not legacy

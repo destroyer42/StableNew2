@@ -135,7 +135,7 @@ def test_no_units_and_legacy_conflict_states():
     assert _ready(None).state == g.STATE_NONE
     assert "No ControlNet units" in _ready(None).text
     legacy = _ready(None, legacy_present=True)
-    assert legacy.state == g.STATE_CONFLICT and "legacy OpenPose" in legacy.text
+    assert legacy.state == g.STATE_CONFLICT and "old OpenPose" in legacy.text
     both = _ready(_raw(_unit()), legacy_present=True)
     assert both.state == g.STATE_BLOCKED and "legacy OpenPose" in both.text
 

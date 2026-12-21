@@ -46,8 +46,8 @@ from src.gui.widgets.embedding_picker_panel import EmbeddingPickerPanel
 from src.gui.widgets.flow_row_v2 import FlowRow
 from src.gui.widgets.lora_picker_panel import LoRAPickerPanel
 from src.gui.widgets.matrix_helper_widget import MatrixHelperDialog
-from src.gui.widgets.openpose_picker_panel import OpenPosePickerPanel
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
+from src.gui_v2.controlnet_guidance import ordered_summary
 from src.gui_v2.lora_authoring_view import plan_trigger_insertion, split_keywords
 from src.gui_v2.matrix_editor_view import matrix_summary_line
 from src.gui_v2.prompt_adaptation_preview import build_adaptation_preview
@@ -249,11 +249,6 @@ class PromptTabFrame(ttk.Frame):
         if hasattr(self, "lora_picker"):
             try:
                 self.lora_picker.set_content_visibility_mode(self._content_visibility_mode)
-            except Exception:
-                pass
-        if hasattr(self, "openpose_picker"):
-            try:
-                self.openpose_picker.set_content_visibility_mode(self._content_visibility_mode)
             except Exception:
                 pass
         if hasattr(self, "controlnet_picker"):
@@ -555,15 +550,9 @@ class PromptTabFrame(ttk.Frame):
 
         self.conditioning_scroll = ScrollableFrame(self.editor_notebook)
         self.editor_notebook.add(self.conditioning_scroll, text="Conditioning")
-        self.openpose_picker = OpenPosePickerPanel(
-            self.conditioning_scroll.inner,
-            on_change_callback=self._on_openpose_changed,
-        )
-        self.openpose_picker.pack(fill="x", pady=(6, 0))
         self.controlnet_picker = ControlNetUnitsPanel(
             self.conditioning_scroll.inner,
             on_change_callback=self._on_controlnet_changed,
-            on_replace_legacy=self._on_replace_legacy_openpose,
         )
         self.controlnet_picker.pack(fill="x", pady=(6, 0))
 
@@ -1295,13 +1284,12 @@ class PromptTabFrame(ttk.Frame):
                 self.embedding_picker.set_positive_embeddings(pos_embeds)
                 self.embedding_picker.set_negative_embeddings(neg_embeds)
 
-            # Update OpenPose picker (a programmatic load: never marks the pack modified)
-            if hasattr(self, "openpose_picker"):
-                self.openpose_picker.set_declaration(getattr(slot, "openpose", None))
+            # Ordered units (a programmatic load: never marks the pack modified). A legacy OpenPose value was turned
+            # into a unit when the pack loaded; one that could not be is shown as a leftover note.
             if hasattr(self, "controlnet_picker"):
                 self.controlnet_picker.set_legacy_declaration(getattr(slot, "openpose", None))
                 self.controlnet_picker.set_declaration(getattr(slot, "controlnet_units", None))
-                self._sync_conditioning_exclusion()
+                self.controlnet_picker.set_converted(getattr(slot, "legacy_converted", False))
 
             # Refresh matrix tab if it exists
             if hasattr(self, "matrix_tab_panel"):
@@ -1372,40 +1360,12 @@ class PromptTabFrame(ttk.Frame):
             pass
         self._refresh_metadata(scan_style=False)
 
-    def _on_openpose_changed(self) -> None:
-        """Persist the OpenPose picker's declaration onto the current slot (a plain JSON value; never prompt text)."""
-        if self._suppress_editor_change:
-            return
-        try:
-            self.workspace_state.set_slot_openpose(
-                self.workspace_state.get_current_slot_index(), self.openpose_picker.get_declaration()
-            )
-            self._mark_pack_modified()
-        except Exception:
-            logger.debug("Could not store the slot's OpenPose declaration", exc_info=True)
-        self.controlnet_picker.set_legacy_declaration(self.openpose_picker.get_declaration())
-        self._refresh_metadata()
-
     def _on_controlnet_changed(self) -> None:
         if self._suppress_editor_change:
             return
         self.workspace_state.set_slot_controlnet_units(self.workspace_state.get_current_slot_index(), self.controlnet_picker.get_declaration())
         self._mark_pack_modified()
-        self._sync_conditioning_exclusion()
         self._refresh_metadata()
-
-    def _on_replace_legacy_openpose(self) -> None:
-        """The operator confirmed switching this slot from legacy OpenPose to ordered units (never automatic)."""
-        self.openpose_picker.set_declaration(None)
-        self._on_openpose_changed()
-
-    def _sync_conditioning_exclusion(self) -> None:
-        """Legacy OpenPose and ordered units cannot coexist: tell the legacy picker not to start a second declaration."""
-        self.openpose_picker.set_exclusion(
-            "This slot uses ordered ControlNet units. Remove them first to use the legacy OpenPose reference."
-            if self.controlnet_picker.get_declaration() is not None
-            else ""
-        )
 
     def _on_embeddings_changed(self) -> None:
         """Handle changes to embedding picker."""
@@ -1582,7 +1542,7 @@ class PromptTabFrame(ttk.Frame):
                     preview_lines.append("Global Negative (appended):")
                     preview_lines.append(f"  {global_neg.strip()}")
 
-        preview_lines.extend(self._openpose_preview_lines(current_slot, resolver))
+        preview_lines.extend(self._controlnet_preview_lines(current_slot, resolver))
 
         preview_lines.extend(
             [
@@ -1608,35 +1568,19 @@ class PromptTabFrame(ttk.Frame):
         self.meta_text.insert("1.0", "\n".join(preview_lines))
         self.meta_text.config(state="disabled")
 
-    def _openpose_preview_lines(self, current_slot, resolver) -> list[str]:
-        """The effective OpenPose conditioning of this slot, or nothing (no scan, no file read)."""
+    def _controlnet_preview_lines(self, current_slot, resolver) -> list[str]:
+        """The ordered ControlNet units of this slot at a glance, or nothing (no scan, no file read)."""
 
-        raw = getattr(current_slot, "openpose", None)
+        raw = getattr(current_slot, "controlnet_units", None)
         if raw is None:
             return []
-        from src.gui_v2.openpose_conditioning_view import effective_summary
-
-        lines = ["", "━━━ CONTROLNET OPENPOSE ━━━"]
-        picker = getattr(self, "openpose_picker", None)
-        view = picker.current_view() if picker is not None else None
-        selection = getattr(view, "selection", None)
-        if selection is None:
-            lines.append("The saved OpenPose declaration is not valid and is kept unchanged.")
-            return lines
-        shown = resolver.redact_text(selection.asset, item={"name": selection.asset})
+        lines = ["", "━━━ CONTROLNET UNITS ━━━"]
+        summary = ordered_summary(raw, lambda name: resolver.redact_text(name, item={"name": name}))
         lines.extend(
-            line.replace(selection.asset, shown) if shown != selection.asset else line
-            for line in effective_summary(selection)
+            summary.splitlines()
+            if summary
+            else ["The saved ControlNet declaration is not valid and is kept unchanged."]
         )
-        if not selection.enabled:
-            lines.append("Status: switched off for this slot (the selection is kept).")
-        elif view.executable:
-            lines.append("Status: will be sent to Forge as one ControlNet unit on the base txt2img stage.")
-        else:
-            lines.append("Status: will not run as saved:")
-            lines.extend(
-                f"  - {line.text.replace(selection.asset, shown)}" for line in view.lines if line.severity != "ok"
-            )
         return lines
 
     # Model-aware prompt compatibility (PR-IMG-130B) -------------------------
@@ -1646,8 +1590,6 @@ class PromptTabFrame(ttk.Frame):
         self._model_projection = projection
         if hasattr(self, "lora_picker"):
             self.lora_picker.set_model_policy(getattr(projection, "policy", None), getattr(projection, "model_name", ""))
-        if hasattr(self, "openpose_picker"):
-            self.openpose_picker.set_target(getattr(projection, "openpose", None))
         if hasattr(self, "controlnet_picker"):
             self.controlnet_picker.set_target(getattr(projection, "openpose", None))
         self._refresh_style_lora_status(resolve=False)
