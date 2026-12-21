@@ -28,6 +28,7 @@ from src.gui.view_contracts.pipeline_layout_contract import (
     get_two_pair_form_column_specs,
 )
 from src.image_backends.backend_capabilities import configured_adetailer_detector_fallbacks
+from src.pipeline import adetailer_character_lora
 from src.pipeline.adetailer_checkpoint import (
     CHECKPOINT_SELECTION_KEY,
     ADetailerCheckpointSelection,
@@ -115,6 +116,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
 
         # Fresh-configuration defaults. Loading a saved dict never applies them to a flag the dict omits.
         self.enable_face_pass_var = tk.BooleanVar(value=FRESH_PASS_DEFAULTS["enable_face_pass"])
+        self.keep_character_lora_var = tk.BooleanVar(value=False)  # LORA-ID-08: off unless chosen
         self._legacy_unsupported: dict[str, Any] = {}
         self._legacy_notes: list[str] = []
         self._detector_options_known = False
@@ -300,6 +302,23 @@ class ADetailerStageCardV2(BaseStageCardV2):
             ADETAILER_STAGE_HELP["hand_pass_enabled"],
             hand_pass_label,
             hand_pass_check,
+        )
+
+        keep_lora_label = ttk.Label(overall, text="Character LoRA", style=BODY_LABEL_STYLE)
+        keep_lora_label.grid(row=2, column=0, sticky="w", padx=(0, 4), pady=2)
+        keep_lora_check = ttk.Checkbutton(
+            overall,
+            text="Face pass keeps the character LoRA",
+            variable=self.keep_character_lora_var,
+            style=DARK_CHECKBUTTON_STYLE,
+            command=self._on_keep_character_lora,
+        )
+        keep_lora_check.grid(row=2, column=1, columnspan=3, sticky="w", pady=2)
+        self._attach_setting_help(
+            "keep_character_lora",
+            ADETAILER_STAGE_HELP["keep_character_lora"],
+            keep_lora_label,
+            keep_lora_check,
         )
 
         summary = ttk.Label(
@@ -1179,6 +1198,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self.enable_hands_pass_var.set(
             bool(cfg.get("enable_hands_pass", cfg.get("ad_hands_enabled", False)))
         )
+        self.keep_character_lora_var.set(adetailer_character_lora.keep_character_lora(cfg))
         self.hands_model_var.set(
             str(
                 cfg.get("adetailer_hands_model")
@@ -1225,6 +1245,16 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self.hands_mask_blur_var.set(int(cfg.get("ad_hands_mask_blur", 4)))
         self.hands_merge_var.set(str(cfg.get("ad_hands_mask_merge_invert", "None")))
 
+    def _on_keep_character_lora(self) -> None:
+        """Turning the opt-in on moves an untouched face denoise (the 0.32 default) to 0.3; a chosen value stays."""
+
+        try:
+            current = float(self.face_denoise_var.get())
+        except (TypeError, ValueError, tk.TclError):
+            return
+        if self.keep_character_lora_var.get() and abs(current - 0.32) < 1e-9:
+            self.face_denoise_var.set(adetailer_character_lora.FACE_DENOISE)
+
     def to_config_dict(self) -> dict[str, Any]:
         config = self._raw_config()
         if self._mode in FACE_MODES:
@@ -1233,6 +1263,8 @@ class ADetailerStageCardV2(BaseStageCardV2):
             flat_mode = "single" if self._mode == "auto" else self._mode
             config = apply_profile(config, flat_mode, profiles[flat_mode])
             config.update(face_mode=self._mode, **{PROFILES_KEY: profiles})
+        if self.keep_character_lora_var.get():  # LORA-ID-08: written only when on (absent is off)
+            config[adetailer_character_lora.KEY] = True
         return config
 
     def _raw_config(self) -> dict[str, Any]:

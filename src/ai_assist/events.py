@@ -47,6 +47,11 @@ _MAX_STRING = 80
 _ATTEMPTS = 5
 _RETRY_BACKOFF_S = 0.02
 _WRITER_LOCK_TIMEOUT_S = 2.0
+#: A worker thread tries the busy writer lock this many times (about 2 s each, 6 s in all); a record that still cannot be
+#: written stays in memory and goes out, in order, ahead of the next record that is written.
+_LOCK_TRIES = 3
+#: Upper limit of records kept in memory per file; past it the oldest is dropped and the drop is logged with a count.
+_MAX_PENDING = 200
 ALLOWED_FIELDS: frozenset[str] = frozenset(
     {
         "utc",
@@ -81,6 +86,8 @@ _FRAME_VERSION = re.compile(r"ai_assist\.frame/[0-9]{1,4}")
 
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
+_PENDING: dict[str, list[bytes]] = {}
+_PENDING_GUARD = threading.Lock()
 
 
 def _lock_for(path: Path) -> threading.Lock:
@@ -91,8 +98,19 @@ def _lock_for(path: Path) -> threading.Lock:
         return _LOCKS.setdefault(key, threading.Lock())
 
 
-def _writer_lock(path: Path) -> AbstractContextManager[None]:
-    return file_writer_lock(path, timeout=_WRITER_LOCK_TIMEOUT_S)
+def _on_tk_thread() -> bool:
+    """True on the thread that runs the Tk interface (the main thread once a Tk root exists)."""
+
+    tk = sys.modules.get("tkinter")
+    return (
+        tk is not None
+        and getattr(tk, "_default_root", None) is not None
+        and threading.current_thread() is threading.main_thread()
+    )
+
+
+def _writer_lock(path: Path, timeout: float | None = None) -> AbstractContextManager[None]:
+    return file_writer_lock(path, timeout=_WRITER_LOCK_TIMEOUT_S if timeout is None else timeout)
 
 
 def _append_posix(path: Path, data: bytes) -> None:
@@ -179,30 +197,110 @@ class EventLog:
         return dict(record) if "utc" in record else {"utc": datetime.now(UTC).isoformat(), **record}
 
     def append(self, record: dict[str, Any]) -> bool:
-        """Append one record. Returns ``False`` (and logs) if it could not be written; never raises on I/O."""
+        """Append one record. Returns ``True`` once it is on disk (with any records kept earlier), else ``False``.
+
+        Never raises on I/O. A record that could not be written is kept in memory (up to ``_MAX_PENDING``) and written,
+        in order and before the next record, by a later successful ``append`` or ``flush_pending``. The Tk
+        thread never waits: it makes one immediate try, so a busy log cannot freeze the interface; worker threads
+        try the lock ``_LOCK_TRIES`` times of ``_WRITER_LOCK_TIMEOUT_S`` each.
+        """
 
         line = (
             json.dumps(self._check(record), sort_keys=True, separators=(",", ":")) + "\n"
         ).encode("utf-8")
         if len(line) > _MAX_LINE_BYTES:
             raise ValueError("event record is too large")
-        with self._lock:
-            for attempt in range(1, _ATTEMPTS + 1):
-                try:
-                    with _writer_lock(self._path):
-                        self._append_once(line)
-                        self._rotate_if_needed()
-                    break
-                except PermissionError:
-                    # Windows briefly denies access while an indexer, antivirus scan or another process holds the file.
-                    if attempt == _ATTEMPTS:
-                        logger.warning("AI assist event record could not be written", exc_info=True)
-                        return False
-                    time.sleep(_RETRY_BACKOFF_S * attempt)
-                except OSError:
-                    logger.warning("AI assist event record could not be written", exc_info=True)
-                    return False
-        return True
+        return self._write(line)
+
+    def flush_pending(self) -> bool:
+        """One last, non-waiting try to write records kept in memory. ``True`` when none is left."""
+
+        return self._write(None, patient=False)
+
+    def pending_count(self) -> int:
+        with _PENDING_GUARD:
+            return len(_PENDING.get(self._key, ()))
+
+    def _write(self, line: bytes | None, *, patient: bool | None = None) -> bool:
+        if patient is None:
+            patient = not _on_tk_thread()
+        if not self._lock.acquire(blocking=patient):
+            if line is not None:
+                self._keep([line])
+            return False
+        try:
+            with _PENDING_GUARD:
+                queue = _PENDING.setdefault(self._key, [])
+                if line is not None:
+                    queue.append(line)
+                self._cap(queue)
+            return self._drain(queue, patient)
+        finally:
+            self._lock.release()
+
+    def _drain(self, queue: list[bytes], patient: bool) -> bool:
+        """Write ``queue`` oldest first, removing each line only after its write succeeded (no duplicates)."""
+
+        tries = _LOCK_TRIES if patient else 1
+        timeout = _WRITER_LOCK_TIMEOUT_S if patient else 0.0
+        failures = 0
+        while True:
+            with _PENDING_GUARD:
+                if not queue:
+                    return True
+                head = queue[0]
+            try:
+                self._write_line(head, timeout)
+            except TimeoutError:
+                failures += 1
+                if failures < tries:
+                    continue
+                logger.warning(
+                    "AI assist event log busy; %d record(s) kept for the next write", len(queue)
+                )
+                return False
+            except OSError:
+                logger.warning("AI assist event record could not be written", exc_info=True)
+                return False
+            with _PENDING_GUARD:
+                queue.pop(0)
+            failures = 0
+
+    def _write_line(self, line: bytes, timeout: float) -> None:
+        for attempt in range(1, _ATTEMPTS + 1):
+            try:
+                with _writer_lock(self._path, timeout):
+                    self._append_once(line)
+                    self._rotate_if_needed()
+                return
+            except PermissionError:
+                # Windows briefly denies access while an indexer, antivirus scan or another process holds the file.
+                if attempt == _ATTEMPTS:
+                    raise
+                time.sleep(_RETRY_BACKOFF_S * attempt)
+
+    @property
+    def _key(self) -> str:
+        return os.path.normcase(os.path.abspath(self._path))
+
+    def _keep(self, lines: list[bytes]) -> None:
+        with _PENDING_GUARD:
+            queue = _PENDING.setdefault(self._key, [])
+            queue.extend(lines)
+            self._cap(queue)
+
+    @staticmethod
+    def _cap(queue: list[bytes]) -> None:
+        """Call with ``_PENDING_GUARD`` held. Dropping is never silent."""
+
+        excess = len(queue) - _MAX_PENDING
+        if excess > 0:
+            del queue[:excess]
+            logger.warning(
+                "AI assist event log: dropped %d oldest unwritten record(s) (limit %d)",
+                excess,
+                _MAX_PENDING,
+            )
 
     def _append_once(self, line: bytes) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
