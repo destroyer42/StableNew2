@@ -694,7 +694,6 @@
   "tests/gui_v2/test_prompt_pack_model_negative.py": 717,
   "tests/gui_v2/test_prompt_slot_design_680.py": 1072,
   "tests/gui_v2/test_prompt_tab_layout_v2.py": 878,
-  "tests/gui_v2/test_prompt_tab_openpose_210.py": 1295,
   "tests/gui_v2/test_prompt_target_130b.py": 1582,
   "tests/gui_v2/test_prompt_view_contracts.py": 784,
   "tests/gui_v2/test_prompt_workspace_state_negative.py": 543,
