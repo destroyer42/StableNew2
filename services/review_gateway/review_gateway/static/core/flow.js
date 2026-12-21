@@ -4,6 +4,7 @@
 // outbox and the PC checks it when it is back (RG-160). Nothing is queued until the PC's receipt says so.
 
 import { api, idempotencyKey } from "./api.js";
+import { bus } from "./bus.js";
 import { pcAway, summaryView, waitFor } from "./ask.js";
 import { describeSettings, remembered } from "./controls.js";
 import { closeSheet, el, sheet, toast } from "./dom.js";
@@ -76,9 +77,10 @@ export function queueForLater(request, params) {
 // "Set up"; ``outcome(summary)`` names the last button; ``view(summary, receipt)`` is what is read before it.
 // ``probe`` asks first whether the PC is there; ``slow`` says what a check that takes the PC a while is doing (then
 // waiting is not offered early); ``warn()`` is what must be read before "Queue for later"; ``lost()`` may take over,
-// answering true, when the PC cannot be reached.
+// answering true, when the PC cannot be reached. ``admitted`` ({items, action}) is announced on the bus once, when the
+// PC has admitted the request (Create > Recent lists it).
 export async function checkWithPc({
-  title, send, params, done, refused, later, back = closeSheet, outcome = outcomeName, view = summaryView,
+  title, send, params, admitted, done, refused, later, back = closeSheet, outcome = outcomeName, view = summaryView,
   probe = false, slow = "", warn = () => [], lost = () => false,
 }) {
   const say = (heading, at, text, buttons = [], notes = []) =>
@@ -124,6 +126,7 @@ export async function checkWithPc({
     if (answer.state === "pending") return asked === "prepare" ? wait(t("flow.silent"), recordId) : say(title, 2, t("flow.silent"));
     const summary = answer.receipt?.action_summary;
     if (asked === "confirm" && answer.state === "applied") {
+      if (admitted) bus.emit("flow:admitted", admitted);
       const said = done(summary, answer.receipt);
       return say(said.title, 0, said.text, (said.buttons || []).filter(Boolean));
     }

@@ -16,6 +16,7 @@ const TOPICS = Object.freeze([
   "requests:changed", // () what this phone asked the PC for, or its answers, changed: the Queue redraws its rows
   "tags:wanted", // (item, tags) an action says what is wrong with the item
   "rework:closed", // (item) the sheet of a rework was closed: review moves on
+  "flow:admitted", // ({items, action}) the PC admitted a clip request (core/flow.js, the batch loop): Create > Recent lists it
   "action:asked", // ({node, item, action, recordId, step}) the PC was asked and has not answered
   // PHONE-CONTROL 4.2.
   "catalog:changed", // (name) a catalog section the PC publishes changed on this phone
