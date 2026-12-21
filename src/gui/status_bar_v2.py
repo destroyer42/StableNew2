@@ -219,7 +219,7 @@ class StatusBarV2(ttk.Frame):
         try:
             forge, comfy = source.collect(state)
             self.webui_panel.set_backend_status(forge, comfy)
-        except Exception:
+        except (tk.TclError, AttributeError):
             return False
         self._launch_button.state(["!disabled" if forge.can_launch else "disabled"])
         self._retry_button.state(["!disabled" if forge.can_retry else "disabled"])

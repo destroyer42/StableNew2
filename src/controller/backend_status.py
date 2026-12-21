@@ -266,12 +266,9 @@ class BackendStatusSource:
         connection = self._connection
         state = _coerce_state(hint)
         if connection is not None:
-            try:
-                # Launch/Retry project CONNECTING before their work starts; the controller flips a moment later.
-                if state is not WebUIConnectionState.CONNECTING:
-                    state = connection.get_state()
-            except Exception:  # noqa: BLE001 - a status read never raises into the GUI
-                pass
+            # Launch/Retry project CONNECTING before their work starts; the controller flips a moment later.
+            if state is not WebUIConnectionState.CONNECTING:
+                state = _safely(connection.get_state) or state
         manager = _safely(self._webui_manager)
         outage = _safely(self._outage) or {}
         residency = get_model_residency()
