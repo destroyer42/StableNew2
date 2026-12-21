@@ -51,6 +51,7 @@ from src.app.phone_control.clip_sets import (
     published_sets,
     rerun_set,
 )
+from src.app.phone_control.descriptors import setting_set
 from src.app.phone_control.continue_sets import WORD_LIMITS, ContinueAsk, continue_set
 from src.app.phone_control.plan import (
     ActionRefused,
@@ -69,7 +70,7 @@ from src.app.phone_control.sections_engines import (
     engines_section,
 )
 from src.app.phone_control.validate import SettingError, validate_settings
-from src.app.review_gateway_protocol import ActionInput, ActionRequest
+from src.app.review_gateway_protocol import ActionInput, ActionRequest, scrub_text
 from src.app.site_media_files import SiteOutputError
 from src.app.site_phone_continue import (
     ContinueNeedsPrompt,
@@ -123,6 +124,7 @@ from src.video.motion_rerun import (
     SEED_SAME,
     IntentSnapshot,
     RerunRefused,
+    SequenceRefused,
     TweakError,
     apply_tweaks,
     driver_rerun_plan,
@@ -523,14 +525,41 @@ def _image_prompt(context: ControlContext, path: Path) -> str:
 # -- Again with changes ------------------------------------------------------------------------------------------------
 
 
+#: PHONE-AGAIN-RECIPE-REFUSED: what "Again with changes" tells the phone when it cannot make a clip again (the
+#: sheet shows it instead of the generic "the backend cannot run this").
+NOT_A_SINGLE_CLIP: Final = (
+    "This clip is a Storyboard take, and Again with changes only remakes single clips. "
+    "Use Continue clip to carry it on, or make a new clip from its picture."
+)
+NO_VARIANTS_ACROSS_CLIPS: Final = (
+    "Variants of one setting are offered for one clip at a time, not across many clips."
+)
+DRIVER_NEEDS_PC: Final = (
+    "This clip followed a movement video that has to be prepared again; do that on the PC."
+)
+
+
+def _again_refused(why: str) -> ActionRefused:
+    """``operation_unsupported`` that says what is unsupported (the sheet's hint)."""
+
+    return ActionRefused(
+        "operation_unsupported",
+        settings=setting_set(
+            "rerun_clip", rerun_set(), version=SETTINGS_VERSION, action="rerun_clip", hint=why
+        ),
+    )
+
+
 def _finished_clip(context: ControlContext, path: Path) -> IntentSnapshot:
     if path.suffix.lower() not in _VIDEO_SUFFIXES:
         raise ActionRefused("operation_unsupported")
     job_id = published_clip_job(context.repository, path)  # the lookup Continue clip uses
     try:
         return load_snapshot(context.repository, job_id)
+    except SequenceRefused as refused:
+        raise _again_refused(NOT_A_SINGLE_CLIP) from refused
     except RerunRefused as refused:
-        raise ActionRefused("operation_unsupported") from refused
+        raise _again_refused(" ".join(scrub_text(str(refused), 200).split())) from refused
 
 
 def _rerun_seed(value: Any, drawn: int) -> tuple[int | str, int | None]:
@@ -563,7 +592,7 @@ def _rerun_clip(
         options.batch
     )  # BATCH-CONTINUE: this clip is one of the many a phone selection asked to make again
     if group is not None and vary:
-        raise ActionRefused("operation_unsupported")  # variants across many clips: not offered
+        raise _again_refused(NO_VARIANTS_ACROSS_CLIPS)
     batch_id = group[0] if group else str(uuid.uuid4())
     clips: list[Clip] = []
     for position, asked in enumerate(wanted_arms):
@@ -597,7 +626,7 @@ def _rerun_clip(
             driver = driver_rerun_plan(parent, tweaked.frame_count, verify=sha256_verifier)
             if driver is not None and driver.action != DRIVER_REUSE:
                 # Preparing a driving video again is the desktop's job; so is saying why it cannot be.
-                raise ActionRefused("operation_unsupported")
+                raise _again_refused(DRIVER_NEEDS_PC)
             form = rerun_submission_form(
                 parent,
                 tweaked,
@@ -608,7 +637,7 @@ def _rerun_clip(
         except TweakError as wrong:
             raise ActionRefused("setting_invalid") from wrong
         except RerunRefused as refused:
-            raise ActionRefused("operation_unsupported") from refused
+            raise _again_refused(" ".join(scrub_text(str(refused), 200).split())) from refused
         form[WARNING_SURFACE_FIELD] = SURFACE_PHONE
         source = Path(parent.source_image_path)
         built, require_current = build_phone_clip(
