@@ -23,24 +23,12 @@ resume fails. Ending `hold` from Task Manager leaves the queue paused: run `resu
 
 ## Closing the app (APP-CLOSE-CLI)
 
-`close` asks the app to exit through its own graceful exit (the one the update restart uses) and returns 0 only once the
-app's process, the pid in `endpoint.json` recognised by its start time (a reused pid is not taken for it), has ended.
-It never kills anything and has no force option. It is **refused with exit 1 and the app untouched** while a job runs or
-is stopping; while the queue is not paused and jobs wait; while an ADetailer draft cannot be saved; while a dialog is
-open; or while the app is already closing. The check and the scheduling of the exit are one call on the GUI thread, so no
-job starts in between. The exit runs from the GUI loop half a second after the answer ("closing") left, because it stops
-the endpoint. Exit 2: app not running. An app that answers "unknown operation" has no `close` yet: it needs its update
-(the first close of such an app is the owner's X button).
+`close` runs the app's graceful exit (the update restart's) and returns 0 only once its process (the endpoint file's
+pid, matched by start time) has ended. It never kills and has no force option. It is **refused, exit 1, app untouched**
+while a job runs or stops, while the queue is not paused and jobs wait, while an ADetailer draft cannot be saved, while a
+dialog is open or the app is closing. Check and scheduling are one GUI-thread call; the exit runs 0.5 s after the answer
+"closing", because it stops the endpoint. "Unknown operation": the app needs its update first.
 
-A paused queue **stays paused across a restart**: `pause` is saved as the `queue_paused` setting and the next start loads
-it (`JobQueue._restore_repository_projection`; test `test_a_paused_queue_is_still_paused_after_a_restart`). Whoever pauses
-for a GPU test must therefore `resume` after starting the app again.
-
-Full order for a GPU test with the app closed:
-
-1. `pause --caller NAME`
-2. `wait-idle --running-only --timeout N --caller NAME`
-3. `close --timeout 120 --caller NAME`
-4. the work (GPU job)
-5. start the app (the existing `Start-Process ...launch_stablenew.bat` form; there is no start command)
-6. `resume --caller NAME` once the app is up (the queue is still paused)
+A paused queue **stays paused across a restart** (saved as `queue_paused`; test
+`test_a_paused_queue_is_still_paused_after_a_restart`). Order for a GPU test: `pause`, `wait-idle --running-only`,
+`close --timeout 120`, the work, start the app (`Start-Process ...launch_stablenew.bat`; no start command), `resume`.
