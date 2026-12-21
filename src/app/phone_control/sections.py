@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Any
 
-from src.app.phone_control import ai_looks, registry
+from src.app.phone_control import ai_looks, characters, registry
 from src.app.phone_control.plan import ControlContext, ControlHandler, Section, SectionSource
 from src.app.review_gateway_protocol import (
     BATCH_ACTIONS,
@@ -177,6 +177,19 @@ def section_sources(
         tweaked,
         clipped,
         *ai_looks.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
+        # CHAR-TRAIN-2B: the characters and their steps, read only (a gateway that lists ``characters``).
+        SectionSource(
+            lambda: (
+                characters.characters_section(
+                    repository=context.repository,
+                    mode=getattr(
+                        getattr(context.app, "app_state", None), "content_visibility_mode", None
+                    ),
+                ),
+            ),
+            build_every=30.0,
+            feature=characters.FEATURE,
+        ),
         *(source for handler in found for source in handler.section_sources(context)),
     )
 
