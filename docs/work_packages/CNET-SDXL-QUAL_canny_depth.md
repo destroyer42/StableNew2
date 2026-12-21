@@ -33,5 +33,11 @@ should be mostly "no" or "partly"; if it is "yes" on 3 of 4 the prompts are too 
 **Failure reading.** Every ControlNet job errors: the path is broken, report the error. 0.9 looks like no-ControlNet:
 the unit was not applied (check the unit record in the job result).
 
-**Cost.** 24 jobs, about 25 minutes of GPU including one Forge start. The harness runs its own queue and Forge, so the
+**Harness.** `tools/qualification/cnet_sdxl/` (`--plan`, `--submit`, `--collect`, `--build-sitting [--register]`, `--verdict`). One
+PromptPack per arm (eight rows each), so no row of a pack lacks a unit; the jobs run interleaved across arms in the harness's own
+queue (`<root>/run/state/jobs.sqlite3`) on a Forge it starts itself. `--plan` prints the one digest `--submit` must be given
+(the plan and the compiled intent with the map hashes). `--collect` also flags a ControlNet job without evidence and a 0.9
+picture identical to its no-ControlNet twin.
+
+**Cost.** 24 jobs, about 22 to 32 minutes of GPU (an estimate, no measured basis) including one Forge start. The harness runs its own queue and Forge, so the
 app must be closed. Nothing else is queued.
