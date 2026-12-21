@@ -336,6 +336,18 @@ BatchOf = Callable[[Path], Mapping[str, Any] | None]
 InfoOf = Callable[[Path, LibraryItem], Mapping[str, Any]]
 
 
+def clip_source_job(path: Path) -> str:
+    """The job id a clip's run manifest names (``""`` when none or unreadable)."""
+
+    from src.review.output_info import recorded_clip_job
+
+    try:
+        return recorded_clip_job(path)
+    except (OSError, ValueError):  # lineage is extra; it must never hold publishing back
+        log.debug("Review gateway publish could not read a clip's job")
+        return ""
+
+
 def image_source_job(path: Path) -> str:
     """The job id an image's embedded metadata names (``""`` when none or unreadable)."""
 
@@ -562,9 +574,11 @@ class GatewayPublisher:
         """The original a phone rework made this image from, recorded in the ledger as its lineage; named as the
         gateway knows it, which is by the bytes that were sent."""
 
-        if item.kind != "image" or not self._ledger.has_rework():
+        if item.kind not in ("image", "video") or not self._ledger.has_rework():
             return None
-        original = self._ledger.rework_original(image_source_job(path))
+        # PHONE-AGAIN-TAKES-2: a remade take is a clip; its job is the run manifest's, as for the clip's own batch.
+        job = image_source_job(path) if item.kind == "image" else clip_source_job(path)
+        original = self._ledger.rework_original(job)
         if original is None or original[0] == key:
             return None
         self._ledger.remember_result(key, *original)

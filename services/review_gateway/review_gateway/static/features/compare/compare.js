@@ -8,7 +8,7 @@ import { t } from "../../core/labels.js";
 import { layoutChoices } from "../../core/itemscreen.js";
 import { finalOf, isStageGroup, memberHeld } from "../../core/groups.js";
 import { holdLists, keepMembers, laneSheet } from "../../core/lanefree.js";
-import { PREFETCH, mediaUrl, prefetch } from "../../core/media.js";
+import { PREFETCH, clipPreload, mediaUrl, prefetch } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
@@ -29,7 +29,7 @@ const SLIDER_REACH = 12; // percent of the width either side of the divider wher
 // items on screen a swipe decides nothing, as itemscreen.js says) and a drag slides the slider. `allow` is called once
 // both have loaded, or when the owner decides without seeing one. Returns the stage, the view toggles and `setLeft`.
 export function comparePictures({ sides, doubleTaps, openViewer, rerender, allow }) {
-  const images = sides.map(([name, side]) => el("img", { src: mediaUrl(side, preview(side)), alt: name, draggable: "false" }));
+  const images = sides.map(([name, side]) => sideMedia(name, side));
   const captions = sides.map(([name]) => el("figcaption", { text: name }));
   const figures = sides.map((_side, position) => el("figure", {}, [captions[position], images[position]]));
   const divider = el("div", { class: "divider", "aria-hidden": "true" });
@@ -121,20 +121,39 @@ export function comparePictures({ sides, doubleTaps, openViewer, rerender, allow
       ]),
     );
   for (const image of images) {
-    image.addEventListener("load", () => (loaded += 1) === images.length && allow(), { once: true });
+    image.addEventListener(image.localName === "video" ? "loadedmetadata" : "load", () => (loaded += 1) === images.length && allow(), { once: true });
     image.addEventListener("error", failed, { once: true });
   }
   // The member strip (LANES-I) puts another version on the left.
   const setLeft = (name, item) => {
     sides[0] = [name, item];
     captions[0].textContent = name;
-    images[0].alt = name;
-    images[0].src = mediaUrl(item, preview(item));
+    const next = sideMedia(name, item);
+    images[0].replaceWith(next);
+    images[0] = next;
   };
   return { stage, toggles, setLeft };
 }
 
 const preview = (item) => (item.variants.includes("preview") ? "preview" : "original");
+
+// PHONE-AGAIN-TAKES-2: a remade take is a clip, so each side is a player (muted, looping, still at the poster until
+// played) and not a picture.
+function sideMedia(name, item) {
+  if (item.kind !== "video") return el("img", { src: mediaUrl(item, preview(item)), alt: name, draggable: "false" });
+  const video = el("video", {
+    src: mediaUrl(item, item.variants.includes("video") ? "video" : "original"),
+    poster: mediaUrl(item, "thumb"),
+    controls: "",
+    loop: "",
+    playsinline: "",
+    preload: clipPreload(),
+    "aria-label": name,
+    hook: "compare.clip",
+  });
+  video.muted = true;
+  return video;
+}
 
 // The screen around the pictures is the shared item screen (core/itemscreen.js, through the triage's ``screen``): the
 // strip (position, ‹ ›, Info, More), the pictures, the tray (this item's state, Lane, ⋯, the view toggles and what
@@ -188,7 +207,7 @@ export function holdChoices(item, choices) {
 
 export function renderCompare({ item, screen, advance, rerender, showStatus, doubleTaps, openViewer, chips }) {
   const original = item.compare;
-  const word = t(original.desk ? "triage.compare.reprocess" : "triage.compare.rework");
+  const word = t(original.desk ? "triage.compare.reprocess" : item.kind === "video" ? "triage.compare.take" : "triage.compare.rework");
   const sides = [
     [t("triage.compare.original"), original],
     [word, item],

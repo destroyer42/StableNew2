@@ -69,6 +69,7 @@ from src.app.phone_control.sections_engines import (
     engine_catalog,
     engines_section,
 )
+from src.app.phone_control.storyboards import _branch
 from src.app.phone_control.validate import SettingError, validate_settings
 from src.app.review_gateway_protocol import ActionInput, ActionRequest, scrub_text
 from src.app.site_media_files import SiteOutputError
@@ -79,7 +80,13 @@ from src.app.site_phone_continue import (
     published_clip_job,
 )
 from src.app.site_phone_video import build_phone_clip, gateway_make_video
+from src.controller.continue_clip import (
+    branched_take,
+    find_clip_in_storyboards,
+    inspect_continuation,
+)
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+from src.controller.take_again import TAKE_CHANGE_KEYS, TakeAgainRefused, take_change
 from src.pipeline.policy_warnings import SURFACE_PHONE
 from src.state.output_routing import OUTPUT_ROUTE_REPROCESS
 from src.video.finishing_controls import (
@@ -135,6 +142,7 @@ from src.video.motion_rerun import (
 )
 from src.video.rife_runtime import find_rife_executable
 from src.video.scene_prompt_clean import clip_scene_from_picture_prompt, terms_of
+from src.video.sequence_plan import ROOT_PARENT
 from src.video.video_workflow_intent import WARNING_SURFACE_FIELD
 from src.video.wan_helper_loras import HELPER_LORAS_KEY, helper_slots
 from src.video.workflow_frame_count import frame_count_policy
@@ -575,9 +583,66 @@ def _rerun_seed(value: Any, drawn: int) -> tuple[int | str, int | None]:
     return found, found
 
 
+#: PHONE-AGAIN-TAKES: what Again with changes can change on a Storyboard take (the rest needs a single clip).
+TAKE_AGAIN_KEYS: Final = TAKE_CHANGE_KEYS
+TAKE_AGAIN_LIMIT: Final = (
+    "On a Storyboard take, Again with changes can change the prompt, motion words, negative prompt, length and seed; "
+    "motion presets, motion steps, helper LoRAs and variants are for single clips."
+)
+
+
+def _again_take(
+    context: ControlContext, path: Path, digest: str, seed: int, options: ActionInput
+) -> CompiledAction | None:
+    """Again with changes on a Storyboard take: the take's own prompts and settings, remade as one more take of the same
+    shot from the same start frame (``branch_take``), never over the original.  ``None`` when the clip is no take."""
+
+    root = context.output_root
+    if root is None:
+        return None
+    jobs = context.app
+    service = phone_storyboard_service(context.repository, root, lambda: jobs.job_service)
+    found = find_clip_in_storyboards(service, published_clip_job(service.job_repository(), path))
+    if found is None or found[1] == ROOT_PARENT:
+        return None
+    clip = inspect_continuation(service, published_clip_job(service.job_repository(), path))
+    if options.variants is not None or options.batch is not None:
+        raise _again_refused(TAKE_AGAIN_LIMIT)
+    asked = dict(options.settings)
+    rest, slots = clip_helpers.split({key: value for key, value in asked.items() if key != "seed"})
+    if slots is not None or set(rest) - TAKE_AGAIN_KEYS:
+        raise _again_refused(TAKE_AGAIN_LIMIT)
+    values, _clamped = checked(
+        "rerun_clip",
+        [item for item in rerun_set() if item["key"] in TAKE_AGAIN_KEYS and item["key"] != "seed"],
+        rest,
+        options.settings_version,
+        clip.workflow_id,
+    )
+    tree, take = branched_take(service, clip)
+    try:
+        made = take_change(clip, take, values)
+    except TakeAgainRefused as refusal:
+        raise _again_refused(str(refusal)) from refusal
+    change: dict[str, Any] = made.as_dict()
+    lines = list(made.lines)
+    wanted = asked.get("seed")
+    if wanted == "keep":
+        change["seed"] = take.seed_intent or None
+    elif wanted not in (None, SEED_RANDOM):
+        change["seed"] = _rerun_seed(wanted, seed)[1]
+    change["lines"] = lines
+    change["again"] = True
+    return _branch(service, path, digest, "", seed, context.video, change)
+
+
 def _rerun_clip(
     context: ControlContext, path: Path, digest: str, seed: int, options: ActionInput
 ) -> CompiledAction:
+    if path.suffix.lower() in _VIDEO_SUFFIXES:
+        again = _again_take(context, path, digest, seed, options)
+        if again is not None:
+            return again
     parent = _finished_clip(context, path)
     if context.output_root is None:
         raise ActionRefused("video_unavailable")
