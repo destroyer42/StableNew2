@@ -253,7 +253,7 @@ tolerated and cannot grow; reduce it by fixing errors, never by raising the base
 `tools/ci/run_ruff_ratchets.py` (audit P1-5) applies the same ratchet idea to formatting and
 swallowed failures, using the pinned ruff and `tools/ci/ruff_ratchet_baseline.json`: a file that
 `ruff format` would change cannot be added to the unformatted set (new and touched-then-formatted
-files stay formatted; format a file with `ruff format <file>` and run `--update` to drop it), and
+files stay formatted; format with `python tools/ci/format_changed.py`, never `ruff format` on a folder or an old file, and run `--update` to drop a file that became formatted), and
 per-file counts of `BLE001` (blind `except Exception`), `S110` (`except: pass`) and `S112`
 (`except: continue`) in `src` may not exceed the baseline. New code cannot add a swallowed failure.
 To keep counts identical on every machine the run uses `--no-site-packages`,
