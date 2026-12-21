@@ -19,6 +19,7 @@ TODAY_TABS = (
     "svd",
     "movie_clips",
     "learning",
+    "analytics",  # ANALYTICS-1: Learn > Analytics (Advanced only)
     "character_training",
 )
 
@@ -74,6 +75,7 @@ def test_hidden_tabs_are_still_destinations_and_stay_selectable() -> None:
         "svd",
         "movie_clips",
         "character_training",
+        "analytics",  # ANALYTICS-1: Advanced only
     }
     for tab_id in hidden:
         assert nav.get_destination(tab_id) is not None
@@ -95,10 +97,12 @@ def test_the_historic_notebook_order_is_unchanged_and_generate_is_appended() -> 
         "generate",
         "motion_library",
         "recipes",
+        "analytics",
     )
     assert nav.legacy_tab_id_for_index(10) == "generate"
     assert nav.legacy_tab_id_for_index(11) == "motion_library"
     assert nav.legacy_tab_id_for_index(12) == "recipes"
+    assert nav.legacy_tab_id_for_index(13) == "analytics"
 
 
 @pytest.mark.parametrize(

@@ -18,7 +18,7 @@ from src.gui.app_state_v2 import AppStateV2
 from src.gui.dropdown_loader_v2 import DropdownLoader as DropdownLoaderV2
 from src.gui.engine_settings_dialog import EngineSettingsDialog
 from src.gui.layout_v2 import configure_root_grid
-from src.gui.lazy_tabs_v2 import LazyTab, add_lazy_tabs, build_tab
+from src.gui.lazy_tabs_v2 import LazyTab, add_lazy_tabs, add_trailing_lazy_tabs, build_tab
 from src.gui.log_trace_panel_v2 import LogTracePanelV2
 from src.gui.panels_v2.operator_readiness_panel_v2 import (
     OperatorReadinessPanelV2,
@@ -279,6 +279,7 @@ class MainWindowV2:
     movie_clips_tab = LazyTab("movie_clips")
     character_training_tab = LazyTab("character_training")
     svd_tab = LazyTab("svd")
+    analytics_tab = LazyTab("analytics")
 
     def __init__(
         self,
@@ -487,6 +488,9 @@ class MainWindowV2:
             )
 
         self.recipes_tab = self.add_tab("recipes", "Recipes", _make_recipes)
+
+        # ANALYTICS-1: the model catalogue page, appended after Recipes and built on first open.
+        add_trailing_lazy_tabs(self)
 
         # PR-GUI-410: task-first navigation over the one notebook (the stored tab is restored after the panels attach)
         self.workspace_mode = workspace_mode_from_state(get_ui_state_store().load_state())
