@@ -118,3 +118,75 @@ def video_workflows(workflow_ids: list[str]) -> list[VideoWorkflow]:
             )
         )
     return found
+
+
+# -- image intent: read-only defaults of an exact profile, and the product's own job builders ---------------------------
+
+SDXL_DEFAULTS: dict[str, Any] = {
+    "model": "",
+    "sampler": "DPM++ 2M",
+    "scheduler": "Karras",
+    "steps": 24,
+    "cfg_scale": 6.0,
+    "width": 1024,
+    "height": 1024,
+    "max_loras": 3,
+}
+
+
+def image_defaults(source: dict[str, Any]) -> dict[str, Any]:
+    """The exact profile's own sampler, steps, guidance, first geometry and model file (SDXL: fixed constants)."""
+
+    if source["registry"] == "sdxl_registry_policy":
+        return dict(SDXL_DEFAULTS)
+    profile = _load_ref(source["ref"])
+    model = getattr(profile, "model_name", "") or ""
+    if not model:
+        for attr in ("transformer", "recommended_transformer", "diffusion_model"):
+            model = getattr(getattr(profile, attr, None), "filename", "") or model
+            if model:
+                break
+    geometries = getattr(profile, "geometries", ()) or ((1024, 1024),)
+    width, height = geometries[0]
+    return {
+        "model": model,
+        "sampler": str(getattr(profile, "sampler", "") or "Euler"),
+        "scheduler": str(getattr(profile, "scheduler", "") or "Simple"),
+        "steps": int(getattr(profile, "steps", 0) or getattr(profile, "default_steps", 0) or 20),
+        "cfg_scale": float(getattr(profile, "cfg_scale", 0.0) or 1.0),
+        "width": int(width),
+        "height": int(height),
+        "max_loras": int(getattr(profile, "max_loras", 0) or 0),
+    }
+
+
+def build_txt2img_job(*, prompt: str, config: dict[str, Any], run_name: str) -> Any:
+    """The CLI/batch builder: model policy, ADetailer compile, then the one NJR compiler."""
+
+    from src.pipeline.cli_njr_builder import build_cli_njr
+
+    return build_cli_njr(prompt=prompt, config=config, batch_size=1, run_name=run_name)
+
+
+def build_img2img_job(
+    *,
+    source: str,
+    prompt: str,
+    negative_prompt: str,
+    model: str,
+    config: dict[str, Any],
+    output_dir: str,
+) -> Any:
+    from src.pipeline.reprocess_builder import ReprocessJobBuilder
+
+    return ReprocessJobBuilder().build_reprocess_job(
+        [source],
+        ["img2img"],
+        config=config,
+        output_dir=output_dir,
+        prompt=prompt,
+        negative_prompt=negative_prompt,
+        model=model,
+        pack_name="Matrix",
+        source="matrix",
+    )

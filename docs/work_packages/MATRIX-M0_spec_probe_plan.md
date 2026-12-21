@@ -57,6 +57,10 @@ later run quotes the digest to prove which plan it ran.
 
 ## Output files
 
-`features.json` (one entry per cell: probe outcome and reason, workflow id, `check_state`, `validated`, ledger rows and
-their status, plus the plan digest and main SHA) and `timings.json` (`runs`, empty until M5/M3 add timings; existing
+`matrix_features.json` (one entry per cell: probe outcome and reason, workflow id, `check_state`, `validated`, ledger rows and
+their status, plus the plan digest and main SHA) and `matrix_timings.json` (`runs`, empty until M5/M3 add timings; existing
 entries are kept). Both go to the private catalogue folder, which is gitignored.
+
+The two names carry the `matrix_` prefix because `refresh_catalogue.py` owns `features.json` and `timings.json` in the same
+folder (other layout). `write` refuses to overwrite an existing file whose `schema` is not the matrix one: it checks both
+files first and writes neither on a refusal.
