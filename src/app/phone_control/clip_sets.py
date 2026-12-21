@@ -24,6 +24,7 @@ from src.video.finishing_controls import (
     DEFAULT_UPSCALE,
     DIRECTION_AUTO,
     DIRECTION_CHOICES,
+    FINISHING_LABELS,
     NUMBER_KNOBS,
     SMOOTH_FACTOR_CHOICES,
     SMOOTH_METHOD_CHOICES,
@@ -58,12 +59,7 @@ LABELS: Final[Mapping[str, str]] = {
     "negative": "Negative prompt",
     "seed": "Seed",
     "smooth": "Smooth playback",
-    "smooth_method": "Smoothing method",  # VIDEO-13-CONTROLS: the PC's Finish fold names the same four
-    "smooth_factor": "Smoothing factor",
-    "upscale": "Upscale",
-    "deflicker": "Deflicker",
-    "deflicker_direction": "Deflicker direction",  # VIDEO-13-JOB-INPUTS: same names as the PC's Finish fold
-    **{key: label for key, label, *_rest in NUMBER_KNOBS},
+    **FINISHING_LABELS,  # one table for the PC's Finish fold, the phone sheets and the recipes
     "helpers": "Helpers",
     "ltx_lora": "LTX LoRA",
     "more_motion": "More motion",
