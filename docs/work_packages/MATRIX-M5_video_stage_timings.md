@@ -1,5 +1,7 @@
 # MATRIX-M5: video time by stage from ComfyUI /history
 
+Status: open
+
 Code: `src/video/stage_timings.py`. Written by `ComfyWorkflowBackend` into the same provenance as the other video
 provenance (manifest, container metadata, `backend_metadata`) under `video_stage_timings`. Old jobs lack the key and
 read as absent. No new ComfyUI request: it reads the history entry the backend already waited for.
