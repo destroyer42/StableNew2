@@ -241,7 +241,7 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
     tab.helper_loras_panel.grid_remove()
     # VIDEO-LORA-LTX25: one LTX-2 LoRA; shown only for a workflow version that takes it.
     tab.ltx_lora_panel = LtxLoraPanel(adv, on_change=tab._refresh_workspace_summary)
-    tab.ltx_lora_panel.grid(row=9, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    tab.ltx_lora_panel.grid(row=10, column=0, columnspan=4, sticky="ew", pady=(0, 6))
     tab.ltx_lora_panel.grid_remove()
     svd_row = ttk.Frame(adv, style="Panel.TFrame")
     svd_row.grid(row=9, column=0, columnspan=4, sticky="ew", pady=(0, 6))

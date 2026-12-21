@@ -142,10 +142,41 @@ def available_ltx_loras(resolver: Any = None) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda row: (not row["fits"], row["name"].lower()))
 
 
-def _decide(name: str, resolver: Callable[[str], KleinLoraDecision] | None) -> KleinLoraDecision:
+_LORA_SUFFIXES = (".safetensors", ".pt", ".pth", ".ckpt", ".bin")
+
+
+def _lookup_key(name: str) -> str:
+    """The registry's key for a LoRA name: the path below the loras folder without its file extension."""
+
+    lowered = name.lower()
+    for suffix in _LORA_SUFFIXES:
+        if lowered.endswith(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
+def _decide(
+    name: str, resolver: Callable[[str], KleinLoraDecision] | None
+) -> tuple[KleinLoraDecision, str]:
+    """The fit decision for the typed or picked ``name`` and the ComfyUI ``lora_name`` to run.
+
+    The registry is asked with the name as it keys it (no extension); the file name kept is the one ComfyUI lists
+    (extension and subfolder), taken from the record the lookup found.  A resolver that is only a callable (no record
+    to read) keeps the name as given."""
+
+    from src.assets import AssetKind
+
+    key = _lookup_key(name)
     if resolver is None:
         resolver = RegistryLoraResolver(rule=LTX2_RULE)
-    return resolver(name)
+    decide = getattr(resolver, "decide", None)
+    if not callable(decide):
+        return resolver(key), name
+    decision, record = decide(key)
+    location = next(
+        (loc for loc in getattr(record, "locations", ()) or () if loc.kind is AssetKind.LORA), None
+    )
+    return decision, (_file_name(location) if location is not None else "") or name
 
 
 def _strength(label: str, raw: Any) -> float:
@@ -196,7 +227,7 @@ def resolve_ltx_loras(
         if not lora:
             raise ValueError("Choose a LoRA file.")
         strength = _strength(lora, slot.get("strength"))
-        decision = _decide(lora, resolver)
+        decision, file_name = _decide(lora, resolver)
         if decision.status is not KleinLoraStatus.COMPATIBLE:
             raise ValueError(
                 f"LoRA '{lora}' is not used: {decision.reason}. Only LoRAs made for LTX-2 or LTX-2.5 are "
@@ -204,7 +235,7 @@ def resolve_ltx_loras(
             )
         frozen.append(
             {
-                "name": lora,
+                "name": file_name,
                 "strength": strength,
                 "sha256": decision.sha256,
                 "evidence_source": decision.evidence_source,

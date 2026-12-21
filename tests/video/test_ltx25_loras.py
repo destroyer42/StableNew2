@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import json
+import struct
 from types import SimpleNamespace
 
 import pytest
 
+from src.assets import AssetRegistry
 from src.image_backends.forge_klein_lora import (
     KleinLoraDecision,
     KleinLoraStatus,
+    RegistryLoraResolver,
     classify_lora_fit,
 )
 from src.video.ltx25_loras import (
@@ -16,6 +20,7 @@ from src.video.ltx25_loras import (
     LTX25_LORA_VERSIONS,
     accepts_ltx_loras,
     apply_ltx_loras,
+    available_ltx_loras,
     ltx_lora_file_issues,
     resolve_ltx_loras,
     unlisted_ltx_lora_files,
@@ -127,3 +132,66 @@ def test_file_checks(tmp_path) -> None:
     info = {"LoraLoaderModelOnly": {"input": {"required": {"lora_name": [["a.safetensors"]]}}}}
     assert unlisted_ltx_lora_files(good, info) == ()
     assert unlisted_ltx_lora_files([{"name": "b.safetensors"}], info) == ("b.safetensors",)
+
+
+# --- the real registry, a synthetic LoRA folder (no fakes on the lookup path) ----------------------
+
+
+def _write_lora(root, relative: str, base: str) -> None:
+    path = root / "models" / "Lora" / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = {
+        "w": {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]},
+        "__metadata__": {"ss_base_model_version": base},
+    }
+    blob = json.dumps(header).encode()
+    path.write_bytes(struct.pack("<Q", len(blob)) + blob + relative.encode()[:4].ljust(4, b"\0"))
+
+
+def _real_resolver(tmp_path) -> RegistryLoraResolver:
+    _write_lora(tmp_path, "sub/style.safetensors", "LTX-2")
+    _write_lora(tmp_path, "flat.safetensors", "ltx2_distilled")
+    _write_lora(tmp_path, "wan.safetensors", "Wan 2.2")
+    registry = AssetRegistry(tmp_path, cache_path=tmp_path / "cache.json")
+    return RegistryLoraResolver(registry, rule=LTX2_RULE)
+
+
+@pytest.mark.parametrize(
+    "typed", ["sub/style.safetensors", "sub\\style.safetensors", "sub/style", "SUB/Style"]
+)
+def test_a_picked_or_typed_name_resolves_through_the_real_registry(tmp_path, typed: str) -> None:
+    spec = SPECS[("ltx25_distilled_i2v_v1", "1.3.0")]
+    frozen = resolve_ltx_loras(spec, [{"name": typed, "strength": 0.6}], _real_resolver(tmp_path))
+    assert frozen
+    assert frozen[0]["name"] == "sub/style.safetensors"  # the file ComfyUI lists, extension kept
+    assert len(frozen[0]["sha256"]) == 64 and frozen[0]["evidence_source"]
+
+
+def test_a_typed_bare_name_resolves_to_its_comfy_file(tmp_path) -> None:
+    spec = SPECS[("ltx25_distilled_i2v_v1", "1.3.0")]
+    frozen = resolve_ltx_loras(spec, [{"name": "flat"}], _real_resolver(tmp_path))
+    assert frozen and frozen[0]["name"] == "flat.safetensors"
+
+
+def test_real_registry_still_refuses_other_families_and_unknown_files(tmp_path) -> None:
+    spec = SPECS[("ltx25_distilled_i2v_v1", "1.3.0")]
+    resolver = _real_resolver(tmp_path)
+    with pytest.raises(ValueError, match="is not used"):
+        resolve_ltx_loras(spec, [{"name": "wan.safetensors"}], resolver)
+    with pytest.raises(ValueError, match="is not used"):
+        resolve_ltx_loras(spec, [{"name": "missing.safetensors"}], resolver)
+
+
+def test_every_listed_picker_name_is_accepted_when_it_fits(tmp_path) -> None:
+    spec = SPECS[("ltx25_distilled_i2v_v1", "1.3.0")]
+    resolver = _real_resolver(tmp_path)
+    rows = available_ltx_loras(resolver)
+    assert {row["name"] for row in rows} == {
+        "sub/style.safetensors",
+        "flat.safetensors",
+        "wan.safetensors",
+    }
+    for row in rows:
+        if row["fits"]:
+            frozen = resolve_ltx_loras(spec, [{"name": row["name"]}], resolver)
+            assert frozen and frozen[0]["name"] == row["name"]
