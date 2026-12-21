@@ -1,5 +1,7 @@
 # PR-IMG-BACKEND-QUAL-100 — Forge vs. ComfyUI Still-Image Qualification
 
+**2026-12-21.** Per-family gap survey and the order to move image work to ComfyUI: [COMFY-FIRST](../../work_packages/COMFY-FIRST_gap_survey.md).
+
 **2026-11-22 update.** The owner resolved the device-loss fault by forcing PCIe Gen4 ([DIAG-GPU-160](../Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md)). The evidence and qualification disposition below record the original work.
 
 ## Decision and limits

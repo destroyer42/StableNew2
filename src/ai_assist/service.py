@@ -43,6 +43,7 @@ from src.ai_assist.host import (
     read_host_memory,
 )
 from src.ai_assist.image_review import parse_image_review, review_suggestion
+from src.ai_assist.mac_preview import MacConsent, MacOffer
 from src.ai_assist.manifests import (
     ModelRegistry,
     RuntimeManifest,
@@ -361,6 +362,8 @@ class AiAssistService:
         on_done: Callable[[AssistOutcome], None],
         *,
         one_off: RemoteApproval | None = None,
+        mac: MacOffer | None = None,
+        confirmed: bool = False,
     ) -> Submission:
         """Admit synchronously; run on a tracked non-daemon worker. ``on_done`` is called only for an accepted request.
 
@@ -369,7 +372,9 @@ class AiAssistService:
 
         token = AiCancelToken()
         admitted = (
-            self._admit(request, token) if one_off is None else self._admit(request, token, one_off)
+            self._admit(request, token)
+            if one_off is None and mac is None and not confirmed
+            else self._admit(request, token, one_off, mac, confirmed)
         )
         if isinstance(admitted, AssistOutcome):
             return Submission(False, self._record(request, admitted, None))
@@ -521,12 +526,23 @@ class AiAssistService:
         request: AssistRequest,
         token: AiCancelToken,
         one_off: RemoteApproval | None = None,
-    ) -> AssistOutcome | Verification | RemoteSettings:
+        mac: MacOffer | None = None,
+        confirmed: bool = False,
+    ) -> AssistOutcome | Verification | RemoteSettings | MacConsent:
         with self._lock:
             if self._closed:
                 return AssistOutcome(OutcomeCode.UNAVAILABLE, request.request_id, "service_closed")
             if self._active is not None or (self._worker is not None and self._worker.is_alive()):
                 return AssistOutcome(OutcomeCode.BUSY, request.request_id, "another_request_active")
+            if mac is not None or confirmed or request.request_id.startswith("mac-pilot-"):
+                if self.remote is not None and mac is not None and one_off is None:
+                    consent = self.remote.mac.admit(mac, request, confirmed, token)
+                    if consent is not None:
+                        self._reserve(request, token)
+                        return consent
+                return AssistOutcome(
+                    OutcomeCode.INVALID_REQUEST, request.request_id, "mac_consent_required"
+                )
             settings = self.remote.settings() if self.remote is not None else RemoteSettings()
             if one_off is not None:
                 if not (settings.preferred and one_off in settings.approvals):
@@ -543,10 +559,15 @@ class AiAssistService:
                     return refusal
             admitted = settings if settings.preferred else self._admit_local(request)
             if not isinstance(admitted, AssistOutcome):
-                self._active = (request.request_id, token)
-                if self._look is not None:
-                    self._look.cancel()  # the owner's ask goes first; the look is asked again later
+                if self.remote is not None:
+                    self.remote.mac.deselect()
+                self._reserve(request, token)
             return admitted
+
+    def _reserve(self, request: AssistRequest, token: AiCancelToken) -> None:
+        self._active = (request.request_id, token)
+        if self._look is not None:
+            self._look.cancel()  # the owner's ask goes first; the look is asked again later
 
     @staticmethod
     def _still_wanted(request: AssistRequest) -> bool:
@@ -649,7 +670,7 @@ class AiAssistService:
         self,
         request: AssistRequest,
         token: AiCancelToken,
-        admitted: Verification | RemoteSettings,
+        admitted: Verification | RemoteSettings | MacConsent,
         one_off: bool = False,
     ) -> AssistOutcome:
         try:
@@ -662,39 +683,76 @@ class AiAssistService:
             with self._lock:
                 self._active = None
 
+    def _execute_mac(self, consent: MacConsent) -> AssistOutcome:
+        """One attempt only. No local fallback, refusal resend, repair or raw output detail."""
+        assert self.remote is not None
+        request = consent.offer.request
+        profile = consent.offer.profile
+        details = {
+            "provider": "remote",
+            "worker": profile.worker,
+            "trust_tier": TRUST_PREVIEW,
+            "model_sha256": profile.digest,
+            "model_name": profile.model,
+            "runtime_build_id": f"mac-ollama-{profile.build_sha256}",
+            "fallback": False,
+            "attempts": 1,
+        }
+        result = self.remote.run(consent, request, consent.token, self._limits, self._sampling)
+        code, reason, suggestion = result.code, result.reason, None
+        if code is None:
+            validated = validate_output(result.stdout, request)
+            code, reason, suggestion = validated.code, validated.reason, validated.suggestion
+        outcome = AssistOutcome(
+            code,
+            request.request_id,
+            reason,
+            suggestion=suggestion,
+            elapsed_ms=result.elapsed_ms,
+            details=details,
+            mac_consent=consent,
+        )
+        outcome = self.remote.validate_delivery(outcome, final=False)
+        return self._record(request, outcome, None, len(result.stdout) or None)
+
     def _execute_remote(
         self,
         request: AssistRequest,
         token: AiCancelToken,
-        settings: RemoteSettings,
+        settings: RemoteSettings | MacConsent,
         one_off: bool = False,
         look_keep_alive: int | None = None,
     ) -> AssistOutcome:
-        assert self.remote is not None
-        look: dict[str, Any] = (
-            {} if look_keep_alive is None else {"background": True, "keep_alive": look_keep_alive}
-        )
-        identity = settings.approval
-        if identity is None:
-            outcome = AssistOutcome(
-                OutcomeCode.INTEGRITY_FAILED,
-                request.request_id,
-                "remote_approval_required",
-                details={"provider": "remote"},
-            )
-            return self._record(request, outcome, None)
-        details = {
-            "provider": "remote",
-            "trust_tier": TRUST_PREVIEW,
-            "model_sha256": identity.digest,
-            "model_name": identity.model,
-            "runtime_build_id": f"ollama-{identity.version}",
-            "fallback": False,
-        }
-        if one_off:
-            details["one_off"] = True
-        review = request.kind is SuggestionKind.IMAGE_REVIEW
+        details: dict[str, Any] = {"provider": "remote"}
         try:
+            if isinstance(settings, MacConsent):
+                return self._execute_mac(settings)
+            assert self.remote is not None
+            look: dict[str, Any] = (
+                {}
+                if look_keep_alive is None
+                else {"background": True, "keep_alive": look_keep_alive}
+            )
+            identity = settings.approval
+            if identity is None:
+                outcome = AssistOutcome(
+                    OutcomeCode.INTEGRITY_FAILED,
+                    request.request_id,
+                    "remote_approval_required",
+                    details={"provider": "remote"},
+                )
+                return self._record(request, outcome, None)
+            details = {
+                "provider": "remote",
+                "trust_tier": TRUST_PREVIEW,
+                "model_sha256": identity.digest,
+                "model_name": identity.model,
+                "runtime_build_id": f"ollama-{identity.version}",
+                "fallback": False,
+            }
+            if one_off:
+                details["one_off"] = True
+            review = request.kind is SuggestionKind.IMAGE_REVIEW
             attempts, elapsed_ms, first_reason = 0, 0, ""
             while True:
                 attempts += 1
@@ -704,6 +762,7 @@ class AiAssistService:
                     token,
                     self._limits,
                     _sampling_for(request, self._sampling),
+                    revision=settings.revision,
                     retry_reason=first_reason,
                     one_off=one_off,
                     **look,
@@ -746,7 +805,7 @@ class AiAssistService:
             with self._lock:
                 if token.cancelled:
                     code, reason, suggestion = OutcomeCode.CANCELLED, "request_cancelled", None
-                elif not self.remote.permits(identity, one_off):
+                elif not self.remote.permits(identity, one_off, settings.revision):
                     code, reason, suggestion = (
                         OutcomeCode.INTEGRITY_FAILED,
                         "remote_identity_mismatch",
@@ -770,6 +829,7 @@ class AiAssistService:
                 elapsed_ms=elapsed_ms,
                 details=details,
                 runtime_detail=detail,
+                remote_revision=settings.revision,
             )
             return self._record(
                 request, outcome, None, len(result.stdout) if result.stdout else None
@@ -799,7 +859,7 @@ class AiAssistService:
                     ),
                     None,
                 )
-            if self.remote.settings().approval != settings.approval:
+            if self.remote.settings() != settings:
                 return self._record(
                     request,
                     AssistOutcome(
@@ -814,7 +874,7 @@ class AiAssistService:
         fallback = {"provider": "local", "fallback": True, "fallback_reason": "remote_disconnected"}
         if isinstance(admitted, AssistOutcome):
             return self._record(request, replace(admitted, details=fallback), None)
-        self.remote.set_active(RemoteState.LOCAL_FALLBACK)
+        self.remote.set_active(RemoteState.LOCAL_FALLBACK, settings.revision)
         return self._execute(request, token, admitted, fallback=fallback)
 
     def _execute(

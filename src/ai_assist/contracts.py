@@ -11,10 +11,13 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from src.ai_assist import next_test_frame
 from src.ai_assist.review_terms import CATEGORIES, MAX_ANSWER_FINDINGS, REGIONS
+
+if TYPE_CHECKING:
+    from src.ai_assist.mac_preview import MacConsent
 
 SUGGESTION_SCHEMA_ID = "ai_assist.suggestion/1"
 
@@ -994,6 +997,8 @@ class AssistOutcome:
     elapsed_ms: int = 0
     details: dict[str, Any] = field(default_factory=dict)
     runtime_detail: RuntimeDetail | None = field(default=None, repr=False, compare=False)
+    remote_revision: tuple[int, int] | None = field(default=None, repr=False, compare=False)
+    mac_consent: MacConsent | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if (self.code is OutcomeCode.SUGGESTION) != (self.suggestion is not None):

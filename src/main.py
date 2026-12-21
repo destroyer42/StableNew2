@@ -384,7 +384,23 @@ def _update_window_webui_manager(window, webui_manager: WebUIProcessManager) -> 
                 if outage is not None and callable(set_outage):
                     set_outage(outage.snapshot)
 
-                def start_connection_op(op_name: str, work, on_result, on_error, on_started=None) -> bool:
+                # BACKEND-STATUS-TRUE: the bar shows the real Forge/ComfyUI state, read from what the app holds.
+                if hasattr(status_bar, "attach_backend_status_source"):
+                    from src.controller.backend_status import BackendStatusSource
+
+                    status_bar.attach_backend_status_source(
+                        BackendStatusSource(
+                            connection_controller=connection_controller,
+                            webui_manager_getter=lambda: getattr(
+                                controller, "webui_process_manager", None
+                            ),
+                            outage_snapshot_getter=getattr(outage, "snapshot", None),
+                        )
+                    )
+
+                def start_connection_op(
+                    op_name: str, work, on_result, on_error, on_started=None
+                ) -> bool:
                     """Start one bounded WebUI connection operation off Tk, unless one is running."""
                     nonlocal connection_op_in_flight
                     if connection_op_in_flight:
@@ -480,6 +496,9 @@ def _update_window_webui_manager(window, webui_manager: WebUIProcessManager) -> 
 
                     def _launch_failed(exc: Exception) -> None:
                         logging.warning(f"Failed to launch WebUI: {exc}")
+                        note_failure = getattr(connection_controller, "note_start_failure", None)
+                        if callable(note_failure):
+                            note_failure(str(exc))
                         sync_state(WebUIConnectionState.ERROR)
 
                     try:
@@ -504,6 +523,9 @@ def _update_window_webui_manager(window, webui_manager: WebUIProcessManager) -> 
 
                     def _retry_failed(exc: Exception) -> None:
                         logging.warning(f"Failed to retry WebUI connection: {exc}")
+                        note_failure = getattr(connection_controller, "note_start_failure", None)
+                        if callable(note_failure):
+                            note_failure(str(exc))
                         sync_state(WebUIConnectionState.ERROR)
 
                     try:
