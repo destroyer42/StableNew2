@@ -285,7 +285,13 @@ def build_video_stage_timings(
             socket_times = _stage_seconds_from_arrivals(
                 graph, labels, node_arrivals, _history_cached(messages), history_entry
             )
-        except Exception as exc:  # noqa: BLE001 - the job never depends on this record
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            IndexError,
+        ) as exc:  # the job never depends on this
             logger.warning("Node times from the progress socket could not be worked out: %s", exc)
             socket_times = _SocketTimes.none(
                 "node times from the progress socket could not be worked out"

@@ -277,15 +277,12 @@ class ComfyPromptProgress:
         wait covers the few milliseconds the server may take to hand it over.
         """
 
-        try:
+        self.poll()  # never raises
+        for _ in range(int(grace_seconds / step_seconds) + 1):
+            if self._stream is None or self._started_at is None or self._ended_at is not None:
+                break
+            self._sleep(step_seconds)
             self.poll()
-            for _ in range(int(grace_seconds / step_seconds) + 1):
-                if self._stream is None or self._started_at is None or self._ended_at is not None:
-                    break
-                self._sleep(step_seconds)
-                self.poll()
-        except Exception as exc:  # noqa: BLE001 - never stops the job
-            logger.debug("Last read of the ComfyUI progress socket failed: %s", exc)
 
     def arrivals(self) -> NodeArrivals:
         """When this prompt's node events were read, for the stage timing record."""
