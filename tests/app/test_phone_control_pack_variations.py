@@ -199,7 +199,7 @@ def test_a_pack_without_its_own_limit_runs_as_many_as_the_desktop_takes(site):
 
 def test_the_slots_are_published_only_for_a_gateway_with_the_feature(site):
     matrix_pack(site)
-    plain, varied = section_sources(site.context)
+    plain, varied, _fit = section_sources(site.context)
 
     assert (plain.without, plain.feature) == (VARIATIONS_FEATURE, "")
     assert (varied.feature, varied.without) == (VARIATIONS_FEATURE, "")
