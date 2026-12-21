@@ -1339,14 +1339,12 @@ class WebUIProcessManager:
         except Exception:
             self._last_exit_code = None
         finally:
-            self.display_facts.ended(stopping=self._stopping, exit_code=self._last_exit_code)
             if self._stopping:
                 self._last_exit_cause = None
-                logger.info(
-                    "WebUI process stopped by StableNew (exit code %s)", self._last_exit_code
-                )
+                logger.info("WebUI process stopped by StableNew (exit code %s)", self._last_exit_code)
             else:
                 self._log_process_crash_tail(self._last_exit_code)
+            self.display_facts.ended(stopping=self._stopping, exit_code=self._last_exit_code)
             self._process = None
             self._pid = None
             self._owns_process = False
