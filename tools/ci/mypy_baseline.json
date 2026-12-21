@@ -80,7 +80,7 @@
     "src/gui/views/photo_optimize_scope.py": 53,
     "src/gui/views/photo_optimize_tab_frame_v2.py": 31,
     "src/gui/views/pipeline_tab_frame_v2.py": 3,
-    "src/gui/views/prompt_tab_frame_v2.py": 52,
+    "src/gui/views/prompt_tab_frame_v2.py": 50,
     "src/gui/views/review_tab_frame_v2.py": 7,
     "src/gui/views/stage_cards_panel_v2.py": 1,
     "src/gui/views/svd_tab_frame_v2.py": 1,

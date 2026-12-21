@@ -28,6 +28,7 @@ from typing import Any
 from src.app.phone_control.plan import ControlContext, Section, SectionSource
 from src.app.review_gateway_protocol import encode_json
 from src.app.site_pack_catalog import pack_digest
+from src.conditioning.controlnet import convert_legacy_slot
 from src.pipeline.matrix_expansion_plan import (
     MatrixExpansionPlan,
     matrix_randomizer_limit_hint,
@@ -217,11 +218,9 @@ def page_row(index: int, row: PackRow, words: tuple[str, str]) -> dict[str, Any]
 def unit_lines(row: PackRow) -> list[dict[str, Any]]:
     """The row's ControlNet units as the phone shows them read only: type, model, weight and the picture's file name."""
 
-    raw: list[Any] = []
-    if isinstance(row.controlnet_units, dict):
-        raw = list(row.controlnet_units.get("units") or [])
-    elif isinstance(row.conditioning, dict):
-        raw = [{**row.conditioning, "modality": "openpose"}]
+    # POSE-UI-ONE-PICKER: the PC editor turns a legacy OpenPose value into a pose unit; the phone shows the same list.
+    declaration, _converted = convert_legacy_slot(row.conditioning, row.controlnet_units)
+    raw: list[Any] = list(declaration.get("units") or []) if isinstance(declaration, dict) else []
     found: list[dict[str, Any]] = []
     for unit in raw[:3]:
         if not isinstance(unit, dict):

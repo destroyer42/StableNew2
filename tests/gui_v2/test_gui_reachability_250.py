@@ -23,7 +23,7 @@ def no_asset_scan_in_presentation_tests(monkeypatch):
     # Geometry and artifact tests need no model library. Keep Tk teardown free
     # of unrelated asset worker callbacks; conditioning has its own injected tests.
     monkeypatch.setattr(
-        "src.gui.widgets.openpose_picker_panel.OpenPosePickerPanel.refresh_library",
+        "src.gui.widgets.controlnet_units_panel.ControlNetUnitsPanel.refresh_library",
         lambda self: None,
     )
 
