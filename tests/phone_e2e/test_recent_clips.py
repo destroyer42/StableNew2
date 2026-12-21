@@ -40,14 +40,14 @@ def listed_once_and_asked_again(phone, gateway, heading: str) -> None:
     phone.reload()  # kept on the phone
     expect(hook(phone, "create.recent-row")).to_have_count(1)
     hook(phone, "create.recent-again").click()
-    expect(phone.get_by_role("heading", name=heading)).to_be_visible()
+    expect(phone.locator("#sheet h2")).to_contain_text(heading)
 
 
 def test_a_made_clip_is_listed_and_asked_again(phone, gateway) -> None:
     gateway.publish("one")
     publish_engines(gateway)
     paired(phone, gateway)
-    phone.get_by_role("button", name="Review all (1)").click()
+    hook(phone, "inbox.review-all").click()
     open_action(phone, "Make clip")
     admit(phone, gateway, "make_video", "Make a video")
     listed_once_and_asked_again(phone, gateway, "Make a clip")
@@ -57,7 +57,7 @@ def test_a_continued_clip_is_listed_and_asked_again(phone, gateway) -> None:
     publish_clip(gateway)
     publish_engines(gateway)
     paired(phone, gateway)
-    phone.get_by_role("button", name="Review all (1)").click()
+    hook(phone, "inbox.review-all").click()
     open_action(phone, "Continue clip")
     wait_for(lambda: len(actions(gateway, "prepare")) == 1, what="the opening prepare", page=phone)
     # The opening prepare is answered by the PC like any other; the owner's own is the newest.
@@ -69,7 +69,7 @@ def test_a_clip_made_again_is_listed_once_however_often_it_is_asked(phone, gatew
     publish_clip(gateway)
     publish_engines(gateway)
     paired(phone, gateway)
-    phone.get_by_role("button", name="Review all (1)").click()
+    hook(phone, "inbox.review-all").click()
     for _ in range(2):
         open_action(phone, "Again with changes")
         admit(phone, gateway, "rerun_clip", "Again with changes")
