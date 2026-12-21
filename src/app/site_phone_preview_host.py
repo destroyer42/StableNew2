@@ -80,7 +80,11 @@ def _saved_checkpoints() -> list[Any]:
 
     try:
         records = AssetRegistry().cached_snapshot().records_for(AssetKind.CHECKPOINT)
-    except (OSError, ValueError, TypeError):  # no readable saved inventory simply means no fallback list
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+    ):  # no readable saved inventory simply means no fallback list
         return []
     names: dict[str, Any] = {}
     for record in records:

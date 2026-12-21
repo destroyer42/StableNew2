@@ -141,7 +141,8 @@ class RuntimeHandoffGate:
         if self._incident is not None and not own:
             self.forget()  # released elsewhere
         if self._queue.is_webui_held() and not own:
-            return NOT_APPLICABLE  # an outage or startup hold: its own recovery and fresh-proof release apply
+            if not (allow_launch and self._adopt_startup_hold()):
+                return NOT_APPLICABLE  # an outage or startup hold: its own recovery and fresh-proof release apply
         has_candidate, target = self._next_target()
         if target is None:
             if own and not has_candidate:
@@ -173,6 +174,27 @@ class RuntimeHandoffGate:
         if not allow_launch:
             return LAUNCH_NEEDED
         return self._cold_start(target)
+
+    def _adopt_startup_hold(self) -> bool:
+        """PHONE-MODEL-LIST-NO-FORGE: take over the restart's ``startup_unverified`` hold when nothing can ever prove it.
+
+        That hold is released only by a fresh readiness probe, and nothing launches WebUI for it. When StableNew
+        releases the WebUI it started (a ComfyUI job took the GPU seconds later) the endpoint stays free, so a picture
+        job waited forever. When the next job needs WebUI and a managed launch is allowed (the endpoint is free), the
+        startup hold is released and this gate applies its own cold-start hold, which a proven launch releases.
+        """
+
+        try:
+            info = self._queue.webui_hold_info()
+        except (OSError, RuntimeError, AttributeError):  # a queue double without the hold API
+            return False
+        if not info or info.get("reason") != "startup_unverified":
+            return False
+        _, target = self._next_target()
+        if target is None:
+            return False
+        assessment, _ = self._handoff.assess(target)
+        return assessment.state is AssessmentState.COLD and self._queue.release_webui_dispatch()
 
     def _paused(self) -> bool:
         try:
