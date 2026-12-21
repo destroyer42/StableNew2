@@ -1,7 +1,7 @@
 # StableNew task map
 
 Read the relevant `docs/Subsystems/` record before edits.
-Modules, or a file named without its folder: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.md).
+Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.md).
 `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`
 
 ## Start here by task
@@ -22,12 +22,12 @@ Modules, or a file named without its folder: run `tools/generate_code_map.py`. S
 | ControlNet, ADetailer | `src/conditioning/`, `src/pipeline/controlnet_compile.py`, `adetailer_contract.py` |
 | WebUI process, GPU loss | `docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`; `webui_process_manager.py`, `gpu_loss_coordinator.py`, [fault drills](runbooks/fault_drills.md) |
 | Video [adapters](work_packages/VIDEO-ADAPT_unified_video.md) | `docs/Subsystems/Video/VIDEO_PIPELINE.md`; `src/video/workflow_catalog.py` → `video_workflow_njr_builder.py`; `comfy_progress.py`; [timing](work_packages/MATRIX-M5_video_stage_timings.md); [LTX-2.5 LoRA](work_packages/VIDEO-LORA-LTX25_ltx25_lora.md) |
-| Storyboards, sequences | `docs/Subsystems/Video/STORYBOARDS.md`, [prompt or motion takes](work_packages/STORY-MIX_prompt_and_motion_takes.md); `video_sequence_controller.py`, `storyboard_tree.py` |
+| Storyboards | `docs/Subsystems/Video/STORYBOARDS.md`, [prompt or motion takes](work_packages/STORY-MIX_prompt_and_motion_takes.md); `video_sequence_controller.py`, `storyboard_tree.py` |
 | Video evaluation, clip recipes | `docs/runbooks/video_eval_kit.md`; `video_eval_catalog.py`, `clip_recipe_library.py` |
 | Motion Library, driving video | `docs/Subsystems/Video/MOTION_LIBRARY.md`; `src/video/motion_library/`, `motion_conversion/`, `motion_alignment.py` |
 | Movie Clips assembly | `src/controller/movie_clips_submission_service.py` → `movie_assembly_engine.py` |
 | Generation profiles, defaults | `src/generation_profiles/` → `generation_profile_controller.py` |
-| Characters, their steps | `src/generation_profiles/characters.py`, `src/characters/step_runs.py` → `src/gui/views/character_training_frame.py` |
+| Characters, steps | `src/generation_profiles/characters.py`, `src/characters/step_runs.py` → `src/gui/views/character_training_frame.py` |
 | Artifacts, replay, history | `src/pipeline/artifact_contract.py`, `replay_engine.py`, `src/history/` |
 | Iterate or compare from History | `src/gui/controllers/history_iterate_service.py`, `history_compare_service.py` |
 | Review, reprocess, Photo Optimize | `docs/Subsystems/GUI/PHOTO_REVIEW_REPROCESS.md`; `src/review/`, `src/controller/review_batch_service.py`, `src/photo_optimize/`; [FQ](work_packages/FACE-QUALITY_check.md) |
@@ -39,7 +39,7 @@ Modules, or a file named without its folder: run `tools/generate_code_map.py`. S
 | Tests, CI, ratchets | `docs/Subsystems/Testing/TESTING_AND_CI.md`; `tools/ci/run_pr_gate.py`, `.github/workflows/ci.yml` |
 | Qualification (operator-only) | `tools/qualification/`, `tools/acceptance/`, [campaign](runbooks/qual_system_840.md) |
 | Host re-baseline (operator-only) | `tools/qualification/limits_item5/`; [runbook](assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md) item 5 |
-| Identity screen (operator-only) | `tools/qualification/ident_screen/`, `qwen_edit_graph.py`; [design](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md); edit screen (proposed): [MODEL-EDIT-800](work_packages/MODEL-EDIT-800_qwen_image_edit_evaluation.md) |
+| Identity screen (operator-only) | `tools/qualification/ident_screen/`, `qwen_edit_graph.py`; [design](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md); edits (proposed): [MODEL-EDIT-800](work_packages/MODEL-EDIT-800_qwen_image_edit_evaluation.md) |
 | Limit records (never read by `src/`) | `tools/diagnostics/limit_records.py` |
 
 ## Controller decomposition
@@ -53,4 +53,4 @@ Ratcheted controllers may only shrink.
 `AGENTS.md`, `STATUS.md`, this map, then the relevant section of `docs/ARCHITECTURE_v2.6.md` and
 `docs/StableNew_Coding_and_Testing_v2.6.md`; open: [roadmap](roadmap/ROADMAP.md)
 ([video](roadmap/packages-video.md), [audit](roadmap/packages-audit.md), [phone](roadmap/packages-phone.md); research:
-[1](roadmap/research/video_pathway.md) [2](roadmap/research/video_64gb.md) [3](roadmap/research/repo_audit.md) [4](roadmap/research/phone_redesign.md) [5](roadmap/research/token_use.md) [6](roadmap/research/job_database_trim.md) [7](roadmap/research/phone_upload.md)). Git history: last resort.
+[1](roadmap/research/video_pathway.md) [2](roadmap/research/video_64gb.md) [3](roadmap/research/repo_audit.md) [4](roadmap/research/phone_redesign.md) [5](roadmap/research/token_use.md) [6](roadmap/research/job_database_trim.md) [7](roadmap/research/phone_upload.md) [8](roadmap/research/settings_only_tests.md)). Git history: last resort.
