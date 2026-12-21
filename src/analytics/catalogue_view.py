@@ -179,7 +179,7 @@ class Column:
 @dataclass
 class TableView:
     columns: tuple[Column, ...]
-    rows: list[dict[str, str]] = field(default_factory=list)
+    rows: list[dict[str, Any]] = field(default_factory=list)
     sort_key: str = ""
     descending: bool = False
 
@@ -272,7 +272,7 @@ def table_for(doc: dict[str, Any], name: str, *, area: str = "") -> TableView:
         if area and rec.get("area") != area:
             continue
         row = {c.key: _cell(rec.get(c.key), c.numeric) for c in columns}
-        row["_raw"] = rec  # type: ignore[assignment]  # sorting uses the raw number
+        row["_raw"] = rec  # sorting uses the raw number
         rows.append(row)
     return TableView(columns, rows)
 

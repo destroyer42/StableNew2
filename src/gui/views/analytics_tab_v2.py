@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import tkinter as tk
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from tkinter import ttk
 from typing import Any
@@ -250,7 +251,7 @@ class TablePane(ttk.Frame):
         self.tree.configure(columns=[c.key for c in view.columns])
         for column in view.columns:
             self.tree.heading(
-                column.key, text=column.label, command=lambda k=column.key: self._sort_by(k)
+                column.key, text=column.label, command=partial(self._sort_by, column.key)
             )
             self.tree.column(
                 column.key, width=110 if column.numeric else 150, stretch=True, anchor="w"
@@ -473,7 +474,7 @@ class AnalyticsTabFrameV2(ttk.Frame):
         for pane in (models, ratings, timings):
             pane.set_detail_callback(detail_var.set)
         for widget in (host, wc):
-            widget.bind("<<ComboboxSelected>>", lambda _e, a=area: self._redraw_area(a))
+            widget.bind("<<ComboboxSelected>>", partial(self._on_filter, area))
         text.trace_add("write", lambda *_: self._redraw_area(area))
         state.update(
             chart=chart,
@@ -487,6 +488,9 @@ class AnalyticsTabFrameV2(ttk.Frame):
             detail=detail_var,
         )
         self._area[area] = state
+
+    def _on_filter(self, area: str, _event: object = None) -> None:
+        self._redraw_area(area)
 
     def _build_matrix(self, frame: ttk.Frame) -> None:
         bar = ttk.Frame(frame)
