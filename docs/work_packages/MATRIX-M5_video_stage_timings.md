@@ -1,23 +1,25 @@
-# MATRIX-M5: video time by stage from ComfyUI /history
+# MATRIX-M5: video time by stage
 
 Status: open
 
-Code: `src/video/stage_timings.py`. Written by `ComfyWorkflowBackend` into the same provenance as the other video
-provenance (manifest, container metadata, `backend_metadata`) under `video_stage_timings`. Old jobs lack the key and
-read as absent. No new ComfyUI request: it reads the history entry the backend already waited for.
+Code: `src/video/stage_timings.py`; `ComfyWorkflowBackend` writes it as `video_stage_timings` into the video provenance
+(manifest, container metadata, `backend_metadata`). Old jobs lack the key. No new ComfyUI request or connection.
 
-Record `video_stage_timings.v1`: `total_seconds`, `load_seconds`, `sampling_seconds` (map: `high_noise` / `low_noise`
-for a two-sampler graph such as Wan 2.2 A14B, `single` for one sampler, `pass_N` for more), `decode_seconds`,
-`finishing_seconds`, `cold_warm` (`cold` / `warm` / `partial`), `cached_node_count`, `reasons` (field -> why it is
-`None`). Nothing is estimated.
+Record `video_stage_timings.v1`: `total_seconds`, `load_seconds`, `sampling_seconds` (`high_noise`/`low_noise` for two
+samplers, `single`, or `pass_N`), `decode_seconds`, `finishing_seconds`, `cold_warm`, `cached_node_count`, `reasons`
+(field -> why `None`), `node_times_source`, `node_times_resolution_seconds`. Nothing is estimated. Stage map:
+`NODE_STAGE_MAP` (samplers; `*Loader*` -> load; VAE decode; save/combine/upscale/RIFE -> finishing).
 
-What the history holds: `status.messages` `execution_start`, `execution_cached` and `execution_success`
-(millisecond timestamps) and the graph in `prompt`. That gives the total and cold/warm (all loader nodes in the cached
-list = warm). A stock history has **no per-node durations**, so the per-stage seconds are `None` with a reason unless the
-entry also carries per-node `executing` events (`{"node", "timestamp"}`); then each node's time runs to the next event.
-Encode of PNG frames by StableNew happens outside ComfyUI and is not in this record.
+A stock `/history` has the total and cold/warm (`execution_start`/`cached`/`success`, ms) but **no per-node times**. Those
+come from per-node `executing` events in the history (`comfy_history`) or, since MATRIX-M5-NODE-TIMES, from the progress
+socket the display already holds open (`progress_socket`): `ComfyPromptProgress.arrivals()` keeps when each event of its
+own prompt was read (other prompts, and events before its start or after its end, never count).
 
-Stage map (one table, `NODE_STAGE_MAP`): samplers (`KSampler`, `KSamplerAdvanced`, `SamplerCustom`,
-`SamplerCustomAdvanced`) -> sampling; any class containing `Loader` -> load; `VAEDecode`/`VAEDecodeTiled` -> decode;
-`SaveImage`, `SaveVideo`, `CreateVideo`, `VHS_VideoCombine`, `SaveWEBM`, `SeedVR2TemporalChunk`, `RIFE VFI`,
-`ImageUpscaleWithModel` -> finishing. Experts are ordered by `start_at_step`.
+- Clocks: arrivals are StableNew's monotonic clock; the total, cold/warm and cached count stay ComfyUI's. They are never
+  added or subtracted. A node runs to the next arrival (the prompt's end for the last); a cached node sends no event.
+- Coarseness: the socket is read once per history poll (0.5 s plus the answer time) and once more when the history says
+  done (the end is sent first; up to 0.25 s grace). Under 1 s, so no extra reads. `node_times_resolution_seconds` is the
+  widest wait at a node boundary; a stalled loop shows there, not as a better time.
+- Gaps are `None` with a reason: socket not opened (it opens only for a job with a status line), dropped before the end,
+  start never seen, an output node with no event and not cached. No end alone: only the last node's stage.
+- Both new keys are optional in v1; `video_stage_timings_from_dict` reads old records (source `None`).

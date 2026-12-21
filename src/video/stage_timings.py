@@ -12,9 +12,12 @@ and the total plus the cold/warm evidence are still recorded.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 SCHEMA_VERSION = "video_stage_timings.v1"
 METADATA_KEY = "video_stage_timings"
@@ -44,6 +47,11 @@ NODE_STAGE_MAP: dict[str, str] = {
 }
 _SAMPLER_CLASSES = frozenset(c for c, s in NODE_STAGE_MAP.items() if s == STAGE_SAMPLING)
 
+# Where the per-node times came from (``node_times_source``).  Both are optional additions to ``video_stage_timings.v1``:
+# a reader of an older record sees neither key and treats the times as unknown, which they were.
+SOURCE_HISTORY = "comfy_history"  # per-node ``executing`` events in the history entry (ComfyUI's own milliseconds)
+SOURCE_SOCKET = "progress_socket"  # arrival times of the ``executing`` events on the progress socket (StableNew's clock)
+
 COLD = "cold"
 WARM = "warm"
 PARTIAL = "partial"
@@ -72,6 +80,12 @@ class VideoStageTimings:
     cached_node_count: int | None = None
     # field name -> why it is None
     reasons: Mapping[str, str] = field(default_factory=dict)
+    # Where load/sampling/decode/finishing came from, or None when they are unknown.  ``total_seconds`` is always
+    # ComfyUI's own; the socket's times are on a different clock and are never added to it or subtracted from it.
+    node_times_source: str | None = None
+    # Socket times only: the longest wait between two reads of the socket that brought one of this prompt's node
+    # events.  Each node boundary is therefore known to within about this much.
+    node_times_resolution_seconds: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -84,7 +98,66 @@ class VideoStageTimings:
             "cold_warm": self.cold_warm,
             "cached_node_count": self.cached_node_count,
             "reasons": dict(self.reasons),
+            "node_times_source": self.node_times_source,
+            "node_times_resolution_seconds": self.node_times_resolution_seconds,
         }
+
+
+def video_stage_timings_from_dict(record: Mapping[str, Any]) -> VideoStageTimings:
+    """Read a stored record, old or new: a key an older writer did not know is ``None``, an unknown key is ignored."""
+
+    def seconds(key: str) -> float | None:
+        value = record.get(key)
+        return (
+            None if isinstance(value, bool) or not isinstance(value, (int, float)) else float(value)
+        )
+
+    def text(key: str) -> str | None:
+        value = record.get(key)
+        return value if isinstance(value, str) else None
+
+    sampling = record.get("sampling_seconds")
+    reasons = record.get("reasons")
+    count = record.get("cached_node_count")
+    return VideoStageTimings(
+        schema=text("schema") or SCHEMA_VERSION,
+        total_seconds=seconds("total_seconds"),
+        load_seconds=seconds("load_seconds"),
+        sampling_seconds=tuple(
+            (str(k), None if isinstance(v, bool) or not isinstance(v, (int, float)) else float(v))
+            for k, v in (sampling.items() if isinstance(sampling, Mapping) else ())
+        ),
+        decode_seconds=seconds("decode_seconds"),
+        finishing_seconds=seconds("finishing_seconds"),
+        cold_warm=text("cold_warm"),
+        cached_node_count=count if isinstance(count, int) and not isinstance(count, bool) else None,
+        reasons={
+            str(k): str(v) for k, v in (reasons.items() if isinstance(reasons, Mapping) else ())
+        },
+        node_times_source=text("node_times_source"),
+        node_times_resolution_seconds=seconds("node_times_resolution_seconds"),
+    )
+
+
+@dataclass(frozen=True)
+class NodeArrivals:
+    """When each of one prompt's ``executing`` events reached StableNew on the progress socket.
+
+    All times are seconds on one local monotonic clock.  ``problem`` says why the capture cannot be trusted at all
+    (socket never opened, dropped, a message that could not be read, the start of the prompt never seen); the per-node
+    times are then not used.  ``ended_at`` is when the prompt's own end arrived; without it the last node has no end.
+    """
+
+    events: tuple[tuple[str, float], ...] = ()
+    started_at: float | None = None
+    ended_at: float | None = None
+    cached: frozenset[str] | None = None
+    resolution_seconds: float | None = None
+    problem: str | None = None
+
+    @classmethod
+    def unavailable(cls, reason: str) -> NodeArrivals:
+        return cls(problem=reason)
 
 
 def _graph(entry: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
@@ -130,8 +203,13 @@ def _expert_labels(graph: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
     return {nid: f"pass_{i + 1}" for i, (nid, _) in enumerate(samplers)}
 
 
-def build_video_stage_timings(history_entry: Mapping[str, Any] | None) -> VideoStageTimings:
-    """Build the record from one history entry.  Never raises; never touches the network."""
+def build_video_stage_timings(
+    history_entry: Mapping[str, Any] | None, node_arrivals: NodeArrivals | None = None
+) -> VideoStageTimings:
+    """Build the record from one history entry (and, when the history has no per-node times, the socket arrivals).
+
+    Never raises; never touches the network.
+    """
 
     reasons: dict[str, str] = {}
     if not isinstance(history_entry, Mapping):
@@ -180,7 +258,10 @@ def build_video_stage_timings(history_entry: Mapping[str, Any] | None) -> VideoS
     labels = _expert_labels(graph)
     load = decode = finishing = None
     per_expert: dict[str, float | None] = dict.fromkeys(labels.values())
+    source: str | None = None
+    resolution: float | None = None
     if len(events) >= 2 and end is not None and graph:
+        source = SOURCE_HISTORY
         events.sort(key=lambda e: e[0])
         sums: dict[str, float] = {}
         for i, (stamp, node) in enumerate(events):
@@ -199,8 +280,32 @@ def build_video_stage_timings(history_entry: Mapping[str, Any] | None) -> VideoS
         decode = round(sums.get(STAGE_DECODE, 0.0), 3)
         finishing = round(sums.get(STAGE_FINISHING, 0.0), 3)
         per_expert = {k: (None if v is None else round(v, 3)) for k, v in per_expert.items()}
+    elif node_arrivals is not None and graph:
+        try:
+            socket_times = _stage_seconds_from_arrivals(
+                graph, labels, node_arrivals, _history_cached(messages), history_entry
+            )
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            IndexError,
+        ) as exc:  # the job never depends on this
+            logger.warning("Node times from the progress socket could not be worked out: %s", exc)
+            socket_times = _SocketTimes.none(
+                "node times from the progress socket could not be worked out"
+            )
+        load, decode, finishing = socket_times.load, socket_times.decode, socket_times.finishing
+        per_expert = {**per_expert, **socket_times.experts}
+        reasons.update(socket_times.reasons)
+        if socket_times.used:
+            source = SOURCE_SOCKET
+            resolution = node_arrivals.resolution_seconds
     else:
         why = "history has no per-node timestamps (only execution_start/cached/success)"
+        if node_arrivals is None and graph:
+            why += "; no progress socket was read (it opens only for a job with a status line, and only if ComfyUI offers one)"
         for name in ("load_seconds", "decode_seconds", "finishing_seconds"):
             reasons[name] = why
         reasons["sampling_seconds"] = why
@@ -216,10 +321,121 @@ def build_video_stage_timings(history_entry: Mapping[str, Any] | None) -> VideoS
         cold_warm=cold_warm,
         cached_node_count=cached_count,
         reasons=reasons,
+        node_times_source=source,
+        node_times_resolution_seconds=resolution,
     )
 
 
-def stage_timings_provenance(history_entry: Mapping[str, Any] | None) -> dict[str, Any]:
+@dataclass
+class _SocketTimes:
+    load: float | None = None
+    decode: float | None = None
+    finishing: float | None = None
+    experts: dict[str, float | None] = field(default_factory=dict)
+    reasons: dict[str, str] = field(default_factory=dict)
+    used: bool = False
+
+    @classmethod
+    def none(cls, why: str, labels: Mapping[str, str] | None = None) -> _SocketTimes:
+        reasons = dict.fromkeys(
+            ("load_seconds", "decode_seconds", "finishing_seconds", "sampling_seconds"), why
+        )
+        return cls(experts=dict.fromkeys((labels or {}).values()), reasons=reasons)
+
+
+def _history_cached(messages: list[tuple[str, Mapping[str, Any]]]) -> frozenset[str] | None:
+    for kind, data in messages:
+        if kind == "execution_cached":
+            nodes = data.get("nodes")
+            return (
+                frozenset(str(n) for n in nodes)
+                if isinstance(nodes, (list, tuple))
+                else frozenset()
+            )
+    return None
+
+
+def _stage_seconds_from_arrivals(
+    graph: Mapping[str, Mapping[str, Any]],
+    labels: Mapping[str, str],
+    arrivals: NodeArrivals,
+    history_cached: frozenset[str] | None,
+    history_entry: Mapping[str, Any],
+) -> _SocketTimes:
+    """Stage seconds from the arrival times alone, or ``None`` fields with the reason.  One clock throughout.
+
+    A node's time runs from its own ``executing`` arrival to the next node's (or to the prompt's end).  A node ComfyUI
+    cached sends no event and costs nothing, so a stage whose nodes were all cached is 0.0, as with history events.
+    """
+
+    if arrivals.problem:
+        return _SocketTimes.none(f"progress socket: {arrivals.problem}", labels)
+    if arrivals.started_at is None:
+        return _SocketTimes.none("progress socket: the start of this prompt was never seen", labels)
+    events = list(arrivals.events)
+    if not events:
+        return _SocketTimes.none(
+            "progress socket: no node of this prompt was seen executing", labels
+        )
+    # Events missed on a live socket would silently shrink a stage: every output node of the finished prompt must have
+    # been seen executing or be listed as cached.
+    cached = set(arrivals.cached or ()) | set(history_cached or ())
+    seen = {node for node, _ in events}
+    outputs = history_entry.get("outputs")
+    missing = sorted(
+        str(node)
+        for node in (outputs if isinstance(outputs, Mapping) else ())
+        if str(node) not in seen | cached
+    )
+    if missing:
+        return _SocketTimes.none(
+            f"progress socket: no event for output node(s) {', '.join(missing)}; events were missed",
+            labels,
+        )
+
+    result = _SocketTimes(experts=dict.fromkeys(labels.values()), used=True)
+    sums: dict[str, float] = {}
+    open_expert: str | None = (
+        None  # the last node's expert label or stage, when it never saw its end
+    )
+    open_stage: str | None = None
+    for i, (node, stamp) in enumerate(events):
+        expert = labels.get(node)
+        stage = (
+            None if expert else stage_of_class(str((graph.get(node) or {}).get("class_type") or ""))
+        )
+        until = events[i + 1][1] if i + 1 < len(events) else arrivals.ended_at
+        if until is None:
+            open_expert, open_stage = expert, stage
+            continue
+        if until < stamp:
+            raise ValueError("socket arrivals are not in time order")
+        if expert:
+            result.experts[expert] = (result.experts[expert] or 0.0) + (until - stamp)
+        elif stage:
+            sums[stage] = sums.get(stage, 0.0) + (until - stamp)
+    result.load = round(sums.get(STAGE_LOAD, 0.0), 3)
+    result.decode = round(sums.get(STAGE_DECODE, 0.0), 3)
+    result.finishing = round(sums.get(STAGE_FINISHING, 0.0), 3)
+    result.experts = {k: (None if v is None else round(v, 3)) for k, v in result.experts.items()}
+    # No end for the last node: only the stage it belongs to is unknown; the rest stands on its arrivals.
+    why = "progress socket: the end of the prompt never arrived, so the last node has no end time"
+    if open_expert is not None:
+        result.experts[open_expert] = None
+        result.reasons["sampling_seconds"] = why
+    elif open_stage is not None:
+        name = {STAGE_LOAD: "load", STAGE_DECODE: "decode", STAGE_FINISHING: "finishing"}.get(
+            open_stage
+        )
+        if name is not None:
+            setattr(result, name, None)
+            result.reasons[f"{name}_seconds"] = why
+    return result
+
+
+def stage_timings_provenance(
+    history_entry: Mapping[str, Any] | None, node_arrivals: NodeArrivals | None = None
+) -> dict[str, Any]:
     """The provenance fragment the backend writes next to the other video provenance."""
 
-    return {METADATA_KEY: build_video_stage_timings(history_entry).to_dict()}
+    return {METADATA_KEY: build_video_stage_timings(history_entry, node_arrivals).to_dict()}
