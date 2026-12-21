@@ -74,11 +74,12 @@ the prompts say too much about the pose and the study is inconclusive.
 | Unblind into the table | `--verdict` | no |
 
 `--submit` refuses without the digest `--plan` printed, runs once per study folder and keeps the cnet_sdxl harness's
-guards. **Held mode.** The depth/canny harness needs the app closed. The owner's yes for this study is one GPU run
-through the queue hold, and `tools/queue_control.py hold` needs the app running, so `--held` runs the same managed Forge
-as a process of the harness while the app's queue is paused: it checks `queue_control status` (paused, nothing running)
-before it starts anything, does not take the app's single-instance lock (the app holds it), waits up to ten minutes for the
-app's own Forge to stop on its own, and never adopts or stops it. It stops only the Forge it started.
+guards. **Held mode.** The depth/canny harness needs the app closed. `--held` was meant to run the same managed Forge
+as a process of the harness while the app's queue is paused (via `tools/queue_control.py hold`), without closing the app.
+It **failed live on 21 Dec 2026**: the app's own Forge (port 7871) never stopped during the ten-minute wait, so the
+harness stopped with "nothing was started" and the queue was resumed. The run was done without `--held`, with the app
+closed and its ports free, and the app restarted and the queue resumed afterwards. Held mode needs a way for the app's
+Forge to stop on its own before it can work.
 
 The cnet_sdxl package is unchanged; this package reuses its workspace and result readers.
 
@@ -91,4 +92,28 @@ The cnet_sdxl package is unchanged; this package reuses its workspace and result
 
 ## Result
 
-To be filled in after the GPU run and the sitting (see the report of the run).
+Run of 21 Dec 2026, app closed, one managed Forge, model `juggernautXL_ragnarokBy`, plan digest
+`125f85547615ec75556f6b8110d03b87b5a17454ff4d400f6349fd16aa45be96`.
+
+- **Jobs:** 113 submitted (8 maps x 2 seeds x 7 arms + one warm-up), 113 of 113 completed, 112 collected and scored
+  (the warm-up is not scored). Models: `thibaud_xl_openpose` and `xinsir_openpose_sdxl` (strengths 0.6, 0.8, 1.0), plus the
+  no-ControlNet control.
+- **Time:** about 28 min of GPU telemetry in all. Per picture 14.9 s on average (9.6 to 17.5 s); the warm-up took 28.9 s.
+  VRAM peak 11.6 GiB (baseline 1.7 GiB), temperature peak 82 C, power peak 275 W, lowest RAM available 22.8 GB.
+- **Pose scores** (16 pictures per arm, all with a detected person; PCK at radius 0.1 and mean keypoint error, both
+  against the map's pose):
+
+| Arm | PCK | Mean error |
+|---|---|---|
+| no ControlNet | 0.507 | 0.1330 |
+| thibaud_xl_openpose 0.6 | 0.892 | 0.0305 |
+| thibaud_xl_openpose 0.8 | 0.955 | 0.0281 |
+| thibaud_xl_openpose 1.0 | 0.962 | 0.0265 |
+| xinsir_openpose_sdxl 0.6 | 0.955 | 0.0329 |
+| xinsir_openpose_sdxl 0.8 | 0.948 | 0.0307 |
+| xinsir_openpose_sdxl 1.0 | 0.944 | 0.0280 |
+
+- **Reading:** both models raise the pose match far above the control (0.51 to 0.89-0.96). The differences between the
+  models and strengths are small next to that gap. These are measured scores only.
+- **Sittings:** four blind sittings (`cnp-sdxl-openpose-01` to `-04`, 14 items each) are registered for the phone.
+- **Verdict:** waits for the owner's ratings (`--verdict` has not been run).
