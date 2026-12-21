@@ -65,6 +65,7 @@ LABELS: Final[Mapping[str, str]] = {
     "deflicker_direction": "Deflicker direction",  # VIDEO-13-JOB-INPUTS: same names as the PC's Finish fold
     **{key: label for key, label, *_rest in NUMBER_KNOBS},
     "helpers": "Helpers",
+    "ltx_lora": "LTX LoRA",
     "more_motion": "More motion",
     "less_motion": "Less motion",
     "whole_driver": "Whole movement",  # ANIM-LONG: Follow a movement

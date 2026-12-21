@@ -4,7 +4,8 @@
     "clip_helpers",
     "clip_batch",
     "batch_clips",
-    "clip_motion"
+    "clip_motion",
+    "clip_ltx_lora"
   ],
   "actions": {
     "make_video": {
@@ -367,6 +368,10 @@
               "helpers": {
                 "description": "PHONE-HELPERS: this engine takes helper LoRAs. Sent, with helper_loras, only to a gateway that lists the clip_helpers feature.",
                 "type": "boolean"
+              },
+              "ltx_lora": {
+                "description": "VIDEO-LORA-LTX25-PHONE: this engine takes an LTX LoRA. Sent, with ltx_lora, only to a gateway that lists the clip_ltx_lora feature.",
+                "type": "boolean"
               }
             }
           }
@@ -478,6 +483,74 @@
             "item_motion": {
               "description": "PHONE-BATCH-MOTION: this PC takes clip_batch's item_motion. Sent only to a gateway whose health lists clip_motion.",
               "const": true
+            }
+          }
+        },
+        "ltx_lora": {
+          "description": "VIDEO-LORA-LTX25-PHONE: the LTX-2.5 LoRA choice. loras lists the file names that fit LTX-2 (the PC form's own list; not_listed counts the ones that do not). The phone sends the choice as the settings ltx_lora (a name or none) and ltx_lora_strength; the PC validates it. Sent only to a gateway that lists the clip_ltx_lora feature.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "slots",
+            "minimum",
+            "maximum",
+            "default",
+            "licence_note",
+            "step",
+            "loras",
+            "not_listed",
+            "workflows"
+          ],
+          "properties": {
+            "slots": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "minimum": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "maximum": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "default": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "licence_note": {
+              "type": "string",
+              "maxLength": 600
+            },
+            "step": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "loras": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            },
+            "not_listed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "workflows": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,80} [0-9A-Za-z_.-]{1,24}$"
+              }
             }
           }
         }

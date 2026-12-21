@@ -30,7 +30,7 @@ STRENGTH_STEP: Final = 0.1
 
 def catalog(
     specs: Sequence[Any],
-    loader: Callable[[], list[dict[str, Any]]] = available_ltx_loras,
+    loader: Callable[[], list[dict[str, Any]]] | None = None,
 ) -> dict[str, Any] | None:
     """What the ``engines`` section publishes, or None when no workflow takes the slot."""
 
@@ -38,7 +38,7 @@ def catalog(
     if found is None:
         return None
     try:
-        rows = loader()
+        rows = (loader or available_ltx_loras)()
     except (
         OSError,
         ValueError,
