@@ -15,6 +15,7 @@ from typing import Any
 import requests
 from requests.adapters import HTTPAdapter
 
+from src.api.forge_model_residency import record_model_loaded, record_model_unloaded
 from src.api.healthcheck import (
     clear_readiness_failure_state,
     get_readiness_failure_state,
@@ -1320,6 +1321,7 @@ class SDWebUIClient:
                             logger.info("Unloaded SD model to free VRAM")
                             acknowledged = True
                             freed = True
+                            record_model_unloaded()
                 finally:
                     if operation_evidence is not None:
                         operation_evidence["unload_checkpoint"] = {
@@ -1476,6 +1478,7 @@ class SDWebUIClient:
             "txt2img completed successfully, generated %s images",
             len(data.get("images", [])),
         )
+        record_model_loaded()
         return data
 
     def img2img(
@@ -1550,6 +1553,7 @@ class SDWebUIClient:
             logger.debug("Failed to log img2img response parameters", exc_info=True)
 
         logger.info("img2img completed successfully")
+        record_model_loaded()
         return data
 
     def adetailer_localized(self, payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -2329,6 +2333,7 @@ class SDWebUIClient:
             raise
 
         logger.info(f"Set model to: {model_name}")
+        record_model_loaded(model_name)
         return True
 
     def set_vae(self, vae_name: str) -> bool:
@@ -2514,6 +2519,8 @@ class SDWebUIClient:
                 self._clear_resource_endpoint_failure(endpoint)
                 model = data.get("sd_model_checkpoint")
                 logger.debug("[api/model] current model=%s", model)
+                if model:
+                    record_model_loaded(str(model))
                 return model
             except ValueError as exc:
                 logger.error(f"Failed to parse current model response: {exc}")
