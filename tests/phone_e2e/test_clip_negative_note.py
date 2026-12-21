@@ -15,6 +15,7 @@ from tests.phone_e2e.test_batch_clips import select
 from tests.phone_e2e.test_batch_continue import do_entry, start
 from tests.phone_e2e.test_clip_helpers import publish_clip, reviewing
 from tests.phone_e2e.test_clip_lab import FULL, LTX, TICK, engine
+from tests.phone_e2e.test_continue_clip import actions, answer, sheet_set
 from tests.phone_e2e.test_recipe_editor import publish_editor
 
 NOTE = "No effect on this engine"
@@ -91,14 +92,20 @@ def test_again_on_a_clip_that_reads_the_negative_prompt_says_nothing(phone, gate
     expect(note(phone)).to_have_count(0)
 
 
-def test_continue_on_a_clip_that_ignores_the_negative_prompt_says_so(phone, gateway) -> None:
-    single(phone, gateway, IGNORES, "Continue")
-    expect(note(phone)).to_have_count(1)
+def test_continue_says_it_beside_the_negative_box_once_the_pc_has_answered(phone, gateway) -> None:
+    single(phone, gateway, IGNORES, "Continue clip")
+    (opened,) = wait_for(lambda: actions(gateway, "prepare"), what="the opening prepare")
+    expect(note(phone)).to_be_hidden()  # the box is not there yet, so neither is the note
+    answer(gateway, opened, settings=sheet_set())
+    expect(phone.get_by_role("textbox", name="Negative prompt", exact=True)).to_be_visible()
+    expect(note(phone)).to_have_text(NOTE)
 
 
 def test_continue_on_a_clip_that_reads_the_negative_prompt_says_nothing(phone, gateway) -> None:
-    single(phone, gateway, READS, "Continue")
-    expect(phone.get_by_role("heading", name="Continue")).to_be_visible()
+    single(phone, gateway, READS, "Continue clip")
+    (opened,) = wait_for(lambda: actions(gateway, "prepare"), what="the opening prepare")
+    answer(gateway, opened, settings=sheet_set())
+    expect(phone.get_by_role("textbox", name="Negative prompt", exact=True)).to_be_visible()
     expect(note(phone)).to_have_count(0)
 
 
