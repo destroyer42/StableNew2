@@ -17,6 +17,7 @@ import pytest
 
 from src.app import review_gateway_protocol as protocol
 from src.app.review_gateway_apply import RecordApplier
+from src.app.review_gateway_grants import device_grant
 from src.app.review_gateway_store import GatewaySettingsStore, SyncLedger
 from src.app.review_gateway_sync import GRANTS_FEATURE, ReviewGatewaySync
 from tests.helpers.review_gateway_fakes import SECRET, FakeGateway, validate_def
@@ -109,11 +110,11 @@ def _admin_record(device_id: str = DEVICE) -> dict:
 
 
 def test_the_grant_payload_matches_the_contract_and_refuses_a_bad_seq():
-    payload = protocol.device_grant(DEVICE, admin=True, seq=3, at=datetime.now(UTC))
+    payload = device_grant(DEVICE, admin=True, seq=3, at=datetime.now(UTC))
     validate_def(payload, "device_grant")
     for seq in (0, -1, True, "2"):
         with pytest.raises(protocol.ProtocolError):
-            protocol.device_grant(DEVICE, admin=True, seq=seq, at=datetime.now(UTC))
+            device_grant(DEVICE, admin=True, seq=seq, at=datetime.now(UTC))
 
 
 # -- the ledger ----------------------------------------------------------------------------------------------------

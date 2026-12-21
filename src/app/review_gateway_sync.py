@@ -52,7 +52,6 @@ from src.app.review_gateway_protocol import (
     PairingOffer,
     ProtocolError,
     acknowledgement,
-    device_grant,
     device_revocation,
     display_code,
     encode_json,
@@ -64,6 +63,7 @@ from src.app.review_gateway_protocol import (
     utc_now,
     utc_text,
 )
+from src.app.review_gateway_grants import device_grant
 from src.app.review_gateway_publish import GatewayPublisher
 from src.app.review_gateway_store import (
     Device,

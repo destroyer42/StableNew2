@@ -1377,22 +1377,6 @@ def device_revocation(device_id: str, *, at: datetime | None = None) -> dict[str
     }
 
 
-def device_grant(device_id: str, *, admin: bool, seq: int, at: datetime) -> dict[str, Any]:
-    """PHONE-UPDATE-TOGGLE: the PC grants or withdraws one phone's ``admin`` (update) scope. ``seq`` rises with each
-    change of that phone, so the gateway keeps the newest and ignores a late older one."""
-
-    if isinstance(seq, bool) or not isinstance(seq, int) or seq < 1:
-        raise ProtocolError("invalid_grant_seq")
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "type": "device_grant",
-        "device_id": _text(device_id, DEVICE_ID),
-        "admin": bool(admin),
-        "seq": seq,
-        "changed_at": utc_text(at),
-    }
-
-
 # -- pairing ----------------------------------------------------------------------------------------------------------
 
 
