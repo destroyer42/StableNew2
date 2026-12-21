@@ -42,6 +42,7 @@ from src.app.review_gateway_client import (
     PinnedHttpsTransport,
     Transport,
 )
+from src.app.review_gateway_grants import device_grant
 from src.app.review_gateway_protocol import (
     CLIP_REFUSALS,
     DETAILS,
@@ -63,7 +64,6 @@ from src.app.review_gateway_protocol import (
     utc_now,
     utc_text,
 )
-from src.app.review_gateway_grants import device_grant
 from src.app.review_gateway_publish import GatewayPublisher
 from src.app.review_gateway_store import (
     Device,
