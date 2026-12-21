@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from typing import Any, TypeGuard
 from urllib.parse import quote, urlsplit
 
+from src.video.stage_timings import NodeArrivals
+
 logger = logging.getLogger(__name__)
 
 MAX_FRAME_BYTES = 1 << 20
@@ -38,6 +40,18 @@ SAMPLER_NODES = frozenset(
 _PHASE_DETAIL = re.compile(
     r"(starting runtime|probing|loading models|sampling(?: pass \d+,)? \d+/\d+|decoding|saving)"
     r"(?: \(\d+s\))?"
+)
+
+
+_TIMING_EVENTS = frozenset(
+    {
+        "execution_start",
+        "execution_cached",
+        "executing",
+        "execution_success",
+        "execution_error",
+        "execution_interrupted",
+    }
 )
 
 
@@ -187,6 +201,11 @@ class ComfyPromptProgress:
 
     The ETA is the sampling time left: measured seconds per step times the steps left in this pass and in the sampler
     passes not started yet whose step counts the graph states as numbers.  None until two steps have been seen.
+
+    It also keeps, for the stage timing record (MATRIX-M5), when each of this prompt's ``executing`` events was read
+    from the socket (``arrivals()``).  That is the only use of the socket beyond the display: no new request or
+    connection, and nothing here can stop the display or the job.  An arrival is the time of the read that brought the
+    event, so it is late by at most the wait since the read before (kept as the resolution).
     """
 
     def __init__(
@@ -196,8 +215,10 @@ class ComfyPromptProgress:
         prompt_id: str,
         graph: Mapping[str, Any],
         clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._stream = stream
+        self._sleep = sleep
         self._prompt_id = prompt_id
         self._clock = clock
         nodes = {str(key): node for key, node in graph.items() if isinstance(node, Mapping)}
@@ -215,19 +236,103 @@ class ComfyPromptProgress:
         self._step_at = 0.0
         self._seconds = 0.0
         self._steps = 0
+        # What the stage timing record needs; all on ``clock``.
+        self._arrived: list[tuple[str, float]] = []
+        self._started_at: float | None = None
+        self._ended_at: float | None = None
+        self._cached: frozenset[str] | None = None
+        self._previous_read = clock()
+        self._widest_gap: float | None = None
+        self._problem: str | None = None
 
     def poll(self) -> ComfyPhase:
         """Apply whatever has arrived and return the phase.  Never raises."""
 
         if self._stream is not None:
             try:
-                for text in self._stream.read_messages():
-                    self._apply(json.loads(text))
+                texts = self._stream.read_messages()
+                now = self._clock()
+                waited, self._previous_read = now - self._previous_read, now
+                brought_boundary = False
+                for text in texts:
+                    message = json.loads(text)
+                    brought_boundary |= self._record(message, now)
+                    self._apply(message)
+                if brought_boundary:
+                    self._widest_gap = max(self._widest_gap or 0.0, waited)
             except Exception as exc:  # noqa: BLE001 - display only: the job never depends on this socket
                 logger.debug("ComfyUI progress stopped, showing the counter: %s", exc)
+                if self._ended_at is None:  # after this prompt's end, nothing is lost
+                    self._problem = (
+                        f"it stopped before the prompt's end ({type(exc).__name__}: {exc})"
+                    )
                 self._phase = ComfyPhase()
                 self.close()
         return self._phase
+
+    def finish(self, *, grace_seconds: float = 0.25, step_seconds: float = 0.05) -> None:
+        """Read what is left once the history says the prompt is done.  Never raises.
+
+        The end of the prompt is sent before its history entry exists, so it is normally already here; a short bounded
+        wait covers the few milliseconds the server may take to hand it over.
+        """
+
+        try:
+            self.poll()
+            for _ in range(int(grace_seconds / step_seconds) + 1):
+                if self._stream is None or self._started_at is None or self._ended_at is not None:
+                    break
+                self._sleep(step_seconds)
+                self.poll()
+        except Exception as exc:  # noqa: BLE001 - never stops the job
+            logger.debug("Last read of the ComfyUI progress socket failed: %s", exc)
+
+    def arrivals(self) -> NodeArrivals:
+        """When this prompt's node events were read, for the stage timing record."""
+
+        return NodeArrivals(
+            events=tuple(self._arrived),
+            started_at=self._started_at,
+            ended_at=self._ended_at,
+            cached=self._cached,
+            resolution_seconds=None if self._widest_gap is None else round(self._widest_gap, 3),
+            problem=self._problem,
+        )
+
+    def _record(self, message: Any, now: float) -> bool:
+        """Note this prompt's start, cached nodes, node starts and end.  True when it is a node boundary.
+
+        Another prompt's events never count, nor does anything before this prompt's own start or after its end.
+        """
+
+        if not isinstance(message, dict) or message.get("type") not in _TIMING_EVENTS:
+            return False
+        data = message.get("data")
+        if not isinstance(data, dict) or data.get("prompt_id") != self._prompt_id:
+            return False
+        if self._ended_at is not None:
+            return False
+        kind = message["type"]
+        if kind == "execution_start":
+            if self._started_at is None:
+                self._started_at = now
+            return False
+        if self._started_at is None:
+            return False
+        if kind == "execution_cached":
+            nodes = data.get("nodes")
+            self._cached = (
+                frozenset(str(n) for n in nodes) if isinstance(nodes, (list, tuple)) else None
+            )
+            return False
+        node = data.get("node")
+        if kind == "executing" and isinstance(node, str):
+            self._arrived.append((node, now))
+            return True
+        if kind == "executing" and node is not None:
+            return False
+        self._ended_at = now  # ``executing`` with no node, or success / error / interrupted
+        return True
 
     def close(self) -> None:
         stream, self._stream = self._stream, None
