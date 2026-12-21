@@ -21,7 +21,7 @@ Modules, or a file named without its folder: run `tools/generate_code_map.py`. S
 | Assets | `src/assets/registry.py`, `resource_readiness.py` |
 | ControlNet, ADetailer | `src/conditioning/`, `src/pipeline/controlnet_compile.py`, `adetailer_contract.py` |
 | WebUI process, GPU loss | `docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`; `webui_process_manager.py`, `gpu_loss_coordinator.py`, [fault drills](runbooks/fault_drills.md) |
-| Video [adapters](work_packages/VIDEO-ADAPT_unified_video.md) | `docs/Subsystems/Video/VIDEO_PIPELINE.md`; `src/video/workflow_catalog.py` → `video_workflow_njr_builder.py`; phase/ETA: `comfy_progress.py` |
+| Video [adapters](work_packages/VIDEO-ADAPT_unified_video.md), [MacBook](work_packages/MACBOOK_handoff.md) | `docs/Subsystems/Video/VIDEO_PIPELINE.md`; `src/video/workflow_catalog.py` → `video_workflow_njr_builder.py`; phase/ETA: `comfy_progress.py` |
 | Storyboards, sequences | `docs/Subsystems/Video/STORYBOARDS.md`, [prompt or motion takes](work_packages/STORY-MIX_prompt_and_motion_takes.md); `video_sequence_controller.py`, `storyboard_tree.py` |
 | Video evaluation, clip recipes | `docs/runbooks/video_eval_kit.md`; `video_eval_catalog.py`, `clip_recipe_library.py` |
 | Motion Library, driving video | `docs/Subsystems/Video/MOTION_LIBRARY.md`; `src/video/motion_library/`, `motion_conversion/`, `motion_alignment.py` |

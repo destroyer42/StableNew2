@@ -1,6 +1,6 @@
 # StableNew AI model selection
 
-Last reviewed: 2026-11-15
+Last reviewed: 2026-12-20
 
 The single authority for choosing a coding model and effort. `AGENTS.md`, the work-package template and the agent
 files point here instead of copying it. This is a starting heuristic, not a routing rule and not authority to act
@@ -35,19 +35,18 @@ files point here instead of copying it. This is a starting heuristic, not a rout
 
 ## Selection matrix (starting heuristic)
 
-This matrix is a prior, not a mandatory routing rule. Verify actual
-model availability and supported effort levels in the chosen host.
+Verify model and effort availability in the chosen host. Track repair cost, rediscovery and context rereads.
 
 | StableNew work profile | Codex default | Claude Code default |
 |---|---|---|
-| Git/status/docs cleanup/mechanical validation | GPT-6 Luna Low/Medium | Haiku 5.5 Medium/High, or Sonnet 5.5 Low |
-| Narrow known-root-cause bug | GPT-6.1 Sol Medium | Sonnet 5.5 Medium/High |
-| Normal substantial known-architecture PR | GPT-6.1 Sol High | Sonnet 5.5 High |
-| Difficult bounded lifecycle/persistence/concurrency/cross-file PR | GPT-6.1 Sol High/XHigh | Sonnet 5.5 XHigh or Opus 5.5 High, based on risk |
-| Material architecture/ownership ambiguity | GPT-6 Astra High/XHigh | Opus 5.5 High; optional Fable 5.2 High assessment when justified and available |
-| Very large well-specified repo-wide autonomous work | GPT-6 Astra XHigh; Max only after evidence of need | Opus 5.5 High/XHigh; Fable 5.2 is an optional exception, not the default |
-| Routine independent verification | GPT-6.1 Sol Medium | Sonnet 5.5 Medium |
-| High-risk verification/security review | GPT-6 Astra High | Opus 5.5 High |
+| Git/status/docs cleanup/mechanical validation | GPT-6.2 Sol Low | Haiku 5.5 Medium/High, or Sonnet 5.5 Low |
+| Narrow known-root-cause bug | GPT-6.2 Sol Medium | Sonnet 5.5 Medium/High |
+| Normal substantial known-architecture PR | GPT-6.2 Sol Medium | Sonnet 5.5 High |
+| Difficult bounded lifecycle/persistence/concurrency/cross-file PR | GPT-6.3 Astra Medium | Sonnet 5.5 XHigh or Opus 5.5 High, based on risk |
+| Material architecture/ownership ambiguity | GPT-6.3 Astra High | Opus 5.5 High; optional Fable 5.2 High assessment when justified and available |
+| Very large well-specified repo-wide autonomous work | GPT-6.3 Astra Medium | Opus 5.5 High/XHigh; Fable 5.2 is an optional exception, not the default |
+| Routine independent verification | GPT-6.2 Sol Medium | Sonnet 5.5 Medium |
+| High-risk verification/security review | GPT-6.3 Astra High | Opus 5.5 High |
 
 ## Orchestration and frontier escalation
 
@@ -61,8 +60,11 @@ See [Anthropic’s supported models and effort levels](https://platform.claude.c
 
 ## Effort and delegation
 
-Start at the lowest effort likely to complete the package. Use High for substantial work and consider XHigh for expensive lifecycle,
-concurrency or persistence failures. Use Max only with evidence of need. Move up a model if capability is the constraint.
+For Codex use the release priors above pending local calibration. Try [Terra 6.1 Low](https://developers.openai.com/api/docs/models/gpt-6.1-terra) for screenshot triage.
+[Sol 6.2](https://openai.com/index/introducing-gpt-6-2-astra-sol/) gained 5.3 points over Sol 6.1 on GDPval v2. The 22% output reduction there was Astra 6.2 vs Astra 6.
+[Astra 6.3 Medium](https://openai.com/index/introducing-gpt-6-3-astra/) led the reported medium-effort coding comparisons including Terminal-Bench 4.1.
+Prefer Sol High for a bounded reasoning miss, Astra Medium when a missed invariant would force costly rework. Reserve XHigh or above for documented High failures.
+Benchmark tokens cannot predict local savings. Include failed attempts and verification when comparing accepted packages.
 Delegate a separable hard part only when the benefit justifies fresh context. Prefer the productive session when switching offers little gain.
 Orchestrators set every child's model and effort explicitly: [orchestrated sessions](ai/workflows/ORCHESTRATED_SESSIONS.md).
 
@@ -78,13 +80,10 @@ a pattern, never on a single outlier, and move one step at a time:
   the next PR of that class only, and keep it if that one is also clean.
 - A "repair pass" is a commit pushed to the PR after its first full CI run or review, made to fix a defect in that PR (not a scope
   change or a rebase).
-- With fewer than 5 PRs in a class, do not change the row.
+- With fewer than 5 comparable PRs, keep new release choices provisional and make no further calibration change.
 
 Compare each PR's expected usage with the measured line. Investigate any PR whose measured output or cache-read tokens are more
 than 3 times the expectation (or less than a third of it): the cause is usually a mis-sized package, repeated discovery,
 or a session that carried too much context, and it points to a fix in the recommendation, the package size, or the session policy.
 Compare cache-read, output, fresh input and cache-write categories separately, after checking measurement completeness and scope.
 Token ratios are not financial-cost ratios; missing telemetry does not establish a low-usage result.
-
-Questions for the review: did a model cause repair passes that a higher tier would have avoided; did a cheaper model cost more
-overall through rediscovery; was the cost mostly reasoning or re-reading repository context.
