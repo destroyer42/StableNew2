@@ -15,9 +15,10 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
-from tkinter import ttk
+from tkinter import messagebox, ttk
 from typing import Any
 
+from src.ai_assist.contracts import AssistOutcome
 from src.ai_assist.remote_preview import MODEL_LABELS, REMOTE_PREVIEW_LABEL, RemoteApproval
 from src.gui.theme_v2 import apply_toplevel_theme
 from src.gui_v2.ai_suggestion_view import preview_status_text
@@ -79,6 +80,12 @@ class AiPreviewDialog(tk.Toplevel):
         ttk.Label(remote, textvariable=self.remote_status, wraplength=520, justify="left").pack(
             fill="x", padx=6, pady=4
         )
+        self._pilot_id: str | None = None
+        self._pilot_button = ttk.Button(
+            remote, text="Mac pilot… (synthetic text only)", command=self._pilot
+        )
+        self._pilot_button.pack(anchor="w", padx=6, pady=4)
+        self.bind("<Destroy>", self._close_pilot, add="+")
         self.auto_look = getattr(owner, "auto_look", None)
         self.auto_look_var = tk.BooleanVar(self, value=False)
         self.auto_look_status = tk.StringVar(self)
@@ -94,6 +101,52 @@ class AiPreviewDialog(tk.Toplevel):
                 remote, textvariable=self.auto_look_status, wraplength=520, justify="left"
             ).pack(fill="x", padx=6, pady=(0, 4))
         self.refresh()
+
+    def _close_pilot(self, event: tk.Event[tk.Misc]) -> None:
+        if event.widget is self and self._pilot_id:
+            self._owner.cancel(self._pilot_id)
+            self._pilot_id = None
+
+    def _pilot(self) -> None:
+        if self._pilot_id:
+            self._owner.cancel(self._pilot_id)
+            return
+        offer = self._owner.mac_offer()
+        if offer is None:
+            self.result_var.set(
+                "Mac pilot unavailable. Requires idle AI Assist, Remote Preview and Mac approval."
+            )
+            return
+        confirmed = messagebox.askyesno(
+            "Mac Remote Preview", offer.disclosure, parent=self, default="no"
+        )
+        if not self.winfo_exists():
+            return
+        if not confirmed:
+            self.result_var.set("Mac pilot declined. Nothing sent.")
+            return
+        result = self._owner.submit_mac(offer, self._pilot_done, confirmed=confirmed)
+        if result.accepted:
+            self._pilot_id = offer.request.request_id
+            self._pilot_button.configure(text="Cancel Mac pilot")
+            self.result_var.set("Mac pilot requested. Checking the approved connection…")
+        else:
+            self.result_var.set("Mac pilot unavailable. Nothing sent.")
+
+    def _pilot_done(self, outcome: AssistOutcome) -> None:
+        if self._pilot_id != outcome.request_id or not self.winfo_exists():
+            return
+        self._pilot_id = None
+        self._pilot_button.configure(text="Mac pilot… (synthetic text only)")
+        if outcome.suggestion is None:
+            self.result_var.set(f"Mac pilot ended ({outcome.reason}). No fallback.")
+        else:
+            self.result_var.set("Mac pilot complete. The default worker is unchanged.")
+            messagebox.showinfo(
+                "Mac Remote Preview · unqualified · review only",
+                outcome.suggestion.positive_text or "",
+                parent=self,
+            )
 
     def _toggle_auto_look(self) -> None:
         if self.auto_look is not None:

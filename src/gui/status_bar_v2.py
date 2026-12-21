@@ -207,8 +207,28 @@ class StatusBarV2(ttk.Frame):
             except Exception:
                 self.eta_label.config(text="")
 
+    def attach_backend_status_source(self, source: Any) -> None:
+        """Show the real Forge/ComfyUI state (``BackendStatusSource``) instead of the raw connection state."""
+        self._backend_status_source = source
+
+    def _update_backend_status(self, state: str | WebUIConnectionState | None) -> bool:
+        """Draw the real backend state; ``False`` when no source is attached or it could not be read."""
+        source = getattr(self, "_backend_status_source", None)
+        if source is None:
+            return False
+        try:
+            forge, comfy = source.collect(state)
+            self.webui_panel.set_backend_status(forge, comfy)
+        except (tk.TclError, AttributeError):
+            return False
+        self._launch_button.state(["!disabled" if forge.can_launch else "disabled"])
+        self._retry_button.state(["!disabled" if forge.can_retry else "disabled"])
+        return True
+
     def update_webui_state(self, state: str | WebUIConnectionState | None) -> None:
         """Reflect WebUI connection state with a compact indicator."""
+        if self._update_backend_status(state):
+            return
         state_enum, status_text, _ = resolve_webui_state_display(state)
         if state_enum is not None:
             state_key = state_enum.value

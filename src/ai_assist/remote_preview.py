@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -69,6 +70,9 @@ class RemoteSettings:
     approvals: tuple[RemoteApproval, ...] = ()
     selection: str | None = None
     damaged: bool = False
+    # The writer atomically replaces the file. Fence even a switch away and back
+    # without changing either legacy schema or persisting a pilot preference.
+    revision: tuple[int, int] = (0, 0)
 
     @property
     def active_model(self) -> str | None:
@@ -143,6 +147,7 @@ def read_remote_settings(root: Path) -> RemoteSettings:
     """An absent or explicitly disabled record selects local mode. Damaged approvals fail closed."""
     try:
         with (root / SETTINGS_NAME).open("rb") as handle:
+            stat = os.fstat(handle.fileno())
             raw = handle.read(_MAX_SETTINGS_BYTES + 1)
     except FileNotFoundError:
         return RemoteSettings()
@@ -150,7 +155,7 @@ def read_remote_settings(root: Path) -> RemoteSettings:
         return RemoteSettings(preferred=True, damaged=True)
     if len(raw) <= _MAX_SETTINGS_BYTES:
         try:
-            return _parse_settings(raw)
+            return replace(_parse_settings(raw), revision=(stat.st_ino, stat.st_mtime_ns))
         except (RecursionError, TypeError, ValueError):
             pass
     return RemoteSettings(preferred=True, damaged=True)

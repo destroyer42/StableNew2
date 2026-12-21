@@ -626,9 +626,12 @@ UI changes onto the GUI thread and expose bounded cancellation/error behavior.
 AI Assist runs before Intent as an operator-invoked authoring service. The application-scoped service owns
 single-flight admission, provider selection, cancellation, deterministic validation and provenance. Local requests
 may spawn a pinned, CPU-only llama.cpp child under the existing strict-offline and D10 controls. Approved Remote
-Preview sends a bounded request through the operator-managed SSH forward to an external Ollama worker. Remote
-execution can overlap desktop generation. A confirmed transport failure can use the same local admission and
-runtime, with no queue or generation authority. See [AI Assist](Subsystems/AiAssist/AI_ASSIST.md#14-remote-preview-and-provider-policy-pr-ai-remote-310).
+Preview defaults to CT 110 through the operator-managed SSH forward. It may overlap desktop generation. Only a
+confirmed CT 110 disconnect before dispatch permits gated local fallback. The offline Mac pilot uses the same
+service for one consented synthetic text fixture. No production connector is installed. A trusted connector must
+reserve the Mac against rendering and bind the actual dispatch channel to the approved profile, including the SSH
+peer, listener, launch, build and model. After possible dispatch even a cancellation requires newer idle proof.
+Neither worker has queue or generation authority. See [AI Assist](Subsystems/AiAssist/AI_ASSIST.md#14-remote-preview-and-provider-policy-pr-ai-remote-310).
 
 
 The Windows Operator Site phone connector is an opt-in, application-owned HTTPS
