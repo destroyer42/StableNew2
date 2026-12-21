@@ -81,6 +81,9 @@ marked `rob`, `waits` or `held`, or anything under "Ask Rob first".
   unless a standing answer already covers it.
 - Use one background wait per pull request, not a polling loop.
 - Once a package is merged, put what it left over in the inbox and archive its session.
+- When a merged package validates a model, feature or timing, or adds a capability, run
+  `python docs/private/model-catalogue/refresh_catalogue.py` before closing it (from the main `StableNew` checkout folder, where the
+  untracked catalogue lives; it is git-ignored and read-only on its sources).
 
 ## 4. Keep the file current
 
@@ -120,6 +123,7 @@ Rob set allow rules for these exact forms (2026-12-20). Write them exactly so, w
   `Set-Location C:/Users/rob/projects/StableNew-main; C:/Users/rob/projects/StableNew-main/.venv/Scripts/python.exe -m src.app.live_update_cli update --expect-sha <sha>`
 - Queue (Bash or PowerShell; subcommand first, then `--caller`):
   `python C:/Users/rob/projects/StableNew-main/tools/queue_control.py status|pause|resume|wait-idle --caller <name>`
+  (after `pause` wait with `wait-idle --running-only --timeout N --caller <name>`: plain `wait-idle` also needs an empty queue)
 - Close the app with the PowerShell tool and CloseMainWindow. Never Stop-Process the app.
 - Never use the terminal tool (Run In Terminal) for anything that must run while Rob is away: it asks him every time, and an
   allow rule cannot stop that. Run `.cmd` files and scripts with the PowerShell tool.

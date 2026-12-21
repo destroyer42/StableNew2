@@ -92,7 +92,6 @@ _UNSUPPORTED_SECTIONS = (
     "adetailer",
     "upscale",
     "img2img",
-    "style_lora",
     "animatediff",
     "video_workflow",
 )
@@ -183,8 +182,28 @@ def is_sdxl_comfy_selection(backend_options: Any, model_name: Any) -> bool:
     )
 
 
+def _enforce_fit(prompt: Any, resolver: Any, model: Any) -> None:
+    """MFP-A: the shared SDXL LoRA rule (same messages as the Forge path); a refusal is an ``SdxlComfyError``."""
+
+    from src.image_backends.sdxl_lora_fit import SdxlLoraError, default_resolver, enforce_sdxl_loras
+
+    try:
+        enforce_sdxl_loras(
+            str(prompt or ""),
+            resolver=resolver or default_resolver(),
+            model_name=str(model or ""),
+            where="SDXL",
+        )
+    except SdxlLoraError as exc:
+        raise SdxlComfyError(str(exc)) from exc
+
+
 def validate_sdxl_comfy_njr(
-    njr: Any, stage_names: list[str] | None = None, *, family_lookup: FamilyLookup | None = None
+    njr: Any,
+    stage_names: list[str] | None = None,
+    *,
+    family_lookup: FamilyLookup | None = None,
+    lora_resolver: Any = None,
 ) -> None:
     """Pure admission of an NJR bound for the ComfyUI backend with an ordinary checkpoint (a no-op for every other NJR)."""
 
@@ -235,6 +254,7 @@ def validate_sdxl_comfy_njr(
         raise SdxlComfyError(
             f"at most {MAX_LORAS} LoRAs are supported on the ComfyUI image backend"
         )
+    _enforce_fit(getattr(njr, "positive_prompt", ""), lora_resolver, model)
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,6 +303,7 @@ def resolve_sdxl_comfy_plan(
     negative_embedding_names: Iterable[str] = (),
     family_lookup: FamilyLookup | None = None,
     rng: random.Random | None = None,
+    lora_resolver: Any = None,
 ) -> SdxlComfyPlan:
     """Validate one stage request and resolve every value the graph needs; refuses rather than approximates."""
 
@@ -345,6 +366,7 @@ def resolve_sdxl_comfy_plan(
         raise SdxlComfyError(
             f"at most {MAX_LORAS} LoRAs are supported on the ComfyUI image backend"
         )
+    _enforce_fit(prompt, lora_resolver, model_name)
     vae_text = str(_first(vae, stage_config.get("vae"), execution_config.get("vae")) or "").strip()
     resolved_seed = (
         requested

@@ -17,11 +17,12 @@ import { continueBatchSheet } from "./continue_batch.js";
 import { filePicker } from "./files.js";
 import { finishingControls } from "./finishing.js";
 import {
-  chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, presets, put, ready, seedControl, selectBox, tickBox,
+  chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, ltxLoraCatalog, negativeBox, presets, put, ready, seedControl, selectBox, tickBox,
   variantPicker, variesHelpers, wordsInput, MOTION_MAX, withoutOver,
 } from "./form.js";
 import { helperVariants } from "./helper_variants.js";
 import { helperPicker } from "./helpers.js";
+import { ltxLoraPicker } from "./ltx_lora.js";
 import { motionLines } from "./lines.js";
 import { applyReport, cut, nearest, seconds } from "../../core/applied.js";
 
@@ -150,6 +151,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   const finishing = finishingControls(); // VIDEO-13-CONTROLS: method, factor, upscale, deflicker (asked, not saved in recipes)
   const files = filePicker(); // VIDEO-10A-PHONE: the drag video and mask, only for an engine that asks for them
   const helpers = helperPicker(helperCatalog());
+  const ltxLora = ltxLoraPicker(ltxLoraCatalog());
   const noHelpers = el("p", { class: "muted", role: "status", text: "No helpers: not every chosen engine takes them." });
   const listed = () => all.filter((engine) => showAll.input.checked || !engine.needs_show_experimental);
   const choices = (key) => {
@@ -206,6 +208,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     const taking = (running.length ? running : [engine]).filter((candidate) => candidate?.helpers).length;
     const allTake = taking === (running.length || 1);
     helpers.show(allTake);
+    ltxLora.show((running.length ? running : [engine]).every((candidate) => candidate?.ltx_lora));
     files.show(engine);
     tries.offer(allTake && variesHelpers(engine));
     tries.sync();
@@ -244,7 +247,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   const read = () => {
     const filed = files.settings(chosen());
     if (filed.problem) return filed;
-    const found = ready({ ...values(), ...filed.settings, ...finishing.settings(smooth.input.checked), ...helpers.settings(tries.key() === "helper_1") }, tries, attest, motion);
+    const found = ready({ ...values(), ...filed.settings, ...finishing.settings(smooth.input.checked), ...helpers.settings(tries.key() === "helper_1"), ...ltxLora.settings() }, tries, attest, motion);
     const own = (lines?.entries() || []).map(({ item, words }) => ({ library_id: item.library_id, sha256: item.sha256, motion: words }));
     if (own.length && found.params) found.params.item_motion = own;
     return found;
@@ -325,6 +328,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     ...finishing.nodes,
     files.node,
     helpers.node,
+    ltxLora.node,
     noHelpers,
     tries.node,
     attest.node,

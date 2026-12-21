@@ -1010,6 +1010,36 @@ def test_an_outage_hold_is_left_to_the_existing_recovery_and_the_handoff_takes_n
     assert world.launches == 0 and stack.queue.webui_hold_info()["incident_id"] == "webui-1"
 
 
+def test_a_restart_hold_does_not_strand_a_picture_job_when_the_started_webui_was_released(
+    make_stack,
+):
+    """PHONE-MODEL-LIST-NO-FORGE: WebUI was released seconds after launch, so nothing can ever prove the restart's
+    ``startup_unverified`` hold; the next picture job now cold-starts it instead of waiting forever."""
+
+    world = World(forge_up=False)
+    stack = make_stack(world)
+    stack.coordinator.enable_startup_gate()
+    stack.submit(forge("F1"))
+    assert stack.queue.webui_hold_info()["reason"] == "startup_unverified"
+    stack.start()
+
+    wait_for(lambda: all_completed(stack, "F1"))
+
+    assert world.launches == 1 and world.posts == ["F1"]
+    assert stack.queue.is_webui_held() is False
+
+
+def test_a_restart_hold_is_left_alone_when_no_launch_is_possible_or_needed(make_stack):
+    world = World(forge_up=False)
+    stack = make_stack(world)
+    stack.coordinator.enable_startup_gate()
+    stack.submit(forge("F1"))
+
+    # ``allow_launch=False`` (the manual "report only" path) never takes the hold over.
+    assert stack.coordinator.prepare_next_dispatch(allow_launch=False) == "not_applicable"
+    assert world.launches == 0 and stack.queue.webui_hold_info()["reason"] == "startup_unverified"
+
+
 def test_a_stale_owned_handle_whose_process_died_is_relaunched_through_the_normal_start(make_stack):
     world = World(forge_up=True)
     stack = make_stack(world)

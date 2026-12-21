@@ -13,6 +13,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from src.app import site_phone_preview_host as host_module
 from src.app.phone_control.run_pack import _named
 from src.app.site_phone_preview_host import PhonePreviewHost
 from src.image_backends import model_backend_routing as routing
@@ -66,9 +67,15 @@ def test_the_another_model_rework_choices_stay_webui_checkpoints_only(tmp_path: 
 
 
 @pytest.mark.usefixtures("offered")
-def test_a_backend_that_has_listed_nothing_yet_still_lists_nothing(tmp_path: Path) -> None:
+def test_a_backend_that_has_listed_nothing_still_lists_the_own_backend_models(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(host_module, "_saved_checkpoints", lambda: [])
     resources = _host(tmp_path, []).gateway_resources()
-    assert resources["models"] == []  # the form waits for the backend's list (RunPackHandler.ready)
+    assert [str(entry.name) for entry in resources["models"]] == [
+        IDEOGRAM.model_name,
+        QWEN_21[1],
+    ]
 
 
 def test_nothing_is_added_when_no_own_backend_model_is_installed(

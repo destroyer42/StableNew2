@@ -5,7 +5,6 @@ Pure over an injected resolver: no scanning, hashing or network.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -19,11 +18,12 @@ from src.image_backends.forge_klein_lora import (
     resolver_for_rule,
     unavailable_decision,
 )
+from src.prompting.lora_syntax import compile_tag
 
 if TYPE_CHECKING:
     from src.image_backends.forge_zimage_profile import ZImageProfile
 
-_LORA_TAG = re.compile(r"<lora:([^<>:]+):([0-9]*\.?[0-9]+)>")
+_LORA_TAG = compile_tag(body="name_decimal", spaced=False, ignore_case=False)
 
 
 def split_zimage_loras(prompt: str) -> tuple[tuple[LoraTag, ...], str]:

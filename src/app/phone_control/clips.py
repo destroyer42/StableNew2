@@ -26,7 +26,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import clip_files, clip_helpers, continue_motion
+from src.app.phone_control import clip_files, clip_helpers, clip_ltx_lora, continue_motion
 from src.app.phone_control.clip_assembly import (
     GROUP_NAME,
     Clip,
@@ -52,6 +52,7 @@ from src.app.phone_control.clip_sets import (
     rerun_set,
 )
 from src.app.phone_control.continue_sets import WORD_LIMITS, ContinueAsk, continue_set
+from src.app.phone_control.descriptors import setting_set
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -62,13 +63,14 @@ from src.app.phone_control.plan import (
 from src.app.phone_control.sections_engines import (
     BATCH_FEATURE,
     ITEM_MOTION_FEATURE,
+    LTX_LORA_FEATURE,
     Engine,
     EngineCatalog,
     engine_catalog,
     engines_section,
 )
 from src.app.phone_control.validate import SettingError, validate_settings
-from src.app.review_gateway_protocol import ActionInput, ActionRequest
+from src.app.review_gateway_protocol import ActionInput, ActionRequest, scrub_text
 from src.app.site_media_files import SiteOutputError
 from src.app.site_phone_continue import (
     ContinueNeedsPrompt,
@@ -95,6 +97,7 @@ from src.video.finishing_controls import (
     controls_form_fields,
 )
 from src.video.handoff_frame import DEFAULT_PICK, PICK_AT, HandoffError
+from src.video.ltx25_loras import LTX_LORAS_KEY
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     LengthPolicy,
@@ -121,6 +124,7 @@ from src.video.motion_rerun import (
     SEED_SAME,
     IntentSnapshot,
     RerunRefused,
+    SequenceRefused,
     TweakError,
     apply_tweaks,
     driver_rerun_plan,
@@ -300,6 +304,7 @@ def make_clip(
     policy = engine.policy
     given = asked
     asked, slots = clip_helpers.split(asked)
+    asked, ltx_slots = clip_ltx_lora.split(asked)  # VIDEO-LORA-LTX25-PHONE
     asked, file_picks = clip_files.split(
         asked
     )  # VIDEO-10A-PHONE: Motion Library picks, never paths
@@ -331,6 +336,13 @@ def make_clip(
     )
     if helpers:
         form[HELPER_LORAS_KEY] = helper_slots(helpers)  # the tab's own form field
+    ltx = (
+        []
+        if ltx_slots is None
+        else clip_ltx_lora.checked("make_video", engine.spec, ltx_slots, SETTINGS_VERSION)
+    )
+    if ltx:
+        form[LTX_LORAS_KEY] = ltx  # the PC form's own key: frozen with the file's hash
     files = clip_files.resolve(context.video, engine.spec, file_picks)
     if files:  # the PC form's own key: admission hashes each file, dispatch checks it again
         form["operator_controls"] = files
@@ -344,6 +356,9 @@ def make_clip(
     if helpers:
         values["helpers"] = shown["helpers"] = clip_helpers.text(helpers)
         was["helpers"] = (clip_helpers.NO_HELPER, "")
+    if ltx:
+        values["ltx_lora"] = shown["ltx_lora"] = clip_ltx_lora.text(ltx)
+        was["ltx_lora"] = (clip_ltx_lora.NO_LORA, "")
     clip_helpers.show_varied(vary, given, helpers, values, shown, was)
     identity = (
         "make_video",
@@ -357,6 +372,7 @@ def make_clip(
         attest_version,
         digest,
         *((str(helpers),) if helpers else ()),
+        *(("ltx_lora", str(ltx)) if ltx else ()),
         *(("negative", str(values["negative"])) if values.get("negative") else ()),
         *(
             (key, str(values[key]))
@@ -509,14 +525,41 @@ def _image_prompt(context: ControlContext, path: Path) -> str:
 # -- Again with changes ------------------------------------------------------------------------------------------------
 
 
+#: PHONE-AGAIN-RECIPE-REFUSED: what "Again with changes" tells the phone when it cannot make a clip again (the
+#: sheet shows it instead of the generic "the backend cannot run this").
+NOT_A_SINGLE_CLIP: Final = (
+    "This clip is a Storyboard take, and Again with changes only remakes single clips. "
+    "Use Continue clip to carry it on, or make a new clip from its picture."
+)
+NO_VARIANTS_ACROSS_CLIPS: Final = (
+    "Variants of one setting are offered for one clip at a time, not across many clips."
+)
+DRIVER_NEEDS_PC: Final = (
+    "This clip followed a movement video that has to be prepared again; do that on the PC."
+)
+
+
+def _again_refused(why: str) -> ActionRefused:
+    """``operation_unsupported`` that says what is unsupported (the sheet's hint)."""
+
+    return ActionRefused(
+        "operation_unsupported",
+        settings=setting_set(
+            "rerun_clip", rerun_set(), version=SETTINGS_VERSION, action="rerun_clip", hint=why
+        ),
+    )
+
+
 def _finished_clip(context: ControlContext, path: Path) -> IntentSnapshot:
     if path.suffix.lower() not in _VIDEO_SUFFIXES:
         raise ActionRefused("operation_unsupported")
     job_id = published_clip_job(context.repository, path)  # the lookup Continue clip uses
     try:
         return load_snapshot(context.repository, job_id)
+    except SequenceRefused as refused:
+        raise _again_refused(NOT_A_SINGLE_CLIP) from refused
     except RerunRefused as refused:
-        raise ActionRefused("operation_unsupported") from refused
+        raise _again_refused(" ".join(scrub_text(str(refused), 200).split())) from refused
 
 
 def _rerun_seed(value: Any, drawn: int) -> tuple[int | str, int | None]:
@@ -549,7 +592,7 @@ def _rerun_clip(
         options.batch
     )  # BATCH-CONTINUE: this clip is one of the many a phone selection asked to make again
     if group is not None and vary:
-        raise ActionRefused("operation_unsupported")  # variants across many clips: not offered
+        raise _again_refused(NO_VARIANTS_ACROSS_CLIPS)
     batch_id = group[0] if group else str(uuid.uuid4())
     clips: list[Clip] = []
     for position, asked in enumerate(wanted_arms):
@@ -583,7 +626,7 @@ def _rerun_clip(
             driver = driver_rerun_plan(parent, tweaked.frame_count, verify=sha256_verifier)
             if driver is not None and driver.action != DRIVER_REUSE:
                 # Preparing a driving video again is the desktop's job; so is saying why it cannot be.
-                raise ActionRefused("operation_unsupported")
+                raise _again_refused(DRIVER_NEEDS_PC)
             form = rerun_submission_form(
                 parent,
                 tweaked,
@@ -594,7 +637,7 @@ def _rerun_clip(
         except TweakError as wrong:
             raise ActionRefused("setting_invalid") from wrong
         except RerunRefused as refused:
-            raise ActionRefused("operation_unsupported") from refused
+            raise _again_refused(" ".join(scrub_text(str(refused), 200).split())) from refused
         form[WARNING_SURFACE_FIELD] = SURFACE_PHONE
         source = Path(parent.source_image_path)
         built, require_current = build_phone_clip(
@@ -835,7 +878,7 @@ class ClipHandler(ControlHandler):
         # One ``engines`` section for each gateway: without helpers, with them, (PB-2) with Make clips as well, and
         # (PHONE-BATCH-MOTION) with a motion line for each picture.
         helpers, batch = clip_helpers.HELPERS_FEATURE, BATCH_FEATURE
-        lines = ITEM_MOTION_FEATURE
+        lines, ltx = ITEM_MOTION_FEATURE, LTX_LORA_FEATURE
         return (
             SectionSource(lambda: (engines_section(),), build_every=60.0, without=helpers),
             SectionSource(
@@ -854,6 +897,14 @@ class ClipHandler(ControlHandler):
                 lambda: (engines_section(helpers=True, batch=True, item_motion=True),),
                 build_every=60.0,
                 feature=lines,
+                without=ltx,
+            ),
+            SectionSource(  # VIDEO-LORA-LTX25-PHONE: the LTX LoRA choice
+                lambda: (
+                    engines_section(helpers=True, batch=True, item_motion=True, ltx_lora=True),
+                ),
+                build_every=60.0,
+                feature=ltx,
             ),
         )
 

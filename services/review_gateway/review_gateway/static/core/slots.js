@@ -44,8 +44,13 @@ export function createSlots() {
     return found;
   };
   return {
-    contribute(name, fn) {
-      of(name).push(fn);
+    // A feature loaded later takes its place by its order, so what the slots give does not depend on what came first. One
+    // that gives no order (a page's own script) comes after every feature, as when it was pushed on the end.
+    contribute(name, fn, order = Infinity) {
+      const found = of(name);
+      fn.order = order;
+      const at = found.findIndex((one) => one.order > order);
+      found.splice(at < 0 ? found.length : at, 0, fn);
     },
     // Everything every contribution gave, in order; what is not there is left out.
     render: (name, context) => of(name).flatMap((fn) => fn(context)).filter(Boolean),

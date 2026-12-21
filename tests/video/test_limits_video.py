@@ -15,6 +15,7 @@ from PIL import Image
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.video_workflow_controller import VideoWorkflowController
 from src.pipeline.policy_warnings import accepted_warning_records
+from src.video.ltx25_loras import LTX25_LORA_VERSIONS
 from src.video.motion_presets import (
     INTENT_PROMPT_ONLY,
     preset_by_label,
@@ -36,6 +37,9 @@ from src.video.workflow_registry import (
 from src.video.workflow_source_preparation import resolve_declared_target
 from src.video.workflow_tasks import FIELD_LENGTH
 from src.video.workflow_warnings import CODE_VIDEO_LENGTH_NOT_RUN, length_not_run_warning
+
+#: VIDEO-LORA-LTX25: the newest LTX versions copy their limit revision and add a LoRA slot.
+_LORA_VERSIONS = {wid: new for wid, _base, new in LTX25_LORA_VERSIONS}
 
 REGISTRY = build_default_workflow_registry()
 TI2V = ("wan22_ti2v_5b_i2v_v1", "1.6.0")
@@ -118,7 +122,9 @@ def test_the_picker_offers_each_revision() -> None:
     }
     for revision in LIMIT_REVISIONS:
         # COMFY-0482-PICKER: a workflow with a run 0.48.2 copy offers the copy (made from this revision).
-        expected = OWNER_PICKER_VERSIONS.get(revision.workflow_id, revision.version)
+        expected = _LORA_VERSIONS.get(revision.workflow_id) or OWNER_PICKER_VERSIONS.get(
+            revision.workflow_id, revision.version
+        )
         assert offered[revision.workflow_id] == expected, revision.workflow_id
 
 
@@ -167,8 +173,9 @@ def test_motion_presets_keep_the_lengths_they_had_while_the_form_offers_more() -
     for revision in LIMIT_REVISIONS:
         record = records[revision.workflow_id]
         old_cap = frame_count_policy(_spec(revision.workflow_id, revision.base_version))["maximum"]
-        assert record["workflow_version"] == OWNER_PICKER_VERSIONS.get(
-            revision.workflow_id, revision.version
+        assert record["workflow_version"] == (
+            _LORA_VERSIONS.get(revision.workflow_id)
+            or OWNER_PICKER_VERSIONS.get(revision.workflow_id, revision.version)
         )
         assert record["frame_count"]["choices"][-1]["frames"] == revision.maximum > old_cap
         for label in preset_labels():

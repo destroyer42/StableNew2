@@ -147,3 +147,6 @@ config/output_model_names.local.json
 
 # GENERATED on demand by tools/generate_code_map.py; not committed (AUDIT-18A)
 /docs/CODE_MAP.md
+
+# Private local notes and catalogues (owner only; never committed)
+/docs/private/

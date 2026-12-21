@@ -71,6 +71,30 @@ def _own_backend_models(listed: list[Any]) -> list[Any]:
     ]
 
 
+def _saved_checkpoints() -> list[Any]:
+    """PHONE-MODEL-LIST-NO-FORGE: the checkpoints the asset registry last saw on disk, for when the live WebUI list is
+    empty. Reads the saved registry only (no scan, no hashing, no backend); an unreadable one gives no models."""
+
+    from src.api.webui_resources import WebUIResource, WebUIResourceType
+    from src.assets.registry import AssetKind, AssetRegistry
+
+    try:
+        records = AssetRegistry().cached_snapshot().records_for(AssetKind.CHECKPOINT)
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+    ):  # no readable saved inventory simply means no fallback list
+        return []
+    names: dict[str, Any] = {}
+    for record in records:
+        for location in record.locations:
+            name = location.path.name
+            if name and name not in names:
+                names[name] = WebUIResource(WebUIResourceType.MODEL, name, name)
+    return list(names.values())
+
+
 class PhonePreviewHost:
     def __init__(self, app: Any, repository: JobRepository, review_records: Path) -> None:
         self._app = app
@@ -330,10 +354,12 @@ class PhonePreviewHost:
                 name: list(found.get(name) or ())
                 for name in ("models", "vaes", "samplers", "schedulers")
             }
-            if lists[
-                "models"
-            ]:  # until the backend lists models, the form waits (``RunPackHandler.ready``)
-                lists["models"] += _own_backend_models(lists["models"])
+            if not lists["models"]:
+                # WebUI is often released seconds after launch (a ComfyUI job takes the GPU), so its list can stay
+                # empty for the whole session: offer the checkpoints already known on disk instead.
+                lists["models"] = _saved_checkpoints()
+            # With no model known at all the form waits (``RunPackHandler.ready``).
+            lists["models"] += _own_backend_models(lists["models"])
             return lists
 
         return self._capture(read)

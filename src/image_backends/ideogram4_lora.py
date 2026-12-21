@@ -24,8 +24,9 @@ from src.image_backends.forge_klein_lora import (
     extract_lora_tags,
     normalize_evidence_value,
 )
+from src.prompting.lora_syntax import LORA_OR_LYCO, tag_source
 
-_TAG = r"<\s*(?:lora|lyco)\s*:[^>]*>"
+_TAG = tag_source(LORA_OR_LYCO)
 _ANY_TAG = re.compile(_TAG, re.IGNORECASE)
 #: A tag that is a list item of its own goes with the comma before it, so no empty item is left behind.
 _TAG_ITEM = re.compile(rf"[ \t]*,[ \t]*{_TAG}(?=[ \t]*(?:,|$))", re.IGNORECASE)

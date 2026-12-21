@@ -1,0 +1,213 @@
+"""KLEIN-COMFY-1: the frozen FLUX.2 Klein 4B Comfy text-to-image graph and the install check (pure; no Comfy import).
+
+One API-format Comfy prompt, one immutable version. Only typed slots are substituted (prompt, seed, width, height, the
+output filename prefix); every node, link and other value is fixed. Any change is a new version; ``template_sha256`` pins it.
+
+The nodes are the 2026-12-20 klein-9b trial's working 4B graph (native ComfyUI 0.48.2 nodes, ``CLIPLoader`` type
+``flux2``), with Forge's recipe: ``BasicGuider`` is CFG 1 (no negative branch), the sampler is ``euler`` and the schedule
+is ``BasicScheduler`` ``beta`` (Forge: Euler, Beta). The trial itself used ``Flux2Scheduler``; whether the two schedules
+differ visibly is what the parity harness answers.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from src.image_backends.comfy_image_readiness import (
+    ComfyInstallationStatus,
+    ModelFolders,
+    _check_asset,
+    _input_options,
+    _sha256,
+    comfy_model_folders,
+)
+from src.image_backends.comfy_klein_profile import (
+    KLEIN_COMFY_PROFILE_V1,
+    KleinComfyProfile,
+    KleinComfyProfileError,
+)
+
+#: The node whose ``images`` output is the job's one picture (shared with the other Comfy image graphs).
+SAVE_NODE_ID = "9"
+#: ``CLIPLoader.type`` for the FLUX.2 Klein text encoder (Qwen3 4B).
+CLIP_TYPE = "flux2"
+T2I_NODE_CLASSES: tuple[str, ...] = (
+    "UNETLoader",
+    "CLIPLoader",
+    "VAELoader",
+    "KSamplerSelect",
+    "RandomNoise",
+    "CLIPTextEncode",
+    "BasicGuider",
+    "BasicScheduler",
+    "EmptyFlux2LatentImage",
+    "SamplerCustomAdvanced",
+    "VAEDecode",
+    "SaveImage",
+)
+
+
+def _n(kind: str, **inputs: Any) -> dict[str, Any]:
+    return {"class_type": kind, "inputs": inputs}
+
+
+def build_t2i_graph(
+    profile: KleinComfyProfile,
+    *,
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    filename_prefix: str,
+) -> dict[str, dict[str, Any]]:
+    """The picture graph: the prompt goes to the text encoder as it is (no negative branch, CFG 1)."""
+
+    return {
+        "1": _n("UNETLoader", unet_name=profile.diffusion_model.filename, weight_dtype="default"),
+        "2": _n(
+            "CLIPLoader", clip_name=profile.text_encoder.filename, type=CLIP_TYPE, device="default"
+        ),
+        "3": _n("VAELoader", vae_name=profile.vae.filename),
+        "5": _n("CLIPTextEncode", text=prompt, clip=["2", 0]),
+        "6": _n("BasicGuider", model=["1", 0], conditioning=["5", 0]),
+        "7": _n("KSamplerSelect", sampler_name=profile.sampler),
+        "8": _n("RandomNoise", noise_seed=seed),
+        "10": _n(
+            "BasicScheduler",
+            model=["1", 0],
+            scheduler=profile.scheduler,
+            steps=profile.steps,
+            denoise=1.0,
+        ),
+        "11": _n("EmptyFlux2LatentImage", width=width, height=height, batch_size=1),
+        "12": _n(
+            "SamplerCustomAdvanced",
+            noise=["8", 0],
+            guider=["6", 0],
+            sampler=["7", 0],
+            sigmas=["10", 0],
+            latent_image=["11", 0],
+        ),
+        "13": _n("VAEDecode", samples=["12", 0], vae=["3", 0]),
+        SAVE_NODE_ID: _n("SaveImage", images=["13", 0], filename_prefix=filename_prefix),
+    }
+
+
+def canonical_sha256(graph: Mapping[str, Any]) -> str:
+    return hashlib.sha256(
+        json.dumps(graph, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    ).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class KleinComfyGraph:
+    graph_id: str
+    version: str
+    required_node_classes: tuple[str, ...]
+    #: Hash of the graph built with neutral slot values; a test pins it.
+    template_sha256: str
+
+    def reference(self) -> dict[str, str]:
+        return {
+            "id": self.graph_id,
+            "version": self.version,
+            "template_sha256": self.template_sha256,
+        }
+
+
+def template_sha256(profile: KleinComfyProfile) -> str:
+    return canonical_sha256(
+        build_t2i_graph(profile, prompt="", width=1024, height=1024, seed=0, filename_prefix="x")
+    )
+
+
+# Pinned as a literal, not hashed at import: importing this module must not call sha256 (the asset registry's no-rehash
+# tests count every sha256 call in the process). A test recomputes it with ``template_sha256``.
+KLEIN_COMFY_T2I = KleinComfyGraph(
+    KLEIN_COMFY_PROFILE_V1.graph_id,
+    KLEIN_COMFY_PROFILE_V1.graph_version,
+    T2I_NODE_CLASSES,
+    "e2ecacf016f815f9deedffa5e7c81cd33305f90edf43410ab516f14cf54b44a3",
+)
+
+
+def graph_for_klein_comfy_profile(profile: KleinComfyProfile) -> KleinComfyGraph:
+    if (profile.graph_id, profile.graph_version) != (
+        KLEIN_COMFY_T2I.graph_id,
+        KLEIN_COMFY_T2I.version,
+    ):
+        raise KleinComfyProfileError(
+            f"No frozen graph for {profile.display_name} v{profile.version}"
+        )
+    return KLEIN_COMFY_T2I
+
+
+def probe_klein_comfy_graph(
+    profile: KleinComfyProfile, graph: KleinComfyGraph, object_info: Any
+) -> tuple[str, ...]:
+    """Problems that stop the frozen graph from running on this ComfyUI; empty when it can be queued."""
+
+    if not isinstance(object_info, Mapping) or not object_info:
+        return ("ComfyUI returned no node information",)
+    problems = [
+        f"ComfyUI has no '{kind}' node"
+        for kind in graph.required_node_classes
+        if kind not in object_info
+    ]
+    checks: tuple[tuple[str, str, str], ...] = (
+        ("UNETLoader", "unet_name", profile.diffusion_model.filename),
+        ("CLIPLoader", "clip_name", profile.text_encoder.filename),
+        ("CLIPLoader", "type", CLIP_TYPE),
+        ("VAELoader", "vae_name", profile.vae.filename),
+        ("KSamplerSelect", "sampler_name", profile.sampler),
+        ("BasicScheduler", "scheduler", profile.scheduler),
+    )
+    for kind, name, expected in checks:
+        if kind in object_info and expected not in _input_options(object_info, kind, name):
+            problems.append(f"ComfyUI does not list '{expected}' for {kind}.{name}")
+    return tuple(problems)
+
+
+def check_klein_comfy_installation(
+    profile: KleinComfyProfile,
+    *,
+    folders: ModelFolders | None = None,
+    verify_sha256: bool = False,
+    hasher: Callable[[Path], str] = _sha256,
+) -> ComfyInstallationStatus:
+    """Check the pinned files in the configured Comfy model folders without loading weights. Never raises."""
+
+    try:
+        resolved = comfy_model_folders() if folders is None else folders
+    except (OSError, ValueError) as exc:
+        return ComfyInstallationStatus(False, (f"Local model identity cannot be verified: {exc}",))
+    problems: list[str] = []
+    paths: dict[str, str] = {}
+    for asset in profile.assets:
+        path, asset_problems = _check_asset(asset, resolved, verify_sha256, hasher)
+        problems.extend(asset_problems)
+        if path is not None:
+            paths[asset.filename] = path
+    ready = not problems
+    return ComfyInstallationStatus(
+        ready, tuple(problems), paths, sha256_verified=ready and verify_sha256
+    )
+
+
+__all__ = [
+    "KLEIN_COMFY_T2I",
+    "SAVE_NODE_ID",
+    "T2I_NODE_CLASSES",
+    "KleinComfyGraph",
+    "build_t2i_graph",
+    "canonical_sha256",
+    "check_klein_comfy_installation",
+    "graph_for_klein_comfy_profile",
+    "probe_klein_comfy_graph",
+    "template_sha256",
+]

@@ -1,0 +1,658 @@
+{
+ "eight_loras": {
+  "comfy_graph": {
+   "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+     "ckpt_name": "juggernaut.safetensors"
+    }
+   },
+   "20": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "1",
+      1
+     ],
+     "lora_name": "l0.safetensors",
+     "model": [
+      "1",
+      0
+     ],
+     "strength_clip": 0.1,
+     "strength_model": 0.1
+    }
+   },
+   "21": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "20",
+      1
+     ],
+     "lora_name": "l1.safetensors",
+     "model": [
+      "20",
+      0
+     ],
+     "strength_clip": 0.2,
+     "strength_model": 0.2
+    }
+   },
+   "22": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "21",
+      1
+     ],
+     "lora_name": "l2.safetensors",
+     "model": [
+      "21",
+      0
+     ],
+     "strength_clip": 0.3,
+     "strength_model": 0.3
+    }
+   },
+   "23": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "22",
+      1
+     ],
+     "lora_name": "l3.safetensors",
+     "model": [
+      "22",
+      0
+     ],
+     "strength_clip": 0.4,
+     "strength_model": 0.4
+    }
+   },
+   "24": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "23",
+      1
+     ],
+     "lora_name": "l4.safetensors",
+     "model": [
+      "23",
+      0
+     ],
+     "strength_clip": 0.5,
+     "strength_model": 0.5
+    }
+   },
+   "25": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "24",
+      1
+     ],
+     "lora_name": "l5.safetensors",
+     "model": [
+      "24",
+      0
+     ],
+     "strength_clip": 0.6,
+     "strength_model": 0.6
+    }
+   },
+   "26": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "25",
+      1
+     ],
+     "lora_name": "l6.safetensors",
+     "model": [
+      "25",
+      0
+     ],
+     "strength_clip": 0.7,
+     "strength_model": 0.7
+    }
+   },
+   "27": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "26",
+      1
+     ],
+     "lora_name": "l7.safetensors",
+     "model": [
+      "26",
+      0
+     ],
+     "strength_clip": 0.8,
+     "strength_model": 0.8
+    }
+   },
+   "3": {
+    "class_type": "CLIPSetLastLayer",
+    "inputs": {
+     "clip": [
+      "27",
+      1
+     ],
+     "stop_at_clip_layer": -1
+    }
+   },
+   "4": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+     "clip": [
+      "3",
+      0
+     ],
+     "text": "castle"
+    }
+   },
+   "5": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+     "clip": [
+      "3",
+      0
+     ],
+     "text": "blurry"
+    }
+   },
+   "6": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+     "batch_size": 1,
+     "height": 768,
+     "width": 1024
+    }
+   },
+   "7": {
+    "class_type": "KSampler",
+    "inputs": {
+     "cfg": 6.5,
+     "denoise": 1.0,
+     "latent_image": [
+      "6",
+      0
+     ],
+     "model": [
+      "27",
+      0
+     ],
+     "negative": [
+      "5",
+      0
+     ],
+     "positive": [
+      "4",
+      0
+     ],
+     "sampler_name": "euler_ancestral",
+     "scheduler": "karras",
+     "seed": 1234,
+     "steps": 24
+    }
+   },
+   "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+     "samples": [
+      "7",
+      0
+     ],
+     "vae": [
+      "1",
+      2
+     ]
+    }
+   },
+   "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+     "filename_prefix": "stablenew/job/txt2img",
+     "images": [
+      "8",
+      0
+     ]
+    }
+   }
+  },
+  "forge_config": {
+   "batch_size": 1,
+   "cfg_scale": 6.5,
+   "height": 768,
+   "model": "juggernaut.safetensors",
+   "n_iter": 1,
+   "negative_prompt": "blurry",
+   "prompt": "castle <lora:l0:0.1> <lora:l1:0.2> <lora:l2:0.3> <lora:l3:0.4> <lora:l4:0.5> <lora:l5:0.6> <lora:l6:0.7> <lora:l7:0.8>",
+   "sampler_name": "Euler a",
+   "scheduler": "Karras",
+   "seed": 1234,
+   "steps": 24,
+   "width": 1024
+  }
+ },
+ "four_loras_edges": {
+  "comfy_graph": {
+   "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+     "ckpt_name": "juggernaut.safetensors"
+    }
+   },
+   "20": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "1",
+      1
+     ],
+     "lora_name": "a.safetensors",
+     "model": [
+      "1",
+      0
+     ],
+     "strength_clip": -2.0,
+     "strength_model": -2.0
+    }
+   },
+   "21": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "20",
+      1
+     ],
+     "lora_name": "b.safetensors",
+     "model": [
+      "20",
+      0
+     ],
+     "strength_clip": 2.0,
+     "strength_model": 2.0
+    }
+   },
+   "22": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "21",
+      1
+     ],
+     "lora_name": "c.safetensors",
+     "model": [
+      "21",
+      0
+     ],
+     "strength_clip": 0.5,
+     "strength_model": 0.5
+    }
+   },
+   "23": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "22",
+      1
+     ],
+     "lora_name": "d.safetensors",
+     "model": [
+      "22",
+      0
+     ],
+     "strength_clip": -0.25,
+     "strength_model": -0.25
+    }
+   },
+   "3": {
+    "class_type": "CLIPSetLastLayer",
+    "inputs": {
+     "clip": [
+      "23",
+      1
+     ],
+     "stop_at_clip_layer": -1
+    }
+   },
+   "4": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+     "clip": [
+      "3",
+      0
+     ],
+     "text": "a castle, sunset"
+    }
+   },
+   "5": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+     "clip": [
+      "3",
+      0
+     ],
+     "text": "blurry"
+    }
+   },
+   "6": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+     "batch_size": 1,
+     "height": 768,
+     "width": 1024
+    }
+   },
+   "7": {
+    "class_type": "KSampler",
+    "inputs": {
+     "cfg": 6.5,
+     "denoise": 1.0,
+     "latent_image": [
+      "6",
+      0
+     ],
+     "model": [
+      "23",
+      0
+     ],
+     "negative": [
+      "5",
+      0
+     ],
+     "positive": [
+      "4",
+      0
+     ],
+     "sampler_name": "euler_ancestral",
+     "scheduler": "karras",
+     "seed": 1234,
+     "steps": 24
+    }
+   },
+   "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+     "samples": [
+      "7",
+      0
+     ],
+     "vae": [
+      "1",
+      2
+     ]
+    }
+   },
+   "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+     "filename_prefix": "stablenew/job/txt2img",
+     "images": [
+      "8",
+      0
+     ]
+    }
+   }
+  },
+  "forge_config": {
+   "batch_size": 1,
+   "cfg_scale": 6.5,
+   "height": 768,
+   "model": "juggernaut.safetensors",
+   "n_iter": 1,
+   "negative_prompt": "blurry",
+   "prompt": "a castle <lora:a:-2.0> <lora:b:2.0> <lora:c:0.5> <lyco:d:-0.25>, sunset",
+   "sampler_name": "Euler a",
+   "scheduler": "Karras",
+   "seed": 1234,
+   "steps": 24,
+   "width": 1024
+  }
+ },
+ "no_lora": {
+  "comfy_graph": {
+   "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+     "ckpt_name": "juggernaut.safetensors"
+    }
+   },
+   "3": {
+    "class_type": "CLIPSetLastLayer",
+    "inputs": {
+     "clip": [
+      "1",
+      1
+     ],
+     "stop_at_clip_layer": -1
+    }
+   },
+   "4": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+     "clip": [
+      "3",
+      0
+     ],
+     "text": "a castle on a hill"
+    }
+   },
+   "5": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+     "clip": [
+      "3",
+      0
+     ],
+     "text": "blurry"
+    }
+   },
+   "6": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+     "batch_size": 1,
+     "height": 768,
+     "width": 1024
+    }
+   },
+   "7": {
+    "class_type": "KSampler",
+    "inputs": {
+     "cfg": 6.5,
+     "denoise": 1.0,
+     "latent_image": [
+      "6",
+      0
+     ],
+     "model": [
+      "1",
+      0
+     ],
+     "negative": [
+      "5",
+      0
+     ],
+     "positive": [
+      "4",
+      0
+     ],
+     "sampler_name": "euler_ancestral",
+     "scheduler": "karras",
+     "seed": 1234,
+     "steps": 24
+    }
+   },
+   "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+     "samples": [
+      "7",
+      0
+     ],
+     "vae": [
+      "1",
+      2
+     ]
+    }
+   },
+   "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+     "filename_prefix": "stablenew/job/txt2img",
+     "images": [
+      "8",
+      0
+     ]
+    }
+   }
+  },
+  "forge_config": {
+   "batch_size": 1,
+   "cfg_scale": 6.5,
+   "height": 768,
+   "model": "juggernaut.safetensors",
+   "n_iter": 1,
+   "negative_prompt": "blurry",
+   "prompt": "a castle on a hill",
+   "sampler_name": "Euler a",
+   "scheduler": "Karras",
+   "seed": 1234,
+   "steps": 24,
+   "width": 1024
+  }
+ },
+ "one_lora": {
+  "comfy_graph": {
+   "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+     "ckpt_name": "juggernaut.safetensors"
+    }
+   },
+   "20": {
+    "class_type": "LoraLoader",
+    "inputs": {
+     "clip": [
+      "1",
+      1
+     ],
+     "lora_name": "detail.safetensors",
+     "model": [
+      "1",
+      0
+     ],
+     "strength_clip": 0.8,
+     "strength_model": 0.8
+    }
+   },
+   "3": {
+    "class_type": "CLIPSetLastLayer",
+    "inputs": {
+     "clip": [
+      "20",
+      1
+     ],
+     "stop_at_clip_layer": -1
+    }
+   },
+   "4": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+     "clip": [
+      "3",
+      0
+     ],
+     "text": "a castle on a hill"
+    }
+   },
+   "5": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+     "clip": [
+      "3",
+      0
+     ],
+     "text": "blurry"
+    }
+   },
+   "6": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+     "batch_size": 1,
+     "height": 768,
+     "width": 1024
+    }
+   },
+   "7": {
+    "class_type": "KSampler",
+    "inputs": {
+     "cfg": 6.5,
+     "denoise": 1.0,
+     "latent_image": [
+      "6",
+      0
+     ],
+     "model": [
+      "20",
+      0
+     ],
+     "negative": [
+      "5",
+      0
+     ],
+     "positive": [
+      "4",
+      0
+     ],
+     "sampler_name": "euler_ancestral",
+     "scheduler": "karras",
+     "seed": 1234,
+     "steps": 24
+    }
+   },
+   "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+     "samples": [
+      "7",
+      0
+     ],
+     "vae": [
+      "1",
+      2
+     ]
+    }
+   },
+   "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+     "filename_prefix": "stablenew/job/txt2img",
+     "images": [
+      "8",
+      0
+     ]
+    }
+   }
+  },
+  "forge_config": {
+   "batch_size": 1,
+   "cfg_scale": 6.5,
+   "height": 768,
+   "model": "juggernaut.safetensors",
+   "n_iter": 1,
+   "negative_prompt": "blurry",
+   "prompt": "a castle <lora:detail:0.8> on a hill",
+   "sampler_name": "Euler a",
+   "scheduler": "Karras",
+   "seed": 1234,
+   "steps": 24,
+   "width": 1024
+  }
+ }
+}

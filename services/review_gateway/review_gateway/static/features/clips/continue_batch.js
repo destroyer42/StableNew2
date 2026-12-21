@@ -6,7 +6,7 @@
 import { recipesEditable, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { SHARPEST, SKIPPED, MOTION_MAX, WORDS_MAX, growing } from "./continue.js";
-import { chipRow, cleanLine, field, SETTINGS_VERSION, SHORT } from "./form.js";
+import { chipRow, cleanLine, field, negativeNote, SETTINGS_VERSION, SHORT } from "./form.js";
 import { helperPicker, takesHelpers } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 
@@ -20,6 +20,7 @@ export function continueBatchSheet(items, frame, ask, lines) {
     prompt: growing("Scene prompt", "Scene prompt", OWN, WORDS_MAX),
     negative: growing("Negative prompt", "Negative prompt", OWN, WORDS_MAX),
   };
+  words.negative.input.dataset.hook = "clips.negative";
   const start = chipRow("Start from", () => {});
   start.fill([
     [SHARPEST, "Sharpest near end"],
@@ -75,7 +76,7 @@ export function continueBatchSheet(items, frame, ask, lines) {
     Object.values(words).forEach((box) => box.fit());
   };
   const fit = () => Object.values(words).forEach((box) => box.fit());
-  const fields = [words.motion.node, words.prompt.node, words.negative.node, note, field("Start from", start.node), field("Length to add", length.node), helpers.node];
+  const fields = [words.motion.node, words.prompt.node, words.negative.node, negativeNote(items), note, field("Start from", start.node), field("Length to add", length.node), helpers.node];
   const hooks = { values: held, apply, shown: fit, ask, context: { batch: many, lines } };
   frame(null, "continue_clip", `Continue ${many} clips`, fields.filter(Boolean), read, { reset: () => {} }, { motion: (value) => words.motion.set(value) }, hooks);
 }

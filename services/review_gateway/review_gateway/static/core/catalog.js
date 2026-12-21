@@ -175,9 +175,9 @@ export function refusalText(answer) {
   const code = answer.receipt && answer.receipt.detail;
   const harvest = answer.control === "motion_harvest" && harvestRefusal(answer);
   if (harvest) return harvest;
-  // STORY-MIX-2: a continuation or a branch may say why in the PC's words (a movement that changed, for one).
+  // STORY-MIX-2: a continuation, a branch or Again with changes may say why in the PC's words (a movement that changed, for one).
   const hint = answer.receipt?.settings?.hint;
-  if (hint && ["continue_clip", "branch_take"].includes(answer.action)) return hint;
+  if (hint && ["continue_clip", "branch_take", "rerun_clip"].includes(answer.action)) return hint;
   if (CLIP_DETAILS[answer.action]?.[code]) return CLIP_DETAILS[answer.action][code];
   const why = answer.receipt?.result?.[answer.control || answer.action]?.why; // LOOP-3: the PC's own words
   if (why) return why;

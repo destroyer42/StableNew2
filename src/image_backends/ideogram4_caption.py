@@ -29,6 +29,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from src.prompting.lora_syntax import opener_source
+
 #: Mapping 1: what profiles v1 and v2 (stored work) derive. Mapping 2 (IDEO-CAPTION): what profile v3 derives.
 CAPTION_MAPPING_VERSION = 1
 CAPTION_MAPPING_VERSION_2 = 2
@@ -58,7 +60,9 @@ _NON_ASCII_ESCAPE = re.compile(
     r"\\u(?:00[89a-fA-F][0-9a-fA-F]|0[1-9a-fA-F][0-9a-fA-F]{2}|[1-9a-fA-F][0-9a-fA-F]{3})"
 )
 #: Tokens that are StableNew/WebUI authoring syntax, not prose: never sent to Ideogram.
-_FOREIGN_TOKEN = re.compile(r"<\s*(?:lora|lyco|hypernet)\s*:|embedding\s*:", re.IGNORECASE)
+_FOREIGN_TOKEN = re.compile(
+    opener_source(("lora", "lyco", "hypernet")) + r"|embedding\s*:", re.IGNORECASE
+)
 MAX_PROMPT_CHARS = 20_000
 
 

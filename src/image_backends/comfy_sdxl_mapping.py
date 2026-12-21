@@ -18,6 +18,8 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
+
 
 class ComfySdxlMappingError(ValueError):
     """A value or syntax has no faithful ComfyUI equivalent (the message names it)."""
@@ -108,9 +110,7 @@ def map_sampling(sampler: str | None, scheduler: str | None) -> SamplingMap:
 
 # -- prompt ------------------------------------------------------------------------------------------------------------
 
-_LORA_TAG = re.compile(
-    r"<\s*(?:lora|lyco)\s*:\s*([^<>:]+?)\s*(?::\s*([-+]?\d*\.?\d+)\s*)?>", re.IGNORECASE
-)
+_LORA_TAG = compile_tag(LORA_OR_LYCO, body="spaced_signed")
 _EMBEDDING_TAG = re.compile(r"<\s*embedding\s*:\s*([^<>]+?)\s*>", re.IGNORECASE)
 _OTHER_TAG = re.compile(r"<[^<>\n]*>")
 _BRACKET_SYNTAX = re.compile(r"(?<!\\)\[[^\[\]]*\]")
