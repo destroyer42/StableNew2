@@ -78,7 +78,7 @@ class VideoStageTimings:
             "schema": self.schema,
             "total_seconds": self.total_seconds,
             "load_seconds": self.load_seconds,
-            "sampling_seconds": {name: seconds for name, seconds in self.sampling_seconds},
+            "sampling_seconds": dict(self.sampling_seconds),
             "decode_seconds": self.decode_seconds,
             "finishing_seconds": self.finishing_seconds,
             "cold_warm": self.cold_warm,
@@ -179,7 +179,7 @@ def build_video_stage_timings(history_entry: Mapping[str, Any] | None) -> VideoS
 
     labels = _expert_labels(graph)
     load = decode = finishing = None
-    per_expert: dict[str, float | None] = {label: None for label in labels.values()}
+    per_expert: dict[str, float | None] = dict.fromkeys(labels.values())
     if len(events) >= 2 and end is not None and graph:
         events.sort(key=lambda e: e[0])
         sums: dict[str, float] = {}

@@ -29,7 +29,6 @@ from src.services.runtime_warm_hold import RuntimeWarmHold, WarmHoldClaim, get_r
 from src.utils.atomic_io import atomic_write_json
 from src.utils.settings_storage import SETTINGS_FILENAME, resolve_settings_dir
 from src.utils.thread_registry import get_thread_registry
-from src.video.stage_timings import stage_timings_provenance
 from src.video.clip_finishing import FINISHING_KEY
 from src.video.comfy_api_client import ComfyApiClient
 from src.video.comfy_dependency_probe import ComfyDependencyProbe, missing_dependency_message
@@ -88,6 +87,7 @@ from src.video.seedvr2_upscale import (
     upscale_node_issues,
     upscale_refusal,
 )
+from src.video.stage_timings import stage_timings_provenance
 from src.video.video_5b_translator import (
     uses_5b_contract,
     validate_5b_dispatch,
