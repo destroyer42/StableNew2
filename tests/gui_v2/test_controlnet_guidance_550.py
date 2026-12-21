@@ -11,7 +11,6 @@ from src.conditioning.openpose import (
     DEFAULT_GUIDANCE_END,
     DEFAULT_GUIDANCE_START,
     DEFAULT_RESIZE_MODE,
-    DEFAULT_WEIGHT,
 )
 from src.gui_v2 import controlnet_guidance as g
 from src.image_backends.model_policy import EVIDENCE_REGISTRY
@@ -89,7 +88,7 @@ def test_a_new_unit_carries_the_canonical_defaults(modality):
         unit["resize_mode"],
         unit["preprocessor"],
     ) == (
-        DEFAULT_WEIGHT,
+        g.default_weight(modality),
         DEFAULT_GUIDANCE_START,
         DEFAULT_GUIDANCE_END,
         DEFAULT_CONTROL_MODE,

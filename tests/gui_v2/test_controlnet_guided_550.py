@@ -642,7 +642,7 @@ def test_each_slot_owns_its_edits_and_switching_slots_keeps_working_state(tab):
     frame.workspace_state.set_current_slot_index(0)
     frame._refresh_editor()
     assert [u["modality"] for u in picker.get_declaration()["units"]] == ["canny"]
-    assert picker.get_declaration()["units"][0]["weight"] == 1.0
+    assert picker.get_declaration()["units"][0]["weight"] == 0.5
     assert frame.workspace_state.get_slot(1).controlnet_units["units"][0]["weight"] == 0.4
     assert frame.workspace_state.get_slot(2).controlnet_units is None
 
@@ -741,3 +741,51 @@ def test_a_failed_refresh_is_not_reported_as_no_compatible_models(panel, changes
     )
     assert str(panel.use_recommended_button.cget("state")) == "disabled"
     assert panel.get_declaration() == raw and changes == []
+
+
+# ------------------------------------------------------------------ CNET-DEFAULT-WEIGHT
+
+
+def _add(panel, modality):
+    panel.set_declaration(None)
+    panel.add_unit(modality)
+    return _units(panel)[0]
+
+
+@pytest.mark.parametrize(
+    ("modality", "weight"), [("canny", 0.5), ("depth", 0.5), ("openpose", 1.0)]
+)
+def test_a_unit_added_in_the_panel_starts_at_its_modalitys_default(panel, modality, weight):
+    assert _add(panel, modality)["weight"] == weight
+    assert (
+        panel.variables["weight"].get() == f"{weight:g}"
+        or float(panel.variables["weight"].get()) == weight
+    )
+
+
+def test_switching_an_untouched_unit_follows_the_new_purpose(panel):
+    _add(panel, "openpose")
+    panel.modality_label_var.set("Edges / Structure")
+    panel._on_modality_chosen()
+    assert _units(panel)[0]["weight"] == 0.5
+    panel.modality_label_var.set("Pose / Body Position")
+    panel._on_modality_chosen()
+    assert _units(panel)[0]["weight"] == 1.0
+
+
+def test_switching_never_overwrites_a_strength_the_user_set(panel):
+    _add(panel, "canny")
+    panel.variables["weight"].set("0.8")
+    panel._edit()
+    panel.modality_label_var.set("Depth / Spatial Layout")
+    panel._on_modality_chosen()
+    assert _units(panel)[0]["weight"] == 0.8
+
+
+def test_an_old_unit_without_a_weight_is_not_shown_or_saved_as_the_new_default(panel, changes):
+    raw = declaration("canny")
+    del raw["units"][0]["weight"]
+    panel.set_declaration(raw)
+    assert panel.variables["weight"].get() == ""
+    panel._edit()
+    assert "weight" not in _units(panel)[0] and changes == []
