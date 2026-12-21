@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
+from tools.matrix.intent import DEFAULT_SOURCE_DIR, build_intents
 from tools.matrix.inventory import load_inventory
 from tools.matrix.plan import build_plan, main_sha
 from tools.matrix.probe import CellResult, ledger_statuses, run_probe
@@ -47,6 +49,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--ledger", type=Path, default=None)
     parser.add_argument("--main-sha", default=None)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument(
+        "--source-dir",
+        type=Path,
+        default=DEFAULT_SOURCE_DIR,
+        help="where the generated img2img test-pattern picture is written",
+    )
     return parser
 
 
@@ -60,7 +68,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     results = run_probe(spec, inventory, ledger_statuses(load_ledger(args.ledger)))
     sha = args.main_sha or main_sha()
-    plan = build_plan(spec, results, sha)
+    real_write = args.command == "write" and not args.dry_run
+    with tempfile.TemporaryDirectory(prefix="matrix_src_") as scratch:
+        # The test-pattern picture is only kept by a real write; the digest uses its content hash, not its path.
+        intents = build_intents(
+            spec, results, inventory, source_dir=args.source_dir if real_write else Path(scratch)
+        )
+    plan = build_plan(spec, results, sha, intents)
     for note in inventory.notes:
         print(f"note: {note}", file=sys.stderr)
 
@@ -69,11 +83,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.command == "plan":
         print(format_table([r for r in results if r.outcome == "runnable"]))
         print(f"runnable {len(plan['cells'])} of {len(results)}; digest {plan['digest']}")
+        for item in intents:
+            if "refusal" in item:
+                print(f"product refusal {item['intent']['cell']}: {item['refusal']}")
     else:
         if args.dry_run:
             print(format_table(results))
             print(
-                f"dry run: would write features.json and timings.json to {args.out}; digest {plan['digest']}"
+                f"dry run: would write matrix_features.json and matrix_timings.json to {args.out}; digest {plan['digest']}"
             )
         else:
             features, timings = write_catalogue(results, plan, args.out)

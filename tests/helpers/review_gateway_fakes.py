@@ -160,6 +160,10 @@ class FakeGateway:
         self.acks: list[dict[str, Any]] = []
         self.offers: list[dict[str, Any]] = []
         self.revocations: list[dict[str, Any]] = []
+        #: PHONE-UPDATE-TOGGLE: device_grant payloads, in order; ``offers_grants`` False is an older gateway (404).
+        self.grants: list[dict[str, Any]] = []
+        self.offers_grants = True
+        self.grant_answer = "applied"
         self.immich_page: dict[str, Any] | None = None
         self.immich_pages: dict[str, dict[str, Any]] = {}  # by the cursor asked for
         self.calls: list[tuple[str, str]] = []
@@ -274,6 +278,13 @@ class FakeGateway:
                 return Response(422, b'{"error":"offer_expired"}')
             self.offers.append(offer)
             return Response(200, b'{"status":"accepted"}')
+        if route == "/sync/v1/device-grants" and method == "POST":
+            if not self.offers_grants:
+                return Response(404, b"")
+            grant = json.loads(data or b"")
+            validate_def(grant, "device_grant")
+            self.grants.append(grant)
+            return Response(200, json.dumps({"status": self.grant_answer}).encode())
         if route == "/sync/v1/device-revocations" and method == "POST":
             revocation = json.loads(data or b"")
             validate_def(revocation, "device_revocation")

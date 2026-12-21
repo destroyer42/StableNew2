@@ -1,4 +1,4 @@
-"""Write ``features.json`` and ``timings.json`` into the private catalogue folder.
+"""Write ``matrix_features.json`` and ``matrix_timings.json`` into the private catalogue folder.
 
 M0 records no runs, so no cell carries a check state and no timing.  Entries a later package already wrote are kept as
 they are (a probe refresh never erases a run's record).  A cell is ``validated`` only when its ledger rows are all
@@ -15,8 +15,8 @@ from typing import Any
 from tools.matrix.probe import CHECK_STATES, CellResult
 
 DEFAULT_OUT = Path("docs/private/model-catalogue/data")
-FEATURES_FILE = "features.json"
-TIMINGS_FILE = "timings.json"
+FEATURES_FILE = "matrix_features.json"
+TIMINGS_FILE = "matrix_timings.json"
 FEATURES_SCHEMA = "matrix.features"
 TIMINGS_SCHEMA = "matrix.timings"
 
@@ -29,6 +29,30 @@ def _read(path: Path) -> dict[str, Any]:
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+class ForeignFileError(RuntimeError):
+    """An existing file in the output folder is not a matrix file; nothing is written."""
+
+
+_SCHEMAS = {FEATURES_FILE: FEATURES_SCHEMA, TIMINGS_FILE: TIMINGS_SCHEMA}
+
+
+def check_not_foreign(path: Path) -> None:
+    """Refuse to overwrite an existing file whose ``schema`` is not the matrix one (e.g. the catalogue's own data)."""
+
+    if not path.exists():
+        return
+    expected = _SCHEMAS[path.name]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    found = data.get("schema") if isinstance(data, dict) else None
+    if found != expected:
+        raise ForeignFileError(
+            f"{path} exists and is not a matrix file (schema {found!r}, expected {expected!r}); nothing written"
+        )
 
 
 def build_features(
@@ -77,11 +101,13 @@ def write_catalogue(
     results: Sequence[CellResult], plan: dict[str, Any], out_dir: Path
 ) -> tuple[Path, Path]:
     out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
     features_path = out_dir / FEATURES_FILE
     timings_path = out_dir / TIMINGS_FILE
+    check_not_foreign(features_path)  # both checked before either is written
+    check_not_foreign(timings_path)
     features = build_features(results, plan, _read(features_path))
     timings = build_timings(plan, _read(timings_path))
+    out_dir.mkdir(parents=True, exist_ok=True)
     for path, document in ((features_path, features), (timings_path, timings)):
         path.write_text(
             json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"

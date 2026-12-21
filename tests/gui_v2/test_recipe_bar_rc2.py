@@ -384,16 +384,48 @@ def test_a_cancelled_or_bad_name_saves_nothing(env):
 
 def test_save_says_what_it_could_not_keep(env):
     tab = env.tab
-    tab.finish_panel.loop_var.set(
-        next(label for label in tab.finish_panel.loop_choices() if label != "Off")
-        if hasattr(tab.finish_panel, "loop_choices")
-        else tab.finish_panel.loop_var.get()
-    )
+    tab.finish_panel.trim_start_var.set("1.0")
     tab.finish_panel.upscale_var.set(True)
     env.bar.save_as_recipe()
     _settle(env)
-    assert "not saved" in env.bar.line_var.get().lower()
-    assert "upscale" in env.bar.line_var.get().lower()
+    line = env.bar.line_var.get().lower()
+    assert "not saved" in line and "trim" in line
+    assert "upscale" not in line  # RECIPE-FINISHING-KEYS: upscale is kept now
+    assert env.library.snapshot().entries[0].values["upscale"] == "seedvr2"
+
+
+def test_the_finishing_a_recipe_holds_comes_back_on_apply_and_an_old_recipe_leaves_it(env):
+    """RECIPE-FINISHING-KEYS through the real tab, bar and host: save, change the Finish fold, apply."""
+
+    panel = env.tab.finish_panel
+    panel.choose_upscale("relayvsr")
+    panel.deflicker_var.set(True)
+    panel.choose_direction("forward")
+    panel.knob_vars["deflicker_strength"].set("2")
+    env.tab.motion_intent_panel.phrase_var.set("slow walk")
+    env.bar.save_as_recipe()
+    _settle(env)
+    recipe = env.library.snapshot().entries[0]
+    assert {k: v for k, v in recipe.values.items() if k != "motion"}.items() >= {
+        "upscale": "relayvsr",
+        "deflicker": True,
+        "deflicker_direction": "forward",
+        "deflicker_strength": 2.0,
+    }.items()
+    saved = panel.value()
+
+    panel.choose_upscale("off")
+    panel.deflicker_var.set(False)
+    panel.choose_direction("auto")
+    panel.knob_vars["deflicker_strength"].set("")
+    _apply(env, recipe.recipe_id)
+    assert panel.value() == saved
+
+    old = env.library.save("Old", "make_video", {"motion": "waves"})
+    _apply(env, old.recipe_id)
+    assert (
+        panel.value() == saved
+    )  # a recipe that does not name them leaves the Finish fold as it was
 
 
 def test_the_saved_recipe_reads_back_as_the_same_form(env):

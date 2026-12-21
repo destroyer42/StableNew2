@@ -14,7 +14,7 @@ from src.video.video_graph_compatibility import compile_video_graph
 # Exact synthetic 480x832 black PNG and the 100 golden node map (canonical JSON).
 _FIXTURE = "f3e56a52e6ba837939e083da840955d546d7f4e915b5639a0a50a15f6b37eea3"
 _GRAPH = "9db438b9ae3d7e93b2edf3bd60c72669f0dcf046f880389852ebb27f28c908b5"
-_WORKFLOW = ("wan22_ti2v_5b_i2v_v1", "1.7.0")
+FIXTURE_WORKFLOW = ("wan22_ti2v_5b_i2v_v1", "1.7.0")
 
 
 def fixture_output_prefix(job_id: str, attempt_id: str) -> str:
@@ -36,7 +36,7 @@ def bind_fixture(
         ):
             raise AttemptConflict("Expected one explicitly targeted pilot job")
         request = _validated_admission(record, fixture_policy(target_id))
-        if request is None or (request.workflow_id, request.workflow_version) != _WORKFLOW:
+        if request is None or (request.workflow_id, request.workflow_version) != FIXTURE_WORKFLOW:
             raise AttemptConflict("Expected the admitted 5B pilot")
         # Only the detached, validated generation projection goes to the offline compiler.
         stage = request.stage_config
@@ -50,7 +50,7 @@ def bind_fixture(
         ):
             raise AttemptConflict("Expected the exact synthetic pilot inputs")
         request.job_id = "matched-5b"
-        graph = compile_video_graph(request, _WORKFLOW).backend_payload["prompt"]
+        graph = compile_video_graph(request, FIXTURE_WORKFLOW).backend_payload["prompt"]
         if graph["7"]["inputs"]["image"] != str(request.input_image_path):
             raise AttemptConflict("Unexpected compiled input")
         graph["7"]["inputs"]["image"] = "prepared.png"
