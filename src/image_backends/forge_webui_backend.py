@@ -350,6 +350,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         return problems, decisions, tags
 
     def validate_njr_intent(self, njr: Any, stage_names: list[str]) -> None:
+        self._enforce_sdxl_loras(
+            getattr(njr, "positive_prompt", ""), getattr(njr, "base_model", "")
+        )
         backend_options = getattr(njr, "backend_options", None) or {}
         config = getattr(njr, "config", None) or {}
         config = config if isinstance(config, Mapping) else {}
@@ -446,6 +449,8 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             )
 
     def _validate_request(self, request: ImageExecutionRequest) -> None:
+        if request.stage_name in ("txt2img", "img2img"):
+            self._enforce_sdxl_loras(request.prompt, request.selected_model)
         if request.stage_name == "txt2img":
             self._validate_openpose_request(request)
         profile = self._profile_for(request.backend_options)

@@ -26,9 +26,7 @@ SDXL_LOOKUP = Mock(
 CASES = {
     "no_lora": "a castle on a hill",
     "one_lora": "a castle <lora:detail:0.8> on a hill",
-    "four_loras_edges": (
-        "a castle <lora:a:-2.0> <lora:b:2.0> <lora:c:0.5> <lyco:d:-0.25>, sunset"
-    ),
+    "four_loras_edges": ("a castle <lora:a:-2.0> <lora:b:2.0> <lora:c:0.5> <lyco:d:-0.25>, sunset"),
     "eight_loras": "castle " + " ".join(f"<lora:l{i}:{0.1 * (i + 1):.1f}>" for i in range(8)),
 }
 

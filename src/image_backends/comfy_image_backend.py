@@ -234,7 +234,12 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         if is_sdxl_comfy_selection(
             getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
         ):
-            validate_sdxl_comfy_njr(njr, list(stage_names), family_lookup=self._family_lookup)
+            validate_sdxl_comfy_njr(
+                njr,
+                list(stage_names),
+                family_lookup=self._family_lookup,
+                lora_resolver=self._lora_resolver,
+            )
             return
         self._require_profile(
             getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
@@ -483,6 +488,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             negative_embedding_names=tuple(names.get("negative_embeddings") or ()),
             family_lookup=self._family_lookup,
             rng=self._rng,
+            lora_resolver=self._lora_resolver,
         )
 
     def _execute_sdxl(
