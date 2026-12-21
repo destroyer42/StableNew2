@@ -343,7 +343,7 @@ def clip_source_job(path: Path) -> str:
 
     try:
         return recorded_clip_job(path)
-    except Exception:  # noqa: BLE001 - lineage is extra; it must never hold publishing back
+    except (OSError, ValueError):  # lineage is extra; it must never hold publishing back
         log.debug("Review gateway publish could not read a clip's job")
         return ""
 

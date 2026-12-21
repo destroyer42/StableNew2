@@ -306,7 +306,11 @@ class RecordApplier:
         if mark is not None and result.outcome == "applied":
             try:
                 mark("kept" if decision.verdict == "keep" else "dropped")
-            except Exception as error:  # noqa: BLE001 - the decision stands; only the story's mark is missing
+            except (
+                OSError,
+                ValueError,
+                KeyError,
+            ) as error:  # the decision stands; only the story's mark is missing
                 log.warning("A take's mark was not saved (%s)", type(error).__name__)
         return result
 
@@ -324,7 +328,12 @@ class RecordApplier:
             ):
                 return None
             return self._take_marker(path)
-        except Exception as error:  # noqa: BLE001 - the story is extra; the decision never waits on it
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            sqlite3.Error,
+        ) as error:  # the story is extra; the decision never waits
             log.warning("A take could not be looked up (%s)", type(error).__name__)
             return None
 
