@@ -18,6 +18,7 @@ SYNC_ROUTES = (
     ("POST", "/sync/v1/acknowledgements"),
     ("POST", "/sync/v1/pairing-offers"),
     ("POST", "/sync/v1/device-revocations"),
+    ("POST", "/sync/v1/device-grants"),
     ("GET", "/sync/v1/immich-receipts"),
     ("POST", "/sync/v1/deploy-requests"),
     ("GET", "/sync/v1/deploy-status"),
@@ -281,6 +282,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "queue_order",
             "characters",
             "clip_ltx_lora",
+            "device_grants",
             "pack_fit",
         ],
     }

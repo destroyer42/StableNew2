@@ -114,6 +114,7 @@ PAGE_LIMIT = 500
 #: ``offered``, and the ``assist`` section's ``say``.
 #: ``movement_setup`` (MOVE-B2): rating sets with ``form: setup`` (the phone's Movement setup screen).
 #: ``pack_fit`` (PMF-1): the ``pack_fit`` section (each pack's mark for each model family the PC has).
+#: ``device_grants`` (PHONE-UPDATE-TOGGLE): ``/sync/v1/device-grants``, the PC's change of a phone's update grant.
 #: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
@@ -248,6 +249,12 @@ def build_sync_app(
         known = await run_in_threadpool(store.revoke_device, body["device_id"])
         return JSONResponse({"status": "revoked" if known else "unknown_device"})
 
+    async def device_grants(request: Request) -> Response:
+        # PHONE-UPDATE-TOGGLE: sync side only, behind the sync secret; no phone route ever changes scopes.
+        body = await payload(request, "device_grant")
+        change = partial(store.set_device_grant, body["device_id"], body["admin"], body["seq"])
+        return JSONResponse({"status": await run_in_threadpool(change)})
+
     async def pc_status(request: Request) -> Response:
         await run_in_threadpool(store.set_pc_status, await payload(request, "pc_status"))
         return JSONResponse({"status": "stored"})
@@ -320,6 +327,7 @@ def build_sync_app(
             Route("/sync/v1/acknowledgements", acknowledgements, methods=["POST"]),
             Route("/sync/v1/pairing-offers", pairing_offers, methods=["POST"]),
             Route("/sync/v1/device-revocations", device_revocations, methods=["POST"]),
+            Route("/sync/v1/device-grants", device_grants, methods=["POST"]),
             Route("/sync/v1/immich-receipts", immich_receipts, methods=["GET"]),
             Route("/sync/v1/deploy-requests", deploy_requests, methods=["POST"]),
             Route("/sync/v1/deploy-status", deploy_status, methods=["GET"]),

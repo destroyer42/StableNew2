@@ -223,24 +223,27 @@ def test_writer_keeps_run_records_and_never_invents_validated(spec: Spec, tmp_pa
     plan = build_plan(spec, results, SHA)
     out = tmp_path / "data"
     out.mkdir()
-    (out / "features.json").write_text(
+    (out / "matrix_features.json").write_text(
         json.dumps(
             {
+                "schema": "matrix.features",
                 "cells": [
                     {"cell": "sdxl.hires", "check_state": "ran_pass"},
                     {"cell": "sdxl.upscale", "check_state": "validated"},
-                ]
+                ],
             }
         ),
         encoding="utf-8",
     )
-    (out / "timings.json").write_text(json.dumps({"runs": {"sdxl.hires": [1.5]}}), encoding="utf-8")
+    (out / "matrix_timings.json").write_text(
+        json.dumps({"schema": "matrix.timings", "runs": {"sdxl.hires": [1.5]}}), encoding="utf-8"
+    )
     write_catalogue(results, plan, out)
-    rows = {c["cell"]: c for c in json.loads((out / "features.json").read_text())["cells"]}
+    rows = {c["cell"]: c for c in json.loads((out / "matrix_features.json").read_text())["cells"]}
     assert rows["sdxl.hires"]["check_state"] == "ran_pass"
     assert rows["sdxl.hires"]["validated"] is False  # a passing check is not validation
     assert rows["sdxl.upscale"]["check_state"] is None
-    assert json.loads((out / "timings.json").read_text())["runs"] == {"sdxl.hires": [1.5]}
+    assert json.loads((out / "matrix_timings.json").read_text())["runs"] == {"sdxl.hires": [1.5]}
 
 
 def test_cli_dry_run_writes_nothing(tmp_path: Path, capsys):

@@ -90,6 +90,7 @@ class ReviewGatewayDialog:
                 "address",
                 "fingerprint",
                 "secret",
+                "grants",
                 "status",
                 "counts",
                 "code",
@@ -125,6 +126,7 @@ class ReviewGatewayDialog:
         ttk.Label(status, textvariable=self._vars["status"], wraplength=460).pack(anchor="w")
         ttk.Label(status, textvariable=self._vars["counts"], wraplength=460).pack(anchor="w")
         ttk.Label(status, textvariable=self._vars["refusals"], wraplength=460).pack(anchor="w")
+        ttk.Label(status, textvariable=self._vars["grants"], wraplength=460).pack(anchor="w")
 
         review = ttk.LabelFrame(panel, text="Phone review", padding=8)
         review.pack(fill="x", pady=(12, 0))
@@ -195,6 +197,9 @@ class ReviewGatewayDialog:
         actions.pack(anchor="e", pady=(6, 0))
         ttk.Button(actions, text="Queueing on/off", command=self.toggle_queue_selected).pack(
             side="left"
+        )
+        ttk.Button(actions, text="Update on/off", command=self.toggle_update_selected).pack(
+            side="left", padx=(6, 0)
         )
         ttk.Button(actions, text="Revoke selected", command=self.revoke_selected).pack(
             side="left", padx=(6, 0)
@@ -317,7 +322,8 @@ class ReviewGatewayDialog:
         self._pair(allow_update=False)
 
     def pair_for_update(self) -> None:
-        """The dedicated remote-update offer (LAUNCH-UPDATE-2, D2): the only one that carries the ``admin`` grant."""
+        """The remote-update offer (LAUNCH-UPDATE-2, D2): a new pairing with the ``admin`` grant. A paired phone's
+        grant can also be turned on or off with "Update on/off" (PHONE-UPDATE-TOGGLE)."""
 
         if self._dialog is None or not self.confirm(
             self._dialog,
@@ -356,6 +362,38 @@ class ReviewGatewayDialog:
             return
         try:
             self._sync.set_queue(device_id, "queue" not in current.scopes)
+        except OSError:
+            messagebox.showerror(
+                "Phone review gateway", "The change could not be saved.", parent=self._parent()
+            )
+        self.refresh()
+
+    def toggle_update_selected(self) -> None:
+        """PHONE-UPDATE-TOGGLE: turn the selected phone's update grant on (after asking) or off (at once)."""
+
+        devices = self._devices
+        if devices is None or self._dialog is None or not devices.selection():
+            return
+        device_id = str(devices.selection()[0])
+        current = next((d for d in self._sync.status().devices if d.device_id == device_id), None)
+        if current is None or current.revoked:
+            return
+        allow = "admin" not in current.scopes
+        if allow:
+            label = current.label or device_id[:12]
+            text = (
+                f"Let {label} update this PC? It can then ask this PC to update to the merged origin/main and "
+                "restart StableNew. Queued jobs resume after the restart; nothing is installed."
+            )
+            if self._sync.remote_update_allowed() is False:
+                text += (
+                    "\n\n'Allow remote update' is switched off in the Update dialog, so its requests are refused "
+                    "until you switch it on there."
+                )
+            if not self.confirm(self._dialog, "Update on", text):
+                return
+        try:
+            self._sync.set_update(device_id, allow)
         except OSError:
             messagebox.showerror(
                 "Phone review gateway", "The change could not be saved.", parent=self._parent()
@@ -413,6 +451,7 @@ class ReviewGatewayDialog:
             _REASONS.get(reason, reason) for _at, reason in status.recent_refusals[:3]
         )
         self._vars["refusals"].set(f"Recent refusals: {refusals}" if refusals else "")
+        self._vars["grants"].set(_grants_text(status))
         if status.pairing_code:
             self._vars["code"].set(
                 f"Code: {status.pairing_code}  (5 minutes, {self._pairing_scope})"
@@ -443,6 +482,19 @@ class ReviewGatewayDialog:
                 devices.item(device.device_id, values=values)
             else:
                 devices.insert("", "end", iid=device.device_id, values=values)
+
+
+def _grants_text(status: SyncStatus) -> str:
+    """PHONE-UPDATE-TOGGLE: what the gateway has not been told yet about phones' update grants."""
+
+    if not status.grants_waiting:
+        return ""
+    if status.gateway_lacks_grants:
+        return (
+            "The gateway needs its update before it shows a phone's Update change. "
+            "The change already counts on this PC and is sent once the gateway is updated."
+        )
+    return "A phone's Update change is sent to the gateway on the next sync."
 
 
 class ReviewGatewayControl:
