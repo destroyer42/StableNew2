@@ -81,14 +81,14 @@ def note(phone):
 
 def test_again_on_a_clip_that_ignores_the_negative_prompt_says_so(phone, gateway) -> None:
     single(phone, gateway, IGNORES, "Again with changes")
-    expect(phone.get_by_role("heading", name="Again with changes")).to_be_visible()
+    expect(hook(phone, "core.sheet")).to_be_visible()
     expect(note(phone)).to_have_text(NOTE)
 
 
 def test_again_on_a_clip_that_reads_the_negative_prompt_says_nothing(phone, gateway) -> None:
     single(phone, gateway, READS, "Again with changes")
-    expect(phone.get_by_role("heading", name="Again with changes")).to_be_visible()
-    expect(phone.get_by_label("Negative prompt", exact=True)).to_be_visible()
+    expect(hook(phone, "core.sheet")).to_be_visible()
+    expect(hook(phone, "clips.negative")).to_be_visible()
     expect(note(phone)).to_have_count(0)
 
 
@@ -97,7 +97,7 @@ def test_continue_says_it_beside_the_negative_box_once_the_pc_has_answered(phone
     (opened,) = wait_for(lambda: actions(gateway, "prepare"), what="the opening prepare")
     expect(note(phone)).to_be_hidden()  # the box is not there yet, so neither is the note
     answer(gateway, opened, settings=sheet_set())
-    expect(phone.get_by_role("textbox", name="Negative prompt", exact=True)).to_be_visible()
+    expect(hook(phone, "clips.negative")).to_be_visible()
     expect(note(phone)).to_have_text(NOTE)
 
 
@@ -105,7 +105,7 @@ def test_continue_on_a_clip_that_reads_the_negative_prompt_says_nothing(phone, g
     single(phone, gateway, READS, "Continue clip")
     (opened,) = wait_for(lambda: actions(gateway, "prepare"), what="the opening prepare")
     answer(gateway, opened, settings=sheet_set())
-    expect(phone.get_by_role("textbox", name="Negative prompt", exact=True)).to_be_visible()
+    expect(hook(phone, "clips.negative")).to_be_visible()
     expect(note(phone)).to_have_count(0)
 
 
@@ -116,5 +116,5 @@ def test_a_batch_says_it_only_when_every_clip_ignores_the_negative_prompt(phone,
 
 def test_a_batch_with_one_clip_that_reads_it_says_nothing(phone, gateway) -> None:
     batch(phone, gateway, [IGNORES, READS], "Again with changes")
-    expect(phone.get_by_role("heading", name="Again with changes: 2 clips")).to_be_visible()
+    expect(hook(phone, "core.sheet")).to_be_visible()
     expect(note(phone)).to_have_count(0)

@@ -101,6 +101,7 @@ export function continueSheet(item, frame) {
     prompt: growing("Scene prompt", "Scene prompt", "Empty: the clip's own", WORDS_MAX),
     negative: growing("Negative prompt", "Negative prompt", "Empty: the clip's own", WORDS_MAX),
   };
+  words.negative.input.dataset.hook = "clips.negative";
   const start = chipRow("Start from", () => {});
   start.fill([
     [SHARPEST, "Sharpest near end"],

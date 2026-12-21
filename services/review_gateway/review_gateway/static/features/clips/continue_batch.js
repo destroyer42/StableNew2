@@ -20,6 +20,7 @@ export function continueBatchSheet(items, frame, ask, lines) {
     prompt: growing("Scene prompt", "Scene prompt", OWN, WORDS_MAX),
     negative: growing("Negative prompt", "Negative prompt", OWN, WORDS_MAX),
   };
+  words.negative.input.dataset.hook = "clips.negative";
   const start = chipRow("Start from", () => {});
   start.fill([
     [SHARPEST, "Sharpest near end"],

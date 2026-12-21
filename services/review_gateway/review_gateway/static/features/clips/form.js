@@ -254,7 +254,12 @@ export const negativeIgnored = (items) =>
   items.length > 0 && items.every((item) => engineOf(item)?.supports?.includes("no_negative"));
 export const negativeNote = (items) =>
   negativeIgnored(items) ? el("p", { class: "muted", role: "status", hook: "clips.negative-no-effect", text: NEGATIVE_NO_EFFECT }) : null;
-export const negativeBox = (placeholder) =>(recipesEditable() ? wordsInput("Negative prompt", placeholder, 2000, true) : null);
+export const negativeBox = (placeholder) => {
+  if (!recipesEditable()) return null;
+  const box = wordsInput("Negative prompt", placeholder, 2000, true);
+  box.dataset.hook = "clips.negative";
+  return box;
+};
 
 // A sheet's request: its settings, the confirmation, and the variants asked for (or a problem to say first).
 export function ready(settings, tries, attest, ...boxes) {
