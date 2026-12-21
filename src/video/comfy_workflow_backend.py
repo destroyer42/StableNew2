@@ -87,7 +87,7 @@ from src.video.seedvr2_upscale import (
     upscale_node_issues,
     upscale_refusal,
 )
-from src.video.stage_timings import NodeArrivals, stage_timings_provenance
+from src.video.stage_timings import stage_timings_provenance
 from src.video.video_5b_translator import (
     uses_5b_contract,
     validate_5b_dispatch,
@@ -418,22 +418,6 @@ def _queue_membership(queue: Any, prompt_id: str) -> str | None:
             if isinstance(item, (list, tuple)) and len(item) > 1 and str(item[1]) == prompt_id:
                 return state
     return None
-
-
-def _node_arrivals(progress: ComfyPromptProgress | None, report: object) -> NodeArrivals:
-    """When the prompt's node events were read from the progress socket, or why there are none.  Never raises."""
-
-    try:
-        if progress is None:
-            return NodeArrivals.unavailable(
-                "not opened: this job has no status line to report to"
-                if report is None
-                else "not opened: ComfyUI offered no progress socket for this job"
-            )
-        return progress.arrivals()
-    except Exception as exc:  # noqa: BLE001 - the job never depends on this
-        logger.warning("Node arrival times could not be read: %s", exc)
-        return NodeArrivals.unavailable("the arrival times could not be read")
 
 
 def _prompt_is_live(client: Any, prompt_id: str) -> bool:
@@ -999,7 +983,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 timeout=self._history_timeout_for(spec),
                 cancel_token=request.cancel_token,
             )
-            node_arrivals = _node_arrivals(progress, report)  # MATRIX-M5
+            seen = None if progress is None else progress.final_arrivals()
         if str(spec.backend_defaults.get("output_transport") or "") == "comfy_view":
             history_entry = self._localize_comfy_outputs(
                 client, history_entry, Path(request.output_dir), cancel_token=token,
@@ -1065,9 +1049,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             **_driving_video_provenance(stage_config),
             **_control_provenance(spec, request, stage_config),
         }
-        provenance_extra.update(
-            finishing_records, **stage_timings_provenance(history_entry, node_arrivals)
-        )  # MATRIX-M5
+        provenance_extra.update(finishing_records, **stage_timings_provenance(history_entry, seen))
         if stage_config.get(HELPER_LORAS_KEY):
             # Verified against the pins before dispatch; the compiled graph in the manifest shows the chain.
             provenance_extra[HELPER_LORAS_KEY] = deepcopy(stage_config[HELPER_LORAS_KEY])
@@ -1888,11 +1870,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     + (f": {detail}" if detail else "")
                 )
             if entry and _history_ready(entry):
-                if progress is not None:
-                    progress.finish()  # the node events that arrived since the last read (MATRIX-M5)
-                if (
-                    phase_shown and report_liveness is not None
-                ):  # the outputs are fetched next; drop the sampling ETA
+                if phase_shown and report_liveness is not None:  # the outputs are fetched next; drop the sampling ETA
                     report_liveness(time.monotonic() - started, ComfyPhase("saving"))
                 return entry
             # Drained on every poll; only what is shown: history above stays the authority.

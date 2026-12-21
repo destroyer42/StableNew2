@@ -604,14 +604,14 @@ def test_the_last_look_gives_up_after_the_grace_and_never_raises() -> None:
 
 
 def test_no_socket_means_no_node_times_and_says_why() -> None:
-    from src.video.comfy_workflow_backend import _node_arrivals
+    record = build_video_stage_timings(
+        _history(), None
+    )  # the backend passes None when it had no progress tracker
 
-    for report, why in ((None, "no status line"), (lambda *_: None, "offered no progress socket")):
-        arrivals = _node_arrivals(None, report)
-        record = build_video_stage_timings(_history(), arrivals)
-        assert record.node_times_source is None
-        assert why in record.reasons["load_seconds"]
-        assert record.total_seconds == 60.0
+    assert record.node_times_source is None
+    assert record.load_seconds is None
+    assert "no progress socket was read" in record.reasons["load_seconds"]
+    assert record.total_seconds == 60.0
 
 
 def test_the_socket_is_not_opened_without_a_status_line() -> None:
@@ -651,7 +651,7 @@ def test_an_old_record_without_the_new_keys_is_still_read_and_a_new_one_carries_
     assert set(old) <= set(stored) and stored["schema"] == "video_stage_timings.v1"
 
 
-def test_the_wait_loop_reads_the_socket_about_every_poll_interval_and_once_more_when_done(
+def test_the_wait_loop_reads_the_socket_every_poll_interval_and_the_last_look_takes_the_end(
     monkeypatch,
 ) -> None:
     """The measured cadence: a read per history poll (``history_poll_interval``, 0.5 s by default), then one at the end."""
@@ -676,11 +676,15 @@ def test_the_wait_loop_reads_the_socket_about_every_poll_interval_and_once_more_
         _FakeComfy(clock, done_at=6.0), prompt_id=PROMPT_ID, progress=tracker, timeout=600.0
     )
 
+    waited = len(reads)
+    arrivals = (
+        tracker.final_arrivals()
+    )  # what the backend does next, while its socket is still open
+
     gaps = [round(b - a, 3) for a, b in zip(reads, reads[1:], strict=False)]
-    assert (
-        max(gaps[:-1]) == 0.5
-    )  # no wait between reads is near the 1 s that would call for reading more often
-    assert (
-        tracker.arrivals().ended_at is not None
-    )  # the final read took the end that came after the last poll
+    assert waited == 12 and set(gaps[: waited - 1]) == {
+        0.5
+    }  # one read per poll; none near the 1 s line
+    assert arrivals.ended_at is not None  # the last look took the end that came after the last poll
+    assert arrivals.resolution_seconds == 0.5
     assert stream.closed is False  # the caller's with-block closes it, not the wait

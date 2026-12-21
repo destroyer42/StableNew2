@@ -299,6 +299,12 @@ class ComfyPromptProgress:
             problem=self._problem,
         )
 
+    def final_arrivals(self) -> NodeArrivals:
+        """``arrivals()`` after one last look at the socket; call it while the socket is still open.  Never raises."""
+
+        self.finish()
+        return self.arrivals()
+
     def _record(self, message: Any, now: float) -> bool:
         """Note this prompt's start, cached nodes, node starts and end.  True when it is a node boundary.
 

@@ -298,6 +298,8 @@ def build_video_stage_timings(
             resolution = node_arrivals.resolution_seconds
     else:
         why = "history has no per-node timestamps (only execution_start/cached/success)"
+        if node_arrivals is None and graph:
+            why += "; no progress socket was read (it opens only for a job with a status line, and only if ComfyUI offers one)"
         for name in ("load_seconds", "decode_seconds", "finishing_seconds"):
             reasons[name] = why
         reasons["sampling_seconds"] = why
