@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping
 from tkinter import ttk
 from typing import Any
 
-from src.controller.continue_clip import ClipContinuation, branched_take
+from src.controller.continue_clip import ClipContinuation, ContinueRefused, branched_take
 from src.controller.take_again import (
     TakeAgainRefused,
     remake_of,
@@ -27,6 +27,7 @@ from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.video.sequence_plan import ROOT_PARENT
+from src.video.storyboard import StoryboardError
 
 TITLE = "Again with changes on this take"
 
@@ -195,7 +196,12 @@ class TakeAgainHost:
     def _show(self, service: Any, clip: ClipContinuation) -> None:
         try:
             _tree, take = branched_take(service, clip)
-        except Exception as error:  # a vanished take is told to the operator, never a crash
+        except (
+            ContinueRefused,
+            StoryboardError,
+            OSError,
+            ValueError,
+        ) as error:  # a vanished take is told to the operator, never a crash
             self._on_refused(f"Again with changes is not available: {error}")
             return
         self.dialog = self._ask(
