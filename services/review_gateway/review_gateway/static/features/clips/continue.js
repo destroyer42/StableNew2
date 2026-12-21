@@ -11,7 +11,7 @@ import { el } from "../../core/dom.js";
 import { t } from "../../core/labels.js";
 import { mediaPath, shownTime } from "../../core/media.js";
 import { kindPicker } from "./continue_motion.js";
-import { chipRow, cleanLine, field, SETTINGS_VERSION, SHORT } from "./form.js";
+import { chipRow, cleanLine, field, negativeNote, SETTINGS_VERSION, SHORT } from "./form.js";
 import { helperPicker } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 
@@ -101,6 +101,7 @@ export function continueSheet(item, frame) {
     prompt: growing("Scene prompt", "Scene prompt", "Empty: the clip's own", WORDS_MAX),
     negative: growing("Negative prompt", "Negative prompt", "Empty: the clip's own", WORDS_MAX),
   };
+  words.negative.input.dataset.hook = "clips.negative";
   const start = chipRow("Start from", () => {});
   start.fill([
     [SHARPEST, "Sharpest near end"],
@@ -118,7 +119,7 @@ export function continueSheet(item, frame) {
   const kind = kindPicker((motion) => (extras.hidden = motion));
   let needsAnswer = ""; // why nothing can be asked before the PC's own words are here
   const status = el("p", { class: "muted", role: "status", text: "Asking the PC for this clip's prompts…" });
-  const more = el("div", {}, [words.prompt.node, words.negative.node, field("Start from", start.node, seen?.picture)]);
+  const more = el("div", {}, [words.prompt.node, words.negative.node, negativeNote([item]), field("Start from", start.node, seen?.picture)]);
   more.hidden = true;
   // The PC's words once it answered; null while asking or when it could not say, false for an older PC.
   let own = null;
