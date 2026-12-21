@@ -8,6 +8,12 @@ here is a second queue path: every change is the call the desktop Queue panel ma
 Channel: a stdlib ``ThreadingHTTPServer`` bound to 127.0.0.1 on a free port. The port and a per-run random token are
 written to ``%LOCALAPPDATA%\\StableNew\\queue-control\\endpoint.json`` (user-only) and removed on shutdown. Every request
 needs ``Authorization: Bearer <token>`` and a loopback ``Host``. Cancel, clear, remove and submit are not offered.
+
+APP-CLOSE-CLI: ``close`` ends the app through the window's own graceful exit (``request_graceful_exit``, what the update
+restart uses). It is refused, and the app left alone, while a job runs or stops, while the queue is not paused and jobs
+wait, while an ADetailer draft cannot be saved, while a dialog is open or while the app is already closing. The check and
+the scheduling of the exit are one call on the GUI thread, so no job can start in between. The exit itself runs from the
+GUI loop a moment after the answer ("closing") was sent, because it stops this endpoint. Nothing here kills a process.
 """
 
 from __future__ import annotations
@@ -43,6 +49,8 @@ MOVES = {
     "back": "move_queue_job_to_back",
 }
 MAX_BODY = 4096
+CLOSE_REASON = "queue-control"
+CLOSE_DELAY_MS = 500  # the answer leaves before the exit stops this endpoint
 
 
 def default_state_dir() -> Path:
@@ -100,6 +108,38 @@ def _move(app: Any, job_id: str, direction: str) -> dict[str, Any]:
     moved: list[bool] = []
     _on_ui(app, lambda: moved.append(bool(getattr(app, MOVES[direction])(job_id))))
     return {**queue_status(app), "moved": bool(moved and moved[0])}
+
+
+def _close(app: Any) -> dict[str, Any]:
+    """Check and schedule the graceful exit in one GUI-thread call; refuse with a reason otherwise."""
+
+    window = getattr(app, "main_window", None)
+    if window is None or not callable(getattr(window, "schedule_graceful_exit", None)):
+        raise ActionRefused("close_unavailable")
+    outcome: list[str] = []
+
+    def check_and_schedule() -> None:
+        status = queue_status(app)
+        runner = getattr(getattr(app, "job_service", None), "runner", None)
+        running = status["running"]
+        if running is not None:
+            outcome.append("job_stopping" if running["stopping"] else "job_running")
+        elif getattr(runner, "current_job_id", None):
+            outcome.append("job_running")
+        elif not status["paused"] and status["queued_count"]:
+            outcome.append("queue_not_paused")
+        else:
+            blocker = window.close_blocker()
+            if blocker:
+                outcome.append(blocker)
+            else:
+                window.schedule_graceful_exit(CLOSE_REASON, CLOSE_DELAY_MS)
+        # An empty outcome means the exit is scheduled.
+
+    _on_ui(app, check_and_schedule)
+    if outcome:
+        raise ActionRefused(outcome[0])
+    return {"closing": True, "pid": os.getpid()}
 
 
 class QueueControlServer:
@@ -195,13 +235,15 @@ class QueueControlServer:
         try:
             if op == "status" and method == "GET":
                 code, result = 200, queue_status(app)
-            elif method != "POST" or op not in {"pause", "resume", "move"}:
+            elif method != "POST" or op not in {"pause", "resume", "move", "close"}:
                 code, result = 404, {"error": "unknown_operation"}
             elif op == "move":
                 job_id = str(body.get("job_id") or "")
                 direction = str(body.get("direction") or "")
                 detail = f" job={job_id} direction={direction}"
                 code, result = 200, _move(app, job_id, direction)
+            elif op == "close":
+                code, result = 200, _close(app)
             else:
                 code, result = 200, _pause(app, op == "pause")
         except ActionRefused as error:
