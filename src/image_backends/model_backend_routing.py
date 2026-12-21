@@ -24,6 +24,13 @@ def _ideogram46(model_name: str) -> str | None:
     return profile.backend_id if profile is not None else None
 
 
+def _klein_comfy(model_name: str) -> str | None:
+    from src.image_backends.comfy_klein_profile import klein_comfy_profile_for_model
+
+    profile = klein_comfy_profile_for_model(model_name)
+    return profile.backend_id if profile is not None else None
+
+
 def _ideogram4(model_name: str) -> str | None:
     from src.image_backends.diffusers_ideogram4_profile import (
         IDEOGRAM4_PROFILE_V1,
@@ -40,7 +47,12 @@ def _qwen_image(model_name: str) -> str | None:
     return profile.backend_id if profile is not None else None
 
 
-_RESOLVERS: tuple[Callable[[str], str | None], ...] = (_ideogram46, _ideogram4, _qwen_image)
+_RESOLVERS: tuple[Callable[[str], str | None], ...] = (
+    _klein_comfy,
+    _ideogram46,
+    _ideogram4,
+    _qwen_image,
+)
 
 
 def _ideogram4_offer() -> tuple[str, str] | None:
@@ -82,6 +94,18 @@ def _ideogram46_offers() -> tuple[tuple[str, str], ...]:
     return ((profile.display_name, profile.model_name),)
 
 
+def _klein_comfy_offers() -> tuple[tuple[str, str], ...]:
+    """Offer Klein on Comfy beside the Forge checkpoint when its Comfy files are in place (no hashing)."""
+
+    from src.image_backends.comfy_image_readiness import comfy_model_folders
+    from src.image_backends.comfy_klein_graphs import check_klein_comfy_installation
+    from src.image_backends.comfy_klein_profile import LATEST_KLEIN_COMFY_PROFILE as profile
+
+    if not check_klein_comfy_installation(profile, folders=comfy_model_folders()).ready:
+        return ()
+    return ((profile.display_name, profile.model_name),)
+
+
 def _ideogram4_offers() -> tuple[tuple[str, str], ...]:
     offer = _ideogram4_offer()
     return () if offer is None else (offer,)
@@ -91,6 +115,7 @@ def _ideogram4_offers() -> tuple[tuple[str, str], ...]:
 #: (display name, model identity) pairs (a family with several exact variants returns several).
 _OFFERS: tuple[Callable[[], tuple[tuple[str, str], ...]], ...] = (
     _ideogram46_offers,
+    _klein_comfy_offers,
     _ideogram4_offers,
     _qwen_image_offers,
 )
