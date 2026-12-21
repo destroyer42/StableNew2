@@ -497,6 +497,10 @@ class AiAssistService:
         remote_quiet = self.remote is None or self.remote.join(
             max(0.0, deadline - time.monotonic())
         )
+        try:
+            self._events.flush_pending()  # one last, non-waiting try for records kept after a busy log
+        except Exception:  # noqa: BLE001 - shutdown must finish
+            logger.warning("AI assist event records kept in memory were not flushed", exc_info=True)
         with self._lock:
             return (
                 remote_quiet

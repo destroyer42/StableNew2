@@ -288,16 +288,192 @@ with _writer_lock(path):
     assert path.with_name(path.name + ".lock").exists()
 
 
-def test_writer_lock_timeout_is_visible_and_does_not_write_a_record(
+@pytest.fixture(autouse=True)
+def _no_leftover_pending():
+    from src.ai_assist import events
+
+    events._PENDING.clear()
+    yield
+    events._PENDING.clear()
+
+
+class _FakeLock:
+    """Stands in for ``file_writer_lock``: ``busy`` calls time out, the rest take the real lock. No sleeping."""
+
+    def __init__(self, busy: int) -> None:
+        self.busy = busy
+        self.calls: list[float] = []
+
+    def __call__(self, path, *, timeout):
+        from src.utils.file_writer_lock import file_writer_lock
+
+        self.calls.append(timeout)
+        if self.busy > 0:
+            self.busy -= 1
+            raise TimeoutError("File writer lock timed out")
+        return file_writer_lock(path, timeout=timeout)
+
+
+def _on_worker(fn):
+    """Run ``fn`` on a non-main thread (the main thread is the Tk thread and never waits)."""
+
+    box: list[object] = []
+    thread = threading.Thread(target=lambda: box.append(fn()))
+    thread.start()
+    thread.join()
+    return box[0]
+
+
+def test_busy_lock_succeeds_on_the_second_try(tmp_path: Path, monkeypatch) -> None:
+    from src.ai_assist import events
+
+    path = tmp_path / "events.jsonl"
+    fake = _FakeLock(busy=1)
+    monkeypatch.setattr(events, "file_writer_lock", fake)
+    assert _on_worker(lambda: EventLog(path).append({"request_id": "a"})) is True
+    assert fake.calls == [events._WRITER_LOCK_TIMEOUT_S] * 2
+    assert _ids(EventLog(path)) == ["a"]
+
+
+def test_three_busy_tries_keep_the_record_and_the_next_write_saves_both_in_order(
     tmp_path: Path, monkeypatch, caplog
 ) -> None:
     from src.ai_assist import events
 
     path = tmp_path / "events.jsonl"
-    with events._writer_lock(path):
+    log = EventLog(path)
+    fake = _FakeLock(busy=3)
+    monkeypatch.setattr(events, "file_writer_lock", fake)
+    assert _on_worker(lambda: log.append({"request_id": "first"})) is False
+    assert len(fake.calls) == 3 and log.pending_count() == 1 and not path.exists()
+    assert "kept for the next write" in caplog.text
+    assert _on_worker(lambda: log.append({"request_id": "second"})) is True
+    assert _ids(EventLog(path)) == ["first", "second"] and log.pending_count() == 0
+    assert _on_worker(lambda: log.append({"request_id": "third"})) is True
+    assert _ids(EventLog(path)) == ["first", "second", "third"]
+
+
+def test_the_main_thread_makes_one_immediate_try_and_never_waits(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from src.ai_assist import events
+
+    monkeypatch.setattr(events, "_on_tk_thread", lambda: True)
+
+    path = tmp_path / "events.jsonl"
+    log = EventLog(path)
+    fake = _FakeLock(busy=5)
+    monkeypatch.setattr(events, "file_writer_lock", fake)
+    assert log.append({"request_id": "tk"}) is False
+    assert fake.calls == [0.0] and log.pending_count() == 1
+    fake.busy = 0
+    assert log.flush_pending() is True
+    assert _ids(EventLog(path)) == ["tk"]
+
+
+def test_main_thread_does_not_wait_for_a_thread_holding_the_in_process_lock(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from src.ai_assist import events
+
+    monkeypatch.setattr(events, "_on_tk_thread", lambda: True)
+    path = tmp_path / "events.jsonl"
+    log = EventLog(path)
+    with log._lock:
+        assert log.append({"request_id": "tk"}) is False
+    assert log.pending_count() == 1
+    assert log.append({"request_id": "next"}) is True
+    assert _ids(EventLog(path)) == ["tk", "next"]
+
+
+def test_memory_limit_drops_the_oldest_and_logs_a_count(
+    tmp_path: Path, monkeypatch, caplog
+) -> None:
+    from src.ai_assist import events
+
+    path = tmp_path / "events.jsonl"
+    log = EventLog(path)
+    monkeypatch.setattr(events, "_MAX_PENDING", 3)
+    monkeypatch.setattr(events, "file_writer_lock", _FakeLock(busy=1000))
+    for number in range(5):
+        _on_worker(lambda number=number: log.append({"request_id": f"r{number}"}))
+    assert log.pending_count() == 3
+    assert "dropped 1 oldest" in caplog.text
+    monkeypatch.undo()
+    assert _on_worker(lambda: log.append({"request_id": "last"})) is True
+    assert _ids(EventLog(path)) == ["r2", "r3", "r4", "last"]
+
+
+def test_a_failed_write_is_not_repeated(tmp_path: Path, monkeypatch) -> None:
+    from src.ai_assist import events
+
+    path = tmp_path / "events.jsonl"
+    log = EventLog(path)
+    assert _on_worker(lambda: log.append({"request_id": "one"})) is True
+    real = events._append_posix if sys.platform != "win32" else events._append_windows
+    state = {"fail": True}
+
+    def flaky(target, data):
+        if state["fail"]:
+            state["fail"] = False
+            raise OSError("disk hiccup")
+        real(target, data)
+
+    monkeypatch.setattr(
+        events, "_append_windows" if sys.platform == "win32" else "_append_posix", flaky
+    )
+    assert _on_worker(lambda: log.append({"request_id": "two"})) is False
+    assert _on_worker(lambda: log.append({"request_id": "three"})) is True
+    assert _ids(EventLog(path)) == ["one", "two", "three"]
+
+
+def test_two_writers_with_a_busy_lock_keep_every_record_once(tmp_path: Path, monkeypatch) -> None:
+    from src.ai_assist import events
+
+    path = tmp_path / "events.jsonl"
+    fake = _FakeLock(busy=0)
+    real_call = fake.__call__
+    counter = {"n": 0}
+    guard = threading.Lock()
+
+    def sometimes_busy(target, *, timeout):
+        with guard:
+            counter["n"] += 1
+            busy = counter["n"] % 4 == 0
+        if busy:
+            raise TimeoutError("busy")
+        return real_call(target, timeout=timeout)
+
+    monkeypatch.setattr(events, "file_writer_lock", sometimes_busy)
+
+    def work(index: int) -> None:
+        log = EventLog(path)
+        for number in range(30):
+            log.append({"request_id": f"w{index}-{number}"})
+
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(2)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    monkeypatch.undo()
+    assert EventLog(path).flush_pending() is True
+    ids = _ids(EventLog(path))
+    assert len(ids) == len(set(ids)) == 60
+    for index in range(2):
+        mine = [i for i in ids if i.startswith(f"w{index}-")]
+        assert mine == [f"w{index}-{n}" for n in range(30)]
+
+
+def test_writer_lock_timeout_is_visible_and_the_record_waits_for_the_next_write(
+    tmp_path: Path, monkeypatch, caplog
+) -> None:
+    from src.ai_assist import events
+    from src.utils.file_writer_lock import file_writer_lock
+
+    path = tmp_path / "events.jsonl"
+    with file_writer_lock(path, timeout=1.0):
         monkeypatch.setattr(events, "_WRITER_LOCK_TIMEOUT_S", 0.0)
-        assert EventLog(path).append({"request_id": "blocked"}) is False
+        assert _on_worker(lambda: EventLog(path).append({"request_id": "blocked"})) is False
     assert not path.exists()
-    assert "event record could not be written" in caplog.text
-    assert EventLog(path).append({"request_id": "after"})
-    assert _ids(EventLog(path)) == ["after"]
+    assert "kept for the next write" in caplog.text
+    assert _on_worker(lambda: EventLog(path).append({"request_id": "after"}))
+    assert _ids(EventLog(path)) == ["blocked", "after"]
