@@ -635,6 +635,9 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "ltx25_distilled_i2v_audio_v1@1.0.0": "9d78204082febd1a9e2278f99a5ad8e4ef1d35683ede3c1d27c9eb6fe26ed75b",
         # 1.0.1: the same graph, reworded licence warning (owner, 2026-11-28).
         "ltx25_distilled_i2v_audio_v1@1.0.1": "fc22f2308eb4fd5548c361a822397311733c3bc6271b4bd5a514d82080a4af49",
+        "ltx25_distilled_flf_v1@1.2.0": "b1679c66e3a780ed3ceb7724187c76ebd05f7c8b9c929c983ac0d9dc0ad0460e",
+        "ltx25_distilled_i2v_audio_v1@1.3.0": "aa209e43f4a5ce6fbf5c3e57447f5f46216f2d9860baf183be8c528f382d4603",
+        "ltx25_distilled_i2v_v1@1.3.0": "6a90c5e584c63870afc26ed2a8c81ca97a2a4d2cf3695107223540c6c542460e",
         "ltx25_distilled_i2v_audio_v1@1.1.0": "6803cf4c0e78f6d4abbb2f11ea73c5c07e6903bb238383640491806ef19b0acb",
         "ltx25_distilled_i2v_v1@1.0.0": "75ae2820eae37c71d4c39c910e73199c1ba67bfdba6044bf1f27820c932b7de0",
         "ltx25_distilled_i2v_v1@1.0.1": "1e04323cd68b564819287d923f76ccc4d2c01b36520cc224459227d2b0effbe0",

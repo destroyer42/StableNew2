@@ -161,6 +161,10 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             ("ltx25_distilled_i2v_v1", "1.2.0"),
             ("ltx25_distilled_i2v_audio_v1", "1.2.0"),
             ("ltx25_distilled_flf_v1", "1.1.0"),
+            # VIDEO-LORA-LTX25: the versions that take a LoRA, experimental like their bases.
+            ("ltx25_distilled_i2v_v1", "1.3.0"),
+            ("ltx25_distilled_i2v_audio_v1", "1.3.0"),
+            ("ltx25_distilled_flf_v1", "1.2.0"),
             (WAN_ANIMATE2_PROMPT_ID, "1.3.0"),
             # VIDEO-01: v0.48.2 copies, experimental unless the copied version is approved and the copy ran (APPROVED_COPIES).
             *(
@@ -176,7 +180,7 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
         }
     )
     assert (
-        len(states) == 84
+        len(states) == 87
     )  # MOVE-A, VIDEO-07A and VIDEO-10A added one experimental workflow each; VIDEO-LIMITS-A14B-OLD two
 
 
@@ -206,7 +210,7 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         DRIVE_COPY,
     ]
     assert (
-        len(registry.list_offerable_specs("comfy")) == 84
+        len(registry.list_offerable_specs("comfy")) == 87
     )  # MOVE-A: Wan-Move; VIDEO-07A: MAGREF; VIDEO-10A: Time-to-Move
 
 
