@@ -92,6 +92,12 @@ function walked(hash) {
 // The screen this one was opened from: the last one on the way here that is another page's. None for a link into it.
 const openedFrom = (hash) => trail.findLast((one) => pageOf(one) !== pageOf(hash));
 
+// PHONE-UX-25: a route whose feature is not loaded yet is a stand-in (``lazy``); the loader brings the feature in first.
+let loading = async () => {};
+export const setLoading = (fn) => {
+  loading = fn;
+};
+
 export function register(entry) {
   const [, page, ...parts] = entry.pattern.split("/");
   routes.set(entry.pattern, { ...entry, page, parts: parts.filter(Boolean) });
@@ -153,7 +159,11 @@ export async function route() {
   bus.emit("route:start");
   closeSheet();
   try {
-    const { entry, params } = match(location.hash) || match("#/");
+    let found = match(location.hash) || match("#/");
+    await loading(found.entry); // its feature, and what its tab asks of other features
+    if (serial !== renderSerial) return;
+    found = match(location.hash) || match("#/");
+    const { entry, params } = found;
     await entry.render(params, viewOf(serial));
     const isList = !page || entry.list;
     if (isList && serial === renderSerial) restorePlace(name);
