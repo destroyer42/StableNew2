@@ -114,6 +114,17 @@ class Incompatibility:
     reason: str
 
 
+def reviewed_models(implementation: GraphKey) -> tuple[ModelAsset, ...]:
+    """Resolve the ordered loader roles, filenames and hashes from the reviewed catalog."""
+    spec = _reviewed_spec(implementation)
+    graph = spec.backend_defaults["prompt_template"]
+    files = spec.backend_defaults["provenance"]["files"]
+    return tuple(
+        ModelAsset(role, graph[node]["inputs"][key], files[graph[node]["inputs"][key]])
+        for role, node, key in _MODEL_NODES
+    )
+
+
 def project_single_image_5b(
     request: VideoExecutionRequest, *, prepared_sha256: str
 ) -> VideoRequestProjection:
@@ -125,13 +136,7 @@ def project_single_image_5b(
     if not isinstance(prepared_sha256, str) or not _SHA256.fullmatch(prepared_sha256):
         raise ValueError("prepared_sha256 must be 64 lowercase hex characters")
     required = video_requirements(request)
-    spec = _reviewed_spec((request.workflow_id or "", request.workflow_version or ""))
-    graph = spec.backend_defaults["prompt_template"]
-    files = spec.backend_defaults["provenance"]["files"]
-    models = tuple(
-        ModelAsset(role, graph[node]["inputs"][key], files[graph[node]["inputs"][key]])
-        for role, node, key in _MODEL_NODES
-    )
+    models = reviewed_models((request.workflow_id or "", request.workflow_version or ""))
     return VideoRequestProjection(
         task=required.task,
         controls=required.controls,
