@@ -21,6 +21,11 @@ from src.video.workflow_catalog_wan_move import (
 )
 from src.video.workflow_compiler import WorkflowCompiler
 from src.video.workflow_contracts import WORKFLOW_CAP_MOTION_PATHS
+from src.video.workflow_frame_count import (
+    frame_count_advisory,
+    legal_frame_counts,
+    parse_frame_count,
+)
 from src.video.workflow_tasks import TASKS, choose_workflow, eligible_workflows
 
 _TRACKS = compile_movement_paths(
@@ -127,3 +132,30 @@ def test_it_is_registered_once_and_no_other_version_or_task_list_has_it() -> Non
     for mode in mm.MAKE_MODES:
         engines = mm.engines_for(mode.task_id, records)
         assert WAN_MOVE_ID not in {engine.workflow_id for engine in engines}
+
+
+def test_clips_past_81_frames_are_allowed_with_the_advisory_and_122_is_refused() -> None:
+    spec = build_wan_move_spec()
+    policy = spec.backend_defaults["frame_count_policy"]
+    assert legal_frame_counts(spec)[-1] == 121
+    assert parse_frame_count(spec, 121) == 121
+    with pytest.raises(ValueError, match="cannot generate 125 frames"):
+        parse_frame_count(spec, 125)
+    assert frame_count_advisory(policy, 81) == ""
+    assert frame_count_advisory(policy, 17) == ""
+    assert "Longer than 81 frames" in frame_count_advisory(policy, 85)
+    assert "Longer than 81 frames" in frame_count_advisory(policy, 121)
+    assert policy["default"] == 81
+
+
+def test_drawn_tracks_cover_every_frame_of_a_121_frame_clip() -> None:
+    document = {
+        "version": 1,
+        "frame": {"width": 832, "height": 480, "crop": {"x": 0, "y": 0, "width": 1, "height": 1}},
+        "paths": [{"kind": "hold", "spot": {"x": 0.5, "y": 0.5}}],
+    }
+    tracks = compile_movement_paths(document, width=832, height=480, length=121).track_coords
+    parsed = json.loads(tracks) if isinstance(tracks, str) else tracks
+    assert parsed
+    for track in parsed:
+        assert len(track) == 121

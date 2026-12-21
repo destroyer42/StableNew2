@@ -621,6 +621,9 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
     state, display name, description and notes changed; its graph digest is pinned separately in
     ``test_pr_comfy_runtime_100_workflow_versions.py``.
 
+    Wan-Move 1.0.0 was re-recorded by MOVE-81 (2026-12-21): its length maximum went from 81 to 121 with an advisory
+    above 81. It is hidden, experimental and has never run, so no job froze the old envelope.
+
     Every A14B entry was re-recorded on 2026-12-13: the owner raised its free-RAM warning from 16 to 20 GB
     (``min_available_ram_gb``); nothing else in those specs moved.
     """
@@ -724,7 +727,7 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         # governance notes changed (graphs, files and governance state did not).
         "wan22_i2v_a14b_4step_ck_v1@1.2.0": "9242f36a85d8cb0168175bc4a37e03db0405180f7974065e918daa6c36166b76",
         "wan21_magref_i2v_v1@1.0.0": "d09e14dfd35422fbddf5261a1403fa96f823db1f4170ad4699f5c60e1c3cb55b",  # VIDEO-07A
-        "wan21_wanmove_i2v_v1@1.0.0": "62bf0388206f4abef704c0967f8cb8b9e008d170209edbb74acf761afc26673b",
+        "wan21_wanmove_i2v_v1@1.0.0": "4354080df11f750b37777787fc8ca99234c93482fab61793ed1a956c1a588ac8",
         "wan22_i2v_a14b_4step_full_picture_standard_v1@1.2.0": "b023b16fed95002950ab8d8e9831e9ff5ef9a8869721ea9b3cb227b6ba3b0a57",
         "wan22_i2v_a14b_4step_full_picture_v1@1.3.0": "e14616d6be428b6b5f0880db4e28eba37c66cee4ee335073d561351bfe96854c",
         "wan22_i2v_a14b_4step_v1@1.5.0": "57ac0ab7c197979dd7e167467219d3add9517157107fb6031d6dee04e44ec963",

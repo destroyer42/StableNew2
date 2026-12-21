@@ -72,7 +72,10 @@ WAN_MOVE_MODEL_FILES: tuple[tuple[str, str, str, str], ...] = (
 WAN_MOVE_FRAME_COUNT_POLICY: dict[str, int] = {
     "default": 81,
     "minimum": 17,
-    "maximum": 81,  # trained for 5 s at 16 fps only
+    # MOVE-81: trained for 5 s at 16 fps (81 frames); up to 121 is allowed with the long-clip advisory above 81
+    # (``advisory_above``, read by src/video/workflow_frame_count.py).  Longer clips have not been run.
+    "maximum": 121,
+    "advisory_above": 81,
     "step": 4,
     "offset": 1,
     "fps": 16,
@@ -164,8 +167,8 @@ def build_wan_move_spec() -> WorkflowSpec:
         display_name="Wan-Move drawn paths (experimental)",
         description=(
             "Experimental Wan-Move image-to-video on stock ComfyUI nodes: one source image, a "
-            "prompt and point tracks compiled from drawn movement paths. 480p class, at most "
-            "81 frames at 16 fps. Not run or qualified."
+            "prompt and point tracks compiled from drawn movement paths. 480p class, 81 frames at 16 fps "
+            "as trained, up to 121 with an advisory above 81. Not run or qualified."
         ),
         capability_tags=(WORKFLOW_CAP_LOCAL_PROCESS_REQUIRED, WORKFLOW_CAP_MOTION_PATHS),
         input_bindings=(
