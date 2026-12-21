@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import re
 
-_LORA_PATTERN = re.compile(r"<\s*lora\s*:[^>]+>", re.IGNORECASE)
+from src.prompting.lora_syntax import compile_tag
+
+_LORA_PATTERN = compile_tag(body="any1")
 _WEIGHT_PATTERN = re.compile(r"^\s*[\[(].+:[+-]?\d+(?:\.\d+)?[\])]\s*$")
 
 
