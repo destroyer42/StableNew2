@@ -20,12 +20,12 @@ from src.video.workflow_catalog_wan_move import (
     build_wan_move_spec,
 )
 from src.video.workflow_compiler import WorkflowCompiler
+from src.video.workflow_contracts import WORKFLOW_CAP_MOTION_PATHS
 from src.video.workflow_frame_count import (
     frame_count_advisory,
     legal_frame_counts,
     parse_frame_count,
 )
-from src.video.workflow_contracts import WORKFLOW_CAP_MOTION_PATHS
 from src.video.workflow_tasks import TASKS, choose_workflow, eligible_workflows
 
 _TRACKS = compile_movement_paths(
