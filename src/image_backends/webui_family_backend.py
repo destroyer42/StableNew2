@@ -12,6 +12,7 @@ identity guard that runs before any generation dispatch.  Transport differences 
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -44,6 +45,8 @@ from src.services.runtime_transition_service import (
 )
 
 logger = logging.getLogger(__name__)
+
+_LORA_MARK = re.compile(r"<\s*(?:lora|lyco)\s*:", re.IGNORECASE)
 
 
 class WebUIFamilyImageBackend:
@@ -184,6 +187,48 @@ class WebUIFamilyImageBackend:
 
     # -- Identity-specific hooks (no-ops here; ``ForgeWebUIImageBackend`` overrides for model profiles) --
 
+    #: MFP-A seams (tests inject them): the SDXL LoRA resolver and the checkpoint family lookup.
+    sdxl_lora_resolver: Any = None
+    sdxl_family_lookup: Any = None
+
+    def _enforce_sdxl_loras(self, prompt: Any, model_name: Any) -> None:
+        """The SDXL LoRA limits and fit rule, for a checkpoint the registry says is SDXL (others are untouched)."""
+
+        text = str(prompt or "")
+        if _LORA_MARK.search(text) is None:
+            return
+        from src.image_backends.sdxl_lora_fit import (
+            default_resolver,
+            enforce_sdxl_loras,
+            is_sdxl_checkpoint,
+        )
+
+        if not is_sdxl_checkpoint(model_name, self.sdxl_family_lookup):
+            return
+        enforce_sdxl_loras(
+            text,
+            resolver=self.sdxl_lora_resolver or default_resolver(),
+            model_name=str(model_name or ""),
+            where="SDXL",
+        )
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """A subclass that overrides ``validate_njr_intent`` (Forge) still gets the SDXL LoRA check, first."""
+
+        super().__init_subclass__(**kwargs)
+        inner = cls.__dict__.get("validate_njr_intent")
+        if inner is None:
+            return
+
+        def validate_njr_intent(self: Any, njr: Any, stage_names: list[str]) -> None:
+            self._enforce_sdxl_loras(
+                getattr(njr, "positive_prompt", ""), getattr(njr, "base_model", "")
+            )
+            inner(self, njr, stage_names)
+
+        validate_njr_intent.__doc__ = inner.__doc__
+        cls.validate_njr_intent = validate_njr_intent  # type: ignore[method-assign]
+
     def _reject_foreign_model_profile(self, backend_options: Any) -> None:
         """A model profile is only meaningful on the backend it was qualified for."""
 
@@ -199,6 +244,9 @@ class WebUIFamilyImageBackend:
         """Reject work this backend cannot run, before the runner dispatches any stage."""
 
         self._reject_foreign_model_profile(getattr(njr, "backend_options", None))
+        self._enforce_sdxl_loras(
+            getattr(njr, "positive_prompt", ""), getattr(njr, "base_model", "")
+        )
         if "adetailer" in stage_names:
             for stage in getattr(njr, "stage_chain", None) or ():
                 if getattr(stage, "stage_type", None) == "adetailer" and getattr(
@@ -296,6 +344,8 @@ class WebUIFamilyImageBackend:
             )
 
     def execute(self, pipeline: Any, request: ImageExecutionRequest) -> ImageExecutionResult | None:
+        if request.stage_name in ("txt2img", "img2img"):
+            self._enforce_sdxl_loras(request.prompt, request.selected_model)
         self._validate_request(request)
         trace = getattr(pipeline, "_image_performance", None)
         # Release conflicting StableNew-owned runtime residency (owned Comfy, the other WebUI
