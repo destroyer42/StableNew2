@@ -2,6 +2,8 @@
 
 Status: open
 
+[MacBook handoff](MACBOOK_handoff.md)
+
 19 December 2026. Proposed sequence, with offline Windows evidence at 66d01cbaa. [First coding handoff](#video-adapt-100) · [Matched test](#matched-test). Test preparation and the first coding package can proceed in parallel. No Mac route is enabled or qualified.
 
 ## Decision and boundaries
@@ -10,7 +12,7 @@ Start by matching the Windows graph. This isolates machine and runtime differenc
 
 Keep one Windows JobService, SQLite JobRepository, serial SingleNodeJobRunner, PipelineRunner.run_njr and artifact/history path. Same-process dispatch remains on Windows. Comfy is an adapter, Windows and Mac are possible targets. No new job class, scheduler, NAS watcher, runner or parallel generation. Read [architecture §6](../ARCHITECTURE_v2.6.md#L286) and [video §4](../Subsystems/Video/VIDEO_PIPELINE.md). Rob approved the serial 1+1 foundation on 19 December; [150A](VIDEO-ADAPT-150A_serial_attempt_lifecycle.md) records its synthetic-only transfer scope and preserve/reconcile close contract. Transport, production close integration, physical qualification and activation remain separate. Keep current local close behavior. A managed Mac process or distributed executor is outside this plan.
 
-**Execution Profile + Model/Reasoning Recommendation.** Each section is a separate session. Standard uses Codex GPT-6.1 Sol High or Claude Code Sonnet 5.5 High for cross-file compilation and fixtures. Architectural uses Codex GPT-6 Astra High or Claude Code Opus 5.5 High for ownership and recovery risk. Narrow evidence collection uses Codex GPT-6 Luna Medium or Claude Code Sonnet 5.5 Medium. Apply the named profile per section.
+**Execution Profile + Model/Reasoning Recommendation.** Each section is a separate session. Standard uses Codex GPT-6.2 Sol Medium or Claude Code Sonnet 5.5 High for cross-file compilation and fixtures. Architectural uses Codex GPT-6.3 Astra High or Claude Code Opus 5.5 High for ownership and recovery risk. Narrow evidence collection uses Codex GPT-6.2 Sol Medium or Claude Code Sonnet 5.5 Medium. Apply the named profile per section.
 
 **Controller Surface Assessment.** 100–120 need no controller growth. 130 uses the existing experiment submission boundary. 140 is evidence only. 150 audits job_service, video_backend_hold, GPU loss, shutdown and outage coordination. Keep decisions in services and adapters. Preserve ratchets and lower ceilings when required. No AppController routing logic.
 

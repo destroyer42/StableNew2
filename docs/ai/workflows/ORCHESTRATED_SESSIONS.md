@@ -8,7 +8,8 @@ keeps its state and stops. It applies [AI_MODEL_SELECTION.md](../../AI_MODEL_SEL
 
 An orchestrator applies the model matrix to every child session and subagent it starts. A
 child never inherits the orchestrator's model or effort by default; the brief sets both and names them, and the
-child's report states what it ran on.
+child's report states what it ran on. For Codex children use the [Codex column](../../AI_MODEL_SELECTION.md#selection-matrix-starting-heuristic)
+by difficulty, including for handoffs from Claude. Check availability before launch and record substitutions.
 
 | Typical orchestrated task | Claude Code |
 |---|---|

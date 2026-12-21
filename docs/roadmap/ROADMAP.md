@@ -70,10 +70,10 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | PROMPT-RELAY-TRIAL | Timed action prompts inside one shot (kijai ComfyUI-PromptRelay, work in progress): trial 81 frames with 6/9/6 positions against one prompt, then 161 frames; or our own node Rob 19 Dec: "yes" to the download and licence review first, trial 81 frames (6/9/6) then 161; his note: "But keep writing our own node on the table." (our own node stays a candidate, see PROMPT-RELAY-OWN-NODE) | rob | Rob rates To Rate sitting prompt-relay-81 (26 clips, ran 20 Dec); then qual/tmp/prompt-relay/score.py. The kijai node has no licence and is throwaway; 161 frames need PROMPT-RELAY-OWN-NODE | [research](research/video_pathway.md) |
 | JOIN-REPAIR-TRIAL | Replace a bad join with an A14B start-and-end clip of 17 frames (15 interior) against a hard cut and a dissolve; LTX first-and-last-frame of 25 frames for 24 fps cuts (SFW only) | waits | An idle-GPU slot on the PC | [research](research/video_pathway.md) |
 | MOTION-AB-TRIALS | Animate-2 Motion Prompt empty against filled (everything else the same); A14B four-step against three-pass 1.6.0/1.13.0 at 81 frames with the same attention | waits | An idle-GPU slot on the PC | [research](research/video_pathway.md) |
-| VIDEO-ADAPT-120 | Unified video job, step 120 | waits | VIDEO-ADAPT-110 | [plan](../work_packages/VIDEO-ADAPT_unified_video.md); PR 1010 open (validate the Windows 5B graph translation before dispatch) |
-| VIDEO-ADAPT-130 | Unified video job, step 130 | waits | VIDEO-ADAPT-120 | [plan](../work_packages/VIDEO-ADAPT_unified_video.md) |
-| VIDEO-ADAPT-140 | Unified video job, step 140 | waits | VIDEO-ADAPT-130 | [plan](../work_packages/VIDEO-ADAPT_unified_video.md) |
-| VIDEO-ADAPT-150 | Point the unified video job at any ComfyUI (Rob 19 Dec: "Approve package 150 ... ComfyUI local desktop, ComfyUI on Mac, or cloud, or any other ComfyUI instance") | waits | VIDEO-ADAPT-140 | [plan](../work_packages/VIDEO-ADAPT_unified_video.md); reword its 150 section and lines 5, 9, 11 (still say Mac only); PR 1028 open (VIDEO-ADAPT-150A: durable serial Mac pilot recovery foundation) |
+| VIDEO-ADAPT-130 | Registered graph comparisons, independent of the matched test | ready | | [plan](../work_packages/VIDEO-ADAPT_unified_video.md) |
+| VIDEO-ADAPT-140 | Matched 5B evidence, one Windows baseline and Rob's Mac run | waits | Idle PC and Mac FP8 evidence | [protocol](../work_packages/VIDEO-ADAPT_unified_video.md#matched-test) |
+| VIDEO-ADAPT-150 | Named external ComfyUI, serial Mac pilot first. A through C merged. D binding, E readiness and transport, F integration, G acceptance | waits | 140 and owner decisions for live use | [handoff](../work_packages/MACBOOK_handoff.md) |
+| MAC-AI | Assess Mac-hosted AI Assist, then add approved worker and verify one pinned model | rob | Worker and data policy decision after offline assessment | [handoff](../work_packages/MACBOOK_handoff.md) |
 | VIDEO-SEQ-WARM-CHECK | First Continue submitted after the 19 Dec deploy smooths only new frames (no "Continue smooths the whole cut" line, RIFE input ~81 + context) | waits | a new phone Continue | Smoothing scope is fixed at submission, so the 40 jobs queued before the deploy smooth the whole cut. Also check a trim or loop finishing pass cannot misalign the root-clip lead-in (count is not re-checked); [research](research/video_pathway.md) |
 | VIDEO-13-KNOBS-TRIAL | GPU trial of non-default detail and deflicker values, to see their effect | waits | idle GPU | From PR 988; saving them in recipes folds into RECIPE-FINISHING-KEYS; [research](research/video_pathway.md) |
 | COMPOSE-SCENE-RUN | Arm (a) of the two-step trial: person into background picture, then Animate-2 with the motion video (Rob 19 Dec: "Yes, queue it") | waits | app idle and closed | Design `qual/research/compose-scene-design.md`, runner `qual/compose-scene --run`, ~2.7-3.8 h GPU; keep worktree compose-scene. Port-8191 fallback (app open) not built; runner could use QUEUE-API; [research](research/video_pathway.md) |
@@ -266,6 +266,10 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 |---|---|
 | COMFY-0482-APPROVE | PR 1015: Animate drive 1.6.0 default approved. Left over: COMFY-0482-CONT-SEGMENT |
 | CHAR-VIEWS | PR 1055 (24-clip blind test harness) and PR 1061 (face crop, clip read-back); design paper qual/reports/char-views/report.md. Left over: CHAR-VIEWS-TEST, CHAR-VIEWS-1 to -4, CHAR-VIEWS-SCENE |
+| VIDEO-ADAPT-120 | PR 1010, Windows graph validation |
+| VIDEO-ADAPT-150A | PR 1028, durable attempts |
+| VIDEO-ADAPT-150B | PR 1059, frame collection |
+| VIDEO-ADAPT-150C | PR 1070, injected startup and close |
 | VIDEO-ADAPT-110 | PR 1006 (Codex): reviewed video semantics frozen at admission; VIDEO-ADAPT-120 followed in PR 1010. Codex keeps VIDEO-ADAPT ("Leave it to Codex") |
 | VIDEO-13-RECIPE-FACTOR | PR 1036 (SMALL-FIXES-1): recipe smoothing factor reset |
 | COMFY-INPUT-RETENTION | PR 1025: ComfyUI input copies older than 7 days are deleted |

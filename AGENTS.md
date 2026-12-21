@@ -221,8 +221,8 @@ under `docs/AI_MODEL_SELECTION.md`. Investigate usage exceeding the prescribed 3
 in `docs/AGENT_OPERATING_MODEL.md`.
 
 **Orchestrated child sessions and subagents choose their own model and effort.** An orchestrator never lets a child
-inherit its own frontier model by default: every brief sets the lowest model and effort from the matrix in
-`docs/ai/workflows/ORCHESTRATED_SESSIONS.md` and names them. Parallel packages never edit the same shared
+inherit its own frontier model by default: every brief sets the lowest model and effort likely to finish including retries. Name both using
+`docs/AI_MODEL_SELECTION.md` and follow `docs/ai/workflows/ORCHESTRATED_SESSIONS.md`. Parallel packages never edit the same shared
 lines: the orchestrator assigns `REVIEW_GATEWAY.md` section numbers and `STATUS.md` lines before starting them, and
 packages that touch the same core files run one after another. Children run focused tests plus the PR gate; hosted CI
 is the full-suite gate. Before starting a new tranche, check the plan's usage; once it reaches 85% of the weekly limit,
