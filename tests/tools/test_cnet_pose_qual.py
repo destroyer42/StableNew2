@@ -29,7 +29,7 @@ from tools.qualification.cnet_pose import library as lib_mod
 from tools.qualification.cnet_pose import plan as plan_mod
 from tools.qualification.cnet_pose import run as run_mod
 from tools.qualification.cnet_pose import score as score_mod
-from tools.qualification.cnet_pose import sittings, verdict
+from tools.qualification.cnet_pose import verdict
 
 _SDXL = CompatibilityProfile(CompatibilityStatus.RESOLVED, ModelFamily.SDXL, ())
 FAMILY = {"family_lookup": lambda _name: _SDXL, "header_probe": lambda _name: _SDXL}
@@ -204,7 +204,7 @@ def test_the_picture_made_maps_record_counts_not_the_pictures(library: SimpleNam
     ]
     assert "2026-01-01" not in text and '.png"' in text  # no source path, only library files
     assert all(len(e["keypoints"]) == 18 for e in made)
-    skipped_video_frame = [p for p in lib_mod.candidate_pictures(library.pictures, (832, 1216), 99)]
+    skipped_video_frame = list(lib_mod.candidate_pictures(library.pictures, (832, 1216), 99))
     assert len(skipped_video_frame) == 3 and all("video" not in str(p) for p in skipped_video_frame)
 
 
