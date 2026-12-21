@@ -16,29 +16,22 @@ from src.controller.job_service import JobService
 from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
-from src.queue.serial_attempt import AttemptAcknowledgement, AttemptIdentity, AttemptState
+from src.queue.serial_attempt import AttemptAcknowledgement, AttemptState
 from src.queue.serial_attempt_repository import read_attempt
 from src.queue.serial_attempt_runtime import SerialRecoveryAdapters, reconcile_serial_attempts
 from src.services.serial_attempt_service import SerialAttemptService
-from src.utils.njr_identity import snapshot_fingerprint
+from tests.helpers.serial_pilot import pilot_job
 from tests.queue.test_serial_attempt_lifecycle import job, publication, receipt
 
 
 def seed(path, state="acknowledged"):
     with JobRepository(path) as repo:
         queue = JobQueue(repository=repo)
-        queue.submit(job("remote"))
+        queue.submit(pilot_job(path.parent, "remote"))
         queue.submit(job("waiting"))
         current = queue.claim_next_job()
-        identity = AttemptIdentity(
-            current.job_id,
-            "attempt_1",
-            "mac_pilot",
-            snapshot_fingerprint(repo.get_job_model(current.job_id).snapshot),
-            "a" * 64,
-            "b" * 64,
-        )
         service = SerialAttemptService(repo, authorized_target_id="mac_pilot", enabled=True)
+        identity = service.bind(current.job_id, "attempt_1")
         attempt = service.begin(identity)
         if state != "prepared":
             attempt = service.record_dispatch_intent(attempt)

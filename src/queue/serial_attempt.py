@@ -12,6 +12,18 @@ class AttemptConflict(RuntimeError):
     """Stale, malformed or unauthorized attempt operation; retain ownership."""
 
 
+def fixture_policy(target_id: str) -> dict[str, Any]:
+    """Only for an explicitly targeted offline fixture. Never a production default."""
+    if target_id not in ("windows_pilot", "mac_pilot"):
+        raise AttemptConflict("Unknown offline fixture target")
+    return {
+        "version": 1,
+        "mode": "synthetic_fixture",
+        "backend_id": "comfy",
+        "target_id": target_id,
+    }
+
+
 class AttemptState(str, Enum):
     PREPARED = "prepared"
     DISPATCH_UNKNOWN = "dispatch_unknown"

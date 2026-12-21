@@ -18,7 +18,9 @@ from src.queue.serial_attempt import (
     AttemptReceipt,
     AttemptState,
     SerialAttempt,
+    fixture_policy,
 )
+from src.utils.njr_identity import fingerprint_of_serialized
 
 if TYPE_CHECKING:
     from src.queue.job_model import Job
@@ -130,11 +132,44 @@ def _write(connection: sqlite3.Connection, row: sqlite3.Row, attempt: SerialAtte
     )
 
 
+def _frozen_snapshot(row: sqlite3.Row) -> dict[str, Any]:
+    if fingerprint_of_serialized(row["njr_snapshot"]) != row["njr_fingerprint"]:
+        raise AttemptConflict("Stored job snapshot changed")
+    try:
+        snapshot = json.loads(row["njr_snapshot"])
+        if not isinstance(snapshot, dict):
+            raise AttemptConflict("Invalid stored snapshot")
+        return snapshot
+    except (TypeError, ValueError) as exc:
+        raise AttemptConflict("Invalid stored snapshot") from exc
+
+
+def read_binding_snapshot(repository: JobRepository, job_id: str) -> dict[str, Any]:
+    with repository._reader() as connection:
+        return _frozen_snapshot(_row(connection, job_id))
+
+
+def _guard_target(row: sqlite3.Row, identity: AttemptIdentity) -> None:
+    # Persistence backstop even for a direct reservation. Compilation and file
+    # reads remain in the service, outside the transaction.
+    snapshot = _frozen_snapshot(row)
+    try:
+        job = snapshot["normalized_job"]
+        (stage,) = job["stages"]
+        for mirror in (job["workload"]["config"]["video_workflow"], stage["extra"]):
+            policy = mirror["video_execution"]["admission_contract"]["target_policy"]
+            if policy != fixture_policy(identity.target_id) or type(policy["version"]) is not int:
+                raise AttemptConflict("Job does not authorize this pilot target")
+    except (KeyError, TypeError, ValueError) as exc:
+        raise AttemptConflict("Missing explicit pilot target") from exc
+
+
 def begin_attempt(repository: JobRepository, identity: AttemptIdentity) -> SerialAttempt:
     with repository.transaction() as connection:
         row = _row(connection, identity.job_id)
         if row["status"] != "running" or row["njr_fingerprint"] != identity.njr_fingerprint:
             raise AttemptConflict("Attempt requires the claimed immutable job")
+        _guard_target(row, identity)
         if has_serial_attempt(row["execution_metadata"]):
             raise AttemptConflict("Job already owns an attempt; reconcile it")
         if (
@@ -159,6 +194,7 @@ def advance_attempt(
         if current != expected:
             raise AttemptConflict("Stale attempt revision")
         if evidence is None:
+            _guard_target(row, current.identity)
             updated = current.dispatch_intent()
         elif isinstance(evidence, AttemptAcknowledgement):
             updated = current.acknowledge(evidence)
