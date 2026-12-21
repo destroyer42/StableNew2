@@ -26,6 +26,7 @@ CONTRACT_SCHEMA = "stablenew.video-admission.v1"
 REVIEWED_IMPLEMENTATIONS = frozenset(
     {("wan22_ti2v_5b_i2v_v1", "1.6.0"), ("wan22_ti2v_5b_i2v_v1", "1.7.0")}
 )
+_LOCAL_POLICY = {"version": 1, "mode": "local_only", "backend_id": "comfy"}
 _POSTPROCESSING = ("interpolation", "finishing")
 
 
@@ -117,13 +118,17 @@ def freeze_video_contract(stage: dict[str, Any], source_identity: Mapping[str, A
         "source": source,
         "postprocessing": {name: deepcopy(stage.get(name)) for name in _POSTPROCESSING},
         "allowed_implementations": [_implementation(key)],
-        "target_policy": {"version": 1, "mode": "local_only", "backend_id": "comfy"},
+        "target_policy": dict(_LOCAL_POLICY),
     }
     stage["video_execution"][CONTRACT_KEY] = contract
 
 
 def require_video_request_contract(request: VideoExecutionRequest) -> None:
     """Validate the complete frozen request and changing input bytes before backend use."""
+    _validate_request(request, _LOCAL_POLICY)
+
+
+def _validate_request(request: VideoExecutionRequest, policy: dict[str, Any]) -> None:
     stage = request.stage_config
     block = stage.get("video_execution") or {}
     if CONTRACT_KEY not in block:
@@ -141,7 +146,7 @@ def require_video_request_contract(request: VideoExecutionRequest) -> None:
     }
     if set(contract) != expected_keys:
         raise ValueError("Unexpected video admission contract fields")
-    if contract["target_policy"] != {"version": 1, "mode": "local_only", "backend_id": "comfy"}:
+    if contract["target_policy"] != policy:
         raise ValueError("Unsupported frozen video target policy")
     key = (request.workflow_id or "", request.workflow_version or "")
     if key not in REVIEWED_IMPLEMENTATIONS or contract["allowed_implementations"] != [
@@ -175,6 +180,10 @@ def require_video_request_contract(request: VideoExecutionRequest) -> None:
 
 def require_video_admission_contract(record: Any) -> None:
     """Check canonical workload/stage mirrors at JobService's existing admission boundary."""
+    _validated_admission(record, _LOCAL_POLICY)
+
+
+def _validated_admission(record: Any, policy: dict[str, Any]) -> VideoExecutionRequest | None:
     stage = record.config.get("video_workflow") or {}
     extra_contracts = [
         item.extra.get("video_execution") or {}
@@ -184,7 +193,7 @@ def require_video_admission_contract(record: Any) -> None:
     if CONTRACT_KEY not in (stage.get("video_execution") or {}) and not any(
         CONTRACT_KEY in block for block in extra_contracts
     ):
-        return
+        return None
     stages = [
         item for item in record.stages if item.stage_type == "video_workflow" and item.enabled
     ]
@@ -208,4 +217,6 @@ def require_video_admission_contract(record: Any) -> None:
         raise ValueError("Conflicting video source provenance")
     flattened = stages[0].to_dict()
     flattened.update(flattened.pop("extra"))
-    require_video_request_contract(_request(flattened, record.input_image_paths[0]))
+    request = _request(flattened, record.input_image_paths[0])
+    _validate_request(request, policy)
+    return request

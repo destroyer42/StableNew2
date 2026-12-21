@@ -1,0 +1,112 @@
+# MATRIX-M0 spec v1. Edit by hand; bump `version` when a rule changes. Schema: families.schema.json
+spec: matrix.families
+version: 1
+families:
+- id: sdxl
+  kind: image
+  label: SDXL (incl. Pony and Illustrious checkpoints)
+  source:
+    registry: sdxl_registry_policy
+  lora_family: sdxl
+  checkpoint_family: sdxl
+  includes:
+  - Pony
+  - Illustrious
+- id: flux1
+  kind: image
+  label: FLUX.1 (dev/schnell GGUF)
+  source:
+    registry: profile
+    ref: src.image_backends.forge_flux1_profile:FLUX1_DEV_PROFILE_V3
+  lora_family: flux
+- id: z_image
+  kind: image
+  label: Z-Image Turbo
+  source:
+    registry: profile
+    ref: src.image_backends.forge_zimage_profile:ZIMAGE_PROFILES
+  lora_family: z_image
+- id: ideogram4
+  kind: image
+  label: Ideogram 4 (Diffusers)
+  source:
+    registry: profile
+    ref: src.image_backends.diffusers_ideogram4_profile:IDEOGRAM4_PROFILE_LATEST
+  lora_family: ideogram4
+- id: ideogram46
+  kind: image
+  label: Ideogram 4.6 (Comfy)
+  source:
+    registry: profile
+    ref: src.image_backends.comfy_ideogram46_profile:LATEST_IDEOGRAM46_PROFILE
+  lora_family: ideogram4
+- id: flux2_klein
+  kind: image
+  label: FLUX.2 Klein 4B (Comfy)
+  source:
+    registry: profile
+    ref: src.image_backends.comfy_klein_profile:LATEST_KLEIN_COMFY_PROFILE
+  lora_family: flux2_klein
+- id: qwen_image
+  kind: image
+  label: Qwen-Image 20B FP8
+  source:
+    registry: profile
+    ref: src.image_backends.comfy_qwen_image_profile:LATEST_QWEN_IMAGE_20B_FP8_PROFILE
+  lora_family: qwen_image
+- id: wan22_a14b
+  kind: video
+  label: Wan 2.2 A14B
+  source:
+    registry: video_workflows
+    workflow_ids:
+    - wan22_i2v_a14b_4step_full_picture_v1
+    - wan22_i2v_a14b_4step_full_picture_standard_v1
+    - wan22_i2v_a14b_4step_v1
+    - wan22_i2v_a14b_4step_ck_v1
+    - wan22_i2v_a14b_flf_v1
+    - wan22_i2v_a14b_svi
+  lora_family: wan22_a14b
+- id: wan22_5b
+  kind: video
+  label: Wan 2.2 5B (TI2V and Fun-Control)
+  source:
+    registry: video_workflows
+    workflow_ids:
+    - wan22_ti2v_5b_i2v_720p_v1
+    - wan22_ti2v_5b_i2v_v1
+    - wan22_fun_control_5b_canny_i2v_v1
+    - wan22_fun_control_5b_pose_i2v_v1
+  lora_family: wan22_5b
+- id: wan_animate2
+  kind: video
+  label: Wan Animate 2
+  source:
+    registry: video_workflows
+    workflow_ids:
+    - wan_animate2_prompt_i2v_v1
+    - wan_animate2_drive_i2v_v1
+    - wan_animate2_drive_continue_i2v_v1
+  lora_family: wan_animate2
+- id: wan21
+  kind: video
+  label: Wan 2.1 (MagRef and WanMove)
+  source:
+    registry: video_workflows
+    workflow_ids:
+    - wan21_magref_i2v_v1
+    - wan21_wanmove_i2v_v1
+  lora_family: wan21
+- id: ltx25
+  kind: video
+  label: LTX-2.5
+  source:
+    registry: video_workflows
+    workflow_ids:
+    - ltx25_distilled_i2v_v1
+    - ltx25_distilled_i2v_audio_v1
+    - ltx25_distilled_flf_v1
+  lora_family: ltx25
+excluded_workflows:
+  hunyuan_video15_i2v_480p_12step_v1: Hunyuan 1.5 retired by the owner 2026-11-28
+  hunyuan_video15_i2v_480p_8step_v1: Hunyuan 1.5 retired by the owner 2026-11-28

@@ -10,16 +10,25 @@ from __future__ import annotations
 import time
 import tkinter as tk
 from collections.abc import Callable, Sequence
+from functools import partial
 from tkinter import ttk
 from typing import Any
 
 from PIL import ImageTk
 
+from src.controller.take_again import forget_remake, pending_remakes, settle_takes
 from src.gui.view_contracts.edit_work_runner import build_edit_work_runner
 from src.gui.view_contracts.video_review_contract import ClipTiming, ComparisonClock
 from src.video.review_preview import PreviewClip, PreviewResult, prepare_review_preview
 
 PLAYBACK_TICK_MS = 33
+#: The four ways to settle a remake (the choice keys are those of ``src.controller.take_again.CHOICES``).
+REMAKE_CHOICES = (
+    ("original", "Keep original"),
+    ("remake", "Keep new take"),
+    ("both", "Keep both"),
+    ("neither", "Keep neither"),
+)
 
 
 class _Side:
@@ -43,6 +52,7 @@ class StoryboardCompareWindowV2(tk.Toplevel):
         *,
         clips: Sequence[tuple[str, str]],
         preview_fn: Callable[..., PreviewResult] = prepare_review_preview,
+        on_choice: Callable[[str], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self.title("Compare takes side by side")
@@ -76,8 +86,29 @@ class StoryboardCompareWindowV2(tk.Toplevel):
         )
         self.slider.pack(side="left", fill="x", expand=True, padx=8)
         ttk.Label(self, textvariable=self.position_var).pack(anchor="w", padx=8, pady=(0, 8))
+        self._on_choice = on_choice
+        self.choice_buttons: dict[str, ttk.Button] = {}
+        if (
+            on_choice is not None
+        ):  # PHONE-AGAIN-TAKES-3: an original and its remake; the owner settles the pair
+            chooser = ttk.Frame(self)
+            chooser.pack(fill="x", padx=8, pady=(0, 8))
+            ttk.Label(chooser, text="Which do you want to keep?").pack(side="left", padx=(0, 8))
+            for choice, text in REMAKE_CHOICES:
+                button = ttk.Button(chooser, text=text, command=partial(self.choose, choice))
+                button.pack(side="left", padx=2)
+                self.choice_buttons[choice] = button
         for index, (_label, path) in enumerate(self.clips):
             self._decode(index, path)
+
+    def choose(self, choice: str) -> None:
+        """Settle an original and its remake (``original``, ``remake``, ``both`` or ``neither``) and close."""
+
+        callback = self._on_choice
+        if callback is None:
+            return
+        callback(choice)
+        self.destroy()
 
     def has_rating_controls(self) -> bool:
         return False
@@ -198,4 +229,82 @@ class StoryboardCompareWindowV2(tk.Toplevel):
         super().destroy()
 
 
-__all__ = ["StoryboardCompareWindowV2"]
+def column_clips(tab: Any, column_title: str) -> list[tuple[str, str]]:
+    """The completed, non-dropped takes of one column of a Storyboard tab: ``(label, clip path)`` each."""
+
+    clips: list[tuple[str, str]] = []
+    for column in tab.contract.columns(show_dropped=False) if tab.contract else ():
+        if column.title != column_title:
+            continue
+        for card in column.cards:
+            view = tab.views.get(card.take_id)
+            if view is not None and view.state == "completed" and view.clip_path:
+                clips.append((card.label, view.clip_path))
+    return clips
+
+
+def open_remake_compare(tab: Any) -> StoryboardCompareWindowV2 | None:
+    """PHONE-AGAIN-TAKES-3: show a finished remake beside the take it remakes, to keep the original, the new take,
+    both or neither (the phone's four choices; each sets the two takes' marks)."""
+
+    tree = tab.tree
+    if tree is None:
+        return None
+    pending = pending_remakes(tree.storyboard_id)
+    for original_id, remake_id in pending:
+        original, remake = tab.views.get(original_id), tab.views.get(remake_id)
+        if (
+            original
+            and remake
+            and all(v.state == "completed" and v.clip_path for v in (original, remake))
+        ):
+            break
+    else:
+        tab._say(
+            "No remake is ready to compare."
+            if pending
+            else "No remake of a take is waiting for a choice."
+        )
+        return None
+    label = tab.contract.label
+    clips = [
+        (f"Original ({label(original_id)})", original.clip_path),
+        (f"New take ({label(remake_id)})", remake.clip_path),
+    ]
+    window = StoryboardCompareWindowV2(
+        tab,
+        clips=clips,
+        preview_fn=tab.compare_preview_fn,
+        on_choice=lambda choice: settle_remake(tab, original_id, remake_id, choice),
+    )
+    tab.compare_windows.append(window)
+    return window
+
+
+def settle_remake(tab: Any, original_id: str, remake_id: str, choice: str) -> None:
+    tree = tab.tree
+    if tree is None:
+        return
+    service = tab._service()
+
+    def work() -> Any:
+        current = service.store.load(tree.storyboard_id)
+        return service.store.save(settle_takes(current, original_id, remake_id, choice))
+
+    forget_remake(tree.storyboard_id, original_id, remake_id)
+    tab._work(f"remake:{remake_id}", work, tab._apply_saved_tree)
+
+
+def remake_button(bar: Any, tab: Any) -> ttk.Button:
+    return ttk.Button(
+        bar, text="Compare remake…", style="Dark.TButton", command=lambda: open_remake_compare(tab)
+    )
+
+
+__all__ = [
+    "StoryboardCompareWindowV2",
+    "column_clips",
+    "open_remake_compare",
+    "remake_button",
+    "settle_remake",
+]

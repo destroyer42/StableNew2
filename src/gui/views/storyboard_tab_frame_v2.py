@@ -39,7 +39,11 @@ from src.gui.view_contracts.storyboard_tree_contract import (
     preview_text,
 )
 from src.gui.views.clip_row_recipes_v2 import storyboard_row_bar
-from src.gui.views.storyboard_compare_window_v2 import StoryboardCompareWindowV2
+from src.gui.views.storyboard_compare_window_v2 import (
+    StoryboardCompareWindowV2,
+    column_clips,
+    remake_button,
+)
 from src.gui.views.storyboard_motion_rows_v2 import StoryboardMotionRows
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui.widgets.storyboard_columns_v2 import StoryboardColumnsV2
@@ -243,7 +247,9 @@ class StoryboardTabFrameV2(ttk.Frame):
         self.refresh_button = ttk.Button(
             bar, text="Refresh", style="Dark.TButton", command=self.refresh
         )
+        self.remake_button = remake_button(bar, self)
         for widget in (
+            self.remake_button,
             self.refresh_button,
             self.save_as_button,
             self.rename_button,
@@ -1035,17 +1041,7 @@ class StoryboardTabFrameV2(ttk.Frame):
     def open_compare(self, column_title: str) -> StoryboardCompareWindowV2 | None:
         """Play the completed, non-dropped takes of one column side by side (their own clips, no ratings)."""
 
-        contract = self.contract
-        if contract is None:
-            return None
-        clips: list[tuple[str, str]] = []
-        for column in contract.columns(show_dropped=False):
-            if column.title != column_title:
-                continue
-            for card in column.cards:
-                view = self.views.get(card.take_id)
-                if view is not None and view.state == "completed" and view.clip_path:
-                    clips.append((card.label, view.clip_path))
+        clips = column_clips(self, column_title)
         if len(clips) < 2:
             self._say("Compare needs two or more finished takes in the column.")
             return None

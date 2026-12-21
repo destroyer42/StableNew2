@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "matrix probes spec v1",
+  "type": "object",
+  "required": ["spec", "version", "owner_decisions", "probes"],
+  "additionalProperties": false,
+  "properties": {
+    "spec": {"const": "matrix.probes"},
+    "version": {"type": "integer", "minimum": 1},
+    "owner_decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "status", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "status": {"enum": ["open", "closed"]},
+          "text": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "probes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "family", "feature", "intent", "checks", "refused_when", "missing_when", "needs_owner_when"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9_]+[.][a-z0-9_]+$"},
+          "family": {"type": "string"},
+          "feature": {"type": "string"},
+          "intent": {"type": "object", "description": "Intent fields the later run needs; detail belongs to M1/M4."},
+          "checks": {"type": "array", "items": {"type": "string"}, "description": "Check ids a later run applies (M2 owns them); M0 never runs them."},
+          "refused_when": {"type": "array", "items": {"enum": ["profile_refusal", "policy_unsupported", "mode_not_qualified", "no_workflow_supports", "ledger_no_go"]}},
+          "missing_when": {"type": "array", "items": {"enum": ["profile_files_absent", "checkpoint_family_absent", "lora_absent", "asset_kind_absent", "workflow_files_absent"]}},
+          "needs_owner_when": {"type": "array", "items": {"type": "string"}, "description": "owner_decisions ids, or ledger_hold"},
+          "needs_asset_kind": {"type": "string", "description": "Asset-registry kind an asset_kind_absent probe needs installed."},
+          "ledger_ids": {"type": "array", "items": {"type": "string"}, "description": "Ledger rows that must all be USABLE for the cell to count as validated."}
+        }
+      }
+    }
+  }
+}

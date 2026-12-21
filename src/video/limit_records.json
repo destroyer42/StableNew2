@@ -3051,12 +3051,28 @@
       "limits": [
         {
           "id": "V1",
-          "limit": "Length 17 to 81 frames; more is refused.",
+          "limit": "Length 17 to 121 frames at 16 fps; nothing above 121 is offered.",
           "origin": "model",
           "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "121 frames is the longest length the other Wan engines have run; above it nothing is sized or timed here, so a longer request would load the model and fail late instead of being refused at admission.",
+            "ref": "src/video/workflow_catalog_wan_move.py"
+          },
           "evidence": {
             "ref": "src/video/workflow_catalog_wan_move.py",
-            "date": "2026-12-14",
+            "date": "2026-12-21",
+            "kind": "code_reading",
+            "note": "MOVE-81: the owner chose on 2026-12-20 to allow clips past the 81 frames the model was trained for; 121 follows the other video engines. Not run at any length."
+          }
+        },
+        {
+          "id": "V1a",
+          "limit": "Above 81 frames (5 s at 16 fps, the length the model was trained for) the long-clip advisory is shown (a warning, not a refusal). Clips longer than 81 frames have not been run.",
+          "origin": "model",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "src/video/workflow_catalog_wan_move.py",
+            "date": "2026-12-21",
             "kind": "vendor_card",
             "note": "Published as trained for 5 s at 16 fps (VIDEO-12 design, section 2); not measured here."
           }
