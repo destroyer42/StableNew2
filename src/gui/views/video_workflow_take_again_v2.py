@@ -244,4 +244,16 @@ class TakeAgainHost:
         self._work_runner().start("video-take-again-queue", work, finish)
 
 
-__all__ = ["TITLE", "TakeAgainDialog", "TakeAgainHost", "dialog_values"]
+def announce_queued(tab: Any, result: Any) -> None:
+    """Tell the Video Workflow tab's operator where the new take went and how to choose."""
+
+    message = (
+        f"Queued new take {', '.join(result.job_ids)} in Storyboard '{result.tree.title}'. "
+        "When it finishes, open the Storyboard tab and choose Compare remake to keep the original, "
+        "the new take, both or neither."
+    )
+    tab.status_var.set(message)
+    tab.submission_notice.show_queued(message, on_view_queue=tab._on_view_queue)
+
+
+__all__ = ["announce_queued", "TITLE", "TakeAgainDialog", "TakeAgainHost", "dialog_values"]

@@ -194,3 +194,30 @@ def test_a_plain_column_compare_has_no_choice_buttons(tk_root: tk.Tk) -> None:
         assert window.choice_buttons == {}
     finally:
         window.destroy()
+
+
+def test_the_rerun_host_sends_a_take_to_the_dialog_and_a_single_clip_to_the_form(
+    tmp_path: Path,
+) -> None:
+    from src.gui.views.video_workflow_rerun_host import RerunHost
+
+    env = _env(tmp_path)
+    job = _finished_take(env)
+    pc = _Host(env)
+    widget = SimpleNamespace(winfo_exists=lambda: True)
+    opened: list[Any] = []
+    host = RerunHost(
+        widget,
+        repository=lambda: env.repository,
+        on_opened=opened.append,
+        on_refused=pc.refused.append,
+        on_status=lambda _text: None,
+        runner=_inline(),
+        take_again=pc.host,
+    )
+
+    host.open(job)
+
+    assert len(pc.dialogs) == 1 and pc.refused == []  # a take: the tweak dialog, no refusal
+    host.open(env.job_id)
+    assert len(pc.dialogs) == 1  # a single clip: the form path (the single-clip tests cover it)

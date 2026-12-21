@@ -155,7 +155,6 @@ from src.gui.views.video_workflow_tab_text_v2 import (
     _frame_count_label,
     _settings_title,
 )
-from src.gui.views.video_workflow_take_again_v2 import TakeAgainHost
 from src.gui.views.video_workflow_task_panel_v2 import (
     SUMMARY_SEPARATOR,
     PinTracker,
@@ -3117,34 +3116,10 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             )
         return host
 
-    @property
-    def take_again_host(self) -> TakeAgainHost:
-        host = getattr(self, "_take_again_host", None)
-        if host is None:
-            host = self._take_again_host = TakeAgainHost(
-                self,
-                service=lambda: self.app_controller.get_video_workflow_controller().storyboards,
-                on_queued=self._on_take_again_queued,
-                on_refused=self._fail,
-                on_status=self.status_var.set,
-            )
-        return host
-
     def open_rerun(self, job_id: str) -> None:
-        """Re-run with tweaks: a Storyboard take opens the small tweak dialog and is remade as one more take (its
-        original and the new take are then compared in the Storyboard tab); any other finished job is read on a worker
-        and fills the form (nothing is queued)."""
+        """Re-run with tweaks: read the finished job on a worker, then fill the form from it (nothing is queued)."""
 
-        self.take_again_host.open(job_id, self.rerun_host.open)
-
-    def _on_take_again_queued(self, result: Any) -> None:
-        message = (
-            f"Queued new take {', '.join(result.job_ids)} in Storyboard '{result.tree.title}'. "
-            "When it finishes, open the Storyboard tab and choose Compare remake to keep the original, "
-            "the new take, both or neither"
-        )
-        self.status_var.set(message)
-        self.submission_notice.show_queued(message + ".", on_view_queue=self._on_view_queue)
+        self.rerun_host.open(job_id)
 
     def apply_rerun(self, opening: RerunOpening) -> None:
         """Fill the form from a finished job (every value pinned, a new random seed); Queue builds a new NJR with

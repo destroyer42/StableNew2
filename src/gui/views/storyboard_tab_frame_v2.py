@@ -17,7 +17,6 @@ from typing import Any
 from PIL import Image, ImageTk
 
 from src.controller.storyboard_submission_service import ContinueRequest, ContinueRow
-from src.controller.take_again import forget_remake, pending_remakes, settle_takes
 from src.gui import theme_v2
 from src.gui.design_system_v2 import Colors, Typography
 from src.gui.licence_attestation_dialog import NOT_CONFIRMED, ask_licence_attestation
@@ -40,7 +39,11 @@ from src.gui.view_contracts.storyboard_tree_contract import (
     preview_text,
 )
 from src.gui.views.clip_row_recipes_v2 import storyboard_row_bar
-from src.gui.views.storyboard_compare_window_v2 import StoryboardCompareWindowV2
+from src.gui.views.storyboard_compare_window_v2 import (
+    StoryboardCompareWindowV2,
+    column_clips,
+    remake_button,
+)
 from src.gui.views.storyboard_motion_rows_v2 import StoryboardMotionRows
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui.widgets.storyboard_columns_v2 import StoryboardColumnsV2
@@ -244,9 +247,7 @@ class StoryboardTabFrameV2(ttk.Frame):
         self.refresh_button = ttk.Button(
             bar, text="Refresh", style="Dark.TButton", command=self.refresh
         )
-        self.remake_button = ttk.Button(
-            bar, text="Compare remake…", style="Dark.TButton", command=self.open_remake_compare
-        )
+        self.remake_button = remake_button(bar, self)
         for widget in (
             self.remake_button,
             self.refresh_button,
@@ -1040,75 +1041,13 @@ class StoryboardTabFrameV2(ttk.Frame):
     def open_compare(self, column_title: str) -> StoryboardCompareWindowV2 | None:
         """Play the completed, non-dropped takes of one column side by side (their own clips, no ratings)."""
 
-        contract = self.contract
-        if contract is None:
-            return None
-        clips: list[tuple[str, str]] = []
-        for column in contract.columns(show_dropped=False):
-            if column.title != column_title:
-                continue
-            for card in column.cards:
-                view = self.views.get(card.take_id)
-                if view is not None and view.state == "completed" and view.clip_path:
-                    clips.append((card.label, view.clip_path))
+        clips = column_clips(self, column_title)
         if len(clips) < 2:
             self._say("Compare needs two or more finished takes in the column.")
             return None
         window = StoryboardCompareWindowV2(self, clips=clips, preview_fn=self.compare_preview_fn)
         self.compare_windows.append(window)
         return window
-
-    def open_remake_compare(self) -> StoryboardCompareWindowV2 | None:
-        """PHONE-AGAIN-TAKES-3: show a finished remake beside the take it remakes, to keep the original, the new take,
-        both or neither (the same four choices the phone offers; each sets the two takes' marks)."""
-
-        tree = self.tree
-        if tree is None:
-            return None
-        pending = pending_remakes(tree.storyboard_id)
-        for original_id, remake_id in pending:
-            original, remake = self.views.get(original_id), self.views.get(remake_id)
-            if all(
-                v is not None and v.state == "completed" and v.clip_path for v in (original, remake)
-            ):
-                break
-        else:
-            self._say(
-                "No remake is ready to compare."
-                if pending
-                else "No remake of a take is waiting for a choice."
-            )
-            return None
-        assert original is not None and remake is not None
-        label = self.contract.label if self.contract else (lambda take_id: take_id)
-        clips = [
-            (f"Original ({label(original_id)})", original.clip_path),
-            (f"New take ({label(remake_id)})", remake.clip_path),
-        ]
-        window = StoryboardCompareWindowV2(
-            self,
-            clips=clips,
-            preview_fn=self.compare_preview_fn,
-            on_choice=lambda choice: self.settle_remake(original_id, remake_id, choice),
-        )
-        self.compare_windows.append(window)
-        return window
-
-    def settle_remake(self, original_id: str, remake_id: str, choice: str) -> None:
-        tree = self.tree
-        if tree is None:
-            return
-        service = self._service()
-
-        def work() -> StoryboardTree:
-            current = service.store.load(tree.storyboard_id)
-            saved: StoryboardTree = service.store.save(
-                settle_takes(current, original_id, remake_id, choice)
-            )
-            return saved
-
-        forget_remake(tree.storyboard_id, original_id, remake_id)
-        self._work(f"remake:{remake_id}", work, self._apply_saved_tree)
 
     def _compare_hook(self, column_title: str) -> None:
         self.open_compare(column_title)

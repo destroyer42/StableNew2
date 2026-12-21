@@ -15,6 +15,7 @@ from typing import Any
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
+from src.gui.views.video_workflow_take_again_v2 import TakeAgainHost, announce_queued
 from src.video.motion_rerun import RerunOpening, open_rerun
 
 
@@ -30,7 +31,9 @@ class RerunHost:
         on_refused: Callable[[str], None],
         on_status: Callable[[str], None],
         runner: BackgroundWorkRunner | None = None,
+        take_again: TakeAgainHost | None = None,
     ) -> None:
+        self._take_again = take_again
         self._widget = widget
         self._repository = repository
         self._on_opened = on_opened
@@ -58,6 +61,20 @@ class RerunHost:
             pass  # the tab is going away
 
     def open(self, job_id: str) -> None:
+        """A Storyboard take opens the small tweak dialog (PHONE-AGAIN-TAKES-3); any other job fills the form."""
+
+        if self._take_again is None:
+            widget = self._widget
+            self._take_again = TakeAgainHost(
+                widget,
+                service=lambda: widget.app_controller.get_video_workflow_controller().storyboards,  # type: ignore[attr-defined]
+                on_queued=lambda result: announce_queued(widget, result),
+                on_refused=self._on_refused,
+                on_status=self._on_status,
+            )
+        self._take_again.open(job_id, self._open_single)
+
+    def _open_single(self, job_id: str) -> None:
         self._token += 1
         token = self._token
         repository = self._repository()  # the object only; every read happens on the worker
