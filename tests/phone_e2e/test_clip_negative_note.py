@@ -12,12 +12,7 @@ from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, hook, open_action, wait_for
 from tests.phone_e2e.test_batch_clips import select
-from tests.phone_e2e.test_batch_continue import (
-    do_entry,
-    publish_settings,
-    publish_video,
-    start,
-)
+from tests.phone_e2e.test_batch_continue import do_entry, start
 from tests.phone_e2e.test_clip_helpers import publish_clip, reviewing
 from tests.phone_e2e.test_clip_lab import FULL, LTX, TICK, engine
 from tests.phone_e2e.test_recipe_editor import publish_editor
