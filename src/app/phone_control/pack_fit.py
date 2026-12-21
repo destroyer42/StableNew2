@@ -40,7 +40,16 @@ def family_policies(names: Sequence[str], resolve: Any) -> list[tuple[str, Model
     for name in sorted(names, key=str.casefold)[:MAX_CHECKPOINTS]:
         try:
             policy = resolve(name)
-        except Exception as error:  # noqa: BLE001 - a checkpoint that cannot be read adds no family
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            LookupError,
+            AttributeError,
+            RuntimeError,
+            ImportError,
+        ) as error:  # a checkpoint that cannot be read adds no family
             log.debug("No policy for a checkpoint (%s)", type(error).__name__)
             continue
         family = str(policy.family or "")
@@ -99,7 +108,16 @@ def _checkpoints(context: Any) -> list[str]:
 
     try:
         resources = context.host.gateway_resources()
-    except Exception as error:  # noqa: BLE001 - without the backend's lists there is no model to fit to
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        LookupError,
+        AttributeError,
+        RuntimeError,
+        ImportError,
+    ) as error:  # without the backend's lists there is no model to fit to
         log.debug("No model list for the pack marks (%s)", type(error).__name__)
         return []
     return [str(name) for name in visible_checkpoints(option_names(resources, "model"))]
@@ -110,7 +128,16 @@ def _resolver() -> Any:
         from src.image_backends.forge_klein_lora import RegistryLoraResolver
 
         return RegistryLoraResolver(cache_only=True)
-    except Exception as error:  # noqa: BLE001 - without LoRA evidence a LoRA is "not checked", never guessed
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        LookupError,
+        AttributeError,
+        RuntimeError,
+        ImportError,
+    ) as error:  # without LoRA evidence a LoRA is "not checked", never guessed
         log.debug("No LoRA evidence for the pack marks (%s)", type(error).__name__)
         return None
 
