@@ -290,6 +290,18 @@ def test_cli_wait_idle_times_out_then_succeeds(served):
     assert code == 0 and "idle" in text
 
 
+def test_cli_wait_idle_running_only_ignores_queued_jobs(served):
+    app, _server, directory = served
+    args = ["wait-idle", "--running-only", "--timeout", "0.3", "--interval", "0.1"]
+    code, text = _cli(args, directory)
+    assert code == cli.EXIT_TIMEOUT and "still running" in text
+    _nothing_runs(app)  # two jobs still wait
+    code, text = _cli(args, directory)
+    assert code == 0 and "nothing running" in text
+    plain = ["wait-idle", "--timeout", "0.3", "--interval", "0.1"]
+    assert _cli(plain, directory)[0] == cli.EXIT_TIMEOUT
+
+
 def _hold(directory, *command, timeout="2"):
     return _cli(["hold", "--timeout", timeout, "--interval", "0.05", "--", *command], directory)
 
