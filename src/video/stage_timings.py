@@ -189,8 +189,7 @@ def build_video_stage_timings(history_entry: Mapping[str, Any] | None) -> VideoS
                 continue
             seconds = (until - stamp) / 1000.0
             if node in labels:
-                per_expert[labels[node]] = per_expert[labels[node]] or 0.0
-                per_expert[labels[node]] += seconds
+                per_expert[labels[node]] = (per_expert[labels[node]] or 0.0) + seconds
                 continue
             stage = stage_of_class(str((graph.get(node) or {}).get("class_type") or ""))
             if stage:
