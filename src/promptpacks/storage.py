@@ -205,7 +205,16 @@ def prompt_pack_rows(document: dict[str, Any]) -> list[PackRow]:
             for phrase in line.split(",")
             if phrase.strip()
         )
-        if text or positive_embeddings or negative_embeddings or loras or negative_phrases:
+        # A row with only a section for another family is still a row (PMF-3 rule 4), so row numbers never shift.
+        has_sections = bool(raw_slot.get("model_sections"))
+        if (
+            text
+            or positive_embeddings
+            or negative_embeddings
+            or loras
+            or negative_phrases
+            or has_sections
+        ):
             rows.append(
                 PackRow(
                     embeddings=positive_embeddings,
@@ -217,6 +226,7 @@ def prompt_pack_rows(document: dict[str, Any]) -> list[PackRow]:
                     # Conditioning travels with its slot's row (matrix variants and row-index selection included).
                     conditioning=copy.deepcopy(raw_slot.get(OPENPOSE_SLOT_FIELD)),
                     controlnet_units=copy.deepcopy(raw_slot.get(CONTROLNET_SLOT_FIELD)),
+                    model_sections=copy.deepcopy(raw_slot.get("model_sections")) or None,
                 )
             )
     return rows
@@ -227,9 +237,14 @@ def slots_with_conditioning(document: dict[str, Any]) -> list[int]:
 
     slots = (document.get("pack_data") or {}).get("slots", [])
     return [
-        int(slot.get("index", position)) if isinstance(slot.get("index", position), int) else position
+        int(slot.get("index", position))
+        if isinstance(slot.get("index", position), int)
+        else position
         for position, slot in enumerate(slots)
-        if isinstance(slot, dict) and (slot.get(OPENPOSE_SLOT_FIELD) is not None or slot.get(CONTROLNET_SLOT_FIELD) is not None)
+        if isinstance(slot, dict)
+        and (
+            slot.get(OPENPOSE_SLOT_FIELD) is not None or slot.get(CONTROLNET_SLOT_FIELD) is not None
+        )
     ]
 
 
@@ -427,6 +442,12 @@ def import_prompt_pack(source: str | Path, target: str | Path, *, name: str | No
     return save_prompt_pack_document(target, document)
 
 
+def _has_model_sections(document: dict[str, Any]) -> bool:
+    from src.promptpacks.model_sections import document_has_sections
+
+    return document_has_sections(document)
+
+
 def export_prompt_pack(source: str | Path, target: str | Path) -> Path:
     document = load_prompt_pack_document(source)
     target_path = Path(target)
@@ -440,6 +461,12 @@ def export_prompt_pack(source: str | Path, target: str | Path) -> Path:
             Path(source).name,
             suffix.lstrip(".").upper(),
             len(dropped),
+        )
+    if suffix in {".txt", ".tsv"} and _has_model_sections(document):
+        logger.warning(
+            "Exporting %s as flattened %s drops its model sections; the native JSON PromptPack keeps them.",
+            Path(source).name,
+            suffix.lstrip(".").upper(),
         )
     if suffix == ".txt":
         output = _render_txt_document(document)

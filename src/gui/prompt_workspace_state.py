@@ -326,6 +326,7 @@ class PromptWorkspaceState:
                 loras=getattr(original, "loras", []).copy(),
                 openpose=copy.deepcopy(getattr(original, "openpose", None)),
                 controlnet_units=copy.deepcopy(getattr(original, "controlnet_units", None)),
+                model_sections=copy.deepcopy(getattr(original, "model_sections", None)),
             )
             self.current_pack.slots.insert(index + 1, duplicate)
             self.dirty = True

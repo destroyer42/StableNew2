@@ -25,6 +25,9 @@ class PackRow:
     #: none. Structural conditioning input, never prompt text, so TXT/TSV interchange (which has no field for it) is lossy.
     conditioning: Any = field(default=None, hash=False)
     controlnet_units: Any = field(default=None, hash=False)
+    #: The slot's raw ``model_sections`` (PMF-3): a family's own words, negative, embeddings and LoRAs; ``None`` when the
+    #: slot has none. Applied for the chosen family by ``src.promptpacks.model_sections.apply_row_section``.
+    model_sections: Any = field(default=None, hash=False)
 
 
 def _parse_line_embeddings(line: str) -> list[tuple[str, float]]:
