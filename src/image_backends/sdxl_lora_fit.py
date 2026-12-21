@@ -152,7 +152,7 @@ def is_sdxl_checkpoint(model_name: str | None, family_lookup: Any = None) -> boo
         policy = resolve_model_policy(
             model_name, family_lookup=family_lookup or RegistryFamilyLookup()
         )
-    except Exception:  # noqa: BLE001 - unreadable evidence is absent evidence
+    except (OSError, ValueError):  # unreadable evidence is absent evidence
         return False
     return policy.family == "sdxl" and not policy.refusal
 
