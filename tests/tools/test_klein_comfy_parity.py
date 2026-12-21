@@ -257,3 +257,36 @@ def test_building_the_sitting_without_both_arms_is_refused(tmp_path: Path) -> No
     (tmp_path / "collected.json").write_text(json.dumps({"arms": {}, "missing": []}))
     with pytest.raises(ValueError, match="both arms"):
         sittings.build_sitting(tmp_path, None, register=False)
+
+
+class _Lock:
+    """A stand-in for the application lock: ``held`` says whether another instance has it."""
+
+    held = False
+    events: list[str] = []
+
+    def acquire(self) -> bool:
+        self.events.append("acquire")
+        return not type(self).held
+
+    def release(self) -> None:
+        self.events.append("release")
+
+
+def test_the_comfy_arm_refuses_while_the_application_holds_its_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _Lock.events = []
+    monkeypatch.setattr(run, "SingleInstanceLock", _Lock)
+    ran: list[str] = []
+    monkeypatch.setattr(run, "run_phase", lambda *a, **k: ran.append("run") or [])
+    records = study.build_records(study.COMFY, tmp_path)
+    jobs = study.job_rows(study.COMFY, records)
+    _Lock.held = True
+    with pytest.raises(RuntimeError, match="application lock"):
+        run.execute(tmp_path, study.COMFY, records, jobs)
+    assert ran == [] and _Lock.events == ["acquire"]
+    _Lock.held, _Lock.events = False, []
+    run.execute(tmp_path, study.COMFY, records, jobs)
+    assert ran == ["run"] and _Lock.events == ["acquire", "release"]  # released on the way out
+    _Lock.held = False

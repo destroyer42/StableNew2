@@ -2,7 +2,7 @@
 
 A phase is submitted once: ``submitted.json`` is written before the batch is admitted, so an interrupted phase is
 looked at by the operator rather than replayed. The Forge arm starts managed Forge (it holds the application lock, so
-the app must be closed). The Comfy arm starts nothing: the Comfy leg takes its own runtime lease inside the job.
+the app must be closed). The Comfy arm starts nothing, but takes the same application lock first: its leg leases the runtime inside the job.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from typing import Any
 
 from src.pipeline.result_contract_v26 import collect_canonical_artifacts
 from src.utils.atomic_io import atomic_write_json
+from src.utils.single_instance import SingleInstanceLock
 from tools.acceptance.img_forge_100_acceptance import _await_terminal
 from tools.qualification.klein_comfy.study import FORGE, phase_dir, plan_digest
 
@@ -100,9 +101,19 @@ def execute(root: Path, arm: str, records: list[Any], jobs: list[dict]) -> list[
 
     sampler = ResourceSampler(log_path=phase_dir(root, arm) / "telemetry.csv")
     if arm != FORGE:
-        return run_phase(
-            root, arm, records, jobs, stack_factory=build_default_stack, sampler=sampler
-        )
+        # The Comfy leg may lease or switch the application's runtime, so the application must not be open:
+        # take the application lock first (the Forge arm takes it inside ``DefaultManagedRuntime.start``).
+        lock = SingleInstanceLock()
+        if not lock.acquire():
+            raise RuntimeError(
+                "Another StableNew instance holds the application lock; close the application. Nothing was submitted"
+            )
+        try:
+            return run_phase(
+                root, arm, records, jobs, stack_factory=build_default_stack, sampler=sampler
+            )
+        finally:
+            lock.release()
     runtime = DefaultManagedRuntime()  # refuses a configuration that is not managed Forge
     try:
         runtime.start()
