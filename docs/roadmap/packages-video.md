@@ -157,7 +157,7 @@ Rob's yes: downloading the SVI 2.0 Pro LoRAs pinned in VIDEO-05A. Quote it here:
 Outcome: a pass or fail on gate 2, by CONT-6's own pass marks.
 Open first: tools/qualification/cont6_three_in_a_row/README.md, plan.json, face.py and sittings.py. tools/qualification/cont5_identity/README.md for how CONT-5 chained jobs.
 Design:
-- Reuse the CONT-6 cases, pass marks and face scoring unchanged. Arms: today's Continue, and SVI Pro chaining latents directly in the harness (not through the app). If VIDEO-03B picked an arm, add SVI Pro with it as a third.
+- Reuse the CONT-6 cases, pass marks and face scoring unchanged; ident_score only sorts, the blind sitting is the identity verdict. Arms: today's Continue, and SVI Pro chaining latents directly in the harness (not through the app). If VIDEO-03B picked an arm, add SVI Pro with it as a third.
 - Three segments in a row per case, the same seeds as CONT-6 where it recorded them.
 - Write the harness as a new folder beside cont6_three_in_a_row, reusing its modules by import, not copy. This is the one repository change; it goes in a PR under the standing rule only if it has CPU tests and changes nothing under src/.
 - One blind sitting: same person or not, per segment.
@@ -219,7 +219,7 @@ Merge: no PR.
 Work package VIDEO-07B: MAGREF as the start of a segment against today's start. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 3 to 5M cache read.
 Needs: VIDEO-02 (gate 1) and VIDEO-07A merged with a licence the owner accepted.
 Rob's yes: the MAGREF download, about 16 GB. Quote it here: <orchestrator pastes Rob's answer>.
-Design: the CONT-6 cases' first segments, scored with the CONT-6 face module; arms today's start and MAGREF with the case's reference pictures. Timings and VRAM. One blind sitting: same person, and motion quality.
+Design: the CONT-6 cases' first segments, scored with the CONT-6 face module (ident_score only sorts clips; the blind sitting is the identity verdict, never ident_score); arms today's start and MAGREF with the case's reference pictures. Timings and VRAM. One blind sitting: same person, and motion quality.
 Done looks like: a report and ratings, feeding gate 3.
 Risk: medium.
 Own node: no.

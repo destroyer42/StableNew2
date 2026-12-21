@@ -84,6 +84,8 @@ Tests: tests/review_gateway_service/test_sync_api.py, the phone control tests fo
 Merge: the owner reviews. Deploy nothing.
 ```
 
+Owner answers: 30 days; the PC asks for a gateway update. A rollout flag retires 30 days after it is added; when the gateway is too old to list a retired flag, the PC shows "Phone gateway out of date, update it" and the affected phone features stay off. (20 Dec 2026)
+
 ### AUDIT-18B. Status by area in small files (recommendation 18)
 
 ```
@@ -101,6 +103,8 @@ Design, unless the owner's answers change it:
 Tests: tests/system/test_ci_truth_sync_v2.py and the document budget check, plus tests for the new caps.
 Merge: the owner reviews.
 ```
+
+Owner answers: accept as designed. (20 Dec 2026)
 
 ### AUDIT-19B. Recipe skill for a phone control (recommendation 19)
 
@@ -132,6 +136,8 @@ Design:
 Tests: in range, below range, above range, a stored old approval, and a worker that reports no version.
 Merge: the owner reviews.
 ```
+
+Owner answers: yes; the range is the same major.minor with any patch (an approved 1.4.2 accepts 1.4.x; 1.5 needs re-approval). (20 Dec 2026)
 
 ### AUDIT-26. Move the two shared state modules to a leaf package (recommendation 26)
 
