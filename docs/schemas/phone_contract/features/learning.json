@@ -1,0 +1,540 @@
+{
+  "about": "Learning experiments: plan one from a picture, and accept a proposal.",
+  "gateway_features": [
+    "learning_open",
+    "learning_rate_rows"
+  ],
+  "controls": {
+    "learning_experiment": {
+      "target": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "item": {}
+        },
+        "required": [
+          "item"
+        ]
+      }
+    },
+    "learning_proposal": {
+      "target": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "proposal": {}
+        },
+        "required": [
+          "proposal"
+        ]
+      }
+    }
+  },
+  "sections": {
+    "learning": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "control_params_learning_experiment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "variable": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "values": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "number",
+                "minimum": -1000000000000000000,
+                "maximum": 1000000000000000000
+              }
+            ]
+          }
+        },
+        "images_per_value": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "card": {
+          "description": "LOOP-3: this test is a Learned card's Test it. Only a gateway listing learning_loop shows cards.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "revision"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^prp-[0-9a-f]{16}$"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variable",
+              "values",
+              "images_per_value"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_learning_experiment": {
+      "description": "P6: what the PC answers for learning_experiment beside the summary and job ids: the Learning experiment's id (an opaque Experiment Library id).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "experiment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
+        }
+      }
+    },
+    "control_params_learning_proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_learning_proposal": {
+      "description": "P6: what the PC answers for learning_proposal beside the summary and job ids: the Learning experiment's id (an opaque Experiment Library id).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "experiment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        }
+      }
+    },
+    "section_body_learning": {
+      "description": "P6 (design 5.1, 7): what a phone Learning test may vary (Learning's qualification variables on txt2img, with Learning's bounds or the PC's current choices), the input bounds, up to 20 proposed next tests from EvidenceProposalPlanner for the Learning baseline's checkpoint (model), the 20 most recent experiments with their lifecycle state and derived outcome (rate names the RG-170 sitting of a phone test), and Learning's objectives. No path and no prompt text. LEARN-PHONE-RATE (learning_rate_rows gateways only): rate names only a sitting still to be rated; send is the revision the learned control's rate act takes for a row without one; pc marks a row rated only on the PC; state closed is a closed experiment; finish is that control's target.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "variables",
+        "limits",
+        "proposals",
+        "experiments",
+        "objectives"
+      ],
+      "properties": {
+        "finish": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 120,
+          "pattern": "^[^\\\\/]*$"
+        },
+        "variables": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "label",
+              "stage",
+              "kind"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,40}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              },
+              "stage": {
+                "enum": [
+                  "txt2img"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "number",
+                  "integer",
+                  "choice"
+                ]
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "step": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "choices": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^[^\\\\/]*$",
+                      "minLength": 1
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^[^\\\\/]*$",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "values",
+            "images"
+          ],
+          "properties": {
+            "values": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              }
+            },
+            "images": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              }
+            }
+          }
+        },
+        "proposals": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "why",
+              "variable",
+              "values",
+              "job_count",
+              "images"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "variable": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{0,40}$"
+              },
+              "values": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[^\\\\/]*$"
+                }
+              },
+              "job_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8
+              },
+              "images": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              }
+            }
+          }
+        },
+        "experiments": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "variable",
+              "values",
+              "state",
+              "outcome",
+              "images",
+              "rated",
+              "phone",
+              "rate"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "variable": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "values": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[^\\\\/]*$"
+                }
+              },
+              "state": {
+                "enum": [
+                  "draft",
+                  "attention",
+                  "running",
+                  "queued",
+                  "failed",
+                  "complete",
+                  "review",
+                  "closed"
+                ]
+              },
+              "outcome": {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "images": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "rated": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "phone": {
+                "type": "boolean"
+              },
+              "rate": {
+                "type": "string",
+                "pattern": "^(|[a-z0-9][a-z0-9-]{2,63})$"
+              },
+              "send": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{24}$"
+              },
+              "pc": {
+                "type": "string",
+                "maxLength": 100
+              }
+            }
+          }
+        },
+        "objectives": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,40}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 80,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

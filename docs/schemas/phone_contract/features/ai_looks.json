@@ -1,0 +1,148 @@
+{
+  "about": "SR200-7: what the PC's AI saw in a picture; the phone only shows it.",
+  "gateway_features": [
+    "ai_looks"
+  ],
+  "sections": {
+    "ai_looks": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "section_body_ai_looks": {
+      "description": "AI-AUTO-LOOK (SR200-7): what the PC's AI said about the pictures sent lately, newest first, for the phone to show and nothing else. sha256 is the picture's sent digest. held_back: the owner has not rated it yet and nothing is said, not even whether there was an answer. A picture never looked at is left out. Closed values only: no free text, path, file name, model or prompt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sha256",
+                  "status",
+                  "verdict",
+                  "findings",
+                  "looked_at"
+                ],
+                "properties": {
+                  "sha256": {
+                    "$ref": "#/$defs/sha256"
+                  },
+                  "status": {
+                    "const": "suggestion"
+                  },
+                  "verdict": {
+                    "enum": [
+                      "clean",
+                      "defective"
+                    ]
+                  },
+                  "findings": {
+                    "type": "array",
+                    "maxItems": 6,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "category",
+                        "region"
+                      ],
+                      "properties": {
+                        "category": {
+                          "enum": [
+                            "Face",
+                            "Hands",
+                            "Anatomy",
+                            "Composition",
+                            "Rendering artifact",
+                            "General / local issue"
+                          ]
+                        },
+                        "region": {
+                          "enum": [
+                            "top_left",
+                            "top",
+                            "top_right",
+                            "left",
+                            "center",
+                            "right",
+                            "bottom_left",
+                            "bottom",
+                            "bottom_right",
+                            "whole_image"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "subject_count": {
+                    "enum": [
+                      "0",
+                      "1",
+                      "2",
+                      "3",
+                      "4",
+                      "5_or_more"
+                    ]
+                  },
+                  "looked_at": {
+                    "$ref": "#/$defs/timestamp"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sha256",
+                  "status",
+                  "reason"
+                ],
+                "properties": {
+                  "sha256": {
+                    "$ref": "#/$defs/sha256"
+                  },
+                  "status": {
+                    "const": "no_suggestion"
+                  },
+                  "reason": {
+                    "enum": [
+                      "declined",
+                      "image_unreadable",
+                      "malformed",
+                      "timeout",
+                      "failed"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sha256",
+                  "status"
+                ],
+                "properties": {
+                  "sha256": {
+                    "$ref": "#/$defs/sha256"
+                  },
+                  "status": {
+                    "const": "held_back"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

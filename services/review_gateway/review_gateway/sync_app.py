@@ -22,6 +22,7 @@ from .errors import GatewayError
 from .media import is_digest
 from .motion_routes import sync_motion_routes
 from .motion_store import MotionStore
+from .phone_contract import FEATURES
 from .rating_routes import sync_rating_routes
 from .rating_store import RatingStore
 from .store import Store
@@ -112,61 +113,7 @@ PAGE_LIMIT = 500
 #: ``assist_say`` (PHONE-AI-SAY): the ``assist`` control's ``phone_action`` ask, ``result.assist.action`` and
 #: ``offered``, and the ``assist`` section's ``say``.
 #: ``movement_setup`` (MOVE-B2): rating sets with ``form: setup`` (the phone's Movement setup screen).
-FEATURES = (
-    "item_batch",
-    "item_parent",
-    "item_withdraw",
-    "item_source",
-    "item_input",
-    "rating_tasks",
-    "deferred_actions",
-    "item_info",
-    "item_file_name",
-    "rework_settings",
-    "control_requests",
-    "catalog_sections",
-    "review_lanes",
-    "clip_refusals",
-    "item_stage_group",
-    "outbox_wait",
-    "lane_item_unavailable",  # a lane item may say which Rework actions its model refuses
-    "learning_loop",
-    "clip_ratings",
-    "clip_source",
-    "lane_hold",
-    "clip_helpers",
-    "recipe_editor",
-    "motion_harvest",
-    "motion_media",
-    "follow_motion",
-    "clip_batch",
-    "phone_batch",
-    "batch_tweak",
-    "batch_clips",
-    "queue_batch",
-    "queue_runtime_hold",
-    "queue_video_hold",
-    "use_frame",
-    "clip_groups",
-    "learning_open",
-    "learning_rate_rows",
-    "probe_review",
-    "replay_job",
-    "engine_info",
-    "item_settings",
-    "pose_set",  # REFPACK-POSE-SET: the pose_set control and section
-    "row_units",
-    "queue_inbox",
-    "assist_ready",
-    "pack_variations",
-    "ai_looks",
-    "clip_motion",
-    "assist_retry",
-    "assist_say",
-    "movement_setup",
-    "pc_notices",  # BACKUP-C-ONLY-NOTICE: pc_status may carry ``notices``; every phone sees them
-    "queue_order",
-)
+#: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
 

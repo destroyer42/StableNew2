@@ -3,8 +3,13 @@
     python tools/queue_control.py status [--json]
     python tools/queue_control.py pause | resume
     python tools/queue_control.py move JOB_ID up|down|front|back
+    python tools/queue_control.py wait-idle --running-only --timeout SECONDS
     python tools/queue_control.py wait-idle --timeout SECONDS
     python tools/queue_control.py hold --timeout SECONDS -- COMMAND [ARGS...]
+
+``wait-idle --running-only`` returns once no job is running, whatever waits in the queue. Use that form after ``pause``:
+a paused queue that still holds jobs is never idle, so plain ``wait-idle`` (nothing running and nothing queued) would
+wait until its timeout.
 
 ``hold`` is for a GPU job: it pauses the queue, waits for the running job to end, runs the command and then resumes
 the queue, also when the command fails or is interrupted. A queue that was already paused stays paused.
@@ -128,6 +133,11 @@ def build_parser() -> argparse.ArgumentParser:
     wait = sub.add_parser("wait-idle", parents=[common])
     wait.add_argument("--timeout", type=float, required=True, help="seconds to wait")
     wait.add_argument("--interval", type=float, default=5.0)
+    wait.add_argument(
+        "--running-only",
+        action="store_true",
+        help="done once no job is running, even if jobs are queued (use after pause)",
+    )
     hold = sub.add_parser("hold", parents=[common])
     hold.add_argument(
         "--timeout", type=float, required=True, help="seconds to wait for the running job"
@@ -240,11 +250,16 @@ def run(argv: list[str], *, directory: Path | None = None, out: Any = None) -> i
                 if code != 200:
                     print(f"refused: {status.get('error')}", file=out)
                     return EXIT_FAILED
-                if status["idle"]:
-                    print("idle", file=out)
+                if args.running_only:
+                    done = status["running"] is None
+                else:
+                    done = status["idle"]
+                if done:
+                    print("nothing running" if args.running_only else "idle", file=out)
                     return EXIT_OK
                 if time.monotonic() >= deadline:
-                    print("timeout: queue not idle\n" + describe(status), file=out)
+                    what = "a job is still running" if args.running_only else "queue not idle"
+                    print(f"timeout: {what}\n" + describe(status), file=out)
                     return EXIT_TIMEOUT
                 time.sleep(max(0.0, min(args.interval, deadline - time.monotonic())))
         if args.command == "status":

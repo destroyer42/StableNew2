@@ -35,6 +35,10 @@ from src.assets.flux_variant import (
     variant_from_architecture,
     variant_label,
 )
+from src.image_backends.comfy_ideogram46_profile import (
+    Ideogram46Profile,
+    ideogram46_profile_for_model,
+)
 from src.image_backends.comfy_qwen_image_profile import (
     LATEST_QWEN_IMAGE_20B_FP8_PROFILE,
     QwenImageProfile,
@@ -412,6 +416,8 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
     """The policy of one exact qualified profile version (v1 admits no LoRA, v2 admits one)."""
 
     fixed = ControlMode.FIXED
+    if isinstance(profile, Ideogram46Profile):
+        return _ideogram46_policy(profile)
     if isinstance(profile, Ideogram4Profile):
         return _ideogram4_policy(profile)
     if isinstance(profile, QwenImageProfile):
@@ -554,6 +560,40 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
 def _size_list(sizes: tuple[tuple[int, int], ...]) -> str:
     names = [f"{w}x{h}" for w, h in sizes]
     return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
+    """Ideogram 4.6 dev int8 on the managed Comfy backend (IMG-IDEOGRAM46): txt2img only, fixed sampling."""
+
+    fixed = ControlMode.FIXED
+    return ModelPolicy(
+        policy_id=profile.profile_id,
+        family=FAMILY_IDEOGRAM4,
+        display_name=profile.display_name,
+        evidence=EVIDENCE_PROFILE,
+        allowed_backends=(profile.backend_id,),
+        required_backend=profile.backend_id,
+        profile_ref=profile.reference(),
+        stages=(STAGE_TXT2IMG,),
+        modes=profile.modes,
+        controls=_controls(
+            sampler=ControlPolicy(fixed, profile.sampler),
+            scheduler=ControlPolicy(fixed, profile.scheduler),
+            steps=ControlPolicy(fixed, profile.steps),
+            cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
+            vae=ControlPolicy(fixed, ""),
+            geometry=_size_control(profile),
+        ),
+        features=_features(_UNSUPPORTED),
+        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
+        note=(
+            "Ideogram 4.6 dev int8 runs on StableNew's managed ComfyUI: about 7-20 s a picture once loaded, "
+            f"{profile.steps} steps, tested sizes {_size_list(profile.geometries)}, one image per job. "
+            "Plain text is first rewritten into an Ideogram caption by the model's own prompt writer (a separate "
+            "ComfyUI request); a JSON caption you write yourself skips it. No negative prompt, LoRA, embeddings or "
+            "extra stages. " + profile.licence + ". Not yet qualified through StableNew on the GPU."
+        ),
+    )
 
 
 def _ideogram4_policy(profile: Ideogram4Profile) -> ModelPolicy:
@@ -893,6 +933,9 @@ def _resolve_checkpoint_policy(
         return policy_for_profile(latest_klein_profile())
     if is_zimage_transformer_name(model_name):
         return policy_for_profile(latest_zimage_profile(model_name))
+    ideogram46 = ideogram46_profile_for_model(model_name)
+    if ideogram46 is not None:
+        return policy_for_profile(ideogram46)
     if is_ideogram4_model_name(model_name):
         return policy_for_profile(IDEOGRAM4_PROFILE_LATEST)
     qwen = qwen_image_profile_for_model(model_name, structural=False)

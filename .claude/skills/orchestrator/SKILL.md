@@ -120,6 +120,7 @@ Rob set allow rules for these exact forms (2026-12-20). Write them exactly so, w
   `Set-Location C:/Users/rob/projects/StableNew-main; C:/Users/rob/projects/StableNew-main/.venv/Scripts/python.exe -m src.app.live_update_cli update --expect-sha <sha>`
 - Queue (Bash or PowerShell; subcommand first, then `--caller`):
   `python C:/Users/rob/projects/StableNew-main/tools/queue_control.py status|pause|resume|wait-idle --caller <name>`
+  (after `pause` wait with `wait-idle --running-only --timeout N --caller <name>`: plain `wait-idle` also needs an empty queue)
 - Close the app with the PowerShell tool and CloseMainWindow. Never Stop-Process the app.
 - Never use the terminal tool (Run In Terminal) for anything that must run while Rob is away: it asks him every time, and an
   allow rule cannot stop that. Run `.cmd` files and scripts with the PowerShell tool.

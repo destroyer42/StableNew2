@@ -1,0 +1,189 @@
+{
+  "about": "REFPACK-POSE-SET: draw the pinned OpenPose set into the PC's library.",
+  "gateway_features": [
+    "pose_set"
+  ],
+  "controls": {
+    "pose_set": {
+      "target": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    }
+  },
+  "sections": {
+    "pose_set": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "control_params_pose_set": {
+      "description": "REFPACK-POSE-SET: draw the pinned OpenPose pose set into the PC's OpenPose library (no GPU, nothing queued). bodies and angles are ids from the pose_set section; absent means all of them. size is [width, height] in pixels, each side within the section's min_side and max_side; absent means the section's size.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "bodies": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{3,40}$"
+          }
+        },
+        "angles": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 15,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{3,40}$"
+          }
+        },
+        "size": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 2048
+          }
+        }
+      }
+    },
+    "control_result_pose_set": {
+      "description": "REFPACK-POSE-SET: what drawing the set did. written: new pictures; present: already there with the same pixels; rewritten: redrawn because the pixels had changed; total: written + present + rewritten. A refusal (choice_unavailable) carries only code: no_library (no Stable Diffusion WebUI root is configured on the PC).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "no_library"
+          ]
+        },
+        "written": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "present": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "rewritten": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      }
+    },
+    "section_body_pose_set": {
+      "description": "REFPACK-POSE-SET: what the phone may ask the PC to draw, and which pictures of the set the PC's OpenPose library holds. bodies and angles are the set's closed ids with fixed labels; in_library names the made pictures by id (a pose and angle, with _WIDTHxHEIGHT when not the default size). Never a path or file name.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bodies",
+        "angles",
+        "size",
+        "min_side",
+        "max_side",
+        "in_library"
+      ],
+      "properties": {
+        "bodies": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{3,40}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 80
+              }
+            }
+          }
+        },
+        "angles": {
+          "type": "array",
+          "maxItems": 15,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{3,40}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 80
+              }
+            }
+          }
+        },
+        "size": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 2048
+          }
+        },
+        "min_side": {
+          "type": "integer"
+        },
+        "max_side": {
+          "type": "integer"
+        },
+        "in_library": {
+          "type": "array",
+          "maxItems": 400,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{3,64}$"
+          }
+        }
+      }
+    }
+  }
+}

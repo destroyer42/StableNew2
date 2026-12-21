@@ -16,23 +16,8 @@ from tests.review_gateway_service.conftest import SCHEMA_PATH
 SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 ITEM = {"library_id": "a" * 32, "sha256": "b" * 64}
 PACK = {"pack": "0123456789abcdef", "digest": "c" * 64}
-CONTROLS = (
-    "run_pack",
-    "recipe_save",
-    "recipe_delete",
-    "recipe_order",
-    "learning_experiment",
-    "learning_proposal",
-    "assist",
-    "queue_op",
-    "lane_op",
-    "learned",
-    "motion_harvest",
-    "use_frame",
-    "clip_batch",
-    "item_settings",
-    "pose_set",
-)
+#: Every declared one (docs/schemas/phone_contract/): a new control needs an example below.
+CONTROLS = tuple(sorted(protocol.CONTROLS))
 #: The design's own examples (5.3), and one for each control it gives none for.
 EXAMPLES = {
     "run_pack": (
