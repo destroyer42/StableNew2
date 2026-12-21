@@ -14,7 +14,7 @@ Modules, or a file named without its folder: run `tools/generate_code_map.py`. S
 | Operator Site, Output Library | `src/app/site_queue_bridge.py`; [Site](runbooks/stablenew_operator_site.md), [Library](runbooks/stablenew_output_library.md) |
 | Phone gateway (never imports `src/`) | `services/review_gateway/`, [living doc](Subsystems/ReviewGateway/REVIEW_GATEWAY.md), [runbook](runbooks/review_gateway.md), [real-phone checks](runbooks/phone_real_device_checklist.md) |
 | Phone: PC side, tests, deploy | `src/app/phone_control/`, `review_gateway_sync.py`, `tests/phone_e2e/`, `tools/review_gateway_promote.py`, contract source `docs/schemas/phone_contract/` + `tools/phone_contract.py` |
-| Update and restart | `src/app/live_update.py`, `scripts/update_and_restart.ps1`; [closed app](runbooks/live_update_headless.md) |
+| Update and restart | `src/app/live_update.py`, `scripts/update_and_restart.ps1`; [closed](runbooks/live_update_headless.md), [close](runbooks/app_close.md) |
 | PromptPacks, matrix | `docs/Subsystems/PromptPacks/PROMPTPACKS_AND_PROMPTING.md`; `src/pipeline/prompt_pack_job_builder.py`, `src/randomizer/` |
 | Prompt adaptation | `src/prompting/`, `docs/Subsystems/Prompting/` |
 | Image backends, model profiles | `docs/Subsystems/Image/IMAGE_PIPELINE.md`, `MODEL_PROFILES.md`; [Ideogram 4.6](work_packages/IMG-IDEOGRAM46_comfy_text_to_image.md); [Canny/Depth](work_packages/CNET-SDXL-QUAL_canny_depth.md), [Pose](work_packages/CNET-POSE-QUAL_openpose.md); [Klein](work_packages/KLEIN-COMFY-1_comfy_text_to_image.md) |
@@ -22,7 +22,7 @@ Modules, or a file named without its folder: run `tools/generate_code_map.py`. S
 | ControlNet, ADetailer | `src/conditioning/`, `src/pipeline/controlnet_compile.py`, `adetailer_contract.py` |
 | WebUI process, GPU loss | `docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`; `webui_process_manager.py`, `gpu_loss_coordinator.py`, [fault drills](runbooks/fault_drills.md) |
 | Video [adapters](work_packages/VIDEO-ADAPT_unified_video.md) | `docs/Subsystems/Video/VIDEO_PIPELINE.md`; `src/video/workflow_catalog.py` → `video_workflow_njr_builder.py`; `comfy_progress.py`; [timing](work_packages/MATRIX-M5_video_stage_timings.md); [LTX-2.5 LoRA](work_packages/VIDEO-LORA-LTX25_ltx25_lora.md) |
-| Storyboards, sequences | `docs/Subsystems/Video/STORYBOARDS.md`, [prompt or motion takes](work_packages/STORY-MIX_prompt_and_motion_takes.md); `video_sequence_controller.py`, `storyboard_tree.py` |
+| Storyboards, sequences | `docs/Subsystems/Video/STORYBOARDS.md`, [takes](work_packages/STORY-MIX_prompt_and_motion_takes.md); `video_sequence_controller.py`, `storyboard_tree.py` |
 | Video evaluation, clip recipes | `docs/runbooks/video_eval_kit.md`; `video_eval_catalog.py`, `clip_recipe_library.py` |
 | Motion Library, driving video | `docs/Subsystems/Video/MOTION_LIBRARY.md`; `src/video/motion_library/`, `motion_conversion/`, `motion_alignment.py` |
 | Movie Clips assembly | `src/controller/movie_clips_submission_service.py` → `movie_assembly_engine.py` |
