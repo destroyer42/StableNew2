@@ -9,7 +9,6 @@
       "src/api/webui_runtime_identity.py",
       "src/assets/cache_diagnostics.py",
       "src/assets/checkpoint_structure.py",
-      "src/assets/compatibility.py",
       "src/assets/component_evidence.py",
       "src/assets/controlnet_structure.py",
       "src/assets/registry.py",
