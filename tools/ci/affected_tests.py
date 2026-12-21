@@ -99,6 +99,7 @@ SOURCE_WIDE = {
     "tests/tools/test_img154b_boundary.py": ("tools/qualification/",),
     "tests/tools/test_limit_records_lim_proc.py": ("src/",),
     "tests/tools/test_review_gateway_targets.py": ("src/", "tools/"),
+    "tests/tools/matrix/test_matrix_m0.py": ("src/",),
     "tests/utils/test_config_manager_global_prompts.py": ("presets/",),
     "tests/utils/test_diagnostic_redaction.py": ("src/",),
     "tests/utils/test_generation_preset_retirement_630.py": ("src/",),
