@@ -149,27 +149,44 @@ def build_drawn(root: Path) -> list[dict[str, Any]]:
     return entries
 
 
-def candidate_pictures(output_root: Path, size: tuple[int, int], limit: int) -> list[Path]:
-    """Pictures of exactly ``size`` under ``output_root`` (headers only), in a stable pseudo-random order, at most ``limit``."""
+def candidates_by_size(
+    output_root: Path, sizes: Sequence[tuple[int, int]], limit: int
+) -> dict[tuple[int, int], list[Path]]:
+    """Pictures of each exact size under ``output_root`` in ONE walk (headers only).
+
+    The walk visits folders in sorted order and stops once every size has ``limit`` pictures, so a large output folder
+    is not read through twice; each size's pictures come back in a stable pseudo-random (hash) order.
+    """
 
     from PIL import Image
 
-    found: list[Path] = []
-    for folder, _dirs, files in os.walk(output_root):
+    found: dict[tuple[int, int], list[Path]] = {size: [] for size in sizes}
+    for folder, dirs, files in os.walk(output_root):
+        dirs.sort()
         if any(part in folder.lower() for part in SKIP_PARTS):
             continue
-        for name in files:
+        for name in sorted(files):
             if not name.lower().endswith(".png"):
                 continue
             path = Path(folder) / name
             try:
                 with Image.open(path) as image:
-                    if image.size == size:
-                        found.append(path)
+                    size = image.size
             except (OSError, ValueError):
                 continue
-    found.sort(key=lambda p: hashlib.sha256(str(p).encode()).hexdigest())
-    return found[:limit]
+            if size in found and len(found[size]) < limit:
+                found[size].append(path)
+        if all(len(paths) >= limit for paths in found.values()):
+            break
+    for paths in found.values():
+        paths.sort(key=lambda p: hashlib.sha256(str(p).encode()).hexdigest())
+    return found
+
+
+def candidate_pictures(output_root: Path, size: tuple[int, int], limit: int) -> list[Path]:
+    """Pictures of exactly ``size`` under ``output_root`` (see ``candidates_by_size``), at most ``limit``."""
+
+    return candidates_by_size(output_root, [size], limit)[size]
 
 
 def _default_context() -> Any:
@@ -223,7 +240,7 @@ def build_from_images(
     detector: Callable[[Sequence[np.ndarray]], Any] | None = None,
     service: Any | None = None,
     wanted: dict[tuple[int, int], int] | None = None,
-    candidates_per_size: int = 48,
+    candidates_per_size: int = 200,
 ) -> list[dict[str, Any]]:
     """Make maps from output pictures with "Create map from image" (``ReferenceMapService`` + ``save_map``)."""
 
@@ -235,8 +252,10 @@ def build_from_images(
 
     service = service or ReferenceMapService(registry_factory=AssetRegistry)
     entries: list[dict[str, Any]] = []
-    for size, count in (wanted or IMAGE_MAPS_PER_SIZE).items():
-        paths = candidate_pictures(output_root, size, candidates_per_size)
+    wanted = wanted or IMAGE_MAPS_PER_SIZE
+    pool = candidates_by_size(output_root, list(wanted), candidates_per_size)
+    for size, count in wanted.items():
+        paths = pool[size]
         picked = pick_full_body(paths, count, detector=detector)
         for number, (path, person) in enumerate(picked, start=1):
             prepared = service.prepare(MapRequest(path, MODALITY))
