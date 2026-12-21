@@ -28,11 +28,12 @@ from src.image_backends.forge_klein_lora import (
     _squash,
     evaluate_klein_loras,
 )
+from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
 
 if TYPE_CHECKING:
     from src.image_backends.comfy_qwen_image_profile import QwenImageProfile
 
-_LORA_TAG = re.compile(r"<\s*(?:lora|lyco)\s*:[^>]*>", re.IGNORECASE)
+_LORA_TAG = compile_tag(LORA_OR_LYCO)
 _VALUE_21 = re.compile(r"^(?:[a-z0-9]+/)?qwenimage21.*$")
 _VALUE_QWEN_IMAGE = re.compile(r"^(?:[a-z0-9]+/)?qwenimage.*$")
 _names_other_family = _names_family_other_than("Qwen-Image")
