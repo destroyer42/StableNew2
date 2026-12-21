@@ -135,6 +135,10 @@ def test_canonical_txt2img_cancel_interrupts_once_and_persists_cancelled(
     monkeypatch, tmp_path: Path
 ) -> None:
     client = _BlockingTxt2ImgClient()
+    # The real psutil process scan can outlast the 10 s wait below on a busy PC; this test is about cancellation.
+    monkeypatch.setattr(
+        "src.pipeline.executor.collect_process_risk_snapshot", lambda: {"status": "normal"}
+    )
     pipeline_runner = _build_pipeline_runner(monkeypatch, tmp_path, client)
     repository = JobRepository(tmp_path / "jobs.sqlite3")
     queue = JobQueue(repository=repository)
@@ -196,7 +200,9 @@ def test_canonical_txt2img_completes_once_when_not_cancelled(monkeypatch, tmp_pa
         readiness_checks.append(client.post_count)
         assert client.post_count == 0
 
-    monkeypatch.setattr(pipeline_runner._pipeline, "_ensure_webui_true_ready", check_ready_before_dispatch)
+    monkeypatch.setattr(
+        pipeline_runner._pipeline, "_ensure_webui_true_ready", check_ready_before_dispatch
+    )
     repository = JobRepository(tmp_path / "jobs.sqlite3")
     queue = JobQueue(repository=repository)
     terminal = threading.Event()
