@@ -1,6 +1,8 @@
 # KLEIN-COMFY-1: FLUX.2 Klein 4B text-to-image on the managed ComfyUI
 
-Status: code in the PR; the parity sitting has not run.
+Status: open
+
+Code is in the PR; the parity sitting has not run.
 
 FLUX.2 Klein 4B FP8 ran only on Forge. This adds the same locked recipe on the managed ComfyUI, beside Forge, so later
 packages can add negative prompts (NAG) and a face-detail pass. Forge stays the default and the fallback. The Comfy
