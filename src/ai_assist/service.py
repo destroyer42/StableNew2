@@ -497,6 +497,9 @@ class AiAssistService:
         remote_quiet = self.remote is None or self.remote.join(
             max(0.0, deadline - time.monotonic())
         )
+        flush = getattr(self._events, "flush_pending", None)
+        if callable(flush):
+            flush()  # one last, non-waiting try for records kept after a busy log; it never raises on I/O
         with self._lock:
             return (
                 remote_quiet
