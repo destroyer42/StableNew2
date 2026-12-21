@@ -81,6 +81,9 @@ marked `rob`, `waits` or `held`, or anything under "Ask Rob first".
   unless a standing answer already covers it.
 - Use one background wait per pull request, not a polling loop.
 - Once a package is merged, put what it left over in the inbox and archive its session.
+- When a merged package validates a model, feature or timing, or adds a capability, run
+  `python docs/private/model-catalogue/refresh_catalogue.py` before closing it (from the main `StableNew` checkout folder, where the
+  untracked catalogue lives; it is git-ignored and read-only on its sources).
 
 ## 4. Keep the file current
 
