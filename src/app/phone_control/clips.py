@@ -51,8 +51,8 @@ from src.app.phone_control.clip_sets import (
     published_sets,
     rerun_set,
 )
-from src.app.phone_control.descriptors import setting_set
 from src.app.phone_control.continue_sets import WORD_LIMITS, ContinueAsk, continue_set
+from src.app.phone_control.descriptors import setting_set
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,

@@ -9,8 +9,7 @@ import pytest
 from src.pipeline.njr_core_v26 import thaw_json
 from src.video import motion_rerun
 from tests.app.test_phone_control_clips import Env
-from tests.app.test_phone_helpers import DR, K3NK, finished  # noqa: F401  (finished/env fixtures)
-from tests.app.test_phone_helpers import _no_rife, env  # noqa: F401
+from tests.app.test_phone_helpers import DR, K3NK, _no_rife, env, finished  # noqa: F401
 
 
 @pytest.fixture
@@ -32,7 +31,7 @@ def as_take(monkeypatch):
     monkeypatch.setattr(motion_rerun, "intent_snapshot", take)
 
 
-def test_again_on_a_take_says_what_it_cannot_do(env: Env, as_take) -> None:
+def test_again_on_a_take_says_what_it_cannot_do(env: Env, as_take) -> None:  # noqa: F811
     _parent, clip = finished(env)
     settings = {
         "helper_1": DR,
