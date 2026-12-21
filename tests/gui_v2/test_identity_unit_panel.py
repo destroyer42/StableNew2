@@ -78,7 +78,7 @@ def test_panel_adds_identity_first_with_design_defaults(panel) -> None:
         1.0,
     )
     assert modality_label("identity") == "Face reference"
-    assert unit_choice_label(0, units[0]) == "Unit 1: Face reference"
+    assert unit_choice_label(0, units[0]) == "Unit 1: Face reference (no picture)"
     assert panel.modality_label_var.get() == "Face reference"
     # a second identity unit is refused
     panel.add_unit("identity")

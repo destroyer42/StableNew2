@@ -45,6 +45,7 @@ ROUTES = {
     "acknowledgements": "/sync/v1/acknowledgements",
     "pairing_offers": "/sync/v1/pairing-offers",
     "device_revocations": "/sync/v1/device-revocations",
+    "device_grants": "/sync/v1/device-grants",
     "immich_receipts": "/sync/v1/immich-receipts",
     "deploy_requests": "/sync/v1/deploy-requests",
     "deploy_status": "/sync/v1/deploy-status",
@@ -439,6 +440,19 @@ class GatewayClient:
 
     def send_revocation(self, payload: Mapping[str, Any]) -> None:
         self._require(self._post("device_revocations", payload), 200, 201)
+
+    def send_device_grant(self, payload: Mapping[str, Any]) -> str | None:
+        """PHONE-UPDATE-TOGGLE: the gateway's answer (``applied``, ``stale``, ``revoked``, ``unknown_device``), or
+        ``None`` from a gateway without the route (404), which keeps the change waiting."""
+
+        response = self._post("device_grants", payload)
+        if response.status == 404:
+            return None
+        body = self._json(self._require(response, 200))
+        answer = body.get("status") if isinstance(body, dict) else None
+        if answer not in ("applied", "stale", "revoked", "unknown_device"):
+            raise GatewayError("invalid_gateway_response")
+        return str(answer)
 
     # -- deploy (DEPLOY-2, operator tool only; the sync worker never calls these) ----------------------------------
 

@@ -162,7 +162,6 @@
       "tests/gui_v2/test_pipeline_view_contracts.py",
       "tests/gui_v2/test_pr_mvp_060_phase3a_r1_queue.py",
       "tests/gui_v2/test_prompt_adaptation_130c.py",
-      "tests/gui_v2/test_prompt_tab_openpose_210.py",
       "tests/gui_v2/test_prompt_target_130b.py",
       "tests/gui_v2/test_queue_pause_resume_journey_150.py",
       "tests/gui_v2/test_review_batch_200.py",
@@ -653,9 +652,9 @@
         "S112": 1
       },
       "src/gui/views/prompt_tab_frame_v2.py": {
-        "BLE001": 32,
+        "BLE001": 30,
         "C901": 1,
-        "S110": 14
+        "S110": 13
       },
       "src/gui/views/review_tab_frame_v2.py": {
         "BLE001": 9,

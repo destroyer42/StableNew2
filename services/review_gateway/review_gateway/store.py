@@ -1441,6 +1441,30 @@ class Store:
         self.events.changed.notify()  # its live update streams look again, and end
         return True
 
+    def set_device_grant(self, device_id: str, admin: bool, seq: int) -> str:
+        """PHONE-UPDATE-TOGGLE: the PC's change of one phone's update (``admin``) scope. Only a change newer than the
+        last one applied counts (``stale`` otherwise), and a revoked phone gets nothing (``revoked``)."""
+
+        with self.write() as db:
+            row = db.execute(
+                "SELECT scopes, revoked_at, grant_seq FROM device WHERE device_id = ?", (device_id,)
+            ).fetchone()
+            if row is None:
+                return "unknown_device"
+            if row["revoked_at"] is not None:
+                return "revoked"
+            if seq <= int(row["grant_seq"]):
+                return "stale"
+            scopes = [scope for scope in json.loads(row["scopes"]) if scope != "admin"]
+            if admin:
+                scopes.append("admin")
+            db.execute(
+                "UPDATE device SET scopes = ?, grant_seq = ? WHERE device_id = ? AND revoked_at IS NULL",
+                (json.dumps(scopes), seq, device_id),
+            )
+        self.events.changed.notify()  # open screens look again
+        return "applied"
+
     def enrolled(self, device_id: str) -> bool:
         with self.connection() as db:
             row = db.execute(
@@ -1705,8 +1729,12 @@ def _migrate(db: sqlite3.Connection) -> None:
         db.execute("ALTER TABLE outbox ADD COLUMN created_at TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS outbox_device_kind ON outbox (device_id, kind, seq)")
     # PHONE-UX-28: when the phone was last given its cookie; none yet means when it was paired.
-    if "cookie_at" not in {row[1] for row in db.execute("PRAGMA table_info(device)")}:
+    device_columns = {row[1] for row in db.execute("PRAGMA table_info(device)")}
+    if "cookie_at" not in device_columns:
         db.execute("ALTER TABLE device ADD COLUMN cookie_at TEXT")
+    # PHONE-UPDATE-TOGGLE: the seq of the last update grant change the PC sent (0: none; the pairing's scopes hold).
+    if "grant_seq" not in device_columns:
+        db.execute("ALTER TABLE device ADD COLUMN grant_seq INTEGER NOT NULL DEFAULT 0")
     item_columns = {row[1] for row in db.execute("PRAGMA table_info(item)")}
     # NAME-INFO: what "More info" shows; items published before it have none.
     if "info" not in item_columns:

@@ -6,7 +6,7 @@ import { confirmSheet } from "../../core/confirm.js";
 import { t } from "../../core/labels.js";
 import { pace } from "../../core/live.js";
 import { refresh, route } from "../../core/router.js";
-import { canUpdate, lacksUpdateGrant, loadScopes } from "../../core/session.js";
+import { canUpdate, forgetScopes, lacksUpdateGrant, loadScopes } from "../../core/session.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
 import { REASONS, ago, since } from "../../core/text.js";
 
@@ -159,6 +159,7 @@ async function sendUpdate(sha) {
 let updateTimer = 0;
 
 export async function showUpdate(view) {
+  forgetScopes(); // PHONE-UPDATE-TOGGLE: the PC can turn this phone's Update on or off at any time; read it afresh
   await loadScopes();
   if (!view.alive()) return; // the user has moved on
   if (!canUpdate()) {

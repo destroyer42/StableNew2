@@ -974,14 +974,16 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             if not prompt_id:
                 raise RuntimeError("Comfy queue response did not include prompt_id")
 
+            progress = prompt_progress(stream, prompt_id, queue_payload.get("prompt") or {})
             history_entry = self._wait_for_history_entry(
                 client,
                 prompt_id=prompt_id,
                 report_liveness=report,
-                progress=prompt_progress(stream, prompt_id, queue_payload.get("prompt") or {}),
+                progress=progress,
                 timeout=self._history_timeout_for(spec),
                 cancel_token=request.cancel_token,
             )
+            seen = None if progress is None else progress.final_arrivals()
         if str(spec.backend_defaults.get("output_transport") or "") == "comfy_view":
             history_entry = self._localize_comfy_outputs(
                 client, history_entry, Path(request.output_dir), cancel_token=token,
@@ -1047,9 +1049,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             **_driving_video_provenance(stage_config),
             **_control_provenance(spec, request, stage_config),
         }
-        provenance_extra.update(
-            finishing_records, **stage_timings_provenance(history_entry)
-        )  # MATRIX-M5
+        provenance_extra.update(finishing_records, **stage_timings_provenance(history_entry, seen))
         if stage_config.get(HELPER_LORAS_KEY):
             # Verified against the pins before dispatch; the compiled graph in the manifest shows the chain.
             provenance_extra[HELPER_LORAS_KEY] = deepcopy(stage_config[HELPER_LORAS_KEY])

@@ -694,7 +694,6 @@
   "tests/gui_v2/test_prompt_pack_model_negative.py": 717,
   "tests/gui_v2/test_prompt_slot_design_680.py": 1072,
   "tests/gui_v2/test_prompt_tab_layout_v2.py": 878,
-  "tests/gui_v2/test_prompt_tab_openpose_210.py": 1295,
   "tests/gui_v2/test_prompt_target_130b.py": 1582,
   "tests/gui_v2/test_prompt_view_contracts.py": 784,
   "tests/gui_v2/test_prompt_workspace_state_negative.py": 543,
@@ -1965,5 +1964,5 @@
   "tests/video/test_workflow_tasks.py": 1302,
   "tests/video/test_workflow_warnings_image_size.py": 1188
  },
- "digest": "046fb6c8f1e209344d9b759eabfecc159b0e90fc06bf135ce4a47eecc039e1cc"
+ "digest": "8c26ba46d4a70a01cf1acf5b35395d2617582916a19d2c38e82aa0eaea934dc2"
 }

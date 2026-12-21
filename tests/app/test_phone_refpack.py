@@ -113,3 +113,19 @@ def test_unit_lines_show_type_model_weight_and_file_name_only():
         }
     ]
     assert unit_lines(_row()) == []
+
+
+def test_a_legacy_openpose_row_is_listed_as_a_pose_unit_like_the_pc_editor_shows_it():
+    legacy = {
+        "contract": "openpose.v1", "enabled": True, "asset": "p/a.png", "model": "m", "weight": 0.6,
+        "guidance_start": 0.0, "guidance_end": 1.0, "control_mode": "Balanced",
+        "resize_mode": "Crop and Resize", "preprocessor": "None",
+    }  # fmt: skip
+    assert unit_lines(_row(conditioning=legacy)) == [
+        {"type": "openpose", "model": "m", "weight": 0.6, "picture": "a.png"}
+    ]
+    face = identity_unit.new_identity_unit("faces/ann.png")
+    both = unit_lines(
+        _row(conditioning=legacy, controlnet_units={"contract": "controlnet.v1", "units": [face]})
+    )
+    assert [line["type"] for line in both] == ["identity", "openpose"]

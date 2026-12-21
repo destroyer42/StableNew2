@@ -8,19 +8,39 @@ import json
 import pytest
 
 from src.assets import AssetRegistry
+from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.assets.controlnet_structure import ControlNetEvidence, ControlNetModelOption
 from src.conditioning.openpose_catalog import LibraryEntry, LibraryListing
+from src.gui.views.prompt_tab_frame_v2 import PromptTabFrame
+from src.gui_v2.model_policy_projection import project_model_controls
+from src.image_backends import model_policy as mp
 from src.promptpacks.storage import prompt_pack_rows
 from src.utils.thread_registry import ThreadRegistry
-from tests.gui_v2 import test_prompt_tab_openpose_210 as legacy_ui
 from tests.integration.test_pr_img_cnet_220 import declaration
 
 pytestmark = pytest.mark.gui
 
 
+_SDXL_EVIDENCE = CompatibilityProfile(CompatibilityStatus.RESOLVED, ModelFamily.SDXL, ())
+
+
+def _projection(model: str, backend: str = "forge_webui"):
+    return project_model_controls(
+        mp.resolve_model_policy(
+            model, family_lookup={"juggernaut.safetensors": _SDXL_EVIDENCE}.get
+        ),
+        backend,
+        model_name=model,
+    )
+
+
 @pytest.fixture
 def tab(tk_root, tmp_path):
-    yield from legacy_ui.tab.__wrapped__(tk_root, tmp_path)
+    frame = PromptTabFrame(tk_root, packs_dir=tmp_path / "packs")
+    frame.workspace_state.new_pack("Pose", slot_count=3)
+    frame._refresh_editor()
+    yield frame
+    frame.destroy()
 
 
 def test_slot_edit_save_reload_clone_and_clear_preserve_units(tab, tmp_path):
@@ -84,7 +104,7 @@ def test_refresh_runs_off_tk_and_never_rewrites_a_missing_selection(tab, tmp_pat
     picker._registry_factory = lambda: AssetRegistry(
         tmp_path / "webui", cache_path=tmp_path / "resource-cache.json"
     )
-    picker.set_target(legacy_ui._projection("juggernaut.safetensors").openpose)
+    picker.set_target(_projection("juggernaut.safetensors").openpose)
     picker.refresh_library()
     assert len(work) == 1
     # The worker only produces data, and Tk consumes it later.
@@ -114,9 +134,9 @@ def test_local_capability_projection_checks_all_units_and_saved_target(tab):
         for name in ("xinsir_openpose_sdxl", "diffusers_xl_depth_full")
     ]
     picker._loaded = True
-    picker.set_target(legacy_ui._projection("juggernaut.safetensors").openpose)
+    picker.set_target(_projection("juggernaut.safetensors").openpose)
     assert picker.status_var.get().count("Local resources compatible") == 2
-    picker.set_target(legacy_ui._projection("flux-2-klein-4b-fp8.safetensors").openpose)
+    picker.set_target(_projection("flux-2-klein-4b-fp8.safetensors").openpose)
     assert picker.status_var.get().count("Cannot execute") == 2
     assert picker.get_declaration()["units"][1]["modality"] == "depth"
 

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.conditioning.controlnet import convert_legacy_slot
 from src.conditioning.openpose import SLOT_FIELD as OPENPOSE_SLOT_FIELD
 from src.promptpacks.model_sections import (
     SECTIONS_FIELD,
@@ -61,8 +62,12 @@ class PromptSlot:
     loras: list[tuple[str, float]] = field(default_factory=list)  # [(name, strength), ...]
     #: Raw ``controlnet_openpose`` JSON value (PR-IMG-CNET-210). ``None`` means absent. Kept verbatim (a malformed value is
     #: preserved and surfaced by validation, never silently dropped) and edited only by the OpenPose picker.
+    #: Always ``None`` after a load: a legacy value is converted to a pose unit in ``controlnet_units`` (POSE-UI-ONE-PICKER).
+    #: The field stays so a hand-made slot, or a legacy value that cannot be converted, is kept and saved verbatim.
     openpose: Any = None
     controlnet_units: Any = None
+    #: True from the load that converted this slot's legacy OpenPose value until the pack is saved (never serialized).
+    legacy_converted: bool = False
     #: Per-family parts of this row (PMF-3), ``{family: {text, negative, loras, ...}}``; ``None`` means none. Travels
     #: with the slot object, so reorder and clone keep each row's own sections.
     model_sections: Any = None
@@ -291,6 +296,9 @@ class PromptPackModel:
             if slot_index in indexed_slots:
                 slot_index = idx
             max_index = max(max_index, slot_index)
+            units, converted = convert_legacy_slot(
+                slot.get(OPENPOSE_SLOT_FIELD), slot.get("controlnet_units")
+            )
             indexed_slots[slot_index] = PromptSlot(
                 index=slot_index,
                 text=str(slot.get("text", "")),
@@ -306,8 +314,9 @@ class PromptPackModel:
                     slot.get("negative_embeddings", [])
                 ),
                 loras=loras,
-                openpose=copy.deepcopy(slot.get(OPENPOSE_SLOT_FIELD)),
-                controlnet_units=copy.deepcopy(slot.get("controlnet_units")),
+                openpose=None if converted else copy.deepcopy(slot.get(OPENPOSE_SLOT_FIELD)),
+                controlnet_units=copy.deepcopy(units),
+                legacy_converted=converted,
                 model_sections=normalize_row_sections(slot.get(SECTIONS_FIELD)),
             )
         slot_count = max(min_slots, max_index + 1, len(raw_slots))
@@ -434,6 +443,8 @@ class PromptPackModel:
         self.preset_data = copy.deepcopy(payload["preset_data"])
         self.path = str(target)
         self._native_document = copy.deepcopy(payload)
+        for slot in self.slots:
+            slot.legacy_converted = False  # the conversion is on disk now
         return target
 
     def _preset_data_for_save(self, target: Path) -> dict[str, Any]:

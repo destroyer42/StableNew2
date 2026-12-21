@@ -308,6 +308,22 @@ class VideoRecipeHost:
         self._tab.finish_panel.smooth_factor_var.set(str(write.shown))
         return ""
 
+    def _write_upscale(self, write: Write) -> str:
+        self._tab.finish_panel.choose_upscale(str(write.value))
+        return ""
+
+    def _write_deflicker(self, write: Write) -> str:
+        self._tab.finish_panel.deflicker_var.set(bool(write.value))
+        return ""
+
+    def _write_deflicker_direction(self, write: Write) -> str:
+        self._tab.finish_panel.choose_direction(str(write.value))
+        return ""
+
+    def _write_knob(self, write: Write) -> str:
+        self._tab.finish_panel.knob_vars[str(write.detail["key"])].set(str(write.shown))
+        return ""
+
     def _write_helpers(self, write: Write) -> str:
         self._tab.helper_loras_panel.restore(list(write.value))
         return ""
@@ -340,8 +356,6 @@ class VideoRecipeHost:
             names.append("Loop")
         if finishing.get("trim_start_seconds") or finishing.get("trim_end_seconds"):
             names.append("Trim")
-        if finishing.get("upscale"):
-            names.append("Upscale")
         if task == TASK_FOLLOW_CLIP:
             if tab.pose_video_var.get().strip():
                 names.append("Driving video and its alignment")
@@ -377,6 +391,9 @@ class VideoRecipeHost:
             smooth=bool(tab.smooth_var.get()) if FIELD_SMOOTH in tab._pins.pinned else None,
             smooth_method=tab.finish_panel.smooth_method(),
             smooth_factor=tab.finish_panel.smooth_factor(),
+            upscale=tab.finish_panel.upscale_choice(),
+            deflicker=tab.finish_panel.deflicker_selected(),
+            finishing_knobs=tab.finish_panel.finishing_knobs(),
             helpers=tuple(tab.helper_loras_panel.value() or ()),
             frame=tab.continue_panel.pick() if task == TASK_CONTINUE else "",
             unsaved=tuple(self._unsaved(task)),

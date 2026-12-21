@@ -328,7 +328,6 @@ def panel(tk_root, tmp_path):
         on_change_callback=lambda: changes.append(1),
         registry_factory=lambda: None,
         map_service_factory=lambda: service,
-        confirm=lambda _title, _message: True,
         lazy=True,
     )
     widget.pack()

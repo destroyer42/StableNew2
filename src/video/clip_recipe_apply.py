@@ -33,10 +33,19 @@ from types import SimpleNamespace
 from typing import Any, Final, NamedTuple
 
 from src.video.finishing_controls import (
+    CHOICE_DEFAULTS,
+    CHOICE_TABLES,
+    DEFAULT_DEFLICKER,
     DEFAULT_SMOOTH_FACTOR,
     DEFAULT_SMOOTH_METHOD,
+    DEFAULT_UPSCALE,
+    FINISHING_LABELS,
+    NUMBER_KNOB_RANGES,
+    NUMBER_KNOBS,
+    RECIPE_FINISHING_KEYS,
     SMOOTH_FACTOR_CHOICES,
     SMOOTH_METHOD_CHOICES,
+    knob_value,
 )
 from src.video.motion_intent import (
     MOTION_PHRASE_MAX,
@@ -103,6 +112,10 @@ WRITE_ORDER: Final = (
     "smooth",
     "smooth_method",
     "smooth_factor",
+    "upscale",
+    "deflicker",
+    "deflicker_direction",
+    "knob",  # every number knob; the recipe key is on the write
     "helpers",
     "frame",
 )
@@ -119,6 +132,7 @@ _RECIPE_KEYS: Final = frozenset(
         "smooth",
         "smooth_method",
         "smooth_factor",
+        *RECIPE_FINISHING_KEYS,
         "more_motion",
         "less_motion",
         "frame",
@@ -138,8 +152,7 @@ LABELS: Final[Mapping[str, str]] = {
     "negative": "Avoid",
     "seed": "Seed",
     "smooth": "Smooth playback",
-    "smooth_method": "Smoothing method",
-    "smooth_factor": "Smoothing factor",
+    **FINISHING_LABELS,
     "more_motion": "More motion",
     "less_motion": "Less motion",
     "frame": "Start frame",
@@ -296,6 +309,9 @@ class _Rules:
     compose: bool = False
     #: Why a recipe's Avoid is not applied here ("" when it is).
     negative_skip: str = ""
+    #: Why a recipe's upscale, Deflicker and their settings are not applied here ("" when they are): the finishing
+    #: of a take belongs to the whole take, not to one shot or row.
+    finishing: str = ""
 
 
 _SHOTS = "Multi-shot takes the shared words and Avoid from a recipe; each shot has its own"
@@ -374,6 +390,7 @@ _RULES: Final[Mapping[str, _Rules]] = {
         "this form has no start frame",
         _SHOTS + " movement",
         ANIMATE_LIMITS,
+        finishing="finishing is the form's: it is done to the whole sequence, not one shot",
     ),
     MODE_SHOT: _Rules(
         prompt_label="Shot prompt",
@@ -391,6 +408,7 @@ _RULES: Final[Mapping[str, _Rules]] = {
         steps="a shot has no Movement chip of its own",
         limits=ANIMATE_LIMITS,
         compose=True,
+        finishing="finishing is the form's: it is done to the whole sequence, not one shot",
     ),
     MODE_ROW: _Rules(
         prompt_label="Row prompt",
@@ -407,6 +425,7 @@ _RULES: Final[Mapping[str, _Rules]] = {
         steps="a Storyboard row has no Movement chip",
         limits=CONTINUE_LIMITS,
         compose=True,
+        finishing="finishing is not per row: a joined clip is finished as the take",
     ),
 }
 
@@ -701,6 +720,37 @@ class _Plan:
             if key not in values and not self.rules.smooth and held != default:
                 self.add(Write(key, default, LABELS[key], key, dict(choices)[default]))
 
+    def finishing(self, values: Mapping[str, Any]) -> None:
+        """RECIPE-FINISHING-KEYS: upscale, Deflicker, its direction and the number knobs, written like the Finish fold's
+        own boxes. A recipe that does not name one leaves the form's alone, and a value this form does not offer is
+        named, never replaced."""
+
+        for key in RECIPE_FINISHING_KEYS:
+            if key not in values:
+                continue
+            value, label = values[key], LABELS[key]
+            if self.rules.finishing:
+                self.skip(key, value, self.rules.finishing)
+            elif key in CHOICE_TABLES:
+                names = dict(CHOICE_TABLES[key])
+                text = str(value).strip().lower() if isinstance(value, str) else ""
+                if text in names:
+                    self.add(Write(key, text, label, key, names[text]))
+                else:
+                    self.skip(key, value, "not a choice this form has")
+            elif key == "deflicker":
+                if isinstance(value, bool):
+                    self.add(Write(key, value, label, key, "on" if value else "off"))
+                else:
+                    self.skip(key, value, "not on or off")
+            else:
+                number = knob_value(key, value)
+                if number is None:
+                    low, high = NUMBER_KNOB_RANGES[key]
+                    self.skip(key, value, f"not a number from {low:g} to {high:g}")
+                else:
+                    self.add(Write("knob", number, label, key, f"{number:g}", detail={"key": key}))
+
     def frame(self, value: Any) -> None:
         if self.rules.frame:
             self.skip("frame", value, self.rules.frame)
@@ -819,6 +869,7 @@ def plan(recipe: Any, form: FormFacts, context: ApplyContext) -> ApplyPlan:
     if "seed" in values:
         run.seed(values["seed"])
     run.smoothing(values)
+    run.finishing(values)
     run.helpers(values)
     if "frame" in values:
         run.frame(values["frame"])
@@ -845,7 +896,10 @@ def plan(recipe: Any, form: FormFacts, context: ApplyContext) -> ApplyPlan:
 #: The keys of the three recipe forms (``recipe_forms.clip_form``; a test keeps them equal), helpers apart.
 TARGET_KEYS: Final[Mapping[str, frozenset[str]]] = {
     "make_video": frozenset(
-        {"workflow_id", "duration_seconds", "preset", "motion", "prompt", "negative", "seed", "smooth", "smooth_method", "smooth_factor"}
+        {
+            "workflow_id", "duration_seconds", "preset", "motion", "prompt", "negative", "seed", "smooth",
+            "smooth_method", "smooth_factor", *RECIPE_FINISHING_KEYS,
+        }
     ),
     "rerun_clip": frozenset(
         {"preset", "duration_seconds", "motion", "prompt", "negative", "seed", "more_motion", "less_motion"}
@@ -882,6 +936,11 @@ class SaveFacts:
     #: The smoothing method and factor as the form holds them (``rife`` and ``auto`` are the defaults, left out).
     smooth_method: str = DEFAULT_SMOOTH_METHOD
     smooth_factor: str = DEFAULT_SMOOTH_FACTOR
+    #: RECIPE-FINISHING-KEYS: the Finish fold's upscale choice (``off``, ``seedvr2``, ``relayvsr``), Deflicker box and
+    #: the typed knob texts (blank = the pass's own value) with the direction key, as the form holds them.
+    upscale: str = DEFAULT_UPSCALE
+    deflicker: bool = DEFAULT_DEFLICKER
+    finishing_knobs: Mapping[str, Any] = field(default_factory=dict)
     #: The helper slots in the panel's form (``[{"helper", "high", "low"}]``).
     helpers: Sequence[Mapping[str, Any]] = ()
     #: ``sharpest`` or ``last`` when the Continue hand-off is one of those; empty otherwise (a chosen frame).
@@ -931,6 +990,41 @@ def _keep_smoothing(facts: SaveFacts, keep: Callable[[str, Any], None]) -> None:
         keep("smooth_factor", facts.smooth_factor)
 
 
+def _keep_finishing(
+    facts: SaveFacts, keep: Callable[..., None], left: list[tuple[str, str]], why: str = ""
+) -> None:
+    """RECIPE-FINISHING-KEYS: the finishing keys of a save, each only when off its default so a recipe made with the
+    Finish fold untouched is the one it always was. A knob counts only while its pass is on (the job ignores it
+    otherwise). ``why`` is given where the form's finishing is not the recipe's to keep (a shot or a row): what is
+    chosen is then named as not saved, and nothing is kept."""
+
+    chosen: list[tuple[str, Any]] = []
+    if facts.upscale and facts.upscale != DEFAULT_UPSCALE:
+        chosen.append(("upscale", facts.upscale))
+    if facts.deflicker:
+        chosen.append(("deflicker", True))
+        direction = facts.finishing_knobs.get("deflicker_direction")
+        if direction and direction != CHOICE_DEFAULTS["deflicker_direction"]:
+            chosen.append(("deflicker_direction", direction))
+    for row in NUMBER_KNOBS:
+        key = row[0]
+        text = str(facts.finishing_knobs.get(key) or "").strip()
+        on = facts.deflicker if key.startswith("deflicker_") else facts.upscale == "relayvsr"
+        if not text or not on:
+            continue
+        number = knob_value(key, text)
+        if number is None:
+            low, high = NUMBER_KNOB_RANGES[key]
+            left.append((LABELS[key], f"not a number from {low:g} to {high:g}"))
+        elif number != row[5]:
+            chosen.append((key, number))
+    for key, value in chosen:
+        if why:
+            left.append((LABELS[key], why))
+        else:
+            keep(key, value)
+
+
 def values_to_save(facts: SaveFacts) -> SavePlan:
     """The recipe values the form stands for (RECIPES-2's terms) and what no recipe key keeps."""
 
@@ -956,6 +1050,7 @@ def values_to_save(facts: SaveFacts) -> SavePlan:
         if facts.negative.strip():
             values["negative"] = _flat(facts.negative)
         left.append(("Shots", "each shot has its own words, length and seed"))
+        _keep_finishing(facts, keep, left, _rules_for(task).finishing)
         return SavePlan(target, values, (*left, *((name, "") for name in facts.unsaved)))
 
     if task == TASK_ANIMATE and target == "make_video":
@@ -994,6 +1089,7 @@ def values_to_save(facts: SaveFacts) -> SavePlan:
             strength = _number(slot.get(half))
             if strength is not None:
                 values[f"helper_{number}_{half}"] = strength
+    _keep_finishing(facts, keep, left)
     left.extend((name, "") for name in facts.unsaved)
     return SavePlan(target, values, tuple(left))
 
@@ -1017,8 +1113,13 @@ def _row_values(
         keep("duration_seconds", round(float(facts.length_seconds), 1), "Length")
     if facts.seed.strip().isdigit():
         keep("seed", int(facts.seed.strip()))
+    _keep_finishing(facts, keep, left, _rules_for(task).finishing)
     left.extend((name, "") for name in facts.unsaved)
     return SavePlan(target, values, tuple(left))
+
+
+def _rules_for(task: str) -> _Rules:
+    return _RULES.get(task, _RULES[TASK_ANIMATE])
 
 
 def _flat(text: str) -> str:

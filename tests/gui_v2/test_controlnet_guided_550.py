@@ -24,7 +24,6 @@ from tests.conditioning.openpose_fixtures_210 import (
     png_bytes,
     write_controlnet_weights,
 )
-from tests.gui_v2 import test_prompt_tab_openpose_210 as legacy_ui
 from tests.integration.test_pr_img_cnet_220 import declaration
 
 pytestmark = pytest.mark.gui
@@ -72,7 +71,6 @@ def panel(tk_root, webui, tmp_path, changes, monkeypatch):
         on_change_callback=lambda: changes.append(1),
         registry_factory=registry,
         runner=_immediate,
-        confirm=lambda _title, _message: True,
         lazy=False,
     )
     widget.pack()
@@ -540,95 +538,53 @@ def test_readiness_follows_the_target_without_editing_the_declaration(panel, cha
     assert panel.get_declaration() == raw and changes == []
 
 
-# ------------------------------------------------------------------ D. legacy OpenPose compatibility
+# ------------------------------------------------------------------ D. one picker: legacy slots become a pose unit
 
 
 @pytest.fixture
 def tab(tk_root, tmp_path):
-    yield from legacy_ui.tab.__wrapped__(tk_root, tmp_path)
+    from src.gui.views.prompt_tab_frame_v2 import PromptTabFrame
+
+    frame = PromptTabFrame(tk_root, packs_dir=tmp_path / "packs")
+    frame.workspace_state.new_pack("Pose", slot_count=3)
+    frame._refresh_editor()
+    yield frame
+    frame.destroy()
 
 
 def _legacy() -> dict:
     return new_declaration("Standing/relaxed.png", model=POSE_MODEL)
 
 
-def test_a_legacy_declaration_loads_unchanged_and_blocks_new_units_until_switched(tab):
+def _pack_file(tmp_path: Path, **slot_fields: Any) -> Path:
+    path = tmp_path / "packs" / "legacy.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    document = {
+        "schema_version": 1,
+        "pack_data": {
+            "name": "legacy",
+            "slots": [{"index": 0, "text": "a person", "negative": "", **slot_fields}],
+            "matrix": {"enabled": False, "mode": "fanout", "limit": 8, "slots": []},
+        },
+        "preset_data": {},
+    }
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path
+
+
+def test_a_saved_conflict_stays_visible_and_is_never_rewritten(tab, tmp_path):
     frame = tab
-    legacy = _legacy()
-    frame.workspace_state.set_slot_openpose(0, legacy)
-    frame.workspace_state.dirty = False
+    legacy, units = _legacy(), declaration("openpose", "canny")  # no room for a third pose unit
+    path = _pack_file(tmp_path, controlnet_openpose=legacy, controlnet_units=units)
+    frame.workspace_state.load_pack(path)
     frame._refresh_editor()
     picker = frame.controlnet_picker
-    assert picker.legacy_frame.winfo_manager() == "grid"
-    assert (
-        "legacy OpenPose" in picker.legacy_var.get() and "cannot coexist" in picker.legacy_var.get()
-    )
-    assert all(str(button.cget("state")) == "disabled" for button in picker.add_buttons.values())
-    assert picker.get_declaration() is None
-    assert frame.openpose_picker.get_declaration() == legacy
-    assert "legacy OpenPose" in picker.status_var.get()
-    picker.add_unit("canny")  # even a direct call cannot start a second declaration
-    assert picker.get_declaration() is None
-    for index in (1, 0):  # tab/slot navigation never migrates or clears it
-        frame.workspace_state.set_current_slot_index(index)
-        frame._refresh_editor()
-    assert frame.workspace_state.get_slot(0).openpose == legacy
-    assert frame.workspace_state.get_slot(0).controlnet_units is None
-    assert frame.workspace_state.dirty is False
-
-
-def test_switching_to_ordered_units_needs_confirmation_and_never_converts(tab):
-    frame = tab
-    legacy = _legacy()
-    frame.workspace_state.set_slot_openpose(0, legacy)
-    frame._refresh_editor()
-    picker = frame.controlnet_picker
-    prompts: list[str] = []
-    picker._confirm = lambda title, message: prompts.append(message) is None and False
-    frame.workspace_state.dirty = False
-    picker.replace_legacy_button.invoke()
-    assert len(prompts) == 1 and "removes the legacy OpenPose reference" in prompts[0]
-    assert "Nothing is converted automatically" in prompts[0]
-    assert frame.workspace_state.get_slot(0).openpose == legacy and not frame.workspace_state.dirty
-    picker._confirm = lambda title, message: True
-    picker.replace_legacy_button.invoke()
-    slot = frame.workspace_state.get_slot(0)
-    assert slot.openpose is None and slot.controlnet_units is None  # removed, not converted
-    assert frame.openpose_picker.get_declaration() is None
-    assert frame.workspace_state.dirty is True
-    assert picker.legacy_frame.winfo_manager() == ""
-    assert all(str(button.cget("state")) == "normal" for button in picker.add_buttons.values())
-    picker.add_buttons["depth"].invoke()
-    assert frame.workspace_state.get_slot(0).controlnet_units["units"][0]["modality"] == "depth"
-
-
-def test_a_saved_conflict_stays_visible_and_is_never_rewritten(tab):
-    frame = tab
-    legacy, units = _legacy(), declaration("canny")
-    frame.workspace_state.set_slot_openpose(0, legacy)
-    frame.workspace_state.set_slot_controlnet_units(0, units)
-    frame.workspace_state.dirty = False
-    frame._refresh_editor()
-    picker = frame.controlnet_picker
-    assert picker.get_declaration() == units and frame.openpose_picker.get_declaration() == legacy
-    assert "Preview will refuse this slot" in picker.legacy_var.get()
-    assert picker.status_var.get().count("Cannot execute") == 1
+    assert picker.get_declaration() == units
+    assert "could not be turned into a unit" in picker.legacy_var.get()
+    assert picker.status_var.get().count("Cannot execute") == 2  # one per unit
     assert "legacy OpenPose declaration is also saved" in picker.status_var.get()
+    assert frame.workspace_state.get_slot(0).openpose == legacy
     assert frame.workspace_state.dirty is False
-
-
-def test_the_legacy_picker_will_not_start_a_second_declaration_beside_ordered_units(tab):
-    frame = tab
-    frame.controlnet_picker.set_declaration(declaration("canny"))
-    frame._on_controlnet_changed()
-    frame.workspace_state.dirty = False
-    legacy_ui._choose(frame, 0)
-    assert frame.openpose_picker.get_declaration() is None
-    assert frame.workspace_state.get_slot(0).openpose is None
-    assert "ordered ControlNet units" in frame.openpose_picker.notes_var.get()
-    frame.controlnet_picker.remove_unit()  # removing the units frees the legacy editor again
-    legacy_ui._choose(frame, 0)
-    assert frame.workspace_state.get_slot(0).openpose["asset"] == "Standing/relaxed.png"
 
 
 # ------------------------------------------------------------------ E/H. persistence, slots, reachability
