@@ -94,6 +94,7 @@ SECTION_NAME = re.compile(
     r"|lanes"
     r"|pack/[0-9a-f]{16}(/[0-9]{1,3})?"
     r"|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
+    r"|characters"
     r"|pack_fit"
 )
 #: The catalog sections the app reads when it opens.
@@ -115,6 +116,7 @@ CONTROL_SECTIONS = (
     "refpack",
     "review_lists",
     "lanes",
+    "characters",
 )
 #: What ``/sync/health`` says this gateway knows.
 FEATURES = (
@@ -171,6 +173,7 @@ FEATURES = (
     "movement_setup",
     "pc_notices",
     "queue_order",
+    "characters",
     "clip_ltx_lora",
     "pack_fit",
 )

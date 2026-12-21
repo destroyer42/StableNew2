@@ -1,0 +1,117 @@
+{
+  "about": "CHAR-TRAIN-2B: the character list and each character's six training steps, read only.",
+  "gateway_features": [
+    "characters"
+  ],
+  "sections": {
+    "characters": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "section_body_characters": {
+      "description": "CHAR-TRAIN-2B: the PC's characters and the state of each one's six training steps (CHAR-TRAIN-2A). Read only: nothing here starts, edits or rates anything. done counts the finished steps out of total; state is a short plain line (Waiting for you, Running, Needs a look, Set up, Next: <step>, All done). A step the app cannot do yet has available false and says why in reason, and the phone shows it as not available yet. No path, prompt, seed, picture or reference.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "characters"
+      ],
+      "properties": {
+        "characters": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "done",
+              "total",
+              "state",
+              "steps"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "done": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 6
+              },
+              "state": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "steps": {
+                "type": "array",
+                "maxItems": 6,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "title",
+                    "state",
+                    "label",
+                    "detail",
+                    "available",
+                    "reason"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    },
+                    "state": {
+                      "enum": [
+                        "not_started",
+                        "running",
+                        "waiting_for_owner",
+                        "done",
+                        "failed",
+                        "cancelled"
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "detail": {
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
