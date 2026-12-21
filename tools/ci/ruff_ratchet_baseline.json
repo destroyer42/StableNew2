@@ -97,7 +97,6 @@
       "src/queue/job_repository.py",
       "src/refinement/quality_metrics.py",
       "src/services/operator_readiness_service.py",
-      "src/services/runtime_transition_service.py",
       "src/state/output_routing.py",
       "src/state/workspace_paths.py",
       "src/utils/api_failure_store_v2.py",

@@ -65,8 +65,9 @@ contention that was otherwise being resolved by asking the operator to close the
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any
 from urllib.parse import urlsplit
@@ -204,7 +205,9 @@ def _configured_endpoint(setting_name: str, environment_name: str, default: str)
     from src.utils.config import ConfigManager
 
     settings = ConfigManager().load_settings()
-    return str(settings.get(setting_name) or "").strip() or os.environ.get(environment_name, default)
+    return str(settings.get(setting_name) or "").strip() or os.environ.get(
+        environment_name, default
+    )
 
 
 def _default_webui_endpoint_presence() -> bool:
@@ -359,6 +362,55 @@ class RuntimeTransitionCoordinator:
             blockers=tuple(blockers),
         )
 
+    def prepare_for_waiting(
+        self,
+        target: str,
+        *,
+        wait_seconds: float,
+        poll_seconds: float = 5.0,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> RuntimeTransitionResult:
+        """``prepare_for``, but a Comfy that is only *foreign to this process* is waited for, up to ``wait_seconds``.
+
+        For scripts run beside the app: the app's own keep-warm ComfyUI (VID-WARM-373) is owned by the app process,
+        which closes it by itself when its idle grace passes, so a script sees it as external and would be refused.
+        Only the Comfy-external case is waited out, by asking again. Nothing external is ever stopped or adopted,
+        and the refusal text is the unchanged one. In-app queue jobs need no wait: their ``prepare_for`` ends the
+        app's own hold first. After the bound, the last refusal is returned with a line saying how long was waited.
+        """
+
+        result = self.prepare_for(target)
+        if wait_seconds <= 0 or not self._only_external_comfy_blocks(result):
+            return result
+        deadline = clock() + float(wait_seconds)
+        started = clock()
+        while clock() < deadline:
+            sleep(max(0.0, min(float(poll_seconds), deadline - clock())))
+            result = self.prepare_for(target)
+            if not self._only_external_comfy_blocks(result):
+                return result
+        waited = max(0.0, clock() - started)
+        return replace(
+            result,
+            blockers=(
+                *result.blockers,
+                f"waited {waited:.0f} s for the ComfyUI endpoint to close (it may be the app's idle keep-warm "
+                "ComfyUI, or one you started); it was still live, so this job did not start.",
+            ),
+        )
+
+    @staticmethod
+    def _only_external_comfy_blocks(result: RuntimeTransitionResult) -> bool:
+        if result.status is not RuntimeTransitionStatus.ACTION_REQUIRED:
+            return False
+        external = {
+            runtime
+            for runtime, state in result.ownership_state.items()
+            if state is RuntimeOwnershipState.EXTERNAL
+        }
+        return external == {RUNTIME_COMFY}
+
     def _release_other_webui_identity(
         self, target: str, other: str
     ) -> tuple[RuntimeOwnershipState, list[str], list[str], str | None]:
@@ -420,10 +472,15 @@ class RuntimeTransitionCoordinator:
             )
         if not present:
             return (
-                RuntimeOwnershipState.ABSENT
-                if manager is None
-                else RuntimeOwnershipState.NOT_RUNNING
-            ), [], [], None
+                (
+                    RuntimeOwnershipState.ABSENT
+                    if manager is None
+                    else RuntimeOwnershipState.NOT_RUNNING
+                ),
+                [],
+                [],
+                None,
+            )
         try:
             observed = str(self.webui_endpoint_identity() or "")
         except Exception:  # noqa: BLE001 - an unreadable identity is simply unknown
@@ -431,7 +488,9 @@ class RuntimeTransitionCoordinator:
         if observed == target:
             return RuntimeOwnershipState.ABSENT, [], [], None
         if observed == other or target == RUNTIME_FORGE_WEBUI:
-            described = other if observed == other else "an external WebUI that is not positively Forge"
+            described = (
+                other if observed == other else "an external WebUI that is not positively Forge"
+            )
             return (
                 RuntimeOwnershipState.EXTERNAL,
                 [],
@@ -522,7 +581,12 @@ class RuntimeTransitionCoordinator:
                 "StableNew will not adopt, stop, or restart it; close it yourself (or free its "
                 "resources) before this job can proceed.",
             )
-        return (RuntimeOwnershipState.ABSENT if absent else RuntimeOwnershipState.NOT_RUNNING), [], [], None
+        return (
+            (RuntimeOwnershipState.ABSENT if absent else RuntimeOwnershipState.NOT_RUNNING),
+            [],
+            [],
+            None,
+        )
 
     def _get_manager(self, runtime_id: str) -> Any:
         if runtime_id == RUNTIME_A1111_WEBUI:
