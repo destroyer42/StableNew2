@@ -14,6 +14,15 @@ from src.image_backends.comfy_ideogram46_profile import (
     validate_ideogram46_config,
     validate_ideogram46_njr,
 )
+from src.image_backends.comfy_klein_profile import (
+    KLEIN_COMFY_PROFILE_V1,
+    KleinComfyProfile,
+    KleinComfyProfileError,
+    klein_comfy_profile_for_model,
+    klein_comfy_profile_for_reference,
+    validate_klein_comfy_config,
+    validate_klein_comfy_njr,
+)
 from src.image_backends.comfy_qwen_image_lora import qwen_lora_rule
 from src.image_backends.comfy_qwen_image_profile import (
     QwenImageProfile,
@@ -79,10 +88,19 @@ from src.image_backends.ideogram4_lora import IDEOGRAM4_RULE
 ForgeExactModelProfile = KleinProfile | ZImageProfile | Flux1Profile
 #: Every exact profile, on any backend (PR-IMG-120 adds Ideogram 4 on Diffusers; PR-IMG-COMFY-100 adds the two
 #: Qwen-Image 2.1 profiles on the Comfy still-image backend).
-ExactModelProfile = ForgeExactModelProfile | Ideogram4Profile | QwenImageProfile | Ideogram46Profile
+ExactModelProfile = (
+    ForgeExactModelProfile
+    | Ideogram4Profile
+    | QwenImageProfile
+    | Ideogram46Profile
+    | KleinComfyProfile
+)
 
 
 def model_profile_for_model(name: str | None) -> dict[str, Any] | None:
+    klein_comfy = klein_comfy_profile_for_model(name)
+    if klein_comfy is not None:
+        return klein_comfy.reference()
     ideogram46 = ideogram46_profile_for_model(name)
     if ideogram46 is not None:
         return ideogram46.reference()
@@ -114,6 +132,8 @@ def resolve_model_profile(options: Any) -> ExactModelProfile | None:
         return found_ideogram
     if isinstance(reference, Mapping) and reference.get("id") == IDEOGRAM46_PROFILE_V1.profile_id:
         return ideogram46_profile_for_reference(reference)
+    if isinstance(reference, Mapping) and reference.get("id") == KLEIN_COMFY_PROFILE_V1.profile_id:
+        return klein_comfy_profile_for_reference(reference)
     qwen = qwen_image_profile_for_reference(reference)
     if qwen is not None:
         return qwen
@@ -133,6 +153,7 @@ def validate_profile_njr(njr: Any) -> None:
     validate_ideogram4_njr(njr)
     validate_qwen_image_njr(njr)
     validate_ideogram46_njr(njr)
+    validate_klein_comfy_njr(njr)
     validate_sdxl_comfy_njr(
         njr
     )  # PR-IMG-COMFY-381: an ordinary checkpoint bound for the comfyui backend
@@ -196,6 +217,8 @@ def refuse_unproven_loras(njr: Any) -> None:
             raise Ideogram4ProfileError(refusal)
         if isinstance(profile, Ideogram46Profile):
             raise Ideogram46ProfileError(refusal)
+        if isinstance(profile, KleinComfyProfile):
+            raise KleinComfyProfileError(refusal)
         error = ZImageProfileError if isinstance(profile, ZImageProfile) else Flux1ProfileError
         raise error(refusal)
 
@@ -213,6 +236,12 @@ def profile_prompt_refusal(
         return _typed_lora_refusal(profile, text, lora_resolver)
     if isinstance(profile, Ideogram46Profile):
         return "Ideogram 4.6 takes no LoRA tags in its prompt" if "<lora:" in text.lower() else None
+    if isinstance(profile, KleinComfyProfile):
+        return (
+            f"{profile.display_name} takes no LoRA tags in its prompt"
+            if "<lora:" in text.lower()
+            else None
+        )
     if isinstance(profile, Ideogram4Profile):
         try:
             validate_ideogram4_config({}, prompt=text, profile=profile)
@@ -266,6 +295,30 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
                 + "; ".join(intent["unsupported_features"])
             )
         validate_ideogram46_config(
+            profile,
+            {
+                "model": intent["model_name"],
+                "steps": intent.get("steps"),
+                "width": intent.get("width"),
+                "height": intent.get("height"),
+            },
+            negative=str(intent.get("negative_prompt") or ""),
+        )
+        return "txt2img"
+    if isinstance(profile, KleinComfyProfile):
+        if (
+            intent["backend_id"] != profile.backend_id
+            or tuple(intent["stage_names"]) != profile.modes
+        ):
+            raise KleinComfyProfileError(
+                f"{profile.display_name} supports only txt2img on the '{profile.backend_id}' backend"
+            )
+        if intent.get("unsupported_features"):
+            raise KleinComfyProfileError(
+                f"{profile.display_name} unsupported features: "
+                + "; ".join(intent["unsupported_features"])
+            )
+        validate_klein_comfy_config(
             profile,
             {
                 "model": intent["model_name"],

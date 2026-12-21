@@ -39,6 +39,10 @@ from src.image_backends.comfy_ideogram46_profile import (
     Ideogram46Profile,
     ideogram46_profile_for_model,
 )
+from src.image_backends.comfy_klein_profile import (
+    KleinComfyProfile,
+    klein_comfy_profile_for_model,
+)
 from src.image_backends.comfy_qwen_image_profile import (
     LATEST_QWEN_IMAGE_20B_FP8_PROFILE,
     QwenImageProfile,
@@ -418,6 +422,8 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
     fixed = ControlMode.FIXED
     if isinstance(profile, Ideogram46Profile):
         return _ideogram46_policy(profile)
+    if isinstance(profile, KleinComfyProfile):
+        return _klein_comfy_policy(profile)
     if isinstance(profile, Ideogram4Profile):
         return _ideogram4_policy(profile)
     if isinstance(profile, QwenImageProfile):
@@ -592,6 +598,39 @@ def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
             "Plain text is first rewritten into an Ideogram caption by the model's own prompt writer (a separate "
             "ComfyUI request); a JSON caption you write yourself skips it. No negative prompt, LoRA, embeddings or "
             "extra stages. " + profile.licence + ". Not yet qualified through StableNew on the GPU."
+        ),
+    )
+
+
+def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
+    """FLUX.2 Klein 4B on the managed Comfy backend (KLEIN-COMFY-1): Forge's locked recipe, txt2img only."""
+
+    fixed = ControlMode.FIXED
+    return ModelPolicy(
+        policy_id=profile.profile_id,
+        family=FAMILY_FLUX2_KLEIN,
+        display_name=profile.display_name,
+        evidence=EVIDENCE_PROFILE,
+        allowed_backends=(profile.backend_id,),
+        required_backend=profile.backend_id,
+        profile_ref=profile.reference(),
+        stages=(STAGE_TXT2IMG,),
+        modes=profile.modes,
+        controls=_controls(
+            sampler=ControlPolicy(fixed, profile.sampler),
+            scheduler=ControlPolicy(fixed, profile.scheduler),
+            steps=ControlPolicy(fixed, profile.steps),
+            cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
+            vae=ControlPolicy(fixed, ""),
+            geometry=_size_control(profile),
+        ),
+        features=_features(_UNSUPPORTED),
+        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
+        note=(
+            "FLUX.2 Klein 4B FP8 on StableNew's managed ComfyUI, the same files and locked recipe as the Forge profile "
+            f"({profile.steps} steps, CFG {profile.cfg_scale:g}), tested sizes {_size_list(profile.geometries)}, one "
+            "image per job. No negative prompt, LoRA, embeddings, editing or extra stages yet. Not yet compared with "
+            "Forge on the GPU; Forge stays the default."
         ),
     )
 
@@ -933,6 +972,9 @@ def _resolve_checkpoint_policy(
         return policy_for_profile(latest_klein_profile())
     if is_zimage_transformer_name(model_name):
         return policy_for_profile(latest_zimage_profile(model_name))
+    klein_comfy = klein_comfy_profile_for_model(model_name)
+    if klein_comfy is not None:
+        return policy_for_profile(klein_comfy)
     ideogram46 = ideogram46_profile_for_model(model_name)
     if ideogram46 is not None:
         return policy_for_profile(ideogram46)
