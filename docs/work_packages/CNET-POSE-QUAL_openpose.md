@@ -1,6 +1,6 @@
 # CNET-POSE-QUAL: does the Pose / Body Position unit work on real OpenPose models?
 
-Status: open (harness merged for review; GPU run and sitting follow it, see "Result")
+Status: open
 
 ## Question
 
