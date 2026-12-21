@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
@@ -185,7 +186,13 @@ def _branch(
     text: str,
     seed: int,
     video: Any,
+    change: Mapping[str, Any] | None = None,
 ) -> CompiledAction:
+    """Another take of the shot; with ``change`` (PHONE-AGAIN-TAKES) the same take with the words, length and seed the
+    operator edited: ``prompt`` (whole, motion words included), ``motion``, ``negative``, ``frame_count``, ``seed``
+    (text) and ``lines`` (what the summary says was changed)."""
+
+    change = change or {}
     clip = _clip(service, path)
     if not clip.takes_storyboard:
         raise ActionRefused("operation_unsupported")
@@ -199,7 +206,10 @@ def _branch(
     except ContinueRefused as exc:  # only a motion-driven take's own engine can be missing here
         missing = continue_motion.refused("video_unavailable", continue_motion.NO_ENGINE)
         raise _told(missing) from exc
-    prompt = branch_prompt(clip, take, text)
+    if change.get("frame_count") and clip.motion is None:
+        clip = replace(clip, frame_count=int(change["frame_count"]))
+    prompt = change.get("prompt") or branch_prompt(clip, take, text)
+    seed_text = str(change.get("seed") or seed)
     if not prompt.strip():
         raise ActionRefused("prompt_required")
     spec = service.registry.get(clip.workflow_id, clip.workflow_version or None)
@@ -225,8 +235,11 @@ def _branch(
         result = branch_take(
             service,
             inspect_continuation(service, clip.job_id),
-            motion_phrase=text,
-            seed=str(seed),
+            motion_phrase=text or str(change.get("motion") or ""),
+            seed=seed_text,
+            prompt=change.get("prompt") or None,
+            negative_prompt=change.get("negative"),
+            frame_count=change.get("frame_count"),
             experimental_opt_in=clip.experimental,
             admit=admit,
             licence_attestation=None if attestation is None else attestation_record(attestation),
@@ -238,7 +251,18 @@ def _branch(
         (),
         (
             f'Another take of this shot in "{tree.title}", from the same frame.',
-            " · ".join(part for part in (clip.workflow_label, length, "new seed") if part),
+            " · ".join(
+                part
+                for part in (
+                    clip.workflow_label,
+                    length,
+                    "same seed"
+                    if change.get("seed") == take.seed_intent and change
+                    else "new seed",
+                )
+                if part
+            ),
+            *change.get("lines", ()),
             *moved,
             f"Prompt: {shown_prompt(prompt, text or clip.motion_phrase)}",
             *carried_lines(
@@ -262,15 +286,17 @@ def _branch(
             clip.workflow_version,
             str(clip.frame_count),
             prompt,
-            clip.negative_prompt,
+            clip.negative_prompt if change.get("negative") is None else str(change["negative"]),
             clip_helpers.text(clip.helper_loras),
             digest,
+            *(("again", str(change.get("seed") or "")) if change else ()),
             *(() if motion is None else (motion.driver_sha256, str(motion.start))),
             *(() if attestation is None else (attestation.version,)),
         ),
         reprocess=False,
         kind="video",
         build=build,
+        pairs_original=bool(change.get("again")),
     )
 
 

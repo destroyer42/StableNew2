@@ -95,6 +95,7 @@ export function askBatch(items, params, back, ended = () => {}) {
   return checkWithPc({
     title: `Make ${items.length} clips`,
     params,
+    admitted: { items, action: "make_video" },
     probe: true,
     send: (body) => sendRequest({ control: CONTROL, target, params: body, idempotency_key: idempotencyKey() }),
     later: () => {

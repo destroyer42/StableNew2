@@ -174,6 +174,7 @@ class RecordApplier:
         lanes: LaneIndex | None = None,
         job_of_clip: Callable[[Path], str] | None = None,
         video_of_job: VideoOfJob | None = None,
+        take_marker: Callable[[Path], Callable[[str], None] | None] | None = None,
     ) -> None:
         self._ledger = ledger
         self._root = output_root
@@ -188,6 +189,9 @@ class RecordApplier:
         self._job_of_clip = job_of_clip
         #: CLIP-REVIEW: the engine and workflow a rated clip's row records (``None``: unknown).
         self._video_of_job = video_of_job
+        #: PHONE-AGAIN-TAKES-2: for a clip that is a Storyboard take, a setter of its mark (``None``: it is no take).
+        #: Asked before the file moves, since a deleted clip is no longer found by its path.
+        self._take_marker = take_marker
 
     def handle(self, raw: Any) -> Applied | None:
         """The outcome for one raw outbox record; ``None`` when it has no acknowledgeable record id.
@@ -293,9 +297,45 @@ class RecordApplier:
         if decision.verdict == "keep" and decision.pair and decision.pair.role == SUPERSEDED:
             raise _Refused(INVALID_RECORD)
         record, path, rel_path = self._resolve(record)
-        if decision.verdict == "keep":
-            return self._keep(record, path)
-        return self._discard(record, path, rel_path)
+        mark = self._take_mark_setter(record, path)
+        result = (
+            self._keep(record, path)
+            if decision.verdict == "keep"
+            else self._discard(record, path, rel_path)
+        )
+        if mark is not None and result.outcome == "applied":
+            try:
+                mark("kept" if decision.verdict == "keep" else "dropped")
+            except (
+                OSError,
+                ValueError,
+                KeyError,
+            ) as error:  # the decision stands; only the story's mark is missing
+                log.warning("A take's mark was not saved (%s)", type(error).__name__)
+        return result
+
+    def _take_mark_setter(self, record: OutboxRecord, path: Path) -> Callable[[str], None] | None:
+        """PHONE-AGAIN-TAKES-2: a remade take and the take it remakes carry the owner's choice into the story: Keep is
+        ``kept`` and Delete is ``dropped``. Only the two takes of a pair; any other clip is decided as before."""
+
+        target = record.target
+        if self._take_marker is None or media_of(path.name) != CLIP or target is None:
+            return None
+        try:
+            if not (
+                self._ledger.rework_original_of(target.library_id)
+                or self._ledger.rework_results(target.library_id)
+            ):
+                return None
+            return self._take_marker(path)
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            sqlite3.Error,
+        ) as error:  # the story is extra; the decision never waits
+            log.warning("A take could not be looked up (%s)", type(error).__name__)
+            return None
 
     def _admin(self, record: AdminRecord) -> Applied:
         self._authorize(record, "admin")

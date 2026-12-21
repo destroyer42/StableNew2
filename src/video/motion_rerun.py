@@ -106,6 +106,10 @@ class RerunRefused(ValueError):
     """The job cannot be re-run with tweaks; the message says why."""
 
 
+class SequenceRefused(RerunRefused):
+    """The job is a Storyboard take or sequence: Re-run with tweaks covers single clips only."""
+
+
 class TweakError(ValueError):
     """A tweak is outside the vocabulary or its bounds; nothing was applied."""
 
@@ -219,7 +223,7 @@ def intent_snapshot(njr: Any) -> IntentSnapshot:
         raise RerunRefused("Re-run with tweaks needs a Comfy video workflow clip.")
     stage: dict[str, Any] = dict(thaw_json(stages[STAGE_VIDEO_WORKFLOW].extra) or {})
     if stage.get("sequence_metadata"):
-        raise RerunRefused(
+        raise SequenceRefused(
             "Re-run with tweaks covers single clips; use Replay or Continue in Storyboard for a sequence."
         )
     workflow_id = str(stage.get("workflow_id") or "")

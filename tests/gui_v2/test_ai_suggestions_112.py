@@ -593,12 +593,14 @@ def test_remote_picker_disables_during_request_and_review_shows_bound_model(jour
     assert j.owner.remote_preview()[0].approval == lfm
 
     before = copy.deepcopy(j.frame.workspace_state.current_pack)
+    revision = j.owner.remote_preview()[0].revision
     dialog = start(j)
     assert preview.remote_box.instate(["disabled"])
     finish(
         j,
         replace(
             successful(j),
+            remote_revision=revision,
             details={
                 "provider": "remote",
                 "trust_tier": "preview",

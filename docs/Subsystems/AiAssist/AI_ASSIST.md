@@ -44,7 +44,7 @@ AI Assist adds **no** queue, history, lifecycle, cancellation, process or compil
 - Validation is pure and never repairs: exactly one JSON object of the frozen schema; closed-list membership; the multiset of protected tokens (`<extra-network>` and `[[matrix]]`, the adaptation engine's own non-prose rule) must equal the authored text's; length-growth bounds; no control characters. An instruction hidden in authored text cannot change this, because the validator is the only path to `SUGGESTION`.
 - No schema or instruction offers a refusal (ASSIST-FIX, frame `ai_assist.frame/3`). Refusal is still deterministic: an explicit `status: "refused"`, non-JSON text that opens like a refusal, or a suggestion whose rewrite, values or phrase open like one (`refusal_in_content`). Anything else that fails the schema is `MALFORMED`, not a guessed refusal. A refusal is surfaced as `REFUSED_BY_MODEL` and is never turned into a suggestion [P: D5].
 - Plan steps have two schema shapes (an image stage names a model with `workflow` null, the `video` stage the reverse), so the grammar cannot produce a null choice.
-- A remote answer that was received and failed validation is retried **once** with the same request and a tighter instruction that names what was wrong (a fixed sentence chosen by the reason code, never quoting the answer); a refusal, a transport failure and a cancel are never retried. The event log records `attempts` and `first_reason`. A cut-off answer is `remote_truncated`. The local runtime does not retry.
+- A CT 110 answer that was received and failed validation is retried **once** with the same request and a tighter instruction that names what was wrong (a fixed sentence chosen by the reason code, never quoting the answer); a refusal, a transport failure and a cancel are never retried. The event log records `attempts` and `first_reason`. A cut-off answer is `remote_truncated`. The local runtime does not retry.
 - A refused text ask is never retried automatically. After a remote refusal, and only while the uncensored build is also approved, the AI Assist window offers **Try with the uncensored model**: one explicit press resends exactly that request to it (nothing is sent if the authored source changed). The selected model does not change, there is no local fallback for that send, and motion Suggest has no such button (owner, 2026-11-27) [P: D5]. The automatic picture look sends a declined picture once to the approved uncensored build (owner, 2026-12-11).
 - Rates: `python -m tools.ai_assist_replay score` (event log), `offline` (mechanics only) and `live` (before and after on cases rebuilt from PromptPacks; needs the owner's OK; `--model` measures an installed model without approving it for the application).
 - Authored text is placed between reserved delimiter lines in a fixed instruction frame and declared to be data. Text containing a delimiter is `INVALID_REQUEST`, not rewritten.
@@ -257,29 +257,24 @@ Smart Review visual Preview (D28; the worker's automatic look at new pictures is
 
 ## 14. Remote Preview and provider policy (PR-AI-REMOTE-310)
 
-- **D23.** A per-user Remote Preview record pins the endpoint and Ollama version, holds independent model approvals,
-  and records enablement and the selection. Legacy single-model records retain their approval and active model.
-  New setups prefer Qwen when approved until the operator selects a model in **AI Preview…**. Switching only selects
-  an existing approval and is blocked during a request. Revoking the active approval requires a fresh selection from
-  the remaining approvals. Disabling preserves valid approvals and selects the established local workflow. Startup
-  and bounded background health checks carry only version and installed-model metadata.
-- **D24.** Remote inference uses an independently managed GPU. It can run alongside Forge, SVD or Comfy generation or
-  desktop GPU quarantine. Local Preview and fallback retain the D10 activity and yield policy and local RAM admission.
-- **D25.** A confirmed connection failure before generation dispatch permits one local attempt per request under
-  the existing local gates. A lost connection after possible dispatch ends that attempt because Ollama may have received the request.
-  Identity failures, request cancellation, timeouts, overload, refusal and malformed or rejected output remain visible.
-  Recovery rechecks the exact identity for future requests while any current local request continues. Both providers
-  share one request slot and one completion path.
-- **D26.** Local inference retains the pinned CPU-only one-shot subprocess, firewall attestation and containment.
-  Remote inference uses one bounded Ollama generation POST to the operator-managed loopback SSH forward. The client
-  closes its connection on cancellation and drops stale results. Ollama controls remote computation; the operator
-  controls the SSH task and remote processes.
-- **D27.** Approval binds `http://127.0.0.1:11435`, Ollama `0.40.16`, a supported model name and its full manifest digest.
-  StableNew trusts the operator-managed SSH listener and strict SSH host-key verification. Plain loopback HTTP does not
-  authenticate local peers. The app checks runtime version and tag/digest before transmission, then executes using the
-  full digest with Ollama's explicit `:local` source. The UI discloses the transfer and labels the result Remote Preview,
-  unqualified. Diagnostics persist short provenance and outcome codes. Operator setup keeps prompt and response
-  logging disabled on the worker.
+- **D23.** CT 110 remains the Remote Preview default. Per-user settings pin endpoint, version, model approvals,
+  enablement and selection. Legacy approvals keep their model. New setups prefer approved Qwen until an idle
+  **AI Preview…** selection. Revoking the active model requires reselection. Disable keeps approvals and selects local.
+  Settings replacement fences health and results even with identical pins.
+- **D24.** CT 110 can run alongside desktop generation or GPU quarantine. Local and fallback retain D10 and RAM admission.
+- **D25.** Only a confirmed pre-dispatch CT 110 disconnect permits one gated local attempt. Never replay an ambiguous
+  POST. Recovery rechecks identity for future asks without interrupting fallback. All routes share one slot and delivery.
+- **D26.** Local keeps its pinned CPU subprocess, attestation and containment. Remote uses bounded Ollama POSTs.
+  Cancellation closes the client and drops late results. The operator owns SSH and remote processes.
+- **D27.** CT 110 trusts the operator's strict SSH forward at `http://127.0.0.1:11435`. Loopback cannot authenticate peers.
+  Check Ollama `0.40.16`, supported tag and approved manifest before sending. Use full digest with `:local`.
+  Disclose transfer and unqualified Preview. Keep only short diagnostics, with worker content logging disabled.
+- **Mac pilot** (`mac_preview.py`, offline only). With Remote Preview on, desktop consent covers one displayed synthetic
+  fixture and approved Mac profile. No authored inputs, pictures, phone, background, retry, fallback or persistence.
+  Require fresh channel, build, local model, blocked egress, ephemeral handling, exclusive idle reservation and memory
+  proof at dispatch. Evidence expires after five seconds on the client monotonic clock. After a possible POST, idle
+  evidence must postdate the attempt. Recheck binding on reply and selection on GUI delivery. No connector or approval
+  ships. The model answer appears only in a read-only dialog. Test with `tests/ai_assist/test_mac_preview.py`.
 - **D28 (owner, 2026-12-07 and 2026-12-11; SMART-REVIEW-200).** Visual Preview for Smart Review, on the worker only: an
   approved model in `REVIEW_VISION_MODELS` (D23/D27) answers image-review requests, also automatically for new pictures
   while the owner's switch is on. A local candidate (LFM3-VL-2B) stays out of `config/ai_model_registry.json` and the
@@ -292,13 +287,12 @@ Smart Review visual Preview (D28; the worker's automatic look at new pictures is
 `AiAssistService` owns selection and the shared Shutdown and Cancel fences. `remote.py` owns metadata health,
 request adaptation and fixed transport error classification. `remote_transport.py` restricts host, port and paths,
 avoids environment proxies, does not follow redirects and bounds request and response bytes and wall time.
-Both providers use the same instruction frame, response schema and deterministic suggestion validators. The Ollama
-adapter also checks the wire envelope before canonical validation. D17 planning remains read-only and D10 applies when a plan uses local
-inference. Neither provider can submit production work. Review displays the model identity from the completed request.
+Local and remote share the instruction frame, schema and deterministic validators. `remote_wire.py` shares catalog
+checks and framing. Remote validates the Ollama envelope first. D17 planning stays read-only. D10 applies to local plans.
+No provider can submit production work. Ordinary review uses the completed request's model identity.
 
-The health check before a request is tried twice, 1.5 s, then 10 s for a waking worker; a generation is never
-sent twice (D25). `remote_health_timeout`: both failed, nothing was sent. `AiAssistIntegration.readiness()` gives the phone
-one of `status.READINESS` from the monitor's last reading.
+CT 110 retries a metadata timeout once (1.5 s then 10 s). `remote_health_timeout` means both failed before dispatch.
+`AiAssistIntegration.readiness()` gives the phone one of `status.READINESS` from the monitor's last reading.
 
 `motion_ideas`: up to 3 phrases of ≤ 300 characters (`motion_phrase`: 160), styled on up to 6 saved, then kept,
 phrases (≤ 1,500 characters; authored data, never logged). An idea repeating one is dropped.

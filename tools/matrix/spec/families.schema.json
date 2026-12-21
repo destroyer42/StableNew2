@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "matrix families spec v1",
+  "type": "object",
+  "required": ["spec", "version", "families", "excluded_workflows"],
+  "additionalProperties": false,
+  "properties": {
+    "spec": {"const": "matrix.families"},
+    "version": {"type": "integer", "minimum": 1},
+    "excluded_workflows": {
+      "type": "object",
+      "description": "Registered video workflow ids that no family covers, with the reason.",
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
+    "families": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "label", "source"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9_]+$"},
+          "kind": {"enum": ["image", "video"]},
+          "label": {"type": "string", "minLength": 1},
+          "includes": {"type": "array", "items": {"type": "string"}},
+          "source": {
+            "type": "object",
+            "description": "Where the app's own registry names this family.",
+            "required": ["registry"],
+            "additionalProperties": false,
+            "properties": {
+              "registry": {"enum": ["sdxl_registry_policy", "profile", "video_workflows"]},
+              "ref": {"type": "string", "description": "module:attribute of the profile (a tuple means its last item)"},
+              "workflow_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+            }
+          },
+          "checkpoint_family": {"type": "string", "description": "Asset-registry family a checkpoint must report (SDXL only)."},
+          "lora_family": {"type": "string", "description": "Asset-registry family a LoRA must report to count for this family."}
+        }
+      }
+    }
+  }
+}

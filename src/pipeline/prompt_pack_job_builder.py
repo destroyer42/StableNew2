@@ -576,7 +576,9 @@ class PromptPackNormalizedJobBuilder:
         pack_config = {"version": prepared.revision}
         adapted = adapt_pack_intent(
             prepared.intent,
-            evidence.policy_for(self._selected_model_name(prepared.source_config)),
+            evidence.policy_for_job(
+                self._selected_model_name(prepared.source_config), prepared.source_config
+            ),
             lora_resolver=evidence.lora_evidence,
             optimizer_enabled=self._optimizer_enabled(prepared.source_config),
             lora_selection=prepared.selection,

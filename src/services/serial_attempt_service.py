@@ -21,6 +21,7 @@ from src.queue.serial_attempt_repository import (
     begin_attempt,
     finish_attempt,
     read_attempt,
+    read_binding_snapshot,
 )
 
 
@@ -71,12 +72,25 @@ class SerialAttemptService:
         if attempt.identity.target_id != self._target_id:
             raise AttemptConflict("Reconnect requires the originally authorized target")
 
+    def bind(self, job_id: str, attempt_id: str) -> AttemptIdentity:
+        """Derive identity only from the stored offline fixture, never a live queue projection."""
+        from src.video.serial_attempt_binding import bind_fixture
+
+        snapshot = read_binding_snapshot(self._repository, job_id)
+        return bind_fixture(snapshot, job_id, attempt_id, self._target_id)
+
+    def _verify_binding(self, identity: AttemptIdentity) -> None:
+        if self.bind(identity.job_id, identity.attempt_id) != identity:
+            raise AttemptConflict("Frozen pilot identity mismatch")
+
     def begin(self, identity: AttemptIdentity) -> SerialAttempt:
         self._authorize(SerialAttempt(identity))
+        self._verify_binding(identity)
         return begin_attempt(self._repository, identity)
 
     def record_dispatch_intent(self, expected: SerialAttempt) -> SerialAttempt:
         self._authorize(expected)
+        self._verify_binding(expected.identity)
         return advance_attempt(self._repository, expected)
 
     def acknowledge(

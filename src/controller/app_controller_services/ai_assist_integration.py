@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from src.ai_assist.activation import ActivationRefused
 from src.ai_assist.contracts import AssistOutcome, AssistRequest, OutcomeCode
 from src.ai_assist.host import GenerationActivity, read_host_memory
+from src.ai_assist.mac_preview import MacOffer
 from src.ai_assist.manifests import (
     ModelRegistry,
     RuntimeManifest,
@@ -458,6 +459,7 @@ class AiAssistIntegration:
         if (
             outcome.code is not OutcomeCode.REFUSED_BY_MODEL
             or outcome.details.get("provider") != "remote"
+            or outcome.details.get("worker") == "mac"
             or outcome.details.get("model_name") == UNCENSORED_MODEL
         ):
             return None
@@ -474,6 +476,17 @@ class AiAssistIntegration:
         one_off: RemoteApproval | None = None,
     ) -> Submission:
         return self._submit(request, lambda outcome: on_done(outcome), None, one_off)
+
+    def mac_offer(self) -> MacOffer | None:
+        with self._lock:
+            if self._closed or self._active_id is not None or self.service is None:
+                return None
+            return self._remote.mac.offer()
+
+    def submit_mac(
+        self, offer: MacOffer, on_done: Callable[[AssistOutcome], None], *, confirmed: bool
+    ) -> Submission:
+        return self._submit(offer.request, on_done, None, mac=offer, confirmed=confirmed)
 
     def submit_plan(
         self,
@@ -498,6 +511,9 @@ class AiAssistIntegration:
         on_done: Callable[..., None],
         judge: Callable[[AssistOutcome], Any] | None,
         one_off: RemoteApproval | None = None,
+        *,
+        mac: MacOffer | None = None,
+        confirmed: bool = False,
     ) -> Submission:
         with self._lock:
             if self._closed or self.service is None:
@@ -539,11 +555,12 @@ class AiAssistIntegration:
                 self._dispatch(deliver)
 
             try:
-                result = (
-                    self.service.submit(request, completed)
-                    if one_off is None
-                    else self.service.submit(request, completed, one_off=one_off)
-                )
+                if mac is not None:
+                    result = self.service.submit(request, completed, mac=mac, confirmed=confirmed)
+                elif one_off is not None:
+                    result = self.service.submit(request, completed, one_off=one_off)
+                else:
+                    result = self.service.submit(request, completed)
             except Exception:  # noqa: BLE001 - only fixed messages may cross into the GUI
                 result = Submission(
                     False,
@@ -567,7 +584,10 @@ class AiAssistIntegration:
             self.service.record_phone_apply(suggestion_id)
 
     def cancel(self, request_id: str) -> bool:
-        return bool(self.service is not None and self.service.cancel(request_id))
+        with self._lock:
+            if self._active_id == request_id and self._remote.mac.cancel(request_id):
+                return True
+            return bool(self.service is not None and self.service.cancel(request_id))
 
     def attach_auto_look(self, look: AutoLook) -> bool:
         """Give the automatic look this owner's lifetime and its place in the AI Preview window; ``False`` once closed."""

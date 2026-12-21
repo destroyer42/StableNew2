@@ -200,6 +200,8 @@ def test_comfy_workflow_backend_executes_synthetic_workflow_and_writes_manifest(
     assert Path(result.manifest_path).exists()
     assert result.backend_metadata["workflow_id"] == "synthetic_anchor_video_v1"
     assert result.backend_metadata["prompt_id"] == "prompt-123"
+    # MATRIX-M5: the stage-timing record rides on the same provenance as the other video provenance.
+    assert result.backend_metadata["video_stage_timings"]["schema"] == "video_stage_timings.v1"
     queue_payload = client.queue_prompt.call_args.args[0]
     assert queue_payload["extra_data"]["workflow_id"] == "synthetic_anchor_video_v1"
     assert queue_payload["prompt"]["1"]["inputs"]["image"] == "uploaded_start.png"

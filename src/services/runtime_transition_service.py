@@ -325,7 +325,7 @@ class RuntimeTransitionCoordinator:
                 )
             else:
                 state, attempted_this, completed_this, blocker = self._release_managed_runtime(
-                    runtime_id
+                    runtime_id, target=target
                 )
             ownership[runtime_id] = state
             attempted.extend(attempted_this)
@@ -442,6 +442,9 @@ class RuntimeTransitionCoordinator:
                     # StableNew owns the slot and it already holds the target identity.
                     return RuntimeOwnershipState.ABSENT, [], [], None
                 try:
+                    facts = getattr(manager, "display_facts", None)
+                    if facts is not None:
+                        facts.note_planned_stop(f"swap_to_{target}")
                     manager.stop_webui()
                     released = not bool(manager.is_running())
                 except Exception as exc:  # noqa: BLE001 - report, never mutate further
@@ -504,14 +507,14 @@ class RuntimeTransitionCoordinator:
         return RuntimeOwnershipState.ABSENT, [], [], None
 
     def _release_managed_runtime(
-        self, runtime_id: str
+        self, runtime_id: str, target: str | None = None
     ) -> tuple[RuntimeOwnershipState, list[str], list[str], str | None]:
         manager = self._get_manager(runtime_id)
         state, blocker = self._observe_managed_runtime(runtime_id, manager)
         if state is not RuntimeOwnershipState.OWNED:
             return state, [], [], blocker
         try:
-            self._stop_managed_runtime(runtime_id, manager)
+            self._stop_managed_runtime(runtime_id, manager, target=target)
             released = not bool(manager.is_running())
         except Exception as exc:  # noqa: BLE001 - report, never mutate further
             return (
@@ -603,9 +606,13 @@ class RuntimeTransitionCoordinator:
         raise ValueError(f"'{runtime_id}' has no configured endpoint")
 
     @staticmethod
-    def _stop_managed_runtime(runtime_id: str, manager: Any) -> None:
+    def _stop_managed_runtime(runtime_id: str, manager: Any, target: str | None = None) -> None:
         # Each owner's own release boundary; no duplicated shutdown logic.
         if runtime_id == RUNTIME_A1111_WEBUI:
+            # BACKEND-STATUS-TRUE: say why, so the status bar shows a planned stop and not an error.
+            note = getattr(getattr(manager, "display_facts", None), "note_planned_stop", None)
+            if callable(note):
+                note(target)
             manager.stop_webui()
         else:
             manager.stop()

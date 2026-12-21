@@ -4,7 +4,7 @@
 
 import { recipesEditable } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
-import { chipRow, cleanLine, engines, field, helperCatalog, negativeBox, presets, put, seedControl, selectBox, SETTINGS_VERSION, SHORT, wordsInput, MOTION_MAX, withoutOver } from "./form.js";
+import { chipRow, cleanLine, engines, field, helperCatalog, negativeBox, negativeNote, presets, put, seedControl, selectBox, SETTINGS_VERSION, SHORT, wordsInput, MOTION_MAX, withoutOver } from "./form.js";
 import { helperPicker, takesHelpers } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 
@@ -91,7 +91,7 @@ export function againBatchSheet(items, frame, ask, lines) {
     field("Length", length.node),
     field("Motion words", motion),
     field("Prompt", prompt),
-    negative && field("Negative prompt", negative),
+    negative && field("Negative prompt", negative, negativeNote(items)),
     field("Seed", ...seed.nodes, el("p", { class: "muted", text: "New: each clip its own new seed. Same: each clip keeps its own. A number: that seed for all." })),
     helpers.node,
     total,

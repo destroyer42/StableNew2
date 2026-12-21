@@ -1549,7 +1549,7 @@ class PromptTabFrame(ttk.Frame):
                 f"<lora:{resolved_style_lora.lora_name}:{resolved_style_lora.weight:g}>"
             )
 
-        if resolved_style_lora and not resolved_style_lora.applied and resolved_style_lora.warning:
+        if resolved_style_lora and resolved_style_lora.warning:
             preview_lines.append("")
             preview_lines.append(f"Style LoRA Warning: {resolved_style_lora.warning}")
 

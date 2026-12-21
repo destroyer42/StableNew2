@@ -469,6 +469,9 @@ def branch_take(
     experimental_opt_in: bool = False,
     admit: Callable[[list[Any]], Sequence[str]] | None = None,
     licence_attestation: Mapping[str, Any] | None = None,
+    prompt: str | None = None,
+    negative_prompt: str | None = None,
+    frame_count: int | None = None,
 ) -> ContinueResult:
     """Queue an alternative of the take that made ``clip``: a sibling from the same frame of the same parent.
 
@@ -491,14 +494,16 @@ def branch_take(
             mode="parallel",
             rows=(
                 ContinueRow(
-                    prompt=branch_prompt(clip, take, phrase),
-                    negative_prompt=clip.negative_prompt,
+                    prompt=prompt if prompt is not None else branch_prompt(clip, take, phrase),
+                    negative_prompt=clip.negative_prompt
+                    if negative_prompt is None
+                    else negative_prompt,
                     seed=seed,
                     motion=clip.motion,
                 ),
             ),
             experimental_opt_in=experimental_opt_in,
-            frame_count=clip.frame_count if own_length else None,
+            frame_count=(frame_count or clip.frame_count) if own_length else None,
             motion_intent=_said(clip, phrase or clip.motion_phrase, "branched"),
             helper_loras=clip.helper_loras,
             licence_attestation=licence_attestation,

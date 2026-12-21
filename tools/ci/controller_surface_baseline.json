@@ -27,7 +27,7 @@
     "src/gui/views/prompt_tab_frame_v2.py": 2620,
     "src/gui/views/recipes_tab_v2.py": 1627,
     "src/gui/views/review_tab_frame_v2.py": 4082,
-    "src/gui/views/storyboard_tab_frame_v2.py": 1551,
+    "src/gui/views/storyboard_tab_frame_v2.py": 1547,
     "src/gui/views/svd_tab_frame_v2.py": 1927,
     "src/gui/views/video_workflow_tab_frame_v2.py": 4045,
     "src/image_backends/forge_webui_backend.py": 1539,
@@ -35,7 +35,7 @@
     "src/pipeline/pipeline_runner.py": 2120,
     "src/queue/job_queue.py": 1604,
     "src/queue/job_repository.py": 1790,
-    "src/video/comfy_workflow_backend.py": 2115
+    "src/video/comfy_workflow_backend.py": 2113
   },
   "recorded_large_files": [
     "src/ai_assist/contracts.py",

@@ -17,6 +17,7 @@ export function askClip(item, action, params, back) {
   return checkWithPc({
     title: label,
     params,
+    admitted: { items: [item], action },
     send: (body) =>
       sendRequest({ library_id: item.library_id, sha256: item.sha256, action, params: body, idempotency_key: idempotencyKey() }),
     back: () => back(),

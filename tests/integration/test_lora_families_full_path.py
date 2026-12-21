@@ -246,3 +246,40 @@ def test_an_sdxl_pack_keeps_its_exact_text_whatever_its_loras_say(tmp_path, monk
         b"A ceramic teapot on a wooden table., "
         b"<lora:xl-style:0.5> <lora:flux-one:0.7> <lora:nobody-knows:0.9>"
     )
+
+
+@pytest.mark.usefixtures("canonical_context")
+def test_flux1_profile_judges_pack_loras_when_the_checkpoint_family_is_unreadable(
+    tmp_path, monkeypatch
+):
+    """IMG-LORA-FAMILY-GAP: a hand-set FLUX.1 profile still judges the pack's LoRAs when the registry cannot name the family."""
+    builder, entry, *_ = _pack(
+        tmp_path, monkeypatch, loras=[["flux-one", 0.7], ["xl-style", 0.5], ["flux-two", 1.2]]
+    )
+    builder._model_family_lookup = lambda name: None  # the checkpoint's family cannot be read
+    record = _build(
+        builder,
+        entry,
+        FLUX1_DEV_PROFILE_V3,
+        flux_path.FLUX1,
+        tmp_path,
+        steps=20,
+        cfg_scale=1.0,
+        sampler_name="Euler",
+        scheduler="Simple",
+        distilled_cfg_scale=3.5,
+    )
+    _assert_one_left_out(record, [("flux-one", 0.7), ("flux-two", 1.2)])
+    assert record.provenance.metadata["prompt_adaptation"]["adaptable"] is True
+
+
+@pytest.mark.usefixtures("canonical_context")
+def test_unreadable_family_without_a_profile_is_left_as_before(tmp_path, monkeypatch):
+    builder, entry, *_ = _pack(tmp_path, monkeypatch, loras=[["flux-one", 0.7], ["xl-style", 0.5]])
+    builder._model_family_lookup = lambda name: None
+    config = builder._config_manager._config
+    config["txt2img"].update(model=flux_path.FLUX1)
+    config.pop("backend_options", None)
+    [record] = builder.build_jobs([entry])
+    assert [tag.name for tag in record.lora_tags] == ["flux-one", "xl-style"]
+    assert record.provenance.metadata["prompt_adaptation"]["adaptable"] is False

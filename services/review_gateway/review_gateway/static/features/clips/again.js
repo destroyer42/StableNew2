@@ -4,7 +4,7 @@
 import { recipesEditable } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import {
-  chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, presets, put, ready, seedControl, selectBox, SHORT,
+  chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, negativeNote, presets, put, ready, seedControl, selectBox, SHORT,
   variantPicker, variesHelpers, wordsInput, MOTION_MAX, withoutOver,
 } from "./form.js";
 import { helperVariants } from "./helper_variants.js";
@@ -115,7 +115,7 @@ export function againSheet(item, frame) {
     field("Length", length.node),
     field("Motion words", motion),
     field("Prompt", prompt),
-    negative && field("Negative prompt", negative),
+    negative && field("Negative prompt", negative, negativeNote([item])),
     field("Seed", ...seed.nodes),
     helpers.node,
     tries.node,

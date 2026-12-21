@@ -17,7 +17,6 @@ from src.queue.job_repository import JobRepository
 from src.queue.serial_attempt import (
     AttemptAcknowledgement,
     AttemptConflict,
-    AttemptIdentity,
     AttemptReceipt,
     AttemptState,
     ReceiptOutcome,
@@ -31,6 +30,7 @@ from src.queue.serial_attempt_repository import (
 )
 from src.services.serial_attempt_service import RecoveryAction, SerialAttemptService
 from src.utils.njr_identity import snapshot_fingerprint
+from tests.helpers.serial_pilot import pilot_job
 
 
 def job(name):
@@ -51,18 +51,11 @@ def job(name):
 def setup(tmp_path):
     repo = JobRepository(tmp_path / "jobs.sqlite3")
     queue = JobQueue(repository=repo)
-    queue.submit(job("first"))
+    queue.submit(pilot_job(tmp_path, "first"))
     queue.submit(job("second"))
     claimed = queue.claim_next_job()
-    identity = AttemptIdentity(
-        claimed.job_id,
-        "attempt_1",
-        "mac_pilot",
-        snapshot_fingerprint(repo.get_job_model(claimed.job_id).snapshot),
-        "a" * 64,
-        "b" * 64,
-    )
     service = SerialAttemptService(repo, authorized_target_id="mac_pilot", enabled=True)
+    identity = service.bind(claimed.job_id, "attempt_1")
     yield repo, queue, service, identity
     # Some restart tests close the initial handle deliberately. close is idempotent.
     repo.close()
@@ -413,67 +406,32 @@ def test_attempt_identifiers_reject_addresses_and_paths(setup, value):
 
 
 def test_registered_synthetic_windows_then_mac_pair_uses_one_existing_queue(tmp_path):
-    import hashlib
-
-    from PIL import Image
-
-    from src.controller.job_service import JobService
-    from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
-    from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
-
-    source = tmp_path / "prepared.png"
-    Image.new("RGB", (480, 832), "navy").save(source)
-    builder = VideoWorkflowNjrBuilder(
-        workflow_registry=DefaultWorkflowRegistryPort(), output_dir_provider=lambda: str(tmp_path)
-    )
-    form = {
-        "workflow_id": "wan22_ti2v_5b_i2v_v1",
-        "workflow_version": "1.7.0",
-        "prompt": "A paper boat drifts across a pond.",
-        "negative_prompt": "camera shake",
-        "seed": "1219",
-        "frame_count": 17,
-    }
-    frozen = builder.freeze_inputs(str(source), form)
-    records = [builder.build_job(form, frozen).njr for _ in range(2)]
     with JobRepository(tmp_path / "pair.sqlite3") as repo:
         queue = JobQueue(repository=repo)
-        submissions = JobService(queue, require_normalized_records=True)
-        submissions.auto_run_enabled = False
-        try:
-            assert submissions.submit_njrs(records) == [record.job_id for record in records]
-            for target, record in zip(("windows_pilot", "mac_pilot"), records, strict=True):
-                claimed = queue.claim_next_job()
-                assert claimed.job_id == record.job_id
-                stored = repo.get_job_model(claimed.job_id)
-                identity = AttemptIdentity(
-                    claimed.job_id,
-                    "attempt_1",
-                    target,
-                    snapshot_fingerprint(stored.snapshot),
-                    hashlib.sha256(source.read_bytes()).hexdigest(),
-                    hashlib.sha256(
-                        json.dumps(record.to_dict(), sort_keys=True).encode()
-                    ).hexdigest(),
-                )
-                lifecycle = SerialAttemptService(repo, authorized_target_id=target, enabled=True)
-                current = acknowledged(lifecycle, identity)
-                if target == "windows_pilot":
-                    assert queue.claim_next_job() is None
-                reads, publications = Mock(), Mock()
-                evidence = receipt(current)
-                reads.read_receipt.return_value = evidence
-                publications.read_validated_publication.return_value = publication(evidence)
-                assert (
-                    lifecycle.reconcile(claimed.job_id, reads, publications).action
-                    == RecoveryAction.TERMINAL
-                )
-                reads.read_receipt.assert_called_once_with(current.acknowledgement)
-                assert repo.get_job_model(claimed.job_id).snapshot == stored.snapshot
-            assert repo.count([JobStatus.COMPLETED]) == 2
-            assert queue.claim_next_job() is None
-        finally:
-            submissions.runner.stop()
+        targets = ("windows_pilot", "mac_pilot")
+        for target in targets:
+            queue.submit(pilot_job(tmp_path, target, target))
+        for target in targets:
+            claimed = queue.claim_next_job()
+            assert claimed.job_id == target
+            stored = repo.get_job_model(claimed.job_id)
+            lifecycle = SerialAttemptService(repo, authorized_target_id=target, enabled=True)
+            identity = lifecycle.bind(claimed.job_id, "attempt_1")
+            current = acknowledged(lifecycle, identity)
+            if target == "windows_pilot":
+                assert queue.claim_next_job() is None
+            reads, publications = Mock(), Mock()
+            evidence = receipt(current)
+            reads.read_receipt.return_value = evidence
+            publications.read_validated_publication.return_value = publication(evidence)
+            assert (
+                lifecycle.reconcile(claimed.job_id, reads, publications).action
+                == RecoveryAction.TERMINAL
+            )
+            reads.read_receipt.assert_called_once_with(current.acknowledgement)
+            assert repo.get_job_model(claimed.job_id).snapshot == stored.snapshot
+        assert repo.count([JobStatus.COMPLETED]) == 2
+        assert queue.claim_next_job() is None
 
 
 def test_two_collectors_commit_history_once(setup, tmp_path):

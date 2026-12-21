@@ -23,13 +23,17 @@ from src.characters.step_runs import (
     StepRunStore,
     StepView,
 )
-from src.generation_profiles.characters import Character, CharacterShelf
+from src.generation_profiles.characters import (
+    HIDDEN_NAME,
+    Character,
+    CharacterShelf,
+    hidden_in_sfw,
+)
 from src.generation_profiles.contract import ProfileError
 from src.generation_profiles.store import ProfileStoreError
 from src.gui.character_dialog import CharacterDialog
 from src.gui.theme_v2 import PRIMARY_BUTTON_STYLE
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.state.content_visibility import ContentVisibilityMode, normalize_content_visibility_mode
 
 STATE_WORDS = {
     NOT_STARTED: "not started",
@@ -41,7 +45,6 @@ STATE_WORDS = {
 }
 NONE_YET = "No characters yet. Choose New character to make the first one."
 CHOOSE_ONE = "Choose a character to see its steps."
-HIDDEN_NAME = "Hidden (adult content)"
 ERRORS = (ProfileError, ProfileStoreError, OSError)
 
 
@@ -168,9 +171,7 @@ class CharacterTrainingFrame(ttk.Frame):
         return lookup
 
     def _hidden(self, character: Character) -> bool:
-        mode = getattr(self.app_state, "content_visibility_mode", None)
-        sfw = normalize_content_visibility_mode(mode) is ContentVisibilityMode.SFW
-        return sfw and character.content != "sfw"
+        return hidden_in_sfw(character, getattr(self.app_state, "content_visibility_mode", None))
 
     def _shown_name(self, character: Character) -> str:
         return HIDDEN_NAME if self._hidden(character) else character.name

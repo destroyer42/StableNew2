@@ -32,6 +32,7 @@ from src.generation_profiles.store import (
     RecipeChanged,
     RecipeGone,
 )
+from src.state.content_visibility import ContentVisibilityMode, normalize_content_visibility_mode
 from src.utils.atomic_io import atomic_publish_bytes, atomic_publish_json
 
 SCHEMA_VERSION = 1
@@ -175,6 +176,17 @@ EDITABLE_FIELDS = frozenset(
     for item in fields(Character)
     if item.name not in ("character_id", "revision", "created_at", "schema_version")
 )
+
+
+HIDDEN_NAME = "Hidden (adult content)"
+
+
+def hidden_in_sfw(character: Character, mode: Any) -> bool:
+    """Whether SFW mode hides ``character``: a character not marked ``sfw`` is hidden when the mode is SFW. The PC tab
+    and the phone's characters section both ask this."""
+
+    sfw = normalize_content_visibility_mode(mode) is ContentVisibilityMode.SFW
+    return sfw and character.content != "sfw"
 
 
 def setup_missing(character: Character) -> tuple[str, ...]:

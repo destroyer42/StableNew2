@@ -51,3 +51,56 @@ def test_status_bar_webui_state_button_states():
         assert "disabled" not in status._launch_button.state()
     finally:
         root.destroy()
+
+
+class _StubSource:
+    def __init__(self, forge, comfy):
+        self._pair = (forge, comfy)
+        self.hints = []
+
+    def collect(self, hint=None):
+        self.hints.append(hint)
+        return self._pair
+
+
+def test_status_bar_planned_stop_shows_no_error_and_no_retry():
+    from src.controller.backend_status import BackendStatus
+
+    controller = DummyController()
+    root, status = _build_status_bar(controller)
+    try:
+        forge = BackendStatus("Forge: stopped for ComfyUI job", "gray", "planned", can_launch=True)
+        comfy = BackendStatus("ComfyUI: running", "green")
+        source = _StubSource(forge, comfy)
+        status.attach_backend_status_source(source)
+
+        status.update_webui_state(
+            "error"
+        )  # what the raw connection state says while Forge is stopped
+
+        assert source.hints == ["error"]
+        assert status.webui_panel.status_label.cget("text") == "Forge: stopped for ComfyUI job"
+        assert "disabled" not in status._launch_button.state()
+        assert "disabled" in status._retry_button.state()
+    finally:
+        root.destroy()
+
+
+def test_status_bar_real_failure_offers_launch_and_retry():
+    from src.controller.backend_status import BackendStatus
+
+    controller = DummyController()
+    root, status = _build_status_bar(controller)
+    try:
+        forge = BackendStatus(
+            "Forge: Error", "red", "did not start", is_error=True, can_launch=True, can_retry=True
+        )
+        status.attach_backend_status_source(
+            _StubSource(forge, BackendStatus("ComfyUI: stopped", "gray"))
+        )
+        status.update_webui_state("error")
+        assert status.webui_panel.status_label.cget("text") == "Forge: Error"
+        assert "disabled" not in status._launch_button.state()
+        assert "disabled" not in status._retry_button.state()
+    finally:
+        root.destroy()

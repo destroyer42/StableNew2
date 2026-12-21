@@ -41,6 +41,7 @@ export default {
     bus.on("app:refresh", sync);
     // PHONE-UX-18C: what Create > Recent lists besides pack runs (run.js notes those).
     bus.on("action:asked", ({ item, action, step }) => step === "confirm" && noteAction(item, action));
+    bus.on("flow:admitted", ({ items, action }) => items.forEach((item) => noteAction(item, action)));
     bus.on("outbox:sent", (entry, state) => entry.action && state !== "refused" && noteAction(entry, entry.action));
     bus.on("catalog:changed", (name) => {
       if (name === "packs" && ["#/create", "#/create/packs"].includes(location.hash)) route();
