@@ -32,6 +32,7 @@ from typing import Any
 from src.app.phone_control.plan import ActionRefused
 from src.app.phone_control.queue_ops import _on_ui
 from src.app.phone_control.sections_queue import running_job
+from src.gui.main_window_close import close_blocker, schedule_graceful_exit
 from src.queue.job_model import JobStatus
 from src.utils.atomic_io import atomic_write_json
 from src.utils.thread_registry import get_thread_registry
@@ -114,7 +115,7 @@ def _close(app: Any) -> dict[str, Any]:
     """Check and schedule the graceful exit in one GUI-thread call; refuse with a reason otherwise."""
 
     window = getattr(app, "main_window", None)
-    if window is None or not callable(getattr(window, "schedule_graceful_exit", None)):
+    if window is None or not callable(getattr(window, "request_graceful_exit", None)):
         raise ActionRefused("close_unavailable")
     outcome: list[str] = []
 
@@ -129,11 +130,11 @@ def _close(app: Any) -> dict[str, Any]:
         elif not status["paused"] and status["queued_count"]:
             outcome.append("queue_not_paused")
         else:
-            blocker = window.close_blocker()
+            blocker = close_blocker(window)
             if blocker:
                 outcome.append(blocker)
             else:
-                window.schedule_graceful_exit(CLOSE_REASON, CLOSE_DELAY_MS)
+                schedule_graceful_exit(window, CLOSE_REASON, CLOSE_DELAY_MS)
         # An empty outcome means the exit is scheduled.
 
     _on_ui(app, check_and_schedule)

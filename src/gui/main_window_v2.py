@@ -1637,30 +1637,6 @@ class MainWindowV2:
         self._flush_adetailer_draft()
         self._trigger_graceful_exit(reason)
 
-    def close_blocker(self) -> str | None:
-        """APP-CLOSE-CLI: why a close nobody is watching must not happen now, or ``None``. GUI thread only.
-
-        An unsaved ADetailer draft or an open dialog is a question for the owner; the unattended close never
-        answers it for them.
-        """
-
-        if self._close_in_progress or self._disposed:
-            return "already_closing"
-        if not self._flush_adetailer_draft():
-            return "draft_not_saved"
-        for child in self.root.winfo_children():
-            try:
-                if isinstance(child, tk.Toplevel) and child.winfo_viewable():
-                    return "dialog_open"
-            except tk.TclError:
-                continue
-        return None
-
-    def schedule_graceful_exit(self, reason: str, delay_ms: int = 500) -> None:
-        """Exit from the GUI loop shortly, so the caller's answer is sent first (the exit stops its endpoint)."""
-
-        self.root.after(delay_ms, lambda: self.request_graceful_exit(reason))
-
     def _trigger_graceful_exit(self, reason: str) -> None:
         if reason == "window-close" and not self._flush_adetailer_draft():
             if not messagebox.askokcancel(

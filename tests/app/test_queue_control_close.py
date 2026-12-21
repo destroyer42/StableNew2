@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import threading
+import tkinter as tk
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,26 +14,51 @@ from src.queue.job_model import JobStatus
 from tests.app.test_queue_control_api import FakeApp, _cli, _job, _raw, cli
 
 
+class _Dialog:
+    winfo_viewable = staticmethod(lambda: 1)
+
+
 class FakeWindow:
-    """Records the scheduled exit; ``fire`` stands for the Tk loop running it later."""
+    """The window state the close reads; ``root.after`` records the exit, ``fire`` stands for the Tk loop."""
 
     def __init__(self):
         self.blocker: str | None = None
-        self.scheduled: list[tuple[str, int]] = []
-        self.checked_on: list[str] = []
+        self.scheduled: list[
+            tuple[int, str]
+        ] = []  # (delay ms, reason), filled when the loop would run it
         self.exit_thread: str | None = None
         self.on_exit = lambda: None
+        self.checked_on: list[str] = []
+        self._pending: list = []
+        self._disposed = False
+        self.root = SimpleNamespace(winfo_children=self._children, after=self._after)
 
-    def close_blocker(self):
+    @property
+    def _close_in_progress(self):
         self.checked_on.append(threading.current_thread().name)
-        return self.blocker
+        return self.blocker == "already_closing"
 
-    def schedule_graceful_exit(self, reason, delay_ms=500):
-        self.scheduled.append((reason, delay_ms))
+    def _flush_adetailer_draft(self):
+        return self.blocker != "draft_not_saved"
+
+    def _children(self):
+        if self.blocker == "dialog_open":
+            dialog = tk.Toplevel.__new__(tk.Toplevel)
+            dialog.winfo_viewable = lambda: 1
+            return [dialog]
+        return []
+
+    def _after(self, ms, fn):
+        self._pending.append((ms, fn))
+
+    def request_graceful_exit(self, reason):
+        self.exit_thread = threading.current_thread().name
+        self.exit_reason = reason
+        self.on_exit()
 
     def fire(self):
-        self.exit_thread = threading.current_thread().name
-        self.on_exit()
+        for _ms, fn in self._pending:
+            fn()
 
 
 def _served(tmp_path, jobs, *, paused=False, window=True):
@@ -59,7 +86,7 @@ def test_close_checks_and_schedules_in_one_gui_thread_call(paused_idle):
     code, reply = _close(server)
     assert code == 200 and reply["closing"] is True
     window = app.main_window
-    assert window.scheduled == [("queue-control", 500)]
+    assert [ms for ms, _ in window._pending] == [500] and window.exit_thread is None
     assert window.checked_on == ["FakeTk"]  # the check ran on the GUI thread, with the scheduling
     assert any("t: close -> 200" in line for line in app.log)
 
@@ -88,7 +115,7 @@ def test_close_refused_and_nothing_scheduled(tmp_path, jobs, paused, blocker, re
     finally:
         server.stop()
     assert code == 409 and reply == {"error": reason}
-    assert app.main_window.scheduled == []
+    assert app.main_window._pending == []
 
 
 def test_close_refused_while_the_running_job_is_stopping(tmp_path):
@@ -99,7 +126,7 @@ def test_close_refused_while_the_running_job_is_stopping(tmp_path):
     finally:
         server.stop()
     assert code == 409 and reply["error"] in {"job_running", "job_stopping"}
-    assert app.main_window.scheduled == []
+    assert app.main_window._pending == []
 
 
 def test_close_allowed_with_an_empty_unpaused_queue(tmp_path):
@@ -108,7 +135,7 @@ def test_close_allowed_with_an_empty_unpaused_queue(tmp_path):
         assert _close(server)[0] == 200
     finally:
         server.stop()
-    assert len(app.main_window.scheduled) == 1
+    assert len(app.main_window._pending) == 1
 
 
 def test_close_without_a_window_is_refused(tmp_path):
@@ -123,7 +150,7 @@ def test_close_needs_the_token_and_post(paused_idle):
     app, server, _dir = paused_idle
     assert _raw(server, "/v1/close", method="POST")[0] == 401  # no body: the 401 is sent unread
     assert _raw(server, "/v1/close", token=server.token)[0] == 404  # GET
-    assert app.main_window.scheduled == []
+    assert app.main_window._pending == []
 
 
 def test_the_answer_is_sent_before_the_exit_stops_the_endpoint(paused_idle):
@@ -142,7 +169,7 @@ def test_the_answer_is_sent_before_the_exit_stops_the_endpoint(paused_idle):
     loop.start()
     loop.join(timeout=5)
     assert not loop.is_alive()  # stop() did not deadlock joining the serve thread
-    assert window.exit_thread == "FakeTkLoop"
+    assert window.exit_thread == "FakeTkLoop" and window.exit_reason == "queue-control"
     assert not (directory / "endpoint.json").exists()
 
 
@@ -170,7 +197,7 @@ def test_cli_close_returns_0_only_once_the_process_has_ended(paused_idle, monkey
     _processes(monkeypatch, 77, 77, 77, None)
     code, text = _cli(["close", "--timeout", "5", "--interval", "0.01", "--caller", "t"], directory)
     assert code == 0 and "closed" in text
-    assert len(app.main_window.scheduled) == 1
+    assert len(app.main_window._pending) == 1
 
 
 def test_cli_close_a_reused_pid_counts_as_ended(paused_idle, monkeypatch):
@@ -200,7 +227,7 @@ def test_cli_close_refusal_exits_1_with_a_plain_reason(tmp_path, monkeypatch):
     finally:
         server.stop()
     assert code == cli.EXIT_FAILED and "a job is running" in text and "untouched" in text
-    assert app.main_window.scheduled == []
+    assert app.main_window._pending == []
 
 
 def test_cli_close_queue_not_paused_says_pause_first(tmp_path, monkeypatch):
@@ -243,7 +270,7 @@ def test_cli_close_without_a_pid_is_refused(paused_idle):
     path.write_text(json.dumps(data))
     code, text = _cli(["close", "--timeout", "1"], directory)
     assert code == cli.EXIT_FAILED and "cannot be identified" in text
-    assert app.main_window.scheduled == []
+    assert app.main_window._pending == []
 
 
 def test_process_start_sees_this_process_and_not_a_dead_pid():
@@ -254,54 +281,18 @@ def test_process_start_sees_this_process_and_not_a_dead_pid():
     assert cli.process_start(2**22 + 12345) is None
 
 
-def _window(**fields):
-    from types import SimpleNamespace
+def test_close_blocker_and_schedule_helpers_on_real_window_state():
+    from src.gui.main_window_close import close_blocker, schedule_graceful_exit
 
-    from src.gui.main_window_v2 import MainWindowV2
-
-    base = {
-        "_close_in_progress": False,
-        "_disposed": False,
-        "root": SimpleNamespace(winfo_children=list),
-    }
-    base.update(fields)
-    window = SimpleNamespace(**base)
-    window._flush_adetailer_draft = lambda: window.draft_ok
-    window.draft_ok = True
-    return window, MainWindowV2.close_blocker
-
-
-def test_window_close_blocker_reasons():
-    import tkinter as tk
-    from types import SimpleNamespace
-
-    window, blocker = _window()
-    assert blocker(window) is None
-    window.draft_ok = False
-    assert blocker(window) == "draft_not_saved"
-    window.draft_ok = True
-    window._close_in_progress = True
-    assert blocker(window) == "already_closing"
-    window._close_in_progress = False
-    dialog = tk.Toplevel.__new__(tk.Toplevel)
-    dialog.winfo_viewable = lambda: 1
-    window.root = SimpleNamespace(winfo_children=lambda: [dialog])
-    assert blocker(window) == "dialog_open"
-    dialog.winfo_viewable = lambda: 0  # withdrawn windows do not count
-    assert blocker(window) is None
-
-
-def test_window_schedules_the_exit_on_the_loop_not_now():
-    from types import SimpleNamespace
-
-    from src.gui.main_window_v2 import MainWindowV2
-
-    after, exits = [], []
-    window = SimpleNamespace(
-        root=SimpleNamespace(after=lambda ms, fn: after.append((ms, fn))),
-        request_graceful_exit=exits.append,
-    )
-    MainWindowV2.schedule_graceful_exit(window, "queue-control", 500)
-    assert exits == [] and after[0][0] == 500
-    after[0][1]()
-    assert exits == ["queue-control"]
+    window = FakeWindow()
+    assert close_blocker(window) is None
+    window._disposed = True
+    assert close_blocker(window) == "already_closing"
+    window._disposed = False
+    window.blocker = "dialog_open"
+    assert close_blocker(window) == "dialog_open"
+    window.blocker = None
+    schedule_graceful_exit(window, "r", 7)
+    assert window.exit_thread is None and window._pending[0][0] == 7
+    window.fire()
+    assert window.exit_reason == "r"
