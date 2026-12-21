@@ -1,5 +1,7 @@
 # MATRIX-M0: spec, offline capability probe, plan, writer
 
+Status: open
+
 `tools/matrix/` is a tool. Nothing in `src/` imports it, and it runs no jobs, contacts no backend, touches no GPU and
 writes no batch inbox. GPU jobs run only through the idle-GPU batch inbox (MATRIX-M3, later).
 
