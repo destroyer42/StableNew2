@@ -8,8 +8,8 @@ import json
 import pytest
 
 from src.assets import AssetRegistry
-from src.assets.controlnet_structure import ControlNetEvidence, ControlNetModelOption
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
+from src.assets.controlnet_structure import ControlNetEvidence, ControlNetModelOption
 from src.conditioning.openpose_catalog import LibraryEntry, LibraryListing
 from src.gui.views.prompt_tab_frame_v2 import PromptTabFrame
 from src.gui_v2.model_policy_projection import project_model_controls
