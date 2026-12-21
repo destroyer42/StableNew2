@@ -14,7 +14,7 @@ import pytest
 
 from src.prompting.lora_syntax import compile_tag, opener_source, tag_source
 
-I = re.IGNORECASE
+IC = re.IGNORECASE
 
 PROMPTS = [
     "",
@@ -44,12 +44,12 @@ PROMPTS = [
 
 #: (module, attribute) -> (pattern text, flags) as each caller wrote it before the move.
 OLD = {
-    ("src.image_backends.comfy_qwen_image_lora", "_LORA_TAG"): (r"<\s*(?:lora|lyco)\s*:[^>]*>", I),
+    ("src.image_backends.comfy_qwen_image_lora", "_LORA_TAG"): (r"<\s*(?:lora|lyco)\s*:[^>]*>", IC),
     (
         "src.image_backends.comfy_sdxl_mapping",
         "_LORA_TAG",
-    ): (r"<\s*(?:lora|lyco)\s*:\s*([^<>:]+?)\s*(?::\s*([-+]?\d*\.?\d+)\s*)?>", I),
-    ("src.image_backends.forge_klein_lora", "_LORA_TAG"): (r"<\s*(lora|lyco)\s*:([^>]*)>", I),
+    ): (r"<\s*(?:lora|lyco)\s*:\s*([^<>:]+?)\s*(?::\s*([-+]?\d*\.?\d+)\s*)?>", IC),
+    ("src.image_backends.forge_klein_lora", "_LORA_TAG"): (r"<\s*(lora|lyco)\s*:([^>]*)>", IC),
     ("src.image_backends.forge_zimage_lora", "_LORA_TAG"): (
         r"<lora:([^<>:]+):([0-9]*\.?[0-9]+)>",
         0,
@@ -57,22 +57,22 @@ OLD = {
     (
         "src.image_backends.ideogram4_caption",
         "_FOREIGN_TOKEN",
-    ): (r"<\s*(?:lora|lyco|hypernet)\s*:|embedding\s*:", I),
+    ): (r"<\s*(?:lora|lyco|hypernet)\s*:|embedding\s*:", IC),
     ("src.prompting.prompt_intent_analyzer", "_LORA_NAME_RE"): (
         r"<\s*lora\s*:([^:>]+):([^>]+)>",
-        I,
+        IC,
     ),
     ("src.prompting.prompt_optimizer_orchestrator", "_LORA_RE"): (
         r"<\s*lora\s*:([^:>]+):([^>]+)>",
-        I,
+        IC,
     ),
-    ("src.prompting.prompt_splitter", "_LORA_PATTERN"): (r"<\s*lora\s*:[^>]+>", I),
-    ("src.prompting.sdxl_prompt_optimizer", "_LORA_TOKEN_RE"): (r"<\s*lora\s*:[^>]+>", I),
+    ("src.prompting.prompt_splitter", "_LORA_PATTERN"): (r"<\s*lora\s*:[^>]+>", IC),
+    ("src.prompting.sdxl_prompt_optimizer", "_LORA_TOKEN_RE"): (r"<\s*lora\s*:[^>]+>", IC),
     ("src.pipeline.prompt_pack_parser", "LORA_TAG_RE"): (r"<lora:([^:>]+):([^>]+)>", 0),
     ("src.utils.prompt_txt_parser", "LORA_TAG_RE"): (r"<lora:([^:>]+):([^>]+)>", 0),
-    ("src.learning.lora_composition", "_TOKEN"): (r"<\s*(?:lora|lyco)\s*:[^>]*>", I),
-    ("src.learning.lora_variant", "_LORA_TOKEN_RE"): (r"<lora:([^:>]+):([^>]+)>", I),
-    ("src.learning.lora_variant", "_LYCO_RE"): (r"<\s*lyco\s*:", I),
+    ("src.learning.lora_composition", "_TOKEN"): (r"<\s*(?:lora|lyco)\s*:[^>]*>", IC),
+    ("src.learning.lora_variant", "_LORA_TOKEN_RE"): (r"<lora:([^:>]+):([^>]+)>", IC),
+    ("src.learning.lora_variant", "_LYCO_RE"): (r"<\s*lyco\s*:", IC),
     ("src.gui.utils.lora_embedding_parser", "_BRACE_PATTERN"): (
         r"\{lora:([^:}]+)(?::([0-9.]+))?\}",
         0,
@@ -81,16 +81,16 @@ OLD = {
         r"<lora:([^:>]+)(?::([0-9.]+))?>",
         0,
     ),
-    ("src.image_backends.ideogram4_lora", "_ANY_TAG"): (r"<\s*(?:lora|lyco)\s*:[^>]*>", I),
+    ("src.image_backends.ideogram4_lora", "_ANY_TAG"): (r"<\s*(?:lora|lyco)\s*:[^>]*>", IC),
 }
 _TAG = r"<\s*(?:lora|lyco)\s*:[^>]*>"
 OLD[("src.image_backends.ideogram4_lora", "_TAG_ITEM")] = (
     rf"[ \t]*,[ \t]*{_TAG}(?=[ \t]*(?:,|$))",
-    I,
+    IC,
 )
-OLD[("src.image_backends.ideogram4_lora", "_TAG_SPACED")] = (rf"[ \t]*{_TAG}[ \t]*", I)
+OLD[("src.image_backends.ideogram4_lora", "_TAG_SPACED")] = (rf"[ \t]*{_TAG}[ \t]*", IC)
 
-_VALIDATE_OLD = (r"<\s*(?:lora|lyco|embedding|hypernet(?:work)?)\s*:(?P<body>[^>]*)", I)
+_VALIDATE_OLD = (r"<\s*(?:lora|lyco|embedding|hypernet(?:work)?)\s*:(?P<body>[^>]*)", IC)
 
 
 def _results(pattern: re.Pattern[str], text: str):
