@@ -33,6 +33,7 @@ from src.api.webui_runtime_identity import WebUIRuntimeIdentityMismatch
 from src.conditioning.openpose import SLOT_FIELD as OPENPOSE_SLOT_FIELD
 from src.conditioning.openpose import ConditioningError
 from src.config import app_config
+from src.pipeline import adetailer_character_lora as face_lora
 from src.pipeline.adetailer_checkpoint import ADetailerCheckpointSelection
 from src.pipeline.adetailer_contract import schema_issues
 from src.pipeline.adetailer_effectiveness import build_effectiveness, response_infotexts
@@ -1800,7 +1801,6 @@ class Pipeline:
         # Import fallback tracking helper
         from src.utils.config_helpers import get_with_fallback_warning
 
-        # DEBUG: Log ADetailer config received
         logger.debug(
             "ADETAILER CONFIG RECEIVED: model=%s, steps=%s, denoise=%s, cfg=%s, sampler=%s, confidence=%s",
             config.get("adetailer_model", "NOT_SET"),
@@ -1825,6 +1825,7 @@ class Pipeline:
             if adetailer_prompt or (explicit_profile and "adetailer_prompt" in config)
             else prompt
         )
+        config, final_prompt = face_lora.apply_to_face_pass(config, final_prompt, prompt)
         original_final_prompt = final_prompt
         original_final_negative = ad_neg_final
         patch_application = apply_prompt_patch(
@@ -4157,7 +4158,6 @@ class Pipeline:
             self._ensure_not_cancelled(cancel_token, "adetailer stage start")
             output_dir.mkdir(parents=True, exist_ok=True)
 
-            # DEBUG: Log what config was received
             logger.info(
                 "ADETAILER_STAGE CONFIG KEYS: %s", list(config.keys()) if config else "EMPTY"
             )
@@ -4178,7 +4178,7 @@ class Pipeline:
             # Use adetailer-specific prompts if provided, otherwise fallback to txt2img prompts
             config_positive = adetailer_cfg.get("adetailer_prompt", "").strip()
             config_negative = adetailer_cfg.get("adetailer_negative_prompt", "").strip()
-            prompt_text = config_positive if config_positive else (prompt or "")
+            prompt_text = face_lora.stage_prompt(adetailer_cfg, config_positive, prompt)
             negative_text = config_negative if config_negative else (negative_prompt or "")
             logger.debug(
                 "[adetailer/stage] config_positive='%s' config_negative='%s' using prompt='%s' negative='%s'",

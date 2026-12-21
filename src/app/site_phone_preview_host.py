@@ -31,6 +31,7 @@ from src.controller.review_batch_service import (
     prepare_review_batch,
     review_output_dir,
 )
+from src.pipeline import adetailer_character_lora
 from src.pipeline.job_models_v2 import SourceKind
 from src.pipeline.outpaint_canvas import extents_for_aspect, plan_geometry
 from src.pipeline.policy_warnings import with_pending_warnings
@@ -163,6 +164,12 @@ class PhonePreviewHost:
         config_snapshot = build_pack_config(
             draft_config, deepcopy(saved_config), stages, randomizer, overrides=command.overrides
         )
+        if command.keep_face_lora is not None:
+            face = config_snapshot.setdefault("adetailer", {})
+            if command.keep_face_lora:
+                face[adetailer_character_lora.KEY] = True
+            else:
+                face.pop(adetailer_character_lora.KEY, None)
         rows = (
             prompt_pack_rows(load_prompt_pack_document(pack.path))
             if command.row_edits or command.row_units

@@ -69,6 +69,7 @@ ADETAILER_STAGE_HELP = {
     "stage_model_override": "Optional checkpoint override for the ADetailer stage. Leave this inherited from Base Generation unless the cleanup pass needs a different specialist model.",
     "face_pass_enabled": "Turns the face correction pass on or off. Disable it when faces already look stable and you want to avoid extra processing time or unintended redraws.",
     "hand_pass_enabled": "Turns the hand correction pass on or off. It is normally on whenever ADetailer runs for newly created work; it adds processing time and can occasionally alter hands that were already correct. An explicit saved choice is always kept.",
+    "keep_character_lora": "Adds the picture's character LoRA tag(s) to the face pass prompt, with the same weight, so the face pass keeps the character's face; the face denoise is 0.3 unless you set your own. Off by default. It has no effect on Z-Image checkpoints, whose face prompt cannot carry LoRA tags.",
     "detector_model": "Chooses the detector used to find faces or hands before inpaint cleanup. Face and hand passes list only detectors of their own kind. A saved choice that is not installed is kept and flagged, never replaced.",
     "sampler": BASE_GENERATION_SETTING_HELP["sampler"],
     "scheduler": BASE_GENERATION_SETTING_HELP["scheduler"],
