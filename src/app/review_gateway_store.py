@@ -300,6 +300,12 @@ CREATE TABLE IF NOT EXISTS devices (
     enrolled_at TEXT NOT NULL, revoked_at TEXT, revocation_sent INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS device_seen (device_id TEXT PRIMARY KEY, last_seen_at TEXT NOT NULL);
+-- PHONE-UPDATE-TOGGLE: the newest change of a phone's update (``admin``) grant and whether the gateway has it. A table
+-- of its own, so an app from before it can still write ``devices``. ``seq`` rises with each change of that phone.
+CREATE TABLE IF NOT EXISTS device_grants (
+    device_id TEXT PRIMARY KEY, admin INTEGER NOT NULL, seq INTEGER NOT NULL, changed_at TEXT NOT NULL,
+    sent INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS discards (
     library_id TEXT NOT NULL, sha256 TEXT NOT NULL, rel_path TEXT NOT NULL, record_id TEXT NOT NULL,
     PRIMARY KEY (library_id, sha256)
@@ -1011,6 +1017,53 @@ class SyncLedger:
                 "UPDATE devices SET scopes = ? WHERE device_id = ?", (json.dumps(scopes), device_id)
             )
             return True
+
+    def set_device_admin(self, device_id: str, allowed: bool, at: str) -> bool:
+        """PHONE-UPDATE-TOGGLE: grant or withdraw one phone's update (``admin``) scope here, at once, and owe the
+        gateway the change. Refused (``False``) for a revoked or unknown phone; its other scopes are untouched."""
+
+        with self._transaction() as db:
+            row = db.execute(
+                "SELECT scopes FROM devices WHERE device_id = ? AND revoked_at IS NULL",
+                (device_id,),
+            ).fetchone()
+            if row is None:
+                return False
+            scopes = [scope for scope in json.loads(row["scopes"]) if scope != "admin"]
+            if allowed:
+                scopes.append("admin")
+            db.execute(
+                "UPDATE devices SET scopes = ? WHERE device_id = ?", (json.dumps(scopes), device_id)
+            )
+            db.execute(
+                "INSERT INTO device_grants VALUES (?, ?, 1, ?, 0) ON CONFLICT(device_id) DO UPDATE SET"
+                " admin = excluded.admin, seq = device_grants.seq + 1, changed_at = excluded.changed_at,"
+                " sent = 0",
+                (device_id, int(bool(allowed)), at),
+            )
+            return True
+
+    def unsent_grants(self) -> list[tuple[str, bool, int, str]]:
+        """``(device_id, admin, seq, changed_at)`` of grant changes the gateway has not acknowledged; never one of a
+        revoked phone (its revocation is what the gateway is owed)."""
+
+        rows = self._read(
+            "SELECT device_grants.* FROM device_grants JOIN devices USING (device_id)"
+            " WHERE device_grants.sent = 0 AND devices.revoked_at IS NULL ORDER BY device_grants.changed_at"
+        )
+        return [
+            (str(row["device_id"]), bool(row["admin"]), int(row["seq"]), str(row["changed_at"]))
+            for row in rows
+        ]
+
+    def mark_grant_sent(self, device_id: str, seq: int) -> None:
+        """The gateway answered change ``seq``; a newer change made meanwhile stays owed."""
+
+        with self._transaction() as db:
+            db.execute(
+                "UPDATE device_grants SET sent = 1 WHERE device_id = ? AND seq = ?",
+                (device_id, seq),
+            )
 
     def revoke_device(self, device_id: str, at: str) -> bool:
         with self._transaction() as db:
