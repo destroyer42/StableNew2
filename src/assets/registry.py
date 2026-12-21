@@ -310,14 +310,9 @@ class AssetRegistry:
     def __init__(
         self, webui_root: Path | str | None = None, *, cache_path: Path | str | None = None
     ) -> None:
-        configured = os.environ.get("STABLENEW_WEBUI_ROOT", "")
-        if webui_root is None and not configured:
-            from src.config.app_config import STABLENEW_WEBUI_ROOT
+        from src.config.webui_root import resolve_webui_root
 
-            configured = STABLENEW_WEBUI_ROOT
-        self.webui_root = (
-            Path(webui_root or configured).expanduser() if webui_root or configured else None
-        )
+        self.webui_root = resolve_webui_root(webui_root)
         self.cache_path = Path(cache_path) if cache_path else workspace_paths.asset_registry_cache()
         self._entries: dict[str, dict[str, Any]] = {}
         #: Alias cache keys (an unresolved path) re-keyed by the current refresh: alias -> resolved key.

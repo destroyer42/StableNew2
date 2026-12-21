@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -10,6 +9,7 @@ from typing import Any
 
 from src.api.client import SDWebUIClient
 from src.assets.picker_compatibility import PickerEvidence
+from src.config.webui_root import resolve_webui_root
 from src.utils.webui_resource_names import normalize_vae_config_value
 
 
@@ -50,10 +50,9 @@ class WebUIResourceService:
         webui_root: str | None = None,
     ):
         self.client = SDWebUIClient() if client is DEFAULT_CLIENT else client
-        self.webui_root = webui_root or os.environ.get(
-            "STABLENEW_WEBUI_ROOT", "stable-diffusion-webui"
-        )
-        self.root_path = Path(self.webui_root or "stable-diffusion-webui")
+        resolved = resolve_webui_root(webui_root)
+        self.root_path = resolved if resolved is not None else Path("stable-diffusion-webui")
+        self.webui_root = str(self.root_path)
 
     def list_models(self) -> list[WebUIResource]:
         # Filesystem-only mode (explicit client=None): never touch a client
