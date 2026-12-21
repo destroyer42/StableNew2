@@ -15,6 +15,8 @@ from src.config.style_lora_config import (
     get_style_lora_definition,
     load_style_lora_definitions,
 )
+from src.image_backends.forge_klein_lora import KleinLoraStatus, LoraResolver, RegistryLoraResolver
+from src.image_backends.sdxl_lora_fit import SDXL_RULE
 from src.utils.lora_scanner import LoRAScanner, get_lora_scanner
 
 logger = logging.getLogger(__name__)
@@ -117,12 +119,14 @@ class StyleLoRAManager:
         *,
         catalog_path: str | Path = DEFAULT_STYLE_LORA_CATALOG_PATH,
         webui_root: str | Path | None = STABLENEW_WEBUI_ROOT,
+        family_resolver: LoraResolver | None = None,
     ) -> None:
         self._catalog_path = Path(catalog_path)
         self._webui_root = Path(webui_root) if webui_root else None
         self._definitions: list[StyleLoRADefinition] | None = None
         self._scanner: LoRAScanner | None = None
         self._scanner_ready = False
+        self._family_resolver = family_resolver
 
     def list_styles(self) -> list[StyleLoRADefinition]:
         return list(self._load_definitions())
@@ -162,6 +166,10 @@ class StyleLoRAManager:
                 warning=(f"Style LoRA '{style_id}' is not defined in {self._catalog_path}."),
             )
 
+        metadata_family, metadata_note = self._family_from_metadata(definition)
+        hand_set = tuple(definition.compatible_model_families)
+        # A hand-set catalog entry wins; the LoRA's own metadata only fills an empty one and otherwise only warns.
+        families = hand_set or ((metadata_family,) if metadata_family else ())
         resolved = ResolvedStyleLoRA(
             style_id=definition.style_id,
             display_name=definition.display_name,
@@ -169,11 +177,11 @@ class StyleLoRAManager:
             lora_name=definition.lora_name,
             weight=_normalize_weight(payload.get("weight"), default=definition.weight),
             file_path=definition.file_path,
-            compatible_model_families=definition.compatible_model_families,
+            compatible_model_families=families,
             notes=definition.notes,
         )
 
-        model_warning = self._validate_model_compatibility(definition, base_model)
+        model_warning = self._validate_model_compatibility(families, definition, base_model)
         if model_warning:
             return replace(
                 resolved,
@@ -191,7 +199,62 @@ class StyleLoRAManager:
                 warning=availability_warning,
             )
 
+        conflict = self._metadata_conflict(definition, hand_set, metadata_family, metadata_note)
+        if conflict:
+            logger.warning("[StyleLoRA] %s", conflict)
+            return replace(resolved, warning=conflict)
         return resolved
+
+    def _family_from_metadata(self, definition: StyleLoRADefinition) -> tuple[str | None, str]:
+        """``("sdxl", "")`` when the LoRA's own metadata names SDXL; ``(None, note)`` when it names another family.
+
+        File names never decide: a file that says nothing, or is not in the registry, gives ``(None, "")``.
+        """
+
+        resolver = self._get_family_resolver()
+        if resolver is None or not definition.lora_name:
+            return None, ""
+        try:
+            decision = resolver(definition.lora_name)
+        except (OSError, ValueError, KeyError) as exc:  # unreadable evidence is absent evidence
+            logger.debug("Style LoRA metadata unreadable for '%s': %s", definition.lora_name, exc)
+            return None, ""
+        if decision.status is KleinLoraStatus.COMPATIBLE:
+            return "sdxl", ""
+        if decision.status in (KleinLoraStatus.INCOMPATIBLE, KleinLoraStatus.CONFLICTING):
+            return None, decision.reason
+        return None, ""
+
+    def _get_family_resolver(self) -> LoraResolver | None:
+        if self._family_resolver is None and self._webui_root is not None:
+            from src.assets import AssetRegistry
+
+            self._family_resolver = RegistryLoraResolver(
+                AssetRegistry(self._webui_root), rule=SDXL_RULE
+            )
+        return self._family_resolver
+
+    @staticmethod
+    def _metadata_conflict(
+        definition: StyleLoRADefinition,
+        hand_set: tuple[str, ...],
+        metadata_family: str | None,
+        metadata_note: str,
+    ) -> str | None:
+        if not hand_set:
+            return None
+        allowed = ", ".join(hand_set)
+        if metadata_family and metadata_family not in hand_set:
+            return (
+                f"Style LoRA '{definition.display_name}' is set to {allowed} in the style catalog, but the "
+                f"LoRA's own metadata says {metadata_family}. The catalog setting is kept."
+            )
+        if metadata_note and "sdxl" in hand_set:
+            return (
+                f"Style LoRA '{definition.display_name}' is set to {allowed} in the style catalog, but the "
+                f"LoRA's own metadata says otherwise ({metadata_note}). The catalog setting is kept."
+            )
+        return None
 
     def _load_definitions(self) -> list[StyleLoRADefinition]:
         if self._definitions is not None:
@@ -205,17 +268,18 @@ class StyleLoRAManager:
 
     def _validate_model_compatibility(
         self,
+        families: tuple[str, ...],
         definition: StyleLoRADefinition,
         base_model: str | None,
     ) -> str | None:
-        if not definition.compatible_model_families:
+        if not families:
             return None
         resolved_family = _infer_model_family(base_model)
         if not resolved_family:
             return None
-        if resolved_family in definition.compatible_model_families:
+        if resolved_family in families:
             return None
-        allowed = ", ".join(definition.compatible_model_families)
+        allowed = ", ".join(families)
         return (
             f"Style LoRA '{definition.display_name}' targets {allowed}, but the current base model "
             f"looks like {resolved_family}. StableNew skipped the style LoRA to avoid a mismatch."
