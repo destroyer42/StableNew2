@@ -888,6 +888,7 @@ class PipelineRunner:
         log_fn: Callable[[str], None] | None = None,
         run_plan: Any | None = None,
         checkpoint_callback: Callable[[str, list[str], dict[str, Any] | None], None] | None = None,
+        *, serial_handler: Callable[[NormalizedJobRecord], PipelineRunResult] | None = None,
     ) -> PipelineRunResult:
         """
         Execute the pipeline using a NormalizedJobRecord (NJR-only, v2.6+ contract).
@@ -907,6 +908,11 @@ class PipelineRunner:
         # Retired secondary motion is refused the same way, so a job queued before the retirement fails typed.
         require_secondary_motion_not_enabled(njr)
         plan = build_run_plan_from_njr(njr)
+        from src.queue.serial_attempt import targeted
+        if targeted(njr):
+            if serial_handler is None or [job.stage_name for job in plan.jobs] != ["video_workflow"]:
+                raise ValueError("External target requires the serial queue handler")
+            return serial_handler(njr)
         image_backend_id = self._resolve_image_backend_id(
             njr, [job.stage_name for job in plan.jobs]
         )
@@ -1883,14 +1889,6 @@ class PipelineRunner:
         """Toggle passive learning record emission."""
 
         self._learning_enabled = bool(enabled)
-
-    # Legacy controller config-based execution paths removed per v2.6 contract.
-    # See build_run_plan_from_njr() + run_njr() for canonical NJR-only execution.
-
-    # Note: canonical NJR entrypoint defined earlier in this module. Do not define
-    # a secondary run_njr conversion path that converts NJR -> legacy config.
-
-    pass
 
     def _emit_learning_record(
         self, config: Any, run_result: PipelineRunResult

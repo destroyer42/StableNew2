@@ -64,14 +64,17 @@ def reconcile_serial_attempts(queue: JobQueue, adapters: SerialRecoveryAdapters 
     service = SerialAttemptService(
         queue.repository, authorized_target_id=adapters.authorized_target_id, enabled=True
     )
-    with queue.repository.defer_emissions(), queue._transition_lock:
-        refresh_serial_projection(queue)
+    with queue.repository.defer_emissions():
+        with queue._transition_lock:
+            refresh_serial_projection(queue)
+            pending = queue._serial_attempt_ids
         try:
-            for job_id in sorted(queue._serial_attempt_ids):
+            for job_id in sorted(pending):
                 try:
                     service.reconcile(job_id, adapters.receipts, adapters.publications)
                 except (AttemptConflict, OSError, TypeError, ValueError, sqlite3.Error):
                     logger.exception("Serial attempt %s remains held for recovery", job_id)
         finally:
-            refresh_serial_projection(queue)
+            with queue._transition_lock:
+                refresh_serial_projection(queue)
     queue._notify_state_listeners()

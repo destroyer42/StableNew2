@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from src.controller.job_history_service import JobHistoryService
     from src.controller.job_service import JobService
     from src.queue.serial_attempt_runtime import SerialRecoveryAdapters
+    from src.services.serial_pilot import SerialPilot
 
 
 class RuntimeCompositionError(RuntimeError):
@@ -74,6 +75,7 @@ def build_queue_stack(
     on_status_change: Callable[[Job, JobStatus], None],
     poll_interval: float,
     serial_recovery: SerialRecoveryAdapters | None = None,
+    serial_pilot: SerialPilot | None = None,
 ) -> tuple[JobRepository, JobQueue, SingleNodeJobRunner]:
     """Complete the repository, queue and runner triple, building only what was not supplied.
 
@@ -96,11 +98,17 @@ def build_queue_stack(
         raise RuntimeCompositionError("Recovery requires the queue's authoritative repository")
     if serial_recovery is not None and serial_recovery.enabled and runner is not None:
         raise RuntimeCompositionError("Serial recovery must precede runner construction")
+    if serial_pilot is not None and serial_pilot.enabled is True:
+        if runner is not None or serial_recovery is not None:
+            raise RuntimeCompositionError("Serial pilot requires a single recovery owner")
+        queue.serial_pilot = serial_pilot
     reconcile_serial_attempts(queue, serial_recovery)
     if runner is None:
         runner = SingleNodeJobRunner(
             queue, run_callable, poll_interval=poll_interval, on_status_change=on_status_change
         )
+    if queue.serial_pilot is not None:
+        runner.reconcile_serial()
     return repository, queue, runner
 
 

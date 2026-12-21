@@ -1,0 +1,195 @@
+"""Opt-in PC composition for one synthetic Mac attempt on the existing Windows worker."""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+from uuid import uuid4
+
+from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.pipeline.policy_warnings import accepted_warning_keys
+from src.queue.job_model import Job, JobStatus
+from src.queue.serial_attempt import AttemptConflict, AttemptState
+from src.queue.serial_attempt_repository import owns_serial_attempt, read_binding_snapshot
+from src.queue.serial_attempt_runtime import (
+    SerialRecoveryAdapters,
+    reconcile_serial_attempts,
+    refresh_serial_projection,
+)
+from src.services.serial_attempt_service import SerialAttemptService
+from src.utils.njr_identity import snapshot_envelope, snapshot_fingerprint
+from src.video.serial_attempt_binding import fixture_output_prefix, fixture_payload
+from src.video.serial_mac_forward import MacApproval, MacDispatchForward, MacLinkHold
+from src.video.serial_mac_link import SerialMacLink
+from src.video.serial_preview import (
+    CONSENT,
+    PREPARED,
+    TARGET,
+    SerialPreview,
+    build_preview,
+    consent,
+)
+from src.video.serial_result_collector import SerialResultCollector
+from src.video.serial_result_contract import PilotResultContract
+
+if TYPE_CHECKING:
+    from src.controller.job_service import JobService
+    from src.pipeline.pipeline_runner import PipelineRunner, PipelineRunResult
+    from src.queue.job_queue import JobQueue
+    from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class SerialPilot:
+    """Trusted dependencies only. Never discover a target or use the Windows Comfy client."""
+
+    pipeline: PipelineRunner
+    builder: VideoWorkflowNjrBuilder
+    approval: MacApproval
+    forward: MacDispatchForward
+    staging_root: Path
+    output_root: Path
+    enabled: bool = False
+    clock: Callable[[], float] = time.monotonic
+
+    def preview(self) -> SerialPreview:
+        if self.enabled is not True:
+            raise AttemptConflict("Mac pilot disabled")
+        return build_preview(self.builder, self.staging_root, self.approval)
+
+    def accepts(self, record: NormalizedJobRecord) -> bool:
+        return (
+            self.enabled is True
+            and record.extra_metadata.get(CONSENT) == consent(self.approval, record.job_id)
+            and ("serial_synthetic_mac", TARGET) in accepted_warning_keys(record.extra_metadata)
+        )
+
+    def authorizes(self, preview: SerialPreview, record: NormalizedJobRecord) -> bool:
+        return type(preview) is SerialPreview and preview.record is record and self.accepts(record)
+
+    def queue_preview(
+        self, service: JobService, preview: SerialPreview, *, confirmed: bool
+    ) -> list[str]:
+        if confirmed is not True or service.job_queue.serial_pilot is not self:
+            raise AttemptConflict("Queue requires the PC pilot summary")
+        return service.submit_njrs([preview.record], serial_preview=preview)
+
+    def execute(self, queue: JobQueue, job: Job, stopping: Callable[[], bool]) -> None:
+        """The queue invokes run_njr exactly once. A pending attempt has no generic runner result."""
+        from src.pipeline.pipeline_runner import PipelineRunResult
+
+        def handler(record: NormalizedJobRecord) -> PipelineRunResult:
+            if not self.accepts(record) or stopping():
+                raise MacLinkHold("Mac pilot unavailable")
+            service = SerialAttemptService(
+                queue.repository, authorized_target_id=TARGET, enabled=True
+            )
+            snapshot = read_binding_snapshot(queue.repository, job.job_id)
+            identity, graph = fixture_payload(snapshot, job.job_id, uuid4().hex, TARGET)
+            if (
+                snapshot_fingerprint(snapshot_envelope(record.job_id, record.to_dict()))
+                != identity.njr_fingerprint
+            ):
+                raise AttemptConflict("Runner record differs from durable admission")
+            link = SerialMacLink(
+                service, identity, self.approval, self.forward, enabled=True, clock=self.clock
+            )
+            service.begin(identity)
+            with queue._transition_lock:
+                refresh_serial_projection(queue)
+            link.dispatch(self.forward, graph, PREPARED, stopping=stopping)
+            self.recover(queue, job.job_id, stopping, link=link)
+            row = queue.repository.get_job_model(job.job_id)
+            if row is None or row.status == JobStatus.RUNNING:
+                raise MacLinkHold("Awaiting exact Mac evidence")
+            return PipelineRunResult(
+                row.job_id,
+                row.status == JobStatus.COMPLETED,
+                row.error_message,
+                (row.result or {}).get("artifacts", []),
+                [],
+            )
+
+        if job._normalized_record is None:
+            raise AttemptConflict("Missing frozen pilot job")
+        self.pipeline.run_njr(job._normalized_record, job._cancel_token, serial_handler=handler)
+
+    def recover(
+        self,
+        queue: JobQueue,
+        job_id: str,
+        stopping: Callable[[], bool],
+        *,
+        link: SerialMacLink | None = None,
+    ) -> None:
+        """One bounded evidence pass. No reservation, submission or local runtime transition."""
+        service = SerialAttemptService(queue.repository, authorized_target_id=TARGET, enabled=True)
+        attempt = service.recovery(job_id).attempt
+        ack = attempt.acknowledgement
+        if not ack or stopping():
+            return
+        row = queue.repository.get_job_model(job_id)
+        if (
+            row is None
+            or row._normalized_record is None
+            or not self.accepts(row._normalized_record)
+        ):
+            raise MacLinkHold("Original Mac approval required")
+        identity = attempt.identity
+        link = link or SerialMacLink(
+            service, identity, self.approval, self.forward, enabled=True, clock=self.clock
+        )
+        collector = SerialResultCollector(
+            PilotResultContract(ack, fixture_output_prefix(job_id, identity.attempt_id)),
+            staging_root=self.staging_root,
+            output_root=self.output_root,
+        )
+        adapters = SerialRecoveryAdapters(TARGET, link, collector, enabled=True)
+        # Resolve a failed receipt or an existing validated publication first.
+        reconcile_serial_attempts(queue, adapters)
+        current = service.recovery(job_id).attempt
+        if current.state != AttemptState.RECEIPT_READY or stopping():
+            return
+        if current.receipt is None or current.receipt.outcome.value != "succeeded":
+            return
+        if attempt.receipt is not None and link.read_receipt(ack) != current.receipt:
+            raise MacLinkHold("Pinned receipt unavailable")
+        collector.collect(current, current.receipt, link.frame_evidence(), link)
+        reconcile_serial_attempts(queue, adapters)
+
+
+def settle_serial(
+    queue: JobQueue, job: Job, stopping: Callable[[], bool], *, recovery: bool = False
+) -> None:
+    """Contain errors at the ownership boundary. Never feed them to local retry or outage policy."""
+    pilot = queue.serial_pilot
+    try:
+        if not isinstance(pilot, SerialPilot) or pilot.enabled is not True:
+            raise AttemptConflict("Pilot disabled")
+        if recovery:
+            pilot.recover(queue, job.job_id, stopping)
+        else:
+            pilot.execute(queue, job, stopping)
+    except (OSError, RuntimeError, ValueError, TypeError, EOFError, sqlite3.Error):
+        # Do not include remote text, paths or payloads in the log or History.
+        if not recovery and not owns_serial_attempt(queue.repository, job.job_id):
+            queue.publish_result(
+                job.job_id,
+                status=JobStatus.FAILED,
+                result={"success": False},
+                stage_checkpoints=[],
+                error_message="Synthetic Mac admission changed before dispatch",
+            )
+        else:
+            logger.warning("Serial attempt %s remains held for reconciliation", job.job_id)
+    finally:
+        with queue._transition_lock:
+            refresh_serial_projection(queue)
+        queue._notify_state_listeners()

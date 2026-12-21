@@ -264,7 +264,7 @@ offline, idempotent, and conflict-reporting. There is no live JSON fallback afte
 cutover. Legacy files remain untouched until import validation succeeds, then
 are retained as recoverable backups according to the migration runbook.
 
-### 5.1 Disabled serial external-attempt pilot (VIDEO-ADAPT-150A–E)
+### 5.1 Disabled serial external-attempt pilot (VIDEO-ADAPT-150A–F)
 
 Rob approved a serial Windows + explicitly targeted Mac pilot on 2026-12-19:
 Windows remains sole queue, SQLite, History and final media owner; one render
@@ -278,7 +278,7 @@ The foundation is an additive, versioned `serial_attempt` in existing job
 execution metadata. Its immutable identity binds job, attempt, target alias,
 NJR fingerprint, prepared-input and request digests. A revision fence guards
 writes in the repository transaction. Dispatch intent is durable before any
-future submission; unknown outcomes never return to dispatch. Acknowledgement
+submission; unknown outcomes never return to dispatch. Acknowledgement
 pins the prompt ID. Pending attempts retain the single slot across close and
 restart; generic lifecycle writes cannot requeue, cancel or publish them.
 Recovery preserves their RUNNING row before ordinary interrupted-job recovery.
@@ -288,10 +288,15 @@ result and History together; repeated completion does not rewrite History.
 No new table, job status, scheduler, endpoint, credential or process authority.
 
 `SerialAttemptService` and `SerialMacLink` require explicit construction and
-opt-in. Ordinary jobs stay local. The synthetic binding, collector and recovery
-seams have no production Mac caller. The link only checks readiness and reads
-bounded receipts and validated, output-relative frames for the durable prompt.
-It has no submit, live connector, credentials, process control or settings.
+opt-in. Only an injected PC preview can admit the fixed synthetic job.
+Queue accepts the displayed warnings and freezes the target and approval digest.
+The existing worker enters `run_njr` before local runtime preparation. Only
+the winner of the durable intent transition can send the verified graph and
+synthetic bytes once. A complete matching acknowledgement pins the prompt.
+The worker reads bounded receipts and frames and uses the Windows collector.
+Startup and explicit recheck are read-only toward the Mac. Pending work fences
+older writable opens through the existing repository version check. Ordinary
+jobs stay local. No live connector, credentials, process control or settings.
 
 The trusted connector must attest the actual channel, strict SSH host-key pin,
 both loopback sockets and exact Mac target independently of response data.
