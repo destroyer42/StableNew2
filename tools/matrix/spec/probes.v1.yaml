@@ -1,0 +1,1109 @@
+# MATRIX-M0 spec v1. Edit by hand; bump `version` when a rule changes. Schema: probes.schema.json
+spec: matrix.probes
+version: 1
+owner_decisions:
+- id: ltx25_owner_decision
+  status: open
+  text: LTX-2.5 cells stay needs_owner until the owner decides what to test (owner default, 21 Dec 2026).
+probes:
+- id: sdxl.txt2img
+  family: sdxl
+  feature: txt2img
+  intent: &id001
+    mode: txt2img
+  checks: &id002
+  - output_exists
+  - metadata_matches_intent
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - checkpoint_family_absent
+  needs_owner_when:
+  - ledger_hold
+  ledger_ids:
+  - IMG-Q0.sdxl-forge-baseline
+  - IMG-Q1.sdxl-family
+- id: sdxl.img2img
+  family: sdxl
+  feature: img2img
+  intent: &id003
+    mode: img2img
+    needs: source_picture
+  checks: &id004
+  - output_exists
+  - metadata_matches_intent
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - checkpoint_family_absent
+  needs_owner_when:
+  - ledger_hold
+- id: sdxl.negative_prompt
+  family: sdxl
+  feature: negative_prompt
+  intent: &id005
+    mode: txt2img
+    negative_prompt: true
+  checks: &id006
+  - output_exists
+  - metadata_matches_intent
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - checkpoint_family_absent
+  needs_owner_when:
+  - ledger_hold
+- id: sdxl.lora
+  family: sdxl
+  feature: lora
+  intent: &id007
+    mode: txt2img
+    lora: one installed LoRA of the family
+  checks: &id008
+  - output_exists
+  - metadata_matches_intent
+  - lora_recorded
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - checkpoint_family_absent
+  - lora_absent
+  needs_owner_when:
+  - ledger_hold
+- id: sdxl.hires
+  family: sdxl
+  feature: hires
+  intent: &id009
+    mode: txt2img
+    hires: true
+  checks: &id010
+  - output_exists
+  - metadata_matches_intent
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - checkpoint_family_absent
+  needs_owner_when:
+  - ledger_hold
+- id: sdxl.adetailer
+  family: sdxl
+  feature: adetailer
+  intent: &id011
+    mode: txt2img
+    adetailer: true
+  checks: &id012
+  - output_exists
+  - metadata_matches_intent
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - checkpoint_family_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: adetailer
+  ledger_ids:
+  - IMG-Q2.adetailer-face
+- id: sdxl.upscale
+  family: sdxl
+  feature: upscale
+  intent: &id013
+    mode: txt2img
+    upscale: true
+  checks: &id014
+  - output_exists
+  - metadata_matches_intent
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - checkpoint_family_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: upscaler
+  ledger_ids:
+  - IMG-Q2.upscale
+- id: flux1.txt2img
+  family: flux1
+  feature: txt2img
+  intent: *id001
+  checks: *id002
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux1.img2img
+  family: flux1
+  feature: img2img
+  intent: *id003
+  checks: *id004
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux1.negative_prompt
+  family: flux1
+  feature: negative_prompt
+  intent: *id005
+  checks: *id006
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux1.lora
+  family: flux1
+  feature: lora
+  intent: *id007
+  checks: *id008
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - lora_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux1.hires
+  family: flux1
+  feature: hires
+  intent: *id009
+  checks: *id010
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux1.adetailer
+  family: flux1
+  feature: adetailer
+  intent: *id011
+  checks: *id012
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: adetailer
+- id: flux1.upscale
+  family: flux1
+  feature: upscale
+  intent: *id013
+  checks: *id014
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: upscaler
+- id: z_image.txt2img
+  family: z_image
+  feature: txt2img
+  intent: *id001
+  checks: *id002
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+  ledger_ids:
+  - IMG-Q1.zimage-turbo-fp8
+- id: z_image.img2img
+  family: z_image
+  feature: img2img
+  intent: *id003
+  checks: *id004
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: z_image.negative_prompt
+  family: z_image
+  feature: negative_prompt
+  intent: *id005
+  checks: *id006
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: z_image.lora
+  family: z_image
+  feature: lora
+  intent: *id007
+  checks: *id008
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - lora_absent
+  needs_owner_when:
+  - ledger_hold
+- id: z_image.hires
+  family: z_image
+  feature: hires
+  intent: *id009
+  checks: *id010
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: z_image.adetailer
+  family: z_image
+  feature: adetailer
+  intent: *id011
+  checks: *id012
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: adetailer
+- id: z_image.upscale
+  family: z_image
+  feature: upscale
+  intent: *id013
+  checks: *id014
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: upscaler
+- id: ideogram4.txt2img
+  family: ideogram4
+  feature: txt2img
+  intent: *id001
+  checks: *id002
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+  ledger_ids:
+  - IMG-Q4.ideogram4-diffusers
+- id: ideogram4.img2img
+  family: ideogram4
+  feature: img2img
+  intent: *id003
+  checks: *id004
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram4.negative_prompt
+  family: ideogram4
+  feature: negative_prompt
+  intent: *id005
+  checks: *id006
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram4.lora
+  family: ideogram4
+  feature: lora
+  intent: *id007
+  checks: *id008
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - lora_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram4.hires
+  family: ideogram4
+  feature: hires
+  intent: *id009
+  checks: *id010
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram4.adetailer
+  family: ideogram4
+  feature: adetailer
+  intent: *id011
+  checks: *id012
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: adetailer
+- id: ideogram4.upscale
+  family: ideogram4
+  feature: upscale
+  intent: *id013
+  checks: *id014
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: upscaler
+- id: ideogram46.txt2img
+  family: ideogram46
+  feature: txt2img
+  intent: *id001
+  checks: *id002
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram46.img2img
+  family: ideogram46
+  feature: img2img
+  intent: *id003
+  checks: *id004
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram46.negative_prompt
+  family: ideogram46
+  feature: negative_prompt
+  intent: *id005
+  checks: *id006
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram46.lora
+  family: ideogram46
+  feature: lora
+  intent: *id007
+  checks: *id008
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - lora_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram46.hires
+  family: ideogram46
+  feature: hires
+  intent: *id009
+  checks: *id010
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ideogram46.adetailer
+  family: ideogram46
+  feature: adetailer
+  intent: *id011
+  checks: *id012
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: adetailer
+- id: ideogram46.upscale
+  family: ideogram46
+  feature: upscale
+  intent: *id013
+  checks: *id014
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: upscaler
+- id: flux2_klein.txt2img
+  family: flux2_klein
+  feature: txt2img
+  intent: *id001
+  checks: *id002
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+  ledger_ids:
+  - IMG-Q1.klein-4b-fp8
+- id: flux2_klein.img2img
+  family: flux2_klein
+  feature: img2img
+  intent: *id003
+  checks: *id004
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux2_klein.negative_prompt
+  family: flux2_klein
+  feature: negative_prompt
+  intent: *id005
+  checks: *id006
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux2_klein.lora
+  family: flux2_klein
+  feature: lora
+  intent: *id007
+  checks: *id008
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - lora_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux2_klein.hires
+  family: flux2_klein
+  feature: hires
+  intent: *id009
+  checks: *id010
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: flux2_klein.adetailer
+  family: flux2_klein
+  feature: adetailer
+  intent: *id011
+  checks: *id012
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: adetailer
+- id: flux2_klein.upscale
+  family: flux2_klein
+  feature: upscale
+  intent: *id013
+  checks: *id014
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: upscaler
+- id: qwen_image.txt2img
+  family: qwen_image
+  feature: txt2img
+  intent: *id001
+  checks: *id002
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+  ledger_ids:
+  - IMG-Q1.qwen-image
+- id: qwen_image.img2img
+  family: qwen_image
+  feature: img2img
+  intent: *id003
+  checks: *id004
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: qwen_image.negative_prompt
+  family: qwen_image
+  feature: negative_prompt
+  intent: *id005
+  checks: *id006
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: qwen_image.lora
+  family: qwen_image
+  feature: lora
+  intent: *id007
+  checks: *id008
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - lora_absent
+  needs_owner_when:
+  - ledger_hold
+- id: qwen_image.hires
+  family: qwen_image
+  feature: hires
+  intent: *id009
+  checks: *id010
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: qwen_image.adetailer
+  family: qwen_image
+  feature: adetailer
+  intent: *id011
+  checks: *id012
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: adetailer
+- id: qwen_image.upscale
+  family: qwen_image
+  feature: upscale
+  intent: *id013
+  checks: *id014
+  refused_when:
+  - profile_refusal
+  - policy_unsupported
+  - mode_not_qualified
+  - ledger_no_go
+  missing_when:
+  - profile_files_absent
+  - asset_kind_absent
+  needs_owner_when:
+  - ledger_hold
+  needs_asset_kind: upscaler
+- id: wan22_a14b.i2v
+  family: wan22_a14b
+  feature: i2v
+  intent: &id015
+    task: animate
+  checks: &id016
+  - output_exists
+  - frame_count
+  - metadata_matches_intent
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+  ledger_ids:
+  - VID-Q4.wan22-i2v-a14b-4step-1.0.0
+- id: wan22_a14b.flf
+  family: wan22_a14b
+  feature: flf
+  intent: &id017
+    task: between_images
+  checks: &id018
+  - output_exists
+  - frame_count
+  - metadata_matches_intent
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan22_a14b.driver
+  family: wan22_a14b
+  feature: driver
+  intent: &id019
+    task: follow_clip
+  checks: &id020
+  - output_exists
+  - frame_count
+  - metadata_matches_intent
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan22_a14b.lora
+  family: wan22_a14b
+  feature: lora
+  intent: &id021
+    task: animate
+    lora: one installed LoRA of the family
+  checks: &id022
+  - output_exists
+  - metadata_matches_intent
+  - lora_recorded
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  - lora_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan22_a14b.audio
+  family: wan22_a14b
+  feature: audio
+  intent: &id023
+    task: animate
+    audio: true
+  checks: &id024
+  - output_exists
+  - audio_stream_present
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan22_5b.i2v
+  family: wan22_5b
+  feature: i2v
+  intent: *id015
+  checks: *id016
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+  ledger_ids:
+  - VID-Q0.wan22-ti2v-5b-1.3.0
+- id: wan22_5b.flf
+  family: wan22_5b
+  feature: flf
+  intent: *id017
+  checks: *id018
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan22_5b.driver
+  family: wan22_5b
+  feature: driver
+  intent: *id019
+  checks: *id020
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan22_5b.lora
+  family: wan22_5b
+  feature: lora
+  intent: *id021
+  checks: *id022
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  - lora_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan22_5b.audio
+  family: wan22_5b
+  feature: audio
+  intent: *id023
+  checks: *id024
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan_animate2.i2v
+  family: wan_animate2
+  feature: i2v
+  intent: *id015
+  checks: *id016
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan_animate2.flf
+  family: wan_animate2
+  feature: flf
+  intent: *id017
+  checks: *id018
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan_animate2.driver
+  family: wan_animate2
+  feature: driver
+  intent: *id019
+  checks: *id020
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+  ledger_ids:
+  - VID-Q3.wan-animate-2
+- id: wan_animate2.lora
+  family: wan_animate2
+  feature: lora
+  intent: *id021
+  checks: *id022
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  - lora_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan_animate2.audio
+  family: wan_animate2
+  feature: audio
+  intent: *id023
+  checks: *id024
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan21.i2v
+  family: wan21
+  feature: i2v
+  intent: *id015
+  checks: *id016
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan21.flf
+  family: wan21
+  feature: flf
+  intent: *id017
+  checks: *id018
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan21.driver
+  family: wan21
+  feature: driver
+  intent: *id019
+  checks: *id020
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan21.lora
+  family: wan21
+  feature: lora
+  intent: *id021
+  checks: *id022
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  - lora_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan21.audio
+  family: wan21
+  feature: audio
+  intent: *id023
+  checks: *id024
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: ltx25.i2v
+  family: ltx25
+  feature: i2v
+  intent: *id015
+  checks: *id016
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+  - ltx25_owner_decision
+- id: ltx25.flf
+  family: ltx25
+  feature: flf
+  intent: *id017
+  checks: *id018
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+  - ltx25_owner_decision
+- id: ltx25.driver
+  family: ltx25
+  feature: driver
+  intent: *id019
+  checks: *id020
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+  - ltx25_owner_decision
+- id: ltx25.lora
+  family: ltx25
+  feature: lora
+  intent: *id021
+  checks: *id022
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  - lora_absent
+  needs_owner_when:
+  - ledger_hold
+  - ltx25_owner_decision
+- id: ltx25.audio
+  family: ltx25
+  feature: audio
+  intent: *id023
+  checks: *id024
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+  - ltx25_owner_decision
