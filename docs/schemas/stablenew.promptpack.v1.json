@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/destroyer42/StableNew2/docs/schemas/stablenew.promptpack.v1.json",
+  "title": "StableNew native PromptPack file, schema_version 1",
+  "description": "A whole pack file as saved by src/promptpacks/storage.py, with the PMF-3 model sections (rows' model_sections, the pack's model_settings, pack_data.written_for). Every PMF-3 part is optional and an older StableNew ignores it, so the version stays 1. Unknown families and unknown parts of a known family are kept in the file, so they pass; a part that is there must have the right shape. A family's settings never choose a checkpoint, so those keys fail here (the loader would only warn and ignore them). Checked by tests/promptpacks/test_promptpack_schema.py.",
+  "type": "object",
+  "required": ["pack_data"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "pack_data": {"$ref": "#/$defs/pack_data"},
+    "preset_data": {"type": "object"},
+    "model_settings": {
+      "description": "Settings that differ for a model family, keyed by family name.",
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/family_settings"}
+    }
+  },
+  "$defs": {
+    "pack_data": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string"},
+        "written_for": {"description": "Family the basic wording was written for; missing or unknown means SDXL.", "type": "string"},
+        "slots": {"type": "array", "items": {"$ref": "#/$defs/slot"}},
+        "matrix": {"type": "object"}
+      }
+    },
+    "slot": {
+      "type": "object",
+      "properties": {
+        "index": {"type": "integer"},
+        "text": {"type": "string"},
+        "negative": {"type": "string"},
+        "template_id": {"type": "string"},
+        "template_variables": {"type": "object"},
+        "loras": {"$ref": "#/$defs/loras"},
+        "positive_embeddings": {"$ref": "#/$defs/embeddings"},
+        "negative_embeddings": {"$ref": "#/$defs/embeddings"},
+        "model_sections": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/section"}
+        }
+      }
+    },
+    "section": {
+      "description": "One family's part of a row. Parts that are there replace the basic ones; unknown parts are kept.",
+      "type": "object",
+      "properties": {
+        "text": {"type": "string"},
+        "negative": {"type": "string"},
+        "loras": {"$ref": "#/$defs/loras"},
+        "positive_embeddings": {"$ref": "#/$defs/embeddings"},
+        "negative_embeddings": {"$ref": "#/$defs/embeddings"}
+      }
+    },
+    "loras": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [{"type": "string"}, {"type": "number"}],
+        "items": false,
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "embeddings": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {"type": "string"},
+          {
+            "type": "array",
+            "prefixItems": [{"type": "string"}, {"type": "number"}],
+            "minItems": 1,
+            "maxItems": 2
+          },
+          {
+            "type": "object",
+            "required": ["name"],
+            "properties": {"name": {"type": "string"}, "weight": {"type": "number"}}
+          }
+        ]
+      }
+    },
+    "family_settings": {
+      "type": "object",
+      "propertyNames": {
+        "not": {
+          "enum": [
+            "model", "model_name", "sd_model", "sd_model_checkpoint", "base_model",
+            "refiner_checkpoint", "refiner_model_name",
+            "adetailer_checkpoint_model", "adetailer_checkpoint_selection"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "if": {"type": "object"},
+        "then": {"$ref": "#/$defs/family_settings"}
+      }
+    }
+  }
+}
