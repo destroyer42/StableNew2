@@ -28,7 +28,16 @@ def test_a_cold_open_asks_only_for_the_features_of_the_screen(phone, gateway) ->
     opened = scripts(phone, "/#/settings")
 
     assert {"inbox", "lanes"} <= opened, "the tab bar's features are there at start"
-    assert not opened & {"triage", "recipes", "poseset", "compare", "timing"}
+    # what no screen on the way asks for stays unloaded: the triage screen and what only it asks, the Queue, Movements
+    assert not opened & {
+        "triage",
+        "compare",
+        "timing",
+        "clipgroup",
+        "clipreview",
+        "queue",
+        "movements",
+    }
 
 
 def test_every_route_opens_directly_from_a_link(phone, gateway) -> None:

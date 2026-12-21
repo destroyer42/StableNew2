@@ -12,9 +12,24 @@ const EVERYWHERE = ["nav.tabs", "items.overlay"];
 const BY_TAB = { "create.cards": "create", "more.rows": "more", "queue.rows": "queue" };
 // A feature that listens for one of these is there from the start: the event would be lost before it is loaded.
 const EAGER_TOPICS = ["session:lost", "action:asked", "outbox:sent"];
+// An action the person takes, told to whoever listens: a feature that is not loaded yet is brought in and told, once.
+// (The state topics - "route:start", "app:refresh", "items:changed" and the like - never pull code in.)
+const WAKING = new Set([
+  "decision:held",
+  "decision:undone",
+  "item:restored",
+  "item:tools",
+  "item:suggest",
+  "tags:wanted",
+  "grid:wanted",
+  "rework:closed",
+  "fixes:run",
+  "batch:cancel",
+  "form:apply",
+  "form:applied",
+  "follow:open",
+]);
 // What "the Needs you strip" and the like are filled from is the start-up answer, so they never pull code in.
-// Time to draw the first screen before the rest of the chain is fetched.
-const AFTER_DRAW_MS = 1500;
 const PASSIVE = new Set(["home.prepare"]);
 
 const manifest = () => JSON.parse(document.querySelector('meta[name="rg-manifest"]').content);
@@ -23,14 +38,17 @@ export function createLoader() {
   const features = manifest().sort((a, b) => a.order - b.order);
   const byId = new Map(features.map((feature) => [feature.id, feature]));
   const loaded = new Map(); // id -> promise of the entry
+  const started = new Set(); // ids whose start() has run
+  const heard = new Map(); // id -> [topic, handler] it subscribed with
   let appStarted = false;
   bus.on("app:started", () => (appStarted = true));
 
   // A feature that comes after "app:started" is still told of it, once, as one that came at start would have been.
-  const busFor = () => ({
+  const busFor = (id) => ({
     ...bus,
     on: (topic, fn) => {
       bus.on(topic, fn);
+      heard.get(id).push([topic, fn]);
       if (topic === "app:started" && appStarted) fn();
     },
   });
@@ -55,7 +73,9 @@ export function createLoader() {
     const module = await import(`../features/${feature.id}/feature.js`);
     const entry = module.default;
     for (const route of entry.routes || []) register(route);
-    entry.start?.({ bus: busFor(), slots: slotsFor(entry.order) });
+    heard.set(feature.id, []);
+    entry.start?.({ bus: busFor(feature.id), slots: slotsFor(entry.order) });
+    started.add(feature.id);
     return entry;
   }
 
@@ -68,12 +88,31 @@ export function createLoader() {
     return loaded.get(feature.id);
   }
 
-  // Before the screen: the feature and what it asks while it draws. What those ask in turn is what a tap on the screen
-  // may ask, so it follows once the screen is up (and is already stored on the phone by the service worker).
+  // Before the screen: the feature, those that fill what its tab asks, and the whole chain of what each of them asks,
+  // so no slot is empty when the screen is drawn or tapped. What no screen on the way asks stays unloaded.
   const loadAll = (wanted, depth) => Promise.all(plan(wanted, depth).map(load));
   const forTab = (tab) => Object.entries(BY_TAB).filter(([, one]) => one === tab).flatMap(([slot]) => fillers(slot));
-  const later = () =>
-    setTimeout(() => loadAll(features.filter((feature) => loaded.has(feature.id))).catch(() => {}), AFTER_DRAW_MS);
+
+  // An action told to a feature that is not loaded: load it (and what it asks), then hand it the action it missed.
+  function wake() {
+    const emit = bus.emit;
+    bus.emit = (topic, ...values) => {
+      emit(topic, ...values);
+      if (!WAKING.has(topic)) return;
+      const asleep = features.filter((feature) => !started.has(feature.id) && feature.on.includes(topic));
+      if (!asleep.length) return;
+      loadAll(asleep)
+        .then(() =>
+          asleep.forEach((feature) =>
+            heard
+              .get(feature.id)
+              .filter(([one]) => one === topic)
+              .forEach(([, fn]) => fn(...values)),
+          ),
+        )
+        .catch(() => {});
+    };
+  }
 
   return {
     // The routes of every feature are known at once; a feature's own entries replace these when it is loaded.
@@ -87,10 +126,11 @@ export function createLoader() {
     // The route about to be drawn: its feature, those that fill what its tab asks, and what they ask while drawing.
     async ensure(entry) {
       const home = owner(entry.pattern);
-      await loadAll([...(home ? [home] : []), ...forTab(entry.tab || "review")], 1);
-      later();
+      const there = features.filter((feature) => loaded.has(feature.id));
+      await loadAll([...(home ? [home] : []), ...forTab(entry.tab || "review"), ...there]);
     },
     async start() {
+      wake();
       const eager = features.filter((feature) => feature.on.some((topic) => EAGER_TOPICS.includes(topic)));
       await loadAll([...EVERYWHERE.flatMap(fillers), ...eager], 0);
     },
