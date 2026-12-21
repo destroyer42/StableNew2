@@ -279,7 +279,6 @@ class MainWindowV2:
     movie_clips_tab = LazyTab("movie_clips")
     character_training_tab = LazyTab("character_training")
     svd_tab = LazyTab("svd")
-    analytics_tab = LazyTab("analytics")
 
     def __init__(
         self,
@@ -477,8 +476,7 @@ class MainWindowV2:
             _make_motion_library,
         )
 
-        # RECIPES-3 RC-1: Create > Recipes, the desktop list and editor of the clip recipe library (appended last so
-        # the historic notebook indices keep their meaning).
+        # RECIPES-3 RC-1: Create > Recipes, appended last so the historic notebook indices keep their meaning.
         def _make_recipes(parent: tk.Misc) -> RecipesTabFrameV2:
             return RecipesTabFrameV2(
                 parent,
@@ -488,9 +486,7 @@ class MainWindowV2:
             )
 
         self.recipes_tab = self.add_tab("recipes", "Recipes", _make_recipes)
-
-        # ANALYTICS-1: the model catalogue page, appended after Recipes and built on first open.
-        add_trailing_lazy_tabs(self)
+        add_trailing_lazy_tabs(self)  # ANALYTICS-1: Analytics, after Recipes, built on first open
 
         # PR-GUI-410: task-first navigation over the one notebook (the stored tab is restored after the panels attach)
         self.workspace_mode = workspace_mode_from_state(get_ui_state_store().load_state())

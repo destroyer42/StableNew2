@@ -59,6 +59,8 @@ def add_trailing_lazy_tabs(window: Any) -> None:
     """ANALYTICS-1: register the Analytics tab after Recipes, built on first open."""
 
     for tab_id, title, constructor in _TRAILING_TABS:
+        if not hasattr(type(window), f"{tab_id}_tab"):
+            setattr(type(window), f"{tab_id}_tab", LazyTab(tab_id))
         holder = window.add_tab(tab_id, title, ttk.Frame(window.center_notebook))
         window._deferred_tabs[tab_id] = (holder, title, constructor)
 
