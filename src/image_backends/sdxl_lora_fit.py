@@ -15,7 +15,6 @@ from typing import Any
 from src.assets.compatibility import ModelFamily
 from src.image_backends.forge_klein_lora import (
     _NAMED_FAMILIES,
-    KleinLoraDecision,
     KleinLoraStatus,
     LoraFitRule,
     LoraResolver,
