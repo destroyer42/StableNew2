@@ -1,6 +1,6 @@
 # MATRIX-M2: shared check library
 
-Status: open (PR on `claude/matrix-m2`)
+Status: open
 
 `tools/matrix/checks/` answers one question for a finished output file plus the intent it was made from:
 `ran_pass` or `ran_fail`, with a plain reason. It never says "validated" (that is the ledger USABLE bar). Nothing in
