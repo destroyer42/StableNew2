@@ -264,14 +264,15 @@ offline, idempotent, and conflict-reporting. There is no live JSON fallback afte
 cutover. Legacy files remain untouched until import validation succeeds, then
 are retained as recoverable backups according to the migration runbook.
 
-### 5.1 Disabled serial external-attempt foundation (VIDEO-ADAPT-150A)
+### 5.1 Disabled serial external-attempt pilot (VIDEO-ADAPT-150A–E)
 
 Rob approved a serial Windows + explicitly targeted Mac pilot on 2026-12-19:
 Windows remains sole queue, SQLite, History and final media owner; one render
 total. Only a prepared synthetic image and registered request may eventually
-leave Windows; only the exact receipt and frames return. Private authenticated
-SSH to Mac loopback is the proposed transport, not implemented or authorized
-for configuration here. Activation and physical qualification remain separate.
+leave Windows; only the exact receipt and frames return as results. On
+2026-12-21 Rob approved the offline design for an operator-managed private
+SSH forward to Mac loopback. Configuration, live access, qualification and
+activation remain separate.
 
 The foundation is an additive, versioned `serial_attempt` in existing job
 execution metadata. Its immutable identity binds job, attempt, target alias,
@@ -286,11 +287,29 @@ Completion requires trusted validated publication evidence and commits attempt,
 result and History together; repeated completion does not rewrite History.
 No new table, job status, scheduler, endpoint, credential or process authority.
 
-`SerialAttemptService` has no production caller and requires explicit constructor
-opt-in. There is no transport, collector, startup/close integration or new setting.
-Repository guards are a backstop, not a working close UX. Ordinary unmarked jobs
-retain current behavior. Ordered integration and evidence boundaries are in
-[VIDEO-ADAPT-150A](work_packages/VIDEO-ADAPT-150A_serial_attempt_lifecycle.md).
+`SerialAttemptService` and `SerialMacLink` require explicit construction and
+opt-in. Ordinary jobs stay local. The synthetic binding, collector and recovery
+seams have no production Mac caller. The link only checks readiness and reads
+bounded receipts and validated, output-relative frames for the durable prompt.
+It has no submit, live connector, credentials, process control or settings.
+
+The trusted connector must attest the actual channel, strict SSH host-key pin,
+both loopback sockets and exact Mac target independently of response data.
+Recheck the MPS runtime build and launch, loader file hashes and required
+`object_info` ports and choices against approved pins on each exchange. A
+Windows monotonic window covers the oldest sample through response close
+(five seconds in the offline adapter). No cached readiness or host reservation.
+
+Capacity authority is a separately pinned, operator-controlled Mac sampler
+on that authenticated channel, outside Comfy. Require current macOS kernel
+memory pressure to be normal and conservative available unified bytes
+([Mach free pages](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/mach/vm_statistics.h#L134-L155)
+excluding speculative pages, times host page size, after
+the operator reserve) to meet the explicitly approved minimum. Require idle
+render and inference workloads. Unknown counters, stale evidence, channel
+drift or disconnect hold the attempt. Windows RAM, CUDA and nominal Mac
+capacity cannot substitute. No sampler, real pins or limits ship here.
+See the [MacBook handoff](work_packages/MACBOOK_handoff.md).
 
 ## 6. Runner and stage execution
 
