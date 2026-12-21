@@ -14,7 +14,6 @@ from tools.model_catalogue import export as exporter
 from tools.model_catalogue.merge import merge_all, parse_gap_markdown
 from tools.model_catalogue.names import canonical_key, host_class, warm_cold
 
-
 # --- contract ------------------------------------------------------------------------------------------------
 
 

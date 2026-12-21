@@ -232,7 +232,7 @@ class TablePane(ttk.Frame):
     def set_table(self, view: cv.TableView) -> None:
         self._base = view
         self._sort = ""
-        for key, combo in list(self._combos.items()):
+        for combo in list(self._combos.values()):
             combo.destroy()
         self._combos.clear()
         for key in self._filter_keys:
