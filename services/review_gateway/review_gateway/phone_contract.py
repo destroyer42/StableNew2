@@ -175,5 +175,6 @@ FEATURES = (
     "queue_order",
     "characters",
     "clip_ltx_lora",
+    "device_grants",
     "pack_fit",
 )

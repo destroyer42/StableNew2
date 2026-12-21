@@ -52,6 +52,7 @@ from src.app.review_gateway_protocol import (
     PairingOffer,
     ProtocolError,
     acknowledgement,
+    device_grant,
     device_revocation,
     display_code,
     encode_json,
@@ -129,6 +130,8 @@ ACTION_FOLLOW_INTERVAL = 1.0
 ACTION_FOLLOW_WINDOW = 60.0
 #: PHONE-LATENCY: the gateway feature that holds the outbox read, and how long the reader asks it to.
 WAIT_FEATURE = "outbox_wait"
+#: PHONE-UPDATE-TOGGLE: the gateway takes a phone's update grant from the PC (``/sync/v1/device-grants``).
+GRANTS_FEATURE = "device_grants"
 OUTBOX_WAIT = 25.0
 #: A held read that comes back empty sooner than this did not wait (a gateway that ignores ``wait``, or one with too
 #: many readers): the next read is then ``ACTION_FOLLOW_INTERVAL`` later, never at once.
@@ -288,6 +291,10 @@ class SyncStatus:
     pairing_code: str = ""
     pairing_expires_at: str = ""
     recent_refusals: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+    #: PHONE-UPDATE-TOGGLE: update grant changes the gateway has not acknowledged yet, and whether it is too old to
+    #: take them (it needs its update; the changes wait and already count on this PC).
+    grants_waiting: int = 0
+    gateway_lacks_grants: bool = False
 
     @property
     def message(self) -> str:
@@ -317,6 +324,9 @@ class ReviewGatewaySync:
         self._applier = applier
         #: The optional contract parts the gateway listed at its last health reply (quick cycles ask no health).
         self._gateway_features: frozenset[str] = frozenset()
+        #: PHONE-UPDATE-TOGGLE: set by the first health answer; until then nothing is known of the gateway's features.
+        self._features_known = False
+        self._gateway_lacks_grants = False
         self._busy = busy
         self._transport_factory = transport_factory
         self._interval = interval
@@ -507,8 +517,9 @@ class ReviewGatewaySync:
         The phone may review and, unless ``allow_queue`` is off, queue the RG-140 phone actions. Queueing is a
         per-phone flag that is on by default (owner decision 2026-11-26, amending D6) and can be withdrawn later
         with ``set_queue``. ``allow_update`` makes this the dedicated remote-update offer (LAUNCH-UPDATE-2, D2): the
-        phone also gets the ``admin`` grant, which only such an offer carries. The PC-local "Allow remote update"
-        switch must still be on before any request is run.
+        phone also gets the ``admin`` grant. Since PHONE-UPDATE-TOGGLE (owner, 2026-12-21, amending D2) a paired phone's
+        grant can also be turned on or off with ``set_update``. The PC-local "Allow remote update" switch must still be
+        on before any request is run.
         """
 
         scopes = ("review", "queue") if allow_queue else ("review",)
@@ -540,6 +551,24 @@ class ReviewGatewaySync:
         changed = self._ledger.set_device_queue(device_id, allowed)
         self._refresh_status()
         return changed
+
+    def set_update(self, device_id: str, allowed: bool) -> bool:
+        """PHONE-UPDATE-TOGGLE: grant or withdraw one phone's update (``admin``) scope. The PC is the authority: it
+        counts here at once, gateway or not, and the gateway is sent the change (newest first wins) on the next
+        cycle. ``False`` for a revoked or unknown phone. "Allow remote update" must still be on for any request."""
+
+        changed = self._ledger.set_device_admin(device_id, allowed, utc_text(utc_now()))
+        self._refresh_status()
+        if changed:
+            self.sync_now()
+        return changed
+
+    def remote_update_allowed(self) -> bool | None:
+        """The PC-wide "Allow remote update" switch, or ``None`` when no remote update is attached."""
+
+        service = getattr(self._applier.admin, "service", None)
+        allowed = getattr(service, "allow_remote", None)
+        return bool(allowed()) if callable(allowed) else None
 
     def revoke(self, device_id: str) -> bool:
         """Refuse the device here at once; the revocation is sent to the gateway on the next cycle."""
@@ -608,6 +637,7 @@ class ReviewGatewaySync:
             if WAIT_FEATURE in learned and WAIT_FEATURE not in self._gateway_features:
                 self._reader_wake.set()  # the reader's next read is held, from now on
             self._gateway_features = learned
+            self._features_known = True
             self._flush_owed(client)
             if reads:
                 self._read_records(client)
@@ -737,6 +767,28 @@ class ReviewGatewaySync:
         for device_id, revoked_at in self._ledger.unsent_revocations():
             client.send_revocation(device_revocation(device_id, at=parse_timestamp(revoked_at)))
             self._ledger.mark_revocation_sent(device_id)
+        self._flush_grants(client)
+
+    def _flush_grants(self, client: GatewayClient) -> None:
+        """Send each phone's newest update grant change until the gateway answers it. An older gateway (no
+        ``device_grants`` feature, or no route) keeps them waiting; everything else goes on."""
+
+        owed = self._ledger.unsent_grants()
+        if not self._features_known:
+            return
+        if not owed:
+            self._gateway_lacks_grants = False
+            return
+        if GRANTS_FEATURE not in self._gateway_features:
+            self._gateway_lacks_grants = True
+            return
+        for device_id, admin, seq, changed_at in owed:
+            payload = device_grant(device_id, admin=admin, seq=seq, at=parse_timestamp(changed_at))
+            if client.send_device_grant(payload) is None:
+                self._gateway_lacks_grants = True
+                return
+            self._ledger.mark_grant_sent(device_id, seq)
+        self._gateway_lacks_grants = False
 
     def _acknowledge(
         self,
@@ -1042,6 +1094,7 @@ class ReviewGatewaySync:
         refused = self._ledger.refusal_count()
         last_publish = self._ledger.get_meta("last_publish_at")
         last_pull = self._ledger.get_meta("last_pull_at")
+        grants_waiting = len(self._ledger.unsent_grants())
         with self._lock:
             offer = self._offer
             if offer is not None and offer.expires_at <= datetime.now(UTC):
@@ -1058,4 +1111,6 @@ class ReviewGatewaySync:
                 pairing_expires_at=utc_text(offer.expires_at) if offer is not None else "",
                 last_publish_at=last_publish,
                 last_pull_at=last_pull,
+                grants_waiting=grants_waiting,
+                gateway_lacks_grants=self._gateway_lacks_grants and grants_waiting > 0,
             )
