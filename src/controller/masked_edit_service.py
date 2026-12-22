@@ -22,6 +22,7 @@ from src.image_backends.sdxl_target import OP_MASKED_INPAINT, OP_OUTPAINT
 from src.pipeline.image_edit_inputs import EDIT_OPERATION_KEY, KEY, freeze_inputs, verified_inputs
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import PENDING_WARNINGS_KEY
+from src.pipeline.image_engine_choice import followup_engine_id
 from src.pipeline.reprocess_builder import ImageEditSpec, ReprocessJobBuilder, ReprocessSourceItem
 from src.pipeline.reprocess_config import inherit_recorded_img2img
 from src.review.correction_advice import GuidedReprocess, resolve_target
@@ -144,7 +145,9 @@ def prepare_mask_edit(
         if (target.model, target.backend) != (
             guided.model,
             guided.backend,
-        ) or target.backend != configured_image_backend_id():
+        ) or target.backend != followup_engine_id(
+            {"image": {"backend_id": configured_image_backend_id()}}, None, ("img2img",)
+        ):
             raise ValueError("The correction target changed. Reopen Inspect & Improve.")
     return build_frozen_edit_preview(
         source_path=source_path,
@@ -199,7 +202,8 @@ def build_frozen_edit_preview(
     options = normalize_image_backend_options(config.get("backend_options"), model_name=model)
     target = require_mask_target(
         model,
-        options,
+        # Checked for the engine the compile will send it to; the compile itself moves the job and records why.
+        {"image": {"backend_id": followup_engine_id(options, model, ("img2img",))}},
         family_lookup=family_lookup,
         operation=OP_OUTPAINT if operation == "outpaint" else OP_MASKED_INPAINT,
     )

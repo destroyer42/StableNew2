@@ -7,6 +7,9 @@ choice and its plain-word reason are saved in ``provenance.metadata[ENGINE_CHOIC
 
 An engine the job's own options name is a hand pick: the planner does not ask for a choice, and none is made or recorded.
 Learning experiments never ask either: their arms must share one engine, so under Automatic they run on the WebUI engine.
+
+Under every setting, ``followup_engine`` moves a stage on an existing picture (upscale, face pass, image to image) off an
+engine that cannot run it, unless the operator named that engine for the new job.
 """
 
 from __future__ import annotations
@@ -16,9 +19,11 @@ import re
 from collections.abc import Callable, Collection, Iterator, Mapping
 from typing import Any, NamedTuple
 
+from src.image_backends.backend_capabilities import capabilities_for
 from src.image_backends.image_backend_types import (
     A1111_IMAGE_BACKEND_ID,
     COMFY_IMAGE_BACKEND_ID,
+    DIFFUSERS_IMAGE_BACKEND_ID,
     FORGE_IMAGE_BACKEND_ID,
     IMAGE_BACKEND_DEFAULT_AUTOMATIC,
     IMAGE_BACKEND_DEFAULT_SETTING,
@@ -31,6 +36,12 @@ from src.image_backends.model_policy import (
     FAMILY_UNKNOWN,
     RegistryFamilyLookup,
     resolve_model_policy,
+)
+from src.image_backends.operation_compatibility import (
+    STAGE_UNSUPPORTED,
+    OperationAssessment,
+    OperationNotSupportedError,
+    OperationProblem,
 )
 from src.pipeline.njr_core_v26 import NormalizedJobRecord, WorkloadKind, thaw_json
 from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
@@ -301,6 +312,76 @@ def choose_image_engine(
     return comfy
 
 
+def _missing_stages(engine: str, stages: Collection[str]) -> list[str]:
+    """The stages ``engine`` cannot run; none for an engine StableNew does not know (its own runner judges it)."""
+
+    try:
+        supported = capabilities_for(engine).stage_types
+    except KeyError:
+        return []
+    return [stage for stage in stages if stage not in supported]
+
+
+def followup_engine(
+    backend_options: Mapping[str, Any], model: str | None, stages: Collection[str], *, named: bool
+) -> EngineChoice | None:
+    """The engine for ``stages`` on an existing picture; ``None`` when the options' own engine can run them.
+
+    ``named`` says the operator chose the engine for this new job: it is never replaced. Raises
+    ``OperationNotSupportedError`` (nothing is queued) for that, and for a model that no engine can run the stage with.
+    """
+
+    from src.image_backends.exact_model_profile import resolve_model_profile
+
+    engine = resolve_image_backend_id(backend_options)
+    missing = _missing_stages(engine, stages)
+    if not missing:
+        return None
+    words = {
+        **_ENGINE_WORDS,
+        COMFY_IMAGE_BACKEND_ID: "ComfyUI",
+        DIFFUSERS_IMAGE_BACKEND_ID: "Diffusers",
+    }
+    label = words.get(engine, engine)
+    work = ", ".join(_words(stage, BASE) for stage in missing)
+    profile = resolve_model_profile(backend_options)
+    home = required_backend_for_model(model or "") or (
+        str(profile.backend_id) if profile is not None else configured_webui_image_backend_id()
+    )
+    if named:
+        problem = f"{label} was chosen for this job, and it cannot do this on an existing picture: {work}"
+    elif _missing_stages(home, stages):
+        only = words.get(home, home)
+        problem = f"it runs only on {only}, which cannot do this on an existing picture: {work}"
+    else:
+        return EngineChoice(
+            home,
+            f"{words.get(home, home)}, because {label} cannot do this on an existing picture: {work}.",
+        )
+    raise OperationNotSupportedError(
+        OperationAssessment(
+            str(getattr(profile, "display_name", "") or model or "This job"),
+            profile is not None,
+            (OperationProblem(STAGE_UNSUPPORTED, problem),),
+        )
+    )
+
+
+def followup_engine_id(
+    backend_options: Mapping[str, Any], model: str | None, stages: Collection[str]
+) -> str:
+    """The engine id a follow-up with these options will be compiled for (for the checks made before compiling).
+
+    Never raises for a stage no engine can run: it returns the options' engine, and the compile refuses.
+    """
+
+    try:
+        choice = followup_engine(backend_options, model, stages, named=False)
+    except OperationNotSupportedError:
+        choice = None
+    return choice.engine if choice is not None else resolve_image_backend_id(backend_options)
+
+
 __all__ = [
     "BASE",
     "ENGINE_CHOICE_KEY",
@@ -309,6 +390,8 @@ __all__ = [
     "ProvenFeature",
     "choose_image_engine",
     "features_used",
+    "followup_engine",
+    "followup_engine_id",
     "image_engine_is_automatic",
     "names_image_engine",
     "recorded_engine_choice",

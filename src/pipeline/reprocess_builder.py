@@ -90,6 +90,8 @@ class ReprocessSourceItem:
     metadata: dict[str, Any] = field(default_factory=dict)
     output_dir: str | None = None
     image_edit: ImageEditSpec | None = None
+    #: The operator chose the engine in ``config`` for the new job; otherwise it is only what the picture recorded.
+    engine_named: bool = False
 
 
 @dataclass(slots=True)
@@ -218,6 +220,7 @@ class ReprocessJobBuilder:
         extra_metadata: dict[str, Any] | None = None,
         learning_context: LearningJobContext | None = None,
         source_descriptor: SourceDescriptor | None = None,
+        engine_inherited: bool = False,
     ) -> NormalizedJobRecord:
         """Build a single reprocessing job for a batch of images.
 
@@ -234,6 +237,7 @@ class ReprocessJobBuilder:
                 provenance (``None`` leaves provenance unchanged for every other caller).
             source_descriptor: Optional explicit source (V1-2: a Video Workflow re-run's ``HISTORY_REPLAY``
                 lineage); ``None`` derives the source from ``source`` exactly as before.
+            engine_inherited: The engine in ``config`` was copied from the source picture, not chosen for this job.
 
         Returns:
             NormalizedJobRecord configured for reprocessing.
@@ -370,6 +374,7 @@ class ReprocessJobBuilder:
                 policy_state=PolicyState.EFFECTIVE,
                 checks=(),
                 engine_unnamed=not names_image_engine(config.get("backend_options")),
+                engine_inherited=engine_inherited,
             )
         )
         if (
@@ -1070,7 +1075,12 @@ class ReprocessJobBuilder:
                 image_edit=item.image_edit,
             )
             resolved_output_dir = str(item.output_dir or output_dir)
-            config_signature = json.dumps(merged_config, sort_keys=True, default=str)
+            engine_inherited = not item.engine_named and names_image_engine(
+                (item.config or {}).get("backend_options")
+            )
+            config_signature = json.dumps(
+                [merged_config, engine_inherited], sort_keys=True, default=str
+            )
             group_key = (
                 str(item.prompt or ""),
                 str(item.negative_prompt or ""),
@@ -1089,6 +1099,7 @@ class ReprocessJobBuilder:
                     "negative_prompt": str(item.negative_prompt or ""),
                     "model": item.model,
                     "output_dir": resolved_output_dir,
+                    "engine_inherited": engine_inherited,
                 }
                 grouped[group_key] = group
             group["items"].append(item)
@@ -1140,6 +1151,7 @@ class ReprocessJobBuilder:
                         pack_name=pack_name,
                         source=source,
                         extra_metadata=chunk_metadata,
+                        engine_inherited=group["engine_inherited"],
                     )
                 )
         return ReprocessJobPlan(jobs=jobs, group_count=len(grouped))

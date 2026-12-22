@@ -23,6 +23,7 @@ from src.image_backends.operation_compatibility import (
 from src.pipeline.adetailer_contract import classify_detector
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import with_pending_warnings
+from src.pipeline.image_engine_choice import followup_engine_id, names_image_engine
 from src.pipeline.reprocess_builder import ReprocessJobBuilder, ReprocessSourceItem
 from src.pipeline.reprocess_config import REWORK_NOTICES_KEY, inherit_recorded_img2img
 from src.review.archive import configured_output_root, job_queue_of
@@ -295,7 +296,9 @@ def prepare_review_batch(
                 target = resolve_target(baseline, fallback_config, guided.stage)
                 if (
                     (target.model, target.backend) != (guided.model, guided.backend)
-                    or target.backend != configured_image_backend_id()
+                    or target.backend != followup_engine_id(
+                        {"image": {"backend_id": configured_image_backend_id()}}, None, (guided.stage,)
+                    )
                 ):
                     raise ValueError("The correction target changed. Reopen Inspect & Improve.")
                 assert guided.resources is not None
@@ -351,6 +354,7 @@ def prepare_review_batch(
                 input_image_path=str(path), prompt=prompt, negative_prompt=negative,
                 model=model or None, vae=vae, config=config,
                 metadata=metadata,
+                engine_named=names_image_engine((config_overrides or {}).get("backend_options")),
             )
             plan = builder.build_grouped_reprocess_jobs(
                 items=[source], stages=stages, fallback_config=fallback_config,
