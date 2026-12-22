@@ -59,13 +59,13 @@ class SettingsFit:
 
 
 def _uses_feature(policy: ModelPolicy, feature: str, stage: str | None) -> bool:
-    if stage is not None and stage not in policy.stages:
+    if stage is None:
+        return policy.feature(feature).supported
+    # A stage's own feature names the stages it may follow (Z-Image: a face pass after txt2img), not itself, so it is
+    # asked without a stage; ``policy.stages`` says whether the model runs it.
+    if stage not in policy.stages or not policy.feature(stage).supported:
         return False
-    if not policy.feature(feature, stage).supported:
-        return False
-    if feature == "lora" and stage is not None:  # the face pass needs the stage itself too
-        return policy.feature("adetailer", stage).supported
-    return True
+    return feature == stage or policy.feature(feature, stage).supported
 
 
 def settings_fit(policy: ModelPolicy | None, keys: tuple[str, ...] | list[str]) -> SettingsFit:
@@ -97,6 +97,31 @@ def hidden_stages(policy: ModelPolicy | None) -> tuple[str, ...]:
     return tuple(key for key in settings_fit(policy, list(STAGES)).hidden)
 
 
+def unused_stages_text(count: int) -> str:
+    """ "2 stages not used by this model" ("" for none)."""
+
+    return f"{count} stage{'s' if count != 1 else ''} not used by this model" if count else ""
+
+
+def fixed_text(fixed: tuple[tuple[str, Any], ...]) -> str:
+    """ "Fixed: 9 steps, CFG 1, Euler / Beta." from ``SettingsFit.fixed`` ("" for none)."""
+
+    values = dict(fixed)
+    parts: list[str] = []
+    if "steps" in values:
+        parts.append(f"{values['steps']} steps")
+    if "cfg_scale" in values:
+        parts.append(f"CFG {values['cfg_scale']:g}")
+    names = [str(values[key]) for key in ("sampler", "scheduler") if key in values]
+    if names:
+        parts.append(" / ".join(names))
+    if "width" in values and "height" in values:
+        parts.append(f"{values['width']} x {values['height']}")
+    if "vae" in values:
+        parts.append(f"VAE {values['vae']}")
+    return f"Fixed: {', '.join(parts)}." if parts else ""
+
+
 def not_applied_text(labels: list[str]) -> str:
     """ "3 settings do not apply to this model: CFG, Sampler, Upscale." ("" for none)."""
 
@@ -112,7 +137,9 @@ __all__ = [
     "FEATURES",
     "STAGES",
     "SettingsFit",
+    "fixed_text",
     "hidden_stages",
     "not_applied_text",
     "settings_fit",
+    "unused_stages_text",
 ]

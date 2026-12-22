@@ -11,8 +11,10 @@ from src.gui.stage_cards_v2.adetailer_stage_card_v2 import ADetailerStageCardV2
 from src.gui.stage_cards_v2.advanced_img2img_stage_card_v2 import AdvancedImg2ImgStageCardV2
 from src.gui.stage_cards_v2.advanced_txt2img_stage_card_v2 import AdvancedTxt2ImgStageCardV2
 from src.gui.stage_cards_v2.advanced_upscale_stage_card_v2 import AdvancedUpscaleStageCardV2
+from src.gui.theme_v2 import SECONDARY_BUTTON_STYLE
 from src.gui.view_contracts.pipeline_layout_contract import get_stage_card_min_width
 from src.gui.zone_map_v2 import get_pipeline_stage_order
+from src.prompting.pack_model_settings import hidden_stages, settings_fit, unused_stages_text
 
 
 class StageCardsPanel(ttk.Frame):
@@ -90,6 +92,12 @@ class StageCardsPanel(ttk.Frame):
                 import traceback
 
                 traceback.print_exc()
+        #: Cards the chosen model does not use -> whether the stage switch shows the card otherwise (PMF-2).
+        self._unused_stages: dict[str, bool] = {}
+        self._unused_open = False
+        self._unused_button = ttk.Button(
+            self, style=SECONDARY_BUTTON_STYLE, command=self._toggle_unused_stages
+        )
         self._layout_stage_cards()
         self._attach_watchers()
         self._adetailer_listeners: list[Callable[[dict[str, Any]], None]] = []
@@ -116,7 +124,10 @@ class StageCardsPanel(ttk.Frame):
             card.grid(row=idx, column=0, sticky="nsew", pady=pady)
         for idx in range(len(self.stage_order)):
             self.rowconfigure(idx, weight=0)
-        self.rowconfigure(len(self.stage_order), weight=1)
+        self._unused_button.grid(row=len(self.stage_order), column=0, sticky="w", pady=(6, 0))
+        self._unused_button.grid_remove()
+        self.rowconfigure(len(self.stage_order), weight=0)
+        self.rowconfigure(len(self.stage_order) + 1, weight=1)
 
     def _attach_watchers(self) -> None:
         if not callable(self._on_change):
@@ -263,10 +274,64 @@ class StageCardsPanel(ttk.Frame):
         card = self._stage_cards.get(stage)
         if not card:
             return
+        if stage in self._unused_stages:  # shown again by the model, not by the switch
+            self._unused_stages[stage] = enabled
+            return
         currently = bool(card.winfo_ismapped())
         if enabled and not currently:
             card.grid()
         elif not enabled and currently:
+            card.grid_remove()
+
+    def apply_model_policy(self, policy: Any) -> None:
+        """Show only the stages ``policy``'s model runs, plus a line that opens the rest (PMF-2).
+
+        Presentation only: no card's values or stage switch change, so another model brings everything back.
+        """
+
+        adetailer = getattr(self, "adetailer_card", None)
+        if adetailer is not None:
+            adetailer.show_character_lora_switch(not settings_fit(policy, ["face_lora"]).hidden)
+        unused = [stage for stage in hidden_stages(policy) if stage in self._stage_cards]
+        if unused == list(self._unused_stages):
+            return
+        for stage, shown in self._unused_stages.items():
+            self._show_card(stage, shown)
+        self._unused_stages = dict.fromkeys(unused, True)
+        self._unused_open = False
+        self.hold_unused_stages()
+
+    def hold_unused_stages(self) -> None:
+        """After the stage switches laid the cards out: remember that, and keep the unused ones behind the line."""
+
+        for stage in self._unused_stages:
+            self._unused_stages[stage] = bool(self._stage_cards[stage].winfo_manager())
+        self._show_unused_stages()
+
+    def _toggle_unused_stages(self) -> None:
+        self._unused_open = not self._unused_open
+        self._show_unused_stages()
+
+    def _show_unused_stages(self) -> None:
+        for stage in self._unused_stages:
+            self._show_card(stage, self._unused_open)
+        text = unused_stages_text(len(self._unused_stages))
+        if text:
+            self._unused_button.configure(text=f"{'▾' if self._unused_open else '▸'} {text}")
+            self._unused_button.grid()
+        else:
+            self._unused_button.grid_remove()
+        for row, stage in enumerate(
+            self.stage_order
+        ):  # the switches number only the cards they show
+            if self._stage_cards[stage].winfo_manager():
+                self._stage_cards[stage].grid(row=row)
+
+    def _show_card(self, stage: str, shown: bool) -> None:
+        card = self._stage_cards[stage]
+        if shown:
+            card.grid()  # ``grid_remove`` kept its options
+        else:
             card.grid_remove()
 
     def to_overrides(self, prompt_text: str | None = None) -> dict[str, Any]:

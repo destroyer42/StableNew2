@@ -320,6 +320,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             keep_lora_label,
             keep_lora_check,
         )
+        self._keep_lora_widgets = (keep_lora_label, keep_lora_check)
 
         summary = ttk.Label(
             overall, text="", style=BODY_LABEL_STYLE, wraplength=460, justify="left"
@@ -1244,6 +1245,15 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self.hands_dilate_erode_var.set(int(cfg.get("ad_hands_dilate_erode", 6)))
         self.hands_mask_blur_var.set(int(cfg.get("ad_hands_mask_blur", 4)))
         self.hands_merge_var.set(str(cfg.get("ad_hands_mask_merge_invert", "None")))
+
+    def show_character_lora_switch(self, shown: bool) -> None:
+        """Show or hide the face-pass LoRA switch (PMF-2); its stored value is never changed."""
+
+        for widget in self._keep_lora_widgets:
+            if shown:
+                widget.grid()  # ``grid_remove`` kept its options
+            else:
+                widget.grid_remove()
 
     def _on_keep_character_lora(self) -> None:
         """Turning the opt-in on moves an untouched face denoise (the 0.32 default) to 0.3; a chosen value stays."""

@@ -121,3 +121,14 @@ def test_sdxl_jobs_are_exactly_as_before(site, monkeypatch):  # noqa: F811
     assert after.settings == before.settings == settings
     assert "not_applied" not in after.provenance_extra
     assert after.lines == before.lines
+
+
+def test_zimage_keeps_the_stages_its_profile_runs_and_leaves_out_the_face_pass_lora() -> None:
+    """Its ADetailer and upscale features name the stage they follow (txt2img); that is not "unsupported"."""
+
+    policy = resolve(ZIMAGE)
+    assert {"adetailer", "upscale"} <= set(policy.stages)
+    assert hidden_stages(policy) == ()
+    assert (
+        "face_lora" in settings_fit(policy, KEYS).hidden
+    )  # its LoRAs are admitted in txt2img only

@@ -34,6 +34,7 @@ from src.gui.view_contracts.pipeline_layout_contract import (
 )
 from src.gui_v2.model_policy_projection import ModelControlProjection
 from src.image_backends.model_policy import CONTROL_VAE, ControlMode
+from src.prompting.pack_model_settings import SettingsFit, fixed_text
 from src.utils.webui_resource_names import (
     normalize_vae_config_value,
     strip_webui_resource_suffix,
@@ -156,6 +157,8 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         self._picker_resources: dict[str, list[Any]] = {}
         self._vae_issue = ""
         self._compact_hint_labels: list[ttk.Label] = []
+        #: Run setting -> its label and fields, for hiding what the chosen model does not use (PMF-2).
+        self._setting_widgets: dict[str, tuple[tk.Widget, ...]] = {}
         self._dimension_validate_cmd = None
 
         if embed_mode:
@@ -242,7 +245,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         if self._include_vae:
             vae_values = self._build_vae_values()
             self._vae_combo = self._build_combo(parent, self.vae_var, vae_values)
-            self._build_full_width_row(
+            self._setting_widgets["vae"] = self._build_full_width_row(
                 parent,
                 "VAE",
                 self._vae_combo,
@@ -251,6 +254,13 @@ class BaseGenerationPanelV2(BaseStageCardV2):
                 help_text=BASE_GENERATION_SETTING_HELP["vae"],
             )
             row_idx += 1
+
+        self._fixed_label = ttk.Label(
+            parent, style=BODY_LABEL_STYLE, wraplength=420, justify="left"
+        )
+        self._fixed_label.grid(row=row_idx, column=0, columnspan=4, sticky="ew", pady=(0, 4))
+        self._fixed_label.grid_remove()
+        row_idx += 1
 
         self._sampler_combo = self._build_combo(parent, self.sampler_var, [])
         if self._samplers:
@@ -279,6 +289,8 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             sampler_label,
             self._sampler_combo,
         )
+        if self._sampler_combo is not None:
+            self._setting_widgets["sampler"] = (sampler_label, self._sampler_combo)
 
         scheduler_values = self._available_schedulers()
         self._scheduler_combo = self._build_combo(parent, self.scheduler_var, scheduler_values)
@@ -291,6 +303,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             scheduler_label,
             self._scheduler_combo,
         )
+        self._setting_widgets["scheduler"] = (scheduler_label, self._scheduler_combo)
 
         steps_label = ttk.Label(parent, text="Steps", style=BODY_LABEL_STYLE)
         steps_label.grid(row=row_idx + 1, column=0, sticky="w", padx=(0, 4), pady=(0, 4))
@@ -304,6 +317,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             steps_label,
             self._steps_spin,
         )
+        self._setting_widgets["steps"] = (steps_label, self._steps_spin)
 
         cfg_label = ttk.Label(parent, text="CFG", style=BODY_LABEL_STYLE)
         cfg_label.grid(row=row_idx + 1, column=2, sticky="w", padx=(0, 4), pady=(0, 4))
@@ -317,6 +331,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             cfg_label,
             self._cfg_spin,
         )
+        self._setting_widgets["cfg_scale"] = (cfg_label, self._cfg_spin)
 
     def _build_resolution_row(self, parent: ttk.Frame, row_idx: int) -> None:
         preset_label = ttk.Label(parent, text="Size shortcut", style=BODY_LABEL_STYLE)
@@ -332,6 +347,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             preset_label,
             self._preset_combo,
         )
+        self._setting_widgets["preset"] = (preset_label, self._preset_combo)
 
         width_label = ttk.Label(parent, text="Width", style=BODY_LABEL_STYLE)
         width_label.grid(row=row_idx + 1, column=0, sticky="w", padx=(0, 4), pady=(0, 4))
@@ -344,6 +360,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             width_label,
             self._width_combo,
         )
+        self._setting_widgets["width"] = (width_label, self._width_combo)
 
         height_label = ttk.Label(parent, text="Height", style=BODY_LABEL_STYLE)
         height_label.grid(row=row_idx + 1, column=2, sticky="w", padx=(0, 4), pady=(0, 4))
@@ -356,6 +373,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             height_label,
             self._height_combo,
         )
+        self._setting_widgets["height"] = (height_label, self._height_combo)
 
     def _build_seed_row(self, parent: ttk.Frame, row_idx: int) -> None:
         seed_label = ttk.Label(parent, text="Seed", style=BODY_LABEL_STYLE)
@@ -418,6 +436,28 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             subseed_strength_label,
             subseed_strength_entry,
         )
+
+    def show_settings_fit(self, fit: SettingsFit) -> None:
+        """Hide the settings the chosen model does not use and say its fixed values in one line (PMF-2).
+
+        The variables are not touched: ``ModelPolicyPanelProjection`` keeps and restores the operator's values.
+        """
+
+        hidden = set(fit.hidden)
+        if {"width", "height"} <= hidden:
+            hidden.add("preset")  # the shortcut only fills in width and height
+        for key, widgets in self._setting_widgets.items():
+            for widget in widgets:
+                if key in hidden:
+                    widget.grid_remove()
+                else:
+                    widget.grid()  # ``grid_remove`` kept its options
+        text = fixed_text(fit.fixed)
+        self._fixed_label.configure(text=text)
+        if text:
+            self._fixed_label.grid()
+        else:
+            self._fixed_label.grid_remove()
 
     def set_compact_layout(self, compact: bool) -> None:
         """Wrap the unwrapped hint labels while the Pipeline is narrow (PR-GUI-100); reversible, no widget moves."""
@@ -842,12 +882,13 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         *,
         help_key: str | None = None,
         help_text: str | None = None,
-    ) -> None:
+    ) -> tuple[tk.Widget, ...]:
         label_widget = ttk.Label(parent, text=label, style=BODY_LABEL_STYLE)
         label_widget.grid(row=row_idx, column=0, sticky="w", padx=(0, 8), pady=(0, 4))
         widget.grid(row=row_idx, column=1, columnspan=3, sticky="ew", pady=(0, 4))
         if help_key:
             self._attach_setting_help(help_key, help_text, label_widget, widget)
+        return (label_widget, widget)
 
     def _build_combo(
         self,
