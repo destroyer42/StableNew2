@@ -216,7 +216,8 @@ def test_refresh_prompt_packs_rediscovers_new_json_packs(tmp_path):
         root.update_idletasks()
 
         assert panel._current_pack_names == ["alpha", "beta"]
-        assert panel.pack_listbox.get(0, "end") == ("alpha", "beta")
+        rows = panel.pack_listbox.get(0, "end")  # a row may also carry its mark for the model
+        assert [name in row for name, row in zip(("alpha", "beta"), rows, strict=True)] == [True, True]
     finally:
         root.destroy()
 
@@ -239,7 +240,8 @@ def test_refresh_prompt_packs_lists_only_native_json_packs_and_ignores_txt(tmp_p
         root.update_idletasks()
 
         assert panel._current_pack_names == ["alpha"]
-        assert panel.pack_listbox.get(0, "end") == ("alpha",)
+        (row,) = panel.pack_listbox.get(0, "end")
+        assert "alpha" in row
         assert [summary.path.suffix for summary in panel._prompt_summaries] == [".json"]
     finally:
         root.destroy()
