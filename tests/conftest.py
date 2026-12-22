@@ -654,19 +654,6 @@ def _mock_webui_discovery(monkeypatch, tmp_path: Path):
     except Exception:
         pass
 
-    try:
-        import src.gui.main_window as main_window  # type: ignore
-
-        monkeypatch.setattr(
-            main_window.StableNewGUI, "_check_api_connection", lambda self: None, raising=False
-        )
-        monkeypatch.setattr(
-            main_window.StableNewGUI, "_launch_webui", lambda self: None, raising=False
-        )
-    except Exception:
-        pass
-
-
 # ---------------------------------------------------------------------------
 # PR-0114C-Ty: DI fixtures for JobService/Runner/History
 # ---------------------------------------------------------------------------

@@ -9,7 +9,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.utils.config import ConfigManager
 
 DEFAULT_TXT2IMG_CFG = {
     "model": "sd_xl_base_1.0",
@@ -268,52 +267,25 @@ def dummy_controller():
 
 @pytest.fixture
 def gui_app_factory(monkeypatch: pytest.MonkeyPatch, tk_root: tk.Tk, tmp_path):
-    """Factory that builds a StableNewGUI instance with heavy hooks disabled."""
+    """Factory that builds a MainWindowV2 instance with heavy hooks disabled."""
 
     from src.gui.main_window import (
-        StableNewGUI,
         enable_gui_test_mode,
         reset_gui_test_mode,
     )
+    from src.gui.main_window_v2 import MainWindowV2
 
-    presets_dir = tmp_path / "presets"
-    output_dir = tmp_path / "output"
     monkeypatch.setattr("src.gui.main_window.tk.simpledialog", simpledialog_stub, raising=False)
 
     def _build(**kwargs):
         controller_override = kwargs.pop("controller", None)
-        config_manager_override = kwargs.pop("config_manager", None)
+        # The window takes no config manager of its own.
+        kwargs.pop("config_manager", None)
 
         enable_gui_test_mode()
         monkeypatch.setenv("STABLENEW_GUI_TEST_MODE", "1")
-        monkeypatch.setattr(
-            "src.gui.main_window.StableNewGUI._launch_webui",
-            lambda self: None,
-        )
-        monkeypatch.setattr(
-            "src.gui.main_window.StableNewGUI._check_api_connection",
-            lambda self: None,
-        )
-        monkeypatch.setattr(
-            "src.gui.main_window.StableNewGUI._maybe_show_new_features_dialog",
-            lambda self: None,
-        )
 
-        config_manager = config_manager_override or ConfigManager(str(presets_dir))
-
-        app = StableNewGUI(
-            root=tk_root,
-            config_manager=config_manager,
-            controller=controller_override,
-            title="StableNew Test",
-            geometry="1024x720",
-            **kwargs,
-        )
-        app.structured_logger.output_dir = output_dir
-        app.structured_logger.output_dir.mkdir(exist_ok=True)
-        app.api_connected = True
-        app._confirm_run_with_dirty = lambda: True
-        return app
+        return MainWindowV2(root=tk_root, app_controller=controller_override, **kwargs)
 
     yield _build
 

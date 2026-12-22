@@ -18,7 +18,7 @@ def test_gui_v2_layout_skeleton(gui_app_factory):
     assert isinstance(app.preview_panel_v2, PreviewPanelV2)
     assert isinstance(app.status_bar_v2, StatusBarV2)
     assert app.pipeline_controls_panel.winfo_exists()
-    assert app.run_pipeline_btn.winfo_exists()
+    assert app.header_zone.run_button.winfo_exists()
 
     # V2 left panel attributes
     sidebar = app.sidebar_panel_v2
