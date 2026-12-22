@@ -103,6 +103,12 @@ def checked(
         raise refusal(action, str(wrong), version) from wrong
 
 
+def shown(values: Mapping[str, Any]) -> dict[str, Any]:
+    """A recipe's ``values`` as the phone may be told them: without the file's hash."""
+
+    return {key: value for key, value in values.items() if key != HASH_KEY}
+
+
 def settled(
     target: str,
     spec: Any,

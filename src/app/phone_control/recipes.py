@@ -648,9 +648,7 @@ class RecipeHandler(ControlHandler):
                 if source is not None and existing is None
                 else f"{'Updates' if existing is not None else 'Saves'} “{name}” for {label}."
             ),
-            *_saves_lines(
-                spec, {key: item for key, item in values.items() if key != clip_ltx_lora.HASH_KEY}
-            ),
+            *_saves_lines(spec, clip_ltx_lora.shown(values)),
         ]
         if outcome.clamped:
             lines.append("Kept within the PC's limits: " + ", ".join(sorted(outcome.clamped)) + ".")
