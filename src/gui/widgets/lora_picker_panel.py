@@ -615,7 +615,9 @@ class LoRAPickerPanel(ttk.Frame):
         self._lora_family = str(family or "")
         for name, variable, _ in self._lora_entries:
             low, high = self._slider_range(variable.get())
-            cast(Any, self._entry_widgets[name]["strength_slider"]).slider.configure(from_=low, to=high)
+            cast(Any, self._entry_widgets[name]["strength_slider"]).slider.configure(
+                from_=low, to=high
+            )
 
     def set_model_policy(self, policy: ModelPolicy | None, model_name: str = "") -> None:
         changed = (policy, model_name) != (self._policy, self._model_name)

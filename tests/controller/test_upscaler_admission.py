@@ -23,7 +23,9 @@ def _state(*names: str, raw: dict | None = None) -> SimpleNamespace:
 def _record(*stages: tuple[str, dict], enable_hr: bool = True) -> SimpleNamespace:
     return SimpleNamespace(
         config={"enable_hr": enable_hr},
-        stages=[SimpleNamespace(stage_type=kind, enabled=True, extra=extra) for kind, extra in stages],
+        stages=[
+            SimpleNamespace(stage_type=kind, enabled=True, extra=extra) for kind, extra in stages
+        ],
     )
 
 

@@ -41,7 +41,10 @@ def test_sliders_follow_the_family_and_never_rewrite_a_weight(tk_root) -> None:
         assert _bounds(panel, "Alpha") == (-2.0, 2.0)
 
         panel.set_lora_family("z_image")
-        assert _bounds(panel, "Alpha") == (-1.5, 1.0)  # an out-of-range stored weight stays reachable
+        assert _bounds(panel, "Alpha") == (
+            -1.5,
+            1.0,
+        )  # an out-of-range stored weight stays reachable
         assert panel.get_loras() == [("Alpha", pytest.approx(-1.5))]
     finally:
         panel.destroy()

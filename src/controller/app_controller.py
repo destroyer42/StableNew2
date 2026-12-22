@@ -3288,7 +3288,10 @@ class AppController:
         self._ui_dispatch(self._on_webui_ready_on_ui_thread)
 
     def _on_webui_ready_on_ui_thread(self) -> None:
-        for reset in ("clear_startup_probe_grace", "clear_runtime_failure_state"):  # proven READY: drop stale state
+        for reset in (
+            "clear_startup_probe_grace",
+            "clear_runtime_failure_state",
+        ):  # proven READY: drop stale state
             try:
                 getattr(self._api_client, reset, lambda: None)()
             except Exception:
