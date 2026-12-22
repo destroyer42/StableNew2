@@ -208,13 +208,15 @@ def test_picture_jobs_are_named_by_their_enabled_stages(tmp_path: Path) -> None:
     assert workflows == {"pictures: txt2img": 5, "wan22_ti2v_5b_i2v_v1": 1}
 
 
-def test_failures_without_a_code_are_grouped_by_message_without_private_text(tmp_path: Path) -> None:
+def test_failures_without_a_code_are_grouped_by_message_without_private_text(
+    tmp_path: Path,
+) -> None:
     path = tmp_path / "jobs.sqlite3"
     repo = JobRepository(path)
     messages = {
         "a": "Managed ComfyUI did not become ready within 120s. See C:\\Users\\someone\\zebra.log",
         "b": "Managed ComfyUI did not become ready within 300s. See /tmp/walrus/run.log",
-        "c": "Model 0a38431a88ed4036 failed: 'a purple giraffe' {\"prompt\": \"a purple giraffe\"}\ngiraffe",
+        "c": 'Model 0a38431a88ed4036 failed: \'a purple giraffe\' {"prompt": "a purple giraffe"}\ngiraffe',
         "d": "Invalid prompt: purple giraffe, wearing sunglasses (seed=12345)",
     }
     for job_id, message in messages.items():

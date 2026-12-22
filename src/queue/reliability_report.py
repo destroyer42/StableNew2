@@ -56,7 +56,10 @@ _VOCABULARY = frozenset(
     """.split()
 )
 _QUOTED = re.compile(r""""[^"]*"|(?<!\w)'[^']*'(?!\w)|`[^`]*`|\{.*|\[[^\]]*\]?|<[^>]*>?""")
-_PATH = re.compile(r"[\\/]|\.(?:safetensors|ckpt|pt|pth|gguf|png|jpe?g|webp|mp4|json|txt|yaml|py|log)$", re.IGNORECASE)
+_PATH = re.compile(
+    r"[\\/]|\.(?:safetensors|ckpt|pt|pth|gguf|png|jpe?g|webp|mp4|json|txt|yaml|py|log)$",
+    re.IGNORECASE,
+)
 _HEX_ID = re.compile(r"(?=[a-f-]*\d)[a-f0-9-]{8,}", re.IGNORECASE)
 _NUMBER = re.compile(r"[-+]?(?:0x[0-9a-f]+|\d+(?:[.,:]\d+)*)(?:s|ms|%|[kmg]i?b)?", re.IGNORECASE)
 
@@ -287,7 +290,9 @@ def build_report(connection: sqlite3.Connection, since: date) -> dict[str, Any]:
         weeks.setdefault(_week(row["created_at"]), Counter())[status] += 1
         names = {
             "backend": _name(ran_video, ran_image, video_backend, image_backend),
-            "workflow": _name(config_workflow, stage_workflow, ran_workflow, _picture_workflow(stages)),
+            "workflow": _name(
+                config_workflow, stage_workflow, ran_workflow, _picture_workflow(stages)
+            ),
             "model": _name(*models),
         }
         for kind, name in names.items():
@@ -332,9 +337,9 @@ def build_report(connection: sqlite3.Connection, since: date) -> dict[str, Any]:
         **{f"by_{kind}": _groups(groups) for kind, groups in breakdowns.items()},
         "error_codes": [
             {"code": code, "subsystem": sub, "message": message, "jobs": count}
-            for (code, sub, message), count in sorted(errors.items(), key=lambda item: (-item[1], item[0]))[
-                :_TOP_ERRORS
-            ]
+            for (code, sub, message), count in sorted(
+                errors.items(), key=lambda item: (-item[1], item[0])
+            )[:_TOP_ERRORS]
         ],
         "returned_to_queue": {
             "jobs": returned_jobs,
