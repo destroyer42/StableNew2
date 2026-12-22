@@ -318,9 +318,11 @@ def test_the_inbox_reads_what_the_phone_answered(env: Env) -> None:
     env.phone()
     env.answer_and_submit("demo-pairs", PAIR_ANSWERS)
     env.step()
-    rating_inbox.write_sidecar(env.folder, "demo-pairs", key_map={
-        item: {"A": "first", "B": "second"} for item in ("p01", "p02")
-    })
+    rating_inbox.write_sidecar(
+        env.folder,
+        "demo-pairs",
+        key_map={item: {"A": "first", "B": "second"} for item in ("p01", "p02")},
+    )
 
     assert "Better motion\n  first 1, second 1" in rating_inbox.report(env.folder, "demo-pairs")
 
