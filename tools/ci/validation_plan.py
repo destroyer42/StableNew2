@@ -44,7 +44,9 @@ FULL_SHARDS = 5
 #: Why a run executes every test (recorded in the plan artifact for the PR reader).
 CENSUS_REASON = "the full census is the merge gate for every executable change"
 #: The same for a pull request that runs a selection (``pr_selection``).
-AFFECTED_REASON = "a pull request runs the always-run list and its affected tests; main runs everything"
+AFFECTED_REASON = (
+    "a pull request runs the always-run list and its affected tests; main runs everything"
+)
 
 DOC_SUFFIXES = frozenset({".md", ".rst", ".txt", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".pdf"})
 DOC_EXACT_PATHS = frozenset({"LICENSE", ".github/CODEOWNERS", "CODEOWNERS"})
@@ -115,7 +117,9 @@ FAIL_SAFE_NAMES = frozenset(
     }
 )
 #: Why a pull request that skipped a lane is never tree evidence.
-PARTIAL_REASON = "tests or a lane were left out by scope: this run is not full evidence for its tree"
+PARTIAL_REASON = (
+    "tests or a lane were left out by scope: this run is not full evidence for its tree"
+)
 
 LANES = ("phone_e2e", "ffmpeg_lane", "windows")
 

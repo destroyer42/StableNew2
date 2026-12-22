@@ -434,9 +434,7 @@ def verify_results(
         "timing_digest": plan.timing_digest,
         "unmeasured_files": list(plan.unmeasured),
         # A selection leaves most timing records unused; that does not make them stale.
-        "stale_timing_records": [
-            f for f in plan.stale if only is None and f not in set(skipped)
-        ],
+        "stale_timing_records": [f for f in plan.stale if only is None and f not in set(skipped)],
         "skipped_by_policy": skipped,
         "predicted_seconds": [round(ms / 1000, 1) for ms in plan.predicted_ms],
     }

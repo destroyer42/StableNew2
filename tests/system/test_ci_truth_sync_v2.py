@@ -111,7 +111,9 @@ def test_the_run_summary_says_which_tests_run_and_never_controls_execution() -> 
         r"      if: ([^\n]+)\n      run: ([^\n]+)",
         workflow,
     )
-    assert len(reports) == 2  # required says what runs; a full run adds what a selection would have missed
+    assert (
+        len(reports) == 2
+    )  # required says what runs; a full run adds what a selection would have missed
     assert reports[0][0] == "always()"
     assert reports[1][0] == "always() && needs.required.outputs.all_tests == 'true'"
     for _, command in reports:

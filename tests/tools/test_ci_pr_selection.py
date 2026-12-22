@@ -133,7 +133,8 @@ def test_only_ratchet_numbers_are_exempt_from_the_tools_ci_rule() -> None:
 
 
 @pytest.mark.parametrize(
-    "path", ["src/brand_new_table.json", "tests/data/" + "nobody_reads" + "_this.json", "newtree/thing.py"]
+    "path",
+    ["src/brand_new_table.json", "tests/data/" + "nobody_reads" + "_this.json", "newtree/thing.py"],
 )
 def test_an_unknown_path_runs_everything(path: str) -> None:
     assert choose("src/video/clip_recipe_apply.py", path).scope == ps.FULL

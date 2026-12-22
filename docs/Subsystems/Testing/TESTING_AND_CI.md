@@ -256,7 +256,7 @@ A quarantine lasts at most 30 days; `tests/system/test_quarantine_policy.py` fai
 
 ## 17. Changing CI or the gates today
 
-- New test: put it next to its subsystem; it joins the census automatically. If it guards user data, consider `always_run.json`. Add it to a positive list only for the reasons in sections 4 and 6, and to `SOURCE_WIDE` if it reads a whole folder (10a).
+- New test: put it next to its subsystem; it joins the census automatically. If it guards data: `always_run.json`. Add it to a positive list only for the reasons in sections 4 and 6, and to `SOURCE_WIDE` if it reads a whole folder (10a).
 - New workflow step or job: SHA-pinned actions, explicit `timeout-minutes`, read-only permissions; update `tests/system/test_ci_truth_sync_v2.py` and `docs/StableNew_Coding_and_Testing_v2.6.md`. Changing a required check name changes branch protection (owner decision).
 - New ratchet: follow `run_architecture_ratchets.py` (pure `ast`, schema-versioned baseline, `--update`), add a step to `GATE_STEPS` in `tools/ci/run_pr_gate.py` and to `ci.yml`, and a test in `tests/tools/`.
 - Dev tool pin change: edit `requirements-dev.txt` and the `pyproject.toml` dev extra together, then recompute every baseline the tool affects.
