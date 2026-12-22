@@ -35,6 +35,13 @@ def test_a_gpu_quarantine_names_the_cause_and_the_way_out() -> None:
     assert "Readiness" in text and "Confirm GPU recovered" in text
 
 
+def test_a_mac_job_that_holds_the_queue_names_both_ways_out() -> None:
+    text = format_dispatch_hold(_summary(held_serial=3, held=3, eligible=0))
+
+    assert text.startswith("Dispatch is held: 3 waiting for the job on the Mac")
+    assert "Check again" in text and "I checked the Mac: release this job" in text
+
+
 def test_a_webui_hold_is_named_separately() -> None:
     text = format_dispatch_hold(_summary(held_webui=2, held=2, eligible=1))
 

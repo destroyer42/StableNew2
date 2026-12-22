@@ -20,6 +20,23 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+RELEASE_BUTTON = "I checked the Mac: release this job"
+#: The one sentence every Cancel, Remove and hold line uses for a job that belongs to the Mac.
+MAC_JOB_WAY_OUT = (
+    "in Engine Settings, open Mac pilot and press 'Check again', or look at ComfyUI on the Mac "
+    f"and press '{RELEASE_BUTTON}'"
+)
+MAC_CANCEL_ANSWER = (
+    "Not cancelled: this job was handed to the Mac, and StableNew cannot stop it there. "
+    f"To end it here: {MAC_JOB_WAY_OUT}."
+)
+
+
+def is_mac_attempt(queue: object, job_id: str | None) -> bool:
+    """Projection only (no database read): may this job's render be on the Mac right now?"""
+    held = getattr(queue, "_serial_attempt_ids", None)
+    return isinstance(held, frozenset) and job_id in held
+
 
 @dataclass(frozen=True)
 class SerialRecoveryAdapters:

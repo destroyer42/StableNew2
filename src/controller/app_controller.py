@@ -3729,7 +3729,7 @@ class AppController:
         """Cancel the currently running job (running-job panel Cancel, top-bar Stop, phone)."""
         self._begin_stopping_row()
         self.pipeline_controller.on_cancel_job_v2()
-        self._append_log("[controller] Cancelled current job")
+        self._append_log("[controller] Cancel requested for the current job")
 
     def on_pause_current_job(self) -> None:
         """Pause the queue from the running-job panel (``JobService.pause``: the queue, not only this job)."""

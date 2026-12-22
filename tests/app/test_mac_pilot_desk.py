@@ -9,8 +9,10 @@ from types import SimpleNamespace
 import pytest
 
 from src.app.runtime_stack import build_queue_stack
+from src.controller.app_controller_services.stopping_display import StoppingDisplay
 from src.controller.job_service import JobService
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+from src.controller.pipeline_controller_services import queue_commands
 from src.pipeline.pipeline_runner import PipelineRunner
 from src.queue.job_model import JobStatus
 from src.queue.job_repository import JobRepository
@@ -277,6 +279,68 @@ def test_owner_release_frees_the_queue_and_never_resends(desk, tmp_path, monkeyp
     assert prompts(desk) == sent and len(desk.links) == contacts
     with pytest.raises(AttemptConflict):
         desk.desk.release(confirmed=True)
+
+
+@pytest.mark.parametrize("held", ["prepared", "dispatch_unknown", "acknowledged"])
+def test_remove_and_cancel_say_what_to_press_and_check_again_is_honest(desk, monkeypatch, held):
+    turn_on(desk)
+    if held == "prepared":
+        desk.env.state.update(fault="drop", after=2)
+    if held == "dispatch_unknown":
+        monkeypatch.setattr(ssh.MacSshForward, "_post_upload", lambda *_: None)
+    send(desk)
+    assert state(desk).value == held
+    log = []
+    controller = SimpleNamespace(
+        _job_service=desk.service, _app_state=SimpleNamespace(append_operator_log_line=log.append)
+    )
+    for back in (False, True):
+        queue_commands.cancel_running_job(controller, return_to_queue=back)
+    assert len(log) == 2 and all("release this job" in line for line in log)
+    assert desk.queue.remove(desk.job_id) is None
+    assert desk.queue.remove_many([desk.job_id]).running == (desk.job_id,)
+    shown = []
+    StoppingDisplay(
+        current_runner_job=lambda: desk.queue.get_job(desk.job_id),
+        publish_running_job=shown.append,
+        schedule_later=lambda *_: False,
+    ).begin()
+    assert not shown and state(desk).value == held
+    contacts = len(desk.links)
+    if held == "acknowledged":
+        desk.desk.check_again()
+        join(desk)
+        assert len(desk.links) == contacts + 1
+        return
+    with pytest.raises(AttemptConflict, match="never confirmed.*release this job"):
+        desk.desk.check_again()
+    with desk.queue.serial_pilot.busy, pytest.raises(AttemptConflict, match="right now"):
+        desk.desk.check_again()
+    assert len(desk.links) == contacts
+
+
+@pytest.mark.parametrize("way_out", ["save", "release"])
+def test_a_pilot_that_could_not_start_still_has_a_way_out(desk, monkeypatch, way_out):
+    turn_on(desk)
+    send(desk)
+    render(desk)
+    desk.runner.stop()
+    desk.repo.close()
+    with monkeypatch.context() as broken:
+        broken.setattr(ssh.MacSettings, "load", lambda *_: (_ for _ in ()).throw(OSError("gone")))
+        with pytest.raises(OSError):
+            desk.start()
+        assert desk.queue.serial_pilot is None and state(desk) == AttemptState.ACKNOWLEDGED
+        with pytest.raises(AttemptConflict, match="not running.*Save"):
+            desk.desk.check_again()
+        if way_out == "release":
+            desk.desk.release(confirmed=True)
+    if way_out == "save":
+        turn_on(desk)
+        join(desk)
+    row = desk.repo.get_job_model(desk.job_id)
+    assert row.status == (JobStatus.COMPLETED if way_out == "save" else JobStatus.FAILED)
+    assert prompts(desk) == 1 and not desk.queue._serial_attempt_ids
 
 
 def test_approval_cannot_change_while_a_mac_job_is_open(desk):

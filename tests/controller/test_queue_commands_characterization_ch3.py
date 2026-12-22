@@ -209,7 +209,7 @@ def test_cancel_and_return_saves_the_flags(rig: _Rig) -> None:
 @pytest.mark.parametrize(
     ("method", "service_call", "log_line"),
     [
-        ("on_cancel_current_job", "cancel_current", "[controller] Cancelled current job"),
+        ("on_cancel_current_job", "cancel_current", "[controller] Cancel requested for the current job"),
         ("on_pause_current_job", "pause", "[controller] Paused current job"),
         ("on_resume_current_job", "resume", "[controller] Resumed current job"),
     ],
