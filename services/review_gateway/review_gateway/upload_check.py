@@ -57,7 +57,9 @@ def _exactly(stream: BinaryIO, count: int) -> bytes:
 def _png_size(stream: BinaryIO) -> tuple[int, int]:
     if stream.read(8) != _PNG:
         raise BadUpload("wrong_type")
-    header = _exactly(stream, 25)  # the first chunk is always IHDR: length, name, 13 bytes, checksum
+    header = _exactly(
+        stream, 25
+    )  # the first chunk is always IHDR: length, name, 13 bytes, checksum
     length, name = struct.unpack(">I4s", header[:8])
     if length != 13 or name != b"IHDR" or zlib.crc32(header[4:21]) != int.from_bytes(header[21:]):
         raise BadUpload("unreadable")

@@ -93,7 +93,9 @@ def _text(moment: datetime) -> str:
 
 def initialize(db: sqlite3.Connection) -> None:
     db.execute(_TABLE)
-    db.execute("CREATE INDEX IF NOT EXISTS phone_upload_device ON phone_upload (device_id, created_at)")
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS phone_upload_device ON phone_upload (device_id, created_at)"
+    )
     db.execute("CREATE INDEX IF NOT EXISTS phone_upload_record ON phone_upload (record_id)")
 
 
@@ -353,7 +355,10 @@ class UploadStore:
                     )
                 self.files.delete([upload_id])
                 _LOG.info(
-                    "phone upload %s refused: %s, %d bytes", upload_id[:8], refused.code, row["size"]
+                    "phone upload %s refused: %s, %d bytes",
+                    upload_id[:8],
+                    refused.code,
+                    row["size"],
                 )
                 raise GatewayError(422, refused.code) from None
             with self._write(device_id) as db:
@@ -361,7 +366,9 @@ class UploadStore:
                 if row["state"] != "open":
                     raise UploadConflict("not_open", row["received"])
                 now = _text(self.store.clock())
-                record_id, _state, _new = self.store.enter_request(db, self._record(row, now), ("", ""), None)
+                record_id, _state, _new = self.store.enter_request(
+                    db, self._record(row, now), ("", ""), None
+                )
                 db.execute(
                     "UPDATE phone_upload SET state = 'finished', record_id = ?, touched_at = ?"
                     " WHERE upload_id = ?",

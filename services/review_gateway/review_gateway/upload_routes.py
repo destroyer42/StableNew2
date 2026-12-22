@@ -70,14 +70,17 @@ def phone_upload_routes(uploads: UploadStore, session: Session) -> list[Route]:
     async def receive(request: Request) -> Response:
         nonlocal receiving
         device, upload_id = await session(request), _upload_id(request)
-        offset = request.path_params["offset"]
+        asked = request.path_params["offset"]
+        if not (asked.isascii() and asked.isdigit() and len(asked) <= 9):
+            raise GatewayError(404, "not_found")
+        offset = int(asked)
         length = request.headers.get("content-length", "")
         if not (length.isascii() and length.isdigit()):
             raise GatewayError(411, "length_required")
         if len(length) > 9 or int(length) > PIECE_BYTES:
             raise GatewayError(413, "too_large")
         size = int(length)
-        if size == 0 or offset > 2**40:
+        if size == 0:
             raise GatewayError(422, "invalid_request")
         try:
             await run_in_threadpool(
@@ -127,7 +130,7 @@ def phone_upload_routes(uploads: UploadStore, session: Session) -> list[Route]:
         Route(one, answered(state), methods=["GET"]),
         Route(one, answered(cancel), methods=["DELETE"]),
         Route(f"{one}/finish", answered(finish), methods=["POST"]),
-        Route(f"{one}/{{offset:int}}", answered(piece), methods=["PUT"]),
+        Route(f"{one}/{{offset}}", answered(piece), methods=["PUT"]),
     ]
 
 

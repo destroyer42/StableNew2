@@ -21,7 +21,15 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import catalog_sections, deferred, lane_policy, listing, stage_groups, upload_queue, upload_store
+from . import (
+    catalog_sections,
+    deferred,
+    lane_policy,
+    listing,
+    stage_groups,
+    upload_queue,
+    upload_store,
+)
 from .contract import SCHEMA_VERSION, Contract, ContractError
 from .errors import GatewayError
 from .events import Events
