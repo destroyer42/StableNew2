@@ -123,7 +123,7 @@ def _require_fixed_recipe(
         return
     config = stage_config(record, "txt2img")
     negative = str(getattr(record, "negative_prompt", "") or "")
-    request = {
+    request: dict[str, Any] = {
         "width": getattr(record, "width", None) or None,
         "height": getattr(record, "height", None) or None,
         "seed": getattr(record, "seed", None),

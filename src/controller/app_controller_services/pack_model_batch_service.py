@@ -36,9 +36,9 @@ from src.controller.app_controller_services.pack_model_batch_recipes import (
     resolve_recipes,
     with_recipe,
 )
-from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.image_backends.forge_flux1_profile import flux1_profile_for_variant, variant_for_model
 from src.image_backends.model_policy import ControlMode, policy_for_profile, resolve_model_policy
+from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.pipeline.execution_admission import require_execution_admission
 from src.pipeline.job_facts import facts_of
 from src.pipeline.policy_warnings import PolicyWarning, pending_warnings, with_provenance_metadata
