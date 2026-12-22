@@ -165,15 +165,10 @@ and Queue live in `src/controller/app_controller_services/pack_model_batch_servi
   built off the Tk thread. Each cell starts from the Pipeline tab's working settings, captured like Add to Job. Then
   the checkpoint (`with_model`) and the batch's stage choices are applied, and each model's compile policy still
   applies.
-- **Settings per model (one rule, `pack_model_batch_settings.decide_settings`).** A model that is not ordinary SDXL
-  (another family, or a Lightning, Turbo, Hyper, DMD or LCM file) gets its saved recipe, else the settings StableNew
-  holds for it (its exact profile, or the sourced recipe of its family): sampler, scheduler, steps, CFG, size and VAE.
-  Neither the Pipeline tab's settings, the pack's saved settings, the override checkbox nor a variation seed reaches
-  it. A model with neither is left out and named. Ordinary SDXL gets the Pipeline tab's settings when override is
-  ticked; else its saved recipe (also over the pack's settings) when **Use saved recipes for SDXL models** is ticked
-  and one exists; else what Add to Job would use. The same rule applies to a batch of one model. A *saved recipe* is
-  the generation profile the picker would apply (`GenerationProfileService.plan_for_model`)
-  [V: `tests/controller/test_pack_model_batch_recipes_n5.py`].
+- **Settings per model** (`pack_model_batch_settings.decide_settings`). Not ordinary SDXL (another family, Lightning,
+  Turbo, Hyper, DMD, LCM): saved recipe, else StableNew's own settings for it, else left out and named; no Pipeline,
+  pack or variation-seed settings. Ordinary SDXL: override ticked = Pipeline tab; else saved recipe if its box is
+  ticked; else as Add to Job [V: `tests/controller/test_pack_model_batch_recipes_n5.py`].
 - **Counting.** Jobs and images are counted from the compiled records. Images per NJR is `images_per_prompt`, since
   `loop_count` is already one NJR per run [V]. A cell that cannot compile is listed with its reason, and the rest
   still queue. A Klein checkpoint that needs a LoRA selection review is one example: the batch has no selection
