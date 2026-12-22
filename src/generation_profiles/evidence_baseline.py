@@ -7,6 +7,42 @@ from src.generation_profiles.evidence_catalog import Claim, EvidenceCatalog, Evi
 REVIEWED = "2026-10-27"
 HF = "https://huggingface.co/"
 
+#: RealisMark_Plus "RealisMark_Pro" (Civitai model 248203, version 2471368), keyed by the file's SHA-256.
+REALISMARK_PRO_SHA256 = "efd8a01548877a9545853bdede1354fde415fdcd3eaa0ff42e3f7e59d986ff8e"
+REALISMARK_PRO_SOURCE = "https://civitai.com/api/v1/models/248203"
+REALISMARK_PRO_SETTINGS = {
+    "sampler_name": "LCM",
+    "scheduler": "Karras",
+    "steps": 12,
+    "cfg_scale": 1.0,
+}
+
+
+def _realismark_pro() -> EvidenceRecord:
+    """The author's recipe for this exact file: an LCM/Turbo LoRA is merged in, so 30 steps at CFG 7 burn it."""
+
+    return EvidenceRecord(
+        "realismark_pro_lcm",
+        "checkpoint",
+        "sdxl",
+        "exact",
+        tuple(
+            Claim(
+                field,
+                value,
+                "exact_publisher",
+                REALISMARK_PRO_SOURCE,
+                "2026-12-22",
+                "Author's workflow, stored in the file and in the example pictures: LCM sampler, Karras, "
+                "12 steps, CFG 1; the note there says 6-14 steps, CFG 1.0-1.3, 'lcm is the best option', "
+                "karras, exponential or beta. The merge bakes in an LCM/Turbo LoRA at 1.3.",
+                "high",
+            )
+            for field, value in REALISMARK_PRO_SETTINGS.items()
+        ),
+        sha256=REALISMARK_PRO_SHA256,
+    )
+
 
 def _record(
     key: str,
@@ -144,6 +180,7 @@ def baseline_catalog() -> EvidenceCatalog:
                 },
             )
         )
+    records.append(_realismark_pro())
     # These are projections of immutable executable authorities, never competing defaults.
     from src.generation_profiles.research import _klein, _zimage, _zimage_bf16
 
