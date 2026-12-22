@@ -29,7 +29,7 @@ export const startsItself = () => autoplays() && !dataSaver();
 export const clipPreload = () => (dataSaver() ? "metadata" : "auto");
 
 // AUDIO-DO-NOW: one player sounds at a time, whether it was turned on by the button or the player's own controls.
-document.addEventListener(
+document.addEventListener?.(
   "volumechange",
   (event) => {
     const loud = event.target;
