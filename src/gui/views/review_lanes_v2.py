@@ -16,7 +16,7 @@ no file is rewritten. Blocking reads and writes run on the tab's worker; results
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -25,7 +25,7 @@ from typing import Any
 
 from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.edit_work_runner import EditWorkRunner
-from src.gui.view_contracts.review_workspace_contract import NOT_DECIDED
+from src.gui.view_contracts.review_workspace_contract import NOT_DECIDED, ReviewItem
 from src.gui.widgets.flow_row_v2 import FlowRow
 from src.review.review_desk_lanes import (
     HARVEST_LANE,
@@ -35,6 +35,7 @@ from src.review.review_desk_lanes import (
     DeskLanes,
     LanesSeen,
     action_label,
+    keep_metadata,
     listed_lanes,
     offered_lanes,
     offered_reasons,
@@ -42,6 +43,7 @@ from src.review.review_desk_lanes import (
     read_desk_lanes_if_changed,
     save_lane_move,
 )
+from src.review.review_evidence import DISPOSITION_HOLD, REVIEW_LANE
 from src.review.review_lanes import STARTED
 from src.review.review_lists import (
     ALBUM_ACTION,
@@ -333,26 +335,49 @@ class ReviewLaneTools:
         self.lane_button, self.lane_menu = button, menu
         return button
 
-    def build_hold_menu(
-        self, parent: tk.Misc, on_choose: Callable[[LaneChoice], object]
-    ) -> ttk.Menubutton:
-        """Hold in ▾ beside Hold: the same image lanes, for an image that stays undecided."""
+    def build_hold_controls(
+        self, parent: tk.Misc, on_hold: Callable[..., object]
+    ) -> tuple[ttk.Button, ttk.Menubutton]:
+        """Hold (in Later) and Hold in ▾ (the same image lanes as Lane ▾), for an image that stays undecided."""
 
-        button = ttk.Menubutton(parent, text="Hold in ▾", style="Dark.TButton")
-        menu = tk.Menu(button, tearoff=False)
-        menu.configure(postcommand=lambda: self.fill_lane_menu(menu, IMAGE, on_choose))
-        button.configure(menu=menu)
+        button = ttk.Button(parent, text="Hold (H)", style="Dark.TButton", command=on_hold)
+        chooser = ttk.Menubutton(parent, text="Hold in ▾", style="Dark.TButton")
+        menu = tk.Menu(chooser, tearoff=False)
+        menu.configure(
+            postcommand=lambda: self.fill_lane_menu(
+                menu, IMAGE, lambda choice: on_hold(lane=choice)
+            )
+        )
+        chooser.configure(menu=menu)
         attach_tooltip(
-            button, "Hold the image undecided in the lane you choose. It still needs a decision."
+            chooser, "Hold the image undecided in the lane you choose. It still needs a decision."
         )
         self.hold_menu = menu
-        return button
+        return button, chooser
 
-    def hold_choice(self) -> LaneChoice:
-        """The lane plain Hold uses: Later, or the default lane when the lists do not offer Later."""
+    def lane_metadata(
+        self,
+        disposition: str,
+        item: ReviewItem | None,
+        lane: LaneChoice | None,
+        held: Mapping[str, Any] | None,
+    ) -> dict[str, Any] | None:
+        """The lane a decision's row names, or ``None`` to leave it to the default.
 
-        offered = {lane.id for lane in offered_lanes(self.lists, IMAGE)}
-        return LaneChoice(INBOX_LANE if INBOX_LANE in offered else "")
+        Plain Hold uses Later (the default lane when the lists do not offer it). Plain Retain of a held image keeps
+        the lane it waits in, as the phone's Keep does.
+        """
+
+        if disposition == "retain" and lane is None and held is not None:
+            return {REVIEW_LANE: dict(held)}
+        if disposition == DISPOSITION_HOLD and lane is None:
+            offered = {found.id for found in offered_lanes(self.lists, IMAGE)}
+            lane = LaneChoice(INBOX_LANE if INBOX_LANE in offered else "")
+        if lane is None or item is None:
+            return None
+        return keep_metadata(
+            self.lists, item.path, lane_id=lane.lane, action=lane.action, album_id=lane.album
+        )
 
     def lane_label(self, lane_id: str) -> str:
         found = next((lane for lane in self.lists.lanes if lane.id == lane_id), None)
