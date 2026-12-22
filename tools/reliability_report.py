@@ -1,7 +1,8 @@
 """Read-only reliability report from the job repository, printed as Markdown.
 
-Jobs by week; completed, failed and cancelled rates by backend, workflow and model; the most common error codes; jobs
-returned to the queue; duration percentiles; and the recorded RAM and VRAM peaks. It never writes to the database and
+Jobs by week; completed, failed and cancelled rates by backend, workflow (picture jobs by
+their stages) and model; the most common error codes (without one, the message's error words); jobs returned to the
+queue; duration percentiles; and the recorded RAM and VRAM peaks. It never writes to the database and
 needs only the standard library, so any Python 3.10+ works.
 
     python tools/reliability_report.py --database state/jobs.sqlite3 --since 2026-12-01 [--json report.json]
