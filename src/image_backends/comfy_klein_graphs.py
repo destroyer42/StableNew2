@@ -7,6 +7,11 @@ The nodes are the 2026-12-20 klein-9b trial's working 4B graph (native ComfyUI 0
 ``flux2``), with Forge's recipe: ``BasicGuider`` is CFG 1 (no negative branch), the sampler is ``euler`` and the schedule
 is ``BasicScheduler`` ``beta`` (Forge: Euler, Beta). The trial itself used ``Flux2Scheduler``; whether the two schedules
 differ visibly is what the parity harness answers.
+
+Graph 1.1.0 (KLEIN-COMFY-2) adds a negative prompt. ``NAGuidance`` patches the model's attention and compares the positive
+and the negative half of one batch, so it does nothing behind ``BasicGuider``, which has no negative half. The graph
+therefore uses ``CFGGuider`` at CFG 1: the node turns off ComfyUI's skip of the negative branch at CFG 1, and CFG 1 itself
+adds nothing. Without a negative text the 1.0.0 graph is sent unchanged.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ from src.image_backends.comfy_image_readiness import (
 )
 from src.image_backends.comfy_klein_profile import (
     KLEIN_COMFY_PROFILE_V1,
+    KLEIN_COMFY_PROFILE_V2,
     KleinComfyProfile,
     KleinComfyProfileError,
 )
@@ -50,6 +56,11 @@ T2I_NODE_CLASSES: tuple[str, ...] = (
     "VAEDecode",
     "SaveImage",
 )
+NAG_NODE_CLASSES: tuple[str, ...] = (
+    *(kind for kind in T2I_NODE_CLASSES if kind != "BasicGuider"),
+    "NAGuidance",
+    "CFGGuider",
+)
 
 
 def _n(kind: str, **inputs: Any) -> dict[str, Any]:
@@ -64,10 +75,11 @@ def build_t2i_graph(
     height: int,
     seed: int,
     filename_prefix: str,
+    negative: str = "",
 ) -> dict[str, dict[str, Any]]:
-    """The picture graph: the prompt goes to the text encoder as it is (no negative branch, CFG 1)."""
+    """The picture graph: the prompt goes to the text encoder as it is. A negative text adds its encode and NAG."""
 
-    return {
+    graph = {
         "1": _n("UNETLoader", unet_name=profile.diffusion_model.filename, weight_dtype="default"),
         "2": _n(
             "CLIPLoader", clip_name=profile.text_encoder.filename, type=CLIP_TYPE, device="default"
@@ -96,6 +108,21 @@ def build_t2i_graph(
         "13": _n("VAEDecode", samples=["12", 0], vae=["3", 0]),
         SAVE_NODE_ID: _n("SaveImage", images=["13", 0], filename_prefix=filename_prefix),
     }
+    if negative.strip():
+        if profile.nag is None:
+            raise KleinComfyProfileError(
+                f"{profile.display_name} v{profile.version} takes no negative prompt"
+            )
+        graph["14"] = _n("CLIPTextEncode", text=negative, clip=["2", 0])
+        graph["15"] = _n("NAGuidance", model=["1", 0], **profile.nag.to_dict())
+        graph["6"] = _n(
+            "CFGGuider",
+            model=["15", 0],
+            positive=["5", 0],
+            negative=["14", 0],
+            cfg=profile.cfg_scale,
+        )
+    return graph
 
 
 def canonical_sha256(graph: Mapping[str, Any]) -> str:
@@ -120,9 +147,17 @@ class KleinComfyGraph:
         }
 
 
-def template_sha256(profile: KleinComfyProfile) -> str:
+def template_sha256(profile: KleinComfyProfile, *, negative: str = "") -> str:
     return canonical_sha256(
-        build_t2i_graph(profile, prompt="", width=1024, height=1024, seed=0, filename_prefix="x")
+        build_t2i_graph(
+            profile,
+            prompt="",
+            width=1024,
+            height=1024,
+            seed=0,
+            filename_prefix="x",
+            negative=negative,
+        )
     )
 
 
@@ -136,15 +171,32 @@ KLEIN_COMFY_T2I = KleinComfyGraph(
 )
 
 
-def graph_for_klein_comfy_profile(profile: KleinComfyProfile) -> KleinComfyGraph:
-    if (profile.graph_id, profile.graph_version) != (
-        KLEIN_COMFY_T2I.graph_id,
-        KLEIN_COMFY_T2I.version,
-    ):
+#: The graph of a job with a negative text; the hash is of the template with the negative text ``x``.
+KLEIN_COMFY_T2I_NAG = KleinComfyGraph(
+    KLEIN_COMFY_PROFILE_V2.graph_id,
+    KLEIN_COMFY_PROFILE_V2.graph_version,
+    NAG_NODE_CLASSES,
+    "343433f7867c4581475b060b40fe5ad4b0045afa37fb31cf8b2959ea0423c1ff",
+)
+
+
+def graph_for_klein_comfy_profile(
+    profile: KleinComfyProfile, *, negative: str = ""
+) -> KleinComfyGraph:
+    """The frozen graph a job really sends: the NAG graph only when its profile has NAG and there is a negative text."""
+
+    versions = {KLEIN_COMFY_T2I.version, KLEIN_COMFY_T2I_NAG.version}
+    if profile.graph_id != KLEIN_COMFY_T2I.graph_id or profile.graph_version not in versions:
         raise KleinComfyProfileError(
             f"No frozen graph for {profile.display_name} v{profile.version}"
         )
-    return KLEIN_COMFY_T2I
+    if not negative.strip():
+        return KLEIN_COMFY_T2I
+    if profile.nag is None:
+        raise KleinComfyProfileError(
+            f"{profile.display_name} v{profile.version} takes no negative prompt"
+        )
+    return KLEIN_COMFY_T2I_NAG
 
 
 def probe_klein_comfy_graph(
@@ -201,6 +253,8 @@ def check_klein_comfy_installation(
 
 __all__ = [
     "KLEIN_COMFY_T2I",
+    "KLEIN_COMFY_T2I_NAG",
+    "NAG_NODE_CLASSES",
     "SAVE_NODE_ID",
     "T2I_NODE_CLASSES",
     "KleinComfyGraph",

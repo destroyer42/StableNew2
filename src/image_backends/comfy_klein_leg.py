@@ -27,6 +27,7 @@ from src.image_backends.comfy_klein_profile import (
     KleinComfyPlan,
     KleinComfyProfile,
     KleinComfyProfileError,
+    check_klein_comfy_negative,
     frozen_klein_comfy_profile,
     klein_comfy_profile_for_model,
     resolve_klein_comfy_plan,
@@ -91,7 +92,9 @@ class KleinComfyLegMixin:
             images=request.image_count,
             rng=getattr(self, "_rng", None),
         )
-        return profile, graph_for_klein_comfy_profile(profile), plan
+        negative = str(request.negative_prompt or "").strip()
+        check_klein_comfy_negative(profile, negative, request.prompt)
+        return profile, graph_for_klein_comfy_profile(profile, negative=negative), plan
 
     # -- execution -----------------------------------------------------------------------------------------------
 
@@ -173,6 +176,7 @@ class KleinComfyLegMixin:
             height=plan.height,
             seed=plan.seed,
             filename_prefix=f"stablenew/{job_part}/{name_part}",
+            negative=str(request.negative_prompt or "").strip(),
         )
         returned_id, prompt_id, entry = self._queue_and_wait(  # type: ignore[attr-defined]
             pipeline, request, client, profile, prompt_graph, graph.reference(), job_part
@@ -208,6 +212,8 @@ class KleinComfyLegMixin:
         target, manifest_path, run_dir, base_name = self._prepare_target(  # type: ignore[attr-defined]
             request, source, (plan.width, plan.height)
         )
+        negative = str(request.negative_prompt or "").strip()
+        nag = profile.nag.to_dict() if profile.nag is not None and negative else None
         metadata: dict[str, Any] = {
             "name": target.stem,
             "stage": "txt2img",
@@ -219,8 +225,8 @@ class KleinComfyLegMixin:
             "model_identity": {"files": {a.filename: a.sha256 for a in profile.assets}},
             "original_prompt": request.prompt,
             "final_prompt": request.prompt,
-            "original_negative_prompt": "",
-            "final_negative_prompt": "",
+            "original_negative_prompt": str(request.negative_prompt or ""),
+            "final_negative_prompt": negative,
             "path": str(target),
             "output_path": str(target),
             "seed": plan.seed,
@@ -234,6 +240,7 @@ class KleinComfyLegMixin:
                 "cfg_scale": profile.cfg_scale,
                 "width": plan.width,
                 "height": plan.height,
+                **({"nag": nag} if nag else {}),
                 **evidence,
             },
             "config": {
@@ -264,6 +271,7 @@ class KleinComfyLegMixin:
                 "executor": "comfy_image_backend",
                 "model_profile": profile.reference(),
                 "graph": graph.reference(),
+                **({"nag": nag} if nag else {}),
                 "prompt_id": evidence.get("prompt_id"),
             },
         )
