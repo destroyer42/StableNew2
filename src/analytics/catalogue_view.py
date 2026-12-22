@@ -48,7 +48,9 @@ BARS_NOTE = "Bars show seconds (blue warm, orange cold); a line shows the fastes
 BAR_HINT = "Click a bar for its settings, date, host and source."
 CELL_HINT = "Click a cell for its evidence."
 ROW_HINT = "Click a row for its details."
-TESTS_NOTE = "Cells outside sources call possible or likely, cheapest first. Click a heading to sort."
+TESTS_NOTE = (
+    "Cells outside sources call possible or likely, cheapest first. Click a heading to sort."
+)
 UNMATCHED_NOTE = "Names kept but not matched between the two sources:"
 NO_BARS = "No timing figures for this selection."
 NO_CELLS = "No feature cells for this selection."
@@ -127,8 +129,7 @@ def overview_lines(doc: dict[str, Any]) -> list[str]:
         "Feature cells by state:",
     ]
     lines += [
-        f"  {STATE_LETTER[s]}  {s}: {n}  ({STATE_WORD[s]})"
-        for s, n in info.feature_states.items()
+        f"  {STATE_LETTER[s]}  {s}: {n}  ({STATE_WORD[s]})" for s, n in info.feature_states.items()
     ]
     lines += ["", "Fastest recorded warm run (one host RAM class each, never averaged):"]
     for area in mc.AREAS:

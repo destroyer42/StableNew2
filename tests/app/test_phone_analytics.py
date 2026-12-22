@@ -51,7 +51,9 @@ def test_the_pages_hold_the_desktops_rows_in_its_order(limit: int) -> None:
     assert (len(sections) > 5) == (limit == 2_000)
 
 
-@pytest.mark.parametrize("content", [None, "{", json.dumps({"schema": "model_catalogue_v1", "version": 99})])
+@pytest.mark.parametrize(
+    "content", [None, "{", json.dumps({"schema": "model_catalogue_v1", "version": 99})]
+)
 def test_an_unreadable_file_is_a_message_without_a_path(tmp_path, content) -> None:
     path = tmp_path / "model_catalogue_v1.json"
     if content is not None:

@@ -55,9 +55,7 @@ class BarChartCanvas(tk.Canvas):
         self._max = 1.0
         self._empty = "Nothing to draw."
 
-    def set_chart(
-        self, chart: cv.BarChart, empty: str = cv.NO_BARS
-    ) -> None:
+    def set_chart(self, chart: cv.BarChart, empty: str = cv.NO_BARS) -> None:
         self._bars = chart.bars
         self._max = chart.max_seconds or 1.0
         self._empty = empty
@@ -133,9 +131,7 @@ class MatrixCanvas(tk.Canvas):
         self._view = view
         self.delete("all")
         if not view.models:
-            self.create_text(
-                12, 14, anchor="nw", text=cv.NO_CELLS, fill="#444444"
-            )
+            self.create_text(12, 14, anchor="nw", text=cv.NO_CELLS, fill="#444444")
             self.configure(scrollregion=(0, 0, 10, 40))
             return
         for col, feature in enumerate(view.features):
@@ -386,9 +382,7 @@ class AnalyticsTabFrameV2(ttk.Frame):
     def _build(self) -> None:
         head = ttk.Frame(self)
         head.pack(fill="x", padx=8, pady=(8, 2))
-        ttk.Label(head, text=cv.TITLE, font=("TkDefaultFont", 12, "bold")).pack(
-            side="left"
-        )
+        ttk.Label(head, text=cv.TITLE, font=("TkDefaultFont", 12, "bold")).pack(side="left")
         self.reload_button = ttk.Button(head, text="Reload", command=self.reload)
         self.reload_button.pack(side="right")
         ttk.Label(self, textvariable=self.status_var, wraplength=900, justify="left").pack(
@@ -541,9 +535,7 @@ class AnalyticsTabFrameV2(ttk.Frame):
         self.gaps_pane.pack(fill="both", expand=True, padx=8, pady=6)
         self.gaps_detail = self._detail_label(frame)
         self.gaps_pane.set_detail_callback(self.gaps_detail.set)
-        ttk.Label(frame, text=cv.UNMATCHED_NOTE).pack(
-            anchor="w", padx=8
-        )
+        ttk.Label(frame, text=cv.UNMATCHED_NOTE).pack(anchor="w", padx=8)
         self.unmatched_pane = TablePane(frame, filter_keys=("kind",), height=6)
         self.unmatched_pane.pack(fill="both", expand=True, padx=8, pady=6)
 

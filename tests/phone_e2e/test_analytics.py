@@ -8,7 +8,9 @@ from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, hook, pair
 
-SECTIONS = json.loads(Path(__file__).with_name("analytics_sections.json").read_text(encoding="utf-8"))
+SECTIONS = json.loads(
+    Path(__file__).with_name("analytics_sections.json").read_text(encoding="utf-8")
+)
 
 
 def publish(gateway) -> None:
@@ -38,7 +40,10 @@ def test_no_row_without_the_pcs_page(phone, gateway) -> None:
 def test_no_row_on_a_phone_that_only_reviews(phone, gateway) -> None:
     publish(gateway)
     asked = []
-    phone.on("request", lambda request: asked.append(request.url) if "/catalog/analytics" in request.url else None)
+    phone.on(
+        "request",
+        lambda request: asked.append(request.url) if "/catalog/analytics" in request.url else None,
+    )
     pair(phone, gateway)
     phone.evaluate("location.hash = '#/more'")
     expect(hook(phone, "rating.to-rate")).to_be_visible()
@@ -49,7 +54,10 @@ def test_no_row_on_a_phone_that_only_reviews(phone, gateway) -> None:
 def test_the_page_reads_when_opened_and_stays_offline(phone, gateway) -> None:
     publish(gateway)
     asked = []
-    phone.on("request", lambda request: asked.append(request.url) if "/catalog/analytics/" in request.url else None)
+    phone.on(
+        "request",
+        lambda request: asked.append(request.url) if "/catalog/analytics/" in request.url else None,
+    )
     pair(phone, gateway, scopes=("review", "queue"))
     phone.evaluate("location.hash = '#/more'")
     expect(hook(phone, "analytics.row")).to_be_visible()
