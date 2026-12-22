@@ -174,6 +174,7 @@ def test_navigation_ids_hold_state_and_unknown_ids():
         "svd",
         "movie_clips",
         "learning",
+        "analytics",  # ANALYTICS-1
         "character_training",
     ]
     assert dict(entries)["character_training"] == "Character Training"
