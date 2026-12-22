@@ -321,6 +321,7 @@ class ModelSectionEditorDialog(tk.Toplevel):
         self._show_texts(mode)
 
         self.lora_picker.set_content_visibility_mode(mode)
+        self.lora_picker.set_lora_family(self.family)
         self.lora_picker.set_loras(
             [(str(name), float(weight)) for name, weight in self._lora_pairs()]
         )

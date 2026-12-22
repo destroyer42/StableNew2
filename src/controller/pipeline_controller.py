@@ -42,6 +42,9 @@ from src.controller.pipeline_controller_services.preview_build_timing import (
 from src.controller.pipeline_controller_services.queue_submission_service import (
     QueueSubmissionService,
 )
+from src.controller.pipeline_controller_services.upscaler_admission import (
+    missing_upscaler_message,
+)
 from src.controller.pipeline_controller_services.state_batch_settings import (
     batch_settings_from_state,
 )
@@ -1473,6 +1476,8 @@ class PipelineController(CorePipelineController):
             "[PipelineController] _submit_normalized_jobs called with %d NormalizedJobRecord(s)",
             len(records),
         )
+        if refusal := missing_upscaler_message(records, getattr(self, "_app_state", None)):
+            raise ValueError(refusal)  # before anything is queued
         submitted = self._get_queue_submission_service().submit_normalized_jobs(
             records,
             policy=policy or SubmissionPolicy(start_when_idle=source in {"run_now", "run_now_button"}),
