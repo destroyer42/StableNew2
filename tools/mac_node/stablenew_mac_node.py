@@ -27,6 +27,19 @@ MODEL_FOLDERS = {
     "text_encoder": "text_encoders",
     "vae": "vae",
 }
+# Every node class of the registered pilot graph; a test compares this with that graph.
+NODE_CLASSES = (
+    "CLIPLoader",
+    "CLIPTextEncode",
+    "KSampler",
+    "LoadImage",
+    "ModelSamplingSD3",
+    "SaveImage",
+    "UNETLoader",
+    "VAEDecode",
+    "VAELoader",
+    "Wan22ImageToVideoLatent",
+)
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,200}")
 _PROMPT = re.compile(r"[A-Za-z0-9-]{1,64}")
 MAX_JSON = 32 * 1024 * 1024
@@ -144,6 +157,22 @@ def hash_models(args: argparse.Namespace, models: list[list[str]]) -> dict:
     return {"hashed": len(models)}
 
 
+def node_schema(comfy: Comfy) -> dict:
+    """Ports and choices of the pilot's own nodes.
+
+    LoadImage's choices are ComfyUI's input folder listing, which the pilot's own upload
+    changes, so that one list is left out; otherwise no receipt could match its pin.
+    """
+    schema = {}
+    for name in NODE_CLASSES:
+        info = comfy.get(f"/object_info/{name}")
+        if not isinstance(info, dict) or name not in info:
+            raise HelperError("Missing pilot node")
+        schema[name] = info[name]
+    schema["LoadImage"]["input"]["required"]["image"] = "input folder listing"
+    return schema
+
+
 def observe(args: argparse.Namespace, comfy: Comfy, models: list[list[str]]) -> dict:
     """Fast: every value is read now. Model hashes are looked up by current stat key only."""
     stats = comfy.get("/system_stats")
@@ -170,7 +199,7 @@ def observe(args: argparse.Namespace, comfy: Comfy, models: list[list[str]]) -> 
         "runtime_sha256": digest(canonical(runtime)),
         "device": devices[0].get("type"),
         "models": found,
-        "node_schema_sha256": digest(canonical(comfy.get("/object_info"))),
+        "node_schema_sha256": digest(canonical(node_schema(comfy))),
         "sampler_sha256": self_sha256(),
         "pressure": pressure,
         "available_bytes": available,

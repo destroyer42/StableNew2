@@ -30,6 +30,7 @@ from src.video.serial_mac_forward import MacApproval, MacLinkHold
 from src.video.serial_result_contract import canonical_bytes, sha256
 from src.video.video_adapter_contract import reviewed_models
 from tests.helpers.serial_pilot import PNG
+from tests.video.test_video_adapter_contract import GOLDEN_GRAPH
 from tools.mac_node import stablenew_mac_node as node
 
 FAKE_SSH = Path(__file__).resolve().parents[1] / "helpers" / "mac_fake_ssh.py"
@@ -74,8 +75,14 @@ class FakeComfy(BaseHTTPRequestHandler):
         s = self.state
         if self.path == "/system_stats":
             return self._send(s["system_stats"])
-        if self.path == "/object_info":
-            return self._send({"SaveImage": {"input": {}}})
+        if self.path.startswith("/object_info/"):
+            name = self.path.rsplit("/", 1)[1]
+            if name in s["missing_nodes"]:
+                return self._send({})
+            choices = []
+            if name == "LoadImage":  # the real node lists the input folder
+                choices = sorted(p.name for p in (s["root"] / "input").iterdir())
+            return self._send({name: {"input": {"required": {"image": [choices]}}}})
         if self.path == "/queue":
             return self._send({"queue_running": s["running"], "queue_pending": s["pending"]})
         if self.path.startswith("/history/"):
@@ -132,6 +139,7 @@ def env(tmp_path):
         "pending": [],
         "history": {},
         "posts": [],
+        "missing_nodes": [],
         "system_stats": {
             "system": {
                 "comfyui_version": "0.3.x",
@@ -345,6 +353,19 @@ def test_one_submit_with_acknowledgement_from_comfy_state(env):
         with pytest.raises(MacLinkHold, match="Second submit"):
             link.submit(obs.channel_id, graph=GRAPH, prepared=PNG, deadline=link._clock() + 5)
     assert env.comfy["posts"] == ["/upload/image", "/prompt"]
+
+
+def test_own_upload_does_not_change_the_node_pin(env):
+    assert set(node.NODE_CLASSES) == {n["class_type"] for n in GOLDEN_GRAPH.values()}
+    with env.new() as link:
+        _, before = observe(link)
+        link.submit(before.channel_id, graph=GRAPH, prepared=PNG, deadline=link._clock() + 5)
+        assert (env.root / "input" / "prepared.png").is_file()
+        _, after = observe(link)
+        assert after.node_schema_sha256 == before.node_schema_sha256
+        env.comfy["missing_nodes"].append("Wan22ImageToVideoLatent")
+        with pytest.raises(MacLinkHold, match="refused"):
+            observe(link)
 
 
 def test_submit_on_another_channel_is_refused(env):
