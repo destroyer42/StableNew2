@@ -213,7 +213,11 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "time_s",
         }
     ),
-    "item_settings": frozenset(),
+    "item_settings": frozenset(
+        {
+            "start_picture",
+        }
+    ),
     "pose_set": frozenset(
         {
             "bodies",

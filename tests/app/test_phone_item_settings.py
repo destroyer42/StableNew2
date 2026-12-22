@@ -7,6 +7,8 @@ existing resolvers' work (``clip_job``, embedded metadata), stubbed here. Every 
 
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -133,7 +135,7 @@ def resolved(monkeypatch: pytest.MonkeyPatch):
 
 def _ask(repository: Any, path: Path):
     plain = SimpleNamespace(
-        settings=(), recipe=None, suggestion=""
+        settings=(), recipe=None, suggestion="", params={"step": "prepare"}
     )  # a request with nothing but its step
     return HANDLER.compile(
         SimpleNamespace(repository=repository), plain, (path, "d" * 64), lambda: 7
@@ -291,7 +293,12 @@ def test_without_a_repository_or_with_settings_it_is_refused(resolved: dict[str,
 
 @pytest.mark.parametrize(
     ("can", "features", "said"),
-    [(True, ("item_settings",), True), (True, (), False), (False, ("item_settings",), False)],
+    [
+        (True, ("item_settings",), True),
+        (True, (), False),
+        (False, ("item_settings",), False),
+        (True, ("item_settings", "start_picture"), True),
+    ],
 )
 def test_the_lists_say_this_pc_reads_settings_only_when_it_and_the_gateway_can(
     tmp_path: Path, can: bool, features: tuple[str, ...], said: bool
@@ -319,4 +326,96 @@ def test_the_lists_say_this_pc_reads_settings_only_when_it_and_the_gateway_can(
 
     body = sent["review_lists"]
     assert body.get("item_settings", False) is said
+    assert body.get("start_picture", False) is ("start_picture" in features)
     validate_def(body, "section_body_review_lists")
+
+
+class _Sent:
+    """The publish ledger, as far as matching a start picture reads it: ``{library_id: (file digest, row)}``."""
+
+    def __init__(self, **pictures: tuple[bytes, str, str]) -> None:
+        self.rows = {
+            key_of: (hashlib.sha256(data).hexdigest(), {"sha256": "e" * 64, "state": state, "kind": kind})
+            for key_of, (data, state, kind) in pictures.items()
+        }
+
+    def sent_image(self, digest: str) -> tuple[str, str] | None:
+        return next(
+            ((name, row["sha256"]) for name, (held, row) in self.rows.items() if held == digest),
+            None,
+        )
+
+    def published(self, library_id: str) -> Any:
+        return self.rows[library_id][1] if library_id in self.rows else None
+
+    def file_digest(self, library_id: str, _sha256: str) -> str:
+        return self.rows[library_id][0]
+
+
+def _started(tmp_path: Path, ledger: _Sent, inputs: str, original: str = "") -> dict[str, Any]:
+    stage: dict[str, Any] = {"stage_type": "video_workflow", "enabled": True, "extra": {}}
+    if original:
+        stage["extra"] = {"source_preparation": {"original_source_path": str(tmp_path / original)}}
+    job = {"stages": [stage], "input_image_paths": [str(tmp_path / inputs)]}
+    return item_settings.start_picture(ledger, tmp_path, job)
+
+
+@pytest.mark.parametrize(
+    ("folder", "said"), [("txt2img", "picture"), ("clip_stills", "frame")]
+)
+def test_a_clips_start_picture_is_named_by_id_only(tmp_path: Path, folder: str, said: str) -> None:
+    (tmp_path / folder).mkdir()
+    (tmp_path / folder / "start.png").write_bytes(b"picture")
+    ledger = _Sent(one=(b"picture", "published", "image"))
+
+    found = _started(tmp_path, ledger, f"{folder}/start.png")
+
+    assert found == {"start_item": {"library_id": "one", "sha256": "e" * 64}, "start_kind": said}
+
+
+def test_a_prepared_crop_is_answered_with_the_picture_it_was_made_from(tmp_path: Path) -> None:
+    (tmp_path / "crop.png").write_bytes(b"crop")
+    (tmp_path / "start.png").write_bytes(b"picture")
+    ledger = _Sent(one=(b"picture", "published", "image"))
+
+    found = _started(tmp_path, ledger, "crop.png", "start.png")
+
+    assert found["start_item"]["library_id"] == "one"
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [(b"other", "published", "image"), (b"picture", "deleted", "image"), (b"picture", "published", "video")],
+)
+def test_a_start_picture_the_gateway_does_not_have_is_left_out(
+    tmp_path: Path, sent: tuple[bytes, str, str]
+) -> None:
+    (tmp_path / "start.png").write_bytes(b"picture")
+
+    assert _started(tmp_path, _Sent(one=sent), "start.png") == {}
+    assert _started(tmp_path, _Sent(one=sent), "gone.png") == {}
+
+
+def test_the_start_picture_is_answered_only_when_asked_and_passes_the_contract(
+    resolved: dict[str, str], tmp_path: Path
+) -> None:
+    (tmp_path / "start.png").write_bytes(b"picture")
+    job = _clip_job()
+    job["input_image_paths"] = [str(tmp_path / "start.png")]
+    repository = Repository({'j1': job})
+    resolved["clip.mp4"] = "j1"
+    context = SimpleNamespace(
+        repository=repository,
+        ledger=_Sent(**{"f" * 32: (b"picture", "published", "image")}),
+        output_root=tmp_path,
+    )
+
+    def ask(params: dict[str, Any]) -> dict[str, Any]:
+        request = SimpleNamespace(settings=(), recipe=None, suggestion="", params=params)
+        return HANDLER.compile(context, request, (tmp_path / "clip.mp4", "d" * 64), lambda: 7).result
+
+    assert "start_item" not in ask({"step": "prepare"})
+    found = ask({"step": "prepare", "start_picture": True})
+    assert found["start_item"] == {"library_id": "f" * 32, "sha256": "e" * 64}
+    assert str(tmp_path) not in json.dumps(found)
+    validate_def(found, "control_result_item_settings")

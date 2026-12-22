@@ -181,6 +181,7 @@ FEATURES = (
     "clip_ltx_lora",
     "device_grants",
     "device_grant_queue",
+    "start_picture",
     "pack_fit",
     "pack_settings",
     "pc_runs",

@@ -24,7 +24,7 @@ import { chipRow, showChips } from "./chips.js";
 import { showSummary } from "./summary.js";
 import { toolLine } from "./tools.js";
 import { drawLanes, showState, tagRow } from "./tray.js";
-import { doubleTaps, openViewer, zoomInPlace } from "./viewer.js";
+import { doubleTaps, openViewer, zoomInPlace } from "../../core/viewer.js";
 import { decideScreen } from "./zones.js";
 
 // --- triage -------------------------------------------------------------------------------------------------------

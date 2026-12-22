@@ -344,6 +344,10 @@
           "description": "MORE-INFO-2: this PC takes the item_settings control (More info's full prompt and settings). Sent only to a gateway whose health lists item_settings.",
           "const": true
         },
+        "start_picture": {
+          "description": "CLIP-OPEN-SOURCE: this PC answers item_settings' start_picture. Sent only to a gateway whose health lists start_picture.",
+          "const": true
+        },
         "rate_criteria": {
           "type": "array",
           "maxItems": 8,

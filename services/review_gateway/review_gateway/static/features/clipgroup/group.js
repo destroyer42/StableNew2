@@ -30,9 +30,10 @@ import { el, show, toast } from "../../core/dom.js";
 import { buzz } from "../../core/haptic.js";
 import { t } from "../../core/labels.js";
 import { layoutChoices } from "../../core/itemscreen.js";
+import { itemLinks } from "../../core/itemsettings.js";
 import { holdLists, keepMembers } from "../../core/lanefree.js";
 import { membersFor, reviewLists } from "../../core/lists.js";
-import { mediaElement, mediaUrl, soundButtonFor, startsItself } from "../../core/media.js";
+import { mediaElement, soundButtonFor, startsItself } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { currentTriage, loadRun } from "../../core/store.js";
@@ -92,6 +93,7 @@ function render({ item, screen, advance, rerender }, id, members) {
   const { list, runId } = triage;
   const hold = holdLists();
   const loaded = new Set();
+  let linked = null; // the clip the info panel's open buttons are about
   const marked = () => marks.get(id) || "";
   let shown = Math.max(0, members.findIndex((member) => keyOf(member) === keyOf(item)));
   let mode = readSetting(VIEW_KEY, "flip") === "side" ? "side" : "flip";
@@ -157,7 +159,7 @@ function render({ item, screen, advance, rerender }, id, members) {
       if (mode === "flip" && at !== shown) entry.video.pause();
       else if (startsItself()) entry.video.play?.().catch(() => {}); // a clip the browser cannot play stays as it is
     });
-    original.href = mediaUrl(member, "original"); // of the clip shown
+    if (linked !== member) links.replaceChildren(...itemLinks((linked = member))); // of the clip shown
     picks.forEach((pick, at) => {
       const entry = members[at];
       const done = stateOf(entry);
@@ -267,8 +269,8 @@ function render({ item, screen, advance, rerender }, id, members) {
     rerender();
   }
 
-  const original = el("a", { class: "cg-original", target: "_blank", rel: "noopener", text: "Open original", hook: "info.original" });
-  const info = el("div", { class: "info", hidden: "" }, [el("p", { class: "muted", text: t("triage.group.about") }), original]);
+  const links = el("div", { class: "cg-original" });
+  const info = el("div", { class: "info", hidden: "" }, [el("p", { class: "muted", text: t("triage.group.about") }), links]);
   stage.append(info);
   const tray = [state, ratingsRow, membersRow, alonely];
   const choices = layoutChoices(drop, [best, rest], keep);

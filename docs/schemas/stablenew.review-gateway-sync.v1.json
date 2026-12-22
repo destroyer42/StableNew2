@@ -4471,11 +4471,14 @@
           "enum": [
             "prepare"
           ]
+        },
+        "start_picture": {
+          "const": true
         }
       }
     },
     "control_result_item_settings": {
-      "description": "MORE-INFO-2: the prompt and settings the job behind one picture or clip was made with, read by the PC from the job's NJR. Every field is bounded and absent when unknown. A clip: engine, workflow, version, prompt (the scene words), motion, negative, frames, fps, seconds, seed, helpers, source (the start picture's file name only, never a folder), steps and cfg (only where the engine has them), and shots (a sequence's or take's shot words, newest first). A picture: model, sampler, scheduler, steps, cfg, width, height, seed, denoise, loras, stages, prompt, negative, and global_prompt and global_negative when the job applied them. recipe is what Save as recipe would send as recipe_save's for and values; nothing is saved without the owner's tap. A refusal (choice_unavailable) carries only code: no_job (no job on this PC made the item) or no_settings.",
+      "description": "CLIP-OPEN-SOURCE: asked with start_picture, a clip also answers start_item (the published picture its job started from, by id) and start_kind, when the gateway was sent that picture. MORE-INFO-2: the prompt and settings the job behind one picture or clip was made with, read by the PC from the job's NJR. Every field is bounded and absent when unknown. A clip: engine, workflow, version, prompt (the scene words), motion, negative, frames, fps, seconds, seed, helpers, source (the start picture's file name only, never a folder), steps and cfg (only where the engine has them), and shots (a sequence's or take's shot words, newest first). A picture: model, sampler, scheduler, steps, cfg, width, height, seed, denoise, loras, stages, prompt, negative, and global_prompt and global_negative when the job applied them. recipe is what Save as recipe would send as recipe_save's for and values; nothing is saved without the owner's tap. A refusal (choice_unavailable) carries only code: no_job (no job on this PC made the item) or no_settings.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -4483,6 +4486,28 @@
           "enum": [
             "no_job",
             "no_settings"
+          ]
+        },
+        "start_item": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "library_id",
+            "sha256"
+          ],
+          "properties": {
+            "library_id": {
+              "$ref": "#/$defs/library_id"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "start_kind": {
+          "enum": [
+            "picture",
+            "frame"
           ]
         },
         "kind": {
@@ -8536,6 +8561,10 @@
         },
         "item_settings": {
           "description": "MORE-INFO-2: this PC takes the item_settings control (More info's full prompt and settings). Sent only to a gateway whose health lists item_settings.",
+          "const": true
+        },
+        "start_picture": {
+          "description": "CLIP-OPEN-SOURCE: this PC answers item_settings' start_picture. Sent only to a gateway whose health lists start_picture.",
           "const": true
         },
         "rate_criteria": {
