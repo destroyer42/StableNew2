@@ -1,5 +1,5 @@
-"""PHONE-RECENT-CLIPS in a real browser: a clip request the PC admits (make, continue, again) is listed in Create >
-Recent once, and "Ask again" opens its sheet. The PC is stood in through the real sync API.
+"""PHONE-RECENT-CLIPS in a real browser: a clip request the PC admits (make, continue, again) and each fix of an
+admitted batch is listed in Create > Recent once, and "Ask again" opens its sheet. The PC is stood in through the real sync API.
 
 CI-only (the browser is not installed locally).
 """
@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
+from tests.phone_e2e import test_batch_fixes as batch
 from tests.phone_e2e.harness import hook, open_action, wait_for
+from tests.phone_e2e.test_batch_clips import select
 from tests.phone_e2e.test_clip_lab import (
     REVISION,
     latest,
@@ -22,9 +24,16 @@ from tests.phone_e2e.test_continue_clip import actions, publish_clip
 def admit(phone, gateway, action: str, title: str) -> None:
     """Check with the PC, let it answer, press the outcome button and let it admit one job."""
 
+    seen = {record["record_id"] for record in actions(gateway, "prepare")}
     hook(phone, "flow.check").click()
+    # Continue has an opening prepare still unanswered: wait for this one, not "the newest so far".
+    asked = wait_for(
+        lambda: [r for r in actions(gateway, "prepare") if r["record_id"] not in seen],
+        what="the checked prepare",
+        page=phone,
+    )[-1]
     shown = summary(gateway, action, title, 1)
-    gateway.acknowledge(latest(gateway, "prepare")["record_id"], receipt={"action_summary": shown})
+    gateway.acknowledge(asked["record_id"], receipt={"action_summary": shown})
     assert shown["revision"] == REVISION
     hook(phone, "flow.go").click()
     confirmed = latest(gateway, "confirm")
@@ -74,3 +83,29 @@ def test_a_clip_made_again_is_listed_once_however_often_it_is_asked(phone, gatew
         open_action(phone, "Again with changes")
         admit(phone, gateway, "rerun_clip", "Again with changes")
     listed_once_and_asked_again(phone, gateway, "Again with changes")
+
+
+def test_an_admitted_fix_batch_is_listed_and_asked_again(phone, gateway) -> None:
+    _refs, tiles = batch.start(phone, gateway, 2)
+    select(phone, tiles, 2)
+    batch.open_sheet(phone, "Fix hands", 2)
+    hook(phone, "flow.check").click()
+    for step in ("prepare", "confirm"):
+        records = wait_for(
+            lambda: len(batch.fixes(gateway, step)) == 2 and batch.fixes(gateway, step),
+            what=f"2 {step}s",
+            page=phone,
+        )
+        for record in records:
+            receipt = {"action_summary": batch.summary(gateway, "fix_hands")}
+            if step == "confirm":
+                receipt["job_ids"] = ["a" * 32]
+            gateway.acknowledge(record["record_id"], receipt=receipt)
+        if step == "prepare":
+            hook(phone.locator(".sheet"), "flow.go").click()
+    expect(phone.get_by_role("heading", name="Fix hands: 2 queued")).to_be_visible()
+    phone.goto("/#/create/recent")
+    phone.reload()
+    expect(hook(phone, "create.recent-row")).to_have_count(2)
+    hook(phone, "create.recent-again").first.click()
+    expect(phone.locator("#sheet h2")).to_contain_text("Fix hands")
