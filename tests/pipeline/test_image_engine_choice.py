@@ -85,7 +85,9 @@ def reason(record: NormalizedJobRecord) -> str:
 def cli(**txt2img: Any) -> NormalizedJobRecord:
     base = {"model": MODEL, "steps": 20, "cfg_scale": 6.0, "sampler_name": "Euler a"}
     return build_cli_njr(
-        prompt="a cat", config={"txt2img": {**base, "width": 1024, "height": 1024, **txt2img}}, batch_size=1
+        prompt="a cat",
+        config={"txt2img": {**base, "width": 1024, "height": 1024, **txt2img}},
+        batch_size=1,
     )
 
 
@@ -96,7 +98,9 @@ def test_the_shipped_list_is_empty_so_automatic_picks_forge(settings: dict) -> N
     assert PROVEN_ON_COMFYUI == frozenset()
     chosen = with_automatic_engine(job())
     assert engine(chosen) == "forge_webui"
-    assert reason(chosen).startswith("Forge, because this is not proven") and "text to image" in reason(chosen)
+    assert reason(chosen).startswith(
+        "Forge, because this is not proven"
+    ) and "text to image" in reason(chosen)
 
 
 def test_a_job_whose_every_feature_is_listed_goes_to_comfyui(settings: dict) -> None:
@@ -152,7 +156,10 @@ def test_switched_off_and_planning_only_settings_are_not_features(settings: dict
 
 
 def test_an_unknown_model_goes_to_forge(settings: dict) -> None:
-    unknown = job(base_model="mystery.safetensors", stage_chain=[make_stage_config(model="mystery.safetensors")])
+    unknown = job(
+        base_model="mystery.safetensors",
+        stage_chain=[make_stage_config(model="mystery.safetensors")],
+    )
     chosen = with_automatic_engine(unknown, proven=PLAIN)
     assert engine(chosen) == "forge_webui" and "not known" in reason(chosen)
 
@@ -165,7 +172,9 @@ def test_a_listed_job_comfyui_itself_refuses_goes_to_forge(settings: dict) -> No
 def test_a_model_file_set_up_for_forge_stays_there(settings: dict) -> None:
     options = {"image": {"backend_id": "forge_webui", "model_profile": {"id": "x", "version": 1}}}
     chosen = with_automatic_engine(job(backend_options=options), proven=PLAIN)
-    assert engine(chosen) == "forge_webui" and reason(chosen) == "This model file runs only on Forge."
+    assert (
+        engine(chosen) == "forge_webui" and reason(chosen) == "This model file runs only on Forge."
+    )
 
 
 # -- the submit paths ------------------------------------------------------------------------------------------------
@@ -178,7 +187,14 @@ def test_the_setting_is_never_an_engine_identity(settings: dict) -> None:
 
 
 def pc_run(**config: Any) -> NormalizedJobRecord:
-    base = {"model": MODEL, "prompt": "a cat", "steps": 20, "sampler_name": "Euler a", "width": 1024, "height": 1024}
+    base = {
+        "model": MODEL,
+        "prompt": "a cat",
+        "steps": 20,
+        "sampler_name": "Euler a",
+        "width": 1024,
+        "height": 1024,
+    }
     return JobBuilderV2().build_jobs(base_config={**base, **config})[0]
 
 
@@ -233,7 +249,9 @@ def test_a_model_that_needs_comfyui_keeps_going_there(settings: dict) -> None:
     assert engine(chosen) == "comfyui" and reason(chosen) == "This model runs only on ComfyUI."
 
 
-def test_a_reprocess_job_goes_to_forge_with_its_reason(plain_is_proven: dict, tmp_path: Any) -> None:
+def test_a_reprocess_job_goes_to_forge_with_its_reason(
+    plain_is_proven: dict, tmp_path: Any
+) -> None:
     image = tmp_path / "in.png"
     image.write_bytes(b"x")
     record = ReprocessJobBuilder().build_reprocess_job(
@@ -267,7 +285,9 @@ def test_changed_settings_choose_again_only_for_an_automatic_job(plain_is_proven
 def test_an_old_job_without_a_reason_loads_and_replays_unchanged(settings: dict) -> None:
     old = NormalizedJobRecord.from_dict(job().to_dict())
     replayed = derive_njr(old, NjrDerivation(job_id="again"))
-    assert replayed.workload == old.workload and ENGINE_CHOICE_KEY not in replayed.provenance.metadata
+    assert (
+        replayed.workload == old.workload and ENGINE_CHOICE_KEY not in replayed.provenance.metadata
+    )
 
 
 def test_a_video_job_is_left_alone() -> None:

@@ -215,7 +215,9 @@ def features_used(record: NormalizedJobRecord) -> tuple[tuple[str, str], ...]:
             job_wide.extend(_section_features(section))
     used.extend((first, feature) for feature in job_wide)
     for stage in stages:
-        used.extend((stage.stage_type, feature) for feature in _section_features(thaw_json(stage.extra)))
+        used.extend(
+            (stage.stage_type, feature) for feature in _section_features(thaw_json(stage.extra))
+        )
         if str(stage.vae or "").strip().lower() not in _NOT_CHOSEN:
             used.append((stage.stage_type, "named_vae"))
     return tuple(dict.fromkeys(used))
@@ -282,7 +284,9 @@ def with_automatic_engine(
     if missing:
         names = ", ".join(dict.fromkeys(missing))
         return _stamped(
-            record, webui, f"{label}, because this is not proven on ComfyUI yet for this model type: {names}."
+            record,
+            webui,
+            f"{label}, because this is not proven on ComfyUI yet for this model type: {names}.",
         )
     candidate = _stamped(
         record, COMFY_IMAGE_BACKEND_ID, "ComfyUI, because everything this job uses is proven there."
