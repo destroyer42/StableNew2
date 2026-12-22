@@ -21,7 +21,7 @@ One workflow, `.github/workflows/ci.yml` [V]. Triggers: `pull_request` (every ba
 | Job | Runner / limit | Runs when | Role |
 |---|---|---|---|
 | `required` | ubuntu, 20 min | always | Plans the change, then the cheap docs path or the full gate (section 4). Protection identity. |
-| `full-suite-shard` (0 to 4), or `pr-tests` for a selection | ubuntu + Xvfb, 30 min | executable change | Its share of the test files (sections 3, 5). `fail-fast: false`. |
+| `full-suite-shard` (0 to 4), or `pr-tests` for a selection | ubuntu + Xvfb, 40 min | executable change | Its share of the test files (sections 3, 5). `fail-fast: false`. |
 | `full-suite` | ubuntu, 10 min | executable change, `always()` once `required` succeeded | Verdict on the test jobs and side lanes. Protection identity. |
 | `windows-shard` (0 to 2) | windows-latest, 20 min | main, nightly, manual; PRs per section 6 | A third of it. |
 | `windows` | ubuntu, 5 min | as `full-suite` | Verdict on the shards. Protection identity. |
@@ -78,7 +78,7 @@ The census is every active test file: `tools/ci/census_shards.py` `active_test_f
 - `run-shard` runs pytest via an `@argsfile` with `-q -rfE --tb=short --timeout=300`, no `--maxfail`, writing `census-shard-<i>.{xml,manifest.json,result.json}`; CI wraps it in `GabrielBB/xvfb-action` (its first `run:` line must be the executable, not a comment).
 - `verify` (job `full-suite`) fails closed on a missing shard artifact, a manifest `plan_digest` differing from the current plan, an unassigned or doubly assigned file, a JUnit record outside its shard, a non-zero shard exit, or a missing plan, and prints a merged summary. A selection passes only on a PR and with the whole always-run list.
 - `tool_nightly` (tool and CI tests): runs nightly, manually, and on a PR that reaches it (`nightly_policy.py`), not on main; left out is never passed.
-- The plan sets the shard count: 5 for a full run, 2 to 4 for a selection. The 300 s per-test timeout can be swallowed inside a Tk callback; the 30-minute job deadline is the real backstop.
+- The plan sets the shard count: 5 for a full run, 2 to 4 for a selection. The 300 s per-test timeout can be swallowed inside a Tk callback; the 40-minute job deadline is the real backstop.
 
 Locally: `python tools/ci/run_sharded_census.py [--workers 2]` (a detached `git worktree` per worker, with uncommitted changes, as shared-tree workers trip each other's writes; `--shared-tree` skips that). `python tools/ci/census_shards.py plan --shards 5 --index 0` inspects one shard.
 
