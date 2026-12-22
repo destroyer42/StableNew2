@@ -113,7 +113,7 @@ def test_refused_carries_the_products_reason(spec: Spec):
     out = cells(run_probe(spec, full_inventory(spec), {}))
     cell = out["flux1.img2img"]
     assert cell.outcome == REFUSED and "img2img" in cell.reason
-    refused = out["ideogram46.lora"]
+    refused = out["flux2_klein.lora"]
     assert refused.outcome == REFUSED and "unsupported" in refused.reason
     assert out["wan22_a14b.audio"].outcome == REFUSED
 
