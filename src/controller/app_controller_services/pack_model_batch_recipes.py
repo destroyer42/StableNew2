@@ -151,7 +151,7 @@ def model_facts(context: RecipeContext | None, model: str, recipe: ModelRecipe) 
             recipe_values=recipe.values,
             recipe_label=recipe.label,
         )
-    except Exception as exc:  # noqa: BLE001 - absent evidence leaves the model out, never a guess
+    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
         log.info("[batch] %s could not be identified: %s", model, exc)
         return ModelFacts(model, "unknown", recipe_values=recipe.values, recipe_label=recipe.label)
 
