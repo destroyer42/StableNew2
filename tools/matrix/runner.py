@@ -1,9 +1,10 @@
 """MATRIX-M3 runner: a plan becomes one idle-GPU inbox batch per family and tier.
 
 The only way a job starts is a ``stablenew.batch-inbox.v1`` file handed to the batch inbox (``tools.acceptance.inbox_batch``,
-created_by ``tools.matrix``, the standing idle-GPU authorization).  The file carries ``image_recipe`` intents only: the
+created_by ``tools.matrix``, the standing idle-GPU authorization).  An image cell is an ``image_recipe`` intent: the
 recipe the owner bound to a family supplies the model, sampler and steps, and the inbox plans hires, ADetailer and upscale
-off.  A cell the inbox cannot express (no recipe, a stage the intent cannot carry, no compiled intent yet) is not worked
+off.  A video cell is a ``video_workflow`` intent with the test picture as its one source; cells whose job raises a warning
+(an experimental workflow) get a batch of their own, because the inbox holds a whole batch for the owner's OK.  A cell the inbox cannot express (no recipe, a stage the intent cannot carry, no compiled intent yet) is not worked
 round: it is listed in the app-closed lane (``app_closed.json``) and recorded as ``gap``.
 
 Nothing here runs a job, contacts a backend or touches a GPU.  Writing the same batch again admits nothing twice: the
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import re
 import sys
+import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,7 +26,7 @@ from tools.acceptance import inbox_batch
 from tools.matrix import jsonl
 from tools.matrix import state as st
 from tools.matrix.intent import SEED, write_source_picture
-from tools.matrix.video_intent import VIDEO_KIND
+from tools.matrix.video_intent import VIDEO_KIND, video_check_intent, video_inbox_intent
 
 CREATED_BY = "tools.matrix"
 IMAGE_FEATURES = (
@@ -38,10 +40,13 @@ IMAGE_FEATURES = (
 )
 #: What an ``image_recipe`` intent can carry: prompt, negative prompt, seed, size, source picture.  A LoRA is a tag in the prompt.
 INBOX_FEATURES = ("txt2img", "img2img", "negative_prompt", "lora")
+#: What a ``video_workflow`` intent can carry from the matrix's one test picture, and what still has no intent.
+VIDEO_FEATURES = ("i2v", "lora", "smooth", "seedvr2")
+VIDEO_NO_INTENT = ("flf", "driver", "audio")
 TIERS: dict[str, tuple[str, ...]] = {
-    "smoke": ("txt2img",),
-    "settings": INBOX_FEATURES,
-    "full": IMAGE_FEATURES,
+    "smoke": ("txt2img", "i2v"),
+    "settings": INBOX_FEATURES + VIDEO_FEATURES,
+    "full": IMAGE_FEATURES + VIDEO_FEATURES + VIDEO_NO_INTENT,
 }
 STANDING_REASON = "feature matrix test (tools.matrix); settings only, idle GPU"
 
@@ -76,9 +81,15 @@ def lora_prompt(intent: Mapping[str, Any]) -> str:
     return str(intent["prompt"]) + tag
 
 
+def is_video(compiled: Mapping[str, Any] | None) -> bool:
+    return bool(compiled) and compiled["intent"].get("kind") == VIDEO_KIND
+
+
 def check_intent(compiled: Mapping[str, Any]) -> dict[str, Any]:
     """The intent in the shape the M2 checks read (flags, not values)."""
 
+    if is_video(compiled):
+        return video_check_intent(compiled)
     intent = compiled["intent"]
     return {
         "mode": intent["mode"],
@@ -100,8 +111,8 @@ def inbox_gap(
         return "no compiled intent for this cell yet"
     if "refusal" in compiled:
         return ""
-    if compiled["intent"].get("kind") == VIDEO_KIND:
-        return compiled.get("needs_intent") or "this runner does not queue video cells yet"
+    if is_video(compiled):
+        return compiled.get("needs_intent") or ("" if source else "no source picture for the clip")
     if feature not in INBOX_FEATURES:
         return f"the inbox image_recipe intent carries no {feature} stage"
     if recipe is None:
@@ -112,8 +123,14 @@ def inbox_gap(
 
 
 def inbox_intent(
-    compiled: Mapping[str, Any], recipe: Recipe, source: Path | None
+    compiled: Mapping[str, Any], recipe: Recipe | None, source: Path | None
 ) -> dict[str, Any]:
+    """The inbox intent of a cell for which ``inbox_gap`` found no reason against it."""
+
+    if is_video(compiled) and source is not None:
+        return video_inbox_intent(compiled, source)
+    if recipe is None:
+        raise RunError(f"no recipe for {compiled['intent'].get('cell')}")
     intent = compiled["intent"]
     out: dict[str, Any] = {
         "kind": "image_recipe",
@@ -131,8 +148,9 @@ def inbox_intent(
     return out
 
 
-def batch_id_for(digest: str, family: str, tier: str, attempt: int) -> str:
-    text = f"matrix-{digest[:8]}-{family}-{tier}" + (f"-r{attempt}" if attempt > 1 else "")
+def batch_id_for(digest: str, family: str, tier: str, attempt: int, held: bool = False) -> str:
+    text = f"matrix-{digest[:8]}-{family}-{tier}" + ("-ok" if held else "")
+    text += f"-r{attempt}" if attempt > 1 else ""
     return re.sub(r"[^a-z0-9._-]", "-", text.lower())[:64]
 
 
@@ -163,7 +181,7 @@ def select_cells(
     tier: str,
     families: Sequence[str],
 ) -> list[dict[str, Any]]:
-    """The tier's image cells of the plan, in plan order, each with what a later read-back needs."""
+    """The tier's cells of the plan, in plan order, each with what a later read-back needs."""
 
     if tier not in TIERS:
         raise RunError(f"unknown tier {tier!r}; the tiers are {', '.join(TIERS)}")
@@ -171,8 +189,6 @@ def select_cells(
     rows = []
     for entry in plan["cells"]:
         if entry["feature"] not in wanted or (families and entry["family"] not in families):
-            continue
-        if entry["feature"] not in IMAGE_FEATURES:
             continue
         probe = probes.get(entry["cell"], {})
         rows.append(
@@ -222,12 +238,14 @@ def run_plan(
     latest = state.latest()
     known = _known_cells(run_dir, digest)
     source: Path | None = None
-    if any(r["feature"] == "img2img" for r in rows):
-        source = (
-            Path(source_dir) / f"matrix_pattern_{_pattern_sha()[:12]}.png"
-            if dry_run
-            else write_source_picture(source_dir)[0]
-        )
+    scratch: tempfile.TemporaryDirectory[str] | None = None
+    if any(r["feature"] == "img2img" or is_video(r["compiled"]) for r in rows):
+        if (
+            dry_run
+        ):  # the inbox's own check reads the picture, so a dry run makes one that goes away again
+            scratch = tempfile.TemporaryDirectory(prefix="matrix_dry_")
+            source_dir = Path(scratch.name)
+        source = write_source_picture(source_dir)[0]
     if not dry_run:
         jsonl.write_json(
             run_dir / "plan.json",
@@ -237,8 +255,8 @@ def run_plan(
         jsonl.write_json(run_dir / "probe_results.json", list(probe_results))
         for r in rows:
             built = r["compiled"] if r["compiled"] and "refusal" not in r["compiled"] else None
-            if built and built["intent"].get("kind") == VIDEO_KIND:
-                built = None  # the image checks do not read a video intent
+            if built and "needs_intent" in built:
+                built = None
             known[r["key"]] = {
                 **{k: v for k, v in r.items() if k != "compiled"},
                 "intent": (r["compiled"] or {}).get("intent"),
@@ -250,7 +268,7 @@ def run_plan(
             for r in rows
         )
 
-    groups: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
+    groups: dict[tuple[str, str, int, bool], list[dict[str, Any]]] = {}
     for row in rows:
         status = latest.get(row["key"], {}).get("status", st.PENDING)
         compiled = row["compiled"]
@@ -294,18 +312,21 @@ def run_plan(
             )
             + 1
         )
-        groups.setdefault((row["family"], row["tier"], attempt), []).append(row)
+        held = bool(compiled and compiled.get("warnings"))
+        groups.setdefault((row["family"], row["tier"], attempt, held), []).append(row)
 
     roots = [source_dir]
-    for (family, tier, attempt), members in groups.items():
-        batch_id = batch_id_for(digest, family, tier, attempt)
-        capability = common_capability(members)
+    for (family, tier, attempt, held), members in groups.items():
+        batch_id = batch_id_for(digest, family, tier, attempt, held)
+        # a capability needs a rating sitting, and clips have none yet (M7): their batches are plain outputs
+        video = any(is_video(m["compiled"]) for m in members)
+        capability = None if video else common_capability(members)
         batch = inbox_batch.build_batch(
             batch_id=batch_id,
             label=f"matrix {family} {tier}"[:120],
             reason=STANDING_REASON,
             created_by=CREATED_BY,
-            intents=[inbox_intent(m["compiled"], recipes[family], source) for m in members],
+            intents=[inbox_intent(m["compiled"], recipes.get(family), source) for m in members],
             review={"kind": "rating", "sitting": "scores"} if capability else {"kind": "outputs"},
             plan_digest="sha256:" + digest,
             capability=capability,
@@ -334,6 +355,7 @@ def run_plan(
             "cells": [m["cell"] for m in members],
             "job_ids": list(job_ids),
             "capability": capability,
+            "warnings": sorted({w for m in members for w in m["compiled"].get("warnings", ())}),
             "file": "",
         }
         if not dry_run:
@@ -372,6 +394,8 @@ def run_plan(
         report.batches.append(entry)
     if not dry_run:
         jsonl.write_json(run_dir / "app_closed.json", app_closed_lane(rows, recipes, source))
+    if scratch is not None:
+        scratch.cleanup()
     return report
 
 
@@ -391,14 +415,6 @@ def app_closed_lane(
                 {"cell": row["cell"], "tier": row["tier"], "family": row["family"], "why": gap}
             )
     return lane
-
-
-def _pattern_sha() -> str:
-    import hashlib
-
-    from tools.matrix.intent import pattern_png
-
-    return hashlib.sha256(pattern_png()).hexdigest()
 
 
 def hold_command(
