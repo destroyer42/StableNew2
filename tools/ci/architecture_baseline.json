@@ -786,7 +786,7 @@
       "broad_excepts": 1
     },
     "src/pipeline/executor.py": {
-      "broad_excepts": 17
+      "broad_excepts": 16
     },
     "src/pipeline/generation_dispatcher.py": {
       "broad_excepts": 4
