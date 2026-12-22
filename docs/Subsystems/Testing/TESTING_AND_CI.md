@@ -23,7 +23,7 @@ One workflow, `.github/workflows/ci.yml` [V]. Triggers: `pull_request` (every ba
 | `required` | ubuntu, 20 min | always | Plans the change, then the cheap docs path or the full gate (section 4). Protection identity. |
 | `full-suite-shard` (0 to 4), or `pr-tests` for a selection | ubuntu + Xvfb, 30 min | executable change | Its share of the test files (sections 3, 5). `fail-fast: false`. |
 | `full-suite` | ubuntu, 10 min | executable change, `always()` once `required` succeeded | Verdict on the test jobs and side lanes. Protection identity. |
-| `windows-shard` (0 to 2) | windows-latest, 20 min | main, nightly, manual; PRs per section 6 | A third of the Windows lane. |
+| `windows-shard` (0 to 2) | windows-latest, 20 min | main, nightly, manual; PRs per section 6 | A third of it. |
 | `windows` | ubuntu, 5 min | as `full-suite` | Verdict on the shards. Protection identity. |
 
 Required checks on `main`: `required`, `full-suite`, `windows`; PR required, force-push and deletion blocked, owner may bypass [A]. A docs-only run skips the shard, `full-suite` and `windows` jobs; skipped counts as passed [A].
