@@ -55,15 +55,18 @@ package re-sent its report five times on 2026-12-04). And keep the replies to in
 ## Keep child sessions small too
 
 In the week to 2026-11-29, child sessions used about three-quarters of all tokens, and the busiest re-read 280k-540k
-tokens per turn, as much as the orchestrator. A session cannot compact itself, so the orchestrator manages this:
+tokens per turn, as much as the orchestrator. A session cannot start a compaction itself; it happens automatically near
+204,000 tokens. So:
 
 - one work package per child session; archive it after its PR merges instead of reusing it for unrelated follow-ups;
-- the one stop line for a package session is 200k tokens (200,000; owner, 2026-12-13, kept 2026-12-17 until start-up is
-  smaller). Every brief states it, and says: push, report and end your turn; don't watch CI. A brief also gives a short
+- a package session does not stop at 200,000 tokens (owner, 2026-12-22). At about 180,000 it commits and writes a progress
+  note (done, left, failing test, next step), lets the automatic compaction run, reads the note and finishes. A new session
+  takes over only after a second compaction, or when what is left is really a separate job. Estimated from two days and 192
+  package sessions, a hand-over cost about 55% more than compacting, because the new session reads everything again.
+  Every brief states this, and says: push, report and end your turn; don't watch CI. A brief also gives a short
   read list with `path:line` ranges, not whole documents. When a child reports, check its context (`get_usage` with its
   session id). Send CI failures and review comments back only to a child under 120k. Past 120k, start a fresh session
-  with a hand-over note (branch, PR, the failing test or remaining step) instead; a child that reached 200k with work left
-  has already committed its work in progress and written that note;
+  with a hand-over note (branch, PR, the failing test or remaining step) instead;
 - fix a small CI failure (a few lines) in the orchestrator rather than waking a large child for it.
 
 Shared rules every brief carries (the orchestrator pastes them in):
