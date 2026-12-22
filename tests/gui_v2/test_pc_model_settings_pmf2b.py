@@ -1,0 +1,181 @@
+"""PMF-2B: the PC shows only the settings and stages the chosen model uses, by the same reading as the phone."""
+
+from __future__ import annotations
+
+import tkinter as tk
+from types import SimpleNamespace
+
+import pytest
+
+from src.app.phone_control import pack_settings, run_pack
+from src.gui.base_generation_panel_v2 import BaseGenerationPanelV2
+from src.gui.views.stage_cards_panel_v2 import StageCardsPanel
+from src.gui.zimage_optional_control_projection import ZImageOptionalControlProjection
+from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V3
+from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_LATEST
+from src.image_backends.forge_flux1_profile import FLUX1_DEV_PROFILE_V3
+from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V2
+from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V8
+from src.image_backends.model_policy import (
+    policy_for_profile,
+    sdxl_policy_with_evidence,
+    unclassified_policy,
+)
+from src.prompting.pack_model_settings import CONTROLS, STAGES, fixed_text, unused_stages_text
+
+POLICIES = {
+    "sdxl": sdxl_policy_with_evidence("registry_evidence"),
+    "zimage": policy_for_profile(ZIMAGE_PROFILE_V8),
+    "flux1": policy_for_profile(FLUX1_DEV_PROFILE_V3),
+    "klein": policy_for_profile(KLEIN_PROFILE_V2),
+    "qwen": policy_for_profile(QWEN_IMAGE_21_PROFILE_V3),
+    "ideogram": policy_for_profile(IDEOGRAM4_PROFILE_LATEST),
+    "mystery": unclassified_policy(),
+}
+#: On the PC these two belong to the sidebar and the Prompt tab, which PMF-2B does not change.
+NEGATIVE = {"global_negative_prompt", "apply_global_negative_txt2img"}
+
+
+@pytest.fixture
+def pc(tk_root: tk.Tk):
+    base = BaseGenerationPanelV2(
+        tk_root, models=list(POLICIES), samplers=["Euler"], include_vae=True
+    )
+    projection = base._model_policy_projection
+    projection._policy_resolver = lambda name: POLICIES.get(name or "", POLICIES["mystery"])
+    cards = StageCardsPanel(tk_root, base_generation_panel=base)
+    for card in cards._stage_cards.values():
+        card.grid()
+    optional = ZImageOptionalControlProjection(
+        SimpleNamespace(stage_cards_panel=cards), SimpleNamespace(), None
+    )
+    projection.add_listener(optional.apply)
+
+    def choose(name: str) -> None:
+        base.model_var.set(name)
+        projection.refresh()
+
+    choose("sdxl")
+    yield SimpleNamespace(base=base, cards=cards, choose=choose)
+    cards.destroy()
+    base.destroy()
+
+
+def shown(widget) -> bool:
+    return bool(widget.winfo_manager())
+
+
+def pc_hidden(pc) -> set[str]:
+    rows = pc.base._setting_widgets
+    found = {key for key in CONTROLS if not any(shown(widget) for widget in rows[key])}
+    found |= {stage for stage in STAGES if not shown(pc.cards._stage_cards[stage])}
+    if not any(shown(widget) for widget in pc.cards.adetailer_card._keep_lora_widgets):
+        found.add("face_lora")
+    return found
+
+
+def stored(pc) -> dict:
+    names = ("sampler", "scheduler", "steps", "cfg", "vae", "width", "height")
+    return {
+        "base": {name: getattr(pc.base, f"{name}_var").get() for name in names},
+        "cards": pc.cards.to_overrides(),
+    }
+
+
+@pytest.mark.gui
+def test_pc_and_phone_hide_the_same_settings(pc, monkeypatch) -> None:
+    monkeypatch.setattr(pack_settings, "_family_of", lambda resources: {})
+    form = run_pack.descriptor_set({}, {"negative_enabled": True})
+    families = [(name, policy, name) for name, policy in POLICIES.items()]
+    phone = pack_settings.settings_body(form, {}, families=families)["models"]
+    for name in POLICIES:
+        pc.choose(name)
+        assert pc_hidden(pc) == set(phone[name]["hidden"]) - NEGATIVE, name
+
+
+@pytest.mark.gui
+def test_unused_stages_are_one_line_that_opens_the_rest(pc) -> None:
+    button = pc.cards._unused_button
+    assert not shown(button)
+
+    pc.choose("klein")
+    assert str(button.cget("text")).endswith("2 stages not used by this model") and shown(button)
+    assert not shown(pc.cards.adetailer_card) and not shown(pc.cards.upscale_card)
+    assert shown(pc.cards.txt2img_card)
+    button.invoke()
+    assert shown(pc.cards.adetailer_card) and shown(pc.cards.upscale_card)
+    button.invoke()
+    assert not shown(pc.cards.adetailer_card)
+
+    pc.cards.set_stage_enabled("upscale", False)  # the stage switch is remembered meanwhile
+    pc.choose("sdxl")
+    assert shown(pc.cards.adetailer_card) and not shown(pc.cards.upscale_card)
+    assert not shown(button)
+
+
+@pytest.mark.gui
+def test_zimage_keeps_its_stages_and_hides_only_the_face_lora_switch(pc) -> None:
+    pc.choose("zimage")
+    assert shown(pc.cards.adetailer_card) and shown(pc.cards.upscale_card)
+    assert not any(shown(widget) for widget in pc.cards.adetailer_card._keep_lora_widgets)
+
+
+@pytest.mark.gui
+def test_fixed_values_are_one_line(pc) -> None:
+    pc.choose("zimage")
+    assert pc.base._fixed_label.cget("text") == "Fixed: 9 steps, CFG 1, Euler / Beta."
+    assert shown(pc.base._fixed_label) and shown(pc.base._width_combo)
+    pc.choose("sdxl")
+    assert not shown(pc.base._fixed_label)
+
+
+@pytest.mark.gui
+def test_switching_models_and_back_restores_every_stored_value(pc) -> None:
+    pc.base.steps_var.set(33)
+    pc.base.cfg_var.set(5.5)
+    pc.base.width_var.set("896")
+    pc.base.height_var.set("1152")
+    pc.cards.adetailer_card.keep_character_lora_var.set(True)
+    before = stored(pc)
+    for name in ("zimage", "klein", "flux1", "qwen", "ideogram"):
+        pc.choose(name)
+        assert pc.cards.adetailer_card.keep_character_lora_var.get() is True
+        assert (
+            stored(pc)["cards"]["metadata"]["adetailer"] == before["cards"]["metadata"]["adetailer"]
+        )
+    pc.choose("sdxl")
+    assert stored(pc) == before
+
+
+@pytest.mark.gui
+def test_an_unidentified_model_shows_everything(pc) -> None:
+    pc.choose("klein")
+    pc.choose("mystery")
+    assert pc_hidden(pc) == set()
+    assert not shown(pc.cards._unused_button) and not shown(pc.base._fixed_label)
+
+
+def test_the_lines_say_nothing_when_there_is_nothing_to_say() -> None:
+    assert fixed_text(()) == "" and unused_stages_text(0) == ""
+    assert unused_stages_text(1) == "1 stage not used by this model"
+    assert fixed_text((("width", 768), ("height", 1024))) == "Fixed: 768 x 1024."
+
+
+@pytest.mark.gui
+def test_the_real_window_follows_the_chosen_checkpoint(gui_app_factory) -> None:
+    app = gui_app_factory()
+    base = app.sidebar_panel_v2.base_generation_panel
+    cards = app.pipeline_tab.stage_cards_panel
+    base.model_var.set(KLEIN_PROFILE_V2.transformer.filename)
+    assert not shown(cards.adetailer_card) and shown(cards._unused_button)
+    assert not shown(base._steps_spin) and "4 steps" in base._fixed_label.cget("text")
+    app.pipeline_tab._apply_stage_visibility()  # a sidebar change lays the cards out again
+    assert not shown(cards.adetailer_card) and not shown(cards.upscale_card)
+    app.sidebar_panel_v2.stage_states["upscale"].set(False)
+    app.pipeline_tab._apply_stage_visibility()
+    cards._unused_button.invoke()
+    rows = [int(card.grid_info()["row"]) for card in cards._stage_cards.values() if shown(card)]
+    assert shown(cards.upscale_card) and len(rows) == len(set(rows))  # no card on top of another
+    base.model_var.set("mystery.safetensors")
+    assert not shown(cards._unused_button) and shown(base._steps_spin)
+    assert shown(cards.adetailer_card) and not shown(cards.upscale_card)  # as the switches say

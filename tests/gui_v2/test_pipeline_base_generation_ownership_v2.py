@@ -73,6 +73,7 @@ def test_base_generation_dimensions_and_subseed_export_authoritative_overrides(
 def test_base_generation_steps_and_cfg_do_not_overlap_resolution_row(gui_app_factory) -> None:
     app = gui_app_factory()
     base_generation = app.pipeline_tab.sidebar.base_generation_panel
+    base_generation.model_var.set("mystery.safetensors")  # a model that uses every setting
 
     steps_row = int(base_generation._steps_spin.grid_info()["row"])
     cfg_row = int(base_generation._cfg_spin.grid_info()["row"])

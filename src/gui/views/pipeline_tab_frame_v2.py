@@ -662,6 +662,7 @@ class PipelineTabFrame(ttk.Frame):
         for card in mapping.values():
             if card and card not in ordered_cards:
                 card.grid_remove()
+        self.stage_cards_panel.hold_unused_stages()  # PMF-2: the chosen model's own stages only
 
     def _bind_process_inspector_shortcut(self) -> None:
         """Register the hidden Ctrl+Alt+P shortcut for the diagnostic helper."""
