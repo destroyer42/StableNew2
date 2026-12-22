@@ -34,7 +34,9 @@ def _key(pid: int | None, paths: Iterable[str]) -> _Key | None:
     return (pid, tuple(files)) if files else None
 
 
-def object_info(client: Any, *, warm: bool, pid: int | None, paths: Iterable[str]) -> tuple[Any, bool]:
+def object_info(
+    client: Any, *, warm: bool, pid: int | None, paths: Iterable[str]
+) -> tuple[Any, bool]:
     """``(info, reused)``; a job that is not warm always asks ComfyUI and replaces what was held."""
 
     global _held

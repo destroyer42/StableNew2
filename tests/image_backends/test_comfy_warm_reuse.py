@@ -90,7 +90,7 @@ def test_a_warm_job_sends_one_readiness_read_one_prompt_and_its_history(tmp_path
     assert rig.client.calls == ["system_stats", "prompt", "history"]
     assert rig.manager.required == []  # no second health check, so no /object_info from it either
     for result, reused in ((cold, False), (warm, True)):
-        klein = result.variants[0]["comfy_klein"]
+        klein = result.raw_result["comfy_klein"]
         assert klein["object_info_reused"] is reused
         assert set(klein["timings_ms"]) == {
             "installation", "lease", "runtime_ready", "object_info", "system_stats",
