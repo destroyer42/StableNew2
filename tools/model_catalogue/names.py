@@ -2,12 +2,18 @@
 
 ``canonical_key(area, name)`` returns a stable key. The first rule whose pattern matches the lower-cased name wins; a
 name no rule knows keeps its own slug and is reported as unmatched when only one source has it. Rules are ordered most
-specific first. Add a line here when the exporter lists a name that should have matched.
+specific first. A name spelled as a checkpoint file (folder, extension, hash suffix) is cut to its base name first.
+Add a line here when the exporter lists a name that should have matched.
 """
 
 from __future__ import annotations
 
 import re
+
+from src.utils.checkpoint_identity import CHECKPOINT_EXTENSIONS, checkpoint_stem
+
+# Only a hex hash: other bracketed text ("[inpaint]") can be what tells two models apart.
+_HASH_SUFFIX = re.compile(r"\s*\[[0-9a-f]{8,64}\]$", re.IGNORECASE)
 
 # (area, pattern, key). Patterns run on the lower-cased name with spaces, dots and underscores kept.
 _RULES: tuple[tuple[str, str, str], ...] = (
@@ -65,12 +71,24 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")
 
 
+def _base_name(name: str) -> str:
+    """``sdxl\\Name.safetensors [a1b2c3d4]`` -> ``Name``. A written name with a slash in it is left alone."""
+
+    text = _HASH_SUFFIX.sub("", str(name).strip())
+    is_file = text.lower().endswith(CHECKPOINT_EXTENSIONS)
+    is_path = " " not in text and ("/" in text or "\\" in text)
+    return checkpoint_stem(text) if is_file or is_path else text
+
+
 def canonical_key(area: str, name: str) -> str:
-    text = str(name).lower().strip()
+    base = _base_name(name)
+    text = base.lower()
+    if area == "gateway" and str(name).lower().strip().endswith(".gguf"):
+        text += " gguf"  # a rule keeps GGUF builds apart; dropping the extension must not undo that
     for rule_area, pattern, key in _COMPILED:
         if rule_area == area and pattern.search(text):
             return key
-    return "~" + slug(name)  # "~" marks a name no rule knows
+    return "~" + slug(base)  # "~" marks a name no rule knows
 
 
 def is_known(key: str) -> bool:
