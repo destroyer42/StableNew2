@@ -343,7 +343,7 @@ class MacSshForward:
                     }
                 ):
                     raise ValueError("bound")
-                body = self._pipe.exact(size, deadline, self._clock)
+                body: bytes = self._pipe.exact(size, deadline, self._clock)
             except MacLinkHold:
                 raise
             except (OSError, ValueError, EOFError, TimeoutError):
