@@ -77,7 +77,9 @@ class ApplicationRuntimeCoordinator:
                 app._append_log(f"[webui] {warning}")
                 app._update_status(warning)
 
-        app._background_tasks.submit("webui:companion-check", stale_companion_warning, on_result=show)
+        app._background_tasks.submit(
+            "webui:companion-check", stale_companion_warning, on_result=show
+        )
 
     def on_webui_ready(self, app: Any = None) -> None:
         self._check_forge_companion_once(app)
