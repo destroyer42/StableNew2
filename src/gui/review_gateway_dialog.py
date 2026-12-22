@@ -485,16 +485,16 @@ class ReviewGatewayDialog:
 
 
 def _grants_text(status: SyncStatus) -> str:
-    """PHONE-UPDATE-TOGGLE: what the gateway has not been told yet about phones' update grants."""
+    """PHONE-UPDATE-TOGGLE: what the gateway has not been told yet about phones' update and queueing grants."""
 
     if not status.grants_waiting:
         return ""
     if status.gateway_lacks_grants:
         return (
-            "The gateway needs its update before it shows a phone's Update change. "
+            "The gateway needs its update before it takes a phone's Update or Queueing change. "
             "The change already counts on this PC and is sent once the gateway is updated."
         )
-    return "A phone's Update change is sent to the gateway on the next sync."
+    return "A phone's Update or Queueing change is sent to the gateway on the next sync."
 
 
 class ReviewGatewayControl:

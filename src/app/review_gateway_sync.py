@@ -132,6 +132,9 @@ ACTION_FOLLOW_WINDOW = 60.0
 WAIT_FEATURE = "outbox_wait"
 #: PHONE-UPDATE-TOGGLE: the gateway takes a phone's update grant from the PC (``/sync/v1/device-grants``).
 GRANTS_FEATURE = "device_grants"
+#: PHONE-QUEUE-TOGGLE-GATEWAY: and its queue grant, over the same route. A gateway without this feature refuses the
+#: ``queue`` member, so it is never sent one.
+QUEUE_GRANTS_FEATURE = "device_grant_queue"
 OUTBOX_WAIT = 25.0
 #: A held read that comes back empty sooner than this did not wait (a gateway that ignores ``wait``, or one with too
 #: many readers): the next read is then ``ACTION_FOLLOW_INTERVAL`` later, never at once.
@@ -546,10 +549,13 @@ class ReviewGatewaySync:
 
     def set_queue(self, device_id: str, allowed: bool) -> bool:
         """Grant or withdraw one phone's queueing here. The PC is the authority: a withdrawn phone's action requests
-        are refused (``not_granted``) from the next record on, while its review continues."""
+        are refused (``not_granted``) from the next record on, while its review continues. The gateway keeps its own
+        copy of the grant and is sent the change on the next cycle."""
 
         changed = self._ledger.set_device_queue(device_id, allowed)
         self._refresh_status()
+        if changed:
+            self.sync_now()
         return changed
 
     def set_update(self, device_id: str, allowed: bool) -> bool:
@@ -770,25 +776,32 @@ class ReviewGatewaySync:
         self._flush_grants(client)
 
     def _flush_grants(self, client: GatewayClient) -> None:
-        """Send each phone's newest update grant change until the gateway answers it. An older gateway (no
-        ``device_grants`` feature, or no route) keeps them waiting; everything else goes on."""
+        """Send each phone's newest update and queue grant change until the gateway answers it. An older gateway (no
+        feature for that grant, or no route) keeps it waiting; everything else goes on."""
 
-        owed = self._ledger.unsent_grants()
+        ledger = self._ledger
+        owed = (
+            (GRANTS_FEATURE, "admin", ledger.unsent_grants(), ledger.mark_grant_sent),
+            (QUEUE_GRANTS_FEATURE, "queue", ledger.unsent_queue_grants(), ledger.mark_queue_grant_sent),
+        )
         if not self._features_known:
             return
-        if not owed:
-            self._gateway_lacks_grants = False
-            return
-        if GRANTS_FEATURE not in self._gateway_features:
-            self._gateway_lacks_grants = True
-            return
-        for device_id, admin, seq, changed_at in owed:
-            payload = device_grant(device_id, admin=admin, seq=seq, at=parse_timestamp(changed_at))
-            if client.send_device_grant(payload) is None:
-                self._gateway_lacks_grants = True
-                return
-            self._ledger.mark_grant_sent(device_id, seq)
-        self._gateway_lacks_grants = False
+        lacking = False
+        for feature, scope, changes, settle in owed:
+            if not changes:
+                continue
+            if feature not in self._gateway_features:
+                lacking = True
+                continue
+            for device_id, allowed, seq, changed_at in changes:
+                payload = device_grant(
+                    device_id, seq=seq, at=parse_timestamp(changed_at), **{scope: allowed}
+                )
+                if client.send_device_grant(payload) is None:
+                    lacking = True
+                    break
+                settle(device_id, seq)
+        self._gateway_lacks_grants = lacking
 
     def _acknowledge(
         self,
@@ -1094,7 +1107,7 @@ class ReviewGatewaySync:
         refused = self._ledger.refusal_count()
         last_publish = self._ledger.get_meta("last_publish_at")
         last_pull = self._ledger.get_meta("last_pull_at")
-        grants_waiting = len(self._ledger.unsent_grants())
+        grants_waiting = len(self._ledger.unsent_grants()) + len(self._ledger.unsent_queue_grants())
         with self._lock:
             offer = self._offer
             if offer is not None and offer.expires_at <= datetime.now(UTC):

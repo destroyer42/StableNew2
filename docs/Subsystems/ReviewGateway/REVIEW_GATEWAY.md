@@ -475,11 +475,9 @@ phone offers **Change**. A checkpoint id is a hash prefix of its name, never a p
 (add words, video) is one line of plain text, checked on gateway and PC, only ever used as prompt text. The confirm
 repeats neither: the PC confirms what the prepare it remembers chose.
 
-**Queueing flag (owner decision 2026-11-26).** A per-phone flag, on by default. The pairing dialog's "Allow queueing on
-phone" (ticked) adds `queue` to the offer's scopes; phones paired before RG-140 got `queue` once by a migration on each
-side. The desktop's "Queueing on/off" button withdraws or restores one phone's queueing: the PC is the authority and
-refuses that phone's action requests (`not_granted`) while review continues; the gateway is not told yet, so the phone
-keeps showing the buttons. The gateway takes action requests only from a device whose scopes include `queue`.
+**Queueing flag (owner decision 2026-11-26).** Per phone, on by default: "Allow queueing on phone" at pairing adds
+`queue` (older phones got it by a migration). "Queueing on/off" changes it; the PC refuses a withdrawn phone's requests (`not_granted`), and the gateway gets the
+change (section 8).
 
 **Two steps.** Each step is one outbox record answered by an acknowledgement.
 
@@ -540,11 +538,15 @@ fast-forward its live checkout to that `origin/main` commit and restart StableNe
 (preflight, wait for the running job, update, restart, roll back on a failed start). Design and decisions D1–D10:
 [LAUNCH-UPDATE](../../work_packages/LAUNCH-UPDATE_remote_restart.md).
 
-**Two switches (D2), both required.** (1) The `admin` grant: only the desktop's **Pair for remote update** button issues
-it, after a confirmation, in an offer with `review`, `queue` (unless unticked) and `admin`; normal pairing never includes
-it. A paired phone replaces its pairing by entering the new code (revoke the old entry on the desktop); revoking removes
-the grant. (2) **Allow remote update** in the desktop Update dialog, off by default; off, the PC answers
+**Two switches (D2), both required.** (1) The `admin` grant, from **Pair for remote update** (confirmed; normal pairing
+never includes it) or **Update on/off**. Revoking removes it. (2) **Allow remote update** in the desktop Update dialog, off by default; off, the PC answers
 `remote_update_disabled`.
+
+**Grant changes (PHONE-UPDATE-TOGGLE, 2026-12-21, amends D2; queueing: PHONE-QUEUE-TOGGLE-GATEWAY).** Phone review's
+**Update on/off** and **Queueing on/off** change the PC's ledger, the authority, at once. The gateway gets
+`device_grant` (`admin` or `queue`) on the sync side's `/sync/v1/device-grants`, keeps only a newer `seq` per phone and
+grant, and never grants a revoked phone. Without `device_grants` (update) or `device_grant_queue` (queueing) the change
+waits on the PC.
 
 **Status (D3).** Each sync cycle the PC sends `pc_status` when it changed and at least every 60 s: `HEAD`, fetched
 `origin/main`, commits ahead, when origin was last fetched, queue state (`idle`, `running`, `paused`) and waiting count,
