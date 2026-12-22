@@ -79,12 +79,28 @@ VIDEO_FIELD_KEYS = (
     "camera_preset",
     "camera_strength",
     "smooth",
+    "loras",
+    "seedvr2",
     "end_anchor_path",
     "mid_anchor_paths",
     "pose_video_path",
     "driver_length_mode",
     "driver_lead_in_s",
 )
+
+#: ``loras``: pinned Wan A14B helper LoRAs, one slot each. LTX-2.5's LoRA slot is not here: the inbox refuses every
+#: LTX-2.5 workflow (licence confirmation). The limits repeat ``wan_helper_loras``'s; a test keeps them equal.
+LORA_HELPER_KEYS = (("helper",), ("high", "low"))
+MAX_HELPER_SLOTS = 2
+HELPER_STRENGTH_MIN, HELPER_STRENGTH_MAX = 0.2, 1.0
+HELPER_COMBINED_MAX = 1.5
+#: ``seedvr2``: the upscale is fixed at 2x (``seedvr2_upscale.UPSCALE_SCALE``); ``factor`` can only say so.
+SEEDVR2_KEYS = ((), ("enabled", "factor"))
+SEEDVR2_FACTOR = 2
+#: ``smooth`` as an object: the method and the frame multiplier (RIFE or FILM; ``rife_runtime.SUPPORTED_RIFE_MULTIPLIERS``).
+SMOOTH_KEYS = ((), ("method", "factor"))
+SMOOTH_METHODS = ("rife", "film")
+SMOOTH_FACTORS = (2, 4)
 
 MAX_VIDEO_SEED = 2**31 - 1
 MAX_IMAGE_SEED = 2**32 - 1

@@ -14,6 +14,7 @@ from typing import Any
 from src.app.batch_inbox import schema as s
 from src.app.batch_inbox.paths import is_device_name, resolve_source_path
 from src.app.batch_inbox.reasons import BatchRejected, RejectReason
+from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS
 from src.learning.sitting_outcomes import OutcomeNotRecorded, check_supports
 from src.video.licence_attestation import declared_attestation
 
@@ -114,6 +115,74 @@ def _eval_suite_run(value: dict[str, Any], roots: _Roots) -> s.EvalSuiteRunInten
     )
 
 
+def _helper_slot(slot: Any, where: str) -> dict[str, Any]:
+    item = _object(slot, where, s.LORA_HELPER_KEYS)
+    known = [helper.helper_id for helper in WAN_HELPER_LORAS]
+    helper = _choice(item["helper"], f"{where}.helper", known)
+    checked: dict[str, Any] = {"helper": helper}
+    for half in ("high", "low"):
+        if half in item:
+            strength = _number(item[half], f"{where}.{half}", 0, s.HELPER_STRENGTH_MAX)
+            if 0 < strength < s.HELPER_STRENGTH_MIN:
+                raise _invalid(
+                    f"{where}.{half} must be 0 (not used) or from {s.HELPER_STRENGTH_MIN:g} to {s.HELPER_STRENGTH_MAX:g}"
+                )
+            checked[half] = strength
+    if checked.keys() >= {"high", "low"} and not (checked["high"] or checked["low"]):
+        raise _invalid(f"{where} has both strengths at 0; leave the helper out instead")
+    return checked
+
+
+def _loras(value: Any) -> tuple[dict[str, Any], ...]:
+    """Pinned Wan helper slots (``helper``, ``high``, ``low``).
+
+    The builder repeats these checks and adds the workflow's own (does it take helpers): this refuses a malformed
+    list before any planning.
+    """
+
+    slots = _list(value, "loras", s.MAX_HELPER_SLOTS)
+    if not slots:
+        raise _invalid("loras is empty; leave it out for none")
+    checked = tuple(_helper_slot(slot, f"loras[{i}]") for i, slot in enumerate(slots))
+    ids = [slot["helper"] for slot in checked]
+    if len(set(ids)) != len(ids):
+        raise _invalid("loras names a helper twice")
+    for half in ("high", "low"):
+        if sum(slot.get(half, 0.0) for slot in checked) > s.HELPER_COMBINED_MAX + 1e-9:
+            raise _invalid(
+                f"loras: the {half}-noise strengths add to more than {s.HELPER_COMBINED_MAX:g}"
+            )
+    return checked
+
+
+def _seedvr2(value: Any) -> dict[str, Any]:
+    item = _object(value, "seedvr2", s.SEEDVR2_KEYS)
+    enabled = item.get("enabled", True)
+    if type(enabled) is not bool:
+        raise _invalid("seedvr2.enabled must be true or false")
+    factor = item.get("factor", s.SEEDVR2_FACTOR)
+    if type(factor) is not int or factor != s.SEEDVR2_FACTOR:
+        raise _invalid(f"seedvr2.factor must be {s.SEEDVR2_FACTOR}: SeedVR2 here upscales 2x only")
+    return {"enabled": enabled, "factor": factor}
+
+
+def _smooth(value: Any) -> bool | dict[str, Any]:
+    if type(value) is bool:
+        return value
+    if not isinstance(value, dict):
+        raise _invalid("smooth must be true, false or an object with method and factor")
+    item = _object(value, "smooth", s.SMOOTH_KEYS)
+    checked: dict[str, Any] = {}
+    if "method" in item:
+        checked["method"] = _choice(item["method"], "smooth.method", s.SMOOTH_METHODS)
+    if "factor" in item:
+        factor = item["factor"]
+        if type(factor) is not int or factor not in s.SMOOTH_FACTORS:
+            raise _invalid("smooth.factor must be 2 or 4")
+        checked["factor"] = factor
+    return checked
+
+
 def _video_fields(value: Any, roots: _Roots) -> dict[str, Any]:
     fields = _object(value, "fields", ((), s.VIDEO_FIELD_KEYS))
     checked: dict[str, Any] = {}
@@ -131,9 +200,11 @@ def _video_fields(value: Any, roots: _Roots) -> dict[str, Any]:
         elif name == "driver_lead_in_s":
             checked[name] = _number(item, name, 0, s.MAX_LEAD_IN_S)
         elif name == "smooth":
-            if type(item) is not bool:
-                raise _invalid("smooth must be true or false")
-            checked[name] = item
+            checked[name] = _smooth(item)
+        elif name == "loras":
+            checked[name] = _loras(item)
+        elif name == "seedvr2":
+            checked[name] = _seedvr2(item)
         elif name in ("end_anchor_path", "pose_video_path"):
             checked[name] = _path(item, name, roots)
         elif name == "mid_anchor_paths":
