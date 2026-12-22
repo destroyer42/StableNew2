@@ -17,7 +17,9 @@ from tests.phone_e2e.sizes import SIZES
 from tests.review_gateway_service.labels_file import label
 
 
-def start(phone: Any, gateway: Any, *, variations: int = 3, on: bool = True) -> list[dict[str, str]]:
+def start(
+    phone: Any, gateway: Any, *, variations: int = 3, on: bool = True
+) -> list[dict[str, str]]:
     """``variations`` pictures of one prompt and one of another, oldest first; returns their item refs."""
 
     refs = [
@@ -47,7 +49,9 @@ def waiting(phone: Any) -> None:
 
 
 def sent(gateway: Any, count: int) -> dict[str, str]:
-    found = wait_for(lambda: len(decisions(gateway.outbox())) >= count and decisions(gateway.outbox()))
+    found = wait_for(
+        lambda: len(decisions(gateway.outbox())) >= count and decisions(gateway.outbox())
+    )
     return {record["target"]["library_id"]: record["decision"]["verdict"] for record in found}
 
 
@@ -68,7 +72,9 @@ def test_marks_counts_and_the_three_buttons(phone, gateway) -> None:
     waiting(phone)
 
     expect(cells(phone)).to_have_count(3)
-    expect(hook(phone, "triage.position")).to_have_text(label("keepers.place", first=1, last=3, total=4))
+    expect(hook(phone, "triage.position")).to_have_text(
+        label("keepers.place", first=1, last=3, total=4)
+    )
     expect(hook(phone, "keepers.keep-rest")).to_be_disabled()
     expect(hook(phone, "keepers.delete-all")).to_have_text(label("keepers.delete_all"))
     expect(hook(phone, "keepers.one-by-one")).to_have_text(label("keepers.one_by_one"))
@@ -76,7 +82,9 @@ def test_marks_counts_and_the_three_buttons(phone, gateway) -> None:
     cells(phone).nth(0).click()
     cells(phone).nth(2).click()
     expect(cells(phone).nth(0)).to_have_attribute("aria-pressed", "true")
-    expect(cells(phone).nth(0).get_by_text(label("keepers.word"), exact=False)).to_be_visible()
+    tick = cells(phone).nth(0).locator("[data-hook='keepers.tick']")
+    expect(tick).to_be_visible()
+    expect(tick).to_contain_text(label("keepers.word"))
     expect(cells(phone).nth(1)).to_have_attribute("aria-pressed", "false")
     expect(hook(phone, "keepers.count")).to_have_text(label("keepers.marked", kept=2, total=3))
     expect(hook(phone, "keepers.keep-rest")).to_have_text(label("keepers.keep_rest", kept=2))
@@ -147,7 +155,9 @@ def test_more_than_four_page_sideways_and_the_arrows_pass_the_set(phone, gateway
 
     hook(phone, "keepers.pages").evaluate("node => node.scrollTo(node.clientWidth, 0)")
     expect(cells(phone).nth(4)).to_be_in_viewport()
-    expect(hook(phone, "triage.position")).to_have_text(label("keepers.place", first=1, last=6, total=7))
+    expect(hook(phone, "triage.position")).to_have_text(
+        label("keepers.place", first=1, last=6, total=7)
+    )
 
     expect(hook(phone, "triage.previous")).to_be_disabled()
     hook(phone, "triage.next").click()

@@ -44,7 +44,7 @@ function render({ item, screen, step, advance, rerender, showStatus, chips }, tr
     const media = mediaElement(member);
     const node = el("button", { type: "button", class: "keepers-cell", "aria-label": t("keepers.pick", { n: at + 1 }), hook: "keepers.cell" }, [
       media,
-      el("span", { class: "keepers-tick", text: `✓ ${t("keepers.word")}` }),
+      el("span", { class: "keepers-tick", text: `✓ ${t("keepers.word")}`, hook: "keepers.tick" }),
     ]);
     const allow = () => {
       loaded.add(member);
