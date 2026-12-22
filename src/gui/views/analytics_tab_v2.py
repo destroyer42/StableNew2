@@ -306,7 +306,6 @@ class AnalyticsTabFrameV2(ttk.Frame):
         app_state: Any = None,
         catalogue_path: Path | None = None,
         dispatch: Callable[[Callable[[], None]], None] | None = None,
-        spawn: Callable[[str, Callable[[], None]], Any] | None = None,
         load: Callable[[Path], mc.LoadResult] | None = None,
         autoload: bool = True,
     ) -> None:
@@ -321,7 +320,7 @@ class AnalyticsTabFrameV2(ttk.Frame):
         self._load = load or mc.load_catalogue
         self._dispatch_fn = dispatch
         self._runner = BackgroundWorkRunner(
-            spawn=spawn or pooled_spawn("Read the model catalogue file without blocking Tk"),
+            spawn=pooled_spawn("Read the model catalogue file without blocking Tk"),
             dispatch=lambda fn: self._dispatch(lambda: self._deliver(fn)),
         )
         self._build()

@@ -8,10 +8,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
 from src.analytics import model_catalogue as mc
+from src.gui.views import analytics_tab_v2
 from src.gui.views.analytics_tab_v2 import AnalyticsTabFrameV2
 from tests.analytics.catalogue_fixture import merged
 
@@ -31,9 +33,8 @@ class Manual:
 
 
 def make(tk_root: Any, path: Path, manual: Manual, **kw: Any) -> AnalyticsTabFrameV2:
-    tab = AnalyticsTabFrameV2(
-        tk_root, catalogue_path=path, dispatch=lambda fn: fn(), spawn=manual.spawn, **kw
-    )
+    with patch.object(analytics_tab_v2, "pooled_spawn", lambda purpose: manual.spawn):
+        tab = AnalyticsTabFrameV2(tk_root, catalogue_path=path, dispatch=lambda fn: fn(), **kw)
     tab.pack()
     return tab
 
