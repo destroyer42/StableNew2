@@ -759,7 +759,8 @@ class JobQueue:
 
         Only the outage coordinator's decision reaches this, and the queue re-checks it under its own lock against the
         live job: ``assessment`` must be positive evidence that no part of the job was dispatched, and a job that has
-        since recorded a stage checkpoint or output is never returned. Durable queue order is untouched by the
+        since recorded a stage checkpoint or output is never returned. The failure brake also returns a job that its
+        engine answered with a definite error before any output (``src/controller/engine_failure_brake.py``). Durable queue order is untouched by the
         transition, and the heap entry keeps its original counter. ``None`` means nothing was changed.
         """
 

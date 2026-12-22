@@ -6,7 +6,8 @@
 After two ComfyUI starts in a row that failed with no GPU fault, the queue holds every claim until the operator says
 so. This row names that, and its button is the one "Try again" call the phone's queue op makes too
 (``job_service_outage.try_video_backend_again``): it releases the hold, the next waiting ComfyUI job starts ComfyUI
-again, and a start that fails once more puts the hold back. The row reads only the queue's in-memory hold record, so it
+again, and a start that fails once more puts the hold back. The repeated-failure
+hold (``engine_failure_brake``) shows here too. The row reads only the queue's in-memory hold record, so it
 is hidden for every other hold and while a GPU quarantine is in force (that one is released in Readiness).
 """
 
@@ -17,13 +18,11 @@ from collections.abc import Callable
 from tkinter import ttk
 from typing import Any
 
+from src.controller.engine_failure_brake import engine_hold_info
 from src.controller.job_service_outage import try_video_backend_again
 from src.controller.video_backend_hold import (
     GPU_QUARANTINED,
-    HOLD_REASON,
-    HOLD_REMEDY,
     TRIED,
-    video_backend_hold_info,
 )
 from src.gui.theme_v2 import (
     SECONDARY_BUTTON_STYLE,
@@ -34,7 +33,7 @@ from src.gui.tooltip import attach_tooltip
 
 REFRESH_MS = 2000
 MESSAGES = {
-    TRIED: "Trying ComfyUI again with the next waiting job",
+    TRIED: "Trying again with the next waiting job",
     GPU_QUARANTINED: "The GPU is quarantined; confirm recovery in Readiness first",
 }
 
@@ -70,7 +69,7 @@ class BackendHoldRow(ttk.Frame):
         self.try_again_button.pack(side="right")
         attach_tooltip(
             self.try_again_button,
-            "Let the next waiting ComfyUI job start ComfyUI again. If it still does not start, the queue is held again "
+            "Let the next waiting job try again. If it still fails the same way, the jobs are held again "
             "and nothing else is lost. This does not touch a GPU quarantine.",
         )
         self.bind("<Destroy>", self._on_destroy, add="+")
@@ -84,14 +83,14 @@ class BackendHoldRow(ttk.Frame):
         """The video-backend hold record, or ``None`` when nothing is held for it (or it cannot be read)."""
 
         queue = getattr(self._service(), "job_queue", None)
-        return video_backend_hold_info(queue) if queue is not None else None
+        return engine_hold_info(queue) if queue is not None else None
 
     def refresh(self) -> bool:
         """Show or hide the row from the queue's hold; returns whether it is shown."""
 
         info = self.read()
         if info is not None:
-            self.title.configure(text=f"{info.get('reason') or HOLD_REASON}. {HOLD_REMEDY}.")
+            self.title.configure(text=f"{info['reason']}. {info['remedy']}.")
         self._set_visible(info is not None)
         return info is not None
 
@@ -146,7 +145,7 @@ class BackendHoldRow(ttk.Frame):
             return
         outcome = try_video_backend_again(service)
         self._say(
-            MESSAGES.get(outcome, "The queue was not held for ComfyUI any more"),
+            MESSAGES.get(outcome, "The queue was not held any more"),
             "info" if outcome == TRIED else "warning",
         )
         self.refresh()
