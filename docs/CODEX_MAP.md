@@ -27,15 +27,15 @@ Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DO
 | Motion Library, driving video | `docs/Subsystems/Video/MOTION_LIBRARY.md`; `src/video/motion_library/`, `motion_conversion/`, `motion_alignment.py` |
 | Movie Clips assembly | `src/controller/movie_clips_submission_service.py` → `movie_assembly_engine.py` |
 | Generation profiles, defaults | `src/generation_profiles/` → `generation_profile_controller.py` |
-| Characters, steps | `src/generation_profiles/characters.py`, `src/characters/step_runs.py` → `src/gui/views/character_training_frame.py` |
+| Characters, steps | `src/generation_profiles/characters.py`, `src/characters/step_runs.py` → `character_training_frame.py` |
 | Artifacts, replay, history | `src/pipeline/artifact_contract.py`, `replay_engine.py`, `src/history/` |
 | Iterate or compare from History | `src/gui/controllers/history_iterate_service.py`, `history_compare_service.py` |
 | Review, Photo Optimize | `docs/Subsystems/GUI/PHOTO_REVIEW_REPROCESS.md`; `src/review/`, `src/controller/review_batch_service.py`, `src/photo_optimize/`; [FQ](work_packages/FACE-QUALITY_check.md) |
 | Learning, Model Evidence | `docs/Subsystems/Learning/LEARNING.md`; `src/learning/`, `learning_controller.py` |
 | AI Assist | `docs/Subsystems/AiAssist/AI_ASSIST.md`; `src/ai_assist/` |
-| GUI views and state | `src/gui/views/`, `src/gui/app_state_v2.py`; `docs/Subsystems/GUI/GUI_STYLE_GUIDE.md` |
+| GUI views and state | `src/gui/views/`, `app_state_v2.py`; `docs/Subsystems/GUI/GUI_STYLE_GUIDE.md` |
 | Crash-safe state files | `src/utils/atomic_io.py` (every store) |
-| GUI background work | `src/utils/bounded_work_pool.py`, `lru_cache.py`, `src/gui/view_contracts/background_work.py` |
+| GUI background work | `src/utils/bounded_work_pool.py`, `lru_cache.py`, `background_work.py` |
 | Tests, CI, ratchets | `docs/Subsystems/Testing/TESTING_AND_CI.md`; `tools/ci/run_pr_gate.py`, `.github/workflows/ci.yml` |
 | Qualification (operator-only) | `tools/qualification/`, `tools/acceptance/`, [campaign](runbooks/qual_system_840.md) |
 | Host re-baseline (operator-only) | `tools/qualification/limits_item5/`; [runbook](assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md) item 5 |
