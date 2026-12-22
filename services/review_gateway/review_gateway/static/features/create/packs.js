@@ -9,6 +9,7 @@ import { checkName, optionsLine, stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
+import { keptValues, modelLines, modelSettings } from "./packmodel.js";
 import { MAX_JOBS, askRun, queueLater } from "./run.js";
 import { unitFields, unitWords, unitsParam } from "./units.js";
 import { rowCount, variationFields } from "./variations.js";
@@ -340,52 +341,6 @@ export async function showPack(id, view) {
   const away = await pcAway();
   if (!view.alive()) return;
   draw(pack, rowsOf(pack), stateOf(pack), away);
-}
-
-// PMF-2: the run settings the chosen model uses (section pack_settings, from the PC's model policy). Hidden ones stay
-// in the screen's values and are never sent; switching model and back shows them again as they were. No section, an
-// older one or "Not identified": the whole list, as before.
-export function modelSettings(descriptors, body, model) {
-  const entry = descriptors && body?.settings_version === descriptors.settings_version ? body.models?.[model] : null;
-  if (!entry) return { descriptors, entry: null, hidden: new Set() };
-  const hidden = new Set(entry.hidden);
-  const ids = new Set(entry.checkpoints || []);
-  const settings = descriptors.settings
-    .filter((spec) => !hidden.has(spec.key))
-    .map((spec) => (spec.key === "model" && ids.size ? { ...spec, choices: (spec.choices || []).filter((choice) => ids.has(choice.id ?? choice)) } : spec));
-  return { descriptors: { ...descriptors, settings }, entry, hidden, ids };
-}
-// Saved values the chosen model does not use: hidden settings, and a checkpoint of another family.
-export function keptValues(values, fit) {
-  const kept = {};
-  for (const [key, value] of Object.entries(values || {})) {
-    if (fit.hidden.has(key) || (key === "model" && fit.ids?.size && !fit.ids.has(value))) kept[key] = value;
-  }
-  return kept;
-}
-const shownValue = (all, key, value) => {
-  const choice = (all?.settings || []).find((spec) => spec.key === key)?.choices?.find((found) => (found.id ?? found) === value);
-  return String(choice?.label ?? choice ?? value);
-};
-function modelLines(all, fit, kept) {
-  if (!fit.entry) return [];
-  const labels = Object.fromEntries((all?.settings || []).map((spec) => [spec.key, spec.label]));
-  const fixed = fit.entry.fixed.map((item) => `${item.label} ${item.value}`).join(", ");
-  const unused = [...new Set([...fit.hidden, ...Object.keys(kept)])];
-  const count = unused.length;
-  return [
-    el("p", { class: "muted", hook: "create.pack_model" }, [
-      el("span", { text: `Model ${fit.entry.label} ` }),
-      el("a", { href: "#/create/packs", text: "(change)" }),
-    ]),
-    fixed ? el("p", { class: "muted", hook: "create.pack_fixed", text: `Fixed: ${fixed}` }) : null,
-    count
-      ? el("details", { class: "pack-unused", hook: "create.pack_unused" }, [
-          el("summary", { text: `${plural(count, "setting")} do${count === 1 ? "es" : ""} not apply to this model` }),
-          ...unused.map((key) => el("p", { class: "muted", text: key in kept ? `${labels[key] || key}: ${shownValue(all, key, kept[key])}, kept for another model` : labels[key] || key })),
-        ])
-      : null,
-  ];
 }
 
 function draw(pack, rows, state, away) {

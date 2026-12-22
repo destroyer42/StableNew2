@@ -49,13 +49,17 @@ def _run_set() -> dict:
     return {**RUN_SET, "settings": settings}
 
 
+def _setting(phone, key: str):
+    return hook(phone, f"core.setting.{key}").locator("input, select")
+
+
 def _choose(phone, family: str) -> None:
     phone.evaluate(f"localStorage.setItem('stablenew.packs.model', '{family}')")
     phone.goto("/#/create/packs")
     expect(phone.locator("#title")).to_have_text("Prompt packs")
-    phone.get_by_role("button", name="Forest walk 3 rows").click()
+    hook(phone, "create.pack").click()
     expect(phone.locator("#title")).to_have_text("Forest walk")
-    phone.get_by_text("Adjust options").click()
+    hook(phone, "core.adjust").click()
 
 
 def test_hidden_settings_are_kept_never_sent_and_come_back(phone, gateway) -> None:
@@ -74,23 +78,23 @@ def test_hidden_settings_are_kept_never_sent_and_come_back(phone, gateway) -> No
     _choose(phone, "sdxl")
     expect(hook(phone, "create.pack_model")).to_contain_text("Model SDXL")
     expect(hook(phone, "create.pack_unused")).to_have_count(0)
-    phone.get_by_label("Steps", exact=True).fill("30")
-    phone.get_by_label("Row 1", exact=True).check()
+    _setting(phone, "steps").fill("30")
+    hook(phone, "create.row_tick").first.check()
 
     _choose(phone, "z_image")
     expect(hook(phone, "create.pack_model")).to_contain_text("Model Z-Image-Turbo")
-    expect(phone.get_by_label("Steps", exact=True)).to_have_count(0)
-    expect(phone.get_by_label("ADetailer")).to_have_count(0)
+    expect(_setting(phone, "steps")).to_have_count(0)
+    expect(_setting(phone, "adetailer")).to_have_count(0)
     expect(hook(phone, "create.pack_fixed")).to_have_text("Fixed: Steps 9")
     unused = hook(phone, "create.pack_unused")
     expect(unused.locator("summary")).to_have_text("3 settings do not apply to this model")
     unused.locator("summary").click()
     expect(unused).to_contain_text("Steps: 30, kept for another model")
-    options = phone.get_by_label("Checkpoint").locator("option")
+    options = _setting(phone, "model").locator("option")
     expect(options).to_have_text(["As the PC has it", "z_image_turbo.safetensors"])
     assert fits_the_width(phone)
 
-    phone.get_by_label("Batch runs").fill("2")
+    _setting(phone, "loop_count").fill("2")
     hook(phone, "create.go").click()
     [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
     request = prepared["control_request"]
@@ -98,5 +102,5 @@ def test_hidden_settings_are_kept_never_sent_and_come_back(phone, gateway) -> No
     assert request["params"]["settings"] == {"loop_count": 2}  # the kept steps are not sent
 
     _choose(phone, "sdxl")
-    expect(phone.get_by_label("Steps", exact=True)).to_have_value("30")
-    expect(phone.get_by_label("Batch runs")).to_have_value("2")
+    expect(_setting(phone, "steps")).to_have_value("30")
+    expect(_setting(phone, "loop_count")).to_have_value("2")
