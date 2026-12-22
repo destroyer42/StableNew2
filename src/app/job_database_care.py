@@ -9,6 +9,7 @@ anything.
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -138,7 +139,7 @@ def schedule_job_database_care(
                     off_disk_dir=OFF_DISK_BACKUP_DIR,
                 )
             )
-        except Exception as exc:  # noqa: BLE001 - shown like a failed database copy
+        except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:  # shown like a failed copy
             logger.warning("User data backup failed", exc_info=True)
             done_user.append(BackupOutcome("failed", type(exc).__name__))
 

@@ -31,6 +31,7 @@ from src.queue.job_database_backup import (
     backup_folder,
     copy_and_check,
 )
+from src.utils.atomic_io import atomic_write_text
 
 logger = logging.getLogger(__name__)
 
@@ -255,7 +256,7 @@ def _write_copy(
             "files": entries,
             "skipped": skipped,
         }
-        (partial / MANIFEST_NAME).write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+        atomic_write_text(partial / MANIFEST_NAME, json.dumps(manifest, indent=1))
         os.replace(partial, final)
     except OSError as exc:
         return BackupOutcome("failed", f"the user data copy to {folder} failed: {exc}")
