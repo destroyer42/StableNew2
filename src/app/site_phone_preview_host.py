@@ -363,8 +363,8 @@ class PhonePreviewHost:
             }
             if not lists["models"]:
                 # WebUI is often released seconds after launch (a ComfyUI job takes the GPU), so its list can stay
-                # empty for the whole session: offer the checkpoints already known on disk instead.
-                # The last list the backend answered with (files still there) is the better of the two.
+                # empty for the whole session: offer its last list (files still there), else the checkpoints
+                # already known on disk.
                 offline = getattr(getattr(app, "resource_service", None), "offline_models", None)
                 lists["models"] = (
                     list(offline() if callable(offline) else ()) or _saved_checkpoints()

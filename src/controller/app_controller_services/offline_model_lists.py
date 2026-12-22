@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from src.api.webui_process_manager import get_global_webui_process_manager
-from src.api.webui_resource_service import normalize_resource_map
+from src.api.webui_resource_service import WebUIResourceService, normalize_resource_map
 from src.state.workspace_paths import workspace_paths
 
 #: True for a managed Forge with autostart: the queue worker launches it before claiming an image job
@@ -17,8 +17,13 @@ NOTE_START_BY_HAND = (
 )
 
 
-def saved_model_lists_path() -> Path:
-    return workspace_paths.state_dir(create=False) / "webui_model_lists_v1.json"
+def build_service(client: Any) -> WebUIResourceService:
+    """The application's resource service, keeping its last lists in the state folder."""
+
+    if client is None:
+        return WebUIResourceService()
+    saved: Path = workspace_paths.state_dir(create=False) / "webui_model_lists_v1.json"
+    return WebUIResourceService(client=client, saved_lists_path=saved)
 
 
 def forge_note(controller: Any) -> str:
@@ -64,5 +69,5 @@ __all__ = [
     "NOTE_STARTS_ITSELF",
     "forge_note",
     "publish_saved_model_lists",
-    "saved_model_lists_path",
+    "build_service",
 ]

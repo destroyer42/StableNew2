@@ -58,7 +58,7 @@ from src.config.app_config import (
     set_webui_workdir,
 )
 from src.contracts import PreviewRequest
-from src.controller.app_controller_services import shutdown_coordinator
+from src.controller.app_controller_services import offline_model_lists, shutdown_coordinator
 from src.controller.app_controller_services.ai_assist_integration import AiAssistIntegration
 from src.controller.app_controller_services.application_runtime_coordinator import (
     ApplicationRuntimeCoordinator,
@@ -81,10 +81,6 @@ from src.controller.app_controller_services.gui_config_service import (
 )
 from src.controller.app_controller_services.learning_completion_router import (
     build_learning_completion_handler,
-)
-from src.controller.app_controller_services.offline_model_lists import (
-    publish_saved_model_lists,
-    saved_model_lists_path,
 )
 from src.controller.app_controller_services.pack_draft_service import (
     SitePackDraft,
@@ -443,11 +439,7 @@ class AppController:
             )
         self._apply_initial_resource_probe_grace()
         client = getattr(self, "_api_client", None)
-        self.resource_service = resource_service or (
-            WebUIResourceService(client=client, saved_lists_path=saved_model_lists_path())
-            if client is not None
-            else WebUIResourceService()
-        )
+        self.resource_service = resource_service or offline_model_lists.build_service(client)
         self.state.resources = self._empty_resource_map()
         self.webui_process_manager = webui_process_manager
         self._cancel_token: CancelToken | None = None
@@ -652,7 +644,6 @@ class AppController:
             self._attach_to_gui()
             if hasattr(self.main_window, "connect_controller"):
                 self.main_window.connect_controller(self)
-            publish_saved_model_lists(self)
         self._setup_queue_callbacks()
         self._setup_diagnostics_hooks()
         if self._application_runtime_coordinator is not None:
@@ -1970,7 +1961,6 @@ class AppController:
         self._attach_to_gui()
         if hasattr(self.main_window, "connect_controller"):
             self.main_window.connect_controller(self)
-        publish_saved_model_lists(self)
         self.get_current_global_prompt_policy()
         self._update_status("Idle")
         self.load_packs()
@@ -2010,6 +2000,7 @@ class AppController:
             return
         self.presentation_actions = actions
         self._update_webui_state("disconnected")
+        offline_model_lists.publish_saved_model_lists(self)
 
         # Flush deferred status if any
         if getattr(self, "_pending_status_text", None):
