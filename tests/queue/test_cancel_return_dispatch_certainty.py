@@ -87,7 +87,6 @@ def _raise(exc: BaseException) -> Callable[[Job], dict[str, Any]]:
 
 #: Possibly-dispatched work, including every case where no stage checkpoint was recorded.
 REFUSED = {
-    "completed_work": _completed_work,
     "success_without_outputs_or_checkpoints": lambda _job: {"success": True},
     "failure_without_typed_evidence": lambda _job: {"success": False, "error": "boom"},
     "dispatch_outcome_unknown": lambda _job: failed(request_may_have_executed=True),
@@ -176,13 +175,24 @@ def _assert_refused(rig: Rig) -> None:
 
 @pytest.mark.parametrize("case", sorted(REFUSED))
 def test_run_once_refuses_to_requeue_possibly_dispatched_work(rig, case):
-    """Pre-fix: every one of these was put back in the queue (the completed-work case discarded its outputs and ran
-    the whole job again)."""
+    """Pre-fix: every one of these was put back in the queue."""
 
     stack = rig(REFUSED[case])
     job = stack.submit()
     stack.runner.run_once(job)
     _assert_refused(stack)
+
+
+def test_a_job_that_finished_first_keeps_its_result_and_is_not_requeued(rig):
+    """Finished work is not ambiguous: it is published as completed, once (CANCEL-BY-JOB)."""
+
+    stack = rig(_completed_work)
+    stack.runner.run_once(stack.submit())
+
+    row = stack.row()
+    assert row.status is JobStatus.COMPLETED and row.result["variants"]
+    assert row.execution_metadata.return_to_queue_count == 0 and row.error_envelope is None
+    assert stack.calls == [JOB]
 
 
 @pytest.mark.parametrize("case", sorted(RETURNED))
@@ -247,7 +257,7 @@ def test_the_worker_loop_refuses_the_same_way(tmp_path):
     def _run(job: Job) -> dict[str, Any]:
         calls.append(job.job_id)
         holder["runner"].cancel_current(return_to_queue=True)
-        return _completed_work(job)
+        return failed(http_status=500)
 
     def _on_status(job: Job, status: JobStatus) -> None:
         if status in {JobStatus.CANCELLED, JobStatus.QUEUED} or calls.count(job.job_id) > 1:
@@ -278,7 +288,7 @@ def test_the_operator_is_told_through_the_job_failed_event(tmp_path):
 
     def _run(job: Job) -> dict[str, Any]:
         holder["runner"].cancel_current(return_to_queue=True)
-        return _completed_work(job)
+        return failed(http_status=500)
 
     runner = SingleNodeJobRunner(queue, _run, poll_interval=0.01)
     holder["runner"] = runner

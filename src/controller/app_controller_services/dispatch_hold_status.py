@@ -48,11 +48,12 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
         reason = (summary.get("comfy_hold") or {}).get("reason") or "no reason given"
         parts.append(f"{held_comfy} held because ComfyUI is failing - {reason} ({COMFY_HINT})")
     if held_admission > held_comfy:
-        reason = (summary.get("admission_hold") or {}).get("reason") or "no reason given"
-        parts.append(
-            f"{held_admission - held_comfy} held because the image runtime refused new work - "
-            f"{reason} ({ADMISSION_HINT})"
-        )
+        hold = summary.get("admission_hold") or {}
+        reason = hold.get("reason") or "no reason given"
+        cause, hint = "the image runtime refused new work", ADMISSION_HINT
+        if hold.get("until_restart") and hold.get("webui_only"):
+            cause, hint = "Forge keeps failing", COMFY_HINT
+        parts.append(f"{held_admission - held_comfy} held because {cause} - {reason} ({hint})")
     if held_webui > 0:
         parts.append(f"{held_webui} held by a WebUI outage - {WEBUI_HINT}")
     lead = "Dispatch is held" if eligible <= 0 else f"{eligible} can still run; some jobs are held"
