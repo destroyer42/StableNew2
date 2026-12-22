@@ -21,7 +21,15 @@ WATCH = """async () => {
   for (const [n, w] of [["active", r.active], ["waiting", r.waiting]])
     w?.addEventListener("statechange", () => say(n + ":" + w.state));
   navigator.serviceWorker.addEventListener("controllerchange", () => say("controllerchange"));
-  document.querySelector("#update button").addEventListener("click", () => say("click"), true);
+  let muted = false;
+  document.querySelector("#update button").addEventListener("click", () => { say("click"); muted = MUTE; }, true);
+  const post = ServiceWorker.prototype.postMessage;
+  ServiceWorker.prototype.postMessage = function (data, ...rest) {
+    say((muted && data.type !== "SKIP_WAITING" ? "dropped " : "post ") + data.type + " to " + this.state);
+    if (!muted || data.type === "SKIP_WAITING") return post.call(this, data, ...rest);
+  };
+  new PerformanceObserver((list) => list.getEntries().forEach((e) =>
+    say("got " + new URL(e.name).pathname.slice(0, 60) + " by " + e.initiatorType))).observe({ type: "resource" });
   return [r.active?.state, r.waiting?.state, r.installing?.state];
 }"""
 STATE = """async () => {
@@ -60,8 +68,8 @@ def setup(phone, gateway, tmp_path):
     return new, events
 
 
-def tap(phone):
-    print("before", phone.evaluate(WATCH), round(time.time() % 1000, 2))
+def tap(phone, mute=False):
+    print("before", phone.evaluate(WATCH.replace("MUTE", str(mute).lower())), round(time.time() % 1000, 2))
     phone.locator("#update").get_by_role("button", name="Reload").click()
 
 
@@ -89,15 +97,36 @@ def explain(phone, gateway, new, events):
         print("  in the end:", took(phone, new, 360), events[-6:])
 
 
-@pytest.mark.skipif(not KIND.startswith("natural"), reason="other job")
-def test_natural(browser, phone_device, tmp_path):
+RECOVER = {
+    "reload": "() => { location.reload(); }",
+    "unregister": "async () => { const r = await navigator.serviceWorker.getRegistration(); await r.unregister(); location.reload(); }",
+}
+VERDICT = """async () => {
+  const r = await navigator.serviceWorker.getRegistration();
+  return [document.querySelector('meta[name="rg-version"]').content, navigator.serviceWorker.controller?.state,
+    r?.active?.state, r?.waiting?.state, r?.installing?.state, document.querySelector("#update")?.hidden,
+    (await caches.keys()).filter((n) => n.startsWith("rg-shell"))];
+}"""
+
+
+def recover(phone, gateway, new, events, how):
+    print("STUCK", json.dumps(phone.evaluate("() => window.__log")))
+    print("  events", events[-8:])
+    phone.evaluate(RECOVER[how])
+    print(f"  RECOVERY {how}:", took(phone, new, 12))
+    phone.wait_for_timeout(4000)
+    print("  VERDICT", how, "new is", new, json.dumps(phone.evaluate(VERDICT)))
+
+
+@pytest.mark.skipif("-" not in KIND, reason="other job")
+def test_variant(browser, phone_device, tmp_path):
     from tests.phone_e2e.harness import TestGateway
 
-    burners = int(re.search(r"\d+", KIND).group())
-    procs = [subprocess.Popen([sys.executable, "-c", "while 1: pass"]) for _ in range(burners)]
+    variant, how = KIND.split("-")
+    procs = [subprocess.Popen([sys.executable, "-c", "while 1: pass"]) for _ in range(3)]
     stuck, done, began = 0, 0, time.time()
     try:
-        while time.time() - began < 1000 and stuck < 3:
+        while time.time() - began < 420 and done < 15:
             root = tmp_path / str(done)
             root.mkdir()
             gateway = TestGateway(root / "gateway")
@@ -107,15 +136,19 @@ def test_natural(browser, phone_device, tmp_path):
             phone = context.new_page()
             try:
                 new, events = setup(phone, gateway, root)
-                phone.get_by_role("button", name="Review all (2)").click()
-                ready(phone)
-                phone.get_by_role("button", name="Keep", exact=True).click()
-                tap(phone)
-                seconds = took(phone, new, 12)
-                print(done, "took", seconds, "decisions", len(decisions(gateway.outbox())))
+                if variant != "idle":
+                    phone.get_by_role("button", name="Review all (2)").click()
+                    ready(phone)
+                if variant in ("held", "mute"):
+                    phone.get_by_role("button", name="Keep", exact=True).click()
+                if variant == "idle":
+                    phone.wait_for_timeout(3000)
+                tap(phone, variant == "mute")
+                seconds = took(phone, new, 10)
+                print(done, "took", seconds)
                 if seconds is None:
                     stuck += 1
-                    explain(phone, gateway, new, events)
+                    recover(phone, gateway, new, events, how)
             finally:
                 context.close()
                 gateway.close()
@@ -127,34 +160,13 @@ def test_natural(browser, phone_device, tmp_path):
 
 
 @pytest.mark.skipif(KIND != "forced", reason="other job")
-@pytest.mark.parametrize("hold", ["none", "ahead", "picture"])
-def test_forced(phone, gateway, tmp_path, hold):
+@pytest.mark.parametrize("how", list(RECOVER))
+def test_forced(phone, gateway, tmp_path, how):
     new, events = setup(phone, gateway, tmp_path)
     picture = "/media/one/" + "a" * 64 + "/preview"
-    inner = gateway._app
-
-    async def slow(scope, receive, send):
-        import asyncio
-
-        if scope["type"] == "http" and scope["path"] == picture:
-            print("  the picture is asked for")
-            await asyncio.sleep(90)
-        await inner(scope, receive, send)
-
-    gateway.stop()
-    gateway._app = slow
-    gateway.start()
-    if hold == "ahead":
-        phone.evaluate(
-            "(url) => navigator.serviceWorker.controller.postMessage({type: 'MEDIA_AHEAD', urls: [url]},"
-            " [new MessageChannel().port2])",
-            picture,
-        )
-    if hold == "picture":
-        phone.evaluate("(url) => { const i = new Image(); i.src = url; window.__i = i; }", picture)
+    gateway.answers[picture] = (200, {"Content-Type": "image/png"}, b"x", 60)
+    phone.evaluate("(url) => { const i = new Image(); i.src = url; window.__i = i; }", picture)
     phone.wait_for_timeout(500)
     tap(phone)
-    seconds = took(phone, new, 12)
-    print(f"FORCED {hold}: took {seconds}")
-    if seconds is None:
-        explain(phone, gateway, new, events)
+    print("FORCED took", took(phone, new, 8))
+    recover(phone, gateway, new, events, how)
