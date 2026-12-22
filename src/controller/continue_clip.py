@@ -347,7 +347,6 @@ def continue_clip(
     motion_intent: Mapping[str, Any] | None = None,
     helper_loras: Sequence[Mapping[str, Any]] | None = None,
     admit: Callable[[list[Any]], Sequence[str]] | None = None,
-    licence_attestation: Mapping[str, Any] | None = None,
     smooth: bool = True,
     recipe: Mapping[str, Any] | None = None,
     motion: MotionTake | None = None,
@@ -403,7 +402,6 @@ def continue_clip(
             frame_count=frame_count,
             motion_intent=motion_intent,
             helper_loras=helpers,  # () is an explicit none; only None leaves it to the root
-            licence_attestation=licence_attestation,
             handoff=None if handoff is None else handoff.record(),
             smooth=smooth,
             recipe=recipe,
@@ -468,7 +466,6 @@ def branch_take(
     seed: str = "",
     experimental_opt_in: bool = False,
     admit: Callable[[list[Any]], Sequence[str]] | None = None,
-    licence_attestation: Mapping[str, Any] | None = None,
     prompt: str | None = None,
     negative_prompt: str | None = None,
     frame_count: int | None = None,
@@ -506,7 +503,6 @@ def branch_take(
             frame_count=(frame_count or clip.frame_count) if own_length else None,
             motion_intent=_said(clip, phrase or clip.motion_phrase, "branched"),
             helper_loras=clip.helper_loras,
-            licence_attestation=licence_attestation,
         ),
         admit=admit,
     )

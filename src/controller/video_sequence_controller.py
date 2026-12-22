@@ -26,7 +26,6 @@ from src.controller.whole_driver_clip import (
     plan_for_driver,
     prepare_driver_windows_lined_up,
 )
-from src.video.licence_attestation import ATTESTATION_KEY, with_attestation
 from src.video.sequence_history import read_ledger_progress
 from src.video.sequence_job_build import build_sequence_njr
 from src.video.sequence_locator import locate_ledger
@@ -141,7 +140,7 @@ class VideoSequenceControllerMixin:
             plan_origin=plan_origin,
             storyboard=storyboard,
         )
-        njr = with_attestation(built.njr, form_data.get(ATTESTATION_KEY))
+        njr = built.njr
         job_ids = self._job_service().submit_njrs([njr], SubmissionPolicy())
         if not job_ids:
             raise RuntimeError("Failed to enqueue the video sequence job")
@@ -195,7 +194,7 @@ class VideoSequenceControllerMixin:
             prepared={driven[0]: form_data.get(PREPARED_MOTION_SOURCE_FIELD)},
             prompt_shot_prompt=prompt_shot_prompt,
         )
-        njr = with_attestation(built.njr, form_data.get(ATTESTATION_KEY))
+        njr = built.njr
         job_ids = self._job_service().submit_njrs([njr], SubmissionPolicy())
         if not job_ids:
             raise RuntimeError("Failed to enqueue the two-shot clip job")
@@ -269,7 +268,7 @@ class VideoSequenceControllerMixin:
             driver_path=driver,
             prepared=prepared,
         )
-        njr = with_attestation(built.njr, form_data.get(ATTESTATION_KEY))
+        njr = built.njr
         job_ids = self._job_service().submit_njrs([njr], SubmissionPolicy())
         if not job_ids:
             raise RuntimeError("Failed to enqueue the whole-driver clip job")

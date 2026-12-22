@@ -115,7 +115,6 @@ def remake_take(
     *,
     admit: Callable[[list[Any]], Sequence[str]] | None = None,
     experimental_opt_in: bool = False,
-    licence_attestation: Mapping[str, Any] | None = None,
 ) -> ContinueResult:
     """Queue the remake: a sibling take of the one that made ``clip`` with ``change`` applied."""
 
@@ -129,7 +128,6 @@ def remake_take(
         frame_count=change.frame_count,
         experimental_opt_in=experimental_opt_in,
         admit=admit,
-        licence_attestation=licence_attestation,
     )
 
 

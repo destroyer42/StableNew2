@@ -60,6 +60,7 @@ from src.video.comfy_finishing_passes import (
 )
 from src.video.continuity_models import normalize_continuity_link
 from src.video.frames_out import frames_output_fps
+from src.video.licence_attestation import ATTESTATION_KEY, standing_record
 from src.video.ltx25_loras import LTX_LORAS_KEY, resolve_ltx_loras
 from src.video.motion_alignment_preparation import (
     is_aligned_record,
@@ -1168,6 +1169,15 @@ class VideoWorkflowNjrBuilder:
             }
         if continuity_link:
             extra_metadata["continuity_link"] = dict(continuity_link)
+        acceptance = standing_record(
+            workflow_id,
+            *(
+                segment.get("workflow_id")
+                for segment in (sequence_plan or {}).get("segments") or ()
+            ),
+        )
+        if acceptance is not None:
+            extra_metadata[ATTESTATION_KEY] = acceptance
         # N1: the operator's Queue on a summary that showed these warnings accepts them.
         accepted = list(
             accepted_workflow_warnings(
