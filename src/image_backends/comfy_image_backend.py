@@ -39,6 +39,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from src.image_backends import comfy_warm_reuse
 from src.image_backends.comfy_ideogram46_leg import Ideogram46LegMixin
 from src.image_backends.comfy_ideogram46_profile import is_ideogram46_selection
 from src.image_backends.comfy_image_graphs import (
@@ -60,9 +61,7 @@ from src.image_backends.comfy_image_readiness import (
     probe_object_info,
     probe_sdxl_graph,
 )
-from src.image_backends import comfy_warm_reuse
 from src.image_backends.comfy_klein_leg import KleinComfyLegMixin
-from src.image_backends.comfy_warm_reuse import JobTimings
 from src.image_backends.comfy_klein_profile import is_klein_comfy_selection
 from src.image_backends.comfy_qwen_image_lora import (
     lora_shape_problem,
@@ -89,6 +88,7 @@ from src.image_backends.comfy_sdxl_profile import (
     validate_sdxl_comfy_njr,
 )
 from src.image_backends.comfy_sdxl_prompts import resolve_sdxl_prompts
+from src.image_backends.comfy_warm_reuse import JobTimings
 from src.image_backends.forge_klein_lora import LoraResolver
 from src.image_backends.image_backend_types import (
     COMFY_IMAGE_BACKEND_ID,
