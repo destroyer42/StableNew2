@@ -398,11 +398,16 @@ def test_the_pc_gets_the_notes_and_a_resent_submit_tells_the_truth_after_a_refus
 
     first = submit(rig).json()
     [sent] = pending(rig)
-    assert (sent["answers"][0]["values"], sent["answers"][0]["notes"]) == (values, "left hand melts")
+    assert (sent["answers"][0]["values"], sent["answers"][0]["notes"]) == (
+        values,
+        "left hand melts",
+    )
 
     rig.sync.post(
         "/sync/v1/rating-acknowledgements",
-        json=samples.acknowledgement(first["submission_id"], "refused", reason_code="already_rated"),
+        json=samples.acknowledgement(
+            first["submission_id"], "refused", reason_code="already_rated"
+        ),
     )
 
     # A late resend of the same request must not report the refused ratings as still on their way.
