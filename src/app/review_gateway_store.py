@@ -291,6 +291,11 @@ CREATE TABLE IF NOT EXISTS records (
     receipt TEXT NOT NULL, ack_sent INTEGER NOT NULL, at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS records_key ON records (idempotency_key) WHERE idempotency_key IS NOT NULL;
+-- PHONE-UPLOAD: what a phone's file became. ``result`` is the receipt's; ``name`` is the clean copy's file name.
+CREATE TABLE IF NOT EXISTS phone_upload (
+    upload_id TEXT PRIMARY KEY, asked TEXT NOT NULL, state TEXT NOT NULL, name TEXT NOT NULL,
+    result TEXT NOT NULL, seen_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS offers (
     offer_id TEXT PRIMARY KEY, scopes TEXT NOT NULL, label TEXT NOT NULL, expires_at TEXT NOT NULL,
     payload TEXT NOT NULL, sent INTEGER NOT NULL, device_id TEXT
@@ -354,6 +359,24 @@ _BY_FILE_DIGEST = (
     " WHERE public_digest.file_sha256 = ?1 AND published.state = 'published'{kind}"
     " ORDER BY at LIMIT 1"
 )
+
+
+@dataclass(frozen=True)
+class PhoneUpload:
+    """PHONE-UPLOAD: ``state`` is ``waiting`` (to be fetched), ``clean`` (checked, not filed), ``filed``, ``refused``
+    or ``dropped`` (answered or withdrawn before it was filed)."""
+
+    upload_id: str
+    asked: dict[str, Any]
+    state: str
+    name: str
+    result: dict[str, Any]
+    seen_at: str
+
+
+def _phone_upload(row: sqlite3.Row) -> PhoneUpload:
+    asked, result = json.loads(row["asked"]), json.loads(row["result"])
+    return PhoneUpload(row["upload_id"], asked, row["state"], row["name"], result, row["seen_at"])
 
 
 def _add_prepare_options(db: sqlite3.Connection) -> None:
@@ -497,6 +520,45 @@ class SyncLedger:
             db.executemany(
                 "INSERT INTO meta VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 list(values.items()),
+            )
+
+    # -- files from the phone (PHONE-UPLOAD) -------------------------------------------------------------------------
+
+    def upload(self, upload_id: str) -> PhoneUpload | None:
+        rows = self._read("SELECT * FROM phone_upload WHERE upload_id = ?", (upload_id,))
+        return _phone_upload(rows[0]) if rows else None
+
+    def uploads(self, *states: str) -> list[PhoneUpload]:
+        """The uploads in one of ``states``, oldest first."""
+
+        marks = ", ".join("?" for _ in states)
+        return [
+            _phone_upload(row)
+            for row in self._read(
+                f"SELECT * FROM phone_upload WHERE state IN ({marks}) ORDER BY rowid", states
+            )
+        ]
+
+    def want_upload(self, upload_id: str, asked: Mapping[str, Any], name: str, at: str) -> None:
+        """The phone's request is waiting for this file. An upload already known keeps its state."""
+
+        with self._transaction() as db:
+            db.execute(
+                "INSERT INTO phone_upload VALUES (?, ?, 'waiting', ?, '{}', ?)"
+                " ON CONFLICT(upload_id) DO UPDATE SET seen_at = excluded.seen_at",
+                (upload_id, json.dumps(dict(asked), sort_keys=True), name, at),
+            )
+
+    def set_upload(
+        self, upload_id: str, state: str, result: Mapping[str, Any], *, was: str
+    ) -> bool:
+        with self._transaction() as db:
+            return (
+                db.execute(
+                    "UPDATE phone_upload SET state = ?, result = ? WHERE upload_id = ? AND state = ?",
+                    (state, json.dumps(dict(result)), upload_id, was),
+                ).rowcount
+                == 1
             )
 
     # -- publish ---------------------------------------------------------------------------------------------------

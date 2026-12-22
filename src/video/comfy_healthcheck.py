@@ -19,6 +19,9 @@ OBJECT_INFO_PATH = "/object_info"
 #: times out is still computed by the server, so a short timeout never reaches an answer.
 SYSTEM_STATS_REQUEST_TIMEOUT_SECONDS = 5.0
 OBJECT_INFO_REQUEST_TIMEOUT_SECONDS = 60.0
+#: When a slow start is waited for past its normal limit, the time left for ``/object_info`` from the moment the
+#: server first answers: room for two full requests.
+SERVER_UP_GRACE_SECONDS = 2 * OBJECT_INFO_REQUEST_TIMEOUT_SECONDS
 
 
 def probe_comfy_endpoint(base_url: str, *, timeout: float = 0.5) -> str:
@@ -86,13 +89,21 @@ def wait_for_comfy_ready(
     poll_interval: float = 0.5,
     abort_if: Callable[[], str | None] | None = None,
     cancel_token: CancelToken | None = None,
+    still_starting: Callable[[], bool] | None = None,
+    max_timeout: float | None = None,
 ) -> bool:
     """Wait until ``/system_stats`` and ``/object_info`` answer.
 
     ``abort_if`` lets the caller that owns the process stop the wait as soon as waiting is pointless
-    (the child exited): it returns a reason, or ``None`` to keep waiting."""
+    (the child exited): it returns a reason, or ``None`` to keep waiting.
 
-    deadline = time.monotonic() + max(timeout, 0.0)
+    ``still_starting`` is asked on every round. While it says yes and the server has not answered yet, the wait goes on
+    past ``timeout``, but never past ``max_timeout``. Once the server has answered, only ``SERVER_UP_GRACE_SECONDS``
+    more are allowed, so a server that is up but never ready does not use the long limit."""
+
+    started = time.monotonic()
+    deadline = started + max(timeout, 0.0)
+    hard_deadline = max(deadline, started + (max_timeout or 0.0))
     poll_delay = max(poll_interval, 0.01)
     request_timeout = min(max(timeout, 0.01), SYSTEM_STATS_REQUEST_TIMEOUT_SECONDS)
     object_info_timeout = min(max(timeout, 0.01), OBJECT_INFO_REQUEST_TIMEOUT_SECONDS)
@@ -103,7 +114,12 @@ def wait_for_comfy_ready(
     probe_attempts = {SYSTEM_STATS_PATH: 0, OBJECT_INFO_PATH: 0}
     probe_successes = {SYSTEM_STATS_PATH: 0, OBJECT_INFO_PATH: 0}
 
-    while time.monotonic() < deadline:
+    while True:
+        starting = still_starting is not None and still_starting()
+        now = time.monotonic()
+        server_answered = probe_successes[SYSTEM_STATS_PATH] > 0
+        if now >= deadline and not (starting and not server_answered and now < hard_deadline):
+            break
         if cancel_token is not None:
             cancel_token.check_cancelled()
         if abort_if is not None:
@@ -115,6 +131,10 @@ def wait_for_comfy_ready(
         if cancel_token is not None:
             cancel_token.check_cancelled()
         if system_error is None:
+            if still_starting is not None and not server_answered:
+                deadline = min(
+                    max(deadline, time.monotonic() + SERVER_UP_GRACE_SECONDS), hard_deadline
+                )
             probe_successes[SYSTEM_STATS_PATH] += 1
             probe_attempts[OBJECT_INFO_PATH] += 1
             object_info_error = _probe_json_endpoint(object_info_url, timeout=object_info_timeout)

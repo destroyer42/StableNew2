@@ -23,6 +23,7 @@ from src.utils.process_observation import (
     listener_identity,
     observe_owned_tcp_listener,
     observe_process_tree,
+    observe_tree_activity,
 )
 from src.utils.thread_registry import get_thread_registry
 from src.video.comfy_healthcheck import probe_comfy_endpoint, wait_for_comfy_ready
@@ -50,6 +51,15 @@ _MANAGED_COMFY_LOG_PATH = (
 # endpoint this process did not launch; for a child StableNew owns, the wait is at least this long and
 # ends early if the child exits.  One lifecycle owner: this manager.
 OWNED_COLD_START_MIN_SECONDS = 180.0
+# Past that, a launch that has not answered yet is given up on only when it did no work (no output, CPU time, disk
+# reads or page faults) for STALL seconds, or at MAX seconds in all.  The PC once read its system drive very slowly
+# for 12 minutes after a boot, and a start in that window is slow, not broken.
+OWNED_START_STALL_SECONDS = 60.0
+OWNED_START_MAX_SECONDS = 900.0
+_ACTIVITY_SAMPLE_SECONDS = 5.0
+# An exited child's last lines may still be in the pipe when its exit is seen.
+_EXIT_OUTPUT_DRAIN_SECONDS = 2.0
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
 @dataclass
@@ -122,8 +132,10 @@ class ComfyProcessManager:
         self._last_tails: tuple[list[str], list[str]] = ([], [])
         self._stopped = False
         self._launched_at: float | None = None
+        self._became_ready = False
         self._stop_requested_by: str | None = None
         self._observe_tree = observe_process_tree
+        self._observe_activity = observe_tree_activity
         self.available_ram_gb = available_ram_gb
         self._exit_poll_seconds = _EXIT_WATCH_POLL_SECONDS
         self._exit_watch_stop = threading.Event()
@@ -364,6 +376,7 @@ class ComfyProcessManager:
         self._stopped = False
         self._stop_requested_by = None
         self._launched_at = time.monotonic()
+        self._became_ready = False
         logger.info(
             "ComfyUI launched: pid=%s contained=%s available_ram_gb=%s",
             process.pid,
@@ -514,6 +527,26 @@ class ComfyProcessManager:
         code = process.poll() if process is not None else None
         return f"the ComfyUI process StableNew launched exited (return code {code})"
 
+    def _start_progress(self) -> Callable[[], bool]:
+        """A check, for one wait, that says whether this launch did any work in the last stall window."""
+
+        pid = self.pid
+        previous: Any = None
+        changed_at = sampled_at = float("-inf")
+
+        def progressing() -> bool:
+            nonlocal previous, changed_at, sampled_at
+            now = time.monotonic()
+            if now - sampled_at >= _ACTIVITY_SAMPLE_SECONDS:
+                sampled_at = now
+                activity = None if pid is None else self._observe_activity(pid)
+                current = (self.get_stdout_tail(), self.get_stderr_tail(), activity)
+                if current != previous:
+                    previous, changed_at = current, now
+            return now - changed_at < OWNED_START_STALL_SECONDS
+
+        return progressing
+
     def check_health(self, *, cancel_token: CancelToken | None = None) -> bool:
         base_url = self._configured_base_url()
         options: dict[str, Any] = {}
@@ -521,8 +554,12 @@ class ComfyProcessManager:
             options["cancel_token"] = cancel_token
         if self.owns_process:
             options["abort_if"] = self._owned_child_exited
+            if not self._became_ready:  # a runtime that already served is warm: the normal limit
+                options["still_starting"] = self._start_progress()
+                options["max_timeout"] = OWNED_START_MAX_SECONDS
+        waiting_since = time.monotonic()
         try:
-            return wait_for_comfy_ready(
+            ready = wait_for_comfy_ready(
                 base_url,
                 timeout=self.readiness_timeout_seconds,
                 poll_interval=self._config.poll_interval_seconds,
@@ -532,8 +569,13 @@ class ComfyProcessManager:
             raise
         except Exception as exc:
             if self.owns_process:
-                raise ComfyLaunchFailed(self._startup_failure_detail(base_url, exc)) from exc
+                waited = time.monotonic() - waiting_since
+                raise ComfyLaunchFailed(
+                    self._startup_failure_detail(base_url, exc, waited_seconds=waited)
+                ) from exc
             raise
+        self._became_ready = self._became_ready or (ready and self.owns_process)
+        return ready
 
     def ensure_running(
         self,
@@ -592,7 +634,9 @@ class ComfyProcessManager:
             return self._config.base_url
         return os.environ.get("STABLENEW_COMFY_BASE_URL", "http://127.0.0.1:8188")
 
-    def _startup_failure_detail(self, base_url: str, error: Exception) -> str:
+    def _startup_failure_detail(
+        self, base_url: str, error: Exception, *, waited_seconds: float
+    ) -> str:
         """Return bounded diagnostics for a failed process this manager owns.
 
         The manager already retains bounded output tails.  Including them here
@@ -604,18 +648,21 @@ class ComfyProcessManager:
         process = self.process
         pid = getattr(process, "pid", None)
         return_code = process.poll() if process is not None else None
+        if return_code is not None and self._managed is not None:
+            self._managed.wait_output_drained(_EXIT_OUTPUT_DRAIN_SECONDS)
         process_state = "alive" if return_code is None else f"exited (return code {return_code})"
         return (
             "Managed ComfyUI did not become ready "
             f"(pid={pid}, process={process_state}, endpoint={base_url}, "
-            f"timeout_seconds={self.readiness_timeout_seconds}): {error}; "
+            f"timeout_seconds={self.readiness_timeout_seconds}, waited_seconds={waited_seconds:.0f}): {error}; "
             f"stdout_tail={self._bounded_output_tail(self.get_stdout_tail())!r}; "
             f"stderr_tail={self._bounded_output_tail(self.get_stderr_tail())!r}"
         )
 
     @staticmethod
     def _bounded_output_tail(lines: list[str]) -> list[str]:
-        return [line[:240] for line in lines[-10:]]
+        useful = [text for line in lines if (text := _ANSI_ESCAPE.sub("", line).rstrip())]
+        return [line[:240] for line in useful[-10:]]
 
 
 def get_global_comfy_process_manager() -> ComfyProcessManager | None:

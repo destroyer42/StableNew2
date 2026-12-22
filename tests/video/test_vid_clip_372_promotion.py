@@ -291,7 +291,7 @@ def test_an_owned_cold_start_waits_at_least_the_floor_and_stops_waiting_when_the
 ) -> None:
     observed: dict[str, Any] = {}
 
-    def wait(_url: str, *, timeout: float, poll_interval: float, abort_if=None) -> bool:
+    def wait(_url: str, *, timeout: float, poll_interval: float, abort_if=None, **_kw: Any) -> bool:
         observed.update(timeout=timeout, abort_if=abort_if)
         return True
 

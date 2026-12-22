@@ -924,6 +924,14 @@ class ManagedProcess:
     def stderr_tail(self) -> list[str]:
         return list(self._stderr_tail)
 
+    def wait_output_drained(self, timeout: float) -> bool:
+        """After the child exited: wait, bounded, until its last output lines have reached the tails."""
+
+        deadline = time.monotonic() + max(timeout, 0.0)
+        for thread in self._threads:
+            thread.join(timeout=max(deadline - time.monotonic(), 0.0))
+        return not any(thread.is_alive() for thread in self._threads)
+
     def start(self) -> subprocess.Popen[bytes]:
         if self.is_running():
             assert self._process is not None
