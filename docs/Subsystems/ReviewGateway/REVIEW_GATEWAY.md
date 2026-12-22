@@ -18,7 +18,7 @@ Decisions, invariants and security controls: [RG-100](../../work_packages/RG-100
 
 `services/review_gateway/` is a separate deployable: hash-pinned `requirements.txt`, own virtual environment, Python 3.11+,
 no import of `src/` (nor `src/` of it). It is a **projection and outbox**: StableNew's repository and review evidence
-stay the only authorities; everything can be rebuilt by publishing again, except decisions the PC has not answered and
+stay the only authorities; publishing again rebuilds everything except unanswered decisions, files from the phone and
 Immich uploads still owed. Its one side effect is the upload to Immich after an explicit Keep (RG-100 invariant 5). It
 never compiles, admits or decides anything and has no job, lifecycle, review-evidence or file-path concept.
 
@@ -31,6 +31,7 @@ never compiles, admits or decides anything and has no job, lifecycle, review-evi
 | `upload_queue.py` | What Immich is still owed and the receipts for the PC, in the same SQLite file |
 | `timing_store.py`, `timing_routes.py` | Image open times, in a SQLite file of their own (section 11) |
 | `uploader.py`, `immich.py` | The upload worker (own thread) and the only calls made to Immich |
+| `upload_{routes,store,check}.py` | Files a phone sends to the PC (section 66) |
 | `phone_app.py` | Phone web app and API, loopback `:8443`, published by `tailscale serve` |
 | `sync_app.py` | PC-facing API, one LAN address `:9443`, TLS, bearer sync secret |
 | `config.py`, `server.py`, `__main__.py` | Settings and listener rules, the two servers, the admin CLI |
@@ -48,55 +49,51 @@ header, only the operator tools hold its settings, StableNew never syncs to it
   `start(core)`). `index.html` loads one module, `core/main.js`, which imports every feature named in
   `<meta name="rg-features">` before the first screen; every import is relative.
 - A feature imports only `core/` and its own directory; the core imports no feature. Features meet through named slots
-  (`core/slots.js`: render, ask, claim; contributions run in feature `order`), notifications (`core/bus.js`, no return
-  values) and the route table (`core/router.js`). Adding a slot or a topic is a core change. Shared state is read and
-  changed through functions (`core/store.js`, `core/router.js`, `core/session.js`).
+  (`core/slots.js`: render, ask, claim, in feature `order`), notifications (`core/bus.js`, no return values) and the
+  route table (`core/router.js`); a new slot or topic is a core change. Shared state goes through functions
+  (`core/store.js`, `core/router.js`, `core/session.js`).
 - Caps: 300 lines a core file, 400 a feature file (`test_static_rules.py`); an exception listed there may only shrink.
-- At start the phone app reads `static/` once. Only `.js`, `.css`, `.png`, `.svg` and `.webmanifest` are published. The
-  version is 12 hex digits of a SHA-256 over their paths and digests, the `index.html` template, `sw.js` and the manifest.
+- `static/` is read once at start; only `.js`, `.css`, `.png`, `.svg` and `.webmanifest` are published. The version is 12
+  hex digits of a SHA-256 over their paths and digests, the `index.html` template, `sw.js` and the manifest.
 - `GET /` is `index.html` with that version, the feature names and each feature's `<id>.css` in feature `order`
   (`no-cache`). `GET /s/<version>/<path>` answers from the table only, `public, max-age=31536000, immutable`; any other
-  version or path is 404. `sw.js` and the manifest are not in the table (one fixed address each).
-  `GET /s/<version>/files.json` lists each path with its SHA-256 and, under `shell`, the SHA-256 of `/` and the manifest.
-  The old `/static/...` addresses are gone.
+  version or path is 404. `sw.js` and the manifest have one fixed address each, outside the table.
+  `GET /s/<version>/files.json` lists each path's SHA-256 and, under `shell`, those of `/` and the manifest.
 - `GET /api/session` also returns `static_version` and `commit` (the release's `source.json`, or `dev`). `install.sh`
   copies the whole `static/` tree.
 
 **The installable app** (PHONE-CORE PW-1):
 
-- `GET /manifest.webmanifest`: start URL, scope and id all `/` (an installed app stays the same app), standalone,
-  portrait; icons in `static/icons/`.
+- `GET /manifest.webmanifest`: start URL, scope and id all `/`, standalone, portrait; icons in `static/icons/`.
 - `GET /sw.js` (`no-cache`) is `static/sw.js` + `static/sw-media.js` behind one line `const VERSION = "<v>", COMMIT =
   "<sha12>";`, so every deploy changes its bytes. It needs no pairing.
 - The worker stores the shell in `rg-shell-<v>` (every listed file, `/`, the manifest), each checked against its SHA-256
-  before any is stored, plus phone renditions (below). It leaves every other request alone: `/api/`, `/rating-media/`,
-  originals and video are never answered or stored by it. With no gateway the app opens and says it is offline.
-- `core/sw-client.js` registers it through the one Trusted Types policy `rg-sw`, which accepts only `/sw.js` (the CSP adds
-  `trusted-types rg-sw`). It asks for a new worker when the app returns to view and every 30 minutes, and requests
-  persistent storage.
-- A new worker waits. The page shows "Update available · <commit>" with Reload (sends any held decision, lets the worker
-  in, reloads). Ignored, the new version starts after the app is fully closed. Nothing is forced.
-- **Settings** (`#/settings`, a button at the end of the home screen and of the "could not reach" screen) shows version
-  and commit and offers **Repair this app**: unregister the worker, delete `rg-shell-*` and `rg-media-*`, reload. Pairing
-  cookie, unsent work and settings stay; without the gateway it asks first.
+  before any is stored, plus phone renditions (below). It never answers or stores anything else (`/api/`,
+  `/rating-media/`, originals, video). With no gateway the app opens and says it is offline.
+- `core/sw-client.js` registers it through the one Trusted Types policy `rg-sw` (only `/sw.js`; CSP `trusted-types
+  rg-sw`), asks for a new worker on return to view and every 30 minutes, and requests persistent storage.
+- A new worker waits: "Update available · <commit>" with Reload (sends any held decision, lets it in, reloads). Ignored,
+  the new version starts after the app is fully closed.
+- **Settings** (`#/settings`, linked from the home and "could not reach" screens) shows version and commit and offers
+  **Repair this app**: unregister the worker, delete `rg-shell-*` and `rg-media-*`, reload. Pairing cookie, unsent work
+  and settings stay; without the gateway it asks first.
 
 **Saved phone pictures** (PHONE-CORE PW-2; `static/sw-media.js`, page side `core/media-cache.js`):
 
-- A picture shown from `/media/<library>/<sha256>/thumb` or `/preview` (no query) is answered from cache `rg-media-1`
-  when saved, else fetched and saved; the next 4 renditions of a triage or compare are fetched ahead through the worker.
-  Opening such an address by itself or from a script goes to the gateway.
-- Saved only from a direct 200 image answer of this gateway; the one storing function refuses any address ending
-  `/original`. The worker's fetch bypasses the browser HTTP cache.
+- A picture shown from `/media/<library>/<sha256>/thumb` or `/preview` (no query) comes from cache `rg-media-1` when
+  saved, else is fetched and saved; a triage or compare fetches the next 4 ahead. Opened by itself or from a script, it
+  goes to the gateway.
+- Saved only from a direct 200 image answer of this gateway, never an address ending `/original`. The worker's fetch
+  bypasses the browser HTTP cache.
 - IndexedDB `rg` (v1): `media` (one row per picture: `url`, `bytes`, `stored_at`, `used_at`, `ahead`) and `meta` (limits,
   decided items). A copy without a row is never shown.
-- Limits: 14 days from saving, and 1 GB or half the browser's quota, whichever is less; a phone may hold its own in
-  `localStorage` `rg.media.days` and `rg.media.cap` (bytes; no screen sets them). Past the lifetime a picture is never
-  shown and is removed. Past the cap, decided items' pictures go first, then the longest unused, until under 90 %.
-- A 401 from any API or rendition request deletes every saved picture, the rows and the decided marks; no answer deletes
-  nothing; unsent work and settings stay. A phone that never reaches the gateway again keeps pictures until they expire
-  and loses them the next time the app opens after that (accepted, OD-6). **Settings** shows count, size and limits.
-- Not covered by the wipe: renditions the browser HTTP cache took when no worker controlled the page (before first
-  installation or PW-2) stay at most their 7-day `max-age`.
+- Limits: 14 days from saving, and the lesser of 1 GB and half the browser's quota (`localStorage` `rg.media.days` and
+  `rg.media.cap`, in bytes, override; no screen sets them). An expired picture is never shown and is removed. Past the
+  cap, decided items' pictures go first, then the longest unused, until under 90 %.
+- A 401 from any API or rendition request deletes every saved picture, row and decided mark; no answer deletes nothing;
+  unsent work and settings stay. A phone that never reaches the gateway again loses its pictures when the app opens after
+  they expire (accepted, OD-6). **Settings** shows count, size and limits.
+- The wipe misses renditions the browser HTTP cache took with no worker in control (at most their 7-day `max-age`).
 
 ## 2. Sync HTTP binding (v1)
 
@@ -320,12 +317,11 @@ only after Immich has it; nothing is purged while an upload is owed or failing (
 configured and reachable). An undecided item is purged 30 days after it arrived (`undecided_days`, 0 for never), counted
 again from any later action request, never while a request waits for the PC; the PC's file is untouched. An unanswered
 action request keeps the item's media. **Retention pin (REVIEW-LANES LANES-B):** an item the PC's current `lanes` section
-lists in a lane that is not done (read from the overview and its pages 2 up to `pages`; the system lane `done` pins
-nothing) is not purged, decided or not; each pass notes when it last saw the item there, and once it leaves the lane its
-48-hour, 14-day or 30-day clock counts from then. A cache over `cache_warn_gib` (20 default, 0 never) is reported to the
-phone and log; nothing is refused or removed for it. Purging removes cached media only (shared files stay while another
-item needs them); the item row and records remain, so republishing does not bring it back. Abandoned partial uploads and
-unreferenced files older than a day are swept.
+lists in a lane that is not done (read from every page; the system lane `done` pins nothing) is not purged, decided or
+not; once it leaves the lane its clock counts from when a pass last saw it there. A cache over `cache_warn_gib` (20
+default, 0 never) is only reported, to the phone and log. Purging removes cached media only (shared files stay while
+another item needs them); the item row and records remain, so republishing does not bring it back. Abandoned partial
+uploads and unreferenced files older than a day are swept.
 
 ## 5. Immich upload (D3)
 
@@ -796,10 +792,8 @@ Contract and PC/gateway plumbing; the controls' screens live in later sections. 
 `docs/schemas/phone_contract/` (see the top).
 
 **Two request kinds.** `action_request` is about one library item. `control_request` is about opaque ids: `{control,
-target, params}` with a closed `control` (`run_pack`, `recipe_save`, `recipe_delete`, `learning_experiment`,
-`learning_proposal`, `assist`, `queue_op`), a closed target (`{pack, digest}`, `{recipe}`, `{item}`, `{job}`, `{proposal}`
-or `{}`) and one params definition per control (`$defs/control_params_<control>`). Both use the same outbox, `queue` grant,
-idempotency key, 1,000-unanswered bound, acknowledgement and read-back.
+target, params}`, each control with a closed target (or `{}`) and its own `$defs/control_params_<control>`. Both use the
+same outbox, `queue` grant, idempotency key, 1,000-unanswered bound, acknowledgement and read-back.
 
 | Phone route | Use |
 |---|---|
@@ -817,8 +811,7 @@ instead of admitted: `job_count` 0, `queue_position` `none`, `receipt.result.<co
 values[2..4]}`, `assist {suggestion_id}`. `variants` is refused (`control_unavailable`) until the clip package; `recipe`
 and `assist` are recorded as sent. **Reserved:** `rerun_clip` is accepted by the gateway and answered `action_unavailable` /
 `control_unavailable`, as is any control whose package has not landed. Each control has its module in
-`src/app/phone_control/` (`registry.py`); a package changes its module, its params and result definitions and its section
-body definition.
+`src/app/phone_control/` (`registry.py`).
 
 **Validation.** `phone_control/validate.py` is the one check of a descriptor set (`descriptors.py`): unknown key
 `setting_unknown`; wrong value or unlisted choice `setting_invalid`; a number outside bounds moved to the bound, noted
@@ -2655,3 +2648,12 @@ Make N clips (Motion ideas ▸ **Each picture**), Continue and Again: the AI dra
 Queue (`features/clips/lines.js`). **Wire:** `clip_batch` `params.item_motion`
 (`{library_id, sha256, motion}`), gated on engines `batch.item_motion` and gateway `clip_motion`; Continue and Again
 only set each `settings.motion`. Tests: `test_batch_motion_lines.py`. **Not verified:** phone, live gateway, AI, GPU.
+
+## 66. Files from the phone (PHONE-UPLOAD, gateway part)
+
+[Design](../../roadmap/research/phone_upload.md). `/api/uploads` (review and queue grants): start, 1 MiB pieces at an
+offset (409 says what is held), finish, cancel. Finish checks digest and structure, then writes one `file_upload` record;
+the PC reads `/sync/v1/uploads/<id>`. Its answer, a cancel or a revocation deletes the file; else 24 hours unfinished or
+7 days unanswered (`request_expired`). Caps: `upload_store.py`. Off until the PC publishes section `uploads`. Stored
+unencrypted; logs hold 8 characters of the id, a size and a code. Tests: `test_phone_uploads.py`. **Not built:** the PC's
+fetch (it answers `control_unavailable`), the phone page. **Not verified:** a phone, a live gateway.

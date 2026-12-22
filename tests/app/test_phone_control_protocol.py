@@ -79,6 +79,18 @@ EXAMPLES = {
             "size": [768, 1024],
         },
     ),
+    # PHONE-UPLOAD: made by the gateway for a finished upload; no target.
+    "file_upload": (
+        {},
+        {
+            "step": "queue",
+            "upload_id": "0f6e2b1c-7a53-4d6e-9c1b-2f0a8d3e5b71",
+            "purpose": "start_picture",
+            "media_type": "image/png",
+            "size": 1234,
+            "sha256": "a" * 64,
+        },
+    ),
     "clip_batch": (
         {"items": [ITEM, {"library_id": "d" * 32, "sha256": "e" * 64}]},
         {

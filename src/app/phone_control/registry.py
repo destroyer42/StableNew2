@@ -45,6 +45,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "clip_batch": clip_batch.HANDLER,  # PHONE-BATCH PB-2
         "item_settings": item_settings.HANDLER,  # MORE-INFO-2
         "pose_set": pose_set.HANDLER,  # REFPACK-POSE-SET
+        "file_upload": ControlHandler(),  # PHONE-UPLOAD: refuses until the PC side (package 3) is built
     }
 )
 #: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) and

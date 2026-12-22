@@ -221,6 +221,15 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "size",
         }
     ),
+    "file_upload": frozenset(
+        {
+            "upload_id",
+            "purpose",
+            "media_type",
+            "size",
+            "sha256",
+        }
+    ),
 }
 #: What each control may be about (the member that names it; ``""`` is the empty target).
 CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
@@ -302,6 +311,11 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
             "",
         }
     ),
+    "file_upload": frozenset(
+        {
+            "",
+        }
+    ),
 }
 #: The steps a control takes, where not all of them.
 CONTROL_STEPS: Mapping[str, frozenset[str]] = {
@@ -325,6 +339,11 @@ CONTROL_STEPS: Mapping[str, frozenset[str]] = {
         {
             "prepare",
             "confirm",
+        }
+    ),
+    "file_upload": frozenset(
+        {
+            "queue",
         }
     ),
 }
@@ -368,4 +387,5 @@ SECTION_NAME = re.compile(
     r"|characters"
     r"|pack_fit"
     r"|pack_settings"
+    r"|uploads"
 )
