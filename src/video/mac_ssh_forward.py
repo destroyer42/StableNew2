@@ -225,7 +225,9 @@ class _Body:
 def _loopback_http(port: int) -> Callable[..., tuple[int, bytes]]:
     """http.client never follows redirects or reads proxy settings."""
 
-    def request(method: str, path: str, body: bytes, headers: dict, timeout: float, limit: int):
+    def request(
+        method: str, path: str, body: bytes, headers: dict[str, str], timeout: float, limit: int
+    ) -> tuple[int, bytes]:
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=max(timeout, 0.05))
         try:
             conn.request(method, path, body=body, headers=headers)
@@ -264,7 +266,7 @@ class MacSshForward:
         self._ssh = ssh
         self._channel = secrets.token_hex(16)
         self._proc: Any = None
-        self._pipe: _Pipe | None = None
+        self._pipe: Any = None
         self._opened = False
         self._broken = False
         self._submitted = False
