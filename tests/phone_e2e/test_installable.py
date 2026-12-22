@@ -196,13 +196,13 @@ def test_reload_brings_the_new_version_though_the_old_worker_stays_busy(
     tree, new = next_version(tmp_path)
     gateway.deploy(tree, NEXT_COMMIT)
     assert phone.evaluate(UPDATE) == "installed"
-    phone.get_by_role("button", name="Review all (2)").click()
+    hook(phone, "inbox.review-all").click()
     ready(phone)
     picture = "/media/one/" + "a" * 64 + "/preview"
     gateway.answers[picture] = (200, {"Content-Type": "image/png"}, b"", 40)
     phone.evaluate("(url) => { window.busy = new Image(); window.busy.src = url; }", picture)
     wait_for(lambda: picture in gateway.requests, what="the old worker's work")
-    phone.get_by_role("button", name="Keep", exact=True).click()
+    hook(phone, "triage.keep").click()
 
     # With the gateway away as well there is nothing to fetch the new version from: the page says so and stays.
     gateway.answers["/sw.js"] = (503, {}, b"", 0)
