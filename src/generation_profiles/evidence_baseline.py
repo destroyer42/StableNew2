@@ -37,6 +37,46 @@ def _record(
     )
 
 
+#: FLUX.2 [klein] base 9B, FP8 (black-forest-labs/FLUX.2-klein-base-9b-fp8), keyed by the file's SHA-256.
+KLEIN_BASE_9B_FP8_SHA256 = "a9f5028c24a7a96f4f45beb883aad287d9bccc246227a6803edc898ddda42cf4"
+KLEIN_BASE_9B_SOURCE = HF + "black-forest-labs/FLUX.2-klein-base-9B"
+#: The publisher's reference (50 steps, guidance 4.0, 1024x1024, Euler on the FLUX.2 schedule), in the names the
+#: managed Forge uses: its ``Flux2`` scheduler is that schedule.
+KLEIN_BASE_9B_SETTINGS = {
+    "sampler_name": "Euler",
+    "scheduler": "Flux2",
+    "steps": 50,
+    "cfg_scale": 4.0,
+    "width": 1024,
+    "height": 1024,
+}
+
+
+def _klein_base_9b_fp8() -> EvidenceRecord:
+    """The undistilled 9B's own recipe; SDXL settings (DPM++ 2M, Karras, CFG 7) give ghosted, layered pictures."""
+
+    return EvidenceRecord(
+        "flux2_klein_base_9b_fp8",
+        "checkpoint",
+        "flux",
+        "exact",
+        tuple(
+            Claim(
+                field,
+                value,
+                "exact_publisher",
+                KLEIN_BASE_9B_SOURCE,
+                "2026-12-22",
+                "Model card and the publisher's reference code: 50 steps, guidance 4.0 (real CFG; the base model is "
+                "not distilled), 1024x1024, an Euler step on the FLUX.2 timestep schedule.",
+                "high",
+            )
+            for field, value in KLEIN_BASE_9B_SETTINGS.items()
+        ),
+        sha256=KLEIN_BASE_9B_FP8_SHA256,
+    )
+
+
 def baseline_catalog() -> EvidenceCatalog:
     records = [
         _record(
@@ -161,4 +201,5 @@ def baseline_catalog() -> EvidenceCatalog:
                 },
             )
         )
+    records.append(_klein_base_9b_fp8())
     return EvidenceCatalog(tuple(records))
