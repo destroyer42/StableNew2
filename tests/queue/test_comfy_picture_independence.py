@@ -173,7 +173,7 @@ def test_a_mixed_queue_runs_the_comfy_pictures_while_the_forge_pictures_wait(mak
 def test_a_gpu_loss_still_holds_a_comfy_picture(make_stack) -> None:
     stack = make_stack()
     stack.submit(picture("c1"))
-    stack.queue.quarantine_gpu_dispatch({"evidence_class": "confirmed_device_loss"})
+    stack.queue.quarantine_gpu_dispatch({"incident_id": "gpu-1"})
     assert stack.queue.claim_next_job() is None
     assert stack.queue.is_job_held_by_gpu_loss("c1") and not stack.queue.is_job_held_by_webui("c1")
 
