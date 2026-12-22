@@ -14,6 +14,7 @@ from src.gui.view_contracts.background_work import (
     pooled_spawn,
 )
 from src.gui.view_contracts.serial_pilot import preview_mac_pilot
+from src.queue.serial_attempt_runtime import RELEASE_BUTTON
 
 if TYPE_CHECKING:
     from src.services.mac_pilot_desk import MacPilotDesk
@@ -64,7 +65,7 @@ class MacPilotPanel(ttk.Frame):
             ("Check the Mac", self.check),
             ("Send the Mac test clip", self.send_clip),
             ("Check again", self.check_again),
-            ("I checked the Mac: release this job", self.release),
+            (RELEASE_BUTTON, self.release),
         ):
             self.buttons[text] = ttk.Button(row, text=text, command=command)
             self.buttons[text].pack(side=tk.LEFT, padx=(0, 4))

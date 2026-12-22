@@ -220,6 +220,21 @@ def test_cancelling_the_running_job_asks_first_and_uses_the_top_bar_stops_cancel
     assert again["outcome"] == "duplicate" and env.calls.count("cancel_current") == 1
 
 
+def test_a_job_on_the_mac_says_what_to_press_and_nothing_is_cancelled(env):
+    env.add("one", "two")
+    env.start()
+    env.jobs.job_queue._serial_attempt_ids = frozenset({"one"})
+
+    prepared, ack = env.ask("cancel", "one")
+    summary = ack["receipt"]["action_summary"]
+    assert summary["title"] == "This job cannot be cancelled here"
+    assert "release this job" in str(summary) and "Check again" in str(summary)
+    confirmed = env.answer(env.confirm_control(prepared, summary["revision"], op="cancel"))
+
+    assert confirmed["outcome"] == "refused"
+    assert env.calls == [] and env.status("one") is JobStatus.RUNNING
+
+
 def test_a_job_that_is_still_stopping_is_not_cancelled_again(env):
     env.add("one")
     env.start()

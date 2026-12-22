@@ -11,6 +11,8 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
+from src.queue.serial_attempt_runtime import MAC_JOB_WAY_OUT
+
 logger = logging.getLogger(__name__)
 
 GPU_HINT = "open Readiness and use 'Confirm GPU recovered...'"
@@ -29,10 +31,16 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
     held_gpu = int(summary.get("held_gpu_loss") or 0)
     held_webui = int(summary.get("held_webui") or 0)
     held_admission = int(summary.get("held_admission") or 0)
-    if held_gpu <= 0 and held_webui <= 0 and held_admission <= 0:
+    held_serial = int(summary.get("held_serial") or 0)
+    if held_gpu <= 0 and held_webui <= 0 and held_admission <= 0 and held_serial <= 0:
         return ""
     eligible = int(summary.get("eligible") or 0)
     parts: list[str] = []
+    if held_serial > 0:
+        parts.append(
+            f"{held_serial} waiting for the job on the Mac to end - if it does not end by itself, "
+            f"{MAC_JOB_WAY_OUT}"
+        )
     if held_gpu > 0:
         parts.append(f"{held_gpu} held by the GPU device-loss quarantine - {GPU_HINT}")
     held_comfy = int(summary.get("held_comfy") or 0)

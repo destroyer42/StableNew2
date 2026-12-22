@@ -62,6 +62,8 @@ class StoppingDisplay:
         job_id = getattr(job, "job_id", None)
         if job is None or not job_id:
             return
+        if getattr(getattr(job, "execution_metadata", None), "serial_attempt", None) is not None:
+            return  # a job on the Mac is not stopped by Cancel, so the row must not say it is
         self._job_id = str(job_id)
         self._publish_running_job(job)
         self._can_defer = self._arm()

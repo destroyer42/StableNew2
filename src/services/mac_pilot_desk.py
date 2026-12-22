@@ -12,8 +12,9 @@ from dataclasses import fields
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from src.queue.serial_attempt import AttemptConflict
+from src.queue.serial_attempt import AttemptConflict, AttemptState
 from src.queue.serial_attempt_repository import read_attempt
+from src.queue.serial_attempt_runtime import RELEASE_BUTTON
 from src.services.serial_pilot import SerialPilot, open_mac_jobs, release_mac_job
 from src.video.mac_ssh_forward import MacSettings, MacSshForward, check
 from src.video.serial_mac_forward import MacApproval
@@ -131,9 +132,11 @@ class MacPilotDesk:
             "settings_path": settings_path.strip(),
             "approval": approval.strip(),
         }
-        if values == self.stored():
-            return
         queue = self.service.job_queue
+        if values == self.stored():
+            if values["enabled"] and queue.serial_pilot is None:
+                self.attach()  # it could not start with the app; same values, so an open job fits
+            return
         if open_mac_jobs(queue):
             raise AttemptConflict(_OPEN_JOB)
         pilot = self._build(values) if values["enabled"] else None
@@ -161,7 +164,23 @@ class MacPilotDesk:
         return ""
 
     def check_again(self) -> str:
-        """Reads only; the queue worker does it."""
+        """Reads only; the queue worker does it. Says so when no read can ever settle the job."""
+        queue = self.service.job_queue
+        for job_id in sorted(queue._serial_attempt_ids):
+            if queue.serial_pilot is None:
+                raise AttemptConflict(
+                    "The Mac pilot is not running, so nobody can ask the Mac. Press Save to start "
+                    f"it, or look at ComfyUI on the Mac and press '{RELEASE_BUTTON}'."
+                )
+            attempt = read_attempt(queue.repository, job_id)
+            if attempt.state in (AttemptState.PREPARED, AttemptState.DISPATCH_UNKNOWN):
+                if queue.serial_pilot.busy.locked():
+                    raise AttemptConflict("StableNew is sending this job right now. Wait a moment.")
+                raise AttemptConflict(
+                    "The Mac never confirmed this job, so there is no result to look up, and it is "
+                    "not sent again. Look at ComfyUI on the Mac, then press "
+                    f"'{RELEASE_BUTTON}'."
+                )
         if not self._runner.recheck_serial():
             raise AttemptConflict("There is no open Mac job to look at, or the Mac pilot is off.")
         return "Looking at the Mac again. The job updates by itself when the clip is there."
