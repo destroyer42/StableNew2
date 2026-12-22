@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import os
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 
 from src.utils.config import ConfigManager
+from src.utils.process_observation import observe_tree_activity
 from src.video.comfy_healthcheck import ComfyHealthCheckTimeout
 from src.video.comfy_process_manager import (
     ComfyLaunchFailed,
@@ -64,6 +67,9 @@ class _FakeManaged:
 
     def stderr_tail(self):
         return list(self._stderr)
+
+    def wait_output_drained(self, timeout: float) -> bool:
+        return True
 
 
 @pytest.fixture(autouse=True)
@@ -398,6 +404,118 @@ def test_comfy_process_manager_captures_output_tails_from_a_real_child() -> None
         manager.stop()
     # The tails survive stop() for post-mortem diagnostics.
     assert manager.get_stdout_tail() == ["ready", "serving"]
+
+
+def test_a_real_child_that_exits_early_reports_its_code_and_last_lines_at_once() -> None:
+    code = (
+        "import sys; e = sys.stderr; print('loading', file=e); print(file=e);"
+        "print(chr(27) + '[31mRuntimeError: no GPU' + chr(27) + '[0m', file=e); sys.exit(3)"
+    )
+    manager = ComfyProcessManager(
+        ComfyProcessConfig(command=[sys.executable, "-c", code], base_url="http://127.0.0.1:9")
+    )
+    started = time.monotonic()
+    try:
+        manager.start()
+        with pytest.raises(ComfyLaunchFailed) as caught:
+            manager.check_health()
+    finally:
+        manager.stop()
+    assert time.monotonic() - started < 30  # not the 180 s limit
+    assert "exited (return code 3)" in str(caught.value)
+    assert "stderr_tail=['loading', 'RuntimeError: no GPU']" in str(caught.value)
+
+
+class _Clock:
+    """Virtual time for both modules, and a server that starts to answer at the given second."""
+
+    def __init__(self, monkeypatch, *, server_up_at: float, ready_at: float) -> None:
+        self.now = 0.0
+        self.server_up_at, self.ready_at = server_up_at, ready_at
+        fake_time = SimpleNamespace(monotonic=lambda: self.now, sleep=self.sleep)
+        monkeypatch.setattr("src.video.comfy_healthcheck.time", fake_time)
+        monkeypatch.setattr("src.video.comfy_process_manager.time", fake_time)
+        monkeypatch.setattr("src.video.comfy_healthcheck._probe_json_endpoint", self.probe)
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+    def probe(self, url: str, *, timeout: float) -> Exception | None:
+        up_at = self.ready_at if url.endswith("/object_info") else self.server_up_at
+        if self.now >= up_at:
+            return None
+        self.now += 1.0
+        return ConnectionError("not answering")
+
+
+def _starting_manager(monkeypatch, activity) -> ComfyProcessManager:
+    manager = _manager(ComfyProcessConfig(command=["python", "main.py"]))
+    monkeypatch.setattr(manager, "_start_exit_watch", lambda *_args: None)
+    monkeypatch.setattr(manager, "_observe_activity", activity)
+    manager.start()
+    return manager
+
+
+NEVER = float("inf")
+
+
+@pytest.mark.parametrize("sign", ["disk", "output"])
+def test_a_slow_start_that_still_works_is_waited_for(monkeypatch, sign) -> None:
+    clock = _Clock(monkeypatch, server_up_at=500, ready_at=550)
+
+    def activity(_pid):
+        if sign == "disk":
+            return (0, int(clock.now), 0)
+        _FakeManaged.instances[0]._stderr.append(f"import {clock.now}")
+        return None  # counters unreadable: the output alone counts
+
+    manager = _starting_manager(monkeypatch, activity)
+    assert manager.check_health() is True
+    assert 550 <= clock.now < 560
+
+
+@pytest.mark.parametrize(
+    ("server_up_at", "stops_working_at", "ends_after", "ends_before"),
+    [
+        (NEVER, 20, 180, 185),  # hung early: the normal limit, no longer
+        (NEVER, 300, 355, 370),  # hung later: one stall window after the last work
+        (NEVER, NEVER, 900, 905),  # busy for ever: the hard limit
+        (10, NEVER, 180, 185),  # server up but never ready: the normal limit
+        (400, NEVER, 520, 525),  # the same after a slow start: the grace for /object_info
+    ],
+)
+def test_a_start_that_never_gets_ready_ends_in_bounded_time(
+    monkeypatch, server_up_at, stops_working_at, ends_after, ends_before
+) -> None:
+    clock = _Clock(monkeypatch, server_up_at=server_up_at, ready_at=NEVER)
+    manager = _starting_manager(
+        monkeypatch, lambda _pid: (int(min(clock.now, stops_working_at)), 0, 0)
+    )
+    with pytest.raises(ComfyLaunchFailed, match="process=alive"):
+        manager.check_health()
+    assert ends_after <= clock.now <= ends_before
+
+
+def test_a_runtime_that_already_served_gets_the_normal_limit(monkeypatch) -> None:
+    clock = _Clock(monkeypatch, server_up_at=10, ready_at=10)
+    manager = _starting_manager(monkeypatch, lambda _pid: (int(clock.now), 0, 0))
+    assert manager.check_health() is True
+    clock.server_up_at = clock.ready_at = NEVER
+    since = clock.now
+    with pytest.raises(ComfyLaunchFailed):
+        manager.check_health()
+    assert clock.now - since <= 185
+
+
+def test_tree_activity_changes_when_a_process_works() -> None:
+    before = observe_tree_activity(os.getpid())
+    deadline = time.process_time() + 1.2
+    while time.process_time() < deadline:
+        pass
+    after = observe_tree_activity(os.getpid())
+    assert before is not None and after is not None
+    assert after[0] > before[0]
+    assert observe_tree_activity(2**31 - 5) is None
 
 
 def test_a_failed_launch_is_reported_as_a_startup_error_and_leaves_no_owner() -> None:

@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 from threading import Event, Lock, Thread
 from typing import Any
 
+from src.app.phone_control.file_upload import UploadFetcher
 from src.app.review_gateway_apply import ApplyDeferred, RecordApplier
 from src.app.review_gateway_client import (
     GatewayClient,
@@ -330,6 +331,8 @@ class ReviewGatewaySync:
         #: PHONE-UPDATE-TOGGLE: set by the first health answer; until then nothing is known of the gateway's features.
         self._features_known = False
         self._gateway_lacks_grants = False
+        #: PHONE-UPLOAD: fetches and checks the phone's files on a thread of its own.
+        self.uploads = UploadFetcher(ledger, self._stopped)
         self._busy = busy
         self._transport_factory = transport_factory
         self._interval = interval
@@ -406,6 +409,9 @@ class ReviewGatewaySync:
     def _reader_running(self) -> bool:
         reader = self._reader
         return reader is not None and reader.is_alive()
+
+    def _stopped(self) -> bool:
+        return self._stop.is_set()
 
     @property
     def stopping(self) -> bool:
@@ -656,6 +662,7 @@ class ReviewGatewaySync:
                 self._ratings.step(client, busy=self._busy(), cancel=self._stop)
             if self._motions is not None:
                 self._motions.step(client, busy=self._busy(), cancel=self._stop)
+            self.uploads.step(client)
             self._last_full_cycle = now
         except GatewayPinMismatch:
             return self._fail("certificate_mismatch")

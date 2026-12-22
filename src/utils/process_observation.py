@@ -118,6 +118,32 @@ def observe_process_tree(root_pid: int) -> frozenset[tuple[int, float]] | None:
         return None
 
 
+def observe_tree_activity(root_pid: int) -> tuple[int, int, int] | None:
+    """Coarse work counters of the launch tree: CPU seconds, MiB read, thousands of page faults; ``None`` if unreadable.
+
+    Two different readings mean the tree did real work in between.  The page faults cover libraries that Windows maps
+    in instead of reading.  The steps are coarse so that an idle process's housekeeping does not look like work.
+    """
+
+    import psutil
+
+    cpu = 0.0
+    read = faults = 0
+    try:
+        root = psutil.Process(root_pid)
+        for member in [root, *root.children(recursive=True)]:
+            try:
+                times = member.cpu_times()
+                cpu += times.user + times.system
+                faults += int(getattr(member.memory_info(), "num_page_faults", 0))
+                read += int(member.io_counters().read_bytes)
+            except (psutil.Error, OSError, AttributeError):
+                continue  # one member ended or is unreadable; the others still count
+    except (psutil.Error, OSError):
+        return None
+    return int(cpu), read >> 20, faults // 1000
+
+
 def listener_identity(root_pid: int, port: int, *, include_descendants: bool) -> str | None:
     """``pid:start-time`` of the single process of the launch tree that listens on ``port``."""
 
