@@ -366,7 +366,9 @@ class PhonePreviewHost:
                 # empty for the whole session: offer the checkpoints already known on disk instead.
                 # The last list the backend answered with (files still there) is the better of the two.
                 offline = getattr(getattr(app, "resource_service", None), "offline_models", None)
-                lists["models"] = list(offline() if callable(offline) else ()) or _saved_checkpoints()
+                lists["models"] = (
+                    list(offline() if callable(offline) else ()) or _saved_checkpoints()
+                )
             # With no model known at all the form waits (``RunPackHandler.ready``).
             lists["models"] += _own_backend_models(lists["models"])
             return lists

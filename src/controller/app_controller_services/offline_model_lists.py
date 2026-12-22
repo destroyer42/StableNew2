@@ -59,4 +59,10 @@ def publish_saved_model_lists(controller: Any) -> None:
     )
 
 
-__all__ = ["NOTE_START_BY_HAND", "NOTE_STARTS_ITSELF", "forge_note", "publish_saved_model_lists", "saved_model_lists_path"]
+__all__ = [
+    "NOTE_START_BY_HAND",
+    "NOTE_STARTS_ITSELF",
+    "forge_note",
+    "publish_saved_model_lists",
+    "saved_model_lists_path",
+]

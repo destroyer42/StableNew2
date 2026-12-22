@@ -748,7 +748,12 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             text = refusal
         elif projected and projected.blocking:
             text = projected.blocking
-        elif entries and model and self._model_combo is not None and self.model_var.get() not in self._model_combo["values"]:
+        elif (
+            entries
+            and model
+            and self._model_combo is not None
+            and self.model_var.get() not in self._model_combo["values"]
+        ):
             text = self._unavailable_model_message(self.model_var.get())
         else:
             text = forge_note(self._controller) or self._vae_issue or self.GEOMETRY_HELP
