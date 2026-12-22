@@ -16,7 +16,7 @@ from typing import Any
 
 from src.controller.runtime_state import CancellationError
 from src.utils.memory_warnings import append_memory_warning
-from src.video.clip_audio import restore_sound
+from src.video.clip_audio import clip_has_sound, restore_sound
 from src.video.clip_finishing import (
     FINISHING_KEY,
     UPSCALE_SEEDVR2,
@@ -368,6 +368,9 @@ class ComfyFinishingSteps:
                 self._emit_memory_warning(pipeline, request, (f"The sound was {finished.sound}",))
         if finishing is not None:
             records["native_video_path"] = native
+        # The one "has sound" record of the saved clip; left out when it cannot be told.
+        if (heard := clip_has_sound(str(resolved_outputs.get("video_path") or ""))) is not None:
+            records["has_sound"] = heard
         return resolved_outputs, records
 
     def _upscale_frames(

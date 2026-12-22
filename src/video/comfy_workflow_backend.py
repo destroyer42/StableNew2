@@ -59,7 +59,6 @@ from src.video.comfy_progress import (
 )
 from src.video.comfy_sequence_release import release_or_hold_for_sequence
 from src.video.comfy_warm_family import claim_key
-from src.video.clip_audio import clip_has_sound
 from src.video.container_metadata import write_video_container_metadata
 from src.video.depth_map_resolver import DepthMapResolver
 from src.video.frames_out import (
@@ -1068,9 +1067,6 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             provenance_extra["runtime_version_warning"] = version_warning
         if memory_warnings:
             provenance_extra["memory_warnings"] = list(memory_warnings)
-        sound = clip_has_sound(str(resolved_outputs["primary_path"] or ""))
-        if sound is not None:
-            provenance_extra["has_sound"] = sound
         # The operator's licence confirmation travels from the job's provenance into each clip's manifest.
         attestation = recorded_attestation(request.context_metadata.get("provenance"))
         if attestation:
