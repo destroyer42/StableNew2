@@ -66,6 +66,12 @@ def test_a_picture_run_again_is_listed_and_asked_again(phone, gateway) -> None:
     )
     phone.locator("#sheet button.primary:visible").click()
     unanswered(gateway, "confirm")
+    # The gateway has the request before the phone reads that it was taken; only then does the phone list it.
+    wait_for(
+        lambda: phone.evaluate("localStorage.getItem('rg.start.recent') !== null"),
+        what="the listed request",
+        page=phone,
+    )
 
     phone.goto("/#/create/recent")
     phone.reload()
