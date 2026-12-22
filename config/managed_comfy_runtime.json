@@ -40,7 +40,8 @@
       "stablenew_face_detail.py": "887f16b735757b646fac206e746b9e50bb151e6a21f5ebbfb3b36b1c732b4985",
       "stablenew_hold_frames.py": "d7eaf2f7651f1734ec3d9cb2f5d6c88464766e27e52f187daa8b175778a31cc5",
       "stablenew_riflex_patch.py": "cc80d2f36df4e6e7483befccb121bc6e138e1b7db39e0431059b70036f141cf3",
-      "stablenew_time_to_move.py": "96fa104f46986d3a0e3de0c53723b48296dab5687081941342d173773d6b0a1c"
+      "stablenew_time_to_move.py": "96fa104f46986d3a0e3de0c53723b48296dab5687081941342d173773d6b0a1c",
+      "stablenew_variation_noise.py": "79bbba62f162f3c1de5f9cc34e6358201ca53667c91b73c5bacd2eff88ad98af"
     }
   }
 }

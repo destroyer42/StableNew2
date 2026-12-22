@@ -37,6 +37,8 @@ from src.image_backends.size_range import size_allowed
 
 #: The node whose ``images`` output is the job's one generated image.
 SAVE_NODE_ID = "9"
+SDXL_VARIATION_NODE = "StableNewVariationKSampler"
+SDXL_VARIATION_FILE = "stablenew_variation_noise.py"
 #: The official Turbo sigma schedule (8 steps), verbatim from the template.
 QWEN_IMAGE_21_TURBO_SIGMAS = (
     "1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568, 0"
@@ -271,6 +273,8 @@ class SdxlGraphSlots:
     #: A Comfy VAE file name, or ``""`` to decode with the checkpoint's own VAE.
     vae: str
     filename_prefix: str
+    #: ``(subseed, strength, seed_resize_from_h, seed_resize_from_w)``; ``None`` is the plain ``KSampler``.
+    variation: tuple[int, float, int, int] | None = None
 
 
 def _sdxl_t2i(slots: SdxlGraphSlots) -> dict[str, dict[str, Any]]:
@@ -329,6 +333,16 @@ def _sdxl_t2i(slots: SdxlGraphSlots) -> dict[str, dict[str, Any]]:
             "denoise": 1.0,
         },
     }
+    if slots.variation is not None:
+        # StableNew's own node: ``KSampler``'s inputs plus the variation values; only the starting noise differs.
+        subseed, strength, from_h, from_w = slots.variation
+        nodes["7"]["class_type"] = SDXL_VARIATION_NODE
+        nodes["7"]["inputs"].update(
+            subseed=subseed,
+            subseed_strength=float(strength),
+            seed_resize_from_h=from_h,
+            seed_resize_from_w=from_w,
+        )
     vae: list[Any] = ["1", 2]
     if slots.vae:
         nodes["30"] = {"class_type": "VAELoader", "inputs": {"vae_name": slots.vae}}
@@ -453,6 +467,8 @@ class ComfySdxlGraph:
     builder: Callable[[SdxlGraphSlots], dict[str, dict[str, Any]]]
     #: The runtime policy the backend applies after the job (the owned Comfy is stopped on every exit path).
     release_owned_runtime_after_job: bool = True
+    #: Whether this graph draws its noise with the variation node.
+    varies: bool = False
 
     def build(self, slots: SdxlGraphSlots) -> dict[str, Any]:
         if not isinstance(slots.positive, str) or not slots.positive.strip():
@@ -463,6 +479,8 @@ class ComfySdxlGraph:
             )
         if not _valid_prefix(str(slots.filename_prefix or "")):
             raise ComfyImageGraphError("the output filename prefix must be a relative name")
+        if (slots.variation is not None) != self.varies:
+            raise ComfyImageGraphError("the variation values do not belong to this graph")
         return self.builder(slots)
 
     @property
@@ -478,7 +496,7 @@ class ComfySdxlGraph:
         return self.builder(
             SdxlGraphSlots(
                 "<checkpoint>", "<positive>", "<negative>", 0, 20, 7.0, "euler", "normal", 1024, 1024, 1,
-                (("<lora>", 1.0),), "<vae>", "<prefix>",
+                (("<lora>", 1.0),), "<vae>", "<prefix>", (0, 0.5, 0, 0) if self.varies else None,
             )
         )  # fmt: skip
 
@@ -491,6 +509,7 @@ class ComfySdxlGraph:
 
 
 SDXL_T2I = ComfySdxlGraph("sdxl_t2i", "1.0.0", _sdxl_t2i)
+SDXL_T2I_VARIATION = ComfySdxlGraph("sdxl_t2i_variation", "1.0.0", _sdxl_t2i, varies=True)
 
 QWEN_IMAGE_21_T2I = ComfyImageGraph(
     "qwen_image_21_t2i", "1.0.0", QWEN_IMAGE_21_PROFILE_V1, _qwen_image_21_t2i
@@ -575,6 +594,9 @@ __all__ = [
     "QWEN_IMAGE_21_TURBO_T2I_V12",
     "SAVE_NODE_ID",
     "SDXL_T2I",
+    "SDXL_T2I_VARIATION",
+    "SDXL_VARIATION_FILE",
+    "SDXL_VARIATION_NODE",
     "ComfyImageGraph",
     "ComfyImageGraphError",
     "ComfySdxlGraph",

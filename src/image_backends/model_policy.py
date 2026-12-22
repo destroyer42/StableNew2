@@ -1172,8 +1172,8 @@ def normalize_profile_owned_values(
 def _backend_cannot_vary_seed(config: Mapping[str, Any]) -> bool:
     """Whether the profile or backend this configuration will run on has no variation seed (LIM-IMAGE item 2).
 
-    Qwen-Image and Ideogram 4 (their frozen graphs and pipeline take one seed), and an ordinary checkpoint on the
-    managed ComfyUI image backend (the frozen ``sdxl_t2i`` graph has no variation node). Forge and A1111 apply
+    Qwen-Image and Ideogram 4 (their frozen graphs and pipeline take one seed), and a checkpoint on the managed
+    ComfyUI image backend that is not SDXL (SDXL has StableNew's variation node there). Forge and A1111 apply
     subseed and seed resize, and Z-Image has its own rule (``drop_seed_variation``), so none of them is touched here.
     """
 
@@ -1192,7 +1192,11 @@ def _backend_cannot_vary_seed(config: Mapping[str, Any]) -> bool:
     options = normalize_image_backend_options(
         config.get("backend_options"), model_name=model or None
     )
-    return resolve_image_backend_id(options) == COMFY_IMAGE_BACKEND_ID
+    if resolve_image_backend_id(options) != COMFY_IMAGE_BACKEND_ID:
+        return False
+    if not model:
+        return True
+    return resolve_model_policy(model, family_lookup=RegistryFamilyLookup()).family != FAMILY_SDXL
 
 
 def drop_unsupported_seed_variation(
@@ -1200,8 +1204,8 @@ def drop_unsupported_seed_variation(
 ) -> dict[str, Any]:
     """Switch off the seed-variation settings a fresh run carries for a model or backend that cannot apply them (in place).
 
-    The swap the Z-Image profile already makes (``drop_seed_variation``), for Qwen-Image, Ideogram 4 and SDXL on the
-    managed ComfyUI backend: a working subseed, subseed strength or seed resize left on by another model no longer
+    The swap the Z-Image profile already makes (``drop_seed_variation``), for Qwen-Image, Ideogram 4 and non-SDXL
+    checkpoints on the managed ComfyUI backend: a working subseed, subseed strength or seed resize left on by another model no longer
     refuses the job. Each change is recorded as ``profile_value_normalized`` (``changes``) and shown in Preview.
     A frozen job is never passed here, so its validator still refuses the value, and a controlled comparison arm
     (``prepare_candidate_baseline``) does not call it either: arms share one seed request.
