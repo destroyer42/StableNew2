@@ -16,7 +16,6 @@
       "src/conditioning/openpose_snapshot.py",
       "src/controller/app_controller.py",
       "src/controller/app_controller_services/runtime_projection_coordinator.py",
-      "src/controller/batch_operations_service.py",
       "src/controller/batch_output_resolution.py",
       "src/controller/gpu_loss_coordinator.py",
       "src/controller/job_history_service.py",
@@ -412,9 +411,9 @@
         "BLE001": 12
       },
       "src/controller/pipeline_controller.py": {
-        "BLE001": 40,
+        "BLE001": 38,
         "C901": 1,
-        "S110": 21
+        "S110": 19
       },
       "src/controller/pipeline_controller_services/history_handoff_service.py": {
         "BLE001": 1,

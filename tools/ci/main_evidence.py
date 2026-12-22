@@ -7,7 +7,7 @@ suite and go green.
 A commit is evidence when a run of ``ci.yml`` for it on main (push, schedule or manual) completed with ``success`` and its job
 records show one of:
 
-* the suites ran and passed: ``required``, ``full-suite`` and ``windows`` each once and ``success``;
+* the suites ran and passed: ``required``, ``full-suite``, ``windows`` and the five full test jobs each once and ``success``;
 * a push reused a tested tree (``tree_evidence``): ``required`` passed, ``full-suite`` and ``windows`` were ``skipped`` and the
   ``required`` step ``REUSE_STEP`` ran. The job conclusions alone look exactly like a docs-only run, so that step is the record.
   A reuse run from before the step existed is not recognised, and the search goes further back.

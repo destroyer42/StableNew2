@@ -6,7 +6,7 @@
     "src/controller/app_controller.py": 3888,
     "src/controller/job_history_service.py": 619,
     "src/controller/job_service.py": 1213,
-    "src/controller/pipeline_controller.py": 1562
+    "src/controller/pipeline_controller.py": 1558
   },
   "module_ceilings": {
     "src/pipeline/executor.py": 1762
@@ -27,9 +27,9 @@
     "src/gui/views/prompt_tab_frame_v2.py": 2561,
     "src/gui/views/recipes_tab_v2.py": 1627,
     "src/gui/views/review_tab_frame_v2.py": 4082,
-    "src/gui/views/storyboard_tab_frame_v2.py": 1547,
+    "src/gui/views/storyboard_tab_frame_v2.py": 1536,
     "src/gui/views/svd_tab_frame_v2.py": 1927,
-    "src/gui/views/video_workflow_tab_frame_v2.py": 4045,
+    "src/gui/views/video_workflow_tab_frame_v2.py": 4030,
     "src/image_backends/forge_webui_backend.py": 1539,
     "src/image_backends/forge_zimage_profile.py": 1545,
     "src/pipeline/pipeline_runner.py": 2118,

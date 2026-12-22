@@ -41,7 +41,6 @@ from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPo
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
 from src.pipeline.policy_warnings import PolicyWarning
 from src.video.handoff_frame import Handoff
-from src.video.licence_attestation import attestation_record, declared_attestation
 from src.video.motion_intent import compose_prompt, frames_for_duration, length_policy
 from src.video.storyboard_import import resolve_published_clip
 from src.video.storyboard_root import StoryboardRootError, clip_last_frame
@@ -313,8 +312,6 @@ def compile_continuation(
     spec = service.registry.get(clip.workflow_id, clip.workflow_version or None)
     slots, changes, values = _chosen_helpers(plan, spec)
     helpers = clip.helper_loras if slots is None else tuple(slots)
-    # VID-CAND-LTX25: the phone's confirm of a summary that states the sentence is the operator's attestation.
-    attestation = declared_attestation(clip.workflow_id)
 
     def build(admit: AdmitRecords) -> list[str]:
         fresh = inspect_continuation(service, job_id)
@@ -331,7 +328,6 @@ def compile_continuation(
             handoff=handoff,
             experimental_opt_in=clip.experimental,
             admit=admit,
-            licence_attestation=None if attestation is None else attestation_record(attestation),
         )
         return list(result.job_ids)
 
@@ -356,7 +352,6 @@ def compile_continuation(
                 replaced=plan.replaced,
             ),
             *(() if slots is None else (f"Helpers: {clip_helpers.text(helpers)}.",)),
-            *(() if attestation is None else (attestation.text,)),
         ),
         warnings=accepted_workflow_warnings(spec, opted_in=clip.experimental),
         identity=(
@@ -372,7 +367,6 @@ def compile_continuation(
             handoff.pick,
             str(handoff.index),
             frame_digest,
-            *(() if attestation is None else (attestation.version,)),
         ),
         build=build,
         length="" if asked is None else _length(clip, asked.frames),
@@ -416,7 +410,6 @@ def _motion_driven(
         frame_index=handoff.index,
         frame=frame,
     )
-    attestation = declared_attestation(take.workflow_id)
 
     def build(admit: AdmitRecords) -> list[str]:
         fresh = inspect_continuation(service, clip.job_id)
@@ -432,9 +425,6 @@ def _motion_driven(
                 handoff=handoff,
                 experimental_opt_in=True,  # the summary showed the warning; this Queue is the opt-in
                 admit=admit,
-                licence_attestation=None
-                if attestation is None
-                else attestation_record(attestation),
                 motion=take,
             )
         except (ValueError, OSError) as exc:  # the driven window is cut now; say what stopped it
@@ -452,7 +442,6 @@ def _motion_driven(
             f"Prompt: {shown_prompt(plan.prompt, plan.motion)}",
             *carried_lines(clip, length="", helpers=(), dropped="", replaced=plan.replaced),
             *notes,
-            *(() if attestation is None else (attestation.text,)),
         ),
         warnings=accepted_workflow_warnings(spec, opted_in=True),
         identity=(
@@ -469,7 +458,6 @@ def _motion_driven(
             handoff.pick,
             str(handoff.index),
             digests[1],
-            *(() if attestation is None else (attestation.version,)),
         ),
         build=build,
         own=plan.own,

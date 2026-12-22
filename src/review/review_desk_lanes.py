@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from src.review import review_lanes
-from src.review.clip_job import clip_source_job
+from src.review.clip_job import clip_decision_job
 from src.review.review_evidence import (
     DISPOSITION_HOLD,
     DISPOSITION_SOURCE,
@@ -383,7 +383,7 @@ def save_lane_move(
         artifact_sha256=item.entry.digest,
         source_job_id=job,
         batch_of_job=batch_of_job,
-        job_of_clip=lambda clip: clip_source_job(clip, repository=repository),
+        job_of_clip=lambda clip: clip_decision_job(clip, repository=repository),
         metadata=metadata,
     )
 

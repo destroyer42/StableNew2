@@ -3,6 +3,9 @@
 It writes nothing and deletes nothing. The repository is several gigabytes, so whole rows never reach Python: the
 few fields the report needs are pulled out of the JSON columns by SQLite.
 
+A job without a workflow id (every picture job) is named by its enabled stages. A failure without an error code is grouped
+by its message, rebuilt from a fixed list of words (see ``_message_group``) so prompt text cannot reach the report.
+
 A field that is missing, or is not the expected type, is ``unknown`` (never zero). A row whose JSON column cannot be
 parsed is counted under ``malformed_rows`` and left out of every other figure.
 """
@@ -10,6 +13,7 @@ parsed is counted under ``malformed_rows`` and left out of every other figure.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections import Counter
 from collections.abc import Sequence
@@ -21,6 +25,44 @@ UNKNOWN = "unknown"
 TERMINAL_STATUSES = ("completed", "failed", "cancelled")
 _TOP_ERRORS = 10
 _TOP_GROUPS = 15  # rows per breakdown table in the Markdown; the JSON keeps every group
+
+_MESSAGE_CHARS = 2000
+_MESSAGE_WORDS = 20
+# The only words a grouped message can contain: what errors are made of, nothing that describes a picture.
+_VOCABULARY = frozenset(
+    """
+    a accept accepted active adetailer after alive all allotted already an and animate any api are argument
+    arguments arrived as assert assertion assertionerror at attempt attempts attributeerror available backend bad
+    base be because become been before being bind budget busy but by bytes call cancelled cannot capability capacity
+    check checkpoint client clip closed code comfy comfyui complete completed config configuration configured
+    connect connection connectionerror content control controlnet corrupt could create cuda cudnn data decode
+    decoder defaultcpuallocator denied dependency detected device did diffusion directory disabled disk dispatch
+    dispatched do does download during empty encoder endpoint enough entry error errors evidence exceeded exception
+    execution exist exists exit exited expected extension fail failed failure fetch file filenotfounderror first
+    flux for forge found free from generated generation gguf gib got gpu graph had has have history http identity
+    image images img2img in incompatible incomplete index initialize input inputs install installed instead
+    interrupted into invalid is it job json key keyerror killed kind klein launch layer limit load loaded loader
+    loading local lora loras managed manifest mat match matches matrices mbps memory message metadata mib mismatch
+    missing mode model models module multiplied must name needs negative network no node none nonetype not object of
+    on one only open or oserror out outofmemory outofmemoryerror output outputs owned parameter path permission
+    pipeline pixels png poisoned port preview process progress prompt queue queued read reading ready reason
+    recovery refused refuses refusing register registered rejected relaunched required requirement requires response
+    result retry return returned run runner running runtime runtimeerror safetensors sampler save saving scheduler
+    schema sdxl selected server service setting settings shape shapes single size socket space stage start started
+    startup state status still stopped supplies support supported svd system tensor tensors text than that the there
+    this timed timeout timeouterror to too traceback transformer try txt2img type typeerror unable unavailable unet
+    unexpected unknown unload unsupported unverified upscale usable use used vae valid validation value valueerror
+    verified verify video vram wan was webui weights were when while will window with within without worker workflow
+    workflows write written wrong
+    """.split()
+)
+_QUOTED = re.compile(r""""[^"]*"|(?<!\w)'[^']*'(?!\w)|`[^`]*`|\{.*|\[[^\]]*\]?|<[^>]*>?""")
+_PATH = re.compile(
+    r"[\\/]|\.(?:safetensors|ckpt|pt|pth|gguf|png|jpe?g|webp|mp4|json|txt|yaml|py|log)$",
+    re.IGNORECASE,
+)
+_HEX_ID = re.compile(r"(?=[a-f-]*\d)[a-f0-9-]{8,}", re.IGNORECASE)
+_NUMBER = re.compile(r"[-+]?(?:0x[0-9a-f]+|\d+(?:[.,:]\d+)*)(?:s|ms|%|[kmg]i?b)?", re.IGNORECASE)
 
 _NJR = "$.normalized_job."
 _CONFIG = _NJR + "workload.config."
@@ -36,6 +78,7 @@ _PATHS: dict[str, tuple[str, ...]] = {
         _CONFIG + "model_name",
         _NJR + "stages[0].model",
         _CONFIG + "svd_native.model_id",
+        _NJR + "stages",
     ),
     "result_json": (
         "$.metadata.video_primary_backend_id",
@@ -65,7 +108,13 @@ def _query() -> str:
     ``json_extract`` on broken text would abort the whole query.
     """
 
-    selected = ["status", "created_at", "started_at", "completed_at"]
+    selected = [
+        "status",
+        "created_at",
+        "started_at",
+        "completed_at",
+        f"CASE WHEN status = 'failed' THEN substr(error_message, 1, {_MESSAGE_CHARS}) END AS error_message",
+    ]
     for column, paths in _PATHS.items():
         arguments = ", ".join(f"'{path}'" for path in paths)
         selected.append(
@@ -87,6 +136,60 @@ def _name(*candidates: Any) -> str:
         if isinstance(value, str) and value.strip():
             return value.strip()
     return UNKNOWN
+
+
+def _picture_workflow(stages: Any) -> str | None:
+    """``stages: txt2img + adetailer`` from the job's enabled stages, or ``None`` when none are recorded."""
+
+    if not isinstance(stages, list):
+        return None
+    names = [
+        stage["stage_type"]
+        for stage in stages
+        if isinstance(stage, dict)
+        and stage.get("enabled", True)
+        # A stage type is a short identifier; anything else is not printed.
+        and re.fullmatch(r"[a-z0-9_]{1,32}", str(stage.get("stage_type")))
+    ]
+    return "stages: " + " + ".join(names) if names else None
+
+
+def _message_group(message: Any) -> str:
+    """The first line of an error message with paths, ids and numbers replaced, and every other unlisted word dropped.
+
+    Messages can echo what was sent to the backend, so this keeps only the words in ``_VOCABULARY``: quoted and
+    bracketed text goes, and each run of other words becomes one ``...``.
+    """
+
+    lines = message.strip().splitlines() if isinstance(message, str) else []
+    if not lines:
+        return "(no message)"
+    words: list[str] = []
+    for token in _QUOTED.sub(" ... ", lines[0]).split():
+        token = token.strip(".,:;!?()'\"-=")
+        if not token:
+            parts = ["..."]
+        elif _PATH.search(token):
+            parts = ["<path>"]
+        elif _HEX_ID.fullmatch(token):
+            parts = ["<id>"]
+        elif _NUMBER.fullmatch(token):
+            parts = ["N"]
+        else:
+            # "Wan-Animate-2" or "error=timeout": judge each piece on its own.
+            parts = [
+                piece.lower()
+                if piece.lower() in _VOCABULARY
+                else "N"
+                if _NUMBER.fullmatch(piece)
+                else "..."
+                for piece in re.split(r"[-_.,:;=()'\"!?]+", token)
+                if piece
+            ]
+        for part in parts:
+            if not (part == "..." and words and words[-1] == "..."):
+                words.append(part)
+    return " ".join(words[:_MESSAGE_WORDS]) or "..."
 
 
 def _number(value: Any) -> float | None:
@@ -160,7 +263,7 @@ def build_report(connection: sqlite3.Connection, since: date) -> dict[str, Any]:
     total: Counter[str] = Counter()
     weeks: dict[str, Counter[str]] = {}
     breakdowns: dict[str, dict[str, Counter[str]]] = {"backend": {}, "workflow": {}, "model": {}}
-    errors: Counter[tuple[str, str]] = Counter()
+    errors: Counter[tuple[str, str, str]] = Counter()
     malformed_rows: Counter[str] = Counter()
     malformed_columns: Counter[str] = Counter()
     returned_jobs = returns = returns_unknown = 0
@@ -177,7 +280,7 @@ def build_report(connection: sqlite3.Connection, since: date) -> dict[str, Any]:
             malformed_rows[status] += 1
             malformed_columns.update(bad)
             continue
-        (video_backend, image_backend, config_workflow, stage_workflow, *models) = _values(
+        (video_backend, image_backend, config_workflow, stage_workflow, *models, stages) = _values(
             row, "njr_snapshot"
         )
         (ran_video, ran_image, ran_workflow, peak_ram, peak_vram) = _values(row, "result_json")
@@ -188,13 +291,17 @@ def build_report(connection: sqlite3.Connection, since: date) -> dict[str, Any]:
         weeks.setdefault(_week(row["created_at"]), Counter())[status] += 1
         names = {
             "backend": _name(ran_video, ran_image, video_backend, image_backend),
-            "workflow": _name(config_workflow, stage_workflow, ran_workflow),
+            "workflow": _name(
+                config_workflow, stage_workflow, ran_workflow, _picture_workflow(stages)
+            ),
             "model": _name(*models),
         }
         for kind, name in names.items():
             breakdowns[kind].setdefault(name, Counter())[status] += 1
         if status == "failed":
-            errors[(_name(error_type), _name(subsystem))] += 1
+            code = _name(error_type)
+            message = _message_group(row["error_message"]) if code == UNKNOWN else ""
+            errors[(code, _name(subsystem), message)] += 1
 
         count = _number(return_count)
         if count is None:
@@ -230,10 +337,10 @@ def build_report(connection: sqlite3.Connection, since: date) -> dict[str, Any]:
         "weeks": [{"week": week, **_rates(weeks[week])} for week in sorted(weeks)],
         **{f"by_{kind}": _groups(groups) for kind, groups in breakdowns.items()},
         "error_codes": [
-            {"code": code, "subsystem": sub, "jobs": count}
-            for (code, sub), count in sorted(errors.items(), key=lambda item: (-item[1], item[0]))[
-                :_TOP_ERRORS
-            ]
+            {"code": code, "subsystem": sub, "message": message, "jobs": count}
+            for (code, sub, message), count in sorted(
+                errors.items(), key=lambda item: (-item[1], item[0])
+            )[:_TOP_ERRORS]
         ],
         "returned_to_queue": {
             "jobs": returned_jobs,
@@ -324,8 +431,11 @@ def format_markdown(report: dict[str, Any]) -> str:
         "## Most common error codes (failed jobs)",
         "",
         *_table(
-            ("code", "subsystem", "jobs"),
-            [(item["code"], item["subsystem"], item["jobs"]) for item in report["error_codes"]],
+            ("code", "subsystem", "message (only when there is no code)", "jobs"),
+            [
+                (item["code"], item["subsystem"], item["message"], item["jobs"])
+                for item in report["error_codes"]
+            ],
         ),
         "",
         "## Returned to the queue",

@@ -22,9 +22,7 @@ from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import SURFACE_PHONE
 from src.video.licence_attestation import (
     ATTESTATION_KEY,
-    attestation_record,
     declared_attestation,
-    with_attestation,
 )
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
@@ -75,7 +73,6 @@ _MAX_ARMS = 4
 def _public_workflow(spec: WorkflowSpec) -> dict[str, Any]:
     frames = frame_count_policy(spec)
     assert frames is not None
-    attestation = declared_attestation(spec.workflow_id)
     return {
         "workflow_id": spec.workflow_id,
         "workflow_version": spec.workflow_version,
@@ -90,12 +87,6 @@ def _public_workflow(spec: WorkflowSpec) -> dict[str, Any]:
         "default_frames": frames["default"],
         "frame_counts": legal_frame_counts(spec),
         "fps": frames["fps"],
-        # The sentence the phone must show and have confirmed before it sends this engine.
-        **(
-            {}
-            if attestation is None
-            else {ATTESTATION_KEY: {"version": attestation.version, "text": attestation.text}}
-        ),
     }
 
 
@@ -526,12 +517,7 @@ class PhoneVideo:
             built = builder.build_job(
                 form, frozen, lineage={"source_artifact_id": f"sha256:{case.image_sha256}"}
             )
-            attestation = declared_attestation(spec.workflow_id)
-            njr = (
-                built.njr
-                if attestation is None
-                else with_attestation(built.njr, attestation_record(attestation))
-            )
+            njr = built.njr
             frozen_inputs.append(frozen)
             details.append(
                 {
@@ -643,13 +629,9 @@ class PhoneVideo:
                 raise SiteOutputError("incompatible_video_workflow")
             if spec.is_experimental != arm["experimental_opt_in"]:
                 raise SiteOutputError("experimental_opt_in_required")
-            # The phone sends the version of the sentence its operator confirmed; only such engines take the field.
-            attestation = declared_attestation(spec.workflow_id)
-            if attestation is None:
-                if ATTESTATION_KEY in arm:
-                    raise SiteOutputError("invalid_video_preview")
-            elif arm.get(ATTESTATION_KEY) != attestation.version:
-                raise SiteOutputError("licence_attestation_required")
+            # An older phone page still sends the version it once confirmed; only such engines take the field.
+            if ATTESTATION_KEY in arm and declared_attestation(spec.workflow_id) is None:
+                raise SiteOutputError("invalid_video_preview")
             try:
                 parse_frame_count(spec, frames)
             except ValueError as exc:

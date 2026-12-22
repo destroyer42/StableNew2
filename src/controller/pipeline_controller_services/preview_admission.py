@@ -24,10 +24,15 @@ learning) do not use this module and keep their own contract.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any
 
+from src.controller.runtime_state import GUIState
 from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.queue.backend_dependency import classify_record
+
+logger = logging.getLogger(__name__)
 
 
 class PreviewSupersededError(RuntimeError):
@@ -61,6 +66,36 @@ def accepted_preview_records(
     if records and not app_state.accept_preview_result(records, revision=revision):
         raise PreviewSupersededError
     return records
+
+
+def submission_needs_webui(
+    app_state: Any,
+    compile_fresh: Callable[[], list[NormalizedJobRecord]],
+) -> bool:
+    """Whether a run must wait for the WebUI before it is submitted (COMFY-HANDOFF).
+
+    ``False`` only when every record the submission would admit is proven independent of the WebUI by its frozen
+    identity. No state or no records proves nothing, so the WebUI is required. A compile made here is presented as the
+    Preview, so the submission admits these same records. Raises ``PreviewSupersededError`` like the admission itself.
+    """
+    if app_state is None:
+        return True
+    records = accepted_preview_records(app_state, compile_fresh)
+    return not records or any(classify_record(record).held_by_webui_outage for record in records)
+
+
+def run_prerequisites_met(controller: Any, on_error: Callable[[Exception], None] | None) -> bool:
+    """``ensure_run_submission_ready`` for the synchronous run paths: a refusal is reported, never raised."""
+    try:
+        ready = bool(controller.ensure_run_submission_ready())
+    except PreviewSupersededError as exc:
+        logger.error("Failed to build preview jobs: %s", exc)
+        if on_error:
+            on_error(exc)
+        return False
+    if not ready:
+        controller._safe_gui_transition(GUIState.ERROR)
+    return ready
 
 
 def release_admitted_draft(app_state: Any, admitted: list[NormalizedJobRecord]) -> bool:

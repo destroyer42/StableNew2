@@ -415,7 +415,7 @@ def test_a_capability_needs_a_rating_review(inbox, review):
 
 
 @pytest.mark.parametrize("workflow", sorted(LTX25_ATTESTED_IDS))
-def test_a_workflow_that_needs_a_licence_confirmation_is_refused(inbox, workflow):
+def test_a_workflow_whose_licence_was_accepted_once_is_taken(inbox, workflow):
     batch = inbox.batch(intents=[inbox.video(workflow=workflow)])
 
-    assert refused(inbox, batch).reason is RejectReason.LICENCE_ATTESTATION_REQUIRED
+    assert parse(inbox, batch).intents

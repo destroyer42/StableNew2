@@ -4,7 +4,7 @@ import { bus } from "./bus.js";
 import { closeSheet } from "./dom.js";
 import { isHeld, isStageGroup, memberNeedsReview, membersOf } from "./groups.js";
 import { mediaPath } from "./media.js";
-import { markDecided } from "./media-cache.js";
+import { markDecided, storedRun } from "./media-cache.js";
 import { QUEUE_KEY, REJECTED_KEY, decisionOf, isRequest, readList } from "./outbox.js";
 import { readPages } from "./pages.js";
 import { slots } from "./slots.js";
@@ -62,9 +62,24 @@ function overlayUnsent(items) {
   return items;
 }
 
+// PHONE-UX-24: with no answer from the gateway, a downloaded run is read from the phone. Its item list is as old as the
+// download, so what this phone has decided since is laid over it: it must not come up for review again. A decision that
+// was refused is not such a one; overlayUnsent puts it back.
+async function readStored(runId, error) {
+  const run = error.offline || error.status >= 500 ? await storedRun(runId) : null;
+  if (!run) throw error;
+  const refused = new Set(readList(REJECTED_KEY).filter((e) => !isRequest(e)).map(key));
+  for (const item of [...run.items, ...run.items.flatMap(membersOf)]) {
+    if (memberNeedsReview(item) && run.decided.has(mediaPath(item)) && !refused.has(key(item))) item.state = "pending";
+  }
+  return { items: run.items, next: null, totals: null, name: runId.startsWith("batch:") ? run.title : null };
+}
+
 // REVIEW-LANES 3.9: a job's stage versions of one picture are one entry (core/groups.js); its members are overlaid too.
 async function readRun(runId, want, after) {
-  const data = await readPages(`/api/runs/${encodeURIComponent(runId)}`, { groups: "1" }, "items", want, after);
+  const data = await readPages(`/api/runs/${encodeURIComponent(runId)}`, { groups: "1" }, "items", want, after).catch((error) =>
+    readStored(runId, error),
+  );
   if (data.name) groupNames.set(runId, data.name);
   const waiting = data.items.filter(needsReview).map(key); // as the gateway has them, before what is unsent here
   overlayUnsent(data.items);

@@ -343,7 +343,7 @@ def test_cancelled_hash_leaves_the_existing_cache_byte_identical_and_parseable(w
         )
     assert world.cache.read_bytes() == before
     assert json.loads(world.cache.read_text(encoding="utf-8"))["version"] == 2
-    assert not world.cache.with_suffix(".tmp").exists()
+    assert not list(world.cache.parent.glob("*.tmp"))
     # The interrupted refresh still reports what it cost before stopping: it began hashing and published nothing.
     assert registry.last_refresh.bytes_hashed > 0
     assert world.open().verified_sha256(world.second) is None
@@ -455,7 +455,7 @@ def test_a_cache_that_becomes_unreadable_only_at_commit_is_left_untouched(
     monkeypatch.undo()
     assert world.cache.read_bytes() == before
     assert not world.cache.with_suffix(".unreadable").exists()
-    assert not world.cache.with_suffix(".tmp").exists()
+    assert not list(world.cache.parent.glob("*.tmp"))
 
 
 def test_a_failed_backup_aborts_the_save_and_keeps_the_unreadable_cache(
@@ -472,7 +472,7 @@ def test_a_failed_backup_aborts_the_save_and_keeps_the_unreadable_cache(
     with pytest.raises(PermissionError):
         world.open().refresh(checkpoint_paths=[world.first])
     assert world.cache.read_text(encoding="utf-8") == "{broken"
-    assert not world.cache.with_suffix(".tmp").exists()
+    assert not list(world.cache.parent.glob("*.tmp"))
 
 
 def test_replacing_an_unreadable_cache_never_leaves_the_live_path_absent(

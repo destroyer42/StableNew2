@@ -14,8 +14,9 @@ import { queue } from "./labels/queue.js";
 import { settings } from "./labels/settings.js";
 import { flow } from "./labels/flow.js";
 import { keepers } from "./labels/keepers.js";
+import { download } from "./labels/download.js";
 
-export const LABELS = { say, core, inbox, triage, kit, clips, rating, status, create, queue, settings, flow, keepers };
+export const LABELS = { say, core, inbox, triage, kit, clips, rating, status, create, queue, settings, flow, keepers, download };
 
 // The label at a dotted key ("core.reason.unknown_item"), with each {name} filled from ``values``.
 export function t(key, values = {}) {

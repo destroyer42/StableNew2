@@ -3,7 +3,8 @@
 //
 // A rendition's address names its original's SHA-256, so it never changes meaning: the saved copy answers first. The
 // IndexedDB store "media" has a row for each ({url, bytes, stored_at, used_at, ahead}); a copy with no row is never
-// given out. "meta" holds the phone's limits and which items are decided.
+// given out. "meta" holds the phone's limits and which items are decided. A row with `pin` belongs to a downloaded run
+// (sw-downloads.js): it does not count for the cap, does not age, and goes only with its download or on a 401.
 
 const MEDIA = "rg-media-1";
 const PICTURE = /^\/media\/[^/]+\/[0-9a-f]{64}\/(thumb|preview)$/;
@@ -55,10 +56,12 @@ async function stored(name, mode, act) {
 }
 
 const rows = () => stored("media", "readonly", (store) => store.getAll());
+const looseRows = async () => (await rows()).filter((row) => !row.pin);
+const itemPath = (url) => url.slice(0, url.lastIndexOf("/"));
 const decidedMarks = () => IDBKeyRange.bound("decided:", "decided:\uffff");
 const total = (found) => found.reduce((sum, row) => sum + row.bytes, 0);
 const limits = async () => (await stored("meta", "readonly", (store) => store.get("limits"))) || DEFAULTS;
-const expired = (row, days) => row.stored_at < Date.now() - days * DAY_MS;
+const expired = (row, days) => !row.pin && row.stored_at < Date.now() - days * DAY_MS;
 
 // The setting, or half of what the browser will give this origin if that is less.
 async function cap(capBytes) {
@@ -75,7 +78,7 @@ async function drop(url) {
 async function shrink(found, target) {
   const marks = await stored("meta", "readonly", (store) => store.getAll(decidedMarks()));
   const decided = new Set(marks.map((mark) => mark.name.slice("decided:".length)));
-  const rank = (row) => (decided.has(row.url.slice(0, row.url.lastIndexOf("/"))) ? 0 : 1);
+  const rank = (row) => (decided.has(itemPath(row.url)) ? 0 : 1);
   let size = total(found);
   for (const row of found.sort((a, b) => rank(a) - rank(b) || a.used_at - b.used_at)) {
     if (size <= target) return;
@@ -88,7 +91,7 @@ async function shrink(found, target) {
 async function evict() {
   const { capBytes, days } = await limits();
   const kept = [];
-  for (const row of await rows()) {
+  for (const row of await looseRows()) {
     if (expired(row, days)) await drop(row.url);
     else kept.push(row);
   }
@@ -106,28 +109,33 @@ async function tidy() {
   await stored("media", "readwrite", (store) => lost.forEach((url) => store.delete(url)));
   const oldest = Date.now() - (await limits()).days * DAY_MS;
   const marks = await stored("meta", "readonly", (store) => store.getAll(decidedMarks()));
-  const old = marks.filter((mark) => mark.at < oldest).map((mark) => mark.name);
+  // A downloaded run needs its marks for as long as it is here: they say what was already decided.
+  const pinned = new Set((await rows()).filter((row) => row.pin).map((row) => `decided:${itemPath(row.url)}`));
+  const old = marks.filter((mark) => mark.at < oldest && !pinned.has(mark.name)).map((mark) => mark.name);
   await stored("meta", "readwrite", (store) => old.forEach((name) => store.delete(name)));
   await evict();
 }
 
 // The only place a rendition is stored. An original never is (S6), whoever asks.
 async function putPicture(url, response) {
-  if (url.endsWith("/original") || !PICTURE.test(url)) throw new Error(`never stored: ${url}`);
+  const wanted = PICTURE.test(url) || (pinning.has(url) && CLIP.test(url)); // a clip only for a download
+  if (url.endsWith("/original") || !wanted) throw new Error(`never stored: ${url}`);
   await (await caches.open(MEDIA)).put(url, response);
 }
 
 async function keep(url, headers, blob, ahead, asked) {
-  if (asked !== generation || blob.size > (await cap((await limits()).capBytes))) return;
+  const before = await stored("media", "readonly", (store) => store.get(url));
+  const pin = pinning.has(url) || Boolean(before?.pin);
+  if (asked !== generation || (!pin && blob.size > (await cap((await limits()).capBytes)))) return;
   const put = () => putPicture(url, new Response(blob, { headers }));
   await put().catch(async (error) => {
     if (error.name !== "QuotaExceededError") throw error;
-    const found = await rows(); // the browser has less room than it said: make some, and try once more
+    const found = await looseRows(); // the browser has less room than it said: make some, and try once more
     await shrink(found, 0.9 * total(found));
     await put();
   });
   const now = Date.now();
-  const row = { url, bytes: blob.size, stored_at: now, used_at: now, ahead };
+  const row = { url, bytes: blob.size, stored_at: now, used_at: now, ahead, pin };
   await stored("media", "readwrite", (store) => store.put(row));
   await evict();
 }
@@ -155,7 +163,7 @@ function used(url) {
 }
 
 // One request for one picture at a time, past the browser's HTTP cache, so that this cache holds the only copy and a
-// wipe leaves none. Saved only when it is this gateway's own successful, direct image.
+// wipe leaves none. Saved only when it is this gateway's own successful, direct image (for a download, also a clip).
 function load(url, ahead) {
   if (loading.has(url)) return loading.get(url).answer;
   const asked = generation;
@@ -163,9 +171,9 @@ function load(url, ahead) {
     const response = await fetch(url, { cache: "no-store", credentials: "same-origin", redirect: "error" });
     if (response.status === 401) await wipe();
     const blob = await response.blob();
-    const image = (response.headers.get("Content-Type") || "").startsWith("image/");
+    const right = (response.headers.get("Content-Type") || "").startsWith(CLIP.test(url) ? "video/" : "image/");
     const kept =
-      response.status === 200 && response.type === "basic" && image
+      response.status === 200 && response.type === "basic" && right
         ? inOrder(() => keep(url, response.headers, blob, ahead, asked))
         : null;
     return { response, blob, kept };
@@ -214,7 +222,7 @@ function mark(decided, undecided) {
   );
 }
 
-// A 401 (4.3): every saved picture and what is known about them goes. The phone's limits stay.
+// A 401 (4.3): every saved picture, the downloaded runs and what is known about them go. The phone's limits stay.
 function wipe() {
   generation += 1;
   loading.clear();
@@ -223,6 +231,7 @@ function wipe() {
     await Promise.all(names.map((name) => caches.delete(name)));
     await stored("media", "readwrite", (store) => store.clear());
     await stored("meta", "readwrite", (store) => store.delete(decidedMarks()));
+    await stored("meta", "readwrite", (store) => store.delete(downloadRecords()));
   });
 }
 
@@ -235,7 +244,7 @@ function setLimits({ capBytes, days }) {
 
 async function stats() {
   const { capBytes, days } = await limits();
-  const found = await rows();
+  const found = await looseRows(); // the downloads are listed by themselves
   return { count: found.length, bytes: total(found), capBytes: await cap(capBytes), days };
 }
 
