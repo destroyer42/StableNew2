@@ -10,6 +10,9 @@ from .deploy_inbox import DeployInbox
 from .media import MediaStore
 from .motion_store import MotionStore
 from .phone_app import build_phone_app
+from .push_crypto import KEY_FILE, VapidKey
+from .push_sender import PushSender, Transport, post
+from .push_store import PushStore
 from .rating_store import RatingStore
 from .store import Clock, Store, utc_now
 from .sync_app import build_sync_app
@@ -35,6 +38,8 @@ class Gateway:
         self.motions = MotionStore(self.store)
         self.uploads = UploadStore(self.store)
         self.timings = TimingStore(settings.data_dir / "timing.sqlite3", clock)
+        self.pushes = PushStore(settings.data_dir / "push.sqlite3", clock)
+        self.push_key = VapidKey(settings.data_dir / KEY_FILE)  # made when a phone first asks
 
     def phone_app(self) -> Starlette:
         release = self.settings.release_dir or running_release()
@@ -47,6 +52,8 @@ class Gateway:
             environment_label=self.settings.environment_label,
             motions=self.motions,
             uploads=self.uploads,
+            pushes=self.pushes,
+            push_key=self.push_key,
         )
 
     def sync_app(self) -> Starlette:
@@ -69,6 +76,9 @@ class Gateway:
     def uploader(self) -> Uploader:
         return Uploader(self.store, self.settings.immich_url, self.settings.immich_key_path)
 
+    def push_sender(self, transport: Transport = post) -> PushSender:
+        return PushSender(self.store, self.pushes, self.push_key, self.clock, transport)
+
     def retention(self) -> dict[str, int]:
         return {
             **self.uploads.retention(),
@@ -76,4 +86,5 @@ class Gateway:
             **self.ratings.retention(),
             **self.timings.retention(),
             **self.motions.retention(),
+            **self.pushes.retention(),
         }

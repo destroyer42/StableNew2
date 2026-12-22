@@ -145,8 +145,8 @@ pct exec 120 -- /usr/local/sbin/review-gateway-deploy remote off    # or: remote
 An upgrade never turns it back on. While it is off, the gateway answers `remote_deploy_disabled` and writes nothing.
 
 After `rollback`, keep the database unless the older release fails on it. Restoring it drops every decision made since
-the current release started. The container needs `api.github.com` and `codeload.github.com` on TCP 443, which CT 120's
-firewall already allows.
+the current release started. CT 120's firewall allows the TCP 443 needed for `api.github.com`,
+`codeload.github.com` and push (RG-100).
 
 ## Staging gateway and promotion
 

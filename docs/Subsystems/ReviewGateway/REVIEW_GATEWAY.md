@@ -18,8 +18,8 @@ Decisions, invariants and security controls: [RG-100](../../work_packages/RG-100
 
 `services/review_gateway/` is a separate deployable: hash-pinned `requirements.txt`, own virtual environment, Python 3.11+,
 no import of `src/` (nor `src/` of it). It is a **projection and outbox**: StableNew's repository and review evidence
-stay the only authorities; publishing again rebuilds everything except unanswered decisions, files from the phone and
-Immich uploads still owed. Its one side effect is the upload to Immich after an explicit Keep (RG-100 invariant 5). It
+stay the only authorities; republishing rebuilds all but unanswered decisions, files from the phone and
+Immich uploads still owed. Its side effects: Immich upload after a Keep and [push](PHONE_NOTIFICATIONS.md) (RG-100 invariant 5). It
 never compiles, admits or decides anything and has no job, lifecycle, review-evidence or file-path concept.
 
 | Module | Owns |

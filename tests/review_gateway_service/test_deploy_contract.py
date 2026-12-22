@@ -9,7 +9,7 @@ import sys
 from tests.review_gateway_service.conftest import GATEWAY_ROOT, ROOT
 
 PACKAGE = GATEWAY_ROOT / "review_gateway"
-RUNTIME = {"starlette", "uvicorn", "jsonschema"}
+RUNTIME = {"cryptography", "starlette", "uvicorn", "jsonschema"}
 
 
 def pins(text: str) -> dict[str, str]:
