@@ -74,12 +74,12 @@ def test_hidden_settings_are_kept_never_sent_and_come_back(phone, gateway) -> No
     _choose(phone, "sdxl")
     expect(hook(phone, "create.pack_model")).to_contain_text("Model SDXL")
     expect(hook(phone, "create.pack_unused")).to_have_count(0)
-    phone.get_by_label("Steps").fill("30")
+    phone.get_by_label("Steps", exact=True).fill("30")
     phone.get_by_label("Row 1", exact=True).check()
 
     _choose(phone, "z_image")
     expect(hook(phone, "create.pack_model")).to_contain_text("Model Z-Image-Turbo")
-    expect(phone.get_by_label("Steps")).to_have_count(0)
+    expect(phone.get_by_label("Steps", exact=True)).to_have_count(0)
     expect(phone.get_by_label("ADetailer")).to_have_count(0)
     expect(hook(phone, "create.pack_fixed")).to_have_text("Fixed: Steps 9")
     unused = hook(phone, "create.pack_unused")
@@ -98,5 +98,5 @@ def test_hidden_settings_are_kept_never_sent_and_come_back(phone, gateway) -> No
     assert request["params"]["settings"] == {"loop_count": 2}  # the kept steps are not sent
 
     _choose(phone, "sdxl")
-    expect(phone.get_by_label("Steps")).to_have_value("30")
+    expect(phone.get_by_label("Steps", exact=True)).to_have_value("30")
     expect(phone.get_by_label("Batch runs")).to_have_value("2")
