@@ -235,3 +235,34 @@ def test_failures_without_a_code_are_grouped_by_message_without_private_text(
     printed = json.dumps(report) + format_markdown(report)
     for private in ("giraffe", "purple", "sunglasses", "someone", "zebra", "walrus", "12345"):
         assert private not in printed
+
+
+def test_runtime_errors_are_split_by_message_and_the_total_stays(tmp_path: Path) -> None:
+    path = tmp_path / "jobs.sqlite3"
+    repo = JobRepository(path)
+    messages = {
+        "a": "Request timed out after 120s for job 0a38431a88ed4036 at 2026-12-02T10:00:00",
+        "b": "Request timed out after 300s for job 9f1200aa77bc1234 at 2026-12-09T23:59:59",
+        "c": "CUDA out of memory while loading C:/Users/someone/zebra.safetensors",
+        "d": "giraffe in a purple hat",
+    }
+    for job_id, message in messages.items():
+        repo.record_job_submission(_job(job_id))
+        envelope = {"error_type": "RuntimeError", "subsystem": "pipeline"}
+        _finish(repo, job_id, "failed", 1, error_message=message, error_envelope=envelope)
+    repo.close()
+
+    report = _report(path)
+
+    split = {item["message"]: item["jobs"] for item in report["runtime_errors"]}
+    assert len(split) == 3 and sorted(split.values()) == [1, 1, 2]
+    assert sum(split.values()) == report["error_codes"][0]["jobs"] == report["totals"]["failed"]
+    printed = json.dumps(report) + format_markdown(report)
+    assert "## RuntimeError failures by message" in printed
+    for private in ("giraffe", "purple", "someone", "zebra"):
+        assert private not in printed
+
+    # Past the table's length the rest becomes one row, so the printed rows still add up.
+    group = {"subsystem": "pipeline", "message": "x", "jobs": 2}
+    report["runtime_errors"] = [group] * 18
+    assert "| - | 3 smaller groups (in the JSON) | 6 |" in format_markdown(report)

@@ -5,6 +5,7 @@ few fields the report needs are pulled out of the JSON columns by SQLite.
 
 A job without a workflow id (every picture job) is named by its enabled stages. A failure without an error code is grouped
 by its message, rebuilt from a fixed list of words (see ``_message_group``) so prompt text cannot reach the report.
+The code ``RuntimeError`` says nothing about the cause, so its failures are also split by that rebuilt message.
 
 A field that is missing, or is not the expected type, is ``unknown`` (never zero). A row whose JSON column cannot be
 parsed is counted under ``malformed_rows`` and left out of every other figure.
@@ -24,6 +25,7 @@ from typing import Any
 UNKNOWN = "unknown"
 TERMINAL_STATUSES = ("completed", "failed", "cancelled")
 _TOP_ERRORS = 10
+_GENERIC_CODE = "RuntimeError"
 _TOP_GROUPS = 15  # rows per breakdown table in the Markdown; the JSON keeps every group
 
 _MESSAGE_CHARS = 2000
@@ -264,6 +266,7 @@ def build_report(connection: sqlite3.Connection, since: date) -> dict[str, Any]:
     weeks: dict[str, Counter[str]] = {}
     breakdowns: dict[str, dict[str, Counter[str]]] = {"backend": {}, "workflow": {}, "model": {}}
     errors: Counter[tuple[str, str, str]] = Counter()
+    generic: Counter[tuple[str, str]] = Counter()
     malformed_rows: Counter[str] = Counter()
     malformed_columns: Counter[str] = Counter()
     returned_jobs = returns = returns_unknown = 0
@@ -302,6 +305,8 @@ def build_report(connection: sqlite3.Connection, since: date) -> dict[str, Any]:
             code = _name(error_type)
             message = _message_group(row["error_message"]) if code == UNKNOWN else ""
             errors[(code, _name(subsystem), message)] += 1
+            if code == _GENERIC_CODE:
+                generic[(_name(subsystem), _message_group(row["error_message"]))] += 1
 
         count = _number(return_count)
         if count is None:
@@ -341,6 +346,12 @@ def build_report(connection: sqlite3.Connection, since: date) -> dict[str, Any]:
             for (code, sub, message), count in sorted(
                 errors.items(), key=lambda item: (-item[1], item[0])
             )[:_TOP_ERRORS]
+        ],
+        "runtime_errors": [
+            {"subsystem": sub, "message": message, "jobs": count}
+            for (sub, message), count in sorted(
+                generic.items(), key=lambda item: (-item[1], item[0])
+            )
         ],
         "returned_to_queue": {
             "jobs": returned_jobs,
@@ -402,6 +413,17 @@ def _spread_table(label: str, spreads: dict[str, dict[str, Any]]) -> list[str]:
     )
 
 
+def _runtime_error_table(items: Sequence[dict[str, Any]]) -> list[str]:
+    """The largest message groups, then one row for the rest, so the rows add up to every such failure."""
+
+    rows = [(item["subsystem"], item["message"], item["jobs"]) for item in items[:_TOP_GROUPS]]
+    rest = items[_TOP_GROUPS:]
+    if rest:
+        label = f"{len(rest):,} smaller groups (in the JSON)"
+        rows.append(("-", label, sum(item["jobs"] for item in rest)))
+    return _table(("subsystem", "message", "jobs"), rows)
+
+
 def format_markdown(report: dict[str, Any]) -> str:
     totals, bad, returned = report["totals"], report["malformed_rows"], report["returned_to_queue"]
     lines = [
@@ -437,6 +459,10 @@ def format_markdown(report: dict[str, Any]) -> str:
                 for item in report["error_codes"]
             ],
         ),
+        "",
+        "## RuntimeError failures by message",
+        "",
+        *_runtime_error_table(report["runtime_errors"]),
         "",
         "## Returned to the queue",
         "",
