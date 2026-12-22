@@ -322,7 +322,10 @@ class MacPilot:
                 channel_id = binding.channel_id
                 self._verify(binding, offer, channel_id)
                 check_catalog(
-                    pin.model, pin.digest, pin.version, lambda path: _mac_metadata(channel, path)
+                    pin.model,
+                    pin.digest,
+                    lambda version: version == pin.version,  # the Mac build is pinned exactly
+                    lambda path: _mac_metadata(channel, path),
                 )
                 self.check(consent)
                 open_for_send = True

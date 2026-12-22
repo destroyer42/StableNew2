@@ -6,6 +6,7 @@
     python tools/queue_control.py wait-idle --running-only --timeout SECONDS
     python tools/queue_control.py wait-idle --timeout SECONDS
     python tools/queue_control.py hold --timeout SECONDS -- COMMAND [ARGS...]
+    python tools/queue_control.py close --timeout SECONDS
 
 ``wait-idle --running-only`` returns once no job is running, whatever waits in the queue. Use that form after ``pause``:
 a paused queue that still holds jobs is never idle, so plain ``wait-idle`` (nothing running and nothing queued) would
@@ -14,10 +15,17 @@ wait until its timeout.
 ``hold`` is for a GPU job: it pauses the queue, waits for the running job to end, runs the command and then resumes
 the queue, also when the command fails or is interrupted. A queue that was already paused stays paused.
 
+``close`` (APP-CLOSE-CLI) asks the app to exit through its own graceful exit and returns 0 only once the app's process
+(the pid in the endpoint file, recognised by its start time so that a reused pid is not mistaken for it) has really
+ended; still up at the timeout is exit 3. The app refuses, and stays as it is, while a job runs or stops, while the queue
+is not paused and jobs wait, while a draft cannot be saved or a dialog is open. There is no force option and nothing is
+ever killed. An app without the operation answers that it needs its update. The order for a GPU test: ``pause``,
+``wait-idle --running-only``, ``close``, the work, start the app, ``resume``.
+
 Add ``--caller NAME`` (before or after the command) so the app log shows who called. Exit codes: 0 done, 1 refused or
-failed, 2 app not running (no endpoint file, a stale one, or no answer), 3 ``wait-idle`` or ``hold`` timed out.
+failed, 2 app not running (no endpoint file, a stale one, or no answer), 3 ``wait-idle``, ``hold`` or ``close`` timed out.
 ``hold`` gives the command's own exit code once the command has run.
-It uses only the standard library and never starts, stops or contacts anything but the app's local endpoint.
+It uses only the standard library and never starts or kills anything and contacts only the app's local endpoint.
 """
 
 from __future__ import annotations
@@ -56,9 +64,97 @@ def read_endpoint(directory: Path | None = None) -> dict[str, Any]:
     path = (directory or state_dir()) / "endpoint.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return {"port": int(data["port"]), "token": str(data["token"]), "host": str(data["host"])}
+        pid = data.get("pid")
+        return {
+            "port": int(data["port"]),
+            "token": str(data["token"]),
+            "host": str(data["host"]),
+            "pid": int(pid) if isinstance(pid, int) and pid > 0 else None,
+        }
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise NotRunning(f"app not running (no usable {path})") from error
+
+
+def process_start(pid: int) -> int | None:
+    """An identity for the process: its start time. ``None`` once it has ended (or never existed)."""
+
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        handle = kernel.OpenProcess(0x1000 | 0x100000, False, pid)  # QUERY_LIMITED | SYNCHRONIZE
+        if not handle:
+            return None
+        try:
+            if kernel.WaitForSingleObject(handle, 0) == 0:  # signalled: it has ended
+                return None
+            created, a, b, c = (wintypes.FILETIME() for _ in range(4))
+            if not kernel.GetProcessTimes(
+                handle, ctypes.byref(created), ctypes.byref(a), ctypes.byref(b), ctypes.byref(c)
+            ):
+                return None
+            return (created.dwHighDateTime << 32) | created.dwLowDateTime
+        finally:
+            kernel.CloseHandle(handle)
+    try:
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+        return 0 if fields[0] == "Z" else int(fields[19])
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+#: What the app answers to a refused ``close`` (the ``error`` of the 409), in plain words.
+CLOSE_REFUSALS = {
+    "job_running": "a job is running",
+    "job_stopping": "a job is stopping",
+    "queue_not_paused": "the queue is not paused and jobs are waiting (pause it first)",
+    "draft_not_saved": "an ADetailer draft could not be saved",
+    "dialog_open": "a dialog is open in the app",
+    "already_closing": "the app is already closing",
+    "app_shutting_down": "the app is already closing",
+    "close_unavailable": "this app cannot close itself",
+}
+
+
+def close_app(
+    request: Callable[..., tuple[int, dict[str, Any]]],
+    pid: int | None,
+    *,
+    timeout: float,
+    interval: float,
+    out: Any,
+) -> int:
+    """Ask for the close, then wait until that very process has ended. Never kills anything."""
+
+    started = process_start(pid) if pid else None
+    if started is None:
+        print(
+            "refused: the app's process cannot be identified (no pid in the endpoint file)",
+            file=out,
+        )
+        return EXIT_FAILED
+    code, reply = request("POST", "close")
+    if code == 404:
+        print("refused: this app has no close command yet; it needs its update", file=out)
+        return EXIT_FAILED
+    if code != 200:
+        error = str(reply.get("error"))
+        print(
+            f"refused: {CLOSE_REFUSALS.get(error, error)} (HTTP {code}); the app is untouched",
+            file=out,
+        )
+        return EXIT_FAILED
+    print("closing: waiting for the app to end", file=out, flush=True)
+    deadline = time.monotonic() + timeout
+    while process_start(pid) == started:
+        if time.monotonic() >= deadline:
+            print(f"timeout: the app (pid {pid}) is still running; nothing was killed", file=out)
+            return EXIT_TIMEOUT
+        time.sleep(max(0.0, min(interval, deadline - time.monotonic())))
+    print("closed: the app has ended", file=out)
+    return EXIT_OK
 
 
 def call(
@@ -138,6 +234,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="done once no job is running, even if jobs are queued (use after pause)",
     )
+    close = sub.add_parser("close", parents=[common])
+    close.add_argument(
+        "--timeout", type=float, required=True, help="seconds to wait for the app to end"
+    )
+    close.add_argument("--interval", type=float, default=1.0)
     hold = sub.add_parser("hold", parents=[common])
     hold.add_argument(
         "--timeout", type=float, required=True, help="seconds to wait for the running job"
@@ -243,6 +344,9 @@ def run(argv: list[str], *, directory: Path | None = None, out: Any = None) -> i
                 print("hold needs a command after --", file=out)
                 return EXIT_FAILED
             return hold(request, command, timeout=args.timeout, interval=args.interval, out=out)
+        if args.command == "close":
+            pid = read_endpoint(directory)["pid"]
+            return close_app(request, pid, timeout=args.timeout, interval=args.interval, out=out)
         if args.command == "wait-idle":
             deadline = time.monotonic() + args.timeout
             while True:

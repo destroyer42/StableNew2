@@ -18,7 +18,7 @@ from src.gui.app_state_v2 import AppStateV2
 from src.gui.dropdown_loader_v2 import DropdownLoader as DropdownLoaderV2
 from src.gui.engine_settings_dialog import EngineSettingsDialog
 from src.gui.layout_v2 import configure_root_grid
-from src.gui.lazy_tabs_v2 import LazyTab, add_lazy_tabs, build_tab
+from src.gui.lazy_tabs_v2 import LazyTab, add_lazy_tabs, add_trailing_lazy_tabs, build_tab
 from src.gui.log_trace_panel_v2 import LogTracePanelV2
 from src.gui.panels_v2.operator_readiness_panel_v2 import (
     OperatorReadinessPanelV2,
@@ -476,8 +476,7 @@ class MainWindowV2:
             _make_motion_library,
         )
 
-        # RECIPES-3 RC-1: Create > Recipes, the desktop list and editor of the clip recipe library (appended last so
-        # the historic notebook indices keep their meaning).
+        # RECIPES-3 RC-1: Create > Recipes, appended last so the historic notebook indices keep their meaning.
         def _make_recipes(parent: tk.Misc) -> RecipesTabFrameV2:
             return RecipesTabFrameV2(
                 parent,
@@ -487,6 +486,7 @@ class MainWindowV2:
             )
 
         self.recipes_tab = self.add_tab("recipes", "Recipes", _make_recipes)
+        add_trailing_lazy_tabs(self)  # ANALYTICS-1: Analytics, after Recipes, built on first open
 
         # PR-GUI-410: task-first navigation over the one notebook (the stored tab is restored after the panels attach)
         self.workspace_mode = workspace_mode_from_state(get_ui_state_store().load_state())
@@ -1852,7 +1852,6 @@ class MainWindowV2:
         dialog.title("Engine Settings")
         dialog.transient(self.root)
 
-        status = getattr(self.app_state, "webui_state", None)
         # What is actually running (the active manager's identity); the dialog compares the selection to it.
         running_identity = getattr(
             getattr(self, "webui_process_manager", None), "runtime_identity", None
@@ -1860,7 +1859,7 @@ class MainWindowV2:
         panel = EngineSettingsDialog(
             dialog,
             config_manager=config_manager,
-            status_text=status,
+            status_text=getattr(self.app_state, "webui_state", None),
             running_runtime_identity=running_identity
             if isinstance(running_identity, str)
             else None,
@@ -1871,6 +1870,7 @@ class MainWindowV2:
             on_content_visibility_mode_change=self._apply_content_visibility_mode_from_settings,
             on_save=lambda values: self._handle_settings_saved(values, dialog),
             on_cancel=lambda: dialog.destroy(),
+            mac_pilot_desk=getattr(self.app_controller, "mac_pilot_desk", None),
         )
         panel.pack(fill=tk.BOTH, expand=True)
         if focus_video_runtime:

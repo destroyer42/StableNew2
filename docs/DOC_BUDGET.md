@@ -8,6 +8,7 @@ local PR gate. There is no skip flag or label. The numbers live in `docs/doc_bud
 | File | Cap (bytes, LF endings) |
 | --- | --- |
 | `STATUS.md` | 20 KB; each line 400 bytes |
+| each `docs/status/` area file | 8 KB and 40 lines; each line 400 bytes (`tools/ci/ci_truth.py`) |
 | `docs/CODEX_MAP.md` | 8 KB; each line 400 bytes |
 | each subsystem document | 40 KB |
 | each open work package | 30 KB |

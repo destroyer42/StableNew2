@@ -57,6 +57,7 @@ from src.gui_v2.controlnet_guidance import (
     STRENGTH_HELP,
     accepts_new_unit,
     advanced_is_customized,
+    default_weight,
     describe_readiness,
     documented_models,
     guide_text,
@@ -622,6 +623,17 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
     def _on_modality_chosen(self, _event: Any = None) -> None:
         modality = modality_from_label(self.modality_label_var.get())
         if modality is not None:
+            unit = self._selected_unit()
+            old = unit.get("modality") if unit else None
+            weight = unit.get("weight") if unit else None
+            # An untouched strength (still the old purpose's default) follows the new purpose; a set one never moves.
+            if (
+                isinstance(weight, (int, float))
+                and not isinstance(weight, bool)
+                and old in MODALITIES
+                and weight == default_weight(old)
+            ):
+                self.variables["weight"].set(f"{default_weight(modality):g}")
             self.variables["modality"].set(modality)
             self._edit()
 

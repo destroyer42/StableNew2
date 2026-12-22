@@ -264,7 +264,7 @@ offline, idempotent, and conflict-reporting. There is no live JSON fallback afte
 cutover. Legacy files remain untouched until import validation succeeds, then
 are retained as recoverable backups according to the migration runbook.
 
-### 5.1 Disabled serial external-attempt pilot (VIDEO-ADAPT-150A–E)
+### 5.1 Disabled serial external-attempt pilot (VIDEO-ADAPT-150A–F)
 
 Rob approved a serial Windows + explicitly targeted Mac pilot on 2026-12-19:
 Windows remains sole queue, SQLite, History and final media owner; one render
@@ -278,7 +278,7 @@ The foundation is an additive, versioned `serial_attempt` in existing job
 execution metadata. Its immutable identity binds job, attempt, target alias,
 NJR fingerprint, prepared-input and request digests. A revision fence guards
 writes in the repository transaction. Dispatch intent is durable before any
-future submission; unknown outcomes never return to dispatch. Acknowledgement
+submission; unknown outcomes never return to dispatch. Acknowledgement
 pins the prompt ID. Pending attempts retain the single slot across close and
 restart; generic lifecycle writes cannot requeue, cancel or publish them.
 Recovery preserves their RUNNING row before ordinary interrupted-job recovery.
@@ -288,10 +288,32 @@ result and History together; repeated completion does not rewrite History.
 No new table, job status, scheduler, endpoint, credential or process authority.
 
 `SerialAttemptService` and `SerialMacLink` require explicit construction and
-opt-in. Ordinary jobs stay local. The synthetic binding, collector and recovery
-seams have no production Mac caller. The link only checks readiness and reads
-bounded receipts and validated, output-relative frames for the durable prompt.
-It has no submit, live connector, credentials, process control or settings.
+opt-in. Only an injected PC preview can admit the fixed synthetic job.
+Queue accepts the displayed warnings and freezes the target and approval digest.
+The existing worker enters `run_njr` before local runtime preparation. Only
+the winner of the durable intent transition can send the verified graph and
+synthetic bytes once. A complete matching acknowledgement pins the prompt.
+The worker reads bounded receipts and frames and uses the Windows collector.
+Startup and explicit recheck are read-only toward the Mac. Pending work fences
+older writable opens through the existing repository version check. Ordinary
+jobs stay local. No credentials or process control.
+
+150H adds `MacSshForward` (`src/video/mac_ssh_forward.py`): one Windows OpenSSH
+process per connector with a pinned single-key known_hosts file, one dedicated
+key, BatchMode, no agent, password or config, and one loopback forward to
+ComfyUI. It starts the stdlib helper `tools/mac_node/stablenew_mac_node.py`,
+the pinned sampler (its file digest is `sampler_sha256`). Model hashes come
+from a helper cache keyed by path, size, mtime and inode. Any drop, timeout,
+oversize or truncation ends that connector: no reconnect, at most one submit.
+The key line forces that one helper command.
+
+150I adds `MacPilotDesk`, off by default: off builds no connector and contacts
+nothing. Every dispatch gets one fresh connector and every later read pass
+another, always closed; only a dispatch submits. Approval values cannot change
+while a Mac job is queued or open. A confirmed owner release ends any
+unfinished attempt as `released` with a failed job, in one fenced transaction;
+it never contacts the Mac, resends or requeues. "Check again" is one more
+read pass on the queue worker.
 
 The trusted connector must attest the actual channel, strict SSH host-key pin,
 both loopback sockets and exact Mac target independently of response data.
@@ -306,9 +328,11 @@ memory pressure to be normal and conservative available unified bytes
 ([Mach free pages](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/mach/vm_statistics.h#L134-L155)
 excluding speculative pages, times host page size, after
 the operator reserve) to meet the explicitly approved minimum. Require idle
-render and inference workloads. Unknown counters, stale evidence, channel
+render and inference workloads. These capacity checks gate dispatch only:
+receipt and frame reads start no work, so they keep every identity, runtime,
+node, model and sampler pin but need no headroom or idle Mac. Unknown counters, stale evidence, channel
 drift or disconnect hold the attempt. Windows RAM, CUDA and nominal Mac
-capacity cannot substitute. No sampler, real pins or limits ship here.
+capacity cannot substitute. No real pins or limits ship here.
 See the [MacBook handoff](work_packages/MACBOOK_handoff.md).
 
 ## 6. Runner and stage execution

@@ -39,6 +39,7 @@ from src.conditioning.openpose import (
     DEFAULT_GUIDANCE_END,
     DEFAULT_GUIDANCE_START,
     DEFAULT_RESIZE_MODE,
+    DEFAULT_WEIGHT,
     MAX_WEIGHT,
     MIN_WEIGHT,
     RESIZE_MODES,
@@ -79,8 +80,25 @@ NO_PREPROCESSING_NOTE = (
 )
 STRENGTH_HELP = (
     f"Controls how strongly the reference map influences generation ({MIN_WEIGHT:g}-{MAX_WEIGHT:g}). "
-    "Higher values generally emphasize the reference more strongly."
+    "Higher values generally emphasize the reference more strongly. "
+    "A new Edges or Depth unit starts at 0.5: in a blind test it kept the layout just as well as 1.0 "
+    "and gave better pictures. A new Pose unit starts at 1.0."
 )
+#: What a NEW unit of a modality starts at. Edges and Depth were rated best at 0.5 (blind sitting, 2026-12-21).
+#: This never changes how a saved unit without a weight reads: that stays ``DEFAULT_WEIGHT`` (1.0).
+NEW_UNIT_WEIGHTS: dict[str, float] = {"canny": 0.5, "depth": 0.5}
+
+
+def default_weight(modality: Any) -> float:
+    """The strength a new unit of ``modality`` starts at (OpenPose and anything else: ``DEFAULT_WEIGHT``)."""
+
+    return (
+        NEW_UNIT_WEIGHTS.get(modality, DEFAULT_WEIGHT)
+        if isinstance(modality, str)
+        else DEFAULT_WEIGHT
+    )
+
+
 GUIDANCE_HELP = (
     "Start and end (0-1, start below end) are the portion of the diffusion process during which this map is applied. "
     "0 to 1 applies it throughout."
@@ -161,7 +179,7 @@ def new_unit(modality: str, *, asset: str = "", model: str = "") -> dict[str, An
     if modality not in MODALITIES:
         raise ValueError(f"unsupported ControlNet modality: {modality}")
     return {
-        **OpenPoseSelection(asset=asset, model=model).to_dict(),
+        **OpenPoseSelection(asset=asset, model=model, weight=default_weight(modality)).to_dict(),
         "contract": UNIT_CONTRACT,
         "modality": modality,
     }
@@ -494,6 +512,8 @@ __all__ = [
     "STATE_NONE",
     "STATE_UNCONFIRMED",
     "STRENGTH_HELP",
+    "NEW_UNIT_WEIGHTS",
+    "default_weight",
     "ConditioningReadiness",
     "ModalityGuide",
     "ModelChoice",

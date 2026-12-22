@@ -124,7 +124,11 @@ Rob set allow rules for these exact forms (2026-12-20). Write them exactly so, w
 - Queue (Bash or PowerShell; subcommand first, then `--caller`):
   `python C:/Users/rob/projects/StableNew-main/tools/queue_control.py status|pause|resume|wait-idle --caller <name>`
   (after `pause` wait with `wait-idle --running-only --timeout N --caller <name>`: plain `wait-idle` also needs an empty queue)
-- Close the app with the PowerShell tool and CloseMainWindow. Never Stop-Process the app.
+- Close the app (Bash or PowerShell; after `pause` and `wait-idle --running-only`):
+  `python C:/Users/rob/projects/StableNew-main/tools/queue_control.py close --timeout 120 --caller <name>`
+  It works once the app runs a version that has it (until then: the owner's X button); it refuses while a job runs or a
+  dialog is open, and returns 0 only when the process has ended. Never Stop-Process the app. A paused queue stays paused
+  after the next start: `resume` it (order: pause, wait-idle --running-only, close, work, start, resume).
 - Never use the terminal tool (Run In Terminal) for anything that must run while Rob is away: it asks him every time, and an
   allow rule cannot stop that. Run `.cmd` files and scripts with the PowerShell tool.
 - Installs, downloads, registry edits, Stop-Process and recursive deletes ask Rob. Plan them for when he is at the PC.

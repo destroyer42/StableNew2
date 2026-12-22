@@ -7,10 +7,11 @@ Calls are logged (`[queue-control] <caller>: ...`) and run on the GUI thread, so
 ```
 python tools/queue_control.py status [--json] [--caller NAME]   # paused, running job, queued ids in order, idle
 python tools/queue_control.py pause | resume
-python tools/queue_control.py move JOB_ID up|down|front|back    # a waiting job only, via queue_commands.edit_job
+python tools/queue_control.py move JOB_ID up|down|front|back    # a waiting job only
 python tools/queue_control.py wait-idle --running-only --timeout SECONDS   # after pause: nothing running, queued jobs ignored
 python tools/queue_control.py wait-idle --timeout SECONDS       # idle = nothing running AND nothing queued (never true while a paused queue holds jobs)
 python tools/queue_control.py hold --timeout SECONDS -- COMMAND [ARGS...]   # a GPU job with the queue held
+python tools/queue_control.py close --timeout SECONDS   # end the app
 ```
 
 Exit codes: 0 done, 1 refused or failed, 2 app not running (never a hang), 3 timed out. There is no cancel, clear, remove

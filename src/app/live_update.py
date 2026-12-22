@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
 import os
 import re
 import shutil
@@ -39,6 +40,9 @@ from pathlib import Path
 from typing import Any
 
 from src.utils.atomic_io import atomic_write_json, atomic_write_text
+from src.utils.start_outside_job import start_outside_job
+
+logger = logging.getLogger(__name__)
 
 # Reason codes (receipt to the desktop now, to the phone in LAUNCH-UPDATE-2).
 INVALID_REQUEST = "invalid_request"
@@ -502,16 +506,13 @@ def launch_updater_process(
     # CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW (by value: the names exist only on Windows builds of Python).
     # Never DETACHED_PROCESS: Windows PowerShell 5.1 started without a console exits 0 without running the script.
     flags = 0x00000200 | 0x08000000
-    breakaway = (
-        0x01000000  # CREATE_BREAKAWAY_FROM_JOB: survive a job object that closes with this process
-    )
-    try:
-        process = subprocess.Popen(
-            argv, creationflags=flags | breakaway, close_fds=True, cwd=str(launch.state_dir)
-        )
-    except OSError:
-        process = subprocess.Popen(
-            argv, creationflags=flags, close_fds=True, cwd=str(launch.state_dir)
+    # Outside the caller's job object, or the end of the program that asked for the update would end the new app too.
+    process, still_inside = start_outside_job(argv, creationflags=flags, cwd=launch.state_dir)
+    if still_inside:
+        logger.warning(
+            "The updater could not leave the calling program's job object (%s): "
+            "StableNew will be ended when that program closes.",
+            still_inside,
         )
     deadline = time.monotonic() + start_timeout
     while True:

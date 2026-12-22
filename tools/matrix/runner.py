@@ -1,0 +1,428 @@
+"""MATRIX-M3 runner: a plan becomes one idle-GPU inbox batch per family and tier.
+
+The only way a job starts is a ``stablenew.batch-inbox.v1`` file handed to the batch inbox (``tools.acceptance.inbox_batch``,
+created_by ``tools.matrix``, the standing idle-GPU authorization).  The file carries ``image_recipe`` intents only: the
+recipe the owner bound to a family supplies the model, sampler and steps, and the inbox plans hires, ADetailer and upscale
+off.  A cell the inbox cannot express (no recipe, a stage the intent cannot carry, no compiled intent yet) is not worked
+round: it is listed in the app-closed lane (``app_closed.json``) and recorded as ``gap``.
+
+Nothing here runs a job, contacts a backend or touches a GPU.  Writing the same batch again admits nothing twice: the
+batch id is fixed by the plan digest, family, tier and attempt, a waiting or taken file is never replaced, and a cell
+whose state is not ``pending`` (or ``failed`` under ``retry_missing``) is skipped.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from tools.acceptance import inbox_batch
+from tools.matrix import state as st
+from tools.matrix.intent import SEED, write_source_picture
+from tools.matrix.video_intent import VIDEO_KIND
+
+CREATED_BY = "tools.matrix"
+IMAGE_FEATURES = (
+    "txt2img",
+    "img2img",
+    "negative_prompt",
+    "lora",
+    "hires",
+    "adetailer",
+    "upscale",
+)
+#: What an ``image_recipe`` intent can carry: prompt, negative prompt, seed, size, source picture.  A LoRA is a tag in the prompt.
+INBOX_FEATURES = ("txt2img", "img2img", "negative_prompt", "lora")
+TIERS: dict[str, tuple[str, ...]] = {
+    "smoke": ("txt2img",),
+    "settings": INBOX_FEATURES,
+    "full": IMAGE_FEATURES,
+}
+STANDING_REASON = "feature matrix test (tools.matrix); settings only, idle GPU"
+
+
+class RunError(ValueError):
+    """The run cannot start (bad option, unknown tier or recipe)."""
+
+
+@dataclass(frozen=True)
+class Recipe:
+    name: str
+    revision: int
+
+
+def parse_recipes(items: Iterable[str]) -> dict[str, Recipe]:
+    """``family=recipe@revision`` pairs (the recipe is the owner's Custom profile for that family)."""
+
+    found: dict[str, Recipe] = {}
+    for item in items:
+        match = re.fullmatch(r"([a-z0-9_]+)=([^/\\@=]+)@([0-9]+)", item.strip())
+        if not match:
+            raise RunError(f"recipe {item!r} must look like family=recipe@revision")
+        found[match.group(1)] = Recipe(match.group(2), int(match.group(3)))
+    return found
+
+
+def lora_prompt(intent: Mapping[str, Any]) -> str:
+    """The prompt as the product writes it: the LoRA is a ``<lora:name:weight>`` tag after the text."""
+
+    lora = intent.get("lora")
+    tag = f" <lora:{lora['name'].rsplit('.', 1)[0]}:{lora['weight']}>" if lora else ""
+    return str(intent["prompt"]) + tag
+
+
+def check_intent(compiled: Mapping[str, Any]) -> dict[str, Any]:
+    """The intent in the shape the M2 checks read (flags, not values)."""
+
+    intent = compiled["intent"]
+    return {
+        "mode": intent["mode"],
+        "negative_prompt": bool(intent["negative_prompt"])
+        and intent["cell"].endswith(".negative_prompt")
+        and "negative_prompt" not in compiled.get("product_changed", ()),
+        "hires": bool(intent["hires"]),
+        "adetailer": bool(intent["adetailer"]),
+        "upscale": bool(intent["upscale"]),
+    }
+
+
+def inbox_gap(
+    feature: str, compiled: Mapping[str, Any] | None, recipe: Recipe | None, source: Path | None
+) -> str:
+    """Why the inbox cannot express this cell, or ``""``."""
+
+    if compiled is None:
+        return "no compiled intent for this cell yet"
+    if "refusal" in compiled:
+        return ""
+    if compiled["intent"].get("kind") == VIDEO_KIND:
+        return compiled.get("needs_intent") or "this runner does not queue video cells yet"
+    if feature not in INBOX_FEATURES:
+        return f"the inbox image_recipe intent carries no {feature} stage"
+    if recipe is None:
+        return "no recipe bound to this family (pass --recipe family=name@revision)"
+    if feature == "img2img" and source is None:
+        return "no source picture for img2img"
+    return ""
+
+
+def inbox_intent(
+    compiled: Mapping[str, Any], recipe: Recipe, source: Path | None
+) -> dict[str, Any]:
+    intent = compiled["intent"]
+    out: dict[str, Any] = {
+        "kind": "image_recipe",
+        "recipe": recipe.name,
+        "revision": recipe.revision,
+        "prompt": lora_prompt(intent),
+        "seed": int(intent.get("seed", SEED)),
+        "width": int(intent["width"]),
+        "height": int(intent["height"]),
+    }
+    if intent.get("negative_prompt"):
+        out["negative_prompt"] = intent["negative_prompt"]
+    if intent["mode"] == "img2img" and source is not None:
+        out["source"] = str(source)
+    return out
+
+
+def batch_id_for(digest: str, family: str, tier: str, attempt: int) -> str:
+    text = f"matrix-{digest[:8]}-{family}-{tier}" + (f"-r{attempt}" if attempt > 1 else "")
+    return re.sub(r"[^a-z0-9._-]", "-", text.lower())[:64]
+
+
+def common_capability(rows: Sequence[Mapping[str, Any]]) -> str | None:
+    """The one ledger row every cell of the batch names, else ``None`` (a capability is one id)."""
+
+    sets = [set(r.get("ledger_ids") or ()) for r in rows]
+    common = set.intersection(*sets) if sets else set()
+    return next(iter(common)) if len(common) == 1 else None
+
+
+@dataclass
+class RunReport:
+    digest: str
+    run_dir: Path
+    batches: list[dict[str, Any]] = field(default_factory=list)
+    skipped: list[dict[str, str]] = field(default_factory=list)
+    unknown: list[dict[str, Any]] = field(default_factory=list)
+    refused: list[dict[str, str]] = field(default_factory=list)
+    app_closed: list[dict[str, str]] = field(default_factory=list)
+    rejected: list[dict[str, str]] = field(default_factory=list)
+    dry_run: bool = False
+
+
+def select_cells(
+    plan: Mapping[str, Any],
+    probes: Mapping[str, Mapping[str, Any]],
+    tier: str,
+    families: Sequence[str],
+) -> list[dict[str, Any]]:
+    """The tier's image cells of the plan, in plan order, each with what a later read-back needs."""
+
+    if tier not in TIERS:
+        raise RunError(f"unknown tier {tier!r}; the tiers are {', '.join(TIERS)}")
+    wanted = set(TIERS[tier])
+    rows = []
+    for entry in plan["cells"]:
+        if entry["feature"] not in wanted or (families and entry["family"] not in families):
+            continue
+        if entry["feature"] not in IMAGE_FEATURES:
+            continue
+        probe = probes.get(entry["cell"], {})
+        rows.append(
+            {
+                "key": st.cell_key(plan["digest"], entry["cell"], tier),
+                "cell": entry["cell"],
+                "family": entry["family"],
+                "feature": entry["feature"],
+                "tier": tier,
+                "checks": list(probe.get("checks", ())),
+                "ledger_ids": list(probe.get("ledger_ids", ())),
+                "compiled": entry.get("compiled"),
+            }
+        )
+    return rows
+
+
+def _save_json(path: Path, value: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
+
+
+def run_plan(
+    *,
+    run_dir: Path,
+    plan: Mapping[str, Any],
+    probe_results: Sequence[Mapping[str, Any]],
+    rows: Sequence[dict[str, Any]],
+    recipes: Mapping[str, Recipe],
+    inbox_root: Path | None,
+    source_dir: Path,
+    retry_missing: bool = False,
+    dry_run: bool = False,
+) -> RunReport:
+    """Write the batches for the cells that may run now.  ``rows`` come from ``select_cells``."""
+
+    digest = plan["digest"]
+    report = RunReport(digest=digest, run_dir=run_dir, dry_run=dry_run)
+    state = st.StateFile(run_dir / "state.jsonl")
+    latest = state.latest()
+    source: Path | None = None
+    if any(r["feature"] == "img2img" for r in rows):
+        source = (
+            Path(source_dir) / f"matrix_pattern_{_pattern_sha()[:12]}.png"
+            if dry_run
+            else write_source_picture(source_dir)[0]
+        )
+    if not dry_run:
+        _save_json(
+            run_dir / "plan.json",
+            {k: v for k, v in plan.items() if k != "cells"}
+            | {"cells": [{k: v for k, v in c.items() if k != "compiled"} for c in plan["cells"]]},
+        )
+        _save_json(run_dir / "probe_results.json", list(probe_results))
+        cells_path = run_dir / "cells.json"
+        known = json.loads(cells_path.read_text(encoding="utf-8")) if cells_path.is_file() else {}
+        for r in rows:
+            built = r["compiled"] if r["compiled"] and "refusal" not in r["compiled"] else None
+            if built and built["intent"].get("kind") == VIDEO_KIND:
+                built = None  # the image checks do not read a video intent
+            known[r["key"]] = {
+                **{k: v for k, v in r.items() if k != "compiled"},
+                "intent": (r["compiled"] or {}).get("intent"),
+                "check_intent": check_intent(built) if built else None,
+            }
+        _save_json(cells_path, known)
+        state.plan_cells(
+            {"key": r["key"], "cell": r["cell"], "tier": r["tier"], "family": r["family"]}
+            for r in rows
+        )
+
+    groups: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
+    for row in rows:
+        status = latest.get(row["key"], {}).get("status", st.PENDING)
+        compiled = row["compiled"]
+        label = {"cell": row["cell"], "tier": row["tier"]}
+        if status == st.RUNNING:
+            report.unknown.append({**label, "job_id": latest[row["key"]].get("job_id", "")})
+            continue
+        if status in (st.WRITTEN, st.DONE, st.REFUSED):
+            report.skipped.append({**label, "why": f"already {status}"})
+            continue
+        if status == st.FAILED and not retry_missing:
+            report.skipped.append({**label, "why": "failed; --retry-missing runs it again"})
+            continue
+        if status in (st.PENDING, st.GAP) and retry_missing:
+            continue  # --retry-missing runs failed cells only
+        recipe = recipes.get(row["family"])
+        gap = inbox_gap(row["feature"], compiled, recipe, source)
+        if compiled and "refusal" in compiled:
+            report.refused.append({**label, "why": str(compiled["refusal"])})
+            if not dry_run:
+                state.append(
+                    row["key"],
+                    st.REFUSED,
+                    cell=row["cell"],
+                    tier=row["tier"],
+                    error=compiled["refusal"],
+                )
+            continue
+        if gap:
+            report.app_closed.append({**label, "family": row["family"], "why": gap})
+            if (
+                not dry_run and status != st.GAP
+            ):  # judged again every run: a recipe may be bound now
+                state.append(row["key"], st.GAP, cell=row["cell"], tier=row["tier"], error=gap)
+            continue
+        attempt = (
+            sum(
+                1
+                for line in state.lines()
+                if line["key"] == row["key"] and line["status"] == st.WRITTEN
+            )
+            + 1
+        )
+        groups.setdefault((row["family"], row["tier"], attempt), []).append(row)
+
+    roots = [source_dir]
+    for (family, tier, attempt), members in groups.items():
+        batch_id = batch_id_for(digest, family, tier, attempt)
+        capability = common_capability(members)
+        batch = inbox_batch.build_batch(
+            batch_id=batch_id,
+            label=f"matrix {family} {tier}"[:120],
+            reason=STANDING_REASON,
+            created_by=CREATED_BY,
+            intents=[inbox_intent(m["compiled"], recipes[family], source) for m in members],
+            review={"kind": "rating", "sitting": "scores"} if capability else {"kind": "outputs"},
+            plan_digest="sha256:" + digest,
+            capability=capability,
+        )
+        try:
+            checked = inbox_batch.check_batch(batch, roots)
+        except ValueError as exc:  # BatchRejected: the app's own reason, kept as it is
+            for member in members:
+                report.rejected.append({"cell": member["cell"], "tier": tier, "why": str(exc)})
+                if not dry_run:
+                    state.append(
+                        member["key"],
+                        st.FAILED,
+                        cell=member["cell"],
+                        tier=tier,
+                        attempt=attempt,
+                        error=str(exc),
+                    )
+            continue
+        job_ids = inbox_batch.job_ids_for(checked, [1] * len(members))
+        entry = {
+            "batch_id": batch_id,
+            "family": family,
+            "tier": tier,
+            "attempt": attempt,
+            "cells": [m["cell"] for m in members],
+            "job_ids": list(job_ids),
+            "capability": capability,
+            "file": "",
+        }
+        if not dry_run:
+            existing = inbox_batch.find_batch(batch_id, inbox_root=inbox_root)
+            if existing is None:
+                try:
+                    target, _ = inbox_batch.write_batch(
+                        batch, source_roots=roots, inbox_root=inbox_root
+                    )
+                    existing = target
+                except FileExistsError:
+                    existing = inbox_batch.find_batch(batch_id, inbox_root=inbox_root)
+            if existing is None or existing.read_bytes() != inbox_batch.encode_batch(batch):
+                # the job ids come from the file's content, so ids from this batch would match no job of that file
+                why = (
+                    f"another batch file {batch_id} is already in the inbox with different content"
+                )
+                report.rejected.extend(
+                    {"cell": m["cell"], "tier": tier, "why": why} for m in members
+                )
+                continue
+            entry["file"] = str(existing)
+            _save_json(run_dir / "batches" / f"{batch_id}.batch.json", batch)
+            for member, job_id in zip(members, job_ids, strict=True):
+                state.append(
+                    member["key"],
+                    st.WRITTEN,
+                    cell=member["cell"],
+                    tier=tier,
+                    family=family,
+                    batch_id=batch_id,
+                    job_id=job_id,
+                    attempt=attempt,
+                )
+        report.batches.append(entry)
+    if not dry_run:
+        _save_json(run_dir / "app_closed.json", app_closed_lane(rows, recipes, source))
+    return report
+
+
+def app_closed_lane(
+    rows: Sequence[Mapping[str, Any]], recipes: Mapping[str, Recipe], source: Path | None
+) -> list[dict[str, str]]:
+    """Every selected cell the inbox cannot express, with the reason (the list an operator reads)."""
+
+    lane = []
+    for row in rows:
+        compiled = row["compiled"]
+        if compiled and "refusal" in compiled:
+            continue
+        gap = inbox_gap(row["feature"], compiled, recipes.get(row["family"]), source)
+        if gap:
+            lane.append(
+                {"cell": row["cell"], "tier": row["tier"], "family": row["family"], "why": gap}
+            )
+    return lane
+
+
+def _pattern_sha() -> str:
+    import hashlib
+
+    from tools.matrix.intent import pattern_png
+
+    return hashlib.sha256(pattern_png()).hexdigest()
+
+
+def hold_command(
+    command: Sequence[str], *, caller: str = "matrix", timeout: float = 600.0
+) -> list[str]:
+    """The app-closed lane's wrapper: ``queue_control.py hold`` pauses, waits for the running job, runs, resumes."""
+
+    return [
+        sys.executable,
+        "tools/queue_control.py",
+        "hold",
+        "--caller",
+        caller,
+        "--timeout",
+        str(timeout),
+        "--",
+        *command,
+    ]
+
+
+def run_app_closed(
+    command: Sequence[str],
+    *,
+    caller: str = "matrix",
+    timeout: float = 600.0,
+    launcher: Callable[[list[str]], int],
+) -> int:
+    """Only when the operator asks (``app-closed --run -- <command>``): their command runs inside the hold."""
+
+    if not command:
+        raise RunError("app-closed --run needs the command after --")
+    return launcher(hold_command(command, caller=caller, timeout=timeout))

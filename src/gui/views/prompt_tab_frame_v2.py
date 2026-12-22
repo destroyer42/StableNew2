@@ -41,6 +41,7 @@ from src.gui.view_contracts.prompt_editor_contract import (
     find_undefined_slots,
     get_prompt_tab_column_specs,
 )
+from src.gui.views.model_section_editor_dialog import ModelWordsButton
 from src.gui.widgets.controlnet_units_panel import ControlNetUnitsPanel
 from src.gui.widgets.embedding_picker_panel import EmbeddingPickerPanel
 from src.gui.widgets.flow_row_v2 import FlowRow
@@ -256,6 +257,7 @@ class PromptTabFrame(ttk.Frame):
         self._refresh_pack_list()
         self._refresh_editor()
         self._refresh_metadata()
+        self.model_words.visibility_changed()
 
     def _on_content_visibility_mode_subscription(self) -> None:
         mode = self._read_content_visibility_mode()
@@ -263,6 +265,7 @@ class PromptTabFrame(ttk.Frame):
         if hasattr(self, "ai_suggestions"):
             self.ai_suggestions.visibility_changed()
         if not bool(self.winfo_ismapped()):
+            self.model_words.visibility_changed()
             self._pending_visibility_refresh = True
             return
         self.on_content_visibility_mode_changed(mode)
@@ -384,6 +387,7 @@ class PromptTabFrame(ttk.Frame):
             header_frame, text="Adapt for Target…", command=self._open_adaptation_preview, state="disabled"
         )
         header_frame.add(self.adapt_button)
+        self.model_words = ModelWordsButton(self, header_frame)
         self.ai_suggestions = PromptAiSuggestions(self, header_frame)
         self.target_banner_label = ttk.Label(
             header_frame, textvariable=self.target_banner_var, style=PAGE_BODY_LABEL_STYLE
@@ -1923,8 +1927,6 @@ class PromptTabFrame(ttk.Frame):
         if not path:
             return
 
-        from pathlib import Path
-
         file_path = Path(path)
 
         try:
@@ -2557,6 +2559,3 @@ class PromptTabFrame(ttk.Frame):
                 pass
             self._content_visibility_listener = None
         super().destroy()
-
-
-PromptTabFrame = PromptTabFrame

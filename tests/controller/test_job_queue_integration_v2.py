@@ -31,6 +31,8 @@ class FakeJobService:
         self._jobs: list[Job] = []
         self._paused = False
         self.queue = self
+        # The serial Mac pilot is off unless the runtime wires one, as on the real queue.
+        self.serial_pilot = None
         # Queue authority contract: every queue is backed by one JobRepository.
         self.repository = JobRepository(":memory:")
 
