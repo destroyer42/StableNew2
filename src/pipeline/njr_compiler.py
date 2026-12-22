@@ -29,6 +29,7 @@ from src.image_backends.model_policy_warnings import (
     untested_value_warnings,
 )
 from src.image_backends.operation_compatibility import require_njr_operation
+from src.image_backends.prompt_steps import stamp_prompt_steps
 from src.pipeline.adetailer_checkpoint import stamp_fresh_checkpoint_selection
 from src.pipeline.adetailer_localized import (
     LOCALIZED_ONLY,
@@ -377,12 +378,35 @@ def _with_engine(record: NormalizedJobRecord, choice: EngineChoice) -> Normalize
     )
 
 
+def _with_prompt_steps(record: NormalizedJobRecord) -> NormalizedJobRecord:
+    """New work states the prompt steps its engine runs; an older job, without them, replays with its prompt as written."""
+
+    if record.workload_kind is not WorkloadKind.IMAGE:
+        return record
+    old = thaw_json(record.provenance.metadata)
+    metadata = stamp_prompt_steps(
+        old,
+        thaw_json(record.workload.backend_options),
+        record.base_model,
+        [stage.stage_type for stage in record.stages if stage.enabled],
+    )
+    if metadata == old:
+        return record
+    return replace(record, provenance=replace(record.provenance, metadata=metadata))
+
+
+def _with_checked_engine(record: NormalizedJobRecord, choice: EngineChoice) -> NormalizedJobRecord:
+    """The record as it would run on the chosen engine, for that engine's own admission check."""
+
+    return _with_prompt_steps(_with_engine(record, choice))
+
+
 def with_automatic_engine(
     record: NormalizedJobRecord, *, proven: Collection[ProvenFeature] | None = None
 ) -> NormalizedJobRecord:
     """The record stamped with the engine "Automatic" picks for it. Not a picture job: unchanged."""
 
-    choice = choose_image_engine(record, stamp=_with_engine, proven=proven)
+    choice = choose_image_engine(record, stamp=_with_checked_engine, proven=proven)
     return record if choice is None else _with_engine(record, choice)
 
 
@@ -446,6 +470,7 @@ def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
     record = _with_followup_engine(
         record, named=not (draft.engine_unnamed or draft.engine_inherited)
     )
+    record = _with_prompt_steps(record)
     record = _with_prompt_warnings(record)
     _run_checks(record, draft.checks)
     return record
@@ -472,6 +497,7 @@ def derive_njr(parent: NormalizedJobRecord, change: NjrDerivation) -> Normalized
             # Changed settings may need the other engine; a job whose engine was named by hand has no recorded choice.
             record = with_automatic_engine(record)
         record = _with_followup_engine(record, named=False)
+        record = _with_prompt_steps(record)
     _run_checks(record, change.checks)
     return record
 

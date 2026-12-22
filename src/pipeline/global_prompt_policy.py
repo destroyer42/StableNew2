@@ -58,6 +58,16 @@ def frozen_global_positive_policy(config: Mapping[str, Any] | None) -> tuple[str
     return str(data.get("global_positive_prompt") or "").strip(), enabled
 
 
+def txt2img_global_switches(config: Mapping[str, Any]) -> tuple[bool, bool]:
+    """Whether txt2img adds the global (positive, negative) terms; both engines ask here."""
+
+    pipeline = config.get("pipeline", {})
+    return (
+        pipeline.get(GLOBAL_POSITIVE_STAGE_FLAG, not has_frozen_global_prompt_policy(config)),
+        pipeline.get("apply_global_negative_txt2img", True),
+    )
+
+
 def has_frozen_global_prompt_policy(config: Mapping[str, Any] | None) -> bool:
     """Whether an execution config contains the complete modern policy."""
 

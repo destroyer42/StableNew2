@@ -34,6 +34,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -77,6 +78,8 @@ from src.image_backends.comfy_qwen_image_profile import (
     validate_qwen_image_njr,
 )
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
+from src.image_backends.comfy_sdxl_mapping import ComfySdxlMappingError
+from src.image_backends.comfy_sdxl_prompts import resolve_sdxl_prompts
 from src.image_backends.comfy_sdxl_profile import (
     SDXL_RUN_PROFILE,
     SdxlComfyPlan,
@@ -463,7 +466,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
 
     # -- SDXL txt2img (PR-IMG-COMFY-381) ---------------------------------------------------------------------------------
 
-    def _sdxl_plan(self, request: ImageExecutionRequest) -> SdxlComfyPlan:
+    def _sdxl_plan(self, request: ImageExecutionRequest, pipeline: Any = None) -> SdxlComfyPlan:
         from src.image_backends.comfy_sdxl_profile import SdxlComfyError
 
         if request.stage_name != "txt2img":
@@ -472,12 +475,24 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             raise SdxlComfyError("SDXL on the ComfyUI image backend takes no input image")
         provenance = (request.context_metadata or {}).get("provenance")
         names = provenance if isinstance(provenance, Mapping) else {}
-        return resolve_sdxl_comfy_plan(
+        try:
+            prompts = resolve_sdxl_prompts(
+                str(request.prompt or ""),
+                str(request.negative_prompt or ""),
+                config=request.execution_config or {},
+                metadata=names,
+                global_terms=getattr(pipeline, "_global_prompt_terms", None),
+            )
+        except ComfySdxlMappingError as exc:
+            raise SdxlComfyError(
+                f"SDXL on the ComfyUI image backend cannot run this work: {exc}"
+            ) from exc
+        plan = resolve_sdxl_comfy_plan(
             model_name=request.selected_model,
             stage_config=request.stage_config,
             execution_config=request.execution_config,
-            prompt=str(request.prompt or ""),
-            negative_prompt=str(request.negative_prompt or ""),
+            prompt=prompts.positive,
+            negative_prompt=prompts.negative,
             sampler=request.sampler,
             scheduler=request.scheduler,
             steps=request.steps,
@@ -493,6 +508,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             rng=self._rng,
             lora_resolver=self._lora_resolver,
         )
+        return replace(plan, prompts=prompts)
 
     def _execute_sdxl(
         self, pipeline: Any, request: ImageExecutionRequest
@@ -500,7 +516,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         """Fixed, fail-closed sequence of the SDXL path; the same lease, runtime, dispatch and release as Qwen-Image."""
 
         label = SDXL_RUN_PROFILE.display_name
-        plan = self._sdxl_plan(request)
+        plan = self._sdxl_plan(request, pipeline)
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {label} started")
         resolver = self._sdxl_assets or SdxlAssetResolver()
@@ -778,6 +794,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             "final_prompt": plan.positive,
             "original_negative_prompt": request.negative_prompt,
             "final_negative_prompt": plan.negative,
+            **(plan.prompts.records if plan.prompts is not None else {}),
             "path": str(target),
             "output_path": str(target),
             "seed": plan.seed,

@@ -13,7 +13,7 @@ from src.conditioning.openpose import SLOT_FIELD as OPENPOSE_SLOT_FIELD
 from src.conditioning.openpose import ConditioningError
 from src.controller.runtime_state import CancellationError
 from src.pipeline.backend_setting_evidence import setting_values
-from src.pipeline.global_prompt_policy import has_frozen_global_prompt_policy
+from src.pipeline.global_prompt_policy import txt2img_global_switches
 from src.pipeline.no_output_reason import empty_response_reason, exception_reason
 from src.pipeline.runtime_admission import PipelineStageError
 from src.pipeline.stage_artifact_writer import record_image_seeds, unique_image_path
@@ -97,12 +97,7 @@ def run_txt2img_stage(
         )
 
         # Apply global positive and negative prompts to txt2img stage only
-        pipeline_section = config.get("pipeline", {})
-        frozen_policy = has_frozen_global_prompt_policy(config)
-        apply_global_positive = pipeline_section.get(
-            "apply_global_positive_txt2img", False if frozen_policy else True
-        )
-        apply_global_negative = pipeline_section.get("apply_global_negative_txt2img", True)
+        apply_global_positive, apply_global_negative = txt2img_global_switches(config)
         frozen_positive, policy_source = self._global_prompt_terms(config, "global_positive_prompt")
         frozen_negative, _ = self._global_prompt_terms(config, "global_negative_prompt")
         adaptive_refinement = dict(config.get("adaptive_refinement") or {})
