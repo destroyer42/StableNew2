@@ -210,7 +210,9 @@ def test_a_prompt_pack_job_is_chosen_from_its_real_default_settings(
     pack = {"txt2img": {"model": MODEL, "width": 1024, "height": 1024, "negative_prompt": ""}}
     (record,) = _builder(tmp_path, pack).build_jobs([_entry()])
     assert engine(record) == "forge_webui"  # a default negative prompt is not listed here
-    assert reason(record).endswith("for this model type: negative prompt.")  # the optimizer runs on both
+    assert reason(record).endswith(
+        "for this model type: negative prompt."
+    )  # the optimizer runs on both
 
     defaults = {ProvenFeature("sdxl", "txt2img", "negative_prompt")}
     monkeypatch.setattr(choice, "PROVEN_ON_COMFYUI", PLAIN | defaults)

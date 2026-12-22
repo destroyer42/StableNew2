@@ -32,9 +32,7 @@ def run_prompt_optimizer(
     try:
         optimizer_config = PromptOptimizerConfig.from_dict(config_payload)
     except Exception as exc:
-        log.warning(
-            "Prompt optimizer disabled due to invalid config for %s: %s", stage_name, exc
-        )
+        log.warning("Prompt optimizer disabled due to invalid config for %s: %s", stage_name, exc)
         optimizer_config = PromptOptimizerConfig(enabled=False)
     service = PromptOptimizerService(optimizer_config)
     orchestrator = PromptOptimizerOrchestrator(service=service)
