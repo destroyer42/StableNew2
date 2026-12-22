@@ -80,7 +80,7 @@ def _video_candidates(feature: str, workflows: list[Any]) -> list[Any]:
         found = [w for w in workflows if plain(w) and w.saves_frames]
     else:  # i2v, lora, smooth
         found = [w for w in workflows if plain(w)]
-        if feature == "lora" and any(w.takes_helpers for w in found):
+        if feature == "lora":  # a pinned helper is the only video LoRA an inbox intent can name
             found = [w for w in found if w.takes_helpers]
     return sorted(found, key=lambda w: (w.governance_state != "approved",))
 
@@ -114,11 +114,33 @@ def _ledger_flags(
     return no_go, hold
 
 
-def _absent_lora(inventory: Inventory, family: Mapping[str, Any]) -> bool:
-    return not inventory.of_kind("lora", family.get("lora_family"))
-
-
 LORA_MISSING = "no installed LoRA reports family {family}: ask Rob which LoRA to use"
+LORA_UNKNOWABLE = (
+    "the asset registry has no LoRA family {family}, so it cannot say which installed LoRA fits: "
+    "ask Rob which LoRA to use"
+)
+
+
+def _absent_lora(inventory: Inventory, family: Mapping[str, Any], product: ModuleType) -> str:
+    """Why no installed LoRA fits an image family, or ``""``."""
+
+    name = family.get("lora_family")
+    if inventory.of_kind("lora", name):
+        return ""
+    text = LORA_MISSING if name in product.known_lora_families() else LORA_UNKNOWABLE
+    return text.format(family=name)
+
+
+def _absent_video_files(inventory: Inventory, workflow: Any) -> list[str]:
+    """The workflow's weights ComfyUI would not find: a pinned file must lie in the folder kind the inbox checks."""
+
+    pinned = {name: folder for folder, name in workflow.pinned_files}
+    gone = [
+        name if inventory.comfy is None else f"{name} (models/{folder})"
+        for name, folder in pinned.items()
+        if not inventory.has_comfy_file(folder, name)
+    ]
+    return gone + [f for f in workflow.model_files if f not in pinned and not inventory.has_file(f)]
 
 
 def probe_image_cell(
@@ -178,8 +200,8 @@ def probe_image_cell(
         absent.append(f"a {family.get('checkpoint_family')} checkpoint")
     if "asset_kind_absent" in missing_when and not inv.of_kind(probe.get("needs_asset_kind", "")):
         absent.append(f"an installed {probe.get('needs_asset_kind')} model")
-    if "lora_absent" in missing_when and _absent_lora(inv, family):
-        absent.append(LORA_MISSING.format(family=family.get("lora_family")))
+    if "lora_absent" in missing_when and (why := _absent_lora(inv, family, product)):
+        absent.append(why)
     if absent:
         return _result(probe, statuses, MISSING, "not installed: " + "; ".join(absent))
     return _result(probe, statuses, RUNNABLE, "")
@@ -209,7 +231,8 @@ def probe_video_cell(
             probe,
             statuses,
             REFUSED,
-            f"no registered {family['label']} workflow supports {probe['feature']}",
+            f"no registered {family['label']} workflow supports {probe['feature']}"
+            + (" (a pinned helper LoRA)" if probe["feature"] == "lora" else ""),
         )
     if no_go and "ledger_no_go" in refused_when:
         return _result(probe, statuses, REFUSED, f"ledger NO-GO: {', '.join(no_go)}")
@@ -220,18 +243,14 @@ def probe_video_cell(
     best: Any = None
     best_missing: list[str] = []
     for workflow in candidates:
-        gone = (
-            [f for f in workflow.model_files if not inv.has_file(f)]
-            if "workflow_files_absent" in missing_when
-            else []
-        )
+        gone = _absent_video_files(inv, workflow) if "workflow_files_absent" in missing_when else []
         if best is None or len(gone) < len(best_missing):
             best, best_missing = workflow, gone
         if not gone:
             break
     absent = list(best_missing)
-    if "lora_absent" in missing_when and _absent_lora(inv, family):
-        absent.append(LORA_MISSING.format(family=family.get("lora_family")))
+    if "lora_absent" in missing_when:
+        absent += [f for f in product.helper_lora_files() if not inv.has_comfy_file("loras", f)]
     if absent:
         return _result(
             probe,

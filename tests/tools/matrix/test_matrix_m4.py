@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from tools.matrix import product
+from tools.matrix.checks import metadata
 from tools.matrix.cli import video_lines
 from tools.matrix.intent import build_intents
-from tools.matrix.inventory import InstalledAsset, Inventory
+from tools.matrix.inventory import Inventory
 from tools.matrix.plan import build_plan
 from tools.matrix.probe import NEEDS_OWNER, REFUSED, RUNNABLE, run_probe
-from tools.matrix.runner import inbox_gap, run_plan, select_cells
+from tools.matrix.readback import result_record
+from tools.matrix.runner import run_plan, select_cells
 from tools.matrix.spec_loader import load_spec
 
 SHA = "c" * 40
-LORA_FAMILIES = ("wan22_a14b", "wan22_5b", "wan_animate2", "wan21")
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -42,8 +46,8 @@ def inventory(spec):
         if family["kind"] == "video":
             for workflow in product.video_workflows(family["source"]["workflow_ids"]):
                 files.update(f.lower() for f in workflow.model_files)
-    loras = tuple(InstalledAsset("lora", f"{k}_l.safetensors", k) for k in LORA_FAMILIES)
-    return Inventory(loras, frozenset(files))
+    files.update(f.lower() for f in product.helper_lora_files())
+    return Inventory(files=frozenset(files))
 
 
 @pytest.fixture(scope="module")
@@ -81,7 +85,8 @@ def test_the_built_job_carries_what_the_cell_asks_for(built):
 def test_families_that_cannot_say_why_in_the_products_words(built):
     results, intents = built
     by_cell = {r.cell: r for r in results}
-    assert "does not take helper LoRAs" in intents["wan22_5b.lora"]["refusal"]
+    assert by_cell["wan22_5b.lora"].outcome == REFUSED
+    assert "helper LoRA" in by_cell["wan22_5b.lora"].reason
     assert by_cell["wan_animate2.seedvr2"].outcome == REFUSED  # it saves no frames
     assert by_cell["ltx25.smooth"].outcome == NEEDS_OWNER
     assert "needs_intent" in intents["wan22_a14b.flf"]
@@ -95,23 +100,97 @@ def test_digest_does_not_depend_on_the_folders_used(spec, inventory, built, tmp_
     )
 
 
-def test_the_runner_lists_video_cells_and_queues_none(spec, built, tmp_path):
+def _run(spec, built, tmp_path, tier, family, **options):
     results, intents = built
     plan = build_plan(spec, results, SHA, list(intents.values()))
     probes = {p["id"]: p for p in spec.probes["probes"]}
-    rows = select_cells(plan, probes, "full", ["wan22_a14b"])
-    assert [r["cell"] for r in rows] == ["wan22_a14b.lora"]
-    assert inbox_gap("lora", rows[0]["compiled"], None, None) == (
-        "this runner does not queue video cells yet"
-    )
-
-    report = run_plan(
+    return run_plan(
         run_dir=tmp_path / "run",
         plan=plan,
         probe_results=[r.to_dict() for r in results],
-        rows=rows,
+        rows=select_cells(plan, probes, tier, [family]),
         recipes={},
         inbox_root=tmp_path / "inbox",
         source_dir=tmp_path / "src",
+        **options,
     )
-    assert not report.batches and [c["cell"] for c in report.app_closed] == ["wan22_a14b.lora"]
+
+
+def _incoming(tmp_path):
+    return sorted((tmp_path / "inbox" / "incoming").glob("*.batch.json"))
+
+
+def test_video_cells_become_one_batch_and_are_admitted_once(spec, built, tmp_path):
+    report = _run(spec, built, tmp_path, "settings", "wan22_a14b")
+    plain, held = sorted(report.batches, key=lambda b: bool(b["warnings"]))
+    # no RIFE in this test, so smooth falls back to a method that raises a warning too
+    assert held["cells"] == ["wan22_a14b.smooth", "wan22_a14b.seedvr2"]
+    assert held["batch_id"].endswith("-ok")
+    assert "video_upscale_experimental" in held["warnings"]
+    assert sorted(plain["cells"]) == [f"wan22_a14b.{f}" for f in ("i2v", "lora")]
+    assert len({*plain["job_ids"], *held["job_ids"]}) == 4
+    assert not report.app_closed and not report.rejected
+    fields = {}
+    for path, batch in ((Path(b["file"]), b) for b in report.batches):
+        written = json.loads(path.read_text(encoding="utf-8"))
+        assert written["review"] == {"kind": "outputs"} and "capability" not in written
+        for cell, intent in zip(batch["cells"], written["intents"], strict=True):
+            assert intent["kind"] == "video_workflow" and len(intent["sources"]) == 1
+            assert Path(intent["sources"][0]).is_file()
+            fields[cell] = intent["fields"]
+    assert fields["wan22_a14b.lora"]["loras"] == [{"helper": product.helper_lora_id()}]
+    assert fields["wan22_a14b.smooth"]["smooth"] is True
+    assert fields["wan22_a14b.seedvr2"]["seedvr2"] == {"enabled": True}
+
+    before = {p: p.read_bytes() for p in _incoming(tmp_path)}
+    again = _run(spec, built, tmp_path, "settings", "wan22_a14b")
+    assert not again.batches and len(again.skipped) == 4
+    assert len(before) == 2 and {p: p.read_bytes() for p in _incoming(tmp_path)} == before
+
+
+def test_experimental_cells_wait_in_a_batch_of_their_own(spec, built, tmp_path):
+    report = _run(spec, built, tmp_path, "smoke", "wan21")
+    (batch,) = report.batches
+    assert batch["batch_id"].endswith("-wan21-smoke-ok")
+    assert "video_experimental_workflow" in batch["warnings"]
+    written = json.loads(_incoming(tmp_path)[0].read_text(encoding="utf-8"))
+    assert "accepted_warnings" not in written  # the matrix never accepts one for the owner
+
+
+def test_a_dry_run_writes_no_video_batch(spec, built, tmp_path):
+    report = _run(spec, built, tmp_path, "settings", "wan22_a14b", dry_run=True)
+    assert report.batches and not report.rejected and not list(tmp_path.iterdir())
+
+
+def test_cells_without_an_intent_stay_app_closed(spec, built, tmp_path):
+    report = _run(spec, built, tmp_path, "full", "wan22_a14b")
+    why = {c["cell"]: c["why"] for c in report.app_closed}
+    assert "end picture" in why["wan22_a14b.flf"]
+
+
+def test_the_checks_read_a_clips_own_metadata(monkeypatch):
+    helper = product.helper_lora_id()
+    payload = {
+        "prompt": "p",
+        "workflow_id": "w",
+        "helper_loras": [{"helper": helper, "high": 0.9, "low": 0.9, "files": {}}],
+    }
+    monkeypatch.setattr(metadata, "load_payload", lambda path, ctx: (payload, ""))
+    monkeypatch.setattr("tools.matrix.checks.media.file_problem", lambda path: "")
+    monkeypatch.setattr(
+        "tools.matrix.readback.artifacts_of",
+        lambda result: [{"path": "c.mp4", "type": "", "stage": ""}],
+    )
+    cell = {
+        "cell": "wan22_a14b.lora",
+        "tier": "settings",
+        "checks": ["metadata_matches_intent", "lora_recorded"],
+        "intent": {"kind": "video", "fields": {"loras": [{"helper": helper}]}},
+        "check_intent": {"mode": "video", "workflow_id": "w"},
+    }
+    row = {"job_id": "j", "status": "completed", "result": {}}
+    assert result_record(cell, {}, row, "d")["state"] == "ran_pass"
+    payload["workflow_id"] = "another"
+    payload["helper_loras"][0]["helper"] = "another-helper"
+    record = result_record(cell, {}, row, "d")
+    assert [c["state"] for c in record["checks"]] == ["ran_fail", "ran_fail"]

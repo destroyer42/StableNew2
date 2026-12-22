@@ -646,6 +646,7 @@ def _install_image_family_lookups() -> None:
         qwen_transformer_loader_name,
     )
     from src.image_backends.forge_flux1_profile import install_variant_lookup
+    from src.image_backends.forge_model_files import ForgeModelFiles, install_forge_model_files
     from src.image_backends.model_policy import RegistryFamilyLookup, registry_variant_lookup
 
     registry = AssetRegistry()
@@ -676,7 +677,26 @@ def _install_image_family_lookups() -> None:
             and inspection.compatibility.checkpoint_architecture == "qwen_image_20b_fp8"
         )
 
-    install_variant_lookup(registry_variant_lookup(family_lookup))
+    registry_variant = registry_variant_lookup(family_lookup)
+    files = (
+        ForgeModelFiles(registry.webui_root, registry.locate_checkpoint)
+        if registry.webui_root is not None
+        else None
+    )
+
+    def flux_variant(model_name: str) -> tuple[str, bool] | None:
+        """The registry's layout, or the file's own header when the registry has no current row for it."""
+
+        profile = family_lookup(model_name)
+        if profile is not None and (
+            profile.status is CompatibilityStatus.CONFLICTING
+            or profile.checkpoint_architecture not in (None, "unrecognized")
+        ):
+            return registry_variant(model_name)
+        return None if files is None else files.flux_variant(model_name)
+
+    install_forge_model_files(files)
+    install_variant_lookup(flux_variant)
     install_qwen_structure_lookup(is_qwen_20b)
 
 

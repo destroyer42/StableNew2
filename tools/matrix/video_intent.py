@@ -97,4 +97,28 @@ def compile_video_cell(
     except Exception as exc:  # the product's own refusal, quoted; never worked round
         return {"intent": intent, "refusal": _no_scratch(f"{type(exc).__name__}: {exc}", scratch)}
     job = _portable(record.config["video_workflow"], scratch)
-    return {"intent": intent, "job": job, "job_digest": sha256_of(job)}
+    return {
+        "intent": intent,
+        "job": job,
+        "job_digest": sha256_of(job),
+        "warnings": product.job_warnings(record),
+    }
+
+
+def video_inbox_intent(compiled: Mapping[str, Any], source: Path) -> dict[str, Any]:
+    """The inbox's ``video_workflow`` intent; one source picture is one job."""
+
+    intent = compiled["intent"]
+    return {
+        "kind": "video_workflow",
+        "workflow": intent["workflow_id"],
+        "version": intent["workflow_version"],
+        "fields": dict(intent["fields"]),
+        "sources": [str(source)],
+    }
+
+
+def video_check_intent(compiled: Mapping[str, Any]) -> dict[str, Any]:
+    """What the M2 checks compare with the clip's own metadata."""
+
+    return {"mode": VIDEO_KIND, "workflow_id": compiled["intent"]["workflow_id"]}
