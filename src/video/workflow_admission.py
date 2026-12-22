@@ -19,7 +19,9 @@ def require_workflow_admission(record: Any, *, serial: bool = False) -> None:
         from src.utils.njr_identity import snapshot_envelope
         from src.video.serial_attempt_binding import bind_fixture
 
-        bind_fixture(snapshot_envelope(record.job_id, record.to_dict()), record.job_id, "admit", "mac_pilot")
+        bind_fixture(
+            snapshot_envelope(record.job_id, record.to_dict()), record.job_id, "admit", "mac_pilot"
+        )
     else:
         require_video_admission_contract(record)
     stage = record.config.get("video_workflow") or {}
