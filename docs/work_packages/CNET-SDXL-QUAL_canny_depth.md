@@ -1,6 +1,6 @@
 # CNET-SDXL-QUAL: do SDXL ControlNet Canny and Depth work on real models?
 
-Status: open
+Status: closed
 
 ## Design (written before any run)
 
@@ -41,3 +41,12 @@ picture identical to its no-ControlNet twin.
 
 **Cost.** 24 jobs, about 22 to 32 minutes of GPU (an estimate, no measured basis) including one Forge start. The harness runs its own queue and Forge, so the
 app must be closed. Nothing else is queued.
+
+## Result and new default (2026-12-21)
+
+A blind rating of the 24 pictures found that strength 0.5 kept the layout of the reference on 4 of 4 references for both
+Canny and Depth, with a mean quality of 4.75 for both. Canny at 0.9 lost 1.5 quality points. The owner approved
+the new default on 2026-12-21: **a new Canny or Depth unit starts at 0.5** (CNET-DEFAULT-WEIGHT). OpenPose stays at 1.0,
+the face unit stays at 0.8, and a saved unit or pack with no weight keeps reading as 1.0, so old packs compile to the
+same job. `DEFAULT_WEIGHT` keeps its meaning; the new-unit defaults live in `NEW_UNIT_WEIGHTS`
+(`src/gui_v2/controlnet_guidance.py`).

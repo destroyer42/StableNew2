@@ -39,7 +39,10 @@ def test_guided_units_freeze_in_authored_order_with_independent_settings_and_no_
     njr = build(harness, raw)
     frozen = FrozenControlNet.from_config(njr.config["controlnet_units"])
     assert [unit.modality for unit in frozen.units] == ["depth", "openpose"]
-    assert [unit.image.weight for unit in frozen.units] == [1.0, 0.8]
+    assert [unit.image.weight for unit in frozen.units] == [
+        0.5,
+        0.8,
+    ]  # a new Depth unit starts at 0.5
     assert [unit.image.asset for unit in frozen.units] == [
         "Walking/forward.png",
         "Standing/relaxed.png",
