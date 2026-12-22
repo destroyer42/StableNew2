@@ -19,6 +19,16 @@ log = logging.getLogger(__name__)
 _READ_ERRORS = (OSError, ValueError, TypeError, KeyError, LookupError, AttributeError, RuntimeError)
 
 
+def resources_of(context: Any) -> Mapping[str, Any]:
+    """The backend's lists, or none when they cannot be read (then no family is known)."""
+
+    try:
+        return context.host.gateway_resources()
+    except _READ_ERRORS as error:
+        log.debug("No backend lists for the pack settings (%s)", type(error).__name__)
+        return {}
+
+
 def not_applied(model_name: str, values: Mapping[str, Any]) -> tuple[str, ...]:
     """The asked settings ``model_name`` does not use (its policy decides; an unidentified model uses all)."""
 
@@ -97,4 +107,4 @@ def model_families(context: Any) -> list[tuple[str, Any, str]]:
         return []
 
 
-__all__ = ["model_families", "not_applied", "settings_body"]
+__all__ = ["model_families", "not_applied", "resources_of", "settings_body"]

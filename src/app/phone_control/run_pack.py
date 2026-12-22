@@ -437,11 +437,7 @@ class RunPackHandler(ControlHandler):
         )
 
     def _settings_section(self, context: ControlContext) -> Section:
-        try:
-            resources = context.host.gateway_resources()
-        except Exception as error:  # noqa: BLE001 - without the backend's lists no family is known
-            log.debug("No backend lists for the pack settings (%s)", type(error).__name__)
-            resources = {}
+        resources = pack_settings.resources_of(context)
         form = descriptor_set(resources, _policy(context))
         return Section("pack_settings", pack_settings.settings_body(form, resources, context))
 
