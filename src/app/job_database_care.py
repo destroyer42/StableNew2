@@ -15,6 +15,7 @@ from collections.abc import Callable
 from typing import Any
 
 from src.app.backup_notice import current_notice, set_notice
+from src.app.user_data_backup import Source, back_up_user_data
 from src.queue.job_database_backup import (
     OFF_DISK_DIR,
     BackupOutcome,
@@ -46,8 +47,17 @@ OFF_DISK_BACKUP_DIR = OFF_DISK_DIR
 Warn = Callable[[str, str], object]
 
 
-def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[], None]:
-    """Check the database shortly after startup, then back it up when due; returns the call that stops it."""
+def schedule_job_database_care(
+    root: Any,
+    app: Any,
+    *,
+    warn: Warn,
+    user_data: Callable[[], list[Source]] | None = None,
+) -> Callable[[], None]:
+    """Check the database shortly after startup, then back it up when due; returns the call that stops it.
+
+    ``user_data`` lists the files of the daily user data copy (USER-DATA-BACKUP); without it none is made.
+    """
 
     queue = job_queue_of(app)
     database = getattr(getattr(queue, "repository", None), "path", None)
@@ -61,6 +71,7 @@ def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[
     damaged = threading.Event()
     told: set[str] = set()
     retry_at = [0.0]
+    user_retry_at = [0.0]
 
     def job_running() -> bool:
         try:
@@ -114,6 +125,40 @@ def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[
             )
         )
 
+    def pass_user_data(done_user: list[BackupOutcome]) -> None:  # worker
+        if user_data is None or stop.is_set() or time.monotonic() < user_retry_at[0]:
+            return
+        try:
+            done_user.append(
+                back_up_user_data(
+                    database,
+                    user_data(),
+                    job_running=job_running,
+                    closing=stop.is_set,
+                    off_disk_dir=OFF_DISK_BACKUP_DIR,
+                )
+            )
+        except Exception as exc:  # noqa: BLE001 - shown like a failed database copy
+            logger.warning("User data backup failed", exc_info=True)
+            done_user.append(BackupOutcome("failed", type(exc).__name__))
+
+    def report_user_data(outcome: BackupOutcome) -> None:  # Tk thread
+        if outcome.status == "made":
+            told.discard("user_low_disk")
+            operator_log(f"User data backed up to {outcome.path}")
+            if outcome.detail:  # something was left out, or the copy is only on C:
+                logger.warning("User data backup: %s", outcome.detail)
+                operator_log(f"User data backup: {outcome.detail}")
+        elif outcome.status == "low_disk":
+            logger.warning("User data backup skipped: %s", outcome.detail)
+            tell_once("user_low_disk", f"User data backup skipped: {outcome.detail}")
+        elif outcome.status == "failed":
+            user_retry_at[0] = time.monotonic() + RETRY_AFTER_FAILURE_SECONDS
+            logger.warning("User data backup failed: %s", outcome.detail)
+            operator_log(f"User data backup failed, will retry later: {outcome.detail}")
+        else:  # recent, busy, cancelled: routine
+            logger.debug("User data backup: %s (%s)", outcome.status, outcome.detail)
+
     def report(found: list[tuple[str, str]], outcomes: list[BackupOutcome]) -> None:  # Tk thread
         for kind, text in found:
             if kind == "c_only":
@@ -166,11 +211,13 @@ def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[
         done = threading.Event()
         found: list[tuple[str, str]] = []
         outcomes: list[BackupOutcome] = []
+        user_outcomes: list[BackupOutcome] = []
 
         def work() -> None:
             try:
                 pass_once(found, outcomes)
                 _update_c_only(found)
+                pass_user_data(user_outcomes)  # also when the database failed its check
             except Exception:  # noqa: BLE001 - housekeeping must never affect the app
                 logger.warning("Job database care failed", exc_info=True)
             finally:
@@ -184,6 +231,8 @@ def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[
                 root.after(POLL_MS, collect)
                 return
             report(found, outcomes)
+            for outcome in user_outcomes:
+                report_user_data(outcome)
 
         try:
             get_thread_registry().spawn(
