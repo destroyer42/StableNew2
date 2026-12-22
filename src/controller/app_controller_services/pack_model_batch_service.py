@@ -324,7 +324,10 @@ def admitted(records: Iterable[Any]) -> tuple[tuple[Any, ...], tuple[str, ...]]:
     for record in records:
         try:
             require_execution_admission(record)
-        except Exception as exc:  # noqa: BLE001 - the refusal is shown and the other jobs still queue
+        except (
+            ValueError,
+            RuntimeError,
+        ) as exc:  # every admission refusal; the other jobs still queue
             refused.append(str(exc).replace(" Nothing was queued.", "") or type(exc).__name__)
         else:
             kept.append(record)
@@ -382,11 +385,11 @@ def compile_cells(
                     cells.append(replace(cell, problem="The pack has no prompts."))
                     continue
                 compiled = tuple(compile_entries(entries))
+                records, refused = admitted(compiled)
             except Exception as exc:  # noqa: BLE001 - one cell's refusal is shown and the rest still plan
                 log.info("[batch] %s / %s did not compile: %s", source.pack_id, model, exc)
                 cells.append(replace(cell, problem=str(exc) or type(exc).__name__))
                 continue
-            records, refused = admitted(compiled)
             cells.append(
                 replace(
                     cell,
