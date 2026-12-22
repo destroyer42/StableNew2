@@ -234,4 +234,19 @@ class ContinueManyDialog(tk.Toplevel):
         )
 
 
-__all__ = ["ContinueManyDialog", "plan_text"]
+def open_continue_many(tab: Any, job_ids: Sequence[str]) -> ContinueManyDialog:
+    """The window over the Video Workflow tab's own Storyboard service; what was queued goes to its status line."""
+
+    def queued(result: ManyResult) -> None:
+        left = f" {len(result.refused)} not queued." if result.refused else ""
+        tab.status_var.set(f"Continued clips: {_jobs(len(result.job_ids))} queued.{left}")
+
+    return ContinueManyDialog(
+        tab,
+        job_ids,
+        service=lambda: tab.app_controller.get_video_workflow_controller().storyboards,
+        on_queued=queued,
+    )
+
+
+__all__ = ["ContinueManyDialog", "open_continue_many", "plan_text"]

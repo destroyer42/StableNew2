@@ -4,7 +4,9 @@ jobs. Fake jobs and small PNGs; no GPU, Comfy process, FFmpeg or network."""
 from __future__ import annotations
 
 import itertools
+import tkinter as tk
 from pathlib import Path
+from tkinter import ttk
 from types import SimpleNamespace
 from typing import Any
 
@@ -16,7 +18,7 @@ from src.controller import continue_clips
 from src.controller.continue_clips import ManyChoices, plan_continuations, queue_continuations
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
-from src.gui.views.video_workflow_continue_many_v2 import ContinueManyDialog
+from src.gui.views.video_workflow_continue_many_v2 import ContinueManyDialog, open_continue_many
 from src.gui.views.video_workflow_recent_outputs_panel_v2 import WorkflowRecentOutputsPanel
 from src.queue.job_model import JobStatus
 from src.video.sequence_ledger import sha256_of
@@ -228,3 +230,20 @@ def test_several_rows_can_be_selected_with_the_keyboard(tk_root, tmp_path) -> No
 
     assert asked == [(one, two), (one, two, three)]
     panel.destroy()
+
+
+@pytest.mark.gui
+def test_the_tab_opens_the_window_on_its_own_service(tk_root, env) -> None:
+    service, _queued = env.service("pc")
+    tab = ttk.Frame(tk_root)
+    tab.status_var = tk.StringVar(tk_root)
+    tab.app_controller = SimpleNamespace(
+        get_video_workflow_controller=lambda: SimpleNamespace(storyboards=service)
+    )
+
+    dialog = open_continue_many(tab, env.clips)
+    assert _pump_until(tk_root, lambda: dialog.plan is not None)
+    dialog.queue()
+
+    assert _pump_until(tk_root, lambda: "2 jobs queued" in tab.status_var.get())
+    tab.destroy()

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import threading
 import tkinter as tk
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -75,7 +75,6 @@ from src.gui.views.video_workflow_cards_v2 import (
     build_source_card,
     build_variants_card,
 )
-from src.gui.views.video_workflow_continue_many_v2 import ContinueManyDialog
 from src.gui.views.video_workflow_continue_v2 import (
     ContinueClipHost,
     ContinueClipPanel,
@@ -3062,19 +3061,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.submission_notice.clear()
         self.continue_panel.clear("Reading the clip...")
         self.continue_host.open(job_id)
-
-    def open_continue_many(self, job_ids: Sequence[str]) -> None:
-        """Continue several finished clips: one window with the choices and the plan (PC-CATCH-UP-1)."""
-
-        ContinueManyDialog(
-            self,
-            job_ids,
-            service=lambda: self.app_controller.get_video_workflow_controller().storyboards,
-            on_queued=lambda result: self.status_var.set(
-                f"Queued {len(result.job_ids)} continuations."
-                + (f" {len(result.refused)} not queued." if result.refused else "")
-            ),
-        )
 
     def _on_continue_frame(self, path: str) -> None:
         self._write_source(path, origin="the clip's chosen frame")

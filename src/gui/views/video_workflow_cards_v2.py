@@ -27,6 +27,7 @@ from src.gui.views.clip_row_recipes_v2 import ShotRecipeSupport
 from src.gui.views.video_eval_panel_v2 import VideoEvalPanel
 from src.gui.views.video_workflow_align_card_v2 import AlignCard
 from src.gui.views.video_workflow_alignment_host import AlignmentHost
+from src.gui.views.video_workflow_continue_many_v2 import open_continue_many
 from src.gui.views.video_workflow_driver_card_v2 import build_driver_row, build_driver_tools
 from src.gui.views.video_workflow_evaluate_view_v2 import VideoWorkflowEvaluateView
 from src.gui.views.video_workflow_experiment_panel_v2 import WorkflowExperimentPanel
@@ -237,7 +238,7 @@ def build_media_column(tab: Any, right: ttk.Frame) -> None:
             "on_library_changed": tab._refresh_motion_library,
             "continue_in_storyboard": tab._continue_output_in_storyboard,
             "continue_clip": lambda output: tab.open_continue(output.job_id),
-            "continue_clips": tab.open_continue_many,
+            "continue_clips": lambda job_ids: open_continue_many(tab, job_ids),
             "rerun_with_tweaks": lambda output: tab.open_rerun(output.job_id),
         },
     )
