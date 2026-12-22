@@ -92,7 +92,7 @@ def test_an_admitted_fix_batch_is_listed_and_asked_again(phone, gateway) -> None
     hook(phone, "flow.check").click()
     for step in ("prepare", "confirm"):
         records = wait_for(
-            lambda: len(batch.fixes(gateway, step)) == 2 and batch.fixes(gateway, step),
+            lambda step=step: len(batch.fixes(gateway, step)) == 2 and batch.fixes(gateway, step),
             what=f"2 {step}s",
             page=phone,
         )
