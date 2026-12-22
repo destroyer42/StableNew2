@@ -9,7 +9,6 @@ from types import SimpleNamespace
 
 import pytest
 
-
 DEFAULT_TXT2IMG_CFG = {
     "model": "sd_xl_base_1.0",
     "vae": "sdxl_vae.safetensors",

@@ -8,7 +8,6 @@ import tkinter as tk
 
 from src.gui.main_window_v2 import MainWindowV2
 
-
 ENTRYPOINT_GUI_CLASS = MainWindowV2
 
 # Backfill module alias expected by legacy tests that patch TkDialog dialogs.
