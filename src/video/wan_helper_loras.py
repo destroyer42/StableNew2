@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS, WanHelperFile, WanHelperLora
+from src.video.comfy_dependency_probe import unlisted_lora_names
 from src.video.motion_source_preparation import sha256_file
 from src.video.workflow_catalog_comfy_048 import COMFY_048_VERSIONS
 from src.video.workflow_catalog_wan_a14b import (
@@ -329,18 +330,8 @@ def unlisted_helper_files(frozen: Any, object_info: Mapping[str, Any]) -> tuple[
 
     if not frozen:
         return ()
-    loader = (object_info or {}).get(_LOADER) or {}
-    entry = ((loader.get("input") or {}).get("required") or {}).get("lora_name") or []
-    offered: Any = entry[0] if entry else []
-    if offered == "COMBO" and len(entry) > 1:
-        offered = (entry[1] or {}).get("options") or []
-    names = set(offered) if isinstance(offered, (list, tuple)) else set()
-    return tuple(
-        item["name"]
-        for slot in frozen
-        for item in slot.get("files", {}).values()
-        if item["name"] not in names
-    )
+    names = (item["name"] for slot in frozen for item in slot.get("files", {}).values())
+    return unlisted_lora_names(names, object_info)
 
 
 __all__ = [

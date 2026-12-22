@@ -31,6 +31,7 @@ from src.image_backends.forge_klein_lora import (
     classify_lora_fit,
     normalize_evidence_value,
 )
+from src.video.comfy_dependency_probe import unlisted_lora_names
 from src.video.motion_source_preparation import sha256_file
 
 LTX_LORAS_KEY: Final = "ltx_loras"
@@ -458,13 +459,7 @@ def unlisted_ltx_lora_files(frozen: Any, object_info: Mapping[str, Any]) -> tupl
 
     if not frozen:
         return ()
-    loader = (object_info or {}).get(_LOADER) or {}
-    entry = ((loader.get("input") or {}).get("required") or {}).get("lora_name") or []
-    offered: Any = entry[0] if entry else []
-    if offered == "COMBO" and len(entry) > 1:
-        offered = (entry[1] or {}).get("options") or []
-    names = set(offered) if isinstance(offered, (list, tuple)) else set()
-    return tuple(slot["name"] for slot in frozen if slot["name"] not in names)
+    return unlisted_lora_names((slot["name"] for slot in frozen), object_info)
 
 
 __all__ = [
