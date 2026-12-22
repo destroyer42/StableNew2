@@ -83,16 +83,16 @@ def test_the_frozen_id_decides_for_a_live_and_for_a_persisted_job(backend_id, ex
     for each in (job, restored):
         assessment = classify_job(each)
         assert assessment.dependency is expected
-        assert assessment.held_by_webui_outage is (expected is not BackendDependency.INDEPENDENT_IMAGE)
+        assert assessment.held_by_webui_outage is (
+            expected is not BackendDependency.INDEPENDENT_IMAGE
+        )
         assert assessment.held_by_gpu_loss and not assessment.gpu_free
     if not backend_id:
         assert classify_job(job).webui_backend_id == "a1111_webui"
 
 
 def test_a_stage_the_backend_cannot_run_stays_held() -> None:
-    job = picture(
-        "p", stage_chain=[make_stage_config("txt2img"), make_stage_config("adetailer")]
-    )
+    job = picture("p", stage_chain=[make_stage_config("txt2img"), make_stage_config("adetailer")])
     assert classify_job(job).dependency is BackendDependency.UNRESOLVED
 
 
@@ -101,7 +101,9 @@ def test_independence_matches_the_registered_backends() -> None:
     for backend_id in registry.list_backend_ids():
         capabilities = registry.get(backend_id).capabilities
         chain = [make_stage_config(stage) for stage in capabilities.stage_types]
-        independent = not classify_job(picture("p", backend_id, stage_chain=chain)).held_by_webui_outage
+        independent = not classify_job(
+            picture("p", backend_id, stage_chain=chain)
+        ).held_by_webui_outage
         assert independent is (capabilities.runtime_family != RUNTIME_FAMILY_WEBUI), backend_id
 
 
