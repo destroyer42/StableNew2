@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -32,6 +33,16 @@ SETTLED_S = 10.0
 MAX_OPEN = 200
 _ENDED = frozenset({"completed", "failed", "cancelled"})
 _CHUNK = 500
+#: What reading the queue, the inbox or the file can raise. A notification must not cost the PC status.
+_UNREADABLE = (
+    sqlite3.Error,
+    OSError,
+    RuntimeError,
+    ValueError,
+    LookupError,
+    TypeError,
+    AttributeError,
+)
 log = logging.getLogger(__name__)
 
 
@@ -104,7 +115,7 @@ class RunWatch:
         try:
             with self._lock:
                 self._look()
-        except Exception:  # noqa: BLE001 - a notification must not cost the PC status
+        except _UNREADABLE:
             log.warning("The finished runs could not be read", exc_info=True)
         if not self._finished_at:
             return None
@@ -146,7 +157,7 @@ def _inbox_waits(app: Any, key: str) -> bool:
 def build_run_watch(app: Any, queue: Any, folder: Path) -> Callable[[], dict[str, Any] | None]:
     """A watch on the application's own job service; without one, nothing is ever reported."""
 
-    service = getattr(app, "job_service", None)
+    service: Any = getattr(app, "job_service", None)
     if queue is None or not callable(getattr(service, "register_callback", None)):
         return lambda: None
     watch = RunWatch(

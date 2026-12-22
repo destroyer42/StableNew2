@@ -10,8 +10,8 @@ from .deploy_inbox import DeployInbox
 from .media import MediaStore
 from .motion_store import MotionStore
 from .phone_app import build_phone_app
-from .push_events import PushEvents
 from .push_crypto import KEY_FILE, VapidKey
+from .push_events import PushEvents
 from .push_sender import PushSender, Transport, post
 from .push_store import PushStore
 from .rating_store import RatingStore

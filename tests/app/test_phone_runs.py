@@ -132,7 +132,11 @@ def test_a_damaged_file_and_a_failing_database_harm_nothing(bench) -> None:
     bench.path.write_text("[", encoding="utf-8")
     bench.start()
     bench.submit("a")
-    bench.watch._ends = lambda _ids: 1 / 0
+
+    def locked(_ids: list[str]) -> dict[str, tuple[str, str]]:
+        raise sqlite3.OperationalError("database is locked")
+
+    bench.watch._ends = locked
     assert not bench.told() and bench.member is None
 
 
