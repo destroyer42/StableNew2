@@ -16,6 +16,7 @@ from src.gui.tooltip import attach_tooltip
 from src.gui.widgets.lora_keyword_dialog import LoRAKeywordDialog
 from src.gui_v2.lora_authoring_view import project_selected_lora
 from src.gui_v2.lora_browser import menu_loras, target_profile, visible_resource
+from src.image_backends.lora_weight_range import lora_weight_range
 from src.image_backends.model_policy import ModelPolicy
 from src.utils.lora_keyword_detector import LoRAMetadata
 from src.utils.lora_scanner import LoRAResource, LoRAScanner, get_lora_scanner
@@ -31,7 +32,6 @@ class LoRAPickerPanel(ttk.Frame):
     NAME_WRAP_LENGTH = 280
     COMBO_MIN_WIDTH = 180
     CONTROL_ROW_MIN_WIDTH = 220
-    SLIDER_MAX = 1.5
     SLIDER_RESOLUTION = 0.01
     WAITING_STATUS = (
         "Waiting for startup to finish; the LoRA scan starts shortly. Saved choices retained."
@@ -77,6 +77,7 @@ class LoRAPickerPanel(ttk.Frame):
         self._keyword_dialog: LoRAKeywordDialog | None = None
         self._policy: ModelPolicy | None = None
         self._model_name = ""
+        self._lora_family = ""  # picks the weight range; "" is the general range
         self._asset_snapshot = AssetRegistrySnapshot(())
 
         self._build_ui()
@@ -292,10 +293,11 @@ class LoRAPickerPanel(ttk.Frame):
                 self.on_change_callback()
             self._notify_selection()
 
+        low, high = self._slider_range(strength)
         slider = cast(Any, EnhancedSlider)(
             controls_row,
-            from_=0.0,
-            to=self.SLIDER_MAX,
+            from_=low,
+            to=high,
             variable=strength_var,
             resolution=self.SLIDER_RESOLUTION,
             command=on_strength_change,
@@ -597,10 +599,31 @@ class LoRAPickerPanel(ttk.Frame):
             )
         self.set_annotations(self._annotations)
 
+    def weight_range(self) -> tuple[float, float]:
+        """The weights the chosen family's rules allow."""
+
+        return lora_weight_range(self._lora_family)
+
+    def _slider_range(self, value: float) -> tuple[float, float]:
+        # A stored weight outside the range stays reachable: the slider never rewrites what was saved.
+        low, high = self.weight_range()
+        return min(low, value), max(high, value)
+
+    def set_lora_family(self, family: str) -> None:
+        """Re-range every slider for ``family``; chosen weights are left as they are."""
+
+        self._lora_family = str(family or "")
+        for name, variable, _ in self._lora_entries:
+            low, high = self._slider_range(variable.get())
+            cast(Any, self._entry_widgets[name]["strength_slider"]).slider.configure(
+                from_=low, to=high
+            )
+
     def set_model_policy(self, policy: ModelPolicy | None, model_name: str = "") -> None:
         changed = (policy, model_name) != (self._policy, self._model_name)
         self._policy = policy
         self._model_name = model_name
+        self.set_lora_family(policy.family if policy else "")
         if changed:
             self._refresh_visible_lora_names()
         self._refresh_selected_projection()

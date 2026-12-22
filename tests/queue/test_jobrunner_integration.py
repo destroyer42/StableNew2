@@ -87,8 +87,8 @@ def test_run_once_cancel_and_return_does_not_requeue_work_that_already_ran() -> 
     """The callable finished a stage and produced output before the stop request was honoured.
 
     Cancel and Return used to put that job back in the queue (discarding the output and generating it again). A job
-    whose dispatch is not provably absent is cancelled instead, never requeued (accepted policy,
-    PR-RUNTIME-QUEUE-TRANSITION-ATOMICITY; the full matrix is in ``test_cancel_return_dispatch_certainty.py``).
+    that already succeeded with output keeps its result instead, and is never requeued (CANCEL-BY-JOB; the full
+    matrix is in ``test_cancel_return_dispatch_certainty.py``).
     """
 
     queue = JobQueue()
@@ -112,9 +112,9 @@ def test_run_once_cancel_and_return_does_not_requeue_work_that_already_ran() -> 
 
     assert result is not None
     assert calls == ["return-job"]  # generated once, never submitted again
-    assert job.status == JobStatus.CANCELLED
+    assert job.status == JobStatus.COMPLETED
     assert job.execution_metadata.return_to_queue_count == 0
-    assert job.error_envelope is not None and job.error_envelope.context["action_required"] is True
+    assert job.error_envelope is None
     assert queue.claim_next_job() is None
 
 

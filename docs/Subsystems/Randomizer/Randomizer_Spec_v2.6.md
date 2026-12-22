@@ -61,14 +61,8 @@ before the final prompt text is frozen into NJR-backed work.
 
 ### 2.3 GUI participation
 
-GUI surfaces may collect randomizer settings and display summaries, but they do
-not own variant calculation.
-
-Relevant GUI and adapter layers:
-
-- `src/gui/randomizer_panel_v2.py`
-- `src/gui/panels_v2/randomizer_panel_v2.py`
-- `src/gui_v2/adapters/randomizer_adapter_v2.py`
+No GUI panel edits randomizer settings: the old panel was never shown in the live window and was removed. Settings come
+from the loaded configuration or the prompt pack. A GUI surface must not own variant calculation.
 
 ## 3. Canonical Invariants
 

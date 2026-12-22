@@ -31,7 +31,11 @@ from src.utils.settings_storage import SETTINGS_FILENAME, resolve_settings_dir
 from src.utils.thread_registry import get_thread_registry
 from src.video.clip_finishing import FINISHING_KEY
 from src.video.comfy_api_client import ComfyApiClient
-from src.video.comfy_dependency_probe import ComfyDependencyProbe, missing_dependency_message
+from src.video.comfy_dependency_probe import (
+    ComfyDependencyProbe,
+    missing_dependency_message,
+    use_listed_lora_names,
+)
 from src.video.comfy_finishing_passes import RELAYVSR_PASS, requested_node_refusal
 from src.video.comfy_finishing_stage import (
     ComfyFinishingSteps,
@@ -84,10 +88,7 @@ from src.video.managed_comfy_runtime import (
 from src.video.motion_alignment_preparation import verify_aligned_dispatch
 from src.video.owned_comfy_nodes import OWNED_NODE_KIND
 from src.video.runtime_version_check import runtime_version_warning
-from src.video.seedvr2_upscale import (
-    upscale_node_issues,
-    upscale_refusal,
-)
+from src.video.seedvr2_upscale import upscale_node_issues, upscale_refusal
 from src.video.stage_timings import stage_timings_provenance
 from src.video.video_5b_translator import (
     uses_5b_contract,
@@ -112,9 +113,7 @@ from src.video.video_backend_types import (
     VideoExecutionRequest,
     VideoExecutionResult,
 )
-from src.video.video_interpolation import (
-    normalize_interpolation_request,
-)
+from src.video.video_interpolation import normalize_interpolation_request
 from src.video.wan_helper_loras import (
     HELPER_LORAS_KEY,
     helper_file_issues,
@@ -1631,7 +1630,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 "inputs": normalized_inputs,
             }
 
-        return prompt
+        return use_listed_lora_names(prompt, info)
 
     @staticmethod
     def _verify_driving_video_source(raw_value: Any, expected_sha256: str) -> None:

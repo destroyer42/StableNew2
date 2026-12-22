@@ -423,11 +423,11 @@ def test_owned_webui_recovery_is_not_attempted_under_a_gpu_quarantine(incident_f
 )
 def test_ordinary_failures_never_establish_a_confirmed_loss(incident_factory, failure, host_state, probes):
     incident = incident_factory(failure=failure, host_state=host_state, lose_on_first_post=False)
-    ids = incident.submit(6)
+    ids = incident.submit(2)  # below three in a row, where the engine failure brake holds the rest
     incident.drain_until_quiet()
     assert not incident.queue.is_gpu_quarantined()
-    assert len(incident.posts) == 6 and incident.statuses(ids) == ["failed"] * 6  # pre-existing behavior
-    assert incident.host.probes == probes * 6
+    assert len(incident.posts) == 2 and incident.statuses(ids) == ["failed"] * 2  # pre-existing behavior
+    assert incident.host.probes == probes * 2
     assert incident.gpu.snapshot()["status"] == "clear"
 
 

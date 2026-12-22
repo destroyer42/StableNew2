@@ -31,28 +31,6 @@ class StableNewGUI(MainWindowV2):
         kwargs.pop("title", None)
         super().__init__(*args, **kwargs)
         try:
-            from src.gui.pipeline_panel_v2 import PipelinePanelV2
-
-            self.pipeline_panel_v2 = PipelinePanelV2(
-                self.root,
-                controller=getattr(self, "app_controller", None),
-                app_state=getattr(self, "app_state", None),
-                theme=getattr(self, "theme", None),
-                config_manager=getattr(self, "config_service", None),
-            )
-        except Exception:
-            pass
-        try:
-            from src.gui.randomizer_panel_v2 import RandomizerPanelV2
-
-            panel = object.__new__(RandomizerPanelV2)
-            panel.controller = getattr(self, "pipeline_controller", None)
-            panel.app_state = getattr(self, "app_state", None)
-            panel.theme = getattr(self, "theme", None)
-            self.randomizer_panel_v2 = panel
-        except Exception:
-            pass
-        try:
             from src.gui.preview_panel_v2 import PreviewPanelV2
 
             self.preview_panel_v2 = PreviewPanelV2(

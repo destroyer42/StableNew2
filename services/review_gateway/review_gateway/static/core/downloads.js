@@ -5,7 +5,7 @@
 
 import { bus } from "./bus.js";
 import { membersOf } from "./groups.js";
-import { mediaPath, mediaUrl } from "./media.js";
+import { mediaUrl } from "./media.js";
 import { WORKER_MS, readDownload, setSavedClips, toWorker } from "./media-cache.js";
 import { QUEUE_KEY, isRequest, readList } from "./outbox.js";
 import { readPages } from "./pages.js";
@@ -191,18 +191,6 @@ async function goOn() {
   for (const { id } of list) if (stateOf(id).state === "stopped") await resume(id);
 }
 
-// The send list ran empty: the runs this phone has decided to the end may go.
-async function afterSending() {
-  const decided = [];
-  for (const download of list) {
-    const record = await readDownload(download.id);
-    const marks = new Set(record?.decided);
-    const members = record?.entries.flatMap(({ item }) => membersOf(item)) || [];
-    if (members.every((item) => !needsReview(item) || marks.has(mediaPath(item)))) decided.push(download);
-  }
-  await settleAll(decided);
-}
-
 let settling = 0;
 let known = Promise.resolve();
 export const whenKnown = () => known; // the worker has said once what is downloaded
@@ -217,7 +205,8 @@ export function openDownloads() {
   bus.on("unsent:changed", () => {
     clearTimeout(settling);
     if (!list.length || readList(QUEUE_KEY).length) return;
-    settling = setTimeout(() => afterSending().catch((error) => console.warn("downloaded runs", error)), SETTLE_MS);
+    // Each is read again: the phone's marks can be behind (a late answer says "to review" again), the gateway is not.
+    settling = setTimeout(() => settleAll([...list]), SETTLE_MS);
   });
   bus.on("session:lost", () => reread()); // a 401 took them too
 }

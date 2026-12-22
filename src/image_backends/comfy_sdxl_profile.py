@@ -31,6 +31,7 @@ from src.image_backends.comfy_sdxl_mapping import (
 from src.image_backends.comfy_sdxl_prompts import SdxlPrompts, resolve_sdxl_prompts
 from src.image_backends.forge_klein_profile import KleinProfileError
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
+from src.pipeline.config_contract_v26 import extract_adaptive_refinement_intent
 
 SDXL_COMFY_GRAPH_ID = "sdxl_t2i"
 SDXL_COMFY_GRAPH_VERSION = "1.0.0"
@@ -167,6 +168,28 @@ def validate_sdxl_comfy_config(config: Mapping[str, Any]) -> None:
         )
 
 
+def unapplied_settings(njr: Any) -> list[str]:
+    """Switched-on settings that would change the prompt but that this leg does not apply, named for the operator.
+
+    Only a new job is checked (not the plan of a queued one). Aesthetic settings count when enabled; adaptive refinement
+    counts in ``full`` mode, the one mode whose policy writes a prompt patch.
+    """
+
+    config = getattr(njr, "config", None) or {}
+    found: list[str] = []
+    for section in _sections(config):
+        aesthetic = section.get("aesthetic")
+        if (isinstance(aesthetic, Mapping) and aesthetic.get("enabled")) or section.get(
+            "aesthetic_enabled"
+        ):
+            found.append("aesthetic settings")
+    for source in (getattr(njr, "intent_config", None), config):
+        intent = extract_adaptive_refinement_intent(source or {})
+        if intent.get("enabled") and intent.get("mode") == "full":
+            found.append("adaptive refinement in full mode (its prompt patch)")
+    return list(dict.fromkeys(found))
+
+
 def require_sdxl_checkpoint(model_name: Any, family_lookup: FamilyLookup | None = None) -> None:
     """Admit only a registry-classified SDXL checkpoint; refuse every other model with a precise reason."""
 
@@ -259,6 +282,13 @@ def validate_sdxl_comfy_njr(
             f"SDXL on the ComfyUI image backend takes no input images; {SWITCH_HINT}."
         )
     validate_sdxl_comfy_config(getattr(njr, "config", None) or {})
+    ignored = unapplied_settings(njr)
+    if ignored:
+        raise SdxlComfyError(
+            "SDXL on the ComfyUI image backend does not apply: "
+            + "; ".join(ignored)
+            + ". Switch it off to run this work on ComfyUI."
+        )
     if getattr(njr, "images_per_prompt", None) not in (None, 0, 1):
         raise SdxlComfyError("SDXL on the ComfyUI image backend generates one image per job")
     try:
@@ -486,6 +516,7 @@ __all__ = [
     "is_sdxl_comfy_selection",
     "require_sdxl_checkpoint",
     "resolve_sdxl_comfy_plan",
+    "unapplied_settings",
     "unsupported_features",
     "validate_sdxl_comfy_config",
     "validate_sdxl_comfy_njr",

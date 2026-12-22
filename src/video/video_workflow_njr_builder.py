@@ -87,6 +87,7 @@ from src.video.seedvr2_upscale import (
     upscale_size_issue,
     upscale_warning,
 )
+from src.video.setting_block import SettingBlock
 from src.video.video_admission_contract import freeze_video_contract
 from src.video.video_execution_resolver import VIDEO_EXECUTION_KEY
 from src.video.video_interpolation import (
@@ -165,6 +166,11 @@ _VALID_CAMERA_PRESETS = {
 
 HASH_CHUNK_BYTES = 1024 * 1024
 
+#: The names each nested form block is read by (:class:`SettingBlock`).
+CAMERA_INTENT_SETTINGS = ("preset", "strength")
+CONTROLNET_SETTINGS = ("model", "weight", "guidance_start", "guidance_end")
+DEPTH_INPUT_SETTINGS = ("mode", "path", "upload_path")
+
 
 def sha256_file(path: str | Path) -> str:
     """Standard SHA-256 of a file, read in bounded chunks (a driving video can be large)."""
@@ -214,7 +220,7 @@ def _parse_float(
 
 
 def _normalize_camera_intent(form_data: Mapping[str, Any]) -> dict[str, Any]:
-    payload = _mapping_dict(form_data.get("camera_intent"))
+    payload = SettingBlock(form_data.get("camera_intent"), CAMERA_INTENT_SETTINGS)
     preset = (
         str(payload.get("preset") or form_data.get("camera_preset") or "none").strip().lower()
         or "none"
@@ -230,7 +236,7 @@ def _normalize_camera_intent(form_data: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _normalize_controlnet(form_data: Mapping[str, Any]) -> dict[str, Any]:
-    payload = _mapping_dict(form_data.get("controlnet"))
+    payload = SettingBlock(form_data.get("controlnet"), CONTROLNET_SETTINGS)
     model = (
         str(payload.get("model") or form_data.get("controlnet_model") or "depth").strip() or "depth"
     )
@@ -262,7 +268,7 @@ def _normalize_controlnet(form_data: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _normalize_depth_input(form_data: Mapping[str, Any]) -> dict[str, Any]:
-    payload = _mapping_dict(form_data.get("depth_input"))
+    payload = SettingBlock(form_data.get("depth_input"), DEPTH_INPUT_SETTINGS)
     mode = (
         str(payload.get("mode") or form_data.get("depth_mode") or "none").strip().lower() or "none"
     )

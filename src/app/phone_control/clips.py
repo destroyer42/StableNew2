@@ -27,6 +27,7 @@ from typing import Any, Final
 
 from src.app.phone_control import (
     clip_again,
+    clip_end,
     clip_files,
     clip_helpers,
     clip_ltx_lora,
@@ -79,6 +80,7 @@ from src.app.review_gateway_protocol import ActionInput, ActionRequest, scrub_te
 from src.app.site_media_files import SiteOutputError
 from src.app.site_phone_continue import (
     ContinueNeedsPrompt,
+    ToPicture,
     compile_continuation,
     phone_storyboard_service,
     published_clip_job,
@@ -91,8 +93,9 @@ from src.controller.continue_clip import (
 )
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.take_again import TAKE_CHANGE_KEYS, TakeAgainRefused, take_change
-from src.pipeline.policy_warnings import SURFACE_PHONE
+from src.pipeline.policy_warnings import SURFACE_PHONE, PolicyWarning
 from src.state.output_routing import OUTPUT_ROUTE_REPROCESS
+from src.video.driver_intent import DEFAULT_BETWEEN_PROMPT
 from src.video.finishing_controls import (
     DEFAULT_DEFLICKER,
     DEFAULT_SMOOTH_FACTOR,
@@ -157,11 +160,12 @@ from src.video.workflow_tasks import (
     FIELD_SEED,
     FIELD_SMOOTH,
     TASK_ANIMATE,
+    TASK_BETWEEN,
     choose_workflow,
     reconcile,
     suggest_settings,
 )
-from src.video.workflow_warnings import accepted_workflow_warnings
+from src.video.workflow_warnings import accepted_workflow_warnings, end_frame_crop_warning
 
 _IMAGE_SUFFIXES: Final = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 _VIDEO_SUFFIXES: Final = frozenset({".mp4", ".webm"})
@@ -176,19 +180,20 @@ def _animate_form(
     values: Mapping[str, Any],
     seed: int,
     prompt: str,
+    end: Path | None = None,
 ) -> tuple[dict[str, Any], int, str]:
     """``(the form the tab would submit, its frames, the motion phrase)``.
 
     The same suggestions, preset overlay, pins and motion-intent record as ``VideoWorkflowTabFrameV2``: a value the
-    phone set is the operator's own, anything else is what the engine or the preset suggests.
+    phone set is the operator's own, anything else is what the engine or the preset suggests. With ``end`` it is the
+    form of the PC's "Start & end image", which has no preset and no motion words.
     """
 
     record, policy = engine.record, engine.policy
+    task = TASK_ANIMATE if end is None else TASK_BETWEEN
     preset_id = str(values.get("preset") or NO_PRESET_ID)
-    suggestions = suggest_settings(
-        TASK_ANIMATE, record, rife_available=find_rife_executable() is not None
-    )
-    overlay, _notes = intent_suggestions(TASK_ANIMATE, preset_id, record)
+    suggestions = suggest_settings(task, record, rife_available=find_rife_executable() is not None)
+    overlay, _notes = intent_suggestions(task, preset_id, record)
     suggestions.update(overlay)
     pinned = {
         field
@@ -214,12 +219,19 @@ def _animate_form(
     phrase = str(values["motion"] if "motion" in values else filled.get(FIELD_MOTION_PHRASE, ""))
     smooth = bool(values.get("smooth", True))  # SMOOTH-DEFAULT: only an explicit off turns it off
     basis = {field: item.reason for field, item in suggestions.items()}
-    automatic = choose_workflow(TASK_ANIMATE, records)
+    automatic = choose_workflow(task, records)
     if automatic is not None and automatic.workflow_id == engine.workflow_id:
         basis[FIELD_ENGINE] = automatic.reason
+        if (
+            end is not None
+        ):  # the phone must name the engine to end on a picture; the PC's own pick is no edit
+            pinned.discard(FIELD_ENGINE)
     basis = {field: "Your choice." if field in pinned else why for field, why in basis.items()}
     if FIELD_ENGINE in pinned or FIELD_ENGINE not in basis:
         basis[FIELD_ENGINE] = "Your choice."
+    if end is not None and not prompt:  # the PC form's own default for an empty box
+        prompt = DEFAULT_BETWEEN_PROMPT
+        basis["prompt"] = "The prompt box was empty: the default was sent."
     preset = preset_by_id(preset_id)
     modified = preset is not None and preset_is_modified(
         preset,
@@ -230,7 +242,7 @@ def _animate_form(
     form: dict[str, Any] = {
         "workflow_id": engine.workflow_id,
         "workflow_version": engine.spec.workflow_version,
-        "end_anchor_path": "",
+        "end_anchor_path": "" if end is None else str(end),
         "mid_anchor_paths": [],
         "prompt": compose_prompt(prompt, phrase),
         "negative_prompt": str(values.get("negative") or ""),
@@ -246,7 +258,7 @@ def _animate_form(
         "frame_count": frames,
         "seed": str(seed),
         MOTION_INTENT_FIELD: motion_intent_record(
-            intent=TASK_ANIMATE,
+            intent=task,
             preset=preset,
             preset_modified=modified,
             motion_phrase=phrase,
@@ -315,6 +327,15 @@ def make_clip(
         raise ActionRefused("setting_invalid")
     policy = engine.policy
     given = asked
+    asked, end_pick = clip_end.split(asked)  # PHONE-END-PICTURE: a published picture, never a path
+    ending = engine in catalog.ending
+    if end_pick and not ending:
+        raise clip_end.refused("make_video", SETTINGS_VERSION, clip_end.NO_END)
+    end = end_sha = None
+    if ending:
+        end, end_sha = clip_end.resolve(
+            context, end_pick, action="make_video", version=SETTINGS_VERSION
+        )
     asked, slots = clip_helpers.split(asked)
     asked, ltx_slots = clip_ltx_lora.split(asked)  # VIDEO-LORA-LTX25-PHONE
     asked, file_picks = clip_files.split(
@@ -323,7 +344,7 @@ def make_clip(
     values, clamped = checked(
         "make_video",
         make_video_set(
-            catalog.engines,
+            (*catalog.engines, engine) if ending else catalog.engines,
             default.workflow_id,
             policy.seconds(policy.minimum),
             policy.seconds(policy.maximum),
@@ -337,10 +358,11 @@ def make_clip(
         clip_seed = explicit = min(values["seed"], SEED_MAX - 1)
         values["seed"] = explicit
     words = str(values.get("prompt") or text)
-    prompt = words or _image_prompt(context, path)
-    if not prompt:
+    prompt = words or ("" if ending else _image_prompt(context, path))
+    if not prompt and not ending:
         raise ActionRefused("prompt_required")
-    form, frames, phrase = _animate_form(catalog.records, engine, values, clip_seed, prompt)
+    used = {k: v for k, v in values.items() if not (ending and k in ("preset", "motion"))}
+    form, frames, phrase = _animate_form(catalog.records, engine, used, clip_seed, prompt, end)
     helpers = (
         []
         if slots is None
@@ -360,11 +382,17 @@ def make_clip(
         form["operator_controls"] = files
     assert context.output_root is not None  # default_engine
     built, require_current = build_phone_clip(
-        context.output_root, path, digest, engine.spec, form, batch=batch
+        context.output_root, path, digest, engine.spec, form, batch=batch, end_digest=end_sha
     )
     record = built.njr
     shown, was = _make_shown(default, engine, values, frames, clamped)
     _unread_negative(engine.spec, values, was)
+    if ending:
+        for key in ("preset", "motion"):  # the PC's start and end form has neither
+            if values.get(key) not in (None, "", NO_PRESET_ID):
+                was[key] = (was[key][0], "not_applied")
+        values["end_picture"] = shown["end_picture"] = clip_end.SHOWN
+        was["end_picture"] = ("none", "")
     if helpers:
         values["helpers"] = shown["helpers"] = clip_helpers.text(helpers)
         was["helpers"] = (clip_helpers.NO_HELPER, "")
@@ -382,6 +410,7 @@ def make_clip(
         str(values.get("preset") or NO_PRESET_ID),
         "" if explicit is None else str(explicit),
         digest,
+        *(("end", end_sha) if end_sha else ()),
         *((str(helpers),) if helpers else ()),
         *(("ltx_lora", str(ltx)) if ltx else ()),
         *(("negative", str(values["negative"])) if values.get("negative") else ()),
@@ -399,13 +428,27 @@ def make_clip(
         values,
         shown,
         was,
-        accepted_workflow_warnings(engine.spec, opted_in=True) if opted else (),
-        f"{engine.label}: a {frames}-frame clip from this image, "
+        (
+            *(accepted_workflow_warnings(engine.spec, opted_in=True) if opted else ()),
+            *(_end_crop(engine.spec, record) if ending else ()),
+        ),
+        f"{engine.label}: a {frames}-frame clip from this image"
+        f"{' to the end picture' if ending else ''}, "
         f"about {policy.seconds(frames):.1f} s at {policy.fps} fps.",
         engine.workflow_id,
         frames,
         policy.seconds(frames),
     )
+
+
+def _end_crop(spec: Any, record: Any) -> tuple[PolicyWarning, ...]:
+    """The PC's own warning when much of the end picture is cut off to fit the start picture's shape."""
+
+    end = record.extra_metadata["video_workflow"]["end_frame"]
+    size, target = end["source_dimensions"], end["target_dimensions"]
+    name = f"{spec.workflow_id}@{spec.workflow_version}"
+    crop = end_frame_crop_warning(name, size["width"], size["height"], target)
+    return () if crop is None else (crop,)
 
 
 def _make_video(
@@ -541,6 +584,7 @@ NOT_A_SINGLE_CLIP: Final = (
     "This clip is a Storyboard take, and Again with changes only remakes single clips. "
     "Use Continue clip to carry it on, or make a new clip from its picture."
 )
+NOT_WITH_END: Final = "A clip that ends on a picture follows no movement and takes no helper LoRAs."
 NO_VARIANTS_ACROSS_CLIPS: Final = (
     "Variants of one setting are offered for one clip at a time, not across many clips."
 )
@@ -873,13 +917,50 @@ def _rerun_shown(
 # -- Continue ----------------------------------------------------------------------------------------------------------
 
 
+def _ends(options: ActionInput) -> bool:
+    return bool(clip_end.split(dict(options.settings))[1])
+
+
+def _to_picture(
+    context: ControlContext, options: ActionInput, seconds: float | None, seed: int
+) -> ToPicture:
+    """PHONE-END-PICTURE: what makes the clip from the chosen frame to the end picture (the PC's "End on a picture...":
+    a clip of its own, on a start and end image engine)."""
+
+    catalog = engine_catalog()
+    default = default_engine(context, catalog)
+    asked = dict(options.settings)
+    if not catalog.ending:
+        raise ActionRefused("video_unavailable")
+    wanted = asked.get("workflow_id", catalog.ending[0].workflow_id)
+    if wanted not in {item.workflow_id for item in catalog.ending}:
+        raise clip_end.refused("continue_clip", SETTINGS_VERSION, clip_end.NO_END)
+    picked = clip_end.split(asked)[1]
+    clip_end.resolve(context, picked, action="continue_clip", version=SETTINGS_VERSION)
+
+    def make(frame: Path, digest: str, prompt: str, negative: str, own: float | None) -> Clip:
+        length = own if seconds is None else seconds
+        settings = {
+            **picked,
+            "workflow_id": wanted,
+            **({} if length is None else {"duration_seconds": length}),
+            **({"negative": negative} if negative else {}),
+        }
+        return make_clip(
+            context, catalog, default, frame, digest, seed, settings, SETTINGS_VERSION, text=prompt
+        )
+
+    return make
+
+
 def _continue_ask(
     options: ActionInput,
 ) -> tuple[ContinueAsk, float | None, frozenset[str], continue_motion.MotionAsk | None]:
     """``(the words, hand-off and helpers asked, the length in seconds, the keys moved to a bound, the movement of a
     motion-driven take or None)``."""
 
-    requested, slots = clip_helpers.split(dict(options.settings))
+    requested, slots = clip_helpers.split(clip_end.split(dict(options.settings))[0])
+    requested.pop("workflow_id", None) if _ends(options) else None
     # Taken out before the check: an emptied motion box means something, and the generic check drops empty text.
     words = {name: requested.pop(name) for name in WORD_LIMITS if name in requested}
     found = continue_set(length_entry(0.5, DURATION_MAX_SECONDS), version=SETTINGS_VERSION)
@@ -920,6 +1001,13 @@ def _continue_clip(
         ask, seconds, clamped, motion = _continue_ask(options)
     except continue_motion.MotionRefused as refusal:
         raise told(refusal) from refusal
+    onto = None
+    if _ends(options):
+        if options.batch is not None:
+            raise clip_end.refused("continue_clip", SETTINGS_VERSION, clip_end.ONE_CLIP)
+        if motion is not None or ask.helpers is not None:
+            raise ActionRefused("operation_unsupported", settings=shown(hint=NOT_WITH_END))
+        onto = _to_picture(context, options, seconds, seed)
     jobs = context.app
     service = phone_storyboard_service(context.repository, root, lambda: jobs.job_service)
     try:
@@ -935,6 +1023,7 @@ def _continue_clip(
             ask=ask,
             motion=motion,
             library=context.video,
+            onto=onto,
         )
     except ContinueNeedsPrompt as empty:
         asking = shown(empty.own, offer=empty.offer)
@@ -1001,7 +1090,7 @@ class ClipHandler(ControlHandler):
         # One ``engines`` section for each gateway: without helpers, with them, (PB-2) with Make clips as well, and
         # (PHONE-BATCH-MOTION) with a motion line for each picture.
         helpers, batch = clip_helpers.HELPERS_FEATURE, BATCH_FEATURE
-        lines, ltx = ITEM_MOTION_FEATURE, LTX_LORA_FEATURE
+        lines, ltx, end = ITEM_MOTION_FEATURE, LTX_LORA_FEATURE, clip_end.END_FEATURE
         return (
             SectionSource(lambda: (engines_section(),), build_every=60.0, without=helpers),
             SectionSource(
@@ -1028,6 +1117,16 @@ class ClipHandler(ControlHandler):
                 ),
                 build_every=60.0,
                 feature=ltx,
+                without=end,
+            ),
+            SectionSource(  # PHONE-END-PICTURE: the start and end image engines too
+                lambda: (
+                    engines_section(
+                        helpers=True, batch=True, item_motion=True, ltx_lora=True, end_picture=True
+                    ),
+                ),
+                build_every=60.0,
+                feature=end,
             ),
         )
 

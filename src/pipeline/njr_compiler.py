@@ -45,6 +45,7 @@ from src.pipeline.adetailer_localized import (
 from src.pipeline.adetailer_profiles import compile_adetailer
 from src.pipeline.config_contract_v26 import canonicalize_intent_config
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
+from src.pipeline.few_step_face_pass import FOLLOW_METADATA_KEY, follow_few_step_base
 from src.pipeline.image_engine_choice import (
     ENGINE_CHOICE_KEY,
     EngineChoice,
@@ -369,6 +370,43 @@ def _with_sampling_lock(
     )
 
 
+def _with_few_step_face_pass(record: NormalizedJobRecord) -> NormalizedJobRecord:
+    """A new image record whose ADetailer pass follows a few-step base picture (``few_step_face_pass``).
+
+    Runs after the sampling lock and only when no lock was recorded: a locked family is already handled there.
+    """
+
+    workload = record.workload
+    if record.workload_kind is not WorkloadKind.IMAGE or not isinstance(
+        workload, ImageWorkloadSpec
+    ):
+        return record
+    metadata = thaw_json(record.provenance.metadata)
+    if metadata.get(LOCK_METADATA_KEY):
+        return record
+    followed = follow_few_step_base(record.config, [stage.to_dict() for stage in record.stages])
+    if followed is None:
+        return record
+    stages = tuple(
+        replace(
+            stage,
+            steps=values["steps"],
+            cfg_scale=values["cfg_scale"],
+            sampler_name=values["sampler_name"],
+            extra=values["extra"],
+        )
+        for stage, values in zip(record.stages, followed.stages, strict=True)
+    )
+    return replace(
+        record,
+        workload=replace(workload, config=followed.config),
+        stages=stages,
+        provenance=replace(
+            record.provenance, metadata={**metadata, FOLLOW_METADATA_KEY: followed.evidence}
+        ),
+    )
+
+
 def _with_engine(record: NormalizedJobRecord, choice: EngineChoice) -> NormalizedJobRecord:
     """``record`` stamped with its real picture engine and the saved reason."""
 
@@ -522,6 +560,7 @@ def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
         # Verifies the planner changed nothing; the sampling lock below is the core's own step.
         _verify_frozen(record, draft.frozen)
     record = _with_sampling_lock(record, draft.requested_config)
+    record = _with_few_step_face_pass(record)
     if draft.engine_unnamed and image_engine_is_automatic():
         record = with_automatic_engine(record)
     record = _with_followup_engine(
@@ -550,6 +589,7 @@ def derive_njr(parent: NormalizedJobRecord, change: NjrDerivation) -> Normalized
     record = replace(record, provenance=replace(record.provenance, app_version=app_version()))
     if change.fresh:
         record = _with_sampling_lock(record, None)
+        record = _with_few_step_face_pass(record)
         if recorded_engine_choice(record) is not None:
             # Changed settings may need the other engine; a job whose engine was named by hand has no recorded choice.
             record = with_automatic_engine(record)
