@@ -46,6 +46,21 @@ def test_destroying_a_panel_releases_its_menu(tk_root) -> None:
     assert len(tk_root.tk.call("winfo", "children", ".")) == before
 
 
+def test_a_half_built_panel_is_destroyed_with_its_parent(tk_root, monkeypatch) -> None:
+    """Tk refused the menu, so the constructor stopped part-way; the parent's teardown still reaches the panel."""
+
+    def refused(*_args, **_kwargs):
+        raise tk.TclError("No more menus can be allocated.")
+
+    monkeypatch.setattr("src.gui.job_history_panel_v2.tk.Menu", refused)
+    parent = tk.Frame(tk_root)
+    with pytest.raises(tk.TclError, match="No more menus"):
+        JobHistoryPanelV2(parent, controller=DummyController(), app_state=AppStateV2())
+    assert parent.winfo_children()
+    parent.destroy()
+    assert not parent.winfo_exists()
+
+
 class DummyController:
     def __init__(self) -> None:
         self.refresh_calls = 0

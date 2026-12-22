@@ -63,6 +63,36 @@ def test_every_other_config_file_stays_guarded_for_reading(tmp_path: Path, name:
     assert [Path(p).name for p in spy.read_protected] == [name]
 
 
+def test_looking_for_an_absent_names_override_reads_no_operator_data(tmp_path: Path) -> None:
+    from src.pipeline.output_naming import model_names
+
+    repo = _fake_repo(tmp_path)
+    override = repo / "config" / "output_model_names.local.json"
+    model_names.cache_clear()
+    with AccessSpy(repo_root=repo) as spy:
+        model_names(repo / "config")
+    assert [Path(p).name for p in spy.read_protected] == [override.name]  # present: a real read
+
+    override.unlink()
+    model_names.cache_clear()
+    with AccessSpy(repo_root=repo) as spy:
+        model_names(repo / "config")
+    model_names.cache_clear()
+    assert spy.violations() == []
+
+
+def test_creating_the_override_and_other_absent_files_stay_violations(tmp_path: Path) -> None:
+    repo = _fake_repo(tmp_path)
+    override = repo / "config" / "output_model_names.local.json"
+    override.unlink()
+    with AccessSpy(repo_root=repo) as spy:
+        with pytest.raises(FileNotFoundError):
+            (repo / "presets" / "missing.json").read_text(encoding="utf-8")
+        override.write_text("{}", encoding="utf-8")
+    assert [Path(p).name for p in spy.read_protected] == ["missing.json"]
+    assert [Path(p).name for p in spy.written] == [override.name]
+
+
 def test_lookalike_paths_are_not_exempt(tmp_path: Path) -> None:
     repo = _fake_repo(tmp_path)
     (repo / "config" / "ai_model_registry.json.bak").write_text("{}", encoding="utf-8")

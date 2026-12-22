@@ -16,7 +16,7 @@ from tests.helpers.job_service_di_test_helpers import make_stubbed_job_service
 
 
 @pytest.fixture(scope="module")
-def tk_root():
+def _shared_root():
     try:
         root = tk.Tk()
     except tk.TclError as exc:  # pragma: no cover - environment dependent
@@ -24,6 +24,16 @@ def tk_root():
     root.withdraw()
     yield root
     root.destroy()
+
+
+@pytest.fixture
+def tk_root(_shared_root):
+    """The shared root, emptied after each test: Windows gives a process 10,000 window objects, and four full main windows
+    kept alive at once use them up ("No more menus can be allocated")."""
+
+    yield _shared_root
+    for child in _shared_root.winfo_children():
+        child.destroy()
 
 
 def _fake_packs_dir(tmp_path: Path) -> Path:
