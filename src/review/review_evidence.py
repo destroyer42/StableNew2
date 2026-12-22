@@ -22,11 +22,12 @@ from typing import Any
 
 from src.learning.learning_record import (
     DISPOSITION_SOFT_SCORES,
+    JOB_LINK_KIND,
     SITE_REVIEW_RECEIPT,
     LearningRecord,
     LearningRecordWriter,
 )
-from src.review.clip_job import clip_source_job, is_clip
+from src.review.clip_job import MISSING_JOB_KEY, clip_source_job, is_clip, missing_job_reason
 from src.review.findings import Category, Certainty, Confirmation, Finding, Severity
 from src.review.review_metadata_service import (
     INTERNAL_REVIEW_SUMMARY_SCHEMA,
@@ -440,13 +441,28 @@ def _recorded_settings(records_path: Path, digest: str) -> dict[str, Any]:
     return found
 
 
+def _recorded_job(records_path: Path, digest: str) -> str:
+    """The job the latest decision or job link already recorded for these bytes names (else ``""``)."""
+
+    found = ""
+    for payload in _iter_rows(records_path):
+        metadata = payload["metadata"]
+        if (
+            metadata.get("record_kind") in (DISPOSITION_KIND, JOB_LINK_KIND)
+            and normalize_digest(metadata.get("artifact_sha256")) == digest
+        ):
+            found = str(metadata.get("source_job_id") or "").strip() or found
+    return found
+
+
 def build_disposition_with_prior_settings(
     records_path: Path, *, job_of_clip: Callable[[Path], str] | None = None, **kwargs: Any
 ) -> LearningRecord:
     """Carry settings forward for the same digest when the image cannot supply them.
 
     DATA-HOLES: a decision about a clip that names no job records the job that made it, from ``job_of_clip`` (its
-    answer is final, ``""`` included), else from the clip's run manifest.
+    answer is final, ``""`` included), else from the clip's run manifest; failing that, the job already recorded for
+    the same bytes. A clip decision that still has none says why (``source_job_missing``).
     """
     path = str(kwargs.get("image_path") or "")
     if not str(kwargs.get("source_job_id") or "").strip() and is_clip(path):
@@ -458,6 +474,12 @@ def build_disposition_with_prior_settings(
         known = _recorded_settings(records_path, str(record.metadata["artifact_sha256"]))
         if known:
             record = build_disposition_record(**kwargs, known_settings=known)
+    if is_clip(path) and not record.metadata.get("source_job_id"):
+        job_id = _recorded_job(records_path, str(record.metadata["artifact_sha256"]))
+        if job_id:
+            record.metadata["source_job_id"] = job_id
+        else:
+            record.metadata[MISSING_JOB_KEY] = missing_job_reason(path)
     return record
 
 

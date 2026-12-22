@@ -324,6 +324,12 @@ def _path_tokens(source: Path) -> tuple[str, ...]:
     return tuple(dict.fromkeys(found))
 
 
+def path_job_tokens(path: str | Path) -> tuple[str, ...]:
+    """What in the name of ``path`` or of its folder could be a job id (a run's date is not one)."""
+
+    return tuple(token for token in _path_tokens(Path(path)) if not _DATE_TOKEN.fullmatch(token))
+
+
 def _named_jobs(repository: Any, source: Path) -> dict[str, str]:
     """``{job id: status}`` of the jobs ``source`` is named after, however old (primary-key lookups, no history read)."""
 
@@ -400,8 +406,7 @@ def resolve_published_clip(path: str | Path, *, repository: Any) -> KnownClip:
     if named:
         done = JobStatus.COMPLETED.value in named.values()
         return KnownClip("none", cause="" if done else "unfinished")
-    ids = [token for token in _path_tokens(source) if not _DATE_TOKEN.fullmatch(token)]
-    return KnownClip("none", cause="unknown_job" if ids else "not_generated")
+    return KnownClip("none", cause="unknown_job" if path_job_tokens(source) else "not_generated")
 
 
 def resolve_known_clip(
