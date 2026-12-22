@@ -797,7 +797,9 @@ def main() -> None:
 
     # AUDIT-02: the job database is checked once the window is up, then backed up while no job is running.
     from src.app.job_database_care import schedule_job_database_care
-    from src.app.user_data_backup import default_sources  # USER-DATA-BACKUP: copied in the same pass
+    from src.app.user_data_backup import (
+        default_sources,
+    )  # USER-DATA-BACKUP: copied in the same pass
 
     stop_database_care = schedule_job_database_care(
         root,
