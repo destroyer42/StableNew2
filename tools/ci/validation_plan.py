@@ -4,7 +4,8 @@ PR-DEVEX-CI-160. The full census is the merge gate: a change set is either docum
 environment, no tests) or executable (the required gate, then the sharded full census, both blocking). CI-SPEED-2 adds
 per-lane routing for the three side lanes only (``phone_e2e``, ``ffmpeg_lane``, ``windows``): on a pull request a lane
 whose inputs the change cannot touch is skipped, and a run that skipped any lane is ``partial`` (never tree evidence).
-The census always runs in full for an executable change. A docs-only follow-up commit over an already-green head reuses that evidence, and so does
+CI-PR-AFFECTED: a pull request runs the always-run list and the affected tests
+(``pr_selection``), which is ``partial`` too; main, the nightly run and manual runs run every test. A docs-only follow-up commit over an already-green head reuses that evidence, and so does
 a push to main whose tree already passed on a pull request (``tree_evidence``, AUDIT-04).
 
 The classifier is conservative: only prose/media is documentation; executable or configuration text (workflows,
@@ -30,11 +31,20 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tools.ci.pr_selection import Selection
 
 ROOT = Path(__file__).resolve().parents[2]
 
-#: Why every executable change runs the census (recorded in the plan artifact for the PR reader).
+#: The test jobs of a full run. Must equal ``pr_selection.FULL_SHARDS`` (a test holds them together).
+FULL_SHARDS = 5
+
+#: Why a run executes every test (recorded in the plan artifact for the PR reader).
 CENSUS_REASON = "the full census is the merge gate for every executable change"
+#: The same for a pull request that runs a selection (``pr_selection``).
+AFFECTED_REASON = "a pull request runs the always-run list and its affected tests; main runs everything"
 
 DOC_SUFFIXES = frozenset({".md", ".rst", ".txt", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".pdf"})
 DOC_EXACT_PATHS = frozenset({"LICENSE", ".github/CODEOWNERS", "CODEOWNERS"})
@@ -89,6 +99,8 @@ FFMPEG_GUARD = (
 )
 #: A change under any of these always runs every lane.
 FAIL_SAFE_PREFIXES = (".github/", "tools/ci/", "constraints/")
+#: Ratchet numbers, checked by the ``required`` job. Must equal ``pr_selection.BASELINE`` (a test holds them together).
+BASELINE = re.compile(r"tools/ci/[^/]+_baseline\.json")
 FAIL_SAFE_NAMES = frozenset(
     {
         "conftest.py",
@@ -103,7 +115,7 @@ FAIL_SAFE_NAMES = frozenset(
     }
 )
 #: Why a pull request that skipped a lane is never tree evidence.
-PARTIAL_REASON = "a lane was skipped by path scope: this run is not full evidence for its tree"
+PARTIAL_REASON = "tests or a lane were left out by scope: this run is not full evidence for its tree"
 
 LANES = ("phone_e2e", "ffmpeg_lane", "windows")
 
@@ -139,6 +151,8 @@ def lanes_for(executable: list[str], root: Path = ROOT) -> dict[str, bool]:
     modules: list[str] = []  # ``tests/**.py``: routed by who imports them (``lane_imports``)
     for path in executable:
         name = path.rsplit("/", 1)[-1]
+        if BASELINE.fullmatch(path):
+            continue
         if (
             path.startswith(FAIL_SAFE_PREFIXES)
             or name in FAIL_SAFE_NAMES
@@ -216,12 +230,42 @@ class ValidationPlan:
     phone_e2e: bool = True
     ffmpeg_lane: bool = True
     windows: bool = True
+    #: CI-PR-AFFECTED: the test files a pull request runs; None (every other event) means every test.
+    selection: Selection | None = None
+
+    @property
+    def all_tests(self) -> bool:
+        return self.selection is None or self.selection.scope == "full"
 
     @property
     def partial(self) -> bool:
-        """This run executes the census but skips a side lane by path scope: never evidence for its tree."""
+        """This run leaves out tests or a side lane by scope: never evidence for its tree."""
 
-        return self.full_census and not (self.phone_e2e and self.ffmpeg_lane and self.windows)
+        return self.full_census and not (
+            self.all_tests and self.phone_e2e and self.ffmpeg_lane and self.windows
+        )
+
+    @property
+    def shards(self) -> int:
+        """How many jobs the test files are split over."""
+
+        return FULL_SHARDS if self.selection is None else self.selection.shards
+
+    def jobs(self) -> list[str]:
+        """The jobs this run starts."""
+
+        if self.cheap_path:
+            return ["required"]
+        name = "full-suite-shard" if self.all_tests else "pr-tests"
+        return [
+            "required",
+            *(f"{name} ({index})" for index in range(self.shards)),
+            *(["phone-e2e"] if self.phone_e2e else []),
+            *(["ffmpeg-lane"] if self.ffmpeg_lane else []),
+            *([f"windows-shard ({index})" for index in range(3)] if self.windows else []),
+            "full-suite",
+            "windows",
+        ]
 
     @property
     def harness_tests(self) -> bool:
@@ -252,6 +296,17 @@ class ValidationPlan:
                 "windows": self.windows,
             },
             "partial": self.partial,
+            "jobs": self.jobs(),
+            "tests": self.selection.as_dict()
+            if self.selection
+            else {
+                "scope": "full",
+                "reason": "only a pull request runs a selection",
+                "shards": self.shards,
+                "always_run_count": 0,
+                "affected_count": 0,
+                "files": [],
+            },
         }
 
 
@@ -284,12 +339,24 @@ def _harness_skip(changed: list[str], root: Path) -> tuple[str, ...]:
     return tuple(harness_policy.skipped_tests(changed, active, root=root))
 
 
+def _select_tests(executable: list[str], root: Path) -> Selection:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import pr_selection
+
+    return pr_selection.choose(executable, root=root)
+
+
 def classify(
-    changed_files: list[str], *, harness_root: Path | None = None, lane_root: Path | None = None
+    changed_files: list[str],
+    *,
+    harness_root: Path | None = None,
+    lane_root: Path | None = None,
+    tests_root: Path | None = None,
 ) -> ValidationPlan:
     """The plan for a change set. With ``harness_root`` (the checked-out pull request) the harness-path rule also
     names the harness tests the change cannot reach; without it nothing is skipped. With ``lane_root`` the side lanes the
-    change cannot affect are switched off (pull requests only); without it every lane runs."""
+    change cannot affect are switched off (pull requests only); without it every lane runs. With ``tests_root`` only the
+    always-run list and the affected tests run (pull requests only); without it every test does."""
 
     files = tuple(sorted({_norm(f) for f in changed_files if f}))
     executable = [path for path in files if not is_documentation(path)]
@@ -298,12 +365,15 @@ def classify(
             docs_only=True, full_census=False, full_census_reasons=(), changed_files=files
         )
     lanes = lanes_for(executable, lane_root) if lane_root else _all_lanes()
+    selection = _select_tests(executable, tests_root) if tests_root else None
+    all_tests = selection is None or selection.scope == "full"
     return ValidationPlan(
         docs_only=False,
         full_census=True,
-        full_census_reasons=(CENSUS_REASON,),
+        full_census_reasons=(CENSUS_REASON if all_tests else AFFECTED_REASON,),
         changed_files=files,
         harness_skip=_harness_skip(executable, harness_root) if harness_root else (),
+        selection=selection,
         **lanes,
     )
 
@@ -371,6 +441,9 @@ def _github_output(plan: ValidationPlan, handle) -> None:
     kv("ffmpeg_lane", str(census and plan.ffmpeg_lane).lower())
     kv("windows_lane", str(census and plan.windows).lower())
     kv("partial", str(census and plan.partial).lower())
+    kv("all_tests", str(plan.all_tests).lower())
+    kv("test_shards", str(plan.shards))
+    kv("shard_matrix", json.dumps(list(range(plan.shards))))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -427,11 +500,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("give --base/--head or --files")
     # A push to main and the scheduled or manual runs never skip a harness test of a census they run.
     harness = args.harness and args.event == "pull_request"
-    # Only a pull request scopes the side lanes; a push to main and scheduled or manual runs always run every one.
+    # Only a pull request scopes the side lanes and the tests; a push to main and scheduled or manual runs run them all.
     plan = classify(
         files,
         harness_root=ROOT if harness else None,
         lane_root=ROOT if args.event == "pull_request" else None,
+        tests_root=ROOT if args.event == "pull_request" else None,
     )
     if args.event in {"schedule", "workflow_dispatch"} and plan.docs_only:
         # Explicit periodic/manual verification covers the entire executable tree.

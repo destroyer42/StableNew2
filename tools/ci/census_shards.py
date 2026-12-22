@@ -202,17 +202,19 @@ def run_shard(
     root: Path = ROOT,
     extra_pytest_args: Sequence[str] = (),
     skip: Sequence[str] = (),
+    only: Sequence[str] | None = None,
 ) -> int:
     """Run ordinary pytest for one shard's whole files; always write xml, manifest and a result record.
 
     ``skip`` are the harness test files the validation plan leaves out: they are not partitioned, and every manifest
-    lists all of them as ``skipped_by_policy``.
+    lists all of them as ``skipped_by_policy``. ``only`` is a pull request's selection (``pr_selection``): exactly those
+    files are partitioned.
     """
 
     check_index(shard_count, index)
     out_dir.mkdir(parents=True, exist_ok=True)
     skipped = sorted(set(skip))
-    active = [f for f in active_test_files(root) if f not in set(skipped)]
+    active = [f for f in _scoped(active_test_files(root), only) if f not in set(skipped)]
     if skipped:
         sys.stdout.write(f"{len(skipped)} harness test files skipped_by_policy\n")
         sys.stdout.flush()
@@ -232,6 +234,7 @@ def run_shard(
                 "timing_digest": plan.timing_digest,
                 "predicted_seconds": round(plan.predicted_ms[index] / 1000, 1),
                 "skipped_by_policy": skipped,
+                "scope": "full" if only is None else "affected",
             },
             indent=1,
         ),
@@ -284,6 +287,17 @@ def skip_list(plan_path: Path | None) -> list[str]:
     return sorted(normalize_path(path) for path in data["harness_skip"])
 
 
+def _scoped(active: Sequence[str], only: Sequence[str] | None) -> list[str]:
+    """The files this run splits. A selection must be a non-empty part of the active census."""
+
+    if only is None:
+        return list(active)
+    stray = sorted(set(only) - set(active))
+    if stray or not only:
+        raise ValueError(f"the selection is empty or names files outside the census: {stray[:5]}")
+    return sorted(set(only))
+
+
 def check_index(shard_count: int, index: int) -> None:
     """Fail closed on a nonsensical selection (a negative index would otherwise silently pick from the end)."""
 
@@ -331,16 +345,23 @@ def verify_results(
     skip: Sequence[str] = (),
     skip_baseline: Path | None = None,
     ffmpeg_lane: Path | None = None,
+    only: Sequence[str] | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """Aggregate gate. Returns (problems, evidence). ``problems`` empty means the census is complete and consistent.
 
     ``skip`` is the validation plan's harness skip list. Every shard must report exactly it, and it may name only files
     the harness policy is allowed to skip. ``skip_baseline`` applies the skip ceilings and ``ffmpeg_lane`` is the
-    FFmpeg lane's JUnit, which must hold every test skipped here for FFmpeg (hosted CI passes both).
+    FFmpeg lane's JUnit, which must hold every test skipped here for FFmpeg (hosted CI passes both). ``only`` is a pull
+    request's selection: the shards must have run exactly that.
     """
 
     all_files = sorted(active) if active is not None else active_test_files(root)
     problems: list[str] = []
+    scope = "full" if only is None else "affected"
+    try:
+        all_files = _scoped(all_files, only)
+    except ValueError as exc:
+        return [str(exc)], {"shards": shard_count, "active_files": 0, "shard_results": []}
     skipped = sorted(set(skip))
     if skipped:
         import harness_policy  # imports this module, so not at the top
@@ -393,6 +414,10 @@ def verify_results(
             problems.append(f"shard {index}: pytest exited with {result.get('exit_code')}")
         if manifest.get("skipped_by_policy", []) != skipped:
             problems.append(f"shard {index}: skipped_by_policy differs from the validation plan")
+        if manifest.get("scope", "full") != scope:
+            problems.append(
+                f"shard {index}: ran scope {manifest.get('scope')}, the plan says {scope}"
+            )
         stray = sorted(junit_files(xml_path) - set(manifest["files"]))
         if stray:
             problems.append(
@@ -408,7 +433,10 @@ def verify_results(
         "weights_source": plan.weights_source,
         "timing_digest": plan.timing_digest,
         "unmeasured_files": list(plan.unmeasured),
-        "stale_timing_records": [f for f in plan.stale if f not in set(skipped)],
+        # A selection leaves most timing records unused; that does not make them stale.
+        "stale_timing_records": [
+            f for f in plan.stale if only is None and f not in set(skipped)
+        ],
         "skipped_by_policy": skipped,
         "predicted_seconds": [round(ms / 1000, 1) for ms in plan.predicted_ms],
     }
@@ -438,8 +466,10 @@ def verify_results(
     return problems, evidence
 
 
-def render_aggregate(problems: Sequence[str], evidence: dict[str, Any]) -> str:
-    lines = ["## Sharded full census", ""]
+def render_aggregate(
+    problems: Sequence[str], evidence: dict[str, Any], title: str = "Sharded full census"
+) -> str:
+    lines = [f"## {title}", ""]
     summary = evidence.get("summary")
     if summary:
         lines.append(
@@ -542,6 +572,8 @@ def refresh_timings(
             problems.append(
                 f"shard {index}: pytest exited with {result.get('exit_code')}; timings come only from green runs"
             )
+        if manifest.get("scope", "full") != "full":
+            problems.append(f"shard {index}: ran a pull request's selection, not the whole census")
         if manifest.get("skipped_by_policy"):
             problems.append(
                 f"shard {index}: harness tests were skipped_by_policy; use a run of the whole census (a push to main)"
@@ -654,6 +686,16 @@ def main(argv: list[str] | None = None) -> int:
             metavar="PLAN_JSON",
             help="validation plan whose harness_skip files are left out (skipped_by_policy)",
         )
+        command.add_argument(
+            "--plan",
+            type=Path,
+            default=None,
+            metavar="PLAN_JSON",
+            help="validation plan whose test selection this run uses (hosted CI always passes it)",
+        )
+    verify.add_argument(
+        "--event", default="", help="the GitHub event; only pull_request may run a selection"
+    )
 
     verify.add_argument(
         "--skip-baseline",
@@ -703,6 +745,14 @@ def _dispatch(args: argparse.Namespace) -> int:
         else:
             sys.stdout.write(text)
         return 0
+    only: tuple[str, ...] | None = None
+    if args.command in {"run-shard", "verify"} and args.plan is not None:
+        import pr_selection  # imports this module, so not at the top
+
+        selection = pr_selection.read_plan(args.plan)
+        if selection.shards != args.shards:
+            raise ValueError(f"the plan has {selection.shards} shards, not {args.shards}")
+        only = selection.files if selection.scope == pr_selection.AFFECTED else None
     if args.command == "run-shard":
         return run_shard(
             args.shards,
@@ -710,6 +760,7 @@ def _dispatch(args: argparse.Namespace) -> int:
             args.out_dir,
             extra_pytest_args=args.pytest_args,
             skip=skip_list(args.skip_harness),
+            only=only,
         )
     if args.command == "simulate":
         sys.stdout.write(render_simulation(simulate(args.max_shards)))
@@ -747,8 +798,16 @@ def _dispatch(args: argparse.Namespace) -> int:
         skip=skip_list(args.skip_harness),
         skip_baseline=args.skip_baseline,
         ffmpeg_lane=args.ffmpeg_lane,
+        only=only,
     )
-    sys.stdout.write(render_aggregate(problems, evidence))
+    title = "Sharded full census"
+    if only is not None:
+        title = "Pull request tests (always-run list and affected tests)"
+        changed = json.loads(args.plan.read_text(encoding="utf-8"))["changed_files"]
+        problems += pr_selection.selection_problems(
+            selection, changed, event=args.event, root=ROOT, active=active_test_files()
+        )
+    sys.stdout.write(render_aggregate(problems, evidence, title))
     if args.json:
         args.json.write_text(
             json.dumps({"problems": problems, **evidence}, indent=1, default=str), encoding="utf-8"

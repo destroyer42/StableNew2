@@ -6,12 +6,14 @@ name: StableNew CI
 # The full census is the merge gate (PR-DEVEX-CI-160). tools/ci/validation_plan.py (repository-owned policy)
 # classifies the base-to-head change set; this workflow only consumes its plan:
 #   docs-only         -> cheap checks, no Python environment, no tests
-#   executable change -> `required` (repository quality + cross-boundary contract gate), then ONE blocking full census
-#                        (five independent file-level shards plus the aggregate `full-suite` verdict)
-# Per-lane routing (CI-SPEED-2): the census always runs in full for an executable change, but on a pull request the plan
-# also says which side lanes (phone-e2e, ffmpeg-lane, the Windows shards) the change can affect; the others never take a
+#   executable change -> `required` (repository quality + cross-boundary contract gate), then the blocking tests
+#                        (independent file-level shards plus the aggregate `full-suite` verdict)
+# CI-PR-AFFECTED: on a pull request the tests are the always-run list (tools/ci/always_run.json) and the tests the change
+# can affect (tools/ci/pr_selection.py), in jobs named `pr-tests`. When that cannot be worked out, and on main, nightly
+# and manual runs, every test runs in five `full-suite-shard` jobs.
+# Per-lane routing (CI-SPEED-2): on a pull request the plan also says which side lanes (phone-e2e, ffmpeg-lane, the Windows shards) the change can affect; the others never take a
 # runner. Their aggregate checks (`full-suite`, `windows`) still report: a lane the plan skipped must be `skipped`, a lane
-# it required must be `success`. A pull request run that skipped a lane records no tested-tree evidence, so main still runs
+# it required must be `success`. A pull request run that left out tests or a lane records no tested-tree evidence, so main still runs
 # the full set for that tree. Pushes to main, scheduled and manual runs always run every lane.
 # Pushes to main use cheap checks when they are docs-only since the last main commit that passed the full tests
 # (tools/ci/main_evidence.py), or when their exact tree passed required, full-suite and windows on a pull request run
@@ -53,6 +55,9 @@ jobs:
       ffmpeg_lane: ${{ steps.plan.outputs.ffmpeg_lane }}
       windows_lane: ${{ steps.plan.outputs.windows_lane }}
       partial: ${{ steps.plan.outputs.partial }}
+      all_tests: ${{ steps.plan.outputs.all_tests }}
+      test_shards: ${{ steps.plan.outputs.test_shards }}
+      shard_matrix: ${{ steps.plan.outputs.shard_matrix }}
 
     steps:
     - name: Checkout repository
@@ -122,7 +127,7 @@ jobs:
     # The pull request half of the tree evidence: name the tree that this run's jobs check out (all check out GITHUB_SHA).
     - name: Name the tree this run tests
       id: record
-      # A run that skipped a lane by path scope is partial: it must not become evidence for its tree (tree_evidence.py).
+      # A run that left out tests or a lane is partial: it must not become evidence for its tree (tree_evidence.py).
       if: github.event_name == 'pull_request' && steps.plan.outputs.cheap_path != 'true' && steps.plan.outputs.partial != 'true'
       run: |
         set -euo pipefail
@@ -275,8 +280,8 @@ jobs:
         name: validation-plan
         path: ${{ runner.temp }}/plan.json
 
-    - name: Record affected-test shadow (including cheap PR runs)
-      if: always() && github.event_name == 'pull_request'
+    - name: Say which tests run and why
+      if: always()
       run: python3 tools/ci/affected_shadow.py --plan "$RUNNER_TEMP/plan.json" >> "$GITHUB_STEP_SUMMARY" || true
 
   # Blocking gate: the full configured suite (headless-safe GUI v2, fake-backend integration, tools, video).
@@ -288,15 +293,19 @@ jobs:
   # per-test timeout. The aggregate `full-suite` job below is the census verdict and the branch-protection identity:
   # it fails closed if any shard artifact is missing, any active file is unassigned or doubly assigned, or any shard
   # failed, and it publishes one merged census. It runs for every executable change after the required gate succeeds.
+  # A pull request splits its selection the same way over two to four `pr-tests` jobs.
   full-suite-shard:
     needs: required
     if: needs.required.outputs.full_census == 'true'
+    # tools/ci/tree_evidence.py takes a run as proof for its tree only when all five full-suite-shard jobs passed, so a
+    # run of selected tests must never carry that name.
+    name: ${{ needs.required.outputs.all_tests == 'true' && 'full-suite-shard' || 'pr-tests' }} (${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4]  # keep in step with --shards 5 below (a truth test enforces it)
+        shard: ${{ fromJSON(needs.required.outputs.shard_matrix) }}  # from the plan: five for a full run
 
     steps:
     - name: Checkout repository
@@ -327,11 +336,18 @@ jobs:
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         pip install -r requirements-dev.txt -r requirements-ci.txt
 
-    - name: Run census shard ${{ matrix.shard }} of 5 (Xvfb)
+    # Names the tests to run. Without it the job fails; it never runs less.
+    - name: Download the validation plan
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+      with:
+        name: validation-plan
+        path: ${{ runner.temp }}/validation-plan
+
+    - name: Run test shard ${{ matrix.shard }} of ${{ needs.required.outputs.test_shards }} (Xvfb)
       uses: GabrielBB/xvfb-action@86d97bde4a65fe9b290c0b3fb92c2c4ed0e5302d  # v1
       with:
         run: |
-          python tools/ci/census_shards.py run-shard --shards 5 --index ${{ matrix.shard }} --out-dir census-shard-results
+          python tools/ci/census_shards.py run-shard --shards ${{ needs.required.outputs.test_shards }} --index ${{ matrix.shard }} --plan ${{ runner.temp }}/validation-plan/plan.json --out-dir census-shard-results
 
     - name: Upload shard results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
@@ -358,7 +374,7 @@ jobs:
     - name: Download shard results
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
       with:
-        pattern: "{census-shard-*,validation-plan}"  # shadow data only; never shard input
+        pattern: "{census-shard-*,validation-plan}"
         merge-multiple: true
         path: census-results
 
@@ -375,14 +391,25 @@ jobs:
     - name: Verify census completeness and summarize
       env:
         FFMPEG_EXPECTED: ${{ needs.required.outputs.ffmpeg_lane }}
+        SHARDS: ${{ needs.required.outputs.test_shards }}
+        EVENT: ${{ github.event_name }}
       run: |
         set -o pipefail
         FFMPEG_LANE_ARGS=""
         if [ "$FFMPEG_EXPECTED" = "true" ]; then FFMPEG_LANE_ARGS="--ffmpeg-lane ffmpeg-lane-results/ffmpeg-lane.xml"; fi
-        python tools/ci/census_shards.py verify --shards 5 --results-dir census-results --json census-summary.json --skip-baseline tools/ci/skip_baseline.json $FFMPEG_LANE_ARGS | tee -a "$GITHUB_STEP_SUMMARY"
+        python tools/ci/census_shards.py verify --shards "$SHARDS" --plan census-results/plan.json --event "$EVENT" --results-dir census-results --json census-summary.json --skip-baseline tools/ci/skip_baseline.json $FFMPEG_LANE_ARGS | tee -a "$GITHUB_STEP_SUMMARY"
 
-    - name: Report affected-test shadow misses
+    # Results left by an earlier attempt of this run must not cover for a test job that failed or never finished.
+    - name: Test jobs verdict
       if: always()
+      env:
+        TEST_JOBS: ${{ needs.full-suite-shard.result }}
+      run: |
+        echo "test jobs: $TEST_JOBS"
+        test "$TEST_JOBS" = "success"
+
+    - name: Report what a selection would have missed (full runs)
+      if: always() && needs.required.outputs.all_tests == 'true'
       run: python tools/ci/affected_shadow.py --plan census-results/plan.json --results-dir census-results --shards 5 >> "$GITHUB_STEP_SUMMARY" || true
 
     - name: Upload full test results

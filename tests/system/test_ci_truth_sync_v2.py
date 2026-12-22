@@ -104,16 +104,16 @@ def test_full_suite_lane_is_the_blocking_merge_gate_and_not_fail_fast() -> None:
     assert "--timeout=300" in shards.PYTEST_ARGS
 
 
-def test_shadow_uses_identical_full_run_reporting_and_never_controls_execution() -> None:
+def test_the_run_summary_says_which_tests_run_and_never_controls_execution() -> None:
     workflow = _read(".github/workflows/ci.yml")
     reports = re.findall(
-        r"    - name: (?:Record affected-test shadow|Report affected-test shadow)[^\n]*\n"
+        r"    - name: (?:Say which tests run|Report what a selection would)[^\n]*\n"
         r"      if: ([^\n]+)\n      run: ([^\n]+)",
         workflow,
     )
-    assert len(reports) == 2  # required covers cheap PRs; full-suite adds observed shard failures
-    assert reports[0][0] == "always() && github.event_name == 'pull_request'"
-    assert reports[1][0] == "always()"  # Full runs also show the non-PR fallback.
+    assert len(reports) == 2  # required says what runs; a full run adds what a selection would have missed
+    assert reports[0][0] == "always()"
+    assert reports[1][0] == "always() && needs.required.outputs.all_tests == 'true'"
     for _, command in reports:
         assert "affected_shadow.py --plan" in command and command.endswith("|| true")
         assert '>> "$GITHUB_STEP_SUMMARY"' in command
@@ -147,7 +147,7 @@ def test_ci_is_python_312_only_with_no_version_matrix() -> None:
 
     # The only matrices are the census shard index (PR-DEVEX-CENSUS-140) and the Windows lane shard index (CI-SPEED);
     # there is never an interpreter matrix.
-    assert workflow.count("matrix:") == 2 and "shard: [0, 1, 2, 3, 4]" in workflow
+    assert len(re.findall(r"^ +matrix:$", workflow, flags=re.MULTILINE)) == 2
     assert "shard: [0, 1, 2]" in workflow
     assert "python-version: [" not in workflow
     assert "3.11" not in workflow
@@ -158,9 +158,11 @@ def test_ci_is_python_312_only_with_no_version_matrix() -> None:
 def test_census_shard_count_is_consistent_between_the_matrix_and_every_command() -> None:
     section = _ci_section("  full-suite-shard:")
 
-    assert "shard: [0, 1, 2, 3, 4]" in section
-    assert "--shards 5" in section
-    assert "--shards 5" in _ci_section("  full-suite:")
+    # CI-PR-AFFECTED: the plan's count drives the matrix and both commands (test_ci_pr_selection.py: five for a full run).
+    assert "shard: ${{ fromJSON(needs.required.outputs.shard_matrix) }}" in section
+    assert "run-shard --shards ${{ needs.required.outputs.test_shards }}" in section
+    assert "SHARDS: ${{ needs.required.outputs.test_shards }}" in _ci_section("  full-suite:")
+    assert 'verify --shards "$SHARDS"' in _ci_section("  full-suite:")
     assert "census_shards.py run-shard" in section and "census_shards.py verify" in _ci_section("  full-suite:")
 
 

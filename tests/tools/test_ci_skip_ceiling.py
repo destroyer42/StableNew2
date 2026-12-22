@@ -87,13 +87,16 @@ def test_the_lane_selects_guarded_files_and_ci_passes_both_checks() -> None:
     assert 'test "$FFMPEG_LANE" = "success"' in workflow
 
 
-def test_prs_and_main_use_the_same_complete_inventory_and_skip_ceilings() -> None:
+def test_prs_and_main_use_the_same_commands_and_skip_ceilings() -> None:
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "--skip-harness" not in workflow
     assert "validation_plan.py --harness" not in workflow
     shard = workflow[workflow.index("  full-suite-shard:") : workflow.index("  full-suite:")]
     aggregate = workflow[workflow.index("  full-suite:") : workflow.index("  windows-shard:")]
-    assert "github.event_name" not in shard + aggregate
-    assert "census_shards.py run-shard --shards 5" in shard
-    assert "census_shards.py verify --shards 5" in aggregate
+    # The event only tells the verdict that a selection is allowed (test_ci_pr_selection.py).
+    assert "github.event_name" not in shard
+    assert aggregate.count("github.event_name") == 1
+    assert "EVENT: ${{ github.event_name }}" in aggregate
+    assert "census_shards.py run-shard --shards" in shard
+    assert "census_shards.py verify --shards" in aggregate
     assert "--skip-baseline tools/ci/skip_baseline.json" in aggregate
