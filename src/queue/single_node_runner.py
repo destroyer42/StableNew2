@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -19,6 +20,7 @@ from src.queue.dispatch_evidence import NEVER_INVOKED, NO_EVIDENCE, assess_dispa
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_queue import JobQueue
 from src.queue.resource_peaks import RESULT_KEY as RESOURCE_PEAKS_KEY
+from src.queue.serial_attempt import targeted
 from src.queue.serial_attempt_repository import owns_serial_attempt
 from src.utils import LogContext, log_with_ctx
 from src.utils.error_envelope_v2 import get_attached_envelope, wrap_exception
@@ -506,7 +508,57 @@ class SingleNodeJobRunner:
                 with self._launch_lock:
                     self._manual_dispatch_pending = False
 
+    def reconcile_serial(self) -> bool:
+        """Schedule a receipt-only pass on the tracked worker, including during startup."""
+        with self._lifecycle_lock:
+            if self._shutting_down or self.is_running() or self.job_queue.serial_pilot is None:
+                return False
+            if not self.job_queue._serial_attempt_ids:
+                return False
+            return self._launch_worker("serial_read")
+
+    def _serial_work(self, job: Job, *, recovery: bool = False) -> None:
+        from src.services.serial_pilot import awaiting_receipt, settle_serial
+
+        def stopping() -> bool:
+            return (
+                self._shutting_down
+                or self._queue_dispatch_fenced()
+                or (not recovery and self._cancel_current.is_set())
+            )
+
+        def closing() -> bool:
+            # Receipt reads never submit, so cancel does not stop them; close and the dispatch fence do.
+            return self._shutting_down or self._queue_dispatch_fenced()
+
+        try:
+            settle_serial(self.job_queue, job, stopping, recovery=recovery)
+            pilot = self.job_queue.serial_pilot
+            wait = float(getattr(pilot, "receipt_wait_seconds", 0.0) or 0.0)
+            poll = max(0.01, float(getattr(pilot, "receipt_poll_seconds", 5.0) or 5.0))
+            deadline = time.monotonic() + wait
+            while (
+                job.status == JobStatus.RUNNING
+                and time.monotonic() < deadline
+                and not closing()
+                and awaiting_receipt(self.job_queue, job.job_id)
+            ):
+                if self._stop_event.wait(min(poll, max(0.0, deadline - time.monotonic()))):
+                    break
+                settle_serial(self.job_queue, job, closing, recovery=True)
+            if job.status in (JobStatus.COMPLETED, JobStatus.FAILED):
+                self.job_queue._notify_status(job, job.status)
+                self._notify(job, job.status)
+        except (RuntimeError, ValueError, sqlite3.Error):
+            logger.error("Serial job %s requires repository reconciliation", job.job_id)
+
     def _worker_main(self, mode: str, job: Job | None) -> None:
+        if mode == "serial_read":
+            for job_id in self.job_queue._serial_attempt_ids:
+                pending = self.job_queue.get_job(job_id)
+                if pending is not None and not self._shutting_down:
+                    self._serial_work(pending, recovery=True)
+            mode = "once"
         if mode == "recheck_once":
             self._maybe_release_hold(force=True)
             mode = "prepare_once"
@@ -654,6 +706,9 @@ class SingleNodeJobRunner:
                 if self._cancel_current.is_set():
                     self._settle_cancel(job)
                     continue
+                if targeted(job._normalized_record):
+                    self._serial_work(job)
+                    continue
                 if self.run_callable:
                     job_log = (
                         job.to_log_dict() if hasattr(job, "to_log_dict") else {"job_id": job.job_id}
@@ -767,6 +822,11 @@ class SingleNodeJobRunner:
                     )
                 self._after_failure(decision)
             except Exception as exc:  # noqa: BLE001
+                if targeted(job._normalized_record):
+                    logger.error(
+                        "Unexpected pilot failure. Reconcile %s before continuing", job.job_id
+                    )
+                    break
                 if self._cancel_current.is_set() or isinstance(exc, CancellationError):
                     self._settle_cancel(job, exc=exc)
                     continue
@@ -847,6 +907,9 @@ class SingleNodeJobRunner:
             # PR-CORE1-D21B: Activity before running job
             if self._on_activity:
                 self._on_activity()
+            if targeted(job._normalized_record):
+                self._serial_work(job)
+                return job.result
             if self.run_callable:
                 logger.debug("Running job via run_once", extra={"job_id": job.job_id})
                 result = self._run_job_callable(job)
@@ -901,6 +964,9 @@ class SingleNodeJobRunner:
             self._after_failure(decision)
             return canonical_result
         except Exception as exc:  # noqa: BLE001
+            if targeted(job._normalized_record):
+                logger.error("Unexpected pilot failure. Reconcile %s before continuing", job.job_id)
+                return None
             if self._cancel_current.is_set() or isinstance(exc, CancellationError):
                 self._settle_cancel(job, exc=exc)
                 return None

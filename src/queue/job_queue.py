@@ -103,13 +103,8 @@ class JobQueue:
         self._queue: list[tuple[int, int, str]] = []
         self._jobs: dict[str, Job] = {}
         self._counter = 0
-        # Two locks, so that reading the projection never waits for the disk (PR-QUEUE-LOCK-IO-N9):
-        # * ``_transition_lock`` serializes every lifecycle writer (claim, transitions, progress, runtime checkpoints,
-        #   reorders, dispatch holds) from its decision through the durable repository commit to its projection. It
-        #   is the "claim lock": a holder decides, commits and projects without another writer in between.
-        # * ``_lock`` guards the in-memory projection (``_jobs``, the heap, the flags). It is held only for in-memory
-        #   work and NEVER across a repository call, so a reader (queue projection, GUI, runner idle checks) cannot
-        #   be parked behind a commit waiting on SQLite or fsync.
+        # Serialize writers from decision through commit and projection. Never
+        # hold the in-memory projection lock across repository work (N9).
         # Lock order: _quarantine_lock, then _admission_lock, then _transition_lock, then _lock.
         self._transition_lock = ContentionLock("job_queue_transition", reentrant=False)
         self._lock = ContentionLock("job_queue", reentrant=False)
@@ -160,6 +155,7 @@ class JobQueue:
         self._state_notifications_pending = False
         # The job the application close re-queued, as it was while running (see ``requeued_on_close``).
         self._requeued_on_close: Job | None = None
+        self.serial_pilot: Any | None = None
         self._serial_attempt_ids: frozenset[str] = frozenset()
         self._restore_repository_projection()
         refresh_serial_projection(self)
@@ -527,6 +523,10 @@ class JobQueue:
         return self._gpu_quarantine is not None and self._assessment_locked(job).held_by_gpu_loss
 
     def _held_by_admission_locked(self, job: Job) -> bool:
+        record = job._normalized_record
+        if "serial_mac_consent" in (getattr(record, "extra_metadata", None) or {}):
+            if self.serial_pilot is None or not self.serial_pilot.accepts(record):
+                return True
         hold = self._admission_hold
         if hold is None:
             return False
