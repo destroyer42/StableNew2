@@ -34,6 +34,8 @@ class VideoWorkflow:
     governance_state: str
     tags: tuple[str, ...]
     model_files: tuple[str, ...]
+    saves_frames: bool = False
+    takes_helpers: bool = False
 
 
 def _load_ref(ref: str) -> Any:
@@ -98,6 +100,9 @@ def registered_workflow_ids() -> tuple[str, ...]:
 
 
 def video_workflows(workflow_ids: list[str]) -> list[VideoWorkflow]:
+    from src.video.frames_out import frames_output_fps
+    from src.video.wan_helper_loras import accepts_helper_loras
+
     registry = _video_registry()
     found: list[VideoWorkflow] = []
     for workflow_id in workflow_ids:
@@ -115,6 +120,8 @@ def video_workflows(workflow_ids: list[str]) -> list[VideoWorkflow]:
                 governance_state=spec.governance_state,
                 tags=tuple(spec.capability_tags),
                 model_files=files,
+                saves_frames=frames_output_fps(spec) is not None,
+                takes_helpers=accepts_helper_loras(spec),
             )
         )
     return found
@@ -190,3 +197,31 @@ def build_img2img_job(
         pack_name="Matrix",
         source="matrix",
     )
+
+
+# -- video intent: the batch inbox's own form mapping and the Video Workflow builder ------------------------------------
+
+
+def helper_lora_id() -> str:
+    """The first pinned helper LoRA: the only kind of video LoRA an inbox intent can name."""
+
+    from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS
+
+    return WAN_HELPER_LORAS[0].helper_id
+
+
+def build_video_job(
+    *, workflow_id: str, version: str, fields: dict[str, Any], source: str, output_dir: str
+) -> Any:
+    """The NJR an inbox ``video_workflow`` intent builds.  Nothing is submitted anywhere."""
+
+    from src.app.batch_inbox.planning import video_form
+    from src.app.batch_inbox.schema import VideoWorkflowIntent
+    from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+    from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
+
+    form = video_form(VideoWorkflowIntent(workflow=workflow_id, version=version, fields=fields))
+    builder = VideoWorkflowNjrBuilder(
+        workflow_registry=DefaultWorkflowRegistryPort(), output_dir_provider=lambda: output_dir
+    )
+    return builder.build_job(form, builder.freeze_inputs(source, form)).njr
