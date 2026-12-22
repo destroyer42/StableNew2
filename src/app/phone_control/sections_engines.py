@@ -165,7 +165,8 @@ def _build(registry: Any) -> EngineCatalog:
     recommended = recommended_workflow_id(records)
 
     def offered(task: str) -> list[dict[str, Any]]:
-        return next(mode for mode in modes if mode["task_id"] == task)["engines"]
+        found: list[dict[str, Any]] = next(m for m in modes if m["task_id"] == task)["engines"]
+        return found
 
     engines = _engines(offered(TASK_ANIMATE), phone_specs(registry), by_id, recommended)
     ending = _engines(offered(TASK_BETWEEN), phone_end_specs(registry), by_id, "")
