@@ -182,6 +182,24 @@ def test_cells_the_inbox_cannot_express_go_to_the_app_closed_lane(tmp_path):
     assert no_recipe.batches == []
 
 
+def test_a_gap_cell_is_written_once_its_recipe_is_bound(tmp_path):
+    assert _run(tmp_path, recipes={}).batches == []
+    out = _run(tmp_path)  # same run folder, now with the recipes
+    assert len(out.batches) == 2 and out.app_closed == []
+    assert _run(tmp_path).batches == []
+
+
+def test_a_file_with_other_content_under_the_same_id_is_not_taken_for_this_batch(tmp_path):
+    _run(tmp_path)
+    (tmp_path / "run" / "state.jsonl").unlink()
+    changed = {**RECIPES, "sdxl": runner.Recipe("sdxl-base", 4)}
+    out = _run(tmp_path, recipes=changed)
+    assert [b["family"] for b in out.batches] == ["flux1"]
+    assert {r["cell"] for r in out.rejected} == {"sdxl.txt2img", "sdxl.negative_prompt"}
+    latest = st.StateFile(tmp_path / "run" / "state.jsonl").latest()
+    assert latest[st.cell_key(DIGEST, "sdxl.txt2img", "settings")]["status"] == st.PENDING
+
+
 def test_capability_only_when_the_cells_share_one_ledger_row(tmp_path):
     out = _run(tmp_path)
     by_id = {b["batch_id"]: b for b in out.batches}

@@ -249,13 +249,13 @@ def run_plan(
         if status == st.RUNNING:
             report.unknown.append({**label, "job_id": latest[row["key"]].get("job_id", "")})
             continue
-        if status in (st.WRITTEN, st.DONE, st.REFUSED, st.GAP):
+        if status in (st.WRITTEN, st.DONE, st.REFUSED):
             report.skipped.append({**label, "why": f"already {status}"})
             continue
         if status == st.FAILED and not retry_missing:
             report.skipped.append({**label, "why": "failed; --retry-missing runs it again"})
             continue
-        if status == st.PENDING and retry_missing:
+        if status in (st.PENDING, st.GAP) and retry_missing:
             continue  # --retry-missing runs failed cells only
         recipe = recipes.get(row["family"])
         gap = inbox_gap(row["feature"], compiled, recipe, source)
@@ -272,7 +272,9 @@ def run_plan(
             continue
         if gap:
             report.app_closed.append({**label, "family": row["family"], "why": gap})
-            if not dry_run:
+            if (
+                not dry_run and status != st.GAP
+            ):  # judged again every run: a recipe may be bound now
                 state.append(row["key"], st.GAP, cell=row["cell"], tier=row["tier"], error=gap)
             continue
         attempt = (
@@ -335,7 +337,16 @@ def run_plan(
                     existing = target
                 except FileExistsError:
                     existing = inbox_batch.find_batch(batch_id, inbox_root=inbox_root)
-            entry["file"] = str(existing or "")
+            if existing is None or existing.read_bytes() != inbox_batch.encode_batch(batch):
+                # the job ids come from the file's content, so ids from this batch would match no job of that file
+                why = (
+                    f"another batch file {batch_id} is already in the inbox with different content"
+                )
+                report.rejected.extend(
+                    {"cell": m["cell"], "tier": tier, "why": why} for m in members
+                )
+                continue
+            entry["file"] = str(existing)
             _save_json(run_dir / "batches" / f"{batch_id}.batch.json", batch)
             for member, job_id in zip(members, job_ids, strict=True):
                 state.append(
