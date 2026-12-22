@@ -25,6 +25,7 @@ from tests.phone_e2e.harness import (
 )
 from tests.phone_e2e.test_clip_review import publish_video
 from tests.phone_e2e.test_rendition_cache import INDEX, KEPT, path, revoke
+from tests.phone_e2e.test_stage_pairs import group_ready, publish_group
 from tests.review_gateway_service.conftest import SCHEMA_VERSION
 from tests.review_gateway_service.labels_file import label
 
@@ -334,3 +335,24 @@ def test_a_phone_that_is_no_longer_paired_keeps_no_download(phone, gateway) -> N
 
     wait_for(lambda: phone.evaluate(RECORDS) == [], what="the record to go", page=phone)
     wait_for(lambda: phone.evaluate(KEPT) == [], what="the files to go", page=phone)
+
+
+def test_a_stage_group_is_downloaded_whole_and_decided_with_no_signal(phone, gateway) -> None:
+    members = publish_group(gateway, "grp")
+    open_phone(phone, gateway)
+    download(phone)
+    downloaded(phone)
+    assert set(files(*members)) <= set(pinned(phone))
+    gateway.stop()
+    phone.goto(gateway.url + "/")
+    hook(phone, "download.review").click()
+    group_ready(phone)
+    hook(phone, "stage.neither").click()
+    release_held(phone)
+    signal_back(phone, gateway)
+    wait_for(lambda: len(arrived(gateway)) == 2, what="the decisions", page=phone, timeout=40)
+    phone.wait_for_timeout(1500)
+    assert arrived(gateway) == Counter({member["library_id"]: 1 for member in members})
+    wait_for(
+        lambda: phone.evaluate(RECORDS) == [], what="the download to go", page=phone, timeout=20
+    )
