@@ -130,6 +130,7 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "recipe",
             "assist",
             "row_units",
+            "recipe_extras",
         }
     ),
     "recipe_save": frozenset(
@@ -230,6 +231,15 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "sha256",
         }
     ),
+    "recipe_extras": frozenset(
+        {
+            "revision",
+            "positive",
+            "negative",
+            "loras",
+            "favorite",
+        }
+    ),
 }
 #: What each control may be about (the member that names it; ``""`` is the empty target).
 CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
@@ -316,6 +326,11 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
             "",
         }
     ),
+    "recipe_extras": frozenset(
+        {
+            "recipe",
+        }
+    ),
 }
 #: The steps a control takes, where not all of them.
 CONTROL_STEPS: Mapping[str, frozenset[str]] = {
@@ -388,4 +403,5 @@ SECTION_NAME = re.compile(
     r"|pack_fit"
     r"|pack_settings"
     r"|uploads"
+    r"|recipe_extras"
 )

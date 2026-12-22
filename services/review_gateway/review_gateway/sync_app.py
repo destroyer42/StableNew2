@@ -68,6 +68,8 @@ PAGE_LIMIT = 500
 #: catalog, and a manifest's ``info`` may carry a clip's ``helpers``.
 #: ``recipe_editor`` (RECIPES-2): the ``recipe_order`` control, ``recipe_save``'s ``revision`` and ``copy_of``, the
 #: ``recipe_forms`` section and the pages ``recipes/<n>``.
+#: ``recipe_extras`` (MODEL-RECIPE-EXTRAS-PHONE): the ``recipe_extras`` control and section, and ``run_pack``'s
+#: ``recipe_extras`` switch and its result's ``why``.
 #: ``motion_harvest`` (PHONE-MOTION PM-1): the ``motion_harvest`` control, its result, and the ``review_lists`` section
 #: may say the PC takes it.
 #: ``motion_media`` (PHONE-MOTION PM-2): the ``motions`` section and the movement preview upload route.

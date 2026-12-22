@@ -278,6 +278,7 @@ function paramsOf(state, adjust, meta) {
   if (meta && slots.length) params.row_slots = slots;
   const units = unitsParam(rows, state.units);
   if (units.length) params.row_units = units;
+  if (section("recipe_extras")?.body && state.extras !== undefined) params.recipe_extras = state.extras;
   const settings = adjust ? adjust.read() : {};
   if (Object.keys(settings).length) Object.assign(params, { settings, settings_version: adjust.version });
   const runs = settings.loop_count;
@@ -313,6 +314,17 @@ export async function showPack(id, view) {
   const away = await pcAway();
   if (!view.alive()) return;
   draw(pack, rowsOf(pack), stateOf(pack), away);
+}
+
+// MODEL-RECIPE-EXTRAS-PHONE: the run's own on/off for what the model's favorite recipe adds (it starts as the PC's).
+function extrasSwitch(state) {
+  const known = section("recipe_extras")?.body;
+  if (!known) return null;
+  const box = el("input", { type: "checkbox", hook: "create.extras" });
+  state.extras = state.extras ?? known.on;
+  box.checked = state.extras;
+  box.addEventListener("change", () => (state.extras = box.checked));
+  return el("label", { class: "check" }, [box, el("span", { text: "Add the model recipe's text and LoRAs" })]);
 }
 
 function draw(pack, rows, state, away) {
@@ -367,6 +379,7 @@ function draw(pack, rows, state, away) {
     ]),
     el("div", { class: "pack-rows" }, rows.map((row) => rowNode(pack, row, state, changed, redraw))),
     adjust ? el("div", { class: "pack-settings" }, [...modelLines(all, fit, kept), adjust.node, options]) : null,
+    extrasSwitch(state),
     count,
     away ? el("p", { class: "muted", text: t("flow.away") }) : null,
     error,

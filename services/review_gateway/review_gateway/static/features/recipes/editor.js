@@ -7,6 +7,7 @@ import { el, show } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
 import { route } from "../../core/router.js";
 import { allRecipes, askPc, forLine, isRecipeList, recipeById, saveable, sameName, sync } from "./book.js";
+import { extrasPart } from "./extras.js";
 import { changedFields, copyName, updatedLine } from "./conflict.js";
 
 const MAX_NAME = 60;
@@ -263,6 +264,7 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
           ])
         : null,
       place,
+      editing ? extrasPart(recipe, (now) => void arrive(body, { name: recipe.name, recipe: now })) : null,
       editing ? el("p", { class: "muted", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }) : null,
     ].filter(Boolean),
   );

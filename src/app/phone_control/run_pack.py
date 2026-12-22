@@ -23,7 +23,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import PureWindowsPath
 from typing import Any
 
-from src.app.phone_control import pack_settings, refpack
+from src.app.phone_control import pack_settings, recipe_extras, refpack
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.pack_variations import MAX_ROW_VARIATIONS, RowVariations, row_variations
 from src.app.phone_control.plan import (
@@ -48,9 +48,11 @@ from src.app.site_media_files import SiteOutputError
 from src.app.site_pack_catalog import PreparePack
 from src.app.site_phone_queue import MAX_PHONE_JOBS
 from src.assets.hidden_checkpoints import is_hidden
+from src.generation_profiles.extras import RecipeExtrasError
 from src.pipeline import adetailer_character_lora
 from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.pipeline.recipe_extras import record_extras_lines
 from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
 from src.prompting.pack_model_settings import not_applied_text
@@ -462,6 +464,9 @@ class RunPackHandler(ControlHandler):
         for key in _CHOICES:
             if key in requested and not _named(resources, key):
                 raise ActionRefused("app_busy")  # the backend's lists are not loaded yet
+        #: MODEL-RECIPE-EXTRAS-PHONE: this run's own switch; ``None`` follows the desktop's.
+        extras_on = request.params.get("recipe_extras")
+        extras_policy = () if extras_on is None else (("recipe_extras", bool(extras_on)),)
         try:
             outcome = validate_settings(form, requested, request.settings_version)
         except SettingError as error:
@@ -475,7 +480,9 @@ class RunPackHandler(ControlHandler):
         clamped = set(outcome.clamped)
         plain_record = None  # the first row's job as the desktop and the pack's settings give it
         if values and "model" not in values:
-            plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,))
+            plain_run = PreparePack(
+                secrets.token_hex(16), pack.info, pack.digest, (0,), global_policy=extras_policy
+            )
             plain_record = self._compiled(context, plain_run).records[0]
         named = _named(resources, "model")
         model = (
@@ -527,7 +534,7 @@ class RunPackHandler(ControlHandler):
             ),
             stages=tuple(sorted(stages.items())),
             keep_face_lora=keep_face_lora,
-            global_policy=tuple(sorted(words.items())),
+            global_policy=(*sorted(words.items()), *extras_policy),
             row_matrices=tuple((row - 1, found.matrix) for row, found in variations.items()),
             row_units=tuple((row - 1, found) for row, found in sorted(units.items())),
         )
@@ -540,7 +547,13 @@ class RunPackHandler(ControlHandler):
         before = _values(records[0])
         if values or stages or words or keep_face_lora is not None:
             if plain_record is None or slots[0] != 0:
-                plain_run = PreparePack(command.request_id, pack.info, pack.digest, slots[:1])
+                plain_run = PreparePack(
+                    command.request_id,
+                    pack.info,
+                    pack.digest,
+                    slots[:1],
+                    global_policy=extras_policy,
+                )
                 plain_record = self._compiled(context, plain_run).records[0]
             before = _values(plain_record)
         return self._summary(
@@ -569,6 +582,11 @@ class RunPackHandler(ControlHandler):
             if code == "promptpack_changed":
                 raise ActionRefused("source_changed") from error
             raise
+        except RecipeExtrasError as error:
+            # Only a phone that sent the switch (so a gateway that knows ``why``) is told the reason.
+            if any(key == "recipe_extras" for key, _value in command.global_policy):
+                raise recipe_extras.refused(error) from error
+            raise ActionRefused("setting_invalid") from error
 
     def _summary(
         self,
@@ -656,6 +674,8 @@ class RunPackHandler(ControlHandler):
                 "for this run only."
             )
         lines.append("The pack file is not changed.")
+        added = dict.fromkeys(line for record in records for line in record_extras_lines(record))
+        lines.extend(line[:200] for line in [*added][: 8 - len(lines)])
         settings = dict(values)
         resolved = {
             key: {

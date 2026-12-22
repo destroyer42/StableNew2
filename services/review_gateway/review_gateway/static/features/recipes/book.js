@@ -59,7 +59,7 @@ export async function sync(now = false, order = 0, old = 60000) {
   await refreshSection("recipes", now ? 0 : old);
   if (!editable()) return;
   const age = now || order > orderRevision() || section("recipes")?.revision !== before ? 0 : old;
-  await Promise.all(["recipe_forms", ...pageNames()].map((name) => refreshSection(name, age)));
+  await Promise.all(["recipe_forms", "recipe_extras", ...pageNames()].map((name) => refreshSection(name, age)));
 }
 
 const folded = (name) => String(name).replace(/\s+/g, " ").trim().toLowerCase();

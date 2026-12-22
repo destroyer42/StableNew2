@@ -8,6 +8,7 @@ import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { FORMS, allRecipes, askPc, editable, forLine, formFor, recipeById, saveable, sync, valuesLine } from "./book.js";
 import { editRecipe } from "./editor.js";
+import { extrasPart } from "./extras.js";
 import { ordering } from "./order.js";
 
 const NEW_FORMS = ["make_video", "rerun_clip", "continue_clip"]; // an image recipe belongs to a model
@@ -152,6 +153,7 @@ export async function showRecipe(params, view) {
     el("p", { text: `Fills: ${recipe.applies.map((target) => FORMS[target] || target).join(", ")}.` }),
     ...values.map(([key]) => el("p", { class: "recipe-value", text: valuesLine(recipe.target, { [key]: recipe.values[key] }) })),
     values.length ? null : el("p", { class: "muted", text: "It holds no settings." }),
+    may ? extrasPart(recipe, () => {}) : null,
     el("p", { class: "muted", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }),
     may
       ? el("div", { class: "tools" }, [

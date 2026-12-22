@@ -62,6 +62,7 @@ PHONE_CONTROLS = frozenset(
         "item_settings",
         "pose_set",
         "file_upload",
+        "recipe_extras",
     }
 )
 #: The controls about a video item.
@@ -99,6 +100,7 @@ SECTION_NAME = re.compile(
     r"|pack_fit"
     r"|pack_settings"
     r"|uploads"
+    r"|recipe_extras"
 )
 #: The catalog sections the app reads when it opens.
 CONTROL_SECTIONS = (
@@ -120,6 +122,7 @@ CONTROL_SECTIONS = (
     "review_lists",
     "lanes",
     "characters",
+    "recipe_extras",
 )
 #: What ``/sync/health`` says this gateway knows.
 FEATURES = (
@@ -185,4 +188,5 @@ FEATURES = (
     "pack_settings",
     "phone_upload",
     "rating_thumbs",
+    "recipe_extras",
 )

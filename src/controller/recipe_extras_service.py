@@ -116,6 +116,21 @@ class RecipeFit:
                 problems.append(f"LoRA '{name}' does not fit this model: {why}.".replace("..", "."))
         return problems
 
+    def fitting(self, model: str) -> tuple[list[str], int]:
+        """The names of the LoRAs a recipe of this model may use, and how many more there are."""
+
+        from src.gui_v2.lora_browser import project_adapter, target_profile
+
+        resources, snapshot = self._files(fresh=False)
+        policy, target = self._policy(model), target_profile(snapshot, model)
+        names = [
+            name
+            for name, resource in resources.items()
+            if not any(char in name for char in "/\\<>:")
+            and not project_adapter(resource, policy, target).unfit
+        ]
+        return sorted(names, key=str.lower), len(resources) - len(names)
+
 
 def build_lookup(service: Any, fit: RecipeFit) -> RecipeExtrasLookup:
     """The compiler's lookup: the extras of the model's favorite Custom recipe, checked again before queueing."""
