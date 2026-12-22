@@ -103,7 +103,7 @@ def test_an_admitted_fix_batch_is_listed_and_asked_again(phone, gateway) -> None
             gateway.acknowledge(record["record_id"], receipt=receipt)
         if step == "prepare":
             hook(phone.locator(".sheet"), "flow.go").click()
-    expect(phone.get_by_role("heading", name="Fix hands: 2 queued")).to_be_visible()
+    expect(phone.locator("#sheet h2")).to_have_text("Fix hands: 2 queued")
     phone.goto("/#/create/recent")
     phone.reload()
     expect(hook(phone, "create.recent-row")).to_have_count(2)
