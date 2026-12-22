@@ -156,6 +156,37 @@ class ComfyFinishingSteps:
     _wait_for_history_entry: Callable[..., Any]
     _localize_comfy_outputs: Callable[..., Any]
     _resolve_output_paths: Callable[..., Any]
+    _write_manifest: Callable[..., Path]
+
+    def _record_clip(
+        self,
+        *,
+        request: VideoExecutionRequest,
+        provenance_extra: dict[str, Any],
+        **manifest: Any,
+    ) -> tuple[str, list[str]]:
+        """Write the clip's record file: its path and the path list, both empty when it could not be written.
+
+        VIDEO-POSTPROCESS-FAIL: the clip is written by now, so a record file held open is tried again and then
+        warned about; the job keeps its clip."""
+
+        try:
+            path = retry_file_in_use(
+                lambda: self._write_manifest(
+                    request=request, provenance_extra=provenance_extra, **manifest
+                ),
+                request.cancel_token,
+            )
+        except OSError as exc:
+            _raise_if_cancelled(request.cancel_token, "while the clip was recorded")
+            logger.warning("The clip's record file could not be written: %s", exc)
+            provenance_extra["manifest_error"] = f"{type(exc).__name__}: {exc}"[:500]
+            provenance_extra[STEP_WARNINGS_KEY] = [
+                *provenance_extra.get(STEP_WARNINGS_KEY, ()),
+                "The clip's record file could not be written.",
+            ]
+            return "", []
+        return str(path), [str(path)]
 
     def _require_finishing(self, spec: Any, stage_config: Mapping[str, Any]) -> bool:
         """VID-FINISH pre-dispatch checks; says whether the job runs a second model on ComfyUI after the clip."""

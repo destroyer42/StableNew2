@@ -93,4 +93,17 @@ def step_warnings_of(result: Any, _depth: int = 0) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-__all__ = ["STEP_WARNINGS_KEY", "clip_is_usable", "retry_file_in_use", "step_warnings_of"]
+def outcome_lines(failure_reason: str, result: Any) -> list[str]:
+    """The PC history's lines about how a job ended: why it failed, and any step it finished without."""
+
+    failed = [f"Failed: {failure_reason}"] if failure_reason else []
+    return [*failed, *(f"Warning: {warning}" for warning in step_warnings_of(result))]
+
+
+__all__ = [
+    "STEP_WARNINGS_KEY",
+    "clip_is_usable",
+    "outcome_lines",
+    "retry_file_in_use",
+    "step_warnings_of",
+]
