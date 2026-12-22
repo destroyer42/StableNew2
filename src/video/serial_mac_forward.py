@@ -139,3 +139,16 @@ class MacForward(Protocol):
     def open_read(
         self, channel_id: str, prompt_id: str, *, frame: str | None, limit: int, deadline: float
     ) -> AbstractContextManager[ResponseBody]: ...
+
+
+class MacDispatchForward(MacForward, Protocol):
+    """Trusted one-shot transport. Bind the response to this channel and request.
+
+    Require a bounded, complete acknowledgement before deadline, with the
+    actual prompt ID and matching digests. Never retry, redirect or reconnect.
+    No local paths, user metadata, command or endpoint parameters.
+    """
+
+    def submit(
+        self, channel_id: str, *, graph: bytes, prepared: bytes, deadline: float
+    ) -> bytes: ...

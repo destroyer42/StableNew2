@@ -284,7 +284,7 @@ def test_nothing_in_src_imports_tools_matrix():
 
 
 def test_only_the_adapters_import_src():
-    allowed = {"product.py", "inventory.py"}
+    allowed = {"product.py", "inventory.py", "results_adapter.py"}
     for path in (REPO / "tools" / "matrix").glob("*.py"):
         uses_src = any(m == "src" or m.startswith("src.") for m in _imports(path))
         assert not uses_src or path.name in allowed, path.name

@@ -17,12 +17,11 @@ from typing import Any
 
 from src.pipeline.history_variation_marker import is_history_variation
 from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.queue import serial_attempt_repository as serial
 from src.queue.execution_metadata import (
     execution_metadata_from_dict as _execution_metadata_from_dict,
 )
-from src.queue.execution_metadata import (
-    execution_metadata_to_dict as _execution_metadata_to_dict,
-)
+from src.queue.execution_metadata import execution_metadata_to_dict as _execution_metadata_to_dict
 from src.queue.history_query import HistoryPage, HistoryQuery, run_history_query
 from src.queue.job_history_store import (
     INTERRUPTED_RESTART_ACTION_REQUIRED,
@@ -34,18 +33,9 @@ from src.queue.job_history_store import (
     RunEvidencePage,
     RunEvidenceRow,
 )
-from src.queue.job_model import (
-    Job,
-    JobPriority,
-    JobStatus,
-)
+from src.queue.job_model import Job, JobPriority, JobStatus
 from src.queue.result_blocks import REFERENCE_MARKER, externalize, restore
 from src.queue.serial_attempt import AttemptConflict, SerialAttempt
-from src.queue.serial_attempt_repository import (
-    guard_attempt_write,
-    guard_serial_claim,
-    has_serial_attempt,
-)
 from src.utils.contention_lock import ContentionLock
 from src.utils.error_envelope_v2 import (
     UnifiedErrorEnvelope,
@@ -378,7 +368,7 @@ class JobRepository(JobHistoryStore):
             version = connection.execute(
                 "SELECT value FROM repository_metadata WHERE key = 'schema_version'"
             ).fetchone()
-            if version is None or int(version["value"]) != REPOSITORY_SCHEMA_VERSION:
+            if version is None or int(version["value"]) not in (REPOSITORY_SCHEMA_VERSION, serial.SERIAL_WRITER_VERSION):
                 raise JobRepositoryError(
                     f"Unsupported job repository schema: {version['value'] if version else 'missing'}"
                 )
@@ -657,6 +647,7 @@ class JobRepository(JobHistoryStore):
         """Conflict-check and insert one new job on the caller's open transaction."""
 
         job = prepared.job
+        serial.fence_writer(connection, prepared.serialized_snapshot)
         existing = connection.execute(
             "SELECT njr_fingerprint FROM jobs WHERE job_id = ?", (job.job_id,)
         ).fetchone()
@@ -834,9 +825,9 @@ class JobRepository(JobHistoryStore):
         row = connection.execute("SELECT * FROM jobs WHERE job_id = ?", (job.job_id,)).fetchone()
         if row is None:
             raise JobRepositoryError(f"Unknown job identity {job.job_id!r}")
-        guard_attempt_write(row["execution_metadata"], job.execution_metadata.serial_attempt, serial_attempt_fence)
+        serial.guard_attempt_write(row["execution_metadata"], job.execution_metadata.serial_attempt, serial_attempt_fence)
         if status == JobStatus.RUNNING:
-            guard_serial_claim(connection, job.job_id)
+            serial.guard_serial_claim(connection, job.job_id)
         current = JobStatus(row["status"])
         if expected_status is not None and current != expected_status:
             raise JobStatusChanged(job.job_id, expected_status, current)
@@ -898,6 +889,8 @@ class JobRepository(JobHistoryStore):
         committed_row = connection.execute(
             "SELECT * FROM jobs WHERE job_id = ?", (job.job_id,)
         ).fetchone()
+        if status in _TERMINAL_STATUSES:
+            serial.release_writer(connection, None if serial_attempt_fence else row["njr_snapshot"])
         persisted = self._row_to_job(committed_row)
         entry = self._row_to_history(committed_row)
         return persisted, entry
@@ -966,7 +959,7 @@ class JobRepository(JobHistoryStore):
         with self.transaction() as connection:
             row = connection.execute("SELECT execution_metadata FROM jobs WHERE job_id = ?", (job.job_id,)).fetchone()
             if row is not None:
-                guard_attempt_write(row["execution_metadata"], job.execution_metadata.serial_attempt)
+                serial.guard_attempt_write(row["execution_metadata"], job.execution_metadata.serial_attempt)
             cursor = connection.execute(
                 """
                 UPDATE jobs SET progress = ?, eta_seconds = ?, worker_id = ?,
@@ -1015,7 +1008,7 @@ class JobRepository(JobHistoryStore):
             ).fetchall()
             # Preserve pilot ownership BEFORE ordinary interrupted-job recovery.
             # Unknown versions remain protected too; explicit reconciliation fails closed.
-            rows = [row for row in rows if not has_serial_attempt(row["execution_metadata"])]
+            rows = [row for row in rows if not serial.has_serial_attempt(row["execution_metadata"])]
             now = datetime.utcnow().isoformat()
             for row in rows:
                 metadata = _execution_metadata_from_dict(_json_loads(row["execution_metadata"], {}, column="execution_metadata", row=row))
@@ -1066,6 +1059,8 @@ class JobRepository(JobHistoryStore):
                         row["job_id"],
                     ),
                 )
+            if rows:
+                serial.release_writer(connection)
             return len(rows)
 
     def load_runnable_jobs(self, *, recover_interrupted: bool = True) -> list[Job]:
@@ -1499,6 +1494,8 @@ class JobRepository(JobHistoryStore):
         return _json_loads(row["value"], default, column=f"setting:{key}", row=row)
 
     def set_setting(self, key: str, value: Any) -> None:
+        if key == "schema_version":
+            raise JobRepositoryError("Reserved repository version")
         with self.transaction() as connection:
             connection.execute(
                 """
