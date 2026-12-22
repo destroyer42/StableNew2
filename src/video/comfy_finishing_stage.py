@@ -16,6 +16,7 @@ from typing import Any
 
 from src.controller.runtime_state import CancellationError
 from src.utils.memory_warnings import append_memory_warning
+from src.video.after_clip import STEP_WARNINGS_KEY, clip_is_usable, retry_file_in_use
 from src.video.clip_audio import clip_has_sound, restore_sound
 from src.video.clip_finishing import (
     FINISHING_KEY,
@@ -54,7 +55,7 @@ from src.video.seedvr2_upscale import (
     upscale_size_issue,
     upscale_size_warning_text,
 )
-from src.video.svd_errors import SVDExportError, SVDPostprocessError
+from src.video.svd_errors import SVDExportError
 from src.video.video_backend_types import VideoExecutionRequest
 from src.video.video_export import export_image_sequence_video
 from src.video.video_interpolation import (
@@ -72,14 +73,6 @@ logger = logging.getLogger(__name__)
 UPSCALE_UNLOAD_WAIT_SECONDS = 30.0
 
 UPSCALE_UNLOAD_POLL_SECONDS = 1.0
-
-#: What leaves the clip unsmoothed instead of failing the job: the RIFE program's errors (``False``), and for the
-#: ComfyUI FILM pass (``True``) its errors too (a transport error is a RuntimeError).
-_RIFE_FAILURES = (SVDPostprocessError, SVDExportError, OSError)
-_SMOOTHING_FAILURES: dict[bool, tuple[type[Exception], ...]] = {
-    False: _RIFE_FAILURES,
-    True: (*_RIFE_FAILURES, RuntimeError, ValueError),
-}
 
 
 def _mapping_dict(value: Any) -> dict[str, Any]:
@@ -255,38 +248,80 @@ class ComfyFinishingSteps:
             )
             return _supersede_clip(resolved_outputs, str(clip))
 
+        warnings: list[str] = []
+
+        def step_failed(exc: Exception, record_key: str, warning: str) -> None:
+            """Warn and run: the clip that exists is kept and the record says which step it does not have.
+
+            A cancel stays a cancel, and without a written clip there is nothing to keep."""
+
+            _raise_if_cancelled(request.cancel_token, "while the clip was finished")
+            if isinstance(exc, CancellationError) or not native:
+                raise exc
+            reason = f"{type(exc).__name__}: {exc}"[:1000]
+            logger.warning("%s %s", warning, reason)
+            self._emit_memory_warning(pipeline, request, (f"{warning} {reason}",))
+            records[record_key] = reason
+            warnings.append(warning)
+
+        def encode_passes_or_keep() -> None:
+            """Upscale/deflicker frames into a clip; if that fails the clip has neither, so neither is recorded."""
+
+            nonlocal resolved_outputs
+            try:
+                resolved_outputs = retry_file_in_use(encode_passed_frames, request.cancel_token)
+            except Exception as exc:
+                records.pop("upscale", None)
+                records.pop("deflicker", None)
+                step_failed(
+                    exc,
+                    "encode_error",
+                    "The upscaled or deflickered frames could not be saved as a clip.",
+                )
+
         try:
             if upscaling:
-                smooth_stem = f"{stem}_upscaled"
-                frames, records["upscale"] = self._upscale_frames(
-                    pipeline,
-                    client,
-                    request,
-                    stage_config[FINISHING_KEY]["upscale"],
-                    frames,
-                    fps,
-                    work_dir,
-                )
+                try:
+                    frames, records["upscale"] = self._upscale_frames(
+                        pipeline,
+                        client,
+                        request,
+                        stage_config[FINISHING_KEY]["upscale"],
+                        frames,
+                        fps,
+                        work_dir,
+                    )
+                    smooth_stem = f"{stem}_upscaled"
+                except Exception as exc:
+                    upscaling = False
+                    step_failed(exc, "upscale_error", "The clip was not upscaled.")
             if deflickering:
-                smooth_stem = f"{smooth_stem}_deflickered"
-                frames, records["deflicker"] = self._deflicker_frames(
-                    pipeline,
-                    client,
-                    request,
-                    require_frozen_pass(DEFLICKER_PASS, stage_config[FINISHING_KEY]["deflicker"]),
-                    frames,
-                    fps,
-                    work_dir,
-                    # The clip before the upscale is the steadier guide; without one the node guides itself.
-                    guide_frames=native_frames if upscaling else None,
-                )
+                try:
+                    frames, records["deflicker"] = self._deflicker_frames(
+                        pipeline,
+                        client,
+                        request,
+                        require_frozen_pass(
+                            DEFLICKER_PASS, stage_config[FINISHING_KEY]["deflicker"]
+                        ),
+                        frames,
+                        fps,
+                        work_dir,
+                        # The clip before the upscale is the steadier guide; without one the node guides itself.
+                        guide_frames=native_frames if upscaling else None,
+                    )
+                    smooth_stem = f"{smooth_stem}_deflickered"
+                except Exception as exc:
+                    deflickering = False
+                    step_failed(exc, "deflicker_error", "The clip was not deflickered.")
             if smoothing is None:
                 if upscaling or deflickering:
-                    resolved_outputs = encode_passed_frames()
+                    encode_passes_or_keep()
             elif resolved_outputs.get("video_path"):
-                try:
+
+                def smooth() -> VideoInterpolationResult:
                     if film:
-                        smoothed = self._film_frames(
+                        return self._film_frames(
                             pipeline,
                             client,
                             request,
@@ -296,8 +331,8 @@ class ComfyFinishingSteps:
                             work_dir,
                             output_dir / f"{smooth_stem}_smooth.mp4",
                         )
-                    elif frames_out_record is not None:
-                        smoothed = interpolate_frame_files(
+                    if frames_out_record is not None:
+                        return interpolate_frame_files(
                             frame_paths=frames,
                             output_dir=request.output_dir,
                             stem=smooth_stem,
@@ -305,25 +340,20 @@ class ComfyFinishingSteps:
                             request=smoothing,
                             cancel_token=request.cancel_token,
                         )
-                    else:
-                        smoothed = interpolate_video_file(
-                            video_path=str(resolved_outputs["video_path"]),
-                            output_dir=request.output_dir,
-                            source_fps=interpolation_source_fps(spec, stage_config),
-                            request=smoothing,
-                            cancel_token=request.cancel_token,
-                        )
-                except _SMOOTHING_FAILURES[film] as exc:
-                    # Warn and run: the generated clip is kept, unsmoothed, and the record says why.
-                    _raise_if_cancelled(request.cancel_token, "while the clip was smoothed")
-                    reason = f"{type(exc).__name__}: {exc}"[:500]
-                    logger.warning("The clip was not smoothed: %s", reason)
-                    self._emit_memory_warning(
-                        pipeline, request, (f"The clip was not smoothed. {reason}",)
+                    return interpolate_video_file(
+                        video_path=str(resolved_outputs["video_path"]),
+                        output_dir=request.output_dir,
+                        source_fps=interpolation_source_fps(spec, stage_config),
+                        request=smoothing,
+                        cancel_token=request.cancel_token,
                     )
-                    records["interpolation_error"] = reason
+
+                try:
+                    smoothed = retry_file_in_use(smooth, request.cancel_token)
+                except Exception as exc:
+                    step_failed(exc, "interpolation_error", "The clip was not smoothed.")
                     if upscaling or deflickering:
-                        resolved_outputs = encode_passed_frames()
+                        encode_passes_or_keep()
                 else:
                     resolved_outputs = _supersede_clip(resolved_outputs, smoothed.video_path)
                     records["interpolation"] = smoothed.to_dict()
@@ -352,22 +382,39 @@ class ComfyFinishingSteps:
         if finishing is not None and finishing.edits:
             _raise_if_cancelled(request.cancel_token, "before the clip was trimmed or looped")
             source = str(resolved_outputs["video_path"])
-            finished = finish_video_file(
-                video_path=source,
-                output_path=output_dir / f"{Path(source).stem}_finished.mp4",
-                fps=fps or interpolation_source_fps(spec, stage_config),
-                request=finishing,
-                cancel_token=request.cancel_token,
-            )
-            resolved_outputs = _supersede_clip(resolved_outputs, finished.video_path)
-            records["finishing"] = finished.to_dict()
-            if (finished.sound or "").startswith("left out"):
-                logger.warning(
-                    "%s: the sound was %s", Path(finished.video_path).name, finished.sound
+            try:
+                finished = retry_file_in_use(
+                    lambda: finish_video_file(
+                        video_path=source,
+                        output_path=output_dir / f"{Path(source).stem}_finished.mp4",
+                        fps=fps or interpolation_source_fps(spec, stage_config),
+                        request=finishing,
+                        cancel_token=request.cancel_token,
+                    ),
+                    request.cancel_token,
                 )
-                self._emit_memory_warning(pipeline, request, (f"The sound was {finished.sound}",))
+            except Exception as exc:
+                step_failed(exc, "finishing_error", "The clip was not trimmed or looped.")
+            else:
+                resolved_outputs = _supersede_clip(resolved_outputs, finished.video_path)
+                records["finishing"] = finished.to_dict()
+                if (finished.sound or "").startswith("left out"):
+                    logger.warning(
+                        "%s: the sound was %s", Path(finished.video_path).name, finished.sound
+                    )
+                    self._emit_memory_warning(
+                        pipeline, request, (f"The sound was {finished.sound}",)
+                    )
         if finishing is not None:
             records["native_video_path"] = native
+        if warnings:
+            # A step failed: only a clip that exists and decodes may stand as the job's result.
+            kept = str(resolved_outputs.get("video_path") or "")
+            if not clip_is_usable(kept):
+                raise RuntimeError(
+                    f"{' '.join(warnings)} The clip itself is missing, empty or does not decode."
+                )
+            records[STEP_WARNINGS_KEY] = warnings
         # The one "has sound" record of the saved clip; left out when it cannot be told.
         if (heard := clip_has_sound(str(resolved_outputs.get("video_path") or ""))) is not None:
             records["has_sound"] = heard

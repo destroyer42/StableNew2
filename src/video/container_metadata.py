@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -15,6 +16,7 @@ from typing import Any
 from PIL import Image, ImageSequence
 
 from src.pipeline.video import resolve_ffmpeg_executable
+from src.video.after_clip import retry_file_in_use
 from src.video.motion.secondary_motion_provenance import extract_secondary_motion_summary
 
 logger = logging.getLogger(__name__)
@@ -261,11 +263,13 @@ def write_video_container_metadata(
             )
             temp_path.unlink(missing_ok=True)
             return False
-        temp_path.replace(output_path)
+        retry_file_in_use(lambda: temp_path.replace(output_path))
         return True
     except Exception as exc:
         logger.warning("Failed to embed video metadata into %s: %s", output_path, exc)
-        temp_path.unlink(missing_ok=True)
+        # A temp file still held open stays behind; it must not fail the job whose clip is written.
+        with contextlib.suppress(OSError):
+            temp_path.unlink(missing_ok=True)
         return False
 
 

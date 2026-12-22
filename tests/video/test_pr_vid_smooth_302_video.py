@@ -36,6 +36,15 @@ needs_ffmpeg = pytest.mark.skipif(
 
 
 @pytest.fixture(autouse=True)
+def _fake_clips_are_usable(monkeypatch) -> None:
+    """The fake clips are not real video, so the decode check after a failed step is answered here."""
+
+    monkeypatch.setattr(
+        "src.video.comfy_finishing_stage.clip_is_usable", lambda path: Path(path).is_file()
+    )
+
+
+@pytest.fixture(autouse=True)
 def _no_ambient_rife(monkeypatch):
     monkeypatch.delenv("STABLENEW_RIFE_EXE", raising=False)
     # An empty PATH hides an ambient RIFE; FFmpeg is named directly, or Linux could not find it.

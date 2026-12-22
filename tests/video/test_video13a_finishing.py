@@ -277,6 +277,8 @@ def backend_fakes(monkeypatch) -> dict[str, list]:
     monkeypatch.setattr(f"{STAGE}.encode_lossless_input", _lossless)
     monkeypatch.setattr(f"{STAGE}.pass_install_issues", lambda _pass, _config: ())
     monkeypatch.setattr(f"{BACKEND}.write_video_container_metadata", lambda *_a, **_k: True)
+    # The fake clips are not real video.
+    monkeypatch.setattr(f"{STAGE}.clip_is_usable", lambda path: Path(path).is_file())
     return seen
 
 
@@ -354,11 +356,14 @@ def test_a_failed_film_pass_keeps_the_clip_unsmoothed(tmp_path: Path, backend_fa
     assert not (tmp_path / "run" / f"{WAN_ID}_job-1_upscale_work").exists()
 
 
-def test_a_failed_deflicker_fails_the_job(tmp_path: Path, backend_fakes) -> None:
+def test_a_failed_deflicker_keeps_the_clip(tmp_path: Path, backend_fakes) -> None:
     client = _PassComfy(tmp_path, fail="deflicker")
 
-    with pytest.raises(RuntimeError, match="out of memory"):
-        _run(tmp_path, client, _stage_config(deflicker=True))
+    result, manifest = _run(tmp_path, client, _stage_config(deflicker=True))
+
+    assert result.primary_path.endswith(f"{WAN_ID}_job-1.mp4")
+    assert "out of memory" in manifest["deflicker_error"]
+    assert "deflicker" not in manifest
 
 
 def test_a_comfy_without_the_node_fails_before_the_workflow_is_queued(
@@ -398,14 +403,15 @@ def test_frozen_knobs_reach_the_node_inputs_and_no_knob_changes_nothing(
     assert relay.queued[1]["prompt"]["7"]["inputs"]["detail"] == 0.4
 
 
-def test_a_frozen_knob_outside_the_node_range_fails_before_the_pass_runs(
+def test_a_frozen_knob_outside_the_node_range_never_runs_the_pass(
     tmp_path: Path, backend_fakes
 ) -> None:
     config = _stage_config(deflicker=True)
     config["finishing"]["deflicker"]["threshold"] = 7
     client = _PassComfy(tmp_path)
-    with pytest.raises(Exception, match="threshold"):
-        _run(tmp_path, client, config)
+    _result, manifest = _run(tmp_path, client, config)
+
+    assert "threshold" in manifest["deflicker_error"] and "deflicker" not in manifest
     assert len(client.queued) == 1  # only the video itself
 
 

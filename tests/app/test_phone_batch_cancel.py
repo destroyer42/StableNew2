@@ -284,3 +284,20 @@ def test_a_gateway_without_queue_batch_is_not_sent_the_clip_batch_id():
     assert receipt["result"]["clip_batch"]["batch_id"] == CLIPS, "the receipt itself is not changed"
     sync._gateway_features = frozenset({"control_requests", "rework_settings", QUEUE_BATCH_FEATURE})
     assert sync._for_gateway(receipt)["result"]["clip_batch"]["batch_id"] == CLIPS
+
+
+def test_a_finished_job_with_a_failed_step_shows_its_warning(env):
+    """VIDEO-POSTPROCESS-FAIL: the phone's finished row says what the PC history says."""
+
+    admit(env, video_njr("clip0", CLIPS, 0, 1))
+    env.start()
+    env.jobs.job_queue.mark_completed(
+        "clip0", {"variants": [{"step_warnings": ["The clip was not smoothed."]}]}
+    )
+
+    section = queue_section(env.app)
+    (finished,) = section.body["finished"]
+
+    assert finished["status"] == "completed"
+    assert finished["detail"].startswith("Warning: The clip was not smoothed.")
+    validate_def(section.body, "section_body_queue")

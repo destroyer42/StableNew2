@@ -27,6 +27,7 @@ from src.gui.view_contracts.queue_chip_state import queue_chip_of
 from src.pipeline.job_models_v2 import NormalizedJobRecord, SourceKind, WorkloadKind
 from src.queue.job_model import Job, JobPriority, JobStatus
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
+from src.video.after_clip import step_warnings_of
 from src.video.comfy_progress import phase_of_detail
 
 #: Design 5.1: the section holds this many of each; the counts say how many there are.
@@ -288,6 +289,9 @@ def queue_section(
             **_entry(found.job_id, record_of(found.snapshot)),
             "status": found.status.value,
         }
+        # VIDEO-POSTPROCESS-FAIL: a step that failed after the clip was written, in the PC history's own words.
+        if noted := step_warnings_of(found.result):
+            entry["detail"] = _words(" ".join(("Warning:", *noted, entry["detail"])), _DETAIL_LIMIT)
         entry["at"] = _moment(found.completed_at or found.created_at)
         finished.append(entry)
     finished.sort(key=lambda entry: entry["at"], reverse=True)

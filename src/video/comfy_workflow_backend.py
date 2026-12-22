@@ -29,6 +29,7 @@ from src.services.runtime_warm_hold import RuntimeWarmHold, WarmHoldClaim, get_r
 from src.utils.atomic_io import atomic_write_json
 from src.utils.settings_storage import SETTINGS_FILENAME, resolve_settings_dir
 from src.utils.thread_registry import get_thread_registry
+from src.video.after_clip import STEP_WARNINGS_KEY, retry_file_in_use
 from src.video.clip_finishing import FINISHING_KEY
 from src.video.comfy_api_client import ComfyApiClient
 from src.video.comfy_dependency_probe import ComfyDependencyProbe, missing_dependency_message
@@ -1071,23 +1072,36 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         attestation = recorded_attestation(request.context_metadata.get("provenance"))
         if attestation:
             provenance_extra[ATTESTATION_KEY] = attestation
-        manifest_path = self._write_manifest(
-            request=request,
-            prompt_id=prompt_id,
-            spec=spec,
-            compiled=compiled.to_dict(),
-            dependency_probe=dependency_result.to_dict(),
-            queue_response=queue_response,
-            history_entry=history_entry,
-            resolved_outputs=resolved_outputs,
-            conditioning=conditioning,
-            provenance_extra=provenance_extra,
-            manifest_extra=(
-                {"frames_out": frames_out_record.to_dict()}
-                if frames_out_record is not None
-                else None
-            ),
-        )
+        manifest_path: Path | None = None
+        try:
+            manifest_path = self._write_manifest(
+                request=request,
+                prompt_id=prompt_id,
+                spec=spec,
+                compiled=compiled.to_dict(),
+                dependency_probe=dependency_result.to_dict(),
+                queue_response=queue_response,
+                history_entry=history_entry,
+                resolved_outputs=resolved_outputs,
+                conditioning=conditioning,
+                provenance_extra=provenance_extra,
+                manifest_extra=(
+                    {"frames_out": frames_out_record.to_dict()}
+                    if frames_out_record is not None
+                    else None
+                ),
+            )
+        except OSError as exc:
+            # The clip is written; the job keeps it without the record file.
+            logger.warning("The clip's record file could not be written: %s", exc)
+            _raise_if_cancelled(request.cancel_token, "while the clip was recorded")
+            provenance_extra["manifest_error"] = f"{type(exc).__name__}: {exc}"[:500]
+            provenance_extra[STEP_WARNINGS_KEY] = [
+                *provenance_extra.get(STEP_WARNINGS_KEY, ()),
+                "The clip's record file could not be written.",
+            ]
+        manifest_text = "" if manifest_path is None else str(manifest_path)
+        manifest_list = [manifest_text] if manifest_text else []
         metadata_payload = {
             "stage": request.stage_name,
             "backend_id": self.backend_id,
@@ -1106,7 +1120,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             "workflow_id": spec.workflow_id,
             "workflow_version": spec.workflow_version,
             "conditioning": dict(conditioning),
-            "manifest_path": str(manifest_path),
+            "manifest_path": manifest_text,
             "output_paths": list(resolved_outputs["output_paths"]),
             "video_paths": list(resolved_outputs["video_paths"]),
             "gif_paths": list(resolved_outputs["gif_paths"]),
@@ -1155,8 +1169,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             "frame_paths": list(resolved_outputs["frame_paths"]),
             "frame_path_count": len(resolved_outputs["frame_paths"]),
             "thumbnail_path": resolved_outputs["thumbnail_path"],
-            "manifest_path": str(manifest_path),
-            "manifest_paths": [str(manifest_path)],
+            "manifest_path": manifest_text,
+            "manifest_paths": manifest_list,
             "count": len(output_paths),
             "source_image_path": str(request.input_image_path)
             if request.input_image_path
@@ -1185,8 +1199,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 video_paths=list(resolved_outputs["video_paths"]),
                 gif_paths=list(resolved_outputs["gif_paths"]),
                 frame_paths=list(resolved_outputs["frame_paths"]),
-                manifest_path=str(manifest_path),
-                manifest_paths=[str(manifest_path)],
+                manifest_path=manifest_text,
+                manifest_paths=manifest_list,
                 thumbnail_path=resolved_outputs["thumbnail_path"],
                 source_image_path=str(request.input_image_path)
                 if request.input_image_path
@@ -1225,7 +1239,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 "workflow_id": spec.workflow_id,
                 "workflow_version": spec.workflow_version,
                 "prompt_id": prompt_id,
-                "manifest_path": str(manifest_path),
+                "manifest_path": manifest_text,
                 "dependency_snapshot": dict(compiled.dependency_snapshot),
                 "compiled_inputs": dict(compiled.compiled_inputs),
                 "conditioning": dict(conditioning),
@@ -2106,7 +2120,10 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         }
         payload.update(dict(provenance_extra or {}))
         payload.update(dict(manifest_extra or {}))
-        atomic_write_json(manifest_path, payload, indent=2, ensure_ascii=False)
+        retry_file_in_use(
+            lambda: atomic_write_json(manifest_path, payload, indent=2, ensure_ascii=False),
+            request.cancel_token,
+        )
         return manifest_path
 
 

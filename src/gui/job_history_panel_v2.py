@@ -59,6 +59,7 @@ from src.queue.job_history_store import (
     JobHistoryEntry,
 )
 from src.utils.os_shell import open_file, reveal_in_file_manager
+from src.video.after_clip import step_warnings_of
 from src.video.motion_library.harvest_service import HarvestSourceRef
 from src.video.sequence_history import SequenceHistoryInfo, sequence_history_info
 from src.video.video_artifact_helpers import extract_source_image_for_handoff
@@ -554,6 +555,7 @@ class JobHistoryPanelV2(ttk.Frame):
         reason = self._extract_failure_reason(entry)
         if reason:
             lines.append(f"Failed: {reason}")
+        lines.extend(f"Warning: {warning}" for warning in step_warnings_of(entry.result))
         return "\n".join(lines)
 
     def _on_select(self, event=None) -> None:
