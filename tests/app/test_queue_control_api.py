@@ -136,6 +136,37 @@ def test_refused_without_or_with_wrong_token(served):
     assert _raw(server, "/v1/status", token=server.token, host="evil.example:80")[0] == 401
 
 
+def _post_head(server, length):
+    client = socket.create_connection(("127.0.0.1", server.port), timeout=5)
+    client.sendall(
+        f"POST /v1/pause HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer wrong\r\n"
+        f"Content-Length: {length}\r\n\r\n".encode()
+    )
+    return client
+
+
+def test_refusal_waits_for_the_body_before_closing(served):
+    """Closing with the body unread resets the connection and the caller can lose the 401."""
+    app, server, _dir = served
+    with _post_head(server, 2) as client:
+        client.settimeout(0.2)
+        with pytest.raises(TimeoutError):
+            client.recv(1)
+        client.sendall(b"{}")
+        client.settimeout(5)
+        answer = b"".join(iter(lambda: client.recv(4096), b""))
+    assert answer.split()[1] == b"401"
+    assert app.calls == []
+
+
+def test_refusal_is_still_sent_when_the_body_never_arrives(served):
+    app, server, _dir = served
+    with _post_head(server, 2) as client:
+        answer = client.recv(4096)
+    assert answer.split()[1] == b"401"
+    assert app.calls == []
+
+
 def test_bound_to_loopback_only(served):
     _app, server, _dir = served
     assert server._server.server_address[0] == "127.0.0.1"

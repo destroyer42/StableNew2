@@ -1,14 +1,20 @@
 Character_Embedding_Workflow_v2.6.md
 
 Status: Active subsystem reference; StableNew cannot train yet
-Updated: 2026-12-11
+Updated: 2026-12-22
 
 ## 0. Status
 
 Asked "Lift the Character Training hold and start the TRAIN-0 assessment?", the owner answered "Yes." (2026-12-11). The
 hold is lifted **for assessment only**; TRAIN-0 (this document) is the current step. **StableNew still cannot train
-anything**, so the tab keeps its HOLD label. No trainer, pilot or download is approved and nothing here was measured.
+anything.** No trainer, pilot or download is approved and nothing here was measured.
 Proposed feature (2026-12-20, not built): [CHAR-TRAIN](../../work_packages/CHAR-TRAIN_character_training_in_the_app.md).
+
+**The Character Training tab** (since PR 1058) lists the characters, with New character, Edit, Archive, Restore and Show
+archived, and shows the open character's six steps: Set up, Reference sheet, Training stills, Training clips, Training,
+Test and use. It starts no jobs. Set up is done once the record is complete; each other step with no run says "not
+available yet" and why (Training: "it waits for a trainer that has passed a test"). The tab title carries no HOLD label,
+and the old trainer form is gone; the queue path in section 1 has no control on this tab.
 
 **LoRA consumption stays supported** and does not depend on training: `LoRAManager`, its manifest and `StyleLoRAManager`.
 Historical training records must stay readable.

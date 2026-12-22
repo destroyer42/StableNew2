@@ -58,6 +58,7 @@ MOVES = {
     "back": "move_queue_job_to_back",
 }
 MAX_BODY = 4096
+DISCARD_SECONDS = 1.0  # longest wait for a refused request's body
 CLOSE_REASON = "queue-control"
 CLOSE_DELAY_MS = 500  # the answer leaves before the exit stops this endpoint
 CHECK_SECONDS = 5.0  # how often the listener looks whether the endpoint file is still this server's
@@ -217,8 +218,21 @@ class QueueControlServer:
                     and hmac.compare_digest(given[7:].encode(), owner.token.encode())
                 )
 
+            def _discard_body(self) -> None:
+                """Read a refused request's body: closing with it unread resets the connection,
+                and the caller can lose the answer (WinError 10053)."""
+
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                    if length > 0:
+                        self.connection.settimeout(DISCARD_SECONDS)
+                        self.rfile.read(min(length, MAX_BODY))
+                except (OSError, ValueError):
+                    return  # the refusal is sent either way
+
             def _handle(self, method: str) -> None:
                 if not self._authorized():
+                    self._discard_body()
                     self._reply(401, {"error": "unauthorized"})
                     return
                 body: dict[str, Any] = {}
