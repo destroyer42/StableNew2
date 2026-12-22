@@ -53,6 +53,14 @@ def prompt_state(
     return "missing" if listed and not in_history else "unknown"
 
 
+def prompt_stalled(prompt_id: str, waited_seconds: float, reason: str) -> TimeoutError:
+    """The failure to raise: the full limit's own exception type, so every later step treats it as that timeout."""
+
+    return TimeoutError(
+        f"Gave up on Comfy workflow prompt_id '{prompt_id}' after {waited_seconds:.0f} s: {reason}"
+    )
+
+
 class PromptStallWatch:
     """What the wait loop has seen of one prompt; each method returns the reason to give up, or ``None``."""
 
@@ -107,4 +115,4 @@ class PromptStallWatch:
         return f"sampling stopped at step {step[1]}/{step[2]}: no progress for {self._still:.0f} s"
 
 
-__all__ = ["PROMPT_MISSING_SECONDS", "PromptStallWatch", "prompt_state"]
+__all__ = ["PROMPT_MISSING_SECONDS", "PromptStallWatch", "prompt_stalled", "prompt_state"]

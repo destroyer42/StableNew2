@@ -120,7 +120,7 @@ from src.video.wan_helper_loras import (
     unlisted_helper_files,
     verified_record,
 )
-from src.video.comfy_stall import PromptStallWatch, prompt_state
+from src.video.comfy_stall import PromptStallWatch, prompt_stalled, prompt_state
 from src.video.workflow_asset_integrity import configured_asset_issues
 from src.video.workflow_catalog_wan_animate2 import is_cache_version
 from src.video.workflow_compiler import WorkflowCompiler
@@ -1825,14 +1825,9 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 raise CancellationError(f"Comfy workflow cancelled (prompt_id '{prompt_id}')")
 
         def fail_if_stuck(reason: str | None) -> None:
-            if reason is None:
-                return
-            # The same exception type as the full limit, so every later step treats it as that timeout.
-            self._cancel_prompt(client, prompt_id)
-            raise TimeoutError(
-                f"Gave up on Comfy workflow prompt_id '{prompt_id}' after "
-                f"{time.monotonic() - started:.0f} s: {reason}"
-            )
+            if reason is not None:
+                self._cancel_prompt(client, prompt_id)
+                raise prompt_stalled(prompt_id, time.monotonic() - started, reason)
 
         def pause(seconds: float) -> None:
             delay = max(0.0, min(seconds, deadline - time.monotonic()))
