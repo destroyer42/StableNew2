@@ -1071,7 +1071,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         attestation = recorded_attestation(request.context_metadata.get("provenance"))
         if attestation:
             provenance_extra[ATTESTATION_KEY] = attestation
-        manifest_path = self._write_manifest(
+        manifest_text, manifest_list = self._record_clip(
             request=request,
             prompt_id=prompt_id,
             spec=spec,
@@ -1106,7 +1106,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             "workflow_id": spec.workflow_id,
             "workflow_version": spec.workflow_version,
             "conditioning": dict(conditioning),
-            "manifest_path": str(manifest_path),
+            "manifest_path": manifest_text,
             "output_paths": list(resolved_outputs["output_paths"]),
             "video_paths": list(resolved_outputs["video_paths"]),
             "gif_paths": list(resolved_outputs["gif_paths"]),
@@ -1122,7 +1122,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             "artifact": artifact_manifest_payload(
                 stage=request.stage_name,
                 image_or_output_path=primary_path,
-                manifest_path=manifest_path,
+                manifest_path=manifest_text,
                 output_paths=output_paths,
                 thumbnail_path=resolved_outputs["thumbnail_path"],
                 input_image_path=request.input_image_path,
@@ -1155,8 +1155,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             "frame_paths": list(resolved_outputs["frame_paths"]),
             "frame_path_count": len(resolved_outputs["frame_paths"]),
             "thumbnail_path": resolved_outputs["thumbnail_path"],
-            "manifest_path": str(manifest_path),
-            "manifest_paths": [str(manifest_path)],
+            "manifest_path": manifest_text,
+            "manifest_paths": manifest_list,
             "count": len(output_paths),
             "source_image_path": str(request.input_image_path)
             if request.input_image_path
@@ -1170,7 +1170,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             "artifact": artifact_manifest_payload(
                 stage=request.stage_name,
                 image_or_output_path=primary_path,
-                manifest_path=manifest_path,
+                manifest_path=manifest_text,
                 output_paths=output_paths,
                 thumbnail_path=resolved_outputs["thumbnail_path"],
                 input_image_path=request.input_image_path,
@@ -1185,8 +1185,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 video_paths=list(resolved_outputs["video_paths"]),
                 gif_paths=list(resolved_outputs["gif_paths"]),
                 frame_paths=list(resolved_outputs["frame_paths"]),
-                manifest_path=str(manifest_path),
-                manifest_paths=[str(manifest_path)],
+                manifest_path=manifest_text,
+                manifest_paths=manifest_list,
                 thumbnail_path=resolved_outputs["thumbnail_path"],
                 source_image_path=str(request.input_image_path)
                 if request.input_image_path
@@ -1225,7 +1225,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 "workflow_id": spec.workflow_id,
                 "workflow_version": spec.workflow_version,
                 "prompt_id": prompt_id,
-                "manifest_path": str(manifest_path),
+                "manifest_path": manifest_text,
                 "dependency_snapshot": dict(compiled.dependency_snapshot),
                 "compiled_inputs": dict(compiled.compiled_inputs),
                 "conditioning": dict(conditioning),

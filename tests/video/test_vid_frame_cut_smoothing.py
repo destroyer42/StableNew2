@@ -28,6 +28,15 @@ def _frames(folder: Path, count: int) -> list[Path]:
     return paths
 
 
+@pytest.fixture(autouse=True)
+def _fake_clips_are_usable(monkeypatch) -> None:
+    """The fake clips are not real video, so the decode check after a failed step is answered here."""
+
+    monkeypatch.setattr(
+        "src.pipeline.video_sequence_executor.clip_is_usable", lambda path: Path(path).is_file()
+    )
+
+
 def test_a_long_cut_is_interpolated_in_overlapping_chunks_into_one_clip(
     tmp_path, monkeypatch
 ) -> None:

@@ -96,6 +96,15 @@ class _UpscaleComfy(_FramesComfy):
 
 
 @pytest.fixture(autouse=True)
+def _fake_clips_are_usable(monkeypatch) -> None:
+    """The fake clips are not real video, so the decode check after a failed step is answered here."""
+
+    monkeypatch.setattr(
+        "src.video.comfy_finishing_stage.clip_is_usable", lambda path: Path(path).is_file()
+    )
+
+
+@pytest.fixture(autouse=True)
 def _fakes(monkeypatch):
     CONTAINER_ROLES.clear()
     monkeypatch.delenv("STABLENEW_RIFE_EXE", raising=False)
@@ -403,10 +412,10 @@ def test_an_upscale_that_runs_out_of_memory_names_the_warning_and_keeps_the_nati
     client = OutOfMemory(tmp_path)
     backend = _holding_backend(client, owned=True, never_free=True)
 
-    with pytest.raises(RuntimeError) as caught:
-        backend.execute(None, _frames_request(tmp_path, finishing={"upscale": dict(UPSCALE)}))
+    result = backend.execute(None, _frames_request(tmp_path, finishing={"upscale": dict(UPSCALE)}))
 
-    message = str(caught.value)
+    assert result.to_variant_payload()["step_warnings"] == ["The clip was not upscaled."]
+    message = result.to_variant_payload()["upscale_error"]
     assert len(client.queued) == 2 and "CUDA out of memory" in message
     assert (
         "Before it ran, StableNew had warned: SeedVR2 upscale: Low GPU memory: only 2000 MiB"
@@ -455,13 +464,16 @@ def test_the_unload_request_is_comfys_own_free_endpoint() -> None:
     assert sent == [("POST", "/free", {"unload_models": True, "free_memory": True})]
 
 
-def test_a_short_upscale_result_fails_instead_of_losing_frames(tmp_path: Path) -> None:
+def test_a_short_upscale_result_is_not_used(tmp_path: Path) -> None:
     client = _UpscaleComfy(tmp_path, upscaled=2)
 
-    with pytest.raises(RuntimeError, match="2 frames for 3"):
-        _frames_backend(client).execute(
-            None, _frames_request(tmp_path, finishing={"upscale": dict(UPSCALE)})
-        )
+    result = _frames_backend(client).execute(
+        None, _frames_request(tmp_path, finishing={"upscale": dict(UPSCALE)})
+    )
+
+    payload = result.to_variant_payload()
+    assert "2 frames for 3" in payload["upscale_error"] and "upscale" not in payload
+    assert "upscaled" not in result.primary_path
 
 
 def test_an_upscaled_job_releases_the_runtime_instead_of_keeping_it_warm(
