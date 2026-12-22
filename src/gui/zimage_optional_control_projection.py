@@ -1,4 +1,7 @@
-"""Presentation-only availability for Z-Image's unsupported optional controls.
+"""Presentation-only availability of optional controls: every model's unused stages, and Z-Image's locks.
+
+Which stage cards and ADetailer settings a model does not use comes from ``pack_model_settings`` (the reading the phone
+uses too); the stage panel hides them. The rest of this module locks Z-Image's remaining optional controls.
 
 Stored intent is preserved, never silently removed. Values the exact profile owns (sampling,
 CLIP skip, prompt optimizer, global terms, a size it does not admit) are adapted at compile time with recorded evidence;
@@ -46,6 +49,11 @@ class ZImageOptionalControlProjection:
         self._active = False
 
     def apply(self, projection: Any) -> None:
+        show_for = getattr(
+            getattr(self.pipeline_tab, "stage_cards_panel", None), "apply_model_policy", None
+        )
+        if callable(show_for):
+            show_for(projection.policy)
         active = projection.policy.policy_id in ZIMAGE_PROFILE_IDS
         lora_slot = active and projection.policy.feature("lora").supported
         upscale_slot = active and projection.policy.feature("upscale").supported

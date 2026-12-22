@@ -1,0 +1,193 @@
+{
+  "about": "PHONE-UPLOAD: a picture or video from the phone, held by the gateway until the PC has it.",
+  "gateway_features": [
+    "phone_upload"
+  ],
+  "controls": {
+    "file_upload": {
+      "target": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    }
+  },
+  "sections": {
+    "uploads": {}
+  },
+  "definitions": {
+    "control_params_file_upload": {
+      "description": "PHONE-UPLOAD: a finished upload the PC may fetch at /sync/v1/uploads/<upload_id>. Only the gateway makes this record, never a phone's own control request. It queues no job. sha256 and size are of the bytes as sent; the PC checks them, and the type, again.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "upload_id",
+        "purpose",
+        "media_type",
+        "size",
+        "sha256"
+      ],
+      "properties": {
+        "step": {
+          "const": "queue"
+        },
+        "upload_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "purpose": {
+          "enum": [
+            "start_picture",
+            "drag_video",
+            "mask_video"
+          ]
+        },
+        "media_type": {
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "video/mp4",
+            "video/quicktime"
+          ]
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "control_result_file_upload": {
+      "description": "PHONE-UPLOAD: where the PC put its own clean copy: library_id for a start picture, motion_id for a drag or mask video. source_sha256 is what was sent, sha256 what was stored. A refusal carries only code.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "not_allowed",
+            "wrong_type",
+            "too_many_bytes",
+            "unreadable",
+            "not_one_frame",
+            "picture_size",
+            "not_one_video_stream",
+            "video_unsupported",
+            "video_size",
+            "video_too_short",
+            "video_too_long",
+            "video_too_fast",
+            "video_too_many_frames",
+            "time_limit",
+            "memory_limit",
+            "result_too_large",
+            "check_unavailable",
+            "write_failed",
+            "hash_mismatch",
+            "file_gone"
+          ]
+        },
+        "purpose": {
+          "enum": [
+            "start_picture",
+            "drag_video",
+            "mask_video"
+          ]
+        },
+        "library_id": {
+          "$ref": "#/$defs/library_id"
+        },
+        "motion_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,120}$"
+        },
+        "source_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "section_body_uploads": {
+      "description": "PHONE-UPLOAD: what this PC takes from a phone and the limits of each purpose. Without this section the phone offers no upload and the gateway refuses one. The gateway applies its own limits whatever this says.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "purposes"
+      ],
+      "properties": {
+        "purposes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "purpose",
+              "media_types",
+              "max_bytes",
+              "max_side"
+            ],
+            "properties": {
+              "purpose": {
+                "enum": [
+                  "start_picture",
+                  "drag_video",
+                  "mask_video"
+                ]
+              },
+              "media_types": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "image/png",
+                    "image/jpeg",
+                    "video/mp4",
+                    "video/quicktime"
+                  ]
+                }
+              },
+              "max_bytes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 67108864
+              },
+              "min_side": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "max_side": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4096
+              },
+              "max_seconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "max_fps": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
+              },
+              "max_frames": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1800
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
