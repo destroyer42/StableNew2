@@ -311,7 +311,7 @@ def test_disconnect_or_timeout_retains_exact_attempt_without_retry(case, fault):
     [
         {"channel_id": "rebound"},
         {"peer_sha256": "e" * 64},
-        {"pressure": "critical"},
+        {"sampler_sha256": "a" * 63 + "0"},
         {"node_schema_sha256": "d" * 64},
         {"runtime_sha256": "f" * 64},
     ],
@@ -410,10 +410,28 @@ def test_frame_bounds_digest_and_recheck(case):
     case.forward.frame = b"changed"
     with pytest.raises(MacLinkHold, match="digest"):
         case.link.read_frame(case.ack, name, max_bytes=100)
-    case.forward.proof = replace(PROOF, inference_idle=False)
-    with pytest.raises(MacLinkHold, match="busy"):
+    case.forward.proof = replace(PROOF, sampler_sha256="a" * 63 + "0")
+    with pytest.raises(MacLinkHold, match="sampler"):
         case.link.read_frame(case.ack, name, max_bytes=100)
     assert len(case.forward.calls) == 3
+
+
+@pytest.mark.parametrize(
+    "busy",
+    [
+        {"pressure": "critical"},
+        {"available_bytes": 0},
+        {"available_bytes": None},
+        {"render_idle": False},
+        {"inference_idle": False},
+    ],
+)
+def test_busy_mac_blocks_dispatch_but_not_reads(wire, busy):
+    """150I: a finished clip is collected while the model stays loaded or the Mac is in use."""
+    wire.forward.proof = replace(PROOF, **busy)
+    assert wire.link.read_receipt(wire.ack) is not None
+    with pytest.raises(MacLinkHold, match="busy"):
+        wire.link.preflight()
 
 
 def test_frame_transfer_budget_and_exact_boundary(acknowledged, monkeypatch):

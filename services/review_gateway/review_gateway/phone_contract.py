@@ -96,6 +96,7 @@ SECTION_NAME = re.compile(
     r"|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
     r"|characters"
     r"|pack_fit"
+    r"|pack_settings"
 )
 #: The catalog sections the app reads when it opens.
 CONTROL_SECTIONS = (
@@ -178,4 +179,5 @@ FEATURES = (
     "device_grants",
     "device_grant_queue",
     "pack_fit",
+    "pack_settings",
 )

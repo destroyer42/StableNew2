@@ -11,6 +11,9 @@ from typing import Any
 
 from PIL import Image
 
+from src.image_backends.diffusers_readiness import hf_hub_cache_dir
+from src.utils import disk_floor
+
 DEFAULT_DEPTH_ESTIMATOR_MODEL_ID = "Intel/dpt-hybrid-midas"
 VALID_DEPTH_INPUT_MODES = {"auto", "upload"}
 
@@ -58,6 +61,15 @@ class DepthResolutionResult:
 
     def to_dict(self) -> dict[str, Any]:
         return self.to_stage_config()
+
+
+def _depth_model_present(model_id: str) -> bool:
+    """A local folder, or weights already in the Hugging Face cache: loading it downloads nothing big."""
+
+    if Path(model_id).exists():
+        return True
+    snapshots = hf_hub_cache_dir() / f"models--{model_id.replace('/', '--')}" / "snapshots"
+    return any(snapshots.glob("*/*.safetensors")) or any(snapshots.glob("*/*.bin"))
 
 
 class DepthMapResolver:
@@ -205,6 +217,8 @@ class DepthMapResolver:
             raise RuntimeError(
                 "Auto depth generation requires transformers depth-estimation support."
             ) from exc
+        if not self._local_files_only and not _depth_model_present(self._model_id):
+            disk_floor.require_room(hf_hub_cache_dir())
         try:
             self._estimator = pipeline(
                 "depth-estimation",

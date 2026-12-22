@@ -1189,14 +1189,15 @@ works with the PC away.
 **`run_pack`** (`run_pack.py`; prepare and confirm, or `queue` for an away PC). Target `{pack, digest}`; params `rows`,
 `row_edits` (`{"<row>": {positive?, negative?}}`), `row_slots` (below) and `settings` (set `run_pack`, version 2):
 `model`, `vae`, `sampler`, `scheduler` (the backend's lists), the Site's `NUMBERS` (sizes to a multiple of 8),
-`loop_count` (1 to 16), `adetailer`, `upscale`, and this run's global prompts and switches (section 59).
+`loop_count` (1 to 16), `adetailer`, `upscale`, global prompts (section 59). PMF-2 `pack_settings`: settings a family does
+not use are hidden, kept, not sent.
 
-`PhonePreviewHost.compile_pack` is the Site's compile (desktop settings, pack config, native Preview compiler) with the
-typed overrides, stages and `PackJobEntry.row_override` / `matrix_override`. Equal values give the Site's jobs. **The
+`PhonePreviewHost.compile_pack` is the Site's compile (desktop settings, pack config, Preview) with the
+overrides, stages, `row_override` / `matrix_override`. Equal values give the Site's jobs. **The
 pack file is never written** (Q2), nor the desktop's settings (Q3). Out-of-bounds numbers are clamped and marked.
-Refusals: `choice_unavailable`, `source_changed`, `setting_unknown`, `setting_invalid` (also over 4 new slots),
-`prompt_required`, `operation_unsupported` (txt2img off), `size_unsupported` (over 250 jobs, or 64 variations in a
-row), `app_busy`. The summary lists rows, checkpoint, size, changes and each slot's values. Jobs are `promptpack` phone
+Refusals: `choice_unavailable`, `source_changed`, `setting_unknown`, `setting_invalid` (over 4 new slots),
+`prompt_required`, `operation_unsupported` (txt2img off), `size_unsupported` (over 250 jobs or 64 variations in a
+row), `app_busy`. The summary lists rows, checkpoint, size, changes, slot values. Jobs are `promptpack` phone
 jobs admitted once (`admit_phone_records`) with `phone_control` provenance.
 
 **Variations for this run** (`pack_variations.py`; gateway feature `pack_variations`). `row_slots` is

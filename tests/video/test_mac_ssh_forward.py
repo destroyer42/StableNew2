@@ -12,7 +12,6 @@ from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Protocol
 
 import pytest
 
@@ -26,7 +25,7 @@ from src.video.mac_ssh_forward import (
     ssh_argv,
 )
 from src.video.serial_attempt_binding import FIXTURE_WORKFLOW
-from src.video.serial_mac_forward import MacApproval, MacLinkHold
+from src.video.serial_mac_forward import MacApproval, MacDispatchForward, MacLinkHold
 from src.video.serial_result_contract import canonical_bytes, sha256
 from src.video.video_adapter_contract import reviewed_models
 from tests.helpers.serial_pilot import PNG
@@ -46,16 +45,6 @@ GRAPH = canonical_bytes(
         "11": {"class_type": "SaveImage", "inputs": {"filename_prefix": "stablenew/wan22_x"}},
     }
 )
-
-
-class MacDispatchForward(Protocol):
-    """Repeated from package 150F until it merges; do not import from the patch."""
-
-    def observe(self, *, deadline: float): ...
-
-    def open_read(self, channel_id, prompt_id, *, frame, limit, deadline): ...
-
-    def submit(self, channel_id, *, graph, prepared, deadline) -> bytes: ...
 
 
 class FakeComfy(BaseHTTPRequestHandler):
@@ -213,6 +202,7 @@ def env(tmp_path):
     ns.new = lambda **kw: MacSshForward(
         settings, spawn=spawn, clock=lambda: time.monotonic() + clock_offset[0], **kw
     )
+    ns.spawn = spawn
     yield ns
     for proc in procs:
         if proc.poll() is None:
