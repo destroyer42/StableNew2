@@ -5,6 +5,7 @@
    "raised": "379 -> 382: three tests in tests/video/test_clip_audio.py keep or drop real sound with FFmpeg; the ffmpeg lane runs them (hosted run of 6b86ecec7)"},
   {"name": "opt-in or host evidence", "ceiling": 17, "pattern": "opt-in|STABLENEW_|(on|for) this host|ordinary terminal|^collection skipped"},
   {"name": "optional dependency", "ceiling": 5, "pattern": "could not import|opencv"},
-  {"name": "windows only", "ceiling": 302, "pattern": "windows|DPAPI|junction|suspended|real widget geometry"}
+  {"name": "windows only", "ceiling": 303, "pattern": "windows|DPAPI|junction|suspended|real widget geometry",
+   "raised": "302 -> 303: ASSET-REGISTRY-LOCK adds one test that holds the cache file open, which only Windows refuses to replace; the Windows lane runs it (hosted run 51037861140)"}
  ]
 }

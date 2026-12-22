@@ -320,7 +320,6 @@ def test_every_item_skipped_queues_nothing_and_says_which(env) -> None:
     [
         ({"workflow_id": "no_such_engine"}, "setting_invalid"),
         ({"colour": "red"}, "setting_unknown"),
-        ({"workflow_id": LTX_ID}, "attest_required"),
         ({"duration_seconds": "long"}, "setting_invalid"),
     ],
 )
@@ -496,16 +495,17 @@ def test_an_experimental_engine_is_the_jobs_own_opt_in_and_every_accepted_warnin
     assert accepted and accepted <= shown, (accepted, shown)
 
 
-def test_the_licence_tick_is_recorded_on_every_job(env) -> None:
+def test_every_ltx_job_carries_the_standing_acceptance_without_a_tick(env) -> None:
     from src.video.licence_attestation import ATTESTATION_KEY
 
     items = env.pictures(2)
 
-    _summary, answer = env.make(items, settings={"workflow_id": LTX_ID, **TICK}, settings_version=1)
+    _summary, answer = env.make(items, settings={"workflow_id": LTX_ID}, settings_version=1)
 
     assert answer.outcome == "applied", answer.receipt
     for job in env.queued():
         record = job.extra_metadata[ATTESTATION_KEY]
+        assert record["basis"] == "standing"
         assert record["text_version"] == LTX25_ATTESTATION_VERSION
 
 

@@ -136,8 +136,8 @@ def test_mixed_outcomes_give_the_expected_counts(tmp_path: Path) -> None:
     assert models == {"m.safetensors": 5, "sdxl": 1}
 
     assert report["error_codes"] == [
-        {"code": "OutOfMemory", "subsystem": "pipeline", "jobs": 1},
-        {"code": "unknown", "subsystem": "unknown", "jobs": 1},
+        {"code": "OutOfMemory", "subsystem": "pipeline", "message": "", "jobs": 1},
+        {"code": "unknown", "subsystem": "unknown", "message": "(no message)", "jobs": 1},
     ]
     returned = report["returned_to_queue"]
     assert (returned["jobs"], returned["returns"], returned["unknown"]) == (1, 2, 0)
@@ -199,3 +199,39 @@ def test_the_tool_prints_markdown_writes_json_and_leaves_the_database_alone(tmp_
     assert completed.stdout.startswith("# Reliability report")
     assert json.loads(output.read_text(encoding="utf-8"))["totals"]["jobs"] == 6
     assert hashlib.sha256(path.read_bytes()).hexdigest() == before
+
+
+def test_jobs_without_a_workflow_id_are_named_by_their_enabled_stages(tmp_path: Path) -> None:
+    report = _report(_database(tmp_path))
+
+    workflows = {item["name"]: item["jobs"] for item in report["by_workflow"]}
+    assert workflows == {"stages: txt2img": 5, "wan22_ti2v_5b_i2v_v1": 1}
+
+
+def test_failures_without_a_code_are_grouped_by_message_without_private_text(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "jobs.sqlite3"
+    repo = JobRepository(path)
+    messages = {
+        "a": "Managed ComfyUI did not become ready within 120s. See C:\\Users\\someone\\zebra.log",
+        "b": "Managed ComfyUI did not become ready within 300s. See /tmp/walrus/run.log",
+        "c": 'Model 0a38431a88ed4036 failed: \'a purple giraffe\' {"prompt": "a purple giraffe"}\ngiraffe',
+        "d": "Invalid prompt: purple giraffe, wearing sunglasses (seed=12345)",
+    }
+    for job_id, message in messages.items():
+        repo.record_job_submission(_job(job_id))
+        _finish(repo, job_id, "failed", 1, error_message=message)
+    repo.close()
+
+    report = _report(path)
+
+    grouped = {item["message"]: item["jobs"] for item in report["error_codes"]}
+    assert grouped == {
+        "managed comfyui did not become ready within N ... <path>": 2,
+        "model <id> failed ...": 1,
+        "invalid prompt ... N": 1,
+    }
+    printed = json.dumps(report) + format_markdown(report)
+    for private in ("giraffe", "purple", "sunglasses", "someone", "zebra", "walrus", "12345"):
+        assert private not in printed

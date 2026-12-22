@@ -67,8 +67,6 @@ class BatchPreviewWork:
 @dataclass(frozen=True)
 class BatchQueueWork:
     plan: Any
-    #: The operator's licence confirmation for this one Queue, when the batch needs one.
-    attestation: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -502,8 +500,7 @@ class VideoBatchSession:
         """Worker thread: re-verify every frozen file and admit once."""
 
         try:
-            given = {"attestation": work.attestation} if work.attestation else {}
-            return WorkOutcome(value=self._submit_plan(work.plan, **given))
+            return WorkOutcome(value=self._submit_plan(work.plan))
         except Exception as exc:
             return WorkOutcome(error=str(exc) or type(exc).__name__)
 

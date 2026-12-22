@@ -300,7 +300,6 @@ class ClipBatchHandler(ControlHandler):
             *([motion] if motion else []),
             *(["Helper LoRAs as chosen."] if helpers else []),
             *([_skipped_line(skipped)] if skipped else []),
-            *dict.fromkeys(clip.attestation_text for clip in clips if clip.attestation_text),
             "The clips arrive as one group.",
         ]
         compiled = assemble(clips, "", (), title=f"Make {count} clip{'s' if count != 1 else ''}")

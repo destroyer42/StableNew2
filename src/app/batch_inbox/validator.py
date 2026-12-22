@@ -16,7 +16,6 @@ from src.app.batch_inbox.paths import is_device_name, resolve_source_path
 from src.app.batch_inbox.reasons import BatchRejected, RejectReason
 from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS
 from src.learning.sitting_outcomes import OutcomeNotRecorded, check_supports
-from src.video.licence_attestation import declared_attestation
 
 _Roots = Sequence[str | os.PathLike[str]]
 
@@ -218,11 +217,6 @@ def _video_fields(value: Any, roots: _Roots) -> dict[str, Any]:
 
 def _video_workflow(value: dict[str, Any], roots: _Roots) -> s.VideoWorkflowIntent:
     workflow = _matching(value["workflow"], "workflow", s.CATALOG_ID_PATTERN)
-    if declared_attestation(workflow) is not None:
-        raise BatchRejected(
-            RejectReason.LICENCE_ATTESTATION_REQUIRED,
-            f"{workflow} needs the operator's licence confirmation; queue it in the app",
-        )
     return s.VideoWorkflowIntent(
         workflow=workflow,
         version=_matching(value["version"], "version", s.VERSION_PATTERN),

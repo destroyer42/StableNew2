@@ -128,25 +128,6 @@ Rules for this session (shared by every AUDIT-28 and AUDIT-29 package):
 
 ## Packages AUDIT-28 and AUDIT-29
 
-### AUDIT-29C. Move ADetailer into its own module and break up run_adetailer (recommendation 29, part 3)
-
-```
-Work package AUDIT-29C: ADetailer in its own module, with run_adetailer broken into phases. Class: Architectural, behaviour-preserving. Model recommendation: Claude Code Opus 5.5, high effort, with an independent verify-change pass before the PR is marked ready. Expected usage: about 8 to 12M cache read.
-Needs: AUDIT-29B merged, and no open PR that changes src/pipeline/executor.py or ADetailer.
-Outcome: run_adetailer (782 lines, complexity 123 in the audit) and run_adetailer_stage live in src/pipeline/stages/adetailer.py. run_adetailer is a short function that calls a few named phase functions, and no function in the module passes about 200 lines. Pipeline keeps one-line forwards with the same signatures.
-Open first: src/pipeline/stages/ as AUDIT-29B left it (follow its pattern), run_adetailer (near line 2297 of executor.py) and run_adetailer_stage (near 4790), read by line range. tests/pipeline/test_adetailer_progress_semantics.py and the other tests that name run_adetailer (10 files).
-Design:
-- Characterization first, as in AUDIT-29B: for each branch of run_adetailer the tests can reach (face and hand passes, Z-Image's locked shift, the built-in face mask minimum, skip and failure paths), record the payloads sent to the fake client and the artifacts written. Commit and pass them on the old code.
-- Then move both functions to the new module, looking up patched executor names at call time as AUDIT-29B did.
-- Then, in a separate commit, split run_adetailer along its natural phases (for example: prepare inputs, per-detector pass, merge and write). Pass state between phases as arguments and return values, not new attributes on the Pipeline. Keep the order of every call to the client, the status sink and the artifact writer exactly as before; the characterization tests prove it.
-- Recent ADetailer fixes are behaviour to keep, not to tidy: 3f79d466 (Z-Image passes at the locked shift) and 54d0072c (face minimum mask ratio 0.0).
-- The module must stay at or under 800 lines. If it cannot without changing behaviour, stop after the move and report.
-- Lower the executor's ceilings and record the new module's entries through each check's own update command. Complexity entries for the new module will be lower than the old one; record them, do not copy the old number.
-- Docs: no change.
-Tests: the new characterization tests, the ten files that name run_adetailer, test_adetailer_progress_semantics.py, test_stage_artifact_characterization_ch2.py and test_stage_admission_sequence_characterization_ch5.py, all unchanged.
-Merge: wait for the owner's review.
-```
-
 ## Left out on purpose
 
 - Test interfaces for tabs other than the video tab. The video tab tests hold about a quarter of the private reaches in tests/gui_v2 (356 of about 1,426) and are the ones recommendation 27 needs. Other tabs can follow the same pattern later as their own packages.

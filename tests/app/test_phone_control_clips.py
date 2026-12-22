@@ -37,7 +37,6 @@ from src.video.licence_attestation import (
     ATTESTATION_KEY,
     LTX25_ATTESTATION_TEXT,
     LTX25_ATTESTATION_VERSION,
-    attestation_problem,
 )
 from src.video.motion_intent import length_policy
 from src.video.motion_rerun import (
@@ -53,6 +52,7 @@ from tests.helpers.review_gateway_fakes import validate_def
 
 LTX_ID = "ltx25_distilled_i2v_v1"
 STANDARD_ID = "wan22_i2v_a14b_4step_full_picture_standard_v1"
+# What an older phone page still sends with an LTX-2.5 clip; accepted and ignored.
 TICK = {"licence_attestation": True, "attestation_version": LTX25_ATTESTATION_VERSION}
 RUN = "20261128_101500_portraits"
 
@@ -181,7 +181,7 @@ def test_the_engines_section_is_the_shared_make_mode_table() -> None:
     assert [entry["id"] for entry in recommended] == [RECOMMENDED_ID]
     assert section.body["engines"][0]["id"] == RECOMMENDED_ID, "the default comes first"
     ltx = engines[LTX_ID]
-    assert ltx["attest"] == {"version": LTX25_ATTESTATION_VERSION, "text": LTX25_ATTESTATION_TEXT}
+    assert ltx["attest"] is None  # the licence limit was accepted once, for every clip
     assert ltx["experimental"] and not ltx["recommended"]
     # LTX-2.5 silent is a standard picker choice (owner, 2026-11-28); the audio arm still needs "Show experimental".
     assert not ltx["needs_show_experimental"]
@@ -200,7 +200,7 @@ def test_the_engines_section_is_the_shared_make_mode_table() -> None:
     assert not any("hunyuan" in key or "animate2" in key or "flf" in key for key in engines)
 
 
-def test_the_published_clip_settings_never_offer_what_needs_a_tick() -> None:
+def test_the_published_clip_settings_ask_for_no_tick_and_offer_ltx() -> None:
     section = settings_section(ControlContext(), lambda: ())
     validate_def(dict(section.body), "section_body_settings")
     sets = {found["target"]: found for found in section.body["sets"]}
@@ -210,7 +210,7 @@ def test_the_published_clip_settings_never_offer_what_needs_a_tick() -> None:
         assert not [item for item in sets[target]["settings"] if item["kind"] == "attest"]
     engine = next(item for item in sets["make_video"]["settings"] if item["key"] == "workflow_id")
     offered = [choice["id"] for choice in engine["choices"]]
-    assert RECOMMENDED_ID in offered and LTX_ID not in offered
+    assert RECOMMENDED_ID in offered and LTX_ID in offered
 
 
 # -- Make Video -------------------------------------------------------------------------------------------------------
@@ -368,41 +368,24 @@ def test_variants_that_would_not_differ_in_one_thing_are_refused(env, variants, 
         {},
         {"licence_attestation": True},
         {"licence_attestation": True, "attestation_version": "an-older-sentence"},
+        TICK,
     ],
 )
-def test_ltx_is_refused_without_the_current_confirmation(env, given) -> None:
-    for step in ("prepare", "queue"):
-        _record, outcome = env.ask(
-            "make_video", step=step, settings={"workflow_id": LTX_ID, **given}
-        )
-
-        assert (outcome.outcome, outcome.receipt["detail"]) == ("refused", "attest_required")
-        shown = outcome.receipt["settings"]
-        validate_def(shown, "action_settings")
-        [tick] = [item for item in shown["settings"] if item["kind"] == "attest"]
-        assert tick["help"] == LTX25_ATTESTATION_TEXT
-        assert tick["version"] == LTX25_ATTESTATION_VERSION
-    assert env.submitted == []
-
-
-def test_a_ticked_ltx_clip_records_the_confirmation(env) -> None:
-    summary, answer = env.queue("make_video", settings={"workflow_id": LTX_ID, **TICK})
+def test_an_ltx_clip_needs_no_tick_and_an_older_pages_tick_is_ignored(env, given) -> None:
+    summary, answer = env.queue("make_video", settings={"workflow_id": LTX_ID, **given})
 
     assert answer.outcome == "applied", answer.receipt
     ((job,),) = env.submitted
+    assert metadata(job)[ATTESTATION_KEY]["basis"] == "standing"
     assert metadata(job)[ATTESTATION_KEY]["text_version"] == LTX25_ATTESTATION_VERSION
-    assert attestation_problem(job) == ""
     assert stage(job)["video_execution"]["experimental_opt_in"] is True
-    assert LTX25_ATTESTATION_TEXT in summary["lines"]
-    assert summary["warnings"], "experimental engines are offered with their warning"
+    assert LTX25_ATTESTATION_TEXT not in summary["lines"]
 
 
-def test_one_ltx_arm_among_variants_needs_the_tick(env) -> None:
+def test_one_ltx_arm_among_variants_needs_no_tick(env) -> None:
     variants = {"key": "workflow_id", "values": [RECOMMENDED_ID, LTX_ID]}
-    _record, refused = env.ask("make_video", variants=variants)
-    assert refused.receipt["detail"] == "attest_required"
 
-    _summary, answer = env.queue("make_video", settings=TICK, variants=variants)
+    _summary, answer = env.queue("make_video", variants=variants)
 
     assert answer.outcome == "applied", answer.receipt
     (jobs,) = env.submitted
@@ -465,12 +448,11 @@ def test_again_with_variants_of_the_motion_preset(env) -> None:
     ]
 
 
-def test_again_on_an_ltx_clip_needs_a_new_tick(env) -> None:
-    parent, clip = _finished_clip(env, {"workflow_id": LTX_ID, **TICK})
-    _record, refused = env.ask("rerun_clip", path=clip, settings={"seed": "keep"})
-    assert refused.receipt["detail"] == "attest_required"
+def test_again_on_an_ltx_clip_needs_no_tick(env) -> None:
+    parent, clip = _finished_clip(env, {"workflow_id": LTX_ID})
 
-    _summary, answer = env.queue("rerun_clip", path=clip, settings={"seed": "keep", **TICK})
+    _summary, answer = env.queue("rerun_clip", path=clip, settings={"seed": "keep"})
+
     assert answer.outcome == "applied", answer.receipt
 
 

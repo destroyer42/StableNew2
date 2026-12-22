@@ -151,10 +151,8 @@ def test_the_eval_kit_previews_and_admits_the_ltx_suite(
         assert config["video_execution"]["experimental_opt_in"] is True
         accepted = {w["code"] for w in job.njr.extra_metadata["accepted_warnings"]}
         # The frozen 1.0.0 suite has pictures its two sizes crop, which is now warned about as well.
-        assert accepted - {"video_source_cropped"} == {
-            "video_experimental_workflow",
-            "video_licence_restriction",
-        }
+        # The licence limit was accepted once, so Queue does not warn about it again.
+        assert accepted - {"video_source_cropped"} == {"video_experimental_workflow"}
         target = config["source_preparation"]["target_dimensions"]
         assert (target["width"], target["height"]) in {(768, 1344), (1344, 768)}
     controller.submit_eval_run(plan)

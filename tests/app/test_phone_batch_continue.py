@@ -163,10 +163,10 @@ def test_continue_for_many_clips_prepares_each_with_the_sheets_words_and_its_own
     assert env.submitted == []  # nothing queued before the confirm
 
 
-def test_a_clip_that_needs_the_licence_tick_is_refused_alone(env) -> None:
-    from tests.app.test_phone_control_clips import LTX_ID, TICK
+def test_an_ltx_clip_in_a_batch_needs_no_licence_tick(env) -> None:
+    from tests.app.test_phone_control_clips import LTX_ID
 
-    env.queue("make_video", settings={"seed": 5, "workflow_id": LTX_ID, **TICK})
+    env.queue("make_video", settings={"seed": 5, "workflow_id": LTX_ID})
     parent = env.submitted[-1][0]
     clip = env.finish(parent, name="ltx.mp4")
     env.complete(parent, clip)
@@ -174,8 +174,7 @@ def test_a_clip_that_needs_the_licence_tick_is_refused_alone(env) -> None:
 
     _record, outcome = env.ask("rerun_clip", path=clip, settings={"seed": "keep"}, batch=ref(0))
 
-    assert outcome.outcome == "refused"
-    assert outcome.receipt["detail"] == "attest_required"
+    assert outcome.outcome == "applied", outcome.receipt
 
 
 @pytest.mark.parametrize("action", ["continue_clip", "rerun_clip"])

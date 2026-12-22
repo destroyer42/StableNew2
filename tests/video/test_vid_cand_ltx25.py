@@ -190,9 +190,8 @@ def test_the_licence_restriction_is_visible_to_the_operator(workflow_id: str) ->
         "and you use it at your own risk."
     )
     assert licence["subject"] == f"{workflow_id}@{LTX25_VERSION}"
-    assert [w.code for w in accepted_workflow_warnings(spec, opted_in=False)] == [
-        CODE_VIDEO_LICENCE_RESTRICTION
-    ]
+    # Accepted once for every job (2026-12-21), so Queue neither warns nor records it; the details keep it.
+    assert accepted_workflow_warnings(spec, opted_in=False) == ()
 
 
 def test_the_first_version_keeps_the_warning_its_jobs_recorded() -> None:

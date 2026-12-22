@@ -38,7 +38,6 @@ from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.njr_core_v26 import thaw_json
 from src.video.comfy_finishing_passes import form_pass_warnings
-from src.video.licence_attestation import with_attestation
 from src.video.seedvr2_upscale import upscale_warning
 from src.video.video_execution_resolver import VIDEO_EXECUTION_KEY
 from src.video.video_workflow_intent import (
@@ -775,8 +774,6 @@ class VideoWorkflowBatchService:
         self,
         plan: BatchPlan,
         job_service: Any,
-        *,
-        attestation: Mapping[str, Any] | None = None,
     ) -> BatchAdmissionResult:
         """Re-verify frozen inputs, then cross ``JobService.submit_njrs`` exactly once."""
 
@@ -806,7 +803,7 @@ class VideoWorkflowBatchService:
                     "A job from this batch already exists in the queue; nothing new was queued."
                 )
             try:
-                njrs = [with_attestation(njr, attestation) for njr in plan.njrs]
+                njrs = list(plan.njrs)
                 submitted = submit(njrs, SubmissionPolicy())
             except Exception as exc:
                 present = _durable_ids(job_service, ids)
