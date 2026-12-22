@@ -1698,7 +1698,9 @@ class PromptTabFrame(ttk.Frame):
 
         pack = self.workspace_state.current_pack
         if pack is None or not pack.path:
-            messagebox.showinfo("Words for a model", "Save the pack first, then add words for a model.")
+            messagebox.showinfo(
+                "Words for a model", "Save the pack first, then add words for a model."
+            )
             return None
         if self._section_dialog is not None and self._section_dialog.winfo_exists():
             self._section_dialog.lift()
