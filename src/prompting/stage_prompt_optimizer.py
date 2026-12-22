@@ -7,6 +7,7 @@ from typing import Any
 
 from src.prompting.contracts import PromptOptimizerAnalysisBundle
 from src.prompting.prompt_optimizer_config import PromptOptimizerConfig
+from src.prompting.prompt_optimizer_errors import PromptConfigError
 from src.prompting.prompt_optimizer_orchestrator import PromptOptimizerOrchestrator
 from src.prompting.prompt_optimizer_service import PromptOptimizerService
 from src.prompting.prompt_splitter import split_prompt_chunks
@@ -31,7 +32,7 @@ def run_prompt_optimizer(
     config_payload = dict((config or {}).get("prompt_optimizer") or {})
     try:
         optimizer_config = PromptOptimizerConfig.from_dict(config_payload)
-    except Exception as exc:
+    except (PromptConfigError, TypeError, ValueError) as exc:
         log.warning("Prompt optimizer disabled due to invalid config for %s: %s", stage_name, exc)
         optimizer_config = PromptOptimizerConfig(enabled=False)
     service = PromptOptimizerService(optimizer_config)
