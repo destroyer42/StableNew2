@@ -3290,7 +3290,7 @@ class AppController:
             purpose="Refresh WebUI resources after connection",
         )
         if self._application_runtime_coordinator is not None:
-            self._application_runtime_coordinator.on_webui_ready()
+            self._application_runtime_coordinator.on_webui_ready(self)
 
     def _normalize_resource_map(self, payload: dict[str, Any]) -> dict[str, list[Any]]:
         return normalize_resource_map(payload)
