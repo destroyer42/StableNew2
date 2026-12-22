@@ -19,7 +19,7 @@ Nothing here queues, compiles or builds a job, and nothing touches Tk: callers o
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from src.generation_profiles.contract import ProfileError
@@ -37,6 +37,7 @@ from src.generation_profiles.video_recipes import (
     VideoRecipe,
     VideoRecipeShelf,
 )
+from src.video.ltx25_loras import LTX_LORA_RECIPE_NAME, LTX_LORA_RECIPE_SHA
 
 __all__ = [
     "ArchivedRecipe",
@@ -94,6 +95,20 @@ def _offered(spec: Mapping[str, Any]) -> set[str]:
     }
 
 
+def _without_ltx_file(
+    values: Mapping[str, Any], table: Mapping[str, Any], old: Mapping[str, Any]
+) -> dict[str, Any]:
+    """``values`` without what ``recipe_forms.settle_ltx_lora`` decides with the file itself: the LoRA's hash, and a
+    newly chosen name the form's list does not hold (it may be too long for it)."""
+
+    rest = {key: value for key, value in values.items() if key != LTX_LORA_RECIPE_SHA}
+    setting, name = table.get(LTX_LORA_RECIPE_NAME), rest.get(LTX_LORA_RECIPE_NAME)
+    if setting is not None and name != old.get(LTX_LORA_RECIPE_NAME):
+        if name not in _offered(setting):
+            rest.pop(LTX_LORA_RECIPE_NAME, None)
+    return rest
+
+
 def check_against(
     spec: Mapping[str, Any],
     values: Mapping[str, Any],
@@ -113,6 +128,8 @@ def check_against(
 
     old = dict(previous or {})
     table = {setting["key"]: setting for setting in spec.get("settings", ())}
+    values = _without_ltx_file(values, table, old)
+    old.pop(LTX_LORA_RECIPE_SHA, None)
     dropped = set(drop_unused)
     kept: dict[str, Any] = {}
     warnings: list[str] = []
@@ -260,10 +277,15 @@ class ClipRecipeLibrary:
             )
             if _helper_part(result.values) != _helper_part(previous or {}):
                 recipe_forms.check_helpers(target, result.values)
+            result = replace(
+                result,
+                values=recipe_forms.settle_ltx_lora(target, result.values, values, previous or {}),
+            )
         except SettingError as error:
             raise RecipeInvalid(error.code) from error
         except ActionRefused as refusal:
-            raise RecipeInvalid(refusal.detail) from refusal
+            hint = str((refusal.settings or {}).get("hint") or "")
+            raise RecipeInvalid(refusal.detail, hint) from refusal
         return result
 
     # -- writing ---------------------------------------------------------------------------------------------------

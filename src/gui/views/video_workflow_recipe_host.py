@@ -44,6 +44,11 @@ from src.video.clip_recipe_apply import (
     save_target,
     values_to_save,
 )
+from src.video.ltx25_loras import (
+    LTX_LORA_RECIPE_KEYS,
+    LTX_LORA_RECIPE_NAME,
+    remember_ltx_lora,
+)
 from src.video.motion_presets import CONTROL_FIELD_PREFIX
 from src.video.motion_prompt_ideas import recipe_name
 from src.video.workflow_tasks import (
@@ -328,6 +333,10 @@ class VideoRecipeHost:
         self._tab.helper_loras_panel.restore(list(write.value))
         return ""
 
+    def _write_ltx_loras(self, write: Write) -> str:
+        self._tab.ltx_lora_panel.restore(list(write.value))
+        return ""
+
     def _write_frame(self, write: Write) -> str:
         return str(self._tab.continue_panel.choose_pick(str(write.value)))
 
@@ -395,6 +404,7 @@ class VideoRecipeHost:
             deflicker=tab.finish_panel.deflicker_selected(),
             finishing_knobs=tab.finish_panel.finishing_knobs(),
             helpers=tuple(tab.helper_loras_panel.value() or ()),
+            ltx_loras=tuple(tab.ltx_lora_panel.value() or ()),
             frame=tab.continue_panel.pick() if task == TASK_CONTINUE else "",
             unsaved=tuple(self._unsaved(task)),
         )
@@ -418,7 +428,9 @@ class VideoRecipeHost:
         return {
             key: value
             for key, value in found.items()
-            if key in keys or (key.startswith("helper_") and "helpers" in keys)
+            if key in keys
+            or (key.startswith("helper_") and "helpers" in keys)
+            or (key in LTX_LORA_RECIPE_KEYS and LTX_LORA_RECIPE_NAME in keys)
         }
 
     # -- provenance ----------------------------------------------------------------------------------------------
@@ -462,6 +474,16 @@ class VideoRecipeHost:
         if task in (TASK_ANIMATE, TASK_BATCH) and (target == "make_video" or not self.rerunning()):
             return task
         return TASK_ANIMATE if target in ("make_video", "rerun_clip") else task
+
+
+def _read_for_form(library: Any, recipe_id: str) -> Any:
+    """The recipe, its LoRA file already looked up (on the worker) so filling the form need not scan the folder."""
+
+    recipe = library.load(recipe_id)
+    name = "" if recipe is None else str(recipe.values.get(LTX_LORA_RECIPE_NAME) or "")
+    if name not in ("", "none"):
+        remember_ltx_lora(name)
+    return recipe
 
 
 # -- the bar --------------------------------------------------------------------------------------------------------
@@ -805,7 +827,7 @@ class ClipRecipeBar(ttk.Frame):
             return
         self._call(
             "ClipRecipeBarLoad",
-            lambda: library.load(recipe_id),
+            lambda: _read_for_form(library, recipe_id),
             lambda result: self._loaded(recipe_id, result, show_form),
         )
 

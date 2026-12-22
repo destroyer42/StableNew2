@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
 
+from src.video.ltx25_loras import LTX_LORA_RECIPE_SHA
+
 NOT_SET: Final = "Not set"
 TOGGLE_ON: Final = "On"
 TOGGLE_OFF: Final = "Off"
@@ -448,7 +450,7 @@ def values_from_texts(
 def unused_keys(specs: Sequence[FieldSpec], values: Mapping[str, Any]) -> tuple[str, ...]:
     """Keys a recipe holds that its form no longer has (shown read-only under *No longer used*)."""
 
-    known = {spec.key for spec in specs}
+    known = {spec.key for spec in specs} | {LTX_LORA_RECIPE_SHA}
     return tuple(key for key in values if key not in known)
 
 

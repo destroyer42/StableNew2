@@ -21,6 +21,7 @@ from src.app.review_gateway_protocol import encode_json
 from src.generation_profiles.contract import KIND_CUSTOM, GenerationProfile
 from src.generation_profiles.recipe_order import load_order, ordered
 from src.generation_profiles.video_recipes import VideoRecipe
+from src.video.ltx25_loras import LTX_LORA_RECIPE_SHA
 
 MAX_RECIPES = 200
 MAX_SECTION_BYTES = 60 * 1024 - 512
@@ -132,7 +133,8 @@ def clip_entry(recipe: VideoRecipe) -> dict[str, Any]:
         "kind": "clip",
         "target": recipe.target,
         "applies": applies(recipe.target),
-        "values": dict(recipe.values),
+        # The LoRA file's hash is the PC's own: the phone would draw it as a setting.
+        "values": {k: v for k, v in recipe.values.items() if k != LTX_LORA_RECIPE_SHA},
         "settings_version": recipe.settings_version,
         "updated_at": str(recipe.created_at)[:40],
         "source": "phone" if recipe.provenance.get("surface") == "phone" else "desktop",

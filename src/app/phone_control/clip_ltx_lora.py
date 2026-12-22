@@ -15,14 +15,19 @@ from typing import Any, Final
 
 from src.app.phone_control.clip_helpers import refusal
 from src.video.ltx25_loras import (
+    LTX_LORA_RECIPE_NAME,
+    LTX_LORA_RECIPE_SHA,
+    LTX_LORA_RECIPE_STRENGTH,
     LTX_LORA_WORKFLOWS,
     available_ltx_loras,
     ltx_lora_projection,
     resolve_ltx_loras,
 )
 
-NAME_KEY: Final = "ltx_lora"
-STRENGTH_KEY: Final = "ltx_lora_strength"
+NAME_KEY: Final = LTX_LORA_RECIPE_NAME
+STRENGTH_KEY: Final = LTX_LORA_RECIPE_STRENGTH
+#: Held by a recipe only; the PC writes it (``settled``) and the phone never sees it.
+HASH_KEY: Final = LTX_LORA_RECIPE_SHA
 KEYS: Final = frozenset({NAME_KEY, STRENGTH_KEY})
 NO_LORA: Final = "none"
 STRENGTH_STEP: Final = 0.1
@@ -98,8 +103,51 @@ def checked(
         raise refusal(action, str(wrong), version) from wrong
 
 
+def settled(
+    target: str,
+    spec: Any,
+    values: Mapping[str, Any],
+    given: Mapping[str, Any],
+    previous: Mapping[str, Any],
+    version: int,
+) -> dict[str, Any]:
+    """The recipe's checked ``values`` with its LoRA held to one exact file, or a refusal saying why.
+
+    ``given`` is what was sent. A hash in it is the form's own (empty: a fresh pick, so the file as it is now); without
+    one the recipe's earlier hash stays while the LoRA does. A LoRA nobody touched is not looked up again."""
+
+    rest = {key: value for key, value in values.items() if key != HASH_KEY}
+    name = given.get(NAME_KEY, rest.get(NAME_KEY))
+    if name in (None, "", NO_LORA):
+        if name is not None:
+            rest.pop(STRENGTH_KEY, None)
+        return rest
+    held = previous.get(HASH_KEY) if previous.get(NAME_KEY) == name else None
+    wanted = given.get(HASH_KEY, held)
+    if wanted == previous.get(HASH_KEY):
+        wanted = held  # an editor carried the old hash along to another LoRA
+    if held and wanted == held and rest.get(STRENGTH_KEY) == previous.get(STRENGTH_KEY):
+        return {**rest, NAME_KEY: name, HASH_KEY: held}
+    slot = {"name": name, "strength": rest.get(STRENGTH_KEY), "sha256": wanted}
+    [record] = checked(
+        target, spec, [{key: value for key, value in slot.items() if value}], version
+    )
+    return {**rest, NAME_KEY: name, HASH_KEY: record["sha256"]}
+
+
 def text(record: Sequence[Mapping[str, Any]]) -> str:
     return " + ".join(f"{slot['name']} {slot['strength']:g}" for slot in record) or NO_LORA
 
 
-__all__ = ["KEYS", "NAME_KEY", "NO_LORA", "STRENGTH_KEY", "catalog", "checked", "split", "text"]
+__all__ = [
+    "HASH_KEY",
+    "KEYS",
+    "NAME_KEY",
+    "NO_LORA",
+    "STRENGTH_KEY",
+    "catalog",
+    "checked",
+    "settled",
+    "split",
+    "text",
+]

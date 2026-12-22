@@ -47,6 +47,15 @@ from src.video.finishing_controls import (
     SMOOTH_METHOD_CHOICES,
     knob_value,
 )
+from src.video.ltx25_loras import (
+    LTX_LORA_RECIPE_KEYS,
+    LTX_LORA_RECIPE_NAME,
+    LTX_LORA_RECIPE_SHA,
+    LTX_LORA_RECIPE_STRENGTH,
+    accepts_ltx_loras,
+    ltx_lora_text,
+    resolve_ltx_loras,
+)
 from src.video.motion_intent import (
     MOTION_PHRASE_MAX,
     MOTION_RECORD_MAX,
@@ -117,6 +126,7 @@ WRITE_ORDER: Final = (
     "deflicker_direction",
     "knob",  # every number knob; the recipe key is on the write
     "helpers",
+    "ltx_loras",
     "frame",
 )
 
@@ -136,6 +146,7 @@ _RECIPE_KEYS: Final = frozenset(
         "more_motion",
         "less_motion",
         "frame",
+        *LTX_LORA_RECIPE_KEYS,
     }
 )
 _HELPER_KEY = re.compile(r"^helper_(\d+)(?:_(high|low))?$")
@@ -157,6 +168,9 @@ LABELS: Final[Mapping[str, str]] = {
     "less_motion": "Less motion",
     "frame": "Start frame",
     "helpers": "Helper LoRAs",
+    LTX_LORA_RECIPE_NAME: "LTX LoRA",
+    LTX_LORA_RECIPE_STRENGTH: "LTX LoRA strength",
+    LTX_LORA_RECIPE_SHA: "LTX LoRA file",
 }
 
 _NO_FIELD: Final = "this form has no such setting"
@@ -312,6 +326,8 @@ class _Rules:
     #: Why a recipe's upscale, Deflicker and their settings are not applied here ("" when they are): the finishing
     #: of a take belongs to the whole take, not to one shot or row.
     finishing: str = ""
+    #: Why a recipe's LTX LoRA is not applied here ("" when it is).
+    ltx_lora: str = ""
 
 
 _SHOTS = "Multi-shot takes the shared words and Avoid from a recipe; each shot has its own"
@@ -391,6 +407,7 @@ _RULES: Final[Mapping[str, _Rules]] = {
         _SHOTS + " movement",
         ANIMATE_LIMITS,
         finishing="finishing is the form's: it is done to the whole sequence, not one shot",
+        ltx_lora=_SHOTS + " LoRA",
     ),
     MODE_SHOT: _Rules(
         prompt_label="Shot prompt",
@@ -409,6 +426,7 @@ _RULES: Final[Mapping[str, _Rules]] = {
         limits=ANIMATE_LIMITS,
         compose=True,
         finishing="finishing is the form's: it is done to the whole sequence, not one shot",
+        ltx_lora="the LTX LoRA is the form's, not per shot",
     ),
     MODE_ROW: _Rules(
         prompt_label="Row prompt",
@@ -426,6 +444,7 @@ _RULES: Final[Mapping[str, _Rules]] = {
         limits=CONTINUE_LIMITS,
         compose=True,
         finishing="finishing is not per row: a joined clip is finished as the take",
+        ltx_lora="the LTX LoRA is not per row",
     ),
 }
 
@@ -827,6 +846,35 @@ class _Plan:
             )
         )
 
+    def ltx_lora(self, values: Mapping[str, Any]) -> None:
+        """The recipe's LoRA with its strength and file hash, or why it is not used here."""
+
+        if LTX_LORA_RECIPE_NAME not in values:
+            return
+        name = str(values[LTX_LORA_RECIPE_NAME] or "none")
+        if self.rules.ltx_lora:
+            self.skip(LTX_LORA_RECIPE_NAME, name, self.rules.ltx_lora)
+            return
+        slots: list[dict[str, Any]] = []
+        if name != "none":
+            spec = SimpleNamespace(**self.record)
+            if not accepts_ltx_loras(spec):
+                self.skip(LTX_LORA_RECIPE_NAME, name, "this engine takes no LTX LoRA")
+                return
+            slot = {
+                "name": name,
+                "strength": values.get(LTX_LORA_RECIPE_STRENGTH),
+                "sha256": values.get(LTX_LORA_RECIPE_SHA),
+            }
+            slots = [{key: value for key, value in slot.items() if value not in (None, "")}]
+            try:
+                resolve_ltx_loras(spec, slots)
+            except ValueError as why:
+                self.skip(LTX_LORA_RECIPE_NAME, name, str(why).rstrip("."))
+                return
+        shown = ltx_lora_text(slots) or "none"
+        self.add(Write("ltx_loras", slots, "LTX LoRA", LTX_LORA_RECIPE_NAME, shown))
+
 
 def _helper_label(key: str) -> str:
     found = _HELPER_KEY.match(key)
@@ -871,6 +919,7 @@ def plan(recipe: Any, form: FormFacts, context: ApplyContext) -> ApplyPlan:
     run.smoothing(values)
     run.finishing(values)
     run.helpers(values)
+    run.ltx_lora(values)
     if "frame" in values:
         run.frame(values["frame"])
     for key, value in values.items():
@@ -943,6 +992,8 @@ class SaveFacts:
     finishing_knobs: Mapping[str, Any] = field(default_factory=dict)
     #: The helper slots in the panel's form (``[{"helper", "high", "low"}]``).
     helpers: Sequence[Mapping[str, Any]] = ()
+    #: The LTX LoRA panel's slot (``[{"name", "strength", "sha256"}]``; no hash when it was just picked).
+    ltx_loras: Sequence[Mapping[str, Any]] = ()
     #: ``sharpest`` or ``last`` when the Continue hand-off is one of those; empty otherwise (a chosen frame).
     frame: str = ""
     #: Settings the form holds that no recipe key can keep, by name ("Loop", "Driving video").
@@ -1089,6 +1140,13 @@ def values_to_save(facts: SaveFacts) -> SavePlan:
             strength = _number(slot.get(half))
             if strength is not None:
                 values[f"helper_{number}_{half}"] = strength
+    for slot in facts.ltx_loras[:1]:
+        values[LTX_LORA_RECIPE_NAME] = str(slot["name"])
+        weight = _number(slot.get("strength"))
+        if weight is not None:
+            values[LTX_LORA_RECIPE_STRENGTH] = weight
+        # Empty for a fresh pick: the save then freezes the file as it is now.
+        values[LTX_LORA_RECIPE_SHA] = str(slot.get("sha256") or "")
     _keep_finishing(facts, keep, left)
     left.extend((name, "") for name in facts.unsaved)
     return SavePlan(target, values, tuple(left))

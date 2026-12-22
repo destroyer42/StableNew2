@@ -35,6 +35,13 @@ from src.video.motion_source_preparation import sha256_file
 
 LTX_LORAS_KEY: Final = "ltx_loras"
 MAX_LTX_LORA_SLOTS: Final = 1
+#: A clip recipe's flat keys. The hash is the PC's own: it is no setting of a form and never sent to the phone.
+LTX_LORA_RECIPE_NAME: Final = "ltx_lora"
+LTX_LORA_RECIPE_STRENGTH: Final = "ltx_lora_strength"
+LTX_LORA_RECIPE_SHA: Final = "ltx_lora_sha256"
+LTX_LORA_RECIPE_KEYS: Final = frozenset(
+    {LTX_LORA_RECIPE_NAME, LTX_LORA_RECIPE_STRENGTH, LTX_LORA_RECIPE_SHA}
+)
 LTX_LORA_STRENGTH_MIN: Final = 0.1
 LTX_LORA_STRENGTH_MAX: Final = LORA_WEIGHT_MAX
 LTX_LORA_DEFAULT_STRENGTH: Final = 1.0
@@ -195,6 +202,15 @@ def _decide_shared(key: str, name: str) -> tuple[KleinLoraDecision, str]:
     if decision.status is KleinLoraStatus.COMPATIBLE and stat:
         _KNOWN[(root, key)] = (stat, time.monotonic(), decision, file_name)
     return decision, file_name
+
+
+def remember_ltx_lora(name: str) -> None:
+    """Look ``name`` up now (on a worker) for the check that follows on the form's thread; its answer is that one's."""
+
+    try:
+        _decide(name, None)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError):
+        return
 
 
 def _record_file_name(record: Any) -> str:

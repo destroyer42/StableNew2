@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
-from src.app.phone_control import clip_helpers
+from src.app.phone_control import clip_helpers, clip_ltx_lora
 from src.app.phone_control.clip_sets import (
     LABELS,
     RECIPE_FORM_VERSION,
@@ -24,12 +24,16 @@ from src.app.phone_control.continue_sets import PICK_LABELS, continue_set
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.sections_engines import engine_catalog
 from src.video.handoff_frame import DEFAULT_PICK, PICK_AT
+from src.video.ltx25_loras import accepts_ltx_loras
 from src.video.motion_rerun import DURATION_MAX_SECONDS
 from src.video.wan_helper_loras import HALVES, accepts_helper_loras
 
 #: What a clip recipe never holds: a moment belongs to one clip. The smoothing and finishing keys (upscale, Deflicker
 #: and their settings) are kept (VIDEO-13-RECIPE-METHOD, RECIPE-FINISHING-KEYS); only the Make a clip form carries them.
 _NOT_SAVED: Final = frozenset({"frame_s"})
+#: The sync contract's limits for one choice list.
+_CHOICE_CHARS: Final = 80
+_CHOICES_MAX: Final = 200
 
 
 def helper_spec() -> Any:
@@ -65,6 +69,30 @@ def helper_entries() -> list[dict[str, Any]]:
             for half in HALVES
         )
     return entries
+
+
+def ltx_lora_entries() -> list[dict[str, Any]]:
+    """The LTX LoRA and its strength; its file hash is the PC's own and no setting. A name the list cannot hold (the
+    contract's limits) is still kept by a save on the PC."""
+
+    found = clip_ltx_lora.catalog([item.spec for item in engine_catalog().engines])
+    if found is None:
+        return []
+    names = [name for name in found["loras"] if len(name) <= _CHOICE_CHARS][: _CHOICES_MAX - 1]
+    choices = [choice_entry(clip_ltx_lora.NO_LORA, "None")]
+    choices += [choice_entry(name) for name in names]
+    return [
+        entry(clip_ltx_lora.NAME_KEY, "LTX LoRA", "choice", choices=choices, group="advanced"),
+        entry(
+            clip_ltx_lora.STRENGTH_KEY,
+            "LTX LoRA strength",
+            "number",
+            minimum=found["minimum"],
+            maximum=found["maximum"],
+            step=found["step"],
+            group="advanced",
+        ),
+    ]
 
 
 def _continue_settings() -> list[dict[str, Any]]:
@@ -112,7 +140,10 @@ def clip_form(target: str) -> dict[str, Any] | None:
     if settings is None:
         return None
     return setting_set(
-        target, [*settings, *helper_entries()], version=form_version(target), action=target
+        target,
+        [*settings, *helper_entries(), *ltx_lora_entries()],
+        version=form_version(target),
+        action=target,
     )
 
 
@@ -127,10 +158,25 @@ def check_helpers(target: str, values: Mapping[str, Any]) -> None:
     clip_helpers.checked(target, spec, slots, form_version(target))
 
 
+def settle_ltx_lora(
+    target: str, values: Mapping[str, Any], given: Mapping[str, Any], previous: Mapping[str, Any]
+) -> dict[str, Any]:
+    """``values`` with the LoRA's file hash (``clip_ltx_lora.settled``); ``ActionRefused`` says why it cannot run."""
+
+    engines = engine_catalog()
+    named = engines.get(str(values.get("workflow_id") or ""))
+    spec = named.spec if named is not None else None
+    if spec is None:
+        spec = next((item.spec for item in engines.engines if accepts_ltx_loras(item.spec)), None)
+    return clip_ltx_lora.settled(target, spec, values, given, previous, form_version(target))
+
+
 __all__: Sequence[str] = (
     "check_helpers",
     "clip_form",
     "form_version",
     "helper_entries",
     "helper_spec",
+    "ltx_lora_entries",
+    "settle_ltx_lora",
 )
