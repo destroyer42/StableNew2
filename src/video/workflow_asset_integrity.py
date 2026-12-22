@@ -83,6 +83,16 @@ def model_folders(
     return roots
 
 
+#: ComfyUI folder kinds the workflows load from beside the pinned ones (most workflow specs name a file, not its folder).
+UNPINNED_FOLDER_KINDS = (
+    "checkpoints",
+    "clip_vision",
+    "latent_upscale_models",
+    "loras",
+    "model_patches",
+)
+
+
 _UNKNOWN_REVISION = "Model asset upstream revision is unknown or differs from the pinned workflow."
 _VIDEO_KINDS = frozenset({"diffusion_models", "text_encoders", "vae"})
 

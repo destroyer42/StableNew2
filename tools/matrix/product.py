@@ -111,16 +111,14 @@ def _pinned_files(spec: Any) -> tuple[tuple[str, str], ...]:
     )
 
 
-#: ComfyUI folder kinds the workflows load from beside the pinned ones (most workflow specs name a file, not its folder).
-_FOLDER_KINDS = ("checkpoints", "clip_vision", "latent_upscale_models", "loras", "model_patches")
-
-
 def video_folder_kinds() -> tuple[str, ...]:
     """Every ComfyUI model folder kind a registered workflow or a helper LoRA loads from."""
 
+    from src.video.workflow_asset_integrity import UNPINNED_FOLDER_KINDS
+
     workflows = video_workflows(list(registered_workflow_ids()))
     return tuple(
-        sorted({k for w in workflows for k, _ in w.pinned_files if k} | set(_FOLDER_KINDS))
+        sorted({k for w in workflows for k, _ in w.pinned_files if k} | set(UNPINNED_FOLDER_KINDS))
     )
 
 
