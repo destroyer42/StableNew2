@@ -15,7 +15,7 @@ import { el, show, toast } from "../../core/dom.js";
 import { buzz } from "../../core/haptic.js";
 import { holdLists, keepMembers } from "../../core/lanefree.js";
 import { laneOffered, laneText, membersFor, pickAlbum, reviewLists } from "../../core/lists.js";
-import { mediaElement } from "../../core/media.js";
+import { mediaElement, soundButtonFor } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { canQueue } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
@@ -60,7 +60,7 @@ export function renderClip({ item, advance, showStatus, chips, showChips, screen
 
   const video = mediaElement(item);
   const [info] = slots.render("item.info", { item });
-  const stage = el("div", { class: "stage" }, [video, info]);
+  const stage = el("div", { class: "stage" }, [video, info, soundButtonFor(item, video)]);
 
   // Every decision: the ratings tapped go with it, and a decision is only made once the clip can be seen (or has failed
   // to load: it can still be decided).

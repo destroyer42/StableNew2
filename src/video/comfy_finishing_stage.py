@@ -16,6 +16,7 @@ from typing import Any
 
 from src.controller.runtime_state import CancellationError
 from src.utils.memory_warnings import append_memory_warning
+from src.video.clip_audio import clip_has_sound, restore_sound
 from src.video.clip_finishing import (
     FINISHING_KEY,
     UPSCALE_SEEDVR2,
@@ -339,6 +340,15 @@ class ComfyFinishingSteps:
                 # program's memory.
                 self._unload_owned_models(client)
                 shutil.rmtree(work_dir, ignore_errors=True)
+        made = str(resolved_outputs.get("video_path") or "")
+        if native and made != native:
+            # Upscale, deflicker and smoothing made a new picture from frames, which has no sound.
+            left_out = restore_sound(native, made, request.cancel_token)
+            if left_out is not None:
+                records["sound"] = left_out or "kept"
+                if left_out:
+                    logger.warning("%s: %s", Path(made).name, left_out)
+                    self._emit_memory_warning(pipeline, request, (left_out,))
         if finishing is not None and finishing.edits:
             _raise_if_cancelled(request.cancel_token, "before the clip was trimmed or looped")
             source = str(resolved_outputs["video_path"])
@@ -351,8 +361,16 @@ class ComfyFinishingSteps:
             )
             resolved_outputs = _supersede_clip(resolved_outputs, finished.video_path)
             records["finishing"] = finished.to_dict()
+            if (finished.sound or "").startswith("left out"):
+                logger.warning(
+                    "%s: the sound was %s", Path(finished.video_path).name, finished.sound
+                )
+                self._emit_memory_warning(pipeline, request, (f"The sound was {finished.sound}",))
         if finishing is not None:
             records["native_video_path"] = native
+        # The one "has sound" record of the saved clip; left out when it cannot be told.
+        if (heard := clip_has_sound(str(resolved_outputs.get("video_path") or ""))) is not None:
+            records["has_sound"] = heard
         return resolved_outputs, records
 
     def _upscale_frames(

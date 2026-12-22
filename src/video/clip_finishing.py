@@ -27,6 +27,7 @@ from src.pipeline.video import (
     resolve_ffmpeg_executable,
     run_ffmpeg,
 )
+from src.video.clip_audio import AUDIO_ENCODE_ARGS, clip_has_sound
 from src.video.comfy_finishing_passes import RELAYVSR_PASS, checked_deflicker, checked_detail
 
 #: The stage-config and form key that carries the whole request.
@@ -95,9 +96,14 @@ class ClipFinishResult:
     end_frame: int
     loop_mode: str
     crossfade_frames: int
+    #: ``None`` for a clip without sound, else whether the sound was cut with the picture or left out by the loop.
+    sound: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        if self.sound is None:
+            del data["sound"]
+        return data
 
 
 def _seconds(value: Any, label: str) -> float | None:
@@ -263,7 +269,18 @@ def build_finish_command(
     plan: FramePlan,
     loop_mode: str,
     settings: VideoEncodeSettings,
+    keep_sound: bool = False,
 ) -> list[str]:
+    """``keep_sound`` cuts the clip's sound at the same times as its picture; a loop cannot keep it."""
+
+    graph = build_finish_filter(plan, loop_mode, fps=fps)
+    sound = ["-an"]
+    if keep_sound and loop_mode == LOOP_OFF:
+        graph += (
+            f";[0:a:0]atrim=start={plan.start_frame / fps:.6f}:end={plan.end_frame / fps:.6f},"
+            "asetpts=PTS-STARTPTS[sound]"
+        )
+        sound = ["-map", "[sound]", *AUDIO_ENCODE_ARGS]
     return [
         str(ffmpeg),
         "-v",
@@ -272,10 +289,10 @@ def build_finish_command(
         "-i",
         str(source),
         "-filter_complex",
-        build_finish_filter(plan, loop_mode, fps=fps),
+        graph,
         "-map",
         "[out]",
-        "-an",
+        *sound,
         "-r",
         str(fps),
         *build_video_encode_args(
@@ -344,9 +361,13 @@ def finish_video_file(
         raise ClipFinishError("The finished clip must be a new file")
     frame_count = count_video_frames(ffmpeg, source, cancel_token)
     plan = frame_plan(request, fps=fps, frame_count=frame_count)
+    has_sound = clip_has_sound(source) is True
     command = build_finish_command(
-        ffmpeg, source, target, fps, plan, request.loop_mode, VideoEncodeSettings()
+        ffmpeg, source, target, fps, plan, request.loop_mode, VideoEncodeSettings(), has_sound
     )
+    sound = None
+    if has_sound:
+        sound = "trimmed" if request.loop_mode == LOOP_OFF else "left out: a loop cannot keep it"
     try:
         _run(command, cancel_token, "trim or loop the clip")
         written = count_video_frames(ffmpeg, target, cancel_token)
@@ -367,6 +388,7 @@ def finish_video_file(
         end_frame=plan.end_frame,
         loop_mode=request.loop_mode,
         crossfade_frames=plan.crossfade_frames,
+        sound=sound,
     )
 
 

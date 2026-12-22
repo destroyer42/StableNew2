@@ -526,6 +526,8 @@ class GatewayPublisher:
             info.pop("helpers", None)
         if "clip_source" not in client.features:  # CLIP-REVIEW CR-2, likewise
             info.pop("source_image", None)
+        if "item_sound" not in client.features:  # AUDIO-DO-NOW, likewise
+            info.pop("has_sound", None)
         return info
 
     def _clip_group(

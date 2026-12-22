@@ -32,6 +32,7 @@ function lines(item) {
     ["Seed", info.seed || display.seed],
     ["Batch", info.batch || batch.name],
     ["Options from the phone", info.phone_settings],
+    ["Sound", info.has_sound ? "♪ Yes" : ""],
     ["Duration", item.duration_s ? `${item.duration_s} s` : ""],
     ["File", info.file_name],
   ].filter(([, value]) => value);

@@ -174,6 +174,7 @@ FEATURES = (
     "movement_setup",
     "pc_notices",
     "queue_order",
+    "item_sound",
     "characters",
     "clip_ltx_lora",
     "device_grants",

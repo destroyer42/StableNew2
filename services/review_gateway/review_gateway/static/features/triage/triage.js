@@ -13,7 +13,7 @@ import { closeSheetThen } from "../../core/kit/sheet.js";
 import { LABELS, t } from "../../core/labels.js";
 import { holdLists, keepMembers, waitsText } from "../../core/lanefree.js";
 import { refreshLists, reviewLists } from "../../core/lists.js";
-import { PREFETCH, mediaElement, mediaUrl, prefetch } from "../../core/media.js";
+import { PREFETCH, mediaElement, mediaUrl, prefetch, soundButtonFor } from "../../core/media.js";
 import { decideUndoably, queueDecision } from "../../core/outbox.js";
 import { loadScopes } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
@@ -101,7 +101,7 @@ export function renderItem() {
     small.style.backgroundImage = `url("${mediaUrl(item, "thumb")}")`;
     media.addEventListener("load", () => small.remove(), { once: true });
   }
-  const stage = el("div", { class: "stage" }, [media, small, info]);
+  const stage = el("div", { class: "stage" }, [media, small, info, soundButtonFor(item, media)]);
   attachSwipe(stage, media, item);
 
   // With the PC's lists the reasons come after the decision, on the chip row. Without them they are tags in the tray,
