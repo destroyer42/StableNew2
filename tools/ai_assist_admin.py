@@ -151,7 +151,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 root, RemoteApproval(args.endpoint, args.model, args.digest, args.version)
             )
             print(
-                "Remote Preview approved for the exact endpoint, model digest and runtime version."
+                "Remote Preview approved for the exact endpoint and model digest, on this Ollama major.minor."
             )
             return 0
         if args.command == "disable-remote-preview":

@@ -59,6 +59,7 @@ from .model_list_adapter_v2 import ModelListAdapterV2
 from .output_settings_panel_v2 import OutputSettingsPanelV2
 from .prompt_pack_adapter_v2 import PromptPackAdapterV2, PromptPackSummary
 from .prompt_pack_list_manager import PromptPackListManager
+from .sidebar_pack_fit import SidebarPackFit
 
 logger = logging.getLogger(__name__)
 
@@ -237,6 +238,7 @@ class SidebarPanelV2(ttk.Frame):
         self._prompt_summaries: list[PromptPackSummary] = []
         self._manual_pack_names: list[str] | None = None
         self._current_pack_names: list[str] = []
+        self.pack_fit = SidebarPackFit(self)
         self._stale_pack_ids: list[str] = []
         self._preview_cache: dict[Path, str] = {}
         self._hidden_prompt_pack_count = 0
@@ -329,6 +331,7 @@ class SidebarPanelV2(ttk.Frame):
             collapsible=True,
         )
         self.base_generation_panel = self.base_generation_card.child
+        self.pack_fit.follow(self.base_generation_panel)
         self.base_generation_card.grid(row=2, column=0, sticky="ew", padx=8, pady=(0, 4))
 
         self.pipeline_config_card = _SidebarCard(
@@ -710,6 +713,7 @@ class SidebarPanelV2(ttk.Frame):
 
     def _on_pack_selection_changed(self) -> None:
         self._update_pack_actions_state()
+        self.pack_fit.show_selected()
 
     def _on_pack_list_selected(self, event: object | None = None) -> None:
         if event is not None and getattr(event, "widget", None) is self.pack_list_combo:
@@ -758,16 +762,16 @@ class SidebarPanelV2(ttk.Frame):
             self._pack_list_fell_back = False
             if not packs:
                 packs = summaries
-        self._current_pack_names = [summary.name for summary in packs]
+        self._current_pack_names = self.pack_fit.order(packs)
         self.pack_listbox.delete(0, "end")
-        for name in self._current_pack_names:
-            self.pack_listbox.insert("end", name)
+        self.pack_fit.fill(self.pack_listbox)
         if selected_names:
             for index, name in enumerate(self._current_pack_names):
                 if name in selected_names:
                     self.pack_listbox.selection_set(index)
         self._update_pack_status()
         self._update_pack_actions_state()
+        self.pack_fit.show_selected()
 
     def _update_pack_status(self) -> None:
         """Say how many PromptPacks are listed and why, or why the list is empty."""
@@ -1099,14 +1103,11 @@ class SidebarPanelV2(ttk.Frame):
     def refresh_prompt_packs(self) -> None:
         if not self.prompt_pack_adapter:
             return
-        # Clear preview cache to force reload
         self._preview_cache.clear()
-        # Reload packs from disk
         self._load_prompt_summaries()
         self.pack_list_manager.refresh()  # type: ignore[no-untyped-call]
         self._set_pack_list_values(self.pack_list_manager.get_list_names())
         self._populate_packs_for_selected_list()
-        # Show brief visual feedback
         if hasattr(self, "refresh_packs_button"):
             original_text = self.refresh_packs_button.cget("text")
             self.refresh_packs_button.configure(text="Refreshed")
@@ -1599,7 +1600,6 @@ class SidebarPanelV2(ttk.Frame):
             return panel.get_output_overrides()  # type: ignore
         return {}
 
-    # PR-PERSIST-001: State persistence methods
     def save_state(self) -> None:
         """Save sidebar state to disk."""
         try:

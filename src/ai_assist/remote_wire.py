@@ -30,10 +30,15 @@ def read_object(raw: bytes) -> dict[str, Any]:
 
 
 def check_catalog(
-    model_name: str, digest: str, expected_version: str, get: Callable[[str], dict[str, Any]]
-) -> None:
-    version = get("/api/version")
-    if version.get("version") != expected_version:
+    model_name: str,
+    digest: str,
+    accepts_version: Callable[[object], bool],
+    get: Callable[[str], dict[str, Any]],
+) -> str:
+    """Return the exact version the worker reported, once it and the model's digest are accepted."""
+
+    version = get("/api/version").get("version")
+    if not isinstance(version, str) or not accepts_version(version):
         raise TransportFailure("identity_mismatch")
     catalog = get("/api/tags").get("models")
     if not isinstance(catalog, list):
@@ -47,6 +52,7 @@ def check_catalog(
     ]
     if matches != [digest] and matches != [f"sha256:{digest}"]:
         raise TransportFailure("identity_mismatch")
+    return version
 
 
 def generation_body(

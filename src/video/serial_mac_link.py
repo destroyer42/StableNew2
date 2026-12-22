@@ -113,11 +113,11 @@ class SerialMacLink:
         self._evidence: dict[str, Any] | None = None
         self._remaining = MAX_TOTAL_FRAME_BYTES
 
-    def _observe(self, start: float) -> MacObservation:
+    def _observe(self, start: float, *, reading: bool = False) -> MacObservation:
         proof = self._forward.observe(deadline=start + OBSERVATION_SECONDS)
         if type(proof) is not MacObservation:
             raise MacLinkHold("Missing Mac observation")
-        proof.verify(self._approval, start, self._clock())
+        proof.verify(self._approval, start, self._clock(), reading=reading)
         if self._channel_id is not None and self._channel_id != proof.channel_id:
             raise MacLinkHold("Mac forward changed")
         self._channel_id = proof.channel_id
@@ -200,7 +200,7 @@ class SerialMacLink:
         start = self._clock()
         deadline = start + OBSERVATION_SECONDS
         try:
-            proof = self._observe(start)
+            proof = self._observe(start, reading=True)
             buffer = bytearray(limit + 1)
             used = 0
             with self._forward.open_read(
@@ -220,7 +220,7 @@ class SerialMacLink:
                     if count == 0:
                         break
                     used += count
-            self._observe(start)
+            self._observe(start, reading=True)
             if not used:
                 raise MacLinkHold("Empty Mac response")
             return bytes(memoryview(buffer)[:used])

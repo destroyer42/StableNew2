@@ -17,6 +17,10 @@ python -m tools.matrix app-closed --tier full [--run --hold-timeout 600 -- <comm
 * **Tiers.** `smoke` = txt2img; `settings` = txt2img, negative prompt, img2img, LoRA (everything the inbox's `image_recipe`
   intent can carry); `full` adds hires, ADetailer and upscale, which the inbox plans off, so they are listed in the app-closed
   lane (`app_closed.json`) instead of being worked round.
+* **Video intents (M4).** Every video cell of `plan` / `write --dry-run` shows a compiled job digest (built as the inbox's
+  `video_workflow` intent would be), the builder's own refusal, or the probe's or a plain "no intent" reason (first-last
+  frame, driving video, audio). `run` queues no video cells yet; it lists them app-closed. `lora` uses the first pinned Wan
+  helper, the only video LoRA an inbox intent can name.
 * **Recipes.** The inbox image intent names the owner's recipe (Custom profile) at a revision; that recipe supplies the model,
   sampler and steps. `--recipe family=name@revision` binds one per family; without it a family's cells are app-closed.
 * **Run folder** `<runs-dir>/<digest12>/`: `plan.json`, `probe_results.json`, `cells.json`, `batches/`, `state.jsonl`

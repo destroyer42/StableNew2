@@ -58,7 +58,7 @@ from src.config.app_config import (
     set_webui_workdir,
 )
 from src.contracts import PreviewRequest
-from src.controller.app_controller_services import shutdown_coordinator
+from src.controller.app_controller_services import offline_model_lists, shutdown_coordinator
 from src.controller.app_controller_services.ai_assist_integration import AiAssistIntegration
 from src.controller.app_controller_services.application_runtime_coordinator import (
     ApplicationRuntimeCoordinator,
@@ -439,9 +439,8 @@ class AppController:
             )
         self._apply_initial_resource_probe_grace()
         client = getattr(self, "_api_client", None)
-        self.resource_service = resource_service or (
-            WebUIResourceService(client=client) if client is not None else WebUIResourceService()
-        )
+        # The default service keeps its last lists for when Forge is not running.
+        self.resource_service = resource_service or offline_model_lists.build_service(client)
         self.state.resources = self._empty_resource_map()
         self.webui_process_manager = webui_process_manager
         self._cancel_token: CancelToken | None = None
@@ -2002,6 +2001,7 @@ class AppController:
             return
         self.presentation_actions = actions
         self._update_webui_state("disconnected")
+        offline_model_lists.publish_saved_model_lists(self)
 
         # Flush deferred status if any
         if getattr(self, "_pending_status_text", None):
