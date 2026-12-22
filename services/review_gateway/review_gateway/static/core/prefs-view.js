@@ -7,8 +7,8 @@ import { segmented } from "./kit/segmented.js";
 import { t } from "./labels.js";
 import { clearMedia } from "./media-cache.js";
 import {
-  autoplays, dataSaver, leftHanded, setAutoplay, setDataSaver, setLeftHanded, setTextStep, setUndoSeconds, setVibrates,
-  textStep, TEXT_STEPS, undoSeconds, UNDO_STEPS, vibrates,
+  autoplays, dataSaver, leftHanded, picksKeepers, setAutoplay, setDataSaver, setLeftHanded, setPicksKeepers, setTextStep,
+  setUndoSeconds, setVibrates, textStep, TEXT_STEPS, undoSeconds, UNDO_STEPS, vibrates,
 } from "./prefs.js";
 
 const heading = (key) => el("h2", { class: "section-title", text: t(key) });
@@ -51,6 +51,7 @@ export const prefsBlock = () =>
     onOff("vibrate", vibrates(), setVibrates),
     onOff("autoplay", autoplays(), setAutoplay),
     onOff("saver", dataSaver(), setDataSaver),
+    onOff("keepers", picksKeepers(), setPicksKeepers),
   ]);
 
 // The saved phone pictures (PW-2); null when there is no worker to keep them.
