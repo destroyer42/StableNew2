@@ -177,6 +177,7 @@ FEATURES = (
     "characters",
     "clip_ltx_lora",
     "device_grants",
+    "device_grant_queue",
     "pack_fit",
     "pack_settings",
 )

@@ -1,20 +1,24 @@
 {
-  "about": "PHONE-UPDATE-TOGGLE: the PC turns a paired phone's update (admin) grant on or off; the gateway keeps the newest change.",
+  "about": "PHONE-UPDATE-TOGGLE: the PC turns a paired phone's update (admin) or queue grant on or off; the gateway keeps the newest change.",
   "gateway_features": [
-    "device_grants"
+    "device_grants",
+    "device_grant_queue"
   ],
   "definitions": {
     "device_grant": {
-      "description": "PC to gateway (sync side only, behind the sync secret): grant or withdraw one phone's 'admin' (update) scope. seq rises with each change of that phone on the PC; the gateway applies a change only when its seq is above the last it applied, so a late older change never brings a withdrawn grant back, and never grants a revoked phone anything. The PC stays the authority: it checks the grant in its own ledger for every request. Answer: {status: applied | stale | revoked | unknown_device}. No phone-facing route changes scopes.",
+      "description": "PC to gateway (sync side only, behind the sync secret): grant or withdraw one phone's 'admin' (update) or 'queue' scope, exactly one of the two. seq rises with each change of that phone and scope on the PC; the gateway applies a change only when its seq is above the last it applied, so a late older change never brings a withdrawn grant back, and never grants a revoked phone anything. 'queue' is sent only to a gateway that lists device_grant_queue. The PC stays the authority: it checks the grant in its own ledger for every request. Answer: {status: applied | stale | revoked | unknown_device}. No phone-facing route changes scopes.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "schema_version",
         "type",
         "device_id",
-        "admin",
         "seq",
         "changed_at"
+      ],
+      "oneOf": [
+        {"required": ["admin"]},
+        {"required": ["queue"]}
       ],
       "properties": {
         "schema_version": {
@@ -28,6 +32,9 @@
           "pattern": "^[A-Za-z0-9_-]{8,64}$"
         },
         "admin": {
+          "type": "boolean"
+        },
+        "queue": {
           "type": "boolean"
         },
         "seq": {
