@@ -349,7 +349,9 @@ def followup_engine(
         str(profile.backend_id) if profile is not None else configured_webui_image_backend_id()
     )
     if named:
-        problem = f"{label} was chosen for this job, and it cannot do this on an existing picture: {work}"
+        problem = (
+            f"{label} was chosen for this job, and it cannot do this on an existing picture: {work}"
+        )
     elif _missing_stages(home, stages):
         only = words.get(home, home)
         problem = f"it runs only on {only}, which cannot do this on an existing picture: {work}"
