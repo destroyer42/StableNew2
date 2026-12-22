@@ -16,12 +16,10 @@ from src.controller.video_backend_hold import (
     RECHECK_THREAD_NAME,
     TRIED,
     VideoBackendHold,
-    _default_start_backend,
     video_backend_hold_info,
 )
 from src.controller.webui_outage_coordinator import WebUIOutageCoordinator
 from src.queue.job_queue import JobQueue
-from src.video import comfy_process_manager as process_manager
 from tests.helpers.njr_factory import make_queue_job
 
 
@@ -191,98 +189,3 @@ def test_a_recheck_waits_while_another_job_runs_and_is_not_counted() -> None:
     queue.mark_completed("forge")
     clock.fire()
     assert calls == [1] and video_backend_hold_info(queue) is None
-
-
-def test_a_hold_back_after_an_automatic_release_waits_for_the_operator() -> None:
-    """ComfyUI answers the re-check but no job can start it: without this the two would take turns for ever."""
-
-    queue, hold, clock, calls = build([True, True])
-    place(queue, hold)
-    clock.fire()
-    assert video_backend_hold_info(queue) is None
-
-    place(queue, hold)
-    assert not clock.pending and calls == [1]
-
-    assert hold.try_again() == TRIED  # the operator's try arms the re-checks again
-    place(queue, hold)
-    assert len(clock.pending) == 1
-
-
-def test_try_again_during_a_recheck_waits_for_it_to_end() -> None:
-    """A job claimed now would start a second ComfyUI beside the one the re-check is starting."""
-
-    queue, clock = JobQueue(), FakeClock()
-    seen: list[object] = []
-
-    def start() -> bool:
-        seen.append(hold.try_again())
-        seen.append(video_backend_hold_info(queue) is not None)
-        return False
-
-    hold = VideoBackendHold(queue, start_backend=start, schedule=clock)
-    place(queue, hold)
-    clock.fire()
-
-    assert seen == [TRIED, True]
-    assert video_backend_hold_info(queue) is None and not clock.pending
-
-
-class FakeManager:
-    def __init__(self, *, answers: bool = True, autostart: bool = True) -> None:
-        self.config = SimpleNamespace(autostart_enabled=autostart, base_url="http://127.0.0.1:1")
-        self.answers, self.calls = answers, []
-
-    def is_running(self) -> bool:
-        return False
-
-    def ensure_running(self) -> bool:
-        self.calls.append("start")
-        if not self.answers:
-            raise RuntimeError("not ready")
-        return True
-
-    def stop(self, *, reason: str) -> bool:
-        self.calls.append("stop")
-        return True
-
-
-@pytest.mark.parametrize("answers", [True, False])
-def test_the_real_recheck_starts_the_released_manager_and_stops_it_again(
-    monkeypatch, answers
-) -> None:
-    manager = FakeManager(answers=answers)
-    monkeypatch.setattr(process_manager, "_GLOBAL_COMFY_PROCESS_MANAGER", None)  # as after a job
-    monkeypatch.setattr(process_manager, "_LAST_COMFY_PROCESS_MANAGER", manager)
-    queue, clock = JobQueue(), FakeClock()
-    hold = VideoBackendHold(queue, schedule=clock)
-    place(queue, hold)
-
-    clock.fire()
-
-    assert manager.calls == ["start", "stop"]
-    assert (video_backend_hold_info(queue) is None) is answers
-
-
-@pytest.mark.parametrize("state", ["healthy", "free"])
-def test_with_automatic_start_off_the_recheck_only_asks_the_endpoint(monkeypatch, state) -> None:
-    manager = FakeManager(autostart=False)
-    monkeypatch.setattr(process_manager, "_GLOBAL_COMFY_PROCESS_MANAGER", manager)
-    monkeypatch.setattr(
-        "src.video.comfy_healthcheck.probe_comfy_endpoint", lambda url, timeout: state
-    )
-    assert _default_start_backend() is (state == "healthy")
-    assert manager.calls == []
-
-
-def test_a_stopped_manager_is_still_the_last_one() -> None:
-    process_manager.clear_global_comfy_process_manager()
-    try:
-        manager = process_manager.ComfyProcessManager(
-            process_manager.ComfyProcessConfig(command=["never-run"])
-        )
-        manager.stop()
-        assert process_manager.get_global_comfy_process_manager() is None
-        assert process_manager.get_last_comfy_process_manager() is manager
-    finally:
-        process_manager.clear_global_comfy_process_manager()

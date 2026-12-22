@@ -99,8 +99,6 @@ _EXIT_WATCH_SLICE_SECONDS = 0.5
 
 
 _GLOBAL_COMFY_PROCESS_MANAGER: ComfyProcessManager | None = None
-# The newest registered manager, kept after ``stop()`` unregistered it: the one the workflow backend relaunches through.
-_LAST_COMFY_PROCESS_MANAGER: ComfyProcessManager | None = None
 # Evidence only: the launch configuration of the newest manager this process created. ``stop()`` unregisters a manager
 # (so a released runtime has no owner), but the manager the workflow backend keeps relaunches from this same
 # configuration until StableNew restarts, so a settings change made afterwards is still "not applied".
@@ -121,7 +119,7 @@ class ComfyProcessManager:
         *,
         process_factory: Callable[..., ManagedProcess] = ManagedProcess,
     ) -> None:
-        global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_COMFY_PROCESS_MANAGER, _LAST_LAUNCH_CONFIG
+        global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_LAUNCH_CONFIG
         self._config = config
         _LAST_LAUNCH_CONFIG = config
         self._process_factory = process_factory
@@ -141,7 +139,7 @@ class ComfyProcessManager:
         self.available_ram_gb = available_ram_gb
         self._exit_poll_seconds = _EXIT_WATCH_POLL_SECONDS
         self._exit_watch_stop = threading.Event()
-        _GLOBAL_COMFY_PROCESS_MANAGER = _LAST_COMFY_PROCESS_MANAGER = self
+        _GLOBAL_COMFY_PROCESS_MANAGER = self
 
     @property
     def config(self) -> ComfyProcessConfig:
@@ -389,8 +387,8 @@ class ComfyProcessManager:
         # stop() unregisters this manager; a relaunch must re-register it, or the owned process
         # it just started would be invisible to runtime transitions (PR-RUNTIME-100) that look
         # the Comfy owner up through get_global_comfy_process_manager().
-        global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_COMFY_PROCESS_MANAGER
-        _GLOBAL_COMFY_PROCESS_MANAGER = _LAST_COMFY_PROCESS_MANAGER = self
+        global _GLOBAL_COMFY_PROCESS_MANAGER
+        _GLOBAL_COMFY_PROCESS_MANAGER = self
         return process
 
     def serving_identity(self) -> str | None:
@@ -671,16 +669,9 @@ def get_global_comfy_process_manager() -> ComfyProcessManager | None:
     return _GLOBAL_COMFY_PROCESS_MANAGER
 
 
-def get_last_comfy_process_manager() -> ComfyProcessManager | None:
-    """The registered manager, else the one that was registered last (its process stopped, able to start again)."""
-
-    return _GLOBAL_COMFY_PROCESS_MANAGER or _LAST_COMFY_PROCESS_MANAGER
-
-
 def clear_global_comfy_process_manager() -> None:
-    global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_COMFY_PROCESS_MANAGER, _LAST_LAUNCH_CONFIG
+    global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_LAUNCH_CONFIG
     _GLOBAL_COMFY_PROCESS_MANAGER = None
-    _LAST_COMFY_PROCESS_MANAGER = None
     _LAST_LAUNCH_CONFIG = None
 
 
@@ -777,6 +768,5 @@ __all__ = [
     "build_default_comfy_process_config",
     "clear_global_comfy_process_manager",
     "get_global_comfy_process_manager",
-    "get_last_comfy_process_manager",
     "read_comfy_launch_facts",
 ]
