@@ -1,0 +1,4585 @@
+{
+ "img2img": {
+  "sent": [
+   {
+    "stage": "img2img",
+    "payload": {
+     "init_images": [
+      "<PNG 2611816d7b308f0f>"
+     ],
+     "prompt": "a red fox, sharp eyes",
+     "negative_prompt": "frozen-global_negative_prompt",
+     "steps": 12,
+     "cfg_scale": 6.5,
+     "denoising_strength": 0.22,
+     "width": 64,
+     "height": 64,
+     "seed": 5,
+     "clip_skip": 2,
+     "batch_size": 1,
+     "n_iter": 1,
+     "sampler_name": "Euler a",
+     "scheduler": "karras"
+    },
+    "extra_args": 0,
+    "extra_kwargs": [
+     "cancel_token",
+     "poll_interval",
+     "stage_label"
+    ]
+   }
+  ],
+  "outcome": {
+   "result": {
+    "name": "shot",
+    "stage": "img2img",
+    "timestamp": "<TS>",
+    "source_image_path": "<ROOT>/inputs/my source.png",
+    "mask_image_path": null,
+    "original_prompt": "a red fox",
+    "final_prompt": "a red fox, sharp eyes",
+    "original_negative_prompt": "",
+    "final_negative_prompt": "frozen-global_negative_prompt",
+    "global_negative_applied": true,
+    "global_negative_terms": "frozen-global_negative_prompt",
+    "seed": 5,
+    "subseed": -1,
+    "subseed_strength": 0.0,
+    "input_image": "<ROOT>/inputs/my source.png",
+    "config": {
+     "prompt": "a red fox, sharp eyes",
+     "negative_prompt": "frozen-global_negative_prompt",
+     "steps": 12,
+     "cfg_scale": 6.5,
+     "denoising_strength": 0.22,
+     "width": 64,
+     "height": 64,
+     "seed": 5,
+     "clip_skip": 2,
+     "batch_size": 1,
+     "n_iter": 1,
+     "sampler_name": "Euler a",
+     "scheduler": "karras"
+    },
+    "path": "<ROOT>/run/img2img/shot.png",
+    "seeds": {
+     "original_seed": 5,
+     "final_seed": 101,
+     "original_subseed": -1,
+     "final_subseed": 201,
+     "subseed_strength": 0.0
+    },
+    "prompt_optimization": {
+     "positive": {
+      "original_prompt": "a red fox, sharp eyes",
+      "optimized_prompt": "a red fox, sharp eyes",
+      "buckets": {
+       "leftover_unknown": [
+        "a red fox",
+        "sharp eyes"
+       ]
+      },
+      "dropped_duplicates": [],
+      "changed": false
+     },
+     "negative": {
+      "original_prompt": "frozen-global_negative_prompt",
+      "optimized_prompt": "frozen-global_negative_prompt",
+      "buckets": {
+       "leftover_unknown": [
+        "frozen-global_negative_prompt"
+       ]
+      },
+      "dropped_duplicates": [],
+      "changed": false
+     }
+    },
+    "prompt_optimizer_analysis": {
+     "stage": "img2img",
+     "mode": "recommend_only_v1",
+     "context": {
+      "stage": "img2img",
+      "pipeline_name": "img2img",
+      "chunk_counts": {
+       "positive": 2,
+       "negative": 1
+      },
+      "bucket_counts": {
+       "positive": {
+        "leftover_unknown": 2
+       },
+       "negative": {
+        "leftover_unknown": 1
+       }
+      },
+      "loras": [],
+      "embeddings": [],
+      "prompt_source": {
+       "prompt_source": "",
+       "prompt_pack_id": "",
+       "prompt_pack_row_index": null,
+       "run_mode": "",
+       "source": "",
+       "tags": []
+      },
+      "warnings": []
+     },
+     "intent": {
+      "intent_band": "non_people",
+      "shot_type": "unknown",
+      "style_mode": "unknown",
+      "requested_pose": "unknown",
+      "wants_face_detail": true,
+      "wants_full_body": false,
+      "wants_portrait": false,
+      "has_people_tokens": false,
+      "has_lora_tokens": false,
+      "sensitive": false,
+      "sensitivity_reasons": [],
+      "conflicts": []
+     },
+     "recommendations": [],
+     "stage_policy": {
+      "stage": "img2img",
+      "mode": "auto_safe_fill_v1",
+      "applied_settings": {
+       "denoising_strength": 0.22
+      },
+      "applied_decisions": [
+       {
+        "key": "denoising_strength",
+        "value": 0.22,
+        "action": "applied",
+        "rationale": "img2img auto-safe fill uses conservative denoise to reduce drift on prompt-led refinements.",
+        "source_state": "missing"
+       }
+      ],
+      "preserved_decisions": [
+       {
+        "key": "cfg_scale",
+        "value": 6.5,
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+        "source_state": "explicit"
+       },
+       {
+        "key": "steps",
+        "value": 12,
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+        "source_state": "explicit"
+       },
+       {
+        "key": "sampler_name",
+        "value": "Euler a",
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+        "source_state": "explicit"
+       },
+       {
+        "key": "scheduler",
+        "value": "karras",
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly.",
+        "source_state": "explicit"
+       }
+      ],
+      "recommended_decisions": [],
+      "warnings": []
+     },
+     "warnings": [],
+     "errors": []
+    },
+    "prompt_optimizer_v3": {
+     "schema": "stablenew.prompt-optimizer.v3",
+     "version": "3.0.0",
+     "stage": "img2img",
+     "mode": "recommend_only_v1",
+     "inputs": {
+      "positive_original": "a red fox, sharp eyes",
+      "negative_original": "frozen-global_negative_prompt",
+      "prompt_source": {
+       "prompt_source": "",
+       "prompt_pack_id": "",
+       "prompt_pack_row_index": null,
+       "run_mode": "",
+       "source": "",
+       "tags": []
+      }
+     },
+     "outputs": {
+      "positive_final": "a red fox, sharp eyes",
+      "negative_final": "frozen-global_negative_prompt"
+     },
+     "context": {
+      "bucket_counts": {
+       "positive": {
+        "leftover_unknown": 2
+       },
+       "negative": {
+        "leftover_unknown": 1
+       }
+      },
+      "chunk_counts": {
+       "positive": 2,
+       "negative": 1
+      },
+      "loras": [],
+      "embeddings": []
+     },
+     "intent": {
+      "intent_band": "non_people",
+      "shot_type": "unknown",
+      "style_mode": "unknown",
+      "requested_pose": "unknown",
+      "wants_face_detail": true,
+      "wants_full_body": false,
+      "wants_portrait": false,
+      "has_people_tokens": false,
+      "has_lora_tokens": false,
+      "sensitive": false,
+      "sensitivity_reasons": [],
+      "conflicts": []
+     },
+     "policy": {
+      "stage_policy": {
+       "stage": "img2img",
+       "mode": "auto_safe_fill_v1",
+       "applied_settings": {
+        "denoising_strength": 0.22
+       },
+       "applied_decisions": [
+        {
+         "key": "denoising_strength",
+         "value": 0.22,
+         "action": "applied",
+         "rationale": "img2img auto-safe fill uses conservative denoise to reduce drift on prompt-led refinements.",
+         "source_state": "missing"
+        }
+       ],
+       "preserved_decisions": [
+        {
+         "key": "cfg_scale",
+         "value": 6.5,
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+         "source_state": "explicit"
+        },
+        {
+         "key": "steps",
+         "value": 12,
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+         "source_state": "explicit"
+        },
+        {
+         "key": "sampler_name",
+         "value": "Euler a",
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+         "source_state": "explicit"
+        },
+        {
+         "key": "scheduler",
+         "value": "karras",
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly.",
+         "source_state": "explicit"
+        }
+       ],
+       "recommended_decisions": [],
+       "warnings": []
+      },
+      "recommendations": [],
+      "rationale": [
+       "img2img auto-safe fill uses conservative denoise to reduce drift on prompt-led refinements.",
+       "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+       "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+       "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+       "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly."
+      ]
+     },
+     "delta_guard": {
+      "status": "pass",
+      "added_tokens": [],
+      "removed_tokens": [],
+      "weight_changes": [],
+      "lora_changes": []
+     },
+     "warnings": [],
+     "errors": []
+    },
+    "requested_seed": 5,
+    "actual_seed": 101,
+    "actual_subseed": 201,
+    "all_seeds": [
+     101
+    ],
+    "requested_subseed": -1,
+    "all_subseeds": [
+     201
+    ],
+    "model": "frozen-model.safetensors",
+    "pressure_assessment": {
+     "stage": "img2img",
+     "status": "normal",
+     "reasons": []
+    },
+    "runtime_admission": {
+     "status": "degraded",
+     "reasons": [
+      "slow probe"
+     ]
+    },
+    "runtime_warnings": [
+     {
+      "type": "runtime_admission",
+      "status": "degraded",
+      "reasons": [
+       "slow probe"
+      ]
+     }
+    ],
+    "adaptive_refinement": {
+     "decision_bundle": {
+      "prompt_patch": {
+       "add_positive": [
+        "sharp eyes"
+       ]
+      }
+     },
+     "prompt_patch_provenance": {
+      "positive": {
+       "original": "a red fox",
+       "patched": "a red fox, sharp eyes",
+       "requested_add": [
+        "sharp eyes"
+       ],
+       "requested_remove": [],
+       "applied_add": [
+        "sharp eyes"
+       ],
+       "applied_remove": [],
+       "ignored_tokens": []
+      },
+      "negative": {
+       "original": "",
+       "patched": "",
+       "requested_add": [],
+       "requested_remove": [],
+       "applied_add": [],
+       "applied_remove": [],
+       "ignored_tokens": []
+      },
+      "requested_patch": {
+       "add_positive": [
+        "sharp eyes"
+       ],
+       "remove_positive": [],
+       "add_negative": [],
+       "remove_negative": []
+      },
+      "applied_patch": {
+       "add_positive": [
+        "sharp eyes"
+       ],
+       "remove_positive": [],
+       "add_negative": [],
+       "remove_negative": []
+      },
+      "ignored_patch": {
+       "positive": [],
+       "negative": []
+      },
+      "stage_name": "img2img",
+      "final_positive": "a red fox, sharp eyes",
+      "final_negative": "frozen-global_negative_prompt"
+     }
+    },
+    "artifact": {
+     "schema": "stablenew.artifact.v2.6",
+     "stage": "img2img",
+     "artifact_type": "image",
+     "primary_path": "<ROOT>/run/img2img/shot.png",
+     "output_paths": [
+      "<ROOT>/run/img2img/shot.png"
+     ],
+     "manifest_path": "<ROOT>/run/img2img/manifests/shot.json",
+     "thumbnail_path": null,
+     "input_image_path": "<ROOT>/inputs/my source.png",
+     "job_id": "job-ch2"
+    }
+   },
+   "files": {
+    "run/img2img/manifests/shot.json": {
+     "indent2_utf8": true,
+     "json": {
+      "name": "shot",
+      "stage": "img2img",
+      "timestamp": "<TS>",
+      "source_image_path": "<ROOT>/inputs/my source.png",
+      "mask_image_path": null,
+      "original_prompt": "a red fox",
+      "final_prompt": "a red fox, sharp eyes",
+      "original_negative_prompt": "",
+      "final_negative_prompt": "frozen-global_negative_prompt",
+      "global_negative_applied": true,
+      "global_negative_terms": "frozen-global_negative_prompt",
+      "seed": 5,
+      "subseed": -1,
+      "subseed_strength": 0.0,
+      "input_image": "<ROOT>/inputs/my source.png",
+      "config": {
+       "prompt": "a red fox, sharp eyes",
+       "negative_prompt": "frozen-global_negative_prompt",
+       "steps": 12,
+       "cfg_scale": 6.5,
+       "denoising_strength": 0.22,
+       "width": 64,
+       "height": 64,
+       "seed": 5,
+       "clip_skip": 2,
+       "batch_size": 1,
+       "n_iter": 1,
+       "sampler_name": "Euler a",
+       "scheduler": "karras"
+      },
+      "path": "<ROOT>/run/img2img/shot.png",
+      "seeds": {
+       "original_seed": 5,
+       "final_seed": 101,
+       "original_subseed": -1,
+       "final_subseed": 201,
+       "subseed_strength": 0.0
+      },
+      "prompt_optimization": {
+       "positive": {
+        "original_prompt": "a red fox, sharp eyes",
+        "optimized_prompt": "a red fox, sharp eyes",
+        "buckets": {
+         "leftover_unknown": [
+          "a red fox",
+          "sharp eyes"
+         ]
+        },
+        "dropped_duplicates": [],
+        "changed": false
+       },
+       "negative": {
+        "original_prompt": "frozen-global_negative_prompt",
+        "optimized_prompt": "frozen-global_negative_prompt",
+        "buckets": {
+         "leftover_unknown": [
+          "frozen-global_negative_prompt"
+         ]
+        },
+        "dropped_duplicates": [],
+        "changed": false
+       }
+      },
+      "prompt_optimizer_analysis": {
+       "stage": "img2img",
+       "mode": "recommend_only_v1",
+       "context": {
+        "stage": "img2img",
+        "pipeline_name": "img2img",
+        "chunk_counts": {
+         "positive": 2,
+         "negative": 1
+        },
+        "bucket_counts": {
+         "positive": {
+          "leftover_unknown": 2
+         },
+         "negative": {
+          "leftover_unknown": 1
+         }
+        },
+        "loras": [],
+        "embeddings": [],
+        "prompt_source": {
+         "prompt_source": "",
+         "prompt_pack_id": "",
+         "prompt_pack_row_index": null,
+         "run_mode": "",
+         "source": "",
+         "tags": []
+        },
+        "warnings": []
+       },
+       "intent": {
+        "intent_band": "non_people",
+        "shot_type": "unknown",
+        "style_mode": "unknown",
+        "requested_pose": "unknown",
+        "wants_face_detail": true,
+        "wants_full_body": false,
+        "wants_portrait": false,
+        "has_people_tokens": false,
+        "has_lora_tokens": false,
+        "sensitive": false,
+        "sensitivity_reasons": [],
+        "conflicts": []
+       },
+       "recommendations": [],
+       "stage_policy": {
+        "stage": "img2img",
+        "mode": "auto_safe_fill_v1",
+        "applied_settings": {
+         "denoising_strength": 0.22
+        },
+        "applied_decisions": [
+         {
+          "key": "denoising_strength",
+          "value": 0.22,
+          "action": "applied",
+          "rationale": "img2img auto-safe fill uses conservative denoise to reduce drift on prompt-led refinements.",
+          "source_state": "missing"
+         }
+        ],
+        "preserved_decisions": [
+         {
+          "key": "cfg_scale",
+          "value": 6.5,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "steps",
+          "value": 12,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "sampler_name",
+          "value": "Euler a",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "scheduler",
+          "value": "karras",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly.",
+          "source_state": "explicit"
+         }
+        ],
+        "recommended_decisions": [],
+        "warnings": []
+       },
+       "warnings": [],
+       "errors": []
+      },
+      "prompt_optimizer_v3": {
+       "schema": "stablenew.prompt-optimizer.v3",
+       "version": "3.0.0",
+       "stage": "img2img",
+       "mode": "recommend_only_v1",
+       "inputs": {
+        "positive_original": "a red fox, sharp eyes",
+        "negative_original": "frozen-global_negative_prompt",
+        "prompt_source": {
+         "prompt_source": "",
+         "prompt_pack_id": "",
+         "prompt_pack_row_index": null,
+         "run_mode": "",
+         "source": "",
+         "tags": []
+        }
+       },
+       "outputs": {
+        "positive_final": "a red fox, sharp eyes",
+        "negative_final": "frozen-global_negative_prompt"
+       },
+       "context": {
+        "bucket_counts": {
+         "positive": {
+          "leftover_unknown": 2
+         },
+         "negative": {
+          "leftover_unknown": 1
+         }
+        },
+        "chunk_counts": {
+         "positive": 2,
+         "negative": 1
+        },
+        "loras": [],
+        "embeddings": []
+       },
+       "intent": {
+        "intent_band": "non_people",
+        "shot_type": "unknown",
+        "style_mode": "unknown",
+        "requested_pose": "unknown",
+        "wants_face_detail": true,
+        "wants_full_body": false,
+        "wants_portrait": false,
+        "has_people_tokens": false,
+        "has_lora_tokens": false,
+        "sensitive": false,
+        "sensitivity_reasons": [],
+        "conflicts": []
+       },
+       "policy": {
+        "stage_policy": {
+         "stage": "img2img",
+         "mode": "auto_safe_fill_v1",
+         "applied_settings": {
+          "denoising_strength": 0.22
+         },
+         "applied_decisions": [
+          {
+           "key": "denoising_strength",
+           "value": 0.22,
+           "action": "applied",
+           "rationale": "img2img auto-safe fill uses conservative denoise to reduce drift on prompt-led refinements.",
+           "source_state": "missing"
+          }
+         ],
+         "preserved_decisions": [
+          {
+           "key": "cfg_scale",
+           "value": 6.5,
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+           "source_state": "explicit"
+          },
+          {
+           "key": "steps",
+           "value": 12,
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+           "source_state": "explicit"
+          },
+          {
+           "key": "sampler_name",
+           "value": "Euler a",
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+           "source_state": "explicit"
+          },
+          {
+           "key": "scheduler",
+           "value": "karras",
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly.",
+           "source_state": "explicit"
+          }
+         ],
+         "recommended_decisions": [],
+         "warnings": []
+        },
+        "recommendations": [],
+        "rationale": [
+         "img2img auto-safe fill uses conservative denoise to reduce drift on prompt-led refinements.",
+         "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+         "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+         "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+         "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly."
+        ]
+       },
+       "delta_guard": {
+        "status": "pass",
+        "added_tokens": [],
+        "removed_tokens": [],
+        "weight_changes": [],
+        "lora_changes": []
+       },
+       "warnings": [],
+       "errors": []
+      },
+      "requested_seed": 5,
+      "actual_seed": 101,
+      "actual_subseed": 201,
+      "all_seeds": [
+       101
+      ],
+      "requested_subseed": -1,
+      "all_subseeds": [
+       201
+      ],
+      "model": "frozen-model.safetensors",
+      "pressure_assessment": {
+       "stage": "img2img",
+       "status": "normal",
+       "reasons": []
+      },
+      "runtime_admission": {
+       "status": "degraded",
+       "reasons": [
+        "slow probe"
+       ]
+      },
+      "runtime_warnings": [
+       {
+        "type": "runtime_admission",
+        "status": "degraded",
+        "reasons": [
+         "slow probe"
+        ]
+       }
+      ],
+      "adaptive_refinement": {
+       "decision_bundle": {
+        "prompt_patch": {
+         "add_positive": [
+          "sharp eyes"
+         ]
+        }
+       },
+       "prompt_patch_provenance": {
+        "positive": {
+         "original": "a red fox",
+         "patched": "a red fox, sharp eyes",
+         "requested_add": [
+          "sharp eyes"
+         ],
+         "requested_remove": [],
+         "applied_add": [
+          "sharp eyes"
+         ],
+         "applied_remove": [],
+         "ignored_tokens": []
+        },
+        "negative": {
+         "original": "",
+         "patched": "",
+         "requested_add": [],
+         "requested_remove": [],
+         "applied_add": [],
+         "applied_remove": [],
+         "ignored_tokens": []
+        },
+        "requested_patch": {
+         "add_positive": [
+          "sharp eyes"
+         ],
+         "remove_positive": [],
+         "add_negative": [],
+         "remove_negative": []
+        },
+        "applied_patch": {
+         "add_positive": [
+          "sharp eyes"
+         ],
+         "remove_positive": [],
+         "add_negative": [],
+         "remove_negative": []
+        },
+        "ignored_patch": {
+         "positive": [],
+         "negative": []
+        },
+        "stage_name": "img2img",
+        "final_positive": "a red fox, sharp eyes",
+        "final_negative": "frozen-global_negative_prompt"
+       }
+      },
+      "artifact": {
+       "schema": "stablenew.artifact.v2.6",
+       "stage": "img2img",
+       "artifact_type": "image",
+       "primary_path": "<ROOT>/run/img2img/shot.png",
+       "output_paths": [
+        "<ROOT>/run/img2img/shot.png"
+       ],
+       "manifest_path": "<ROOT>/run/img2img/manifests/shot.json",
+       "thumbnail_path": null,
+       "input_image_path": "<ROOT>/inputs/my source.png",
+       "job_id": "job-ch2"
+      }
+     }
+    },
+    "run/img2img/manifests/shot.prompt_optimization.json": {
+     "indent2_utf8": true,
+     "json": {
+      "positive": {
+       "original_prompt": "a red fox, sharp eyes",
+       "optimized_prompt": "a red fox, sharp eyes",
+       "buckets": {
+        "leftover_unknown": [
+         "a red fox",
+         "sharp eyes"
+        ]
+       },
+       "dropped_duplicates": [],
+       "changed": false
+      },
+      "negative": {
+       "original_prompt": "frozen-global_negative_prompt",
+       "optimized_prompt": "frozen-global_negative_prompt",
+       "buckets": {
+        "leftover_unknown": [
+         "frozen-global_negative_prompt"
+        ]
+       },
+       "dropped_duplicates": [],
+       "changed": false
+      }
+     }
+    },
+    "run/img2img/manifests/shot.prompt_optimizer_v3.json": {
+     "indent2_utf8": true,
+     "json": {
+      "schema": "stablenew.prompt-optimizer.v3",
+      "version": "3.0.0",
+      "stage": "img2img",
+      "mode": "recommend_only_v1",
+      "inputs": {
+       "positive_original": "a red fox, sharp eyes",
+       "negative_original": "frozen-global_negative_prompt",
+       "prompt_source": {
+        "prompt_source": "",
+        "prompt_pack_id": "",
+        "prompt_pack_row_index": null,
+        "run_mode": "",
+        "source": "",
+        "tags": []
+       }
+      },
+      "outputs": {
+       "positive_final": "a red fox, sharp eyes",
+       "negative_final": "frozen-global_negative_prompt"
+      },
+      "context": {
+       "bucket_counts": {
+        "positive": {
+         "leftover_unknown": 2
+        },
+        "negative": {
+         "leftover_unknown": 1
+        }
+       },
+       "chunk_counts": {
+        "positive": 2,
+        "negative": 1
+       },
+       "loras": [],
+       "embeddings": []
+      },
+      "intent": {
+       "intent_band": "non_people",
+       "shot_type": "unknown",
+       "style_mode": "unknown",
+       "requested_pose": "unknown",
+       "wants_face_detail": true,
+       "wants_full_body": false,
+       "wants_portrait": false,
+       "has_people_tokens": false,
+       "has_lora_tokens": false,
+       "sensitive": false,
+       "sensitivity_reasons": [],
+       "conflicts": []
+      },
+      "policy": {
+       "stage_policy": {
+        "stage": "img2img",
+        "mode": "auto_safe_fill_v1",
+        "applied_settings": {
+         "denoising_strength": 0.22
+        },
+        "applied_decisions": [
+         {
+          "key": "denoising_strength",
+          "value": 0.22,
+          "action": "applied",
+          "rationale": "img2img auto-safe fill uses conservative denoise to reduce drift on prompt-led refinements.",
+          "source_state": "missing"
+         }
+        ],
+        "preserved_decisions": [
+         {
+          "key": "cfg_scale",
+          "value": 6.5,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "steps",
+          "value": 12,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "sampler_name",
+          "value": "Euler a",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "scheduler",
+          "value": "karras",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly.",
+          "source_state": "explicit"
+         }
+        ],
+        "recommended_decisions": [],
+        "warnings": []
+       },
+       "recommendations": [],
+       "rationale": [
+        "img2img auto-safe fill uses conservative denoise to reduce drift on prompt-led refinements.",
+        "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+        "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+        "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+        "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly."
+       ]
+      },
+      "delta_guard": {
+       "status": "pass",
+       "added_tokens": [],
+       "removed_tokens": [],
+       "weight_changes": [],
+       "lora_changes": []
+      },
+      "warnings": [],
+      "errors": []
+     }
+    },
+    "run/img2img/shot.png": {
+     "image": [
+      "RGB",
+      8,
+      8
+     ],
+     "pixels": "0f10f3c8b526182e",
+     "chunk_order": [
+      "stablenew:schema",
+      "stablenew:job_id",
+      "stablenew:run_id",
+      "stablenew:stage",
+      "stablenew:created_utc",
+      "stablenew:payload_sha256",
+      "stablenew:payload",
+      "stablenew:njr_sha256",
+      "Description",
+      "Comment",
+      "parameters",
+      "Software"
+     ],
+     "chunks": {
+      "stablenew:schema": "stablenew.image-metadata.v2.6",
+      "stablenew:job_id": "job-ch2",
+      "stablenew:run_id": "run",
+      "stablenew:stage": "img2img",
+      "stablenew:created_utc": "<ISO>",
+      "stablenew:payload_sha256": "<matches payload>",
+      "stablenew:payload": {
+       "artifact": {
+        "artifact_type": "image",
+        "input_image_path": "<ROOT>/inputs/my source.png",
+        "job_id": null,
+        "manifest_path": null,
+        "output_paths": [
+         "<ROOT>/run/img2img/shot.png"
+        ],
+        "primary_path": "<ROOT>/run/img2img/shot.png",
+        "schema": "stablenew.artifact.v2.6",
+        "stage": "img2img",
+        "thumbnail_path": null
+       },
+       "generation": {
+        "cfg_scale": 6.5,
+        "clip_skip": 2,
+        "denoising_strength": 0.22,
+        "final_negative_prompt": "frozen-global_negative_prompt",
+        "final_prompt": "a red fox, sharp eyes",
+        "height": 64,
+        "model": "frozen-model.safetensors",
+        "negative_prompt": "frozen-global_negative_prompt",
+        "original_negative_prompt": "frozen-global_negative_prompt",
+        "original_prompt": "a red fox",
+        "prompt": "a red fox, sharp eyes",
+        "sampler_name": "Euler a",
+        "scheduler": "karras",
+        "steps": 12,
+        "width": 64
+       },
+       "image": {
+        "format": "png",
+        "height": 8,
+        "path": "img2img/shot.png",
+        "width": 8
+       },
+       "job_id": "job-ch2",
+       "njr": {
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "snapshot_version": "2.6"
+       },
+       "prompt_pack": {
+        "name": "pack-ch2",
+        "prompt_number": 1,
+        "variant": 2
+       },
+       "run_id": "run",
+       "seeds": {
+        "final_seed": 101,
+        "final_subseed": 201,
+        "original_seed": 5,
+        "original_subseed": -1,
+        "subseed_strength": 0.0
+       },
+       "stage": "img2img",
+       "stage_history": [],
+       "stage_manifest": {
+        "config": {
+         "batch_size": 1,
+         "cfg_scale": 6.5,
+         "clip_skip": 2,
+         "denoising_strength": 0.22,
+         "height": 64,
+         "n_iter": 1,
+         "negative_prompt": "frozen-global_negative_prompt",
+         "prompt": "a red fox, sharp eyes",
+         "sampler_name": "Euler a",
+         "scheduler": "karras",
+         "seed": 5,
+         "steps": 12,
+         "width": 64
+        },
+        "config_hash": "363c47477c298a4a2ae10cf7c1a6008bd39fba2250b80dad4ca21c359f0f5465",
+        "final_negative_prompt": "frozen-global_negative_prompt",
+        "final_prompt": "a red fox, sharp eyes",
+        "model": "frozen-model.safetensors",
+        "name": "shot",
+        "negative_prompt": "frozen-global_negative_prompt",
+        "original_negative_prompt": "frozen-global_negative_prompt",
+        "original_prompt": "a red fox",
+        "prompt": "a red fox, sharp eyes",
+        "seeds": {
+         "final_seed": 101,
+         "final_subseed": 201,
+         "original_seed": 5,
+         "original_subseed": -1,
+         "subseed_strength": 0.0
+        },
+        "stage": "img2img",
+        "timestamp": "<TS>",
+        "vae": "Automatic"
+       }
+      },
+      "stablenew:njr_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "Description": {
+       "artifact": {
+        "artifact_type": "image",
+        "input_image_path": "<ROOT>/inputs/my source.png",
+        "job_id": null,
+        "manifest_path": null,
+        "output_paths": [
+         "<ROOT>/run/img2img/shot.png"
+        ],
+        "primary_path": "<ROOT>/run/img2img/shot.png",
+        "schema": "stablenew.artifact.v2.6",
+        "stage": "img2img",
+        "thumbnail_path": null
+       },
+       "config": {
+        "batch_size": 1,
+        "cfg_scale": 6.5,
+        "clip_skip": 2,
+        "denoising_strength": 0.22,
+        "height": 64,
+        "n_iter": 1,
+        "negative_prompt": "frozen-global_negative_prompt",
+        "prompt": "a red fox, sharp eyes",
+        "sampler_name": "Euler a",
+        "scheduler": "karras",
+        "seed": 5,
+        "steps": 12,
+        "width": 64
+       },
+       "generation": {
+        "cfg_scale": 6.5,
+        "clip_skip": 2,
+        "denoising_strength": 0.22,
+        "final_negative_prompt": "frozen-global_negative_prompt",
+        "final_prompt": "a red fox, sharp eyes",
+        "height": 64,
+        "model": "frozen-model.safetensors",
+        "negative_prompt": "frozen-global_negative_prompt",
+        "original_negative_prompt": "frozen-global_negative_prompt",
+        "original_prompt": "a red fox",
+        "prompt": "a red fox, sharp eyes",
+        "sampler_name": "Euler a",
+        "scheduler": "karras",
+        "steps": 12,
+        "width": 64
+       },
+       "image": {
+        "format": "png",
+        "height": 8,
+        "path": "img2img/shot.png",
+        "width": 8
+       },
+       "job_id": "job-ch2",
+       "media_type": "image",
+       "run_id": "run",
+       "schema": "stablenew.public-image-metadata.v2.6",
+       "seeds": {
+        "final_seed": 101,
+        "final_subseed": 201,
+        "original_seed": 5,
+        "original_subseed": -1,
+        "subseed_strength": 0.0
+       },
+       "stage": "img2img"
+      },
+      "Comment": "img2img | a red fox, sharp eyes",
+      "parameters": "a red fox, sharp eyes\nNegative prompt: frozen-global_negative_prompt\nSteps: 12, Sampler: Euler a, Scheduler: karras, CFG scale: 6.5, Size: 64x64, Model: frozen-model.safetensors, Clip skip: 2, Denoising strength: 0.22, Stage: img2img",
+      "Software": "StableNew"
+     }
+    }
+   },
+   "logs": [
+    [
+     "INFO",
+     "img2img completed: shot.png"
+    ]
+   ],
+   "no_output_reason": null,
+   "provenance_incomplete": []
+  }
+ },
+ "svd_native": {
+  "sent": [
+   {
+    "output_root": "<ROOT>/run/svd",
+    "init": [
+     "output_root",
+     "status_callback"
+    ]
+   },
+   {
+    "config": {
+     "preprocess": {
+      "target_width": 1024,
+      "target_height": 576,
+      "resize_mode": "letterbox",
+      "preserve_aspect_ratio": true,
+      "center_crop": true,
+      "pad_color": [
+       0,
+       0,
+       0
+      ]
+     },
+     "inference": {
+      "model_id": "stabilityai/stable-video-diffusion-img2vid-xt",
+      "variant": "fp16",
+      "torch_dtype": "float16",
+      "num_frames": 25,
+      "fps": 7,
+      "motion_bucket_id": 127,
+      "noise_aug_strength": 0.05,
+      "decode_chunk_size": 2,
+      "num_inference_steps": 25,
+      "min_guidance_scale": 1.0,
+      "max_guidance_scale": 3.0,
+      "seed": null,
+      "cpu_offload": true,
+      "forward_chunking": true,
+      "local_files_only": false,
+      "cache_dir": null
+     },
+     "output": {
+      "output_format": "mp4",
+      "save_frames": false,
+      "save_preview_image": true,
+      "loop_mode": "none",
+      "extend_to_seconds": 0.0
+     },
+     "postprocess": {
+      "secondary_motion": {
+       "enabled": false,
+       "policy_id": "",
+       "intent": {},
+       "policy": {},
+       "seed": null,
+       "backend_mode": "",
+       "intensity": 0.0,
+       "damping": 1.0,
+       "frequency_hz": 0.0,
+       "cap_pixels": 0,
+       "regions": [],
+       "skip_reason": ""
+      },
+      "interpolation": {
+       "enabled": false,
+       "method": "rife",
+       "multiplier": 2,
+       "executable_path": null,
+       "model_dir": null
+      },
+      "face_restore": {
+       "enabled": false,
+       "method": "CodeFormer",
+       "fidelity_weight": 0.85,
+       "temporal_smoothing": true,
+       "codeformer_weight_path": "C:/Users/rob/stable-diffusion-webui/models/Codeformer/codeformer-v0.1.0.pth",
+       "gfpgan_weight_path": "C:/Users/rob/stable-diffusion-webui/models/GFPGAN/GFPGANv1.4.pth",
+       "facelib_model_root": "C:/Users/rob/stable-diffusion-webui/models/GFPGAN"
+      },
+      "upscale": {
+       "enabled": false,
+       "method": "RealESRGAN",
+       "scale": 2.0,
+       "tile": 0,
+       "model_path": "C:/Users/rob/stable-diffusion-webui/models/RealESRGAN/RealESRGAN_x4plus.pth",
+       "model_path_x2": null
+      }
+     }
+    },
+    "source_image_path": "<ROOT>/inputs/source.png",
+    "job_id": "job-svd",
+    "cancel_token": null,
+    "provenance_context": {
+     "prompt": "a red fox"
+    }
+   }
+  ],
+  "outcome": {
+   "result": {
+    "stage": "svd_native",
+    "path": "<ROOT>/run/svd/clip.mp4",
+    "output_paths": [
+     "<ROOT>/run/svd/clip.mp4"
+    ],
+    "video_path": "<ROOT>/run/svd/clip.mp4",
+    "gif_path": null,
+    "frame_paths": [
+     "<ROOT>/run/svd/frame_000.png"
+    ],
+    "frame_count": 25,
+    "fps": 7,
+    "thumbnail_path": "<ROOT>/run/svd/preview.png",
+    "manifest_path": "<ROOT>/run/svd/clip.json",
+    "model_id": "svd-xt",
+    "seed": 123,
+    "source_image_path": "<ROOT>/inputs/source.png",
+    "postprocess": null,
+    "native_final_frame": null,
+    "preprocess": {
+     "source_path": "<ROOT>/inputs/source.png",
+     "prepared_path": "<ROOT>/run/svd/prepared.png",
+     "original_width": 64,
+     "original_height": 64,
+     "target_width": 1024,
+     "target_height": 576,
+     "resize_mode": "center_crop",
+     "was_resized": true,
+     "was_padded": false,
+     "was_cropped": true
+    },
+    "artifact": {
+     "schema": "stablenew.artifact.v2.6",
+     "stage": "svd_native",
+     "artifact_type": "video",
+     "primary_path": "<ROOT>/run/svd/clip.mp4",
+     "output_paths": [
+      "<ROOT>/run/svd/clip.mp4"
+     ],
+     "manifest_path": "<ROOT>/run/svd/clip.json",
+     "thumbnail_path": "<ROOT>/run/svd/preview.png",
+     "input_image_path": "<ROOT>/inputs/source.png",
+     "job_id": "job-svd"
+    }
+   },
+   "files": {
+    "run/svd/clip.json": {
+     "indent2_utf8": true,
+     "json": {}
+    }
+   },
+   "logs": [],
+   "no_output_reason": null,
+   "provenance_incomplete": []
+  }
+ },
+ "txt2img": {
+  "sent": [
+   {
+    "stage": "txt2img",
+    "payload": {
+     "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+     "negative_prompt": "blurry, frozen-global_negative_prompt",
+     "steps": 12,
+     "cfg_scale": 6.5,
+     "width": 64,
+     "height": 64,
+     "seed": 5,
+     "subseed": -1,
+     "subseed_strength": 0.0,
+     "seed_resize_from_h": -1,
+     "seed_resize_from_w": -1,
+     "clip_skip": 2,
+     "batch_size": 1,
+     "n_iter": 1,
+     "restore_faces": false,
+     "tiling": false,
+     "do_not_save_samples": true,
+     "do_not_save_grid": true,
+     "sd_model": "frozen-model.safetensors",
+     "sd_vae": null,
+     "enable_hr": false,
+     "sampler_name": "Euler a",
+     "scheduler": "karras"
+    },
+    "extra_args": 0,
+    "extra_kwargs": [
+     "cancel_token",
+     "poll_interval",
+     "progress_callback",
+     "stage_label"
+    ]
+   }
+  ],
+  "outcome": {
+   "result": {
+    "name": "shot",
+    "stage": "txt2img",
+    "timestamp": "<TS>",
+    "original_prompt": "a red fox",
+    "final_prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+    "global_positive_applied": true,
+    "global_positive_terms": "frozen-global_positive_prompt",
+    "global_positive_enabled": true,
+    "frozen_global_positive_terms": "frozen-global_positive_prompt",
+    "original_negative_prompt": "blurry",
+    "final_negative_prompt": "blurry, frozen-global_negative_prompt",
+    "global_negative_applied": true,
+    "global_negative_terms": "frozen-global_negative_prompt",
+    "global_negative_enabled": true,
+    "frozen_global_negative_terms": "frozen-global_negative_prompt",
+    "global_prompt_policy_source": "frozen",
+    "seed": 5,
+    "subseed": -1,
+    "subseed_strength": 0.0,
+    "requested_seed": 5,
+    "actual_seed": 101,
+    "all_seeds": [
+     101
+    ],
+    "requested_subseed": -1,
+    "actual_subseed": 201,
+    "all_subseeds": [
+     201
+    ],
+    "backend_textual_inversion": null,
+    "backend_reported_settings": {},
+    "dispatched_settings": {
+     "sampler_name": "Euler a",
+     "scheduler": "karras",
+     "steps": 12,
+     "cfg_scale": 6.5,
+     "width": 64,
+     "height": 64
+    },
+    "config": {
+     "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+     "negative_prompt": "blurry, frozen-global_negative_prompt",
+     "steps": 12,
+     "cfg_scale": 6.5,
+     "width": 64,
+     "height": 64,
+     "seed": 5,
+     "subseed": -1,
+     "subseed_strength": 0.0,
+     "seed_resize_from_h": -1,
+     "seed_resize_from_w": -1,
+     "clip_skip": 2,
+     "batch_size": 1,
+     "n_iter": 1,
+     "restore_faces": false,
+     "tiling": false,
+     "do_not_save_samples": true,
+     "do_not_save_grid": true,
+     "sd_model": "frozen-model.safetensors",
+     "sd_vae": null,
+     "enable_hr": false,
+     "sampler_name": "Euler a",
+     "scheduler": "karras"
+    },
+    "output_path": "<ROOT>/run/txt2img/shot.png",
+    "path": "<ROOT>/run/txt2img/shot.png",
+    "all_paths": [
+     "<ROOT>/run/txt2img/shot.png"
+    ],
+    "expected_images": 1,
+    "returned_images": 1,
+    "saved_images": 1,
+    "partial_success": false,
+    "recovery_classification": null,
+    "pressure_assessment": {
+     "stage": "txt2img",
+     "status": "normal",
+     "reasons": []
+    },
+    "runtime_admission": {
+     "status": "degraded",
+     "reasons": [
+      "slow probe"
+     ]
+    },
+    "prompt_optimization": {
+     "positive": {
+      "original_prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+      "optimized_prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+      "buckets": {
+       "leftover_unknown": [
+        "frozen-global_positive_prompt",
+        "a red fox",
+        "sharp eyes"
+       ]
+      },
+      "dropped_duplicates": [],
+      "changed": false
+     },
+     "negative": {
+      "original_prompt": "blurry, frozen-global_negative_prompt",
+      "optimized_prompt": "blurry, frozen-global_negative_prompt",
+      "buckets": {
+       "render_artifacts": [
+        "blurry"
+       ],
+       "leftover_unknown": [
+        "frozen-global_negative_prompt"
+       ]
+      },
+      "dropped_duplicates": [],
+      "changed": false
+     }
+    },
+    "prompt_optimizer_analysis": {
+     "stage": "txt2img",
+     "mode": "recommend_only_v1",
+     "context": {
+      "stage": "txt2img",
+      "pipeline_name": "txt2img",
+      "chunk_counts": {
+       "positive": 3,
+       "negative": 2
+      },
+      "bucket_counts": {
+       "positive": {
+        "leftover_unknown": 3
+       },
+       "negative": {
+        "render_artifacts": 1,
+        "leftover_unknown": 1
+       }
+      },
+      "loras": [],
+      "embeddings": [],
+      "prompt_source": {
+       "prompt_source": "",
+       "prompt_pack_id": "",
+       "prompt_pack_row_index": null,
+       "run_mode": "",
+       "source": "",
+       "tags": []
+      },
+      "warnings": []
+     },
+     "intent": {
+      "intent_band": "non_people",
+      "shot_type": "unknown",
+      "style_mode": "unknown",
+      "requested_pose": "unknown",
+      "wants_face_detail": true,
+      "wants_full_body": false,
+      "wants_portrait": false,
+      "has_people_tokens": false,
+      "has_lora_tokens": false,
+      "sensitive": false,
+      "sensitivity_reasons": [],
+      "conflicts": []
+     },
+     "recommendations": [],
+     "stage_policy": {
+      "stage": "txt2img",
+      "mode": "auto_safe_fill_v1",
+      "applied_settings": {},
+      "applied_decisions": [],
+      "preserved_decisions": [
+       {
+        "key": "cfg_scale",
+        "value": 6.5,
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+        "source_state": "explicit"
+       },
+       {
+        "key": "steps",
+        "value": 12,
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+        "source_state": "explicit"
+       },
+       {
+        "key": "sampler_name",
+        "value": "Euler a",
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+        "source_state": "explicit"
+       },
+       {
+        "key": "scheduler",
+        "value": "karras",
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly.",
+        "source_state": "explicit"
+       }
+      ],
+      "recommended_decisions": [],
+      "warnings": []
+     },
+     "warnings": [],
+     "errors": []
+    },
+    "prompt_optimizer_v3": {
+     "schema": "stablenew.prompt-optimizer.v3",
+     "version": "3.0.0",
+     "stage": "txt2img",
+     "mode": "recommend_only_v1",
+     "inputs": {
+      "positive_original": "frozen-global_positive_prompt, a red fox, sharp eyes",
+      "negative_original": "blurry, frozen-global_negative_prompt",
+      "prompt_source": {
+       "prompt_source": "",
+       "prompt_pack_id": "",
+       "prompt_pack_row_index": null,
+       "run_mode": "",
+       "source": "",
+       "tags": []
+      }
+     },
+     "outputs": {
+      "positive_final": "frozen-global_positive_prompt, a red fox, sharp eyes",
+      "negative_final": "blurry, frozen-global_negative_prompt"
+     },
+     "context": {
+      "bucket_counts": {
+       "positive": {
+        "leftover_unknown": 3
+       },
+       "negative": {
+        "render_artifacts": 1,
+        "leftover_unknown": 1
+       }
+      },
+      "chunk_counts": {
+       "positive": 3,
+       "negative": 2
+      },
+      "loras": [],
+      "embeddings": []
+     },
+     "intent": {
+      "intent_band": "non_people",
+      "shot_type": "unknown",
+      "style_mode": "unknown",
+      "requested_pose": "unknown",
+      "wants_face_detail": true,
+      "wants_full_body": false,
+      "wants_portrait": false,
+      "has_people_tokens": false,
+      "has_lora_tokens": false,
+      "sensitive": false,
+      "sensitivity_reasons": [],
+      "conflicts": []
+     },
+     "policy": {
+      "stage_policy": {
+       "stage": "txt2img",
+       "mode": "auto_safe_fill_v1",
+       "applied_settings": {},
+       "applied_decisions": [],
+       "preserved_decisions": [
+        {
+         "key": "cfg_scale",
+         "value": 6.5,
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+         "source_state": "explicit"
+        },
+        {
+         "key": "steps",
+         "value": 12,
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+         "source_state": "explicit"
+        },
+        {
+         "key": "sampler_name",
+         "value": "Euler a",
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+         "source_state": "explicit"
+        },
+        {
+         "key": "scheduler",
+         "value": "karras",
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly.",
+         "source_state": "explicit"
+        }
+       ],
+       "recommended_decisions": [],
+       "warnings": []
+      },
+      "recommendations": [],
+      "rationale": [
+       "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+       "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+       "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+       "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly."
+      ]
+     },
+     "delta_guard": {
+      "status": "pass",
+      "added_tokens": [],
+      "removed_tokens": [],
+      "weight_changes": [],
+      "lora_changes": []
+     },
+     "warnings": [],
+     "errors": []
+    },
+    "runtime_warnings": [
+     {
+      "type": "runtime_admission",
+      "status": "degraded",
+      "reasons": [
+       "slow probe"
+      ]
+     }
+    ],
+    "adaptive_refinement": {
+     "decision_bundle": {
+      "prompt_patch": {
+       "add_positive": [
+        "sharp eyes"
+       ]
+      }
+     },
+     "prompt_patch_provenance": {
+      "positive": {
+       "original": "a red fox",
+       "patched": "a red fox, sharp eyes",
+       "requested_add": [
+        "sharp eyes"
+       ],
+       "requested_remove": [],
+       "applied_add": [
+        "sharp eyes"
+       ],
+       "applied_remove": [],
+       "ignored_tokens": []
+      },
+      "negative": {
+       "original": "blurry",
+       "patched": "blurry",
+       "requested_add": [],
+       "requested_remove": [],
+       "applied_add": [],
+       "applied_remove": [],
+       "ignored_tokens": []
+      },
+      "requested_patch": {
+       "add_positive": [
+        "sharp eyes"
+       ],
+       "remove_positive": [],
+       "add_negative": [],
+       "remove_negative": []
+      },
+      "applied_patch": {
+       "add_positive": [
+        "sharp eyes"
+       ],
+       "remove_positive": [],
+       "add_negative": [],
+       "remove_negative": []
+      },
+      "ignored_patch": {
+       "positive": [],
+       "negative": []
+      },
+      "stage_name": "txt2img",
+      "final_positive": "frozen-global_positive_prompt, a red fox, sharp eyes",
+      "final_negative": "blurry, frozen-global_negative_prompt"
+     }
+    },
+    "artifact": {
+     "schema": "stablenew.artifact.v2.6",
+     "stage": "txt2img",
+     "artifact_type": "image",
+     "primary_path": "<ROOT>/run/txt2img/shot.png",
+     "output_paths": [
+      "<ROOT>/run/txt2img/shot.png"
+     ],
+     "manifest_path": "<ROOT>/run/txt2img/manifests/shot.json",
+     "thumbnail_path": null,
+     "input_image_path": null,
+     "job_id": "job-ch2"
+    }
+   },
+   "files": {
+    "run/txt2img/manifests/shot.json": {
+     "indent2_utf8": true,
+     "json": {
+      "stage": "txt2img",
+      "timestamp": "<TS>",
+      "original_prompt": "a red fox",
+      "final_prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+      "global_positive_applied": true,
+      "global_positive_terms": "frozen-global_positive_prompt",
+      "global_positive_enabled": true,
+      "frozen_global_positive_terms": "frozen-global_positive_prompt",
+      "original_negative_prompt": "blurry",
+      "final_negative_prompt": "blurry, frozen-global_negative_prompt",
+      "global_negative_applied": true,
+      "global_negative_terms": "frozen-global_negative_prompt",
+      "global_negative_enabled": true,
+      "frozen_global_negative_terms": "frozen-global_negative_prompt",
+      "global_prompt_policy_source": "frozen",
+      "seed": 5,
+      "subseed": -1,
+      "subseed_strength": 0.0,
+      "config": {
+       "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+       "negative_prompt": "blurry, frozen-global_negative_prompt",
+       "steps": 12,
+       "cfg_scale": 6.5,
+       "width": 64,
+       "height": 64,
+       "seed": 5,
+       "subseed": -1,
+       "subseed_strength": 0.0,
+       "seed_resize_from_h": -1,
+       "seed_resize_from_w": -1,
+       "clip_skip": 2,
+       "batch_size": 1,
+       "n_iter": 1,
+       "restore_faces": false,
+       "tiling": false,
+       "do_not_save_samples": true,
+       "do_not_save_grid": true,
+       "sd_model": "frozen-model.safetensors",
+       "sd_vae": null,
+       "enable_hr": false,
+       "sampler_name": "Euler a",
+       "scheduler": "karras"
+      },
+      "job_id": "job-ch2",
+      "requested_seed": 5,
+      "actual_seed": 101,
+      "actual_subseed": 201,
+      "all_seeds": [
+       101
+      ],
+      "requested_subseed": -1,
+      "all_subseeds": [
+       201
+      ],
+      "backend_textual_inversion": null,
+      "backend_reported_settings": {},
+      "dispatched_settings": {
+       "sampler_name": "Euler a",
+       "scheduler": "karras",
+       "steps": 12,
+       "cfg_scale": 6.5,
+       "width": 64,
+       "height": 64
+      },
+      "model": "frozen-model.safetensors",
+      "vae": "webui-vae.pt",
+      "pressure_assessment": {
+       "stage": "txt2img",
+       "status": "normal",
+       "reasons": []
+      },
+      "runtime_admission": {
+       "status": "degraded",
+       "reasons": [
+        "slow probe"
+       ]
+      },
+      "prompt_optimization": {
+       "positive": {
+        "original_prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+        "optimized_prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+        "buckets": {
+         "leftover_unknown": [
+          "frozen-global_positive_prompt",
+          "a red fox",
+          "sharp eyes"
+         ]
+        },
+        "dropped_duplicates": [],
+        "changed": false
+       },
+       "negative": {
+        "original_prompt": "blurry, frozen-global_negative_prompt",
+        "optimized_prompt": "blurry, frozen-global_negative_prompt",
+        "buckets": {
+         "render_artifacts": [
+          "blurry"
+         ],
+         "leftover_unknown": [
+          "frozen-global_negative_prompt"
+         ]
+        },
+        "dropped_duplicates": [],
+        "changed": false
+       }
+      },
+      "prompt_optimizer_analysis": {
+       "stage": "txt2img",
+       "mode": "recommend_only_v1",
+       "context": {
+        "stage": "txt2img",
+        "pipeline_name": "txt2img",
+        "chunk_counts": {
+         "positive": 3,
+         "negative": 2
+        },
+        "bucket_counts": {
+         "positive": {
+          "leftover_unknown": 3
+         },
+         "negative": {
+          "render_artifacts": 1,
+          "leftover_unknown": 1
+         }
+        },
+        "loras": [],
+        "embeddings": [],
+        "prompt_source": {
+         "prompt_source": "",
+         "prompt_pack_id": "",
+         "prompt_pack_row_index": null,
+         "run_mode": "",
+         "source": "",
+         "tags": []
+        },
+        "warnings": []
+       },
+       "intent": {
+        "intent_band": "non_people",
+        "shot_type": "unknown",
+        "style_mode": "unknown",
+        "requested_pose": "unknown",
+        "wants_face_detail": true,
+        "wants_full_body": false,
+        "wants_portrait": false,
+        "has_people_tokens": false,
+        "has_lora_tokens": false,
+        "sensitive": false,
+        "sensitivity_reasons": [],
+        "conflicts": []
+       },
+       "recommendations": [],
+       "stage_policy": {
+        "stage": "txt2img",
+        "mode": "auto_safe_fill_v1",
+        "applied_settings": {},
+        "applied_decisions": [],
+        "preserved_decisions": [
+         {
+          "key": "cfg_scale",
+          "value": 6.5,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "steps",
+          "value": 12,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "sampler_name",
+          "value": "Euler a",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "scheduler",
+          "value": "karras",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly.",
+          "source_state": "explicit"
+         }
+        ],
+        "recommended_decisions": [],
+        "warnings": []
+       },
+       "warnings": [],
+       "errors": []
+      },
+      "prompt_optimizer_v3": {
+       "schema": "stablenew.prompt-optimizer.v3",
+       "version": "3.0.0",
+       "stage": "txt2img",
+       "mode": "recommend_only_v1",
+       "inputs": {
+        "positive_original": "frozen-global_positive_prompt, a red fox, sharp eyes",
+        "negative_original": "blurry, frozen-global_negative_prompt",
+        "prompt_source": {
+         "prompt_source": "",
+         "prompt_pack_id": "",
+         "prompt_pack_row_index": null,
+         "run_mode": "",
+         "source": "",
+         "tags": []
+        }
+       },
+       "outputs": {
+        "positive_final": "frozen-global_positive_prompt, a red fox, sharp eyes",
+        "negative_final": "blurry, frozen-global_negative_prompt"
+       },
+       "context": {
+        "bucket_counts": {
+         "positive": {
+          "leftover_unknown": 3
+         },
+         "negative": {
+          "render_artifacts": 1,
+          "leftover_unknown": 1
+         }
+        },
+        "chunk_counts": {
+         "positive": 3,
+         "negative": 2
+        },
+        "loras": [],
+        "embeddings": []
+       },
+       "intent": {
+        "intent_band": "non_people",
+        "shot_type": "unknown",
+        "style_mode": "unknown",
+        "requested_pose": "unknown",
+        "wants_face_detail": true,
+        "wants_full_body": false,
+        "wants_portrait": false,
+        "has_people_tokens": false,
+        "has_lora_tokens": false,
+        "sensitive": false,
+        "sensitivity_reasons": [],
+        "conflicts": []
+       },
+       "policy": {
+        "stage_policy": {
+         "stage": "txt2img",
+         "mode": "auto_safe_fill_v1",
+         "applied_settings": {},
+         "applied_decisions": [],
+         "preserved_decisions": [
+          {
+           "key": "cfg_scale",
+           "value": 6.5,
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+           "source_state": "explicit"
+          },
+          {
+           "key": "steps",
+           "value": 12,
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+           "source_state": "explicit"
+          },
+          {
+           "key": "sampler_name",
+           "value": "Euler a",
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+           "source_state": "explicit"
+          },
+          {
+           "key": "scheduler",
+           "value": "karras",
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly.",
+           "source_state": "explicit"
+          }
+         ],
+         "recommended_decisions": [],
+         "warnings": []
+        },
+        "recommendations": [],
+        "rationale": [
+         "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+         "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+         "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+         "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly."
+        ]
+       },
+       "delta_guard": {
+        "status": "pass",
+        "added_tokens": [],
+        "removed_tokens": [],
+        "weight_changes": [],
+        "lora_changes": []
+       },
+       "warnings": [],
+       "errors": []
+      },
+      "runtime_warnings": [
+       {
+        "type": "runtime_admission",
+        "status": "degraded",
+        "reasons": [
+         "slow probe"
+        ]
+       }
+      ],
+      "seeds": {
+       "original_seed": 5,
+       "final_seed": 101,
+       "original_subseed": -1,
+       "final_subseed": 201,
+       "subseed_strength": 0.0
+      },
+      "name": "shot",
+      "path": "<ROOT>/run/txt2img/shot.png",
+      "output_path": "<ROOT>/run/txt2img/shot.png",
+      "expected_images": 1,
+      "returned_images": 1,
+      "saved_images": 1,
+      "partial_success": false,
+      "recovery_classification": null,
+      "artifact": {
+       "schema": "stablenew.artifact.v2.6",
+       "stage": "txt2img",
+       "artifact_type": "image",
+       "primary_path": "<ROOT>/run/txt2img/shot.png",
+       "output_paths": [
+        "<ROOT>/run/txt2img/shot.png"
+       ],
+       "manifest_path": "<ROOT>/run/txt2img/manifests/shot.json",
+       "thumbnail_path": null,
+       "input_image_path": null,
+       "job_id": "job-ch2"
+      }
+     }
+    },
+    "run/txt2img/manifests/shot.prompt_optimization.json": {
+     "indent2_utf8": true,
+     "json": {
+      "positive": {
+       "original_prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+       "optimized_prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+       "buckets": {
+        "leftover_unknown": [
+         "frozen-global_positive_prompt",
+         "a red fox",
+         "sharp eyes"
+        ]
+       },
+       "dropped_duplicates": [],
+       "changed": false
+      },
+      "negative": {
+       "original_prompt": "blurry, frozen-global_negative_prompt",
+       "optimized_prompt": "blurry, frozen-global_negative_prompt",
+       "buckets": {
+        "render_artifacts": [
+         "blurry"
+        ],
+        "leftover_unknown": [
+         "frozen-global_negative_prompt"
+        ]
+       },
+       "dropped_duplicates": [],
+       "changed": false
+      }
+     }
+    },
+    "run/txt2img/manifests/shot.prompt_optimizer_v3.json": {
+     "indent2_utf8": true,
+     "json": {
+      "schema": "stablenew.prompt-optimizer.v3",
+      "version": "3.0.0",
+      "stage": "txt2img",
+      "mode": "recommend_only_v1",
+      "inputs": {
+       "positive_original": "frozen-global_positive_prompt, a red fox, sharp eyes",
+       "negative_original": "blurry, frozen-global_negative_prompt",
+       "prompt_source": {
+        "prompt_source": "",
+        "prompt_pack_id": "",
+        "prompt_pack_row_index": null,
+        "run_mode": "",
+        "source": "",
+        "tags": []
+       }
+      },
+      "outputs": {
+       "positive_final": "frozen-global_positive_prompt, a red fox, sharp eyes",
+       "negative_final": "blurry, frozen-global_negative_prompt"
+      },
+      "context": {
+       "bucket_counts": {
+        "positive": {
+         "leftover_unknown": 3
+        },
+        "negative": {
+         "render_artifacts": 1,
+         "leftover_unknown": 1
+        }
+       },
+       "chunk_counts": {
+        "positive": 3,
+        "negative": 2
+       },
+       "loras": [],
+       "embeddings": []
+      },
+      "intent": {
+       "intent_band": "non_people",
+       "shot_type": "unknown",
+       "style_mode": "unknown",
+       "requested_pose": "unknown",
+       "wants_face_detail": true,
+       "wants_full_body": false,
+       "wants_portrait": false,
+       "has_people_tokens": false,
+       "has_lora_tokens": false,
+       "sensitive": false,
+       "sensitivity_reasons": [],
+       "conflicts": []
+      },
+      "policy": {
+       "stage_policy": {
+        "stage": "txt2img",
+        "mode": "auto_safe_fill_v1",
+        "applied_settings": {},
+        "applied_decisions": [],
+        "preserved_decisions": [
+         {
+          "key": "cfg_scale",
+          "value": 6.5,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "steps",
+          "value": 12,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "sampler_name",
+          "value": "Euler a",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "scheduler",
+          "value": "karras",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly.",
+          "source_state": "explicit"
+         }
+        ],
+        "recommended_decisions": [],
+        "warnings": []
+       },
+       "recommendations": [],
+       "rationale": [
+        "Explicit user value preserved; Prompt-aware CFG auto-fill stays conservative when prompts are dense or portrait-focused.",
+        "Explicit user value preserved; Prompt-aware step auto-fill uses a bounded range based on prompt density and intent.",
+        "Explicit user value preserved; Prompt-aware sampler auto-fill chooses a safe default when the key is missing or AUTO.",
+        "Explicit user value preserved; Prompt-aware scheduler auto-fill only applies when the user did not choose a scheduler explicitly."
+       ]
+      },
+      "delta_guard": {
+       "status": "pass",
+       "added_tokens": [],
+       "removed_tokens": [],
+       "weight_changes": [],
+       "lora_changes": []
+      },
+      "warnings": [],
+      "errors": []
+     }
+    },
+    "run/txt2img/shot.png": {
+     "image": [
+      "RGB",
+      8,
+      8
+     ],
+     "pixels": "0f10f3c8b526182e",
+     "chunk_order": [
+      "stablenew:schema",
+      "stablenew:job_id",
+      "stablenew:run_id",
+      "stablenew:stage",
+      "stablenew:created_utc",
+      "stablenew:payload_sha256",
+      "stablenew:payload",
+      "stablenew:njr_sha256",
+      "Description",
+      "Comment",
+      "parameters",
+      "Software"
+     ],
+     "chunks": {
+      "stablenew:schema": "stablenew.image-metadata.v2.6",
+      "stablenew:job_id": "job-ch2",
+      "stablenew:run_id": "run",
+      "stablenew:stage": "txt2img",
+      "stablenew:created_utc": "<ISO>",
+      "stablenew:payload_sha256": "<matches payload>",
+      "stablenew:payload": {
+       "artifact": {
+        "artifact_type": "image",
+        "input_image_path": null,
+        "job_id": null,
+        "manifest_path": null,
+        "output_paths": [
+         "<ROOT>/run/txt2img/shot.png"
+        ],
+        "primary_path": "<ROOT>/run/txt2img/shot.png",
+        "schema": "stablenew.artifact.v2.6",
+        "stage": "txt2img",
+        "thumbnail_path": null
+       },
+       "generation": {
+        "cfg_scale": 6.5,
+        "clip_skip": 2,
+        "final_negative_prompt": "blurry, frozen-global_negative_prompt",
+        "final_prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+        "height": 64,
+        "model": "frozen-model.safetensors",
+        "negative_prompt": "blurry, frozen-global_negative_prompt",
+        "original_negative_prompt": "blurry",
+        "original_prompt": "a red fox",
+        "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+        "sampler_name": "Euler a",
+        "scheduler": "karras",
+        "steps": 12,
+        "vae": "webui-vae.pt",
+        "width": 64
+       },
+       "image": {
+        "format": "png",
+        "height": 8,
+        "path": "txt2img/shot.png",
+        "width": 8
+       },
+       "job_id": "job-ch2",
+       "njr": {
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "snapshot_version": "2.6"
+       },
+       "prompt_pack": {
+        "name": "pack-ch2",
+        "prompt_number": 1,
+        "variant": 2
+       },
+       "run_id": "run",
+       "seeds": {
+        "final_seed": 101,
+        "final_subseed": 201,
+        "original_seed": 5,
+        "original_subseed": -1,
+        "subseed_strength": 0.0
+       },
+       "stage": "txt2img",
+       "stage_history": [],
+       "stage_manifest": {
+        "config": {
+         "batch_size": 1,
+         "cfg_scale": 6.5,
+         "clip_skip": 2,
+         "do_not_save_grid": true,
+         "do_not_save_samples": true,
+         "enable_hr": false,
+         "height": 64,
+         "n_iter": 1,
+         "negative_prompt": "blurry, frozen-global_negative_prompt",
+         "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+         "restore_faces": false,
+         "sampler_name": "Euler a",
+         "scheduler": "karras",
+         "sd_model": "frozen-model.safetensors",
+         "sd_vae": null,
+         "seed": 5,
+         "seed_resize_from_h": -1,
+         "seed_resize_from_w": -1,
+         "steps": 12,
+         "subseed": -1,
+         "subseed_strength": 0.0,
+         "tiling": false,
+         "width": 64
+        },
+        "config_hash": "506b2fdf82660d18035eb13a32262fe82b5e988e1aee4f6b50614cbb514c3672",
+        "final_negative_prompt": "blurry, frozen-global_negative_prompt",
+        "final_prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+        "model": "frozen-model.safetensors",
+        "name": "shot",
+        "negative_prompt": "blurry, frozen-global_negative_prompt",
+        "original_negative_prompt": "blurry",
+        "original_prompt": "a red fox",
+        "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+        "seeds": {
+         "final_seed": 101,
+         "final_subseed": 201,
+         "original_seed": 5,
+         "original_subseed": -1,
+         "subseed_strength": 0.0
+        },
+        "stage": "txt2img",
+        "timestamp": "<TS>",
+        "vae": "webui-vae.pt"
+       }
+      },
+      "stablenew:njr_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "Description": {
+       "artifact": {
+        "artifact_type": "image",
+        "input_image_path": null,
+        "job_id": null,
+        "manifest_path": null,
+        "output_paths": [
+         "<ROOT>/run/txt2img/shot.png"
+        ],
+        "primary_path": "<ROOT>/run/txt2img/shot.png",
+        "schema": "stablenew.artifact.v2.6",
+        "stage": "txt2img",
+        "thumbnail_path": null
+       },
+       "config": {
+        "batch_size": 1,
+        "cfg_scale": 6.5,
+        "clip_skip": 2,
+        "do_not_save_grid": true,
+        "do_not_save_samples": true,
+        "enable_hr": false,
+        "height": 64,
+        "n_iter": 1,
+        "negative_prompt": "blurry, frozen-global_negative_prompt",
+        "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+        "restore_faces": false,
+        "sampler_name": "Euler a",
+        "scheduler": "karras",
+        "sd_model": "frozen-model.safetensors",
+        "sd_vae": null,
+        "seed": 5,
+        "seed_resize_from_h": -1,
+        "seed_resize_from_w": -1,
+        "steps": 12,
+        "subseed": -1,
+        "subseed_strength": 0.0,
+        "tiling": false,
+        "width": 64
+       },
+       "generation": {
+        "cfg_scale": 6.5,
+        "clip_skip": 2,
+        "final_negative_prompt": "blurry, frozen-global_negative_prompt",
+        "final_prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+        "height": 64,
+        "model": "frozen-model.safetensors",
+        "negative_prompt": "blurry, frozen-global_negative_prompt",
+        "original_negative_prompt": "blurry",
+        "original_prompt": "a red fox",
+        "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
+        "sampler_name": "Euler a",
+        "scheduler": "karras",
+        "steps": 12,
+        "vae": "webui-vae.pt",
+        "width": 64
+       },
+       "image": {
+        "format": "png",
+        "height": 8,
+        "path": "txt2img/shot.png",
+        "width": 8
+       },
+       "job_id": "job-ch2",
+       "media_type": "image",
+       "run_id": "run",
+       "schema": "stablenew.public-image-metadata.v2.6",
+       "seeds": {
+        "final_seed": 101,
+        "final_subseed": 201,
+        "original_seed": 5,
+        "original_subseed": -1,
+        "subseed_strength": 0.0
+       },
+       "stage": "txt2img"
+      },
+      "Comment": "txt2img | frozen-global_positive_prompt, a red fox, sharp eyes",
+      "parameters": "frozen-global_positive_prompt, a red fox, sharp eyes\nNegative prompt: blurry, frozen-global_negative_prompt\nSteps: 12, Sampler: Euler a, Scheduler: karras, CFG scale: 6.5, Size: 64x64, Model: frozen-model.safetensors, VAE: webui-vae.pt, Clip skip: 2, Stage: txt2img",
+      "Software": "StableNew"
+     }
+    }
+   },
+   "logs": [],
+   "no_output_reason": null,
+   "provenance_incomplete": []
+  }
+ },
+ "upscale": {
+  "sent": [
+   {
+    "upscale_image": {
+     "image_base64": "<PNG 2611816d7b308f0f>",
+     "upscaler": "4xUltrasharp_4xUltrasharpV10",
+     "upscaling_resize": 2.0,
+     "gfpgan_visibility": 0.0,
+     "codeformer_visibility": 0.0,
+     "codeformer_weight": 0.5,
+     "timeout": 300.0,
+     "raise_on_error": true
+    }
+   }
+  ],
+  "outcome": {
+   "result": {
+    "name": "shot",
+    "stage": "upscale",
+    "timestamp": "<TS>",
+    "input_image": "<ROOT>/inputs/my source.png",
+    "final_negative_prompt": null,
+    "global_negative_applied": false,
+    "global_negative_terms": "",
+    "config": {
+     "upscaler": "4xUltrasharp_4xUltrasharpV10",
+     "upscaling_resize": 2.0,
+     "gfpgan_visibility": 0.0,
+     "codeformer_visibility": 0.0,
+     "codeformer_weight": 0.5,
+     "steps": 12,
+     "denoising_strength": 0.18,
+     "sampler_name": "Euler a",
+     "scheduler": "karras"
+    },
+    "path": "<ROOT>/run/upscaled/shot.png",
+    "job_id": "job-ch2",
+    "model": "frozen-model.safetensors",
+    "vae": "webui-vae.pt",
+    "requested_seed": null,
+    "actual_seed": null,
+    "actual_subseed": null,
+    "stage_duration_ms": "<MS>",
+    "pressure_assessment": {
+     "stage": "upscale",
+     "status": "normal",
+     "reasons": []
+    },
+    "runtime_admission": {
+     "status": "degraded",
+     "reasons": [
+      "slow probe"
+     ]
+    },
+    "prompt_optimizer_analysis": {
+     "stage": "upscale",
+     "mode": "recommend_only_v1",
+     "context": {
+      "stage": "upscale",
+      "pipeline_name": "upscale",
+      "chunk_counts": {
+       "positive": 1,
+       "negative": 0
+      },
+      "bucket_counts": {
+       "positive": {
+        "leftover_unknown": 1
+       },
+       "negative": {}
+      },
+      "loras": [],
+      "embeddings": [],
+      "prompt_source": {
+       "prompt_source": "",
+       "prompt_pack_id": "",
+       "prompt_pack_row_index": null,
+       "run_mode": "",
+       "source": "",
+       "tags": []
+      },
+      "warnings": []
+     },
+     "intent": {
+      "intent_band": "non_people",
+      "shot_type": "unknown",
+      "style_mode": "unknown",
+      "requested_pose": "unknown",
+      "wants_face_detail": true,
+      "wants_full_body": false,
+      "wants_portrait": false,
+      "has_people_tokens": false,
+      "has_lora_tokens": false,
+      "sensitive": false,
+      "sensitivity_reasons": [],
+      "conflicts": []
+     },
+     "recommendations": [],
+     "stage_policy": {
+      "stage": "upscale",
+      "mode": "auto_safe_fill_v1",
+      "applied_settings": {
+       "denoising_strength": 0.18
+      },
+      "applied_decisions": [
+       {
+        "key": "denoising_strength",
+        "value": 0.18,
+        "action": "applied",
+        "rationale": "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+        "source_state": "missing"
+       }
+      ],
+      "preserved_decisions": [
+       {
+        "key": "sampler_name",
+        "value": "Euler a",
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+        "source_state": "explicit"
+       },
+       {
+        "key": "scheduler",
+        "value": "karras",
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+        "source_state": "explicit"
+       },
+       {
+        "key": "steps",
+        "value": 12,
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+        "source_state": "explicit"
+       },
+       {
+        "key": "cfg_scale",
+        "value": 6.5,
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts.",
+        "source_state": "explicit"
+       }
+      ],
+      "recommended_decisions": [],
+      "warnings": []
+     },
+     "warnings": [],
+     "errors": []
+    },
+    "prompt_optimizer_v3": {
+     "schema": "stablenew.prompt-optimizer.v3",
+     "version": "3.0.0",
+     "stage": "upscale",
+     "mode": "recommend_only_v1",
+     "inputs": {
+      "positive_original": "sharp eyes",
+      "negative_original": "",
+      "prompt_source": {
+       "prompt_source": "",
+       "prompt_pack_id": "",
+       "prompt_pack_row_index": null,
+       "run_mode": "",
+       "source": "",
+       "tags": []
+      }
+     },
+     "outputs": {
+      "positive_final": "sharp eyes",
+      "negative_final": ""
+     },
+     "context": {
+      "bucket_counts": {
+       "positive": {
+        "leftover_unknown": 1
+       },
+       "negative": {}
+      },
+      "chunk_counts": {
+       "positive": 1,
+       "negative": 0
+      },
+      "loras": [],
+      "embeddings": []
+     },
+     "intent": {
+      "intent_band": "non_people",
+      "shot_type": "unknown",
+      "style_mode": "unknown",
+      "requested_pose": "unknown",
+      "wants_face_detail": true,
+      "wants_full_body": false,
+      "wants_portrait": false,
+      "has_people_tokens": false,
+      "has_lora_tokens": false,
+      "sensitive": false,
+      "sensitivity_reasons": [],
+      "conflicts": []
+     },
+     "policy": {
+      "stage_policy": {
+       "stage": "upscale",
+       "mode": "auto_safe_fill_v1",
+       "applied_settings": {
+        "denoising_strength": 0.18
+       },
+       "applied_decisions": [
+        {
+         "key": "denoising_strength",
+         "value": 0.18,
+         "action": "applied",
+         "rationale": "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+         "source_state": "missing"
+        }
+       ],
+       "preserved_decisions": [
+        {
+         "key": "sampler_name",
+         "value": "Euler a",
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+         "source_state": "explicit"
+        },
+        {
+         "key": "scheduler",
+         "value": "karras",
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+         "source_state": "explicit"
+        },
+        {
+         "key": "steps",
+         "value": 12,
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+         "source_state": "explicit"
+        },
+        {
+         "key": "cfg_scale",
+         "value": 6.5,
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts.",
+         "source_state": "explicit"
+        }
+       ],
+       "recommended_decisions": [],
+       "warnings": []
+      },
+      "recommendations": [],
+      "rationale": [
+       "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+       "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+       "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+       "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+       "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts."
+      ]
+     },
+     "delta_guard": {
+      "status": "pass",
+      "added_tokens": [],
+      "removed_tokens": [],
+      "weight_changes": [],
+      "lora_changes": []
+     },
+     "warnings": [],
+     "errors": []
+    },
+    "stage_history": [
+     {
+      "model": "older.safetensors",
+      "stage": "seed-stage"
+     },
+     {
+      "stage": "txt2img",
+      "timestamp": "<TS>",
+      "name": "source",
+      "config": {
+       "steps": 9
+      },
+      "model": "source.safetensors",
+      "vae": "source.vae",
+      "seeds": {
+       "final_seed": 7
+      },
+      "prompt": "source prompt",
+      "negative_prompt": "source negative"
+     }
+    ],
+    "runtime_warnings": [
+     {
+      "type": "runtime_admission",
+      "status": "degraded",
+      "reasons": [
+       "slow probe"
+      ]
+     },
+     {
+      "type": "model_drift",
+      "when": "entry"
+     },
+     {
+      "type": "model_drift",
+      "when": "exit"
+     }
+    ],
+    "adaptive_refinement": {
+     "decision_bundle": {
+      "prompt_patch": {
+       "add_positive": [
+        "sharp eyes"
+       ]
+      }
+     },
+     "prompt_patch_provenance": {
+      "positive": {
+       "original": "",
+       "patched": "sharp eyes",
+       "requested_add": [
+        "sharp eyes"
+       ],
+       "requested_remove": [],
+       "applied_add": [
+        "sharp eyes"
+       ],
+       "applied_remove": [],
+       "ignored_tokens": []
+      },
+      "negative": {
+       "original": "",
+       "patched": "",
+       "requested_add": [],
+       "requested_remove": [],
+       "applied_add": [],
+       "applied_remove": [],
+       "ignored_tokens": []
+      },
+      "requested_patch": {
+       "add_positive": [
+        "sharp eyes"
+       ],
+       "remove_positive": [],
+       "add_negative": [],
+       "remove_negative": []
+      },
+      "applied_patch": {
+       "add_positive": [
+        "sharp eyes"
+       ],
+       "remove_positive": [],
+       "add_negative": [],
+       "remove_negative": []
+      },
+      "ignored_patch": {
+       "positive": [],
+       "negative": []
+      },
+      "stage_name": "upscale",
+      "final_positive": "sharp eyes",
+      "final_negative": ""
+     }
+    },
+    "artifact": {
+     "schema": "stablenew.artifact.v2.6",
+     "stage": "upscale",
+     "artifact_type": "image",
+     "primary_path": "<ROOT>/run/upscaled/shot.png",
+     "output_paths": [
+      "<ROOT>/run/upscaled/shot.png"
+     ],
+     "manifest_path": "<ROOT>/run/upscaled/manifests/shot.json",
+     "thumbnail_path": null,
+     "input_image_path": "<ROOT>/inputs/my source.png",
+     "job_id": "job-ch2"
+    }
+   },
+   "files": {
+    "run/upscaled/manifests/shot.json": {
+     "indent2_utf8": true,
+     "json": {
+      "name": "shot",
+      "stage": "upscale",
+      "timestamp": "<TS>",
+      "input_image": "<ROOT>/inputs/my source.png",
+      "final_negative_prompt": null,
+      "global_negative_applied": false,
+      "global_negative_terms": "",
+      "config": {
+       "upscaler": "4xUltrasharp_4xUltrasharpV10",
+       "upscaling_resize": 2.0,
+       "gfpgan_visibility": 0.0,
+       "codeformer_visibility": 0.0,
+       "codeformer_weight": 0.5,
+       "steps": 12,
+       "denoising_strength": 0.18,
+       "sampler_name": "Euler a",
+       "scheduler": "karras"
+      },
+      "path": "<ROOT>/run/upscaled/shot.png",
+      "job_id": "job-ch2",
+      "model": "frozen-model.safetensors",
+      "vae": "webui-vae.pt",
+      "requested_seed": null,
+      "actual_seed": null,
+      "actual_subseed": null,
+      "stage_duration_ms": "<MS>",
+      "pressure_assessment": {
+       "stage": "upscale",
+       "status": "normal",
+       "reasons": []
+      },
+      "runtime_admission": {
+       "status": "degraded",
+       "reasons": [
+        "slow probe"
+       ]
+      },
+      "prompt_optimizer_analysis": {
+       "stage": "upscale",
+       "mode": "recommend_only_v1",
+       "context": {
+        "stage": "upscale",
+        "pipeline_name": "upscale",
+        "chunk_counts": {
+         "positive": 1,
+         "negative": 0
+        },
+        "bucket_counts": {
+         "positive": {
+          "leftover_unknown": 1
+         },
+         "negative": {}
+        },
+        "loras": [],
+        "embeddings": [],
+        "prompt_source": {
+         "prompt_source": "",
+         "prompt_pack_id": "",
+         "prompt_pack_row_index": null,
+         "run_mode": "",
+         "source": "",
+         "tags": []
+        },
+        "warnings": []
+       },
+       "intent": {
+        "intent_band": "non_people",
+        "shot_type": "unknown",
+        "style_mode": "unknown",
+        "requested_pose": "unknown",
+        "wants_face_detail": true,
+        "wants_full_body": false,
+        "wants_portrait": false,
+        "has_people_tokens": false,
+        "has_lora_tokens": false,
+        "sensitive": false,
+        "sensitivity_reasons": [],
+        "conflicts": []
+       },
+       "recommendations": [],
+       "stage_policy": {
+        "stage": "upscale",
+        "mode": "auto_safe_fill_v1",
+        "applied_settings": {
+         "denoising_strength": 0.18
+        },
+        "applied_decisions": [
+         {
+          "key": "denoising_strength",
+          "value": 0.18,
+          "action": "applied",
+          "rationale": "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+          "source_state": "missing"
+         }
+        ],
+        "preserved_decisions": [
+         {
+          "key": "sampler_name",
+          "value": "Euler a",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "scheduler",
+          "value": "karras",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "steps",
+          "value": 12,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "cfg_scale",
+          "value": 6.5,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts.",
+          "source_state": "explicit"
+         }
+        ],
+        "recommended_decisions": [],
+        "warnings": []
+       },
+       "warnings": [],
+       "errors": []
+      },
+      "prompt_optimizer_v3": {
+       "schema": "stablenew.prompt-optimizer.v3",
+       "version": "3.0.0",
+       "stage": "upscale",
+       "mode": "recommend_only_v1",
+       "inputs": {
+        "positive_original": "sharp eyes",
+        "negative_original": "",
+        "prompt_source": {
+         "prompt_source": "",
+         "prompt_pack_id": "",
+         "prompt_pack_row_index": null,
+         "run_mode": "",
+         "source": "",
+         "tags": []
+        }
+       },
+       "outputs": {
+        "positive_final": "sharp eyes",
+        "negative_final": ""
+       },
+       "context": {
+        "bucket_counts": {
+         "positive": {
+          "leftover_unknown": 1
+         },
+         "negative": {}
+        },
+        "chunk_counts": {
+         "positive": 1,
+         "negative": 0
+        },
+        "loras": [],
+        "embeddings": []
+       },
+       "intent": {
+        "intent_band": "non_people",
+        "shot_type": "unknown",
+        "style_mode": "unknown",
+        "requested_pose": "unknown",
+        "wants_face_detail": true,
+        "wants_full_body": false,
+        "wants_portrait": false,
+        "has_people_tokens": false,
+        "has_lora_tokens": false,
+        "sensitive": false,
+        "sensitivity_reasons": [],
+        "conflicts": []
+       },
+       "policy": {
+        "stage_policy": {
+         "stage": "upscale",
+         "mode": "auto_safe_fill_v1",
+         "applied_settings": {
+          "denoising_strength": 0.18
+         },
+         "applied_decisions": [
+          {
+           "key": "denoising_strength",
+           "value": 0.18,
+           "action": "applied",
+           "rationale": "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+           "source_state": "missing"
+          }
+         ],
+         "preserved_decisions": [
+          {
+           "key": "sampler_name",
+           "value": "Euler a",
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+           "source_state": "explicit"
+          },
+          {
+           "key": "scheduler",
+           "value": "karras",
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+           "source_state": "explicit"
+          },
+          {
+           "key": "steps",
+           "value": 12,
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+           "source_state": "explicit"
+          },
+          {
+           "key": "cfg_scale",
+           "value": 6.5,
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts.",
+           "source_state": "explicit"
+          }
+         ],
+         "recommended_decisions": [],
+         "warnings": []
+        },
+        "recommendations": [],
+        "rationale": [
+         "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+         "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+         "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+         "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+         "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts."
+        ]
+       },
+       "delta_guard": {
+        "status": "pass",
+        "added_tokens": [],
+        "removed_tokens": [],
+        "weight_changes": [],
+        "lora_changes": []
+       },
+       "warnings": [],
+       "errors": []
+      },
+      "stage_history": [
+       {
+        "model": "older.safetensors",
+        "stage": "seed-stage"
+       },
+       {
+        "stage": "txt2img",
+        "timestamp": "<TS>",
+        "name": "source",
+        "config": {
+         "steps": 9
+        },
+        "model": "source.safetensors",
+        "vae": "source.vae",
+        "seeds": {
+         "final_seed": 7
+        },
+        "prompt": "source prompt",
+        "negative_prompt": "source negative"
+       }
+      ],
+      "runtime_warnings": [
+       {
+        "type": "runtime_admission",
+        "status": "degraded",
+        "reasons": [
+         "slow probe"
+        ]
+       },
+       {
+        "type": "model_drift",
+        "when": "entry"
+       },
+       {
+        "type": "model_drift",
+        "when": "exit"
+       }
+      ],
+      "adaptive_refinement": {
+       "decision_bundle": {
+        "prompt_patch": {
+         "add_positive": [
+          "sharp eyes"
+         ]
+        }
+       },
+       "prompt_patch_provenance": {
+        "positive": {
+         "original": "",
+         "patched": "sharp eyes",
+         "requested_add": [
+          "sharp eyes"
+         ],
+         "requested_remove": [],
+         "applied_add": [
+          "sharp eyes"
+         ],
+         "applied_remove": [],
+         "ignored_tokens": []
+        },
+        "negative": {
+         "original": "",
+         "patched": "",
+         "requested_add": [],
+         "requested_remove": [],
+         "applied_add": [],
+         "applied_remove": [],
+         "ignored_tokens": []
+        },
+        "requested_patch": {
+         "add_positive": [
+          "sharp eyes"
+         ],
+         "remove_positive": [],
+         "add_negative": [],
+         "remove_negative": []
+        },
+        "applied_patch": {
+         "add_positive": [
+          "sharp eyes"
+         ],
+         "remove_positive": [],
+         "add_negative": [],
+         "remove_negative": []
+        },
+        "ignored_patch": {
+         "positive": [],
+         "negative": []
+        },
+        "stage_name": "upscale",
+        "final_positive": "sharp eyes",
+        "final_negative": ""
+       }
+      },
+      "artifact": {
+       "schema": "stablenew.artifact.v2.6",
+       "stage": "upscale",
+       "artifact_type": "image",
+       "primary_path": "<ROOT>/run/upscaled/shot.png",
+       "output_paths": [
+        "<ROOT>/run/upscaled/shot.png"
+       ],
+       "manifest_path": "<ROOT>/run/upscaled/manifests/shot.json",
+       "thumbnail_path": null,
+       "input_image_path": "<ROOT>/inputs/my source.png",
+       "job_id": "job-ch2"
+      }
+     }
+    },
+    "run/upscaled/manifests/shot.prompt_optimizer_v3.json": {
+     "indent2_utf8": true,
+     "json": {
+      "schema": "stablenew.prompt-optimizer.v3",
+      "version": "3.0.0",
+      "stage": "upscale",
+      "mode": "recommend_only_v1",
+      "inputs": {
+       "positive_original": "sharp eyes",
+       "negative_original": "",
+       "prompt_source": {
+        "prompt_source": "",
+        "prompt_pack_id": "",
+        "prompt_pack_row_index": null,
+        "run_mode": "",
+        "source": "",
+        "tags": []
+       }
+      },
+      "outputs": {
+       "positive_final": "sharp eyes",
+       "negative_final": ""
+      },
+      "context": {
+       "bucket_counts": {
+        "positive": {
+         "leftover_unknown": 1
+        },
+        "negative": {}
+       },
+       "chunk_counts": {
+        "positive": 1,
+        "negative": 0
+       },
+       "loras": [],
+       "embeddings": []
+      },
+      "intent": {
+       "intent_band": "non_people",
+       "shot_type": "unknown",
+       "style_mode": "unknown",
+       "requested_pose": "unknown",
+       "wants_face_detail": true,
+       "wants_full_body": false,
+       "wants_portrait": false,
+       "has_people_tokens": false,
+       "has_lora_tokens": false,
+       "sensitive": false,
+       "sensitivity_reasons": [],
+       "conflicts": []
+      },
+      "policy": {
+       "stage_policy": {
+        "stage": "upscale",
+        "mode": "auto_safe_fill_v1",
+        "applied_settings": {
+         "denoising_strength": 0.18
+        },
+        "applied_decisions": [
+         {
+          "key": "denoising_strength",
+          "value": 0.18,
+          "action": "applied",
+          "rationale": "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+          "source_state": "missing"
+         }
+        ],
+        "preserved_decisions": [
+         {
+          "key": "sampler_name",
+          "value": "Euler a",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "scheduler",
+          "value": "karras",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "steps",
+          "value": 12,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "cfg_scale",
+          "value": 6.5,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts.",
+          "source_state": "explicit"
+         }
+        ],
+        "recommended_decisions": [],
+        "warnings": []
+       },
+       "recommendations": [],
+       "rationale": [
+        "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+        "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+        "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+        "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+        "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts."
+       ]
+      },
+      "delta_guard": {
+       "status": "pass",
+       "added_tokens": [],
+       "removed_tokens": [],
+       "weight_changes": [],
+       "lora_changes": []
+      },
+      "warnings": [],
+      "errors": []
+     }
+    },
+    "run/upscaled/shot.png": {
+     "image": [
+      "RGB",
+      16,
+      16
+     ],
+     "pixels": "aefe985232df4922",
+     "chunk_order": [
+      "stablenew:schema",
+      "stablenew:job_id",
+      "stablenew:run_id",
+      "stablenew:stage",
+      "stablenew:created_utc",
+      "stablenew:payload_sha256",
+      "stablenew:payload",
+      "stablenew:njr_sha256",
+      "Description",
+      "Comment",
+      "parameters",
+      "Software"
+     ],
+     "chunks": {
+      "stablenew:schema": "stablenew.image-metadata.v2.6",
+      "stablenew:job_id": "job-ch2",
+      "stablenew:run_id": "run",
+      "stablenew:stage": "upscale",
+      "stablenew:created_utc": "<ISO>",
+      "stablenew:payload_sha256": "<matches payload>",
+      "stablenew:payload": {
+       "artifact": {
+        "artifact_type": "image",
+        "input_image_path": "<ROOT>/inputs/my source.png",
+        "job_id": null,
+        "manifest_path": null,
+        "output_paths": [
+         "<ROOT>/run/upscaled/shot.png"
+        ],
+        "primary_path": "<ROOT>/run/upscaled/shot.png",
+        "schema": "stablenew.artifact.v2.6",
+        "stage": "upscale",
+        "thumbnail_path": null
+       },
+       "generation": {
+        "denoising_strength": 0.18,
+        "final_negative_prompt": "source negative",
+        "final_prompt": "source prompt",
+        "model": "frozen-model.safetensors",
+        "negative_prompt": "source negative",
+        "original_negative_prompt": "",
+        "original_prompt": "",
+        "prompt": "source prompt",
+        "sampler_name": "Euler a",
+        "scheduler": "karras",
+        "steps": 12,
+        "vae": "webui-vae.pt"
+       },
+       "image": {
+        "format": "png",
+        "height": 16,
+        "path": "upscaled/shot.png",
+        "width": 16
+       },
+       "job_id": "job-ch2",
+       "njr": {
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "snapshot_version": "2.6"
+       },
+       "prompt_pack": {
+        "name": "pack-ch2",
+        "prompt_number": 1,
+        "variant": 2
+       },
+       "run_id": "run",
+       "seeds": {},
+       "stage": "upscale",
+       "stage_history": [
+        {
+         "model": "older.safetensors",
+         "stage": "seed-stage"
+        },
+        {
+         "config": {
+          "steps": 9
+         },
+         "model": "source.safetensors",
+         "name": "source",
+         "negative_prompt": "source negative",
+         "prompt": "source prompt",
+         "seeds": {
+          "final_seed": 7
+         },
+         "stage": "txt2img",
+         "timestamp": "<TS>",
+         "vae": "source.vae"
+        }
+       ],
+       "stage_manifest": {
+        "config": {
+         "codeformer_visibility": 0.0,
+         "codeformer_weight": 0.5,
+         "denoising_strength": 0.18,
+         "gfpgan_visibility": 0.0,
+         "sampler_name": "Euler a",
+         "scheduler": "karras",
+         "steps": 12,
+         "upscaler": "4xUltrasharp_4xUltrasharpV10",
+         "upscaling_resize": 2.0
+        },
+        "config_hash": "9db06b519699cd7998bd74327352a2ed0c56100e9b53807f943b4bce8042a251",
+        "final_negative_prompt": "source negative",
+        "final_prompt": "source prompt",
+        "model": "frozen-model.safetensors",
+        "name": "shot",
+        "negative_prompt": "source negative",
+        "original_negative_prompt": "",
+        "original_prompt": "",
+        "prompt": "source prompt",
+        "seeds": {},
+        "stage": "upscale",
+        "timestamp": "<TS>",
+        "vae": "webui-vae.pt"
+       }
+      },
+      "stablenew:njr_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "Description": {
+       "artifact": {
+        "artifact_type": "image",
+        "input_image_path": "<ROOT>/inputs/my source.png",
+        "job_id": null,
+        "manifest_path": null,
+        "output_paths": [
+         "<ROOT>/run/upscaled/shot.png"
+        ],
+        "primary_path": "<ROOT>/run/upscaled/shot.png",
+        "schema": "stablenew.artifact.v2.6",
+        "stage": "upscale",
+        "thumbnail_path": null
+       },
+       "config": {
+        "codeformer_visibility": 0.0,
+        "codeformer_weight": 0.5,
+        "denoising_strength": 0.18,
+        "gfpgan_visibility": 0.0,
+        "sampler_name": "Euler a",
+        "scheduler": "karras",
+        "steps": 12,
+        "upscaler": "4xUltrasharp_4xUltrasharpV10",
+        "upscaling_resize": 2.0
+       },
+       "generation": {
+        "denoising_strength": 0.18,
+        "final_negative_prompt": "source negative",
+        "final_prompt": "source prompt",
+        "model": "frozen-model.safetensors",
+        "negative_prompt": "source negative",
+        "prompt": "source prompt",
+        "sampler_name": "Euler a",
+        "scheduler": "karras",
+        "steps": 12,
+        "vae": "webui-vae.pt"
+       },
+       "image": {
+        "format": "png",
+        "height": 16,
+        "path": "upscaled/shot.png",
+        "width": 16
+       },
+       "job_id": "job-ch2",
+       "media_type": "image",
+       "run_id": "run",
+       "schema": "stablenew.public-image-metadata.v2.6",
+       "stage": "upscale"
+      },
+      "Comment": "upscale | source prompt",
+      "parameters": "source prompt\nNegative prompt: source negative\nSteps: 12, Sampler: Euler a, Scheduler: karras, Model: frozen-model.safetensors, VAE: webui-vae.pt, Denoising strength: 0.18, Stage: upscale",
+      "Software": "StableNew"
+     }
+    }
+   },
+   "logs": [
+    [
+     "INFO",
+     "Upscale completed: shot.png"
+    ]
+   ],
+   "no_output_reason": null,
+   "provenance_incomplete": []
+  }
+ },
+ "upscale_img2img_mode": {
+  "sent": [
+   {
+    "stage": "img2img",
+    "payload": {
+     "init_images": [
+      "<PNG 2611816d7b308f0f>"
+     ],
+     "prompt": "sharp eyes",
+     "negative_prompt": "",
+     "steps": 12,
+     "cfg_scale": 6.5,
+     "denoising_strength": 0.18,
+     "width": 32,
+     "height": 32,
+     "sampler_name": "Euler a",
+     "scheduler": "karras",
+     "seed": 5,
+     "clip_skip": 2,
+     "batch_size": 1,
+     "n_iter": 1,
+     "sd_model": "frozen-model.safetensors",
+     "override_settings": {
+      "sd_model_checkpoint": "frozen-model.safetensors"
+     }
+    },
+    "extra_args": 0,
+    "extra_kwargs": []
+   }
+  ],
+  "outcome": {
+   "result": {
+    "name": "shot",
+    "stage": "upscale",
+    "timestamp": "<TS>",
+    "input_image": "<ROOT>/inputs/my source.png",
+    "final_negative_prompt": "",
+    "global_negative_applied": false,
+    "global_negative_terms": "",
+    "config": {
+     "prompt": "sharp eyes",
+     "negative_prompt": "",
+     "steps": 12,
+     "cfg_scale": 6.5,
+     "denoising_strength": 0.18,
+     "width": 32,
+     "height": 32,
+     "sampler_name": "Euler a",
+     "scheduler": "karras",
+     "seed": 5,
+     "clip_skip": 2,
+     "batch_size": 1,
+     "n_iter": 1,
+     "sd_model": "frozen-model.safetensors",
+     "override_settings": {
+      "sd_model_checkpoint": "frozen-model.safetensors"
+     }
+    },
+    "path": "<ROOT>/run/upscaled/shot.png",
+    "job_id": "job-ch2",
+    "model": "frozen-model.safetensors",
+    "vae": "webui-vae.pt",
+    "requested_seed": 5,
+    "actual_seed": null,
+    "actual_subseed": null,
+    "stage_duration_ms": "<MS>",
+    "pressure_assessment": {
+     "stage": "upscale",
+     "status": "normal",
+     "reasons": []
+    },
+    "runtime_admission": {
+     "status": "degraded",
+     "reasons": [
+      "slow probe"
+     ]
+    },
+    "prompt_optimizer_analysis": {
+     "stage": "upscale",
+     "mode": "recommend_only_v1",
+     "context": {
+      "stage": "upscale",
+      "pipeline_name": "upscale",
+      "chunk_counts": {
+       "positive": 1,
+       "negative": 0
+      },
+      "bucket_counts": {
+       "positive": {
+        "leftover_unknown": 1
+       },
+       "negative": {}
+      },
+      "loras": [],
+      "embeddings": [],
+      "prompt_source": {
+       "prompt_source": "",
+       "prompt_pack_id": "",
+       "prompt_pack_row_index": null,
+       "run_mode": "",
+       "source": "",
+       "tags": []
+      },
+      "warnings": []
+     },
+     "intent": {
+      "intent_band": "non_people",
+      "shot_type": "unknown",
+      "style_mode": "unknown",
+      "requested_pose": "unknown",
+      "wants_face_detail": true,
+      "wants_full_body": false,
+      "wants_portrait": false,
+      "has_people_tokens": false,
+      "has_lora_tokens": false,
+      "sensitive": false,
+      "sensitivity_reasons": [],
+      "conflicts": []
+     },
+     "recommendations": [],
+     "stage_policy": {
+      "stage": "upscale",
+      "mode": "auto_safe_fill_v1",
+      "applied_settings": {
+       "denoising_strength": 0.18
+      },
+      "applied_decisions": [
+       {
+        "key": "denoising_strength",
+        "value": 0.18,
+        "action": "applied",
+        "rationale": "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+        "source_state": "missing"
+       }
+      ],
+      "preserved_decisions": [
+       {
+        "key": "sampler_name",
+        "value": "Euler a",
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+        "source_state": "explicit"
+       },
+       {
+        "key": "scheduler",
+        "value": "karras",
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+        "source_state": "explicit"
+       },
+       {
+        "key": "steps",
+        "value": 12,
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+        "source_state": "explicit"
+       },
+       {
+        "key": "cfg_scale",
+        "value": 6.5,
+        "action": "preserved",
+        "rationale": "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts.",
+        "source_state": "explicit"
+       }
+      ],
+      "recommended_decisions": [],
+      "warnings": []
+     },
+     "warnings": [],
+     "errors": []
+    },
+    "prompt_optimizer_v3": {
+     "schema": "stablenew.prompt-optimizer.v3",
+     "version": "3.0.0",
+     "stage": "upscale",
+     "mode": "recommend_only_v1",
+     "inputs": {
+      "positive_original": "sharp eyes",
+      "negative_original": "",
+      "prompt_source": {
+       "prompt_source": "",
+       "prompt_pack_id": "",
+       "prompt_pack_row_index": null,
+       "run_mode": "",
+       "source": "",
+       "tags": []
+      }
+     },
+     "outputs": {
+      "positive_final": "sharp eyes",
+      "negative_final": ""
+     },
+     "context": {
+      "bucket_counts": {
+       "positive": {
+        "leftover_unknown": 1
+       },
+       "negative": {}
+      },
+      "chunk_counts": {
+       "positive": 1,
+       "negative": 0
+      },
+      "loras": [],
+      "embeddings": []
+     },
+     "intent": {
+      "intent_band": "non_people",
+      "shot_type": "unknown",
+      "style_mode": "unknown",
+      "requested_pose": "unknown",
+      "wants_face_detail": true,
+      "wants_full_body": false,
+      "wants_portrait": false,
+      "has_people_tokens": false,
+      "has_lora_tokens": false,
+      "sensitive": false,
+      "sensitivity_reasons": [],
+      "conflicts": []
+     },
+     "policy": {
+      "stage_policy": {
+       "stage": "upscale",
+       "mode": "auto_safe_fill_v1",
+       "applied_settings": {
+        "denoising_strength": 0.18
+       },
+       "applied_decisions": [
+        {
+         "key": "denoising_strength",
+         "value": 0.18,
+         "action": "applied",
+         "rationale": "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+         "source_state": "missing"
+        }
+       ],
+       "preserved_decisions": [
+        {
+         "key": "sampler_name",
+         "value": "Euler a",
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+         "source_state": "explicit"
+        },
+        {
+         "key": "scheduler",
+         "value": "karras",
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+         "source_state": "explicit"
+        },
+        {
+         "key": "steps",
+         "value": 12,
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+         "source_state": "explicit"
+        },
+        {
+         "key": "cfg_scale",
+         "value": 6.5,
+         "action": "preserved",
+         "rationale": "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts.",
+         "source_state": "explicit"
+        }
+       ],
+       "recommended_decisions": [],
+       "warnings": []
+      },
+      "recommendations": [],
+      "rationale": [
+       "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+       "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+       "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+       "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+       "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts."
+      ]
+     },
+     "delta_guard": {
+      "status": "pass",
+      "added_tokens": [],
+      "removed_tokens": [],
+      "weight_changes": [],
+      "lora_changes": []
+     },
+     "warnings": [],
+     "errors": []
+    },
+    "stage_history": [
+     {
+      "model": "older.safetensors",
+      "stage": "seed-stage"
+     },
+     {
+      "stage": "txt2img",
+      "timestamp": "<TS>",
+      "name": "source",
+      "config": {
+       "steps": 9
+      },
+      "model": "source.safetensors",
+      "vae": "source.vae",
+      "seeds": {
+       "final_seed": 7
+      },
+      "prompt": "source prompt",
+      "negative_prompt": "source negative"
+     }
+    ],
+    "runtime_warnings": [
+     {
+      "type": "runtime_admission",
+      "status": "degraded",
+      "reasons": [
+       "slow probe"
+      ]
+     },
+     {
+      "type": "model_drift",
+      "when": "entry"
+     },
+     {
+      "type": "model_drift",
+      "when": "exit"
+     }
+    ],
+    "adaptive_refinement": {
+     "decision_bundle": {
+      "prompt_patch": {
+       "add_positive": [
+        "sharp eyes"
+       ]
+      }
+     },
+     "prompt_patch_provenance": {
+      "positive": {
+       "original": "",
+       "patched": "sharp eyes",
+       "requested_add": [
+        "sharp eyes"
+       ],
+       "requested_remove": [],
+       "applied_add": [
+        "sharp eyes"
+       ],
+       "applied_remove": [],
+       "ignored_tokens": []
+      },
+      "negative": {
+       "original": "",
+       "patched": "",
+       "requested_add": [],
+       "requested_remove": [],
+       "applied_add": [],
+       "applied_remove": [],
+       "ignored_tokens": []
+      },
+      "requested_patch": {
+       "add_positive": [
+        "sharp eyes"
+       ],
+       "remove_positive": [],
+       "add_negative": [],
+       "remove_negative": []
+      },
+      "applied_patch": {
+       "add_positive": [
+        "sharp eyes"
+       ],
+       "remove_positive": [],
+       "add_negative": [],
+       "remove_negative": []
+      },
+      "ignored_patch": {
+       "positive": [],
+       "negative": []
+      },
+      "stage_name": "upscale",
+      "final_positive": "sharp eyes",
+      "final_negative": ""
+     }
+    },
+    "artifact": {
+     "schema": "stablenew.artifact.v2.6",
+     "stage": "upscale",
+     "artifact_type": "image",
+     "primary_path": "<ROOT>/run/upscaled/shot.png",
+     "output_paths": [
+      "<ROOT>/run/upscaled/shot.png"
+     ],
+     "manifest_path": "<ROOT>/run/upscaled/manifests/shot.json",
+     "thumbnail_path": null,
+     "input_image_path": "<ROOT>/inputs/my source.png",
+     "job_id": "job-ch2"
+    }
+   },
+   "files": {
+    "run/upscaled/manifests/shot.json": {
+     "indent2_utf8": true,
+     "json": {
+      "name": "shot",
+      "stage": "upscale",
+      "timestamp": "<TS>",
+      "input_image": "<ROOT>/inputs/my source.png",
+      "final_negative_prompt": "",
+      "global_negative_applied": false,
+      "global_negative_terms": "",
+      "config": {
+       "prompt": "sharp eyes",
+       "negative_prompt": "",
+       "steps": 12,
+       "cfg_scale": 6.5,
+       "denoising_strength": 0.18,
+       "width": 32,
+       "height": 32,
+       "sampler_name": "Euler a",
+       "scheduler": "karras",
+       "seed": 5,
+       "clip_skip": 2,
+       "batch_size": 1,
+       "n_iter": 1,
+       "sd_model": "frozen-model.safetensors",
+       "override_settings": {
+        "sd_model_checkpoint": "frozen-model.safetensors"
+       }
+      },
+      "path": "<ROOT>/run/upscaled/shot.png",
+      "job_id": "job-ch2",
+      "model": "frozen-model.safetensors",
+      "vae": "webui-vae.pt",
+      "requested_seed": 5,
+      "actual_seed": null,
+      "actual_subseed": null,
+      "stage_duration_ms": "<MS>",
+      "pressure_assessment": {
+       "stage": "upscale",
+       "status": "normal",
+       "reasons": []
+      },
+      "runtime_admission": {
+       "status": "degraded",
+       "reasons": [
+        "slow probe"
+       ]
+      },
+      "prompt_optimizer_analysis": {
+       "stage": "upscale",
+       "mode": "recommend_only_v1",
+       "context": {
+        "stage": "upscale",
+        "pipeline_name": "upscale",
+        "chunk_counts": {
+         "positive": 1,
+         "negative": 0
+        },
+        "bucket_counts": {
+         "positive": {
+          "leftover_unknown": 1
+         },
+         "negative": {}
+        },
+        "loras": [],
+        "embeddings": [],
+        "prompt_source": {
+         "prompt_source": "",
+         "prompt_pack_id": "",
+         "prompt_pack_row_index": null,
+         "run_mode": "",
+         "source": "",
+         "tags": []
+        },
+        "warnings": []
+       },
+       "intent": {
+        "intent_band": "non_people",
+        "shot_type": "unknown",
+        "style_mode": "unknown",
+        "requested_pose": "unknown",
+        "wants_face_detail": true,
+        "wants_full_body": false,
+        "wants_portrait": false,
+        "has_people_tokens": false,
+        "has_lora_tokens": false,
+        "sensitive": false,
+        "sensitivity_reasons": [],
+        "conflicts": []
+       },
+       "recommendations": [],
+       "stage_policy": {
+        "stage": "upscale",
+        "mode": "auto_safe_fill_v1",
+        "applied_settings": {
+         "denoising_strength": 0.18
+        },
+        "applied_decisions": [
+         {
+          "key": "denoising_strength",
+          "value": 0.18,
+          "action": "applied",
+          "rationale": "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+          "source_state": "missing"
+         }
+        ],
+        "preserved_decisions": [
+         {
+          "key": "sampler_name",
+          "value": "Euler a",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "scheduler",
+          "value": "karras",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "steps",
+          "value": 12,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "cfg_scale",
+          "value": 6.5,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts.",
+          "source_state": "explicit"
+         }
+        ],
+        "recommended_decisions": [],
+        "warnings": []
+       },
+       "warnings": [],
+       "errors": []
+      },
+      "prompt_optimizer_v3": {
+       "schema": "stablenew.prompt-optimizer.v3",
+       "version": "3.0.0",
+       "stage": "upscale",
+       "mode": "recommend_only_v1",
+       "inputs": {
+        "positive_original": "sharp eyes",
+        "negative_original": "",
+        "prompt_source": {
+         "prompt_source": "",
+         "prompt_pack_id": "",
+         "prompt_pack_row_index": null,
+         "run_mode": "",
+         "source": "",
+         "tags": []
+        }
+       },
+       "outputs": {
+        "positive_final": "sharp eyes",
+        "negative_final": ""
+       },
+       "context": {
+        "bucket_counts": {
+         "positive": {
+          "leftover_unknown": 1
+         },
+         "negative": {}
+        },
+        "chunk_counts": {
+         "positive": 1,
+         "negative": 0
+        },
+        "loras": [],
+        "embeddings": []
+       },
+       "intent": {
+        "intent_band": "non_people",
+        "shot_type": "unknown",
+        "style_mode": "unknown",
+        "requested_pose": "unknown",
+        "wants_face_detail": true,
+        "wants_full_body": false,
+        "wants_portrait": false,
+        "has_people_tokens": false,
+        "has_lora_tokens": false,
+        "sensitive": false,
+        "sensitivity_reasons": [],
+        "conflicts": []
+       },
+       "policy": {
+        "stage_policy": {
+         "stage": "upscale",
+         "mode": "auto_safe_fill_v1",
+         "applied_settings": {
+          "denoising_strength": 0.18
+         },
+         "applied_decisions": [
+          {
+           "key": "denoising_strength",
+           "value": 0.18,
+           "action": "applied",
+           "rationale": "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+           "source_state": "missing"
+          }
+         ],
+         "preserved_decisions": [
+          {
+           "key": "sampler_name",
+           "value": "Euler a",
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+           "source_state": "explicit"
+          },
+          {
+           "key": "scheduler",
+           "value": "karras",
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+           "source_state": "explicit"
+          },
+          {
+           "key": "steps",
+           "value": 12,
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+           "source_state": "explicit"
+          },
+          {
+           "key": "cfg_scale",
+           "value": 6.5,
+           "action": "preserved",
+           "rationale": "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts.",
+           "source_state": "explicit"
+          }
+         ],
+         "recommended_decisions": [],
+         "warnings": []
+        },
+        "recommendations": [],
+        "rationale": [
+         "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+         "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+         "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+         "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+         "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts."
+        ]
+       },
+       "delta_guard": {
+        "status": "pass",
+        "added_tokens": [],
+        "removed_tokens": [],
+        "weight_changes": [],
+        "lora_changes": []
+       },
+       "warnings": [],
+       "errors": []
+      },
+      "stage_history": [
+       {
+        "model": "older.safetensors",
+        "stage": "seed-stage"
+       },
+       {
+        "stage": "txt2img",
+        "timestamp": "<TS>",
+        "name": "source",
+        "config": {
+         "steps": 9
+        },
+        "model": "source.safetensors",
+        "vae": "source.vae",
+        "seeds": {
+         "final_seed": 7
+        },
+        "prompt": "source prompt",
+        "negative_prompt": "source negative"
+       }
+      ],
+      "runtime_warnings": [
+       {
+        "type": "runtime_admission",
+        "status": "degraded",
+        "reasons": [
+         "slow probe"
+        ]
+       },
+       {
+        "type": "model_drift",
+        "when": "entry"
+       },
+       {
+        "type": "model_drift",
+        "when": "exit"
+       }
+      ],
+      "adaptive_refinement": {
+       "decision_bundle": {
+        "prompt_patch": {
+         "add_positive": [
+          "sharp eyes"
+         ]
+        }
+       },
+       "prompt_patch_provenance": {
+        "positive": {
+         "original": "",
+         "patched": "sharp eyes",
+         "requested_add": [
+          "sharp eyes"
+         ],
+         "requested_remove": [],
+         "applied_add": [
+          "sharp eyes"
+         ],
+         "applied_remove": [],
+         "ignored_tokens": []
+        },
+        "negative": {
+         "original": "",
+         "patched": "",
+         "requested_add": [],
+         "requested_remove": [],
+         "applied_add": [],
+         "applied_remove": [],
+         "ignored_tokens": []
+        },
+        "requested_patch": {
+         "add_positive": [
+          "sharp eyes"
+         ],
+         "remove_positive": [],
+         "add_negative": [],
+         "remove_negative": []
+        },
+        "applied_patch": {
+         "add_positive": [
+          "sharp eyes"
+         ],
+         "remove_positive": [],
+         "add_negative": [],
+         "remove_negative": []
+        },
+        "ignored_patch": {
+         "positive": [],
+         "negative": []
+        },
+        "stage_name": "upscale",
+        "final_positive": "sharp eyes",
+        "final_negative": ""
+       }
+      },
+      "artifact": {
+       "schema": "stablenew.artifact.v2.6",
+       "stage": "upscale",
+       "artifact_type": "image",
+       "primary_path": "<ROOT>/run/upscaled/shot.png",
+       "output_paths": [
+        "<ROOT>/run/upscaled/shot.png"
+       ],
+       "manifest_path": "<ROOT>/run/upscaled/manifests/shot.json",
+       "thumbnail_path": null,
+       "input_image_path": "<ROOT>/inputs/my source.png",
+       "job_id": "job-ch2"
+      }
+     }
+    },
+    "run/upscaled/manifests/shot.prompt_optimizer_v3.json": {
+     "indent2_utf8": true,
+     "json": {
+      "schema": "stablenew.prompt-optimizer.v3",
+      "version": "3.0.0",
+      "stage": "upscale",
+      "mode": "recommend_only_v1",
+      "inputs": {
+       "positive_original": "sharp eyes",
+       "negative_original": "",
+       "prompt_source": {
+        "prompt_source": "",
+        "prompt_pack_id": "",
+        "prompt_pack_row_index": null,
+        "run_mode": "",
+        "source": "",
+        "tags": []
+       }
+      },
+      "outputs": {
+       "positive_final": "sharp eyes",
+       "negative_final": ""
+      },
+      "context": {
+       "bucket_counts": {
+        "positive": {
+         "leftover_unknown": 1
+        },
+        "negative": {}
+       },
+       "chunk_counts": {
+        "positive": 1,
+        "negative": 0
+       },
+       "loras": [],
+       "embeddings": []
+      },
+      "intent": {
+       "intent_band": "non_people",
+       "shot_type": "unknown",
+       "style_mode": "unknown",
+       "requested_pose": "unknown",
+       "wants_face_detail": true,
+       "wants_full_body": false,
+       "wants_portrait": false,
+       "has_people_tokens": false,
+       "has_lora_tokens": false,
+       "sensitive": false,
+       "sensitivity_reasons": [],
+       "conflicts": []
+      },
+      "policy": {
+       "stage_policy": {
+        "stage": "upscale",
+        "mode": "auto_safe_fill_v1",
+        "applied_settings": {
+         "denoising_strength": 0.18
+        },
+        "applied_decisions": [
+         {
+          "key": "denoising_strength",
+          "value": 0.18,
+          "action": "applied",
+          "rationale": "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+          "source_state": "missing"
+         }
+        ],
+        "preserved_decisions": [
+         {
+          "key": "sampler_name",
+          "value": "Euler a",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "scheduler",
+          "value": "karras",
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "steps",
+          "value": 12,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+          "source_state": "explicit"
+         },
+         {
+          "key": "cfg_scale",
+          "value": 6.5,
+          "action": "preserved",
+          "rationale": "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts.",
+          "source_state": "explicit"
+         }
+        ],
+        "recommended_decisions": [],
+        "warnings": []
+       },
+       "recommendations": [],
+       "rationale": [
+        "Upscale img2img denoise auto-fill stays conservative for anatomy and identity stability.",
+        "Explicit user value preserved; Upscale img2img auto-fill uses a stable sampler for texture recovery.",
+        "Explicit user value preserved; Upscale img2img auto-fill uses Karras scheduling for conservative refinement.",
+        "Explicit user value preserved; Upscale img2img step auto-fill limits texture work to a conservative range.",
+        "Explicit user value preserved; Upscale img2img CFG auto-fill avoids over-asserting dense or conflicting prompts."
+       ]
+      },
+      "delta_guard": {
+       "status": "pass",
+       "added_tokens": [],
+       "removed_tokens": [],
+       "weight_changes": [],
+       "lora_changes": []
+      },
+      "warnings": [],
+      "errors": []
+     }
+    },
+    "run/upscaled/shot.png": {
+     "image": [
+      "RGB",
+      8,
+      8
+     ],
+     "pixels": "0f10f3c8b526182e",
+     "chunk_order": [
+      "stablenew:schema",
+      "stablenew:job_id",
+      "stablenew:run_id",
+      "stablenew:stage",
+      "stablenew:created_utc",
+      "stablenew:payload_sha256",
+      "stablenew:payload",
+      "stablenew:njr_sha256",
+      "Description",
+      "Comment",
+      "parameters",
+      "Software"
+     ],
+     "chunks": {
+      "stablenew:schema": "stablenew.image-metadata.v2.6",
+      "stablenew:job_id": "job-ch2",
+      "stablenew:run_id": "run",
+      "stablenew:stage": "upscale",
+      "stablenew:created_utc": "<ISO>",
+      "stablenew:payload_sha256": "<matches payload>",
+      "stablenew:payload": {
+       "artifact": {
+        "artifact_type": "image",
+        "input_image_path": "<ROOT>/inputs/my source.png",
+        "job_id": null,
+        "manifest_path": null,
+        "output_paths": [
+         "<ROOT>/run/upscaled/shot.png"
+        ],
+        "primary_path": "<ROOT>/run/upscaled/shot.png",
+        "schema": "stablenew.artifact.v2.6",
+        "stage": "upscale",
+        "thumbnail_path": null
+       },
+       "generation": {
+        "cfg_scale": 6.5,
+        "clip_skip": 2,
+        "denoising_strength": 0.18,
+        "final_negative_prompt": "source negative",
+        "final_prompt": "sharp eyes",
+        "height": 32,
+        "model": "frozen-model.safetensors",
+        "negative_prompt": "source negative",
+        "original_negative_prompt": "",
+        "original_prompt": "sharp eyes",
+        "prompt": "sharp eyes",
+        "sampler_name": "Euler a",
+        "scheduler": "karras",
+        "steps": 12,
+        "vae": "webui-vae.pt",
+        "width": 32
+       },
+       "image": {
+        "format": "png",
+        "height": 8,
+        "path": "upscaled/shot.png",
+        "width": 8
+       },
+       "job_id": "job-ch2",
+       "njr": {
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "snapshot_version": "2.6"
+       },
+       "prompt_pack": {
+        "name": "pack-ch2",
+        "prompt_number": 1,
+        "variant": 2
+       },
+       "run_id": "run",
+       "seeds": {},
+       "stage": "upscale",
+       "stage_history": [
+        {
+         "model": "older.safetensors",
+         "stage": "seed-stage"
+        },
+        {
+         "config": {
+          "steps": 9
+         },
+         "model": "source.safetensors",
+         "name": "source",
+         "negative_prompt": "source negative",
+         "prompt": "source prompt",
+         "seeds": {
+          "final_seed": 7
+         },
+         "stage": "txt2img",
+         "timestamp": "<TS>",
+         "vae": "source.vae"
+        }
+       ],
+       "stage_manifest": {
+        "config": {
+         "batch_size": 1,
+         "cfg_scale": 6.5,
+         "clip_skip": 2,
+         "denoising_strength": 0.18,
+         "height": 32,
+         "n_iter": 1,
+         "negative_prompt": "",
+         "override_settings": {
+          "sd_model_checkpoint": "frozen-model.safetensors"
+         },
+         "prompt": "sharp eyes",
+         "sampler_name": "Euler a",
+         "scheduler": "karras",
+         "sd_model": "frozen-model.safetensors",
+         "seed": 5,
+         "steps": 12,
+         "width": 32
+        },
+        "config_hash": "95a507522398bddab3fa0477df2c9842eb928465ac45c9e2d7167de3c4f52916",
+        "final_negative_prompt": "source negative",
+        "final_prompt": "sharp eyes",
+        "model": "frozen-model.safetensors",
+        "name": "shot",
+        "negative_prompt": "source negative",
+        "original_negative_prompt": "",
+        "original_prompt": "sharp eyes",
+        "prompt": "sharp eyes",
+        "seeds": {},
+        "stage": "upscale",
+        "timestamp": "<TS>",
+        "vae": "webui-vae.pt"
+       }
+      },
+      "stablenew:njr_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "Description": {
+       "artifact": {
+        "artifact_type": "image",
+        "input_image_path": "<ROOT>/inputs/my source.png",
+        "job_id": null,
+        "manifest_path": null,
+        "output_paths": [
+         "<ROOT>/run/upscaled/shot.png"
+        ],
+        "primary_path": "<ROOT>/run/upscaled/shot.png",
+        "schema": "stablenew.artifact.v2.6",
+        "stage": "upscale",
+        "thumbnail_path": null
+       },
+       "config": {
+        "batch_size": 1,
+        "cfg_scale": 6.5,
+        "clip_skip": 2,
+        "denoising_strength": 0.18,
+        "height": 32,
+        "n_iter": 1,
+        "negative_prompt": "",
+        "override_settings": {
+         "sd_model_checkpoint": "frozen-model.safetensors"
+        },
+        "prompt": "sharp eyes",
+        "sampler_name": "Euler a",
+        "scheduler": "karras",
+        "sd_model": "frozen-model.safetensors",
+        "seed": 5,
+        "steps": 12,
+        "width": 32
+       },
+       "generation": {
+        "cfg_scale": 6.5,
+        "clip_skip": 2,
+        "denoising_strength": 0.18,
+        "final_negative_prompt": "source negative",
+        "final_prompt": "sharp eyes",
+        "height": 32,
+        "model": "frozen-model.safetensors",
+        "negative_prompt": "source negative",
+        "original_prompt": "sharp eyes",
+        "prompt": "sharp eyes",
+        "sampler_name": "Euler a",
+        "scheduler": "karras",
+        "steps": 12,
+        "vae": "webui-vae.pt",
+        "width": 32
+       },
+       "image": {
+        "format": "png",
+        "height": 8,
+        "path": "upscaled/shot.png",
+        "width": 8
+       },
+       "job_id": "job-ch2",
+       "media_type": "image",
+       "run_id": "run",
+       "schema": "stablenew.public-image-metadata.v2.6",
+       "stage": "upscale"
+      },
+      "Comment": "upscale | sharp eyes",
+      "parameters": "sharp eyes\nNegative prompt: source negative\nSteps: 12, Sampler: Euler a, Scheduler: karras, CFG scale: 6.5, Size: 32x32, Model: frozen-model.safetensors, VAE: webui-vae.pt, Clip skip: 2, Denoising strength: 0.18, Stage: upscale",
+      "Software": "StableNew"
+     }
+    }
+   },
+   "logs": [
+    [
+     "INFO",
+     "Upscale completed: shot.png"
+    ]
+   ],
+   "no_output_reason": null,
+   "provenance_incomplete": []
+  }
+ }
+}
