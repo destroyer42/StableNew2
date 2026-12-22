@@ -23,7 +23,7 @@ def resources_of(context: Any) -> Mapping[str, Any]:
     """The backend's lists, or none when they cannot be read (then no family is known)."""
 
     try:
-        return context.host.gateway_resources()
+        return dict(context.host.gateway_resources())
     except _READ_ERRORS as error:
         log.debug("No backend lists for the pack settings (%s)", type(error).__name__)
         return {}
