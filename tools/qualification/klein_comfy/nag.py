@@ -19,6 +19,7 @@ from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.utils.atomic_io import atomic_write_json
 from src.video.video_eval_rating_task import SCHEMA, register_rating_task
 from tools.qualification.klein_comfy.collect import sha256_file
+from tools.qualification.klein_comfy.study import COMFY as COMFY_ARM
 from tools.qualification.klein_comfy.study import (
     Entry,
     arm_config,
@@ -28,7 +29,6 @@ from tools.qualification.klein_comfy.study import (
     read_json,
     sha256_text,
 )
-from tools.qualification.klein_comfy.study import COMFY as COMFY_ARM
 
 STUDY_ID = "klein-comfy-nag"
 PHASE = "nag"
