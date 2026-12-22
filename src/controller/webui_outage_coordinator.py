@@ -37,7 +37,7 @@ from src.api.webui_failure_evidence import (
     FailureAssessment,
     FailureCategory,
 )
-from src.controller.engine_failure_brake import EngineFailureBrake
+from src.controller.engine_failure_brake import EngineFailureBrake, failure_evidence
 from src.controller.runtime_admission_hold import AdmissionAssess, RuntimeAdmissionHold
 from src.controller.video_backend_hold import NOT_HELD, VideoBackendHold
 from src.controller.webui_runtime_probe import ProbeResult, probe_webui_runtime
@@ -207,7 +207,7 @@ class WebUIOutageCoordinator:
             if returned is None:
                 return OutageDecision(assessment)
             return OutageDecision(returned, requeue=True)
-        evidence = self._failure_evidence(exc, result)
+        evidence = failure_evidence(exc, result)
         # POISON-HOLD: runtime admission refused. That is the runtime's fault, not this job's.
         refused = evidence.get("recovery_classification") == "runtime_admission_refused"
         if not (assessment.suspects_outage or refused):
@@ -236,18 +236,6 @@ class WebUIOutageCoordinator:
             outage_confirmed=True,
             incident_id=incident_id,
         )
-
-    @staticmethod
-    def _failure_evidence(exc: BaseException | None, result: dict[str, Any] | None) -> dict[str, Any]:
-        evidence: Any = None
-        if exc is not None:
-            from src.api.webui_failure_evidence import build_failure_evidence
-
-            evidence = build_failure_evidence(exc)
-        elif isinstance(result, dict):
-            metadata = result.get("metadata") or {}
-            evidence = metadata.get("failure_evidence") if isinstance(metadata, dict) else None
-        return evidence if isinstance(evidence, dict) else {}
 
     def _fresh_probe(self) -> ProbeResult:
         try:

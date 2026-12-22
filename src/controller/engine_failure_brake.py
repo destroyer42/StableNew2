@@ -80,6 +80,19 @@ def _made_a_segment(result: Mapping[str, Any] | None) -> bool:
     return isinstance(sequence, Mapping) and bool(sequence.get("completed_segments"))
 
 
+def failure_evidence(exc: BaseException | None, result: dict[str, Any] | None) -> dict[str, Any]:
+    """The typed failure evidence an exception or a failed result carries, or an empty mapping."""
+    evidence: Any = None
+    if exc is not None:
+        from src.api.webui_failure_evidence import build_failure_evidence
+
+        evidence = build_failure_evidence(exc)
+    elif isinstance(result, dict):
+        metadata = result.get("metadata") or {}
+        evidence = metadata.get("failure_evidence") if isinstance(metadata, dict) else None
+    return evidence if isinstance(evidence, dict) else {}
+
+
 class EngineFailureBrake:
     """Counts identical engine failures in a row, per engine. Called by the one queue worker."""
 
