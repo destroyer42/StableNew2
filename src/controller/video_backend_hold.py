@@ -1,12 +1,12 @@
 # Subsystem: Controller
-# Role: Keep a ComfyUI that cannot start from failing every queued video job one after another (GPU-LOSS-HOLD).
+# Role: Keep a ComfyUI that cannot start from failing every queued video and picture for it one after another.
 
-"""What happens to a ComfyUI video job whose backend never started.
+"""What happens to a ComfyUI video or picture job whose backend never started.
 
 With the GPU quarantine in force (the GPU coordinator runs first), the job goes back to QUEUED and is held by it.
 Without that proof (the host probe was unavailable, or called the GPU healthy), one failed start is the job's own
-failure; a failed start straight after another ComfyUI backend failure holds the queue and returns the job. That hold
-reuses the queue's admission hold. No check proves ComfyUI will start and the WebUI admission re-check says nothing
+failure; a failed start straight after another ComfyUI backend failure holds the queue's ComfyUI jobs and returns the job;
+Forge and other work keeps running. That hold is one of the queue's admission holds. No check proves ComfyUI will start and the WebUI admission re-check says nothing
 about it, so only the operator releases it: "Try again" on the PC and the phone (``try_again``), or a restart. A
 release is a trial, not a promise: the next ComfyUI start that fails puts the hold straight back, with the job
 returned to the queue. A GPU quarantine is a different hold and still wins: ``try_again`` never touches it.
@@ -24,8 +24,8 @@ from src.queue.dispatch_evidence import withhold_requeue_after_progress
 from src.queue.job_queue import JobQueue
 from src.queue.video_backend_failure import (
     VideoBackendFault,
-    runs_comfy_video,
-    video_backend_fault,
+    comfy_backend_fault,
+    runs_on_comfy,
 )
 from src.utils import LogContext, log_with_ctx
 
@@ -52,6 +52,8 @@ def _completed_segments(result: Mapping[str, Any] | None) -> int:
 #: Automatic re-checks while held: seconds to wait before each try (3 tries, 15 minutes in all). After the last,
 #: the hold stays for the operator's "Try again".
 RECHECK_DELAYS_S: tuple[float, ...] = (120.0, 300.0, 480.0)
+#: A re-check that is due while a job runs looks again after this long, and does not count as a try.
+BUSY_RECHECK_S = 60.0
 RECHECK_THREAD_NAME = "VideoBackendHoldRecheck"
 
 
@@ -73,7 +75,7 @@ def _default_schedule(delay_s: float, action: Callable[[], None]) -> Any:
 
 
 class VideoBackendHold:
-    """Tracks whether the last ComfyUI video job found its backend gone. Called by the one queue worker."""
+    """Tracks whether the last ComfyUI job found its backend gone. Called by the one queue worker."""
 
     def __init__(
         self,
@@ -134,9 +136,18 @@ class VideoBackendHold:
         with self._lock:
             if generation != self._generation:
                 return
-            self._rechecks_done += 1
         if video_backend_hold_info(self._queue) is None:
             return  # released by the operator, or a GPU quarantine now outranks it
+        if self._queue.dispatch_summary()["running"]:
+            # Other work keeps running under this hold; starting ComfyUI beside it would take its GPU memory.
+            with self._lock:
+                if generation == self._generation and not self._closed:
+                    self._pending = self._schedule(
+                        BUSY_RECHECK_S, lambda: self._recheck(generation)
+                    )
+            return
+        with self._lock:
+            self._rechecks_done += 1
         try:
             answered = bool(self._start_backend())
         except (RuntimeError, OSError, TimeoutError):
@@ -178,7 +189,7 @@ class VideoBackendHold:
         return TRIED
 
     def observe_success(self, job: Any) -> None:
-        if runs_comfy_video(job):
+        if runs_on_comfy(job):
             self._backend_failed = False
 
     def assess(
@@ -186,9 +197,9 @@ class VideoBackendHold:
     ) -> FailureAssessment | None:
         """The assessment under which a failed job goes back to QUEUED, or ``None`` to publish its failure."""
 
-        if not runs_comfy_video(job):
+        if not runs_on_comfy(job):
             return None
-        fault = video_backend_fault(job, result=result, exc=exc)
+        fault = comfy_backend_fault(job, result=result, exc=exc)
         failed_before, self._backend_failed = self._backend_failed, fault is not None
         if fault is not VideoBackendFault.START_FAILED:
             return None
@@ -196,7 +207,7 @@ class VideoBackendHold:
             if not failed_before:
                 return None
             if self._queue.hold_admission_dispatch(
-                reason=HOLD_REASON, until_restart=True, owner=HOLD_OWNER
+                reason=HOLD_REASON, until_restart=True, owner=HOLD_OWNER, comfy_only=True
             ):
                 log_with_ctx(
                     logger,
@@ -223,10 +234,10 @@ class VideoBackendHold:
 
 
 def video_backend_hold_info(queue: Any) -> dict[str, Any] | None:
-    """The queue's admission hold when this module placed it (and a GPU quarantine does not outrank it), else ``None``."""
+    """The queue's ComfyUI hold when this module placed it (and a GPU quarantine does not outrank it), else ``None``."""
 
-    info = queue.admission_hold_info()
-    held = isinstance(info, Mapping) and info.get("owner") == HOLD_OWNER
+    info = queue.admission_hold_info(HOLD_OWNER)
+    held = isinstance(info, Mapping)
     return dict(info) if held and queue.is_gpu_quarantined() is not True else None
 
 

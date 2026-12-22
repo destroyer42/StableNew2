@@ -48,6 +48,10 @@ CANONICAL_WEBUI_RESOURCE_KEYS: tuple[str, ...] = (
 )
 
 
+#: Forge's face and hand detector lists: plain names, kept like the samplers.
+_ADETAILER_KEYS = ("adetailer_models", "adetailer_detectors")
+
+
 def build_empty_resource_map() -> dict[str, list[Any]]:
     return {key: [] for key in CANONICAL_WEBUI_RESOURCE_KEYS}
 
@@ -206,7 +210,7 @@ class WebUIResourceService(BaseWebUIResourceService):
         return result
 
     def offline_resources(self) -> dict[str, list[Any]]:
-        """The model, VAE and sampler lists without asking the backend (classification reads file headers: worker)."""
+        """Every list with a saved copy, without asking the backend (classification reads file headers: worker)."""
 
         results = build_empty_resource_map()
         results["models"] = self._classify_pickers(self.offline_models, vae=False)
@@ -214,8 +218,13 @@ class WebUIResourceService(BaseWebUIResourceService):
             lambda: self._saved(WebUIResourceType.VAE, "vaes"), vae=True
         )
         results["samplers"] = self.saved_lists.names("samplers")
-        results["schedulers"] = self.saved_lists.names("schedulers")
+        results["schedulers"] = self._saved_schedulers()
+        for key in _ADETAILER_KEYS:
+            results[key] = self.saved_lists.names(key)
         return results
+
+    def _saved_schedulers(self) -> list[str]:
+        return self.saved_lists.names("schedulers") or list(DEFAULT_SCHEDULERS)
 
     def _kept_or_fallback(self, key: str) -> list[Any]:
         """A list that failed or timed out keeps what the backend last answered."""
@@ -224,8 +233,10 @@ class WebUIResourceService(BaseWebUIResourceService):
             return self.offline_models()
         if key == "vaes":
             return self._saved(WebUIResourceType.VAE, "vaes")
-        if key == "samplers":
-            return self.saved_lists.names("samplers")
+        if key == "samplers" or key in _ADETAILER_KEYS:
+            return self.saved_lists.names(key)
+        if key == "schedulers":
+            return self._saved_schedulers()
         return self._fallback_for_resource(key)
 
     def _fetch_samplers(self) -> list[str]:
@@ -245,17 +256,18 @@ class WebUIResourceService(BaseWebUIResourceService):
         try:
             raw = self.client.get_schedulers()
         except Exception as exc:
-            fallback = list(DEFAULT_SCHEDULERS)
+            fallback = self._saved_schedulers()
             self._log_refresh_failure("schedulers", exc, fallback)
             return fallback
 
         schedulers = normalize_scheduler_names(raw)
         if schedulers:
-            # An empty backend answer arrives here as the built-in defaults; those are not worth keeping.
-            if schedulers != list(DEFAULT_SCHEDULERS):
-                self.saved_lists.save("schedulers", schedulers)
+            # The client answers a failed or empty request with exactly the built-in defaults, so those are no list seen.
+            if schedulers == list(DEFAULT_SCHEDULERS):
+                return self._saved_schedulers()
+            self.saved_lists.save("schedulers", schedulers)
             return schedulers
-        fallback = list(DEFAULT_SCHEDULERS)
+        fallback = self._saved_schedulers()
         self._log_refresh_failure(
             "schedulers",
             ValueError("no valid scheduler names in successful response"),
@@ -304,19 +316,22 @@ class WebUIResourceService(BaseWebUIResourceService):
         return values
 
     def list_adetailer_models(self) -> list[str]:
-        getter = getattr(self.client, "get_adetailer_models", None)
-        if callable(getter):
-            try:
-                return [str(item).strip() for item in getter() or [] if str(item).strip()]
-            except Exception:
-                pass
-        return []
+        return self._list_adetailer("adetailer_models")
 
     def list_adetailer_detectors(self) -> list[str]:
-        getter = getattr(self.client, "get_adetailer_detectors", None)
+        return self._list_adetailer("adetailer_detectors")
+
+    def _list_adetailer(self, key: str) -> list[str]:
+        """The live names; an empty or failed answer keeps the last list seen."""
+
+        names: list[str] = []
+        getter = getattr(self.client, f"get_{key}", None)
         if callable(getter):
             try:
-                return [str(item).strip() for item in getter() or [] if str(item).strip()]
-            except Exception:
-                pass
-        return []
+                names = [str(item).strip() for item in getter() or [] if str(item).strip()]
+            except Exception as exc:  # noqa: BLE001 - any failure keeps the saved list
+                self._log_refresh_failure(key, exc, self.saved_lists.names(key))
+        if names:
+            self.saved_lists.save(key, names)
+            return names
+        return self.saved_lists.names(key)

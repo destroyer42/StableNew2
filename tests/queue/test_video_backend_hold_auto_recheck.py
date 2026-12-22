@@ -10,6 +10,7 @@ import pytest
 
 from src.controller.job_service import JobService
 from src.controller.video_backend_hold import (
+    BUSY_RECHECK_S,
     HOLD_OWNER,
     RECHECK_DELAYS_S,
     RECHECK_THREAD_NAME,
@@ -19,6 +20,7 @@ from src.controller.video_backend_hold import (
 )
 from src.controller.webui_outage_coordinator import WebUIOutageCoordinator
 from src.queue.job_queue import JobQueue
+from tests.helpers.njr_factory import make_queue_job
 
 
 class FakeClock:
@@ -47,7 +49,7 @@ def comfy_job() -> SimpleNamespace:
 def place(queue: JobQueue, hold: VideoBackendHold) -> None:
     """Place the hold the way ``assess`` does (second consecutive failed start)."""
 
-    assert queue.hold_admission_dispatch(reason="x", until_restart=True, owner=HOLD_OWNER)
+    assert queue.hold_admission_dispatch(reason="x", until_restart=True, owner=HOLD_OWNER, comfy_only=True)
     hold._arm_recheck()
 
 
@@ -171,3 +173,17 @@ def test_no_recheck_timer_outlives_the_hold_that_armed_it(ending: str) -> None:
     assert _pending_timers() == []
     hold._arm_recheck()  # a closed hold arms nothing
     assert _pending_timers() == []
+
+
+def test_a_recheck_waits_while_another_job_runs_and_is_not_counted() -> None:
+    queue, hold, clock, calls = build([True])
+    place(queue, hold)
+    queue.submit(make_queue_job("forge", backend_options={"image": {"backend_id": "forge_webui"}}))
+    assert queue.claim_next_job() is not None  # the hold lets Forge work through
+
+    clock.fire()
+    assert calls == [] and clock.delays[-1] == BUSY_RECHECK_S
+
+    queue.mark_completed("forge")
+    clock.fire()
+    assert calls == [1] and video_backend_hold_info(queue) is None

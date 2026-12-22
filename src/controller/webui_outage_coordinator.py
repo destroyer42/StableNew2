@@ -539,10 +539,10 @@ class WebUIOutageCoordinator:
                 WebUIHealth.HEALTHY: "WebUI is available.",
                 WebUIHealth.UNVERIFIED: "WebUI is being verified; WebUI jobs stay queued until it is ready.",
                 WebUIHealth.RECOVERING: "WebUI is being recovered; WebUI jobs stay queued.",
-                WebUIHealth.UNAVAILABLE: "WebUI is unavailable; WebUI jobs stay queued and independent video jobs continue.",
+                WebUIHealth.UNAVAILABLE: "WebUI is unavailable; WebUI jobs stay queued and independent jobs continue.",
                 WebUIHealth.ACTION_REQUIRED: (
                     "WebUI needs operator action (Launch or Retry); WebUI jobs stay queued and "
-                    "independent video jobs continue."
+                    "independent jobs continue."
                 ),
             }
             message = messages[health]
@@ -553,10 +553,13 @@ class WebUIOutageCoordinator:
                 WebUIHealth.ACTION_REQUIRED,
             ):
                 message = str(handoff["detail"])
+            independent = int(summary["independent"]) + int(summary.get("running") or 0) - running
+            if health is not WebUIHealth.HEALTHY and independent and not held and not running:
+                message = "WebUI is not ready, but no waiting job needs it."
             if int(summary.get("held_gpu_loss") or 0):
-                # PR-QUEUE-GPU-180: a GPU quarantine holds video jobs too, so nothing "continues" meanwhile.
+                # PR-QUEUE-GPU-180: a GPU quarantine holds the other GPU jobs too, so nothing "continues" meanwhile.
                 message = message.replace(
-                    "independent video jobs continue", "video jobs are also held by the GPU quarantine"
+                    "independent jobs continue", "other GPU jobs are also held by the GPU quarantine"
                 )
             return {
                 "status": health.value,

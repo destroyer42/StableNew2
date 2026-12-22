@@ -74,14 +74,14 @@ def submission_needs_webui(
 ) -> bool:
     """Whether a run must wait for the WebUI before it is submitted (COMFY-HANDOFF).
 
-    ``False`` only when every record the submission would admit is proven independent of the WebUI by its frozen
-    identity. No state or no records proves nothing, so the WebUI is required. A compile made here is presented as the
+    ``False`` as soon as one record the submission would admit is proven independent of the WebUI by its frozen
+    identity: the whole run is queued, that work runs, and the queue's WebUI hold keeps the rest waiting. No state or no records proves nothing, so the WebUI is required. A compile made here is presented as the
     Preview, so the submission admits these same records. Raises ``PreviewSupersededError`` like the admission itself.
     """
     if app_state is None:
         return True
     records = accepted_preview_records(app_state, compile_fresh)
-    return not records or any(classify_record(record).held_by_webui_outage for record in records)
+    return not records or all(classify_record(record).held_by_webui_outage for record in records)
 
 
 def run_prerequisites_met(controller: Any, on_error: Callable[[Exception], None] | None) -> bool:

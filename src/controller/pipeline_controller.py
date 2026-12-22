@@ -934,7 +934,7 @@ class PipelineController(CorePipelineController):
     def ensure_run_submission_ready(self) -> bool:
         """Perform blocking run prerequisites such as WebUI readiness off the UI thread.
 
-        A run whose every job is proven independent of the WebUI neither waits for it nor starts it.
+        A run with a job proven independent of the WebUI does not wait for it; its WebUI jobs wait in the queue.
         """
         if hasattr(self, "_webui_connection") and submission_needs_webui(
             getattr(self, "_app_state", None), self.get_preview_jobs

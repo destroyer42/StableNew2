@@ -192,7 +192,7 @@ class WebUIRuntimeHandoff:
                 f"({probe.reason}; observed identity '{probe.identity or 'unknown'}'). StableNew did not launch it and "
                 f"will not adopt, stop or restart it; close it yourself, or point StableNew at the right runtime "
                 f"({'select the A1111 rollback with webui_runtime_identity = a1111_webui' if target == 'a1111_webui' else 'managed Forge is the default'}). "
-                f"{name} jobs stay queued and independent video jobs continue.",
+                f"{name} jobs stay queued and independent jobs continue.",
             ),
             probe,
         )
@@ -208,7 +208,7 @@ class WebUIRuntimeHandoff:
                 REASON_NO_MANAGED_RUNTIME,
                 f"No managed {name} runtime is configured, so StableNew cannot start one. Start {name} yourself "
                 f"(or configure the managed runtime), then use Launch or Retry. {name} jobs stay queued and "
-                "independent video jobs continue.",
+                "independent jobs continue.",
             )
         declared = str(getattr(manager, "runtime_identity", "") or "")
         if declared != target:
@@ -231,7 +231,7 @@ class WebUIRuntimeHandoff:
                 REASON_AUTOSTART_DISABLED,
                 f"Managed {name} autostart is disabled, so StableNew will not launch it for this job. Enable "
                 f"autostart in the engine settings or start {name} yourself with Launch; {name} jobs stay queued "
-                "and independent video jobs continue.",
+                "and independent jobs continue.",
             )
         conflict = self._transition.external_comfy_blocker()
         if conflict is not None:

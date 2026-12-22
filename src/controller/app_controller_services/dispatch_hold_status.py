@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 GPU_HINT = "open Readiness and use 'Confirm GPU recovered...'"
 WEBUI_HINT = "waiting for the WebUI to prove ready again"
-VIDEO_HINT = "press Try again in the Queue panel, or close and reopen StableNew"
+COMFY_HINT = "press Try again in the Queue panel, or close and reopen StableNew"
 ADMISSION_HINT = (
     "released once a fresh check passes: by itself with auto-run on, otherwise on Send Job"
 )
@@ -35,17 +35,16 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
     parts: list[str] = []
     if held_gpu > 0:
         parts.append(f"{held_gpu} held by the GPU device-loss quarantine - {GPU_HINT}")
-    if held_admission > 0:
-        hold = summary.get("admission_hold") or {}
-        reason = hold.get("reason") or "no reason given"
-        if hold.get("until_restart"):
-            parts.append(
-                f"{held_admission} held because the video backend is failing - {reason} ({VIDEO_HINT})"
-            )
-        else:
-            parts.append(
-                f"{held_admission} held because the image runtime refused new work - {reason} ({ADMISSION_HINT})"
-            )
+    held_comfy = int(summary.get("held_comfy") or 0)
+    if held_comfy > 0:
+        reason = (summary.get("comfy_hold") or {}).get("reason") or "no reason given"
+        parts.append(f"{held_comfy} held because ComfyUI is failing - {reason} ({COMFY_HINT})")
+    if held_admission > held_comfy:
+        reason = (summary.get("admission_hold") or {}).get("reason") or "no reason given"
+        parts.append(
+            f"{held_admission - held_comfy} held because the image runtime refused new work - "
+            f"{reason} ({ADMISSION_HINT})"
+        )
     if held_webui > 0:
         parts.append(f"{held_webui} held by a WebUI outage - {WEBUI_HINT}")
     lead = "Dispatch is held" if eligible <= 0 else f"{eligible} can still run; some jobs are held"
