@@ -16,7 +16,6 @@
       "src/conditioning/openpose_snapshot.py",
       "src/controller/app_controller.py",
       "src/controller/app_controller_services/runtime_projection_coordinator.py",
-      "src/controller/batch_operations_service.py",
       "src/controller/batch_output_resolution.py",
       "src/controller/gpu_loss_coordinator.py",
       "src/controller/job_history_service.py",

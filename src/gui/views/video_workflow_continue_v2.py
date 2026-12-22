@@ -27,7 +27,6 @@ from src.controller.continue_clip import (
     continue_clip,
     inspect_continuation,
 )
-from src.gui.licence_attestation_dialog import NOT_CONFIRMED, ask_licence_attestation
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
@@ -397,10 +396,6 @@ class ContinueClipHost:
         except (AttributeError, RuntimeError) as exc:
             self._on_refused(f"Not queued: {exc}")
             return
-        attestation = ask_licence_attestation(self._widget, [clip.workflow_id])
-        if attestation is None:
-            self._on_refused(NOT_CONFIRMED)
-            return
         self.queueing = True
         self._on_status("Queueing the continuation...")
         values = dict(form)
@@ -420,7 +415,6 @@ class ContinueClipHost:
                 experimental_opt_in=values.get(EXPERIMENTAL_OPT_IN_FIELD) is True,
                 motion_intent=values.get(MOTION_INTENT_FIELD),
                 recipe=values.get(RECIPE_FIELD),  # provenance only
-                licence_attestation=attestation or None,
                 # The form omits "interpolation" when Smooth playback is unticked: that is an explicit off.
                 smooth=_smooth_wanted(values.get("interpolation")),
             )

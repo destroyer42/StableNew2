@@ -88,8 +88,7 @@ VIDEO_FIELD_KEYS = (
     "driver_lead_in_s",
 )
 
-#: ``loras``: pinned Wan A14B helper LoRAs, one slot each. LTX-2.5's LoRA slot is not here: the inbox refuses every
-#: LTX-2.5 workflow (licence confirmation). The limits repeat ``wan_helper_loras``'s; a test keeps them equal.
+#: ``loras``: pinned Wan A14B helper LoRAs, one slot each. LTX-2.5's LoRA slot is not here: the inbox cannot set it. The limits repeat ``wan_helper_loras``'s; a test keeps them equal.
 LORA_HELPER_KEYS = (("helper",), ("high", "low"))
 MAX_HELPER_SLOTS = 2
 HELPER_STRENGTH_MIN, HELPER_STRENGTH_MAX = 0.2, 1.0

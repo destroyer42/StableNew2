@@ -26,7 +26,6 @@ class RejectReason(StrEnum):
     INTENT_KIND_UNKNOWN = "intent_kind_unknown"
     AUTHORIZATION_INVALID = "authorization_invalid"
     CAPABILITY_WITHOUT_RATING = "capability_without_rating"
-    LICENCE_ATTESTATION_REQUIRED = "licence_attestation_required"
     SOURCE_PATH_REFUSED = "source_path_refused"
     SOURCE_OUTSIDE_ROOTS = "source_outside_roots"
     SOURCE_UNREADABLE = "source_unreadable"

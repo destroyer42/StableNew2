@@ -1039,9 +1039,9 @@ named `stablenew.batch.v1` descriptor (`Clip variants: <what varies>`), so Histo
 Workflow batch and the inbox shows one group: the publisher now reads a clip's batch from its run manifest. The varied
 value is the first of the job's recorded phone settings, which More info and the compare view show.
 
-**LTX-2.5.** The engine list carries the sentence and its version. A request needs `licence_attestation: true` and
-`attestation_version` equal to the current one, for any variant that runs it, else `attest_required` with the sentence
-in the receipt's `settings`. The offline form never offers an engine that needs the tick or "Show experimental".
+**LTX-2.5.** No tick: the licence is accepted once (`VIDEO_PIPELINE.md` 1.1.1) and `engines[].attest` is null. A
+`licence_attestation` from an older page is dropped. The offline form never offers an engine that needs "Show
+experimental".
 
 **Phone** (`static/features/clips/`): Create > **Clip lab** (pick a picture), the sheets behind **Make video**,
 **Continue clip** and **Again with changes**, and the variants compare (side by side or flip, Keep or Delete each,

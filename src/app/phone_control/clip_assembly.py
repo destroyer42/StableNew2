@@ -16,11 +16,6 @@ from src.pipeline.phone_settings_provenance import (
     PHONE_SETTINGS_VERSION_KEY,
 )
 from src.pipeline.policy_warnings import PolicyWarning, with_provenance_metadata
-from src.video.licence_attestation import (
-    attestation_record,
-    declared_attestation,
-    with_attestation,
-)
 
 #: The phone's compare view knows a variant group by this name (``features/clips``).
 GROUP_NAME: Final = "Clip variants"
@@ -54,7 +49,6 @@ class Clip:
     #: key -> ``(from, note)`` for the summary's change list.
     was: Mapping[str, tuple[str, str]]
     warnings: tuple[PolicyWarning, ...]
-    attestation_text: str
     headline: str
     #: PB-2: what the clip runs and for how long, for a summary of many (empty for a clip not made by ``make_clip``).
     workflow_id: str = ""
@@ -124,7 +118,6 @@ def assemble(
     if vary:
         headline = f"{len(clips)} clips, differing only in {LABELS[vary].lower()}."
     varies = _varies(LABELS[vary], [_varied(clip, vary) for clip in clips]) if vary else ()
-    sentences = tuple(dict.fromkeys(c.attestation_text for c in clips if c.attestation_text))
     arrives = (
         "The clips arrive as one group; compare them there."
         if vary
@@ -140,7 +133,7 @@ def assemble(
 
     return CompiledAction(
         tuple(records),
-        tuple(short(line) for line in (headline, *varies, *tail, *sentences, arrives)),
+        tuple(short(line) for line in (headline, *varies, *tail, arrives)),
         tuple(warnings.values()),
         tuple(part for clip in clips for part in clip.identity),
         reprocess=False,
@@ -181,15 +174,6 @@ def batch_descriptor(vary: str, position: int, count: int, batch_id: str) -> dic
     return group_descriptor(f"{GROUP_NAME}: {LABELS[vary]}", position, count, batch_id)
 
 
-def attested(record: Any, workflow_id: str) -> tuple[Any, str, str]:
-    """``(record with the confirmation, the sentence, its version)``; the tick was checked before."""
-
-    found = declared_attestation(workflow_id)
-    if found is None:
-        return record, "", ""
-    return with_attestation(record, attestation_record(found)), found.text, found.version
-
-
 def distinct(clips: Sequence[Clip]) -> None:
     if len({clip.identity for clip in clips}) != len(clips):
         raise ActionRefused("no_change")  # two of them would be the same clip
@@ -200,7 +184,6 @@ __all__ = [
     "Clip",
     "again_group_name",
     "assemble",
-    "attested",
     "batch_descriptor",
     "distinct",
     "group_descriptor",

@@ -141,6 +141,7 @@ _RECIPE_KEYS: Final = frozenset(
 _HELPER_KEY = re.compile(r"^helper_(\d+)(?:_(high|low))?$")
 _TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _EDITED_MAX: Final = 40
+_NAME_MAX: Final = 120
 
 #: How the recipe keys are named to a person.
 LABELS: Final[Mapping[str, str]] = {
@@ -1139,10 +1140,13 @@ def _number(value: Any) -> float | None:
 # -- provenance ----------------------------------------------------------------------------------------------------
 
 
-def recipe_record(recipe_id: str, revision: int, edited: Iterable[str] = ()) -> dict[str, Any]:
+def recipe_record(
+    recipe_id: str, revision: int, edited: Iterable[str] = (), name: str = ""
+) -> dict[str, Any]:
     """The form state's ``recipe`` member: which revision filled the form, and which applied keys were edited since."""
 
-    return {"id": str(recipe_id), "revision": int(revision), "edited": sorted(set(edited))}
+    record = {"id": str(recipe_id), "revision": int(revision), "edited": sorted(set(edited))}
+    return {**record, "name": name[:_NAME_MAX]} if name else record
 
 
 def edited_keys(applied: Mapping[str, Any], current: Mapping[str, Any]) -> list[str]:
@@ -1167,7 +1171,9 @@ def normalize_recipe_record(value: Any) -> dict[str, Any] | None:
         if isinstance(edited, list | tuple)
         else []
     )
-    return {"id": recipe_id, "revision": revision, "edited": keys}
+    record = {"id": recipe_id, "revision": revision, "edited": keys}
+    name = value.get("name")
+    return {**record, "name": name[:_NAME_MAX]} if isinstance(name, str) and name else record
 
 
 __all__ = [

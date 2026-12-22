@@ -9,7 +9,7 @@ Part of `STATUS.md`; the rules in its "Keeping this file true" cover this file.
 - GPU-BATCH-1208 (not rated): TI2V-5B 1.5.0 at 121 frames (152 s), Animate-2 at 121 frames (553 s), A14B 4-step at 832x832 (267 s) and 720x1280 (398 s) through batch-only candidate
   workflows; all completed, peak VRAM 11.7 GB or less.
 - Fun Control Canny and Pose are experimental; in blind rating pose beat Canny and Animate-2 beat both. Wan-Move (PR 896): drawn paths compile to point tracks; a hidden experimental workflow; GPU pilots have run, and the first (15 Dec) did not pass.
-- LTX-2.5 (silent) is an option, never the default; each Queue asks to confirm the content is not sexually explicit (licence). HunyuanVideo 1.5 is retired. SVI stays experimental (ranked last).
+- LTX-2.5 (silent) is an option, never the default; non-explicit clips only (licence accepted once; explicit words are refused at Queue). HunyuanVideo 1.5 is retired. SVI stays experimental (ranked last).
 - Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`. Motion-driven takes: PC and phone controls built, not run on the GPU; four mixed clips made through the Storyboard code on 2026-12-13 were all kept, joins "partly" in 3 ([STORY-MIX](../work_packages/STORY-MIX_prompt_and_motion_takes.md)).
 - Smoothing (RIFE) is on by default for every job; an explicit off wins. Trim, loop and SeedVR2 upscale are off by default.
 - Limits warn (LIMITS-VIDEO): TI2V-5B, A14B, SVI and LTX-2.5 take up to 241 frames, Animate-2 121, and a batch over 25 sources queues. Copied versions warn too (PR 895): TI2V 1.8.0, Animate-2 prompt 1.5.0, Fun canny 1.3.0, A14B 1.9.0; not run on a GPU.

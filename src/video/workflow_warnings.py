@@ -24,6 +24,7 @@ from src.pipeline.policy_warnings import (
     CODE_VIDEO_SOURCE_CROPPED,
     PolicyWarning,
 )
+from src.video.licence_attestation import declared_attestation
 from src.video.workflow_catalog_ltx25_flf import LTX25_ATTESTED_IDS, LTX25_FLF_ID
 from src.video.workflow_catalog_wan_a14b import (
     WAN_A14B_CROP_WARNED_IDS,
@@ -41,6 +42,10 @@ from src.video.workflow_source_preparation import discarded_fraction, resolve_de
 CODE_VIDEO_SIZE_NOT_RUN = "video_size_not_run"
 #: LIMITS-VIDEO: the clip is longer than any that has been run on this workflow (warn, then run).
 CODE_VIDEO_LENGTH_NOT_RUN = "video_length_not_run"
+LTX25_LICENCE_FIX = (
+    "LTX-2.5 is for non-explicit clips only: StableNew refuses a job whose prompt, LoRA or recipe name has an "
+    "explicit word. It does not look at pictures; choose another engine for anything explicit."
+)
 #: What the approved full-picture A14B workflow measured at its sizes (VID-FRAME, 81 frames), quoted in the warning.
 _FULL_PICTURE_PEAK_VRAM = "10.2 GB of the 12 GB card"
 DEFAULT_WHY = "It has not been promoted for production use, so its output can vary and it has no qualification record."
@@ -88,7 +93,12 @@ def licence_workflow_warning(spec: Any) -> PolicyWarning | None:
         subject=workflow_subject(spec),
         title=str(declared.get("title") or ""),
         why=str(declared.get("why") or ""),
-        fix=str(declared.get("fix") or ""),
+        fix=(
+            # The published spec's text predates the admission check, so it is corrected here.
+            LTX25_LICENCE_FIX
+            if declared_attestation(spec.workflow_id) is not None
+            else str(declared.get("fix") or "")
+        ),
         source_gate="workflow_catalog.licence",
     )
 
@@ -114,18 +124,27 @@ def accepted_workflow_warnings(spec: Any, *, opted_in: bool) -> tuple[PolicyWarn
 
     if spec is None:
         return ()
+    # A licence accepted once for every job (LTX-2.5) is not put to the operator again at Queue.
+    accepted_once = declared_attestation(getattr(spec, "workflow_id", "")) is not None
     warnings = (
         experimental_workflow_warning(spec) if opted_in else None,
-        licence_workflow_warning(spec),
+        None if accepted_once else licence_workflow_warning(spec),
         not_qualified_workflow_warning(spec),
     )
     return tuple(warning for warning in warnings if warning is not None)
 
 
 def workflow_warning_records(spec: Any) -> list[dict[str, str]]:
-    """The Queue summary's warnings for ``spec`` as plain data (rendered by Tk now, by the phone gateway later)."""
+    """What an engine's details say about ``spec``, as plain data: the Queue warnings and the licence fact."""
 
-    return [warning.as_dict() for warning in accepted_workflow_warnings(spec, opted_in=True)]
+    if spec is None:
+        return []
+    warnings = (
+        experimental_workflow_warning(spec),
+        licence_workflow_warning(spec),
+        not_qualified_workflow_warning(spec),
+    )
+    return [warning.as_dict() for warning in warnings if warning is not None]
 
 
 def _crop_warning(policy: Any, subject: str, width: int, height: int) -> PolicyWarning | None:

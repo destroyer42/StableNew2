@@ -5,7 +5,7 @@ from typing import Any
 
 from src.video.clip_finishing import FINISHING_KEY
 from src.video.comfy_finishing_passes import RELAYVSR_PASS, requested_passes, require_frozen_pass
-from src.video.licence_attestation import attestation_problem
+from src.video.ltx25_content_guard import ltx25_content_problem
 from src.video.seedvr2_upscale import require_frozen_upscale
 from src.video.video_admission_contract import require_video_admission_contract
 from src.video.video_execution_resolver import effective_workflow_identity
@@ -27,6 +27,8 @@ def require_workflow_admission(record: Any, *, serial: bool = False) -> None:
     stage = record.config.get("video_workflow") or {}
     if not stage or "video_workflow" not in record.stage_chain_labels:
         return
+    if problem := ltx25_content_problem(record):
+        raise ValueError(f"{problem} Nothing was queued.")
     registry = build_default_workflow_registry()
     workflow_id, workflow_version = effective_workflow_identity(stage)
     try:
@@ -48,9 +50,6 @@ def require_workflow_admission(record: Any, *, serial: bool = False) -> None:
             f"'{spec.display_name}' is experimental and this job has no recorded experimental opt-in. Queue it from a summary "
             "that shows its warning to record the opt-in. Nothing was queued."
         )
-    if problem := attestation_problem(record):
-        # VID-CAND-LTX25: the licence confirmation is the operator's own statement; only its absence refuses.
-        raise ValueError(f"{problem} Nothing was queued.")
     _require_interpolation_rate(record, spec, stage)
     upscale = (stage.get(FINISHING_KEY) or {}).get("upscale")
     if upscale is not None and upscale.get("pass_id") != RELAYVSR_PASS.pass_id:

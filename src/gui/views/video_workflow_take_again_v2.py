@@ -22,7 +22,6 @@ from src.controller.take_again import (
     remember_remake,
     take_change,
 )
-from src.gui.licence_attestation_dialog import NOT_CONFIRMED, ask_licence_attestation
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
@@ -135,7 +134,6 @@ class TakeAgainHost:
         on_refused: Callable[[str], None],
         on_status: Callable[[str], None],
         ask: Callable[..., Any] | None = None,
-        attest: Callable[[tk.Misc, list[str]], Mapping[str, Any] | None] = ask_licence_attestation,
         runner: BackgroundWorkRunner | None = None,
     ) -> None:
         self._widget = widget
@@ -144,7 +142,6 @@ class TakeAgainHost:
         self._on_refused = on_refused
         self._on_status = on_status
         self._ask = ask or TakeAgainDialog
-        self._attest = attest
         self._runner = runner
         self._token = 0
         self.queueing = False
@@ -222,17 +219,11 @@ class TakeAgainHost:
         except TakeAgainRefused as refusal:
             self._on_refused(str(refusal))
             return
-        attestation = self._attest(self._widget, [clip.workflow_id])
-        if attestation is None:
-            self._on_refused(NOT_CONFIRMED)
-            return
         self.queueing = True
         self._on_status("Queueing the new take...")
 
         def work() -> WorkOutcome:
-            return WorkOutcome(
-                value=remake_take(service, clip, change, licence_attestation=attestation or None)
-            )
+            return WorkOutcome(value=remake_take(service, clip, change))
 
         def finish(outcome: WorkOutcome) -> None:
             self.queueing = False
