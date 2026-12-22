@@ -547,14 +547,10 @@ class WebUIOutageCoordinator:
             }
             message = messages[health]
             handoff = self._gate.projection() if self._gate is not None else {}
-            if handoff.get("detail") and health in (
-                WebUIHealth.RECOVERING,
-                WebUIHealth.UNAVAILABLE,
-                WebUIHealth.ACTION_REQUIRED,
-            ):
+            if handoff.get("detail") and health not in (WebUIHealth.HEALTHY, WebUIHealth.UNVERIFIED):
                 message = str(handoff["detail"])
-            independent = int(summary["independent"]) + int(summary.get("running") or 0) - running
-            if health is not WebUIHealth.HEALTHY and independent and not held and not running:
+            others = summary["independent"] or summary.get("running")
+            if health is not WebUIHealth.HEALTHY and others and not held and not running:
                 message = "WebUI is not ready, but no waiting job needs it."
             if int(summary.get("held_gpu_loss") or 0):
                 # PR-QUEUE-GPU-180: a GPU quarantine holds the other GPU jobs too, so nothing "continues" meanwhile.
