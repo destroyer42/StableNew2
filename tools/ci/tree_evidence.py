@@ -12,7 +12,7 @@ Reuse needs one record for which ALL of the following hold, otherwise the census
 * the artifact has exactly that name, is not expired and is at most ``MAX_AGE`` old;
 * GitHub says the run's code came from this repository (not a fork): on both the artifact and the run;
 * the run is a ``pull_request`` run of ``ci.yml`` that completed with ``success``;
-* its ``required``, ``full-suite`` and ``windows`` jobs each appear exactly once and concluded ``success``. ``skipped`` is not a
+* its ``required``, ``full-suite``, ``windows`` and five ``full-suite-shard`` jobs (a run of selected tests has none) each appear exactly once and concluded ``success``. ``skipped`` is not a
   pass: nothing was tested.
 
 A failed pull request run of the same tree makes the evidence ambiguous and refuses reuse. Any error reading the records refuses.
@@ -38,6 +38,9 @@ ARTIFACT_PREFIX = "tested-tree-"
 MAX_AGE = timedelta(days=7)
 WORKFLOW_PATH = ".github/workflows/ci.yml"
 REQUIRED_JOBS = ("required", "full-suite", "windows")
+#: CI-PR-AFFECTED: ``full-suite`` is also green on a pull request that ran a selection (its jobs are ``pr-tests (N)``), so
+#: evidence for a tree needs every job of a full run by name. Must match ``pr_selection.FULL_SHARDS`` (a test does).
+FULL_SHARD_JOBS = tuple(f"full-suite-shard ({index})" for index in range(5))
 FAILED_RUN = frozenset({"failure", "timed_out", "startup_failure"})
 _TREE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
@@ -97,7 +100,7 @@ def run_problem(run: dict, *, run_id: object, repo_id: int) -> str | None:
 
 def jobs_problem(jobs: Iterable[dict]) -> str | None:
     jobs = tuple(jobs)
-    for name in REQUIRED_JOBS:
+    for name in (*REQUIRED_JOBS, *FULL_SHARD_JOBS):
         named = [job for job in jobs if job.get("name") == name]
         if len(named) != 1:
             return f"{len(named)} {name} jobs, not one"

@@ -16,21 +16,21 @@ Hosted CI proves deterministic behavior on Linux plus an OS-dependent slice on W
 
 ## 2. What CI enforces today
 
-One workflow, `.github/workflows/ci.yml` [V]. Triggers: `pull_request` (every base; editing a PR body or marking it ready never reruns it), `push` to `main`, `workflow_dispatch`, daily cron 07:00 UTC. Concurrency is per PR (or ref): a newer PR head cancels the run in flight; `main` runs are never cancelled. Token `contents: read, checks: read` (`required` adds `actions: read`); actions SHA-pinned. Python 3.14; the only matrix is the census shard index.
+One workflow, `.github/workflows/ci.yml` [V]. Triggers: `pull_request` (every base; editing a PR body or marking it ready never reruns it), `push` to `main`, `workflow_dispatch`, daily cron 07:00 UTC. Concurrency is per PR (or ref): a newer PR head cancels the run in flight; `main` runs are never cancelled. Token `contents: read, checks: read` (`required` adds `actions: read`); actions SHA-pinned. Python 3.14.
 
 | Job | Runner / limit | Runs when | Role |
 |---|---|---|---|
 | `required` | ubuntu, 20 min | always | Plans the change, then the cheap docs path or the full gate (section 4). Protection identity. |
-| `full-suite-shard` (0 to 4) | ubuntu + Xvfb, 30 min | executable change | One fifth of the census (section 5). `fail-fast: false`. |
-| `full-suite` | ubuntu, 10 min | executable change, `always()` once `required` succeeded | Aggregate census verdict. Protection identity. |
+| `full-suite-shard` (0 to 4), or `pr-tests` for a selection | ubuntu + Xvfb, 30 min | executable change | Its share of the test files (sections 3, 5). `fail-fast: false`. |
+| `full-suite` | ubuntu, 10 min | executable change, `always()` once `required` succeeded | Verdict on the test jobs and side lanes. Protection identity. |
 | `windows-shard` (0 to 2) | windows-latest, 20 min | executable change the plan says can affect the lane (section 3) | A third of the Windows lane (section 6). |
-| `windows` | ubuntu, 5 min | as `full-suite` | Aggregate of the shards. Protection identity. |
+| `windows` | ubuntu, 5 min | as `full-suite` | Verdict on the shards. Protection identity. |
 
 Required checks on `main`: `required`, `full-suite`, `windows`; PR required, force-push and deletion blocked, owner may bypass [A]. A docs-only run skips the shard, `full-suite` and `windows` jobs; GitHub treats a skipped job as satisfied [A].
 
 Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` on the PR body's completion-evidence record (`AGENTS.md` section 8, `.github/pull_request_template.md`) as an unprivileged `pull_request` job with no secrets; findings are warnings and exit 0 (malformed event: 2); it checks fields are filled and consistent, never that evidence exists. `shutdown_leak_manual.yml` is `workflow_dispatch` on `self-hosted` (no runner registered [A]).
 
-`continue-on-error` appears nowhere in `ci.yml` (asserted by `tests/system/test_ci_truth_sync_v2.py`). Per-lane routing (CI-SPEED-2) covers the three side lanes only (section 3); every executable change still runs every active test file in the census with the same shard inventory and skip ceilings [V].
+`continue-on-error` appears nowhere in `ci.yml` (asserted by `tests/system/test_ci_truth_sync_v2.py`). Every PR and main run uses the same commands and skip ceilings [V].
 
 ## 3. The validation plan: docs-only cheap path and evidence reuse
 
@@ -38,8 +38,10 @@ Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` o
 
 - `is_documentation(path)`: `.md .rst .txt .png .jpg .jpeg .gif .svg .pdf`, `LICENSE`, `CODEOWNERS`; never under `src/ tests/ config/ presets/ packs/ data/ tools/ci/ .github/workflows/ .github/actions/`; `.txt` only under `docs/`.
 - A PR whose changed files (`base...head`, deletions included) are all documentation is `docs_only`: `required` runs only `git diff --check`, `check_repository_completeness.py`, `check_controller_surface.py`, `ci_truth.py` under system `python3` (section 8). Anything else is executable. Partial harness manifests fail hosted verification.
-- Lane routing (CI-SPEED-2/3, pull requests only): the plan also outputs `phone_e2e`, `ffmpeg_lane`, `windows_lane`, `partial`; those jobs run only when `true` (the census is never narrowed). Gateway static files and the phone journeys' lock run only `phone_e2e`; gateway code runs all; `src/` and `tools/` run FFmpeg and Windows. A `tests/` module joins the lanes that import it (`lane_imports.py`). All three: what it cannot resolve, `tests/` data, `.github/`, `tools/ci/`, dependency or lock files, `pyproject.toml`, any `conftest.py`, unknown paths. A test holds the plan's lane definitions equal to the scripts'.
-- `full-suite` and `windows` still report: a required lane must be `success`, a skipped one `skipped`, else they fail. A `partial` PR run writes no tested-tree record, so main runs every lane for that tree; pushes, scheduled and manual runs always do.
+- Test selection (CI-PR-AFFECTED, pull requests only; `tools/ci/pr_selection.py`): the always-run list `tools/ci/always_run.json` plus the affected tests (`affected_tests.py`). Everything runs for an unknown path, a data file no test names, conftest files, dependencies, `.github/`, `tools/ci/` (except `*_baseline.json`), any selector error, or a selection over four shards.
+- The list guards what imports do not show: queue, saved data, ratings, phone access, contracts. A new file in its folders joins by itself; a named file that is gone fails a test.
+- Lane routing (CI-SPEED-2/3, pull requests only): `phone_e2e`, `ffmpeg_lane`, `windows_lane` run only when `true`. Gateway static files and the phone journeys' lock run only `phone_e2e`; gateway code runs all; `src/` and `tools/` run FFmpeg and Windows. A `tests/` module joins the lanes that import it (`lane_imports.py`). All three: what it cannot resolve, `tests/` data, `.github/`, `tools/ci/`, dependency or lock files, `pyproject.toml`, any `conftest.py`, unknown paths.
+- `full-suite` and `windows` still report: a required lane must be `success`, a skipped one `skipped`, else they fail. A PR run that left out tests or a lane is `partial`: no tested-tree record, and evidence needs all five `full-suite-shard` jobs, so main runs everything.
 - Main pushes classify against the newest commit with full-test evidence (`main_evidence.py`); a red or unfinished full run, missing evidence or a lookup error forces a full run; schedule/manual runs always run the census.
 - Reuse: `tree_evidence.py` (the identical tree passed all three checks on a same-repository PR within 7 days) and `previous_evidence.py` (a docs-only `synchronize` over green evidence runs only the cheap checks plus `git diff --check <before> <head>`; unknown, failed or in-flight evidence refuses reuse). Contract: `DOCS_ONLY_EVIDENCE_REUSE.md`.
 
@@ -74,10 +76,10 @@ The census is every active test file: `tools/ci/census_shards.py` `active_test_f
 
 - Partition: whole files, longest-processing-time-first by integer-millisecond weight (`tools/ci/census_weights.py`): recorded duration in the committed `tools/ci/census_timings.json` plus 60 ms per file, or the median for an unknown file (a new test file needs no manifest edit). Identical on Linux and Windows. A missing manifest degrades to uniform weights; a corrupt one fails closed. Refresh with `census_shards.py refresh-timings` from a complete green census; `check-timings` reports unmeasured and stale records; `simulate` predicts shard walls.
 - `run-shard` runs pytest via an `@argsfile` with `-q -rfE --tb=short --timeout=300`, no `--maxfail`, writing `census-shard-<i>.{xml,manifest.json,result.json}`; CI wraps it in `GabrielBB/xvfb-action` (its first `run:` line must be the executable, not a comment).
-- `verify` (job `full-suite`) fails closed on a missing shard artifact, a manifest `plan_digest` differing from the current plan, an unassigned or doubly assigned file, a JUnit record outside its shard, or a non-zero shard exit, and prints a merged summary.
-- Shard count 5 must agree between `matrix.shard` and every `--shards` argument (a truth test enforces it). The 300 s per-test timeout can be swallowed inside a Tk callback; the 30-minute job deadline is the real backstop.
+- `verify` (job `full-suite`) fails closed on a missing shard artifact, a manifest `plan_digest` differing from the current plan, an unassigned or doubly assigned file, a JUnit record outside its shard, a non-zero shard exit, or a missing plan, and prints a merged summary. A selection passes only on a PR and with the whole always-run list.
+- The plan sets the shard count: 5 for a full run, 2 to 4 for a selection. The 300 s per-test timeout can be swallowed inside a Tk callback; the 30-minute job deadline is the real backstop.
 
-Locally: `python tools/ci/run_sharded_census.py [--workers 2]` (each worker gets a detached `git worktree` of `HEAD` plus uncommitted changes, since shared-tree workers trip each other's writes to `state/`, `data/`, `output/`; `--shared-tree` skips that). `python tools/ci/census_shards.py plan --shards 5 --index 0` inspects one shard.
+Locally: `python tools/ci/run_sharded_census.py [--workers 2]` (each gets a detached `git worktree` of `HEAD` plus uncommitted changes, since shared-tree workers trip each other's writes to `state/`, `data/`, `output/`; `--shared-tree` skips that). `python tools/ci/census_shards.py plan --shards 5 --index 0` inspects one shard.
 
 ## 6. The Windows lane
 
@@ -236,7 +238,7 @@ A quarantine lasts at most 30 days; `tests/system/test_quarantine_policy.py` fai
 
 1. Tests, gates and CI never start, adopt, restart or kill an external A1111/Forge/Comfy process or touch a GPU; physical work belongs to a package's own acceptance run (`STATUS.md` Holds).
 2. Tests must not make the repository dirty; CI checks `git status` clean and the fingerprint covers ignored runtime paths in the pytest gates.
-3. One routing policy: `tools/ci/validation_plan.py`. No path-based test selection in the workflow; the census runs everything.
+3. One routing policy: `tools/ci/validation_plan.py`. No path rules in the workflow; main always runs everything.
 4. One pytest configuration authority: `pyproject.toml`.
 5. Ratchets never go up silently: fix the code; a lowered baseline is committed with the improvement; a raised controller ceiling needs architecture approval.
 6. Positive lists (`REQUIRED_SMOKE_TARGETS`, `CONTRACT_GATE_TARGETS`, `WINDOWS_LANE_TARGETS`) are edited deliberately and every entry must exist.
@@ -245,7 +247,7 @@ A quarantine lasts at most 30 days; `tests/system/test_quarantine_policy.py` fai
 
 ## 16. Known debt and traps
 
-- Stale comment [V]: `tools/ci/run_required_smoke.py` (line 45) still says feature behavior "belongs to the affected lanes"; lane routing was removed and older `PR-DEVEX-*` records still describe it; this file wins.
+- Stale comment [V]: `tools/ci/run_required_smoke.py` (line 45) still says feature behavior "belongs to the affected lanes".
 - The census does not use the pollution-detecting runner [V]; a census-only leak is caught by the write guard in its four folders, else by the post-job clean check, which ignores ignored files. Some tests still write the checkout's ignored `state/`, `data/learning/`, `reports/`, `logs/` [V].
 - A test that opens a modal dialog on Linux hangs until the job timeout: `--timeout` uses the signal method, which cannot interrupt Tk [V].
 - The smoke runs pytest with `-x`; the census does not, so a smoke failure hides later ones. Read the `-rfE` short summary and the JUnit summary first.
@@ -254,7 +256,7 @@ A quarantine lasts at most 30 days; `tests/system/test_quarantine_policy.py` fai
 
 ## 17. Changing CI or the gates today
 
-- New test: put it next to its subsystem; it joins the census automatically. Add it to a positive list only for the reasons in sections 4 and 6, and to `SOURCE_WIDE` if it reads a whole folder (10a).
+- New test: put it next to its subsystem; it joins the census automatically. If it guards data: `always_run.json`. Add it to a positive list only for the reasons in sections 4 and 6, and to `SOURCE_WIDE` if it reads a whole folder (10a).
 - New workflow step or job: SHA-pinned actions, explicit `timeout-minutes`, read-only permissions; update `tests/system/test_ci_truth_sync_v2.py` and `docs/StableNew_Coding_and_Testing_v2.6.md`. Changing a required check name changes branch protection (owner decision).
 - New ratchet: follow `run_architecture_ratchets.py` (pure `ast`, schema-versioned baseline, `--update`), add a step to `GATE_STEPS` in `tools/ci/run_pr_gate.py` and to `ci.yml`, and a test in `tests/tools/`.
 - Dev tool pin change: edit `requirements-dev.txt` and the `pyproject.toml` dev extra together, then recompute every baseline the tool affects.
@@ -265,5 +267,5 @@ A quarantine lasts at most 30 days; `tests/system/test_quarantine_policy.py` fai
 Per-PR records in `docs/Subsystems/Testing/` are history and may describe superseded designs; the code and this file win.
 
 - `docs/StableNew_Coding_and_Testing_v2.6.md`: validation levels referenced by `ci_truth.py`.
-- `docs/Subsystems/Testing/`: `PR-DEVEX-CENSUS-140_Parallel_Sharded_Full_Census.md` (sharding origin), `PR-DEVEX-CI-110_Risk_Proportionate_CI.md` (contract gate; routing removed), `PR-TEST-TRUTH-200_Actionable_CI.md`, `PR-TEST-TRUTH-210_Pre_Forge_Execution_and_Test_Truth.md` (skip policy), `PR-TEST-TRUTH-250_GUI_Collection_Authority_Closeout.md`, `KNOWN_PITFALLS_QUEUE_TESTING.md`, `Optional_Capability_Contract_v2.6.md`, `E2E_Golden_Path_Test_Matrix_v2.6.md`.
-- `docs/runbooks/sqlite_job_migration.md` (SQLite test background); `docs/audits/2026-10-16_repo_audit_and_roadmap.md` (A1-A10, D8, B2 behind today's gates).
+- `docs/Subsystems/Testing/`: the `PR-DEVEX-*` and `PR-TEST-TRUTH-*` records (sharding, contract gate, skip policy), `KNOWN_PITFALLS_QUEUE_TESTING.md`, `Optional_Capability_Contract_v2.6.md`, `E2E_Golden_Path_Test_Matrix_v2.6.md`.
+- `docs/audits/2026-10-16_repo_audit_and_roadmap.md` (A1-A10, D8, B2 behind today's gates).

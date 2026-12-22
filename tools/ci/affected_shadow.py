@@ -1,4 +1,4 @@
-"""Informational affected-test misses from a validation plan and census shard JUnit; standard library only.
+"""The run summary: which tests run and why, and on a full run what a selection would have missed. Standard library only.
 
 Never supplies pytest arguments or changes a verdict. Missing/invalid evidence is reported as unavailable.
 """
@@ -21,10 +21,29 @@ def _code(value: object) -> str:
     return f"<code>{html.escape(str(value)).replace(chr(10), ' ').replace(chr(13), ' ')}</code>"
 
 
+def scope_lines(plan: dict) -> list[str]:
+    """Which tests run and why, in a few lines (CI-PR-AFFECTED)."""
+
+    tests, jobs = plan["tests"], plan["jobs"]
+    if plan["cheap_path"]:
+        what = "No tests: documentation only, or already tested."
+    elif tests["scope"] == "full":
+        what = f"Every test runs: {_code(tests['reason'])}"
+    else:
+        what = (
+            f"{len(tests['files'])} test files run: {tests['always_run_count']} on the always-run list and "
+            f"{tests['affected_count']} more that this change can affect. main runs everything after the merge."
+        )
+    return ["## Tests in this run", "", what, "", f"{len(jobs)} jobs: {', '.join(jobs)}", ""]
+
+
 def report(plan_path: Path, results_dir: Path | None = None, *, shards: int = 5) -> str:
     """List failing nodes and changed test files outside the selected file set, even with partial results."""
 
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    head = scope_lines(plan) if "tests" in plan else []
+    if head and (plan["cheap_path"] or plan["tests"]["scope"] != "full"):
+        return "\n".join(head)
     shadow = plan["affected_shadow"]
     selected = set(shadow["selected_files"])
     changed = plan["changed_files"]
@@ -60,6 +79,7 @@ def report(plan_path: Path, results_dir: Path | None = None, *, shards: int = 5)
                     failed_misses.add(f"{classname}::{name}")
     return "\n".join(
         [
+            *head,
             "## Affected-test shadow (measurement only)",
             "",
             f"Selected {shadow['selected_count']} / {shadow['full_count']} census test files. Full execution is unchanged.",

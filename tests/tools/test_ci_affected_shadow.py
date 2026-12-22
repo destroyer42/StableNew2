@@ -102,3 +102,26 @@ def test_report_escapes_untrusted_text(evidence) -> None:
     plan.write_text(json.dumps(data), encoding="utf-8")
     text = affected_shadow.report(plan)
     assert "<script>" not in text and "&lt;script&gt;" in text
+
+
+def test_the_summary_says_which_tests_run_and_why(tmp_path: Path) -> None:
+    plan = {
+        "cheap_path": False,
+        "jobs": ["required", "pr-tests (0)", "pr-tests (1)", "full-suite", "windows"],
+        "tests": {
+            "scope": "affected",
+            "reason": "x",
+            "always_run_count": 2,
+            "affected_count": 1,
+            "files": ["tests/a/test_a.py", "tests/b/test_b.py", "tests/c/test_c.py"],
+        },
+    }
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    text = affected_shadow.report(path, tmp_path, shards=2)
+    assert "3 test files run: 2 on the always-run list and 1 more" in text
+    assert "5 jobs: required, pr-tests (0)" in text and len(text.splitlines()) < 8
+
+    plan["tests"] = {"scope": "full", "reason": "tools/ci/x.py can affect the full census"}
+    lines = "\n".join(affected_shadow.scope_lines(plan))
+    assert "Every test runs" in lines and "tools/ci/x.py can affect" in lines
