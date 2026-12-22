@@ -9,15 +9,15 @@ from unittest.mock import Mock
 import pytest
 
 from src.api import webui_runtime_identity as identity
-from src.gui_v2.history_compare_model import recipe_differences
-from src.image_backends import model_policy
-from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1
-from src.image_backends.image_backend_types import configured_image_backend_id
 from src.assets.compatibility import (
     CompatibilityProfile,
     CompatibilityStatus,
     ModelFamily,
 )
+from src.gui_v2.history_compare_model import recipe_differences
+from src.image_backends import model_policy
+from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1
+from src.image_backends.image_backend_types import configured_image_backend_id
 from src.pipeline import image_engine_choice as choice
 from src.pipeline.cli_njr_builder import build_cli_njr
 from src.pipeline.image_engine_choice import (
