@@ -3,8 +3,6 @@ leaves out or why it cannot run, keeps the choice, and still opens a pack that c
 
 from __future__ import annotations
 
-import re
-
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import hook, pair, wait_for
@@ -60,8 +58,8 @@ def publish(gateway) -> None:
 
 
 def open_list(phone) -> None:
-    phone.locator("#tabs a", has_text="Create").click()
-    phone.get_by_role("button", name=re.compile(r"^Prompt packs")).click()
+    hook(phone, "tabs.create").click()
+    hook(phone, "create.packs").click()
     expect(phone.locator("#title")).to_have_text("Prompt packs")
 
 
@@ -83,15 +81,18 @@ def test_the_model_picker_marks_the_packs_and_is_remembered(phone, gateway) -> N
 
     picker.select_option("z_image")
     expect(phone.locator(".pack-group h3")).to_have_text(["Written for it (1)", "Converted (1)"])
-    expect(phone.get_by_text("leaves out negative prompt, 2 LoRAs")).to_be_visible()
+    expect(phone.locator(".pack-group").nth(1)).to_contain_text(
+        "leaves out negative prompt, 2 LoRAs"
+    )
     refused = phone.locator("details.pack-group")
     expect(refused.locator("summary")).to_have_text("Cannot run (1)")
-    expect(phone.get_by_text("Z-Image has no ControlNet.")).to_be_hidden()  # folded
+    expect(hook(refused, "create.pack")).to_be_hidden()  # folded
     refused.locator("summary").click()
-    expect(phone.get_by_text("Z-Image has no ControlNet.")).to_be_visible()
+    expect(hook(refused, "create.pack")).to_be_visible()
+    expect(refused).to_contain_text("Z-Image has no ControlNet.")
     assert fits_the_width(phone)
 
-    refused.get_by_role("button", name=re.compile(r"^Alder")).click()  # chosen on purpose
+    hook(refused, "create.pack").click()  # chosen on purpose
     expect(phone.locator("#title")).to_have_text("Alder")
     open_list(phone)
     expect(hook(phone, "create.packs.model")).to_have_value("z_image")
