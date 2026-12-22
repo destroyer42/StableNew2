@@ -45,26 +45,6 @@ Tests: every test file named above stays green with its pins changed on purpose,
 Merge: the owner reviews. Do not merge under the standing rule.
 ```
 
-### AUDIT-16B. Retire one more harness family the owner releases (recommendation 16)
-
-```
-Work package AUDIT-16B: retire one more harness family the owner releases. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Needs: AUDIT-16A merged, and a line the orchestrator adds below that begins "Family for this run:" with the family's letter and the owner's own words closing its condition. Without that line, stop. One family per run, one run at a time.
-Outcome: the named family is retired by the retention rule in tools/qualification/README.md, with verdict notes kept.
-Open first: the files AUDIT-16A names, plus tests/system/test_njr_construction_guard.py (its allow-list near lines 85 to 104 names harness files).
-Families and their written conditions on 12 December 2026:
-- B, Z-Image October set: tools/qualification/img151, img153, img154, img154b and tools/acceptance/img_156_zimage_acceptance.py. Condition: "Z-Image qualification closes". STATUS.md still calls Z-Image shutdown and repeated-run stability unresolved.
-- C, GUI port set: tools/qualification/gui_port_740, gui_port_742, gui_seam_743. Condition: a Qt package replaces its contract tests, or the owner closes the Qt option. STATUS.md says Qt is parked, which is not closed.
-- D, Animate-2 September set: tools/qualification/vid170, vid181, vid184, vid184r, vid184s, vid192. Condition: "Wan-Animate-2 is promoted or rejected".
-Design:
-- Follow AUDIT-16A's steps for the one family named.
-- Imports cross families: vid160b and vid160c are kept only because B and D import them, img115 is imported by img154b, and img_156 imports img_116. Retire a shared piece only when its last importer goes in this same run. Otherwise leave it and say so.
-- The ledger cites paths inside vid184s, and a frozen document describes PR-VID-184. Repoint citations and grow no frozen document.
-- Remove the family's entries from the allow-list in tests/system/test_njr_construction_guard.py.
-Tests: as AUDIT-16A, plus tests/system/test_njr_construction_guard.py.
-Merge: the owner reviews.
-```
-
 ### AUDIT-17. Removal rule for phone feature flags (recommendation 17, the part the phone redesign does not cover)
 
 ```
@@ -85,59 +65,6 @@ Merge: the owner reviews. Deploy nothing.
 ```
 
 Owner answers: 30 days; the PC asks for a gateway update. A rollout flag retires 30 days after it is added; when the gateway is too old to list a retired flag, the PC shows "Phone gateway out of date, update it" and the affected phone features stay off. (20 Dec 2026)
-
-### AUDIT-18B. Status by area in small files (recommendation 18)
-
-```
-Work package AUDIT-18B: status by area in small files. Class: Standard, governance text. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Needs: a line the orchestrator adds below that begins "Owner answers:" accepting or changing the design here. Without it, stop.
-Outcome: two pull requests that report on different areas no longer edit the same lines of STATUS.md. On 12 December 2026 the file sat at its 150-line cap and 50 of the last 200 pull requests touched it, mostly rewriting one long bullet in place.
-Open first: STATUS.md, tools/ci/ci_truth.py (the STATUS caps near lines 30 to 35 and the dead-reference scan), docs/doc_budget.json, docs/DOC_BUDGET.md, tools/ci/doc_budget.py, and only the lines that point at STATUS.md in AGENTS.md and CLAUDE.md.
-Design, unless the owner's answers change it:
-- STATUS.md stays the named authority and keeps direction, holds and safety constraints, the open owner decisions with their numbers, and "Keeping this file true".
-- The per-area lines for active and built work move to one small file per area under docs/status/, for example image, video, phone, review, learning, ai, runtime and tooling. STATUS.md links each in one line. Nothing is generated, so every file reads without a tool.
-- The rule "No per-PR bullets" stays and covers the area files: a PR edits the existing line for its area.
-- Caps: each area file gets a line cap and a byte cap in tools/ci/ci_truth.py beside the STATUS caps, because a docs-only change runs only that check. Record each new file in the document budget with python tools/ci/doc_budget.py --record.
-- Move text word for word. Change no statement while moving it. The PR shows a table of old line to new place.
-- AGENTS.md and CLAUDE.md pointers that say to read STATUS.md gain "and the area file for your work". CLAUDE.md has a 40-line cap and stood at 37.
-Tests: tests/system/test_ci_truth_sync_v2.py and the document budget check, plus tests for the new caps.
-Merge: the owner reviews.
-```
-
-Owner answers: accept as designed. (20 Dec 2026)
-
-### AUDIT-19B. Recipe skill for a phone control (recommendation 19)
-
-```
-Work package AUDIT-19B: recipe skill for a phone control. Class: Narrow. Model recommendation: Claude Code Sonnet 5.5, medium effort.
-Needs: AUDIT-19A merged, and PHONE-UX-13 and PHONE-UX-29 from the phone redesign merged. Those two change how a phone control is added, so a recipe written before them would be wrong within days. If the owner tells the orchestrator to go ahead sooner, the orchestrator says so in a line below.
-Outcome: one skill, .claude/skills/add-phone-control/SKILL.md, in the same form as the three from AUDIT-19A.
-Open first: one skill from AUDIT-19A for form, tools/ci/ci_truth.py near line 206, and the newest merged PHONE-UX pull request that added or moved a control (git log --oneline origin/main, searched for PHONE-UX).
-Design:
-- Take the worked example from after the redesign, not before it. The older examples are bb18c272 (PHONE-RERUN, PR 780, 20 files) and 2905a41b (MORE-INFO-2, PR 794, 23 files): use them only to list which layers a control touches (gateway, sync, PC handler, phone screen, labels, tests).
-- The skill names the one contract source, the labels file and the test hooks the redesign introduced, and the phone build rules checked by tests/review_gateway_service/test_static_rules.py.
-- At most 80 lines. It restates no rule from AGENTS.md.
-Tests: tests/system/test_ci_truth_sync_v2.py and the cheap required checks.
-Merge: standing rule applies.
-```
-
-### AUDIT-22C. Accept a range of worker versions, only on the owner's yes (recommendation 22)
-
-```
-Work package AUDIT-22C: accept a range of worker versions. Class: Standard, security boundary. Model recommendation: Claude Code Opus 5.5, high effort.
-Needs: AUDIT-22A merged, and a line the orchestrator adds below that begins "Owner answers:" saying yes and which range. Without it, stop.
-Outcome: a worker update inside the approved range no longer stops all remote AI. Today the approval requires one exact runtime version, so after an update every remote call fails with an identity mismatch and stored approvals read as damaged.
-Open first: the single pin source from AUDIT-22A, src/ai_assist/remote_preview.py (the approval check), src/ai_assist/remote.py (the probe), and in docs/Subsystems/AiAssist/AI_ASSIST.md only decision D27 and the approval identity section (search for them; the document is frozen with about 84 bytes of room).
-Design:
-- The range lives in the one pin source. The probe still reports the exact version, and the record of each call still stores it.
-- Anything outside the range fails closed exactly as today. The model names stay exact.
-- An approval stored under an older exact version inside the range reads as valid, not damaged.
-- This amends a recorded decision. Change its text in place without growing the document, and quote the owner's answer in the PR.
-Tests: in range, below range, above range, a stored old approval, and a worker that reports no version.
-Merge: the owner reviews.
-```
-
-Owner answers: yes; the range is the same major.minor with any patch (an approved 1.4.2 accepts 1.4.x; 1.5 needs re-approval). (20 Dec 2026)
 
 ### AUDIT-26. Move the two shared state modules to a leaf package (recommendation 26)
 
@@ -200,24 +127,6 @@ Rules for this session (shared by every AUDIT-28 and AUDIT-29 package):
 ```
 
 ## Packages AUDIT-28 and AUDIT-29
-
-### AUDIT-29B. Move txt2img, img2img, upscale and SVD stage bodies into their own modules (recommendation 29, part 2)
-
-```
-Work package AUDIT-29B: move four stage bodies into their own modules. Class: Standard, behaviour-preserving. Model recommendation: Claude Code Sonnet 5.5, high effort. Expected usage: about 6 to 10M cache read.
-Needs: AUDIT-29A merged, and no open PR that changes src/pipeline/executor.py.
-Outcome: run_txt2img_stage, run_img2img_stage, run_upscale_stage and run_svd_native_stage each live in their own module under a new package src/pipeline/stages/, and Pipeline keeps a one-line forward for each with the same signature. The WebUI and SVD backends and the tests call Pipeline exactly as before.
-Open first: docs/work_packages/CODE-HEALTH_appcontroller_executor_review.md section 11 only, and section 8's last paragraph (the family branches stay). In src/pipeline/executor.py by grep: run_txt2img_stage (near line 3081, 729 lines), run_img2img_stage (3811), run_svd_native_stage (4160), run_upscale_stage (4282, 506 lines), and _admit_stage (991). Then the callers, src/image_backends/webui_family_backend.py and src/video/svd_native_backend.py, and src/pipeline/stage_artifact_writer.py.
-Design:
-- First, for each of the four stages, add a characterization test that records the exact payload sent to the fake client and the artifacts written, on the slice 2 harness (tests/pipeline/test_stage_artifact_characterization_ch2.py). Commit and pass these on the old code before moving anything.
-- Move each body unchanged into src/pipeline/stages/txt2img.py, img2img.py, upscale.py and svd_native.py as a function that takes the Pipeline as its first argument. Do not copy the admission preamble: each body keeps its single _admit_stage call. The Z-Image, Flux1, SDXL refiner and ControlNet branches inside txt2img move with the body as they are; moving them out is decision 14 and not part of this.
-- Tests patch executor module names that these bodies use, above all save_image_from_base64 (58 patches), load_image_to_base64, ConfigManager, atomic_write_json, render_embedding_invocation, app_config, Image and _validate_webui_payload. The moved code must see a patched value without editing tests: look these names up through the executor module at call time, as slice 5 did.
-- Each new module must stay at or under 800 lines (AUDIT-03). txt2img is the tight one. If any would pass 800, stop and report; do not split the function.
-- Lower the executor's ceilings, and record the new files' complexity and broad-except entries, through each check's own update command. The moved functions' entries must equal their old ones.
-- Docs: no change.
-Tests: the four new characterization tests; every test under tests/pipeline that names one of the four stages; the tests for the WebUI family backend and the SVD native backend; test_stage_admission_sequence_characterization_ch5.py, unchanged.
-Merge: wait for the owner's review.
-```
 
 ### AUDIT-29C. Move ADetailer into its own module and break up run_adetailer (recommendation 29, part 3)
 

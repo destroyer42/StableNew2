@@ -201,18 +201,6 @@ Own node: uses VIDEO-05A's.
 Merge: wait for the owner's review.
 ```
 
-### VIDEO-06B. Long clip run (report item 6)
-
-```
-Work package VIDEO-06B: 161 and 241 frame clips against today's 81. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 3 to 5M cache read.
-Needs: VIDEO-02 (gate 1) and VIDEO-06A merged.
-Design: six start pictures, one seed, 81 (today), 161 and 241 frames, RIFLEx off and on if present. Record wall time, peak VRAM, lowest free RAM. One blind sitting: loops, drift, identity at the end of the clip.
-Done looks like: a report and the owner's ratings, with a recommendation on the longest length worth offering.
-Risk: medium: watch host commit at 241 frames.
-Own node: optional.
-Merge: no PR.
-```
-
 ### VIDEO-07B. MAGREF identity screen (report item 7)
 
 ```
@@ -223,32 +211,6 @@ Design: the CONT-6 cases' first segments, scored with the CONT-6 face module (id
 Done looks like: a report and ratings, feeding gate 3.
 Risk: medium.
 Own node: no.
-Merge: no PR.
-```
-
-### VIDEO-08. Distill A/B in the character LoRA pilot (report item 8)
-
-```
-Work package VIDEO-08: when the TRAIN-0 pilot has a first low-noise character LoRA, test how the distill LoRA interacts with it. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 3 to 5M cache read.
-Needs: the owner's TRAIN-0 gate passed and a first character LoRA trained (training stays held for assessment only until he says otherwise). Quote his yes here: <orchestrator pastes Rob's answer>.
-Why: the 4-step distill LoRA may wash out a character LoRA's face. musubi rates image-only Wan training as possible at 12 GB.
-Open first: docs/Subsystems/Training/Character_Embedding_Workflow_v2.6.md (TRAIN-0; frozen, do not edit it).
-Design: arms on the low-noise expert: character LoRA with distill off (more steps), distill at 1.0, distill reduced (about 0.6 to 0.8) with the character LoRA at 1.0 to 1.3. Six prompts, two seeds, CONT-6 face scoring, one blind sitting.
-Done looks like: a report naming which setting holds the face, feeding gate 3.
-Risk: medium.
-Own node: no.
-Merge: no PR.
-```
-
-### VIDEO-09B. Face detailer run (report item 9; gate 3)
-
-```
-Work package VIDEO-09B: the face detailer on drifted clips. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 3 to 5M cache read.
-Needs: VIDEO-02 (gate 1) and VIDEO-09A merged. VIDEO-08's LoRA if it exists.
-Design: the CONT-6 clips that failed on identity, detailer off, on, and on with the character LoRA. CONT-6 face scores, timings, one blind sitting for identity and for seams or flicker.
-Done looks like: a report and ratings; with VIDEO-07B and VIDEO-08, a gate 3 verdict.
-Risk: medium.
-Own node: uses VIDEO-09A's.
 Merge: no PR.
 ```
 
