@@ -13,7 +13,6 @@ from src.app.phone_control.sections import MAX_SECTION_BYTES, envelope
 from src.app.review_gateway_protocol import encode_json, utc_now
 from tests.helpers.analytics_catalogue import made_up_catalogue
 
-
 PHONE_FIXTURE = Path(__file__).parents[1] / "phone_e2e" / "analytics_sections.json"
 
 
