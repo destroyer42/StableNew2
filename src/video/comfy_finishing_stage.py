@@ -362,7 +362,9 @@ class ComfyFinishingSteps:
             resolved_outputs = _supersede_clip(resolved_outputs, finished.video_path)
             records["finishing"] = finished.to_dict()
             if (finished.sound or "").startswith("left out"):
-                logger.warning("%s: the sound was %s", Path(finished.video_path).name, finished.sound)
+                logger.warning(
+                    "%s: the sound was %s", Path(finished.video_path).name, finished.sound
+                )
                 self._emit_memory_warning(pipeline, request, (f"The sound was {finished.sound}",))
         if finishing is not None:
             records["native_video_path"] = native
