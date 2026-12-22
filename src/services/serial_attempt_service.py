@@ -108,6 +108,7 @@ class SerialAttemptService:
             AttemptState.RECEIPT_READY: RecoveryAction.VALIDATE_PUBLICATION,
             AttemptState.COMPLETED: RecoveryAction.TERMINAL,
             AttemptState.FAILED: RecoveryAction.TERMINAL,
+            AttemptState.RELEASED: RecoveryAction.TERMINAL,
         }
         return AttemptRecovery(attempt, actions.get(attempt.state, RecoveryAction.ACTION_REQUIRED))
 

@@ -1,4 +1,4 @@
-"""VIDEO-ADAPT-150H: SSH connector to the Mac pilot. Off by default; nothing in the app builds it.
+"""VIDEO-ADAPT-150H: SSH connector to the Mac pilot. Off by default; built per dispatch or read pass.
 
 One ``MacSshForward`` is one Windows OpenSSH process: strict host-key check
 against a pinned known_hosts file, one dedicated key, BatchMode, no agent,
@@ -9,7 +9,8 @@ observations, acknowledgement digests, bounded receipts and frames on stdio.
 Any drop, timeout, oversize or truncation breaks the channel for good: every
 later call holds. It never reconnects and submits at most once.
 
-``python -m src.video.mac_ssh_forward check --settings <file>`` is read-only.
+``python -m src.video.mac_ssh_forward check --settings <file>`` is read-only;
+``key-line`` prints the restricted authorized_keys line and contacts nothing.
 """
 
 from __future__ import annotations
@@ -132,12 +133,36 @@ def ssh_argv(settings: MacSettings, channel: str, ssh: str = SSH_EXE) -> list[st
         "ServerAliveCountMax": "2",
         "LogLevel": "ERROR",
     }
+    remote = _helper_command(settings, ["serve", "--channel", channel])
+    argv = [ssh, "-F", "none", "-T", "-i", settings.key_file, "-p", str(settings.ssh_port)]
+    for key, value in options.items():
+        argv += ["-o", f"{key}={value}"]
+    forward = f"127.0.0.1:{settings.listener_port}:127.0.0.1:{settings.comfy_port}"
+    argv += ["-L", forward, "-l", settings.user, settings.host, shlex.join(remote)]
+    return argv
+
+
+def authorized_key_line(settings: MacSettings, public_key: str) -> str:
+    """The Mac's authorized_keys line: this key can start the helper and open one forward, no more."""
+    parts = public_key.split()
+    if (
+        len(parts) < 2
+        or parts[0] != "ssh-ed25519"
+        or not re.fullmatch(r"[A-Za-z0-9+/=]+", parts[1])
+    ):
+        raise ValueError("Expected an ssh-ed25519 public key")
+    command = shlex.join(_helper_command(settings, ["forced"]))
+    return (
+        f'restrict,port-forwarding,permitopen="127.0.0.1:{settings.comfy_port}",'
+        f'permitlisten="127.0.0.1:1",command="{command}" {parts[0]} {parts[1]} stablenew-pilot'
+    )
+
+
+def _helper_command(settings: MacSettings, start: list[str]) -> list[str]:
     remote = [
         settings.remote_python,
         settings.helper_path,
-        "serve",
-        "--channel",
-        channel,
+        *start,
         "--comfy-root",
         settings.comfy_root,
         "--comfy-port",
@@ -149,12 +174,7 @@ def ssh_argv(settings: MacSettings, channel: str, ssh: str = SSH_EXE) -> list[st
     ]
     for name in settings.inference_processes:
         remote += ["--inference-process", name]
-    argv = [ssh, "-F", "none", "-T", "-i", settings.key_file, "-p", str(settings.ssh_port)]
-    for key, value in options.items():
-        argv += ["-o", f"{key}={value}"]
-    forward = f"127.0.0.1:{settings.listener_port}:127.0.0.1:{settings.comfy_port}"
-    argv += ["-L", forward, "-l", settings.user, settings.host, shlex.join(remote)]
-    return argv
+    return remote
 
 
 class _Pipe:
@@ -517,7 +537,8 @@ def check(
             (obs.pressure == "normal", f"memory pressure is normal (saw {obs.pressure})"),
             (
                 type(obs.available_bytes) is int,
-                f"available unified bytes after reserve: {obs.available_bytes}",
+                f"free memory now: {obs.available_bytes} bytes (macOS 'Pages free' minus your "
+                "reserve; macOS keeps this low on purpose, most of all right after hashing)",
             ),
             (obs.render_idle, "ComfyUI queue is empty"),
             (obs.inference_idle, "no listed local AI model process is running"),
@@ -539,7 +560,7 @@ def check(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Read-only Mac pilot connection check")
-    parser.add_argument("command", choices=["check"])
+    parser.add_argument("command", choices=["check", "key-line"])
     parser.add_argument("--settings", required=True)
     args = parser.parse_args(argv)
     try:
@@ -547,6 +568,14 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, TypeError) as exc:
         print(f"FAIL settings: {exc}")
         return 2
+    if args.command == "key-line":
+        try:
+            public = Path(settings.key_file + ".pub").read_text(encoding="ascii")
+            print(authorized_key_line(settings, public))
+        except (OSError, ValueError) as exc:
+            print(f"FAIL key: {exc}")
+            return 2
+        return 0
     return 0 if check(settings) else 1
 
 

@@ -148,6 +148,7 @@ class SingleNodeJobRunner:
         self.run_callable = run_callable
         self.poll_interval = poll_interval
         self._stop_event = _WakingEvent(self._wake_queue)
+        self._serial_recheck = threading.Event()
         self._worker: threading.Thread | None = None
         # Every worker thread this runner has launched and not yet seen exit. ``_worker`` is only the latest;
         # a worker that decided to retire can still be unwinding when its replacement starts, and the repository
@@ -517,6 +518,24 @@ class SingleNodeJobRunner:
                 return False
             return self._launch_worker("serial_read")
 
+    def recheck_serial(self) -> bool:
+        """Owner's "Check again": one more read pass on the tracked worker. Never submits."""
+        if self.reconcile_serial():
+            return True
+        if self._shutting_down or not self.is_running():
+            return False
+        if self.job_queue.serial_pilot is None or not self.job_queue._serial_attempt_ids:
+            return False
+        self._serial_recheck.set()  # an idle or paused worker loop picks this up
+        self.job_queue._notify_state_listeners()
+        return True
+
+    def _read_serial_attempts(self) -> None:
+        for job_id in self.job_queue._serial_attempt_ids:
+            pending = self.job_queue.get_job(job_id)
+            if pending is not None and not self._shutting_down:
+                self._serial_work(pending, recovery=True)
+
     def _serial_work(self, job: Job, *, recovery: bool = False) -> None:
         from src.services.serial_pilot import awaiting_receipt, settle_serial
 
@@ -554,10 +573,7 @@ class SingleNodeJobRunner:
 
     def _worker_main(self, mode: str, job: Job | None) -> None:
         if mode == "serial_read":
-            for job_id in self.job_queue._serial_attempt_ids:
-                pending = self.job_queue.get_job(job_id)
-                if pending is not None and not self._shutting_down:
-                    self._serial_work(pending, recovery=True)
+            self._read_serial_attempts()
             mode = "once"
         if mode == "recheck_once":
             self._maybe_release_hold(force=True)
@@ -638,6 +654,9 @@ class SingleNodeJobRunner:
     def _worker_loop(self) -> None:
         logger.debug("SingleNodeJobRunner worker loop started")
         while not self._stop_event.is_set():
+            if self._serial_recheck.is_set():
+                self._serial_recheck.clear()
+                self._read_serial_attempts()
             # Check if queue is paused before dequeuing
             if self._is_paused and self._is_paused():
                 self._stop_event.wait(self.poll_interval)

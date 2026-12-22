@@ -23,7 +23,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import PureWindowsPath
 from typing import Any
 
-from src.app.phone_control import refpack
+from src.app.phone_control import pack_settings, refpack
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.pack_variations import MAX_ROW_VARIATIONS, RowVariations, row_variations
 from src.app.phone_control.plan import (
@@ -31,6 +31,7 @@ from src.app.phone_control.plan import (
     CompiledAction,
     ControlContext,
     ControlHandler,
+    Section,
     SectionSource,
 )
 from src.app.phone_control.sections_packs import (
@@ -52,10 +53,13 @@ from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
+from src.prompting.pack_model_settings import not_applied_text
 
 log = logging.getLogger(__name__)
 
 CONTROL = "run_pack"
+#: PMF-2: the gateway feature for the ``pack_settings`` section (an older gateway would refuse its name).
+SETTINGS_FEATURE = "pack_settings"
 SETTINGS_VERSION = 2  # 2: the run's global prompts (PHONE-HELPER-GLOBALS)
 MAX_RUN_ROWS = 200
 #: The image stages a run may switch on or off over the desktop's (txt2img always runs).
@@ -424,7 +428,18 @@ class RunPackHandler(ControlHandler):
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
         if context.host is None:
             return ()
-        return (*section_sources(context), *refpack.section_sources())
+        return (
+            *section_sources(context),
+            *refpack.section_sources(),
+            SectionSource(
+                lambda: (self._settings_section(context),), 60.0, feature=SETTINGS_FEATURE
+            ),
+        )
+
+    def _settings_section(self, context: ControlContext) -> Section:
+        resources = pack_settings.resources_of(context)
+        form = descriptor_set(resources, _policy(context))
+        return Section("pack_settings", pack_settings.settings_body(form, resources, context))
 
     def compile(
         self, context: ControlContext, request: ControlRequest, item: Any, seeds: Any
@@ -458,6 +473,17 @@ class RunPackHandler(ControlHandler):
             if not (key in POLICY and value == "")
         }
         clamped = set(outcome.clamped)
+        plain_record = None  # the first row's job as the desktop and the pack's settings give it
+        if values and "model" not in values:
+            plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,))
+            plain_record = self._compiled(context, plain_run).records[0]
+        named = _named(resources, "model")
+        model = (
+            named[values["model"]] if "model" in values else getattr(plain_record, "base_model", "")
+        )
+        not_applied = pack_settings.not_applied(str(model or ""), values) if values else ()
+        for key in not_applied:  # PMF-2: never sent, never recorded as used
+            values.pop(key, None)
         overrides: dict[str, Any] = {}
         stages: dict[str, bool] = {}
         keep_face_lora: bool | None = None
@@ -513,10 +539,23 @@ class RunPackHandler(ControlHandler):
             )  # one phone admission takes at most this many jobs
         before = _values(records[0])
         if values or stages or words or keep_face_lora is not None:
-            plain_run = PreparePack(command.request_id, pack.info, pack.digest, slots[:1])
-            before = _values(self._compiled(context, plain_run).records[0])
+            if plain_record is None or slots[0] != 0:
+                plain_run = PreparePack(command.request_id, pack.info, pack.digest, slots[:1])
+                plain_record = self._compiled(context, plain_run).records[0]
+            before = _values(plain_record)
         return self._summary(
-            context, pack, rows, edits, variations, values, clamped, before, records, draft, form
+            context,
+            pack,
+            rows,
+            edits,
+            variations,
+            values,
+            clamped,
+            before,
+            records,
+            draft,
+            form,
+            not_applied,
         )
 
     @staticmethod
@@ -544,6 +583,7 @@ class RunPackHandler(ControlHandler):
         records: tuple[NormalizedJobRecord, ...],
         draft: Any,
         form: Mapping[str, Any],
+        not_applied: Sequence[str] = (),
     ) -> CompiledAction:
         from src.image_backends.model_policy_warnings import shown_model_warnings
 
@@ -608,6 +648,8 @@ class RunPackHandler(ControlHandler):
             )
         if owned:
             lines.append(("Set by this model: " + ", ".join(owned) + ".")[:200])
+        if not_applied:
+            lines.append(not_applied_text([_LABELS[key] for key in not_applied])[:200])
         if variations:
             lines.append(
                 f"Your variations in {len(variations)} row{'s' if len(variations) != 1 else ''}, "
@@ -638,7 +680,10 @@ class RunPackHandler(ControlHandler):
             settings_version=SETTINGS_VERSION,
             adjustable=_with_defaults(form, before),
             resolved=resolved,
-            provenance_extra=_run_only(variations),
+            provenance_extra={
+                **_run_only(variations),
+                **({"not_applied": list(not_applied)} if not_applied else {}),
+            },
         )
 
 

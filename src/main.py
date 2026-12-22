@@ -807,6 +807,11 @@ def main() -> None:
 
     start_batch_inbox(app_controller)
 
+    # VIDEO-ADAPT-150I: the Mac pilot is off by default; off builds no connector and contacts nothing.
+    from src.services.mac_pilot_desk import start_mac_pilot
+
+    start_mac_pilot(app_controller)
+
     # QUEUE-API: a local, token-protected endpoint so sessions on this PC can check idle, pause, resume and reorder.
     from src.app.queue_control_api import start_queue_control
 

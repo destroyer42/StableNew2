@@ -1,0 +1,93 @@
+{
+  "about": "PMF-2: which of a pack run's settings each model family uses (model first on the run settings).",
+  "gateway_features": [
+    "pack_settings"
+  ],
+  "sections": {
+    "pack_settings": {}
+  },
+  "definitions": {
+    "section_body_pack_settings": {
+      "description": "PACK-MODEL-FIRST PMF-2: for each model family of the pack_fit section (same ids), the keys of the run_pack setting set it does not use (hidden), the fixed values among them (shown in one line) and the Checkpoint choice ids of that family. Read from the family's model policy only. settings_version is the run_pack set's; a phone page that has another, or no section, shows the whole set. A hidden value is kept on the phone and never sent; the PC leaves out any it gets anyway and says so.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "settings_version",
+        "models"
+      ],
+      "properties": {
+        "settings_version": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "models": {
+          "type": "object",
+          "maxProperties": 12,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "hidden",
+              "fixed",
+              "checkpoints"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "hidden": {
+                "type": "array",
+                "maxItems": 40,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]{1,40}$"
+                }
+              },
+              "fixed": {
+                "type": "array",
+                "maxItems": 40,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "key",
+                    "label",
+                    "value"
+                  ],
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9_]{1,40}$"
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 60
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 40,
+                      "pattern": "^[^\\\\/]*$"
+                    }
+                  }
+                }
+              },
+              "checkpoints": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{16}$"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

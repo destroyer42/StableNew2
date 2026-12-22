@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from contextlib import closing
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
@@ -15,7 +17,12 @@ from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import accepted_warning_keys
 from src.queue.job_model import Job, JobStatus
 from src.queue.serial_attempt import AttemptConflict, AttemptState
-from src.queue.serial_attempt_repository import owns_serial_attempt, read_binding_snapshot
+from src.queue.serial_attempt_repository import (
+    owns_serial_attempt,
+    read_attempt,
+    read_binding_snapshot,
+    release_attempt,
+)
 from src.queue.serial_attempt_runtime import (
     SerialRecoveryAdapters,
     reconcile_serial_attempts,
@@ -24,7 +31,7 @@ from src.queue.serial_attempt_runtime import (
 from src.services.serial_attempt_service import SerialAttemptService
 from src.utils.njr_identity import snapshot_envelope, snapshot_fingerprint
 from src.video.serial_attempt_binding import fixture_output_prefix, fixture_payload
-from src.video.serial_mac_forward import MacApproval, MacDispatchForward, MacLinkHold
+from src.video.serial_mac_forward import MacApproval, MacConnector, MacLinkHold
 from src.video.serial_mac_link import SerialMacLink
 from src.video.serial_preview import (
     CONSENT,
@@ -53,7 +60,9 @@ class SerialPilot:
     pipeline: PipelineRunner
     builder: VideoWorkflowNjrBuilder
     approval: MacApproval
-    forward: MacDispatchForward
+    # A connector is dead for good after any drop or slow answer, so every dispatch and every
+    # later read pass gets a fresh one. Only ``execute`` submits, once per durable attempt.
+    connect: Callable[[], MacConnector]
     staging_root: Path
     output_root: Path
     enabled: bool = False
@@ -62,6 +71,8 @@ class SerialPilot:
     # Bounded: afterwards the attempt stays held for startup recovery or an explicit recheck.
     receipt_wait_seconds: float = 900.0
     receipt_poll_seconds: float = 5.0
+    # Held for one dispatch or read pass, so an owner release never lands in the middle of one.
+    busy: threading.Lock = field(default_factory=threading.Lock, compare=False)
 
     def preview(self) -> SerialPreview:
         if self.enabled is not True:
@@ -102,8 +113,9 @@ class SerialPilot:
                 != identity.njr_fingerprint
             ):
                 raise AttemptConflict("Runner record differs from durable admission")
+            forward = connector
             link = SerialMacLink(
-                service, identity, self.approval, self.forward, enabled=True, clock=self.clock
+                service, identity, self.approval, forward, enabled=True, clock=self.clock
             )
             # Refuse an unreachable Mac or a fence before any attempt exists: the job then
             # fails plainly instead of holding the slot as a PREPARED attempt.
@@ -113,7 +125,7 @@ class SerialPilot:
             service.begin(identity)
             with queue._transition_lock:
                 refresh_serial_projection(queue)
-            link.dispatch(self.forward, graph, PREPARED, stopping=stopping)
+            link.dispatch(forward, graph, PREPARED, stopping=stopping)
             self.recover(queue, job.job_id, stopping, link=link)
             row = queue.repository.get_job_model(job.job_id)
             if row is None or row.status == JobStatus.RUNNING:
@@ -130,7 +142,8 @@ class SerialPilot:
             raise AttemptConflict("Missing frozen pilot job")
         # The runner's token type differs from run_njr's annotation; the serial branch never uses it.
         token = cast(Any, job._cancel_token)
-        self.pipeline.run_njr(job._normalized_record, token, serial_handler=handler)
+        with closing(self.connect()) as connector:
+            self.pipeline.run_njr(job._normalized_record, token, serial_handler=handler)
 
     def recover(
         self,
@@ -154,9 +167,13 @@ class SerialPilot:
         ):
             raise MacLinkHold("Original Mac approval required")
         identity = attempt.identity
-        link = link or SerialMacLink(
-            service, identity, self.approval, self.forward, enabled=True, clock=self.clock
-        )
+        if link is None:
+            with closing(self.connect()) as forward:
+                fresh = SerialMacLink(
+                    service, identity, self.approval, forward, enabled=True, clock=self.clock
+                )
+                self.recover(queue, job_id, stopping, link=fresh)
+            return
         collector = SerialResultCollector(
             PilotResultContract(ack, fixture_output_prefix(job_id, identity.attempt_id)),
             staging_root=self.staging_root,
@@ -192,6 +209,33 @@ def awaiting_receipt(queue: JobQueue, job_id: str) -> bool:
     )
 
 
+def open_mac_jobs(queue: JobQueue) -> list[str]:
+    """Queued or unfinished Mac jobs. They are tied to the approval values they were queued with."""
+    found = set(queue._serial_attempt_ids)
+    for job in queue.list_jobs():
+        extra = getattr(job._normalized_record, "extra_metadata", None) or {}
+        if job.status in (JobStatus.QUEUED, JobStatus.RUNNING) and CONSENT in extra:
+            found.add(job.job_id)
+    return sorted(found)
+
+
+def release_mac_job(queue: JobQueue, job_id: str, *, confirmed: bool) -> None:
+    """The owner checked the Mac: record the attempt as failed and free the queue. No Mac contact."""
+    if confirmed is not True:
+        raise AttemptConflict("Release needs the owner's confirmation")
+    pilot = queue.serial_pilot
+    busy = pilot.busy if isinstance(pilot, SerialPilot) else threading.Lock()
+    if not busy.acquire(blocking=False):
+        raise AttemptConflict("StableNew is talking to the Mac right now. Try again in a moment.")
+    try:
+        with queue.repository.defer_emissions(), queue._transition_lock:
+            release_attempt(queue.repository, read_attempt(queue.repository, job_id))
+            refresh_serial_projection(queue)
+    finally:
+        busy.release()
+    queue._notify_state_listeners()
+
+
 def settle_serial(
     queue: JobQueue, job: Job, stopping: Callable[[], bool], *, recovery: bool = False
 ) -> None:
@@ -200,10 +244,11 @@ def settle_serial(
     try:
         if not isinstance(pilot, SerialPilot) or pilot.enabled is not True:
             raise AttemptConflict("Pilot disabled")
-        if recovery:
-            pilot.recover(queue, job.job_id, stopping)
-        else:
-            pilot.execute(queue, job, stopping)
+        with pilot.busy:
+            if recovery:
+                pilot.recover(queue, job.job_id, stopping)
+            else:
+                pilot.execute(queue, job, stopping)
     except (
         OSError,
         RuntimeError,
