@@ -9,14 +9,12 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
-from typing import Any, Generic, TypeVar
+from typing import Any
 
 from src.queue.job_stamps import read_job_stamps
 
-T = TypeVar("T")
 
-
-class RecentJobs(Generic[T]):
+class RecentJobs[T]:
     """``slim(entry)`` for the newest ``limit`` jobs of ``statuses``, newest first. One cache per use, kept on the
     repository it was read from. The slim value is shared between calls: the caller must not change it."""
 
