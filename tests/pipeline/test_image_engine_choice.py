@@ -20,13 +20,13 @@ from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1
 from src.image_backends.image_backend_types import configured_image_backend_id
 from src.pipeline import image_engine_choice as choice
 from src.pipeline.cli_njr_builder import build_cli_njr
+from src.pipeline.image_admission import require_image_admission
 from src.pipeline.image_engine_choice import (
     BASE,
     ENGINE_CHOICE_KEY,
     PROVEN_ON_COMFYUI,
     ProvenFeature,
 )
-from src.pipeline.image_admission import require_image_admission
 from src.pipeline.job_builder_v2 import JobBuilderV2
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.njr_compiler import NjrDerivation, derive_njr, with_automatic_engine
