@@ -395,9 +395,7 @@ class PipelineController(CorePipelineController):
                 njrs = self._build_njrs_from_pack_bundle(entries, request.global_policy)
                 if njrs:
                     _logger.debug(
-                        "Built %d preview jobs from %d prompt pack entries",
-                        len(njrs),
-                        len(request.pack_entries),
+                        "Built %d preview jobs from %d pack entries", len(njrs), pack_entry_count
                     )
                     self._record_preview_build_timing(
                         source=source,
@@ -434,6 +432,7 @@ class PipelineController(CorePipelineController):
                 pack_entry_count=pack_entry_count,
                 error=str(exc),
             )
+            _logger.exception("Failed to build preview jobs")
             return preview_failed(request, exc)
 
     def get_preview_jobs(self) -> list[NormalizedJobRecord]:

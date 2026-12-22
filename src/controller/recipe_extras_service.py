@@ -6,7 +6,6 @@ One lookup serves Add to Job, a Packs x Models batch and a phone pack run. The f
 
 from __future__ import annotations
 
-import logging
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -16,8 +15,6 @@ from typing import Any
 from src.controller.global_prompt_policy_service import overlay_current_policy
 from src.generation_profiles.extras import RecipeExtras, RecipeExtrasError
 from src.pipeline.recipe_extras import AppliedRecipe, RecipeExtrasLookup
-
-logger = logging.getLogger(__name__)
 
 #: One scan serves a whole batch or a burst of Previews; a file that goes missing is noticed on the next one.
 _SCAN_SECONDS = 30.0
@@ -184,7 +181,6 @@ def preview_failed(request: Any, error: Exception) -> list[Any]:
 
     if isinstance(error, RecipeExtrasError) and "recipe_extras" in dict(request.global_policy):
         raise error
-    logger.error("Failed to build preview jobs", exc_info=error)
     return []
 
 
