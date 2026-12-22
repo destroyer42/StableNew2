@@ -116,6 +116,29 @@ def test_the_service_runs_unprivileged_and_restarts() -> None:
     assert "/opt/review-gateway/current/venv/bin/python" in unit
 
 
+def test_the_service_has_only_restrictions_an_unprivileged_container_can_apply() -> None:
+    lines = read("review-gateway.service").splitlines()
+    settings = [line.partition("=")[::2] for line in lines if "=" in line and line[0] != "#"]
+
+    for expected in (
+        ("RestrictNamespaces", "yes"),
+        ("SystemCallArchitectures", "native"),
+        ("SystemCallErrorNumber", "EPERM"),
+        ("LimitCORE", "0"),
+    ):
+        assert expected in settings
+    # The allow list comes first: the first line decides whether the filter allows or refuses.
+    filters = [value for name, value in settings if name == "SystemCallFilter"]
+    assert filters == ["@system-service", "~@privileged @resources"]
+    # Each of these needs a mount or another namespace, which stops the unit from starting there.
+    names = {name for name, _value in settings}
+    assert not names & {
+        "ProtectSystem", "ProtectHome", "PrivateTmp", "PrivateDevices", "ReadWritePaths",
+        "ProtectKernelTunables", "ProtectKernelModules", "ProtectKernelLogs", "ProtectControlGroups",
+        "ProtectProc", "ProtectHostname", "ProtectClock", "PrivateUsers", "PrivateNetwork",
+    }  # fmt: skip
+
+
 def position(script: str, fragment: str) -> int:
     assert fragment in script, fragment
     return script.index(fragment)

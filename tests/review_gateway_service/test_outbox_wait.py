@@ -11,7 +11,7 @@ import time
 import uuid
 
 import pytest
-from review_gateway.wakeups import OUTBOX_WAIT_MAX, Wakeup, wait_seconds
+from review_gateway.wakeups import ANSWER_WAITERS_PER_DEVICE, OUTBOX_WAIT_MAX, Wakeup, wait_seconds
 
 from tests.review_gateway_service.test_actions import prepare
 
@@ -143,6 +143,26 @@ def test_an_answered_request_is_read_at_once_even_with_a_wait(queue_rig) -> None
     began = time.monotonic()
     assert rig.phone.get(f"/api/actions/{record_id}?wait=10").json()["state"] == "applied"
     assert time.monotonic() - began < 1.0
+
+
+def test_a_phone_with_its_share_of_waits_is_answered_at_once_and_another_is_held(queue_rig) -> None:
+    rig = queue_rig
+    record_id = prepare(rig, rig.item).json()["record_id"]
+    places = rig.gateway.store.answer_places
+    for _ in range(ANSWER_WAITERS_PER_DEVICE):
+        assert places.enter(rig.device)
+    began = time.monotonic()
+    answer = rig.phone.get(f"/api/actions/{record_id}?wait=10")
+    assert (answer.status_code, answer.json()["state"]) == (200, "pending")
+    assert time.monotonic() - began < 1.0
+
+    second = rig.new_phone()
+    rig.pair(second, code="M7RX3N9D", scopes=("review", "queue"))
+    other = prepare(rig, rig.item, key=uuid.uuid4().hex, phone=second).json()["record_id"]
+    began = time.monotonic()
+    assert second.get(f"/api/actions/{other}?wait=0.5").json()["state"] == "pending"
+    assert time.monotonic() - began >= 0.4
+    assert places.taken == ANSWER_WAITERS_PER_DEVICE  # its place came back
 
 
 def test_a_stop_releases_held_reads(queue_rig) -> None:
