@@ -75,7 +75,7 @@ def cancel_current_job(service: JobService, *, return_to_queue: bool) -> Any:
 
     def signal_runner(job_id: str | None = None) -> None:
         """Name the job, so a signal that arrives late cannot stop the next one."""
-        cancel = service.runner.cancel_current
+        cancel: Any = service.runner.cancel_current
         if job_id is not None and "job_id" in inspect.signature(cancel).parameters:
             cancel(return_to_queue=return_to_queue, job_id=job_id)
             return
