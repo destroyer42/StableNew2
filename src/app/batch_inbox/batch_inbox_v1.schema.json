@@ -117,7 +117,42 @@
             "motion_profile": {"$ref": "#/$defs/choice"},
             "camera_preset": {"$ref": "#/$defs/choice"},
             "camera_strength": {"type": "number", "minimum": 0, "maximum": 1},
-            "smooth": {"type": "boolean"},
+            "smooth": {
+              "oneOf": [
+                {"type": "boolean"},
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "method": {"enum": ["rife", "film"]},
+                    "factor": {"enum": [2, 4]}
+                  }
+                }
+              ]
+            },
+            "loras": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 2,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["helper"],
+                "properties": {
+                  "helper": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"},
+                  "high": {"type": "number", "minimum": 0, "maximum": 1},
+                  "low": {"type": "number", "minimum": 0, "maximum": 1}
+                }
+              }
+            },
+            "seedvr2": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "factor": {"const": 2}
+              }
+            },
             "end_anchor_path": {"$ref": "#/$defs/path"},
             "mid_anchor_paths": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/path"}},
             "pose_video_path": {"$ref": "#/$defs/path"},

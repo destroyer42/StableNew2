@@ -41,6 +41,9 @@ from src.pipeline.policy_warnings import (
     with_provenance_metadata,
 )
 from src.queue.batch_membership import VERSIONED_DESCRIPTOR_KEY, build_inbox_descriptor
+from src.video.clip_finishing import FINISHING_KEY, UPSCALE_SEEDVR2
+from src.video.video_interpolation import RIFE_METHOD
+from src.video.wan_helper_loras import HELPER_LORAS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -215,6 +218,17 @@ def plan_batch(
 _VIDEO_FORM_KEYS = {"frames": "frame_count"}
 
 
+def _interpolation_form(value: Any) -> dict[str, Any]:
+    """``smooth`` as the form's ``interpolation`` block: a bool as before, or an object naming method and factor."""
+
+    if not isinstance(value, Mapping):
+        return {"enabled": bool(value)}
+    block: dict[str, Any] = {"enabled": True, "method": value.get("method", RIFE_METHOD)}
+    if "factor" in value:
+        block["multiplier"] = value["factor"]
+    return block
+
+
 def video_form(intent: VideoWorkflowIntent) -> dict[str, Any]:
     """The Video Workflow form an operator would fill for ``intent``.
 
@@ -231,7 +245,12 @@ def video_form(intent: VideoWorkflowIntent) -> dict[str, Any]:
     }
     for key, value in dict(intent.fields).items():
         if key == "smooth":
-            form["interpolation"] = {"enabled": bool(value)}
+            form["interpolation"] = _interpolation_form(value)
+        elif key == "loras":
+            form[HELPER_LORAS_KEY] = [dict(slot) for slot in value]
+        elif key == "seedvr2":
+            if value["enabled"]:
+                form[FINISHING_KEY] = {"upscale": True, "upscale_method": UPSCALE_SEEDVR2}
         elif key == "mid_anchor_paths":
             form[key] = list(value or ())
         else:
