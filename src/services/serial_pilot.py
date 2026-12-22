@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
 from src.pipeline.job_models_v2 import NormalizedJobRecord
@@ -58,6 +58,10 @@ class SerialPilot:
     output_root: Path
     enabled: bool = False
     clock: Callable[[], float] = time.monotonic
+    # The worker re-reads an acknowledged receipt while the Mac renders (about 41 s or more).
+    # Bounded: afterwards the attempt stays held for startup recovery or an explicit recheck.
+    receipt_wait_seconds: float = 900.0
+    receipt_poll_seconds: float = 5.0
 
     def preview(self) -> SerialPreview:
         if self.enabled is not True:
@@ -101,6 +105,11 @@ class SerialPilot:
             link = SerialMacLink(
                 service, identity, self.approval, self.forward, enabled=True, clock=self.clock
             )
+            # Refuse an unreachable Mac or a fence before any attempt exists: the job then
+            # fails plainly instead of holding the slot as a PREPARED attempt.
+            link.preflight()
+            if stopping():
+                raise MacLinkHold("Dispatch fenced")
             service.begin(identity)
             with queue._transition_lock:
                 refresh_serial_projection(queue)
@@ -119,7 +128,9 @@ class SerialPilot:
 
         if job._normalized_record is None:
             raise AttemptConflict("Missing frozen pilot job")
-        self.pipeline.run_njr(job._normalized_record, job._cancel_token, serial_handler=handler)
+        # The runner's token type differs from run_njr's annotation; the serial branch never uses it.
+        token = cast(Any, job._cancel_token)
+        self.pipeline.run_njr(job._normalized_record, token, serial_handler=handler)
 
     def recover(
         self,
@@ -165,6 +176,22 @@ class SerialPilot:
         reconcile_serial_attempts(queue, adapters)
 
 
+def awaiting_receipt(queue: JobQueue, job_id: str) -> bool:
+    """True while an acknowledged attempt still needs a receipt or publication. Read-only."""
+    try:
+        attempt = (
+            SerialAttemptService(queue.repository, authorized_target_id=TARGET, enabled=True)
+            .recovery(job_id)
+            .attempt
+        )
+    except (AttemptConflict, OSError, TypeError, ValueError, sqlite3.Error):
+        return False
+    return attempt.acknowledgement is not None and attempt.state in (
+        AttemptState.ACKNOWLEDGED,
+        AttemptState.RECEIPT_READY,
+    )
+
+
 def settle_serial(
     queue: JobQueue, job: Job, stopping: Callable[[], bool], *, recovery: bool = False
 ) -> None:
@@ -177,7 +204,7 @@ def settle_serial(
             pilot.recover(queue, job.job_id, stopping)
         else:
             pilot.execute(queue, job, stopping)
-    except (OSError, RuntimeError, ValueError, TypeError, EOFError, sqlite3.Error):
+    except Exception:  # noqa: BLE001 - the ownership boundary contains every failure
         # Do not include remote text, paths or payloads in the log or History.
         if not recovery and not owns_serial_attempt(queue.repository, job.job_id):
             queue.publish_result(
@@ -185,7 +212,7 @@ def settle_serial(
                 status=JobStatus.FAILED,
                 result={"success": False},
                 stage_checkpoints=[],
-                error_message="Synthetic Mac admission changed before dispatch",
+                error_message="Mac pilot unavailable before dispatch",
             )
         else:
             logger.warning("Serial attempt %s remains held for reconciliation", job.job_id)

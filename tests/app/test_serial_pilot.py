@@ -86,6 +86,7 @@ def stack(tmp_path, monkeypatch):
         output,
         enabled=True,
         clock=lambda: forward.now,
+        receipt_wait_seconds=0.0,  # one read per pass; the re-read test opts in
     )
     opened = []
     exports = []
@@ -227,6 +228,51 @@ def test_late_receipt_reopens_only_original_target(stack, tmp_path):
     assert len(s.forward.posts) == len(s.exports) == 1
 
 
+def test_worker_rereads_receipt_while_mac_renders(stack, tmp_path):
+    s = stack
+    s.runner.stop()
+    s.repo.close()
+    pilot = replace(s.pilot, receipt_wait_seconds=10.0, receipt_poll_seconds=0.01)
+    service = s.open(pilot)
+    s.forward.reply = "pending"
+    reads = []
+    real = s.forward.open_read
+
+    def open_read(channel_id, prompt_id, *, frame, limit, deadline):
+        if frame is None:
+            reads.append(prompt_id)
+            if len(reads) == 3:
+                s.forward.raw = None  # the render finished
+        return real(channel_id, prompt_id, frame=frame, limit=limit, deadline=deadline)
+
+    s.forward.open_read = open_read
+    assert pilot.queue_preview(service, s.preview, confirmed=True) == [s.job_id]
+    assert service.run_next_now()
+    join(service.runner)
+    assert len(reads) >= 3 and len(s.forward.posts) == len(s.exports) == 1
+    assert service.queue.get_job(s.job_id).status == JobStatus.COMPLETED
+    assert sum(e.status == JobStatus.COMPLETED for e in s.history) == 1
+    assert not s.local
+    service.queue.submit(pilot_job(tmp_path, "local", None))
+    assert service.queue.claim_next_job().job_id == "local"
+
+
+def test_receipt_wait_is_bounded_and_keeps_the_slot(stack, tmp_path):
+    s = stack
+    s.runner.stop()
+    s.repo.close()
+    pilot = replace(s.pilot, receipt_wait_seconds=0.2, receipt_poll_seconds=0.01)
+    service = s.open(pilot)
+    s.forward.reply = "pending"
+    assert pilot.queue_preview(service, s.preview, confirmed=True) == [s.job_id]
+    assert service.run_next_now()
+    join(service.runner)
+    assert len(s.forward.calls) > 1 and len(s.forward.posts) == 1
+    assert service.queue.get_job(s.job_id).status == JobStatus.RUNNING
+    service.queue.submit(pilot_job(tmp_path, "local", None))
+    assert service.queue.claim_next_job() is None
+
+
 def test_shutdown_waits_and_cancel_cannot_requeue_or_interrupt(stack):
     s = stack
     s.forward.release.clear()
@@ -270,8 +316,12 @@ def test_mac_busy_and_windows_holds(stack):
     assert not s.queue.is_job_held_by_webui(s.job_id)
     assert s.service.run_next_now()
     join(s.runner)
-    assert read_attempt(s.repo, s.job_id).state == AttemptState.PREPARED
+    # A busy Mac refuses before any attempt exists: no POST, plain failure, slot released.
+    row = s.repo.get_job_model(s.job_id)
+    assert row.status == JobStatus.FAILED and row.execution_metadata.serial_attempt is None
     assert not s.forward.posts and not s.local
+    assert s.repo.get_setting("schema_version") == 1
+    assert not s.queue._serial_attempt_ids
 
 
 def test_ui_dispatches_only_confirmation_and_result_on_ui(stack):

@@ -153,14 +153,18 @@ class SerialMacLink:
         if attempt.identity != identity or attempt.state != AttemptState.PREPARED:
             raise MacLinkHold("Expected the prepared Mac attempt")
         self.preflight()
-        if stopping():
-            raise MacLinkHold("Dispatch fenced")
-        unknown = self._service.record_dispatch_intent(attempt)
+        # Everything that can refuse without a POST runs before the durable intent, so a
+        # fence, a lost observation or a stale proof leaves the attempt PREPARED, never UNKNOWN.
         start = self._clock()
-        proof = self._observe(start)
+        try:
+            proof = self._observe(start)
+        except (OSError, ValueError, TypeError, EOFError):
+            raise MacLinkHold("Mac observation unavailable") from None
         deadline = start + OBSERVATION_SECONDS
         if stopping() or self._clock() >= deadline:
             raise MacLinkHold("Dispatch fenced or stale")
+        unknown = self._service.record_dispatch_intent(attempt)
+        # After the intent only the transport can fail; its outcome is UNKNOWN by design.
         raw = forward.submit(proof.channel_id, graph=graph, prepared=prepared, deadline=deadline)
         # The channel must still be authenticated. A submitted render can now be busy.
         if type(raw) is not bytes or not 0 < len(raw) <= 1024 or self._clock() >= deadline:
