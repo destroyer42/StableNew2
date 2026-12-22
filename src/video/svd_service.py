@@ -13,6 +13,7 @@ from typing import Any
 from PIL import Image
 
 from src.controller.runtime_state import CancellationError, CancelToken
+from src.utils import disk_floor
 from src.video.svd_config import SVDInferenceConfig
 from src.video.svd_errors import (
     SVDInferenceError,
@@ -399,6 +400,10 @@ class SVDService:
                 return self._initialize_pipeline_device(pipeline, torch=torch, config=config)
 
         # Reaching the remote load is an explicit opt-in through local_files_only=False.
+        if reason := disk_floor.refusal(cache_dir):
+            if local_error is not None:
+                reason = f"{reason} The cached copy failed to load: {local_error}"
+            raise SVDModelLoadError(reason)
         try:
             pipeline = pipeline_cls.from_pretrained(
                 config.model_id,

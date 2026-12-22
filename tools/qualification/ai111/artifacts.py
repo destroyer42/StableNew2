@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 from urllib.parse import urlparse
 
+from src.utils import disk_floor
 from tools.qualification.ai111 import plan as plan_module
 
 ALLOWED_HOSTS = frozenset({"huggingface.co", "github.com"})
@@ -32,7 +33,6 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MUTABLE = ("/main/", "/master/", "/latest/", "/HEAD/", "refs/heads")
 #: ``general.file_type`` values for the quantisations this plan covers (llama.cpp's LLAMA_FTYPE enumeration).
 FILE_TYPE = {"Q8_0": 7, "Q4_K_M": 15, "Q5_K_M": 17}
-FREE_SPACE_MARGIN = 2 * 1024**3
 _CHUNK = 1024 * 1024
 
 
@@ -334,8 +334,8 @@ def stage(
             "path": str(final),
         }
     resume = partial.stat().st_size if partial.exists() else 0
-    if free_of(dest_dir) < (artifact.bytes - resume) + FREE_SPACE_MARGIN:
-        return {**record, "result": "refused", "reason": "not enough free disk space"}
+    if reason := disk_floor.refusal(dest_dir, artifact.bytes - resume, free_bytes=free_bytes):
+        return {**record, "result": "refused", "reason": reason}
     try:
         record["transfer"] = fetch(artifact.url, partial, resume, artifact.bytes)
     except Exception as exc:  # noqa: BLE001 - recorded; the partial file is kept for a resume, never staged

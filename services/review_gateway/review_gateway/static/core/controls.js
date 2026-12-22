@@ -52,7 +52,7 @@ function row(spec, field, resolved) {
   const name = spec.unit ? `${spec.label} (${spec.unit})` : spec.label;
   const hint = hintLine(spec, resolved);
   const tick = field.inputs[0].type === "checkbox"; // a label, so that its words tick it too
-  return el(tick ? "label" : "div", { class: "setting" }, [
+  return el(tick ? "label" : "div", { class: "setting", hook: `core.setting.${spec.key}` }, [
     el("span", { class: "setting-name", text: name }),
     ...field.inputs,
     hint ? el("p", { class: "muted", text: hint }) : null,
@@ -99,7 +99,7 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
       fields.map(({ spec, field }) => [spec.key, field.read()]).filter(([, value]) => value !== undefined),
     );
   const unticked = () => fields.filter(({ field }) => field.unticked?.()).map(({ spec }) => spec.label);
-  const summary = el("summary", {});
+  const summary = el("summary", { hook: "core.adjust" });
   const count = () => {
     const used = Object.keys(read()).length;
     summary.textContent = used ? `Adjust options (${used} changed)` : "Adjust options";
