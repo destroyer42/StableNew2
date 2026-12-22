@@ -1,7 +1,7 @@
 // PHONE-UX-18C: Create > Recent: what this phone asked the PC to make, newest first, each to run again with changes.
 // The gateway lists only what still waits for the PC, so the phone keeps its own short list: a pack run when the PC
 // admits it (or it is queued for later), and a picture's request when its "Queue" is sent. A request is listed, not
-// its result. A clip request (make, continue, again; one or many) is listed when the PC admits it ("flow:admitted"),
+// its result. A clip request (make, continue, again; one or many) and each fix of a batch is listed when the PC admits it ("flow:admitted"),
 // or when it is queued for later.
 
 import { actionLabel, refreshSection } from "../../core/catalog.js";
