@@ -69,7 +69,6 @@
       "Bash(git -C * reflog expire *)",
       "Bash(git -C * reflog delete *)",
       "Bash(gh pr merge *--admin*)",
-      "Bash(gh pr merge *--auto*)",
       "PowerShell(git push --force*)",
       "PowerShell(git push * --force*)",
       "PowerShell(git push -f)",
@@ -136,8 +135,7 @@
       "PowerShell(git -C * filter-repo *)",
       "PowerShell(git -C * reflog expire *)",
       "PowerShell(git -C * reflog delete *)",
-      "PowerShell(gh pr merge *--admin*)",
-      "PowerShell(gh pr merge *--auto*)"
+      "PowerShell(gh pr merge *--admin*)"
     ]
   },
   "hooks": {

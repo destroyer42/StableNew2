@@ -27,6 +27,6 @@ already-green exact-SHA evidence while relevant source is unchanged.
 
 Merge, push, GPU runs and protected actions: `AGENTS.md` section 5 is the one current rule (owner's standing merge
 authority 2026-12-05 and 2026-12-18, standing GPU authority 2026-12-07 and 2026-12-18). Permissions in local settings are
-capability only. Never force-push, push to `main`, or use `--admin`, `--auto` or `[skip ci]`.
+capability only. Never force-push, push to `main`, or use `--admin` or `[skip ci]`; auto-merge only as that section says.
 
 Completion reports follow `AGENTS.md` section 8.
