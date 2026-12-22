@@ -93,7 +93,7 @@ def decide_all(phone: Any, count: int) -> None:
 
 
 def arrived(gateway: Any) -> Counter[str]:
-    return Counter(record["item"]["library_id"] for record in decisions(gateway.outbox()))
+    return Counter(record["target"]["library_id"] for record in decisions(gateway.outbox()))
 
 
 def test_a_downloaded_run_is_decided_with_no_signal_and_every_decision_arrives_once(
