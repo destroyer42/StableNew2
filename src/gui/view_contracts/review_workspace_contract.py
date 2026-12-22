@@ -36,11 +36,14 @@ from src.review.archive import (
 )
 from src.review.review_evidence import (
     DISPOSITION_CLEARED,
+    DISPOSITION_HOLD,
     IDENTITY_CHANGED,
+    REVIEW_LANE,
     VERDICT_DEFECTS,
     VERDICT_NO_DEFECT,
     EvidenceIndex,
     file_sha256,
+    lookup_disposition,
 )
 from src.review.review_lineage import (
     LineageResult,
@@ -72,6 +75,8 @@ STATE_LABELS: dict[ItemState, str] = {
     ItemState.RETURNED: "Returned",
     ItemState.CHANGED: "Changed since reviewed",
 }
+#: What is said of an image that waits in a lane without a decision (the lane view's and the phone's words).
+NOT_DECIDED = "not decided"
 #: States that still need an operator decision (what "advance to the next undecided image" looks for).
 UNDECIDED = frozenset({ItemState.TO_REVIEW, ItemState.RETURNED, ItemState.CHANGED})
 REWORK_STATES = frozenset(
@@ -130,7 +135,16 @@ class ReviewItem:
         return self.path.name
 
 
-_DECISION_WORDS = {"retain": "Retain", "discard": "Discard", "rework": "Re-work"}
+_DECISION_WORDS = {
+    "retain": "Retain",
+    "discard": "Discard",
+    "rework": "Re-work",
+    DISPOSITION_HOLD: "Hold",
+}
+
+
+class AlreadyDecidedError(OSError):
+    """A hold was asked for an image that was decided elsewhere (the phone) since it was read."""
 
 
 def undo_decision_text(name: str, undone: str, restored: str) -> str:
@@ -189,6 +203,9 @@ class ItemFacts:
     location: str = ""
     #: Archive copies kept for this path besides the one in use (an older file discarded from the same path).
     other_archived: int = 0
+    #: The lane an undecided image waits in (``review_lane`` of its ``hold`` row); ``None`` when it is not held. A
+    #: hold is not a decision, so ``disposition`` stays empty.
+    hold: Mapping[str, Any] | None = None
 
 
 LOC_IN_PLACE = "in_place"
@@ -245,6 +262,8 @@ class LastDecision:
     path: Path
     disposition: str
     reasons: tuple[str, ...]
+    #: The lane id, for a hold only.
+    lane: str = ""
 
 
 @dataclass(frozen=True)
@@ -255,6 +274,34 @@ class UndoEntry:
     job_id: str
     previous: str
     previous_identity: str
+    #: The hold this decision replaced, so Undo puts the image back in its lane.
+    previous_hold: Mapping[str, Any] | None = None
+
+
+def _decided_facts(
+    facts: ItemFacts, disposition: str, metadata: Mapping[str, Any] | None
+) -> ItemFacts:
+    """``facts`` once ``disposition`` is recorded; a hold and the clearing row leave the image undecided."""
+
+    lane = (metadata or {}).get(REVIEW_LANE) if disposition == DISPOSITION_HOLD else None
+    return replace(
+        facts,
+        disposition="" if disposition in (DISPOSITION_CLEARED, DISPOSITION_HOLD) else disposition,
+        identity="digest",
+        loaded=True,
+        decided_at=_utc_now(),
+        hold=lane,
+    )
+
+
+def _held_lane(index: EvidenceIndex, path: Path, digest: str) -> Mapping[str, Any] | None:
+    found = index.disposition_evidence(path, digest or None)
+    if found.row is None or found.identity == IDENTITY_CHANGED:
+        return None
+    metadata = found.row["metadata"]
+    lane = metadata.get(REVIEW_LANE)
+    held = metadata.get("review_disposition") == DISPOSITION_HOLD and isinstance(lane, dict)
+    return lane if held else None
 
 
 def derive_state(facts: ItemFacts, *, returned: bool = False) -> ItemState:
@@ -390,6 +437,7 @@ def _facts_for(
             inspection=inspection.verdict,
             location=read.location,
             other_archived=_other_archived(path, read, output_root),
+            hold=_held_lane(index, path, digest),
         ),
         digest,
     )
@@ -513,7 +561,9 @@ class ReviewWorkspaceSession:
         output_root: Callable[[], Path | None] = lambda: None,
         archive: Callable[[Path, str], ArchiveOutcome] | None = None,
         restore: Callable[[Path, str, bool], ArchiveOutcome] | None = None,
+        lane_label: Callable[[str], str] = str,
     ) -> None:
+        self._lane_label = lane_label
         self._runner = runner
         self._records_path = records_path
         self._repository = repository
@@ -543,6 +593,7 @@ class ReviewWorkspaceSession:
         self._rated: dict[str, int] = {}
         self._inspected: dict[str, int] = {}
         self._pending: dict[str, str] = {}
+        self._pending_metadata: dict[str, Mapping[str, Any]] = {}
         self._undo: list[UndoEntry] = []
         #: By key: the reasons on the image's current row, and where its last move put the file.
         self._reasons: dict[str, tuple[str, ...]] = {}
@@ -581,6 +632,7 @@ class ReviewWorkspaceSession:
         self._folder = Path(folder) if folder is not None else None
         self.archive_notes, self.restore_offer = {}, None
         self._pending, self._undo, self.message = {}, [], ""
+        self._pending_metadata = {}
         self._reasons, self._moved_to = {}, {}
         self._decided, self._rated, self._inspected = {}, {}, {}
         self._cache.clear()
@@ -640,13 +692,7 @@ class ReviewWorkspaceSession:
         facts = self.facts.get(key, ItemFacts())
         pending = self._pending.get(key)
         if pending is not None:
-            facts = replace(
-                facts,
-                disposition="" if pending == DISPOSITION_CLEARED else pending,
-                identity="digest",
-                loaded=True,
-                decided_at=_utc_now(),
-            )
+            facts = _decided_facts(facts, pending, self._pending_metadata.get(key))
         return facts
 
     def state_of(self, key: str) -> ItemState:
@@ -726,7 +772,14 @@ class ReviewWorkspaceSession:
             if facts.inspection in INSPECTION_LABELS
             else ""
         )
-        return f"[{label}] {item.name}{place}{rating}{inspected}"
+        return f"[{label}] {item.name}{self._held_text(facts)}{place}{rating}{inspected}"
+
+    def _held_text(self, facts: ItemFacts) -> str:
+        """The lane view's and the phone's words for a held image; nothing for any other."""
+
+        if facts.hold is None or facts.identity == IDENTITY_CHANGED:
+            return ""
+        return f" · {self._lane_label(str(facts.hold.get('id') or ''))} · {NOT_DECIDED}"
 
     def archive_line(self, key: str | None) -> str:
         """What to tell the operator about one image's archive: where the file is, why not moved, other copies."""
@@ -898,6 +951,7 @@ class ReviewWorkspaceSession:
                         identity=local.identity,
                         decided_at=local.decided_at,
                         location=local.location or value.location,
+                        hold=local.hold,
                     )
                 if self._rated.get(key, 0) > began:
                     value = replace(value, rating=local.rating)
@@ -918,6 +972,16 @@ class ReviewWorkspaceSession:
             return ActionState(False, "Select an image first.")
         if key in self._pending:
             return ActionState(False, "The previous decision for this image is still being saved.")
+        if disposition == DISPOSITION_HOLD:
+            if self.state_of(item.key) not in UNDECIDED:
+                return ActionState(
+                    False, f"{item.name} is already decided; undo that first to hold it."
+                )
+            return ActionState(
+                True,
+                f"Hold {item.name} undecided: it waits in a lane (Later, or the one it is in) and still needs a "
+                "decision, here or on the phone. The file is never changed.",
+            )
         if disposition == "discard" and self._archive is not None:
             return ActionState(
                 True,
@@ -1035,6 +1099,7 @@ class ReviewWorkspaceSession:
         push_undo: bool,
         use_alternative: bool = False,
         retry: UndoEntry | None = None,
+        metadata: Mapping[str, Any] | None = None,
     ) -> None:
         self._run_writes(
             [
@@ -1045,6 +1110,7 @@ class ReviewWorkspaceSession:
                     push_undo=push_undo,
                     use_alternative=use_alternative,
                     retry=retry,
+                    metadata=metadata,
                 )
             ]
         )
@@ -1108,13 +1174,17 @@ class ReviewWorkspaceSession:
             return given(path, digest, job_id, value)
 
         self._pending[item.key] = disposition
+        self._pending_metadata[item.key] = extra
         self._changed()
         digest, job_id = before.digest, before.job_id
         archive = self._archive if move else None
         restore = self._restore if move else None
         was_discarded = before.disposition == "discard"
+        records = self._records_path()
 
         def work() -> _WriteResult:
+            if disposition == DISPOSITION_HOLD and push_undo:
+                self._refuse_decided(records, item.path, before)
             if disposition == "discard":
                 write(item.path, digest, job_id, disposition)
                 outcome = archive(item.path, digest) if archive is not None else None
@@ -1145,12 +1215,7 @@ class ReviewWorkspaceSession:
                 else current.location
             )
             self.facts[item.key] = replace(
-                current,
-                disposition="" if disposition == DISPOSITION_CLEARED else disposition,
-                identity="digest",
-                loaded=True,
-                decided_at=_utc_now(),
-                location=location,
+                _decided_facts(current, disposition, extra), location=location
             )
             self._reasons[item.key] = tuple(extra.get("review_reasons") or ())
             if outcome is not None and outcome.moved and outcome.target is not None:
@@ -1160,7 +1225,13 @@ class ReviewWorkspaceSession:
             if push_undo:
                 self._undo.append(
                     UndoEntry(
-                        item.key, item.path, digest, job_id, before.disposition, before.identity
+                        item.key,
+                        item.path,
+                        digest,
+                        job_id,
+                        before.disposition,
+                        before.identity,
+                        before.hold,
                     )
                 )
             if (
@@ -1180,8 +1251,24 @@ class ReviewWorkspaceSession:
             if retry is not None:
                 self._undo.append(retry)
             self._say(f"The decision for {item.name} was not saved: {error}")
+            if isinstance(error, AlreadyDecidedError):
+                self.refresh()  # show what was decided meanwhile
 
         return _WritePlan(work, done, failed)
+
+    @staticmethod
+    def _refuse_decided(records: Path | None, path: Path, before: ItemFacts) -> None:
+        """On the worker: a hold never replaces a decision that arrived since the image was read."""
+
+        if records is None:
+            return
+        found = lookup_disposition(records, path, before.digest or file_sha256(path))
+        if (
+            found.disposition
+            and found.identity != IDENTITY_CHANGED
+            and found.disposition != before.disposition
+        ):
+            raise AlreadyDecidedError("it was decided meanwhile.")
 
     def _location_after(
         self,
@@ -1237,10 +1324,12 @@ class ReviewWorkspaceSession:
         item = self.item(key)
         if item is None:
             return None
+        facts = self.facts_of(key)
         return LastDecision(
             self._moved_to.get(key, item.path),
-            self.facts_of(key).disposition,
+            facts.disposition if facts.hold is None else DISPOSITION_HOLD,
             self._reasons.get(key, ()),
+            self._lane_label(str(facts.hold.get("id") or "")) if facts.hold is not None else "",
         )
 
     def undo(self) -> bool:
@@ -1254,10 +1343,19 @@ class ReviewWorkspaceSession:
         if item is None or entry.key in self._pending:
             self._say("The decision cannot be undone right now.")
             return False
-        restored = entry.previous or DISPOSITION_CLEARED
+        previous = entry.previous or (DISPOSITION_HOLD if entry.previous_hold is not None else "")
+        lane = {REVIEW_LANE: dict(entry.previous_hold)} if entry.previous_hold is not None else None
         before = self.facts_of(entry.key)
-        self._submit_write(item, before, restored, push_undo=False, retry=entry)
-        self._say(undo_decision_text(item.name, before.disposition, entry.previous))
+        undone = before.disposition if before.hold is None else DISPOSITION_HOLD
+        self._submit_write(
+            item,
+            before,
+            previous or DISPOSITION_CLEARED,
+            push_undo=False,
+            retry=entry,
+            metadata=lane,
+        )
+        self._say(undo_decision_text(item.name, undone, previous))
         return True
 
     def note_rating(self, key: str, rating: int | None) -> None:

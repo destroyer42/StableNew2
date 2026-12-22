@@ -91,6 +91,7 @@ from src.review.effective_prompt import (
 from src.review.improvement_evidence import ImprovementPair
 from src.review.review_desk_lanes import delete_metadata, keep_metadata
 from src.review.review_evidence import (
+    DISPOSITION_HOLD,
     REVIEW_LANE,
     InspectionDraft,
     clear_inspection,
@@ -254,6 +255,7 @@ class ReviewTabFrame(ttk.Frame):
             output_root=lambda: self._output_root(),
             archive=lambda path, digest: self._archive_on_worker(path, digest),
             restore=lambda path, digest, alt: self._restore_on_worker(path, digest, alt),
+            lane_label=lambda lane: self._lanes.lane_label(lane),
         )
         self._row_texts: list[str] = []
         self._undo_order: list[str] = []
@@ -447,11 +449,12 @@ class ReviewTabFrame(ttk.Frame):
         style_listbox_widget(self.images_list)
         self.images_list.grid(row=0, column=0, sticky="nsew")
         self.images_list.bind("<<ListboxSelect>>", self._on_image_select)
-        # Keyboard triage: R retains, D discards, W marks for Re-work, U undoes; the next undecided image is shown.
+        # Keyboard triage: R retains, D discards, W marks for Re-work, H holds, U undoes; the next undecided image is shown.
         for sequence, disposition in (
             ("r", "retain"),
             ("d", "discard"),
             ("w", "rework"),
+            ("h", DISPOSITION_HOLD),
             ("u", "undo"),
         ):
             handler = self._decision_key_handler(disposition)
@@ -636,14 +639,25 @@ class ReviewTabFrame(ttk.Frame):
     def _build_viewer_rating(self, strip: ViewerStrip) -> None:
         """The decision bar again, in its order and with its shortcuts; every control is the tab's own."""
 
-        for button in (self.retain_button, self.discard_button, self.mark_rework_button):
+        for button in (
+            self.retain_button,
+            self.discard_button,
+            self.mark_rework_button,
+            self.hold_button,
+        ):
             strip.mirror(button)
         strip.mirror(self.restore_button, shown=lambda: bool(self.restore_button.winfo_manager()))
         strip.label("Rating")
         strip.spinbox(self.rating_var, from_=1, to=5)
         strip.mirror(self.save_rating_button)
         strip.status(partial(viewer_rating_status, self))
-        for sequence, value in (("r", "retain"), ("d", "discard"), ("w", "rework"), ("u", "undo")):
+        for sequence, value in (
+            ("r", "retain"),
+            ("d", "discard"),
+            ("w", "rework"),
+            ("h", DISPOSITION_HOLD),
+            ("u", "undo"),
+        ):
             for key in (sequence, sequence.upper()):
                 strip.key(f"<Key-{key}>", partial(self._on_decision_key, value))
 
@@ -662,7 +676,7 @@ class ReviewTabFrame(ttk.Frame):
         return handle
 
     def _owns_decision_key(self, event: tk.Event) -> bool:
-        """R/D/W/U act when focus is on a non-text widget inside this tab and no Control/Alt is held."""
+        """R/D/W/H/U act when focus is on a non-text widget inside this tab and no Control/Alt is held."""
 
         try:
             if not self.winfo_exists():
@@ -701,6 +715,15 @@ class ReviewTabFrame(ttk.Frame):
             style="Dark.TButton",
             command=lambda: self._decide_current("rework"),
         )
+        self.hold_button = ttk.Button(
+            bar,
+            text="Hold (H)",
+            style="Dark.TButton",
+            command=lambda: self._decide_current(DISPOSITION_HOLD),
+        )
+        self.hold_menu_button = self._lanes.build_hold_menu(
+            bar, lambda choice: self._decide_current(DISPOSITION_HOLD, lane=choice)
+        )
         self.restore_button = ttk.Button(
             bar, text="Restore", style="Dark.TButton", command=self._restore_current
         )
@@ -712,6 +735,8 @@ class ReviewTabFrame(ttk.Frame):
             self.lane_button,
             self.discard_button,
             self.mark_rework_button,
+            self.hold_button,
+            self.hold_menu_button,
         ):
             bar.add(button)
         self.reason_row = self._lanes.build_reason_row(holder, self._save_reasons)
@@ -722,6 +747,7 @@ class ReviewTabFrame(ttk.Frame):
             "retain": attach_tooltip(self.retain_button, ""),
             "discard": attach_tooltip(self.discard_button, ""),
             "rework": attach_tooltip(self.mark_rework_button, ""),
+            DISPOSITION_HOLD: attach_tooltip(self.hold_button, ""),
         }
         bar.add(ttk.Label(bar, text="Rating", style="Dark.TLabel"))
         bar.add(
@@ -2821,6 +2847,7 @@ class ReviewTabFrame(ttk.Frame):
             ("retain", self.retain_button),
             ("discard", self.discard_button),
             ("rework", self.mark_rework_button),
+            (DISPOSITION_HOLD, self.hold_button),
         ):
             gate = session.decide_state(key, disposition)
             enabled, reason = gate.enabled, gate.reason
@@ -2829,6 +2856,7 @@ class ReviewTabFrame(ttk.Frame):
                 reason = "Learning evidence is not connected, so a decision cannot be recorded."
             button.configure(state="normal" if enabled else "disabled")
             self._decision_tooltips[disposition].text = reason
+        self.hold_menu_button.configure(state=str(self.hold_button.cget("state")))
         archived = key is not None and session.state_of(key) is ItemState.ARCHIVED
         self._decision_bar.set_shown(self.restore_button, archived)
         restorable = archived and connected and session.decide_state(key, "restore").enabled
@@ -2948,6 +2976,16 @@ class ReviewTabFrame(ttk.Frame):
             self._save_feedback()  # a rating set before the decision is saved with it
         item = self._session.item(key)
         metadata = None
+        held = self._session.facts_of(key).hold
+        if disposition == "retain" and lane is None and held is not None:
+            metadata = {
+                REVIEW_LANE: dict(held)
+            }  # as the phone's Keep: it stays in the lane it waits in
+        if disposition == DISPOSITION_HOLD and lane is None:
+            if held is not None:  # it already waits in its lane: nothing to record
+                self._advance_after_decision(key)
+                return True
+            lane = self._lanes.hold_choice()
         if lane is not None and item is not None:
             metadata = keep_metadata(
                 self._lanes.lists,

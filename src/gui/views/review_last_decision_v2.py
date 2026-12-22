@@ -34,6 +34,7 @@ UNDO_RATING_TIP = (
 _WORDS = {
     "retain": ("Kept", "#1a7f45", "#ffffff"),
     "discard": ("Deleted", "#c43a33", "#ffffff"),
+    "hold": ("Not decided", TOKENS.colors.surface_tertiary, TOKENS.colors.text_primary),
     "rework": ("Rework", TOKENS.colors.status_warning, "#000000"),
 }
 #: A decision that left the image with none (Restore).
@@ -117,7 +118,10 @@ class LastDecisionStrip(ttk.Frame):
             self.hide()
             return
         self.show(
-            last.path, last.disposition, [label(r) for r in last.reasons], thumbnail=thumbnail
+            last.path,
+            last.disposition,
+            [last.lane] if last.lane else [label(r) for r in last.reasons],
+            thumbnail=thumbnail,
         )
         self.undo_button.configure(text=UNDO_RATING_TEXT if undoes_rating else UNDO_TEXT)
         self._undo_tooltip.text = UNDO_RATING_TIP if undoes_rating else UNDO_TIP

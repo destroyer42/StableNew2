@@ -224,7 +224,7 @@ button or the preview; they never act while you are typing in a text box, entry,
 combinations are ignored. In the 2026-11-22 run they worked only with the list focused.)
 
 **J3.1** Do: press `R` on image 1, `D` on image 2, `W` on image 3, `R` on image 4, `U` on image 4 (lowercase or uppercase).
-Expected: `R` Retain, `D` Discard, `W` Re-work, `U` Undo (code binds `r d w u`, both cases); after each decision
+Expected: `R` Retain, `D` Discard, `W` Re-work, `U` Undo (code binds `r d w h u`, both cases; `H` holds the image undecided in a lane); after each decision
 the next undecided image is shown (docstring in `review_tab_frame_v2.py`: "the next undecided image is shown"); the buttons
 **Retain (R)**, **Discard (D)**, **Re-work (W)**, **Undo (U)** do the same. After `D` the image leaves the **Active** view and
 appears under **Archived**; `W` shows **Re-work marked** and reveals the **Re-work** panel; `U` on image 4 returns it to **To review**.
