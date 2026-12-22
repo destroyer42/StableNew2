@@ -85,6 +85,16 @@ marked `rob`, `waits` or `held`, or anything under "Ask Rob first".
   `python docs/private/model-catalogue/refresh_catalogue.py` before closing it (from the main `StableNew` checkout folder, where the
   untracked catalogue lives; it is git-ignored and read-only on its sources).
 
+### Main is red: find the merge
+
+- One push run goes at a time and a newer push replaces a waiting one, so one red run can cover several merges.
+- List them with `git log --oneline <green>..<red>`; `<green>` is the last main run whose `full-suite` job passed.
+- Read the failed jobs (`gh run view <id> --log-failed`) and match the failing tests to the files each commit changed.
+- Not clear? Run the failing test locally at those commits, halving the range. A test that passes and fails on one
+  commit is flaky: record it in the inbox.
+- Fix it, or revert that commit, by pull request. Never push to main.
+- Until main is green, merge only that fix or revert and do not update the live app. Package sessions carry on.
+
 ## 4. Keep the file current
 
 Update it in the same turn as every merge, every package start or finish, every new pull request or head SHA, and every answer

@@ -27,13 +27,16 @@ on:
   schedule:
     - cron: "0 7 * * *"  # Daily 07:00 UTC; cadence is policy, edit it here
 
-# A newer head for the same PR supersedes the run still in flight; runs for main are never cancelled.
+# CI-MAIN-COALESCE: a newer head for the same PR supersedes the run still in flight. Everywhere else a running run is
+# never cancelled. Pushes to main share one group, so one of them runs at a time and the newest waiting one replaces the
+# older waiting ones. Scheduled and manual runs have a group per event, so a push neither replaces them nor is replaced
+# (one of them can therefore run beside a push run).
 permissions:
   contents: read
   checks: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.event_name) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
