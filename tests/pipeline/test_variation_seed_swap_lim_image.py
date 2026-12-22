@@ -12,11 +12,11 @@ from typing import Any
 
 import pytest
 
+from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.gui_v2.adaptation_notice import (
     compact_adaptation_notice,
     manifest_from_effective_configuration,
 )
-from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_21_PROFILE_V1 as QWEN,
 )
