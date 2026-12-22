@@ -118,6 +118,9 @@ class ModelListPicker(ttk.Frame):
             footer, text="Missing files…", command=self.show_missing_files
         )
         self.missing_button.grid(row=0, column=1, sticky="ne")
+        self.note_label = ttk.Label(self, text="", wraplength=420, justify="left")
+        self.note_label.grid(row=3, column=0, columnspan=2, sticky="w")
+        self.note_label.grid_remove()
 
         self.search_var.trace_add("write", lambda *_: self._render())
         self.listbox.bind("<ButtonRelease-1>", self._on_click, add="+")
@@ -138,6 +141,15 @@ class ModelListPicker(ttk.Frame):
             internal for display, internal in self._models if wanted & {display, internal}
         }
         self._render(keep)
+
+    def set_note(self, text: str) -> None:
+        """One line under the list (where it came from); empty hides it."""
+
+        self.note_label.configure(text=text)
+        if text:
+            self.note_label.grid()
+        else:
+            self.note_label.grid_remove()
 
     def set_models(self, models: Sequence[tuple[str, str]]) -> None:
         keep = set(self.selected())
