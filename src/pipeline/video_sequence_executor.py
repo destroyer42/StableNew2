@@ -33,6 +33,7 @@ from typing import Any, Final
 
 from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.artifact_contract import OUTPUT_ROLE_PRIMARY, OUTPUT_ROLE_RETAINED_SOURCE
+from src.video.after_clip import STEP_FAILURES, STEP_WARNINGS_KEY, clip_is_usable, retry_file_in_use
 from src.video.container_metadata import write_video_container_metadata
 from src.video.join_camera_step import CAMERA_JOIN_FOLDER, carry_camera
 from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
@@ -109,7 +110,6 @@ from src.video.storyboard_cut import (
     take_manifest,
     write_cut_manifest,
 )
-from src.video.svd_errors import SVDExportError, SVDPostprocessError
 from src.video.video_interpolation import (
     SMOOTH_SCOPE_NEW_SEGMENTS,
     VideoInterpolationRequest,
@@ -973,23 +973,33 @@ class VideoSequenceExecutor:
                     "source": {key: recorded.get(key) for key in ("job_id", "path", "sha256")},
                 }
         try:
-            result = self._interpolate(
-                output_path=native.with_name(f"{native.stem}_smooth.mp4"),
-                source_fps=self._plan.fps,
-                request=VideoInterpolationRequest(
-                    multiplier=self._smoothing.get("multiplier"),
-                    executable_path=self._smoothing.get("executable_path"),
-                    model_dir=self._smoothing.get("model_dir"),
-                ),
-                cancel_token=self._cancel_token,
-                **call,
+            request = VideoInterpolationRequest(
+                multiplier=self._smoothing.get("multiplier"),
+                executable_path=self._smoothing.get("executable_path"),
+                model_dir=self._smoothing.get("model_dir"),
             )
-        except (SVDPostprocessError, SVDExportError, OSError) as exc:
+            result = retry_file_in_use(
+                lambda: self._interpolate(
+                    output_path=native.with_name(f"{native.stem}_smooth.mp4"),
+                    source_fps=self._plan.fps,
+                    request=request,
+                    cancel_token=self._cancel_token,
+                    **call,
+                ),
+                self._cancel_token,
+            )
+        except CancellationError:
+            raise
+        except STEP_FAILURES as exc:
             # Every segment is already generated: keep the native-rate movie and say why it is not smoothed.
+            self._check_cancel()
+            if not clip_is_usable(native):
+                raise
             logger.warning("The assembled movie was not smoothed: %s", exc)
             self._ledger.assembly = {
                 **self._ledger.assembly,
                 "interpolation_error": f"{type(exc).__name__}: {exc}"[:500],
+                STEP_WARNINGS_KEY: ["The assembled movie was not smoothed."],
             }
             return
         finally:

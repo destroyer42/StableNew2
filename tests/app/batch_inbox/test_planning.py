@@ -39,6 +39,7 @@ from src.pipeline.policy_warnings import (
     with_pending_warnings,
 )
 from src.queue.batch_membership import VERSIONED_DESCRIPTOR_KEY
+from src.video.workflow_registry import build_default_workflow_registry
 
 EXPERIMENTAL = PolicyWarning(
     code="experimental_workflow", subject="wan22_animate_v1", title="Experimental", why="new"
@@ -226,6 +227,63 @@ def test_unknown_model_folders_skip_the_presence_check(inbox) -> None:
         )
         == 1
     )
+
+
+def _declaring(*files: str, required: bool = True) -> FakeVideoBuilder:
+    builder = FakeVideoBuilder({})
+    builder.spec.dependency_specs = tuple(
+        SimpleNamespace(dependency_kind="model_file", locator=name, required=required)
+        for name in files
+    )
+    return builder
+
+
+def test_a_declared_model_file_is_named_when_no_folder_holds_it(inbox, tmp_path) -> None:
+    models = tmp_path / "vae"
+    models.mkdir()
+    (models / "here.safetensors").write_bytes(b"h")
+    builder = _declaring("here.safetensors", "gone.safetensors")
+    planner = VideoWorkflowPlanner(builder, model_folders=lambda spec: {"vae": [models]})
+    batch = parsed(inbox)
+
+    with pytest.raises(BatchRejected) as refused:
+        planner.plan(batch, 0, batch.intents[0])
+
+    assert refused.value.reason is RejectReason.MODEL_MISSING
+    assert "gone.safetensors" in refused.value.detail
+    assert "here.safetensors" not in refused.value.detail
+    assert "loras" in workflow_asset_kinds(builder.spec)
+
+
+def _unreadable(spec: Any) -> Any:
+    raise ValueError("Managed Comfy source directory is unknown")
+
+
+@pytest.mark.parametrize(
+    ("builder", "folders", "said"),
+    [
+        (_declaring("a.safetensors", required=False), lambda spec: {}, "declares no model files"),
+        (_declaring("a.safetensors"), _unreadable, "was not checked"),
+        (_declaring("a.safetensors"), lambda spec: None, "were not checked"),
+    ],
+)
+def test_a_workflow_whose_files_cannot_be_known_is_let_through_and_says_so(
+    inbox, caplog, builder, folders, said
+) -> None:
+    batch = parsed(inbox)
+
+    records = VideoWorkflowPlanner(builder, model_folders=folders).plan(batch, 0, batch.intents[0])
+
+    assert len(records) == 1
+    assert said in caplog.text
+
+
+def test_every_registered_video_workflow_declares_files_to_check() -> None:
+    registry = build_default_workflow_registry()
+    for workflow_id in registry.list_workflow_ids():
+        version = registry.list_versions(workflow_id)[-1]
+        spec = registry.get(workflow_id, version, allow_experimental=True)
+        assert missing_workflow_models(spec, {}), workflow_id
 
 
 # -- eval_suite_run -------------------------------------------------------------------------------------------------

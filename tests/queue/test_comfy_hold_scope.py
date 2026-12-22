@@ -52,20 +52,19 @@ def test_pictures_are_held_forge_runs_on_and_try_again_brings_them_back(runs) ->
     wait_for(lambda: stack.status("f2") is JobStatus.COMPLETED)
     settle(0.1)
 
-    # As for videos: the first failed start is that job's own, the second holds the rest. No further tries.
-    assert stack.calls == ["c1", "c2", "f1", "f2"]
-    assert stack.status("c1") is JobStatus.FAILED
-    assert stack.queued_order() == ["c2", "c3", "cv"]
+    # As for videos: the first failed start returns its job, the second holds them all. No further tries.
+    assert stack.calls == ["c1", "c1", "f1", "f2"]
+    assert stack.queued_order() == ["c1", "c2", "c3", "cv"]
     info = video_backend_hold_info(stack.queue)
     assert info is not None and info["reason"] == HOLD_REASON
     sentence = format_dispatch_hold(stack.queue.dispatch_summary())
-    assert "3 held because ComfyUI is failing" in sentence and HOLD_REASON in sentence
+    assert "4 held because ComfyUI is failing" in sentence and HOLD_REASON in sentence
 
     runs.comfy_up = True
     assert stack.coordinator.try_video_backend_again() == TRIED
     wait_for(lambda: stack.queue.dispatch_summary()["queued"] == 0)
     wait_for(lambda: stack.status("cv") is JobStatus.COMPLETED)
-    assert stack.calls[4:] == ["c2", "c3", "cv"]
+    assert stack.calls[4:] == ["c1", "c2", "c3", "cv"]
 
 
 def test_a_forge_refusal_and_a_comfy_hold_stand_side_by_side() -> None:

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.video import VideoEncodeCancelled, resolve_ffmpeg_executable, run_ffmpeg
+from src.video.after_clip import retry_file_in_use
 from src.video.container_metadata import resolve_ffprobe_executable
 
 AUDIO_ENCODE_ARGS: tuple[str, ...] = ("-c:a", "aac", "-b:a", "192k")
@@ -110,7 +111,7 @@ def restore_sound(
             return (
                 f"the sound was left out: FFmpeg could not add it: {completed.stderr.strip()[:300]}"
             )
-        os.replace(mixed, target)
+        retry_file_in_use(lambda: os.replace(mixed, target), cancel_token)
     except VideoEncodeCancelled as exc:
         raise CancellationError("video finishing cancelled") from exc
     except OSError as exc:

@@ -37,6 +37,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from src.image_backends.comfy_sdxl_prompts import PROMPT_STEPS_KEY
 from src.services.runtime_warm_hold import end_runtime_warm_hold, get_runtime_warm_hold
 from tools.acceptance.img_forge_100_acceptance import (
     _DEVICE_LOSS,
@@ -159,6 +160,8 @@ def freeze_pair(settings: dict[str, Any], spec: PairSpec, output_root: Path) -> 
 _ARM_PATHS = (
     ("backend_options", "image", "backend_id"),
     ("workload", "backend_options", "image", "backend_id"),
+    # The compiler stamps it on a ComfyUI job only: the prompt steps that Forge's own executor always runs.
+    ("provenance", "metadata", PROMPT_STEPS_KEY),
 )
 _IDENTITY_PATHS = (
     ("job_id",),
@@ -197,7 +200,7 @@ def _flatten(value: Any, prefix: str = "") -> dict[str, Any]:
 
 
 def assert_matched(forge_njr: Any, comfy_njr: Any) -> None:
-    """Job identity and the backend id are the only permitted differences."""
+    """Job identity, the backend id and the ComfyUI prompt-steps stamp are the only permitted differences."""
 
     left = _flatten(_without(forge_njr, (*_IDENTITY_PATHS, *_ARM_PATHS)))
     right = _flatten(_without(comfy_njr, (*_IDENTITY_PATHS, *_ARM_PATHS)))

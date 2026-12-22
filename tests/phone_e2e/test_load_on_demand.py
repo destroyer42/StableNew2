@@ -6,7 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import hook, pair
+from tests.phone_e2e.harness import hook, label, pair
 
 
 def scripts(phone, address: str) -> set[str]:
@@ -18,7 +18,8 @@ def scripts(phone, address: str) -> set[str]:
     phone.on("request", lambda request: asked.append(request.url))
     phone.goto(address)
     phone.reload()
-    expect(hook(phone, "core.title")).to_be_visible()
+    # "Review" is in the page's own HTML; another heading means that the app has started and drawn this screen.
+    expect(hook(phone, "core.title")).not_to_have_text(label("core.review"))
     return {
         found[1]
         for url in asked

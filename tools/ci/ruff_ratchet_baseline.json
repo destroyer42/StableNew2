@@ -782,7 +782,7 @@
         "C901": 1
       },
       "src/pipeline/executor.py": {
-        "BLE001": 13
+        "BLE001": 12
       },
       "src/pipeline/generation_dispatcher.py": {
         "C901": 1
@@ -961,7 +961,7 @@
         "BLE001": 2
       },
       "src/video/comfy_workflow_backend.py": {
-        "BLE001": 2,
+        "BLE001": 1,
         "C901": 1
       },
       "src/video/container_metadata.py": {

@@ -70,9 +70,9 @@ from src.prompting.contracts import PromptOptimizerAnalysisBundle
 from src.prompting.prompt_optimizer_config import PromptOptimizerConfig
 from src.prompting.prompt_optimizer_orchestrator import PromptOptimizerOrchestrator
 from src.prompting.prompt_optimizer_service import PromptOptimizerService
-from src.prompting.prompt_splitter import split_prompt_chunks
 from src.prompting.prompt_types import PromptOptimizationPairResult
 from src.prompting.stage_policy_engine import StagePolicyEngine
+from src.prompting.stage_prompt_optimizer import run_prompt_optimizer
 from src.refinement.prompt_patcher import apply_prompt_patch
 from src.utils.atomic_io import atomic_write_json
 from src.utils.embedding_prompt_utils import (
@@ -389,87 +389,13 @@ class Pipeline:
         config: dict[str, Any] | None,
         stage_name: str,
     ) -> tuple[PromptOptimizationPairResult, PromptOptimizerConfig, PromptOptimizerAnalysisBundle]:
-        config_payload = dict((config or {}).get("prompt_optimizer") or {})
-        try:
-            optimizer_config = PromptOptimizerConfig.from_dict(config_payload)
-        except Exception as exc:
-            logger.warning(
-                "Prompt optimizer disabled due to invalid config for %s: %s", stage_name, exc
-            )
-            optimizer_config = PromptOptimizerConfig(enabled=False)
-        service = PromptOptimizerService(optimizer_config)
-        orchestrator = PromptOptimizerOrchestrator(service=service)
-        enabled = service.should_optimize_for_pipeline(stage_name)
-        positive_prompt = str(positive_prompt or "")
-        negative_prompt = str(negative_prompt or "")
-        positive_chunks = len(split_prompt_chunks(positive_prompt))
-        negative_chunks = len(split_prompt_chunks(negative_prompt))
-        if enabled:
-            logger.info(
-                "PROMPT OPTIMIZER ENABLED | pipeline=%s | positive_chunks=%d | negative_chunks=%d",
-                stage_name,
-                positive_chunks,
-                negative_chunks,
-            )
-        else:
-            logger.info(
-                "PROMPT OPTIMIZER DISABLED | pipeline=%s | positive_chunks=%d | negative_chunks=%d",
-                stage_name,
-                positive_chunks,
-                negative_chunks,
-            )
-        orchestrated = orchestrator.orchestrate(
+        return run_prompt_optimizer(
             positive_prompt=positive_prompt,
             negative_prompt=negative_prompt,
-            stage_name=stage_name,
             config=config,
+            stage_name=stage_name,
+            log=logger,
         )
-        result = orchestrated.optimization
-        logger.info(
-            "PROMPT OPTIMIZER RESULT | pipeline=%s | positive_changed=%s | negative_changed=%s | positive_len=%d->%d | negative_len=%d->%d",
-            stage_name,
-            result.positive.changed,
-            result.negative.changed,
-            len(result.positive.original_prompt),
-            len(result.positive.optimized_prompt),
-            len(result.negative.original_prompt),
-            len(result.negative.optimized_prompt),
-        )
-        if optimizer_config.warn_on_large_chunk_count and (
-            positive_chunks >= optimizer_config.large_chunk_warning_threshold
-            or negative_chunks >= optimizer_config.large_chunk_warning_threshold
-        ):
-            logger.warning(
-                "PROMPT OPTIMIZER CHUNK WARNING | pipeline=%s | positive_chunks=%d | negative_chunks=%d | threshold=%d",
-                stage_name,
-                positive_chunks,
-                negative_chunks,
-                optimizer_config.large_chunk_warning_threshold,
-            )
-        if optimizer_config.log_before_after:
-            logger.debug("ORIGINAL POSITIVE: %s", result.positive.original_prompt)
-            logger.debug("OPTIMIZED POSITIVE: %s", result.positive.optimized_prompt)
-            logger.debug("ORIGINAL NEGATIVE: %s", result.negative.original_prompt)
-            logger.debug("OPTIMIZED NEGATIVE: %s", result.negative.optimized_prompt)
-        if optimizer_config.log_bucket_assignments:
-            logger.debug(
-                "PROMPT OPTIMIZER BUCKETS | pipeline=%s | positive=%s",
-                stage_name,
-                result.positive.buckets,
-            )
-            logger.debug(
-                "PROMPT OPTIMIZER BUCKETS | pipeline=%s | negative=%s",
-                stage_name,
-                result.negative.buckets,
-            )
-            if result.positive.dropped_duplicates or result.negative.dropped_duplicates:
-                logger.debug(
-                    "PROMPT OPTIMIZER DROPPED | pipeline=%s | positive=%s | negative=%s",
-                    stage_name,
-                    result.positive.dropped_duplicates,
-                    result.negative.dropped_duplicates,
-                )
-        return result, optimizer_config, orchestrated.analysis
 
     def _build_prompt_analysis(
         self,

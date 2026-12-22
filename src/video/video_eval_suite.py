@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.video.svd_config import SVDConfig
 from src.video.video_eval_motion import (
     MOTION_BLOCK,
     MotionBinding,
@@ -50,6 +51,22 @@ ARM_BACKEND_WORKFLOW = "video_workflow"
 ARM_BACKENDS = (ARM_BACKEND_SVD, ARM_BACKEND_WORKFLOW)
 #: One run admits every job at once; keep it to what one evening of local generation can finish.
 MAX_EVAL_JOBS = 64
+#: Every setting a ``video_workflow`` arm's ``form`` may carry: what the Video Workflow form, the NJR builder and the
+#: eval run read. Anything else would be ignored by the build, so the suite is refused instead.
+WORKFLOW_FORM_KEYS = frozenset(
+    """
+    camera_intent camera_preset camera_strength continuity_link continuity_pack continuity_pack_id
+    continuity_pack_name continuity_pack_summary controlnet controlnet_guidance_end controlnet_guidance_start
+    controlnet_model controlnet_weight cut_interpolation depth_input depth_mode depth_path driver_lead_in_s
+    driver_length_mode end_anchor_path experimental_opt_in finishing frame_count helper_loras helper_rows
+    interpolation ltx_loras metadata mid_anchor_paths motion_alignment motion_alignment_outcome motion_intent
+    motion_library_asset motion_profile motion_source_preparation_blocked negative_prompt operator_controls
+    output_route pose_video_path prepared_motion_source prompt recipe rerun_lineage seed source_image_path
+    source_lineage task warning_surface workflow_id workflow_version
+    """.split()
+)
+#: Words people write for a form setting under another name, and the name the form reads.
+_SETTING_HINTS = {"smooth": "interpolation", "frames": "frame_count", "loras": "helper_loras"}
 _ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 #: A sequence case has at least two segments (one is a plain case) and at most what one sequence job may run.
@@ -336,6 +353,35 @@ def _load_segments(
     return tuple(segments)
 
 
+def _unknown_svd_settings(
+    overrides: Mapping[str, Any], known: Mapping[str, Any], prefix: str = ""
+) -> list[str]:
+    unknown: list[str] = []
+    for key, value in overrides.items():
+        if key not in known:
+            unknown.append(f"{prefix}{key}")
+        elif isinstance(value, Mapping) and isinstance(known[key], Mapping):
+            unknown += _unknown_svd_settings(value, known[key], f"{prefix}{key}.")
+    return unknown
+
+
+def _refuse_unknown_settings(
+    arm_id: str, key: str, overrides: Mapping[str, Any], backend: str
+) -> None:
+    if backend == ARM_BACKEND_WORKFLOW:
+        unknown = [name for name in overrides if name not in WORKFLOW_FORM_KEYS]
+    else:
+        wrapped = overrides.get("svd")
+        config = wrapped if isinstance(wrapped, Mapping) else overrides
+        unknown = _unknown_svd_settings(config, SVDConfig().to_dict())
+    named = ", ".join(
+        f"{key}.{name}"
+        + (f" (the form calls it {_SETTING_HINTS[name]!r})" if name in _SETTING_HINTS else "")
+        for name in unknown
+    )
+    _require(not unknown, f"arm {arm_id}: unknown setting {named}")
+
+
 def _load_arm(raw: Any) -> EvalArm:
     _require(isinstance(raw, Mapping), "every arm must be an object")
     arm_id = _identifier(raw.get("arm_id"), "arm_id")
@@ -347,6 +393,7 @@ def _load_arm(raw: Any) -> EvalArm:
     key = "svd" if backend == ARM_BACKEND_SVD else "form"
     overrides = raw.get(key) or {}
     _require(isinstance(overrides, Mapping), f"arm {arm_id}: '{key}' must be an object")
+    _refuse_unknown_settings(arm_id, key, overrides, backend)
     if backend == ARM_BACKEND_WORKFLOW:
         _require(
             bool(str(overrides.get("workflow_id") or "").strip()),

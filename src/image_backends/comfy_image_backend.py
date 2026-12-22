@@ -14,9 +14,9 @@ cancellation authorities are the existing ones, and Comfy's own queue and histor
 7. **observe** the prompt's history; cancellation interrupts or dequeues this prompt only;
 8. **artifacts**: the one PNG is fetched into the run directory, re-saved with StableNew's embedded metadata and given
    a manifest with full provenance;
-9. **release** the owned ComfyUI on every exit path (the graph's runtime policy). The SDXL path may instead *hold* it
-   warm for a bounded idle grace after a successful job (PR-IMG-COMFY-382, mirroring VID-WARM-373): the next SDXL job claims
-   the hold before it prepares the runtime and skips the cold start; any other job, a failure, the grace elapsing or
+9. **release** the owned ComfyUI on every exit path (the graph's runtime policy). The SDXL and Klein paths may instead *hold*
+   it warm for a bounded idle grace after a successful job (PR-IMG-COMFY-382, mirroring VID-WARM-373): the next job on the
+   same path claims the hold before it prepares the runtime and skips the cold start; any other job, a failure, the grace elapsing or
    application exit ends it. Qwen-Image keeps its qualified release-after-every-job policy.
 
 Nothing is retried (except a status poll that got no answer, until the history deadline) and nothing falls back to
@@ -34,6 +34,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -77,6 +78,7 @@ from src.image_backends.comfy_qwen_image_profile import (
     validate_qwen_image_njr,
 )
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
+from src.image_backends.comfy_sdxl_mapping import ComfySdxlMappingError
 from src.image_backends.comfy_sdxl_profile import (
     SDXL_RUN_PROFILE,
     SdxlComfyPlan,
@@ -84,6 +86,7 @@ from src.image_backends.comfy_sdxl_profile import (
     resolve_sdxl_comfy_plan,
     validate_sdxl_comfy_njr,
 )
+from src.image_backends.comfy_sdxl_prompts import resolve_sdxl_prompts
 from src.image_backends.forge_klein_lora import LoraResolver
 from src.image_backends.image_backend_types import (
     COMFY_IMAGE_BACKEND_ID,
@@ -97,6 +100,7 @@ from src.services.runtime_transition_service import (
     RUNTIME_COMFY,
     RuntimeTransitionCoordinator,
     RuntimeTransitionError,
+    RuntimeTransitionResult,
 )
 from src.services.runtime_warm_hold import RuntimeWarmHold, WarmHoldClaim, get_runtime_warm_hold
 from src.utils.memory_warnings import append_memory_warning
@@ -463,7 +467,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
 
     # -- SDXL txt2img (PR-IMG-COMFY-381) ---------------------------------------------------------------------------------
 
-    def _sdxl_plan(self, request: ImageExecutionRequest) -> SdxlComfyPlan:
+    def _sdxl_plan(self, request: ImageExecutionRequest, pipeline: Any = None) -> SdxlComfyPlan:
         from src.image_backends.comfy_sdxl_profile import SdxlComfyError
 
         if request.stage_name != "txt2img":
@@ -472,12 +476,24 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             raise SdxlComfyError("SDXL on the ComfyUI image backend takes no input image")
         provenance = (request.context_metadata or {}).get("provenance")
         names = provenance if isinstance(provenance, Mapping) else {}
-        return resolve_sdxl_comfy_plan(
+        try:
+            prompts = resolve_sdxl_prompts(
+                str(request.prompt or ""),
+                str(request.negative_prompt or ""),
+                config=request.execution_config or {},
+                metadata=names,
+                global_terms=getattr(pipeline, "_global_prompt_terms", None),
+            )
+        except ComfySdxlMappingError as exc:
+            raise SdxlComfyError(
+                f"SDXL on the ComfyUI image backend cannot run this work: {exc}"
+            ) from exc
+        plan = resolve_sdxl_comfy_plan(
             model_name=request.selected_model,
             stage_config=request.stage_config,
             execution_config=request.execution_config,
-            prompt=str(request.prompt or ""),
-            negative_prompt=str(request.negative_prompt or ""),
+            prompt=prompts.positive,
+            negative_prompt=prompts.negative,
             sampler=request.sampler,
             scheduler=request.scheduler,
             steps=request.steps,
@@ -493,6 +509,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             rng=self._rng,
             lora_resolver=self._lora_resolver,
         )
+        return replace(plan, prompts=prompts)
 
     def _execute_sdxl(
         self, pipeline: Any, request: ImageExecutionRequest
@@ -500,24 +517,15 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         """Fixed, fail-closed sequence of the SDXL path; the same lease, runtime, dispatch and release as Qwen-Image."""
 
         label = SDXL_RUN_PROFILE.display_name
-        plan = self._sdxl_plan(request)
+        plan = self._sdxl_plan(request, pipeline)
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {label} started")
         resolver = self._sdxl_assets or SdxlAssetResolver()
         checkpoint, loras, vae = resolver.resolve_all(
             plan.checkpoint, [item.name for item in plan.loras], plan.vae
         )
-        # PR-IMG-COMFY-382: claim the idle warm hold before preparing the runtime. The same graph on the very owned process
-        # that served the previous job is reused; anything else held is released first, so this job starts as it would
-        # have without the hold. ``prepare_for`` ends a still-held slot, so the claim must come first.
-        claim = self._claim_warm_hold()
-        try:
-            transition = self._transition.prepare_for(self.transition_target)
-            if not transition.ready:
-                raise RuntimeTransitionError(transition)
-        except BaseException:
-            self._release_owned_runtime()  # a claimed process is neither held nor used: release it
-            raise
+        warm_key = (self.backend_id, SDXL_T2I.graph_id, str(SDXL_T2I.version))
+        claim, transition = self._claim_and_prepare(warm_key)
         evidence: dict[str, Any] = {
             "assets": {
                 "checkpoint": checkpoint.evidence(),
@@ -542,18 +550,42 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             _name_memory_warning(exc, evidence, request)
             self._release_owned_runtime()
             raise
-        release = self._hold_owned_runtime() or self._release_owned_runtime()
+        return self._hold_after_success(result, claim, warm_key)
+
+    # -- warm hold (PR-IMG-COMFY-382; the SDXL and Klein paths) -----------------------------------------------------
+
+    def _claim_and_prepare(
+        self, key: tuple[str, ...]
+    ) -> tuple[WarmHoldClaim, RuntimeTransitionResult]:
+        """Claim the idle warm hold, then prepare the runtime; a claimed process is released when that fails.
+
+        The very owned process that served the previous job with this key is reused; anything else held is released first,
+        so this job starts as it would have without the hold. ``prepare_for`` ends a still-held slot, so the claim must
+        come first.
+        """
+
+        claim = self._claim_warm_hold(key)
+        try:
+            transition = self._transition.prepare_for(self.transition_target)
+            if not transition.ready:
+                raise RuntimeTransitionError(transition)
+        except BaseException:
+            self._release_owned_runtime()  # a claimed process is neither held nor used: release it
+            raise
+        return claim, transition
+
+    def _hold_after_success(
+        self, result: ImageExecutionResult, claim: WarmHoldClaim, key: tuple[str, ...]
+    ) -> ImageExecutionResult:
+        """Keep the runtime warm for the next job with this key (or release it), and record what happened."""
+
+        release = self._hold_owned_runtime(key) or self._release_owned_runtime()
         result.backend_metadata["runtime_release"] = dict(release)
         result.diagnostic_payload["runtime_release"] = dict(release)
         if claim.status != "none":
             result.backend_metadata["runtime_reuse"] = claim.to_dict()
             result.diagnostic_payload["runtime_reuse"] = claim.to_dict()
         return result
-
-    # -- warm hold (PR-IMG-COMFY-382) -------------------------------------------------------------------------------
-
-    def _warm_key(self) -> tuple[str, str, str]:
-        return (self.backend_id, SDXL_T2I.graph_id, str(SDXL_T2I.version))
 
     def _keep_warm_grace(self) -> float:
         value = self._keep_warm_seconds
@@ -576,16 +608,16 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             return None
         return None
 
-    def _claim_warm_hold(self) -> WarmHoldClaim:
+    def _claim_warm_hold(self, key: tuple[str, ...]) -> WarmHoldClaim:
         claim = self._warm_hold.claim(
-            runtime=RUNTIME_COMFY, key=self._warm_key(), current_pid=self._owned_running_pid
+            runtime=RUNTIME_COMFY, key=key, current_pid=self._owned_running_pid
         )
         if claim.status != "none":
-            logger.info("ComfyUI SDXL warm-hold claim: %s", claim.to_dict())
+            logger.info("ComfyUI image warm-hold claim for %s: %s", key[1], claim.to_dict())
         return claim
 
-    def _hold_owned_runtime(self) -> dict[str, Any] | None:
-        """Arm the warm hold for the owned process that just served an SDXL job; ``None`` means release as usual."""
+    def _hold_owned_runtime(self, key: tuple[str, ...]) -> dict[str, Any] | None:
+        """Arm the warm hold for the owned process that just served a job; ``None`` means release as usual."""
 
         seconds = self._keep_warm_grace()
         if seconds <= 0:
@@ -606,7 +638,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
 
         held = self._warm_hold.hold(
             runtime=RUNTIME_COMFY,
-            key=self._warm_key(),
+            key=key,
             pid=pid,
             seconds=seconds,
             release=release_if_same_process,
@@ -778,6 +810,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             "final_prompt": plan.positive,
             "original_negative_prompt": request.negative_prompt,
             "final_negative_prompt": plan.negative,
+            **(plan.prompts.records if plan.prompts is not None else {}),
             "path": str(target),
             "output_path": str(target),
             "seed": plan.seed,

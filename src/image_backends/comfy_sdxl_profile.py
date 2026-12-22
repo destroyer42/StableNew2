@@ -28,6 +28,7 @@ from src.image_backends.comfy_sdxl_mapping import (
     map_sampling,
     translate_prompt,
 )
+from src.image_backends.comfy_sdxl_prompts import SdxlPrompts, resolve_sdxl_prompts
 from src.image_backends.forge_klein_profile import KleinProfileError
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
 
@@ -261,8 +262,14 @@ def validate_sdxl_comfy_njr(
     if getattr(njr, "images_per_prompt", None) not in (None, 0, 1):
         raise SdxlComfyError("SDXL on the ComfyUI image backend generates one image per job")
     try:
-        prompt = translate_prompt(str(getattr(njr, "positive_prompt", "") or ""))
-        translate_prompt(str(getattr(njr, "negative_prompt", "") or ""), what="negative prompt")
+        texts = resolve_sdxl_prompts(
+            str(getattr(njr, "positive_prompt", "") or ""),
+            str(getattr(njr, "negative_prompt", "") or ""),
+            config=getattr(njr, "config", None) or {},
+            metadata=getattr(njr, "extra_metadata", None) or {},
+        )
+        prompt = translate_prompt(texts.positive)
+        translate_prompt(texts.negative, what="negative prompt")
         stage = (getattr(njr, "config", None) or {}).get("txt2img")
         stage = stage if isinstance(stage, Mapping) else {}
         map_sampling(
@@ -277,7 +284,7 @@ def validate_sdxl_comfy_njr(
         raise SdxlComfyError(
             f"at most {MAX_LORAS} LoRAs are supported on the ComfyUI image backend"
         )
-    _enforce_fit(getattr(njr, "positive_prompt", ""), lora_resolver, model)
+    _enforce_fit(texts.positive, lora_resolver, model)
 
 
 @dataclass(frozen=True, slots=True)
@@ -306,6 +313,8 @@ class SdxlComfyPlan:
     subseed_strength: float = 0.0
     seed_resize_from_h: int = -1
     seed_resize_from_w: int = -1
+    #: The prompt steps' result, for the saved records; ``positive`` and ``negative`` above are its ComfyUI spelling.
+    prompts: SdxlPrompts | None = None
 
     @property
     def variation(self) -> tuple[int, float, int, int] | None:

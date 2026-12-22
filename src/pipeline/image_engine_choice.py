@@ -20,6 +20,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping
 from typing import Any, NamedTuple
 
 from src.image_backends.backend_capabilities import capabilities_for
+from src.image_backends.comfy_klein_profile import klein_comfy_twin
 from src.image_backends.image_backend_types import (
     A1111_IMAGE_BACKEND_ID,
     COMFY_IMAGE_BACKEND_ID,
@@ -33,6 +34,7 @@ from src.image_backends.image_backend_types import (
 )
 from src.image_backends.model_backend_routing import required_backend_for_model
 from src.image_backends.model_policy import (
+    FAMILY_SDXL,
     FAMILY_UNKNOWN,
     RegistryFamilyLookup,
     resolve_model_policy,
@@ -48,7 +50,8 @@ from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
 
 logger = logging.getLogger(__name__)
 
-#: ``provenance.metadata`` key: ``{"mode": "automatic", "engine": <backend id>, "reason": <plain words>}``.
+#: ``provenance.metadata`` key: ``{"mode": "automatic", "engine": <backend id>, "reason": <plain words>}``. A job whose
+#: model has another name on ComfyUI also saves ``"model": {"chosen": <Forge name>, "runs": <ComfyUI name>}``.
 ENGINE_CHOICE_KEY = "image_engine_choice"
 
 #: The feature every enabled stage uses: the plain stage itself.
@@ -75,6 +78,12 @@ class ProvenFeature(NamedTuple):
 #: PromptPack planner must freeze its units for the chosen engine: today it freezes them for Forge.
 PROVEN_ON_COMFYUI: frozenset[ProvenFeature] = frozenset()
 
+#: Steps StableNew itself does, with the same code, before either engine sees the job. They need no picture evidence, so
+#: they are never the reason a job goes to Forge.
+SAME_STEP_ON_BOTH: frozenset[ProvenFeature] = frozenset(
+    {ProvenFeature(FAMILY_SDXL, "txt2img", "prompt_optimizer")}  # ``comfy_sdxl_prompts``
+)
+
 _STAGE_WORDS = {
     "txt2img": "text to image",
     "img2img": "image to image",
@@ -89,7 +98,7 @@ _FEATURE_WORDS = {
     "refiner": "refiner",
     "controlnet": "ControlNet",
     "source_image": "source image",
-    "prompt_optimizer": "prompt optimizer",  # only the WebUI path applies it
+    "prompt_optimizer": "prompt optimizer",
     "several_images": "several images per job",
     "seed_variation": "seed variation",
     "named_vae": "chosen VAE",
@@ -279,7 +288,7 @@ def choose_image_engine(
 
     if record.workload_kind is not WorkloadKind.IMAGE:
         return None
-    listed = PROVEN_ON_COMFYUI if proven is None else proven
+    listed = {*(PROVEN_ON_COMFYUI if proven is None else proven), *SAME_STEP_ON_BOTH}
     engine = resolve_image_backend_id(thaw_json(record.workload.backend_options))
     model = record.base_model
     if required_backend_for_model(model) or engine not in {*_ENGINE_WORDS, COMFY_IMAGE_BACKEND_ID}:
@@ -287,7 +296,8 @@ def choose_image_engine(
         return EngineChoice(engine, f"This model runs only on {name}.")
     webui = engine if engine in _ENGINE_WORDS else configured_webui_image_backend_id()
     label = _ENGINE_WORDS.get(webui, webui)
-    if (record.workload.backend_options.get("image") or {}).get("model_profile"):
+    reference = (record.workload.backend_options.get("image") or {}).get("model_profile")
+    if reference and klein_comfy_twin(model, reference) is None:
         return EngineChoice(webui, f"This model file runs only on {label}.")
     family = resolve_model_policy(model, family_lookup=RegistryFamilyLookup()).family
     if not family or family == FAMILY_UNKNOWN:

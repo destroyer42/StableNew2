@@ -58,6 +58,7 @@ from src.video.comfy_progress import (
     prompt_progress,
 )
 from src.video.comfy_sequence_release import release_or_hold_for_sequence
+from src.video.comfy_stall import PromptStallWatch, prompt_stalled, prompt_state
 from src.video.comfy_warm_family import claim_key
 from src.video.container_metadata import write_video_container_metadata
 from src.video.depth_map_resolver import DepthMapResolver
@@ -418,20 +419,6 @@ def _queue_membership(queue: Any, prompt_id: str) -> str | None:
             if isinstance(item, (list, tuple)) and len(item) > 1 and str(item[1]) == prompt_id:
                 return state
     return None
-
-
-def _prompt_is_live(client: Any, prompt_id: str) -> bool:
-    """True only when the Comfy server itself still lists the prompt as running or pending.
-
-    A merely responsive endpoint is not evidence of execution: a prompt that is in neither the
-    live queue nor the history is not alive, and an unreachable server raises or times out.
-    """
-
-    try:
-        queue = client.get_queue()
-    except Exception:
-        return False
-    return _queue_membership(queue, prompt_id) is not None
 
 
 def _history_entry_from_payload(
@@ -1071,7 +1058,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         attestation = recorded_attestation(request.context_metadata.get("provenance"))
         if attestation:
             provenance_extra[ATTESTATION_KEY] = attestation
-        manifest_path = self._write_manifest(
+        manifest_text, manifest_list = self._record_clip(
             request=request,
             prompt_id=prompt_id,
             spec=spec,
@@ -1106,7 +1093,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             "workflow_id": spec.workflow_id,
             "workflow_version": spec.workflow_version,
             "conditioning": dict(conditioning),
-            "manifest_path": str(manifest_path),
+            "manifest_path": manifest_text,
             "output_paths": list(resolved_outputs["output_paths"]),
             "video_paths": list(resolved_outputs["video_paths"]),
             "gif_paths": list(resolved_outputs["gif_paths"]),
@@ -1122,7 +1109,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             "artifact": artifact_manifest_payload(
                 stage=request.stage_name,
                 image_or_output_path=primary_path,
-                manifest_path=manifest_path,
+                manifest_path=manifest_text,
                 output_paths=output_paths,
                 thumbnail_path=resolved_outputs["thumbnail_path"],
                 input_image_path=request.input_image_path,
@@ -1155,8 +1142,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             "frame_paths": list(resolved_outputs["frame_paths"]),
             "frame_path_count": len(resolved_outputs["frame_paths"]),
             "thumbnail_path": resolved_outputs["thumbnail_path"],
-            "manifest_path": str(manifest_path),
-            "manifest_paths": [str(manifest_path)],
+            "manifest_path": manifest_text,
+            "manifest_paths": manifest_list,
             "count": len(output_paths),
             "source_image_path": str(request.input_image_path)
             if request.input_image_path
@@ -1170,7 +1157,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             "artifact": artifact_manifest_payload(
                 stage=request.stage_name,
                 image_or_output_path=primary_path,
-                manifest_path=manifest_path,
+                manifest_path=manifest_text,
                 output_paths=output_paths,
                 thumbnail_path=resolved_outputs["thumbnail_path"],
                 input_image_path=request.input_image_path,
@@ -1185,8 +1172,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 video_paths=list(resolved_outputs["video_paths"]),
                 gif_paths=list(resolved_outputs["gif_paths"]),
                 frame_paths=list(resolved_outputs["frame_paths"]),
-                manifest_path=str(manifest_path),
-                manifest_paths=[str(manifest_path)],
+                manifest_path=manifest_text,
+                manifest_paths=manifest_list,
                 thumbnail_path=resolved_outputs["thumbnail_path"],
                 source_image_path=str(request.input_image_path)
                 if request.input_image_path
@@ -1225,7 +1212,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 "workflow_id": spec.workflow_id,
                 "workflow_version": spec.workflow_version,
                 "prompt_id": prompt_id,
-                "manifest_path": str(manifest_path),
+                "manifest_path": manifest_text,
                 "dependency_snapshot": dict(compiled.dependency_snapshot),
                 "compiled_inputs": dict(compiled.compiled_inputs),
                 "conditioning": dict(conditioning),
@@ -1827,14 +1814,20 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         started = time.monotonic()
         bound = timeout if timeout is not None else self._history_timeout
         deadline = started + bound
-        last_report: float | None = None
         phase_shown = False
+        last_look: float | None = None
+        stall = PromptStallWatch(bound)
         retry = HistoryPollRetry("Comfy workflow", prompt_id)
 
         def check_cancelled() -> None:
             if _is_cancelled(cancel_token):
                 self._cancel_prompt(client, prompt_id)
                 raise CancellationError(f"Comfy workflow cancelled (prompt_id '{prompt_id}')")
+
+        def fail_if_stuck(reason: str | None) -> None:
+            if reason is not None:
+                self._cancel_prompt(client, prompt_id)
+                raise prompt_stalled(prompt_id, time.monotonic() - started, reason)
 
         def pause(seconds: float) -> None:
             delay = max(0.0, min(seconds, deadline - time.monotonic()))
@@ -1854,6 +1847,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     raise ComfyProcessExited(
                         f"ComfyUI exited while running prompt_id '{prompt_id}'"
                     ) from exc
+                stall.unanswered()
                 pause(retry.record(exc, time.monotonic()))
                 check_cancelled()
                 continue
@@ -1876,17 +1870,23 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             # Drained on every poll; only what is shown: history above stays the authority.
             phase = progress.poll() if progress is not None else None
             now = time.monotonic()
-            if (
-                report_liveness is not None
-                and (last_report is None or now - last_report >= _LIVENESS_REPORT_INTERVAL_S)
-                and (
-                    (entry is not None and _history_nonterminal(entry))
-                    or _prompt_is_live(client, prompt_id)
+            if last_look is None or now - last_look >= _LIVENESS_REPORT_INTERVAL_S:
+                last_look = now
+                running = entry is not None and _history_nonterminal(entry)
+                state = (
+                    "running"
+                    if running
+                    else prompt_state(
+                        client, prompt_id, _queue_membership, in_history=entry is not None
+                    )
                 )
-            ):
-                last_report = now
-                phase_shown = phase_shown or bool(phase and phase.label)
-                report_liveness(now - started, phase)
+                if report_liveness is not None and state in ("running", "pending"):
+                    phase_shown = phase_shown or bool(phase and phase.label)
+                    report_liveness(now - started, phase)
+                fail_if_stuck(stall.saw_state(state, now))
+            fail_if_stuck(
+                stall.saw_step(progress.sampling_step() if progress is not None else None, now)
+            )
             pause(self._history_poll_interval)
             check_cancelled()
         raise TimeoutError(

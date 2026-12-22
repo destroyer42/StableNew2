@@ -44,6 +44,7 @@ from src.queue.batch_membership import VERSIONED_DESCRIPTOR_KEY, build_inbox_des
 from src.video.clip_finishing import FINISHING_KEY, UPSCALE_SEEDVR2
 from src.video.video_interpolation import RIFE_METHOD
 from src.video.wan_helper_loras import HELPER_LORAS_KEY
+from src.video.workflow_asset_integrity import UNPINNED_FOLDER_KINDS
 
 logger = logging.getLogger(__name__)
 
@@ -258,29 +259,60 @@ def video_form(intent: VideoWorkflowIntent) -> dict[str, Any]:
     return form
 
 
-def workflow_asset_kinds(spec: Any) -> tuple[str, ...]:
-    """The model folder kinds the pinned weights files of ``spec`` live in."""
+def _pinned_files(spec: Any) -> dict[str, str]:
+    """``file name -> ComfyUI folder kind`` of the weights ``spec`` pins with their folder."""
 
     policy = (getattr(spec, "backend_defaults", None) or {}).get("asset_integrity") or {}
-    kinds = {
-        str(asset.get("folder"))
+    return {
+        str(filename): str(asset.get("folder") or "")
         for source in (policy, *(policy.get("additional_sources") or ()))
-        for asset in dict(source.get("files") or {}).values()
-        if asset.get("folder")
+        for filename, asset in dict(source.get("files") or {}).items()
     }
+
+
+def _unpinned_files(spec: Any) -> tuple[str, ...]:
+    """The required model files ``spec`` declares as dependencies without saying which folder they live in."""
+
+    pinned = _pinned_files(spec)
+    return tuple(
+        dependency.locator
+        for dependency in getattr(spec, "dependency_specs", None) or ()
+        if dependency.dependency_kind == "model_file"
+        and dependency.required
+        and dependency.locator not in pinned
+    )
+
+
+def declares_model_files(spec: Any) -> bool:
+    return bool(_pinned_files(spec) or _unpinned_files(spec))
+
+
+def workflow_asset_kinds(spec: Any) -> tuple[str, ...]:
+    """The model folder kinds the files of ``spec`` may live in."""
+
+    kinds = {folder for folder in _pinned_files(spec).values() if folder}
+    if _unpinned_files(spec):
+        kinds.update(UNPINNED_FOLDER_KINDS)
     return tuple(sorted(kinds))
 
 
 def missing_workflow_models(spec: Any, folders: Mapping[str, Sequence[Path]]) -> tuple[str, ...]:
-    """The pinned weights files of ``spec`` found in no model folder. Presence only: nothing is hashed or fetched."""
+    """The declared weights files of ``spec`` that are not there. Presence only: nothing is hashed or fetched.
 
-    policy = (getattr(spec, "backend_defaults", None) or {}).get("asset_integrity") or {}
-    missing: list[str] = []
-    for source in (policy, *(policy.get("additional_sources") or ())):
-        for filename, asset in dict(source.get("files") or {}).items():
-            roots = folders.get(str(asset.get("folder") or ""), ())
-            if not any((Path(root) / filename).is_file() for root in roots):
-                missing.append(f"{filename} (models/{asset.get('folder')})")
+    A pinned file must lie in its folder kind; any other declared file may lie in any searched model folder.
+    """
+
+    missing = [
+        f"{filename} (models/{folder})"
+        for filename, folder in _pinned_files(spec).items()
+        if not any((Path(root) / filename).is_file() for root in folders.get(folder, ()))
+    ]
+    roots = [Path(root) for values in folders.values() for root in values]
+    missing += [
+        filename
+        for filename in _unpinned_files(spec)
+        if not any((root / filename).is_file() for root in roots)
+    ]
     return tuple(missing)
 
 
@@ -314,14 +346,25 @@ class VideoWorkflowPlanner:
     def _require_models(self, spec: Any, index: int) -> None:
         if self._model_folders is None:
             return
-        folders = self._model_folders(spec)
+        name = f"{getattr(spec, 'workflow_id', '?')}@{getattr(spec, 'workflow_version', '?')}"
+        if not declares_model_files(spec):
+            logger.warning("Inbox: %s declares no model files; its models were not checked", name)
+            return
+        try:
+            folders = self._model_folders(spec)
+        except (OSError, ValueError) as exc:
+            logger.warning("Inbox: model folders unreadable; %s was not checked: %s", name, exc)
+            return
         if folders is None:
+            logger.warning(
+                "Inbox: no local ComfyUI is set up; the models of %s were not checked", name
+            )
             return
         missing = missing_workflow_models(spec, folders)
         if missing:
             raise BatchRejected(
                 RejectReason.MODEL_MISSING,
-                f"{spec.workflow_id}@{spec.workflow_version} needs {', '.join(missing)}; nothing is downloaded",
+                f"{name} needs {', '.join(missing)}; nothing is downloaded",
                 intent_index=index,
             )
 

@@ -193,6 +193,7 @@ def test_the_data_saver_holds_a_clip_still(phone, gateway) -> None:
     pick(phone, "saver", "on")
 
     assert phone.evaluate(STARTS) is False
+    expect(phone.locator("#view")).to_contain_text("clips do not start by themselves")
 
 
 def test_clear_cached_pictures_empties_the_store_and_says_so(phone, gateway) -> None:

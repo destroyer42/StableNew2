@@ -33,7 +33,13 @@ from src.image_backends.comfy_qwen_image_profile import (
     _UNSUPPORTED_FLAGS,
     _UNSUPPORTED_SECTIONS,
 )
-from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1, KleinProfileError, _model_key
+from src.image_backends.forge_klein_profile import (
+    KLEIN_PROFILE_V1,
+    KLEIN_PROFILE_V2,
+    KleinProfileError,
+    _model_key,
+    is_klein_transformer_name,
+)
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
 
 KLEIN_COMFY_FAMILY = "flux2_klein_comfy"
@@ -176,6 +182,19 @@ def klein_comfy_profile_for_model(name: str | None) -> KleinComfyProfile | None:
     return LATEST_KLEIN_COMFY_PROFILE if is_klein_comfy_model_name(name) else None
 
 
+def klein_comfy_twin(model_name: str | None, reference: Any) -> KleinComfyProfile | None:
+    """The Comfy profile that runs the same files as this Forge Klein 4B selection, or ``None``: the one mapping.
+
+    Both the exact Forge file name and its frozen Forge profile are needed, so Klein 9B, any other FLUX file and a job
+    without its profile never map. Only the "Automatic" engine choice uses it; it never applies to a hand-picked engine.
+    """
+
+    if not is_klein_transformer_name(model_name) or not isinstance(reference, Mapping):
+        return None
+    forge = (KLEIN_PROFILE_V1.reference(), KLEIN_PROFILE_V2.reference())
+    return LATEST_KLEIN_COMFY_PROFILE if dict(reference) in forge else None
+
+
 def klein_comfy_profile_for_reference(reference: Any) -> KleinComfyProfile | None:
     """Resolve a persisted ``{"id", "version"}``; ``None`` if it is not this id. An unknown version raises."""
 
@@ -270,7 +289,10 @@ def validate_klein_comfy_config(
             if section.get(key) not in (None, False, "", 0, [], {}):
                 raise KleinComfyProfileError(f"{name} does not support '{key}'")
         for key in _UNSUPPORTED_SECTIONS:
-            if section.get(key) not in (None, False, "", {}):
+            value = section.get(key)
+            if isinstance(value, Mapping) and value.get("enabled") is False:
+                continue  # switched off (a Forge Klein job always states its prompt optimizer as off)
+            if value not in (None, False, "", {}):
                 raise KleinComfyProfileError(f"{name} does not support '{key}'")
         steps = section.get("steps")
         if steps not in (None, 0) and not profile.steps_allowed(steps):
@@ -395,6 +417,7 @@ __all__ = [
     "klein_comfy_profile_for_model",
     "klein_comfy_profile_for_reference",
     "klein_comfy_selected",
+    "klein_comfy_twin",
     "resolve_klein_comfy_plan",
     "validate_klein_comfy_config",
     "validate_klein_comfy_njr",

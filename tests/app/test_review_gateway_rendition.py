@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import io
+import json
+import os
+import time
 from threading import Event
 
 import pytest
@@ -243,3 +246,68 @@ def test_a_clip_whose_bytes_would_differ_is_not_sent_as_a_second_item(clips):
     run(clips, publisher)
     assert len(clips.gateway.manifests) == 3 and transcoder.calls == 0
     assert clips.ledger.without_rendition(10, kind="video") == []
+
+
+def resend(env, *, changed: bool) -> None:
+    """The index sees every clip again: with other bytes, or only another modification time."""
+
+    stamps = set()
+    for number in range(3):
+        path = env.root / RUN / f"clip{number}.mp4"
+        if changed:
+            path.write_bytes(path.read_bytes() + b"edited")
+        stamp = 1_800_000_000_000_000_000 + number * 1_000_000_000
+        os.utime(path, ns=(stamp, stamp))
+        stamps.add(path.stat().st_mtime_ns)
+    env.library.start(refresh=True)
+    deadline = time.monotonic() + 60
+    while True:
+        with env.library.store.connection() as db:
+            rows = db.execute("SELECT version FROM media WHERE enriched = 1").fetchall()
+        if stamps <= {json.loads(row[0])[3] for row in rows}:
+            return
+        assert time.monotonic() < deadline, "the index did not see the clips again"
+        time.sleep(0.05)
+
+
+def phone_versions(env) -> list[str]:
+    """The phone version each clip's newest manifest names."""
+
+    newest = {}
+    for body in env.gateway.manifests.values():
+        newest[body["item"]["library_id"], body["item"]["sha256"]] = body["media"]
+    return sorted(
+        media["mobile_video"]["sha256"] for media in newest.values() if "mobile_video" in media
+    )
+
+
+def test_a_clip_sent_again_with_the_same_bytes_keeps_its_version_and_is_not_converted_twice(clips):
+    transcoder = Transcoder()
+    publisher = publisher_with(clips, transcoder)
+    run(clips, publisher)
+    before = phone_versions(clips)
+
+    resend(clips, changed=False)
+    assert (
+        run(clips, publisher, allow_transcode=lambda: False).published == 3
+    )  # even while a job runs
+
+    assert phone_versions(clips) == before and len(before) == 3
+    assert transcoder.calls == 3
+    assert clips.ledger.without_rendition(10, kind="video") == []
+
+
+def test_a_clip_whose_bytes_changed_while_a_job_ran_gets_a_new_version_later(clips):
+    transcoder = Transcoder()
+    publisher = publisher_with(clips, transcoder)
+    run(clips, publisher)
+    before = set(phone_versions(clips))
+
+    resend(clips, changed=True)
+    run(clips, publisher, allow_transcode=lambda: False)
+    assert len(clips.ledger.without_rendition(10, kind="video")) == 3
+
+    for _pass in range(3):
+        run(clips, publisher)
+    assert len(set(phone_versions(clips)) - before) == 3
+    assert transcoder.calls == 6
