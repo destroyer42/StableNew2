@@ -183,6 +183,7 @@ FEATURES = (
     "device_grant_queue",
     "pack_fit",
     "pack_settings",
+    "pc_runs",
     "phone_upload",
     "rating_thumbs",
 )

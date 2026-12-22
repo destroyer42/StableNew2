@@ -157,7 +157,7 @@ from src.utils import (
     close_all_structured_loggers,
     log_with_ctx,
 )
-from src.utils.config import ConfigManager, LoraRuntimeConfig, normalize_lora_strengths
+from src.utils.config import ConfigManager, normalize_lora_strengths
 from src.utils.diagnostics_bundle_v2 import build_crash_bundle
 from src.utils.error_envelope_v2 import (
     UnifiedErrorEnvelope,
@@ -3191,22 +3191,6 @@ class AppController:
         self.state.current_config.width = width
         self.state.current_config.height = height
 
-    def on_randomization_toggled(self, enabled: bool) -> None:
-        self._append_log(f"[controller] Randomization toggled: {enabled}")
-        self.state.current_config.randomization_enabled = enabled
-        self._update_run_config_randomizer(enabled=enabled)
-
-    def on_randomizer_max_variants_changed(self, value: int) -> None:
-        try:
-            normalized = max(1, int(value))
-        except (TypeError, ValueError):
-            normalized = 1
-        self._append_log(f"[controller] Randomizer max variants set to {normalized}")
-        self.state.current_config.max_variants = normalized
-        self._update_run_config_randomizer(max_variants=normalized)
-        # TODO: store in matrix config.
-        # TODO: store in matrix config.
-
     # ------------------------------------------------------------------
     # Preview / Right Zone
     # ------------------------------------------------------------------
@@ -3426,15 +3410,6 @@ class AppController:
             self.app_state.set_adetailer_enabled(enabled)
             self.app_state.set_adetailer_config(snapshot)
 
-    def _update_run_config_randomizer(
-        self, enabled: bool | None = None, max_variants: int | None = None
-    ) -> None:
-        self._get_gui_config_service().update_randomizer(
-            app_state=self.app_state,
-            enabled=enabled,
-            max_variants=max_variants,
-        )
-
     def _apply_randomizer_from_config(self, config: dict[str, Any]) -> None:
         if not config:
             return
@@ -3457,47 +3432,6 @@ class AppController:
             fallback_current_config=getattr(self.state, "current_config", None),
             prompt_optimizer_config=prompt_optimizer_config,
         )
-
-    def get_lora_runtime_settings(self) -> list[dict[str, Any]]:
-        if not self.app_state:
-            return []
-        return [cfg.to_dict() for cfg in self.app_state.lora_strengths]
-
-    def update_lora_runtime_strength(self, lora_name: str, strength: float) -> None:
-        if not self.app_state:
-            return
-        updated: list[LoraRuntimeConfig] = []
-        normalized = float(strength)
-        found = False
-        for cfg in self.app_state.lora_strengths:
-            if cfg.name == lora_name:
-                updated.append(
-                    LoraRuntimeConfig(name=cfg.name, strength=normalized, enabled=cfg.enabled)
-                )
-                found = True
-            else:
-                updated.append(cfg)
-        if not found:
-            updated.append(LoraRuntimeConfig(name=lora_name, strength=normalized, enabled=True))
-        self.app_state.set_lora_strengths(updated)
-
-    def update_lora_runtime_enabled(self, lora_name: str, enabled: bool) -> None:
-        if not self.app_state:
-            return
-        updated: list[LoraRuntimeConfig] = []
-        normalized = bool(enabled)
-        found = False
-        for cfg in self.app_state.lora_strengths:
-            if cfg.name == lora_name:
-                updated.append(
-                    LoraRuntimeConfig(name=cfg.name, strength=cfg.strength, enabled=normalized)
-                )
-                found = True
-            else:
-                updated.append(cfg)
-        if not found:
-            updated.append(LoraRuntimeConfig(name=lora_name, enabled=normalized))
-        self.app_state.set_lora_strengths(updated)
 
     def on_pipeline_pack_load_config(self, pack_id: str) -> bool:
         """Load a pack's saved settings into the working stage cards (writes nothing). Returns whether any were found."""

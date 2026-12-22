@@ -188,8 +188,8 @@ A refusal by runtime admission (`recovery_classification = runtime_admission_ref
 - On confirmation `JobQueue.quarantine_gpu_dispatch` holds in memory under the claim lock, then persists (a failed write marks `persisted: False`). First incident wins. Queued work keeps its order; failed jobs are not retried. Only `_GPU_FREE_STAGES` (movie assembly) keeps running; image, video and training are held.
 - Release (`GpuLossCoordinator.release`) requires explicit operator confirmation AND fresh positive host evidence, and a matching incident id; refusal codes are stable strings (`operator_confirmation_required`, `no_positive_recovery_evidence`, `incident_mismatch`, `release_not_durable`). It clears the record, then memory, and never restarts, resets, reboots, kills or generates.
 - Surfaces: `OperatorReadinessService` lists the `gpu_device` record first while quarantined; the WebUI outage message changes wording when GPU jobs are held.
-- ComfyUI video or picture (GPU-LOSS-HOLD): a typed backend failure (`video_backend_failure.py`) also gates the query. Under quarantine, a job whose ComfyUI never started returns to QUEUED unless it has output.
-- No proof: a second failed ComfyUI start returns the job and holds ComfyUI work only (`video_backend_hold.py`; Forge runs on). **Try again** (PC, phone) calls `try_video_backend_again`. Auto re-check: 3 starts (2, 5, 8 min, none while a job runs); a quarantine wins.
+- ComfyUI video or picture: a typed backend failure (`video_backend_failure.py`) also gates the query. Under quarantine, a job whose ComfyUI never started returns to QUEUED unless it has output.
+- No proof: the first failed ComfyUI start returns its job (once), the next holds ComfyUI work (`video_backend_hold.py`). **Try again** calls `try_video_backend_again`. Auto re-check: 3 starts (2, 5, 8 min; idle only); a quarantine wins. Stuck prompts: `src/video/comfy_stall.py`.
 
 ### 9.1 Survivor telemetry (observation only)
 

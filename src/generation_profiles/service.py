@@ -17,6 +17,7 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
+from src.assets.compatibility import ModelFamily
 from src.assets.picker_compatibility import VaeCatalog, picker_model_family, vae_catalog
 from src.generation_profiles.application import (
     STATUS_NO_PROFILE,
@@ -53,6 +54,7 @@ from src.generation_profiles.startup import (
 )
 from src.generation_profiles.store import GenerationProfileStore, ProfileStoreError
 from src.generation_profiles.video_recipes import VideoRecipeShelf
+from src.image_backends.model_policy_warnings import unverified_hash_warning
 
 logger = logging.getLogger(__name__)
 
@@ -337,6 +339,14 @@ class GenerationProfileService:
             previous_family=previous_family,
             current_family=resolved.identity.family,
         )
+        identity = resolved.identity
+        if (
+            profile.model.kind == IDENTITY_FAMILY
+            and identity.family == ModelFamily.SDXL.value
+            and not identity.sha256
+        ):
+            warning = unverified_hash_warning(identity.display_name)
+            plan = replace(plan, message=f"{plan.message} {warning.text()}")
         return plan, profile
 
     def select(

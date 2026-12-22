@@ -667,13 +667,16 @@ def build_remote_update(app: Any, service: Any, *, spawn: Callable[..., None] | 
         held = getattr(queue, "is_admission_held", None)
         return ("held" if callable(held) and held() is True else "idle"), queued
 
+    from src.app.phone_runs import build_run_watch
+
+    runs = build_run_watch(app, queue, service.store.directory)
     if spawn is None:
         probe = CheckoutProbe(lu.subprocess_git(service.repo_root), git_lock=service.git_lock)
-        return RemoteUpdate(service, checkout=probe, queue_state=queue_state)
+        return RemoteUpdate(service, checkout=probe, queue_state=queue_state, runs=runs)
     probe = CheckoutProbe(
         lu.subprocess_git(service.repo_root), git_lock=service.git_lock, spawn=spawn
     )
-    return RemoteUpdate(service, checkout=probe, queue_state=queue_state, spawn=spawn)
+    return RemoteUpdate(service, checkout=probe, queue_state=queue_state, spawn=spawn, runs=runs)
 
 
 #: Per-user setting that turns the idle-batch inbox on (IDLE-GPU-100 IG-3). Off unless it is exactly ``True``.

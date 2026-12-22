@@ -41,6 +41,7 @@ from src.pipeline.policy_warnings import (
     with_provenance_metadata,
 )
 from src.queue.batch_membership import VERSIONED_DESCRIPTOR_KEY, build_inbox_descriptor
+from src.services.model_file_health import LOADER_FOLDERS
 from src.video.clip_finishing import FINISHING_KEY, UPSCALE_SEEDVR2
 from src.video.video_interpolation import RIFE_METHOD
 from src.video.wan_helper_loras import HELPER_LORAS_KEY
@@ -270,17 +271,22 @@ def _pinned_files(spec: Any) -> dict[str, str]:
     }
 
 
-def _unpinned_files(spec: Any) -> tuple[str, ...]:
-    """The required model files ``spec`` declares as dependencies without saying which folder they live in."""
+def _unpinned_files(spec: Any) -> dict[str, str]:
+    """``file name -> ComfyUI folder kind`` of the required model files ``spec`` declares without pinning a folder.
+
+    The folder is the one the loader node named by the dependency reads; ``""`` when that loader is not known.
+    """
 
     pinned = _pinned_files(spec)
-    return tuple(
-        dependency.locator
+    return {
+        dependency.locator: LOADER_FOLDERS.get(
+            str(getattr(dependency, "version_hint", "")).partition(".")[0], ""
+        )
         for dependency in getattr(spec, "dependency_specs", None) or ()
         if dependency.dependency_kind == "model_file"
         and dependency.required
         and dependency.locator not in pinned
-    )
+    }
 
 
 def declares_model_files(spec: Any) -> bool:
@@ -299,20 +305,20 @@ def workflow_asset_kinds(spec: Any) -> tuple[str, ...]:
 def missing_workflow_models(spec: Any, folders: Mapping[str, Sequence[Path]]) -> tuple[str, ...]:
     """The declared weights files of ``spec`` that are not there. Presence only: nothing is hashed or fetched.
 
-    A pinned file must lie in its folder kind; any other declared file may lie in any searched model folder.
+    A file must lie in its folder kind (pinned, or the one its loader reads); only a file of an unknown loader may lie
+    in any searched model folder.
     """
 
-    missing = [
-        f"{filename} (models/{folder})"
-        for filename, folder in _pinned_files(spec).items()
-        if not any((Path(root) / filename).is_file() for root in folders.get(folder, ()))
-    ]
-    roots = [Path(root) for values in folders.values() for root in values]
-    missing += [
-        filename
-        for filename in _unpinned_files(spec)
-        if not any((root / filename).is_file() for root in roots)
-    ]
+    everywhere = [root for values in folders.values() for root in values]
+    missing: list[str] = []
+    for filename, folder in (*_pinned_files(spec).items(), *_unpinned_files(spec).items()):
+        roots = folders.get(folder, ()) if folder else everywhere
+        if any((Path(root) / filename).is_file() for root in roots):
+            continue
+        note = f"{filename} (models/{folder})" if folder else filename
+        if any((Path(root) / filename).is_file() for root in everywhere):
+            note += " - it lies in another model folder"
+        missing.append(note)
     return tuple(missing)
 
 

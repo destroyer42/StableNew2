@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from src.image_backends import comfy_warm_reuse
 from src.image_backends.comfy_image_readiness import evaluate_floors
 from src.image_backends.comfy_klein_graphs import (
     KleinComfyGraph,
@@ -34,6 +35,7 @@ from src.image_backends.comfy_klein_profile import (
     validate_klein_comfy_config,
     validate_klein_comfy_njr,
 )
+from src.image_backends.comfy_warm_reuse import JobTimings
 from src.image_backends.image_backend_types import ImageExecutionRequest, ImageExecutionResult
 
 
@@ -110,18 +112,21 @@ class KleinComfyLegMixin:
         profile, graph, plan = self._validate_klein_comfy_request(request)
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} started")
-        installation = (
-            self._installation(profile)  # type: ignore[attr-defined]
-            if self._installation is not None  # type: ignore[attr-defined]
-            else check_klein_comfy_installation(profile, verify_sha256=True)
-        )
+        timings = JobTimings()
+        with timings.part("installation"):
+            installation = (
+                self._installation(profile)  # type: ignore[attr-defined]
+                if self._installation is not None  # type: ignore[attr-defined]
+                else check_klein_comfy_installation(profile, verify_sha256=True)
+            )
         if not installation.ready:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} is not installed: {installation.summary}"
             )
         # The same keep-warm as SDXL. Both profile versions load the same three files, so they share one key.
         warm_key = (self.backend_id, profile.profile_id)  # type: ignore[attr-defined]
-        claim, transition = self._claim_and_prepare(warm_key)  # type: ignore[attr-defined]
+        with timings.part("lease"):
+            claim, transition = self._claim_and_prepare(warm_key)  # type: ignore[attr-defined]
         evidence: dict[str, Any] = {
             "installation": {
                 "paths": dict(installation.paths),
@@ -131,7 +136,7 @@ class KleinComfyLegMixin:
         }
         try:
             result = self._execute_klein_comfy_on_runtime(
-                pipeline, request, profile, graph, plan, evidence, warm_runtime=claim.warm
+                pipeline, request, profile, graph, plan, evidence, timings, warm_runtime=claim.warm
             )
         except BaseException as exc:
             _name_memory_warning(exc, evidence, request)
@@ -147,21 +152,31 @@ class KleinComfyLegMixin:
         graph: KleinComfyGraph,
         plan: KleinComfyPlan,
         evidence: dict[str, Any],
+        timings: JobTimings,
         *,
         warm_runtime: bool = False,
     ) -> ImageExecutionResult:
         from src.image_backends.comfy_image_backend import ComfyImageUnavailable, _safe_component
         from src.video.comfy_workflow_backend import _actual_runtime_identity
 
-        base_url = self._ensure_owned_runtime(profile.display_name)  # type: ignore[attr-defined]
+        with timings.part("runtime_ready"):
+            base_url = self._ensure_owned_runtime(profile.display_name, warm=warm_runtime)  # type: ignore[attr-defined]
         client = self._client(base_url)  # type: ignore[attr-defined]
-        info = client.get_object_info()
+        with timings.part("object_info"):
+            info, reused = comfy_warm_reuse.object_info(
+                client,
+                warm=warm_runtime,
+                pid=self._owned_running_pid(),  # type: ignore[attr-defined]
+                paths=evidence["installation"]["paths"].values(),
+            )
+        evidence["object_info_reused"] = reused
         problems = probe_klein_comfy_graph(profile, graph, info)
         if problems:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} cannot run on this ComfyUI: " + "; ".join(problems)
             )
-        system_stats = client.get_system_stats()
+        with timings.part("system_stats"):
+            system_stats = client.get_system_stats()
         evidence["floors"] = evaluate_floors(profile, system_stats, resident_model_ok=warm_runtime)
         self._emit_memory_warning(pipeline, request, evidence["floors"]["warnings"])  # type: ignore[attr-defined]
         evidence["actual_runtime"] = _actual_runtime_identity(system_stats)
@@ -176,25 +191,32 @@ class KleinComfyLegMixin:
             filename_prefix=f"stablenew/{job_part}/{name_part}",
             negative=str(request.negative_prompt or "").strip(),
         )
-        returned_id, prompt_id, entry = self._queue_and_wait(  # type: ignore[attr-defined]
-            pipeline, request, client, profile, prompt_graph, graph.reference(), job_part
-        )
+        with timings.part("generate"):
+            returned_id, prompt_id, entry = self._queue_and_wait(  # type: ignore[attr-defined]
+                pipeline, request, client, profile, prompt_graph, graph.reference(), job_part
+            )
         job_dir = Path(tempfile.mkdtemp(prefix="stablenew-comfy-image-", dir=self._temp_root))  # type: ignore[attr-defined]
         try:
-            source = self._fetch_output(client, entry, job_dir)  # type: ignore[attr-defined]
-            return self._publish_klein_comfy(
-                request,
-                profile,
-                graph,
-                plan,
-                source,
-                {
-                    **evidence,
-                    "prompt_id": returned_id,
-                    "requested_prompt_id": prompt_id,
-                    "submitted_graph_sha256": canonical_sha256(prompt_graph),
-                },
-            )
+            with timings.part("download"):
+                source = self._fetch_output(client, entry, job_dir)  # type: ignore[attr-defined]
+            with timings.part("publish"):
+                result = self._publish_klein_comfy(
+                    request,
+                    profile,
+                    graph,
+                    plan,
+                    source,
+                    {
+                        **evidence,
+                        "prompt_id": returned_id,
+                        "requested_prompt_id": prompt_id,
+                        "submitted_graph_sha256": canonical_sha256(prompt_graph),
+                        "timings_ms": dict(timings.ms),  # all but the publish that writes this
+                    },
+                )
+            result.backend_metadata["timings_ms"] = dict(timings.ms)
+            result.diagnostic_payload["timings_ms"] = dict(timings.ms)
+            return result
         finally:
             shutil.rmtree(job_dir, ignore_errors=True)
 
