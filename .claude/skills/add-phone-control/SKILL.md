@@ -74,7 +74,6 @@ from its own files by `describe_features` in `GW/static_files.py`. So:
 Then `python tools/ci/run_pr_gate.py`.
 
 ## Usual mistakes
-
 - Writing a name or schema into a generated file or a second list.
 - Wording or a CSS-class lookup in a test instead of `label()` and `hook()`.
 - A listener that is lost because its feature was not loaded yet.
