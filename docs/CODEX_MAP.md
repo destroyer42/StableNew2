@@ -17,7 +17,7 @@ Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DO
 | Update and restart | `src/app/live_update.py`, `scripts/update_and_restart.ps1`; [closed](runbooks/live_update_headless.md), [close](runbooks/app_close.md) |
 | PromptPacks, matrix | `docs/Subsystems/PromptPacks/PROMPTPACKS_AND_PROMPTING.md`; `src/pipeline/prompt_pack_job_builder.py`, `src/randomizer/` |
 | Prompt adaptation | `src/prompting/`, `docs/Subsystems/Prompting/` |
-| Image backends, model profiles | `docs/Subsystems/Image/IMAGE_PIPELINE.md`, `MODEL_PROFILES.md`; [Ideogram 4.6](work_packages/IMG-IDEOGRAM46_comfy_text_to_image.md); [Canny/Depth](work_packages/CNET-SDXL-QUAL_canny_depth.md), [Pose](work_packages/CNET-POSE-QUAL_openpose.md); [Klein](work_packages/KLEIN-COMFY-1_comfy_text_to_image.md), [negative prompts](work_packages/KLEIN-COMFY-2_nag_negative_prompt.md) |
+| Image backends, model profiles | `docs/Subsystems/Image/IMAGE_PIPELINE.md`, `MODEL_PROFILES.md`; [Ideogram 4.6](work_packages/IMG-IDEOGRAM46_comfy_text_to_image.md); [Canny/Depth](work_packages/CNET-SDXL-QUAL_canny_depth.md), [Pose](work_packages/CNET-POSE-QUAL_openpose.md); [Klein](work_packages/KLEIN-COMFY-1_comfy_text_to_image.md) |
 | Assets | `src/assets/registry.py` |
 | ControlNet, ADetailer | `src/conditioning/`, `src/pipeline/controlnet_compile.py`, `adetailer_contract.py` |
 | WebUI process, GPU loss | `docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`; `webui_process_manager.py`, `gpu_loss_coordinator.py`, [fault drills](runbooks/fault_drills.md) |

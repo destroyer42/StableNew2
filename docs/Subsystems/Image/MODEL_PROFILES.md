@@ -50,6 +50,9 @@ Enforced where:
 - Backend, immediately before the first POST (`_before_dispatch`): host RAM (`check_klein_host_memory`), asset bytes (`verify_klein_assets`), served listing (`_assert_assets_listed`), served LoRA binding when a LoRA is present, and for the edit the source file SHA-256 (`_verify_frozen_source`).
 - Projection: `_finalize_config` overwrites model, sampling, modules (`additional_modules` = text encoder + VAE) and, for edits, `denoising_strength` and drops mask keys. Edit denoise is forced here, not validated [V].
 
+On ComfyUI (`flux2_klein_4b_fp8_comfy`): v1 is the same recipe; v2, by explicit reference only, adds a
+[negative prompt through NAG](../../work_packages/KLEIN-COMFY-2_nag_negative_prompt.md).
+
 ### 2.2 Z-Image-Turbo (`z_image_turbo_fp8_scaled` v1 to v8; `z_image_turbo_bf16` v1 to v7; limited support)
 
 - Assets: transformer `zImageTurboQuantized_fp8ScaledE4m3fnKJ.safetensors`, text encoder `qwen3_4b_2964436.safetensors`, VAE `flux1AE_v10.safetensors`; pinned to managed Forge revision `forge_revision` (`config/managed_forge_runtime.json`). The text encoder is byte-identical (same size and SHA-256) to Klein's under a different filename [V].
