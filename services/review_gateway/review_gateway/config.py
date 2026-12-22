@@ -78,6 +78,8 @@ class Settings:
     release_dir: Path | None = None
     #: PHONE-CORE PS-1. Shown in the phone page's header ("Staging"); empty on production.
     environment_label: str = ""
+    #: PHONE-NOTIFY. The owner's time zone, for the quiet hours; never the container's own clock zone.
+    notify_zone: str = "America/New_York"
 
     @property
     def immich_key_path(self) -> Path:
@@ -142,6 +144,8 @@ def load_settings(path: Path) -> Settings:
         raise ConfigError(
             "environment_label must be up to 24 letters, digits, spaces, '.', '_' or '-'"
         )
+    if not isinstance(settings.notify_zone, str) or not settings.notify_zone:
+        raise ConfigError("notify_zone must be a time zone name such as America/New_York")
     if settings.immich_url != "":
         try:
             check_url(str(settings.immich_url))
