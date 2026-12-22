@@ -75,7 +75,9 @@ def main(argv: list[str] | None = None, *, executor: Callable[..., list] = run.e
             is_nag = args.command == "nag-plan"
             facts = nag.plan(root) if is_nag else study.plan(root)
             root.mkdir(parents=True, exist_ok=True)
-            (root / ("nag_plan.json" if is_nag else "plan.json")).write_text(json.dumps(facts, indent=1), encoding="utf-8")
+            (root / ("nag_plan.json" if is_nag else "plan.json")).write_text(
+                json.dumps(facts, indent=1), encoding="utf-8"
+            )
             print(json.dumps(facts))
         elif args.command == "run":
             records = study.build_records(args.arm, root)

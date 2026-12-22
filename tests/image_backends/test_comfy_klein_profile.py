@@ -428,13 +428,16 @@ def nag_info(*, missing_class: str = "") -> dict[str, Any]:
 
 
 def test_v2_is_v1_plus_nag_and_only_an_explicit_reference_reaches_it() -> None:
-    assert replace(
-        V2,
-        version=1,
-        graph_version="1.0.0",
-        nag=None,
-        qualification_status=P.qualification_status,
-    ) == P
+    assert (
+        replace(
+            V2,
+            version=1,
+            graph_version="1.0.0",
+            nag=None,
+            qualification_status=P.qualification_status,
+        )
+        == P
+    )
     assert V2.supports_negative_prompt and V2.nag is not None
     assert V2.nag.to_dict() == {"nag_scale": 5.0, "nag_alpha": 0.5, "nag_tau": 1.5}
     assert klein_comfy_profile_for_reference(V2.reference()) is V2
@@ -509,9 +512,7 @@ def test_v1_says_why_it_refuses_a_negative_and_v2_bounds_one() -> None:
         with pytest.raises(KleinComfyProfileError, match="1800 characters"):
             validate_klein_comfy_njr(njr(**{**record, **changes}), ["txt2img"])
     # A long prompt alone is fine: nothing is compared.
-    validate_klein_comfy_njr(
-        njr(backend_options=v2_options(), positive_prompt=long), ["txt2img"]
-    )
+    validate_klein_comfy_njr(njr(backend_options=v2_options(), positive_prompt=long), ["txt2img"])
 
 
 def test_v2_runs_nag_and_its_receipt_names_the_settings_and_the_negative(tmp_path: Path) -> None:

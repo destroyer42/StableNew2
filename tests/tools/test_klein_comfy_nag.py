@@ -43,10 +43,7 @@ def test_the_replay_record_keeps_the_version_and_the_negative(tmp_path: Path) ->
     records, _ = nag.build_jobs(tmp_path)
     again = NormalizedJobRecord.from_dict(json.loads(json.dumps(records[2].to_dict(), default=str)))
     assert again.negative_prompt == nag.ENTRIES[0].negative
-    assert (
-        again.backend_options["image"]["model_profile"]
-        == KLEIN_COMFY_PROFILE_V2.reference()
-    )
+    assert again.backend_options["image"]["model_profile"] == KLEIN_COMFY_PROFILE_V2.reference()
 
 
 def test_the_prompts_have_no_people_and_never_name_the_unwanted_thing() -> None:

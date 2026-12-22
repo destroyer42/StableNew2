@@ -306,7 +306,8 @@ def off_is_a() -> dict[str, bool]:
     """Which entries show "off" as A: a fixed shuffle with four of each, so neither side carries an arm."""
 
     ranked = sorted(
-        (item.entry.entry_id for item in ENTRIES), key=lambda e: sha256_text(f"{STUDY_ID}|order|{e}")
+        (item.entry.entry_id for item in ENTRIES),
+        key=lambda e: sha256_text(f"{STUDY_ID}|order|{e}"),
     )
     return {entry_id: place < len(ranked) // 2 for place, entry_id in enumerate(ranked)}
 
