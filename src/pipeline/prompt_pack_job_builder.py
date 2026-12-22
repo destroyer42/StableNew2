@@ -762,6 +762,7 @@ class PromptPackNormalizedJobBuilder:
                         backend_options=normalize_image_backend_options(
                             derive_backend_options(record_config),
                             model_name=str(_mapping_dict(record_config).get("model") or "") or None,
+                            compiled_options=record_config.get("backend_options"),
                         ),
                         metadata=copy.deepcopy(record_metadata),
                     ),

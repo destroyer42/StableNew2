@@ -6,7 +6,8 @@ matching job in a batch failed one by one after the operator had walked away. ``
 block as early as it can be known: ``JobService.submit_njrs`` refuses such a job at Queue, and the runner keeps the same
 check for work admitted before this rule existed.
 
-No file, endpoint or GPU is touched; ``validate_njr_intent`` (which can need live backend evidence) stays at dispatch.
+No endpoint or GPU is touched, and the only files read are the selected Forge model's header and folder listing
+(``forge_model_files``). ``validate_njr_intent`` (which can need live backend evidence) stays at dispatch.
 """
 
 from __future__ import annotations
@@ -90,7 +91,50 @@ def require_image_admission(record: Any) -> None:
         select_model=PipelineRunner._selected_stage_model,
     ):
         return
+    _require_fixed_recipe(record, stage_names, PipelineRunner._stage_config_for_njr)
     _require_backend_intent(record, registry.get(backend_id), stage_names)
+
+
+def _require_fixed_recipe(
+    record: Any, stage_names: Sequence[str], stage_config: Callable[[Any, str], Mapping[str, Any]]
+) -> None:
+    """Queue twin of the ComfyUI legs' request check: a fixed model's settings, size and image count.
+
+    It reads what the runner puts in the request (the txt2img stage's own configuration and the record's size, seed and
+    count), so a job that passes here is not refused for its settings at run time.
+    """
+
+    from src.image_backends.comfy_ideogram46_profile import (
+        Ideogram46Profile,
+        resolve_ideogram46_plan,
+        validate_ideogram46_config,
+    )
+    from src.image_backends.comfy_klein_profile import (
+        KleinComfyProfile,
+        resolve_klein_comfy_plan,
+        validate_klein_comfy_config,
+    )
+    from src.image_backends.exact_model_profile import resolve_model_profile
+
+    if "txt2img" not in stage_names:
+        return
+    profile = resolve_model_profile(thaw_json(getattr(record, "backend_options", None) or {}))
+    if not isinstance(profile, (Ideogram46Profile, KleinComfyProfile)):
+        return
+    config = stage_config(record, "txt2img")
+    negative = str(getattr(record, "negative_prompt", "") or "")
+    request: dict[str, Any] = {
+        "width": getattr(record, "width", None) or None,
+        "height": getattr(record, "height", None) or None,
+        "seed": getattr(record, "seed", None),
+        "images": max(1, int(getattr(record, "images_per_prompt", 1) or 1)),
+    }
+    if isinstance(profile, KleinComfyProfile):
+        validate_klein_comfy_config(profile, config, negative=negative)
+        resolve_klein_comfy_plan(profile, **request)
+    else:
+        validate_ideogram46_config(profile, config, negative=negative)
+        resolve_ideogram46_plan(profile, **request)
 
 
 def _require_backend_intent(record: Any, backend: Any, stage_names: Sequence[str]) -> None:
@@ -105,6 +149,7 @@ def _require_backend_intent(record: Any, backend: Any, stage_names: Sequence[str
     from src.image_backends.forge_flux1_profile import Flux1Profile
     from src.image_backends.forge_klein_profile import KleinProfile
     from src.image_backends.forge_klein_readiness import check_klein_host_memory
+    from src.image_backends.forge_model_files import require_forge_model_files
     from src.image_backends.forge_zimage_profile import ZImageProfile
     from src.image_backends.image_backend_types import FORGE_IMAGE_BACKEND_ID
     from src.image_backends.webui_family_backend import WebUIFamilyImageBackend
@@ -124,6 +169,7 @@ def _require_backend_intent(record: Any, backend: Any, stage_names: Sequence[str
             "compatibility runtime (webui_runtime_identity = a1111_webui) to use it."
         )
     profile = resolve_model_profile(getattr(record, "backend_options", None) or {})
+    require_forge_model_files(getattr(record, "base_model", None), profile)
     if isinstance(profile, (KleinProfile, ZImageProfile, Flux1Profile)):
         # Total physical RAM below the qualified host class is a warning, then the job is queued (owner decision
         # 2026-11-28, superseding Q3's block). It is read through the backend's own seam, looked up at call time, so

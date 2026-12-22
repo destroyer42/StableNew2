@@ -54,6 +54,7 @@ def full_inventory(spec: Spec, *, loras: tuple[InstalledAsset, ...] = ()) -> Inv
         else:
             for wf in product.video_workflows(family["source"]["workflow_ids"]):
                 files.update(f.lower() for f in wf.model_files)
+    files.update(f.lower() for f in product.helper_lora_files())
     assets = (
         InstalledAsset("checkpoint", "x.safetensors", "sdxl"),
         InstalledAsset("adetailer", "face.pt"),

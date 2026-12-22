@@ -199,7 +199,7 @@ def test_a_cell_that_cannot_compile_is_listed_and_the_rest_still_queue(harness: 
     ]
     assert plan.jobs == 2 and plan.queueable
     text = "\n".join(plan.summary_lines())
-    assert "not queued. This checkpoint needs a LoRA selection review" in text
+    assert "2 pack(s) (castles, portraits). This checkpoint needs a LoRA selection review" in text
     assert batch.submit_batch(harness.app, plan, batch_id="b") == 2
 
 

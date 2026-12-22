@@ -1,9 +1,10 @@
 """What is installed, as plain data.  Tests build it directly; the default loader reads only the asset registry's persisted
-cache (no scan, no hashing) and filenames under optional extra model roots (no hashing)."""
+cache (no scan, no hashing) and file names: under the managed ComfyUI's own model folders and under optional extra model
+roots (no hashing)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,6 +23,15 @@ class Inventory:
     files: frozenset[str] = field(default_factory=frozenset)
     #: Why nothing was found, when a source could not be read (shown in the probe output).
     notes: tuple[str, ...] = ()
+    #: ``(folder kind, lower-case relative path)`` of every file in the managed ComfyUI's model folders; ``None`` = not read.
+    comfy: frozenset[tuple[str, str]] | None = None
+
+    def has_comfy_file(self, folder: str, name: str) -> bool:
+        """Can ComfyUI load ``name`` as a ``folder`` model?  By name alone when its folders were not read."""
+
+        if self.comfy is None:
+            return self.has_file(name)
+        return (folder, Path(name).as_posix().lower()) in self.comfy
 
     def has_file(self, name: str) -> bool:
         base = name.replace("\\", "/").rsplit("/", 1)[-1].lower()
@@ -39,13 +49,34 @@ def scan_filenames(roots: Iterable[Path]) -> frozenset[str]:
     return frozenset(names)
 
 
+def scan_comfy_folders(folders: Mapping[str, Sequence[Path]]) -> frozenset[tuple[str, str]]:
+    return frozenset(
+        (kind, path.relative_to(root).as_posix().lower())
+        for kind, roots in folders.items()
+        for root in {Path(r) for r in roots}
+        if root.is_dir()
+        for path in root.rglob("*")
+        if path.is_file()
+    )
+
+
+def comfy_folders(kinds: Sequence[str]) -> Mapping[str, Sequence[Path]]:
+    """The model folders the app starts its ComfyUI with (the app's saved settings; ComfyUI is not contacted)."""
+
+    from src.image_backends.comfy_image_readiness import comfy_model_folders
+
+    return comfy_model_folders(kinds, use_registered_launcher=False)
+
+
 def load_inventory(
     *,
     webui_root: Path | None = None,
     asset_cache: Path | None = None,
     model_roots: Iterable[Path] = (),
+    comfy_kinds: Sequence[str] | None = None,
 ) -> Inventory:
-    """Read-only: the registry's cached snapshot (never ``refresh``) plus bare file names under ``model_roots``."""
+    """Read-only: the registry's cached snapshot (never ``refresh``) plus bare file names under ``model_roots`` and, when
+    ``comfy_kinds`` names folder kinds, in the managed ComfyUI's model folders."""
 
     notes: list[str] = []
     assets: list[InstalledAsset] = []
@@ -67,6 +98,14 @@ def load_inventory(
     else:
         notes.append("no asset registry cache given: image checkpoints and LoRAs count as absent")
     files = scan_filenames(Path(r) for r in model_roots)
+    comfy: frozenset[tuple[str, str]] | None = None
+    if comfy_kinds is not None:
+        try:
+            comfy = scan_comfy_folders(comfy_folders(comfy_kinds))
+        except (OSError, ValueError) as exc:
+            notes.append(f"ComfyUI's model folders cannot be read: {exc}")
+        else:
+            files |= {name.rsplit("/", 1)[-1] for _, name in comfy}
     if not files:
         notes.append("no model roots scanned: video model files count as absent")
-    return Inventory(tuple(assets), files, tuple(notes))
+    return Inventory(tuple(assets), files, tuple(notes), comfy)

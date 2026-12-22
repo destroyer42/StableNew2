@@ -147,12 +147,15 @@ def normalize_image_backend_options(
     *,
     backend_id: str | None = None,
     model_name: str | None = None,
+    compiled_options: Any = None,
 ) -> dict[str, Any]:
     """Persist explicit backend identity for newly constructed image work.
 
     ``model_name`` (the selected checkpoint) stamps the qualified FLUX.2 Klein ``model_profile``
     reference for new work; it is a no-op for every other model and never overwrites an explicit
-    profile.
+    profile. ``compiled_options`` are the options the model compile policy froze into the configuration: their profile
+    is used when the name gives none (a FLUX.1 transformer is recognised by structure, and the backend reads the text
+    encoders it must load from the record's own reference).
 
     This is intentionally a construction-time operation.  The execution
     resolver remains the sole compatibility authority for historical records
@@ -200,6 +203,10 @@ def normalize_image_backend_options(
         profile_reference = model_profile_for_model(model_name)
         if profile_reference is not None:
             image["model_profile"] = profile_reference
+    if "model_profile" not in image and isinstance(compiled_options, Mapping):
+        compiled_image = compiled_options.get("image")
+        if isinstance(compiled_image, Mapping) and compiled_image.get("model_profile"):
+            image["model_profile"] = dict(compiled_image["model_profile"])
     options["image"] = image
     return options
 
