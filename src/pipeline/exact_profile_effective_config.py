@@ -74,7 +74,7 @@ def prepare_effective_config(config: dict[str, Any]) -> EffectiveProfileConfig:
     from src.image_backends.forge_zimage_profile import zimage_selected
 
     if not zimage_selected(config):
-        # Qwen-Image, Ideogram 4 and ComfyUI SDXL cannot apply a variation seed: it is switched off with a notice
+        # Qwen-Image, Ideogram 4 and non-SDXL ComfyUI checkpoints cannot apply a variation seed: it is switched off with a notice
         # (LIM-IMAGE item 2), the same swap Z-Image makes below. Everything else is returned untouched.
         swapped: list[dict[str, Any]] = []
         drop_unsupported_seed_variation(config, swapped)

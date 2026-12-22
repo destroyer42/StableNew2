@@ -356,6 +356,7 @@ def probe_sdxl_graph(
         "LoraLoader": ("lora_name",),
         "VAELoader": ("vae_name",),
         "KSampler": ("sampler_name", "scheduler"),
+        "StableNewVariationKSampler": ("sampler_name", "scheduler"),
     }
     for node in prompt_graph.values():
         node_class = str(node.get("class_type"))

@@ -43,6 +43,9 @@ from src.image_backends.comfy_ideogram46_profile import is_ideogram46_selection
 from src.image_backends.comfy_image_graphs import (
     SAVE_NODE_ID,
     SDXL_T2I,
+    SDXL_T2I_VARIATION,
+    SDXL_VARIATION_FILE,
+    SDXL_VARIATION_NODE,
     ComfyImageGraph,
     SdxlGraphSlots,
     canonical_sha256,
@@ -631,6 +634,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         warm_runtime: bool = False,
     ) -> ImageExecutionResult:
         from src.video.comfy_workflow_backend import _actual_runtime_identity
+        from src.video.owned_comfy_nodes import load_owned_nodes, owned_node_problem
 
         profile = SDXL_RUN_PROFILE
         checkpoint, loras, vae = files
@@ -672,9 +676,21 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             ),
             vae=listed("VAELoader", "vae_name", vae) if vae is not None else "",
             filename_prefix=f"stablenew/{job_part}/{name_part}",
+            variation=plan.variation,
         )
-        prompt_graph = SDXL_T2I.build(slots)
-        problems.extend(probe_sdxl_graph(prompt_graph, SDXL_T2I.required_node_classes, info))
+        graph = SDXL_T2I if slots.variation is None else SDXL_T2I_VARIATION
+        prompt_graph = graph.build(slots)
+        problems.extend(probe_sdxl_graph(prompt_graph, graph.required_node_classes, info))
+        if graph.varies and isinstance(info, Mapping):
+            problem = owned_node_problem(
+                info,
+                SDXL_VARIATION_NODE,
+                SDXL_VARIATION_FILE,
+                getattr(self._process_manager, "launched_owned_nodes", None) or {},
+                load_owned_nodes(),
+            )
+            if problem:
+                problems.append(f"{SDXL_VARIATION_NODE}: {problem}")
         if problems:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} cannot run on this ComfyUI: "
@@ -690,7 +706,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             "prompt": prompt_graph,
             "prompt_id": prompt_id,
             "client_id": f"stablenew-{job_part}",
-            "extra_data": {"backend_id": self.backend_id, **SDXL_T2I.reference()},
+            "extra_data": {"backend_id": self.backend_id, **graph.reference()},
         }
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} was queued")
@@ -730,6 +746,13 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             request, source, (plan.width, plan.height)
         )
         profile = SDXL_RUN_PROFILE
+        graph = SDXL_T2I if plan.variation is None else SDXL_T2I_VARIATION
+        seeds = {
+            "subseed": plan.subseed,
+            "subseed_strength": plan.subseed_strength,
+            "seed_resize_from_h": plan.seed_resize_from_h,
+            "seed_resize_from_w": plan.seed_resize_from_w,
+        }
         config = {
             "model": plan.checkpoint,
             "steps": plan.steps,
@@ -740,6 +763,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             "cfg_scale": plan.cfg_scale,
             "clip_skip": plan.clip_skip,
             "seed": plan.seed,
+            **seeds,
             "vae": plan.vae,
         }
         metadata: dict[str, Any] = {
@@ -760,8 +784,12 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             "actual_seed": plan.seed,
             "requested_seed": plan.requested_seed if plan.requested_seed is not None else -1,
             "all_seeds": [plan.seed],
+            **seeds,
+            "actual_subseed": plan.subseed,
+            "requested_subseed": plan.requested_subseed,
+            "all_subseeds": [plan.subseed],
             "comfy_sdxl": {
-                "graph": SDXL_T2I.reference(),
+                "graph": graph.reference(),
                 "comfy_sampler": plan.sampling.sampler,
                 "comfy_scheduler": plan.sampling.scheduler,
                 "approximations": list(plan.sampling.approximations),
@@ -786,7 +814,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
                 "backend_id": self.backend_id,
                 "executor": "comfy_image_backend",
                 "model_profile": profile.reference(),
-                "graph": SDXL_T2I.reference(),
+                "graph": graph.reference(),
                 "prompt_id": evidence.get("prompt_id"),
             },
         )

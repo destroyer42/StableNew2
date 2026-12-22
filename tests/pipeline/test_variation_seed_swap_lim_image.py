@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.gui_v2.adaptation_notice import (
     compact_adaptation_notice,
     manifest_from_effective_configuration,
@@ -23,13 +24,14 @@ from src.image_backends.comfy_qwen_image_profile import (
     QwenImageProfileError,
     validate_qwen_image_config,
 )
-from src.image_backends.comfy_sdxl_profile import SdxlComfyError, validate_sdxl_comfy_config
+from src.image_backends.comfy_sdxl_profile import validate_sdxl_comfy_config
 from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_V1 as IDEOGRAM
 from src.image_backends.diffusers_ideogram4_profile import (
     Ideogram4ProfileError,
     validate_ideogram4_config,
 )
 from src.image_backends.model_policy import (
+    RegistryFamilyLookup,
     apply_model_compile_policy,
     drop_unsupported_seed_variation,
     prepare_candidate_baseline,
@@ -53,6 +55,7 @@ from src.pipeline.njr_compiler import (
 )
 
 SDXL = "juggernautXL_v9.safetensors"
+SD15 = "v1-5-pruned-emaonly.safetensors"
 VARIATION = {
     "subseed": 77,
     "subseed_strength": 0.5,
@@ -98,6 +101,26 @@ def _sdxl_comfy(backend_options: Any = COMFY, **extra: Any) -> dict[str, Any]:
     }
 
 
+def _sd15_comfy() -> dict[str, Any]:
+    config = _sdxl_comfy(model=SD15)
+    config["txt2img"]["model"] = SD15
+    return config
+
+
+@pytest.fixture(autouse=True)
+def _classified(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The registry's answer for the two checkpoints (CI has no scanned model folders)."""
+
+    families = {SDXL: ModelFamily.SDXL, SD15: ModelFamily.SD1}
+
+    def lookup(_self: Any, name: str) -> Any:
+        if name not in families:
+            return None
+        return CompatibilityProfile(CompatibilityStatus.RESOLVED, families[name], ())
+
+    monkeypatch.setattr(RegistryFamilyLookup, "__call__", lookup)
+
+
 def _variation_of(config: dict[str, Any]) -> dict[str, Any]:
     """The variation settings wherever a configuration states them (top level and the txt2img stage)."""
 
@@ -118,7 +141,7 @@ def _off(config: dict[str, Any]) -> bool:
 FAMILIES = {
     "qwen": lambda: _qwen(),
     "ideogram": lambda: _ideogram(),
-    "sdxl_comfy": lambda: _sdxl_comfy(),
+    "sd15_comfy": lambda: _sd15_comfy(),
 }
 
 
@@ -219,24 +242,29 @@ def test_a_checkpoint_without_a_backend_follows_the_configured_default(
     monkeypatch.setattr(
         "src.image_backends.image_backend_types.configured_image_backend_id", lambda: "comfyui"
     )
-    assert {
-        c["setting"] for c in prepare_effective_config(copy.deepcopy(config)).normalizations
-    } == set(VARIATION)
+    assert prepare_effective_config(copy.deepcopy(config)).normalizations == ()  # SDXL can
+    assert {c["setting"] for c in prepare_effective_config(_sd15_comfy()).normalizations} == set(
+        VARIATION
+    )
 
 
-@pytest.mark.parametrize("family", FAMILIES)
+def test_sdxl_on_comfy_keeps_its_variation_seeds_without_a_notice() -> None:
+    config = _sdxl_comfy()
+    before = copy.deepcopy(config)
+    prepared, evidence = prepare_image_config(config)
+    assert prepared == before and evidence is None
+    validate_sdxl_comfy_config({"txt2img": prepared["txt2img"]})
+
+
+@pytest.mark.parametrize("family", ["qwen", "ideogram"])
 def test_a_frozen_job_still_refuses_the_value(family: str) -> None:
     config = FAMILIES[family]()
     stage = config["txt2img"] if "txt2img" in config else config
-    with pytest.raises(
-        (QwenImageProfileError, Ideogram4ProfileError, SdxlComfyError), match="variation seeds"
-    ):
+    with pytest.raises((QwenImageProfileError, Ideogram4ProfileError), match="variation seeds"):
         if family == "qwen":
             validate_qwen_image_config(QWEN, {"model": QWEN.model_name, "txt2img": stage})
-        elif family == "ideogram":
-            validate_ideogram4_config(config)
         else:
-            validate_sdxl_comfy_config({"txt2img": stage})
+            validate_ideogram4_config(config)
 
 
 def test_apply_model_compile_policy_itself_still_refuses_it() -> None:
@@ -256,7 +284,7 @@ def test_a_model_comparison_arm_keeps_the_study_seed_request(family: str) -> Non
     assert _variation_of(config) == _variation_of(
         before
     )  # nothing was changed to force an arm through
-    if family != "sdxl_comfy":
+    if family != "sd15_comfy":
         with pytest.raises((QwenImageProfileError, Ideogram4ProfileError), match="variation seeds"):
             apply_model_compile_policy(config)
 
