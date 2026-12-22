@@ -10,10 +10,14 @@ from typing import Any
 
 import pytest
 
+from src.controller.app_controller_services import pack_model_batch_recipes as batch_recipes
 from src.controller.app_controller_services import pack_model_batch_service as batch
 from src.controller.app_controller_services.gui_config_service import PackDraftConfig
 from src.controller.job_service import JobService
 from src.controller.pipeline_controller import PipelineController
+from src.generation_profiles.identity import ModelIdentityResolver
+from src.generation_profiles.service import GenerationProfileService
+from src.generation_profiles.store import GenerationProfileStore
 from src.image_backends import model_policy_warnings as mpw
 from src.pipeline.job_builder_v2 import JobBuilderV2
 from src.pipeline.policy_warnings import CODE_IMAGE_MODEL_UNQUALIFIED, PolicyWarning
@@ -31,6 +35,22 @@ from tests.pipeline.test_prompt_pack_job_builder import (
 )
 
 MODELS = ("juggernautXL_v9.safetensors [a1b2c3d4e5]", "ponyDiffusion_v6.safetensors")
+
+
+def _sdxl_recipe_context(tmp_path: Path) -> batch_recipes.RecipeContext:
+    """Every model the registry is asked about is ordinary SDXL; no recipe is saved."""
+
+    sdxl = SimpleNamespace(
+        status=SimpleNamespace(value="resolved"),
+        family=SimpleNamespace(value="sdxl"),
+        checkpoint_architecture=None,
+        structural_error=None,
+    )
+    resolver = ModelIdentityResolver(family_lookup=lambda _name: sdxl, sha_lookup=lambda _name: None)
+    service = GenerationProfileService(
+        GenerationProfileStore(tmp_path / "profiles"), resolver, research=lambda: ()
+    )
+    return batch_recipes.RecipeContext(service, {}, {}, {})
 
 
 class Harness:
@@ -66,6 +86,7 @@ class Harness:
             ),
             stage_flags={"txt2img": True, "img2img": False, "adetailer": False, "upscale": False},
             randomizer_metadata={"enabled": False, "max_variants": 0},
+            recipe_context=_sdxl_recipe_context(tmp_path),
         )
         self.repository = JobRepository(tmp_path / "jobs.sqlite3")
         self.service = JobService(

@@ -61,7 +61,8 @@ BatchBuilderDialog (Tk: capture intent, render plan)
 
 - **One cell = one pack × one model.** The cell's config snapshot is the Pipeline tab's working settings (captured
   on the GUI thread, exactly as `prepare_pack_draft` does). The changes are:
-  - the model's saved recipe, when it has one and recipes are on (decision 3; `pack_model_batch_recipes`);
+  - the model's settings, by the one rule in `pack_model_batch_settings.decide_settings` (it replaces decision 3's
+    first form; see the PromptPacks subsystem document);
   - `txt2img.model` (and `model_name`) set to that model;
   - the batch's ADetailer and upscale stage flags.
 
@@ -98,8 +99,8 @@ Each NJR's `provenance.metadata["batch"]` is stamped at Queue time, so Preview c
   identity and plan are unchanged.
 - `model_key` is N12's canonical key, so the gateway and Learning can join on it.
 - `settings` is `model_recipes` (recipes on) or `pipeline_tab` (the owner turned them off for this batch).
-  `cell.recipe` is `null` when the cell used the Pipeline tab's settings. `recipe_replaced_by_pack` names recipe
-  settings the PromptPack's own saved settings replaced in that cell.
+  `cell.recipe` is `null` when the cell used no recipe. `cell.settings_source` and `cell.model_settings` record what was
+  decided and the values written over the pack's configuration.
 - Reader: `batch_identity(record_or_snapshot) -> BatchIdentity | None` in the same module, for the later RG package.
 
 ### Where code lives (controller ratchets)

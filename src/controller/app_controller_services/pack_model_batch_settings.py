@@ -68,6 +68,8 @@ class ModelSettings:
     #: Whether the draft's override bundle (current stages) may reach this model.
     use_override: bool = False
     problem: str = ""
+    #: A variation seed is a setting too: only ordinary SDXL keeps the pack's or the Pipeline tab's.
+    drop_variation: bool = False
 
 
 def distilled_kind(model: str) -> str:
@@ -123,6 +125,7 @@ def decide_settings(facts: ModelFacts, *, use_recipes: bool, override: bool) -> 
             SOURCE_LEFT_OUT,
             problem=f"{why}. Save a recipe for it to use it in a batch.",
         )
-    if recipe:
-        return ModelSettings(facts.model, SOURCE_RECIPE, values, facts.recipe_label)
-    return ModelSettings(facts.model, SOURCE_FAMILY, values, label)
+    source = SOURCE_RECIPE if recipe else SOURCE_FAMILY
+    return ModelSettings(
+        facts.model, source, values, facts.recipe_label if recipe else label, drop_variation=True
+    )
