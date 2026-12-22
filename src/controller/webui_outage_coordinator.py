@@ -547,7 +547,8 @@ class WebUIOutageCoordinator:
             }
             message = messages[health]
             handoff = self._gate.projection() if self._gate is not None else {}
-            if handoff.get("detail") and health not in (WebUIHealth.HEALTHY, WebUIHealth.UNVERIFIED):
+            settled = (WebUIHealth.HEALTHY, WebUIHealth.UNVERIFIED)
+            if handoff.get("detail") and health not in settled:
                 message = str(handoff["detail"])
             others = summary["independent"] or summary.get("running")
             if health is not WebUIHealth.HEALTHY and others and not held and not running:
