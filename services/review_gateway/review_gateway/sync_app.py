@@ -28,6 +28,8 @@ from .rating_store import RatingStore
 from .store import Store
 from .timing_routes import sync_timing_routes
 from .timing_store import TimingStore
+from .upload_routes import sync_upload_routes
+from .upload_store import UploadStore
 from .wakeups import OUTBOX_WAIT_MAX, wait_seconds
 from .web import EXCEPTION_HANDLERS, read_json, refusal
 
@@ -116,6 +118,7 @@ PAGE_LIMIT = 500
 #: ``pack_fit`` (PMF-1): the ``pack_fit`` section (each pack's mark for each model family the PC has).
 #: ``device_grants`` (PHONE-UPDATE-TOGGLE): ``/sync/v1/device-grants``, the PC's change of a phone's update grant.
 #: ``device_grant_queue`` (PHONE-QUEUE-TOGGLE-GATEWAY): the same route carries the queue grant.
+#: ``phone_upload`` (PHONE-UPLOAD): the ``uploads`` section, the ``file_upload`` record and ``/sync/v1/uploads/{id}``.
 #: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
@@ -156,6 +159,7 @@ def build_sync_app(
     ratings: RatingStore,
     timings: TimingStore,
     motions: MotionStore | None = None,
+    uploads: UploadStore | None = None,
 ) -> Starlette:
     async def payload(request: Request, name: str) -> dict:
         body = await read_json(request)
@@ -337,6 +341,7 @@ def build_sync_app(
             *sync_rating_routes(ratings),
             *sync_timing_routes(timings),
             *(sync_motion_routes(motions) if motions is not None else []),
+            *(sync_upload_routes(uploads) if uploads is not None else []),
             Route("/sync/v1/withdrawals", withdrawals, methods=["POST"]),
             Route("/sync/v1/item-sources", item_sources, methods=["POST"]),
             Route("/sync/v1/choice-catalog", choice_catalog, methods=["PUT"]),
