@@ -161,6 +161,7 @@ LORA_POLICY_FLUX1_NAMED = "flux1_explicit_metadata"
 LORA_POLICY_QWEN_20B_NAMED = "qwen_image_20b_explicit_metadata"
 LORA_POLICY_QWEN_21_NAMED = "qwen_image_21_explicit_metadata"
 LORA_POLICY_IDEOGRAM4_NAMED = "ideogram4_explicit_metadata"
+LORA_POLICY_IDEOGRAM46_NAMED = "ideogram46_explicit_metadata"
 _NAMED_POLICIES = frozenset(
     {
         LORA_POLICY_ZIMAGE_NAMED,
@@ -168,6 +169,7 @@ _NAMED_POLICIES = frozenset(
         LORA_POLICY_QWEN_20B_NAMED,
         LORA_POLICY_QWEN_21_NAMED,
         LORA_POLICY_IDEOGRAM4_NAMED,
+        LORA_POLICY_IDEOGRAM46_NAMED,
     }
 )
 #: Over the count, these refuse the job and say so; a pack's LoRA is never trimmed away.
@@ -590,14 +592,31 @@ def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
             vae=ControlPolicy(fixed, ""),
             geometry=_size_control(profile),
         ),
-        features=_features(_UNSUPPORTED),
+        features=_features(
+            _UNSUPPORTED,
+            lora=FeaturePolicy(
+                Support.SUPPORTED,
+                limit=profile.max_loras,
+                stages=(STAGE_TXT2IMG,),
+                compatibility_policy=LORA_POLICY_IDEOGRAM46_NAMED,
+            )
+            if profile.max_loras
+            else _UNSUPPORTED,
+        ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(
             "Ideogram 4.6 dev int8 runs on StableNew's managed ComfyUI: about 7-20 s a picture once loaded, "
             f"{profile.steps} steps, tested sizes {_size_list(profile.geometries)}, one image per job. "
             "Plain text is first rewritten into an Ideogram caption by the model's own prompt writer (a separate "
-            "ComfyUI request); a JSON caption you write yourself skips it. No negative prompt, LoRA, embeddings or "
-            "extra stages. " + profile.licence + ". Not yet qualified through StableNew on the GPU."
+            "ComfyUI request); a JSON caption you write yourself skips it. "
+            + (
+                f"Up to {profile.max_loras} LoRAs made for Ideogram 4 or 4.6. No negative prompt, embeddings or "
+                if profile.max_loras
+                else "No negative prompt, LoRA, embeddings or "
+            )
+            + "extra stages. "
+            + profile.licence
+            + ". Not yet qualified through StableNew on the GPU."
         ),
     )
 

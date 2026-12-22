@@ -30,6 +30,9 @@ from src.image_backends.comfy_ideogram46_profile import (
     IDEOGRAM46_PROFILE_V1 as P,
 )
 from src.image_backends.comfy_ideogram46_profile import (
+    LATEST_IDEOGRAM46_PROFILE as LATEST,
+)
+from src.image_backends.comfy_ideogram46_profile import (
     Ideogram46ProfileError,
     ideogram46_profile_for_model,
     ideogram46_profile_for_reference,
@@ -245,10 +248,10 @@ def test_references_names_and_routing() -> None:
     assert ideogram46_profile_for_reference(P.reference()) is P
     assert ideogram46_profile_for_reference({"id": "other", "version": 1}) is None
     with pytest.raises(Ideogram46ProfileError):
-        ideogram46_profile_for_reference({"id": P.profile_id, "version": 2})
-    assert ideogram46_profile_for_model(P.model_name.upper()) is P
+        ideogram46_profile_for_reference({"id": P.profile_id, "version": 99})
+    assert ideogram46_profile_for_model(P.model_name.upper()) is LATEST
     assert ideogram46_profile_for_model(IDEOGRAM4_PROFILE_V1.model_name) is None
-    assert model_profile_for_model(P.model_name) == P.reference()
+    assert model_profile_for_model(P.model_name) == LATEST.reference()
     assert resolve_model_profile(options()) is P
     assert model_backend_routing.required_backend_for_model(P.model_name) == "comfyui"
     assert (
@@ -259,7 +262,7 @@ def test_references_names_and_routing() -> None:
 
 def test_policy_is_fixed_txt2img_on_comfy_and_shows_the_licence() -> None:
     policy = resolve_model_policy(P.model_name)
-    assert policy.required_backend == "comfyui" and policy.profile_ref == P.reference()
+    assert policy.required_backend == "comfyui" and policy.profile_ref == LATEST.reference()
     assert "US$1M" in policy.note and "prompt writer" in policy.note
 
 
