@@ -840,6 +840,33 @@ def _batch_sittings(app: Any, rating_folder: Path | None, inbox_root: Path) -> A
     return on_done, outcomes.collect
 
 
+def build_mac_pilot_desk(app: Any) -> Any:
+    """The owner's Mac pilot switchboard (VIDEO-ADAPT-150I). Contacts nothing."""
+
+    from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+    from src.review.archive import configured_output_root
+    from src.services.mac_pilot_desk import LazyPipeline, MacPilotDesk
+    from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
+
+    config = getattr(app, "config_manager", None) or getattr(app, "_config_manager", None)
+    if config is None:
+        from src.utils.config import ConfigManager
+
+        config = ConfigManager()
+    output_root = Path(configured_output_root(config)).absolute()
+    return MacPilotDesk(
+        app.job_service,
+        config,
+        LazyPipeline(app.pipeline_controller._create_runtime_pipeline_runner),
+        VideoWorkflowNjrBuilder(
+            workflow_registry=DefaultWorkflowRegistryPort(),
+            output_dir_provider=lambda: str(output_root),
+        ),
+        staging_root=output_root / "mac_pilot_staging",
+        output_root=output_root,
+    )
+
+
 def start_batch_inbox(app: Any, *, config_manager: Any = None) -> Any:
     """Start the idle-batch inbox when its per-user setting is on; ``None`` (and nothing started) when it is off.
 
