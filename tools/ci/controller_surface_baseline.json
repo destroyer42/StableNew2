@@ -6,7 +6,7 @@
     "src/controller/app_controller.py": 3888,
     "src/controller/job_history_service.py": 619,
     "src/controller/job_service.py": 1213,
-    "src/controller/pipeline_controller.py": 1558
+    "src/controller/pipeline_controller.py": 1557
   },
   "module_ceilings": {
     "src/pipeline/executor.py": 1688
@@ -18,7 +18,7 @@
     "src/gui/controllers/learning_controller.py": 3988,
     "src/gui/job_history_panel_v2.py": 1786,
     "src/gui/main_window_v2.py": 2110,
-    "src/gui/preview_panel_v2.py": 1843,
+    "src/gui/preview_panel_v2.py": 1842,
     "src/gui/prompt_ai_suggestions.py": 2090,
     "src/gui/sidebar_panel_v2.py": 1681,
     "src/gui/views/experiment_design_panel.py": 2755,

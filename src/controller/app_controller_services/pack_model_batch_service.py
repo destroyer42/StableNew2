@@ -48,6 +48,7 @@ from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.pipeline.execution_admission import require_execution_admission
 from src.pipeline.job_facts import facts_of
 from src.pipeline.policy_warnings import PolicyWarning, pending_warnings, with_provenance_metadata
+from src.pipeline.recipe_extras import record_extras_lines
 from src.utils.checkpoint_identity import checkpoint_key
 
 log = logging.getLogger(__name__)
@@ -72,6 +73,8 @@ class BatchRequest:
     upscale: bool | None = None
     #: ``True``: an ordinary SDXL model with a saved recipe uses it (``pack_model_batch_settings``).
     use_recipes: bool = True
+    #: ``True``: each model's saved recipe also adds its prompt text and LoRAs, whichever settings the model gets.
+    use_recipe_extras: bool = True
 
     def problems(self) -> list[str]:
         problems: list[str] = []
@@ -214,11 +217,15 @@ class BatchPlan:
             lines.append("Saved recipes are off for ordinary SDXL models.")
         lines.append("Settings per model:")
         lines.extend(f"  {model}: {self._settings_words(model)}" for model in request.models)
+        if not request.use_recipe_extras:
+            lines.append("Recipe text and LoRAs are off for this batch.")
         lines.append("")
         for cell in self.cells:
             label = f"{cell.pack_name} / {cell.model}"
             if cell.records:
                 lines.append(f"  {label}: {cell.jobs} job(s), {cell.images} image(s)")
+                notes = dict.fromkeys(n for r in cell.records for n in record_extras_lines(r))
+                lines.extend(f"    {note}" for note in notes)
         lines.extend(self._not_queued_lines())
         if self.warnings:
             lines.append("")
@@ -573,10 +580,11 @@ def load_pack_sources(
     return sources
 
 
-def batch_compiler(app: Any) -> CompileEntries:
+def batch_compiler(app: Any, use_recipe_extras: bool = True) -> CompileEntries:
     """A batch-owned PromptPack compiler: the Preview compiler, without the Pipeline draft's selection review."""
 
     from src.controller.global_prompt_policy_service import overlay_current_policy
+    from src.controller.recipe_extras_service import recipe_compile_options
     from src.pipeline.prompt_pack_job_builder import PromptPackNormalizedJobBuilder
 
     pipeline = app.pipeline_controller
@@ -586,7 +594,8 @@ def batch_compiler(app: Any) -> CompileEntries:
         packs_dir=pipeline._config_manager.packs_dir,
         lora_selection_policy=True,
     )
-    return lambda entries: builder.build_jobs(overlay_current_policy(pipeline, entries))
+    extras = recipe_compile_options(pipeline, use_recipe_extras)
+    return lambda entries: builder.build_jobs(overlay_current_policy(pipeline, entries), **extras)
 
 
 def plan_batch(app: Any, request: BatchRequest, base: BatchBase) -> BatchPlan:
@@ -596,7 +605,9 @@ def plan_batch(app: Any, request: BatchRequest, base: BatchBase) -> BatchPlan:
 
     sources = load_pack_sources(app, request.pack_ids, read_prompt_pack)
     recipes = resolve_recipes(base.recipe_context, request.models)
-    cells = compile_cells(request, base, sources, batch_compiler(app), recipes)
+    cells = compile_cells(
+        request, base, sources, batch_compiler(app, request.use_recipe_extras), recipes
+    )
     return build_plan(request, cells, getattr(app, "duration_stats_service", None), recipes)
 
 

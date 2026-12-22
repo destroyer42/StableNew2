@@ -66,8 +66,10 @@ from src.pipeline.njr_compiler import (
     compile_njr,
 )
 from src.pipeline.openpose_compile import CompiledConditioning, OpenPoseCompiler
+from src.pipeline.pack_actor_groups import extract_actor_groups
 from src.pipeline.policy_warnings import PENDING_WARNINGS_KEY
 from src.pipeline.prompt_pack_parser import PackRow
+from src.pipeline.recipe_extras import RecipeExtrasLookup, add_to_entry, after_adaptation
 from src.pipeline.resolution_layer import (
     PackPromptIntent,
     UnifiedConfigResolver,
@@ -228,13 +230,22 @@ class PromptPackNormalizedJobBuilder:
         self._model_family_lookup = model_family_lookup
         self._lora_resolver = lora_resolver
         self._lora_selection_policy = lora_selection_policy
+        self._recipe_extras: RecipeExtrasLookup | None = None
         self._selection_review = selection_review
         self._pack_rows_cache: dict[tuple[Any, ...], list[PackRow]] = {}
         self._pack_metadata_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
         self._pack_config_cache: dict[tuple[Any, ...], dict[str, Any] | None] = {}
         self._resolved_config_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
 
-    def build_jobs(self, entries: Iterable[PackJobEntry]) -> list[NormalizedJobRecord]:
+    def build_jobs(
+        self,
+        entries: Iterable[PackJobEntry],
+        *,
+        recipe_extras: RecipeExtrasLookup | None = None,
+    ) -> list[NormalizedJobRecord]:
+        """Compile the entries; ``recipe_extras`` adds what each model's saved recipe holds (absent: nothing)."""
+
+        self._recipe_extras = recipe_extras
         # Convert to list to avoid consuming iterator and to enable length check
         entries_list = copy.deepcopy(list(entries))
         review = self._selection_review
@@ -509,6 +520,14 @@ class PromptPackNormalizedJobBuilder:
             resolved_style_lora,
             pack_row=pack_row,
         )
+        intent = add_to_entry(
+            self._recipe_extras,
+            entry.pack_id,
+            self._selected_model_name(source_config),
+            intent,
+            record_metadata,
+            lambda: self._source_global_positive(source_config),
+        )
         if section_family and (row_parts or family_settings):
             # Which section was used, never its words; the effective words are already the record's prompt.
             record_metadata["pack_model_section"] = {
@@ -585,6 +604,7 @@ class PromptPackNormalizedJobBuilder:
             global_positive=prepared.global_positive,
             apply_global_positive=prepared.global_positive_enabled,
         )
+        record_metadata = after_adaptation(record_metadata, adapted.intent)
         prompt_resolution, adaptation_plan = (
             self._prompt_resolver.render_intent(adapted.intent),
             adapted.plan,
@@ -1063,26 +1083,6 @@ class PromptPackNormalizedJobBuilder:
             _logger.warning("[PromptPackNormalizedJobBuilder] %s", resolved_payload["warning"])
         return resolved_payload
 
-    @staticmethod
-    def _extract_actor_groups(payload: Any) -> list[Any]:
-        data = _mapping_dict(payload)
-        if not data:
-            return []
-        metadata = _mapping_dict(data.get("metadata"))
-        groups: list[Any] = []
-        for story_plan in (data.get("story_plan"), metadata.get("story_plan")):
-            story_plan_payload = _mapping_dict(story_plan)
-            if story_plan_payload.get("actors"):
-                groups.append(story_plan_payload.get("actors"))
-        for plan_origin in (data.get("plan_origin"), metadata.get("plan_origin")):
-            plan_origin_payload = _mapping_dict(plan_origin)
-            if plan_origin_payload.get("actors"):
-                groups.append(plan_origin_payload.get("actors"))
-        for actors in (data.get("actors"), metadata.get("actors")):
-            if actors:
-                groups.append(actors)
-        return groups
-
     def _resolve_entry_actors(
         self,
         entry: PackJobEntry,
@@ -1090,7 +1090,7 @@ class PromptPackNormalizedJobBuilder:
     ) -> list[dict[str, Any]]:
         actor_items: list[Any] = []
         for payload in (entry.config_snapshot, merged_config):
-            for group in self._extract_actor_groups(payload):
+            for group in extract_actor_groups(payload):
                 actor_items.extend(list(group or []))
         if not actor_items:
             return []

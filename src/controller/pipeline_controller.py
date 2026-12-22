@@ -21,7 +21,7 @@ from src.app.runtime_stack import RuntimeStack, assemble_runtime_stack
 from src.config.app_config import is_queue_execution_enabled
 from src.contracts import PackJobEntry, PreviewRequest
 from src.controller.core_pipeline_controller import CorePipelineController
-from src.controller.global_prompt_policy_service import copy_frozen_keys, overlay_current_policy
+from src.controller.global_prompt_policy_service import copy_frozen_keys
 from src.controller.job_execution_controller import JobExecutionController
 from src.controller.job_history_service import JobHistoryService
 from src.controller.job_lifecycle_logger import JobLifecycleLogger
@@ -47,6 +47,7 @@ from src.controller.pipeline_controller_services.state_batch_settings import (
 )
 from src.controller.ports.default_runtime_ports import DefaultImageRuntimePorts
 from src.controller.ports.runtime_ports import ImageRuntimePorts
+from src.controller.recipe_extras_service import build_with_recipes
 from src.controller.runtime_state import CancellationError, GUIState, PipelineState
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.controller.webui_connection_controller import (
@@ -105,9 +106,7 @@ class PipelineController(CorePipelineController):
         """Build NormalizedJobRecord(s) from a bundle of PackJobEntry using the canonical builder pipeline."""
         _logger.info(f"[PipelineController] _build_njrs_from_pack_bundle received {len(pack_entries)} PackJobEntry objects")
         builder = self._get_prompt_pack_builder()
-        if builder is None:
-            return []
-        njrs = builder.build_jobs(overlay_current_policy(self, pack_entries, dict(global_policy)))
+        njrs = build_with_recipes(self, builder, pack_entries, dict(global_policy))
         _logger.info(f"[PipelineController] Builder returned {len(njrs)} NormalizedJobRecord(s)")
         return njrs
 

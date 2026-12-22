@@ -12,8 +12,10 @@ import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any
 
+from src.controller.recipe_extras_service import RecipeFit, build_lookup
 from src.generation_profiles.application import ApplicationPlan, policy_blocks
-from src.generation_profiles.contract import ProfileError, ProfileRef
+from src.generation_profiles.contract import KIND_CUSTOM, ProfileError, ProfileRef
+from src.generation_profiles.extras import RecipeExtras, RecipeExtrasError
 from src.generation_profiles.identity import ModelIdentityResolver, RegistryShaLookup
 from src.generation_profiles.service import GenerationProfileService, SelectionState
 from src.generation_profiles.startup import (
@@ -29,6 +31,8 @@ from src.gui_v2.generation_profile_projection import (
     build_strip_view,
     effective_profile_lines,
 )
+from src.gui_v2.recipe_extras_view import RecipeEdit
+from src.pipeline.recipe_extras import RecipeExtrasLookup
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +103,9 @@ class GenerationProfileController:
         self._startup_vae: str | None = None
         self._startup_waiting_for_models: dict[str, Any] | None = None
         self._listeners: list[Callable[[], None]] = []
+        self._recipe_fit: RecipeFit = RecipeFit()
+        #: The Profile strip's switch: off leaves every recipe's text and LoRAs out of new jobs. Not saved.
+        self.recipe_extras_enabled = True
 
     # ------------------------------------------------------------------ plumbing
 
@@ -314,6 +321,66 @@ class GenerationProfileController:
             if option is not None and option.favorite
             else "This profile is now the favorite for this model.",
         )
+
+    # ------------------------------------------------------------------ recipe text and LoRAs
+
+    def set_recipe_extras_enabled(self, enabled: bool) -> None:
+        self.recipe_extras_enabled = bool(enabled)
+        self._changed()
+
+    def recipe_extras_lookup(self, enabled: bool | None = None) -> RecipeExtrasLookup | None:
+        """What the compiler asks for each model; ``None`` when extras are off (``enabled`` ``None``: the switch)."""
+
+        if not (self.recipe_extras_enabled if enabled is None else enabled):
+            return None
+        return build_lookup(self.service, self._recipe_fit)
+
+    def recipe_edit(self) -> RecipeEdit | None:
+        """The selected profile as the recipe editor shows it (``None``: nothing is selected)."""
+
+        state = self.state()
+        if state is None or state.selected is None:
+            return None
+        profile = self.service.get(state.selected, self.service.resolve(state.model_name).identity)
+        if profile is None:
+            return None
+        support = self._recipe_fit.support(state.model_name)
+        update = profile.kind == KIND_CUSTOM
+        return RecipeEdit(
+            model=state.model_name,
+            name=profile.name if update else f"{profile.name} (custom)",
+            update=update,
+            extras=profile.extras,
+            negative_supported=support.negative,
+            support_lines=tuple(support.lines()),
+            policy=self.service.resolve(state.model_name).policy,
+        )
+
+    def on_save_recipe_extras(
+        self, edit: RecipeEdit, ref: ProfileRef, name: str, extras: RecipeExtras
+    ) -> tuple[bool, str]:
+        """Save the editor: the recipe's own settings with new extras, as its next revision or as a Custom copy."""
+
+        try:
+            problems = self._recipe_fit.problems(edit.model, extras, fresh=True)
+            if problems:
+                return False, "The recipe was not saved. " + " ".join(problems)
+            profile = self.service.get(ref, self.service.resolve(edit.model).identity)
+            if profile is None:
+                return False, "The recipe was not saved: it no longer exists."
+            saved = self.service.save_custom(
+                name or edit.name,
+                edit.model,
+                dict(profile.settings),
+                update_ref=ref if edit.update else None,
+                expected_revision=ref.revision if edit.update else None,
+                extras=extras,
+            )
+            self.service.set_favorite(edit.model, saved.ref)
+        except (ProfileError, RecipeExtrasError, RuntimeError) as exc:
+            return False, f"The recipe was not saved. {exc}"
+        self._changed()
+        return True, f"Saved recipe '{saved.name}'. It is now this model's favorite."
 
     # ------------------------------------------------------------------ Preview / draft truth
 
