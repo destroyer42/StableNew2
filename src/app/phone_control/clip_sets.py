@@ -30,7 +30,6 @@ from src.video.finishing_controls import (
     SMOOTH_METHOD_CHOICES,
     UPSCALE_CHOICES,
 )
-from src.video.licence_attestation import declared_attestation
 from src.video.motion_intent import MOTION_PHRASE_MAX
 from src.video.motion_presets import NO_PRESET_ID, NO_PRESET_LABEL, PRESETS, preset_by_id
 from src.video.motion_rerun import DURATION_MAX_SECONDS, PROMPT_MAX, SEED_RANDOM
@@ -43,7 +42,7 @@ SETTINGS_VERSION: Final = 1
 #: sheet itself has none: a joined clip is always smoothed). A phone that sends 1 is still answered: every key of the
 #: older form is kept.
 RECIPE_FORM_VERSION: Final = 2
-#: The tick and the version of the sentence it was given for.
+#: An older page's licence tick and the version it was given for; accepted and ignored.
 TICK: Final = "licence_attestation"
 TICK_VERSION: Final = "attestation_version"
 #: Every setting a clip takes, in the order changes are listed.
@@ -117,11 +116,6 @@ def _words_entry(key: str, limit: int, *, group: str = "") -> dict[str, Any]:
 
 def _seed_entry() -> dict[str, Any]:
     return {**entry("seed", LABELS["seed"], "seed", default=SEED_RANDOM), "default_label": "New"}
-
-
-def _tick_entry(version: str, text: str) -> dict[str, Any]:
-    tick = entry(TICK, "Confirm: not sexually explicit", "attest", help=text)
-    return {**tick, "version": version}
 
 
 def make_video_set(
@@ -265,32 +259,15 @@ def checked(
     version: int | None,
     workflow_id: str,
 ) -> tuple[dict[str, Any], frozenset[str]]:
-    """``(values to apply, keys clamped)``, with the tick an engine needs checked against its current sentence."""
+    """``(values to apply, keys clamped)``. An older page's licence tick is dropped: none is asked for."""
 
-    needed = declared_attestation(workflow_id)
-    given = dict(values)
-    stated = given.pop(TICK_VERSION, None)
-    if needed is None:
-        given.pop(TICK, None)
-    else:
-        settings = [*settings, _tick_entry(needed.version, needed.text)]
+    given = {key: item for key, item in values.items() if key not in (TICK, TICK_VERSION)}
     found = setting_set(action, settings, version=SETTINGS_VERSION, action=action)
     try:
-        if needed is not None and stated != needed.version:
-            raise SettingError("attest_required")
         outcome = validate_settings(found, given, version)
     except SettingError as refused:
-        shown = None
-        if refused.code == "attest_required" and needed is not None:
-            shown = setting_set(
-                action,
-                [_tick_entry(needed.version, needed.text)],
-                version=SETTINGS_VERSION,
-                action=action,
-            )
-        raise ActionRefused(refused.code, settings=shown) from refused
-    applied = {key: item for key, item in outcome.values.items() if key != TICK}
-    return applied, outcome.clamped
+        raise ActionRefused(refused.code) from refused
+    return dict(outcome.values), outcome.clamped
 
 
 def arms(

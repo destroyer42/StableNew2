@@ -43,7 +43,6 @@ from src.controller.continue_clip import (
     inspect_continuation,
 )
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
-from src.video.licence_attestation import attestation_record, declared_attestation
 from src.video.storyboard_root import StoryboardRootError, check_clip_job, prepare_image_root
 from src.video.storyboard_tree import StoryboardTreeError
 from src.video.workflow_warnings import accepted_workflow_warnings
@@ -220,8 +219,6 @@ def _branch(
             moved = continue_motion.branch_lines(service, clip, take, video, prompt=prompt)
         except continue_motion.MotionRefused as refusal:
             raise _told(refusal) from refusal
-    # VID-CAND-LTX25: the phone's confirm of a summary that states the sentence is the operator's attestation.
-    attestation = declared_attestation(clip.workflow_id)
 
     def build(admit: AdmitRecords) -> list[str]:
         try:
@@ -242,7 +239,6 @@ def _branch(
             frame_count=change.get("frame_count"),
             experimental_opt_in=clip.experimental,
             admit=admit,
-            licence_attestation=None if attestation is None else attestation_record(attestation),
         )
         return list(result.job_ids)
 
@@ -271,7 +267,6 @@ def _branch(
                 helpers=clip.helper_loras,
                 dropped=clip.helpers_dropped,
             ),
-            *(() if attestation is None else (attestation.text,)),
             "The clip comes back to the inbox when it is published.",
         ),
         accepted_workflow_warnings(spec, opted_in=clip.experimental),
@@ -291,7 +286,6 @@ def _branch(
             digest,
             *(("again", str(change.get("seed") or "")) if change else ()),
             *(() if motion is None else (motion.driver_sha256, str(motion.start))),
-            *(() if attestation is None else (attestation.version,)),
         ),
         reprocess=False,
         kind="video",

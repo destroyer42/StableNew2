@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
 import struct
+import tempfile
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
@@ -53,6 +55,14 @@ _IMAGE_EXTENSIONS = frozenset({".jpeg", ".jpg", ".png", ".webp"})
 _CHUNK = 1024 * 1024
 _CACHE_VERSION = 2
 _SUPPORTED_CACHE_VERSIONS = (1, 2)
+#: Waits of 0.05 s, 0.1 s, ... between these tries: about 2 s before a held cache file is given up on for now.
+_REPLACE_ATTEMPTS = 10
+
+logger = logging.getLogger(__name__)
+
+#: Verified entries a save could not publish, by cache path. Every instance in this process reads them over the disk
+#: copy, and the next save writes them.
+_UNSAVED: dict[Path, dict[str, dict[str, Any]]] = {}
 
 
 def _structure_is_current(entry: dict[str, Any]) -> bool:
@@ -518,6 +528,9 @@ class AssetRegistry:
             self._loaded = False
             self._load()
             self._require_readable_cache()
+            loaded = dict(
+                self._entries
+            )  # entry dicts are replaced, never edited, so a shallow copy is enough
             if prune_kinds is not None:
                 self._entries = {
                     key: value
@@ -538,7 +551,18 @@ class AssetRegistry:
                     self._entries.pop(alias, None)
             self._superseded_aliases = {}
             self._snapshot = self._make_snapshot()
-            self._save()
+            unsaved = _UNSAVED.get(self.cache_path)
+            if unsaved is None and self._cache_state is CacheState.OK and self._entries == loaded:
+                return
+            if self._save():
+                _UNSAVED.pop(self.cache_path, None)
+                return
+            kept = {
+                key: value
+                for key, value in (unsaved or {}).items()
+                if prune_kinds is None or value.get("kind") not in prune_kinds
+            }
+            _UNSAVED[self.cache_path] = {**kept, **entries}
 
     def _identity_reason(
         self, cached: dict[str, Any] | None, kind: AssetKind, stat: os.stat_result
@@ -904,31 +928,45 @@ class AssetRegistry:
         if self._loaded:
             return
         self._cache_state, _version, self._entries = self._read_cache_file()
+        if self._cache_state is not CacheState.UNAVAILABLE:
+            self._entries.update(_UNSAVED.get(self.cache_path, {}))
         self._snapshot = self._make_snapshot()
         # Set last: a registry shared with a worker thread is never seen half-loaded.
         self._loaded = True
 
     @staticmethod
-    def _retry_os(action: Callable[[], Any]) -> None:
+    def _retry_os(action: Callable[[], Any], attempts: int = 5) -> None:
         """Run a file operation, retrying a brief refusal (Windows: the file is momentarily held open)."""
 
-        for attempt in range(5):
+        for attempt in range(attempts):
             try:
                 action()
                 return
             except PermissionError:
-                if attempt == 4:
+                if attempt == attempts - 1:
                     raise
                 time.sleep(0.05 * (attempt + 1))
 
-    def _save(self) -> None:
+    def _save(self) -> bool:
+        """Publish the entries; False (and a warning) when the cache file stays held by someone else.
+
+        The file is a cache, so a held target must not fail the caller's job. Windows refuses the replace while any
+        reader, antivirus or indexer has the file open.
+        """
+
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.cache_path.with_suffix(".tmp")
-        temporary.write_text(
-            json.dumps({"version": _CACHE_VERSION, "entries": self._entries}, sort_keys=True),
-            encoding="utf-8",
+        # A name of its own: two writers never share (or delete) each other's temp file.
+        descriptor, name = tempfile.mkstemp(
+            prefix=f"{self.cache_path.stem}.", suffix=".tmp", dir=self.cache_path.parent
         )
+        temporary = Path(name)
         try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                stream.write(
+                    json.dumps(
+                        {"version": _CACHE_VERSION, "entries": self._entries}, sort_keys=True
+                    )
+                )
             if self._cache_state in (CacheState.UNREADABLE, CacheState.UNSUPPORTED_VERSION):
                 # Never silently destroy a cache this build could not read (a newer schema, or evidence a person may
                 # want to inspect). Copy it aside *before* replacing it, so the live path is never absent and a failed
@@ -938,11 +976,23 @@ class AssetRegistry:
                     self._retry_os(lambda: shutil.copyfile(self.cache_path, backup))
                 except FileNotFoundError:
                     pass
-            self._retry_os(lambda: temporary.replace(self.cache_path))
-        except BaseException:
-            temporary.unlink(missing_ok=True)
-            raise
+            try:
+                self._retry_os(lambda: temporary.replace(self.cache_path), _REPLACE_ATTEMPTS)
+            except PermissionError as exc:
+                logger.warning(
+                    "Asset registry cache not saved (%s is held open: %s); keeping the entries in memory "
+                    "and trying again at the next save",
+                    self.cache_path.name,
+                    exc.strerror or exc,
+                )
+                return False
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)  # already gone after a successful replace
+            except OSError:
+                logger.warning("Asset registry temp file %s could not be removed", temporary.name)
         self._cache_state = CacheState.OK
+        return True
 
     def _make_snapshot(self) -> AssetRegistrySnapshot:
         grouped: dict[str, list[AssetLocation]] = {}

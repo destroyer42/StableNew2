@@ -49,7 +49,6 @@ from src.queue.batch_projection import (
 from src.queue.job_model import JobStatus
 from src.queue.job_queue import QueuedCancelOutcome
 from src.queue.job_repository import JobRepository
-from src.video.licence_attestation import attestation_problem
 
 #: Rowids examined per repository call (bounds how long the repository lock is held), and the listing cap.
 _SCAN_WINDOW = 2000
@@ -181,7 +180,9 @@ def build_batch_operations_service(controller: Any) -> BatchOperationsService | 
         getter = getattr(source, "get_job_service", None)
         if job_service is None and callable(getter):
             job_service = getter()
-        if isinstance(getattr(getattr(job_service, "job_queue", None), "repository", None), JobRepository):
+        if isinstance(
+            getattr(getattr(job_service, "job_queue", None), "repository", None), JobRepository
+        ):
             return BatchOperationsService(job_service=job_service)
     return None
 
@@ -362,7 +363,9 @@ class BatchOperationsService:
                 f"{len(job.artifacts)} output file(s) are already recorded; inspect them before generating again."
             )
         return (
-            RetryItem(job_id, label, failure_label, tuple(reasons), acknowledgement, tuple(notices)),
+            RetryItem(
+                job_id, label, failure_label, tuple(reasons), acknowledgement, tuple(notices)
+            ),
             record,
         )
 
@@ -408,12 +411,18 @@ class BatchOperationsService:
         if not isinstance(block, Mapping):
             return None
         execution = block.get("video_execution")
-        opted_in = execution.get("experimental_opt_in") is True if isinstance(execution, Mapping) else False
+        opted_in = (
+            execution.get("experimental_opt_in") is True
+            if isinstance(execution, Mapping)
+            else False
+        )
         if self._workflow_registry is None:
             self._workflow_registry = DefaultWorkflowRegistryPort()
         workflow_id = str(block.get("workflow_id") or "")
         try:
-            spec = self._workflow_registry.get(workflow_id, str(block.get("workflow_version") or "").strip() or None)
+            spec = self._workflow_registry.get(
+                workflow_id, str(block.get("workflow_version") or "").strip() or None
+            )
         except Exception as exc:  # noqa: BLE001 - any registry refusal means 'would not be admitted'
             return f"Workflow governance would refuse it now: {exc.args[0] if exc.args else exc}"
         if getattr(spec, "is_experimental", False) and not opted_in:
@@ -421,8 +430,6 @@ class BatchOperationsService:
                 f"Workflow governance would refuse it now: '{workflow_id}' is experimental and this job "
                 "recorded no experimental opt-in."
             )
-        if problem := attestation_problem(record):
-            return f"Workflow governance would refuse it now: {problem}"
         return None
 
     def preflight_retry(self, key: BatchKey, job_ids: Sequence[str]) -> RetryPlan:
@@ -457,7 +464,9 @@ class BatchOperationsService:
             self._retry_in_flight = True
         try:
             if self._queue.is_dispatch_fenced():
-                raise BatchOperationRefused("The application is shutting down; nothing was submitted.")
+                raise BatchOperationRefused(
+                    "The application is shutting down; nothing was submitted."
+                )
             if not plan.submittable:
                 raise BatchOperationRefused(
                     "Some selected jobs cannot be retried. Revise the selection: "
@@ -469,16 +478,22 @@ class BatchOperationsService:
             if not fresh.submittable:
                 raise BatchOperationRefused(
                     "The selection changed since it was reviewed; review it again: "
-                    + "; ".join(f"{i.source_label}: {' '.join(i.reasons)}" for i in fresh.ineligible)
+                    + "; ".join(
+                        f"{i.source_label}: {' '.join(i.reasons)}" for i in fresh.ineligible
+                    )
                 )
             # Acknowledgement is judged against what the repository says NOW as well as what was reviewed.
             acknowledged = set(acknowledged_job_ids)
-            required = {item.job_id: item for item in (*plan.acknowledgements, *fresh.acknowledgements)}
+            required = {
+                item.job_id: item for item in (*plan.acknowledgements, *fresh.acknowledgements)
+            }
             missing = [item for job_id, item in required.items() if job_id not in acknowledged]
             if missing:
                 raise BatchOperationRefused(
                     "Acknowledgement required before generating again: "
-                    + "; ".join(f"{item.source_label}: {item.acknowledgement_text}" for item in missing)
+                    + "; ".join(
+                        f"{item.source_label}: {item.acknowledgement_text}" for item in missing
+                    )
                 )
             return self._admit(plan, [record for record in records if record is not None])
         finally:
@@ -496,7 +511,9 @@ class BatchOperationsService:
             compile_replay_intent(
                 ReplayIntent(
                     source,
-                    batch=build_selected_retry_descriptor(batch_id, source_index=index, source_count=count)
+                    batch=build_selected_retry_descriptor(
+                        batch_id, source_index=index, source_count=count
+                    )
                     if batch_id
                     else None,
                 ),
@@ -506,7 +523,9 @@ class BatchOperationsService:
         ]
         with self._lock:
             self._consumed_tokens.add(plan.token)
-        pairs = tuple((source.job_id, replay.job_id) for source, replay in zip(sources, replays, strict=True))
+        pairs = tuple(
+            (source.job_id, replay.job_id) for source, replay in zip(sources, replays, strict=True)
+        )
         notes: list[str] = []
         existing = self._repository.identities()
         try:
@@ -517,14 +536,18 @@ class BatchOperationsService:
             admitted = tuple(pair for pair in pairs if pair[1] in durable)
             if not admitted:
                 with self._lock:
-                    self._consumed_tokens.discard(plan.token)  # nothing became durable: the plan may be retried
+                    self._consumed_tokens.discard(
+                        plan.token
+                    )  # nothing became durable: the plan may be retried
                 raise BatchOperationRefused(
                     f"Nothing was admitted: {type(exc).__name__}: {exc}"
                 ) from exc
             notes.append(
                 f"The jobs were durably admitted but a follow-up step raised {type(exc).__name__}: {exc}."
             )
-            return RetrySubmission(admitted, batch_key if len(admitted) == count else None, tuple(notes))
+            return RetrySubmission(
+                admitted, batch_key if len(admitted) == count else None, tuple(notes)
+            )
         notes.extend(self._queue_notes())
         return RetrySubmission(pairs, batch_key, tuple(notes))
 
@@ -538,9 +561,13 @@ class BatchOperationsService:
             elif not getattr(service, "auto_run_enabled", True):
                 notes.append("Auto-run is off; start the queue to run them.")
             elif not service.runner.is_running():
-                notes.append("The queue worker is not running (it may have failed to start); use Resume.")
+                notes.append(
+                    "The queue worker is not running (it may have failed to start); use Resume."
+                )
         except Exception as exc:  # noqa: BLE001
-            notes.append(f"The jobs are admitted; the queue state could not be read ({type(exc).__name__}).")
+            notes.append(
+                f"The jobs are admitted; the queue state could not be read ({type(exc).__name__})."
+            )
         return notes
 
     # -- Output navigation ----------------------------------------------------------------------------------

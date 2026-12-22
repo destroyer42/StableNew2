@@ -58,7 +58,6 @@ class _Host:
             on_refused=self.refused.append,
             on_status=lambda _text: None,
             ask=ask,
-            attest=lambda _widget, _ids: {},
             runner=_inline(),
         )
 
