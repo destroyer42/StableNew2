@@ -290,6 +290,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "item_sound",
             "characters",
             "clip_ltx_lora",
+            "clip_end_picture",
             "device_grants",
             "device_grant_queue",
             "pack_fit",

@@ -262,7 +262,13 @@ function makeSheet(item, batch = null, done = () => {}) {
     return found;
   };
   // What a recipe holds: the settings left at their default too.
-  const held = () =>
+  // PHONE-END-PICTURE: a recipe is for any picture, so it names no engine that asks for an end picture.
+  const held = () => {
+    const all = allHeld();
+    if (endsOnPicture(chosen())) delete all.workflow_id;
+    return all;
+  };
+  const allHeld = () =>
     recipesEditable()
       ? withoutOver({ ...values(), workflow_id: chosen().id, preset: preset.value, smooth: smooth.input.checked, ...helpers.all() }, ["motion", motion])
       : withoutOver(values(), ["motion", motion]);

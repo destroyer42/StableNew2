@@ -37,6 +37,9 @@ GONE: Final = "The end picture is not on the PC any more. Choose another. Nothin
 CHANGED: Final = (
     "The end picture changed on the PC since you chose it. Choose it again. Nothing was queued."
 )
+ONE_CLIP: Final = (
+    "A clip that ends on a picture is made one at a time, not for many at once. Nothing was queued."
+)
 NOT_A_PICTURE: Final = "The clip can only end on a picture. Choose another. Nothing was queued."
 UNREADABLE: Final = "The end picture cannot be read. Choose another. Nothing was queued."
 _SUFFIXES: Final = frozenset({".png", ".jpg", ".jpeg", ".webp"})

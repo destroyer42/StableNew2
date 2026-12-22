@@ -215,6 +215,10 @@ def _animate_form(
     automatic = choose_workflow(task, records)
     if automatic is not None and automatic.workflow_id == engine.workflow_id:
         basis[FIELD_ENGINE] = automatic.reason
+        if (
+            end is not None
+        ):  # the phone must name the engine to end on a picture; the PC's own pick is no edit
+            pinned.discard(FIELD_ENGINE)
     basis = {field: "Your choice." if field in pinned else why for field, why in basis.items()}
     if FIELD_ENGINE in pinned or FIELD_ENGINE not in basis:
         basis[FIELD_ENGINE] = "Your choice."
@@ -940,6 +944,8 @@ def _continue_clip(
         raise told(refusal) from refusal
     onto = None
     if _ends(options):
+        if options.batch is not None:
+            raise clip_end.refused("continue_clip", SETTINGS_VERSION, clip_end.ONE_CLIP)
         if motion is not None or ask.helpers is not None:
             raise ActionRefused("operation_unsupported", settings=shown(hint=NOT_WITH_END))
         onto = _to_picture(context, options, seconds, seed)
