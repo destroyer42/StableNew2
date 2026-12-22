@@ -25,7 +25,13 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import clip_again, clip_files, clip_helpers, clip_ltx_lora, continue_motion
+from src.app.phone_control import (
+    clip_again,
+    clip_files,
+    clip_helpers,
+    clip_ltx_lora,
+    continue_motion,
+)
 from src.app.phone_control.clip_assembly import (
     GROUP_NAME,
     Clip,
