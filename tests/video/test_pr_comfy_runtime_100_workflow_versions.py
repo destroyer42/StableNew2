@@ -18,6 +18,7 @@ import pytest
 
 from src.video.comfy_workflow_backend import _actual_runtime_identity
 from src.video.workflow_catalog import WAN22_RUNTIME_PROVENANCE, WAN22_RUNTIME_VERSION
+from src.video.workflow_catalog_animate2_frames import FRAMES_VARIANTS
 from src.video.workflow_catalog_comfy_048 import COMFY_048_OWNER_APPROVED, COMFY_048_VERSIONS
 from src.video.workflow_catalog_wan_a14b import WAN_A14B_ID as A14B_ID
 from src.video.workflow_catalog_wan_animate2 import (
@@ -204,7 +205,8 @@ def test_new_versions_are_registered_beside_the_old_ones(workflow_id: str) -> No
             "1.5.0",
         ],  # LIMITS-VIDEO, VIDEO-01, VIDEO-LIMITS-WARN
         # PR-VID-ANIMATE-CK-WARM, LIM-LONG, ANIM-LONG, VIDEO-01
-        WAN_ANIMATE2_DRIVE_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0"],
+        # 1.8.0 and 1.9.0: ANIMATE2-FRAMES-OUT
+        WAN_ANIMATE2_DRIVE_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0", "1.9.0"],
     }.get(workflow_id, [])
     assert registry.list_versions(workflow_id) == expected_versions
     assert WAN22_RUNTIME_VERSION == WAN_ANIMATE2_RUNTIME_VERSION == "1.2.0"
@@ -213,6 +215,9 @@ def test_new_versions_are_registered_beside_the_old_ones(workflow_id: str) -> No
     # COMFY-0482-PICKER: a VIDEO-01 copy has the governance of the version it copies (approved copies of approved ones).
     video_01 = {(w, v): b for w, b, v in COMFY_048_VERSIONS}
     for version in registry.list_versions(workflow_id):
+        if (workflow_id, version) in FRAMES_VARIANTS.values():  # ANIMATE2-FRAMES-OUT
+            assert _spec(workflow_id, version).governance_state == "experimental"
+            continue
         expected = EXPECTED_GOVERNANCE[(workflow_id, video_01.get((workflow_id, version), version))]
         if (workflow_id, version) in COMFY_048_OWNER_APPROVED:
             expected = "approved"  # COMFY-0482-APPROVE
