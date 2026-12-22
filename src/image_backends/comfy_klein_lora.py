@@ -85,4 +85,9 @@ def klein_lora_shape_problem(path: str | Path) -> str:
     return ""
 
 
-__all__ = ["KLEIN_4B_WIDTH", "klein_comfy_lora_selection", "klein_lora_shape_problem", "selection_from_config"]
+__all__ = [
+    "KLEIN_4B_WIDTH",
+    "klein_comfy_lora_selection",
+    "klein_lora_shape_problem",
+    "selection_from_config",
+]

@@ -754,22 +754,16 @@ def test_an_unfit_lora_or_a_second_one_is_refused_with_the_reason(
 ) -> None:
     backend, client = lora_backend(tmp_path, **setup)
     with pytest.raises(KleinComfyProfileError, match=match):
-        backend.execute(
-            Pipeline(), request(tmp_path, backend_options=v3_options(), prompt=prompt)
-        )
+        backend.execute(Pipeline(), request(tmp_path, backend_options=v3_options(), prompt=prompt))
     assert client.payloads == []
 
 
 def test_a_lora_comfyui_does_not_list_or_the_prompt_lost_stops_the_job(tmp_path: Path) -> None:
     backend, client = lora_backend(tmp_path, listed=False)
     with pytest.raises(ComfyImageUnavailable, match="does not list the LoRA"):
-        backend.execute(
-            Pipeline(), request(tmp_path, backend_options=v3_options(), prompt=TAGGED)
-        )
+        backend.execute(Pipeline(), request(tmp_path, backend_options=v3_options(), prompt=TAGGED))
     assert client.payloads == []
-    lost = njr(
-        backend_options=v3_options(), lora_tags=[SimpleNamespace(name=LORA, weight=0.8)]
-    )
+    lost = njr(backend_options=v3_options(), lora_tags=[SimpleNamespace(name=LORA, weight=0.8)])
     with pytest.raises(KleinComfyProfileError, match="not in the prompt ComfyUI will receive"):
         backend.validate_njr_intent(lost, ["txt2img"])
 
