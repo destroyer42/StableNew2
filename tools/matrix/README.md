@@ -1,0 +1,30 @@
+# tools/matrix
+
+A tool, not part of the app: nothing in `src/` imports it, and it never runs a job itself. GPU jobs go only through the
+idle-GPU batch inbox (`src/app/batch_inbox/`). Design notes: `docs/work_packages/MATRIX-M0_spec_probe_plan.md`.
+
+```
+python -m tools.matrix probe|plan|write            # M0/M1: what each cell is, the plan and its digest, matrix_*.json
+python -m tools.matrix run --tier smoke --family sdxl --family flux1 --recipe sdxl=<recipe>@<rev> --recipe flux1=<recipe>@<rev>
+python -m tools.matrix readback --run-dir <run folder> --jobs-db <app jobs.sqlite3>
+python -m tools.matrix report   --run-dir <run folder>        # regenerates matrix_features.json / matrix_timings.json
+python -m tools.matrix release  --run-dir <run folder> --release-note "<why>"
+python -m tools.matrix app-closed --tier full [--run --hold-timeout 600 -- <command>]
+```
+
+(add `--asset-cache`, `--model-root`, `--ledger`, `--inbox-root`, `--dry-run` as for `plan`.)
+
+* **Tiers.** `smoke` = txt2img; `settings` = txt2img, negative prompt, img2img, LoRA (everything the inbox's `image_recipe`
+  intent can carry); `full` adds hires, ADetailer and upscale, which the inbox plans off, so they are listed in the app-closed
+  lane (`app_closed.json`) instead of being worked round.
+* **Recipes.** The inbox image intent names the owner's recipe (Custom profile) at a revision; that recipe supplies the model,
+  sampler and steps. `--recipe family=name@revision` binds one per family; without it a family's cells are app-closed.
+* **Run folder** `<runs-dir>/<digest12>/`: `plan.json`, `probe_results.json`, `cells.json`, `batches/`, `state.jsonl`
+  (append-only), `results.jsonl`, `app_closed.json`. One batch per family, tier and attempt: `matrix-<digest8>-<family>-<tier>[-rN]`.
+  A batch is written once; running the command again admits nothing twice.
+* **State.** `pending` -> `written` -> `running` -> `done`/`failed`; `refused` (product refusal), `gap` (app-closed). A cell
+  left `running` is *state unknown*: it is listed and never re-run until `release` turns it into `failed`; then
+  `--retry-missing` writes it again as a new batch (`-r2`).
+* **Results.** Read back by the app's job id from a private read-only copy of the repository. `state` is `ran_pass` or
+  `ran_fail` (from the M2 checks), or `failed` with the exact error. Nothing here says *validated*: that is the ledger USABLE bar.
+* **App-closed lane.** `app-closed --run -- <command>` runs the operator's command inside `queue_control.py hold`; only on request.

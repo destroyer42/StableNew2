@@ -8,7 +8,7 @@ USABLE; a check state is never turned into "validated".
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -56,28 +56,41 @@ def check_not_foreign(path: Path) -> None:
 
 
 def build_features(
-    results: Sequence[CellResult], plan: dict[str, Any], previous: dict[str, Any]
+    results: Sequence[CellResult],
+    plan: dict[str, Any],
+    previous: dict[str, Any],
+    runs: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    """``runs`` (M3): the latest run record per cell id.  ``ran_pass``/``ran_fail`` become ``check_state``; a failed
+    job leaves it as it was and shows in ``last_run``.  Without ``runs`` the output is exactly the M0 one."""
+
     old = {c["cell"]: c for c in previous.get("cells", []) if isinstance(c, dict) and "cell" in c}
     cells = []
     for r in results:
         state = old.get(r.cell, {}).get("check_state")
         if state not in CHECK_STATES:
             state = None  # anything else (including "validated") is dropped
-        cells.append(
-            {
-                "cell": r.cell,
-                "family": r.family,
-                "feature": r.feature,
-                "probe": r.outcome,
-                "reason": r.reason,
-                "workflow_id": r.workflow_id,
-                "check_state": state,
-                "validated": r.validated,
-                "ledger_ids": list(r.ledger_ids),
-                "ledger_status": dict(r.ledger_status),
+        last = (runs or {}).get(r.cell)
+        if last is not None and last.get("state") in CHECK_STATES:
+            state = last["state"]
+        entry = {
+            "cell": r.cell,
+            "family": r.family,
+            "feature": r.feature,
+            "probe": r.outcome,
+            "reason": r.reason,
+            "workflow_id": r.workflow_id,
+            "check_state": state,
+            "validated": r.validated,
+            "ledger_ids": list(r.ledger_ids),
+            "ledger_status": dict(r.ledger_status),
+        }
+        if last is not None:
+            entry["last_run"] = {
+                k: last.get(k)
+                for k in ("tier", "state", "error", "batch_id", "digest", "duration_ms")
             }
-        )
+        cells.append(entry)
     return {
         "schema": FEATURES_SCHEMA,
         "version": 1,
@@ -87,8 +100,29 @@ def build_features(
     }
 
 
-def build_timings(plan: dict[str, Any], previous: dict[str, Any]) -> dict[str, Any]:
+TIMING_KEYS = (
+    "tier",
+    "state",
+    "duration_ms",
+    "peaks",
+    "image_performance",
+    "video_stage_timings",
+    "batch_id",
+    "digest",
+)
+
+
+def build_timings(
+    plan: dict[str, Any],
+    previous: dict[str, Any],
+    new_runs: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Existing entries are kept; a cell run again replaces only its own entry."""
+
     runs = previous.get("runs", {})
+    runs = dict(runs) if isinstance(runs, dict) else {}
+    for cell, record in (new_runs or {}).items():
+        runs[cell] = {k: record.get(k) for k in TIMING_KEYS}
     return {
         "schema": TIMINGS_SCHEMA,
         "version": 1,
@@ -98,15 +132,18 @@ def build_timings(plan: dict[str, Any], previous: dict[str, Any]) -> dict[str, A
 
 
 def write_catalogue(
-    results: Sequence[CellResult], plan: dict[str, Any], out_dir: Path
+    results: Sequence[CellResult],
+    plan: dict[str, Any],
+    out_dir: Path,
+    runs: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> tuple[Path, Path]:
     out_dir = Path(out_dir)
     features_path = out_dir / FEATURES_FILE
     timings_path = out_dir / TIMINGS_FILE
     check_not_foreign(features_path)  # both checked before either is written
     check_not_foreign(timings_path)
-    features = build_features(results, plan, _read(features_path))
-    timings = build_timings(plan, _read(timings_path))
+    features = build_features(results, plan, _read(features_path), runs)
+    timings = build_timings(plan, _read(timings_path), runs)
     out_dir.mkdir(parents=True, exist_ok=True)
     for path, document in ((features_path, features), (timings_path, timings)):
         path.write_text(

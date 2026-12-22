@@ -1,8 +1,15 @@
-"""``python -m tools.matrix {probe,plan,write}``.  Reads registries and a plain inventory; never queues or runs jobs."""
+"""``python -m tools.matrix {probe,plan,write,run,readback,report,release,app-closed}``.
+
+``probe``, ``plan`` and ``write`` read registries and a plain inventory.  ``run`` hands batches to the idle-GPU batch inbox;
+``readback`` reads the jobs back by id from a read-only copy of the app's repository; ``report`` regenerates the catalogue
+files from a run folder.  Nothing here runs a job itself.
+"""
 
 from __future__ import annotations
 
 import argparse
+import json
+import subprocess
 import sys
 import tempfile
 from collections.abc import Sequence
@@ -13,6 +20,17 @@ from tools.matrix.inventory import load_inventory
 from tools.matrix.plan import build_plan, main_sha
 from tools.matrix.probe import CellResult, ledger_statuses, run_probe
 from tools.matrix.spec_loader import load_spec
+from tools.matrix import state as st
+from tools.matrix.readback import read_back
+from tools.matrix.report import regenerate
+from tools.matrix.runner import (
+    RunError,
+    app_closed_lane,
+    parse_recipes,
+    run_app_closed,
+    run_plan,
+    select_cells,
+)
 from tools.matrix.writer import DEFAULT_OUT, write_catalogue
 
 
@@ -29,7 +47,10 @@ def format_table(results: Sequence[CellResult]) -> str:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m tools.matrix", description=__doc__)
-    parser.add_argument("command", choices=("probe", "plan", "write"))
+    parser.add_argument(
+        "command",
+        choices=("probe", "plan", "write", "run", "readback", "report", "release", "app-closed"),
+    )
     parser.add_argument("--dry-run", action="store_true", help="print a short table; write nothing")
     parser.add_argument("--spec-dir", type=Path, default=None)
     parser.add_argument("--webui-root", type=Path, default=None)
@@ -55,11 +76,140 @@ def _parser() -> argparse.ArgumentParser:
         default=DEFAULT_SOURCE_DIR,
         help="where the generated img2img test-pattern picture is written",
     )
+    parser.add_argument("--tier", default="smoke", help="smoke, settings or full (run, app-closed)")
+    parser.add_argument(
+        "--family", action="append", default=[], help="limit run to this family (repeatable)"
+    )
+    parser.add_argument(
+        "--recipe",
+        action="append",
+        default=[],
+        help="family=recipe@revision, the owner's recipe for a family",
+    )
+    parser.add_argument(
+        "--inbox-root", type=Path, default=None, help="the batch inbox folder (default: the app's)"
+    )
+    parser.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS)
+    parser.add_argument(
+        "--run-dir", type=Path, default=None, help="a run folder (readback, report, release)"
+    )
+    parser.add_argument(
+        "--jobs-db", type=Path, default=None, help="the app's job database (read-only copy)"
+    )
+    parser.add_argument(
+        "--retry-missing", action="store_true", help="run failed cells again as a new attempt"
+    )
+    parser.add_argument(
+        "--release-note", default="", help="release: why the unknown cells may run again"
+    )
+    parser.add_argument(
+        "--run",
+        dest="run_lane",
+        action="store_true",
+        help="app-closed: run the command after -- under queue_control hold",
+    )
+    parser.add_argument("--hold-timeout", type=float, default=600.0)
     return parser
 
 
+DEFAULT_RUNS = Path("docs/private/model-catalogue/matrix_runs")
+
+
+def _run_folder(args: argparse.Namespace, digest: str = "") -> Path:
+    return args.run_dir or args.runs_dir / digest[:12]
+
+
+def _probes(spec: Spec) -> dict[str, dict]:
+    return {p["id"]: p for p in spec.probes["probes"]}
+
+
+def _cmd_run(args, spec, results, intents, plan) -> int:
+    recipes = parse_recipes(args.recipe)
+    rows = select_cells(plan, _probes(spec), args.tier, args.family)
+    folder = _run_folder(args, plan["digest"])
+    report = run_plan(
+        run_dir=folder,
+        plan=plan,
+        probe_results=[r.to_dict() for r in results],
+        rows=rows,
+        recipes=recipes,
+        inbox_root=args.inbox_root,
+        source_dir=args.source_dir,
+        retry_missing=args.retry_missing,
+        dry_run=args.dry_run,
+    )
+    print(
+        f"run folder {folder}; digest {plan['digest']}"
+        + ("; dry run, nothing written" if args.dry_run else "")
+    )
+    for b in report.batches:
+        print(f"batch {b['batch_id']}: {len(b['cells'])} cells ({', '.join(b['cells'])})")
+    for kind in ("rejected", "refused", "app_closed", "skipped", "unknown"):
+        for item in getattr(report, kind):
+            print(
+                f"{kind.replace('_', '-')} {item['cell']}: {item.get('why') or 'state unknown: release it first'}"
+            )
+    return 0
+
+
+def _cmd_readback(args) -> int:
+    if args.run_dir is None or args.jobs_db is None:
+        print("readback needs --run-dir and --jobs-db", file=sys.stderr)
+        return 2
+    print(json.dumps(read_back(args.run_dir, args.jobs_db), indent=2))
+    return 0
+
+
+def _cmd_app_closed(args, spec, plan) -> int:
+    rows = select_cells(plan, _probes(spec), args.tier, args.family)
+    lane = app_closed_lane(rows, parse_recipes(args.recipe), args.source_dir)
+    for item in lane:
+        print(f"{item['cell']} ({item['tier']}): {item['why']}")
+    if args.run_lane:
+        command = args.hold_command
+        code = run_app_closed(
+            command, timeout=args.hold_timeout, launcher=lambda argv: subprocess.call(argv)
+        )
+        return code
+    if lane:
+        print(
+            "to run them with the app closed: app-closed --run -- <your command> (queue_control.py hold wraps it)"
+        )
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    raw = list(sys.argv[1:] if argv is None else argv)
+    hold_command_args: list[str] = []
+    if "--" in raw:
+        split = raw.index("--")
+        raw, hold_command_args = raw[:split], raw[split + 1 :]
+    args = _parser().parse_args(raw)
+    args.hold_command = hold_command_args
+    try:
+        return _dispatch(args)
+    except (RunError, st.StateError) as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+
+
+def _dispatch(args: argparse.Namespace) -> int:
+    if args.command == "readback":
+        return _cmd_readback(args)
+    if args.command == "report":
+        if args.run_dir is None:
+            print("report needs --run-dir", file=sys.stderr)
+            return 2
+        features, timings, count = regenerate(args.run_dir, args.out)
+        print(f"wrote {features} and {timings}; {count} cells carry a run")
+        return 0
+    if args.command == "release":
+        if args.run_dir is None or not args.release_note:
+            print("release needs --run-dir and --release-note", file=sys.stderr)
+            return 2
+        released = st.StateFile(args.run_dir / "state.jsonl").release_unknown(args.release_note)
+        print(f"released {len(released)} cells; --retry-missing may run them again")
+        return 0
     from tools.qualification.system840.ledger import load_ledger
 
     spec = load_spec(args.spec_dir)
@@ -78,6 +228,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     for note in inventory.notes:
         print(f"note: {note}", file=sys.stderr)
 
+    if args.command == "run":
+        return _cmd_run(args, spec, results, intents, plan)
+    if args.command == "app-closed":
+        return _cmd_app_closed(args, spec, plan)
     if args.command == "probe":
         print(format_table(results))
     elif args.command == "plan":
