@@ -550,7 +550,11 @@ jobs:
       env:
         STABLENEW_PHONE_E2E: "1"
         STABLENEW_PHONE_SCREENS_OUT: phone-screens
-      run: python -m pytest tests/phone_e2e --confcutdir=tests/phone_e2e -p no:cacheprovider -q --tb=short --timeout=120
+      # Two processes, each with its own browser, to use more of the one job's runner cores.
+      # ``loadfile`` keeps a file's tests together and in order; a test never shares a gateway with another.
+      run: >-
+        python -m pytest tests/phone_e2e --confcutdir=tests/phone_e2e -p no:cacheprovider -q --tb=short --timeout=120
+        -n 2 --dist loadfile --durations=25
 
     # PHONE-UX-04: the key screens as this run drew them, on every run; to accept a change these are committed
     # (tests/phone_e2e/test_screens.py says how). The second artifact appears only when a picture differs.

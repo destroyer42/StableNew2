@@ -54,6 +54,29 @@ def refresh(phone) -> Any:
     return phone.evaluate("window.catalog.refreshSection('settings', 0)")
 
 
+def asked(gateway, start: int = 0) -> list[str]:
+    """The catalog and session reads that reached the gateway."""
+
+    return [path for path in gateway.requests[start:] if "catalog" in path or "session" in path]
+
+
+def settled(phone, gateway) -> None:
+    """Wait for the reads the page makes on its own at start, so that a late one is not counted as the test's.
+
+    The last of them is "refpack", asked behind the "packs" answer; then nothing new for half a second.
+    """
+
+    wait_for(
+        lambda: "/api/catalog/refpack" in gateway.requests,
+        what="the page's own start reads",
+        page=phone,
+    )
+    seen = -1
+    while seen != len(asked(gateway)):
+        seen = len(asked(gateway))
+        phone.wait_for_timeout(500)
+
+
 def test_a_section_is_kept_on_the_phone_and_says_when_it_changes(phone, gateway) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
     watch_catalog(phone)
@@ -77,14 +100,14 @@ def test_a_section_is_kept_on_the_phone_and_says_when_it_changes(phone, gateway)
 def test_a_name_that_is_not_a_sections_asks_nothing(phone, gateway) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
     watch_catalog(phone)
+    settled(phone, gateway)
     before = len(gateway.requests)
 
     for name in ("../session", "pack/../../session", "settings?x=1", "pack/XYZ"):
         phone.evaluate("(name) => window.catalog.refreshSection(name, 0)", name)
     phone.evaluate("(name) => window.catalog.refreshSection(name, 0)", "pack/0123456789abcdef/2")
 
-    asked = [path for path in gateway.requests[before:] if "catalog" in path or "session" in path]
-    assert asked == ["/api/catalog/pack/0123456789abcdef/2"]
+    assert asked(gateway, before) == ["/api/catalog/pack/0123456789abcdef/2"]
 
 
 def test_sections_go_when_the_gateway_no_longer_knows_the_phone(phone, gateway) -> None:
