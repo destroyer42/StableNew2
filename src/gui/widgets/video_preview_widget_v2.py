@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import threading
 import tkinter as tk
+from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
@@ -23,6 +24,7 @@ from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.view_contracts.video_preview_contract import STATE_PLAYING, VideoPreviewSession
+from src.review.output_info import recorded_has_sound
 from src.video.review_preview import PreviewResult, prepare_review_preview
 
 HIDDEN_POLL_MS = 250
@@ -53,6 +55,7 @@ class VideoPreviewWidget(ttk.Frame):
         self._photo: ImageTk.PhotoImage | None = None
         self._runner: BackgroundWorkRunner | None = runner
         self._decode = decode or _default_decode
+        self._has_sound = False
         self.caption_var = tk.StringVar(value="")
         self.canvas = tk.Canvas(self, width=side, height=side, highlightthickness=1)
         self.canvas.grid(row=0, column=0)
@@ -76,6 +79,8 @@ class VideoPreviewWidget(ttk.Frame):
         """Load and loop the clip at ``path`` (decoded on a worker)."""
 
         if not self._closed:
+            # The preview is silent; the mark says that "Open" has something to hear.
+            self._has_sound = recorded_has_sound(Path(path))
             self.session.load(path)
 
     def stop(self) -> None:
@@ -109,7 +114,8 @@ class VideoPreviewWidget(ttk.Frame):
             return
         self._cancel_tick()
         try:
-            self.caption_var.set(self.session.message)
+            mark = "♪ Has sound (Open to hear it)" if self._has_sound else ""
+            self.caption_var.set("  ".join(part for part in (self.session.message, mark) if part))
             if self.session.state == STATE_PLAYING:
                 self._render(0)
                 self._schedule_tick()

@@ -69,6 +69,8 @@ INFO_FIELDS = (
     "helpers",
     # CLIP-REVIEW CR-2: a clip made from a source image (the phone then offers "Same person"); not a "More info" line.
     "source_image",
+    # AUDIO-DO-NOW: true for a clip recorded with sound; a clip without the record says nothing.
+    "has_sound",
 )
 
 BatchIdentity = Callable[[Any], Mapping[str, Any] | None]
@@ -232,6 +234,12 @@ def _input_path(job: Mapping[str, Any], manifest: Mapping[str, Any]) -> Path | N
     return Path(text) if text else None
 
 
+def recorded_has_sound(path: Path) -> bool:
+    """Whether the run recorded this clip as having sound (``False`` for an older clip without the record)."""
+
+    return _run_manifest(path).get("has_sound") is True
+
+
 def info_rows(info: Mapping[str, Any]) -> list[tuple[str, str]]:
     """The labelled lines of an info mapping, as the desktop shows them (the phone's ``moreinfo.js`` mirrors them)."""
 
@@ -257,6 +265,7 @@ def info_rows(info: Mapping[str, Any]) -> list[tuple[str, str]]:
         ("Seed", info.get("seed")),
         ("Batch", info.get("batch")),
         ("Phone settings", info.get("phone_settings")),
+        ("Sound", "♪ Yes" if info.get("has_sound") else ""),
     )
     return [(name, str(value)) for name, value in rows if value]
 
@@ -362,6 +371,8 @@ class OutputDescriber:
             info["helpers"] = helpers
         if kind == "video" and source is not None:
             info["source_image"] = True
+        if kind == "video" and manifest.get("has_sound") is True:
+            info["has_sound"] = True
         return {name: info[name] for name in INFO_FIELDS if info.get(name)}
 
     @staticmethod
@@ -402,4 +413,4 @@ class OutputDescriber:
         return {"stage_path": path, "model": engine, "model_name": full}
 
 
-__all__ = ["INFO_FIELDS", "MAX_HOPS", "OutputDescriber", "info_rows"]
+__all__ = ["INFO_FIELDS", "MAX_HOPS", "OutputDescriber", "info_rows", "recorded_has_sound"]

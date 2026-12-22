@@ -5,7 +5,7 @@ import { el, show, toast } from "../../core/dom.js";
 import { isHeld } from "../../core/groups.js";
 import { buzz } from "../../core/haptic.js";
 import { holdLists, keepMembers, laneSheet } from "../../core/lanefree.js";
-import { mediaElement } from "../../core/media.js";
+import { mediaElement, soundButtonFor } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
@@ -90,6 +90,7 @@ function render({ triage, item, clips, step, rerender, advance, showStatus }) {
     return el("figure", { class: "variant", "data-label": label }, [
       el("figcaption", { text: label }),
       video,
+      soundButtonFor(clip, video),
       el("p", { class: "muted variant-state", text: decisionText(clip) }),
       el("div", { class: "variant-actions" }, [drop, holdLists() ? button("Lane ▾", `Lane for ${label}`, () => laneSheet(clip, `Lane for ${label}`, rerender)) : null, keep].filter(Boolean)),
     ]);

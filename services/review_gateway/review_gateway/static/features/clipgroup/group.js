@@ -32,7 +32,7 @@ import { t } from "../../core/labels.js";
 import { layoutChoices } from "../../core/itemscreen.js";
 import { holdLists, keepMembers } from "../../core/lanefree.js";
 import { membersFor, reviewLists } from "../../core/lists.js";
-import { mediaElement, mediaUrl, startsItself } from "../../core/media.js";
+import { mediaElement, mediaUrl, soundButtonFor, startsItself } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { currentTriage, loadRun } from "../../core/store.js";
@@ -107,7 +107,7 @@ function render({ item, screen, advance, rerender }, id, members) {
     video.addEventListener("loadedmetadata", allow, { once: true });
     video.addEventListener("error", allow, { once: true });
     const caption = el("figcaption");
-    const figure = el("figure", { class: "cg-clip", "data-member": String(at) }, [video, caption]);
+    const figure = el("figure", { class: "cg-clip", "data-member": String(at) }, [video, caption, soundButtonFor(member, video)]);
     figure.addEventListener("click", () => mode === "side" && look(at));
     return { member, video, caption, figure };
   });
