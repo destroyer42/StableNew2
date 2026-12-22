@@ -4,7 +4,7 @@ Every piece of proposed work that is still open has one row here, so a compactio
 lose it. Session notes and chat summaries are not the plan; this file on `main` is. `STATUS.md` says what exists and holds
 the standing decisions; open pull requests and the session list say what is being worked on now.
 
-Reconciled with main at: d20ae21c2
+Reconciled with main at: c68e05d26
 
 **States:** `ready` can start on a free slot. `waits` needs the named item or a PC run first. `rob` needs Rob's yes or answer.
 `held` is parked; do not start it. "Prompt" means a paste-ready brief, whose shared rules and merge rule apply.
@@ -23,7 +23,8 @@ Reconciled with main at: d20ae21c2
 
 Research behind the rows: [video pathway](research/video_pathway.md), [64 GB video plan](research/video_64gb.md),
 [repo audit](research/repo_audit.md), [phone redesign](research/phone_redesign.md), [token use](research/token_use.md),
-[job database trim](research/job_database_trim.md), [gap experiments](research/gap_experiments.md).
+[job database trim](research/job_database_trim.md), [gap experiments](research/gap_experiments.md),
+[deep dives of December](research/deep_dives_2026-12.md).
 
 ## Do first
 
@@ -41,18 +42,19 @@ by closing. After it, the sections below keep their own order.
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
 | STARTUP-WEBUI-SKIP | At start, do not launch Forge when the next queued job does not need it; launch it on demand as today | rob | Rob's yes | [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
-| DOC-COMFY-STALE | Correct what still says no ComfyUI picture engine exists, and the Klein parity result; PR 1150 did part of it | ready |  | [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
-| COMFY-KLEIN-WARM | Klein on ComfyUI stays loaded between jobs, then 8 pictures in a row are timed on both engines; if the time is acceptable, Klein text-to-image is the first entry on the proven list. First: a mapping between the two Klein model names, because Automatic keeps the Forge Klein file on Forge without it | waits | COMFY-FOLLOWUP-ENGINE; then the GPU line | [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
-| COMFY-FOLLOWUP-ENGINE | An upscale or face pass on a picture made by ComfyUI goes to an engine that can do it; today it may inherit ComfyUI from the picture's saved settings and be refused | ready | Before the first entry on the proven list | Left by PR 1179; [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
-| PROMPT-OPTIMIZER-COMFY | ComfyUI applies the prompt optimizer, or it gets its own proven entry. It is on by default and only the Forge path applies it, so Automatic sends such SDXL jobs to Forge | ready | Before SDXL goes on the proven list | Left by PR 1179; [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
 | COMFY-NO-AUTOSTART-HOLD | Decide whether queued ComfyUI jobs wait when ComfyUI's automatic start is switched off; today each fails one by one | ready |  | Left by PR 1178; [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
 | COMFY-READY-LIVE-CHECK | One clip on the updated app and one as the first job after a PC restart, with no "did not become ready"; steps in PR 1173 | waits | The app update; an idle-GPU slot | Left by PR 1173; [research](research/repo_audit.md) |
 | COMFY-POSE-FREEZE | Prompt packs set up ControlNet and pose for the engine that was picked; today that is fixed for Forge before Automatic picks | waits | Before any ControlNet entry on the proven list | Left by PR 1179; [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
 | COMFY-FACEPASS-BUILD | SDXL img2img and the face and hand pass on ComfyUI in six pull requests, as designed in PR 1152; blind sitting against Forge | rob | Rob's yes to convert the two detector files once with Forge's Python | [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
-| COMFY-KLEIN-EDIT | Klein on ComfyUI: one LoRA, and edits from one or two reference pictures | waits | COMFY-KLEIN-WARM | [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
+| COMFY-KLEIN-EDIT | Klein on ComfyUI: one LoRA, and edits from one or two reference pictures | waits | KLEIN-COMFY-OVERHEAD (same files) | [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
 | COMFY-ZIMAGE-LEG | Z-Image on ComfyUI: text-to-image and its pinned LoRAs, then its face pass | waits | COMFY-FACEPASS-BUILD | [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
 | COMFY-SDXL-RARE | The SDXL features hardly used in a month: pose, canny, depth, hires, upscale, mask and outpaint, face reference. Forge keeps them; split only when one is wanted | held | Rob wants one of them, or wants Forge gone | [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
 | COMFY-FLUX1-LEG | FLUX.1 on ComfyUI, schnell first; dev needs the ComfyUI-GGUF node | held | Rob uses FLUX.1, and his yes for the node | [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
+| KLEIN-COMFY-OVERHEAD | Klein on ComfyUI loses StableNew's own delay of about 3 s a picture; then time both engines again | ready |  | Timing of 22 December; [research](research/repo_audit.md) |
+| COMFY-KLEIN-PROVEN-LEFT | Before Klein goes on the proven list: Automatic checks that ComfyUI has the Klein files, and re-using an old job's settings gives back the Forge model name | waits | KLEIN-COMFY-OVERHEAD | Left by PR 1195; [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
+| COMFY-VIDEO-STALL | A stuck ComfyUI clip fails in minutes, not after 40 to 90; the first failed start returns its job to the queue; the hold's re-check really checks, with one lock around start and stop | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| COMFY-BUSY-NOT-DOWN | A ComfyUI that is busy with a job is waited for, not failed or restarted; confirm the fault first | waits | COMFY-VIDEO-STALL | [deep dives](research/deep_dives_2026-12.md) |
+| COMFY-SDXL-IGNORED-SETTINGS | A hand-picked ComfyUI SDXL job refuses or supports adaptive-refinement prompt patches and aesthetic settings; today it ignores them silently | ready |  | Left by PR 1188; [survey](../work_packages/COMFY-FIRST_gap_survey.md) |
 
 ## Video pathway
 
@@ -121,7 +123,7 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | CAT-RUN-3 | Group 3: 13 tests left with a harness already in the repo (LoRA checks, Ideogram 4.6, Qwen-Edit 2511, 720p clips); overlaps IMG-LORA-GPU-CHECKS, so run those together | rob | Rob names or approves LoRA files for FLUX.1, Qwen-Image and Qwen-Image 2.1 | [run list](research/settings_only_tests.md) |
 | CAT-RUN-4 | Group 4: 14 tests Rob starts or rates in the app (masked edits, SVD, LTX-2.5 clips with sound, smoothing or two shots, the VIDEO-06B sitting) | rob | Rob at the PC | [run list](research/settings_only_tests.md) |
 | CAT-RUN-5 | Group 5: 15 video tests that need new job fields (SeedVR2, continue, helper LoRA); add an Align Motion field to that package | ready | An idle-GPU slot for the SeedVR2 and helper LoRA tests; the continue tests still need a continue field in the batch inbox | [run list](research/settings_only_tests.md) |
-| CAT-RUN-6 | Group 6: 13 tests the app's own model profile refuses today; each needs a new profile or workflow version | rob | Rob chooses which profiles are worth it | [run list](research/settings_only_tests.md) |
+| CAT-RUN-6 | Group 6: 13 tests the app's own model profile refuses today; each needs a new profile or workflow version. Klein with two references goes with COMFY-KLEIN-EDIT; the FLUX.1 tests and the Klein mask wait for their ComfyUI packages | rob | Rob chooses which profiles are worth it | [run list](research/settings_only_tests.md) |
 
 ## Repository audit
 
@@ -129,7 +131,7 @@ Rules, lanes and overlaps: [packages-audit.md](packages-audit.md).
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
-| AUDIT-17 | Removal rule for phone feature flags. Make overdue flags a warning or a scheduled report first, so a date alone never turns main red | waits | 26 December, when the first flags turn 30 days old | [prompt](packages-audit.md) |
+| AUDIT-17 | Removal rule for phone feature flags. Make overdue flags a warning or a scheduled report first, so a date alone never turns main red. The parity study of 22 December lists the flags that are finished with | waits | 26 December, when the first flags turn 30 days old | [prompt](packages-audit.md) |
 | AUDIT-22D-PHONE | The shared next-test list on the phone (the PC half is PR 865) | rob | Rob's OK of the phone table | [research](research/repo_audit.md) |
 | AUDIT-26 | Two shared state modules move to a leaf package | ready | Runs with no other package open; Rob reviews | [prompt](packages-audit.md) |
 | AUDIT-27 | One typed video intent for the PC tab, the phone and batches | held | Not picked on 13 December; AUDIT-28 helps it | [research](research/repo_audit.md) |
@@ -142,7 +144,7 @@ Rules, lanes and overlaps: [packages-audit.md](packages-audit.md).
 | TEST-REFUSED-TOKEN-FLAKE | tests/app/test_queue_control_api.py::test_refused_without_or_with_wrong_token hit WinError 10053 once under load. Seen a second time on 21 December | ready |  | PR 1079; [research](research/repo_audit.md) |
 | TESTING-DOC-NO-PC-LOAD | Trim `TESTING_AND_CI.md` (over budget: 38,560 against 38,293), keep the cap, then add the no-PC-load line (owner chose this 20 Dec; PR 965 note) | ready |  | [research](research/repo_audit.md) |
 | AUDIT-23C | Re-tune the 1.5 s / 0.75 s startup scan gaps; maybe defer the video-eval catalog and photo/OpenPose listing too | waits | The start-up numbers from PC-REPORTS | From PR 998; [research](research/repo_audit.md) |
-| AUDIT-25-DISPATCH | Dispatch coverage_weekly.yml once to confirm it runs on hosted CI (not run yet); branch coverage and a trend or baseline are out of scope on purpose | ready |  | Left by AUDIT-25 (PR 1008); [research](research/repo_audit.md) |
+| AUDIT-25-DISPATCH | Find out why the scheduled weekly coverage run of 21 December failed, and fix it; branch coverage and a trend or baseline are out of scope on purpose | ready |  | Left by AUDIT-25 (PR 1008); [research](research/repo_audit.md) |
 | REVIEW-GATEWAY-CONDENSE | REVIEW_GATEWAY.md is frozen over its size cap (244,110 bytes after slice 1 against 40,000). Slice 1 (sections 1-14, PR 1075) is merged. Left: slices 2 to 5 (sections 15-27, 28-40, 41-50, 51-65), then step 5, an owner decision: split into per-feature docs (a total_budget change) or a pass that replaces facts with code pointers | ready | Step 5 waits on Rob's choice | Docs; PR 1075 body has the plan; [research](research/phone_redesign.md) |
 | DOC-CHAR-TRAIN-STATUS | Section 0 of the character embedding workflow doc says what the Character Training tab does since PR 1058 | ready |  | Section 0 of docs/Subsystems/Training/Character_Embedding_Workflow_v2.6.md: tab lists characters and six steps, no HOLD label, Training says "not available yet", the old trainer form is gone; [research](research/repo_audit.md) |
 | DIFFUSERS-WAIT-COMFY-SCRIPTS | Switch the Ideogram LoRA check script to `prepare_for_waiting` with wait_seconds about 180 and add the runbook line | ready |  | PR 1078; [research](research/video_64gb.md) |
@@ -161,7 +163,7 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PHONE-LOADER-NARROW | The phone's first screen still loads about 22 of 30 features: narrow the `form.tools` and `item.tools` slot asks so more stay on demand | ready |  | PR 1076; [research](research/phone_redesign.md) |
 | PHONE-LOADER-MANIFEST-FRAGILE | `static_files.describe_features` reads fills and `on` from feature.js by regex only: a `bus.on` or `contribute` in a sub-module or through a variable is missed silently. Add a check test, or declare them explicitly | ready |  | PR 1076 review; [research](research/phone_redesign.md) |
 | PHONE-UX-09A-NITS | No right swipe on non-held lane items (Mark done stays a button); the lane strip duplicate stays later (owner 20 Dec) (left by PR 980) | ready |  | [research](research/phone_redesign.md) |
-| PHONE-NOTIFY | Web Push from the gateway (NOTIFY-BOUNDARY, NOTIFY-GATEWAY, NOTIFY-PHONE of the PHONE-UX-32 decision paper; move that paper into docs/roadmap/research). Owner chose design A on 20 Dec: the gateway sends, VAPID, fixed codes, no content. Events: Needs you, Run finished, Job failed or stalled, PC went offline, and the queue finished and quiet for over 5 minutes (not a stall or failure; tells him the GPU is free). Quiet hours 22:00 to 05:00 with a morning summary at 05:00 | ready |  | [research](research/phone_redesign.md) |
+| PHONE-NOTIFY | Part 1, the gateway, is PR 1186; part 2, the events, is in review. Left: part 3, on and off switches on phone and PC, one real push to an Android and an Apple phone, and a notice for a running job that hangs. Whole plan: Web Push from the gateway (NOTIFY-BOUNDARY, NOTIFY-GATEWAY, NOTIFY-PHONE of the PHONE-UX-32 decision paper; move that paper into docs/roadmap/research). Owner chose design A on 20 Dec: the gateway sends, VAPID, fixed codes, no content. Events: Needs you, Run finished, Job failed or stalled, PC went offline, and the queue finished and quiet for over 5 minutes (not a stall or failure; tells him the GPU is free). Quiet hours 22:00 to 05:00 with a morning summary at 05:00 | waits | Part 2, then PHONE-UPLOAD-PAGE (same files) | [research](research/phone_redesign.md) |
 | PC-LAST-DECISION-LOOKS | PC strip matches the phone: lane word, clip-frame thumbnail and the held-decision countdown (owner said yes 20 Dec) | ready |  | [research](research/phone_redesign.md) |
 | LEARNED-LEFTOVERS | Left by LEARNED-1, 2 and 3-4 (PRs 1016, 1017, 1024): per-experiment Close as abandoned on the PC; reconcile the dry-run count 26 against the analysis 35; read-only check of find_starts on the live jobs DB and ledger (mode=ro); log gateway-side choice_unavailable refusals before the PC handler; PC 'Rate it' on finish_or_close; REVIEW_GATEWAY.md 'Learned' sections (close experiments, test start pictures, Restore, Got it, PC Test it) once condensed. Add the missing Update on/off paragraph to REVIEW_GATEWAY.md | waits | REVIEW-GATEWAY-CONDENSE (running 20 Dec) for the doc part | [research](research/phone_redesign.md) |
 | PHONE-UPLOAD-PAGE | The phone upload page (package 4). Also check that the clip forms refresh when an uploaded video reaches the Motion Library | ready |  | PR 1046; [research](research/phone_redesign.md) |
@@ -169,7 +171,6 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PHONE-UPLOAD-LIVE-CHECK | One picture and one MOV from a real phone through the live gateway; time the Motion Library import, which can hold decisions while it runs | waits | A deploy and PHONE-UPLOAD-PAGE | Left by PR 1174; [research](research/phone_redesign.md) |
 | PHONE-LTX-LORA-RECIPE | The phone's clip sheets fill the LTX LoRA from a recipe, and "save as recipe" from a finished clip keeps it | ready |  | Left by PR 1180; [research](research/phone_redesign.md) |
 | PHONE-UPLOAD-PC-CHECK-LEFT | Prove ComfyUI reads the lossless mask; decide Display P3 to sRGB; 10-bit HDR to 8-bit without tone mapping; package 3 sends MOV as video/quicktime | ready |  | Left by PR 1057; [research](research/phone_redesign.md) |
-| PHONE-UX-26-LEFT | Data saver note in Settings should say clips do not start by themselves; rating-task grids still load full pictures; a clip without a phone version uses the original; the movement viewer preloads; changed-bytes clips get no phone version and some are converted twice | ready |  | Left by PRs 1050, 1056; [research](research/phone_redesign.md) |
 | CHAR-TRAIN-3B | Training-stills step: render through the queue, score, To Rate, export, both screens; decide from-behind and swim pictures (LORA-ID-04). Writes the step details the phone's Characters page shows | ready | GPU runs in an idle slot | CHAR-TRAIN design section 7; [design](../work_packages/CHAR-TRAIN_character_training_in_the_app.md) |
 | CHAR-TRAIN-4 | New-character start on the phone, and the reference-sheet step | waits | CHAR-TRAIN-3B | CHAR-TRAIN design section 7; [design](../work_packages/CHAR-TRAIN_character_training_in_the_app.md) |
 | CHAR-TRAIN-5 | Training-clips step | waits | CHAR-TRAIN-3B | CHAR-TRAIN design section 7; [design](../work_packages/CHAR-TRAIN_character_training_in_the_app.md) |
@@ -193,13 +194,14 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
-| AUDIO-DO-NOW-LEFT | Clip sound kept in joined films; a sound button on the other phone players | ready |  | Left by PR 1135; [pipeline](../Subsystems/Video/VIDEO_PIPELINE.md) |
+| AUDIO-DO-NOW-LEFT | Clip sound kept in joined films; a sound button on the other phone players; a volume setting for the music track | ready |  | Left by PR 1135; [pipeline](../Subsystems/Video/VIDEO_PIPELINE.md) |
 | LTX-CONFIRM-LEFT | tools/qualification/limits_item5 no longer describes a confirmation per LTX-2.5 job; remove the unused attest setting and reason from the phone protocol | ready |  | Left by PR 1164; [research](research/repo_audit.md) |
 | AUDIO-A1 | First package of the sound phase: effects, ambience and music before dialogue, private use only | ready | A brief | Fable study of 21 December; [pipeline](../Subsystems/Video/VIDEO_PIPELINE.md) |
 | AUDIO-A2-A9 | The other eight sound packages; split as they start | waits | AUDIO-A1; no downloads without Rob's yes | Fable study of 21 December; [pipeline](../Subsystems/Video/VIDEO_PIPELINE.md) |
-| MAC-UNKNOWN-RELEASE | A Mac job whose link was lost never blocks the queue for good: the owner can settle it, a recheck button exists, and removing a job frees the slot | ready | Must land before the first real Mac job | PR 1126; [handoff](../work_packages/MACBOOK_handoff.md) |
 | VIDEO-ADAPT-160A | Real clips on the MacBook, one at a time | waits | VIDEO-ADAPT-150 (step G) | [handoff](../work_packages/MACBOOK_handoff.md) |
 | VIDEO-ADAPT-160B-G | The other six Mac packages; split when 160A merges | waits | VIDEO-ADAPT-160A; two need Rob's yes | [handoff](../work_packages/MACBOOK_handoff.md) |
+| AUDIO-MODEL-TESTS | Test the sound models before building on them: effects, room sound, voices, lips, voice-first clips and music, with blind sittings | rob | Yes to the downloads, and to a small sound worker for models ComfyUI cannot run | [deep dives](research/deep_dives_2026-12.md) |
+| MAC-HOLD-LEFT | A Mac job never strands the queue: a forced release for an unreadable record, the hold shown on the phone with check and release, and an unreachable Mac waits instead of failing the job | waits | VIDEO-ADAPT-160A, decided together | Left by PR 1182; [handoff](../work_packages/MACBOOK_handoff.md) |
 
 ## Test matrix, catalogue and evidence
 
@@ -212,19 +214,19 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | MATRIX-VIDEO-CELLS | The matrix can queue every video test, LTX included. PR 1176 queues video cells; check what LTX still needs | ready |  | Left by PR 1142; [research](research/repo_audit.md) |
 | MATRIX-CONTINUE-CLIP | The batch inbox can continue a clip (`continue_from` in src/app/batch_inbox/schema.py), so the matrix can test Continue | ready |  | Left by PRs 1129 and 1176; [research](research/repo_audit.md) |
 | MATRIX-ADETAILER-KIND | The matrix finds the face models; it reads the SDXL and Z-Image face pass as missing because the registry has no `adetailer` kind | ready |  | Left by PR 1176; [research](research/repo_audit.md) |
-| MATRIX-QWEN-FILES | The matrix finds the installed Qwen-Image files; check whether the family spec names an outdated profile | ready |  | Left by PR 1176; [research](research/repo_audit.md) |
-| INBOX-VIDEO-MODEL-CHECK | The batch inbox names a missing model for every video workflow; today it checks only the two Fun-Control ones | ready |  | Left by PR 1176; [research](research/repo_audit.md) |
-| EVAL-SUITE-UNKNOWN-KEYS | The eval suite refuses or translates settings it does not know, such as `smooth`, instead of ignoring them | ready |  | GPU runs of 22 December; [research](research/repo_audit.md) |
 | VIDEO-DECISION-BACKFILL | Link the 20 old clip decisions the new rule can prove (append only); then find why about 507 picture decisions carry no job id | ready |  | Left by PR 1171; [research](research/repo_audit.md) |
 | ANALYTICS-2 | The Analytics page on the phone | ready |  | PR 1124; [research](research/repo_audit.md) |
 | ANALYTICS-3 | Live figures from the app's own finished jobs | waits | ANALYTICS-2 | PR 1124; [research](research/repo_audit.md) |
-| ANALYTICS-1-LEFT | Match the model names the two sources spell differently | ready |  | PR 1124; [research](research/repo_audit.md) |
+| ANALYTICS-1-LEFT | Hand-written aliases for the model names still unmatched after PR 1190 (short test names and quantised builds), or close it | ready |  | PR 1124; [research](research/repo_audit.md) |
 | CATALOGUE-REFRESH-PYTHON | The catalogue refresh stops, instead of writing an empty file, when run with the wrong Python | ready |  | Private tool on the PC; [research](research/repo_audit.md) |
-| EVIDENCE-NEXT-TESTS | The tests the ratings evidence asks for, about 6 GPU hours; choose from the 21 December job study | waits | An idle GPU after CAT-RUN-1 | Fable study of 21 December; [research](research/repo_audit.md) |
+| EVIDENCE-NEXT-TESTS | The tests the ratings evidence asks for, about 6 GPU hours; choose from the 15 in the 21 December evidence study | waits | An idle GPU after CAT-RUN-1 | Fable study of 21 December; [research](research/repo_audit.md) |
 | AI-LOOK-AGREEMENT | Score the saved AI looks against the owner's keeps and deletes; then he decides stop or go | ready |  | Fable study of 21 December; see PC-LOOK-REPORT; [research](research/repo_audit.md) |
 | RATING-LOOP-2 | Phone and PC show "N sets on their way" and "sent, the PC has it" per set | ready |  | Follows PR 1151; [research](research/repo_audit.md) |
 | RATING-LOOP-GPU-CHECK | Measure whether copying a clip for a sitting slows a running GPU job | ready | An idle-GPU slot | PR 1151 assumes it does not; [research](research/repo_audit.md) |
 | CLIP-QWEN-EDIT-ROUTE | Start clips of a character from an approved still plus a Qwen edit | ready | A brief | [research](research/video_64gb.md) |
+| EVIDENCE-FREE-SITTINGS | Two answers without the GPU: rate seeds 2 and 3 of the bake-off, and compare the SeedVR2 pairs at full size on the PC before it is removed | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| CATALOGUE-VIDEO-RATINGS | The owner's video ratings show in the Analytics data | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| EVAL-SUITE-NESTED-KEYS | Unknown names inside nested settings (interpolation, ControlNet, camera) are refused too, and a model file in the wrong ComfyUI folder is noticed | ready |  | Left by PR 1191; [research](research/repo_audit.md) |
 
 ## Jobs, models and the PC app
 
@@ -235,8 +237,6 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | JOB-OVERHEAD-SDXL | An SDXL picture takes 8.7 s and its whole job 15 s: find where the rest goes | ready | ASSET-REGISTRY-LOCK first | Batch of 21 December; [research](research/repo_audit.md) |
 | MISSING-FILES-VIDEO-CHECK | One short MAGREF and one Wan-Move clip, to confirm the file check of PR 1122 | ready | An idle-GPU slot | PR 1122; [research](research/repo_audit.md) |
 | DEPTH-MODEL-OFFLINE | Auto depth never downloads inside a queued job | ready |  | [research](research/video_64gb.md) |
-| VIDEO-POSTPROCESS-FAIL | Video jobs no longer end as failed after the clip is already written (an unreadable RIFE frame, or a file in use); 18 such clips were reviewed in December | ready |  | Left by PR 1171; [research](research/repo_audit.md) |
-| RELIABILITY-GENERIC-CODES | The reliability report also splits the generic RuntimeError group by message (809 failures in one lump) | ready |  | Left by PR 1165; [research](research/repo_audit.md) |
 | HELD-BATCHES-CANCEL | Cancel the nine held `eval-catrun2-*` batches on the Queue panel; they already ran directly | rob | The owner's yes | GPU runs of 22 December; [research](research/repo_audit.md) |
 | USER-DATA-BACKUP-LEFT | Check the first daily copy after the update; fix the README and the runbook; the owner chooses photo sources and an off-PC copy. Also correct the assets README, which calls two real folders junctions | waits | The app update; Rob's answer | PR 1143; [research](research/repo_audit.md) |
 | PC-LEARNED-SLOW-LEFT | A new rating no longer rebuilds the Learned list for 5 to 12 s | ready |  | Left by PR 1148; [research](research/repo_audit.md) |
@@ -251,27 +251,59 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PMF-2-Q4 | When a pack has no settings for the chosen model, use that model's recommended settings | rob | Rob's yes | [design](../work_packages/PACK-MODEL-FIRST_model_first_prompt_packs.md) |
 | POSE-UI-ONE-PICKER-CLEANUP | Remove the unused old pose picker; a Remove button for an old value | ready |  | Left by PR 1104; [research](research/repo_audit.md) |
 | CNET-POSE-DRAW-LANDSCAPE | "Make pose set" draws landscape poses without stretching | ready |  | Left by PR 1109; [research](research/repo_audit.md) |
-| CNET-QUAL-CLOSE | Canny, Depth and OpenPose marked as tested in STATUS and the ledger | ready |  | PRs 1115, 1120; [research](research/repo_audit.md) |
+| CNET-QUAL-CLOSE | Canny, Depth and OpenPose marked as tested in STATUS and the ledger; the ledger is also behind for Klein 9B, Qwen-Image and TI2V 720p | ready |  | PRs 1115, 1120; [research](research/repo_audit.md) |
 | READ-ONLY-CHECKS-1 | One session answers six small questions from the logs, no GPU: sequence warm-up, stall bundle, clip gaps, menu teardown, packs cache fixture, VL220 test memory | ready |  | The six rows are in Closed; [research](research/repo_audit.md) |
 | SONNET-56-DOCS | Current model names and effort levels in the session documents | ready |  | docs/ai/workflows/ORCHESTRATED_SESSIONS.md; [research](research/repo_audit.md) |
 | DOCS-STALE-LEFT | Two documents that still say "never run" | ready |  | Left by PR 1150; [research](research/repo_audit.md) |
+| QUEUE-CANCEL-AND-BRAKE | A cancel reaches only the job it names; three identical quick failures in a row hold that engine's jobs instead of failing the batch | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| CRASH-REQUEUE-RULE | Which jobs run again by themselves after the app is killed; needs a saved mark that the request was sent | rob | The owner's choice | [deep dives](research/deep_dives_2026-12.md) |
+| GPU-PROBE-SILENT-HOLD | A graphics card fault with no probe answer holds GPU jobs until one good probe; confirm the fault first | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| SHUTDOWN-CLOSE-BOUND | Closing the app never waits without limit for the database | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| PC-CATCH-UP | The PC continues many clips at once, holds an item undecided, rates any clip, shows rating tasks and saves a clip frame as a picture | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| PC-DEAD-PANELS | Remove the panels nothing shows and the "Write with AI" button that is always disabled; check first that nothing uses them | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| LIMITS-ONE-TABLE | One set of limits for the phone forms, the PC cards and the batch inbox | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| CLIP-LENGTH-COST | The expected time shows beside each clip length on phone and PC | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| BATCH-SETTINGS-WINNER | Packs x models: the Pipeline tab's SDXL settings apply only to SDXL models; every other family keeps its own | ready |  | Model checks of 22 December; [research](research/repo_audit.md) |
+| BATCH-LORA-FAMILY | LoRAs, embeddings and variation seed made for SDXL are not sent to other model families | waits | BATCH-SETTINGS-WINNER, which may cover it | Model checks of 22 December; [research](research/repo_audit.md) |
+| MODEL-RECIPE-CHECKS | Two pictures per model, old settings against new, for the Dreamshaper Lightning, Klein base 9B and Juggernaut Z recipes | waits | Their pull requests (1196, 1198, one not opened) and an idle GPU | Model checks of 22 December; [research](research/repo_audit.md) |
+| DISTILLED-SDXL | Fast SDXL files without metadata are listed and get a recipe or a warning; low-step recipes also reach the upscale and face passes; the old Dreamshaper preset is corrected or retired | waits | PR 1196 | Model checks of 22 December; [research](research/repo_audit.md) |
+| RECIPE-REGISTRY-GAPS | The Klein base 9B GGUF files and Z-Image base models are recognised, and a recipe can carry the flow shift | ready |  | Model checks of 22 December; [research](research/repo_audit.md) |
+| SDXL-BAKED-VAE-SCAN | A read-only list of SDXL checkpoints with a faulty built-in VAE; one such file gave white dots and washed-out colour and has a repaired copy | ready |  | Model checks of 22 December; [research](research/repo_audit.md) |
+| BATCHCORE-ORIGINAL | Hide or delete the original of the repaired checkpoint | rob | The owner, after the first picture with the copy | Model checks of 22 December; [research](research/repo_audit.md) |
+| FORGE-MODULES-IN-MANIFEST | The job manifest records which text encoder and VAE Forge used | ready |  | Model checks of 22 December; [research](research/repo_audit.md) |
 
 ## Phone, new on 22 December
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
-| PHONE-CHECKLIST-1 | One list for the owner, about 15 minutes on the phone: revoke the two phones unseen since November, press Queueing off and on once, try "pick the keepers", review a downloaded run with no signal, and the small looks collected in eight older rows | rob | The phone site update | The eight rows are in Closed; [research](research/phone_redesign.md) |
+| PHONE-CHECKLIST-1 | One list for the owner, about 15 minutes on the phone: revoke the two phones unseen since November, press Queueing off and on once, try "pick the keepers", review a downloaded run with no signal, and the small looks collected in eight older rows | rob | The owner; the phone site was updated on 22 December | The eight rows are in Closed; [research](research/phone_redesign.md) |
 | PHONE-RECENT-EARLY-CLOSE | A clip request stays listed in Create > Recent when the sheet is closed while it is still sending | ready |  | core/flow.js; [research](research/phone_redesign.md) |
 | PHONE-AGAIN-TAKES-LEFT | A remade take stays paired with its original after a PC restart | ready |  | Left by PR 1102; [research](research/phone_redesign.md) |
 | BACKEND-STATUS-PHONE | The phone shows the Forge and ComfyUI state the PC shows, and that a model list is a saved one | ready |  | PRs 1106, 1153; [research](research/phone_redesign.md) |
 | PHONE-KEEPERS-PC | Four-up "pick the keepers" in the desktop review, if the owner keeps the phone version | waits | PHONE-CHECKLIST-1 | Left by PR 1155; [research](research/phone_redesign.md) |
+| PHONE-END-PICTURE | The phone can end a new or continued clip on a chosen picture | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| PHONE-REDO-ENGINE | A redo on the phone can change the engine and the finishing | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| PHONE-STORYBOARD-RUN | Open, edit and run a storyboard from the phone | waits | PHONE-END-PICTURE | [deep dives](research/deep_dives_2026-12.md) |
+| PHONE-FILM-JOIN | Join clips into a film from the phone | waits | PHONE-END-PICTURE, PHONE-REDO-ENGINE | [deep dives](research/deep_dives_2026-12.md) |
+| PHONE-PACK-STAGES | The run sheet names every stage that will run, including those that come from the PC | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| PHONE-LORA-PICKER | Choose a LoRA and its weight for pictures from a list instead of typing the tag | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| PHONE-LEARNING-MODEL | A Learning test from the phone can compare models or VAEs | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| PHONE-IDLE-BATCH-OK | Approve or cancel an idle batch from the phone; left out on purpose so far | rob | The owner's choice | [deep dives](research/deep_dives_2026-12.md) |
+| PHONE-FLAG-NAMES | The contract generator writes the feature flag names for the PC | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| PHONE-GRID-FULL-PICTURES | Large probe sittings and a ranking item's source picture load small copies | ready |  | Left by PR 1189; [research](research/phone_redesign.md) |
+| PHONE-IDLE-EXPIRY | A phone that was not used for a set number of days must be paired again; 60 proposed | rob | The owner's choice | [deep dives](research/deep_dives_2026-12.md) |
+| PHONE-VOLUME-BRAKE | An unusual number of requests from one phone waits for a yes at the PC | rob | The owner's limits | [deep dives](research/deep_dives_2026-12.md) |
+| PHONE-PAIRING-TIGHTEN | Stricter pairing checks on the PC side | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| GATEWAY-PHONE-SHARE | Each phone gets its own share of the gateway's limits | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| GATEWAY-DEPLOY-TRUST | Whether remote deploy stays on by default | rob | The owner's choice | [deep dives](research/deep_dives_2026-12.md) |
+| GATEWAY-UNIT-HARDEN | The service restrictions that work in the unprivileged container | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| SEC-PC-LOOPBACK-DIVE | A read-only security review of the PC's local listeners and of how prompts enter a ComfyUI workflow | ready |  | [deep dives](research/deep_dives_2026-12.md) |
 
 ## Hosted checks and tests, from the 22 December study
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
-| CI-WINDOWS-POSTMERGE | The Windows lane runs on main, nightly, and on pull requests that touch its own paths | ready |  | [research](research/repo_audit.md) |
-| CI-SELECTOR-RULES | Fewer full runs on pull requests: selector rules for the phone contract schemas, comfy_nodes, tools/matrix/spec, .claude/hooks and the two limit_records.json files. After about 20 partial runs, compare red main runs with their pull requests and add any missed test to tools/ci/always_run.json | ready |  | Left by PR 1169; [research](research/repo_audit.md) |
+| CI-SELECTOR-RULES | Fewer full runs on pull requests: selector rules for the phone contract schemas, comfy_nodes, tools/matrix/spec, .claude/hooks and the two limit_records.json files. After about 20 partial runs, compare red main runs with their pull requests and add any missed test to tools/ci/always_run.json. Also check that list by what the tests cover, not by name, and select the tool tests that compile a job when the compiler changes (missed once, PR 1188) | ready |  | Left by PR 1169; [research](research/repo_audit.md) |
 | CENSUS-TIMINGS-PRUNE | Remove the deleted test file tests/gui_v2/test_ltx25_attestation_ui.py from census_timings.json (`census_shards.py prune-timings`) | ready |  | Seen in PR 1177; [research](research/repo_audit.md) |
 | CI-XDIST-MAIN | Tests in parallel processes on the main full run only, 20 runs compared for new flakes, then fewer shards. Narrows CI-CENSUS-XDIST | waits | The CI-CENSUS-XDIST answer | [research](research/repo_audit.md) |
 | CI-PLAN-PRO | GitHub Pro would run 40 jobs at once instead of 20 | held | The owner said not yet, 22 December | [research](research/repo_audit.md) |
@@ -279,7 +311,7 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | PHONE-E2E-STEADY | The screen-look and installable phone tests, which fail without a real fault, run nightly and on phone changes only, until fixed | ready |  | tests/phone_e2e; [research](research/repo_audit.md) |
 | PHONE-E2E-PARALLEL | Phone tests in two processes (16 instead of 23 to 27 minutes); three tests then stop on a half-drawn page: find out whether the test or the app is wrong | waits | PHONE-E2E-STEADY | Tried in PR 1131; [research](research/repo_audit.md) |
 | TEST-RULES | A rule and a warning-only check for new tests: no test without a real assertion, none that only pins a constant or label | ready |  | AGENTS.md; [research](research/repo_audit.md) |
-| TEST-TOOLS-NIGHTLY | Tests of one-off experiment and report tools run nightly and when their tool changes | waits | CI-WINDOWS-POSTMERGE (same workflow files) | [research](research/repo_audit.md) |
+| TEST-TOOLS-NIGHTLY | Tests of one-off experiment and report tools run nightly and when their tool changes | waits | PR 1193 | [research](research/repo_audit.md) |
 | TEST-SLOW-A | Speed up the slowest tests/tools files that PR 1131 left | ready |  | [research](research/repo_audit.md) |
 | TEST-SLOW-B | Speed up the slowest app, queue, pipeline and window test files | ready |  | [research](research/repo_audit.md) |
 | TEST-PRUNE-1 | Tests without a real assertion and exact repeats: add the assertion or delete, each with proof; never on the always-run list | waits | TEST-RULES | [research](research/repo_audit.md) |
@@ -287,6 +319,15 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | TEST-GAPS-DATA | Tests for three quiet faults the study found uncovered: interrupted-job recovery, history to job conversion, and the gateway's rating submit result | ready |  | [research](research/repo_audit.md) |
 | SKIP-REASON-PER-GROUP | Each group in tools/ci/skip_baseline.json carries its own reason, so two pull requests no longer clash | ready |  | Started in PR 1135; [research](research/repo_audit.md) |
 | FLAKE-WATCH | Four tests that failed once: process-tree kill, Klein temp folder, journey clean-up, preview cache | waits | A second sighting | The four rows are in Closed; [research](research/repo_audit.md) |
+| CI-FAIL-CAUSES | Recent failed runs on main sorted into real break, flaky test or runner fault | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| SCORECARD-MONTHLY | The audit figures are measured again on 29 December, then monthly | waits | 29 December | [deep dives](research/deep_dives_2026-12.md) |
+| USAGE-LEDGER-COVERAGE | The token ledger covers most merged pull requests, from records instead of pull request text | ready |  | [deep dives](research/deep_dives_2026-12.md) |
+| SCAFFOLD-RATCHET | A size limit for tools and their tests; the complexity and exception checks record their scores; finished work packages are marked closed | waits | MATRIX-M9 | [deep dives](research/deep_dives_2026-12.md) |
+| BRANCH-AUTO-DELETE | GitHub deletes merged branches by itself, and the old ones once | rob | The owner's yes | [deep dives](research/deep_dives_2026-12.md) |
+| CI-PHONE-E2E-TIME | The phone browser tests run in parts, well under the 30 minute limit. After the first run: even out the parts, and mention them in the testing page | waits | PR 1194 | Run times of 22 December; [research](research/repo_audit.md) |
+| PHONE-E2E-OFFLINE-FLAKE | The offline run test stops timing out while it waits for the download, or the real fault is fixed | ready |  | Nightly run on 7c286fc0d; [research](research/repo_audit.md) |
+| CI-NIGHTLY-ALERT | A red nightly run is noticed the next morning, because tool tests no longer run on every push to main; decide whether the local gate and the Windows and FFmpeg lanes skip them too | waits | TEST-TOOLS-NIGHTLY | Left by PR 1193; [research](research/repo_audit.md) |
+
 ## Gap experiments, from the 22 December list
 
 Nineteen questions, checked one by one and planned in [the experiment plan](research/gap_experiments.md). GPU runs go through the GPU line, one after another.
@@ -294,13 +335,13 @@ Nineteen questions, checked one by one and planned in [the experiment plan](rese
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
 | EXP-QWEN20-STEPS | Qwen-Image 20B at 40 steps against 20: is it worth the time. Run 22 December: 40 steps takes about 1.8 times as long (250 to 303 s against 135 to 175 s) | rob | The owner rates the sitting; it is built and opens once fewer than three are open | Experiment 13; [research](research/gap_experiments.md) |
-| EXP-WAN-SETTINGS | Wan A14B: three-pass against the 4-step default, SVI at CFG 1.0 against 1.5, helper LoRA strength 0.90 against 0.40 on new seeds, RIFE against the native clip | ready | The GPU line | Experiments 5, 7, 8; [research](research/gap_experiments.md) |
+| EXP-WAN-SETTINGS | Wan A14B: three-pass against the 4-step default, SVI at CFG 1.0 against 1.5, helper LoRA strength 0.90 against 0.40 on new seeds, RIFE against the native clip | waits | Three sittings to rate; built, not yet registered. Experiment 5 was not run | Experiments 5, 7, 8; [research](research/gap_experiments.md) |
 | EXP-COMFY-PARITY | ComfyUI against Forge, the rest: SDXL with a mapped sampler. Klein with Beta against Flux2Scheduler ran on 22 December: no difference in time; the sitting gpu-line-9-klein-sched-1222 waits for its rating | ready | The GPU line | Experiment 6; [research](research/gap_experiments.md) |
 | PRESET-UPSCALER-NAME | A missing upscaler is named before queueing. PR 1175 gave the nine presets an installed one | ready |  | `presets/`; experiment 2; [research](research/gap_experiments.md) |
 | ANIMATE2-FRAMES-OUT | An Animate-2 workflow version that saves frames, so SeedVR2, RelayVSR, FILM and Deflicker can follow it; until then the test list shows them as not possible | ready |  | `src/video/workflow_catalog_wan_animate2.py`, `comfy_finishing_stage.py`; experiment 17; [research](research/gap_experiments.md) |
 | LORA-PICKER-RANGE | The PC LoRA picker reaches the full weight range the rules allow for the chosen family (up to 2, and down to -2 on SDXL), the same as the phone | ready |  | `src/gui/widgets/lora_picker_panel.py`; experiment 18; [research](research/gap_experiments.md) |
 | LTX25-TURBO-VERSION | A fast LTX-2.5 workflow version with the turbo distill LoRA | waits | LTX25-TURBO-DISTILL winning its trial | Experiment 19; [research](research/gap_experiments.md) |
-| FINISH-PICK | Which finishing passes stay on the forms: RelayVSR took 21 s and SeedVR2 143 s with no visible difference | rob | Rob: keep or remove SeedVR2 | Experiment 7; [research](research/gap_experiments.md) |
+| FINISH-PICK | Which finishing passes stay on the forms: RelayVSR took 21 s and SeedVR2 143 s with no visible difference | rob | Rob: keep or remove SeedVR2, best after the full-size look in EVIDENCE-FREE-SITTINGS | Experiment 7; [research](research/gap_experiments.md) |
 
 ## Left over from the 22 December packages
 
@@ -330,6 +371,18 @@ ComfyUI is to become the main picture engine, so work that helps only Forge star
 
 | Id | How it closed |
 |---|---|
+| RELIABILITY-GENERIC-CODES | PR 1190. Not yet run on the real job data; that needs the owner's yes |
+| DOC-COMFY-STALE | PRs 1185 and 1187 |
+| COMFY-FOLLOWUP-ENGINE | PR 1183 |
+| PROMPT-OPTIMIZER-COMFY | PR 1188. Left: COMFY-SDXL-IGNORED-SETTINGS |
+| COMFY-KLEIN-WARM | PR 1195. Timed on 22 December, 16 warm pictures each: Forge 2.5 s, ComfyUI 5.0 s, so Forge stays the default. Left: KLEIN-COMFY-OVERHEAD, COMFY-KLEIN-PROVEN-LEFT |
+| MAC-UNKNOWN-RELEASE | PR 1182. Left: MAC-HOLD-LEFT |
+| PHONE-UX-26-LEFT | PR 1189. Left: PHONE-GRID-FULL-PICTURES |
+| MATRIX-QWEN-FILES | PR 1191 |
+| INBOX-VIDEO-MODEL-CHECK | PR 1191. Left: EVAL-SUITE-NESTED-KEYS |
+| EVAL-SUITE-UNKNOWN-KEYS | PR 1191. Left: EVAL-SUITE-NESTED-KEYS |
+| VIDEO-POSTPROCESS-FAIL | PR 1192. The old SVD export still deletes its clip when a record cannot be written; kept on purpose |
+| CI-WINDOWS-POSTMERGE | PR 1184 |
 | VIDEO-LORA-LTX25-CARRY | PR 1180: the LTX LoRA stays on through Continue, Again, sequences and recipes; no GPU run. Left: PHONE-LTX-LORA-RECIPE |
 | PHONE-UX-24 | PR 1168: review a downloaded run with no signal; one look on the phone after the next deploy is in PHONE-CHECKLIST-1 |
 | PHONE-UPLOAD-PC-PULL | PR 1174. Left: PHONE-UPLOAD-REVIEW-SECTION and PHONE-UPLOAD-LIVE-CHECK |

@@ -1,6 +1,6 @@
 # StableNew task map
 
-Read the relevant `docs/Subsystems/` record before edits.
+Read the `docs/Subsystems/` record before edits.
 Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.md).
 `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`
 
@@ -39,18 +39,19 @@ Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DO
 | Tests, CI, ratchets | `docs/Subsystems/Testing/TESTING_AND_CI.md`; `tools/ci/run_pr_gate.py`, `.github/workflows/ci.yml` |
 | Qualification (operator-only) | `tools/qualification/`, `tools/acceptance/`, [campaign](runbooks/qual_system_840.md) |
 | Host re-baseline (operator-only) | `tools/qualification/limits_item5/`; [runbook](assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md) item 5 |
-| Identity screen (operator-only) | `tools/qualification/ident_screen/`, `qwen_edit_graph.py`; [design](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md); edits (proposed): [MODEL-EDIT-800](work_packages/MODEL-EDIT-800_qwen_image_edit_evaluation.md) |
+| Identity screen (operator-only) | `tools/qualification/ident_screen/`, `qwen_edit_graph.py`; [design](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md); proposed [edits](work_packages/MODEL-EDIT-800_qwen_image_edit_evaluation.md) |
 | Limit records (never read by `src/`) | `tools/diagnostics/limit_records.py` |
 
 ## Controller decomposition
 
-Controllers coordinate. Put new work in `src/controller/app_controller_services/`,
-`src/controller/pipeline_controller_services/` or a service with one clear owner; runtime ports are in `src/controller/ports/`.
+Controllers coordinate. New work goes in `src/controller/app_controller_services/`,
+`src/controller/pipeline_controller_services/` or a service with one owner; runtime ports: `src/controller/ports/`.
 Ratcheted controllers may only shrink.
 
 ## Documentation authority
 
-`AGENTS.md`, `STATUS.md`, this map, then the relevant section of `docs/ARCHITECTURE_v2.6.md` and
+`AGENTS.md`, `STATUS.md`, this map, then the right section of `docs/ARCHITECTURE_v2.6.md` and
 `docs/StableNew_Coding_and_Testing_v2.6.md`; open: [roadmap](roadmap/ROADMAP.md)
 ([video](roadmap/packages-video.md), [audit](roadmap/packages-audit.md), [phone](roadmap/packages-phone.md); research:
-[1](roadmap/research/video_pathway.md) [2](roadmap/research/video_64gb.md) [3](roadmap/research/repo_audit.md) [4](roadmap/research/phone_redesign.md) [5](roadmap/research/token_use.md) [6](roadmap/research/job_database_trim.md) [7](roadmap/research/phone_upload.md) [8](roadmap/research/settings_only_tests.md) [9](roadmap/research/gap_experiments.md)). Git history: last resort.
+[1](roadmap/research/video_pathway.md) [2](roadmap/research/video_64gb.md) [3](roadmap/research/repo_audit.md) [4](roadmap/research/phone_redesign.md) [5](roadmap/research/token_use.md)
+[6](roadmap/research/job_database_trim.md) [7](roadmap/research/phone_upload.md) [8](roadmap/research/settings_only_tests.md) [9](roadmap/research/gap_experiments.md) [10](roadmap/research/deep_dives_2026-12.md)). Git history: last resort.

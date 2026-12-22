@@ -270,6 +270,16 @@ class ComfyPromptProgress:
                 self.close()
         return self._phase
 
+    def sampling_step(self) -> tuple[str, int, int] | None:
+        """``(sampler node, step, total)`` while a sampler is between two of its steps, else ``None``.
+
+        ``None`` before a pass's first step, after its last, in any other node, and once the socket has closed."""
+
+        step, total = self._phase.step, self._phase.total
+        if self._node not in ("", self._pass_node) or not 0 < step < total:
+            return None
+        return self._pass_node, step, total
+
     def finish(self, *, grace_seconds: float = 0.25, step_seconds: float = 0.05) -> None:
         """Read what is left once the history says the prompt is done.  Never raises.
 
