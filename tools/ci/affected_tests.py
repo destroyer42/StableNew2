@@ -108,6 +108,42 @@ SOURCE_WIDE = {
     "tests/video/test_secondary_motion_layer_imports.py": ("src/video/motion/",),
     "tests/video/test_svd_restoration_readiness.py": ("src/",),
 }
+LIMIT_RECORD_TESTS = (
+    "tests/tools/test_limit_records_lim_proc.py",
+    "tests/tools/test_limits_item5_harness.py",
+    "tests/tools/test_refusal_tally_lim_proc.py",
+)
+#: CI-SELECTOR-RULES: changes no import shows, with the tests that cover them. A key ending in ``/`` is a folder, any
+#: other key a path prefix; a value ending in ``/`` means every active test file below it. A path listed here no longer
+#: forces a full run. ``tests/tools/test_ci_selector_rules.py`` fails when a test that names one of them is not listed.
+COVERED_BY = {
+    # The gateway's own test folder is on the always-run list; these four read the schemas or what is built from them.
+    "docs/schemas/phone_contract/": (
+        "tests/app/test_phone_control_protocol.py",
+        "tests/review_gateway_service/test_characters_schema.py",
+        "tests/review_gateway_service/test_device_grants.py",
+        "tests/review_gateway_service/test_phone_contract_source.py",
+    ),
+    "comfy_nodes/": (
+        "tests/image_backends/test_comfy_sdxl_variation_seed.py",
+        "tests/system/test_managed_comfy_runtime.py",
+        "tests/tools/test_cont5_identity.py",
+        "tests/video/test_face_detail.py",
+        "tests/video/test_owned_comfy_nodes.py",
+        "tests/video/test_video_06a_long_clip_versions.py",
+        "tests/video/test_video_10a_time_to_move.py",
+    ),
+    "tools/matrix/spec/": ("tests/tools/matrix/",),
+    ".claude/hooks/": (
+        "tests/tools/test_claude_orchestrator_state.py",
+        "tests/tools/test_claude_project_setup.py",
+        "tests/tools/test_claude_push_guard.py",
+    ),
+    "src/image_backends/limit_records.json": LIMIT_RECORD_TESTS,
+    "src/video/limit_records.json": LIMIT_RECORD_TESTS,
+    # A tool test that compiles a job through the tool it tests (the marked ones are found by ``nightly_policy``).
+    "src/pipeline/njr_compiler": ("tests/tools/test_img_forge_100_prompt_intent.py",),
+}
 #: A source-wide test recorded at more than this many hosted seconds is named in a warning instead of run.
 SLOW_SCAN_SECONDS = 10
 #: A file name shorter than this (``main.py``) says too little to count as a test naming that file.
@@ -117,6 +153,25 @@ MIN_MENTION_LENGTH = 8
 def _git(root: Path, *args: str) -> list[str]:
     result = subprocess.run(["git", *args, "-z"], cwd=root, capture_output=True, check=True).stdout
     return [os.fsdecode(item) for item in result.split(b"\0") if item]
+
+
+def covering_tests(path: str, tests: Iterable[str], *, strict: bool = False) -> set[str]:
+    """The ``tests`` that ``COVERED_BY`` names for ``path``. ``strict``: ``ValueError`` when a named one is not there."""
+
+    found: set[str] = set()
+    for prefix, named in COVERED_BY.items():
+        if not path.startswith(prefix):
+            continue
+        for entry in named:
+            matches = {t for t in tests if t == entry or (entry[-1] == "/" and t.startswith(entry))}
+            if strict and not matches:
+                raise ValueError(f"COVERED_BY names {entry}, which is no active test")
+            found |= matches
+    return found
+
+
+def is_covered(path: str) -> bool:
+    return path.startswith(tuple(COVERED_BY))
 
 
 def changed_files(base: str, *, root: Path = ROOT) -> list[str]:
@@ -206,7 +261,8 @@ def select(
 
     targets: set[str] = set()
     for path in changed:
-        if path.endswith(".py") and path.split("/")[0] in SOURCE_TREES and (root / path).is_file():
+        # A deleted module counts too: a test that still imports it breaks.
+        if path.endswith(".py") and path.split("/")[0] in SOURCE_TREES:
             if not path.endswith("conftest.py"):
                 targets.update(module_names(path))
                 targets.update(facades(path, root=root, strict=strict))
@@ -266,7 +322,7 @@ def shadow_selection(
     if not reason:
         try:
             for path in files:
-                if path.endswith(".py"):
+                if path.endswith(".py") and (root / path).exists():  # a deleted file has no imports
                     imported_names(root / path, module_names(path)[0], strict=True)
             selected = select(files, root=root, active=tests, strict=True)
         except (
@@ -301,7 +357,10 @@ def _naming(changed: Sequence[str], tests: set[str], *, root: Path) -> set[str]:
         if not path.startswith("tests/")
         and not path.endswith(".md")
         and len(Path(path).name) >= MIN_MENTION_LENGTH
-        and counts.get(Path(path).name) == 1
+        and (
+            counts.get(Path(path).name) == 1
+            or (path.endswith(".py") and Path(path).name not in counts)  # deleted
+        )
     }
     if not names:
         return set()
