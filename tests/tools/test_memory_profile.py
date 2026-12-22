@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import pytest
 import tempfile
 from pathlib import Path
+
+import pytest
 
 from tools.test_helpers.memory_profile import (
     create_memprof_dir,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+
 from tools.startup_report import build_report, main, read_log
 
 pytestmark = pytest.mark.tool_nightly

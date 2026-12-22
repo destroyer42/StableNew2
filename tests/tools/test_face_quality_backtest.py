@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import pytest
 import json
 from pathlib import Path
 
 import cv2
+import pytest
 
 from src.review import face_quality as fq
 from tests.review.test_face_quality import drawn_face

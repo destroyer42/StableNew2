@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-import pytest
 import importlib.util
 import json
 import sqlite3
 from pathlib import Path
+
+import pytest
 
 pytestmark = pytest.mark.tool_nightly
 

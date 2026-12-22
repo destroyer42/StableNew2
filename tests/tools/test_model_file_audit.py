@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import pytest
 import hashlib
 from pathlib import Path
+
+import pytest
 
 from tools.diagnostics import model_file_audit as audit
 

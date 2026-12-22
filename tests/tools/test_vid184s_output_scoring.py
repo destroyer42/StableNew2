@@ -9,6 +9,7 @@ which is only available in the disposable CPU venv (see the module docstring), n
 from __future__ import annotations
 
 import pytest
+
 from tools.qualification.vid184s import output_scoring
 
 pytestmark = pytest.mark.tool_nightly

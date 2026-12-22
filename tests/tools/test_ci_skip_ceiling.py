@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import pytest
 import sys
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "ci"))

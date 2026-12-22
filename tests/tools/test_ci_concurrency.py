@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import pytest
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 import yaml
 
 pytestmark = pytest.mark.tool_nightly

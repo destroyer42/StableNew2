@@ -3,9 +3,10 @@
 
 from __future__ import annotations
 
-import pytest
 import json
 from pathlib import Path
+
+import pytest
 
 from tools.qualification.vid184 import scoring_contract as sc
 from tools.qualification.vid184r import arm_manifest as am
