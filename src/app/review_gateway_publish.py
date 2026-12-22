@@ -1193,6 +1193,7 @@ class GatewayPublisher:
             and known["version"] == version
             and known["sha256"] == digest
         )
+        copy: tuple[str, int] | None = None
         with (
             self._original(item, path, digest, size, cancel, as_before) as original,
             self._extra_bodies(
@@ -1202,11 +1203,19 @@ class GatewayPublisher:
                 allow_transcode,
                 # Other bytes than were sent would be a second item on the gateway.
                 wanted=original is not None
-                and not (clip_only and known and original.variant.sha256 != known["sha256"]),
+                and not (clip_only and known and original.variant.sha256 != known["sha256"])
+                and not (
+                    item.kind == "video"
+                    and self._ledger.clip_copy(key, original.variant.sha256) is not None
+                ),
             ) as extra,
         ):
             if original is None:
                 return "pending"  # a video that cannot be stripped never leaves the PC
+            if item.kind == "video":
+                copy = self._ledger.clip_copy(key, original.variant.sha256)
+            if copy is not None and copy[0]:
+                extra["mobile_video"] = _Body(MediaVariant(copy[0], copy[1], "video/mp4"))
             if clip_only and "mobile_video" not in extra:
                 if known and original.variant.sha256 != known["sha256"]:
                     return "other_bytes"
@@ -1261,6 +1270,9 @@ class GatewayPublisher:
                     if cancel.is_set():
                         return "pending"
                     if body.variant.sha256 in missing:
+                        if body.data is None and body.path is None:
+                            self._ledger.clear_rendition(key)  # the gateway lost it: make it again
+                            return "pending"
                         self._send(client, body)
                 state, _missing = client.post_manifest(manifest)
             if state not in ("ready", "purged"):
@@ -1275,8 +1287,19 @@ class GatewayPublisher:
             self._ledger.set_rendition(key)
             if "item_input" in client.features:
                 self._ledger.set_input_checked(key)
-        elif "mobile_video" in extra or extra.failed:
+        elif "mobile_video" in extra or extra.failed or copy is not None:
+            made = extra.get("mobile_video")
+            self._ledger.set_clip_copy(
+                key,
+                digest,
+                made.variant.sha256 if made else "",
+                made.variant.size if made else 0,
+            )
             self._ledger.set_rendition(key)  # a failed one is not tried again
+        else:
+            self._ledger.clear_rendition(
+                key
+            )  # changed bytes, sent while a job ran: filled in later
         if clip_facts is not None:
             self._join_earlier(client, clip_facts)
         return "published"

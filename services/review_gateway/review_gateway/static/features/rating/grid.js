@@ -232,12 +232,12 @@ export function gridNodes(task, item, { answerFor, save, source, notes }) {
     const badge = el("span", { class: "rt-badge" });
     const flags = el("span", { class: "rt-flags" });
     const tile = el("button", { type: "button", class: "rt-tile", "data-clip": clip.clip_id }, [
-      el("img", { src: source(clip), alt: "", draggable: "false" }),
+      el("img", { src: source(clip.thumb || clip.media), alt: "", draggable: "false" }),
       badge,
       el("span", { class: "rt-letter", text: clip.label }),
       flags,
     ]);
-    const held = holdable(tile, () => zoom(clip, source(clip)));
+    const held = holdable(tile, () => zoom(clip, source(clip.media)));
     tile.addEventListener("click", () => (held() ? null : tap(clip.clip_id)));
     const more = el("button", {
       type: "button",

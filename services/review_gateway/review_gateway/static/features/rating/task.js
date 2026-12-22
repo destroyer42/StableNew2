@@ -148,7 +148,7 @@ function itemNodes(item) {
   }
   if (isGrid(current)) {
     const notes = notesBox(answerFor(item.item_id, ""), current.task_id, save);
-    nodes.push(...gridNodes(current, item, { answerFor, save, source: (clip) => ratingMedia(clip.media), notes }));
+    nodes.push(...gridNodes(current, item, { answerFor, save, source: ratingMedia, notes }));
     return nodes.filter(Boolean);
   }
   const many = current.kind === "choice" && clips.length > 6; // only a probe review holds this many: two columns

@@ -274,6 +274,11 @@ CREATE INDEX IF NOT EXISTS published_missing ON published (at) WHERE state = 'mi
 -- PHONE-FAST: images whose phone rendition has been sent (a table, so an older app's inserts still work).
 -- PHONE-UX-26A: and clips that have their phone-sized version, or can get none.
 CREATE TABLE IF NOT EXISTS renditions (library_id TEXT PRIMARY KEY);
+-- PHONE-UX-26: the phone-sized version of a clip's bytes (copy_sha256 '' when none can be made), so that sending the
+-- clip again names it without converting it again.
+CREATE TABLE IF NOT EXISTS clip_copies (
+    library_id TEXT PRIMARY KEY, sha256 TEXT NOT NULL, copy_sha256 TEXT NOT NULL, bytes INTEGER NOT NULL
+);
 -- PHONE-FAST: images already looked at for the input image they were made from.
 CREATE TABLE IF NOT EXISTS input_checked (library_id TEXT PRIMARY KEY);
 -- PHONE-FAST: which admitted job reworks which item, and which published result came from which original.
@@ -733,6 +738,29 @@ class SyncLedger:
     def set_rendition(self, library_id: str) -> None:
         with self._transaction() as db:
             db.execute("INSERT OR IGNORE INTO renditions VALUES (?)", (library_id,))
+
+    def clear_rendition(self, library_id: str) -> None:
+        """The bytes now on the phone have no phone-sized version yet."""
+
+        with self._transaction() as db:
+            db.execute("DELETE FROM renditions WHERE library_id = ?", (library_id,))
+            db.execute("DELETE FROM clip_copies WHERE library_id = ?", (library_id,))
+
+    def clip_copy(self, library_id: str, sha256: str) -> tuple[str, int] | None:
+        """``(copy_sha256, bytes)`` of the version made from these bytes."""
+
+        rows = self._read(
+            "SELECT copy_sha256, bytes FROM clip_copies WHERE library_id = ? AND sha256 = ?",
+            (library_id, sha256),
+        )
+        return (str(rows[0][0]), int(rows[0][1])) if rows else None
+
+    def set_clip_copy(self, library_id: str, sha256: str, copy_sha256: str, size: int) -> None:
+        with self._transaction() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO clip_copies VALUES (?, ?, ?, ?)",
+                (library_id, sha256, copy_sha256, size),
+            )
 
     def without_rendition(self, limit: int, *, kind: str = "image") -> list[str]:
         """Published items of a kind not yet sent with a phone rendition, newest first."""

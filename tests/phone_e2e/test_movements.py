@@ -183,6 +183,18 @@ def test_a_phone_that_asks_for_reduced_motion_plays_nothing(phone, gateway) -> N
     assert phone.locator(".movement-grid video[src]").count() == 0
 
 
+def test_under_data_saver_an_opened_movement_waits_and_reads_only_what_it_shows(
+    phone, gateway
+) -> None:
+    publish_motions(gateway, 1)
+    phone.add_init_script("localStorage.setItem('rg.pref.saver', 'true')")
+    open_grid(phone, gateway)
+    phone.locator(".movement-tile").click()
+    video = phone.locator(".movement video")
+    expect(video).to_have_attribute("preload", "metadata")
+    expect(video).to_have_attribute("data-loop", "off")
+
+
 def test_a_movement_without_a_preview_shows_its_name_and_says_so(phone, gateway) -> None:
     phone.set_viewport_size(viewport(PHONE))
     publish_motions(gateway, 3, previews=False)

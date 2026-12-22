@@ -93,7 +93,8 @@ def _media_of(manifest: dict[str, Any]) -> list[dict[str, Any]]:
     for item in manifest["items"]:
         if "reference" in item:
             entries.append(item["reference"])
-        entries.extend(clip["media"] for clip in item.get("clips", []))
+        for clip in item.get("clips", []):
+            entries.extend(clip[name] for name in ("media", "thumb") if name in clip)
     return entries
 
 
