@@ -46,6 +46,16 @@ def parse_approval(text: str) -> MacApproval:
     return MacApproval(**values)
 
 
+class LazyPipeline:
+    """The canonical runner, made only when a Mac pilot job runs."""
+
+    def __init__(self, create: Callable[[], Any]) -> None:
+        self._create = create
+
+    def run_njr(self, *args: Any, **kwargs: Any) -> Any:
+        return self._create().run_njr(*args, **kwargs)
+
+
 class MacPilotDesk:
     """Every method may block on a file, the database or ssh: never call one on the Tk thread."""
 

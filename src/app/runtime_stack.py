@@ -845,7 +845,7 @@ def build_mac_pilot_desk(app: Any) -> Any:
 
     from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
     from src.review.archive import configured_output_root
-    from src.services.mac_pilot_desk import MacPilotDesk
+    from src.services.mac_pilot_desk import LazyPipeline, MacPilotDesk
     from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 
     config = getattr(app, "config_manager", None) or getattr(app, "_config_manager", None)
@@ -857,7 +857,7 @@ def build_mac_pilot_desk(app: Any) -> Any:
     return MacPilotDesk(
         app.job_service,
         config,
-        app.pipeline_controller.mac_pilot_pipeline(),
+        LazyPipeline(app.pipeline_controller._create_runtime_pipeline_runner),
         VideoWorkflowNjrBuilder(
             workflow_registry=DefaultWorkflowRegistryPort(),
             output_dir_provider=lambda: str(output_root),

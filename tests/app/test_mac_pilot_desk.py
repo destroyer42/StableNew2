@@ -16,7 +16,7 @@ from src.queue.job_model import JobStatus
 from src.queue.job_repository import JobRepository
 from src.queue.serial_attempt import AttemptConflict, AttemptState
 from src.queue.serial_attempt_repository import read_attempt
-from src.services.mac_pilot_desk import MacPilotDesk, parse_approval
+from src.services.mac_pilot_desk import LazyPipeline, MacPilotDesk, parse_approval, start_mac_pilot
 from src.utils.atomic_io import atomic_write_bytes
 from src.video import mac_ssh_forward as ssh
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
@@ -83,7 +83,7 @@ def desk(env, tmp_path, monkeypatch):  # noqa: F811 - pytest fixture
         ns.desk = MacPilotDesk(
             ns.service,
             ns.config,
-            object.__new__(PipelineRunner),
+            LazyPipeline(lambda: object.__new__(PipelineRunner)),
             builder,
             staging_root=tmp_path / "private",
             output_root=output,
@@ -162,6 +162,23 @@ def test_off_builds_and_contacts_nothing(desk):
     assert not desk.env.spawned  # saving contacts nothing either
     desk.desk.save(enabled=False, settings_path="mac.json", approval=desk.text)
     assert desk.queue.serial_pilot is None
+
+
+def test_startup_builds_the_desk_off_and_survives_a_broken_setup(desk):
+    config = desk.config
+    config.data["output_dir"] = str(desk.env.root.parent / "app_output")
+    made = []
+    app = SimpleNamespace(
+        job_service=desk.service,
+        config_manager=config,
+        pipeline_controller=SimpleNamespace(_create_runtime_pipeline_runner=lambda: made.append(1)),
+    )
+    started = start_mac_pilot(app)
+    assert started is app.mac_pilot_desk and desk.queue.serial_pilot is None
+    config.data["mac_pilot"] = {"enabled": True, "settings_path": "x", "approval": "broken"}
+    assert start_mac_pilot(app) is not None and desk.queue.serial_pilot is None
+    assert not made and not desk.env.spawned
+    assert start_mac_pilot(SimpleNamespace()) is None
 
 
 def test_fresh_connector_per_pass_and_collection_from_a_busy_mac(desk):
