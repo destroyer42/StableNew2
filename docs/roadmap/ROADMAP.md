@@ -109,7 +109,7 @@ Any change of a default is its own pull request and waits for Rob. Order and gat
 | CAT-RUN-2 | Group 2: 11 tests of experimental video workflows through an eval suite, ending in blind sittings where eyes are needed | ready | An idle-GPU slot | [run list](research/settings_only_tests.md) |
 | CAT-RUN-3 | Group 3: 13 tests left with a harness already in the repo (LoRA checks, Ideogram 4.6, Qwen-Edit 2511, 720p clips); overlaps IMG-LORA-GPU-CHECKS, so run those together | rob | Rob names or approves LoRA files for FLUX.1, Qwen-Image and Qwen-Image 2.1 | [run list](research/settings_only_tests.md) |
 | CAT-RUN-4 | Group 4: 14 tests Rob starts or rates in the app (masked edits, SVD, LTX-2.5 clips with sound, smoothing or two shots, the VIDEO-06B sitting) | rob | Rob at the PC | [run list](research/settings_only_tests.md) |
-| CAT-RUN-5 | Group 5: 15 video tests that need new job fields (SeedVR2, continue, helper LoRA); add an Align Motion field to that package | ready | An idle-GPU slot | [run list](research/settings_only_tests.md) |
+| CAT-RUN-5 | Group 5: 15 video tests that need new job fields (SeedVR2, continue, helper LoRA); add an Align Motion field to that package | ready | An idle-GPU slot for the SeedVR2 and helper LoRA tests; the continue tests still need a continue field in the batch inbox | [run list](research/settings_only_tests.md) |
 | CAT-RUN-6 | Group 6: 13 tests the app's own model profile refuses today; each needs a new profile or workflow version | rob | Rob chooses which profiles are worth it | [run list](research/settings_only_tests.md) |
 
 ## Repository audit
@@ -214,7 +214,7 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 
 | Id | Outcome | State | Waits on | Detail |
 |---|---|---|---|---|
-| MATRIX-M0-WRITE | Write the matrix from the real PC inventory | ready |  | tools/matrix; [research](research/repo_audit.md) |
+| MATRIX-M0-WRITE | Write the matrix from the real PC inventory. Two gaps to settle: the MAGREF weights and the Wan LoRAs read as missing | ready |  | tools/matrix; [research](research/repo_audit.md) |
 | MATRIX-M3-LEFT | A refused batch shows as failed, not waiting for ever; a damaged results file is not overwritten | ready |  | Left by PR 1128; [research](research/repo_audit.md) |
 | MATRIX-M6 | Mask and ControlNet tests in the matrix | ready |  | tools/matrix; [research](research/repo_audit.md) |
 | MATRIX-M7 | Blind sittings and verdicts from the matrix | ready |  | tools/matrix; [research](research/repo_audit.md) |
@@ -248,7 +248,7 @@ Shared rules, and the packages to split first: [packages-phone.md](packages-phon
 | JOB-OVERHEAD-SDXL | An SDXL picture takes 8.7 s and its whole job 15 s: find where the rest goes | ready | ASSET-REGISTRY-LOCK first | Batch of 21 December; [research](research/repo_audit.md) |
 | MISSING-FILES-VIDEO-CHECK | One short MAGREF and one Wan-Move clip, to confirm the file check of PR 1122 | ready | An idle-GPU slot | PR 1122; [research](research/repo_audit.md) |
 | DEPTH-MODEL-OFFLINE | Auto depth never downloads inside a queued job | ready |  | [research](research/video_64gb.md) |
-| USER-DATA-BACKUP-LEFT | Check the first daily copy after the update; fix the README and the runbook; the owner chooses photo sources and an off-PC copy | waits | The app update; Rob's answer | PR 1143; [research](research/repo_audit.md) |
+| USER-DATA-BACKUP-LEFT | Check the first daily copy after the update; fix the README and the runbook; the owner chooses photo sources and an off-PC copy. Also correct the assets README, which calls two real folders junctions | waits | The app update; Rob's answer | PR 1143; [research](research/repo_audit.md) |
 | PC-LEARNED-SLOW-LEFT | A new rating no longer rebuilds the Learned list for 5 to 12 s | ready |  | Left by PR 1148; [research](research/repo_audit.md) |
 | RELIABILITY-REPORT-NAMES | The reliability report groups failures by message and picture stage; "unknown" under 5 % | ready |  | [research](research/repo_audit.md) |
 | UNKNOWN-FAULTS-WATCH | What to note if the slow C: drive after a start or the hung phone tabs come back | held | A repeat | [research](research/repo_audit.md) |
