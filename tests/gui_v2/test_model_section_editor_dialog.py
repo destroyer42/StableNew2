@@ -71,7 +71,7 @@ def tab(tk_root, pack_path: Path):
 
 
 def _open(tab, family: str = "z_image"):
-    dialog = tab._open_model_section_editor()
+    dialog = tab.model_words.open()
     dialog.choose_family(family)
     return dialog
 
@@ -301,10 +301,8 @@ def test_the_model_the_pack_is_written_for_is_not_offered(tab) -> None:
 
 
 def test_a_pack_without_a_file_asks_for_a_save_first(tab, monkeypatch: pytest.MonkeyPatch) -> None:
-    from src.gui.views import prompt_tab_frame_v2 as tab_module
-
     shown: list[str] = []
-    monkeypatch.setattr(tab_module.messagebox, "showinfo", lambda _t, text: shown.append(text))
+    monkeypatch.setattr(editor_module.messagebox, "showinfo", lambda _t, text: shown.append(text))
     tab.workspace_state.new_pack("Untitled")
-    assert tab._open_model_section_editor() is None
+    assert tab.model_words.open() is None
     assert shown and "Save the pack first" in shown[0]

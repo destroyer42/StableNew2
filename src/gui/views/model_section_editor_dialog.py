@@ -13,12 +13,15 @@ from collections.abc import Callable
 from tkinter import messagebox, ttk
 from typing import Any
 
+from src.config.app_config import STABLENEW_WEBUI_ROOT
 from src.controller.content_visibility_resolver import REDACTED_TEXT, ContentVisibilityResolver
 from src.gui.models.prompt_pack_model import PromptPackModel, PromptSlot, render_prompt_slot_text
 from src.gui.prompt_workspace_state import PromptWorkspaceState
 from src.gui.theme_v2 import apply_toplevel_theme, style_text_widget
+from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.prompt_editor_contract import build_slot_labels
 from src.gui.widgets.embedding_picker_panel import EmbeddingPickerPanel
+from src.gui.widgets.flow_row_v2 import FlowRow
 from src.gui.widgets.lora_picker_panel import LoRAPickerPanel
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.image_backends.model_policy import (
@@ -476,4 +479,46 @@ class ModelSectionEditorDialog(tk.Toplevel):
         self.destroy()
 
 
-__all__ = ["FAMILY_NAMES", "ModelSectionEditorDialog", "SectionDraft"]
+class ModelWordsButton:
+    """The Prompt tab's "Words for a Model" button and the one editor window it opens."""
+
+    def __init__(self, tab: Any, header: FlowRow) -> None:
+        self._tab = tab
+        self.dialog: ModelSectionEditorDialog | None = None
+        self.button = ttk.Button(header, text="Words for a Model…", command=self.open)
+        header.add(self.button)
+        attach_tooltip(
+            self.button,
+            "Give one model its own prompt, negative, LoRAs or embeddings in this pack. "
+            "The basic wording stays.",
+        )
+
+    def open(self) -> ModelSectionEditorDialog | None:
+        workspace: PromptWorkspaceState = self._tab.workspace_state
+        if workspace.current_pack is None or not workspace.current_pack.path:
+            messagebox.showinfo(
+                "Words for a model", "Save the pack first, then add words for a model."
+            )
+            return None
+        if self.dialog is not None and self.dialog.winfo_exists():
+            self.dialog.lift()
+            return self.dialog
+        self.dialog = ModelSectionEditorDialog(
+            self._tab,
+            workspace,
+            visibility_mode=lambda: self._tab._content_visibility_mode,
+            on_saved=self._saved,
+            webui_root=STABLENEW_WEBUI_ROOT or None,
+        )
+        return self.dialog
+
+    def _saved(self) -> None:
+        self._tab._refresh_metadata()
+        self._tab._refresh_pack_list()
+
+    def visibility_changed(self) -> None:
+        if self.dialog is not None and self.dialog.winfo_exists():
+            self.dialog.visibility_changed()
+
+
+__all__ = ["FAMILY_NAMES", "ModelSectionEditorDialog", "ModelWordsButton", "SectionDraft"]
