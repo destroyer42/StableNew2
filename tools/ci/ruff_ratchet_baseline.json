@@ -961,7 +961,7 @@
         "BLE001": 2
       },
       "src/video/comfy_workflow_backend.py": {
-        "BLE001": 2,
+        "BLE001": 1,
         "C901": 1
       },
       "src/video/container_metadata.py": {

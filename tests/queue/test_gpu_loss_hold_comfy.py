@@ -167,16 +167,44 @@ def test_two_failed_starts_hold_even_with_no_job_in_flight_before(videos) -> Non
 
     run.drain()
 
-    run.assert_only_first_failed()
+    assert (
+        run.with_status(JobStatus.FAILED) == []
+    )  # COMFY-START-RETURN-FIRST: the first start costs no job
+    assert run.stack.queued_order() == run.jobs
+    assert run.stack.calls == [run.jobs[0]] * 2  # one retry, then the hold
+    assert run.queue.admission_hold_info()["until_restart"] is True
 
 
 def test_a_success_between_failures_does_not_hold(videos) -> None:
-    run = videos(HEALTHY, [not_ready, None, not_ready, None], jobs=JOBS[:4])
+    run = videos(HEALTHY, [not_ready, None, not_ready, None, None, None], jobs=JOBS[:4])
 
     run.drain()
 
-    assert run.with_status(JobStatus.FAILED) == [JOBS[0], JOBS[2]]
-    assert run.with_status(JobStatus.COMPLETED) == [JOBS[1], JOBS[3]]
+    # Each failed start returned its own job, whose second start worked.
+    assert run.stack.calls == [JOBS[0], JOBS[0], JOBS[1], JOBS[1], JOBS[2], JOBS[3]]
+    assert run.with_status(JobStatus.COMPLETED) == JOBS[:4]
+    assert run.queue.admission_hold_info() is None
+
+
+def test_a_first_failed_start_after_finished_segments_fails_its_job(videos) -> None:
+    partial = failed_with(not_ready(), sequence_artifact={"completed_segments": 2})
+    run = videos(HEALTHY, [partial, None], jobs=JOBS[:2])
+
+    run.drain()
+
+    assert run.stack.calls == JOBS[:2]
+    assert run.with_status(JobStatus.FAILED) == JOBS[:1]
+
+
+def test_a_job_is_returned_only_once_for_a_first_failed_start(videos) -> None:
+    refusal = lambda: ComfyStartupError("not a failed start")  # noqa: E731
+    run = videos(HEALTHY, [None], jobs=JOBS[:1])
+    hold = run.stack.coordinator._video
+    job = run.queue.get_job(JOBS[0])
+
+    assert hold.assess(job, exc=not_ready()) is not None
+    assert hold.assess(job, exc=refusal()) is None  # not a second failure in a row
+    assert hold.assess(job, exc=not_ready()) is None  # its return is used
     assert run.queue.admission_hold_info() is None
 
 

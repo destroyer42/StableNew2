@@ -4,9 +4,9 @@
 """What happens to a ComfyUI video or picture job whose backend never started.
 
 With the GPU quarantine in force (the GPU coordinator runs first), the job goes back to QUEUED and is held by it.
-Without that proof (the host probe was unavailable, or called the GPU healthy), one failed start is the job's own
-failure; a failed start straight after another ComfyUI backend failure holds the queue's ComfyUI jobs and returns the job;
-Forge and other work keeps running. That hold is one of the queue's admission holds. No check proves ComfyUI will start and the WebUI admission re-check says nothing
+Without that proof (the host probe was unavailable, or called the GPU healthy), the first failed start returns its
+job to the queue too, once per job; a failed start straight after another ComfyUI backend failure also holds the queue's
+ComfyUI jobs. Forge and other work keeps running. That hold is one of the queue's admission holds. No check proves ComfyUI will start and the WebUI admission re-check says nothing
 about it, so only the operator releases it: "Try again" on the PC and the phone (``try_again``), or a restart. A
 release is a trial, not a promise: the next ComfyUI start that fails puts the hold straight back, with the job
 returned to the queue. A GPU quarantine is a different hold and still wins: ``try_again`` never touches it.
@@ -95,6 +95,7 @@ class VideoBackendHold:
         self._rechecks_done = 0
         self._pending: Any = None  # the scheduled re-check's handle
         self._closed = False
+        self._returned: set[str] = set()  # jobs whose one free return (first failed start) is used
 
     def close(self, timeout_s: float = 2.0) -> None:
         """Terminal: cancel the pending re-check and wait for its thread. Idempotent; never releases the hold."""
@@ -191,6 +192,7 @@ class VideoBackendHold:
     def observe_success(self, job: Any) -> None:
         if runs_on_comfy(job):
             self._backend_failed = False
+            self._returned.discard(str(job.job_id))
 
     def assess(
         self, job: Any, *, result: dict[str, Any] | None = None, exc: BaseException | None = None
@@ -203,9 +205,11 @@ class VideoBackendHold:
         failed_before, self._backend_failed = self._backend_failed, fault is not None
         if fault is not VideoBackendFault.START_FAILED:
             return None
-        if self._queue.is_gpu_quarantined() is not True:
-            if not failed_before:
-                return None
+        quarantined = self._queue.is_gpu_quarantined() is True
+        first_failure = not failed_before and not quarantined
+        if first_failure and str(job.job_id) in self._returned:
+            return None  # its one free return is used: this start is the job's own failure
+        if failed_before and not quarantined:
             if self._queue.hold_admission_dispatch(
                 reason=HOLD_REASON, until_restart=True, owner=HOLD_OWNER, comfy_only=True
             ):
@@ -230,7 +234,18 @@ class VideoBackendHold:
             job,
             result,
         )
-        return assessment if assessment.safe_to_requeue else None
+        if not assessment.safe_to_requeue:
+            return None
+        if first_failure:
+            self._returned.add(str(job.job_id))
+            log_with_ctx(
+                logger,
+                logging.WARNING,
+                "VIDEO_BACKEND_HOLD | job_returned: first failed ComfyUI start, nothing was sent",
+                ctx=LogContext(job_id=job.job_id, subsystem="video_backend"),
+                extra_fields={"event": "job_returned"},
+            )
+        return assessment
 
 
 def video_backend_hold_info(queue: Any) -> dict[str, Any] | None:
