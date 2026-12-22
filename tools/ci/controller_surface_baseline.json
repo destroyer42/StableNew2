@@ -6,7 +6,7 @@
     "src/controller/app_controller.py": 3822,
     "src/controller/job_history_service.py": 619,
     "src/controller/job_service.py": 1213,
-    "src/controller/pipeline_controller.py": 1527
+    "src/controller/pipeline_controller.py": 1526
   },
   "module_ceilings": {
     "src/pipeline/executor.py": 1688
