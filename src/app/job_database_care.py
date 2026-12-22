@@ -139,7 +139,12 @@ def schedule_job_database_care(
                     off_disk_dir=OFF_DISK_BACKUP_DIR,
                 )
             )
-        except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:  # shown like a failed copy
+        except (
+            OSError,
+            ValueError,
+            RuntimeError,
+            sqlite3.Error,
+        ) as exc:  # shown like a failed copy
             logger.warning("User data backup failed", exc_info=True)
             done_user.append(BackupOutcome("failed", type(exc).__name__))
 
