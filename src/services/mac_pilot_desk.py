@@ -182,7 +182,7 @@ def start_mac_pilot(app: Any) -> MacPilotDesk | None:
 
         desk: MacPilotDesk = build_mac_pilot_desk(app)
         app.mac_pilot_desk = desk
-    except Exception:  # noqa: BLE001 - optional feature; the app must still start
+    except (AttributeError, ImportError, OSError, RuntimeError, TypeError, ValueError):
         logger.exception("Mac pilot settings are unavailable")
         return None
     try:
