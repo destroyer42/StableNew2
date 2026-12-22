@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.utils.thread_registry import get_thread_registry
 from src.video.serial_attempt_binding import FIXTURE_WORKFLOW
 from src.video.serial_mac_forward import OBSERVATION_SECONDS, MacLinkHold, MacObservation
 from src.video.video_adapter_contract import ModelAsset, reviewed_models
@@ -163,7 +164,10 @@ class _Pipe:
         self._data = bytearray()
         self._eof = False
         self._cond = threading.Condition()
-        threading.Thread(target=self._pump, args=(stream,), daemon=True).start()
+        # Not a daemon: it ends at EOF, which close() forces by ending the ssh process.
+        get_thread_registry().spawn(
+            self._pump, args=(stream,), name="MacSshPipe", purpose="Mac pilot helper stdout"
+        )
 
     def _pump(self, stream: Any) -> None:
         try:
