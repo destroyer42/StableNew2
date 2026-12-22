@@ -44,13 +44,6 @@ def _configured_backend_or_none() -> str | None:
         return None
 
 
-def configured_backend_supports_hypernetworks() -> bool:
-    """Whether the configured runtime supports Hypernetworks (False under Forge)."""
-
-    backend_id = _configured_backend_or_none()
-    return True if backend_id is None else capabilities_for(backend_id).supports_hypernetworks
-
-
 def adetailer_detector_fallbacks(backend_id: str | None) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
     """(face, hand) detector names to show when the endpoint's own list is unavailable, or None for the generic list.
 
@@ -74,5 +67,4 @@ __all__ = [
     "adetailer_detector_fallbacks",
     "capabilities_for",
     "configured_adetailer_detector_fallbacks",
-    "configured_backend_supports_hypernetworks",
 ]

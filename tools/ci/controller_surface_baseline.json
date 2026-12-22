@@ -3,10 +3,10 @@
   "metric": "physical_lines",
   "new_controller_limit": 600,
   "ceilings": {
-    "src/controller/app_controller.py": 3888,
+    "src/controller/app_controller.py": 3822,
     "src/controller/job_history_service.py": 619,
     "src/controller/job_service.py": 1213,
-    "src/controller/pipeline_controller.py": 1558
+    "src/controller/pipeline_controller.py": 1528
   },
   "module_ceilings": {
     "src/pipeline/executor.py": 1688
@@ -17,7 +17,7 @@
     "src/app/review_gateway_protocol.py": 1545,
     "src/gui/controllers/learning_controller.py": 3988,
     "src/gui/job_history_panel_v2.py": 1786,
-    "src/gui/main_window_v2.py": 2110,
+    "src/gui/main_window_v2.py": 2105,
     "src/gui/preview_panel_v2.py": 1843,
     "src/gui/prompt_ai_suggestions.py": 2090,
     "src/gui/sidebar_panel_v2.py": 1681,
@@ -27,7 +27,7 @@
     "src/gui/views/prompt_tab_frame_v2.py": 2561,
     "src/gui/views/recipes_tab_v2.py": 1627,
     "src/gui/views/review_tab_frame_v2.py": 4082,
-    "src/gui/views/storyboard_tab_frame_v2.py": 1536,
+    "src/gui/views/storyboard_tab_frame_v2.py": 1505,
     "src/gui/views/svd_tab_frame_v2.py": 1927,
     "src/gui/views/video_workflow_tab_frame_v2.py": 4030,
     "src/image_backends/forge_webui_backend.py": 1539,
@@ -59,7 +59,6 @@
     "src/gui/engine_settings_dialog.py",
     "src/gui/guided_review_dialog.py",
     "src/gui/panels_v2/queue_panel_v2.py",
-    "src/gui/randomizer_panel_v2.py",
     "src/gui/stage_cards_v2/adetailer_stage_card_v2.py",
     "src/gui/stage_cards_v2/advanced_txt2img_stage_card_v2.py",
     "src/gui/view_contracts/review_workspace_contract.py",

@@ -11,7 +11,7 @@ Display is 1-based; every stored index is 0-based.
 from __future__ import annotations
 
 import ntpath
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
@@ -21,7 +21,6 @@ from src.video.storyboard_tree import MAX_ROWS, StoryboardTree, Take
 
 MAX_SEED: Final = 2147483647
 EXCERPT_LIMIT: Final = 40
-AI_NOT_SET_UP: Final = "AI Assist is not set up"
 SEED_RANDOM: Final = "Random"
 SEED_FIXED: Final = "Fixed"
 #: The Continue rows' persistent column headers, in column order (the last is the Remove action).
@@ -105,12 +104,9 @@ class StoryboardTreeContract:
         self,
         tree: StoryboardTree,
         views: Mapping[str, TakeView],
-        *,
-        ai_reason: Callable[[], str] | None = None,
     ) -> None:
         self.tree = tree
         self.views = views
-        self._ai_reason = ai_reason
         self._takes: dict[str, Take] = {take.take_id: take for take in tree.takes}
         self.selected_id = ROOT_PARENT
         self._owners: tuple[str, ...] = ()
@@ -342,12 +338,6 @@ class StoryboardTreeContract:
     def queue_label(mode: str, count: int) -> str:
         return f"Queue chain of {count}" if mode == "sequential" else f"Queue {count} takes"
 
-    def ai_button(self) -> tuple[bool, str]:
-        """Always disabled in this package; the reason is the readiness record's when one is reachable."""
-
-        reason = self._ai_reason() if self._ai_reason is not None else ""
-        return False, reason.strip() or AI_NOT_SET_UP
-
     def continue_allowed(self, node_id: str) -> tuple[bool, str]:
         if node_id == ROOT_PARENT:
             return True, ""  # a clip root has its manifest; an image root starts without a lead-in
@@ -373,7 +363,6 @@ class StoryboardTreeContract:
 
 
 __all__ = [
-    "AI_NOT_SET_UP",
     "MODE_TIPS",
     "ROW_HEADERS",
     "ROW_TIPS",

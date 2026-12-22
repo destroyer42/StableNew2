@@ -67,15 +67,6 @@ class _Controller:
     def on_adetailer_config_changed(self, *_a: object) -> None:
         return None
 
-    def get_lora_runtime_settings(self) -> list[dict[str, object]]:
-        return []
-
-    def update_lora_runtime_strength(self, *_a: object, **_k: object) -> None:
-        return None
-
-    def update_lora_runtime_enabled(self, *_a: object, **_k: object) -> None:
-        return None
-
 
 @pytest.fixture
 def tab(tk_root: tk.Tk) -> PipelineTabFrame:

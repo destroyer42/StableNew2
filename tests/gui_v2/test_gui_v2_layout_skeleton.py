@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from src.gui.pipeline_panel_v2 import PipelinePanelV2
 from src.gui.preview_panel_v2 import PreviewPanelV2
-from src.gui.randomizer_panel_v2 import RandomizerPanelV2
 from src.gui.sidebar_panel_v2 import SidebarPanelV2
 from src.gui.status_bar_v2 import StatusBarV2
+from src.gui.views.stage_cards_panel_v2 import StageCardsPanel
 
 
 def test_gui_v2_layout_skeleton(gui_app_factory):
@@ -15,8 +14,7 @@ def test_gui_v2_layout_skeleton(gui_app_factory):
     app = gui_app_factory()
 
     assert isinstance(app.sidebar_panel_v2, SidebarPanelV2)
-    assert isinstance(app.pipeline_panel_v2, PipelinePanelV2)
-    assert isinstance(app.randomizer_panel_v2, RandomizerPanelV2)
+    assert isinstance(app.pipeline_panel_v2, StageCardsPanel)
     assert isinstance(app.preview_panel_v2, PreviewPanelV2)
     assert isinstance(app.status_bar_v2, StatusBarV2)
     assert app.pipeline_controls_panel.winfo_exists()

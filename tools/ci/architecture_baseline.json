@@ -286,7 +286,7 @@
       "broad_excepts": 1
     },
     "src/controller/pipeline_controller.py": {
-      "broad_excepts": 43
+      "broad_excepts": 42
     },
     "src/controller/pipeline_controller_services/history_handoff_service.py": {
       "broad_excepts": 1
@@ -396,10 +396,10 @@
       "broad_excepts": 2
     },
     "src/gui/main_window.py": {
-      "broad_excepts": 5
+      "broad_excepts": 3
     },
     "src/gui/main_window_v2.py": {
-      "broad_excepts": 101
+      "broad_excepts": 100
     },
     "src/gui/model_comparison_readiness.py": {
       "daemon_threads": 1,
@@ -442,9 +442,6 @@
     "src/gui/panels_v2/running_job_panel_v2.py": {
       "broad_excepts": 5
     },
-    "src/gui/pipeline_panel_v2.py": {
-      "broad_excepts": 6
-    },
     "src/gui/presentation_actions.py": {
       "broad_excepts": 3
     },
@@ -462,9 +459,6 @@
     },
     "src/gui/prompt_workspace_state.py": {
       "broad_excepts": 1
-    },
-    "src/gui/randomizer_panel_v2.py": {
-      "broad_excepts": 7
     },
     "src/gui/review_batch_dialog.py": {
       "broad_excepts": 1
@@ -618,9 +612,6 @@
     },
     "src/gui/widgets/action_explainer_panel_v2.py": {
       "broad_excepts": 2
-    },
-    "src/gui/widgets/config_sweep_widget_v2.py": {
-      "broad_excepts": 1
     },
     "src/gui/widgets/controlnet_units_panel.py": {
       "broad_excepts": 1

@@ -233,35 +233,6 @@ class PipelineController(CorePipelineController):
         batch_settings = batch_settings_from_state(self._app_state)
         output_settings = OutputSettings()
 
-        # PR-CORE-E: Extract config sweep plan from state
-        config_variant_plan = None
-        try:
-            from src.pipeline.config_variant_plan_v2 import ConfigVariant, ConfigVariantPlanV2
-
-            # Check if app state has config sweep enabled
-            app_state = self._app_state
-            if app_state:
-                sweep_enabled = getattr(app_state, "config_sweep_enabled", False)
-                sweep_variants = getattr(app_state, "config_sweep_variants", [])
-
-                if sweep_enabled and sweep_variants:
-                    # Build ConfigVariant objects from state
-                    variants = []
-                    for idx, var_dict in enumerate(sweep_variants):
-                        variant = ConfigVariant(
-                            label=var_dict.get("label", f"variant_{idx}"),
-                            overrides=var_dict.get("overrides", {}),
-                            index=idx,
-                        )
-                        variants.append(variant)
-
-                    config_variant_plan = ConfigVariantPlanV2(
-                        variants=variants,
-                        enabled=True,
-                    )
-        except Exception as exc:
-            _logger.debug("Could not extract config variant plan: %s", exc)
-
         # Build a generic GUI request only from the current typed state.  A
         # PromptPack draft takes the canonical pack-builder path above; an
         # incomplete startup state is intentionally non-runnable and should
@@ -336,7 +307,6 @@ class PipelineController(CorePipelineController):
                 randomization_plan=randomization_plan,
                 batch_settings=batch_settings,
                 output_settings=output_settings,
-                config_variant_plan=config_variant_plan,  # PR-CORE-E
             )
         except Exception as exc:
             _logger.warning("JobBuilderV2 failed to build jobs: %s", exc)
