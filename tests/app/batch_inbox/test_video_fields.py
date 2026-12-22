@@ -17,9 +17,9 @@ from PIL import Image
 from src.app.batch_inbox import BatchRejected
 from src.app.batch_inbox import schema as s
 from src.app.batch_inbox.planning import VideoWorkflowPlanner, plan_batch
+from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.video_workflow_controller import VideoWorkflowController
-from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS
 from src.video import seedvr2_upscale, wan_helper_loras
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 from tests.app.batch_inbox.test_validator import parse
