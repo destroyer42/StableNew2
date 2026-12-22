@@ -31,6 +31,8 @@ class LtxLoraPanel(ttk.Frame):
         self._loader = loader
         self._projection: dict[str, Any] = {}
         self._writing = False
+        #: The hash a restored choice ran with; picking in the list (the same name too) lets it go.
+        self._sha256 = ""
         ttk.Label(self, text="LTX LoRA", style="Dark.TLabel").grid(row=0, column=0, sticky="w")
         self.name_var = tk.StringVar(master=self, value=_NONE)
         self.combo = ttk.Combobox(
@@ -87,6 +89,7 @@ class LtxLoraPanel(ttk.Frame):
 
     def _picked(self) -> None:
         if not self._writing:
+            self._sha256 = ""
             self.strength_var.set(
                 "" if self.name_var.get() == _NONE else f"{self._projection.get('default', 1.0):g}"
             )
@@ -102,11 +105,13 @@ class LtxLoraPanel(ttk.Frame):
         name = self.name_var.get()
         if not self._projection or name == _NONE:
             return None
-        return [{"name": name, "strength": self.strength_var.get().strip()}]
+        slot = {"name": name, "strength": self.strength_var.get().strip()}
+        return [{**slot, "sha256": self._sha256} if self._sha256 else slot]
 
     def restore(self, value: Any) -> None:
         slots = [item for item in value or () if isinstance(item, Mapping)]
         self._writing = True
+        self._sha256 = str(slots[0].get("sha256") or "") if slots else ""
         try:
             if slots:
                 values = list(self.combo.cget("values") or ())
@@ -124,6 +129,8 @@ class LtxLoraPanel(ttk.Frame):
         self._changed()
 
     def summary(self) -> list[str]:
+        if not self._projection and self.name_var.get() != _NONE:
+            return [f"LoRA {self.name_var.get()} not used: this engine takes none"]
         slots = self.value() or []
         return [f"LoRA {slots[0]['name']} {slots[0]['strength'] or 'default'}"] if slots else []
 

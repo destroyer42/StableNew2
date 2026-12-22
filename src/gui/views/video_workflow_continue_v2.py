@@ -33,6 +33,7 @@ from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunne
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.video.clip_recipe_apply import RECIPE_FIELD
 from src.video.handoff_frame import DEFAULT_PICK, PICK_AT, PICK_LAST, PICK_SHARPEST, Handoff
+from src.video.ltx25_loras import ltx_lora_text
 from src.video.motion_intent import MOTION_INTENT_FIELD
 from src.video.storyboard_root import StoryboardRootError, clip_last_frame
 from src.video.video_workflow_intent import EXPERIMENTAL_OPT_IN_FIELD
@@ -265,6 +266,7 @@ def apply_continuation(tab: Any, opening: ContinueOpening) -> None:
         tab.motion_intent_panel.phrase_var.set(clip.motion_phrase)
         tab._set_text_value(tab.negative_prompt_text, clip.negative_prompt)
         tab.helper_loras_panel.restore(clip.helper_loras)  # CONT-1: the clip's own, or none
+        tab.ltx_lora_panel.restore(clip.ltx_loras)
         tab.seed_var.set("")
         for label, frames in tab._frame_count_labels.items():
             if frames == clip.frame_count:
@@ -274,14 +276,17 @@ def apply_continuation(tab: Any, opening: ContinueOpening) -> None:
     if clip.takes_storyboard:
         where = "its Storyboard" if clip.storyboard_id else "a new Storyboard"
         helpers = " and helper LoRAs" if clip.helper_loras else ""
+        lora = f" and LoRA {ltx_lora_text(clip.ltx_loras)}" if clip.ltx_loras else ""
         limit = " (length moved to the engine's limit)" if clip.length_clamped else ""
         text = (
             f"Continues job {clip.job_id[:8]} with {clip.workflow_label}, in {where}. "
-            f"The clip's engine, size, scene prompt, negative prompt, length{helpers} are kept{limit}. "
+            f"The clip's engine, size, scene prompt, negative prompt, length{helpers}{lora} are kept{limit}. "
             "The result joins this clip's Storyboard."
         )
         if clip.helpers_dropped:
             text += f" Helper LoRAs are not carried: {clip.helpers_dropped}"
+        if clip.ltx_lora_dropped:
+            text += f" The LoRA is not carried: {clip.ltx_lora_dropped}"
     else:
         text = f"{clip.reason} It cannot be continued in a Storyboard."
     tab.continue_panel.show(
@@ -410,6 +415,7 @@ class ContinueClipHost:
                 seed=str(values.get("seed") or ""),
                 negative_prompt=str(values.get("negative_prompt") or ""),  # empty: the clip's own
                 helper_loras=values.get("helper_loras") or (),  # the form's rows are the choice
+                ltx_loras=values.get("ltx_loras") or (),
                 frame_index=frame_index,
                 handoff=handoff,
                 experimental_opt_in=values.get(EXPERIMENTAL_OPT_IN_FIELD) is True,

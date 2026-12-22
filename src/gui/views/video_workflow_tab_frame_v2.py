@@ -2326,10 +2326,10 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 shown = duration_label(frames, policy)  # V1-3: this task never shows frame counts
             effective_parts.append(f"length={shown}")
         effective_parts.extend(self.workflow_controls_panel.summary_parts())
-        panel = getattr(self, "finish_panel", None)
-        effective_parts.extend(panel.summary() if panel is not None else [])
-        helpers = getattr(self, "helper_loras_panel", None)
-        effective_parts.extend(helpers.summary() if helpers is not None else [])
+        # The finishing passes and both LoRA panels say what they will add.
+        for name in ("finish_panel", "helper_loras_panel", "ltx_lora_panel"):
+            panel = getattr(self, name, None)
+            effective_parts.extend(panel.summary() if panel is not None else [])
         if (
             not visible
             or visible.get("camera_intent", False)

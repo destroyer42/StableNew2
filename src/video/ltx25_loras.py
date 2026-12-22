@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from pathlib import Path
@@ -34,6 +35,13 @@ from src.video.motion_source_preparation import sha256_file
 
 LTX_LORAS_KEY: Final = "ltx_loras"
 MAX_LTX_LORA_SLOTS: Final = 1
+#: A clip recipe's flat keys. The hash is the PC's own: it is no setting of a form and never sent to the phone.
+LTX_LORA_RECIPE_NAME: Final = "ltx_lora"
+LTX_LORA_RECIPE_STRENGTH: Final = "ltx_lora_strength"
+LTX_LORA_RECIPE_SHA: Final = "ltx_lora_sha256"
+LTX_LORA_RECIPE_KEYS: Final = frozenset(
+    {LTX_LORA_RECIPE_NAME, LTX_LORA_RECIPE_STRENGTH, LTX_LORA_RECIPE_SHA}
+)
 LTX_LORA_STRENGTH_MIN: Final = 0.1
 LTX_LORA_STRENGTH_MAX: Final = LORA_WEIGHT_MAX
 LTX_LORA_DEFAULT_STRENGTH: Final = 1.0
@@ -155,6 +163,65 @@ def _lookup_key(name: str) -> str:
     return name
 
 
+#: Fits already read from the registry, by (WebUI root, name): the files' stat, when, the decision and the file name.
+_KNOWN: dict[tuple[str, str], tuple[tuple[Any, ...], float, KleinLoraDecision, str]] = {}
+_KNOWN_SECONDS: Final = 600.0
+
+
+def _files_stat(paths: Sequence[Path]) -> tuple[Any, ...] | None:
+    try:
+        return tuple((str(p), (found := p.stat()).st_size, found.st_mtime_ns) for p in paths)
+    except OSError:
+        return None
+
+
+def _decide_shared(key: str, name: str) -> tuple[KleinLoraDecision, str]:
+    """The registry's answer, asked once: Preview and build of one submit share it, on any thread.
+
+    Only a LoRA that fits is remembered, and only while its files keep their size and time, so a file that is gone or
+    was replaced is always looked up again.  A remembered answer also ends after ten minutes."""
+
+    bound = RegistryLoraResolver(rule=LTX2_RULE)
+    root = str(getattr(bound._get_registry(), "webui_root", None) or "")  # noqa: SLF001
+    known = _KNOWN.get((root, key))
+    if (
+        known is not None
+        and time.monotonic() - known[1] < _KNOWN_SECONDS
+        and _files_stat([Path(item[0]) for item in known[0]]) == known[0]
+    ):
+        return known[2], known[3]
+    _KNOWN.pop((root, key), None)
+    decision, record = bound.decide(key)
+    file_name = _record_file_name(record) or name
+    paths = [
+        Path(loc.path)
+        for loc in getattr(record, "locations", ()) or ()
+        if getattr(loc, "path", None)
+    ]
+    stat = _files_stat(paths)
+    if decision.status is KleinLoraStatus.COMPATIBLE and stat:
+        _KNOWN[(root, key)] = (stat, time.monotonic(), decision, file_name)
+    return decision, file_name
+
+
+def remember_ltx_lora(name: str) -> None:
+    """Look ``name`` up now (on a worker) for the check that follows on the form's thread; its answer is that one's."""
+
+    try:
+        _decide(name, None)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError):
+        return
+
+
+def _record_file_name(record: Any) -> str:
+    from src.assets import AssetKind
+
+    location = next(
+        (loc for loc in getattr(record, "locations", ()) or () if loc.kind is AssetKind.LORA), None
+    )
+    return _file_name(location) if location is not None else ""
+
+
 def _decide(
     name: str, resolver: Callable[[str], KleinLoraDecision] | None
 ) -> tuple[KleinLoraDecision, str]:
@@ -164,19 +231,14 @@ def _decide(
     (extension and subfolder), taken from the record the lookup found.  A resolver that is only a callable (no record
     to read) keeps the name as given."""
 
-    from src.assets import AssetKind
-
     key = _lookup_key(name)
     if resolver is None:
-        resolver = RegistryLoraResolver(rule=LTX2_RULE)
+        return _decide_shared(key, name)
     decide = getattr(resolver, "decide", None)
     if not callable(decide):
         return resolver(key), name
     decision, record = decide(key)
-    location = next(
-        (loc for loc in getattr(record, "locations", ()) or () if loc.kind is AssetKind.LORA), None
-    )
-    return decision, (_file_name(location) if location is not None else "") or name
+    return decision, _record_file_name(record) or name
 
 
 def _strength(label: str, raw: Any) -> float:
@@ -201,7 +263,8 @@ def resolve_ltx_loras(
 ) -> list[dict[str, Any]] | None:
     """Validate the operator's slot and return the frozen record, or None when no LoRA was chosen.
 
-    ``resolver`` answers the LTX-2 fit question for a name (default: the local asset registry, refreshed)."""
+    ``resolver`` answers the LTX-2 fit question for a name (default: the local asset registry, asked once per submit).
+    A slot that carries a ``sha256`` (from an earlier clip or a recipe) must still name that exact file."""
 
     if (
         raw is None
@@ -233,6 +296,12 @@ def resolve_ltx_loras(
                 f"LoRA '{lora}' is not used: {decision.reason}. Only LoRAs made for LTX-2 or LTX-2.5 are "
                 "accepted here."
             )
+        wanted = str(slot.get("sha256") or "").strip().lower()
+        if wanted and wanted != str(decision.sha256 or "").lower():
+            raise ValueError(
+                f"The file of LoRA '{lora}' has changed since it was chosen for this clip. Choose the LoRA again "
+                "to use the file as it is now."
+            )
         frozen.append(
             {
                 "name": file_name,
@@ -262,9 +331,38 @@ def verified_ltx_record(spec: Any, frozen: Any) -> list[dict[str, Any]]:
 
 
 def ltx_lora_slots(frozen: Any) -> list[dict[str, Any]]:
-    """A frozen record back in the form's own terms (what a re-run restores)."""
+    """A frozen record back in the form's own terms (what a re-run restores), held to the file it ran with."""
 
-    return [{"name": slot.get("name"), "strength": slot.get("strength")} for slot in frozen or ()]
+    return [
+        {key: slot[key] for key in ("name", "strength", "sha256") if slot.get(key) is not None}
+        for slot in frozen or ()
+        if isinstance(slot, Mapping)
+    ]
+
+
+def carry_ltx_loras(spec: Any, record: Any) -> tuple[list[dict[str, Any]], str]:
+    """``(slots, why none)``: what a clip made from another keeps of its LoRA on ``spec``.
+
+    Never a refusal: a workflow without the slot, or a file that is gone or changed, gives none and the reason, for the
+    Preview to say."""
+
+    slots = ltx_lora_slots(record)
+    if not slots:
+        return [], ""
+    try:
+        resolve_ltx_loras(spec, slots)
+    except ValueError as wrong:
+        return [], str(wrong)
+    return slots, ""
+
+
+def ltx_lora_text(slots: Any) -> str:
+    """``style.safetensors 0.8``, for a summary line."""
+
+    return " + ".join(
+        f"{slot.get('name')} {_strength(str(slot.get('name')), slot.get('strength')):g}"
+        for slot in slots or ()
+    )
 
 
 def apply_ltx_loras(spec: Any, graph: Mapping[str, Any], frozen: Any) -> dict[str, Any]:
@@ -380,9 +478,11 @@ __all__ = [
     "accepts_ltx_loras",
     "apply_ltx_loras",
     "available_ltx_loras",
+    "carry_ltx_loras",
     "ltx_lora_file_issues",
     "ltx_lora_projection",
     "ltx_lora_slots",
+    "ltx_lora_text",
     "normalize_evidence_value",
     "resolve_ltx_loras",
     "unlisted_ltx_lora_files",

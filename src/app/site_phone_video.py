@@ -24,6 +24,7 @@ from src.video.licence_attestation import (
     ATTESTATION_KEY,
     declared_attestation,
 )
+from src.video.ltx25_loras import LTX_LORAS_KEY, carry_ltx_loras
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     frames_for_duration,
@@ -299,6 +300,7 @@ def gateway_make_video(
     negative_prompt: str = "",
     motion_phrase: str = "",
     helper_loras: Sequence[Mapping[str, Any]] = (),
+    ltx_loras: Sequence[Mapping[str, Any]] = (),
 ) -> tuple[WorkflowSpec, PhonePreviewInput]:
     """RG-140 slice 2: the desktop's Make Video hand-off, compiled without the Video Workflow tab.
 
@@ -349,6 +351,9 @@ def gateway_make_video(
     helpers, _why_none = carry_helper_loras(spec, helper_loras)
     if helpers:
         form[HELPER_LORAS_KEY] = helpers
+    lora, _why_none = carry_ltx_loras(spec, ltx_loras)  # the caller's summary says why
+    if lora:
+        form[LTX_LORAS_KEY] = lora
     built, require_current = build_phone_clip(root, path, digest, spec, form, registry=registry)
     return spec, PhonePreviewInput(spec.display_name, (built.njr,), require_current)
 

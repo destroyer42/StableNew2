@@ -34,7 +34,7 @@ from src.app.clip_recipe_library import (
     check_against,
     library_for,
 )
-from src.app.phone_control import clip_helpers, recipe_forms
+from src.app.phone_control import clip_helpers, clip_ltx_lora, recipe_forms
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -627,6 +627,10 @@ class RecipeHandler(ControlHandler):
             raise ActionRefused("no_change")
         if clip and _helper_part(values) != _helper_part(previous):
             recipe_forms.check_helpers(target, values)
+        if clip:
+            # A copy keeps the file its recipe was held to; the phone is never sent the hash.
+            held = previous or (_values_of(source) if source is not None else {})
+            values = recipe_forms.settle_ltx_lora(target, values, merged, held)
         version = int(spec.get("settings_version") or 1)
         if not clip:
             if isinstance(existing, GenerationProfile):
@@ -644,7 +648,7 @@ class RecipeHandler(ControlHandler):
                 if source is not None and existing is None
                 else f"{'Updates' if existing is not None else 'Saves'} “{name}” for {label}."
             ),
-            *_saves_lines(spec, values),
+            *_saves_lines(spec, clip_ltx_lora.shown(values)),
         ]
         if outcome.clamped:
             lines.append("Kept within the PC's limits: " + ", ".join(sorted(outcome.clamped)) + ".")

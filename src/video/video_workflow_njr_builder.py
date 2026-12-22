@@ -997,6 +997,8 @@ class VideoWorkflowNjrBuilder:
         # VIDEO-LORA-LTX25: the chosen LTX-2 LoRA, frozen with its file's hash.  Absent, the job is unchanged.
         ltx_loras = resolve_ltx_loras(spec, form_data.get(LTX_LORAS_KEY))
         if ltx_loras is not None:
+            if sequence_plan is not None:
+                check_sequence_helpers(sequence_plan, ltx_loras, LTX_LORAS_KEY, "LTX LoRAs")
             workflow_config[LTX_LORAS_KEY] = ltx_loras
         # Optional RIFE smoothing of the finished clip (PR-VID-SMOOTH-302). An unsupported factor is refused here;
         # a missing runtime or frame rate only warns (the clip is then kept unsmoothed). Frozen as resolved values so

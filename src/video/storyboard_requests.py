@@ -44,6 +44,8 @@ class ContinueRequest:
     motion_intent: Mapping[str, Any] | None = None
     #: CONT-1: the helper LoRA slots the takes run with (a continued clip's own); empty: none; ``None``: left to the root's settings.
     helper_loras: tuple[Mapping[str, Any], ...] | None = None
+    #: The LTX-2 LoRA slot, by the same rule.
+    ltx_loras: tuple[Mapping[str, Any], ...] | None = None
     #: CONT-EDIT: the provenance record of how the hand-off frame was chosen (``handoff_frame.Handoff.record``).
     handoff: Mapping[str, Any] | None = None
     #: SMOOTH-DEFAULT: smoothing of the takes' cut; only an explicit ``False`` records an off.

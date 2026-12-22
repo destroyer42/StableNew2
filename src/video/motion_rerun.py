@@ -29,6 +29,7 @@ from src.pipeline.njr_core_v26 import thaw_json
 from src.video.clip_finishing import FINISHING_KEY, UPSCALE_RELAYVSR, normalize_finishing
 from src.video.comfy_finishing_passes import RELAYVSR_PASS
 from src.video.finishing_controls import DEFAULT_SMOOTH_METHOD
+from src.video.ltx25_loras import LTX_LORAS_KEY, ltx_lora_slots
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     MOTION_PHRASE_MAX,
@@ -94,6 +95,7 @@ _COMPARED_FIELDS: Final[tuple[str, ...]] = (
     "interpolation",
     "finishing",
     HELPER_LORAS_KEY,
+    LTX_LORAS_KEY,
     "pose_video_path",
     DRIVER_LENGTH_MODE_FIELD,
     DRIVER_LEAD_IN_FIELD,
@@ -178,6 +180,8 @@ class IntentSnapshot:
     finishing: Mapping[str, Any] = field(default_factory=dict)
     #: WAN-LORA: the helper LoRA slots the job ran, in the form's terms.
     helper_loras: tuple[Mapping[str, Any], ...] = ()
+    #: The LTX-2 LoRA slot the job ran, with its file's hash, in the form's terms.
+    ltx_loras: tuple[Mapping[str, Any], ...] = ()
     #: VIDEO-13A: "film" when the job smoothed with FILM; empty for RIFE.
     smoothing_method: str = ""
     smoothing_multiplier: int | None = None
@@ -277,6 +281,7 @@ def intent_snapshot(njr: Any) -> IntentSnapshot:
         operator_controls=dict(controls),
         finishing=_form_finishing(stage.get(FINISHING_KEY)),
         helper_loras=tuple(helper_slots(stage.get(HELPER_LORAS_KEY))),
+        ltx_loras=tuple(ltx_lora_slots(stage.get(LTX_LORAS_KEY))),
         driver=driver,
         experimental_opt_in=execution.get("experimental_opt_in") is True,
         has_provenance=bool(record),
@@ -583,6 +588,8 @@ def rerun_form_state(snapshot: IntentSnapshot) -> dict[str, Any]:
         form[FINISHING_KEY] = dict(snapshot.finishing)
     if snapshot.helper_loras:
         form[HELPER_LORAS_KEY] = [dict(slot) for slot in snapshot.helper_loras]
+    if snapshot.ltx_loras:
+        form[LTX_LORAS_KEY] = [dict(slot) for slot in snapshot.ltx_loras]
     if snapshot.driver is not None:
         form["pose_video_path"] = snapshot.driver.path
         form.update(snapshot.driver.length_fields)
@@ -621,6 +628,11 @@ def _comparable(form: Mapping[str, Any], name: str) -> Any:
         return [
             {key: _control_value(item) for key, item in slot.items()}
             for slot in helper_slots(value)
+        ]
+    if name == LTX_LORAS_KEY:
+        return [
+            (str(slot.get("name")), _control_value(slot.get("strength")))
+            for slot in ltx_lora_slots(value)
         ]
     if name == "motion_preset":
         return str(value or NO_PRESET_ID)

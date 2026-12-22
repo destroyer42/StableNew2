@@ -3,6 +3,7 @@ refusals' reasons. Fakes only: the LoRA fit check is an injected resolver (no mo
 
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
@@ -16,7 +17,7 @@ from src.image_backends.forge_klein_lora import KleinLoraDecision, KleinLoraStat
 from src.pipeline.njr_core_v26 import thaw_json
 from src.video import video_workflow_njr_builder as builder
 from src.video.ltx25_loras import LTX_LORAS_KEY, ltx_lora_projection, resolve_ltx_loras
-from tests.app.test_phone_control_clips import LTX_ID, STANDARD_ID, TICK, Env, stage
+from tests.app.test_phone_control_clips import LTX_ID, STANDARD_ID, TICK, Env, _finished_clip, stage
 from tests.helpers.review_gateway_fakes import validate_def
 
 FITS = "style/ltx_look.safetensors"
@@ -176,3 +177,33 @@ def test_a_refused_choice_says_why_and_queues_nothing(env, settings, why) -> Non
     assert (outcome.outcome, outcome.receipt["detail"]) == ("refused", "setting_invalid")
     assert why in outcome.receipt["settings"]["hint"]
     assert env.submitted == []
+
+
+def test_again_keeps_the_clips_lora_and_says_so(env) -> None:
+    settings = {"workflow_id": LTX_ID, "ltx_lora": FITS, "ltx_lora_strength": 0.6}
+    parent, clip = _finished_clip(env, settings)
+    env.submitted.clear()
+
+    summary, answer = env.queue("rerun_clip", path=clip)
+
+    assert answer.outcome == "applied", answer.receipt
+    ((again,),) = env.submitted
+    assert stage(again)[LTX_LORAS_KEY] == stage(parent)[LTX_LORAS_KEY]
+    assert f"LoRA: {FITS} 0.6" in str(summary)
+
+
+def test_again_is_refused_when_the_file_changed(env, monkeypatch) -> None:
+    _parent, clip = _finished_clip(env, {"workflow_id": LTX_ID, "ltx_lora": FITS})
+    env.submitted.clear()
+
+    def changed(name: str) -> KleinLoraDecision:
+        return replace(_decide(name), sha256="b" * 64)
+
+    monkeypatch.setattr(
+        clip_ltx_lora,
+        "resolve_ltx_loras",
+        lambda spec, slots, _r=None: resolve_ltx_loras(spec, slots, changed),
+    )
+    _record, outcome = env.ask("rerun_clip", path=clip)
+    assert "has changed since" in str(outcome)
+    assert not env.submitted

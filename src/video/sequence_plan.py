@@ -106,6 +106,7 @@ SEGMENT_KEYS: Final = frozenset(
         "fps",
         "seam_blend_frames",
         "helper_loras",
+        "ltx_loras",
         "camera_join",
     }
 )
@@ -297,7 +298,7 @@ def _frozen_json(value: Mapping[str, Any]) -> dict[str, Any]:
     return frozen
 
 
-def _helper_records(value: Any) -> tuple[Mapping[str, Any], ...] | None:
+def _lora_records(value: Any, name: str = "helper_loras") -> tuple[Mapping[str, Any], ...] | None:
     """A segment's frozen helper block, deep-copied (``None``: the segment states none)."""
 
     if value is None:
@@ -307,7 +308,7 @@ def _helper_records(value: Any) -> tuple[Mapping[str, Any], ...] | None:
         or not value
         or not all(isinstance(slot, Mapping) for slot in value)
     ):
-        raise ValueError("a segment's helper_loras must be a non-empty list of frozen slots")
+        raise ValueError(f"a segment's {name} must be a non-empty list of frozen slots")
     return tuple(_frozen_json(slot) for slot in value)
 
 
@@ -347,6 +348,8 @@ class SegmentSpec:
     #: name, size and SHA-256 included).  ``None``, and no key at all, for a segment without them, so every older plan's
     #: digest stays byte-identical; a stored plan whose segments have none inherits the job's own record (CONT-1).
     helper_loras: tuple[Mapping[str, Any], ...] | None = None
+    #: The LTX-2 LoRA record this segment's graph loads, by the same rules (``ltx25_loras``).
+    ltx_loras: tuple[Mapping[str, Any], ...] | None = None
     #: JOIN-CAM-2: carry the camera of the cut before this segment into its first frames (``join_camera_step``).
     #: ``False``, and no key at all, for every other segment; an older build refuses a plan that has the key.
     camera_join: bool = False
@@ -375,6 +378,8 @@ class SegmentSpec:
             data["seam_blend_frames"] = self.seam_blend_frames
         if self.helper_loras is not None:
             data["helper_loras"] = [_frozen_json(slot) for slot in self.helper_loras]
+        if self.ltx_loras is not None:
+            data["ltx_loras"] = [_frozen_json(slot) for slot in self.ltx_loras]
         if self.camera_join:
             data["camera_join"] = True
         return data
@@ -402,7 +407,8 @@ class SegmentSpec:
                 else SegmentDriver.from_dict(data["driver"]),
                 fps=None if data.get("fps") is None else _strict_int(data["fps"]),
                 seam_blend_frames=_strict_int(data.get("seam_blend_frames", 0)),
-                helper_loras=_helper_records(data.get("helper_loras")),
+                helper_loras=_lora_records(data.get("helper_loras")),
+                ltx_loras=_lora_records(data.get("ltx_loras"), "ltx_loras"),
                 camera_join=strict_switch(data.get("camera_join", False), name="camera_join"),
             )
         except (KeyError, TypeError, ValueError) as exc:
@@ -932,6 +938,8 @@ class SequencePlan:
             errors.extend(segment.driver.problems(label, segment.frame_count))
         if segment.helper_loras is not None and self.stage != STAGE_VIDEO_WORKFLOW:
             errors.append(f"{label}: only a Comfy workflow segment takes helper LoRAs")
+        if segment.ltx_loras is not None and self.stage != STAGE_VIDEO_WORKFLOW:
+            errors.append(f"{label}: only a Comfy workflow segment takes an LTX LoRA")
         if segment.camera_join and (
             segment.driver is None
             or self.storyboard is None
@@ -943,22 +951,29 @@ class SequencePlan:
         return errors
 
     def _validate_helpers(self) -> list[str]:
+        return [
+            *self._validate_block("helper_loras", "helper LoRAs are", "helper LoRA"),
+            *self._validate_block("ltx_loras", "the LTX LoRA is", "LTX LoRA"),
+        ]
+
+    def _validate_block(self, name: str, subject: str, noun: str) -> list[str]:
         """LIM-SEQ: one helper block for the whole job, so a plan that names it names it on every segment alike.
 
         STORY-MIX: a storyboard chain may mix in shots that follow a driving clip; their engine takes no helpers."""
 
-        blocks = [segment.helper_loras for segment in self.segments]
+        blocks = [getattr(segment, name) for segment in self.segments]
         stated = [block for block in blocks if block is not None]
         if not stated:
             return []
         missing = [
             str(i)
             for i, segment in enumerate(self.segments)
-            if segment.helper_loras is None and (self.storyboard is None or segment.driver is None)
+            if getattr(segment, name) is None
+            and (self.storyboard is None or segment.driver is None)
         ]
         if missing:
             return [
-                "helper LoRAs are frozen into every segment or none; segment(s) "
+                f"{subject} frozen into every segment or none; segment(s) "
                 f"{', '.join(missing)} state none"
             ]
         different = [
@@ -966,7 +981,7 @@ class SequencePlan:
         ]
         if different:
             return [
-                "every segment carries the same helper LoRA block; segment(s) "
+                f"every segment carries the same {noun} block; segment(s) "
                 f"{', '.join(different)} differ from segment 0"
             ]
         return []

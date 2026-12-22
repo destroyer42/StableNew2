@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
+from src.video.ltx25_loras import LTX_LORAS_KEY
 from src.video.sequence_admission import declared_target_sizes
 from src.video.sequence_plan import FPS_CONVERSION_RIFE_X4_NEAREST
 from src.video.storyboard_motion import (
@@ -117,11 +118,16 @@ def shot_notes(
             f"{', '.join(experimental)} is experimental; queueing a motion-driven take needs your opt-in."
         )
     driven = [str(n) for n, shot in enumerate(shots, start=1) if shot.row.motion is not None]
-    if driven and form.get(HELPER_LORAS_KEY):
+    left_out = [
+        name
+        for key, name in ((HELPER_LORAS_KEY, "helper LoRAs are"), (LTX_LORAS_KEY, "LTX LoRA is"))
+        if form.get(key)
+    ]
+    if driven and left_out:
         names = (
             f"Shot {driven[0]} follows" if len(driven) == 1 else f"Shots {_listed(driven)} follow"
         )
-        notes.append(f"{names} a driving clip, so the helper LoRAs are left out there.")
+        notes.extend(f"{names} a driving clip, so the {name} left out there." for name in left_out)
     for number, shot in enumerate(shots, start=1):
         if shot.fps != int(cut_fps):
             notes.append(

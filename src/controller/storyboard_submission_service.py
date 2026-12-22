@@ -25,6 +25,7 @@ from typing import Any, Final
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.video.clip_recipe_apply import RECIPE_FIELD
 from src.video.handoff_frame import with_handoff
+from src.video.ltx25_loras import LTX_LORAS_KEY
 from src.video.motion_intent import MOTION_INTENT_FIELD
 from src.video.sequence_admission import LEAD_IN_OVERLAP
 from src.video.sequence_job_build import build_sequence_njr
@@ -452,6 +453,8 @@ class StoryboardSubmissionService:
             form[RECIPE_FIELD] = dict(request.recipe)  # provenance only
         if request.helper_loras is not None:  # CONT-1: each Continue says its own, even none
             form[HELPER_LORAS_KEY] = [dict(slot) for slot in request.helper_loras]
+        if request.ltx_loras is not None:
+            form[LTX_LORAS_KEY] = [dict(slot) for slot in request.ltx_loras]
         return form
 
     @staticmethod
