@@ -9,6 +9,7 @@ from review_gateway.contract import Contract
 
 from tests.review_gateway_service.conftest import SCHEMA_PATH, SECRET, sha
 
+UPLOAD_ID = "00000000-0000-4000-8000-000000000000"
 SYNC_ROUTES = (
     ("GET", "/sync/v1/health"),
     ("POST", "/sync/v1/items"),
@@ -35,6 +36,7 @@ SYNC_ROUTES = (
     ("PUT", "/sync/v1/choice-catalog"),
     ("PUT", "/sync/v1/catalog-sections/settings"),
     ("GET", "/sync/v1/open-timings"),
+    ("GET", f"/sync/v1/uploads/{UPLOAD_ID}"),
 )
 
 
@@ -63,7 +65,12 @@ def test_the_phone_app_refuses_every_sync_route(rig, method, path) -> None:
 
 def test_the_test_covers_every_route_the_sync_app_serves(rig) -> None:
     served = {
-        (method, route.path.replace("{digest}", "a" * 64).replace("{name:path}", "settings"))
+        (
+            method,
+            route.path.replace("{digest}", "a" * 64)
+            .replace("{name:path}", "settings")
+            .replace("{upload_id}", UPLOAD_ID),
+        )
         for route in rig.gateway.sync_app().routes
         for method in route.methods
         if not (method == "HEAD" and "GET" in route.methods)
@@ -287,6 +294,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "device_grant_queue",
             "pack_fit",
             "pack_settings",
+            "phone_upload",
         ],
     }
 

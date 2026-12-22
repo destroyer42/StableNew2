@@ -61,6 +61,7 @@ PHONE_CONTROLS = frozenset(
         "use_frame",
         "item_settings",
         "pose_set",
+        "file_upload",
     }
 )
 #: The controls about a video item.
@@ -97,6 +98,7 @@ SECTION_NAME = re.compile(
     r"|characters"
     r"|pack_fit"
     r"|pack_settings"
+    r"|uploads"
 )
 #: The catalog sections the app reads when it opens.
 CONTROL_SECTIONS = (
@@ -181,4 +183,5 @@ FEATURES = (
     "device_grant_queue",
     "pack_fit",
     "pack_settings",
+    "phone_upload",
 )

@@ -21,7 +21,15 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import catalog_sections, deferred, lane_policy, listing, stage_groups, upload_queue
+from . import (
+    catalog_sections,
+    deferred,
+    lane_policy,
+    listing,
+    stage_groups,
+    upload_queue,
+    upload_store,
+)
 from .contract import SCHEMA_VERSION, Contract, ContractError
 from .errors import GatewayError
 from .events import Events
@@ -209,6 +217,8 @@ class Store:
         self.database = Path(database)
         self.database.parent.mkdir(parents=True, exist_ok=True)
         self.media = media
+        #: PHONE-UPLOAD: files from the phones, held for the PC and never shown to a phone.
+        self.phone_files = upload_store.UploadFiles(media.blobs.parent / "uploads")
         self.contract = contract
         self.clock = clock
         #: PHONE-LATENCY: a phone record was added to the outbox; the PC's waiting outbox read answers at once.
@@ -223,6 +233,7 @@ class Store:
             deferred.initialize(db)
             upload_queue.initialize(db)
             lane_policy.initialize(db)
+            upload_store.initialize(db)
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
@@ -926,8 +937,9 @@ class Store:
             self.contract.validate("outbox_record", record)
         except ContractError as error:
             raise GatewayError(422, "invalid_record") from error
-        if control_request["control"] not in PHONE_CONTROLS:
-            raise GatewayError(422, "invalid_record")
+        control = control_request["control"]
+        if control not in PHONE_CONTROLS or control == upload_store.CONTROL:
+            raise GatewayError(422, "invalid_record")  # the gateway itself makes an upload's record
         item = control_request["target"].get("item")
         key = (item["library_id"], item["sha256"]) if item else ("", "")
 
@@ -945,59 +957,77 @@ class Store:
     ) -> tuple[str, str]:
         """One new action or control request. ``fits`` checks the item it names (``None``: it names none)."""
 
-        device_id, kind = record["device_id"], record["kind"]
         with self.write() as db:
-            # Checked inside the write: the body may have arrived after a revocation or a re-pair (S11).
-            device = db.execute(
-                "SELECT scopes FROM device WHERE device_id = ? AND revoked_at IS NULL", (device_id,)
-            ).fetchone()
-            if device is None:
-                raise GatewayError(401, "not_enrolled")
-            if "queue" not in json.loads(device["scopes"]):
-                raise GatewayError(403, "not_granted")
-            previous = db.execute(
-                "SELECT record_id, record, status, cancelled_at FROM outbox"
-                " WHERE device_id = ? AND idempotency_key = ?",
-                (device_id, record["idempotency_key"]),
-            ).fetchone()
-            if previous is not None:
-                sent = json.loads(previous["record"])
-                if any(sent.get(name) != record.get(name) for name in ("kind", "target", kind)):
-                    raise GatewayError(409, "idempotency_conflict")
-                return previous["record_id"], _action_state(previous)
-            if fits is not None:
-                item = db.execute(
-                    "SELECT kind FROM item WHERE library_id = ? AND sha256 = ?"
-                    " AND ready_at IS NOT NULL AND purged_at IS NULL",
-                    key,
-                ).fetchone()
-                if item is None:
-                    raise GatewayError(404, "unknown_item")
-                fits(item)
-            pending = db.execute(
-                f"SELECT count(*) FROM outbox WHERE device_id = ? AND kind IN {deferred.REQUEST_KINDS}"
-                " AND status = 'pending'",
-                (device_id,),
-            ).fetchone()[0]
-            if pending >= MAX_PENDING_ACTIONS:
-                raise GatewayError(429, "too_many_pending")
-            db.execute(
-                "INSERT INTO outbox (record_id, idempotency_key, device_id, library_id, sha256,"
-                " record, status, kind, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
-                (
-                    record["record_id"],
-                    record["idempotency_key"],
-                    device_id,
-                    *key,
-                    json.dumps(record),
-                    kind,
-                    record["created_at"],
-                ),
-            )
+            record_id, state, added = self.enter_request(db, record, key, fits)
+        if added:
+            self.request_entered()
+        return record_id, state
+
+    def request_entered(self) -> None:
+        """After the commit of ``enter_request``: the PC's waiting read and the phones' streams look again."""
+
         self.outbox_added.notify()
         self.events.raised("actions")
-        return record["record_id"], "pending"
+
+    def enter_request(
+        self,
+        db: sqlite3.Connection,
+        record: dict[str, Any],
+        key: tuple[str, str],
+        fits: Callable[[sqlite3.Row], None] | None,
+    ) -> tuple[str, str, bool]:
+        """``_add_request`` inside the caller's write: ``(record_id, state, whether it is new)``."""
+
+        device_id, kind = record["device_id"], record["kind"]
+        # Checked inside the write: the body may have arrived after a revocation or a re-pair (S11).
+        device = db.execute(
+            "SELECT scopes FROM device WHERE device_id = ? AND revoked_at IS NULL", (device_id,)
+        ).fetchone()
+        if device is None:
+            raise GatewayError(401, "not_enrolled")
+        if "queue" not in json.loads(device["scopes"]):
+            raise GatewayError(403, "not_granted")
+        previous = db.execute(
+            "SELECT record_id, record, status, cancelled_at FROM outbox"
+            " WHERE device_id = ? AND idempotency_key = ?",
+            (device_id, record["idempotency_key"]),
+        ).fetchone()
+        if previous is not None:
+            sent = json.loads(previous["record"])
+            if any(sent.get(name) != record.get(name) for name in ("kind", "target", kind)):
+                raise GatewayError(409, "idempotency_conflict")
+            return previous["record_id"], _action_state(previous), False
+        if fits is not None:
+            item = db.execute(
+                "SELECT kind FROM item WHERE library_id = ? AND sha256 = ?"
+                " AND ready_at IS NOT NULL AND purged_at IS NULL",
+                key,
+            ).fetchone()
+            if item is None:
+                raise GatewayError(404, "unknown_item")
+            fits(item)
+        pending = db.execute(
+            f"SELECT count(*) FROM outbox WHERE device_id = ? AND kind IN {deferred.REQUEST_KINDS}"
+            " AND status = 'pending'",
+            (device_id,),
+        ).fetchone()[0]
+        if pending >= MAX_PENDING_ACTIONS:
+            raise GatewayError(429, "too_many_pending")
+        db.execute(
+            "INSERT INTO outbox (record_id, idempotency_key, device_id, library_id, sha256,"
+            " record, status, kind, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+            (
+                record["record_id"],
+                record["idempotency_key"],
+                device_id,
+                *key,
+                json.dumps(record),
+                kind,
+                record["created_at"],
+            ),
+        )
+        return record["record_id"], "pending", True
 
     def action_record(self, device_id: str, record_id: str) -> dict[str, Any] | None:
         """One of this device's action or control requests with the PC's answer; ``None`` for anyone else's."""
@@ -1029,6 +1059,10 @@ class Store:
 
         with self.write() as db:
             cancelled = deferred.cancel(db, device_id, record_id, stamp(self.clock()))
+            dropped = []
+            if cancelled in ("cancelled", "cancel_sent"):
+                dropped = upload_store.close_record(db, record_id, "cancelled")
+        self.phone_files.delete(dropped)
         self.answered.notify()
         if cancelled is not None:
             self.events.raised("actions")
@@ -1285,6 +1319,8 @@ class Store:
                     record_id,
                 ),
             )
+            answered = "refused" if acknowledgement["outcome"] == "refused" else "applied"
+            dropped = upload_store.close_record(db, record_id, answered)
             changed = {"actions"}
             if row["kind"] == "admin_request":  # it names no item
                 changed.add("status")
@@ -1293,6 +1329,7 @@ class Store:
                 self._reconcile_upload(db, key)
                 if row["kind"] == "decision":
                     changed |= _shown_in(db, [key])
+        self.phone_files.delete(dropped)
         self.answered.notify()
         self.events.raised(*changed)
         return "recorded"
@@ -1438,6 +1475,8 @@ class Store:
                 "UPDATE device SET revoked_at = COALESCE(revoked_at, ?) WHERE device_id = ?",
                 (stamp(self.clock()), device_id),
             )
+            dropped = upload_store.close_device(db, device_id)
+        self.phone_files.delete(dropped)
         self.events.changed.notify()  # its live update streams look again, and end
         return True
 
@@ -1491,6 +1530,7 @@ class Store:
             }
             result = {name: db.execute(query).fetchone()[0] for name, query in counts.items()}
             result.update(upload_queue.counts(db))
+            result.update(upload_store.counts(db))
         result["media_bytes"] = sum(
             path.stat().st_size for path in self.media.blobs.glob("*/*") if path.is_file()
         )

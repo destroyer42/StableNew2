@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import json
 import struct
+import sys
 from pathlib import Path
+
+import pytest
 
 from src.assets import AssetKind, AssetRegistry
 from src.utils.embedding_scanner import EmbeddingScanner
@@ -76,3 +79,86 @@ def test_cached_snapshot_reads_only_the_persisted_cache_and_never_scans_or_hashe
 
     _safe(webui / "models" / "Lora" / "added-later.safetensors")
     assert len(warm.cached_snapshot().records_for(AssetKind.LORA)) == 1  # a new file is invisible until a refresh
+
+
+def _small_lora_library(tmp_path: Path) -> tuple[Path, Path]:
+    webui = tmp_path / "webui"
+    _safe(webui / "models" / "Lora" / "one.safetensors")
+    return webui, tmp_path / "state" / "assets.json"
+
+
+def _lora_names(registry: AssetRegistry) -> set[str]:
+    return {
+        location.path.stem
+        for record in registry.cached_snapshot().records_for(AssetKind.LORA)
+        for location in record.locations
+    }
+
+
+def test_a_held_cache_file_warns_keeps_the_entries_and_saves_next_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    webui, cache = _small_lora_library(tmp_path)
+    AssetRegistry(webui, cache_path=cache).refresh()
+    before = cache.read_bytes()
+    _safe(webui / "models" / "Lora" / "two.safetensors", payload=b"two")
+
+    real_replace = Path.replace
+
+    def refused(source: Path, target: Path) -> Path:
+        if target == cache:
+            raise PermissionError(13, "Access is denied")
+        return real_replace(source, target)
+
+    with monkeypatch.context() as held:
+        held.setattr(Path, "replace", refused)
+        held.setattr("time.sleep", lambda _seconds: None)
+        result = AssetRegistry(webui, cache_path=cache).refresh()
+
+    assert result.hashes_computed == 1
+    assert "Asset registry cache not saved" in caplog.text
+    assert cache.read_bytes() == before
+    assert list(cache.parent.glob("*.tmp")) == []
+    # A new instance in the same process (one is made per lookup) still has the unsaved entry and hashes nothing.
+    assert _lora_names(AssetRegistry(webui, cache_path=cache)) == {"one", "two"}
+    assert AssetRegistry(webui, cache_path=cache).refresh().hashes_computed == 0
+    assert "two.safetensors" in cache.read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses to replace an open file")
+def test_a_reader_holding_the_cache_open_does_not_fail_the_refresh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    webui, cache = _small_lora_library(tmp_path)
+    AssetRegistry(webui, cache_path=cache).refresh()
+    _safe(webui / "models" / "Lora" / "two.safetensors", payload=b"two")
+    monkeypatch.setattr("time.sleep", lambda _seconds: None)
+
+    with cache.open("rb"):
+        assert AssetRegistry(webui, cache_path=cache).refresh().hashes_computed == 1
+
+    assert "Asset registry cache not saved" in caplog.text
+    AssetRegistry(webui, cache_path=cache).refresh()
+    assert "two.safetensors" in cache.read_text(encoding="utf-8")
+
+
+def test_each_save_uses_its_own_temp_name_and_an_unchanged_refresh_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    webui, cache = _small_lora_library(tmp_path)
+    real_replace = Path.replace
+    sources: list[str] = []
+
+    def recording(source: Path, target: Path) -> Path:
+        sources.append(source.name)
+        return real_replace(source, target)
+
+    monkeypatch.setattr(Path, "replace", recording)
+    registry = AssetRegistry(webui, cache_path=cache)
+    registry.refresh()
+    registry.refresh()
+    assert len(sources) == 1
+    _safe(webui / "models" / "Lora" / "two.safetensors", payload=b"two")
+    registry.refresh()
+    assert len(set(sources)) == 2
+    assert cache.with_suffix(".tmp").name not in sources

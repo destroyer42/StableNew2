@@ -14,8 +14,7 @@ The settings and their check are ``clip_sets``, the summary and grouping ``clip_
 choice of the three sheets is ``clip_helpers``.
 
 Variants are compiled together, share the seed, are admitted by one call and carry one named batch, so the phone's
-inbox shows them as one group. An LTX-2.5 clip needs the owner's tick on the current sentence
-(``src/video/licence_attestation.py``). Nothing here admits or queues. Worker-safe; never Tk.
+inbox shows them as one group. Nothing here admits or queues. Worker-safe; never Tk.
 """
 
 from __future__ import annotations
@@ -32,7 +31,6 @@ from src.app.phone_control.clip_assembly import (
     Clip,
     again_group_name,
     assemble,
-    attested,
     batch_descriptor,
     distinct,
     group_descriptor,
@@ -358,7 +356,7 @@ def make_clip(
     built, require_current = build_phone_clip(
         context.output_root, path, digest, engine.spec, form, batch=batch
     )
-    record, sentence, attest_version = attested(built.njr, engine.workflow_id)
+    record = built.njr
     shown, was = _make_shown(default, engine, values, frames, clamped)
     _unread_negative(engine.spec, values, was)
     if helpers:
@@ -377,7 +375,6 @@ def make_clip(
         str(bool(values.get("smooth", True))),
         str(values.get("preset") or NO_PRESET_ID),
         "" if explicit is None else str(explicit),
-        attest_version,
         digest,
         *((str(helpers),) if helpers else ()),
         *(("ltx_lora", str(ltx)) if ltx else ()),
@@ -397,7 +394,6 @@ def make_clip(
         shown,
         was,
         accepted_workflow_warnings(engine.spec, opted_in=True) if opted else (),
-        sentence,
         f"{engine.label}: a {frames}-frame clip from this image, "
         f"about {policy.seconds(frames):.1f} s at {policy.fps} fps.",
         engine.workflow_id,
@@ -717,7 +713,7 @@ def _rerun_clip(
                 else batch_descriptor(vary, position, len(wanted_arms), batch_id)
             ),
         )
-        record, sentence, version = attested(built.njr, parent.workflow_id)
+        record = built.njr
         if negative:
             values["negative"] = negative
         shown, was = _rerun_shown(parent, tweaked, values, policy, clamped)
@@ -742,7 +738,6 @@ def _rerun_clip(
                 sorted(dict(record.config["video_workflow"].get("operator_controls") or {}).items())
             ),
             "same" if same else "" if chosen is None else str(chosen),
-            version,
             digest,
             *((str(helpers),) if helpers else ()),
             *(("negative", str(negative)) if negative else ()),
@@ -756,7 +751,6 @@ def _rerun_clip(
                 shown,
                 was,
                 accepted_workflow_warnings(spec, opted_in=True) if spec.is_experimental else (),
-                sentence,
                 f"Makes this clip again: {spec.display_name}{length}, "
                 f"{'the same' if same else 'a new' if chosen is None else 'your'} seed.",
             )

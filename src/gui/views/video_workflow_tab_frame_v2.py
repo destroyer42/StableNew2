@@ -22,7 +22,6 @@ from src.app.clip_recipe_library import library_of
 from src.app.motion_prompts import source_for as motion_prompt_source_for
 from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
-from src.gui.licence_attestation_dialog import NOT_CONFIRMED, ask_licence_attestation
 from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.motion_library_contract import (
     MotionLibraryPorts,
@@ -162,7 +161,7 @@ from src.gui.views.video_workflow_task_panel_v2 import (
 )
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
-from src.pipeline.policy_warnings import PolicyWarning
+from src.pipeline.policy_warnings import CODE_VIDEO_LICENCE_RESTRICTION, PolicyWarning
 from src.state.output_routing import (
     OUTPUT_ROUTE_REPROCESS,
 )
@@ -172,7 +171,7 @@ from src.video.driver_intent import (
     DEFAULT_DRIVER_PROMPT,
     WHOLE_MOVEMENT_LABEL,
 )
-from src.video.licence_attestation import ATTESTATION_KEY
+from src.video.licence_attestation import declared_attestation
 from src.video.make_modes import MakeCard, cards_for
 from src.video.motion_alignment_support import (
     OUTCOME_FIELD,
@@ -1046,7 +1045,13 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 return "", ""
             return f"Warning: {crop.title} Queue runs it anyway (hover for why).", crop.text()
         warnings = [PolicyWarning.from_dict(item) for item in meta.get("policy_warnings") or ()]
-        title = " ".join(warning.title for warning in warnings) or (
+        asked = [
+            warning
+            for warning in warnings
+            if warning.code != CODE_VIDEO_LICENCE_RESTRICTION
+            or declared_attestation(meta.get("workflow_id")) is None
+        ]
+        title = " ".join(warning.title for warning in asked) or (
             f"{meta.get('display_name') or 'This workflow'} is experimental."
         )
         full = " ".join(warning.text() for warning in warnings) or title
@@ -2098,12 +2103,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             return
         form_data = self.get_video_workflow_state(for_submission=True)
         form_data.setdefault("interpolation", {"enabled": False})
-        attestation = ask_licence_attestation(self, [plan.segments[0].workflow_id])
-        if attestation is None:
-            self._fail(NOT_CONFIRMED)
-            return
-        if attestation:
-            form_data[ATTESTATION_KEY] = attestation
         controller = self._experiment_controller()
         cancel = threading.Event()
         lineup_report: dict[str, Any] = {}
@@ -2154,14 +2153,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         form_data = self.get_video_workflow_state(for_submission=True)
         # The joined clip is smoothed unless the form says otherwise, so "off" has to be said.
         form_data.setdefault("interpolation", {"enabled": False})
-        attestation = ask_licence_attestation(
-            self, [view.pairing.driven_id, view.pairing.prompt_engine_id]
-        )
-        if attestation is None:
-            self._fail(NOT_CONFIRMED)
-            return
-        if attestation:
-            form_data[ATTESTATION_KEY] = attestation
         plan = view.plan
 
         def submit(form: dict[str, Any]) -> None:
@@ -4015,12 +4006,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         lineage = self._current_lineage()
         if lineage:
             form_data["source_lineage"] = lineage
-        attestation = ask_licence_attestation(self, [form_data.get("workflow_id")])
-        if attestation is None:
-            self._fail(NOT_CONFIRMED)
-            return
-        if attestation:
-            form_data[ATTESTATION_KEY] = attestation
 
         def submit(form: dict[str, Any]) -> None:
             try:

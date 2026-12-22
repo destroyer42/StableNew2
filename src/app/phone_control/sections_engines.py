@@ -20,7 +20,6 @@ from src.app.phone_control.plan import Section
 from src.app.site_phone_video import phone_file_specs, phone_specs
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.video_workflow_controller import VideoWorkflowController
-from src.video.licence_attestation import declared_attestation
 from src.video.ltx25_loras import accepts_ltx_loras
 from src.video.make_modes import build_mode_catalog, mode_engine, phone_supports
 from src.video.motion_intent import LengthPolicy, duration_options, length_policy
@@ -121,7 +120,6 @@ def _entry(
     key: str = "",
 ) -> dict[str, Any]:
     workflow_id = str(offered["workflow_id"])
-    attestation = declared_attestation(workflow_id)
     warnings = [
         " ".join(str(item.get("title") or "").split())[:200]
         for item in record.get("policy_warnings") or ()
@@ -134,9 +132,8 @@ def _entry(
         # Offered only once "Show experimental" is on (N13); never decided by the phone.
         "needs_show_experimental": bool(offered["needs_show_experimental"]),
         "recommended": not key and workflow_id == recommended,
-        "attest": None
-        if attestation is None
-        else {"version": attestation.version, "text": attestation.text},
+        # LTX-2.5's licence is accepted once (licence_attestation.py): no tick. The fact stays in "warnings".
+        "attest": None,
         "warnings": [item for item in warnings if item][:_MAX_WARNINGS],
         "length": _length(policy),
         "supports": list(phone_supports(record)),

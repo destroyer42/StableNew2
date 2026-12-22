@@ -83,14 +83,9 @@ def submit_job(
     *,
     attested: bool,
 ) -> str:
-    """Queue one clip the way the batch inbox's form does, plus the licence confirmation where the arm needs it."""
+    """Queue one clip the way the batch inbox's form does; an arm that asks for it still needs the harness flag."""
 
     from src.controller.video_workflow_controller import VideoWorkflowController
-    from src.video.licence_attestation import (
-        ATTESTATION_KEY,
-        attestation_record,
-        declared_attestation,
-    )
 
     fields = dict(spec["fields"])
     form: dict[str, Any] = {
@@ -102,13 +97,8 @@ def submit_job(
         "seed": seed,
         **fields,
     }
-    if spec.get("requires_attestation"):
-        declared = declared_attestation(spec["workflow"])
-        if not attested or declared is None:
-            raise RunRefused(
-                "this arm needs the operator's licence attestation (--attest-ltx-licence)"
-            )
-        form[ATTESTATION_KEY] = attestation_record(declared)
+    if spec.get("requires_attestation") and not attested:
+        raise RunRefused("this arm needs the operator's licence attestation (--attest-ltx-licence)")
     app = SimpleNamespace(job_service=job_service, output_dir=str(output_dir))
     return VideoWorkflowController(app_controller=app).submit_video_workflow_job(
         source_image_path=Path(source), form_data=form

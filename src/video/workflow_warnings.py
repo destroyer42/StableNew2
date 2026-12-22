@@ -24,6 +24,7 @@ from src.pipeline.policy_warnings import (
     CODE_VIDEO_SOURCE_CROPPED,
     PolicyWarning,
 )
+from src.video.licence_attestation import declared_attestation
 from src.video.workflow_catalog_ltx25_flf import LTX25_ATTESTED_IDS, LTX25_FLF_ID
 from src.video.workflow_catalog_wan_a14b import (
     WAN_A14B_CROP_WARNED_IDS,
@@ -114,18 +115,27 @@ def accepted_workflow_warnings(spec: Any, *, opted_in: bool) -> tuple[PolicyWarn
 
     if spec is None:
         return ()
+    # A licence accepted once for every job (LTX-2.5) is not put to the operator again at Queue.
+    accepted_once = declared_attestation(getattr(spec, "workflow_id", "")) is not None
     warnings = (
         experimental_workflow_warning(spec) if opted_in else None,
-        licence_workflow_warning(spec),
+        None if accepted_once else licence_workflow_warning(spec),
         not_qualified_workflow_warning(spec),
     )
     return tuple(warning for warning in warnings if warning is not None)
 
 
 def workflow_warning_records(spec: Any) -> list[dict[str, str]]:
-    """The Queue summary's warnings for ``spec`` as plain data (rendered by Tk now, by the phone gateway later)."""
+    """What an engine's details say about ``spec``, as plain data: the Queue warnings and the licence fact."""
 
-    return [warning.as_dict() for warning in accepted_workflow_warnings(spec, opted_in=True)]
+    if spec is None:
+        return []
+    warnings = (
+        experimental_workflow_warning(spec),
+        licence_workflow_warning(spec),
+        not_qualified_workflow_warning(spec),
+    )
+    return [warning.as_dict() for warning in warnings if warning is not None]
 
 
 def _crop_warning(policy: Any, subject: str, width: int, height: int) -> PolicyWarning | None:

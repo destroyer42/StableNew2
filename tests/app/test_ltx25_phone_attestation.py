@@ -1,8 +1,8 @@
 """LTX-2.5 from a phone: the Operator Site's engine choice and the review gateway's Continue clip.
 
-The Operator Site phone picks engines, so an LTX-2.5 arm needs the confirmed text version.  The review gateway phone
-cannot pick engines; only Continue clip keeps a clip's engine, and its confirm screen states the text.  Real builder,
-catalog and Storyboard service over fake jobs.  No GPU, Comfy, FFmpeg or network.
+Neither asks for the licence confirmation (owner decision 2026-12-21): the job carries the standing acceptance, and an
+older page that still sends the version it confirmed keeps working.  Real builder, catalog and Storyboard service over
+fake jobs.  No GPU, Comfy, FFmpeg or network.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from typing import Any
 
 import pytest
 
-from src.app.review_gateway_protocol import scrub_text
 from src.app.site_media_files import SiteOutputError
 from src.app.site_phone_continue import compile_continuation
 from src.app.site_phone_video import PhoneVideo
@@ -77,30 +76,28 @@ def _preview(tmp_path: Path, arm: dict[str, Any]):
     return video.preview(catalog, body, evaluation=False)
 
 
-def test_the_site_is_told_the_text_for_ltx_only() -> None:
-    workflows = {
-        item["workflow_id"]: item for item in PhoneVideo(SimpleNamespace()).options()["workflows"]
-    }
+def test_the_site_is_told_no_sentence_to_show() -> None:
+    workflows = PhoneVideo(SimpleNamespace()).options()["workflows"]
 
-    assert workflows[LTX25_ID][ATTESTATION_KEY] == {
-        "version": LTX25_ATTESTATION_VERSION,
-        "text": LTX25_ATTESTATION_TEXT,
-    }
-    assert ATTESTATION_KEY not in workflows[WAN_A14B_ID]
+    assert LTX25_ID in {item["workflow_id"] for item in workflows}
+    assert not any(ATTESTATION_KEY in item for item in workflows)
 
 
-@pytest.mark.parametrize("extra", [{}, {ATTESTATION_KEY: "an-older-text"}, {ATTESTATION_KEY: True}])
-def test_the_site_refuses_an_ltx_arm_without_the_current_confirmation(tmp_path, extra) -> None:
-    with pytest.raises(SiteOutputError, match="licence_attestation_required"):
-        _preview(tmp_path, _ltx_arm(**extra))
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {},
+        {ATTESTATION_KEY: LTX25_ATTESTATION_VERSION},
+        {ATTESTATION_KEY: "an-older-text"},
+        {ATTESTATION_KEY: True},
+    ],
+)
+def test_the_site_queues_an_ltx_arm_with_or_without_an_older_pages_field(tmp_path, extra) -> None:
+    [njr] = _preview(tmp_path, _ltx_arm(**extra)).records
 
-
-def test_the_site_records_the_confirmation_on_the_job(tmp_path) -> None:
-    draft = _preview(tmp_path, _ltx_arm(**{ATTESTATION_KEY: LTX25_ATTESTATION_VERSION}))
-
-    [njr] = draft.records
     record = recorded_attestation(njr.extra_metadata)
-    assert record is not None and record["text_version"] == LTX25_ATTESTATION_VERSION
+    assert record is not None and record["basis"] == "standing"
+    assert record["text_version"] == LTX25_ATTESTATION_VERSION
     require_workflow_admission(njr)
 
 
@@ -157,16 +154,15 @@ def _ltx_clip_form() -> dict[str, Any]:
     }
 
 
-def test_continuing_an_ltx_clip_states_the_text_and_records_it_on_confirm(tmp_path) -> None:
+def test_continuing_an_ltx_clip_asks_nothing_and_records_the_standing_acceptance(tmp_path) -> None:
     env = _continue_setup(tmp_path, _ltx_clip_form())
     compiled = compile_continuation(
         env.service, tmp_path, env.clip, env.digest, "she turns", 7, video=pytest.fail
     )
 
     assert compiled.build is not None, compiled.lines
-    assert LTX25_ATTESTATION_TEXT in compiled.lines
-    assert scrub_text(LTX25_ATTESTATION_TEXT, 200) == LTX25_ATTESTATION_TEXT  # shown unaltered
-    assert LTX25_ATTESTATION_VERSION in compiled.identity  # a new text is shown again
+    assert LTX25_ATTESTATION_TEXT not in compiled.lines
+    assert LTX25_ATTESTATION_VERSION not in compiled.identity
     submitted: list[Any] = []
 
     def admit(njrs: list[Any]) -> list[str]:
@@ -178,7 +174,7 @@ def test_continuing_an_ltx_clip_states_the_text_and_records_it_on_confirm(tmp_pa
     compiled.build(admit)
 
     [njr] = submitted
-    assert recorded_attestation(njr.extra_metadata)["text_version"] == LTX25_ATTESTATION_VERSION
+    assert recorded_attestation(njr.extra_metadata)["basis"] == "standing"
 
 
 def test_continuing_another_engines_clip_is_unchanged(tmp_path) -> None:

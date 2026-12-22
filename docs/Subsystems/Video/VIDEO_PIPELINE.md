@@ -46,15 +46,13 @@ execution-retired entries and security boundaries. Detect early; dispatch rechec
 and untested sizes/lengths warn and run (4.4); allocation failures remain visible without retry.
 Picker retirement alone neither deletes a registered workflow nor invalidates stored jobs.
 
-### 1.1.1 The licence confirmation (LTX-2.5)
+### 1.1.1 The LTX-2.5 licence
 
-LTX forbids explicit content; owner requires warning/attestation without checking content. Versioned sentence lives in
-`licence_attestation.py`: "LTX-2.5: explicit content may violate its license. I confirm this source and prompt are not
-sexually explicit." Fresh Queue asks default No, one answer per Queue, never saved for future Queues. Per-job
-`licence_attestation` records attested/text_version/attested_at, manifests/retry/replay/resume retain it. Missing record
-refuses admission only; old jobs must requeue from asking surface. Site sends video-options version, else refuses;
-gateway Continue states/records confirmation, cannot choose engines. Silent LTX offered, never recommended; audio
-Show experimental/unrun, FLF unrun. Hunyuan regional licence needs owner download acceptance.
+LTX forbids explicit content. The owner accepted that once (2026-12-21) for every job: no Queue asks or warns.
+`licence_attestation.py` holds the sentence, version and date; the job builder freezes them into each job
+(`licence_attestation`, `basis: standing`); manifests/retry/replay/resume retain it, as they do older per-job records.
+An older page's confirmation is ignored. Nothing checks the picture or the prompt. Silent LTX is offered, never
+recommended; audio Show experimental/unrun, FLF unrun. Hunyuan regional licence needs owner download acceptance.
 
 ### 1.2 The path for a video job
 
