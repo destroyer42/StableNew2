@@ -209,6 +209,15 @@ class ComfyProcessManager:
             return False
         return True
 
+    def serves_ready(self, *, required_flags: Sequence[str] = ()) -> bool:
+        """The owned child already passed the full health check and still serves this launch. Sends no request."""
+
+        return (
+            self._became_ready
+            and self.owns_process
+            and self.serves_launch(required_flags=required_flags)
+        )
+
     def _check_running_flags(self, required: Sequence[str]) -> None:
         missing = missing_required_flags(self.verified_launch_flags, required)
         if missing:

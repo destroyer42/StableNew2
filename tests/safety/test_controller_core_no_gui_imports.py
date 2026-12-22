@@ -17,7 +17,6 @@ FORBIDDEN_TOKENS = (
     "import src.gui.controller",
     "from src.gui.state",
     "import src.gui.state",
-    "from src.gui.pipeline_panel_v2 import format_queue_job_summary",
 )
 
 

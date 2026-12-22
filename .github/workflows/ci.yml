@@ -555,11 +555,17 @@ jobs:
   # The phone review page in a real browser (PHONE-CORE PC-0): headless Chromium with a phone's viewport and touch drives
   # the real page against a real gateway on loopback, with the PC played through the real sync API. Its own hash-pinned
   # lock; no secrets; nothing leaves the runner except Playwright's pinned browser download. `full-suite` waits for it.
+  # CI-PHONE-E2E-TIME: three parts of whole test files run side by side (tools/ci/phone_e2e_shards.py picks them). The
+  # job's result is `success` only when every part's is, so one failed, cancelled or timed-out part blocks the merge.
   phone-e2e:
     needs: required
     if: needs.required.outputs.phone_e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
 
     steps:
     - name: Checkout repository
@@ -578,16 +584,24 @@ jobs:
         pip install --require-hashes -r tests/phone_e2e/requirements-e2e.txt
         python -m playwright install --with-deps chromium
 
+    - name: Pick this part's test files
+      id: pick
+      run: |
+        python tools/ci/phone_e2e_shards.py --shards 3 --shard ${{ matrix.shard }} > phone-e2e-files.txt
+        cat phone-e2e-files.txt
+        if grep -qx tests/phone_e2e/test_screens.py phone-e2e-files.txt; then echo "screens=true" >> "$GITHUB_OUTPUT"; fi
+
     - name: Run the phone journeys
       env:
         STABLENEW_PHONE_E2E: "1"
         STABLENEW_PHONE_SCREENS_OUT: phone-screens
-      run: python -m pytest tests/phone_e2e --confcutdir=tests/phone_e2e -p no:cacheprovider -q --tb=short --timeout=120
+      run: python -m pytest $(cat phone-e2e-files.txt) --confcutdir=tests/phone_e2e -p no:cacheprovider -q --tb=short --timeout=120 --durations=25
 
     # PHONE-UX-04: the key screens as this run drew them, on every run; to accept a change these are committed
     # (tests/phone_e2e/test_screens.py says how). The second artifact appears only when a picture differs.
+    # Only the part that runs test_screens.py draws pictures, so both names stay unique and unchanged.
     - name: Upload the phone screen pictures
-      if: always()
+      if: always() && steps.pick.outputs.screens == 'true'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
       with:
         name: phone-screens
@@ -595,7 +609,7 @@ jobs:
         if-no-files-found: warn
 
     - name: Upload the changed pixels
-      if: always()
+      if: always() && steps.pick.outputs.screens == 'true'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
       with:
         name: phone-screens-diff

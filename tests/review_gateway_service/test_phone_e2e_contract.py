@@ -73,6 +73,8 @@ def test_the_census_and_plain_pytest_leave_the_browser_suite_to_its_job() -> Non
     assert '"--ignore=tests/phone_e2e"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     active = census_shards.active_test_files()
     assert active and not [path for path in active if path.startswith("tests/phone_e2e/")]
-    # The job names the directory, which pytest collects despite --ignore.
+    # The job names the files (test_phone_e2e_shards.py: all of them), which pytest collects despite --ignore.
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert "python -m pytest tests/phone_e2e " in workflow[workflow.index("  phone-e2e:") :]
+    assert (
+        "python -m pytest $(cat phone-e2e-files.txt) " in workflow[workflow.index("  phone-e2e:") :]
+    )

@@ -6,3 +6,5 @@ uvicorn==0.54.0
 jsonschema==4.26.0
 # Web Push (PHONE-NOTIFY): the VAPID signature and the primitives of the RFC 8291 encryption.
 cryptography==51.0.1
+# The zone data of the notification quiet hours: the container may have none of its own.
+tzdata==2026.6

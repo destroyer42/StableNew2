@@ -49,3 +49,10 @@ carry frozen proposal facts through the existing path. Ratchets cannot be raised
 No GPU, model load/download, process lifecycle change or real generation is
 authorized. Research coverage is not executable qualification. Missing historical
 provenance remains missing. Geometry findings stay outside Learning publication.
+
+## Moved and new checkpoints
+
+`RegistryShaLookup` ignores a registry record whose file is gone. Two present files of one name with different bytes,
+or a present file that changed since it was hashed, still give no hash. An SDXL checkpoint without a verified hash runs
+with the warning `image_model_hash_missing` (batch and Queue summaries after a model list refresh, and the picker's
+profile message), because its own recipe cannot be matched. Nothing is hashed automatically; Verify Selected does that.

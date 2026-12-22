@@ -147,9 +147,9 @@ def _ci_section(start: str, end: str | None = None) -> str:
 def test_ci_is_python_312_only_with_no_version_matrix() -> None:
     workflow = _read(".github/workflows/ci.yml")
 
-    # The only matrices are the census shard index (PR-DEVEX-CENSUS-140) and the Windows lane shard index (CI-SPEED);
-    # there is never an interpreter matrix.
-    assert len(re.findall(r"^ +matrix:$", workflow, flags=re.MULTILINE)) == 2
+    # The only matrices are shard indexes: the census (PR-DEVEX-CENSUS-140), the Windows lane (CI-SPEED) and the phone
+    # journeys (CI-PHONE-E2E-TIME); there is never an interpreter matrix.
+    assert len(re.findall(r"^ +matrix:$", workflow, flags=re.MULTILINE)) == 3
     assert "shard: [0, 1, 2]" in workflow
     assert "python-version: [" not in workflow
     assert "3.11" not in workflow

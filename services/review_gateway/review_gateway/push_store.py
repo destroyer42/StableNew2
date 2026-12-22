@@ -7,6 +7,7 @@ opened again. The file holds no content: a sent row is a phone, a fixed code and
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from collections.abc import Iterator
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS subscription (
 );
 CREATE TABLE IF NOT EXISTS sent (device_id TEXT NOT NULL, code TEXT NOT NULL, at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS sent_device ON sent (device_id, at);
+CREATE TABLE IF NOT EXISTS event_state (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL);
 """
 _CHANGE = "-change"  # in ``sent.code``: a change of the subscription, for its own limit
 
@@ -187,6 +189,19 @@ class PushStore:
                 "UPDATE subscription SET wait_until = ? WHERE device_id = ?",
                 (stamp(until), device_id),
             )
+
+    def event_state(self) -> dict[str, Any] | None:
+        """What ``push_events`` has already seen and told; ``None`` before the first look."""
+
+        with self._connection() as db:
+            row = db.execute("SELECT payload FROM event_state").fetchone()
+        return json.loads(row[0]) if row else None
+
+    def set_event_state(self, state: dict[str, Any] | None) -> None:
+        with self._write() as db:
+            db.execute("DELETE FROM event_state")
+            if state is not None:
+                db.execute("INSERT INTO event_state VALUES (1, ?)", (json.dumps(state),))
 
     def retention(self) -> dict[str, int]:
         with self._write() as db:

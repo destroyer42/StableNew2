@@ -126,9 +126,6 @@ class AppStateV2:
     # PR-203: Auto-run queue flag
     auto_run_queue: bool = True
 
-    # PR-CORE-E: Config Sweep state
-    config_sweep_enabled: bool = False
-    config_sweep_variants: list[dict[str, Any]] = field(default_factory=list)
     apply_global_negative_txt2img: bool = True
     apply_global_negative_img2img: bool = True
     apply_global_negative_upscale: bool = True
@@ -836,32 +833,6 @@ class AppStateV2:
         if self.last_error_message != value:
             self.last_error_message = value
             self._notify("last_error_message")
-
-    # PR-CORE-E: Config Sweep setters
-    def set_config_sweep_enabled(self, value: bool) -> None:
-        """Enable/disable config sweep feature."""
-        if self.config_sweep_enabled != value:
-            self.config_sweep_enabled = value
-            self._notify("config_sweep_enabled")
-
-    def set_config_sweep_variants(self, variants: list[dict[str, Any]] | None) -> None:
-        """Set the list of config sweep variants."""
-        if variants is None:
-            variants = []
-        if self.config_sweep_variants != variants:
-            self.config_sweep_variants = list(variants)
-            self._notify("config_sweep_variants")
-
-    def add_config_sweep_variant(self, variant: dict[str, Any]) -> None:
-        """Add a config sweep variant to the list."""
-        self.config_sweep_variants.append(variant)
-        self._notify("config_sweep_variants")
-
-    def remove_config_sweep_variant(self, index: int) -> None:
-        """Remove a config sweep variant by index."""
-        if 0 <= index < len(self.config_sweep_variants):
-            self.config_sweep_variants.pop(index)
-            self._notify("config_sweep_variants")
 
     def set_apply_global_negative(self, stage: str, value: bool) -> None:
         """Set apply_global_negative flag for a specific stage."""
