@@ -7,7 +7,7 @@ import json
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, hook, open_action, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, hook, label, open_action, wait_for
 from tests.phone_e2e.test_clip_lab import FULL, engine, latest, paired, publish_engines
 from tests.phone_e2e.test_continue_clip import actions, publish_clip
 
@@ -43,17 +43,17 @@ def test_a_clip_ends_on_a_picked_picture(phone, gateway) -> None:
     start = gateway.publish("one")
     publish_with_end(gateway)
     paired(phone, gateway)
-    phone.get_by_role("button", name="Review all (1)").click()
+    hook(phone, "inbox.review-all").click()
     open_action(phone, "Make clip")
-    engines = phone.get_by_role("combobox", name="Engine", exact=True)
-    motion = phone.get_by_role("textbox", name="Motion words", exact=True)
+    engines = hook(phone, "clips.engine")
+    motion = hook(phone, "clips.motion-words")
     expect(hook(phone, "clips.end")).to_be_hidden()
 
     engines.select_option(END)
     expect(hook(phone, "clips.end")).to_be_visible()
     expect(motion).to_be_disabled()
     hook(phone, "flow.check").click()
-    expect(phone.get_by_role("alert").get_by_text("Choose the picture")).to_be_visible()
+    expect(hook(phone, "clips.problem")).to_have_text(label("clips.end_required"))
     assert actions(gateway, "prepare") == [], "nothing is asked without the end picture"
 
     pick = hook(phone, "clips.end-pick").first
@@ -79,10 +79,10 @@ def test_continue_ends_on_a_picked_picture(phone, gateway) -> None:
     publish_clip(gateway)
     publish_with_end(gateway)
     paired(phone, gateway)
-    phone.get_by_role("button", name="Review all (2)").click()
-    expect(phone.get_by_role("button", name="Next item")).to_be_visible()
+    hook(phone, "inbox.review-all").click()
+    expect(hook(phone, "triage.next")).to_be_visible()
     if not phone.locator("video").count():
-        phone.get_by_role("button", name="Next item").click()
+        hook(phone, "triage.next").click()
     open_action(phone, "Continue clip")
     wait_for(lambda: len(actions(gateway, "prepare")) == 1, what="the opening prepare", page=phone)
     expect(hook(phone, "clips.end")).to_be_hidden()
@@ -104,7 +104,7 @@ def test_without_such_an_engine_continue_shows_nothing_of_it(phone, gateway) -> 
     publish_clip(gateway)
     publish_engines(gateway)
     paired(phone, gateway)
-    phone.get_by_role("button", name="Review all (1)").click()
+    hook(phone, "inbox.review-all").click()
     open_action(phone, "Continue clip")
 
     wait_for(lambda: len(actions(gateway, "prepare")) == 1, what="the opening prepare", page=phone)

@@ -136,6 +136,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   const length = chipRow("Length", () => refresh());
   const preset = selectBox("Motion preset", presets(standard));
   const motion = wordsInput("Motion words", "she waves at the camera", MOTION_MAX, false, true);
+  motion.dataset.hook = "clips.motion-words";
   const prompt = wordsInput("Prompt", batch ? "Empty: each picture's own prompt" : "Empty: the picture's own prompt", 2000, true);
   const promptNote = el("p", { class: "muted", role: "status" });
   const showPromptNote = () => {

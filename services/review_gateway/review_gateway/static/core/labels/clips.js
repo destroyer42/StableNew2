@@ -32,7 +32,7 @@ export const clips =
     "end_unreachable": "The PC is not reachable from this phone.",
     "end_no_engines": "Engines cannot be compared for a clip that ends on a picture.",
     "end_required": "Choose the picture the clip ends on.",
-    "end_prompt_empty": "Empty: smooth, natural motion from the first image to the last",
+    "end_prompt_empty": "Empty: smooth, natural motion from the first picture to the last",
     "files_required": "{label}: choose one from the PC's Motion Library.",
     "rating_unset": "not set", "rating_chip": "{name}: {state}"
   }
