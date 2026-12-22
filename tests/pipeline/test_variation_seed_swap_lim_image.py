@@ -243,9 +243,9 @@ def test_a_checkpoint_without_a_backend_follows_the_configured_default(
         "src.image_backends.image_backend_types.configured_image_backend_id", lambda: "comfyui"
     )
     assert prepare_effective_config(copy.deepcopy(config)).normalizations == ()  # SDXL can
-    assert {
-        c["setting"] for c in prepare_effective_config(_sd15_comfy()).normalizations
-    } == set(VARIATION)
+    assert {c["setting"] for c in prepare_effective_config(_sd15_comfy()).normalizations} == set(
+        VARIATION
+    )
 
 
 def test_sdxl_on_comfy_keeps_its_variation_seeds_without_a_notice() -> None:
@@ -260,9 +260,7 @@ def test_sdxl_on_comfy_keeps_its_variation_seeds_without_a_notice() -> None:
 def test_a_frozen_job_still_refuses_the_value(family: str) -> None:
     config = FAMILIES[family]()
     stage = config["txt2img"] if "txt2img" in config else config
-    with pytest.raises(
-        (QwenImageProfileError, Ideogram4ProfileError), match="variation seeds"
-    ):
+    with pytest.raises((QwenImageProfileError, Ideogram4ProfileError), match="variation seeds"):
         if family == "qwen":
             validate_qwen_image_config(QWEN, {"model": QWEN.model_name, "txt2img": stage})
         else:
