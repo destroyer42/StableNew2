@@ -22,8 +22,10 @@ from src.video import mac_ssh_forward as ssh
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 from tests.helpers.serial_pilot import pilot_job
 from tests.video.test_mac_ssh_forward import approval as pins
-from tests.video.test_mac_ssh_forward import env as env  # noqa: PLC0414 - pytest fixture
-from tests.video.test_mac_ssh_forward import observe
+from tests.video.test_mac_ssh_forward import (
+    env,  # noqa: F401 - pytest fixture
+    observe,
+)
 from tests.video.test_serial_result_collector import png
 from tools.mac_node import stablenew_mac_node as node
 
@@ -47,7 +49,7 @@ class Config:
 
 
 @pytest.fixture
-def desk(env, tmp_path, monkeypatch):
+def desk(env, tmp_path, monkeypatch):  # noqa: F811 - pytest fixture
     monkeypatch.setattr(
         "src.video.frames_out.export_image_sequence_video",
         lambda **kw: atomic_write_bytes(kw["output_path"], b"synthetic encoder evidence"),
@@ -290,7 +292,7 @@ def test_approval_text_is_complete_and_exact(desk):
             parse_approval(bad)
 
 
-def test_key_line_allows_only_the_helper(env, monkeypatch):
+def test_key_line_allows_only_the_helper(env, monkeypatch):  # noqa: F811 - pytest fixture
     settings = replace(env.settings, inference_processes=("ollama", "LM Studio"))
     line = ssh.authorized_key_line(settings, "ssh-ed25519 AAAAC3Nz comment")
     options, _, command = line.partition('command="')

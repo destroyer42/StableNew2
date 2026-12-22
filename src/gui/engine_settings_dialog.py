@@ -88,7 +88,7 @@ class EngineSettingsDialog(ttk.Frame):
         managed_comfy_detector: Callable[[ManagedComfyContract, int], ManagedComfyDetection]
         | None = None,
         comfy_launch_facts: Callable[[], ComfyLaunchFacts] | None = None,
-        mac_pilot_desk: Any | None = None,
+        mac_pilot_desk: Any = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(master, **kwargs)

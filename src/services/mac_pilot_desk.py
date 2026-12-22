@@ -10,16 +10,17 @@ import logging
 from collections.abc import Callable
 from dataclasses import fields
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from src.queue.serial_attempt import AttemptConflict
 from src.queue.serial_attempt_repository import read_attempt
 from src.services.serial_pilot import SerialPilot, open_mac_jobs, release_mac_job
 from src.video.mac_ssh_forward import MacSettings, MacSshForward, check
-from src.video.serial_mac_forward import MacApproval, MacConnector
+from src.video.serial_mac_forward import MacApproval
 
 if TYPE_CHECKING:
     from src.controller.job_service import JobService
+    from src.queue.single_node_runner import SingleNodeJobRunner
     from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,7 @@ class MacPilotDesk:
         *,
         staging_root: Path,
         output_root: Path,
-        connect: Callable[[MacSettings], MacConnector] = MacSshForward,
+        connect: Callable[[MacSettings], MacSshForward] = MacSshForward,
         **pilot_options: Any,
     ) -> None:
         self.service = service
@@ -69,6 +70,11 @@ class MacPilotDesk:
         self._output = output_root.resolve()
         self._connect = connect
         self._options = pilot_options
+
+    @property
+    def _runner(self) -> SingleNodeJobRunner:
+        """The live runner (it can be replaced). Serial reads are not on the general protocol."""
+        return cast("SingleNodeJobRunner", self.service.runner)
 
     def stored(self) -> dict[str, Any]:
         raw = self._config.get_setting(SETTING, None)
@@ -86,7 +92,7 @@ class MacPilotDesk:
             return False
         queue = self.service.job_queue
         queue.serial_pilot = self._build(stored)
-        self.service.runner.reconcile_serial()
+        self._runner.reconcile_serial()
         queue._notify_state_listeners()
         return True
 
@@ -146,7 +152,7 @@ class MacPilotDesk:
 
     def check_again(self) -> str:
         """Reads only; the queue worker does it."""
-        if not self.service.runner.recheck_serial():
+        if not self._runner.recheck_serial():
             raise AttemptConflict("There is no open Mac job to look at, or the Mac pilot is off.")
         return "Looking at the Mac again. The job updates by itself when the clip is there."
 
@@ -164,7 +170,7 @@ def start_mac_pilot(app: Any) -> MacPilotDesk | None:
     try:
         from src.app.runtime_stack import build_mac_pilot_desk
 
-        desk = build_mac_pilot_desk(app)
+        desk: MacPilotDesk = build_mac_pilot_desk(app)
         app.mac_pilot_desk = desk
     except Exception:  # noqa: BLE001 - optional feature; the app must still start
         logger.exception("Mac pilot settings are unavailable")
