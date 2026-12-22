@@ -6,11 +6,11 @@ StableNew is a local desktop application for reproducible image and video
 generation. Its authoritative remote is
 `https://github.com/destroyer42/StableNew2.git`; `main` is the default
 long-lived branch, the current release line is v2.6 MVP recovery, and
-`STATUS.md` states current priorities.
+`STATUS.md` states current priorities; its per-area lines are in `docs/status/`.
 
 Current checkout, branch, HEAD, and diff are primary truth and precede
 interpretation from repository-local authorities. The durable authority chain
-is this file and `STATUS.md`, then the relevant `docs/CODEX_MAP.md`, relevant
+is this file, `STATUS.md` and the area file for your work, then the relevant `docs/CODEX_MAP.md`, relevant
 architecture/testing authority, and `docs/roadmap/ROADMAP.md` for sequencing. Historical chats,
 old branches, stale planning files, snapshots, archives, and memory never
 override current repository evidence; use them only for a specific historical
