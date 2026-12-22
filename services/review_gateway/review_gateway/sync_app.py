@@ -254,9 +254,7 @@ def build_sync_app(
         # PHONE-UPDATE-TOGGLE: sync side only, behind the sync secret; no phone route ever changes scopes.
         body = await payload(request, "device_grant")
         scope = "admin" if "admin" in body else "queue"  # the contract allows exactly one
-        change = partial(
-            store.set_device_grant, body["device_id"], scope, body[scope], body["seq"]
-        )
+        change = partial(store.set_device_grant, body["device_id"], scope, body[scope], body["seq"])
         return JSONResponse({"status": await run_in_threadpool(change)})
 
     async def pc_status(request: Request) -> Response:

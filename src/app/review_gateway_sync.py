@@ -782,7 +782,12 @@ class ReviewGatewaySync:
         ledger = self._ledger
         owed = (
             (GRANTS_FEATURE, "admin", ledger.unsent_grants(), ledger.mark_grant_sent),
-            (QUEUE_GRANTS_FEATURE, "queue", ledger.unsent_queue_grants(), ledger.mark_queue_grant_sent),
+            (
+                QUEUE_GRANTS_FEATURE,
+                "queue",
+                ledger.unsent_queue_grants(),
+                ledger.mark_queue_grant_sent,
+            ),
         )
         if not self._features_known:
             return
