@@ -395,15 +395,24 @@ class LearnedSectionSource:
         #: LEARN-PHONE-OPEN: also publish the finish-or-close card's experiments and the closes to undo.
         self._open = open_work
         self._built: tuple[Any, Section | None] = (None, None)
+        #: The evidence view, derived again only when a file or captured setting behind it changed (PC-LEARNED-SLOW).
+        self._view: tuple[str | None, Any] = (None, None)
         self._starts_mark: str | None = None
         self._starts_by_model: dict[str, list[Any] | None] = {}
 
-    def _stamp(self, loop: LearningLoop, favourites: Any) -> str:
+    def _stamp(self, loop: LearningLoop, service: Any) -> str:
+        """Everything the evidence view is derived from. A finished job is not in it: the view reads History only for
+        jobs that are already rated, whose snapshots never change."""
+
+        favourites = service.store.favorites()
+        profiles = getattr(service.store, "root", None)
         paths = [loop.records_path]
         root = loop.experiments_root
         if root is not None and root.is_dir():
             paths.extend(sorted(root.rglob("*.json")))
         paths.extend(sorted(VerdictStore().root.glob("*.json")))  # a probe's rating
+        if profiles is not None and profiles.is_dir():
+            paths.extend(sorted(profiles.rglob("*.json")))  # the profiles and the selected evidence
         if self._open:
             folder = learning.rating_folder(self._context)
             if folder is not None and folder.is_dir():
@@ -416,7 +425,7 @@ class LearnedSectionSource:
             except OSError:
                 continue
             found.append((str(path), stat.st_size, stat.st_mtime_ns))
-        return json.dumps([found, repr(favourites), self._history_mark()])
+        return json.dumps([found, repr(favourites), loop.captured_inputs()])
 
     def _section(self, loop: LearningLoop, view: Any) -> Section:
         decisions = loop.decisions()
@@ -443,10 +452,10 @@ class LearnedSectionSource:
 
         repository = self._context.repository
         try:
-            newest = repository.list_jobs(JobStatus.COMPLETED, limit=1) if repository else []
+            newest = repository.read_job_stamps({JobStatus.COMPLETED}, 1) if repository else []
         except (sqlite3.Error, OSError, ValueError):  # no History: no start pictures are offered
             return ""
-        return f"{newest[0].job_id}" if newest else ""
+        return newest[0][0] if newest else ""
 
     def _starts(self, view: Any) -> dict[str, list[Any]] | None:
         """LEARNED-2: each test card's proven start pictures (``None``: this PC cannot look, the phone keeps what it
@@ -479,11 +488,15 @@ class LearnedSectionSource:
         except ActionRefused:
             return ()
         service = self._context.app.generation_profiles.service
-        stamp = self._stamp(loop, service.store.favorites())
+        inputs = self._stamp(loop, service)
+        stamp = (inputs, self._history_mark())
         if self._built[0] != stamp or self._built[1] is None:
-            view = loop.load()
-            assist_kept.hold(loop.records_path, view.findings)  # for What next?
-            self._built = (stamp, self._section(loop, view))
+            if self._view[0] != inputs:
+                view = loop.load(check_starts=False)
+                assist_kept.hold(loop.records_path, view.findings)  # for What next?
+                self._view = (inputs, view)
+            # A newer finished job only changes which cards have a start picture, and the pictures.
+            self._built = (stamp, self._section(loop, loop.without_start(self._view[1])))
         assert self._built[1] is not None
         return (self._built[1],)
 

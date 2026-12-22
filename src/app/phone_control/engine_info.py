@@ -26,12 +26,14 @@ from datetime import UTC, datetime
 from typing import Any, Final
 
 from src.app.phone_control.plan import Section
+from src.app.phone_control.recent_jobs import RecentJobs
 from src.app.phone_control.sections_engines import Engine, EngineCatalog
 from src.app.phone_control.sections_follow import engine_length, engine_warnings
 from src.learning.clip_review_tallies import CATEGORY_LABELS, build_clip_review_report
 from src.learning.decision_rates import job_facts
 from src.queue.job_model import JobStatus
 from src.review.clip_review import SavedClipRating, read_clip_reviews
+from src.utils.file_cache import FileCache
 from src.video.follow_clip import FollowEngine
 from src.video.make_modes import mode_engine
 from src.video.motion_alignment_support import alignment_support
@@ -66,20 +68,39 @@ def _utc_text(moment: datetime | None) -> str:
     return aware.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+@dataclass(frozen=True)
+class _Clip:
+    """What the sheet needs of one finished job."""
+
+    workflow: str
+    result: Result
+
+
+def _clip(entry: Any) -> _Clip | None:
+    if entry.status not in _FINISHED or not isinstance(entry.snapshot, Mapping):
+        return None
+    at = _utc_text(entry.completed_at or entry.created_at)
+    done = entry.status is JobStatus.COMPLETED
+    return _Clip(job_facts(entry.snapshot).workflow, Result(at, done, entry.job_id))
+
+
+_CLIPS: RecentJobs[_Clip | None] = RecentJobs(_clip)
+_RATINGS = FileCache()
+
+
 def recent_results(entries: Iterable[Any], engine_ids: Iterable[str]) -> dict[str, list[Result]]:
-    """Each engine's latest ``RECENT`` finished clips, newest first, from history entries (newest first)."""
+    """Each engine's latest ``RECENT`` finished clips, newest first, from history entries (newest first), or from
+    what ``_clip`` kept of them."""
 
     wanted = set(engine_ids)
     found: dict[str, list[Result]] = {engine: [] for engine in wanted}
     for entry in entries:
-        if entry.status not in _FINISHED or not isinstance(entry.snapshot, Mapping):
+        clip = entry if entry is None or isinstance(entry, _Clip) else _clip(entry)
+        if clip is None:
             continue
-        workflow = job_facts(entry.snapshot).workflow
-        results = found.get(workflow)
-        if results is None or len(results) >= RECENT:
-            continue
-        at = _utc_text(entry.completed_at or entry.created_at)
-        results.append(Result(at, entry.status is JobStatus.COMPLETED, entry.job_id))
+        results = found.get(clip.workflow)
+        if results is not None and len(results) < RECENT:
+            results.append(clip.result)
     return found
 
 
@@ -89,11 +110,16 @@ def _rated_by_job(records_path: Any) -> dict[str, SavedClipRating]:
 
     if records_path is None:
         return {}
+    # The records file is large; it is parsed again only when it changed. The result is shared: read only.
+    return _RATINGS.read(records_path, lambda: _read_ratings(records_path)) or {}
+
+
+def _read_ratings(records_path: Any) -> dict[str, SavedClipRating] | None:
     try:
         rows = read_clip_reviews(records_path).values()
     except OSError:
         log.warning("Clip ratings could not be read for the engine sheet", exc_info=True)
-        return {}
+        return None  # not kept: the next build tries again
     by_job: dict[str, SavedClipRating] = {}
     for row in rows:
         if not row.job_id or not row.categories:
@@ -213,6 +239,8 @@ def _finished_jobs(repository: Any) -> list[Any]:
     if lister is None:
         return []
     try:
+        if hasattr(repository, "read_job_stamps"):  # only new or rewritten jobs are read in full
+            return _CLIPS.read(repository, set(_FINISHED), SCANNED)
         return list(lister(statuses=set(_FINISHED), limit=SCANNED))
     except Exception:  # noqa: BLE001 - the history is the PC's own file; what it cannot say is left out
         log.warning("The job history could not be read for the engine sheet", exc_info=True)
