@@ -22,7 +22,14 @@ def publish(gateway) -> None:
         "packs",
         {
             "packs": [
-                {"id": ident, "label": name, "digest": DIGEST, "row_count": 1, "pages": 1, "rows": rows}
+                {
+                    "id": ident,
+                    "label": name,
+                    "digest": DIGEST,
+                    "row_count": 1,
+                    "pages": 1,
+                    "rows": rows,
+                }
                 for ident, name in PACKS
             ]
         },

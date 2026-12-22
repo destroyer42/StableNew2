@@ -217,7 +217,10 @@ def test_refresh_prompt_packs_rediscovers_new_json_packs(tmp_path):
 
         assert panel._current_pack_names == ["alpha", "beta"]
         rows = panel.pack_listbox.get(0, "end")  # a row may also carry its mark for the model
-        assert [name in row for name, row in zip(("alpha", "beta"), rows, strict=True)] == [True, True]
+        assert [name in row for name, row in zip(("alpha", "beta"), rows, strict=True)] == [
+            True,
+            True,
+        ]
     finally:
         root.destroy()
 
