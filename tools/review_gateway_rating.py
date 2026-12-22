@@ -36,8 +36,8 @@ from src.app.review_gateway_ratings import default_rating_folder
 from src.video.video_eval_rating_task import (
     SCHEMA,
     OutcomeRefused,
-    _arm_map,
     RatingSpecError,
+    _arm_map,
     load_rating_specs,
     register_rating_task,
     validate_spec,
