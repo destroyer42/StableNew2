@@ -7,6 +7,46 @@ from src.generation_profiles.evidence_catalog import Claim, EvidenceCatalog, Evi
 REVIEWED = "2026-10-27"
 HF = "https://huggingface.co/"
 
+#: Few-step checkpoints, keyed by the file's SHA-256: (key, family, sha256, source, settings, author's words).
+#: Ordinary settings (30 steps, CFG 7) over-cook them; each gets its author's sampler, steps and CFG.
+FEW_STEP_EXACT_RECIPES = (
+    (
+        "realvisxl_v50_lightning",
+        "sdxl",
+        "fabcadd9330dcc4f9702063428d40b9d4d07168d8acefc819b8d1d9db466b3ec",
+        "https://civitai.com/api/v1/models/139562",
+        {"sampler_name": "DPM++ SDE", "scheduler": "Karras", "steps": 5, "cfg_scale": 1.5},
+        "Author (RealVisXL V5.0 Lightning, version 798204): 'Use Lightning models with DPM++ SDE Karras / "
+        "DPM++ SDE sampler, 4-6 steps and CFG Scale 1-2'.",
+    ),
+    (
+        "realistic_vision_v51_hyper",
+        "sd1",
+        "f47e942ad4c30d863ad7f53cb60145ffcd2118845dfa705ce8bd6b42e90c4a13",
+        "https://civitai.com/api/v1/models/4201",
+        {"sampler_name": "DPM++ SDE", "scheduler": "Karras", "steps": 6, "cfg_scale": 2.0},
+        "Author (Realistic Vision V5.1 Hyper, version 501240): 'Sampler = DPM SDE++ Karras or another / "
+        "4-6+ steps', 'CFG Scale = 1.5-2.0 (the lower the value, the more mutations, but the less contrast)'.",
+    ),
+)
+
+
+def _few_step_exact_records() -> list[EvidenceRecord]:
+    return [
+        EvidenceRecord(
+            key,
+            "checkpoint",
+            family,
+            "exact",
+            tuple(
+                Claim(field, value, "exact_publisher", source, "2026-12-22", note, "high")
+                for field, value in settings.items()
+            ),
+            sha256=sha256,
+        )
+        for key, family, sha256, source, settings, note in FEW_STEP_EXACT_RECIPES
+    ]
+
 
 def _record(
     key: str,
@@ -144,6 +184,7 @@ def baseline_catalog() -> EvidenceCatalog:
                 },
             )
         )
+    records.extend(_few_step_exact_records())
     # These are projections of immutable executable authorities, never competing defaults.
     from src.generation_profiles.research import _klein, _zimage, _zimage_bf16
 
