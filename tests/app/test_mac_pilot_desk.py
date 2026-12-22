@@ -11,8 +11,8 @@ import pytest
 from src.app.runtime_stack import build_queue_stack
 from src.controller.app_controller_services.stopping_display import StoppingDisplay
 from src.controller.job_service import JobService
-from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.pipeline_controller_services import queue_commands
+from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.pipeline.pipeline_runner import PipelineRunner
 from src.queue.job_model import JobStatus
 from src.queue.job_repository import JobRepository
