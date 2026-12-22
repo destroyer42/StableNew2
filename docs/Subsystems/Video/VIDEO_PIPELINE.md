@@ -173,9 +173,9 @@ frames-only explicit; Open/Reveal exact file. Experiment clock separate; Movie C
 ### 4.5 Managed Comfy runtime
 
 Installation contract: base 0.38.0/Python 3.13 GIL/Torch 2.14+cu130, separate from app 3.14 and versioned workflow runtime
-copies; bootstrap/verifier/constraints pin it. Loopback, no pinned memory/auto-launch; custom nodes owned-only/hash-allowed,
-no arbitrary packs. Settings select install, base command distinct from effective argv. Process manager alone launches
-on free endpoint, owns contained kill-on-close child, waits >=180 s cold (working launch: until 60 s idle, max 900 s)/end on exit. External retains configured bounds,
+copies; bootstrap/verifier/constraints pin it. Loopback, no pinned memory/auto-launch; custom nodes owned-only/hash-allowed.
+Settings select install, base command distinct from effective argv. Process manager alone launches
+on free endpoint, owns contained kill-on-close child, waits >=180 s cold (<=900 s while working)/end on exit. External retains configured bounds,
 never adopted/stopped/restarted; health is not ownership. Typed HTTP distinguishes unavailable/refusal/malformed/unknown.
 Non-idempotent prompt POST never retries; unknown means possibly running. Cancel before dispatch sends nothing; afterward
 interrupt only acknowledged running ID/delete only pending ID, log errors without replacing cancellation. Poll wakes on
