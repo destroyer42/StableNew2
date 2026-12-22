@@ -40,6 +40,8 @@ def admit(phone, gateway, action: str, title: str) -> None:
     gateway.acknowledge(
         confirmed["record_id"], receipt={"job_ids": ["a" * 32], "action_summary": shown}
     )
+    # The waiting sheet has a Close too; closed there, the phone never reads the answer. The last sheet has no steps.
+    expect(hook(phone, "flow.steps")).to_have_count(0, timeout=15_000)
     hook(phone, "flow.close").click()
     wait_for(lambda: actions(gateway, "confirm") == [], what="the answered confirm", page=phone)
 
