@@ -56,8 +56,8 @@ def probe_clip(path: str | Path) -> ClipStreams | None:
             check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        found = json.loads(completed.stdout) if completed.returncode == 0 else None
-        streams = list(found["streams"]) if found else []
+        found = json.loads(completed.stdout) if completed.returncode == 0 else {}
+        streams = list(found.get("streams") or [])
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         return None
     video = next((s for s in streams if s.get("codec_type") == "video"), None)
