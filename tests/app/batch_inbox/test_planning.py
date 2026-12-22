@@ -278,6 +278,41 @@ def test_a_workflow_whose_files_cannot_be_known_is_let_through_and_says_so(
     assert said in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("loader", "right", "wrong"),
+    [("UNETLoader.unet_name", "diffusion_models", "loras"), ("VAELoader.vae_name", "vae", "loras")],
+)
+def test_a_file_in_another_model_folder_than_its_loader_reads_is_named(
+    inbox, tmp_path, loader, right, wrong
+) -> None:
+    folders = {kind: [tmp_path / kind] for kind in (right, wrong)}
+    for roots in folders.values():
+        roots[0].mkdir()
+    (folders[wrong][0] / "a.safetensors").write_bytes(b"a")
+    builder = _declaring("a.safetensors")
+    builder.spec.dependency_specs[0].version_hint = loader
+    planner = VideoWorkflowPlanner(builder, model_folders=lambda spec: folders)
+    batch = parsed(inbox)
+
+    with pytest.raises(BatchRejected) as refused:
+        planner.plan(batch, 0, batch.intents[0])
+
+    assert f"a.safetensors (models/{right}) - it lies in another model folder" in (
+        refused.value.detail
+    )
+    (folders[right][0] / "a.safetensors").write_bytes(b"a")
+    assert missing_workflow_models(builder.spec, folders) == ()
+
+
+def test_the_folder_of_every_declared_model_file_of_every_workflow_is_known() -> None:
+    registry = build_default_workflow_registry()
+    for workflow_id in registry.list_workflow_ids():
+        for version in registry.list_versions(workflow_id):
+            spec = registry.get(workflow_id, version, allow_experimental=True)
+            for note in missing_workflow_models(spec, {}):
+                assert "(models/" in note, (workflow_id, version, note)
+
+
 def test_every_registered_video_workflow_declares_files_to_check() -> None:
     registry = build_default_workflow_registry()
     for workflow_id in registry.list_workflow_ids():

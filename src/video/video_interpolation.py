@@ -31,12 +31,15 @@ from src.video.rife_runtime import (
     default_rife_multiplier,
     get_rife_multiplier_validation_error,
 )
+from src.video.setting_block import SettingBlock
 from src.video.svd_config import SVDConfig
 from src.video.svd_errors import SVDExportError, SVDPostprocessError
 from src.video.svd_postprocess import SVDPostprocessRunner, validate_svd_postprocess_config
 from src.video.video_export import export_image_sequence_video, export_video_mp4
 
 RIFE_METHOD = "rife"
+#: The names an ``interpolation`` block is read by (:class:`SettingBlock`).
+INTERPOLATION_SETTINGS = ("enabled", "multiplier", "method", "executable_path", "model_dir")
 DECODE_TIMEOUT_SECONDS = 600.0
 # Bound the decoded clip held in memory: the smoothed clip is up to 4x this many frames.
 MAX_SOURCE_FRAMES = 400
@@ -85,7 +88,10 @@ def normalize_interpolation_request(value: Any) -> VideoInterpolationRequest | N
     runtime resolves is not checked here (owner: warn and run): without one the clip is kept unsmoothed.
     """
 
-    if not isinstance(value, Mapping) or not bool(value.get("enabled")):
+    if not isinstance(value, Mapping):
+        return None
+    value = SettingBlock(value, INTERPOLATION_SETTINGS)
+    if not bool(value.get("enabled")):
         return None
     raw_multiplier = value.get("multiplier")
     multiplier: int | None = None
