@@ -53,6 +53,20 @@ def test_the_default_is_forge_and_nothing_is_written_when_unchanged(tmp_path, tk
     dialog.master.destroy()
 
 
+def test_automatic_is_offered_saved_and_reopened(tmp_path, tk_root):
+    manager = _manager(tmp_path)
+    dialog = _dialog(tk_root, manager)
+    dialog.set_image_backend("automatic")
+    assert dialog._validate(dialog.collect_values())
+    assert manager.update_settings(dialog.collect_values())
+    dialog.master.destroy()
+
+    reopened = _dialog(tk_root, _manager(tmp_path))
+    assert reopened.selected_image_backend() == "automatic"
+    assert "image_backend_default" not in reopened.collect_values()
+    reopened.master.destroy()
+
+
 def test_choosing_comfyui_persists_through_the_config_manager_and_reopens_selected(
     tmp_path, tk_root
 ):

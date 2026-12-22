@@ -39,11 +39,18 @@ LEGACY_MISSING_IMAGE_BACKEND_ID = A1111_IMAGE_BACKEND_ID
 
 #: The persisted setting (PR-IMG-COMFY-381) that picks the still-image backend NEW work defaults to. It is separate from
 #: ``webui_runtime_identity`` (which names the WebUI process slot and needs a restart): ``webui`` (also blank/absent) follows
-#: that identity, today's behavior; ``comfyui`` makes StableNew's managed ComfyUI the default for new work.
+#: that identity, today's behavior; ``comfyui`` makes StableNew's managed ComfyUI the default for new work. ``automatic``
+#: (COMFY-CHOOSER) picks per job while it is compiled (``src/pipeline/image_engine_choice.py``); it is a setting only, never
+#: an engine identity, and everything that asks for one default engine gets the WebUI identity.
 IMAGE_BACKEND_DEFAULT_SETTING = "image_backend_default"
 IMAGE_BACKEND_DEFAULT_WEBUI = "webui"
 IMAGE_BACKEND_DEFAULT_COMFYUI = "comfyui"
-IMAGE_BACKEND_DEFAULT_CHOICES = (IMAGE_BACKEND_DEFAULT_WEBUI, IMAGE_BACKEND_DEFAULT_COMFYUI)
+IMAGE_BACKEND_DEFAULT_AUTOMATIC = "automatic"
+IMAGE_BACKEND_DEFAULT_CHOICES = (
+    IMAGE_BACKEND_DEFAULT_WEBUI,
+    IMAGE_BACKEND_DEFAULT_COMFYUI,
+    IMAGE_BACKEND_DEFAULT_AUTOMATIC,
+)
 
 
 def normalize_image_backend_default(value: Any) -> str:

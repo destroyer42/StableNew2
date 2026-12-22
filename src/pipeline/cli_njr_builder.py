@@ -13,6 +13,7 @@ from src.pipeline.config_contract_v26 import (
     extract_adaptive_refinement_intent,
     extract_secondary_motion_intent,
 )
+from src.pipeline.image_engine_choice import names_image_engine
 from src.pipeline.job_models_v2 import (
     ImageWorkloadSpec,
     NJRProvenance,
@@ -148,5 +149,6 @@ def build_cli_njr(
         ),
         policy_state=PolicyState.EFFECTIVE,
         requested_config=deepcopy(config),
+        engine_unnamed=not names_image_engine(config.get("backend_options")),
     )
     return compile_njr(draft)

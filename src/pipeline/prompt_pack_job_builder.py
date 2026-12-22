@@ -819,6 +819,7 @@ class PromptPackNormalizedJobBuilder:
                     # and runs the exact-profile check once.
                     policy_state=PolicyState.EFFECTIVE,
                     checks=(CompileCheck.PROFILE_NJR,),
+                    engine_unnamed=True,  # a pack names no picture engine (``derive_backend_options``)
                     # What the pack and settings stated, so a sampling lock reports what it replaced or dropped.
                     requested_config={
                         **prepared.source_config,

@@ -32,6 +32,7 @@ from src.image_backends.image_backend_types import normalize_image_backend_optio
 from src.image_backends.model_policy_warnings import zimage_img2img_warning
 from src.pipeline.animatediff_retirement import ANIMATEDIFF_STAGE, AnimateDiffRetiredError
 from src.pipeline.artifact_contract import extract_artifact_paths
+from src.pipeline.image_engine_choice import names_image_engine
 from src.pipeline.job_models_v2 import (
     ImageWorkloadSpec,
     LearningJobContext,
@@ -368,6 +369,7 @@ class ReprocessJobBuilder:
                 provenance=NJRProvenance(metadata=metadata, learning_context=learning_context),
                 policy_state=PolicyState.EFFECTIVE,
                 checks=(),
+                engine_unnamed=not names_image_engine(config.get("backend_options")),
             )
         )
         if (
