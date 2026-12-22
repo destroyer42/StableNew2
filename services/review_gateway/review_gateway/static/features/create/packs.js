@@ -9,6 +9,8 @@ import { checkName, optionsLine, stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
+import { keptValues, modelLines, modelSettings } from "./packmodel.js";
+import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf } from "./packfit.js";
 import { MAX_JOBS, askRun, queueLater } from "./run.js";
 import { unitFields, unitWords, unitsParam } from "./units.js";
 import { rowCount, variationFields } from "./variations.js";
@@ -40,35 +42,6 @@ export function packsCard() {
     count,
     open: () => (location.hash = "#/create/packs"),
   };
-}
-
-// PMF-1: the marks the PC worked out for each model family (section pack_fit), in the design's order. None from an
-// older PC or gateway: the list is then names only, as before.
-const MARKS = ["written_for_it", "converted", "not_checked", "cannot_run"];
-const MARK_TITLES = { written_for_it: "Written for it", converted: "Converted", not_checked: "Not checked", cannot_run: "Cannot run" };
-const LEFT_OUT = { negative: ["negative prompt", "negative prompts"], loras: ["LoRA", "LoRAs"], embeddings: ["embedding", "embeddings"], weights: ["word weights", "word weights"] };
-const MODEL_KEY = "stablenew.packs.model";
-const fitBody = () => section("pack_fit")?.body || null;
-export function leftOutText(items) {
-  return (items || []).map(({ what, count }) => {
-    const [one, many] = LEFT_OUT[what] || [what, what];
-    return what === "negative" || what === "weights" ? one : `${count} ${count === 1 ? one : many}`;
-  }).join(", ");
-}
-export function fitLine(fit) {
-  if (!fit) return "";
-  if (fit.mark === "cannot_run") return fit.reasons?.length ? fit.reasons[0] : "";
-  return fit.left_out?.length ? `leaves out ${leftOutText(fit.left_out)}` : "";
-}
-function chosenModel(models) {
-  let saved = "";
-  try { saved = localStorage.getItem(MODEL_KEY) || ""; } catch { saved = ""; }
-  return models.some((model) => model.id === saved) || saved === "none" ? saved : models[0]?.id || "none";
-}
-// The pack's mark for the model, when the PC worked one out for this version of the pack.
-function fitOf(body, pack, model) {
-  const found = body?.packs?.find((entry) => entry.id === pack.id);
-  return found && found.digest === pack.digest ? found.fits?.[model] || null : null;
 }
 
 // #/create/packs: model first, then every pack the PC offers in the groups of the chosen model, with a filter when
@@ -336,17 +309,22 @@ export async function showPack(id, view) {
   if (!pack) return view.alive() && show("Run a pack", true, el("p", { class: "muted", text: "The PC does not offer this pack now." }));
   const pages = Array.from({ length: pack.pages }, (_, index) => (index ? `pack/${id}/${index + 1}` : `pack/${id}`));
   await Promise.all(pages.map((name) => refreshSection(name)));
+  try { await refreshSection("pack_settings"); } catch { /* an older gateway: the whole list, as before */ }
   const away = await pcAway();
   if (!view.alive()) return;
   draw(pack, rowsOf(pack), stateOf(pack), away);
 }
 
 function draw(pack, rows, state, away) {
-  const descriptors = settingsFor("run_pack");
+  const all = settingsFor("run_pack");
+  const models = Object.entries(section("pack_settings")?.body?.models || {}).map(([id]) => ({ id }));
+  const fit = modelSettings(all, section("pack_settings")?.body, models.length ? chosenModel(models) : "none");
+  const descriptors = fit.descriptors;
+  const kept = keptValues(state.values, fit);
   const meta = metaOf(pack);
   const adjust = settingFields(descriptors, state.values, {
     changed: () => {
-      if (adjust) state.values = adjust.read();
+      if (adjust) state.values = { ...kept, ...adjust.read() };
       changed();
     },
     context: { action: "run_pack" },
@@ -388,7 +366,7 @@ function draw(pack, rows, state, away) {
       el("button", { type: "button", text: "No rows", onclick: pick(false) }),
     ]),
     el("div", { class: "pack-rows" }, rows.map((row) => rowNode(pack, row, state, changed, redraw))),
-    adjust ? el("div", { class: "pack-settings" }, [adjust.node, options]) : null,
+    adjust ? el("div", { class: "pack-settings" }, [...modelLines(all, fit, kept), adjust.node, options]) : null,
     count,
     away ? el("p", { class: "muted", text: t("flow.away") }) : null,
     error,

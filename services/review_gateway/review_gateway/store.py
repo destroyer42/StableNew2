@@ -1441,25 +1441,27 @@ class Store:
         self.events.changed.notify()  # its live update streams look again, and end
         return True
 
-    def set_device_grant(self, device_id: str, admin: bool, seq: int) -> str:
-        """PHONE-UPDATE-TOGGLE: the PC's change of one phone's update (``admin``) scope. Only a change newer than the
-        last one applied counts (``stale`` otherwise), and a revoked phone gets nothing (``revoked``)."""
+    def set_device_grant(self, device_id: str, scope: str, allowed: bool, seq: int) -> str:
+        """PHONE-UPDATE-TOGGLE: the PC's change of one phone's ``admin`` (update) or ``queue`` scope. Only a change
+        newer than the last one applied to that scope counts (``stale`` otherwise), and a revoked phone gets nothing
+        (``revoked``)."""
 
+        column = {"admin": "grant_seq", "queue": "queue_seq"}[scope]
         with self.write() as db:
             row = db.execute(
-                "SELECT scopes, revoked_at, grant_seq FROM device WHERE device_id = ?", (device_id,)
+                f"SELECT scopes, revoked_at, {column} FROM device WHERE device_id = ?", (device_id,)
             ).fetchone()
             if row is None:
                 return "unknown_device"
             if row["revoked_at"] is not None:
                 return "revoked"
-            if seq <= int(row["grant_seq"]):
+            if seq <= int(row[column]):
                 return "stale"
-            scopes = [scope for scope in json.loads(row["scopes"]) if scope != "admin"]
-            if admin:
-                scopes.append("admin")
+            scopes = [held for held in json.loads(row["scopes"]) if held != scope]
+            if allowed:
+                scopes.append(scope)
             db.execute(
-                "UPDATE device SET scopes = ?, grant_seq = ? WHERE device_id = ? AND revoked_at IS NULL",
+                f"UPDATE device SET scopes = ?, {column} = ? WHERE device_id = ? AND revoked_at IS NULL",
                 (json.dumps(scopes), seq, device_id),
             )
         self.events.changed.notify()  # open screens look again
@@ -1735,6 +1737,9 @@ def _migrate(db: sqlite3.Connection) -> None:
     # PHONE-UPDATE-TOGGLE: the seq of the last update grant change the PC sent (0: none; the pairing's scopes hold).
     if "grant_seq" not in device_columns:
         db.execute("ALTER TABLE device ADD COLUMN grant_seq INTEGER NOT NULL DEFAULT 0")
+    # PHONE-QUEUE-TOGGLE-GATEWAY: the same for queue grant changes.
+    if "queue_seq" not in device_columns:
+        db.execute("ALTER TABLE device ADD COLUMN queue_seq INTEGER NOT NULL DEFAULT 0")
     item_columns = {row[1] for row in db.execute("PRAGMA table_info(item)")}
     # NAME-INFO: what "More info" shows; items published before it have none.
     if "info" not in item_columns:

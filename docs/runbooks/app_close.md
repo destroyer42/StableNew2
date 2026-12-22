@@ -12,3 +12,6 @@ GUI-thread call; the exit runs 0.5 s after the answer "closing", because it stop
 A paused queue **stays paused across a restart** (saved as `queue_paused`; test
 `test_a_paused_queue_is_still_paused_after_a_restart`). Order for a GPU test: `pause`, `wait-idle --running-only`,
 `close --timeout 120`, the work, start the app (`Start-Process ...launch_stablenew.bat`; there is no start command), `resume`.
+
+Started from a program that ends its children (Claude): the launcher starts the app outside its Windows job
+(`scripts/start_outside_job.ps1`). `Start route: inside` in the log: it could not, and ends with that program.

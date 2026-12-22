@@ -11,6 +11,8 @@ export const settings =
     "left_note": "Keep, Delete, the buttons between them and Undo change sides. Swipes stay the same.",
     "vibrate": "Vibrate on a decision", "vibrate_note": "Also when you pick a picture with a long press.",
     "on": "On", "off": "Off",
+    "keepers": "Try: pick the keepers",
+    "keepers_note": "Variations of one prompt open four to a screen. Tap the ones to keep.",
     "autoplay": "Clips start by themselves",
     "autoplay_note": "When off, tap a clip to play it.",
     "saver": "Data saver",

@@ -61,6 +61,8 @@ class RuntimeResult:
     exit_code: int | None = None
     #: Raw runtime output for the operator's "Show runtime detail" control; in memory only (see ``RuntimeDetail``).
     detail: RuntimeDetail | None = field(default=None, repr=False, compare=False)
+    #: The exact version the remote worker reported for this call; empty when it was not accepted or not asked.
+    runtime_version: str = ""
 
 
 #: ``llama-completion`` ends a generation that stopped on an end-of-generation token with this line on stdout

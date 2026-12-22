@@ -53,3 +53,7 @@ export function setLeftHanded(on) {
 
 export const vibrates = () => readSetting(VIBRATE, true) !== false;
 export const setVibrates = (on) => writeSetting(VIBRATE, on);
+
+// PHONE-UX-31: variations of one prompt open together to pick the ones to keep (features/keepers). Off until chosen.
+export const picksKeepers = () => readSetting("rg.pref.keepers", false) === true;
+export const setPicksKeepers = (on) => writeSetting("rg.pref.keepers", on);

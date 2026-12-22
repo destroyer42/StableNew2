@@ -143,7 +143,13 @@ class LearningLoop:
     def _snapshots(self, job_ids: Sequence[str]) -> Mapping[str, Mapping[str, Any]]:
         if not self._has_repository():
             return {}
-        return JobRepository.read_snapshots_for_jobs(self._repository, job_ids)  # type: ignore[arg-type]
+        seen = self._seen
+        if seen is None:
+            return JobRepository.read_snapshots_for_jobs(self._repository, job_ids)  # type: ignore[arg-type]
+        missing = [job for job in job_ids if job not in seen]
+        if missing:
+            seen.update(JobRepository.read_snapshots_for_jobs(self._repository, missing))  # type: ignore[arg-type]
+        return {job: seen[job] for job in job_ids if job in seen}
 
     def _created(self, job_ids: Sequence[str]) -> Mapping[str, str]:
         if not self._has_repository():
@@ -340,11 +346,35 @@ class LearningLoop:
             text += f" {len(result.skipped)} could not be closed: {result.skipped[0][1]}"
         return text
 
-    def load(self) -> LoopView:
+    #: The snapshots already read during one ``load`` (the digest, the stage picks and the journal ask again).
+    _seen: dict[str, Mapping[str, Any]] | None = None
+
+    def load(self, *, check_starts: bool = True) -> LoopView:
+        """``check_starts=False``: the model-level test cards are left in, for a caller that keeps this view and
+        applies ``without_start`` to it, because the start pictures change far more often than the evidence."""
+
+        self._seen = {}
+        try:
+            view = self._load()
+        finally:
+            self._seen = None
+        return self.without_start(view) if check_starts else view
+
+    def without_start(self, view: LoopView) -> LoopView:
+        """LEARNED-3: ``view`` without the model-level test cards the PC has no proven start picture for."""
+
+        offered = self._without_start(view.proposals)
+        return replace(view, proposals=offered, no_start=len(view.proposals) - len(offered))
+
+    def captured_inputs(self) -> str:
+        """What ``capture`` read from the GUI, as text: it changes when the next ``load`` could differ."""
+
+        return repr((getattr(self, "_captured", None), getattr(self, "_planning", None)))
+
+    def _load(self) -> LoopView:
         digest = self._digest()
         decisions = acts.read_decisions(self._records)
         shown = acts.visible_proposals(digest.proposals, decisions, self._open_tests(decisions))
-        offered = self._without_start(shown)
         journal = load_journal(
             decisions,
             load_profile=self._profiles.store.load,
@@ -354,13 +384,12 @@ class LearningLoop:
         )
         aside = acts.put_aside(digest.proposals, decisions)
         return LoopView(
-            offered,
+            shown,
             len(aside),
             journal,
             digest.problems,
             digest.findings,
             testing=len(acts.visible_proposals(digest.proposals, decisions)) - len(shown),
-            no_start=len(shown) - len(offered),
         )
 
     def restore_hidden(self, *, channel: str = acts.CHANNEL_DESKTOP, receipt: str = "") -> str:

@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import urllib.request
@@ -353,8 +354,8 @@ def serve(args: argparse.Namespace, stdin=None, stdout=None) -> int:
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("command", choices=["serve"])
-    p.add_argument("--channel", required=True)
+    p.add_argument("command", choices=["serve", "forced"])
+    p.add_argument("--channel", default="")
     p.add_argument("--comfy-root", required=True)
     p.add_argument("--comfy-port", type=int, required=True)
     p.add_argument("--reserve-bytes", type=int, required=True)
@@ -363,8 +364,25 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
+def forced(args: argparse.Namespace, original: str) -> argparse.Namespace:
+    """The key line's forced command: the PC may only ask for exactly this helper setup.
+
+    sshd ignores the command the PC sent and passes it in SSH_ORIGINAL_COMMAND. Only its channel
+    name is used; any other difference from the key line ends the connection.
+    """
+    asked = parser().parse_args(shlex.split(original)[2:])
+    if {**vars(asked), "channel": ""} != {**vars(args), "command": "serve", "channel": ""}:
+        raise HelperError("The PC asked for something the key line does not allow")
+    return asked
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    if args.command == "forced":
+        try:
+            args = forced(args, os.environ.get("SSH_ORIGINAL_COMMAND", ""))
+        except (HelperError, ValueError):
+            return 2
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", args.channel) or args.reserve_bytes < 0:
         return 2
     return serve(args)

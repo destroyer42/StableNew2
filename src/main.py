@@ -44,6 +44,7 @@ from .app_factory import build_v2_app
 from .controller.job_service_outage import arm_runtime_handoff
 from .utils import setup_logging
 from .utils.file_access_log_v2_5_2025_11_26 import FileAccessLogger
+from .utils.start_outside_job import log_start_route
 from .utils.startup_timing import log_startup_timings
 from .video.comfy_process_manager import get_global_comfy_process_manager
 
@@ -707,6 +708,7 @@ def main() -> None:
         _install_file_access_hooks(file_access_logger)
 
     logging.info("Starting StableNew V2 GUI (MainWindowV2)")
+    log_start_route()
     # APP-SINGLE: the first thing that can refuse is the single-instance lock, before any lookup, queue, runner,
     # persistence worker or gateway publisher exists.
     single_instance_lock = SingleInstanceLock()
@@ -812,6 +814,11 @@ def main() -> None:
     from src.app.runtime_stack import start_batch_inbox
 
     start_batch_inbox(app_controller)
+
+    # VIDEO-ADAPT-150I: the Mac pilot is off by default; off builds no connector and contacts nothing.
+    from src.services.mac_pilot_desk import start_mac_pilot
+
+    start_mac_pilot(app_controller)
 
     # QUEUE-API: a local, token-protected endpoint so sessions on this PC can check idle, pause, resume and reorder.
     from src.app.queue_control_api import start_queue_control

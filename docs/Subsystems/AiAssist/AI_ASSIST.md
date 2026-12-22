@@ -267,7 +267,7 @@ Smart Review visual Preview (D28; the worker's automatic look at new pictures is
 - **D26.** Local keeps its pinned CPU subprocess, attestation and containment. Remote uses bounded Ollama POSTs.
   Cancellation closes the client and drops late results. The operator owns SSH and remote processes.
 - **D27.** CT 110 trusts the operator's strict SSH forward at `http://127.0.0.1:11435`. Loopback cannot authenticate peers.
-  Check Ollama `0.40.16`, supported tag and approved manifest before sending. Use full digest with `:local`.
+  Check Ollama `0.40.x`, supported tag and approved manifest before sending. Use full digest with `:local`.
   Disclose transfer and unqualified Preview. Keep only short diagnostics, with worker content logging disabled.
 - **Mac pilot** (`mac_preview.py`, offline only). With Remote Preview on, desktop consent covers one displayed synthetic
   fixture and approved Mac profile. No authored inputs, pictures, phone, background, retry, fallback or persistence.
