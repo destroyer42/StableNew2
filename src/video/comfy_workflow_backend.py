@@ -120,6 +120,7 @@ from src.video.wan_helper_loras import (
     unlisted_helper_files,
     verified_record,
 )
+from src.video.comfy_stall import PromptStallWatch, prompt_state
 from src.video.workflow_asset_integrity import configured_asset_issues
 from src.video.workflow_catalog_wan_animate2 import is_cache_version
 from src.video.workflow_compiler import WorkflowCompiler
@@ -418,20 +419,6 @@ def _queue_membership(queue: Any, prompt_id: str) -> str | None:
             if isinstance(item, (list, tuple)) and len(item) > 1 and str(item[1]) == prompt_id:
                 return state
     return None
-
-
-def _prompt_is_live(client: Any, prompt_id: str) -> bool:
-    """True only when the Comfy server itself still lists the prompt as running or pending.
-
-    A merely responsive endpoint is not evidence of execution: a prompt that is in neither the
-    live queue nor the history is not alive, and an unreachable server raises or times out.
-    """
-
-    try:
-        queue = client.get_queue()
-    except Exception:
-        return False
-    return _queue_membership(queue, prompt_id) is not None
 
 
 def _history_entry_from_payload(
@@ -1827,14 +1814,25 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         started = time.monotonic()
         bound = timeout if timeout is not None else self._history_timeout
         deadline = started + bound
-        last_report: float | None = None
         phase_shown = False
+        last_look: float | None = None
+        stall = PromptStallWatch(bound)
         retry = HistoryPollRetry("Comfy workflow", prompt_id)
 
         def check_cancelled() -> None:
             if _is_cancelled(cancel_token):
                 self._cancel_prompt(client, prompt_id)
                 raise CancellationError(f"Comfy workflow cancelled (prompt_id '{prompt_id}')")
+
+        def fail_if_stuck(reason: str | None) -> None:
+            if reason is None:
+                return
+            # The same exception type as the full limit, so every later step treats it as that timeout.
+            self._cancel_prompt(client, prompt_id)
+            raise TimeoutError(
+                f"Gave up on Comfy workflow prompt_id '{prompt_id}' after "
+                f"{time.monotonic() - started:.0f} s: {reason}"
+            )
 
         def pause(seconds: float) -> None:
             delay = max(0.0, min(seconds, deadline - time.monotonic()))
@@ -1854,6 +1852,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     raise ComfyProcessExited(
                         f"ComfyUI exited while running prompt_id '{prompt_id}'"
                     ) from exc
+                stall.unanswered()
                 pause(retry.record(exc, time.monotonic()))
                 check_cancelled()
                 continue
@@ -1876,17 +1875,19 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             # Drained on every poll; only what is shown: history above stays the authority.
             phase = progress.poll() if progress is not None else None
             now = time.monotonic()
-            if (
-                report_liveness is not None
-                and (last_report is None or now - last_report >= _LIVENESS_REPORT_INTERVAL_S)
-                and (
-                    (entry is not None and _history_nonterminal(entry))
-                    or _prompt_is_live(client, prompt_id)
-                )
-            ):
-                last_report = now
-                phase_shown = phase_shown or bool(phase and phase.label)
-                report_liveness(now - started, phase)
+            if last_look is None or now - last_look >= _LIVENESS_REPORT_INTERVAL_S:
+                last_look = now
+                if entry is not None and _history_nonterminal(entry):
+                    state = "running"
+                else:
+                    state = prompt_state(client, prompt_id, _queue_membership)
+                    if entry is not None and state == "missing":
+                        state = "unknown"  # the history still knows it
+                if report_liveness is not None and state in ("running", "pending"):
+                    phase_shown = phase_shown or bool(phase and phase.label)
+                    report_liveness(now - started, phase)
+                fail_if_stuck(stall.saw_state(state, now))
+            fail_if_stuck(stall.saw_step(progress.sampling_step() if progress is not None else None, now))
             pause(self._history_poll_interval)
             check_cancelled()
         raise TimeoutError(

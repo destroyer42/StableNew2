@@ -16,7 +16,8 @@ import pytest
 from src.controller.app_controller import AppController
 from src.services.watchdog_system_v2 import SystemWatchdogV2
 from src.video import ComfyWorkflowVideoBackend
-from src.video.comfy_workflow_backend import _LIVENESS_REPORT_INTERVAL_S, _prompt_is_live
+from src.video.comfy_stall import prompt_state
+from src.video.comfy_workflow_backend import _LIVENESS_REPORT_INTERVAL_S, _queue_membership
 
 PROMPT_ID = "prompt-1"
 OWNER_JOB = "job-1"
@@ -224,6 +225,9 @@ def test_frozen_or_unconfirmed_comfy_execution_still_stalls_and_fails_within_bou
         harness.wait(comfy, timeout=300.0)
 
     assert harness.emissions == []
+    if mode == "vanished":  # COMFY-VIDEO-STALL: ComfyUI no longer lists it, so the wait ends before the watchdog
+        assert clock.elapsed < SystemWatchdogV2.RUNNER_STALL_S
+        return
     assert harness.stall_ticks
     assert SystemWatchdogV2.RUNNER_STALL_S < harness.stall_ticks[0] <= 93.0
     assert clock.elapsed <= 300.0 + 1.0
@@ -312,12 +316,16 @@ def test_prompt_liveness_needs_the_server_to_list_the_prompt() -> None:
     pending = {"queue_running": [], "queue_pending": [[4, PROMPT_ID, {}, {}, []]]}
     other = {"queue_running": [[3, "someone-else", {}, {}, []]], "queue_pending": []}
 
-    assert _prompt_is_live(_Client(running), PROMPT_ID)
-    assert _prompt_is_live(_Client(pending), PROMPT_ID)
-    assert not _prompt_is_live(_Client(other), PROMPT_ID)
-    assert not _prompt_is_live(_Client({}), PROMPT_ID)
-    assert not _prompt_is_live(_Client(["not", "a", "mapping"]), PROMPT_ID)
-    assert not _prompt_is_live(_Client(ConnectionError("down")), PROMPT_ID)
+    def state(queue: Any) -> str:
+        return prompt_state(_Client(queue), PROMPT_ID, _queue_membership)
+
+    assert state(running) == "running"
+    assert state(pending) == "pending"
+    assert state(other) == "missing"
+    # No usable answer proves nothing, neither that the prompt lives nor that it is gone.
+    assert state({}) == "unknown"
+    assert state(["not", "a", "mapping"]) == "unknown"
+    assert state(ConnectionError("down")) == "unknown"
 
 
 def test_a_failing_status_path_cannot_break_a_healthy_generation_wait(monkeypatch) -> None:
