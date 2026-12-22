@@ -647,7 +647,7 @@ def _control_target(control: str, value: Any) -> tuple[dict[str, Any], ItemRef |
     named = body[kind]
     if kind == "job":
         _text(named, _JOB_ID)
-    elif kind == "proposal" or named is not None or control == "recipe_delete":
+    elif kind == "proposal" or named is not None or control in {"recipe_delete", "recipe_extras"}:
         _text(named, RECIPE_ID)  # a recipe being saved for the first time has no id yet
     return body, None
 

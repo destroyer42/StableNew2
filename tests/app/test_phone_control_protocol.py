@@ -42,6 +42,16 @@ EXAMPLES = {
         },
     ),
     "recipe_delete": ({"recipe": "custom-soft"}, {"step": "prepare"}),
+    "recipe_extras": (
+        {"recipe": "custom-soft"},
+        {
+            "step": "queue",
+            "revision": 2,
+            "positive": "golden light",
+            "loras": [{"name": "detail", "strength": 0.6}],
+            "favorite": True,
+        },
+    ),
     "recipe_order": (
         {"recipe": None},
         {"step": "queue", "order": ["custom-soft", "clip-0123456789ab"], "order_revision": 0},
@@ -203,6 +213,7 @@ def test_a_confirm_names_only_its_prepare_and_a_queue_op_may_repeat_its_op():
         ("run_pack", {"pack": "../x", "digest": "c" * 64}, None),
         ("recipe_save", {"recipe": "a/b"}, None),
         ("recipe_delete", {"recipe": None}, None),
+        ("recipe_extras", {"recipe": None}, None),
         ("learning_experiment", PACK, None),
         ("queue_op", {"job": "C:\\x"}, None),
         ("assist", {}, None),

@@ -391,7 +391,8 @@ class PipelineController(CorePipelineController):
                 return [njr]
             if request.pack_entries:
                 source = "pack_bundle"
-                njrs = self._build_njrs_from_pack_bundle(list(request.pack_entries), request.global_policy)
+                entries = list(request.pack_entries)
+                njrs = self._build_njrs_from_pack_bundle(entries, request.global_policy)
                 if njrs:
                     _logger.debug(
                         "Built %d preview jobs from %d prompt pack entries",
