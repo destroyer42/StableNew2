@@ -13,8 +13,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Collection, Iterator, Mapping
-from dataclasses import replace
+from collections.abc import Callable, Collection, Iterator, Mapping
 from typing import Any, NamedTuple
 
 from src.image_backends.image_backend_types import (
@@ -43,6 +42,13 @@ ENGINE_CHOICE_KEY = "image_engine_choice"
 
 #: The feature every enabled stage uses: the plain stage itself.
 BASE = "base"
+
+
+class EngineChoice(NamedTuple):
+    """The real engine picked for a job (a backend id, never "automatic") and the plain-word reason."""
+
+    engine: str
+    reason: str
 
 
 class ProvenFeature(NamedTuple):
@@ -229,18 +235,6 @@ def _words(stage: str, feature: str) -> str:
     return _FEATURE_WORDS.get(feature, feature.replace("_", " "))
 
 
-def _stamped(record: NormalizedJobRecord, engine: str, reason: str) -> NormalizedJobRecord:
-    options = thaw_json(record.workload.backend_options)
-    options["image"] = {**(options.get("image") or {}), "backend_id": engine}
-    metadata = thaw_json(record.provenance.metadata)
-    metadata[ENGINE_CHOICE_KEY] = {"mode": "automatic", "engine": engine, "reason": reason}
-    return replace(
-        record,
-        workload=replace(record.workload, backend_options=options),
-        provenance=replace(record.provenance, metadata=metadata),
-    )
-
-
 def _comfy_refusal(record: NormalizedJobRecord) -> str | None:
     """Why ComfyUI itself would refuse this listed job (its own offline admission check), or ``None``."""
 
@@ -250,32 +244,43 @@ def _comfy_refusal(record: NormalizedJobRecord) -> str | None:
         ComfyImageBackend().validate_njr_intent(
             record, [stage.stage_type for stage in record.stages if stage.enabled]
         )
-    except (ValueError, RuntimeError, LookupError, OSError) as exc:  # a refusal, or a file it could not read
+    except (
+        ValueError,
+        RuntimeError,
+        LookupError,
+        OSError,
+    ) as exc:  # a refusal, or a file it could not read
         logger.info("Automatic engine: ComfyUI cannot take the job: %s", exc)
         return str(exc) or type(exc).__name__
     return None
 
 
-def with_automatic_engine(
-    record: NormalizedJobRecord, *, proven: Collection[ProvenFeature] | None = None
-) -> NormalizedJobRecord:
-    """The record stamped with the engine Automatic picks for it, and the reason. Not a picture job: unchanged."""
+def choose_image_engine(
+    record: NormalizedJobRecord,
+    *,
+    stamp: Callable[[NormalizedJobRecord, EngineChoice], NormalizedJobRecord],
+    proven: Collection[ProvenFeature] | None = None,
+) -> EngineChoice | None:
+    """The engine Automatic picks for this record, and why; ``None`` when it is not a picture job.
+
+    ``stamp`` is the compiler core's own step (only the core rebuilds a record); ComfyUI checks the job as it would run.
+    """
 
     if record.workload_kind is not WorkloadKind.IMAGE:
-        return record
+        return None
     listed = PROVEN_ON_COMFYUI if proven is None else proven
     engine = resolve_image_backend_id(thaw_json(record.workload.backend_options))
     model = record.base_model
     if required_backend_for_model(model) or engine not in {*_ENGINE_WORDS, COMFY_IMAGE_BACKEND_ID}:
         name = "ComfyUI" if engine == COMFY_IMAGE_BACKEND_ID else engine
-        return _stamped(record, engine, f"This model runs only on {name}.")
+        return EngineChoice(engine, f"This model runs only on {name}.")
     webui = engine if engine in _ENGINE_WORDS else configured_webui_image_backend_id()
     label = _ENGINE_WORDS.get(webui, webui)
     if (record.workload.backend_options.get("image") or {}).get("model_profile"):
-        return _stamped(record, webui, f"This model file runs only on {label}.")
+        return EngineChoice(webui, f"This model file runs only on {label}.")
     family = resolve_model_policy(model, family_lookup=RegistryFamilyLookup()).family
     if not family or family == FAMILY_UNKNOWN:
-        return _stamped(record, webui, f"{label}, because the model type is not known.")
+        return EngineChoice(webui, f"{label}, because the model type is not known.")
     missing = [
         _words(stage, feature)
         for stage, feature in features_used(record)
@@ -283,28 +288,28 @@ def with_automatic_engine(
     ]
     if missing:
         names = ", ".join(dict.fromkeys(missing))
-        return _stamped(
-            record,
+        return EngineChoice(
             webui,
             f"{label}, because this is not proven on ComfyUI yet for this model type: {names}.",
         )
-    candidate = _stamped(
-        record, COMFY_IMAGE_BACKEND_ID, "ComfyUI, because everything this job uses is proven there."
+    comfy = EngineChoice(
+        COMFY_IMAGE_BACKEND_ID, "ComfyUI, because everything this job uses is proven there."
     )
-    refusal = _comfy_refusal(candidate)
+    refusal = _comfy_refusal(stamp(record, comfy))
     if refusal is not None:
-        return _stamped(record, webui, f"{label}, because ComfyUI cannot take this job: {refusal}")
-    return candidate
+        return EngineChoice(webui, f"{label}, because ComfyUI cannot take this job: {refusal}")
+    return comfy
 
 
 __all__ = [
     "BASE",
     "ENGINE_CHOICE_KEY",
+    "EngineChoice",
     "PROVEN_ON_COMFYUI",
     "ProvenFeature",
+    "choose_image_engine",
     "features_used",
     "image_engine_is_automatic",
     "names_image_engine",
     "recorded_engine_choice",
-    "with_automatic_engine",
 ]

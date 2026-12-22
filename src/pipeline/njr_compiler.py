@@ -13,7 +13,7 @@ handle or configuration manager.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from enum import Enum
@@ -40,10 +40,13 @@ from src.pipeline.adetailer_profiles import compile_adetailer
 from src.pipeline.config_contract_v26 import canonicalize_intent_config
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
 from src.pipeline.image_engine_choice import (
+    ENGINE_CHOICE_KEY,
+    EngineChoice,
+    ProvenFeature,
+    choose_image_engine,
     image_engine_is_automatic,
     names_image_engine,
     recorded_engine_choice,
-    with_automatic_engine,
 )
 from src.pipeline.job_models_v2 import (
     CURRENT_NJR_SCHEMA_VERSION,
@@ -357,6 +360,29 @@ def _with_sampling_lock(
     )
 
 
+def _with_engine(record: NormalizedJobRecord, choice: EngineChoice) -> NormalizedJobRecord:
+    """``record`` stamped with its real picture engine and the saved reason."""
+
+    options = thaw_json(record.workload.backend_options)
+    options["image"] = {**(options.get("image") or {}), "backend_id": choice.engine}
+    metadata = thaw_json(record.provenance.metadata)
+    metadata[ENGINE_CHOICE_KEY] = {"mode": "automatic", **choice._asdict()}
+    return replace(
+        record,
+        workload=replace(record.workload, backend_options=options),
+        provenance=replace(record.provenance, metadata=metadata),
+    )
+
+
+def with_automatic_engine(
+    record: NormalizedJobRecord, *, proven: Collection[ProvenFeature] | None = None
+) -> NormalizedJobRecord:
+    """The record stamped with the engine "Automatic" picks for it. Not a picture job: unchanged."""
+
+    choice = choose_image_engine(record, stamp=_with_engine, proven=proven)
+    return record if choice is None else _with_engine(record, choice)
+
+
 def _with_prompt_warnings(record: NormalizedJobRecord) -> NormalizedJobRecord:
     """Attach the Preview warnings the record's own model, prompt and values call for (never a block).
 
@@ -435,4 +461,5 @@ __all__ = [
     "mint_job_id",
     "prepare_image_config",
     "reprocess_source_kind",
+    "with_automatic_engine",
 ]

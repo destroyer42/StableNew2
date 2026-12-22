@@ -25,11 +25,10 @@ from src.pipeline.image_engine_choice import (
     ENGINE_CHOICE_KEY,
     PROVEN_ON_COMFYUI,
     ProvenFeature,
-    with_automatic_engine,
 )
 from src.pipeline.job_builder_v2 import JobBuilderV2
 from src.pipeline.job_models_v2 import NormalizedJobRecord
-from src.pipeline.njr_compiler import NjrDerivation, derive_njr
+from src.pipeline.njr_compiler import NjrDerivation, derive_njr, with_automatic_engine
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from tests.helpers.njr_factory import make_pipeline_njr, make_stage_config
 from tests.pipeline.test_animatediff_retirement import _builder, _entry
