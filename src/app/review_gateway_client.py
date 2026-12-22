@@ -13,7 +13,8 @@ import hmac
 import http.client
 import socket
 import ssl
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from threading import Lock
@@ -60,6 +61,7 @@ ROUTES = {
     "catalog_section": "/sync/v1/catalog-sections/{name}",
     "open_timings": "/sync/v1/open-timings",
     "motion_media": "/sync/v1/motion/{sha256}",
+    "upload": "/sync/v1/uploads/{upload_id}",
 }
 #: The gateway's refusal codes for a deploy request (DEPLOY-2) that the operator tool explains.
 DEPLOY_REFUSALS = frozenset({"remote_deploy_disabled", "deploy_pending"})
@@ -67,6 +69,8 @@ CONNECT_TIMEOUT = 5.0
 IO_TIMEOUT = 15.0
 UPLOAD_TIMEOUT = 120.0
 _SMALL_RESPONSE = 64 * 1024
+#: A phone's file is read in blocks of this size.
+DOWNLOAD_BLOCK = 1024 * 1024
 #: Where a phone image's bytes came from (PHONE-FAST gate).
 OPEN_SOURCES = ("network", "cache", "prefetch", "unknown")
 #: Twice what the gateway keeps: a reply that never ends is not followed forever.
@@ -95,6 +99,10 @@ class GatewayConflict(GatewayError):
 
 class GatewayRejected(GatewayError):
     """The gateway refused a body (422): for example a file that changed between hashing and upload."""
+
+
+class SinkFailed(Exception):
+    """A download could not be written on this PC."""
 
 
 ITEM_STATES = frozenset({"ready", "incomplete", "purged"})
@@ -131,6 +139,17 @@ class Transport(Protocol):
         timeout: float,
         limit: int,
     ) -> Response: ...
+
+    def download(
+        self,
+        path: str,
+        sink: BinaryIO,
+        *,
+        headers: Mapping[str, str],
+        timeout: float,
+        limit: int,
+        cancelled: Callable[[], bool],
+    ) -> int: ...
 
 
 def check_pin(der: bytes | None, fingerprint: str) -> None:
@@ -184,6 +203,52 @@ class PinnedHttpsTransport:
         timeout: float,
         limit: int,
     ) -> Response:
+        with self._answer(method, path, headers, body, timeout) as response:
+            data = response.read(limit + 1) if method != "HEAD" else b""
+            if len(data) > limit:
+                raise GatewayError("response_too_large")
+            return Response(response.status, data)
+
+    def download(
+        self,
+        path: str,
+        sink: BinaryIO,
+        *,
+        headers: Mapping[str, str],
+        timeout: float,
+        limit: int,
+        cancelled: Callable[[], bool],
+    ) -> int:
+        """GET ``path`` into ``sink``, one block in memory at a time; returns the status. Only a 200 is written.
+        A failing ``sink`` raises ``SinkFailed``: a full disk is not the gateway's fault."""
+
+        with self._answer("GET", path, headers, None, timeout) as response:
+            if response.status != 200:
+                return response.status
+            held = 0
+            while block := response.read(DOWNLOAD_BLOCK):
+                if cancelled():
+                    raise GatewayUnavailable("cancelled")
+                held += len(block)
+                if held > limit:
+                    raise GatewayError("response_too_large")
+                try:
+                    sink.write(block)
+                except OSError as error:
+                    raise SinkFailed from error
+            return 200
+
+    @contextmanager
+    def _answer(
+        self,
+        method: str,
+        path: str,
+        headers: Mapping[str, str],
+        body: bytes | BinaryIO | None,
+        timeout: float,
+    ) -> Iterator[http.client.HTTPResponse]:
+        """The reply to one request on its own pinned connection."""
+
         connection = http.client.HTTPSConnection(
             self._host, self._port, timeout=CONNECT_TIMEOUT, context=self._context
         )
@@ -202,11 +267,7 @@ class PinnedHttpsTransport:
                     raise GatewayUnavailable("gateway_unreachable")
             sock.settimeout(timeout)
             connection.request(method, path, body=body, headers=dict(headers))
-            response = connection.getresponse()
-            data = response.read(limit + 1) if method != "HEAD" else b""
-            if len(data) > limit:
-                raise GatewayError("response_too_large")
-            return Response(response.status, data)
+            yield connection.getresponse()
         except (OSError, http.client.HTTPException) as error:
             raise GatewayUnavailable("gateway_unreachable") from error
         finally:
@@ -322,6 +383,25 @@ class GatewayClient:
         if response.status == 422:
             raise GatewayRejected("gateway_rejected_media")
         self._require(response, 200, 201)
+
+    def download_upload(
+        self, upload_id: str, sink: BinaryIO, size: int, cancelled: Callable[[], bool]
+    ) -> bool:
+        """PHONE-UPLOAD: the bytes of a finished upload into ``sink``; ``False`` when the gateway has it no more."""
+
+        status = self._transport.download(
+            ROUTES["upload"].format(upload_id=upload_id),
+            sink,
+            headers={"Authorization": f"Bearer {self._secret}"},
+            timeout=IO_TIMEOUT,
+            limit=size,
+            cancelled=cancelled,
+        )
+        if status in (401, 403):
+            raise GatewayUnauthorized("gateway_refused_secret")
+        if status not in (200, 404):
+            raise GatewayError(f"gateway_status_{status}")
+        return status == 200
 
     def withdraw_items(self, library_ids: Sequence[str]) -> bool:
         """PHONE-FAST: stop showing these items; ``False`` when the gateway did not accept the request."""

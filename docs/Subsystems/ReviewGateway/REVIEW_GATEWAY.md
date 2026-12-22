@@ -2655,5 +2655,6 @@ only set each `settings.motion`. Tests: `test_batch_motion_lines.py`. **Not veri
 offset (409 says what is held), finish, cancel. Finish checks digest and structure, then writes one `file_upload` record;
 the PC reads `/sync/v1/uploads/<id>`. Its answer, a cancel or a revocation deletes the file; else 24 hours unfinished or
 7 days unanswered (`request_expired`). Caps: `upload_store.py`. Off until the PC publishes section `uploads`. Stored
-unencrypted; logs hold 8 characters of the id, a size and a code. Tests: `test_phone_uploads.py`. **Not built:** the PC's
-fetch (it answers `control_unavailable`), the phone page. **Not verified:** a phone, a live gateway.
+unencrypted; logs hold 8 characters of the id, a size and a code. Tests: `test_phone_uploads.py`. **PC**
+(`phone_control/file_upload.py`): its own thread fetches and checks; the applier files (`phone_uploads/`, or the Motion
+Library) and answers. Tests: `test_phone_file_upload.py`. **Not built:** the page. **Not verified:** a phone, live.
