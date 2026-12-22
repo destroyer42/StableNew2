@@ -237,6 +237,7 @@ def build_media_column(tab: Any, right: ttk.Frame) -> None:
             "on_library_changed": tab._refresh_motion_library,
             "continue_in_storyboard": tab._continue_output_in_storyboard,
             "continue_clip": lambda output: tab.open_continue(output.job_id),
+            "continue_clips": tab.open_continue_many,
             "rerun_with_tweaks": lambda output: tab.open_rerun(output.job_id),
         },
     )
