@@ -1852,7 +1852,6 @@ class MainWindowV2:
         dialog.title("Engine Settings")
         dialog.transient(self.root)
 
-        status = getattr(self.app_state, "webui_state", None)
         # What is actually running (the active manager's identity); the dialog compares the selection to it.
         running_identity = getattr(
             getattr(self, "webui_process_manager", None), "runtime_identity", None
@@ -1860,7 +1859,7 @@ class MainWindowV2:
         panel = EngineSettingsDialog(
             dialog,
             config_manager=config_manager,
-            status_text=status,
+            status_text=getattr(self.app_state, "webui_state", None),
             running_runtime_identity=running_identity
             if isinstance(running_identity, str)
             else None,
