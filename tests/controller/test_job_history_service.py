@@ -1,4 +1,7 @@
 from src.controller.job_history_service import JobHistoryService
+from src.controller.pipeline_controller_services.history_handoff_service import (
+    HistoryHandoffService,
+)
 from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
@@ -106,6 +109,35 @@ def test_history_service_keeps_unknown_legacy_entries_visible_in_sfw(tmp_path):
     detail = service.get_job("legacy-unknown", visibility_mode="sfw")
     assert detail is not None
     assert detail.positive_preview == "portrait study"
+
+
+def test_history_shows_a_failed_job_as_failed_and_its_replay_queues_one_new_job(tmp_path):
+    store = JobRepository(tmp_path / "jobs.sqlite3")
+    queue = JobQueue(repository=store)
+    service = JobHistoryService(queue, store)
+    job = make_queue_job("broke", positive_prompt="a red boat")
+    queue.submit(job)
+    queue.mark_running(job.job_id)
+    queue.mark_failed(job.job_id, "out of video memory")
+
+    [shown] = service.list_recent_jobs()
+    detail = service.get_job("broke")
+    for view in (shown, detail):
+        assert view.status == JobStatus.FAILED.value
+        assert view.last_error == "out of video memory"
+
+    submitted = []
+    queued = HistoryHandoffService().replay_job_from_history(
+        job_id="broke",
+        history_service=service,
+        submit_normalized_jobs=lambda records, **_: submitted.extend(records) or len(records),
+    )
+
+    assert queued == 1
+    [replay] = submitted
+    assert replay.job_id != "broke"
+    assert replay.positive_prompt == "a red boat"
+    assert service.get_job("broke").status == JobStatus.FAILED.value
 
 
 # ---------------------------------------------------------------------------

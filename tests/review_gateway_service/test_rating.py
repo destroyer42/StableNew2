@@ -385,3 +385,26 @@ def test_the_rating_page_is_served_and_never_writes_markup(rig: Rig) -> None:
     script = rig.phone.get(stylesheet[1] + "/features/rating/rating.js").text
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(", script)
     assert SCHEMA_VERSION not in script
+
+
+def test_the_pc_gets_the_notes_and_a_resent_submit_tells_the_truth_after_a_refusal(
+    rig: Rig,
+) -> None:
+    samples.publish(rig, samples.pair_task())
+    paired(rig)
+    finish_pairs(rig)
+    values = {"motion": "B", "stable": "A"}
+    assert answer(rig, "demo-pairs", "p01", values, notes="left hand melts").status_code == 200
+
+    first = submit(rig).json()
+    [sent] = pending(rig)
+    assert (sent["answers"][0]["values"], sent["answers"][0]["notes"]) == (values, "left hand melts")
+
+    rig.sync.post(
+        "/sync/v1/rating-acknowledgements",
+        json=samples.acknowledgement(first["submission_id"], "refused", reason_code="already_rated"),
+    )
+
+    # A late resend of the same request must not report the refused ratings as still on their way.
+    assert submit(rig).json() == {"submission_id": first["submission_id"], "state": "refused"}
+    assert pending(rig) == []

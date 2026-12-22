@@ -9,7 +9,7 @@ import pytest
 
 from src.pipeline.cli_njr_builder import build_cli_njr
 from src.queue.job_history_store import INTERRUPTED_RESTART_ACTION_REQUIRED
-from src.queue.job_model import Job, JobStatus, RetryAttempt, StageCheckpoint
+from src.queue.job_model import Job, JobPriority, JobStatus, RetryAttempt, StageCheckpoint
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from src.queue.single_node_runner import SingleNodeJobRunner
@@ -456,3 +456,26 @@ def test_legacy_row_without_worker_id_still_loads(tmp_path: Path) -> None:
         entry = restarted.get_job("legacy")
         assert model is not None and model.worker_id is None
         assert entry is not None and entry.worker_id is None
+
+
+def test_after_a_restart_waiting_jobs_run_once_and_in_turn_without_the_interrupted_one(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "jobs.sqlite3"
+    repository = JobRepository(path)
+    queue = JobQueue(repository=repository)
+    queue.submit(_job("interrupted"))
+    queue.mark_running("interrupted")
+    queue.submit(_job("waiting"))
+    urgent = _job("urgent")
+    urgent.priority = JobPriority.HIGH
+    queue.submit(urgent)
+    repository.close()
+
+    restarted = JobQueue(repository=JobRepository(path))
+    restarted.submit(_job("added-later"))
+    dispatched: list[str] = []
+    while (job := restarted.claim_next_job()) is not None:
+        dispatched.append(job.job_id)
+        restarted.mark_completed(job.job_id)
+    assert dispatched == ["urgent", "waiting", "added-later"]
