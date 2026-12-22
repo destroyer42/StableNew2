@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from src.state.content_visibility import ContentVisibilityMode, normalize_content_visibility_mode
-from src.utils.explicit_terms import EXPLICIT_PATTERN as _EXPLICIT_PATTERN
 
 CONTENT_VISIBILITY_SCHEMA = "stablenew.content-visibility.v1"
 CONTENT_RATING_SFW = "sfw"
@@ -15,6 +15,35 @@ CONTENT_RATING_NSFW = "nsfw"
 CONTENT_RATING_UNKNOWN = "unknown"
 REDACTED_TEXT = "[Hidden in SFW mode]"
 
+_EXPLICIT_TERMS = {
+    "adult",
+    "areola",
+    "boob",
+    "boobs",
+    "breast",
+    "breasts",
+    "cum",
+    "dick",
+    "explicit",
+    "genital",
+    "genitals",
+    "lingerie",
+    "naked",
+    "nsfw",
+    "nude",
+    "nudity",
+    "penis",
+    "porn",
+    "pussy",
+    "sex",
+    "sexual",
+    "topless",
+    "vagina",
+}
+_EXPLICIT_PATTERN = re.compile(
+    r"\b(" + "|".join(sorted(re.escape(term) for term in _EXPLICIT_TERMS)) + r")\b",
+    re.IGNORECASE,
+)
 _TEXT_KEYS = (
     "name",
     "label",

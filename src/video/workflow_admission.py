@@ -5,7 +5,6 @@ from typing import Any
 
 from src.video.clip_finishing import FINISHING_KEY
 from src.video.comfy_finishing_passes import RELAYVSR_PASS, requested_passes, require_frozen_pass
-from src.video.ltx25_content_guard import ltx25_content_problem
 from src.video.seedvr2_upscale import require_frozen_upscale
 from src.video.video_admission_contract import require_video_admission_contract
 from src.video.video_execution_resolver import effective_workflow_identity
@@ -27,8 +26,6 @@ def require_workflow_admission(record: Any, *, serial: bool = False) -> None:
     stage = record.config.get("video_workflow") or {}
     if not stage or "video_workflow" not in record.stage_chain_labels:
         return
-    if problem := ltx25_content_problem(record):
-        raise ValueError(f"{problem} Nothing was queued.")
     registry = build_default_workflow_registry()
     workflow_id, workflow_version = effective_workflow_identity(stage)
     try:

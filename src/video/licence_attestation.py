@@ -3,8 +3,8 @@
 LTX-2.5's license includes a use policy that bans sexually explicit content. The owner accepted that once, for every
 job: no surface asks or warns at Queue. The acceptance is recorded here, in one place, and the job builder freezes it
 into each LTX-2.5 job's provenance (``provenance.metadata["licence_attestation"]``), which Replay keeps and the clip
-manifest copies. Jobs queued under the earlier per-job confirmation keep their own record. Keeping explicit requests
-off the engine is ``src/video/ltx25_content_guard.py``'s job, not this record's.
+manifest copies. Jobs queued under the earlier per-job confirmation keep their own record. Nothing
+looks at the source, the prompt or the output.
 
 Declared here by workflow id, outside the catalog specs, so that a published spec stays unchanged and every version of
 the workflow is covered.

@@ -149,13 +149,12 @@ def test_unbound_arms_are_left_out_with_the_reason() -> None:
     assert set(build.skipped) == set(plan_mod.arms_of(plan_mod.load_plan(), "inbox"))
 
 
-def test_ltx_intent_would_be_refused_by_the_validator(plan: dict[str, Any]) -> None:
+def test_the_validator_takes_an_ltx_intent(plan: dict[str, Any]) -> None:
     build = inbox_mod.build_batch(plan, "ltx-check")
     build.batch["intents"] = [
         {**build.batch["intents"][0], "workflow": "ltx25_distilled_i2v_v1", "version": "1.2.0"}
     ]
-    with pytest.raises(BatchRejected):
-        inbox_mod.validate(build.batch)
+    inbox_mod.validate(build.batch)
 
 
 def test_write_is_atomic_and_job_ids_are_exact(plan: dict[str, Any], tmp_path: Path) -> None:

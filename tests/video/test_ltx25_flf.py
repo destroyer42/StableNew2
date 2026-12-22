@@ -17,14 +17,13 @@ from PIL import Image
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.video_workflow_controller import VideoWorkflowController
 from src.pipeline.njr_core_v26 import thaw_json
-from src.pipeline.policy_warnings import CODE_VIDEO_EXPERIMENTAL, CODE_VIDEO_LICENCE_RESTRICTION
+from src.pipeline.policy_warnings import CODE_VIDEO_EXPERIMENTAL
 from src.video import make_modes as mm
 from src.video import workflow_picker as picker
 from src.video.licence_attestation import (
     LTX25_ATTESTATION_TEXT,
-    attestation_record,
     declared_attestation,
-    with_attestation,
+    recorded_attestation,
 )
 from src.video.motion_rerun import intent_snapshot, rerun_form_state
 from src.video.video_backend_types import VideoExecutionRequest
@@ -290,22 +289,23 @@ def test_the_picker_tier_is_default_but_never_recommended() -> None:
 # --- the licence attestation ---------------------------------------------------------------------
 
 
-def test_the_licence_attestation_is_declared_and_warned() -> None:
+def test_the_licence_attestation_is_declared_and_not_warned_at_queue() -> None:
     declared = declared_attestation(LTX25_FLF_ID)
     assert declared is not None and declared.text == LTX25_ATTESTATION_TEXT
     codes = {w.code for w in accepted_workflow_warnings(build_ltx25_flf_spec(), opted_in=True)}
-    assert codes == {CODE_VIDEO_EXPERIMENTAL, CODE_VIDEO_LICENCE_RESTRICTION}
+    assert codes == {CODE_VIDEO_EXPERIMENTAL}  # accepted once, not at every Queue
 
 
-def test_queueing_needs_the_attestation_and_a_record_satisfies_it(builder, tmp_path) -> None:
+def test_queueing_asks_nothing_and_the_job_carries_the_standing_acceptance(
+    builder, tmp_path
+) -> None:
     source = _image(tmp_path / "start.png", (576, 1024))
     end = _image(tmp_path / "end.png", (576, 1024), "maroon")
     _frozen, built = _build(builder, source, _form(end))
-    with pytest.raises(ValueError, match="not sexually explicit"):
-        require_workflow_admission(built.njr)
-    declared = declared_attestation(LTX25_FLF_ID)
-    attested = with_attestation(built.njr, attestation_record(declared))
-    require_workflow_admission(attested)
+
+    require_workflow_admission(built.njr)
+
+    assert recorded_attestation(built.njr.extra_metadata)["basis"] == "standing"
 
 
 # --- the frozen job ------------------------------------------------------------------------------

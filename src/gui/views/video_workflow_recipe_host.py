@@ -430,9 +430,7 @@ class VideoRecipeHost:
         if applied is None or applied.mode != self._tab.current_task():
             return {}
         edited = edited_keys(applied.baseline, self.snapshot_values())
-        return {
-            RECIPE_FIELD: recipe_record(applied.recipe_id, applied.revision, edited, applied.name)
-        }
+        return {RECIPE_FIELD: recipe_record(applied.recipe_id, applied.revision, edited)}
 
     def applied_id(self) -> str:
         return "" if self._applied is None else self._applied.recipe_id

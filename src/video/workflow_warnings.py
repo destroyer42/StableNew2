@@ -42,10 +42,6 @@ from src.video.workflow_source_preparation import discarded_fraction, resolve_de
 CODE_VIDEO_SIZE_NOT_RUN = "video_size_not_run"
 #: LIMITS-VIDEO: the clip is longer than any that has been run on this workflow (warn, then run).
 CODE_VIDEO_LENGTH_NOT_RUN = "video_length_not_run"
-LTX25_LICENCE_FIX = (
-    "LTX-2.5 is for non-explicit clips only: StableNew refuses a job whose prompt, LoRA or recipe name has an "
-    "explicit word. It does not look at pictures; choose another engine for anything explicit."
-)
 #: What the approved full-picture A14B workflow measured at its sizes (VID-FRAME, 81 frames), quoted in the warning.
 _FULL_PICTURE_PEAK_VRAM = "10.2 GB of the 12 GB card"
 DEFAULT_WHY = "It has not been promoted for production use, so its output can vary and it has no qualification record."
@@ -93,12 +89,7 @@ def licence_workflow_warning(spec: Any) -> PolicyWarning | None:
         subject=workflow_subject(spec),
         title=str(declared.get("title") or ""),
         why=str(declared.get("why") or ""),
-        fix=(
-            # The published spec's text predates the admission check, so it is corrected here.
-            LTX25_LICENCE_FIX
-            if declared_attestation(spec.workflow_id) is not None
-            else str(declared.get("fix") or "")
-        ),
+        fix=str(declared.get("fix") or ""),
         source_gate="workflow_catalog.licence",
     )
 

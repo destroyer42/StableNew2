@@ -207,9 +207,8 @@ def test_a_workflow_that_cannot_do_it_refuses_the_batch(
         _from_inbox(inbox, tmp_path, workflow, {**BASE, **fields})
 
 
-def test_ltx25_is_still_refused_whatever_the_fields(inbox) -> None:
-    with pytest.raises(BatchRejected, match="licence"):
-        _intent(inbox, LTX, {**BASE, "seedvr2": {}})
+def test_ltx25_needs_no_licence_confirmation(inbox) -> None:
+    assert _intent(inbox, LTX, {**BASE}).intents
 
 
 def test_a_warning_the_field_raises_still_waits_for_the_owners_ok(inbox, tmp_path) -> None:
