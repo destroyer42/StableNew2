@@ -169,7 +169,7 @@ class SidebarPackFit:
         stamp = (stat.st_mtime_ns, stat.st_size)
         known = self._packs.get(str(path))
         if known is None or known[0] != stamp:
-            known = (stamp, read_pack(PromptPackInfo(summary.name, path, None)))
+            known = (stamp, read_pack(PromptPackInfo(summary.name, path, "")))
             self._packs[str(path)] = known
         return known[1]
 

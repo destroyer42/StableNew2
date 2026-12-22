@@ -64,7 +64,7 @@ def phone_marks(folder, names, model: str) -> dict[str, dict]:
     models = [(policy.family, policy, model)]
     found = {}
     for name in names:
-        pack = read_pack(PromptPackInfo(name, folder / f"{name}.json", None))
+        pack = read_pack(PromptPackInfo(name, folder / f"{name}.json", ""))
         found[name] = pack_fit.pack_fits(pack, models, configured_image_backend_id(), None)[
             policy.family
         ]
