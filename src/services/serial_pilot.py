@@ -204,7 +204,16 @@ def settle_serial(
             pilot.recover(queue, job.job_id, stopping)
         else:
             pilot.execute(queue, job, stopping)
-    except Exception:  # noqa: BLE001 - the ownership boundary contains every failure
+    except (
+        OSError,
+        RuntimeError,
+        ValueError,
+        TypeError,
+        EOFError,
+        LookupError,
+        AttributeError,
+        sqlite3.Error,
+    ):
         # Do not include remote text, paths or payloads in the log or History.
         if not recovery and not owns_serial_attempt(queue.repository, job.job_id):
             queue.publish_result(
