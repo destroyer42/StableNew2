@@ -231,11 +231,8 @@ class WebUIResourceService(BaseWebUIResourceService):
     def _fetch_samplers(self) -> list[str]:
         if self.client is None:  # filesystem-only mode: samplers are API-only
             return []
-        try:
-            names = self._normalize_sampler_names(self.client.get_samplers() or [])
-        except Exception as exc:  # noqa: BLE001 - keep the last answer
-            self._log_refresh_failure("samplers", exc, self.saved_lists.names("samplers"))
-            names = []
+        # A failure reaches ``refresh_all``, which keeps the saved list too.
+        names = self._normalize_sampler_names(self.client.get_samplers() or [])
         if names:
             self.saved_lists.save("samplers", names)
             return names

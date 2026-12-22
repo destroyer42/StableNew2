@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import threading
 from pathlib import Path
 from typing import Any
+
+from src.utils.atomic_io import atomic_write_json
 
 logger = logging.getLogger(__name__)
 
@@ -48,11 +49,8 @@ class SavedModelLists:
             if data.get(key) == entries:
                 return
             data.update({"version": _VERSION, "root": self._root, key: entries})
-            temporary = self._path.with_name(f"{self._path.name}.{os.getpid()}.tmp")
             try:
-                self._path.parent.mkdir(parents=True, exist_ok=True)
-                temporary.write_text(json.dumps(data), encoding="utf-8")
-                os.replace(temporary, self._path)
+                atomic_write_json(self._path, data)
             except (OSError, TypeError, ValueError) as error:
                 logger.warning("The %s list could not be saved (%s)", key, type(error).__name__)
 
