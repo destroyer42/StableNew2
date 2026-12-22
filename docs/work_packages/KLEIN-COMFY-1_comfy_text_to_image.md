@@ -2,7 +2,8 @@
 
 Status: open
 
-Code is in the PR; the parity sitting has not run.
+The code is merged. The parity sitting was rated on 2026-12-21: the same on 8 of 8 pairs, so Comfy passed; Forge stays the default
+(`docs/roadmap/ROADMAP.md`, KLEIN-COMFY-PARITY).
 
 FLUX.2 Klein 4B FP8 ran only on Forge. This adds the same locked recipe on the managed ComfyUI, beside Forge, so later
 packages can add negative prompts (NAG) and a face-detail pass. Forge stays the default and the fallback. The Comfy

@@ -29,7 +29,7 @@
     },
     {
       "id": "HOLD-COMFY-STILL-IMAGE",
-      "reason": "Forge-vs-Comfy still-image qualification is offline only. Owner decision 2026-11-18: in scope, through a Comfy still-image backend package (architectural, design first) that also carries Qwen image. No Comfy image backend exists yet, so the hold stays.",
+      "reason": "Forge-vs-Comfy still-image qualification is incomplete. Owner decision 2026-11-18: in scope, through a Comfy still-image backend package (architectural, design first) that also carries Qwen image. The Comfy still-image backend now exists (SDXL, Qwen-Image and FLUX.2 Klein text-to-image). Measured: the Klein parity sitting, rated 2026-12-21, was the same on 8 of 8 pairs (docs/roadmap/ROADMAP.md, KLEIN-COMFY-PARITY). SDXL text-to-image, rated 2026-12-22: ComfyUI preferred in 6 of 8 pairs, Forge in 2; warm 16.7 s against 11.6 s (COMFY-SDXL-T2I-RUN). Still open: speed, the other families, and work on existing pictures, which ComfyUI cannot do yet; so the hold stays.",
       "source": "STATUS.md"
     },
     {
@@ -1750,11 +1750,12 @@
         "backend": "comfy"
       },
       "reachability": {
-        "implemented": false,
-        "operator_reachable": false,
-        "surface": "Offline qualification packet only; no Comfy image backend exists",
+        "implemented": true,
+        "operator_reachable": true,
+        "surface": "Managed ComfyUI text-to-image (src/image_backends/); Forge-vs-Comfy qualification packet offline",
         "modules": [
-          "tools/qualification/img_backend_qual_100/"
+          "tools/qualification/img_backend_qual_100/",
+          "src/image_backends/comfy_image_backend.py"
         ]
       },
       "evidence": [
@@ -1782,7 +1783,7 @@
       },
       "status": "HOLD",
       "governance": {
-        "state": "conditional; in scope (owner decision 2026-11-18) through a Comfy still-image backend package; no backend exists",
+        "state": "conditional; in scope (owner decision 2026-11-18) through a Comfy still-image backend package; the backend exists, the Forge comparison is incomplete",
         "source": "STATUS.md"
       },
       "holds": [
@@ -1790,7 +1791,7 @@
       ],
       "open_items": [],
       "next_test": {
-        "summary": "None until the Comfy still-image backend package exists (design first); then an owner approval of a bounded matched run against Forge.",
+        "summary": "Klein and SDXL text-to-image sittings are rated. Open: SDXL speed, the other families, and work on existing pictures (not yet on ComfyUI); any further bounded matched run against Forge needs an owner approval.",
         "arm_id": "IMG-Q4",
         "stage": "canary",
         "needs_owner_authorization": true,

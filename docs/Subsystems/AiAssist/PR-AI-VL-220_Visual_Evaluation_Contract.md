@@ -81,7 +81,7 @@ guarantees structure, not truth: a well-formed wrong answer is scored as wrong.
 | Smart Review segmentation (SAM2) | no | none | No text output |
 | Qwen3.5 text GGUFs | no | none | Registered as text models; no projector is registered and `--mmproj` is in `FORBIDDEN_FLAGS` |
 | LFM3-1.7B text GGUFs | no | none | The language model has no vision encoder |
-| LFM3-VL-2B candidate | not yet | all | Image invocation approved and implemented but never run; license not acknowledged; not imported into an evaluation root |
+| LFM3-VL-2B candidate | not yet | all | Image invocation approved, implemented and run on synthetic sets only (2026-11-14); license not acknowledged; not imported into an evaluation root |
 
 The audit found **no existing eligible vision-language capability that answers structured questions**; the Qwen3.5 models may be
 multimodal upstream, but StableNew registers and runs them as text only, so a Qwen visual arm would need its own projector pin,
