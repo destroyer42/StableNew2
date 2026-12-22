@@ -223,19 +223,7 @@ class JobService:
         job_lifecycle_logger: JobLifecycleLogger | None = None,
         require_normalized_records: bool = False,
     ) -> None:
-        """Initialize JobService with queue, runner, and history dependencies.
-
-        Args:
-            job_queue: The job queue to manage.
-            runner: Direct runner instance (legacy API). If None, uses runner_factory.
-            history_store: Optional history store for persistence.
-            history_service: Optional history service. If None and history_store
-                provided, creates a default JobHistoryService.
-            runner_factory: Factory to create runner. Signature:
-                (job_queue, run_callable) -> RunnerProtocol.
-                If both runner and runner_factory are None, creates SingleNodeJobRunner.
-            run_callable: Callable to execute jobs, passed to runner/factory.
-        """
+        """Bind the queue, its history repository and the injected or factory-built runner."""
         self.job_queue = job_queue
         if history_store is not None and history_store is not job_queue.repository:
             if not isinstance(history_store, JobRepository):
@@ -469,6 +457,7 @@ class JobService:
         records: list[NormalizedJobRecord] | tuple[NormalizedJobRecord, ...],
         policy: SubmissionPolicy | None = None,
         experiment_snapshots: Mapping[str, str] | None = None,
+        *, serial_preview: Any | None = None,
     ) -> list[str]:
         """Validate, then admit an NJR batch and the ``experiment_snapshots`` (hash -> JSON) it refers to all-or-none in one
         repository transaction; a failure admits/announces nothing, post-admission startup errors are only logged."""
@@ -481,8 +470,12 @@ class JobService:
         job_ids = [record.job_id for record in batch]
         if len(set(job_ids)) != len(job_ids):
             raise ValueError("JobService.submit_njrs rejects duplicate job identities")
+        if serial_preview is not None:
+            pilot = self.job_queue.serial_pilot
+            if pilot is None or len(batch) != 1 or not pilot.authorizes(serial_preview, batch[0]):
+                raise ValueError("Expected explicit PC pilot consent")
         for record in batch:
-            ok, details = self._validate_normalized_record(record)
+            ok, details = self._validate_normalized_record(record, serial=serial_preview is not None)
             if not ok:
                 raise ValueError(details.get("message", "Invalid normalized job record"))
         jobs = [self._job_from_njr(r, policy=submission_policy) for r in require_readable_sources(batch)]
@@ -558,12 +551,12 @@ class JobService:
             self._worker_started = True
 
     def _validate_normalized_record(
-        self, record: NormalizedJobRecord
+        self, record: NormalizedJobRecord, *, serial: bool = False
     ) -> tuple[bool, dict[str, str]]:
         """Basic validation of normalized job metadata before queue acceptance."""
         if not record.job_id:
             return False, {"code": "missing_job_id", "message": "Normalized job is missing job_id."}
-        require_execution_admission(record)  # Domain validation before any repository admission.
+        require_execution_admission(record, serial=serial)  # Domain validation before any repository admission.
         prompt_source = record.prompt_source
         prompt_pack_id = record.prompt_pack_id
         if record.source.kind is SourceKind.PROMPT_PACK and not prompt_pack_id:
@@ -685,7 +678,8 @@ class JobService:
 
     def cancel_job(self, job_id: str, *, reason: str | None = None) -> None:
         """Cancel the job with the given ID and clean up associated processes."""
-        if not job_id:
+        from src.queue.serial_attempt_repository import owns_serial_attempt
+        if not job_id or owns_serial_attempt(self.job_queue.repository, job_id):
             return
         job = self.job_queue.mark_cancelled(job_id, reason or "cancelled")
         if job is not None:
@@ -969,7 +963,8 @@ class JobService:
         if status == JobStatus.RUNNING:
             self._log_job_started(job.job_id)
             self._emit(self.EVENT_JOB_STARTED, job)
-            self._start_watchdog(job)
+            if not (getattr(job._normalized_record, "extra_metadata", None) or {}).get("serial_mac_consent"):
+                self._start_watchdog(job)
         elif status == JobStatus.COMPLETED:
             self._log_job_finished(job.job_id, "completed", "Job completed successfully.")
             logger.debug("[job_service/events] emitting EVENT_JOB_FINISHED for job %s", job.job_id)

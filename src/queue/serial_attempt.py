@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 from enum import Enum
 from typing import Any
@@ -22,6 +23,27 @@ def fixture_policy(target_id: str) -> dict[str, Any]:
         "backend_id": "comfy",
         "target_id": target_id,
     }
+
+
+def targeted(record: Any) -> bool:
+    """Detect either mirror before any local runtime work. Validation still requires both."""
+
+    def external(stage: Any) -> bool:
+        if not isinstance(stage, Mapping):
+            return False
+        execution = stage.get("video_execution")
+        contract = execution.get("admission_contract") if isinstance(execution, Mapping) else None
+        return isinstance(contract, Mapping) and contract.get("target_policy") != {
+            "version": 1,
+            "mode": "local_only",
+            "backend_id": "comfy",
+        }
+
+    config = getattr(record, "config", None)
+    return isinstance(config, Mapping) and (
+        external(config.get("video_workflow"))
+        or any(external(getattr(stage, "extra", None)) for stage in getattr(record, "stages", ()))
+    )
 
 
 class AttemptState(str, Enum):

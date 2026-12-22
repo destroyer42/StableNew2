@@ -105,7 +105,7 @@ Retired GFPGAN/secondary/AnimateDiff enabled refuses; disabled stored loads. Com
 `VideoEncodeSettings`: x264/x265, CRF 16 (draft 20, archival 12), even sizes, BT.709 matrix/primaries/transfer,
 `setparams`, faststart, legacy presets. `run_ffmpeg/run_bounded`: contained/capped, 900 s encode;
 cancel removes partials. GIF: one FFmpeg palette/Pillow. Assembly shares these settings in its complex filter.
-[150B](../../work_packages/VIDEO-ADAPT-150B_result_collection.md): unwired collector using this encoder.
+[150B](../../work_packages/VIDEO-ADAPT-150B_result_collection.md): disabled serial pilot collector.
 
 ## 4. Comfy Video Workflow
 

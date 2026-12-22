@@ -28,6 +28,33 @@ if TYPE_CHECKING:
 
 
 KEY = "serial_attempt"
+# Existing v1 readers check this value for equality on writable open. This
+# reserved value denotes v1 with pending work that older writers cannot own.
+SERIAL_WRITER_VERSION = -150
+_CONSENT_KEY = '"serial_mac_consent":'
+
+
+def fence_writer(connection: sqlite3.Connection, snapshot: str | None = None) -> None:
+    if snapshot is None or _CONSENT_KEY in snapshot:
+        connection.execute(
+            "UPDATE repository_metadata SET value=? WHERE key='schema_version' AND value='1'",
+            (str(SERIAL_WRITER_VERSION),),
+        )
+
+
+def release_writer(connection: sqlite3.Connection, snapshot: str | None = None) -> None:
+    """Same transaction as the last terminal write, including pre-claim cancellation."""
+    if snapshot is not None and _CONSENT_KEY not in snapshot:
+        return
+    rows = connection.execute(
+        "SELECT execution_metadata, njr_snapshot FROM jobs WHERE status IN ('running','queued')"
+    )
+    if any(has_serial_attempt(row[0]) or _CONSENT_KEY in row[1] for row in rows):
+        return
+    connection.execute(
+        "UPDATE repository_metadata SET value='1' WHERE key='schema_version' AND value=?",
+        (str(SERIAL_WRITER_VERSION),),
+    )
 
 
 def has_serial_attempt(raw: str) -> bool:
@@ -178,6 +205,7 @@ def begin_attempt(repository: JobRepository, identity: AttemptIdentity) -> Seria
         ):
             raise AttemptConflict("Another job owns the render slot")
         attempt = SerialAttempt(identity)
+        fence_writer(connection)
         _write(connection, row, attempt)
         return attempt
 

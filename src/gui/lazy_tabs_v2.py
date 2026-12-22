@@ -15,6 +15,7 @@ from collections.abc import Callable
 from tkinter import ttk
 from typing import Any, cast
 
+from src.gui.views.analytics_tab_v2 import AnalyticsTabFrameV2
 from src.gui.views.character_training_frame import CharacterTrainingFrame
 from src.gui.views.movie_clips_tab_frame_v2 import MovieClipsTabFrameV2
 from src.gui.views.photo_optimize_tab_frame_v2 import PhotoOptimizeTabFrame
@@ -46,6 +47,22 @@ class LazyTab:
         if frame is None:
             raise AttributeError(f"{self.tab_id}_tab")
         return frame
+
+
+#: Tabs registered after the notebook's historic ones (appended, so saved tab indices keep their meaning).
+_TRAILING_TABS: tuple[tuple[str, str, Callable[..., tk.Widget]], ...] = (
+    ("analytics", "Analytics", lambda *a, **k: AnalyticsTabFrameV2(*a, **k)),
+)
+
+
+def add_trailing_lazy_tabs(window: Any) -> None:
+    """ANALYTICS-1: register the Analytics tab after Recipes, built on first open."""
+
+    for tab_id, title, constructor in _TRAILING_TABS:
+        if not hasattr(type(window), f"{tab_id}_tab"):
+            setattr(type(window), f"{tab_id}_tab", LazyTab(tab_id))
+        holder = window.add_tab(tab_id, title, ttk.Frame(window.center_notebook))
+        window._deferred_tabs[tab_id] = (holder, title, constructor)
 
 
 def add_lazy_tabs(window: Any) -> None:

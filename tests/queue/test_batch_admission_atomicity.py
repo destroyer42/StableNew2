@@ -529,3 +529,12 @@ def test_startup_failure_after_commit_returns_admitted_ids_and_reports_separatel
     assert attempts == [True]  # no automatic retry of an ambiguous startup
     assert 'admitted' in caplog.text and 'startup' in caplog.text
     assert 'injected runner startup failure' in caplog.text
+
+
+def test_a_paused_queue_is_still_paused_after_a_restart(tmp_path):
+    """APP-CLOSE-CLI: ``pause`` is saved (``queue_paused``) and the next start loads it, so a GPU test must resume."""
+
+    stack = _stack(tmp_path, auto_run=False)
+    stack.queue.pause()
+    stack.repository.close()
+    assert JobQueue(repository=JobRepository(stack.db_path)).is_paused() is True

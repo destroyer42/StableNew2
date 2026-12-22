@@ -8,9 +8,9 @@ from src.pipeline.source_image_check import require_readable_sources
 from src.video.workflow_admission import require_workflow_admission
 
 
-def require_execution_admission(record: Any) -> None:
+def require_execution_admission(record: Any, *, serial: bool = False) -> None:
     require_no_retired_execution(record)
-    require_workflow_admission(record)
+    require_workflow_admission(record, serial=serial)
     # N1: real image-plan blocks are reported at Queue, never only after the job has waited in the queue.
     require_image_admission(record)
     from src.video.movie_assembly_engine import require_movie_assembly_admission

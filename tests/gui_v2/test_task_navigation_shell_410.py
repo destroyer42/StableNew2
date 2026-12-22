@@ -48,6 +48,7 @@ TAB_ATTRIBUTES = {
     "generate": "generate_tab",
     "motion_library": "motion_library_tab",  # VUX-4, appended
     "recipes": "recipes_tab",  # RECIPES-3 RC-1, appended
+    "analytics": "analytics_tab",  # ANALYTICS-1, appended
 }
 
 # N6: PR-GUI-410's full navigation is the Advanced workspace; the Simple default is covered in

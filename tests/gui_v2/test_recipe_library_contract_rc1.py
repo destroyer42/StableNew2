@@ -37,8 +37,9 @@ def _recipe(
 
 
 def test_the_recipes_tab_is_appended_to_the_legacy_order_and_is_a_create_destination() -> None:
-    assert nav.LEGACY_TAB_ORDER[-1] == "recipes"
-    assert nav.legacy_tab_id_for_index(len(nav.LEGACY_TAB_ORDER) - 1) == "recipes"
+    # its stored index never moves; later tabs (ANALYTICS-1) are appended after it
+    assert nav.LEGACY_TAB_ORDER[12] == "recipes"
+    assert nav.legacy_tab_id_for_index(12) == "recipes"
     assert "recipes" in nav.get_group("create").tab_ids
     assert nav.get_destination("recipes").label == "Recipes"
 
