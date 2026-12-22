@@ -332,15 +332,17 @@ def _lanes(*files: str) -> dict[str, bool]:
         (["tests/helpers/clip_recipe_cases.py"], {**NONE, "phone_e2e": True}),
         (["tests/helpers/video_tab_driver.py"], {**ALL, "phone_e2e": False}),
         (["tests/helpers/host_isolation.py"], ALL),  # the root conftest loads it
-        (["tests/data/clip_recipe_apply_cases.json"], ALL),  # data: no import graph describes it
+        # data: no import graph describes it; no Windows lane test reads tests/data
+        (["tests/data/clip_recipe_apply_cases.json"], {**ALL, "windows": False}),
         (["tests/review_gateway_service/wording_lookups_baseline.json"], NONE),
         (["tests/review_gateway_service/labels_file.py"], {**NONE, "phone_e2e": True}),
-        # gateway code is imported by tests/app (Windows lane) and the FFmpeg-guarded tests
-        (["services/review_gateway/review_gateway/app.py"], ALL),
+        # gateway code is imported by the FFmpeg-guarded tests; main runs the Windows lane for it
+        (["services/review_gateway/review_gateway/app.py"], {**ALL, "windows": False}),
         # src and tools: no gateway import, so no browser lane
-        (["src/video/clip_recipe_apply.py"], {**ALL, "phone_e2e": False}),
         (["src/gui/main_window.py"], {**ALL, "phone_e2e": False}),
-        (["tools/golden_path.py"], {**ALL, "phone_e2e": False}),
+        # CI-WINDOWS-POSTMERGE: an ordinary src or tools change leaves the Windows lane to main
+        (["src/video/clip_recipe_apply.py"], {**NONE, "ffmpeg_lane": True}),
+        (["tools/golden_path.py"], {**NONE, "ffmpeg_lane": True}),
         # test files outside the lanes: nothing extra
         (["tests/pipeline/test_pipeline_runner.py"], NONE),
         (
@@ -382,9 +384,79 @@ def test_each_lane_decision(files: list[str], expected: dict[str, bool]) -> None
         "launch_stablenew.bat",
     ],
 )
-def test_fail_safe_and_unknown_paths_run_every_lane_even_beside_a_scoped_change(path: str) -> None:
-    assert _lanes(path) == ALL
-    assert _lanes("tests/phone_e2e/test_about_screen.py", path) == ALL
+def test_fail_safe_and_unknown_paths_run_the_linux_lanes_even_beside_a_scoped_change(
+    path: str,
+) -> None:
+    for files in ((path,), ("tests/phone_e2e/test_about_screen.py", path)):
+        lanes = _lanes(*files)
+        assert lanes["phone_e2e"] and lanes["ffmpeg_lane"], files
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        # the CI files that define the lane, and what its runner installs and configures
+        ".github/workflows/ci.yml",
+        "tools/ci/validation_plan.py",
+        "tools/ci/run_windows_lane.py",
+        "requirements.txt",
+        "pytest.ini",
+        "tests/conftest.py",
+        "tests/api/conftest.py",
+        # process control, paths, SQLite, Tk start-up
+        "src/utils/managed_process.py",
+        "src/video/comfy_process_manager.py",
+        "src/utils/atomic_io.py",
+        "src/state/workspace_paths.py",
+        "src/learning/learning_paths.py",
+        "src/queue/job_repository.py",
+        "src/app/site_library_index.py",
+        "src/main.py",
+        "src/app/bootstrap.py",
+        "scripts/bootstrap_windows.ps1",
+        "launch_stablenew.bat",
+        # a deleted or unreadable module cannot be ruled out
+        "src/video/no_such_module.py",
+    ],
+)
+def test_the_windows_lanes_own_files_run_it_on_a_pull_request(path: str) -> None:
+    assert _lanes(path)["windows"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/video/clip_recipe_apply.py",
+        "tools/golden_path.py",
+        "tools/ci/census_timings.json",
+        "services/review_gateway/review_gateway/app.py",
+        "config/managed_forge_runtime.json",
+        "tests/golden/conftest.py",
+    ],
+)
+def test_other_files_leave_the_windows_lane_to_main(path: str) -> None:
+    assert not _lanes(path)["windows"]
+
+
+def test_a_pull_request_with_only_an_ordinary_src_change_skips_the_shards_and_is_partial(
+    tmp_path: Path,
+) -> None:
+    changed = "src/video/clip_recipe_apply.py"
+    plan = vp.classify([changed], lane_root=ROOT)
+    assert plan.full_census and plan.partial  # partial: main runs the lane for this tree
+    assert "windows" in plan.jobs()  # the required check still reports
+    assert not [job for job in plan.jobs() if job.startswith("windows-shard")]
+    values = _run_cli(tmp_path, "--files", changed)
+    assert values["full_census"] == "true" and values["windows_lane"] == "false"
+    for event in ("push", "schedule", "workflow_dispatch"):
+        assert _run_cli(tmp_path, "--files", changed, "--event", event)["windows_lane"] == "true"
+
+
+def test_every_single_file_the_windows_lane_names_exists() -> None:
+    # pytest.ini and a root conftest.py are named so that adding one runs the lane
+    missing = {p for p in vp.WINDOWS_OWN_FILES if not (ROOT / p).is_file()}
+    assert missing <= {"conftest.py", "pytest.ini"}
+    assert all((ROOT / tree).is_dir() for tree in vp.WINDOWS_OWN_TREES if tree.startswith("src/"))
 
 
 def test_docs_only_change_is_never_partial() -> None:

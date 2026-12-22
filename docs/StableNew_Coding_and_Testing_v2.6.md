@@ -154,7 +154,9 @@ execution is explicitly authorized.
   ownership, atomic replacement and sharing violations, Windows paths and JSON-escaped backslashes,
   SQLite on NTFS, the production construction path and a Tk construction smoke. It runs as three
   timing-weighted `windows-shard` jobs (`--shards 3 --index I`); `windows` is their aggregate. It
-  never masks a failure; it does not replace opt-in GPU/Forge/SVD hardware qualification.
+  never masks a failure; it does not replace opt-in GPU/Forge/SVD hardware qualification. The shards run on
+  pushes to main, nightly and manual runs; a pull request runs them only for the lane's own files
+  (CI-WINDOWS-POSTMERGE; `docs/Subsystems/Testing/TESTING_AND_CI.md` section 6), and `windows` still reports.
   The full census executes in deterministic file-level shards (PR-DEVEX-CENSUS-140):
   five independent `full-suite-shard` jobs (own runner, Python process, Xvfb and
   JUnit) partition the active test files by recorded duration, and the
