@@ -10,7 +10,7 @@ the lossless frames.  The template's optional prompt enhancer (a second Gemma mo
 Both images are prepared to the same target size at admission (``end_frame_preparation = "match_source"``, as for the A14B
 start-and-end-image workflow), so the graph does no resizing.
 
-Governance, licence and readiness are the LTX-2.5 I2V family's: experimental, a per-job opt-in, the per-job licence
+Governance, licence and readiness are the LTX-2.5 I2V family's: experimental, a per-job opt-in, the one-time licence
 acceptance (``licence_attestation.py``), never recommended or preselected.  NOT QUALIFIED: the memory and time of a
 single-stage pass at 768x1344, and how closely the clip arrives at the end image, are unmeasured; the readiness floors
 are the I2V ones and unverified for this graph.  A later version may run the guides in the first stage only; that is a new
