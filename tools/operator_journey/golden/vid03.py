@@ -107,7 +107,7 @@ def _open_workflow_tab(run: GoldenRun, source_image: Path, form_prompt: str = ""
         d.pump(0.5)
     if not tab.advanced_section.is_expanded():
         # The engine and its settings are filled in for the task; an operator who wants a specific one opens
-        # the Settings editor with "Change".
+        # the "Advanced" section.
         d.invoke(tab.suggested_line.change_button, label="Settings: Change")
         d.pump(0.5)
     labels = [str(v) for v in tab.workflow_combo.cget("values")]

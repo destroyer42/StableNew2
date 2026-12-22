@@ -316,7 +316,11 @@ def run_vid02(
         run.answer_file(str(library_root))
         d.invoke(panel.choose_button, label="Motion Library: Choose library folder...")
         d.wait_until(
-            lambda: "ibrary" in panel.status_var.get(),
+            # The buttons stay off while the chosen folder is still being read.
+            lambda: (
+                "ibrary" in panel.status_var.get()
+                and str(panel.batch_button.cget("state")) != "disabled"
+            ),
             timeout=20,
             description="the library folder is accepted",
             evidence=lambda: panel.status_var.get(),
@@ -529,8 +533,8 @@ def run_vid02(
         )
         if not tab.advanced_section.is_expanded():
             # The engine and its settings are filled in for the task; an operator who wants a specific one opens
-            # the Settings editor with "Change".
-            d.invoke(tab.suggested_line.change_button, label="Settings: Change")
+            # the "Advanced" section.
+            d.invoke(tab.advanced_section.toggle_button, label="Advanced")
             d.pump(0.5)
         fun = next((v for v in tab.workflow_combo.cget("values") if "Fun Control" in str(v)), None)
         if fun is None:
