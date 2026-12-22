@@ -395,11 +395,8 @@
     "src/gui/log_trace_panel_v2.py": {
       "broad_excepts": 2
     },
-    "src/gui/main_window.py": {
-      "broad_excepts": 3
-    },
     "src/gui/main_window_v2.py": {
-      "broad_excepts": 100
+      "broad_excepts": 99
     },
     "src/gui/model_comparison_readiness.py": {
       "daemon_threads": 1,
