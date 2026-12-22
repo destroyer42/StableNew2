@@ -42,7 +42,6 @@ export function queueClips({ items, action, done, back, name, found, arrival, li
     revise: true,
     deferrable: false, // the PC must be there: a continuation reads the clip from its disk
     mark: false,
-    listed: true, // Create > Recent lists each clip once the PC admits it
     refusal: clipRefusal,
     cannot: "cannot be done now",
     arrival,
