@@ -16,7 +16,6 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from types import MappingProxyType
 from typing import Any
 
 from src.assets.flux_variant import VARIANT_FLUX2_KLEIN_9B
@@ -30,18 +29,6 @@ SOURCE_LEFT_OUT = "left_out"
 
 SAMPLING_KEYS = ("sampler_name", "scheduler", "steps", "cfg_scale")
 
-#: FLUX.2 Klein **Base** 9B (undistilled). CFG 4 is the publisher's (PR-IMG-MODELS-151); Euler/Beta and 20 steps are what
-#: ``tools/acceptance/image_model_smoke.py`` runs (the publisher uses about 50 steps). Not a quality claim.
-KLEIN_9B_BASE_SETTINGS: Mapping[str, Any] = MappingProxyType(
-    {
-        "sampler_name": "Euler",
-        "scheduler": "Beta",
-        "steps": 20,
-        "cfg_scale": 4.0,
-        "width": 1024,
-        "height": 1024,
-    }
-)
 #: Family -> sourced recipe (``compatibility_probe.RECIPES`` names the publisher page of each).
 _FAMILY_RECIPES = {"sd1": "sd15", "sd2": "sd2"}
 #: What a distilled SDXL file is called -> its sourced low-step recipe (``None``: StableNew holds none).
@@ -101,13 +88,7 @@ def _held_settings(facts: ModelFacts, distilled: str) -> tuple[Mapping[str, Any]
     if facts.profile_settings:
         return facts.profile_settings, "its own profile", ""
     if facts.flux_variant == VARIANT_FLUX2_KLEIN_9B:
-        if re.search(r"base", facts.model, re.I):
-            return KLEIN_9B_BASE_SETTINGS, "FLUX.2 Klein Base 9B", ""
-        return (
-            {},
-            "",
-            "StableNew cannot tell whether this Klein 9B file is the base or the distilled model",
-        )
+        return {}, "", "StableNew holds no tested settings for FLUX.2 Klein 9B"
     if distilled:
         key = _DISTILLED[distilled] if facts.family == "sdxl" else None
         why = f"StableNew holds no settings for a {distilled} model of this family"

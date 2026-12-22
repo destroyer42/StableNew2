@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from src.controller.app_controller_services import pack_model_batch_settings as settings
-from tools.acceptance.image_model_smoke import _KLEIN_9B_RECIPE
 
 RECIPE = {"sampler_name": "Euler a", "scheduler": "Karras", "steps": 22, "cfg_scale": 5.0}
 BOXES = [(r, o) for r in (True, False) for o in (True, False)]
@@ -21,7 +20,8 @@ def _facts(model: str, family: str, **more) -> settings.ModelFacts:
     [
         (_facts("dreamshaper_8.safetensors", "sd1"), "family", 25),
         (_facts("dreamshaper_8.safetensors", "sd1", recipe_values=RECIPE), "recipe", 22),
-        (_facts("flux2Klein_9bBase", "flux", flux_variant="flux2_klein_9b"), "family", 20),
+        (_facts("flux2Klein_9bBase", "flux", flux_variant="flux2_klein_9b"), "left_out", None),
+        (_facts("flux2KleinBase9b_Q8_0.gguf", "unknown"), "left_out", None),
         (_facts("realvisxlV50_v50LightningBakedvae.safetensors", "sdxl"), "family", 8),
         (_facts("sd_xl_turbo_1.0_fp16.safetensors", "sdxl"), "family", 4),
         (_facts("realisticVisionV60B1_v51HyperVAE", "sd1"), "left_out", None),
@@ -55,15 +55,3 @@ def test_sdxl_follows_the_two_boxes(use_recipes, override, source):
 def test_a_word_inside_another_word_is_not_a_distilled_name():
     assert settings.distilled_kind("HyperRealismXL_v3.safetensors") == ""
     assert settings.distilled_kind("dreamshaperXL_lightningDPMSDE.safetensors") == "lightning"
-
-
-def test_the_klein_9b_settings_are_the_ones_the_smoke_run_uses():
-    held = settings.KLEIN_9B_BASE_SETTINGS
-    assert (held["steps"], held["cfg_scale"]) == (
-        _KLEIN_9B_RECIPE["steps"],
-        _KLEIN_9B_RECIPE["cfg_scale"],
-    )
-    assert (held["sampler_name"], held["scheduler"]) == (
-        _KLEIN_9B_RECIPE["sampler"],
-        _KLEIN_9B_RECIPE["scheduler"],
-    )
