@@ -1146,17 +1146,6 @@ class JobRepository(JobHistoryStore):
                 entries.append(self._row_to_history(row, connection))
         return entries
 
-    def read_job_stamps(self, statuses: set[JobStatus], limit: int) -> list[tuple[str, str]]:
-        """``(job_id, updated_at)`` of the newest ``limit`` jobs of ``statuses``, in ``list_recent_jobs`` order and
-        without reading their large columns' values, so a caller reads in full only what is new or was written since."""
-
-        clause, values = _newest_status_clause(tuple(sorted(statuses, key=lambda s: s.value)))
-        newest = f"SELECT rowid FROM jobs{clause} ORDER BY created_at DESC LIMIT ?"
-        sql = f"SELECT job_id, updated_at FROM jobs WHERE rowid IN ({newest}) ORDER BY created_at DESC"
-        with self._reader() as connection:
-            rows = connection.execute(sql, (*values, max(0, int(limit)))).fetchall()
-        return [(str(row["job_id"]), str(row["updated_at"])) for row in rows]
-
     def get_job(self, job_id: str) -> JobHistoryEntry | None:
         with self._reader() as connection:
             row = connection.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()

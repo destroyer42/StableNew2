@@ -63,6 +63,7 @@ from src.learning.learning_digest import (
 from src.learning.learning_journal import local_date
 from src.learning.learning_paths import get_learning_experiments_root
 from src.learning.probe_verdict import VerdictStore
+from src.queue.job_stamps import read_job_stamps
 from src.utils.checkpoint_identity import checkpoint_key, same_checkpoint
 
 log = logging.getLogger(__name__)
@@ -452,7 +453,7 @@ class LearnedSectionSource:
 
         repository = self._context.repository
         try:
-            newest = repository.read_job_stamps({JobStatus.COMPLETED}, 1) if repository else []
+            newest = read_job_stamps(repository, {JobStatus.COMPLETED}, 1) if repository else []
         except (sqlite3.Error, OSError, ValueError):  # no History: no start pictures are offered
             return ""
         return newest[0][0] if newest else ""

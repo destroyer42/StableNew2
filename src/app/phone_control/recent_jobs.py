@@ -11,6 +11,8 @@ import threading
 from collections.abc import Callable
 from typing import Any, Generic, TypeVar
 
+from src.queue.job_stamps import read_job_stamps
+
 T = TypeVar("T")
 
 
@@ -24,7 +26,7 @@ class RecentJobs(Generic[T]):
         self._name = f"_recent_jobs_{id(self)}"
 
     def read(self, repository: Any, statuses: Any, limit: int) -> list[T]:
-        stamps = repository.read_job_stamps(statuses, limit)
+        stamps = read_job_stamps(repository, statuses, limit)
         with self._lock:
             held: dict[str, tuple[str, T]] = getattr(repository, self._name, {})
             changed = [job for job, at in stamps if job not in held or held[job][0] != at]

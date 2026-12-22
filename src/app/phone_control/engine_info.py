@@ -32,6 +32,7 @@ from src.app.phone_control.sections_follow import engine_length, engine_warnings
 from src.learning.clip_review_tallies import CATEGORY_LABELS, build_clip_review_report
 from src.learning.decision_rates import job_facts
 from src.queue.job_model import JobStatus
+from src.queue.job_repository import JobRepository
 from src.review.clip_review import SavedClipRating, read_clip_reviews
 from src.utils.file_cache import FileCache
 from src.video.follow_clip import FollowEngine
@@ -239,7 +240,7 @@ def _finished_jobs(repository: Any) -> list[Any]:
     if lister is None:
         return []
     try:
-        if hasattr(repository, "read_job_stamps"):  # only new or rewritten jobs are read in full
+        if isinstance(repository, JobRepository):  # only new or rewritten jobs are read in full
             return _CLIPS.read(repository, set(_FINISHED), SCANNED)
         return list(lister(statuses=set(_FINISHED), limit=SCANNED))
     except Exception:  # noqa: BLE001 - the history is the PC's own file; what it cannot say is left out
