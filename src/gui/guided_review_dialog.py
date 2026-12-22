@@ -23,6 +23,7 @@ from src.gui.view_contracts.media_image_decode import InspectionImage, decode_in
 from src.gui.widgets.media_inspector import MediaInspector
 from src.image_backends.image_backend_types import configured_image_backend_id
 from src.pipeline.adetailer_effectiveness import VISUAL_OUTCOMES
+from src.pipeline.image_engine_choice import followup_engine_id
 from src.review.assist.contracts import AssistError, CaptionProposal, SegmentProposal
 from src.review.assist.identity import reverify_source
 from src.review.correction_advice import (
@@ -348,7 +349,9 @@ class GuidedReviewDialog(tk.Toplevel):
         scripts = getattr(client, "get_scripts", None)
 
         def prepare() -> tuple[str, dict[str, CorrectionTarget], bool]:
-            backend = configured_image_backend_id()
+            backend = followup_engine_id(
+                {"image": {"backend_id": configured_image_backend_id()}}, None, ("img2img",)
+            )
             baseline = self._controller.extract_reprocess_baseline(self._path)
             targets = {
                 stage: resolve_target(baseline, config, stage)

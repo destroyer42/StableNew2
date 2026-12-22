@@ -44,6 +44,7 @@ from src.pipeline.image_engine_choice import (
     EngineChoice,
     ProvenFeature,
     choose_image_engine,
+    followup_engine,
     image_engine_is_automatic,
     names_image_engine,
     recorded_engine_choice,
@@ -129,6 +130,7 @@ class NjrDraft:
     configuration as the operator's settings stated it, when the planner normalized it: a sampling lock reports its
     overrides against it. ``engine_unnamed`` says nobody named a picture engine for this job, so the "Automatic"
     setting may pick it (a ``RAW`` draft works this out itself); a planner that leaves it ``False`` never gets a pick.
+    ``engine_inherited`` says the engine was copied from the source picture's own settings, so nobody chose it for this job.
     """
 
     job_id: str
@@ -144,6 +146,7 @@ class NjrDraft:
     frozen: FrozenExpectation | None = None
     requested_config: Mapping[str, Any] | None = None
     engine_unnamed: bool = False
+    engine_inherited: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,6 +386,27 @@ def with_automatic_engine(
     return record if choice is None else _with_engine(record, choice)
 
 
+def _with_followup_engine(record: NormalizedJobRecord, *, named: bool) -> NormalizedJobRecord:
+    """New work on an existing picture goes to an engine that can run its stages, or is refused in plain words.
+
+    The one place this is decided. A replay, retry, resume or re-identification never passes here.
+    """
+
+    stages = [stage.stage_type for stage in record.stages if stage.enabled]
+    workload = record.workload
+    if (
+        record.workload_kind is not WorkloadKind.IMAGE
+        or not workload.input_image_paths
+        or not stages
+        or stages[0] == "txt2img"
+    ):
+        return record
+    choice = followup_engine(
+        thaw_json(workload.backend_options), record.base_model, stages, named=named
+    )
+    return record if choice is None else _with_engine(record, choice)
+
+
 def _with_prompt_warnings(record: NormalizedJobRecord) -> NormalizedJobRecord:
     """Attach the Preview warnings the record's own model, prompt and values call for (never a block).
 
@@ -419,6 +443,9 @@ def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
     record = _with_sampling_lock(record, draft.requested_config)
     if draft.engine_unnamed and image_engine_is_automatic():
         record = with_automatic_engine(record)
+    record = _with_followup_engine(
+        record, named=not (draft.engine_unnamed or draft.engine_inherited)
+    )
     record = _with_prompt_warnings(record)
     _run_checks(record, draft.checks)
     return record
@@ -444,6 +471,7 @@ def derive_njr(parent: NormalizedJobRecord, change: NjrDerivation) -> Normalized
         if recorded_engine_choice(record) is not None:
             # Changed settings may need the other engine; a job whose engine was named by hand has no recorded choice.
             record = with_automatic_engine(record)
+        record = _with_followup_engine(record, named=False)
     _run_checks(record, change.checks)
     return record
 

@@ -10,7 +10,6 @@ from src.image_backends.backend_capabilities import capabilities_for
 from src.image_backends.image_backend_types import (
     FORGE_IMAGE_BACKEND_ID,
     normalize_image_backend_options,
-    resolve_image_backend_id,
 )
 from src.image_backends.model_policy import (
     FamilyLookup,
@@ -29,6 +28,7 @@ from src.image_backends.sdxl_target import (
 )
 from src.pipeline.adetailer_contract import split_detectors
 from src.pipeline.image_edit_inputs import KEY as FROZEN_EDIT_KEY
+from src.pipeline.image_engine_choice import followup_engine_id
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from src.review.findings import (
     Action,
@@ -95,7 +95,7 @@ def resolve_target(
         or ""
     )
     options = normalize_image_backend_options(config.get("backend_options"), model_name=model)
-    backend = resolve_image_backend_id(options)
+    backend = followup_engine_id(options, model, (stage,))  # where the compile will send it
     try:
         stages = capabilities_for(backend).stage_types
     except KeyError:
