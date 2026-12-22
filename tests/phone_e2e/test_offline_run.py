@@ -133,6 +133,48 @@ def test_a_downloaded_run_is_decided_with_no_signal_and_every_decision_arrives_o
     }
 
 
+# A run read that was asked for before the decisions reached the gateway, and answers after the last one was sent, says
+# "to review" again and takes the phone's marks away. This takes them away the same way, without the timing.
+FORGET_MARKS = """async () => {
+  const db = await new Promise((done, failed) => {
+    const open = indexedDB.open("rg");
+    open.onsuccess = () => done(open.result);
+    open.onerror = () => failed(open.error);
+  });
+  try {
+    const meta = db.transaction("meta", "readwrite").objectStore("meta");
+    await new Promise((done, failed) => {
+      const gone = meta.delete(IDBKeyRange.bound("decided:", "decided;"));
+      gone.onsuccess = done;
+      gone.onerror = () => failed(gone.error);
+    });
+  } finally {
+    db.close();
+  }
+}"""
+
+
+def test_a_download_goes_after_sending_even_when_the_phones_marks_are_behind(
+    phone, gateway
+) -> None:
+    open_phone(phone, gateway, "one", "two")
+    download(phone)
+    downloaded(phone)
+
+    gateway.stop()
+    phone.goto(gateway.url + "/")
+    hook(phone, "download.review").click()
+    decide_all(phone, 2)
+    release_held(phone)
+    phone.evaluate(FORGET_MARKS)
+
+    signal_back(phone, gateway)
+    wait_for(lambda: len(arrived(gateway)) == 2, what="the decisions", page=phone, timeout=40)
+    wait_for(
+        lambda: phone.evaluate(RECORDS) == [], what="the download to go", page=phone, timeout=20
+    )
+
+
 def test_what_was_sent_does_not_come_up_again_when_the_signal_goes_once_more(
     phone, gateway
 ) -> None:
