@@ -123,6 +123,72 @@ def _dreamshaper_xl_lightning() -> EvidenceRecord:
     )
 
 
+#: Juggernaut Z v1.0 by RunDiffusion (Civitai model 2600510), the two FP8 files, keyed by SHA-256. Both are Z-Image
+#: diffusion-model-only files (Qwen3 4B text encoder, 16-channel FLUX.1 VAE). The full model is a fine-tune of Z-Image
+#: Base, not Turbo: it wants real CFG and many steps. "Fast" is its few-step companion and wants CFG 1.
+JUGGERNAUT_Z_SOURCE = "https://civitai.com/api/v1/models/2600510"
+JUGGERNAUT_Z_FP8_SHA256 = "27c019bbb2c9a189b20842918a3672859b7b674771eb7e6dedcf826291bd00f4"
+JUGGERNAUT_Z_FP8_SETTINGS = {
+    "sampler_name": "Euler",
+    "scheduler": "Beta",
+    "steps": 35,
+    "cfg_scale": 6.0,
+}
+JUGGERNAUT_Z_FAST_FP8_SHA256 = "19ad809fc11507312c0343fb1b42dd1265147f5686c0704a3821c703fc397e72"
+JUGGERNAUT_Z_FAST_FP8_SETTINGS = {
+    "sampler_name": "Euler",
+    "scheduler": "Beta",
+    "steps": 8,
+    "cfg_scale": 1.0,
+}
+
+
+def _juggernaut_z(
+    key: str, sha256: str, settings: dict[str, Any], rationale: str
+) -> EvidenceRecord:
+    """The author's recipe for one exact file; SDXL defaults (DPM++ 2M Karras, 30 steps, CFG 7) wreck a flow model."""
+
+    return EvidenceRecord(
+        key,
+        "checkpoint",
+        "z_image",
+        "exact",
+        tuple(
+            Claim(
+                field,
+                value,
+                "exact_publisher",
+                JUGGERNAUT_Z_SOURCE,
+                "2026-12-22",
+                rationale,
+                "high",
+            )
+            for field, value in settings.items()
+        ),
+        sha256=sha256,
+    )
+
+
+def _juggernaut_z_records() -> list[EvidenceRecord]:
+    return [
+        _juggernaut_z(
+            "juggernaut_z_v10_fp8",
+            JUGGERNAUT_Z_FP8_SHA256,
+            JUGGERNAUT_Z_FP8_SETTINGS,
+            "RunDiffusion model card and workflow (huggingface.co/RunDiffusion/Juggernaut-Z-Image): 35 steps "
+            "(25-45), CFG 6 (5-9), beta scheduler, shift 3, with a negative prompt. Their sampler is res_multistep; "
+            "Euler is the flow sampler Forge runs Z-Image with here. A Karras schedule does not fit a flow model.",
+        ),
+        _juggernaut_z(
+            "juggernaut_z_v10_fast_fp8",
+            JUGGERNAUT_Z_FAST_FP8_SHA256,
+            JUGGERNAUT_Z_FAST_FP8_SETTINGS,
+            "Author's version notes: CFG 1-1.5, 4-8 steps. Few-step build: a high CFG or many steps burn the image. "
+            "Euler and Beta are what Forge runs Z-Image with here; the author names DDIM and no scheduler.",
+        ),
+    ]
+
+
 def _record(
     key: str,
     family: str,
@@ -302,6 +368,7 @@ def baseline_catalog() -> EvidenceCatalog:
     records.append(_dreamshaper_xl_lightning())
     records.append(_realismark_pro())
     records.extend(_few_step_exact_records())
+    records.extend(_juggernaut_z_records())
     # These are projections of immutable executable authorities, never competing defaults.
     from src.generation_profiles.research import _klein, _zimage, _zimage_bf16
 

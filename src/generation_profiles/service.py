@@ -28,6 +28,7 @@ from src.generation_profiles.application import (
 )
 from src.generation_profiles.contract import (
     IDENTITY_FAMILY,
+    IDENTITY_MODEL,
     KIND_CUSTOM,
     KIND_LEARNING,
     KIND_RESEARCH,
@@ -38,6 +39,8 @@ from src.generation_profiles.contract import (
     ProfileRef,
 )
 from src.generation_profiles.identity import (
+    FAMILY_UNKNOWN,
+    MATCH_EXACT,
     IdentityMatch,
     ModelIdentityResolver,
     ResolvedModel,
@@ -63,6 +66,17 @@ def _profile_match(profile: GenerationProfile, identity: ModelIdentity) -> Ident
         return IdentityMatch(
             "conflict", "Exact Research requires current verified checkpoint bytes."
         )
+    if (
+        profile.kind == KIND_RESEARCH
+        and profile.model.kind == IDENTITY_MODEL
+        and profile.model.sha256
+        and profile.model.sha256 == identity.sha256
+        and identity.kind == IDENTITY_MODEL
+        and identity.family == FAMILY_UNKNOWN
+    ):
+        # An exact-file recipe names the bytes, so it also applies to a file the registry could not classify (a
+        # diffusion-model-only file such as Juggernaut Z has no family label, and would otherwise run on batch defaults).
+        return IdentityMatch(MATCH_EXACT)
     return (match_learning_identity if profile.kind == KIND_LEARNING else match_identity)(
         profile.model, identity
     )
