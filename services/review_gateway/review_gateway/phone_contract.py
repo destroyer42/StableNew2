@@ -179,6 +179,7 @@ FEATURES = (
     "item_sound",
     "characters",
     "clip_ltx_lora",
+    "clip_end_picture",
     "device_grants",
     "device_grant_queue",
     "pack_fit",

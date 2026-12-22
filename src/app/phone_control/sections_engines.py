@@ -2,7 +2,8 @@
 
 Which engines they are comes from the Make-mode table the desktop shares (``src/video/make_modes.py``, VUX-1): the
 Prompt-only motion mode's engines, kept to those the phone can fill (an image, words, a seed, a size and a length).
-Engines that need a driving video or an end image are not offered, nor are retired ones. No path crosses.
+Engines that need a driving video are not offered, nor are retired ones. No path crosses. PHONE-END-PICTURE: a gateway
+that lists ``clip_end_picture`` also gets the PC's start and end image engines, marked ``end_picture``.
 
 PHONE-HELPERS: for a gateway that lists ``clip_helpers`` the section also says which engines take Wan2.2 helper LoRAs
 and publishes their catalog (``clip_helpers.catalog``); an older gateway's schema would refuse those members.
@@ -10,14 +11,14 @@ and publishes their catalog (``clip_helpers.catalog``); an older gateway's schem
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
-from src.app.phone_control import clip_files, clip_helpers, clip_ltx_lora
+from src.app.phone_control import clip_end, clip_files, clip_helpers, clip_ltx_lora
 from src.app.phone_control.plan import Section
-from src.app.site_phone_video import phone_file_specs, phone_specs
+from src.app.site_phone_video import phone_end_specs, phone_file_specs, phone_specs
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.video_workflow_controller import VideoWorkflowController
 from src.video.ltx25_loras import accepts_ltx_loras
@@ -28,7 +29,12 @@ from src.video.video_workflow_intent import negative_prompt_has_no_effect
 from src.video.wan_helper_loras import accepts_helper_loras
 from src.video.workflow_contracts import WorkflowSpec
 from src.video.workflow_picker import recommended_workflow_id
-from src.video.workflow_tasks import TASK_ANIMATE, eligible_workflows
+from src.video.workflow_tasks import (
+    TASK_ANIMATE,
+    TASK_BETWEEN,
+    choose_workflow,
+    eligible_workflows,
+)
 
 #: The gateway part that takes the ``clip_batch`` control, and how many pictures one Make clips takes (OD-B1).
 BATCH_FEATURE = "clip_batch"
@@ -69,11 +75,14 @@ class EngineCatalog:
     records: tuple[Mapping[str, Any], ...]
     #: The engines a phone may choose, the recommended one first.
     engines: tuple[Engine, ...]
+    #: PHONE-END-PICTURE: the engines that go from the start picture to a chosen end picture. Kept apart: nothing that
+    #: makes a clip from one picture alone may offer them.
+    ending: tuple[Engine, ...] = ()
 
     def get(self, key: str) -> Engine | None:
         """The engine the phone picked by ``key`` (an id, or ``<id>--<version>``); a plain id is the default version."""
 
-        return next((item for item in self.engines if item.key == key), None)
+        return next((item for item in (*self.engines, *self.ending) if item.key == key), None)
 
     def of(self, workflow_id: str, version: str) -> Engine | None:
         """The engine a compiled clip ran: a job carries the workflow id and version, never the phone's key."""
@@ -152,10 +161,33 @@ def _build(registry: Any) -> EngineCatalog:
     controller = VideoWorkflowController(app_controller=None, workflow_registry=registry)
     records = tuple(controller.list_workflow_specs())
     by_id = {str(record["workflow_id"]): record for record in records}
-    fillable = phone_specs(registry)
     modes = build_mode_catalog(records).to_dict()["modes"]
-    offered = next(mode for mode in modes if mode["task_id"] == TASK_ANIMATE)["engines"]
     recommended = recommended_workflow_id(records)
+
+    def offered(task: str) -> list[dict[str, Any]]:
+        return next(mode for mode in modes if mode["task_id"] == task)["engines"]
+
+    engines = _engines(offered(TASK_ANIMATE), phone_specs(registry), by_id, recommended)
+    ending = _engines(offered(TASK_BETWEEN), phone_end_specs(registry), by_id, "")
+    first = choose_workflow(TASK_BETWEEN, records)  # the PC's own choice for this task comes first
+    ending.sort(key=lambda item: first is None or item.workflow_id != first.workflow_id)
+    engines.extend(_version_engines(controller, phone_file_specs(registry), engines))
+    engines.sort(
+        key=lambda found: (
+            not found.entry["recommended"],
+            not found.entry["approved"],
+            found.entry["needs_show_experimental"],
+        )
+    )
+    return EngineCatalog(records, tuple(engines[:MAX_ENGINES]), tuple(ending))
+
+
+def _engines(
+    offered: Sequence[Mapping[str, Any]],
+    fillable: Mapping[tuple[str, str], WorkflowSpec],
+    by_id: Mapping[str, Mapping[str, Any]],
+    recommended: str,
+) -> list[Engine]:
     engines: list[Engine] = []
     for item in offered:
         spec = fillable.get((item["workflow_id"], item["workflow_version"]))
@@ -165,15 +197,7 @@ def _build(registry: Any) -> EngineCatalog:
             continue
         entry = _entry(item, record, policy, recommended)
         engines.append(Engine(item["workflow_id"], record, spec, policy, entry))
-    engines.extend(_version_engines(controller, phone_file_specs(registry), engines))
-    engines.sort(
-        key=lambda found: (
-            not found.entry["recommended"],
-            not found.entry["approved"],
-            found.entry["needs_show_experimental"],
-        )
-    )
-    return EngineCatalog(records, tuple(engines[:MAX_ENGINES]))
+    return engines
 
 
 def _version_engines(
@@ -231,10 +255,12 @@ def engines_section(
     batch: bool = False,
     item_motion: bool = False,
     ltx_lora: bool = False,
+    end_picture: bool = False,
 ) -> Section:
     """``helpers``: for a gateway that takes the helper LoRA members. ``batch`` (PHONE-BATCH PB-2, ``clip_batch``): for
     a gateway that takes the ``clip_batch`` control; the section then says this PC makes clips of many pictures.
-    ``ltx_lora`` (VIDEO-LORA-LTX25-PHONE, ``clip_ltx_lora``): for a gateway that takes the LTX LoRA members."""
+    ``ltx_lora`` (VIDEO-LORA-LTX25-PHONE, ``clip_ltx_lora``): for a gateway that takes the LTX LoRA members.
+    ``end_picture`` (PHONE-END-PICTURE, ``clip_end_picture``): for a page that asks for the end picture."""
 
     catalog = engine_catalog(registry)
     entries = [dict(item.entry) for item in catalog.engines]
@@ -265,6 +291,17 @@ def engines_section(
         body["batch"] = {"max_items": MAX_BATCH_ITEMS}
         if item_motion:  # PHONE-BATCH-MOTION: this PC takes a motion line for each picture
             body["batch"]["item_motion"] = True
+    if end_picture:  # said in the existing lists, no new member; last, so the one-picture engines keep their places
+        room = MAX_ENGINES - len(entries)
+        for item in catalog.ending[: max(0, room)]:
+            entry = {**item.entry, "supports": [*item.entry["supports"], clip_end.SUPPORTS_TOKEN]}
+            if negative_prompt_has_no_effect(item.record):
+                entry["supports"].append(NO_NEGATIVE_TOKEN)
+            if helpers:
+                entry["helpers"] = False
+            if ltx_lora:
+                entry["ltx_lora"] = False
+            entries.append(entry)
     return Section("engines", body)
 
 
