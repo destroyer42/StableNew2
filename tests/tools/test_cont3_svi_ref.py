@@ -8,9 +8,11 @@ the fake Comfy backend the sequence tests use. Nothing starts or contacts ComfyU
 from __future__ import annotations
 
 import copy
+import io
 import json
 import re
 import uuid
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -32,10 +34,30 @@ DOC = ROOT / "docs" / "work_packages" / "CONT-3_svi_identity_reference_screen.md
 FULL_DIGEST = "161f873a798cb4d919f9ee32bc387f0f773dfc57e41788a40a027518539de719"
 
 
+def _png(pixels: np.ndarray) -> bytes:
+    out = io.BytesIO()
+    Image.fromarray(pixels).save(out, format="PNG")
+    return out.getvalue()
+
+
+# Noise is slow to encode and every test uses the same pictures, so each is encoded once per test process.
+@cache
+def _noise_png(seed: int, size: tuple[int, int]) -> bytes:
+    noise = np.random.default_rng(seed).integers(0, 255, (size[1], size[0], 3), dtype=np.uint8)
+    return _png(noise)
+
+
+@cache
+def _frame_png(index: int, level: int) -> bytes:
+    rng = np.random.default_rng(index)
+    base = np.full((832, 480, 3), 128, dtype=np.int16)
+    frame = np.clip(base + rng.integers(-level, level + 1, base.shape), 0, 255)
+    return _png(frame.astype(np.uint8))
+
+
 def _picture(path: Path, seed: int, size: tuple[int, int] = (600, 900)) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    noise = np.random.default_rng(seed).integers(0, 255, (size[1], size[0], 3), dtype=np.uint8)
-    Image.fromarray(noise).save(path)
+    path.write_bytes(_noise_png(seed, size))
     return path
 
 
@@ -71,11 +93,8 @@ class World:
         paths = []
         for index in range(count):
             level = 4 if index < count - 8 else 4 + 30 * (index - (count - 9))
-            rng = np.random.default_rng(index)
-            base = np.full((832, 480, 3), 128, dtype=np.int16)
-            frame = np.clip(base + rng.integers(-level, level + 1, base.shape), 0, 255)
             path = folder / f"f{index:03d}.png"
-            Image.fromarray(frame.astype(np.uint8)).save(path)
+            path.write_bytes(_frame_png(index, level))
             paths.append(str(path))
         return paths
 

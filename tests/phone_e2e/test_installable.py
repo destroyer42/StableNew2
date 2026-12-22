@@ -172,9 +172,13 @@ def test_a_new_version_is_offered_never_forced_and_reload_activates_it(
     assert decisions(gateway.outbox()) == [], "still held"
     banner.get_by_role("button", name="Reload").click()
 
-    expect(phone.locator('meta[name="rg-version"]')).to_have_attribute("content", new)
-    # Well inside the 8 seconds it would otherwise have been held.
+    # Sent by the click itself: well inside the 8 seconds it would otherwise have been held.
     wait_for(lambda: decisions(gateway.outbox()), timeout=4, what="the held decision")
+    # The new worker takes over only once the old one has no work left. Chromium may take its time over that on a busy
+    # runner (past the 5 s default), so this waits longer than its own 30 s limit for a worker that stays busy.
+    expect(phone.locator('meta[name="rg-version"]')).to_have_attribute(
+        "content", new, timeout=45_000
+    )
     assert len(decisions(gateway.outbox())) == 1
     assert saved(phone) == new, "the old version's cache is gone"
     expect(banner).to_be_hidden()

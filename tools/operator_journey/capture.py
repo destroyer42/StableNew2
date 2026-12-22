@@ -141,3 +141,26 @@ def leaked_non_daemon_threads(
         and t.name not in baseline_names
         and not ignore(t.name)
     )
+
+
+#: The app's own service threads: they run while the window is open and end only when it closes.
+APP_SERVICE_THREADS = frozenset({"SystemWatchdogV2", "QueueWorker"})
+
+
+def unfinished_work(baseline_names: set[str]) -> list[str]:
+    """The background work a person would wait for before closing the window.
+
+    Not the service threads, and not a pool thread waiting for its next job: waiting for those never ends before the
+    close, so it used up the whole wait.
+    """
+
+    from src.utils.bounded_work_pool import get_gui_work_pool
+
+    stats = get_gui_work_pool().stats()
+    idle_pool = not stats["running"] and not stats["queued"]
+    return leaked_non_daemon_threads(
+        baseline_names,
+        ignore=lambda name: (
+            name in APP_SERVICE_THREADS or (idle_pool and name.startswith("gui-work-"))
+        ),
+    )

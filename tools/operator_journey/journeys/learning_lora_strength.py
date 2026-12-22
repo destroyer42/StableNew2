@@ -24,7 +24,12 @@ from typing import Any
 from src.learning.lora_variant import extract_lora_tokens
 from src.learning.recommendation_engine import RecommendationEngine
 from src.utils.settings_storage import settings_file_to_read
-from tools.operator_journey.capture import FaultCapture, leaked_non_daemon_threads, thread_snapshot
+from tools.operator_journey.capture import (
+    FaultCapture,
+    leaked_non_daemon_threads,
+    thread_snapshot,
+    unfinished_work,
+)
 from tools.operator_journey.control import JourneyAbort, JourneyHold
 from tools.operator_journey.evidence import JourneyEvidence
 from tools.operator_journey.fake_a1111 import FakeA1111
@@ -889,8 +894,11 @@ class _Journey:
             # A person does not close the window while a background scan is still running: let started work finish
             # (pumping Tk, because those workers hand results back to the GUI thread) before using the exit path.
             settle_until = time.monotonic() + 20
-            while leaked_non_daemon_threads(baseline_threads) and time.monotonic() < settle_until:
+            quiet_since = time.monotonic()
+            while time.monotonic() < settle_until and time.monotonic() - quiet_since < 1.0:
                 d.pump(0.1)
+                if unfinished_work(baseline_threads):
+                    quiet_since = time.monotonic()
             faults.begin_shutdown()
             d.close_via_window_manager()
             deadline = time.monotonic() + 15
