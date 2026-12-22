@@ -5,7 +5,7 @@
     "stage": "img2img",
     "payload": {
      "init_images": [
-      "<PNG 2611816d7b308f0f>"
+      "<PNG bfb3f3884ea1f946>"
      ],
      "prompt": "a red fox, sharp eyes",
      "negative_prompt": "frozen-global_negative_prompt",
@@ -1223,16 +1223,16 @@
        "method": "CodeFormer",
        "fidelity_weight": 0.85,
        "temporal_smoothing": true,
-       "codeformer_weight_path": "C:/Users/rob/stable-diffusion-webui/models/Codeformer/codeformer-v0.1.0.pth",
-       "gfpgan_weight_path": "C:/Users/rob/stable-diffusion-webui/models/GFPGAN/GFPGANv1.4.pth",
-       "facelib_model_root": "C:/Users/rob/stable-diffusion-webui/models/GFPGAN"
+       "codeformer_weight_path": "<found on this machine>",
+       "gfpgan_weight_path": "<found on this machine>",
+       "facelib_model_root": "<found on this machine>"
       },
       "upscale": {
        "enabled": false,
        "method": "RealESRGAN",
        "scale": 2.0,
        "tile": 0,
-       "model_path": "C:/Users/rob/stable-diffusion-webui/models/RealESRGAN/RealESRGAN_x4plus.pth",
+       "model_path": "<found on this machine>",
        "model_path_x2": null
       }
      }
@@ -2444,7 +2444,7 @@
   "sent": [
    {
     "upscale_image": {
-     "image_base64": "<PNG 2611816d7b308f0f>",
+     "image_base64": "<PNG bfb3f3884ea1f946>",
      "upscaler": "4xUltrasharp_4xUltrasharpV10",
      "upscaling_resize": 2.0,
      "gfpgan_visibility": 0.0,
@@ -3489,7 +3489,7 @@
     "stage": "img2img",
     "payload": {
      "init_images": [
-      "<PNG 2611816d7b308f0f>"
+      "<PNG bfb3f3884ea1f946>"
      ],
      "prompt": "sharp eyes",
      "negative_prompt": "",

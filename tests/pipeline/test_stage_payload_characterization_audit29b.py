@@ -9,8 +9,10 @@ Regenerate only for an intended output change: set ``STABLENEW_UPDATE_STAGE_PAYL
 
 from __future__ import annotations
 
+import base64
 import copy
 import hashlib
+import io
 import json
 import logging
 import os
@@ -19,6 +21,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from PIL import Image
 
 from tests.pipeline.test_stage_artifact_characterization_ch2 import (
     _normalise,
@@ -32,6 +35,13 @@ from tests.pipeline.test_stage_artifact_characterization_ch2 import (
 
 GOLDEN = Path(__file__).parents[1] / "data" / "stage_payloads_audit29b.json"
 UPDATE = os.environ.get("STABLENEW_UPDATE_STAGE_PAYLOAD_GOLDEN") == "1"
+#: SVD settings filled from whatever model files the machine has.
+_LOCAL_FILES = {
+    "codeformer_weight_path",
+    "gfpgan_weight_path",
+    "facelib_model_root",
+    "model_path",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -41,11 +51,17 @@ def _capture(caplog: pytest.LogCaptureFixture):
 
 def _digest_pictures(value: Any) -> Any:
     if isinstance(value, dict):
-        return {key: _digest_pictures(item) for key, item in value.items()}
+        return {
+            key: "<found on this machine>" if key in _LOCAL_FILES else _digest_pictures(item)
+            for key, item in value.items()
+        }
     if isinstance(value, (list, tuple)):
         return [_digest_pictures(item) for item in value]
     if isinstance(value, str) and value.startswith("iVBOR"):
-        return "<PNG " + hashlib.sha256(value.encode("ascii")).hexdigest()[:16] + ">"
+        # The pixels, not the file: PNG compression differs between platforms.
+        with Image.open(io.BytesIO(base64.b64decode(value))) as picture:
+            facts = f"{picture.mode} {picture.size}".encode() + picture.tobytes()
+        return "<PNG " + hashlib.sha256(facts).hexdigest()[:16] + ">"
     return value
 
 
