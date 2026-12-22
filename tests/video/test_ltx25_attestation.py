@@ -20,8 +20,11 @@ from PIL import Image
 from src.controller.job_service import JobService
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.video_workflow_controller import VideoWorkflowController
-from src.pipeline.policy_warnings import CODE_VIDEO_EXPERIMENTAL, CODE_VIDEO_LICENCE_RESTRICTION
-from src.pipeline.policy_warnings import with_provenance_metadata
+from src.pipeline.policy_warnings import (
+    CODE_VIDEO_EXPERIMENTAL,
+    CODE_VIDEO_LICENCE_RESTRICTION,
+    with_provenance_metadata,
+)
 from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository

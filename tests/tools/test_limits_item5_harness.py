@@ -17,7 +17,6 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from src.app.batch_inbox.reasons import BatchRejected
 from src.app.batch_inbox.schema import SCHEMA
 from src.app.batch_inbox.validator import parse_batch_bytes
 from tools.diagnostics import limit_records
