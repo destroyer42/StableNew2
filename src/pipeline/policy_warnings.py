@@ -50,6 +50,8 @@ CODE_VIDEO_ALIGNMENT_FALLBACK = "video_alignment_fallback"
 CODE_VIDEO_NOT_QUALIFIED = "video_not_qualified"
 #: A checkpoint StableNew has no qualified profile for (for example a FLUX layout without a profile).
 CODE_IMAGE_MODEL_UNQUALIFIED = "image_model_unqualified"
+#: MOVED-MODEL-HASH: an SDXL checkpoint whose current file has no verified hash, so only general settings can be matched.
+CODE_IMAGE_MODEL_HASH_MISSING = "image_model_hash_missing"
 #: N1b: an SDXL-only feature on a checkpoint the registry could not classify (``src/image_backends/sdxl_target.py``).
 CODE_IMAGE_MODEL_FAMILY_UNVERIFIED = "image_model_family_unverified"
 #: A mode a qualified profile admits but no run of it has been rated yet (Z-Image img2img, LIM-IMAGE item 3).
