@@ -18,6 +18,8 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from src.api.http_transport import HttpTransportError
+
 PROMPT_MISSING_SECONDS = 60.0
 #: A healthy step may be slow (an offloaded model, a context-window clip runs the model several times per step), so the
 #: limit is the largest of: this floor, a quarter of the workflow's own full limit, and five times the slowest gap
@@ -42,7 +44,12 @@ def prompt_state(
 
     try:
         queue = client.get_queue()
-    except Exception:  # noqa: BLE001 - no answer is not evidence that the prompt is gone
+    except (
+        HttpTransportError,
+        RuntimeError,
+        ValueError,
+        OSError,
+    ):  # no answer does not mean the prompt is gone
         return "unknown"
     found = membership(queue, prompt_id)
     if found is not None:
