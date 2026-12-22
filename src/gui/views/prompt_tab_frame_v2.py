@@ -41,6 +41,7 @@ from src.gui.view_contracts.prompt_editor_contract import (
     find_undefined_slots,
     get_prompt_tab_column_specs,
 )
+from src.gui.views.model_section_editor_dialog import ModelSectionEditorDialog
 from src.gui.widgets.controlnet_units_panel import ControlNetUnitsPanel
 from src.gui.widgets.embedding_picker_panel import EmbeddingPickerPanel
 from src.gui.widgets.flow_row_v2 import FlowRow
@@ -148,6 +149,7 @@ class PromptTabFrame(ttk.Frame):
         #: Cache-only LoRA admission resolver (the existing PR-IMG-117 evidence); tests may inject one.
         self.target_lora_resolver = None
         self._adaptation_dialog: PromptAdaptationDialog | None = None
+        self._section_dialog: ModelSectionEditorDialog | None = None
         self.target_banner_var = tk.StringVar(value=NO_TARGET_LABEL)
         self.target_detail_var = tk.StringVar(value="")
         self.negative_note_var = tk.StringVar(value="")
@@ -256,6 +258,7 @@ class PromptTabFrame(ttk.Frame):
         self._refresh_pack_list()
         self._refresh_editor()
         self._refresh_metadata()
+        self._refresh_section_dialog()
 
     def _on_content_visibility_mode_subscription(self) -> None:
         mode = self._read_content_visibility_mode()
@@ -263,6 +266,7 @@ class PromptTabFrame(ttk.Frame):
         if hasattr(self, "ai_suggestions"):
             self.ai_suggestions.visibility_changed()
         if not bool(self.winfo_ismapped()):
+            self._refresh_section_dialog()
             self._pending_visibility_refresh = True
             return
         self.on_content_visibility_mode_changed(mode)
@@ -384,6 +388,14 @@ class PromptTabFrame(ttk.Frame):
             header_frame, text="Adapt for Target…", command=self._open_adaptation_preview, state="disabled"
         )
         header_frame.add(self.adapt_button)
+        self.model_words_button = ttk.Button(
+            header_frame, text="Words for a Model…", command=self._open_model_section_editor
+        )
+        header_frame.add(self.model_words_button)
+        attach_tooltip(
+            self.model_words_button,
+            "Give one model its own prompt, negative, LoRAs or embeddings in this pack. The basic wording stays.",
+        )
         self.ai_suggestions = PromptAiSuggestions(self, header_frame)
         self.target_banner_label = ttk.Label(
             header_frame, textvariable=self.target_banner_var, style=PAGE_BODY_LABEL_STYLE
@@ -1680,6 +1692,33 @@ class PromptTabFrame(ttk.Frame):
             self._adaptation_dialog.close()
         self._adaptation_dialog = PromptAdaptationDialog(self, model)
         return self._adaptation_dialog
+
+    def _open_model_section_editor(self) -> ModelSectionEditorDialog | None:
+        """Edit the open pack's own words for one model family (PMF-3B); only its Save writes the pack."""
+
+        pack = self.workspace_state.current_pack
+        if pack is None or not pack.path:
+            messagebox.showinfo("Words for a model", "Save the pack first, then add words for a model.")
+            return None
+        if self._section_dialog is not None and self._section_dialog.winfo_exists():
+            self._section_dialog.lift()
+            return self._section_dialog
+        self._section_dialog = ModelSectionEditorDialog(
+            self,
+            self.workspace_state,
+            visibility_mode=lambda: self._content_visibility_mode,
+            on_saved=self._on_model_section_saved,
+            webui_root=STABLENEW_WEBUI_ROOT or None,
+        )
+        return self._section_dialog
+
+    def _on_model_section_saved(self) -> None:
+        self._refresh_metadata()
+        self._refresh_pack_list()
+
+    def _refresh_section_dialog(self) -> None:
+        if self._section_dialog is not None and self._section_dialog.winfo_exists():
+            self._section_dialog.visibility_changed()
 
     def _build_prompt_optimizer_preview(self, positive_text: str, negative_text: str) -> list[str]:
         return editor_comparison_lines(
