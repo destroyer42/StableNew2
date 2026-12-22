@@ -98,7 +98,7 @@ def test_the_workspace_key_binding_is_installed_and_removed_with_the_tab(tk_root
     top = tk_root.winfo_toplevel()
 
     def bound() -> str:
-        return "".join(top.bind(f"<Key-{key}>") for key in "rdwuRDWU")
+        return "".join(top.bind(f"<Key-{key}>") for key in "rdwhuRDWHU")
 
     view = ReviewTabFrame(tk_root)
     funcids = [funcid for _sequence, funcid in view._workspace_keys]
