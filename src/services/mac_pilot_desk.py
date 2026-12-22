@@ -1,0 +1,192 @@
+"""Owner's switchboard for the Mac pilot (VIDEO-ADAPT-150I). Off by default.
+
+Off builds nothing and contacts nothing. The Mac's address, user and key live only in the owner's
+settings file outside the repository; StableNew stores that file's path and the approved values.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from dataclasses import fields
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
+
+from src.queue.serial_attempt import AttemptConflict
+from src.queue.serial_attempt_repository import read_attempt
+from src.services.serial_pilot import SerialPilot, open_mac_jobs, release_mac_job
+from src.video.mac_ssh_forward import MacSettings, MacSshForward, check
+from src.video.serial_mac_forward import MacApproval
+
+if TYPE_CHECKING:
+    from src.controller.job_service import JobService
+    from src.queue.single_node_runner import SingleNodeJobRunner
+    from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
+
+logger = logging.getLogger(__name__)
+
+SETTING = "mac_pilot"
+_OPEN_JOB = (
+    "A Mac job is still open. It can only be collected with the approval values it was queued "
+    "with, so they cannot change now. Finish, cancel or release that job first."
+)
+
+
+def parse_approval(text: str) -> MacApproval:
+    """The ``name=value`` lines that the check proposes, with the owner's own memory minimum."""
+    names = {field.name for field in fields(MacApproval)}
+    values: dict[str, Any] = {}
+    for line in filter(None, (raw.strip() for raw in text.splitlines())):
+        name, _, value = (part.strip() for part in line.partition("="))
+        if name not in names or name in values:
+            raise ValueError(f"Unexpected or repeated approval line: {name}")
+        values[name] = value if name.endswith("sha256") else int(value)
+    if set(values) != names:
+        raise ValueError(f"Missing approval values: {', '.join(sorted(names - set(values)))}")
+    return MacApproval(**values)
+
+
+class LazyPipeline:
+    """The canonical runner, made only when a Mac pilot job runs."""
+
+    def __init__(self, create: Callable[[], Any]) -> None:
+        self._create = create
+
+    def run_njr(self, *args: Any, **kwargs: Any) -> Any:
+        return self._create().run_njr(*args, **kwargs)
+
+
+class MacPilotDesk:
+    """Every method may block on a file, the database or ssh: never call one on the Tk thread."""
+
+    def __init__(
+        self,
+        service: JobService,
+        config: Any,
+        pipeline: Any,
+        builder: VideoWorkflowNjrBuilder,
+        *,
+        staging_root: Path,
+        output_root: Path,
+        connect: Callable[[MacSettings], MacSshForward] = MacSshForward,
+        **pilot_options: Any,
+    ) -> None:
+        self.service = service
+        self._config = config
+        self._pipeline = pipeline
+        self._builder = builder
+        # The collector refuses junctions, and the owner's folders may sit behind one.
+        self._staging = staging_root.resolve()
+        self._output = output_root.resolve()
+        self._connect = connect
+        self._options = pilot_options
+
+    @property
+    def _runner(self) -> SingleNodeJobRunner:
+        """The live runner (it can be replaced). Serial reads are not on the general protocol."""
+        return cast("SingleNodeJobRunner", self.service.runner)
+
+    def stored(self) -> dict[str, Any]:
+        raw = self._config.get_setting(SETTING, None)
+        data = raw if isinstance(raw, dict) else {}
+        return {
+            "enabled": data.get("enabled") is True,
+            "settings_path": str(data.get("settings_path") or ""),
+            "approval": str(data.get("approval") or ""),
+        }
+
+    def attach(self) -> bool:
+        """Build the pilot when the setting is on, and look once at a job left open. Else nothing."""
+        stored = self.stored()
+        if not stored["enabled"]:
+            return False
+        queue = self.service.job_queue
+        queue.serial_pilot = self._build(stored)
+        self._runner.reconcile_serial()
+        queue._notify_state_listeners()
+        return True
+
+    def _build(self, values: dict[str, Any]) -> SerialPilot:
+        settings = MacSettings.load(values["settings_path"])
+        approval = parse_approval(values["approval"])
+        if (approval.listener_port, approval.destination_port) != (
+            settings.listener_port,
+            settings.comfy_port,
+        ):
+            raise ValueError("The approved ports differ from the Mac settings file")
+        return SerialPilot(
+            self._pipeline,
+            self._builder,
+            approval,
+            lambda: self._connect(settings),
+            self._staging,
+            self._output,
+            enabled=True,
+            **self._options,
+        )
+
+    def save(self, *, enabled: bool, settings_path: str, approval: str) -> None:
+        values = {
+            "enabled": enabled is True,
+            "settings_path": settings_path.strip(),
+            "approval": approval.strip(),
+        }
+        if values == self.stored():
+            return
+        queue = self.service.job_queue
+        if open_mac_jobs(queue):
+            raise AttemptConflict(_OPEN_JOB)
+        pilot = self._build(values) if values["enabled"] else None
+        if not self._config.update_settings({SETTING: values}):
+            raise OSError("The settings file could not be saved")
+        queue.serial_pilot = pilot
+
+    def check(self, settings_path: str) -> str:
+        """Read-only, and only when the owner asks. Works while the pilot is off (setup)."""
+        if open_mac_jobs(self.service.job_queue):
+            raise AttemptConflict("A Mac job is open. Use Check again for it instead.")
+        settings = MacSettings.load(settings_path.strip())
+        lines: list[str] = []
+        good = check(settings, out=lines.append, forward=self._connect(settings))
+        return "\n".join(["The Mac is ready." if good else "The Mac is NOT ready.", *lines])
+
+    def open_job(self) -> str:
+        """One plain line about the open job, or an empty string."""
+        for job_id in open_mac_jobs(self.service.job_queue):
+            try:
+                state = read_attempt(self.service.job_queue.repository, job_id).state.value
+            except AttemptConflict:
+                state = "waiting in the queue"
+            return f"Open Mac job {job_id}: {state.replace('_', ' ')}"
+        return ""
+
+    def check_again(self) -> str:
+        """Reads only; the queue worker does it."""
+        if not self._runner.recheck_serial():
+            raise AttemptConflict("There is no open Mac job to look at, or the Mac pilot is off.")
+        return "Looking at the Mac again. The job updates by itself when the clip is there."
+
+    def release(self, *, confirmed: bool) -> str:
+        held = sorted(self.service.job_queue._serial_attempt_ids)
+        if not held:
+            raise AttemptConflict("No sent Mac job to release. Cancel a waiting one in the queue.")
+        for job_id in held:
+            release_mac_job(self.service.job_queue, job_id, confirmed=confirmed)
+        return "Released. The job is recorded as failed, was not sent again, and the queue goes on."
+
+
+def start_mac_pilot(app: Any) -> MacPilotDesk | None:
+    """Once at startup. Never raises; a broken setup leaves the pilot off and any open job held."""
+    try:
+        from src.app.runtime_stack import build_mac_pilot_desk
+
+        desk: MacPilotDesk = build_mac_pilot_desk(app)
+        app.mac_pilot_desk = desk
+    except (AttributeError, ImportError, OSError, RuntimeError, TypeError, ValueError):
+        logger.exception("Mac pilot settings are unavailable")
+        return None
+    try:
+        desk.attach()
+    except (AttemptConflict, OSError, ValueError, TypeError) as exc:
+        logger.warning("Mac pilot stays off: %s", type(exc).__name__)
+    return desk

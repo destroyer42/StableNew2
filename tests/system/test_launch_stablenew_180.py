@@ -225,7 +225,12 @@ def _make_checkout(
     (root / "tools" / "runtime").mkdir(parents=True)
     (root / "constraints").mkdir()
     (root / "src").mkdir()
-    for name in ("launch_stablenew.ps1", "launch_stablenew.bat", "launch_stablenew_advanced.bat"):
+    for name in (
+        "start_outside_job.ps1",
+        "launch_stablenew.ps1",
+        "launch_stablenew.bat",
+        "launch_stablenew_advanced.bat",
+    ):
         shutil.copy2(SCRIPTS / name, root / "scripts" / name)
     (root / "scripts" / "bootstrap_windows.ps1").write_text(_STUB_BOOTSTRAP, encoding="ascii")
     for name in ("check_launch_environment.py", "verify_runtime_pins.py"):

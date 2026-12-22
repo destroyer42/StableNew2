@@ -1,4 +1,4 @@
-"""Offline-only Mac pilot preflight, ReceiptReader and ReadOnlyFrameSource. No submit."""
+"""Bounded authenticated synthetic submission, receipt and frame adapters."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from src.video.serial_attempt_binding import fixture_output_prefix
 from src.video.serial_mac_forward import (
     OBSERVATION_SECONDS,
     MacApproval,
+    MacDispatchForward,
     MacForward,
     MacLinkHold,
     MacObservation,
@@ -112,11 +113,11 @@ class SerialMacLink:
         self._evidence: dict[str, Any] | None = None
         self._remaining = MAX_TOTAL_FRAME_BYTES
 
-    def _observe(self, start: float) -> MacObservation:
+    def _observe(self, start: float, *, reading: bool = False) -> MacObservation:
         proof = self._forward.observe(deadline=start + OBSERVATION_SECONDS)
         if type(proof) is not MacObservation:
             raise MacLinkHold("Missing Mac observation")
-        proof.verify(self._approval, start, self._clock())
+        proof.verify(self._approval, start, self._clock(), reading=reading)
         if self._channel_id is not None and self._channel_id != proof.channel_id:
             raise MacLinkHold("Mac forward changed")
         self._channel_id = proof.channel_id
@@ -131,6 +132,57 @@ class SerialMacLink:
             self._observe(self._clock())
         except (OSError, ValueError, TypeError, EOFError):
             raise MacLinkHold("Mac observation unavailable") from None
+
+    def dispatch(
+        self,
+        forward: MacDispatchForward,
+        graph: bytes,
+        prepared: bytes,
+        *,
+        stopping: Callable[[], bool],
+    ) -> AttemptAcknowledgement:
+        """Win the durable revision fence here. A second caller can never issue a second POST."""
+        identity = self._identity
+        if (
+            forward is not self._forward
+            or sha256(graph) != identity.request_sha256
+            or sha256(prepared) != identity.prepared_input_sha256
+        ):
+            raise MacLinkHold("Synthetic dispatch mismatch")
+        attempt = self._service.recovery(identity.job_id).attempt
+        if attempt.identity != identity or attempt.state != AttemptState.PREPARED:
+            raise MacLinkHold("Expected the prepared Mac attempt")
+        self.preflight()
+        # Everything that can refuse without a POST runs before the durable intent, so a
+        # fence, a lost observation or a stale proof leaves the attempt PREPARED, never UNKNOWN.
+        start = self._clock()
+        try:
+            proof = self._observe(start)
+        except (OSError, ValueError, TypeError, EOFError):
+            raise MacLinkHold("Mac observation unavailable") from None
+        deadline = start + OBSERVATION_SECONDS
+        if stopping() or self._clock() >= deadline:
+            raise MacLinkHold("Dispatch fenced or stale")
+        unknown = self._service.record_dispatch_intent(attempt)
+        # After the intent only the transport can fail; its outcome is UNKNOWN by design.
+        raw = forward.submit(proof.channel_id, graph=graph, prepared=prepared, deadline=deadline)
+        # The channel must still be authenticated. A submitted render can now be busy.
+        if type(raw) is not bytes or not 0 < len(raw) <= 1024 or self._clock() >= deadline:
+            raise MacLinkHold("Missing or late Mac acknowledgement")
+        try:
+            data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
+            if (
+                type(data) is not dict
+                or set(data) != {"prompt_id", "request_sha256", "prepared_input_sha256"}
+                or data["request_sha256"] != identity.request_sha256
+                or data["prepared_input_sha256"] != identity.prepared_input_sha256
+            ):
+                raise MacLinkHold("Unexpected Mac acknowledgement")
+            ack = AttemptAcknowledgement(identity, data["prompt_id"])
+        except (ValueError, TypeError, RecursionError):
+            raise MacLinkHold("Invalid Mac acknowledgement") from None
+        self._service.acknowledge(unknown, ack)
+        return ack
 
     def _authorize(self, ack: AttemptAcknowledgement) -> AttemptReceipt | None:
         if ack.identity != self._identity:
@@ -148,7 +200,7 @@ class SerialMacLink:
         start = self._clock()
         deadline = start + OBSERVATION_SECONDS
         try:
-            proof = self._observe(start)
+            proof = self._observe(start, reading=True)
             buffer = bytearray(limit + 1)
             used = 0
             with self._forward.open_read(
@@ -168,7 +220,7 @@ class SerialMacLink:
                     if count == 0:
                         break
                     used += count
-            self._observe(start)
+            self._observe(start, reading=True)
             if not used:
                 raise MacLinkHold("Empty Mac response")
             return bytes(memoryview(buffer)[:used])

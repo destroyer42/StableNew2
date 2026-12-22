@@ -315,12 +315,22 @@ def test_a_docs_edit_that_violates_current_ci_truth_is_detected(tmp_path: Path) 
         target = tmp_path / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / rel, target)
+    shutil.copytree(ROOT / "docs" / "status", tmp_path / "docs" / "status")
     # STATUS.md and the task map must reference only paths that exist; give the isolated tree empty stand-ins for them.
     import re
 
-    for doc in ("STATUS.md", "docs/CODEX_MAP.md"):
+    areas = [
+        path.relative_to(tmp_path).as_posix()
+        for path in (tmp_path / "docs" / "status").glob("*.md")
+    ]
+    for doc in ("STATUS.md", "docs/CODEX_MAP.md", *areas):
         for reference in re.findall(r"`([^`\s]+)`", (tmp_path / doc).read_text(encoding="utf-8")):
-            if reference.startswith(("docs/", "src/", "tools/", "tests/", "scripts/", "config/", "constraints/")) and "*" not in reference:
+            if (
+                reference.startswith(
+                    ("docs/", "src/", "tools/", "tests/", "scripts/", "config/", "constraints/")
+                )
+                and "*" not in reference
+            ):
                 stand_in = tmp_path / reference.rstrip(".,;:)")
                 if reference.endswith("/"):
                     stand_in.mkdir(parents=True, exist_ok=True)
@@ -499,3 +509,41 @@ def test_a_pr_body_edit_never_reruns_the_census() -> None:
     # The advisory job lives in its own workflow: ci.yml's job set (and so its census) is unchanged by it.
     assert "check_pr_evidence" not in ci
     assert "pr-evidence" not in _ci_section("\njobs:")
+
+
+# --- AUDIT-18B: per-area status files under docs/status/ ---------------------------------------------------------------
+
+
+def _area_problems(tmp_path: Path, body: str, *, link: str = "image") -> list[str]:
+    area = tmp_path / "docs" / "status"
+    area.mkdir(parents=True, exist_ok=True)
+    (area / "image.md").write_text(body, encoding="utf-8")
+    return _truth_module().area_status_problems(tmp_path, f"- [a](docs/status/{link}.md)\n")
+
+
+def test_the_real_area_status_files_satisfy_their_contract() -> None:
+    truth = _truth_module()
+    assert list((ROOT / "docs" / "status").glob("*.md"))
+    assert truth.area_status_problems(ROOT, _read("STATUS.md")) == []
+
+
+@pytest.mark.parametrize(
+    "body, expected",
+    [
+        ("x\n" * 41, "cap is 40"),
+        (("y" * 300 + "\n") * 30, "cap is 8192"),
+        ("y" * 401 + "\n", "line 1 is 401 bytes"),
+        ("- not merged\n", "marker"),
+        ("See `docs/no_such.md`.\n", "does not exist"),
+    ],
+)
+def test_an_area_status_file_is_capped_and_checked(
+    tmp_path: Path, body: str, expected: str
+) -> None:
+    assert any(expected in problem for problem in _area_problems(tmp_path, body))
+
+
+def test_an_area_file_and_its_status_link_must_both_exist(tmp_path: Path) -> None:
+    problems = _area_problems(tmp_path, "- fine\n", link="video")
+    assert any("not linked from STATUS.md" in p for p in problems)
+    assert any("does not exist: docs/status/video.md" in p for p in problems)

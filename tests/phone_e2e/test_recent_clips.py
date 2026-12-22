@@ -22,7 +22,10 @@ from tests.phone_e2e.test_continue_clip import actions, publish_clip
 def admit(phone, gateway, action: str, title: str) -> None:
     """Check with the PC, let it answer, press the outcome button and let it admit one job."""
 
+    # A sheet may have asked once already as it opened: only the request this check sends is the one to answer.
+    before = {record["record_id"] for record in actions(gateway, "prepare")}
     hook(phone, "flow.check").click()
+    wait_for(lambda: latest(gateway, "prepare")["record_id"] not in before, what="the check")
     shown = summary(gateway, action, title, 1)
     gateway.acknowledge(latest(gateway, "prepare")["record_id"], receipt={"action_summary": shown})
     assert shown["revision"] == REVISION

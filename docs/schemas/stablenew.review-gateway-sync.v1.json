@@ -8659,7 +8659,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|characters|pack_fit)$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|characters|pack_fit|pack_settings)$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -9288,16 +9288,27 @@
       }
     },
     "device_grant": {
-      "description": "PC to gateway (sync side only, behind the sync secret): grant or withdraw one phone's 'admin' (update) scope. seq rises with each change of that phone on the PC; the gateway applies a change only when its seq is above the last it applied, so a late older change never brings a withdrawn grant back, and never grants a revoked phone anything. The PC stays the authority: it checks the grant in its own ledger for every request. Answer: {status: applied | stale | revoked | unknown_device}. No phone-facing route changes scopes.",
+      "description": "PC to gateway (sync side only, behind the sync secret): grant or withdraw one phone's 'admin' (update) or 'queue' scope, exactly one of the two. seq rises with each change of that phone and scope on the PC; the gateway applies a change only when its seq is above the last it applied, so a late older change never brings a withdrawn grant back, and never grants a revoked phone anything. 'queue' is sent only to a gateway that lists device_grant_queue. The PC stays the authority: it checks the grant in its own ledger for every request. Answer: {status: applied | stale | revoked | unknown_device}. No phone-facing route changes scopes.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "schema_version",
         "type",
         "device_id",
-        "admin",
         "seq",
         "changed_at"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "admin"
+          ]
+        },
+        {
+          "required": [
+            "queue"
+          ]
+        }
       ],
       "properties": {
         "schema_version": {
@@ -9311,6 +9322,9 @@
           "pattern": "^[A-Za-z0-9_-]{8,64}$"
         },
         "admin": {
+          "type": "boolean"
+        },
+        "queue": {
           "type": "boolean"
         },
         "seq": {
@@ -9437,6 +9451,88 @@
           "items": {
             "type": "string",
             "maxLength": 160
+          }
+        }
+      }
+    },
+    "section_body_pack_settings": {
+      "description": "PACK-MODEL-FIRST PMF-2: for each model family of the pack_fit section (same ids), the keys of the run_pack setting set it does not use (hidden), the fixed values among them (shown in one line) and the Checkpoint choice ids of that family. Read from the family's model policy only. settings_version is the run_pack set's; a phone page that has another, or no section, shows the whole set. A hidden value is kept on the phone and never sent; the PC leaves out any it gets anyway and says so.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "settings_version",
+        "models"
+      ],
+      "properties": {
+        "settings_version": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "models": {
+          "type": "object",
+          "maxProperties": 12,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "hidden",
+              "fixed",
+              "checkpoints"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "hidden": {
+                "type": "array",
+                "maxItems": 40,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]{1,40}$"
+                }
+              },
+              "fixed": {
+                "type": "array",
+                "maxItems": 40,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "key",
+                    "label",
+                    "value"
+                  ],
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9_]{1,40}$"
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 60
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 40,
+                      "pattern": "^[^\\\\/]*$"
+                    }
+                  }
+                }
+              },
+              "checkpoints": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{16}$"
+                }
+              }
+            }
           }
         }
       }

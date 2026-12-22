@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from src.app.phone_control.plan import ActionRefused, ControlContext
+from src.app.phone_control.recent_jobs import RecentJobs
 from src.utils.checkpoint_identity import checkpoint_key, same_checkpoint
 
 log = logging.getLogger(__name__)
@@ -96,17 +97,34 @@ def _when(entry: Any) -> str:
     return str(stamp.strftime("%d %b")) if hasattr(stamp, "strftime") else ""
 
 
-def _txt2img_model_matches(entry: Any, model: str) -> bool:
-    """Cheap prefilter: the job's snapshot does not even mention the card's checkpoint."""
+@dataclass(frozen=True)
+class _Job:
+    """What a search needs of one finished job."""
 
-    key = checkpoint_key(model)
-    if not key:
-        return True
+    job_id: str
+    when: str
+    #: The snapshot as lower-case text (``None``: it cannot be written as text, so every model may be in it).
+    text: str | None
+    images: tuple[Path, ...]
+
+
+def _slim(entry: Any) -> _Job:
     try:
         text = json.dumps(entry.snapshot or {}, default=str).lower()
     except (TypeError, ValueError):
-        return True
-    return key.lower() in text
+        text = None
+    images = tuple(_recorded_images(getattr(entry, "result", None)))
+    return _Job(entry.job_id, _when(entry), text, images)
+
+
+_JOBS: RecentJobs[_Job] = RecentJobs(_slim)
+
+
+def _txt2img_model_matches(job: _Job, model: str) -> bool:
+    """Cheap prefilter: the job's snapshot does not even mention the card's checkpoint."""
+
+    key = checkpoint_key(model)
+    return not key or job.text is None or key.lower() in job.text
 
 
 def _prove(context: ControlContext, path: Path, digest: str, model: str) -> str | None:
@@ -147,7 +165,7 @@ def find_starts(
     found: list[Start] = []
     logged = 0
     try:
-        entries = repository.list_jobs(JobStatus.COMPLETED, limit=scan)
+        entries = _JOBS.read(repository, {JobStatus.COMPLETED}, scan)
     except (
         sqlite3.Error,
         OSError,
@@ -160,7 +178,7 @@ def find_starts(
             break
         if not _txt2img_model_matches(entry, model):
             continue
-        for path in _recorded_images(getattr(entry, "result", None)):
+        for path in entry.images:
             reason: str | None
             try:
                 relative = path.relative_to(root).as_posix()
@@ -178,9 +196,7 @@ def find_starts(
                     actual = ""
                 reason = CHANGED if actual != digest else _prove(context, path, digest, model)
             if reason is None:
-                found.append(
-                    Start(str(row["library_id"]), digest, entry.job_id, _when(entry), path)
-                )
+                found.append(Start(str(row["library_id"]), digest, entry.job_id, entry.when, path))
                 break  # one picture a job: the newest jobs differ more than one job's siblings
             if reason != OTHER_MODEL and logged < MAX_LOGGED:
                 logged += 1

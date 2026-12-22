@@ -25,6 +25,9 @@ from src.ai_assist.worker_pins import (
 from src.ai_assist.worker_pins import (
     UNCENSORED_MODEL as UNCENSORED_MODEL,
 )
+from src.ai_assist.worker_pins import (
+    version_in_range,
+)
 from src.utils.atomic_io import atomic_write_json
 from src.utils.file_writer_lock import file_writer_lock
 
@@ -55,7 +58,7 @@ class RemoteApproval:
             or self.model not in MODELS
             or not isinstance(self.digest, str)
             or not _DIGEST.fullmatch(self.digest)
-            or self.version != RUNTIME_VERSION
+            or not version_in_range(self.version)
         ):
             raise ValueError("unsupported remote identity")
 
@@ -123,7 +126,7 @@ def _parse_settings(raw: bytes) -> RemoteSettings:
         if (
             type(preferred) is bool
             and data["endpoint"] == ENDPOINT
-            and data["version"] == RUNTIME_VERSION
+            and version_in_range(data["version"])
             and type(approvals) is dict
             and approvals.keys() <= set(MODELS)
             and (
@@ -133,7 +136,7 @@ def _parse_settings(raw: bytes) -> RemoteSettings:
             )
         ):
             identities = tuple(
-                RemoteApproval(ENDPOINT, name, approvals[name], RUNTIME_VERSION)
+                RemoteApproval(ENDPOINT, name, approvals[name], data["version"])
                 for name in MODELS
                 if name in approvals
             )
@@ -174,7 +177,8 @@ def _save(root: Path, settings: RemoteSettings) -> None:
             "schema": 2,
             "preferred": settings.preferred,
             "endpoint": ENDPOINT,
-            "version": RUNTIME_VERSION,
+            # One version for the file: the newest approval's, else the one already stored.
+            "version": settings.approvals[-1].version if settings.approvals else RUNTIME_VERSION,
             "approvals": {item.model: item.digest for item in settings.approvals},
             "active_model": settings.selection,
         },

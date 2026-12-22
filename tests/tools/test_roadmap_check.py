@@ -158,3 +158,87 @@ def test_digest_reads_the_named_commit_not_the_working_tree(tmp_path: Path) -> N
 
     failed = subprocess.run(script, capture_output=True, text=True, check=False)
     assert failed.returncode == 1 and "AUDIT-21C was open on main and is gone" in failed.stderr
+
+
+def _rows(*names: str) -> list:
+    lines = (f"| {name} | Outcome | ready | | [prompt](packages-x.md) |" for name in names)
+    return roadmap_check.parse(_roadmap(*lines)).open
+
+
+def test_a_merged_title_that_starts_with_the_id_closes_the_row() -> None:
+    closes, doubts = roadmap_check.closable(
+        _rows("MOVE-81", "PMF-1", "PMF-1B"),
+        ["PMF-1: model first | on the pack list (#1089)", "MOVE-81: long clips warn (#1111)"],
+    )
+    assert closes == [
+        roadmap_check.Close("MOVE-81", "PR 1111: long clips warn"),
+        roadmap_check.Close("PMF-1", "PR 1089: model first / on the pack list"),
+    ]
+    assert doubts == []
+
+
+@pytest.mark.parametrize(
+    ("row", "subject"),
+    [
+        ("MAC-AI", "MAC-AI-LEFT: the rest (#1)"),
+        ("MAC-AI", "MAC-AI slice 1: condense (#2)"),
+        ("MAC-AI", "MAC-AI: phone half (#3)"),
+        ("MAC-AI", "MAC-AI: PC half of the picker (#4)"),
+        ("MAC-AI", "MAC-AI 2: more families (#5)"),
+        ("MAC-AI", "MAC-AI part 2 of the work (#6)"),
+        ("VIDEO-01B", "VIDEO-01 part B: versions (#7)"),
+        ("MAC-AI-LEFT", "MAC-AI-LEFT: the rest (#8)"),
+        ("MAC-AI", "Fence a pilot behind a switch (MAC-AI) (#9)"),
+    ],
+)
+def test_a_part_is_listed_for_a_person_and_never_closed(row: str, subject: str) -> None:
+    closes, doubts = roadmap_check.closable(_rows(row), [subject])
+    assert closes == []
+    assert [name for name, _ in doubts] == [row]
+
+
+def test_one_part_keeps_a_row_open_and_unmerged_or_longer_ids_do_nothing() -> None:
+    subjects = ["MAC-AI: the whole thing (#2)", "MAC-AI: phone half (#1)"]
+    assert roadmap_check.closable(_rows("MAC-AI"), subjects)[0] == []
+    ignored = ["MAC-AI: not a merge", "MAC-AI2: another row (#3)"]
+    assert roadmap_check.closable(_rows("MAC-AI"), ignored) == ([], [])
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_close_is_a_dry_run_until_apply(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], newline: str
+) -> None:
+    def git(*args: str) -> str:
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        done = subprocess.run(
+            ["git", "-C", str(tmp_path), *identity, *args], capture_output=True, check=True
+        )
+        return done.stdout.decode().strip()
+
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "start")
+    text = _roadmap(ONE, TWO, closed=("| OLD-1 | PR 1 |",), commit=git("rev-parse", "HEAD"))
+    _tree(tmp_path, text, prompts=("AUDIT-21C",))
+    path = tmp_path / "docs" / "roadmap" / "ROADMAP.md"
+    path.write_bytes(text.replace("\n", newline).encode("utf-8"))
+    git("commit", "-q", "--allow-empty", "-m", "VIDEO-01B: versions (#12)")
+    head = git("rev-parse", "HEAD")
+    before = path.read_bytes()
+
+    args = ["--close", "--root", str(tmp_path), "--ref", "HEAD"]
+    assert roadmap_check.main(args) == 0
+    assert "Would close 1 row(s)" in capsys.readouterr().out
+    assert path.read_bytes() == before
+
+    assert roadmap_check.main([*args, "--apply"]) == 0
+    written = path.read_bytes().decode("utf-8")
+    assert ONE not in written
+    assert f"|---|---|{newline}| VIDEO-01B | PR 12: versions |{newline}| OLD-1 | PR 1 |" in written
+    assert written.count(newline) == before.decode().count(newline)
+    assert roadmap_check.problems(tmp_path, base="") == []
+    assert git("rev-parse", "HEAD") == head
+
+
+def test_apply_needs_close() -> None:
+    with pytest.raises(SystemExit):
+        roadmap_check.main(["--apply"])

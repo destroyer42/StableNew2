@@ -24,7 +24,7 @@ from pathlib import Path
 from threading import RLock
 from typing import Any
 
-from src.app.review_gateway_protocol import ActionInput
+from src.app.review_gateway_protocol import ActionInput, utc_now, utc_text
 from src.app.site_phone_credentials import protect_for_current_user, unprotect_for_current_user
 from src.review.stage_groups import PAIR_THEM, STAGE_VERSION_MODES, StageMember
 from src.utils.atomic_io import atomic_write_bytes
@@ -305,6 +305,11 @@ CREATE TABLE IF NOT EXISTS device_seen (device_id TEXT PRIMARY KEY, last_seen_at
 CREATE TABLE IF NOT EXISTS device_grants (
     device_id TEXT PRIMARY KEY, admin INTEGER NOT NULL, seq INTEGER NOT NULL, changed_at TEXT NOT NULL,
     sent INTEGER NOT NULL
+);
+-- PHONE-QUEUE-TOGGLE-GATEWAY: the same for queueing, with a ``seq`` of its own. The value sent is read from
+-- ``devices.scopes`` at send time, so an app from before this table that changes queueing cannot leave an old one owed.
+CREATE TABLE IF NOT EXISTS device_queue_grants (
+    device_id TEXT PRIMARY KEY, seq INTEGER NOT NULL, changed_at TEXT NOT NULL, sent INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS discards (
     library_id TEXT NOT NULL, sha256 TEXT NOT NULL, rel_path TEXT NOT NULL, record_id TEXT NOT NULL,
@@ -1001,8 +1006,9 @@ class SyncLedger:
             str(row["last_seen_at"] or ""),
         )
 
-    def set_device_queue(self, device_id: str, allowed: bool) -> bool:
-        """Grant or withdraw one phone's queueing (D6 as amended 2026-11-26); its review scope is untouched."""
+    def set_device_queue(self, device_id: str, allowed: bool, at: str | None = None) -> bool:
+        """Grant or withdraw one phone's queueing (D6 as amended 2026-11-26); its review scope is untouched. The
+        gateway is owed the change (``unsent_queue_grants``)."""
 
         with self._transaction() as db:
             row = db.execute(
@@ -1015,6 +1021,11 @@ class SyncLedger:
                 scopes.append("queue")
             db.execute(
                 "UPDATE devices SET scopes = ? WHERE device_id = ?", (json.dumps(scopes), device_id)
+            )
+            db.execute(
+                "INSERT INTO device_queue_grants VALUES (?, 1, ?, 0) ON CONFLICT(device_id) DO UPDATE SET"
+                " seq = device_queue_grants.seq + 1, changed_at = excluded.changed_at, sent = 0",
+                (device_id, at or utc_text(utc_now())),
             )
             return True
 
@@ -1062,6 +1073,31 @@ class SyncLedger:
         with self._transaction() as db:
             db.execute(
                 "UPDATE device_grants SET sent = 1 WHERE device_id = ? AND seq = ?",
+                (device_id, seq),
+            )
+
+    def unsent_queue_grants(self) -> list[tuple[str, bool, int, str]]:
+        """``(device_id, queue, seq, changed_at)`` like ``unsent_grants``; ``queue`` is what this ledger holds now."""
+
+        rows = self._read(
+            "SELECT device_queue_grants.*, devices.scopes FROM device_queue_grants JOIN devices USING (device_id)"
+            " WHERE device_queue_grants.sent = 0 AND devices.revoked_at IS NULL"
+            " ORDER BY device_queue_grants.changed_at"
+        )
+        return [
+            (
+                str(row["device_id"]),
+                "queue" in json.loads(row["scopes"]),
+                int(row["seq"]),
+                str(row["changed_at"]),
+            )
+            for row in rows
+        ]
+
+    def mark_queue_grant_sent(self, device_id: str, seq: int) -> None:
+        with self._transaction() as db:
+            db.execute(
+                "UPDATE device_queue_grants SET sent = 1 WHERE device_id = ? AND seq = ?",
                 (device_id, seq),
             )
 

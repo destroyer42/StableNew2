@@ -129,6 +129,9 @@ def _classify_dependency(
             return DependencyAssessment(unresolved, "svd_native_backend_unresolved")
         if stages == {"video_workflow"}:
             backend = str(_video_block(config, "video_workflow").get("backend_id") or "").strip()
+            contract = _mapping(_video_block(config, "video_workflow").get("admission_contract"))
+            if backend == COMFY_BACKEND_ID and _mapping(contract.get("target_policy")).get("mode") == "synthetic_fixture":
+                return DependencyAssessment(BackendDependency.INDEPENDENT_VIDEO, "serial_fixture")
             if backend == COMFY_BACKEND_ID:
                 return DependencyAssessment(BackendDependency.INDEPENDENT_VIDEO, "comfy_video_workflow")
             return DependencyAssessment(unresolved, "video_workflow_backend_unresolved")
