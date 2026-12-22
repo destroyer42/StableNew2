@@ -21,9 +21,9 @@ from src.image_backends.operation_compatibility import (
     assess_njr,
 )
 from src.pipeline.adetailer_contract import classify_detector
+from src.pipeline.image_engine_choice import followup_engine_id, names_image_engine
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import with_pending_warnings
-from src.pipeline.image_engine_choice import followup_engine_id, names_image_engine
 from src.pipeline.reprocess_builder import ReprocessJobBuilder, ReprocessSourceItem
 from src.pipeline.reprocess_config import REWORK_NOTICES_KEY, inherit_recorded_img2img
 from src.review.archive import configured_output_root, job_queue_of

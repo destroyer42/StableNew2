@@ -28,10 +28,10 @@ from src.pipeline.image_edit_inputs import (
     freeze_outpaint_inputs,
     read_source,
 )
+from src.pipeline.image_engine_choice import followup_engine_id
 from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.outpaint_canvas import OPERATION, Extents, aligned_extents, assess_pressure
 from src.pipeline.policy_warnings import pending_warnings
-from src.pipeline.image_engine_choice import followup_engine_id
 from src.pipeline.reprocess_builder import ImageEditSpec
 
 QUALITY_NOTICE = (

@@ -20,9 +20,9 @@ from src.image_backends.model_policy import FamilyLookup
 from src.image_backends.operation_compatibility import require_njr_operation
 from src.image_backends.sdxl_target import OP_MASKED_INPAINT, OP_OUTPAINT
 from src.pipeline.image_edit_inputs import EDIT_OPERATION_KEY, KEY, freeze_inputs, verified_inputs
+from src.pipeline.image_engine_choice import followup_engine_id
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import PENDING_WARNINGS_KEY
-from src.pipeline.image_engine_choice import followup_engine_id
 from src.pipeline.reprocess_builder import ImageEditSpec, ReprocessJobBuilder, ReprocessSourceItem
 from src.pipeline.reprocess_config import inherit_recorded_img2img
 from src.review.correction_advice import GuidedReprocess, resolve_target
