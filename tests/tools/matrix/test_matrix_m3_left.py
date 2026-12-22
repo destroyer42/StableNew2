@@ -116,7 +116,9 @@ def test_a_held_batch_says_why_it_waits_and_a_cancelled_one_fails(tmp_path):
 
 def _damage(path: Path) -> bytes:
     data = path.read_bytes()
-    path.write_bytes(data[: len(data) // 2] + b"\x00" + data[len(data) // 2 + 1 :])  # a hole in the middle
+    path.write_bytes(
+        data[: len(data) // 2] + b"\x00" + data[len(data) // 2 + 1 :]
+    )  # a hole in the middle
     return path.read_bytes()
 
 

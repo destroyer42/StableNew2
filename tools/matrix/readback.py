@@ -209,7 +209,9 @@ def read_back(
     state = st.StateFile(run_dir / "state.jsonl")
     cells = jsonl.read_json(run_dir / "cells.json", dict)
     digest = jsonl.read_json(run_dir / "plan.json", dict)["digest"]
-    load_results(run_dir / RESULTS_FILE)  # a damaged results file stops here, before anything is settled
+    load_results(
+        run_dir / RESULTS_FILE
+    )  # a damaged results file stops here, before anything is settled
     waiting = {
         key: line
         for key, line in state.latest().items()
