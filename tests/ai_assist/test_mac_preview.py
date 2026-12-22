@@ -307,11 +307,14 @@ def test_unproven_channel_egress_or_occupancy_withholds_even_the_body(rig, stage
 
 
 @pytest.mark.parametrize(
-    "case", ["wrong_version", "absent", "duplicate", "bad_digest", "offline", "revoke"]
+    "case",
+    ["wrong_version", "other_patch", "absent", "duplicate", "bad_digest", "offline", "revoke"],
 )
 def test_no_pull_no_cloud_no_post_on_failed_preflight(rig, case):
     if case == "wrong_version":
         rig.mac.version = "other"
+    elif case == "other_patch":  # the Mac stays pinned to one exact build
+        rig.mac.version = PROFILE.version + "0"
     elif case == "absent":
         rig.mac.models.clear()
     elif case == "duplicate":
