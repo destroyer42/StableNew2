@@ -200,7 +200,9 @@ def closable(
             if row_id != leading:
                 doubts[row_id] = f"{where} names it but does not start with it"
             elif row_id.endswith("-LEFT"):
-                doubts[row_id] = f"{where}: the row is another row's leftover, so check none remains"
+                doubts[row_id] = (
+                    f"{where}: the row is another row's leftover, so check none remains"
+                )
             elif _PART_WORD.search(title) or re.match(r" \d+\b", rest):
                 doubts[row_id] = f"{where} says it is only a part"
             else:
