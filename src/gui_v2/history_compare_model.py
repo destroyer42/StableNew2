@@ -391,6 +391,8 @@ def recipe_differences(
     g = "Model"
     r.effective(g, "Checkpoint", "model", "model", "model_name", "base_model")
     r.both(g, "Backend", "workload", "backend_options", "image", "backend_id")
+    r.both(g, "Backend chosen by", "provenance", "metadata", "image_engine_choice", "mode")
+    r.both(g, "Why this backend", "provenance", "metadata", "image_engine_choice", "reason")
     r.effective(g, "VAE", "vae", "vae", "vae_name")
     r.both(
         g, "Model profile (as recorded)", "workload", "backend_options", "image", "model_profile"

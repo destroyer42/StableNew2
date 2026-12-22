@@ -39,6 +39,12 @@ from src.pipeline.adetailer_localized import (
 from src.pipeline.adetailer_profiles import compile_adetailer
 from src.pipeline.config_contract_v26 import canonicalize_intent_config
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
+from src.pipeline.image_engine_choice import (
+    image_engine_is_automatic,
+    names_image_engine,
+    recorded_engine_choice,
+    with_automatic_engine,
+)
 from src.pipeline.job_models_v2 import (
     CURRENT_NJR_SCHEMA_VERSION,
     ImageWorkloadSpec,
@@ -118,7 +124,8 @@ class NjrDraft:
     ``checks`` run in the declared order after construction, so a route's refusal order is unchanged. A ``RAW`` draft
     needs an image workload and ``raw_plan``; a ``FROZEN`` draft needs ``frozen``. ``requested_config`` is the
     configuration as the operator's settings stated it, when the planner normalized it: a sampling lock reports its
-    overrides against it.
+    overrides against it. ``engine_unnamed`` says nobody named a picture engine for this job, so the "Automatic"
+    setting may pick it (a ``RAW`` draft works this out itself); a planner that leaves it ``False`` never gets a pick.
     """
 
     job_id: str
@@ -133,6 +140,7 @@ class NjrDraft:
     raw_plan: RawImagePlan | None = None
     frozen: FrozenExpectation | None = None
     requested_config: Mapping[str, Any] | None = None
+    engine_unnamed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,6 +240,8 @@ def _prepare_raw(draft: NjrDraft) -> NjrDraft:
         raise ValueError("a RAW draft needs a raw_plan")
     if draft.requested_config is None:
         draft = replace(draft, requested_config=deepcopy(thaw_json(workload.config)))
+    # Read before the shared steps: they may freeze a profile's own engine into the configuration.
+    engine_unnamed = not names_image_engine(workload.config.get("backend_options"))
     config, evidence = prepare_image_config(deepcopy(thaw_json(workload.config)))
     if plan.bind is not None:
         draft = plan.bind(draft, config)
@@ -258,6 +268,7 @@ def _prepare_raw(draft: NjrDraft) -> NjrDraft:
             intent_config=canonicalize_intent_config(thaw_json(workload.intent_config)),
         ),
         stages=plan.stages_for(config, adetailer_mode),
+        engine_unnamed=engine_unnamed,
         provenance=replace(draft.provenance, metadata=metadata),
     )
 
@@ -379,7 +390,10 @@ def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
     if draft.policy_state is PolicyState.FROZEN:
         # Verifies the planner changed nothing; the sampling lock below is the core's own step.
         _verify_frozen(record, draft.frozen)
-    record = _with_prompt_warnings(_with_sampling_lock(record, draft.requested_config))
+    record = _with_sampling_lock(record, draft.requested_config)
+    if draft.engine_unnamed and image_engine_is_automatic():
+        record = with_automatic_engine(record)
+    record = _with_prompt_warnings(record)
     _run_checks(record, draft.checks)
     return record
 
@@ -401,6 +415,9 @@ def derive_njr(parent: NormalizedJobRecord, change: NjrDerivation) -> Normalized
     record = replace(record, provenance=replace(record.provenance, app_version=app_version()))
     if change.fresh:
         record = _with_sampling_lock(record, None)
+        if recorded_engine_choice(record) is not None:
+            # Changed settings may need the other engine; a job whose engine was named by hand has no recorded choice.
+            record = with_automatic_engine(record)
     _run_checks(record, change.checks)
     return record
 

@@ -23,6 +23,7 @@ from src.gui_v2.prompt_optimizer_view import (
     UNKNOWN_POSITION_HELP,
 )
 from src.image_backends.image_backend_types import (
+    IMAGE_BACKEND_DEFAULT_AUTOMATIC,
     IMAGE_BACKEND_DEFAULT_CHOICES,
     IMAGE_BACKEND_DEFAULT_COMFYUI,
     IMAGE_BACKEND_DEFAULT_SETTING,
@@ -63,9 +64,11 @@ _RUNTIME_LABEL = {
 _IMAGE_BACKEND_LABEL = {
     IMAGE_BACKEND_DEFAULT_WEBUI: "Forge (WebUI)",
     IMAGE_BACKEND_DEFAULT_COMFYUI: "ComfyUI",
+    IMAGE_BACKEND_DEFAULT_AUTOMATIC: "Automatic",
 }
 IMAGE_BACKEND_HELP = (
     "ComfyUI supports txt2img for SDXL and Qwen-Image; hires fix, ADetailer, img2img and upscale need Forge. "
+    "Automatic uses ComfyUI for a job only when everything in it is proven there, and Forge for the rest. "
     "Applies to new jobs at once; no restart is needed."
 )
 
