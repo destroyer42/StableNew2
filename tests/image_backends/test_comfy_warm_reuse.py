@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,7 @@ from src.image_backends.comfy_image_backend import HISTORY_POLL_SECONDS
 from src.image_backends.comfy_image_readiness import ComfyInstallationStatus
 from tests.helpers.comfy_image_fakes import FakeComfyClient, FakeManager, Pipeline, system_stats
 from tests.image_backends.test_comfy_klein_profile import make_backend, object_info, request
+from tests.image_backends.test_comfy_sdxl_warm_hold_382 import Rig as SdxlRig
 
 pytestmark = pytest.mark.usefixtures("isolated_cwd")
 
@@ -134,3 +136,26 @@ def test_a_cold_job_after_a_release_asks_again(tmp_path: Path) -> None:
 
 def test_the_history_poll_adds_at_most_a_tenth_of_a_second() -> None:
     assert HISTORY_POLL_SECONDS <= 0.1
+
+
+def test_the_sdxl_path_reuses_it_too_until_its_files_change(tmp_path: Path) -> None:
+    comfy_warm_reuse.forget()
+    rig = SdxlRig(tmp_path)
+    reads: list[int] = []
+    read = rig.client.get_object_info
+    rig.client.get_object_info = lambda: reads.append(1) or read()
+
+    first = rig.run()
+    second = rig.run()
+
+    assert len(reads) == 1
+    assert first.raw_result["comfy_sdxl"]["object_info_reused"] is False
+    assert second.raw_result["comfy_sdxl"]["object_info_reused"] is True
+    assert "publish" in second.backend_metadata["timings_ms"]
+
+    checkpoint = Path(second.raw_result["comfy_sdxl"]["assets"]["checkpoint"]["path"])
+    stat = checkpoint.stat()
+    os.utime(checkpoint, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    rig.run()
+
+    assert len(reads) == 2
