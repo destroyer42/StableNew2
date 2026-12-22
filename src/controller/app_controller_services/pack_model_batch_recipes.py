@@ -171,15 +171,20 @@ def with_recipe(draft_config: Any, recipe: ModelRecipe | None) -> Any:
     return replace(draft_config, base_config=base, stage_overrides=overrides)
 
 
-def replaced_by_pack(recipe: ModelRecipe | None, records: Sequence[Any]) -> tuple[str, ...]:
-    """Recipe settings the cell's jobs do not carry (the PromptPack's own saved settings won)."""
+def replaced_by_pack(
+    recipe: ModelRecipe | None, records: Sequence[Any], *, ignore: Collection[str] = ()
+) -> tuple[str, ...]:
+    """Recipe settings the cell's jobs do not carry (the PromptPack's own saved settings won).
+
+    ``ignore`` names the settings the model itself fixes, which neither the recipe nor the pack decides.
+    """
 
     if recipe is None or not recipe.applies:
         return ()
     replaced = []
     for key, value in recipe.changes.items():
         attr = _RECORD_FIELD.get(key)
-        if attr is None:
+        if attr is None or key in ignore:
             continue
         if any(not _same(getattr(record, attr, value), value) for record in records):
             replaced.append(_LABELS[key])

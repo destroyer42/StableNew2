@@ -2649,11 +2649,12 @@ Queue (`features/clips/lines.js`). **Wire:** `clip_batch` `params.item_motion`
 (`{library_id, sha256, motion}`), gated on engines `batch.item_motion` and gateway `clip_motion`; Continue and Again
 only set each `settings.motion`. Tests: `test_batch_motion_lines.py`. **Not verified:** phone, live gateway, AI, GPU.
 
-## 66. Files from the phone (PHONE-UPLOAD, gateway part)
+## 66. Files from the phone (PHONE-UPLOAD)
 
 [Design](../../roadmap/research/phone_upload.md). `/api/uploads` (review and queue grants): start, 1 MiB pieces at an
-offset (409 says what is held), finish, cancel. Finish checks digest and structure, then writes one `file_upload` record;
-the PC reads `/sync/v1/uploads/<id>`. Its answer, a cancel or a revocation deletes the file; else 24 hours unfinished or
-7 days unanswered (`request_expired`). Caps: `upload_store.py`. Off until the PC publishes section `uploads`. Stored
-unencrypted; logs hold 8 characters of the id, a size and a code. Tests: `test_phone_uploads.py`. **Not built:** the PC's
-fetch (it answers `control_unavailable`), the phone page. **Not verified:** a phone, a live gateway.
+offset (409: what is held), finish, cancel. Finish checks digest and structure, writes one `file_upload` record;
+the PC reads `/sync/v1/uploads/<id>`. An answer, cancel or revocation deletes the file; else 24 h unfinished or 7 days
+unanswered (`request_expired`). Caps: `upload_store.py`. Off until the PC publishes `uploads`. Stored unencrypted; logs:
+id (8), size, code. **PC:** a thread fetches and checks; the applier files (`phone_uploads/`, Motion Library)
+and answers. Tests: `test_phone_uploads.py`, `test_phone_file_upload.py`. **Not built:** page. **Not verified:** phone,
+live.

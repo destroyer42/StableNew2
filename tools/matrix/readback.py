@@ -127,6 +127,9 @@ def result_record(
     context: dict[str, Any] = {}
     if (intent.get("lora") or {}).get("name"):
         context["lora_name"] = intent["lora"]["name"]
+    helpers = (intent.get("fields") or {}).get("loras")  # a video cell names a pinned helper
+    if helpers:
+        context["lora_name"] = helpers[0]["helper"]
     checks = run_checks(cell.get("checks") or (), output, cell.get("check_intent") or {}, context)
     base["artifacts"] = artifacts
     base["checks"] = [c.to_dict() for c in checks]
