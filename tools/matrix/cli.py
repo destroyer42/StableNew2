@@ -21,6 +21,7 @@ from tools.matrix.inventory import load_inventory
 from tools.matrix.jsonl import DamagedFileError
 from tools.matrix.plan import build_plan, main_sha
 from tools.matrix.probe import CellResult, ledger_statuses, run_probe
+from tools.matrix.product import video_folder_kinds
 from tools.matrix.readback import read_back
 from tools.matrix.report import regenerate
 from tools.matrix.runner import (
@@ -88,6 +89,11 @@ def _parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         help="extra folder scanned for file names",
+    )
+    parser.add_argument(
+        "--comfy-models",
+        action="store_true",
+        help="look for video models in the folders the app's saved settings give its ComfyUI (file names only)",
     )
     parser.add_argument("--ledger", type=Path, default=None)
     parser.add_argument("--main-sha", default=None)
@@ -236,7 +242,10 @@ def _dispatch(args: argparse.Namespace) -> int:
 
     spec = load_spec(args.spec_dir)
     inventory = load_inventory(
-        webui_root=args.webui_root, asset_cache=args.asset_cache, model_roots=args.model_root
+        webui_root=args.webui_root,
+        asset_cache=args.asset_cache,
+        model_roots=args.model_root,
+        comfy_kinds=video_folder_kinds() if args.comfy_models else None,
     )
     results = run_probe(spec, inventory, ledger_statuses(load_ledger(args.ledger)))
     sha = args.main_sha or main_sha()

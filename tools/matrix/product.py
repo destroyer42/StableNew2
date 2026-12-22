@@ -36,6 +36,9 @@ class VideoWorkflow:
     model_files: tuple[str, ...]
     saves_frames: bool = False
     takes_helpers: bool = False
+    #: ``(ComfyUI folder kind, file name)`` of the pinned weights, for the workflows that pin them: the files the batch
+    #: inbox looks for before it admits a job.  The others name their files (``model_files``) without a folder.
+    pinned_files: tuple[tuple[str, str], ...] = ()
 
 
 def _load_ref(ref: str) -> Any:
@@ -99,6 +102,28 @@ def registered_workflow_ids() -> tuple[str, ...]:
     return tuple(sorted(_video_registry().list_workflow_ids()))
 
 
+def _pinned_files(spec: Any) -> tuple[tuple[str, str], ...]:
+    policy = (spec.backend_defaults or {}).get("asset_integrity") or {}
+    return tuple(
+        (str(asset.get("folder") or ""), str(name))
+        for source in (policy, *(policy.get("additional_sources") or ()))
+        for name, asset in dict(source.get("files") or {}).items()
+    )
+
+
+#: ComfyUI folder kinds the workflows load from beside the pinned ones (most workflow specs name a file, not its folder).
+_FOLDER_KINDS = ("checkpoints", "clip_vision", "latent_upscale_models", "loras", "model_patches")
+
+
+def video_folder_kinds() -> tuple[str, ...]:
+    """Every ComfyUI model folder kind a registered workflow or a helper LoRA loads from."""
+
+    workflows = video_workflows(list(registered_workflow_ids()))
+    return tuple(
+        sorted({k for w in workflows for k, _ in w.pinned_files if k} | set(_FOLDER_KINDS))
+    )
+
+
 def video_workflows(workflow_ids: list[str]) -> list[VideoWorkflow]:
     from src.video.frames_out import frames_output_fps
     from src.video.wan_helper_loras import accepts_helper_loras
@@ -122,6 +147,7 @@ def video_workflows(workflow_ids: list[str]) -> list[VideoWorkflow]:
                 model_files=files,
                 saves_frames=frames_output_fps(spec) is not None,
                 takes_helpers=accepts_helper_loras(spec),
+                pinned_files=_pinned_files(spec),
             )
         )
     return found
@@ -208,6 +234,23 @@ def helper_lora_id() -> str:
     from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS
 
     return WAN_HELPER_LORAS[0].helper_id
+
+
+def helper_lora_files() -> tuple[str, ...]:
+    """The files of that helper: its high-noise and low-noise halves."""
+
+    from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS
+
+    first = WAN_HELPER_LORAS[0]
+    return tuple(half.name for half in (first.high, first.low) if half is not None)
+
+
+def known_lora_families() -> frozenset[str]:
+    """The families the asset registry can give a LoRA; for any other family it can never report one."""
+
+    from src.assets.compatibility import ModelFamily
+
+    return frozenset(f.value for f in ModelFamily)
 
 
 def build_video_job(

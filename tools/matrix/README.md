@@ -12,7 +12,13 @@ python -m tools.matrix release  --run-dir <run folder> --release-note "<why>"
 python -m tools.matrix app-closed --tier full [--run --hold-timeout 600 -- <command>]
 ```
 
-(add `--asset-cache`, `--model-root`, `--ledger`, `--inbox-root`, `--dry-run` as for `plan`.)
+(add `--asset-cache`, `--comfy-models`, `--model-root`, `--ledger`, `--inbox-root`, `--dry-run` as for `plan`.)
+
+* **What counts as installed.** `--asset-cache` gives image checkpoints and LoRAs, as fresh as the app's last scan.
+  `--comfy-models` gives the video models: file names in the folders the app's saved settings give its ComfyUI, and a file the
+  workflow pins to a folder must lie in that one, as the batch inbox checks. Without it video models are only found by name under
+  `--model-root`. A video LoRA cell needs the files of the first pinned Wan helper; a family whose workflows take no helper
+  is refused. The asset registry knows no Ideogram LoRA family, so that cell stays `missing` and says so.
 
 * **Tiers.** `smoke` = txt2img; `settings` = txt2img, negative prompt, img2img, LoRA (everything the inbox's `image_recipe`
   intent can carry); `full` adds hires, ADetailer and upscale, which the inbox plans off, so they are listed in the app-closed

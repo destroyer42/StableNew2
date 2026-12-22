@@ -7,14 +7,13 @@ import pytest
 from tools.matrix import product
 from tools.matrix.cli import video_lines
 from tools.matrix.intent import build_intents
-from tools.matrix.inventory import InstalledAsset, Inventory
+from tools.matrix.inventory import Inventory
 from tools.matrix.plan import build_plan
 from tools.matrix.probe import NEEDS_OWNER, REFUSED, RUNNABLE, run_probe
 from tools.matrix.runner import inbox_gap, run_plan, select_cells
 from tools.matrix.spec_loader import load_spec
 
 SHA = "c" * 40
-LORA_FAMILIES = ("wan22_a14b", "wan22_5b", "wan_animate2", "wan21")
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -42,8 +41,8 @@ def inventory(spec):
         if family["kind"] == "video":
             for workflow in product.video_workflows(family["source"]["workflow_ids"]):
                 files.update(f.lower() for f in workflow.model_files)
-    loras = tuple(InstalledAsset("lora", f"{k}_l.safetensors", k) for k in LORA_FAMILIES)
-    return Inventory(loras, frozenset(files))
+    files.update(f.lower() for f in product.helper_lora_files())
+    return Inventory(files=frozenset(files))
 
 
 @pytest.fixture(scope="module")
@@ -81,7 +80,8 @@ def test_the_built_job_carries_what_the_cell_asks_for(built):
 def test_families_that_cannot_say_why_in_the_products_words(built):
     results, intents = built
     by_cell = {r.cell: r for r in results}
-    assert "does not take helper LoRAs" in intents["wan22_5b.lora"]["refusal"]
+    assert by_cell["wan22_5b.lora"].outcome == REFUSED
+    assert "helper LoRA" in by_cell["wan22_5b.lora"].reason
     assert by_cell["wan_animate2.seedvr2"].outcome == REFUSED  # it saves no frames
     assert by_cell["ltx25.smooth"].outcome == NEEDS_OWNER
     assert "needs_intent" in intents["wan22_a14b.flf"]
