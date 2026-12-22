@@ -80,7 +80,11 @@ class MacObservation:
     render_idle: bool
     inference_idle: bool
 
-    def verify(self, approval: MacApproval, start: float, now: float) -> None:
+    def verify(
+        self, approval: MacApproval, start: float, now: float, *, reading: bool = False
+    ) -> None:
+        """Dispatch needs every check. A read of a finished render starts no work on the Mac, so it
+        keeps identity, runtime, node, model and sampler pins but needs no idle Mac or free memory."""
         if (
             type(self.started_at) not in (float, int)
             or not start <= self.started_at <= now
@@ -107,9 +111,12 @@ class MacObservation:
             or self.models != reviewed_models(FIXTURE_WORKFLOW)
         ):
             raise MacLinkHold("Unverified Mac runtime, nodes or model files")
+        if self.sampler_sha256 != approval.sampler_sha256:
+            raise MacLinkHold("Unverified Mac memory sampler")
+        if reading:
+            return
         if (
-            self.sampler_sha256 != approval.sampler_sha256
-            or self.pressure != "normal"
+            self.pressure != "normal"
             or type(self.available_bytes) is not int
             or self.available_bytes < approval.minimum_available_bytes
             or self.render_idle is not True
@@ -152,3 +159,9 @@ class MacDispatchForward(MacForward, Protocol):
     def submit(
         self, channel_id: str, *, graph: bytes, prepared: bytes, deadline: float
     ) -> bytes: ...
+
+
+class MacConnector(MacDispatchForward, Protocol):
+    """One connection for one dispatch or one read pass. Its owner always closes it."""
+
+    def close(self) -> None: ...

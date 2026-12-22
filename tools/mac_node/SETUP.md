@@ -1,7 +1,7 @@
 # Mac pilot: one-time setup (VIDEO-ADAPT-150H)
 
-This lets the PC check the MacBook over SSH. Nothing here sends a job: the
-app has no Mac button yet. Values in `<angle brackets>` are yours to choose;
+This lets the PC check the MacBook over SSH and, only when you switch it on and
+confirm, send one fixed test clip. Values in `<angle brackets>` are yours to choose;
 keep them in the settings file on the PC, never in this repository.
 
 ## On the Mac
@@ -16,9 +16,14 @@ keep them in the settings file on the PC, never in this repository.
 3. **Start ComfyUI on loopback only:**
    `python main.py --listen 127.0.0.1 --port <comfy port>`
    (leaving out `--listen` is also loopback). Never `--listen 0.0.0.0`.
-4. **Allow the PC's key, restricted to one forward.** Add one line to
-   `~/.ssh/authorized_keys` (the public key comes from step 6):
-   `restrict,port-forwarding,permitopen="127.0.0.1:<comfy port>" ssh-ed25519 AAAA... stablenew-pilot`
+4. **Allow the PC's key, for the helper only.** After steps 6 to 8, run this on the PC:
+   `python -m src.video.mac_ssh_forward key-line --settings <settings file>`
+   It contacts nothing. Add the one line it prints to `~/.ssh/authorized_keys`:
+   `restrict,port-forwarding,permitopen="127.0.0.1:<comfy port>",permitlisten="127.0.0.1:1",command="<python> <helper> forced ..." ssh-ed25519 AAAA... stablenew-pilot`
+   `command=` means this key can start only the helper with exactly these folders, and
+   `permitopen` allows only the forward to ComfyUI. The key cannot run anything else.
+   If you change the settings file later, print the line again and replace the old one;
+   otherwise the connection is refused.
 5. **Read the Mac's host key on the Mac's own screen:**
    `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` and
    `cat /etc/ssh/ssh_host_ed25519_key.pub`.
@@ -46,6 +51,29 @@ keep them in the settings file on the PC, never in this repository.
    from the StableNew folder. Every line should say PASS. It then prints the
    proposed approval values. You decide whether to accept them and choose
    `minimum_available_bytes` yourself; the Mac's answer never approves itself.
+
+## Free memory looks low
+
+The check shows the measured number. It is macOS's "Pages free" minus your reserve.
+macOS keeps that low on purpose: it fills unused memory with recently read files, most
+of all right after the check has read the three large model files. The number is
+deliberately strict: it does not count file memory that macOS could give back. If it is
+low, restart the Mac, start ComfyUI and check again (the model hashes are remembered).
+Choose `minimum_available_bytes` from a number seen that way. The minimum counts only for
+sending. Collecting a finished clip does not need free memory or an idle Mac.
+
+## In the app
+
+Engine Settings > Mac pilot… (everything is off until you switch it on):
+
+- **Check the Mac** is step 9 in a window. It works while the pilot is off.
+- **Approved values:** paste the seven `name=value` lines, with your own minimum, tick
+  "Use the Mac pilot" and Save. They cannot change while a Mac job is open.
+- **Send the Mac test clip** shows a summary first and sends nothing until you confirm.
+- **Check again** looks once more at the open job. It only reads.
+- **I checked the Mac: release this job** records the open job as failed and lets the
+  Windows queue go on. It never sends the job again. Use it when ComfyUI on the Mac was
+  restarted, or when the app does not know whether the job arrived.
 
 ## What the check does not prove
 

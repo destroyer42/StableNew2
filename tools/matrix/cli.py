@@ -45,6 +45,27 @@ def format_table(results: Sequence[CellResult]) -> str:
     return "\n".join(lines)
 
 
+def video_lines(spec: Spec, results: Sequence[CellResult], intents: Sequence[dict]) -> list[str]:
+    """One line per video cell: its compiled job's digest, or the plain reason there is none."""
+
+    by_cell = {i["intent"]["cell"]: i for i in intents}
+    lines = []
+    for r in results:
+        if spec.family(r.family)["kind"] != "video":
+            continue
+        item = by_cell.get(r.cell, {})
+        if "job_digest" in item:
+            text = f"compiled {item['job_digest'][:12]} ({r.workflow_id})"
+        elif "refusal" in item:
+            text = f"refused by the builder: {item['refusal']}"
+        elif "needs_intent" in item:
+            text = f"no intent: {item['needs_intent']}"
+        else:
+            text = f"{r.outcome}: {r.reason}"
+        lines.append(f"video {r.cell}: {text}")
+    return lines
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m tools.matrix", description=__doc__)
     parser.add_argument(
@@ -238,11 +259,15 @@ def _dispatch(args: argparse.Namespace) -> int:
         print(format_table([r for r in results if r.outcome == "runnable"]))
         print(f"runnable {len(plan['cells'])} of {len(results)}; digest {plan['digest']}")
         for item in intents:
-            if "refusal" in item:
+            if "refusal" in item and item["intent"].get("kind") != "video":
                 print(f"product refusal {item['intent']['cell']}: {item['refusal']}")
+        for line in video_lines(spec, results, intents):
+            print(line)
     else:
         if args.dry_run:
             print(format_table(results))
+            for line in video_lines(spec, results, intents):
+                print(line)
             print(
                 f"dry run: would write matrix_features.json and matrix_timings.json to {args.out}; digest {plan['digest']}"
             )

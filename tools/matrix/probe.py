@@ -76,8 +76,12 @@ def _video_candidates(feature: str, workflows: list[Any]) -> list[Any]:
         found = [w for w in workflows if "pose_video" in w.tags]
     elif feature == "audio":
         found = [w for w in workflows if "audio" in w.workflow_id]
-    else:  # i2v, lora
+    elif feature == "seedvr2":  # the upscale reads the saved frames
+        found = [w for w in workflows if plain(w) and w.saves_frames]
+    else:  # i2v, lora, smooth
         found = [w for w in workflows if plain(w)]
+        if feature == "lora" and any(w.takes_helpers for w in found):
+            found = [w for w in found if w.takes_helpers]
     return sorted(found, key=lambda w: (w.governance_state != "approved",))
 
 

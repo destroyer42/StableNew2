@@ -780,6 +780,8 @@ class AiAssistService:
                 ):
                     return self._fallback_local(request, token, settings)
                 elapsed_ms += result.elapsed_ms
+                if result.runtime_version:
+                    details["runtime_build_id"] = f"ollama-{result.runtime_version}"
                 code, reason = result.code, result.reason
                 suggestion = None
                 if code is None and review:

@@ -25,4 +25,4 @@ export const START_SECTIONS = [
 
 // The catalog sections' names; anything else is not put into an address.
 export const SECTION_NAME =
-  /^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes\/[0-9]{1,3}|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3}|characters|pack_fit)$/;
+  /^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes\/[0-9]{1,3}|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3}|characters|pack_fit|pack_settings)$/;

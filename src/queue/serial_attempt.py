@@ -53,6 +53,8 @@ class AttemptState(str, Enum):
     RECEIPT_READY = "receipt_ready"
     COMPLETED = "completed"
     FAILED = "failed"
+    # The owner checked the Mac and gave the slot back. Terminal, no claim about the render.
+    RELEASED = "released"
 
 
 class ReceiptOutcome(str, Enum):
@@ -144,9 +146,10 @@ class SerialAttempt:
             AttemptState.COMPLETED,
             AttemptState.FAILED,
         }
-        if needs_ack != (self.acknowledgement is not None):
+        released = self.state == AttemptState.RELEASED
+        if not released and needs_ack != (self.acknowledgement is not None):
             raise AttemptConflict("Attempt acknowledgement/state mismatch")
-        if needs_receipt != (self.receipt is not None):
+        if not released and needs_receipt != (self.receipt is not None):
             raise AttemptConflict("Attempt receipt/state mismatch")
         if self.acknowledgement and self.acknowledgement.identity != self.identity:
             raise AttemptConflict("Acknowledgement belongs to another attempt")
@@ -200,6 +203,12 @@ class SerialAttempt:
             else AttemptState.FAILED
         )
         return replace(self, revision=self.revision + 1, state=state)
+
+    def release(self) -> SerialAttempt:
+        """Owner decision only. Keeps whatever evidence exists; nothing can dispatch afterwards."""
+        if self.state in {AttemptState.COMPLETED, AttemptState.FAILED, AttemptState.RELEASED}:
+            raise AttemptConflict("Attempt already ended")
+        return replace(self, revision=self.revision + 1, state=AttemptState.RELEASED)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

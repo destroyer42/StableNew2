@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import struct
+import tempfile
 import zlib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -20,6 +21,7 @@ from tools.matrix.canonical import sha256_of
 from tools.matrix.inventory import Inventory
 from tools.matrix.probe import RUNNABLE, CellResult
 from tools.matrix.spec_loader import Spec
+from tools.matrix.video_intent import compile_video_cell
 
 INTENT_VERSION = 1
 SEED = 1234
@@ -294,11 +296,12 @@ def build_intents(
     source_dir: Path | None = None,
     product: ModuleType = default_product,
 ) -> list[dict[str, Any]]:
-    """Compile every runnable image cell, in plan order.  Offline; the only file written is the test-pattern PNG."""
+    """Compile every runnable cell, in plan order.  Offline; the only file kept is the test-pattern PNG.
 
-    runnable = [
-        r for r in results if r.outcome == RUNNABLE and spec.family(r.family)["kind"] == "image"
-    ]
+    Video cells are built by ``tools.matrix.video_intent``; what that builder writes goes to a temporary folder.
+    """
+
+    runnable = [r for r in results if r.outcome == RUNNABLE]
     if not runnable:
         return []
     source_path, source_sha = write_source_picture(source_dir or DEFAULT_SOURCE_DIR)
@@ -306,6 +309,12 @@ def build_intents(
     cache: dict[str, Mapping[str, Any]] = {}
     for cell in runnable:
         family = spec.family(cell.family)
+        if family["kind"] == "video":
+            with tempfile.TemporaryDirectory(prefix="matrix_video_") as scratch:
+                out.append(
+                    compile_video_cell(cell, SEED, source_path, source_sha, Path(scratch), product)
+                )
+            continue
         if family["id"] not in cache:
             cache[family["id"]] = product.image_defaults(family["source"])
         intent = cell_intent(spec, cell, inv, cache[family["id"]], source_sha)
