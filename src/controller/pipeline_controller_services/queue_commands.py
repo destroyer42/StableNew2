@@ -120,13 +120,9 @@ def cancel_running_job(controller: Any, *, return_to_queue: bool) -> None:
         running = job_service.cancel_current(return_to_queue=True)
     else:
         running = job_service.cancel_current()
-    if is_mac_attempt(
-        getattr(job_service, "job_queue", None), getattr(running, "job_id", None)
-    ):
+    if is_mac_attempt(getattr(job_service, "job_queue", None), getattr(running, "job_id", None)):
         _logger.warning(MAC_CANCEL_ANSWER)
-        append = getattr(
-            getattr(controller, "_app_state", None), "append_operator_log_line", None
-        )
+        append = getattr(getattr(controller, "_app_state", None), "append_operator_log_line", None)
         if callable(append):
             append(MAC_CANCEL_ANSWER)
     if return_to_queue:
