@@ -20,17 +20,23 @@ python -m tools.matrix app-closed --tier full [--run --hold-timeout 600 -- <comm
   `--model-root`. A video LoRA cell needs the files of the first pinned Wan helper; a family whose workflows take no helper
   is refused. The asset registry knows no Ideogram LoRA family, so that cell stays `missing` and says so.
 
-* **Tiers.** `smoke` = txt2img; `settings` = txt2img, negative prompt, img2img, LoRA (everything the inbox's `image_recipe`
-  intent can carry); `full` adds hires, ADetailer and upscale, which the inbox plans off, so they are listed in the app-closed
+* **Tiers.** `smoke` = txt2img and plain i2v; `settings` = txt2img, negative prompt, img2img, LoRA (everything the inbox's
+  `image_recipe` intent can carry) and i2v, LoRA, smooth, SeedVR2 for video; `full` adds first-last frame, driving video and
+  audio (no intent yet, so app-closed) and hires, ADetailer and upscale, which the inbox plans off, so they are listed in the app-closed
   lane (`app_closed.json`) instead of being worked round.
 * **Video intents (M4).** Every video cell of `plan` / `write --dry-run` shows a compiled job digest (built as the inbox's
   `video_workflow` intent would be), the builder's own refusal, or the probe's or a plain "no intent" reason (first-last
-  frame, driving video, audio). `run` queues no video cells yet; it lists them app-closed. `lora` uses the first pinned Wan
+  frame, driving video, audio). `lora` uses the first pinned Wan
   helper, the only video LoRA an inbox intent can name.
+* **Video batches.** `run` writes the compiled video cells as `video_workflow` intents, the test picture as the one source; no
+  recipe is needed. Without `--family` it takes every family, and a clip costs minutes of GPU. Cells whose job raises a warning
+  (an experimental workflow, or SeedVR2) go in a batch of their own (`...-ok`), which the inbox holds until Rob approves it; `run` says
+  so. Video batches ask for no rating and name no ledger capability. Continuing a clip is not possible: the inbox has no such
+  field.
 * **Recipes.** The inbox image intent names the owner's recipe (Custom profile) at a revision; that recipe supplies the model,
   sampler and steps. `--recipe family=name@revision` binds one per family; without it a family's cells are app-closed.
 * **Run folder** `<runs-dir>/<digest12>/`: `plan.json`, `probe_results.json`, `cells.json`, `batches/`, `state.jsonl`
-  (append-only), `results.jsonl`, `app_closed.json`. One batch per family, tier and attempt: `matrix-<digest8>-<family>-<tier>[-rN]`.
+  (append-only), `results.jsonl`, `app_closed.json`. One batch per family, tier and attempt: `matrix-<digest8>-<family>-<tier>[-ok][-rN]`.
   A batch is written once; running the command again admits nothing twice.
 * **State.** `pending` -> `written` -> `running` -> `done`/`failed`; `refused` (product refusal), `gap` (app-closed). A cell
   left `running` is *state unknown*: it is listed and never re-run until `release` turns it into `failed`; then

@@ -172,6 +172,8 @@ def _cmd_run(args, spec, results, intents, plan) -> int:
     )
     for b in report.batches:
         print(f"batch {b['batch_id']}: {len(b['cells'])} cells ({', '.join(b['cells'])})")
+        if b["warnings"]:
+            print(f"  the inbox holds this batch for Rob's OK: {', '.join(b['warnings'])}")
     for kind in ("rejected", "refused", "app_closed", "skipped", "unknown"):
         for item in getattr(report, kind):
             print(

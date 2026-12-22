@@ -236,6 +236,15 @@ def helper_lora_id() -> str:
     return WAN_HELPER_LORAS[0].helper_id
 
 
+def job_warnings(record: Any) -> list[str]:
+    """The warnings the inbox will hold this job's whole batch for (an experimental workflow raises one)."""
+
+    from src.pipeline.policy_warnings import accepted_warning_records, pending_warnings
+
+    codes = {str(w.get("code") or "") for w in accepted_warning_records(record.extra_metadata)}
+    return sorted((codes | {w.code for w in pending_warnings(record)}) - {""})
+
+
 def helper_lora_files() -> tuple[str, ...]:
     """The files of that helper: its high-noise and low-noise halves."""
 

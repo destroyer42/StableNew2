@@ -82,9 +82,15 @@ def intent_problems(payload: Mapping[str, Any], intent: Mapping[str, Any]) -> li
     problems: list[str] = []
     gen = generation_of(payload)
     seen = stages_seen(payload)
-    if not str(gen.get("prompt") or "").strip():
+    # A clip's metadata has no generation section: its prompt is at the top level.
+    if not str(gen.get("prompt") or payload.get("prompt") or "").strip():
         problems.append("the recorded prompt is empty")
     mode = intent.get("mode")
+    workflow = intent.get("workflow_id")
+    if workflow and payload.get("workflow_id") != workflow:
+        problems.append(
+            f"intent is workflow {workflow} but the metadata records {payload.get('workflow_id')}"
+        )
     if mode == "img2img" and "img2img" not in seen and gen.get("denoising_strength") is None:
         problems.append("intent is img2img but the metadata records no img2img stage")
     if mode == "txt2img" and seen and "txt2img" not in seen and seen <= {"img2img"}:
@@ -104,7 +110,7 @@ def lora_names(payload: Mapping[str, Any]) -> set[str]:
         if isinstance(value, str) and value:
             names.add(Path(value).stem.lower())
         elif isinstance(value, Mapping):
-            for key in ("name", "lora_name", "path", "file"):
+            for key in ("name", "lora_name", "path", "file", "helper"):
                 if value.get(key):
                     take(value[key])
                     return
@@ -121,7 +127,7 @@ def lora_names(payload: Mapping[str, Any]) -> set[str]:
         _dict(_dict(payload.get("stage_manifest")).get("config")),
     ]
     for section in sections:
-        for key in ("loras", "lora", "lora_names", "lora_stack"):
+        for key in ("loras", "lora", "lora_names", "lora_stack", "helper_loras"):
             if key in section:
                 take(section[key])
         for sub in section.values():
