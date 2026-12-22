@@ -3,7 +3,7 @@
 PR-DEVEX-CI-160. The full census is the merge gate: a change set is either documentation only (cheap path, no Python
 environment, no tests) or executable (the required gate, then the sharded full census, both blocking). CI-SPEED-2 adds
 per-lane routing for the three side lanes only (``phone_e2e``, ``ffmpeg_lane``, ``windows``): on a pull request a lane
-whose inputs the change cannot touch is skipped, and a run that skipped any lane is ``partial`` (never tree evidence).
+whose inputs the change cannot touch is skipped (``windows`` runs only for its own files, CI-WINDOWS-POSTMERGE), and a run that skipped any lane is ``partial`` (never tree evidence).
 CI-PR-AFFECTED: a pull request runs the always-run list and the affected tests
 (``pr_selection``), which is ``partial`` too; main, the nightly run and manual runs run every test. A docs-only follow-up commit over an already-green head reuses that evidence, and so does
 a push to main whose tree already passed on a pull request (``tree_evidence``, AUDIT-04).
@@ -92,6 +92,61 @@ WINDOWS_LANE_TARGETS = (
     "tests/gui_v2/test_p0_6_silent_failure_regressions.py",
     "tests/gui_v2/test_workspace_layout_resilience_v2.py",
 )
+# CI-WINDOWS-POSTMERGE: main, nightly and manual runs run the Windows shards for every change. A pull request runs them
+# only for the lane's own files, listed here: its targets, process control, paths, SQLite, Tk start-up, and the files
+# that define how the lane runs. A change that misses this list and breaks on Windows shows on main after the merge.
+#: Source trees behind the lane's targets (API and WebUI process, state, assets, photo optimize, queue and migrations).
+WINDOWS_OWN_TREES = (
+    ".github/actions/",
+    "src/api/",
+    "src/assets/",
+    "src/gui/view_contracts/",
+    "src/migrations/",
+    "src/photo_optimize/",
+    "src/queue/",
+    "src/state/",
+)
+#: Single files: the CI definition of the lane, what its runner installs and how pytest is configured there, Tk start-up,
+#: and code whose Windows role its own text does not show. A test checks every one that is committed exists.
+WINDOWS_OWN_FILES = frozenset(
+    {
+        ".github/workflows/ci.yml",
+        "tools/ci/census_shards.py",
+        "tools/ci/census_weights.py",
+        "tools/ci/lane_imports.py",
+        "tools/ci/run_collection_gate.py",
+        "tools/ci/run_windows_lane.py",
+        "tools/ci/validation_plan.py",
+        "requirements.txt",
+        "requirements-ci.txt",
+        "requirements-dev.txt",
+        "conftest.py",
+        "tests/conftest.py",
+        "pyproject.toml",
+        "pytest.ini",
+        "tools/diagnose_asset_registry_cache.py",
+        "src/app/bootstrap.py",
+        "src/app/runtime_stack.py",
+        "src/app_factory.py",
+        "src/gui/main_window.py",
+        "src/gui/main_window_close.py",
+        "src/gui/main_window_v2.py",
+        "src/gui/theme_v2.py",
+        "src/main.py",
+        "src/services/runtime_transition_service.py",
+        "src/utils/contention_lock.py",
+        "src/utils/process_container_v2.py",
+        "src/utils/process_inspector_v2.py",
+        "src/utils/single_instance.py",
+    }
+)
+#: Path helpers and Windows launch scripts, wherever they are.
+WINDOWS_OWN_NAMES = re.compile(r"(?:.*/)?(?:[^/]*_)?paths\.py|.*\.(?:bat|cmd|ps1)")
+#: A changed ``src`` module that names one of these does process control, paths, SQLite or Tk start-up itself.
+WINDOWS_GUARD = (
+    r"(?m)^\s*(?:import|from)\s+(?:sqlite3|subprocess|ctypes|msvcrt|winreg|psutil)\b"
+    r"|\bsys\.platform\b|\bos\.name\b|\bos\.replace\(|\bTk\(\)"
+)
 #: Must equal ``ffmpeg_lane.GUARD.pattern`` (a test holds them together): a test file naming this belongs to the lane.
 FFMPEG_GUARD = (
     r"\b(?:needs_ffmpeg|FFMPEG_AVAILABLE|NO_FFMPEG)\b"
@@ -137,6 +192,25 @@ def _windows_covers(path: str) -> bool:
     return any(path == t or path.startswith(t + "/") for t in WINDOWS_LANE_TARGETS)
 
 
+def _windows_owns(path: str, root: Path) -> bool:
+    """One of the Windows lane's own files. A deleted or unreadable ``src`` module counts as yes."""
+
+    if (
+        _windows_covers(path)
+        or path in WINDOWS_OWN_FILES
+        or path.startswith(WINDOWS_OWN_TREES)
+        or WINDOWS_OWN_NAMES.fullmatch(path)
+    ):
+        return True
+    if not (path.startswith("src/") and path.endswith(".py")):
+        return False
+    try:
+        text = (root / path).read_text(encoding="utf-8-sig")
+    except OSError:
+        return True
+    return re.search(WINDOWS_GUARD, text) is not None
+
+
 def _names_ffmpeg_guard(path: str, root: Path) -> bool:
     """A changed test file the FFmpeg lane would pick. A deleted or unreadable file counts as yes."""
 
@@ -148,11 +222,36 @@ def _names_ffmpeg_guard(path: str, root: Path) -> bool:
 
 
 def lanes_for(executable: list[str], root: Path = ROOT) -> dict[str, bool]:
-    """Which side lanes the executable paths of a pull request can affect. Unknown paths and anything that configures
-    the build or the tests run every lane."""
+    """Which side lanes the executable paths of a pull request can affect. For ``phone_e2e`` and ``ffmpeg_lane``,
+    unknown paths and anything that configures the build or the tests run the lane. ``windows`` runs only for its own
+    files (``_windows_owns``) and for a ``tests`` module its targets import."""
 
-    lanes = dict.fromkeys(LANES, False)
-    modules: list[str] = []  # ``tests/**.py``: routed by who imports them (``lane_imports``)
+    modules = [p for p in executable if p.startswith("tests/") and p.endswith(".py")]
+    reached: set[str] | None = set()
+    if modules:  # routed by who imports them (``lane_imports``)
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import lane_imports
+
+        reached = lane_imports.lanes_reaching(
+            modules,
+            root=root,
+            windows_targets=WINDOWS_LANE_TARGETS,
+            ffmpeg_guard=FFMPEG_GUARD,
+            phone_tree=PHONE_E2E_TREE,
+        )
+    if reached is None:  # an import that cannot be resolved: run everything
+        return _all_lanes()
+    lanes = _path_lanes(executable, root)
+    lanes.update(dict.fromkeys(reached - {"windows"}, True))
+    lanes["windows"] = "windows" in reached or any(_windows_owns(p, root) for p in executable)
+    return lanes
+
+
+def _path_lanes(executable: list[str], root: Path) -> dict[str, bool]:
+    """``phone_e2e`` and ``ffmpeg_lane`` from the paths themselves."""
+
+    every = {"phone_e2e": True, "ffmpeg_lane": True}
+    lanes = dict.fromkeys(every, False)
     for path in executable:
         name = path.rsplit("/", 1)[-1]
         if BASELINE.fullmatch(path):
@@ -170,13 +269,11 @@ def lanes_for(executable: list[str], root: Path = ROOT) -> dict[str, bool]:
                 )
             )
         ):
-            return _all_lanes()
+            return every
         if path.startswith("tests/") and name.endswith(".py"):
-            modules.append(path)
             if path.startswith(PHONE_E2E_TREE):
                 lanes["phone_e2e"] = True
             elif _is_test_file(path):
-                lanes["windows"] |= _windows_covers(path)
                 lanes["ffmpeg_lane"] |= _names_ffmpeg_guard(path, root)
         elif path.startswith(PHONE_E2E_TREE):
             lanes["phone_e2e"] = (
@@ -187,31 +284,15 @@ def lanes_for(executable: list[str], root: Path = ROOT) -> dict[str, bool]:
                 True  # the page itself; tests/app and the FFmpeg tests never read static files
             )
         elif path.startswith(GATEWAY_TREE):
-            # Gateway code: the journeys run it, and tests/app (Windows lane) and the FFmpeg-guarded tests import it.
-            lanes.update(phone_e2e=True, ffmpeg_lane=True, windows=True)
+            # Gateway code: the journeys run it, and the FFmpeg-guarded tests import it.
+            lanes.update(phone_e2e=True, ffmpeg_lane=True)
         elif path.startswith(("src/", "tools/")):
-            lanes.update(
-                ffmpeg_lane=True, windows=True
-            )  # the gateway never imports src: no browser lane
+            lanes["ffmpeg_lane"] = True  # the gateway never imports src: no browser lane
         elif path.startswith(GATEWAY_SERVICE_TESTS) and path.endswith(".json"):
             pass  # a baseline only that directory's own tests read (no module imports it); the census runs it
         else:
             # An unknown path (launch scripts, config, presets) or test data, which no import graph describes.
-            return _all_lanes()
-    if modules:
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-        import lane_imports
-
-        reached = lane_imports.lanes_reaching(
-            modules,
-            root=root,
-            windows_targets=WINDOWS_LANE_TARGETS,
-            ffmpeg_guard=FFMPEG_GUARD,
-            phone_tree=PHONE_E2E_TREE,
-        )
-        if reached is None:
-            return _all_lanes()
-        lanes.update(dict.fromkeys(reached, True))
+            return every
     return lanes
 
 

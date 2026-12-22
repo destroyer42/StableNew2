@@ -23,14 +23,14 @@ One workflow, `.github/workflows/ci.yml` [V]. Triggers: `pull_request` (every ba
 | `required` | ubuntu, 20 min | always | Plans the change, then the cheap docs path or the full gate (section 4). Protection identity. |
 | `full-suite-shard` (0 to 4), or `pr-tests` for a selection | ubuntu + Xvfb, 30 min | executable change | Its share of the test files (sections 3, 5). `fail-fast: false`. |
 | `full-suite` | ubuntu, 10 min | executable change, `always()` once `required` succeeded | Verdict on the test jobs and side lanes. Protection identity. |
-| `windows-shard` (0 to 2) | windows-latest, 20 min | executable change the plan says can affect the lane (section 3) | A third of the Windows lane (section 6). |
+| `windows-shard` (0 to 2) | windows-latest, 20 min | main, nightly, manual; PRs per section 6 | A third of the Windows lane. |
 | `windows` | ubuntu, 5 min | as `full-suite` | Verdict on the shards. Protection identity. |
 
 Required checks on `main`: `required`, `full-suite`, `windows`; PR required, force-push and deletion blocked, owner may bypass [A]. A docs-only run skips the shard, `full-suite` and `windows` jobs; skipped counts as passed [A].
 
 Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` on the PR body's completion-evidence record (`AGENTS.md` section 8, `.github/pull_request_template.md`) as an unprivileged `pull_request` job with no secrets; findings are warnings and exit 0 (malformed event: 2); it checks fields are filled and consistent, never that evidence exists. `shutdown_leak_manual.yml` is `workflow_dispatch` on `self-hosted` (no runner registered [A]).
 
-`continue-on-error` appears nowhere in `ci.yml` (asserted by `tests/system/test_ci_truth_sync_v2.py`). Every PR and main run uses the same commands and skip ceilings [V].
+`continue-on-error` appears nowhere in `ci.yml` (asserted by `tests/system/test_ci_truth_sync_v2.py`). PR and main runs use the same commands and ceilings [V].
 
 ## 3. The validation plan: docs-only cheap path and evidence reuse
 
@@ -40,7 +40,7 @@ Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` o
 - A PR whose changed files (`base...head`, deletions included) are all documentation is `docs_only`: `required` runs only `git diff --check`, `check_repository_completeness.py`, `check_controller_surface.py`, `ci_truth.py` under system `python3` (section 8). Anything else is executable. Partial harness manifests fail hosted verification.
 - Test selection (CI-PR-AFFECTED, pull requests only; `tools/ci/pr_selection.py`): the always-run list `tools/ci/always_run.json` plus the affected tests (`affected_tests.py`). Everything runs for an unknown path, a data file no test names, conftest files, dependencies, `.github/`, `tools/ci/` (except `*_baseline.json`), any selector error, or a selection over four shards.
 - The list guards what imports do not show: queue, saved data, ratings, phone access, contracts. A new file in its folders joins by itself; a named file that is gone fails a test.
-- Lane routing (CI-SPEED-2/3, pull requests only): `phone_e2e`, `ffmpeg_lane`, `windows_lane` run only when `true`. Gateway static files and the phone journeys' lock run only `phone_e2e`; gateway code runs all; `src/` and `tools/` run FFmpeg and Windows. A `tests/` module joins the lanes that import it (`lane_imports.py`). All three: what it cannot resolve, `tests/` data, `.github/`, `tools/ci/`, dependency or lock files, `pyproject.toml`, any `conftest.py`, unknown paths.
+- Lane routing (CI-SPEED-2/3, pull requests only): `phone_e2e`, `ffmpeg_lane`, `windows_lane` run only when `true`. Gateway static files and the phone journeys' lock run only `phone_e2e`; gateway code runs all; `src/` and `tools/` run FFmpeg. A `tests/` module joins the lanes that import it (`lane_imports.py`). Windows: section 6. Other lanes also run for what it cannot resolve, `tests/` data, `.github/`, `tools/ci/`, dependency or lock files, `pyproject.toml`, any `conftest.py`, unknown paths.
 - `full-suite` and `windows` still report: a required lane must be `success`, a skipped one `skipped`, else they fail. A PR run that left out tests or a lane is `partial`: no tested-tree record, and evidence needs all five `full-suite-shard` jobs, so main runs everything.
 - Main pushes classify against the newest commit with full-test evidence (`main_evidence.py`); a red or unfinished full run, missing evidence or a lookup error forces a full run; schedule/manual runs always run the census.
 - Reuse: `tree_evidence.py` (the identical tree passed all three checks on a same-repository PR within 7 days) and `previous_evidence.py` (a docs-only `synchronize` over green evidence runs only the cheap checks plus `git diff --check <before> <head>`; unknown, failed or in-flight evidence refuses reuse). Contract: `DOCS_ONLY_EVIDENCE_REUSE.md`.
@@ -83,7 +83,9 @@ Locally: `python tools/ci/run_sharded_census.py [--workers 2]` (each gets a deta
 
 ## 6. The Windows lane
 
-Desktop pixel/DPI containment is a Windows support contract. `python tools/ci/run_windows_lane.py` runs `WINDOWS_LANE_TARGETS`, an explicit positive list (process containment, atomic IO, `tests/api`, `tests/safety`, `tests/state`, `tests/assets`, SQLite and migrations, startup gate, `tests/app`, Tk smokes), with the pollution-detecting runner, `--timeout=300 --durations=15`. CI runs three `windows-shard` jobs (`--shards 3 --index I`) by census timings. `tests/tools/test_ci_windows_lane.py` checks entries exist, shards are disjoint and complete, and the matrix matches.
+`run_windows_lane.py` runs `WINDOWS_LANE_TARGETS`, a positive list, in three `windows-shard` jobs by census timings (checked by `test_ci_windows_lane.py`).
+
+Main pushes, nightly and manual runs run them. A PR does only for the lane's own files (`WINDOWS_OWN_*`, `WINDOWS_GUARD` in `validation_plan.py`): targets and what they import from `tests/`, process, path, SQLite and Tk start-up code, and the CI and dependency files that define the lane. `windows` still reports: shards the plan left out pass it; a failed or cancelled needed one fails it. A Windows-only break elsewhere shows on main after merge.
 
 ## 7. Ratchets and how baselines change
 

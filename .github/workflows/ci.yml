@@ -13,7 +13,8 @@ name: StableNew CI
 # and manual runs, every test runs in five `full-suite-shard` jobs.
 # Per-lane routing (CI-SPEED-2): on a pull request the plan also says which side lanes (phone-e2e, ffmpeg-lane, the Windows shards) the change can affect; the others never take a
 # runner. Their aggregate checks (`full-suite`, `windows`) still report: a lane the plan skipped must be `skipped`, a lane
-# it required must be `success`. A pull request run that left out tests or a lane records no tested-tree evidence, so main still runs
+# it required must be `success`. CI-WINDOWS-POSTMERGE: a pull request runs the Windows shards only when it touches that
+# lane's own files (validation_plan.py lists them); pushes to main, nightly and manual runs always run them. A pull request run that left out tests or a lane records no tested-tree evidence, so main still runs
 # the full set for that tree. Pushes to main, scheduled and manual runs always run every lane.
 # Pushes to main use cheap checks when they are docs-only since the last main commit that passed the full tests
 # (tools/ci/main_evidence.py), or when their exact tree passed required, full-suite and windows on a pull request run
@@ -486,6 +487,7 @@ jobs:
 
   # The required `windows` check: succeeds only when every shard succeeded; a failed, cancelled or timed-out shard fails it.
   # Skipped on docs-only runs (full_census false) exactly like the shards, and a skipped required check passes.
+  # It also reports success on a pull request whose plan left the shards out (windows_lane false, shards `skipped`).
   windows:
     needs: [required, windows-shard]
     if: ${{ always() && needs.required.result == 'success' && needs.required.outputs.full_census == 'true' }}
