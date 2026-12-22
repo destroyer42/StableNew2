@@ -349,4 +349,5 @@ Per-PR records stay in `docs/Subsystems/Runtime/` as historical evidence. They m
 | `docs/Subsystems/Runtime/DIAG-GPU-140_Forge_Job_Start_Device_Loss_Recurrence.md` | 2026-10-20 recurrence: Forge job-start device loss, 17-marker history, correlator UTC fix |
 | `docs/Subsystems/Runtime/DIAG-GPU-150_Three_Losses_in_11_Hours_and_the_Hang_Recorder.md` | 2026-10-20/21: three losses in 11 hours, failing CUDA call differs each time, NVML hang recorder, PCIe Gen3 isolation protocol |
 | [DIAG-GPU-160](DIAG-GPU-160_PCIe_Gen4_Resolution.md) | Owner-accepted resolution after forcing PCIe Gen4 on 2026-11-22 |
+| `docs/runbooks/user_data_backup_restore.md` | The daily copy of user data (USER-DATA-BACKUP) and how to restore it |
 | `docs/audits/2026-10-16_repo_audit_and_roadmap.md` | Audit B2, B3, B7, B9, B10 and the P3 plan referenced above |
