@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import pytest
 import json
 from pathlib import Path
 
 from tools.diagnostics import refusal_tally as tally_tool
+
+pytestmark = pytest.mark.tool_nightly
 
 SECRET = "a private prompt about a named person"
 

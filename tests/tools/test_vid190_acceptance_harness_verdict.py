@@ -14,6 +14,8 @@ import pytest
 
 from tools.acceptance import vid190_queue_recycling_acceptance as acceptance
 
+pytestmark = pytest.mark.tool_nightly
+
 CLEAN_RESOURCE_ERROR = "Workflow 'x' is not resource-ready: only 15.5 GB of system RAM is available"
 DEVICE_LOSS_ERROR = "CUDA error: device lost during sampling"
 

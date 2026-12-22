@@ -3,11 +3,14 @@
 
 from __future__ import annotations
 
+import pytest
 import json
 from pathlib import Path
 
 from tools.qualification.vid184 import scoring_contract as sc
 from tools.qualification.vid184r import arm_manifest as am
+
+pytestmark = pytest.mark.tool_nightly
 
 
 def test_only_allowed_keys_differ() -> None:

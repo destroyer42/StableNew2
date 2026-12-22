@@ -22,6 +22,8 @@ import pr_selection as ps  # noqa: E402
 import tree_evidence as te  # noqa: E402
 import validation_plan as vp  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 WORKFLOW = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 ACTIVE = cs.active_test_files(ROOT)
 #: Tests that failed on real pull requests and that the affected-test selector alone would not have run.

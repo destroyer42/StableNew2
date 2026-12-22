@@ -27,6 +27,8 @@ from tools.qualification.cont6_three_in_a_row import plan as plan_mod
 from tools.qualification.cont6_three_in_a_row import run as run_mod
 from tools.qualification.cont6_three_in_a_row import sittings as sittings_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 PICTURES = ["kaladin_full", "jasnah_portrait", "adolin_half", "staff_bearer"]
 CONT5_DIGEST = "b82f78bcd09eb95b5873fb22cd49a00cbdec167436fb351e78775e056ed3d15e"
 #: the runner tests' clips are small: Windows takes most of their time deleting frame files

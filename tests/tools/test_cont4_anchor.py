@@ -34,6 +34,8 @@ from tools.qualification.cont4_anchor import plan as plan_mod
 from tools.qualification.cont4_anchor import sittings, verdict
 from tools.qualification.cont4_anchor.verdict import INCONCLUSIVE, NOT_SHOWN, PASS, PairTally
 
+pytestmark = pytest.mark.tool_nightly
+
 ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs" / "work_packages" / "CONT-4_continue_returns_to_original_picture.md"
 DIGEST = "035bd2b6103b52250970b5ca0c5e68deb599b9daec52edc60c1c8d0421efdc4c"

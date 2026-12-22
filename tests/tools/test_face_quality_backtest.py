@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 import json
 from pathlib import Path
 
@@ -10,6 +11,8 @@ import cv2
 from src.review import face_quality as fq
 from tests.review.test_face_quality import drawn_face
 from tools import face_quality_backtest as bt
+
+pytestmark = pytest.mark.tool_nightly
 
 
 def _row(digest: str, path: Path, disposition: str, reasons: list[str] | None = None) -> str:

@@ -15,6 +15,8 @@ from tools.qualification.wan321f import physical as physical
 from tools.qualification.wan321f.controls import Sample
 from tools.qualification.wan321f.plan import build_graph, frozen_plan
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def test_deadline_stops_owned_process_independently_of_polling(tmp_path):
     stopped = threading.Event()

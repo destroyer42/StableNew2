@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import pytest
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "ci"))
 
 import census_summary as cs  # noqa: E402
+
+pytestmark = pytest.mark.tool_nightly
 
 XML = """<?xml version="1.0" encoding="utf-8"?>
 <testsuites><testsuite name="pytest" tests="5" time="12.5">

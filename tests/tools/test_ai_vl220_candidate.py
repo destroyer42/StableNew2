@@ -34,6 +34,8 @@ from tools.qualification.vl220 import candidates as cand
 from tools.qualification.vl220 import staging
 from tools.qualification.vl220.gguf_header import GgufHeaderError, read_header
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE = REPO / "tools" / "qualification" / "vl220"
 HEX40 = "1add221a5ea6c047fcf1eaaf2d247939d7cf8849"

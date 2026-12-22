@@ -10,6 +10,8 @@ from src.video.video_eval_suite import SUITE_SCHEMA, EvalSuiteError, load_eval_s
 from tools import eval_plans_import
 from tools.qualification import eval_plan_output
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def _source(tmp_path):
     source = tmp_path / "scattered"

@@ -28,6 +28,8 @@ from tools.qualification.limits_item5 import plan as plan_mod
 from tools.qualification.limits_item5 import report as report_mod
 from tools.qualification.limits_item5 import results as results_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 PLAN_DIGEST = "53a24059fb1fbab8977254eb6d6cd7ab5c140572d4db5498d6bbae4a8bb34b8d"
 RECIPES = {
     key: {"recipe": f"item5-{key}", "revision": 1}

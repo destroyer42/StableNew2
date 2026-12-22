@@ -36,6 +36,8 @@ from tools.qualification.ai111 import physical  # noqa: E402
 from tools.qualification.ai111 import plan as plan_module  # noqa: E402
 from tools.qualification.ai111.corpus import Case  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 AUTHORIZATION = "Owner: run Stage A for the fake arm against plan <digest>."
 
 # The session refuses without an owned-container monitor, which needs the Windows job object (PR-AI-QUAL-113).

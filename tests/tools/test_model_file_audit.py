@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import pytest
 import hashlib
 from pathlib import Path
 
 from tools.diagnostics import model_file_audit as audit
+
+pytestmark = pytest.mark.tool_nightly
 
 BYTES = b"weights"
 DIGEST = hashlib.sha256(BYTES).hexdigest()

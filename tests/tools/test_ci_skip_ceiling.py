@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 import sys
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
@@ -12,6 +13,8 @@ sys.path.insert(0, str(ROOT / "tools" / "ci"))
 import census_shards as cs  # noqa: E402
 import ffmpeg_lane  # noqa: E402
 import skip_ceiling  # noqa: E402
+
+pytestmark = pytest.mark.tool_nightly
 
 NO_TOOL = "FFmpeg is not installed"
 

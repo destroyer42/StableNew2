@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import pytest
 import importlib.util
 from pathlib import Path
 from types import ModuleType
+
+pytestmark = pytest.mark.tool_nightly
 
 ROOT = Path(__file__).resolve().parents[2]
 

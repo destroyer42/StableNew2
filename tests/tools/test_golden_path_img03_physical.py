@@ -29,6 +29,8 @@ from tools.operator_journey.golden.frozen import (
 from tools.operator_journey.golden.modes import ModeRefusal, validate_combination
 from tools.operator_journey.golden.plan import build_plan, plan_digest, shape_problems
 
+pytestmark = pytest.mark.tool_nightly
+
 MODEL = "sdxl-base.safetensors"
 
 

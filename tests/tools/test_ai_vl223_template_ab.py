@@ -40,6 +40,8 @@ from tools.qualification.vl220 import (
     visual_argv,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO = Path(__file__).resolve().parents[2]
 SET_VARIED = synthetic.SET_ID_512_VARIED
 SET_VARIED_CASE_SHA256 = (

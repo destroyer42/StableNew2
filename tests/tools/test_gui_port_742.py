@@ -32,6 +32,8 @@ from tools.qualification.gui_port_742.evidence import EvidenceError
 from tools.qualification.gui_port_742.run import main as run_main
 from tools.qualification.gui_port_742.wiring import Plumbing
 
+pytestmark = pytest.mark.tool_nightly
+
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "tools" / "qualification" / "gui_port_742"
 

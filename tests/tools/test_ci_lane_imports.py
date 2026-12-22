@@ -13,6 +13,8 @@ sys.path.insert(0, str(ROOT / "tools" / "ci"))
 import lane_imports  # noqa: E402
 import validation_plan as vp  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 TREE = {
     "tests/__init__.py": "",
     "tests/conftest.py": "from tests.helpers.always import X\n",

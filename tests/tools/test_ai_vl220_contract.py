@@ -14,6 +14,8 @@ import pytest
 from tools.qualification.vl220 import contract, plan, scoring, synthetic
 from tools.qualification.vl220.contract import ContractViolation, Measurement, ResourceLimits
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO = Path(__file__).resolve().parents[2]
 
 

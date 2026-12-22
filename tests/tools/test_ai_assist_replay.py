@@ -18,6 +18,8 @@ from src.ai_assist.remote_preview import DEFAULT_MODEL, ENDPOINT, RUNTIME_VERSIO
 from src.app.phone_control import assist_say
 from tools import ai_assist_replay as replay
 
+pytestmark = pytest.mark.tool_nightly
+
 CANARY = "zzcanary"
 IDENTITY = RemoteApproval(ENDPOINT, DEFAULT_MODEL, "0" * 64, RUNTIME_VERSION)
 

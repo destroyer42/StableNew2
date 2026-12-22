@@ -27,6 +27,8 @@ from tools.qualification.wan321f.plan import (
     source_refusals,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def sample(**changes):
     return replace(Sample(0, 50, 20, 12, 2, 3, 8000, 12282), **changes)

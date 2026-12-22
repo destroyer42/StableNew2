@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import pytest
 import json
 import struct
 from pathlib import Path
 
 from tools.asset_census import AssetRoot, HashCache, census, main, read_safetensors_metadata
+
+pytestmark = pytest.mark.tool_nightly
 
 
 def _write_safetensors(

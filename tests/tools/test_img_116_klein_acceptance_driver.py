@@ -21,6 +21,8 @@ from tests.tools.test_img_forge_100_acceptance_driver import (
     canonical_context,  # noqa: F401  (production admission stays real)
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 KLEIN = "flux-2-klein-4b-fp8.safetensors"
 MODULES = [
     {"model_name": "qwen_3_4b.safetensors", "filename": "/d/models/text_encoder/qwen_3_4b.safetensors"},

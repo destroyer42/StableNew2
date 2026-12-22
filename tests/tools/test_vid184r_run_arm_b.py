@@ -15,6 +15,8 @@ import pytest
 
 from tools.qualification.vid184r import run_arm_b as rab
 
+pytestmark = pytest.mark.tool_nightly
+
 MAX_USAGE = {
     "commit_percent": 99.5,
     "commit_total_gb": 63.7,

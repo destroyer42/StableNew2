@@ -15,6 +15,8 @@ from src.video.video_eval_rating_task import apply_answers, load_rating_specs
 from tools.qualification.klein_comfy import __main__ as cli
 from tools.qualification.klein_comfy import collect, run, sittings, study
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def command(*argv: str, executor: Any = None) -> int:
     return cli.main(list(argv), executor=executor or run.execute)

@@ -26,6 +26,8 @@ from tools.qualification.ai111.etw import (  # noqa: E402
     parse_system_time,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 NS = "http://schemas.microsoft.com/win/2004/08/events/event"
 NET = "Microsoft-Windows-Kernel-Network"
 FILE = "Microsoft-Windows-Kernel-File"

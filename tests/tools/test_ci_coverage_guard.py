@@ -13,6 +13,8 @@ sys.path.insert(0, str(ROOT / "tools" / "ci"))
 
 import coverage_guard as guard  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 MODULE = "src/controller/thing.py"
 SOURCE = '''"""Doc."""
 

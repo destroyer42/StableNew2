@@ -12,6 +12,8 @@ from PIL import Image
 
 from tools.acceptance import img_comfy_381_rater as rater
 
+pytestmark = pytest.mark.tool_nightly
+
 COLUMNS = (
     "pair_id", "workload", "prompt_id", "seed", "image_a", "image_b",
     "fidelity_a", "fidelity_b", "detail_a", "detail_b", "artifacts_a", "artifacts_b", "preference_a_b_tie", "notes",

@@ -15,6 +15,8 @@ from tools.qualification.img154 import manifest as mf
 from tools.qualification.img154 import preflight as pf
 from tools.qualification.img154.core import GIB, MIB, Observation
 
+pytestmark = pytest.mark.tool_nightly
+
 NOW = 5000.0
 DEVICE = "gpu-device-digest-a"
 BOOT = "2026-01-01T00:00:00+00:00"

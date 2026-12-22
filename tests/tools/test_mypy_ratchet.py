@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 import sys
 from pathlib import Path
 
@@ -9,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "ci"))
 
 import run_mypy_ratchet as ratchet  # noqa: E402
+
+pytestmark = pytest.mark.tool_nightly
 
 SAMPLE = """\
 src\\utils\\a.py:4: error: Function is missing a type annotation  [no-untyped-def]

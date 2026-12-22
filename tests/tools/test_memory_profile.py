@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 import tempfile
 from pathlib import Path
 
@@ -8,6 +9,8 @@ from tools.test_helpers.memory_profile import (
     temporary_memprof_plugin,
     write_memprof_plugin,
 )
+
+pytestmark = pytest.mark.tool_nightly
 
 
 def test_create_memprof_dir_defaults_to_system_temp_not_cwd(tmp_path: Path, monkeypatch) -> None:

@@ -18,6 +18,8 @@ from src.ai_assist.argv import ALLOWED_FLAGS  # noqa: E402
 from src.utils.managed_process import ProcessOutcome  # noqa: E402
 from tools.qualification.ai111 import d12a  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 CLI = b"fake llama-cli"
 COMPLETION = b"fake llama-completion"
 FILES = {
