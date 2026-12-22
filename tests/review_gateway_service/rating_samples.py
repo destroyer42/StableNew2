@@ -117,6 +117,7 @@ def grid_task(
     *,
     checklist: bool = True,
     adherence: bool = True,
+    thumbs: bool = False,
 ) -> dict[str, Any]:
     """A ranking with per-picture criteria (RG-RANK): one item per count, the first with a checklist."""
 
@@ -151,6 +152,10 @@ def grid_task(
                     "clip_id": letter,
                     "label": letter,
                     "media": media(grid_picture(item_id, letter), "image/png"),
+                    # Another picture's bytes stand in for the small copy, so that the two addresses differ.
+                    **(
+                        {"thumb": media(grid_picture("s04", letter), "image/png")} if thumbs else {}
+                    ),
                 }
                 for letter in LETTERS[:count]
             ],

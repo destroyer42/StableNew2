@@ -184,4 +184,5 @@ FEATURES = (
     "pack_fit",
     "pack_settings",
     "phone_upload",
+    "rating_thumbs",
 )

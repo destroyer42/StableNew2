@@ -7,6 +7,7 @@ display. All names and text are placeholders.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 import uuid
@@ -22,6 +23,7 @@ from src.app import review_gateway_ratings
 from src.app.review_gateway_client import GatewayClient, Response
 from src.app.review_gateway_ratings import (
     HEARTBEAT_SECONDS,
+    THUMB_EDGE,
     RatingTaskSync,
     encode_rating_image,
     encode_rating_video,
@@ -778,3 +780,57 @@ def test_phone_copies_on_the_pc_are_removed_once_a_set_is_finished_or_withdrawn(
     other.unlink()
     env.step()
     assert cached() == 0
+
+
+@pytest.mark.parametrize("takes_thumbs", [True, False])
+def test_a_ranking_grid_of_pictures_is_sent_with_small_copies(env: Env, takes_thumbs: bool) -> None:
+    for name in ("one", "two"):
+        Image.new("RGB", (900, 600), "#335577" if name == "one" else "#775533").save(
+            env.root / f"{name}.png"
+        )
+    register_rating_task(
+        {
+            "schema": "stablenew.rating-set.v1",
+            "task_id": "grid",
+            "title": "Grid",
+            "kind": "ranking",
+            "created_at": NOW,
+            "root": str(env.root),
+            "criteria": [
+                {"criterion_id": "rank", "label": "Best first", "type": "rank", "required": True},
+                {
+                    "criterion_id": "reject",
+                    "label": "Reject",
+                    "type": "enum",
+                    "required": False,
+                    "scope": "clip",
+                    "options": [{"value": "bad", "label": "Bad"}],
+                },
+            ],
+            "items": [
+                {
+                    "item_id": "s01",
+                    "clips": [
+                        {"clip_id": c, "label": c, "path": f"{name}.png"}
+                        for c, name in (("A", "one"), ("B", "two"))
+                    ],
+                }
+            ],
+            "result": {"adapter": "ranking_csv", "sheet": "order.csv"},
+        },
+        env.folder,
+    )
+    env.phone()
+    if not takes_thumbs:  # an older gateway's schema refuses the member
+        env.client.features = env.client.features - {"rating_thumbs"}
+
+    env.step()
+
+    [first, _second] = env.task("grid")["items"][0]["clips"]
+    assert ("thumb" in first) is takes_thumbs
+    if takes_thumbs:
+        reply = env.rig.phone.get(f"/rating-media/grid/{first['thumb']['sha256']}")
+        assert reply.status_code == 200
+        with Image.open(io.BytesIO(reply.content)) as small:
+            assert max(small.size) == THUMB_EDGE
+        assert first["thumb"]["bytes"] == len(reply.content)

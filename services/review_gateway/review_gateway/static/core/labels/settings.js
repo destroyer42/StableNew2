@@ -16,7 +16,7 @@ export const settings =
     "autoplay": "Clips start by themselves",
     "autoplay_note": "When off, tap a clip to play it.",
     "saver": "Data saver",
-    "saver_note": "When on, the next pictures are not loaded before you open them. Each one may take a moment to appear.",
+    "saver_note": "When on, clips do not start by themselves and the next pictures are not loaded before you open them. Each one may take a moment to appear.",
     "storage": "Storage on this phone",
     "storage_unknown": "No pictures are saved on this phone yet.",
     "clear": "Clear cached pictures", "cleared": "Cached pictures cleared",

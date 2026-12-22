@@ -69,6 +69,8 @@ HEARTBEAT_SECONDS = 600.0
 #: A cycle encodes at most this many clips, so a large sitting never holds phone decisions back for long.
 ENCODES_PER_CYCLE = 4
 MOBILE_EDGE = 1280
+#: The ranking grid's tiles: three to a phone's width.
+THUMB_EDGE = 400
 #: Near lossless: the owner is judging these clips, so the phone copy must not add artifacts of its own.
 RATING_CRF = 18
 DESK_NOTE = "Rated on the PC."
@@ -178,6 +180,19 @@ def encode_rating_image(source: Path, target: Path) -> bool:
         clean = Image.new("RGB", picture.size)
         clean.paste(picture)
         clean.save(target, "WEBP", quality=90)
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
+        return False
+    return True
+
+
+def encode_rating_thumb(source: Path, target: Path) -> bool:
+    """A small WebP of a phone copy, for the ranking grid."""
+
+    try:
+        with Image.open(source) as image:
+            picture = image.convert("RGB")
+        picture.thumbnail((THUMB_EDGE, THUMB_EDGE))
+        picture.save(target, "WEBP", quality=80)
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
         return False
     return True
@@ -435,8 +450,34 @@ class RatingTaskSync:
         log.warning("A cached phone copy does not decode and was removed to be made again")
         target.unlink(missing_ok=True)
 
+    def _thumbnail(self, rendition: Path) -> tuple[Path, dict[str, Any]] | None:
+        """The grid's small copy of a picture's phone copy; ``None`` leaves the grid showing the phone copy."""
+
+        target = rendition.with_name(f"{rendition.stem}-thumb.webp")
+        if not target.is_file() or not verify_rating_image(target):
+            partial = target.with_name(f"part-{os.getpid()}-{secrets.token_hex(6)}-{target.name}")
+            try:
+                if not encode_rating_thumb(rendition, partial):
+                    return None
+                self._install(partial, target)
+            finally:
+                partial.unlink(missing_ok=True)
+        variant = {
+            "sha256": file_digest(target),
+            "bytes": target.stat().st_size,
+            "content_type": "image/webp",
+        }
+        self._made.add(target.name)
+        return target, variant
+
     def _manifest(
-        self, spec: RatingSpec, busy: bool, cancel: Event, *, mark_sound: bool = False
+        self,
+        spec: RatingSpec,
+        busy: bool,
+        cancel: Event,
+        *,
+        mark_sound: bool = False,
+        thumbs: bool = False,
     ) -> tuple[dict[str, Any], dict[str, Path]]:
         """The ``rating_task`` for a set and ``{digest: cached file}``. Only ids, text and media leave."""
 
@@ -453,6 +494,8 @@ class RatingTaskSync:
             files[variant["sha256"]] = target
             return variant
 
+        # Only a ranking with per-picture criteria is shown as a grid (the phone's grid.js).
+        grid = spec.kind == "ranking" and any(c.get("scope") == "clip" for c in spec.criteria)
         items = []
         for item in spec.items:
             entry: dict[str, Any] = {
@@ -468,6 +511,10 @@ class RatingTaskSync:
                 variant = clip["media"]
                 if mark_sound and variant and clip_has_sound(files[variant["sha256"]]):
                     clip["has_sound"] = True
+                if thumbs and grid and variant and variant["content_type"] == "image/webp":
+                    small = self._thumbnail(files[variant["sha256"]])
+                    if small:
+                        files[small[1]["sha256"]], clip["thumb"] = small
                 entry["clips"].append(clip)
             items.append(entry)
         if waiting:
@@ -517,7 +564,11 @@ class RatingTaskSync:
         check_key(spec)
         check_clip_identity(spec)
         manifest, files = self._manifest(
-            spec, busy, cancel, mark_sound="item_sound" in client.features
+            spec,
+            busy,
+            cancel,
+            mark_sound="item_sound" in client.features,
+            thumbs="rating_thumbs" in client.features,
         )
         status, missing = client.post_rating_task(manifest)
         if status == "incomplete":

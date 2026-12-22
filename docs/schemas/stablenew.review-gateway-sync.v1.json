@@ -2426,6 +2426,10 @@
         },
         "media": {
           "$ref": "#/$defs/media_variant"
+        },
+        "thumb": {
+          "description": "PHONE-UX-26: a small copy of a picture for the ranking grid; the full one loads when it is held open. Sent only to a gateway whose health lists 'rating_thumbs'.",
+          "$ref": "#/$defs/media_variant"
         }
       }
     },

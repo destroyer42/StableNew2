@@ -6,6 +6,7 @@ that waits until every item is whole.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from playwright.sync_api import expect
@@ -201,3 +202,21 @@ def test_a_long_press_shows_the_picture_full_size_without_ranking_it(phone, gate
 
     tap(phone, "B")  # a tap after it is a tap again
     assert places(phone, "B") == ["1"]
+
+
+def test_the_grid_loads_the_small_copies_and_a_hold_opens_the_full_picture(phone, gateway) -> None:
+    task = grid_task(thumbs=True)
+    publish(gateway, task)
+    pair(phone, gateway)
+    open_task(phone, TITLE)
+    first = task["items"][0]["clips"][0]
+    small, full = first["thumb"]["sha256"], first["media"]["sha256"]
+    expect(tile(phone, "A").locator("img")).to_have_attribute("src", re.compile(small))
+    assert not [path for path in gateway.requests if full in path]
+
+    box = tile(phone, "A").bounding_box()
+    phone.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    phone.mouse.down()
+    phone.wait_for_timeout(700)
+    phone.mouse.up()
+    expect(phone.locator(".rt-zoom img")).to_have_attribute("src", re.compile(full))
