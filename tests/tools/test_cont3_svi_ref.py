@@ -12,7 +12,7 @@ import io
 import json
 import re
 import uuid
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -41,13 +41,13 @@ def _png(pixels: np.ndarray) -> bytes:
 
 
 # Noise is slow to encode and every test uses the same pictures, so each is encoded once per test process.
-@lru_cache(maxsize=None)
+@cache
 def _noise_png(seed: int, size: tuple[int, int]) -> bytes:
     noise = np.random.default_rng(seed).integers(0, 255, (size[1], size[0], 3), dtype=np.uint8)
     return _png(noise)
 
 
-@lru_cache(maxsize=None)
+@cache
 def _frame_png(index: int, level: int) -> bytes:
     rng = np.random.default_rng(index)
     base = np.full((832, 480, 3), 128, dtype=np.int16)

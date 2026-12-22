@@ -14,7 +14,7 @@ import io
 import json
 import re
 from collections.abc import Mapping
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -71,7 +71,7 @@ def _pose_check_once_per_picture(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pose_advisories, "looks_like_openpose", check)
 
 
-@lru_cache(maxsize=None)
+@cache
 def _png(shade: int, size: tuple[int, int], text: str = "") -> bytes:
     """The synthetic picture's file, encoded once per test process: hundreds of tests' pictures are the same few."""
 
