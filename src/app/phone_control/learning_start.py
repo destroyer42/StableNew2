@@ -196,9 +196,7 @@ def find_starts(
                     actual = ""
                 reason = CHANGED if actual != digest else _prove(context, path, digest, model)
             if reason is None:
-                found.append(
-                    Start(str(row["library_id"]), digest, entry.job_id, entry.when, path)
-                )
+                found.append(Start(str(row["library_id"]), digest, entry.job_id, entry.when, path))
                 break  # one picture a job: the newest jobs differ more than one job's siblings
             if reason != OTHER_MODEL and logged < MAX_LOGGED:
                 logged += 1

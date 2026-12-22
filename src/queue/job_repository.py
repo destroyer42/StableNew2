@@ -1146,9 +1146,7 @@ class JobRepository(JobHistoryStore):
                 entries.append(self._row_to_history(row, connection))
         return entries
 
-    def read_job_stamps(
-        self, statuses: set[JobStatus], limit: int
-    ) -> list[tuple[str, str]]:
+    def read_job_stamps(self, statuses: set[JobStatus], limit: int) -> list[tuple[str, str]]:
         """``(job_id, updated_at)`` of the newest ``limit`` jobs of ``statuses``, in ``list_recent_jobs`` order and
         without reading their large columns' values, so a caller reads in full only what is new or was written since."""
 

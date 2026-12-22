@@ -35,7 +35,9 @@ def _finish(repository: JobRepository, job_id: str, *, minutes: int = 0) -> Job:
     )
     job._normalized_record = record  # type: ignore[attr-defined]
     repository.record_job_submission(job)
-    repository.record_status_change(job_id, JobStatus.RUNNING, datetime.now(UTC).replace(tzinfo=None))
+    repository.record_status_change(
+        job_id, JobStatus.RUNNING, datetime.now(UTC).replace(tzinfo=None)
+    )
     result = normalize_run_result({"success": True}, default_run_id=job_id)
     repository.record_status_change(
         job_id, JobStatus.COMPLETED, datetime.now(UTC).replace(tzinfo=None), result=result
@@ -55,7 +57,9 @@ def _counted(monkeypatch, owner: Any, name: str) -> list[Any]:
     return calls
 
 
-def test_the_evidence_is_derived_again_for_a_new_rating_but_not_for_a_finished_job(env, monkeypatch):
+def test_the_evidence_is_derived_again_for_a_new_rating_but_not_for_a_finished_job(
+    env, monkeypatch
+):
     env.observed()
     derived = _counted(monkeypatch, LearningLoop, "_digest")
     source = learned.LearnedSectionSource(env.context, learned.HANDLER)
