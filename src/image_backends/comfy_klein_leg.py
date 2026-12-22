@@ -35,7 +35,6 @@ from src.image_backends.comfy_klein_profile import (
     validate_klein_comfy_njr,
 )
 from src.image_backends.image_backend_types import ImageExecutionRequest, ImageExecutionResult
-from src.services.runtime_transition_service import RuntimeTransitionError
 
 
 class KleinComfyLegMixin:
@@ -120,9 +119,9 @@ class KleinComfyLegMixin:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} is not installed: {installation.summary}"
             )
-        transition = self._transition.prepare_for(self.transition_target)  # type: ignore[attr-defined]
-        if not transition.ready:
-            raise RuntimeTransitionError(transition)
+        # The same keep-warm as SDXL. Both profile versions load the same three files, so they share one key.
+        warm_key = (self.backend_id, profile.profile_id)  # type: ignore[attr-defined]
+        claim, transition = self._claim_and_prepare(warm_key)  # type: ignore[attr-defined]
         evidence: dict[str, Any] = {
             "installation": {
                 "paths": dict(installation.paths),
@@ -132,16 +131,13 @@ class KleinComfyLegMixin:
         }
         try:
             result = self._execute_klein_comfy_on_runtime(
-                pipeline, request, profile, graph, plan, evidence
+                pipeline, request, profile, graph, plan, evidence, warm_runtime=claim.warm
             )
         except BaseException as exc:
             _name_memory_warning(exc, evidence, request)
             self._release_owned_runtime()  # type: ignore[attr-defined]
             raise
-        release = self._release_owned_runtime()  # type: ignore[attr-defined]
-        result.backend_metadata["runtime_release"] = dict(release)
-        result.diagnostic_payload["runtime_release"] = dict(release)
-        return result
+        return self._hold_after_success(result, claim, warm_key)  # type: ignore[attr-defined,no-any-return]
 
     def _execute_klein_comfy_on_runtime(
         self,
@@ -151,6 +147,8 @@ class KleinComfyLegMixin:
         graph: KleinComfyGraph,
         plan: KleinComfyPlan,
         evidence: dict[str, Any],
+        *,
+        warm_runtime: bool = False,
     ) -> ImageExecutionResult:
         from src.image_backends.comfy_image_backend import ComfyImageUnavailable, _safe_component
         from src.video.comfy_workflow_backend import _actual_runtime_identity
@@ -164,7 +162,7 @@ class KleinComfyLegMixin:
                 f"{profile.display_name} cannot run on this ComfyUI: " + "; ".join(problems)
             )
         system_stats = client.get_system_stats()
-        evidence["floors"] = evaluate_floors(profile, system_stats)
+        evidence["floors"] = evaluate_floors(profile, system_stats, resident_model_ok=warm_runtime)
         self._emit_memory_warning(pipeline, request, evidence["floors"]["warnings"])  # type: ignore[attr-defined]
         evidence["actual_runtime"] = _actual_runtime_identity(system_stats)
         job_part = _safe_component(request.job_id, "job")

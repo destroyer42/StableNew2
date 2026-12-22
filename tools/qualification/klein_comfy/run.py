@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from src.pipeline.result_contract_v26 import collect_canonical_artifacts
+from src.services.runtime_warm_hold import end_runtime_warm_hold
 from src.utils.atomic_io import atomic_write_json
 from src.utils.single_instance import SingleInstanceLock
 from tools.acceptance.img_forge_100_acceptance import _await_terminal
@@ -117,6 +118,8 @@ def execute(root: Path, arm: str, records: list[Any], jobs: list[dict]) -> list[
                 root, arm, records, jobs, stack_factory=build_default_stack, sampler=sampler
             )
         finally:
+            # A ComfyUI kept warm for a next job would otherwise outlive this process: end it through its owner.
+            end_runtime_warm_hold("klein study arm finished")
             lock.release()
     runtime = DefaultManagedRuntime()  # refuses a configuration that is not managed Forge
     try:

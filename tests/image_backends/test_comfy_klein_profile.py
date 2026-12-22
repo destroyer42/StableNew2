@@ -51,6 +51,7 @@ from src.image_backends.exact_model_profile import (
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1, is_klein_transformer_name
 from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.image_backends.model_policy import resolve_model_policy
+from src.services.runtime_warm_hold import RuntimeWarmHold
 from tests.helpers.comfy_image_fakes import (
     FakeComfyClient,
     FakeManager,
@@ -84,7 +85,9 @@ def object_info(*, missing_class: str = "", drop_scheduler: bool = False) -> dic
     return info
 
 
-def make_backend(tmp_path: Path, client: FakeComfyClient, *, installed: bool = True):
+def make_backend(
+    tmp_path: Path, client: FakeComfyClient, *, installed: bool = True, warm_seconds: float = 0.0
+):
     ticks = iter(range(0, 1_000_000))
     jobs = tmp_path / "jobs"
     jobs.mkdir(exist_ok=True)
@@ -104,6 +107,13 @@ def make_backend(tmp_path: Path, client: FakeComfyClient, *, installed: bool = T
         rng=random.Random(5),
         temp_root=str(jobs),
         poll_seconds=0,
+        warm_hold=RuntimeWarmHold(
+            spawn=lambda **kwargs: None,
+            shutdown_requested=lambda: False,
+            add_shutdown_listener=lambda listener: None,
+            interpreter_running=lambda: True,
+        ),
+        keep_warm_seconds=warm_seconds,
     )
     return backend, manager
 
@@ -362,6 +372,58 @@ def test_one_graph_is_queued_and_the_runtime_released(tmp_path: Path) -> None:
     meta = result.backend_metadata
     assert meta["model_profile"] == P.reference() and meta["graph"]["id"] == P.graph_id
     assert manager.stops == 1
+
+
+def klein_client(**stats: Any) -> FakeComfyClient:
+    return FakeComfyClient(info=object_info(), stats=system_stats(**stats), image_size=(1024, 1024))
+
+
+def test_the_next_klein_job_reuses_the_comfy_kept_warm_by_the_last_one(tmp_path: Path) -> None:
+    client = klein_client(vram_free=2 * 1024**3)  # the resident model fills the GPU
+    backend, manager = make_backend(tmp_path, client, warm_seconds=60)
+    first = backend.execute(Pipeline(), request(tmp_path, image_name="p01"))
+    second = backend.execute(Pipeline(), request(tmp_path, image_name="p02"))
+    assert first is not None and second is not None
+    held = first.backend_metadata["runtime_release"]
+    assert held["held"] is True and held["idle_release_seconds"] == 60
+    assert "runtime_reuse" not in first.backend_metadata
+    assert second.backend_metadata["runtime_reuse"]["status"] == "warm"
+    assert manager.starts == 1 and manager.stops == 0 and len(client.payloads) == 2
+
+
+@pytest.mark.parametrize(
+    "key", [("comfyui", "sdxl_t2i", "1.0.0"), ("wan22_i2v_a14b_4step_v1", "1.0.0")]
+)
+def test_a_hold_of_another_model_or_a_clip_is_released_first(tmp_path: Path, key: tuple) -> None:
+    backend, manager = make_backend(tmp_path, klein_client(), warm_seconds=60)
+    released: list[str] = []
+    backend._warm_hold.hold(
+        runtime="comfy",
+        key=key,
+        pid=4321,
+        seconds=60,
+        release=lambda: released.append("other") or {"released": True},
+    )
+    result = backend.execute(Pipeline(), request(tmp_path))
+    assert result is not None and released == ["other"]
+    assert result.backend_metadata["runtime_reuse"]["status"] == "released"
+
+
+def test_a_failed_klein_job_releases_the_comfy_it_claimed(tmp_path: Path) -> None:
+    client = klein_client()
+    backend, manager = make_backend(tmp_path, client, warm_seconds=60)
+    backend.execute(Pipeline(), request(tmp_path, image_name="p01"))
+    client.queue_error = RuntimeError("boom")
+    with pytest.raises(RuntimeError, match="boom"):
+        backend.execute(Pipeline(), request(tmp_path, image_name="p02"))
+    assert manager.stops == 1 and backend._warm_hold.snapshot() is None
+
+
+def test_another_engine_ends_the_klein_hold_through_the_slot(tmp_path: Path) -> None:
+    backend, manager = make_backend(tmp_path, klein_client(), warm_seconds=60)
+    backend.execute(Pipeline(), request(tmp_path))
+    backend._warm_hold.end(reason="forge_webui")  # what ``prepare_for`` does for every other job
+    assert manager.stops == 1 and backend._warm_hold.snapshot() is None
 
 
 @pytest.mark.parametrize(

@@ -280,6 +280,9 @@ def test_the_comfy_arm_refuses_while_the_application_holds_its_lock(
     monkeypatch.setattr(run, "SingleInstanceLock", _Lock)
     ran: list[str] = []
     monkeypatch.setattr(run, "run_phase", lambda *a, **k: ran.append("run") or [])
+    monkeypatch.setattr(
+        run, "end_runtime_warm_hold", lambda reason: _Lock.events.append("end hold")
+    )
     records = study.build_records(study.COMFY, tmp_path)
     jobs = study.job_rows(study.COMFY, records)
     _Lock.held = True
@@ -288,5 +291,9 @@ def test_the_comfy_arm_refuses_while_the_application_holds_its_lock(
     assert ran == [] and _Lock.events == ["acquire"]
     _Lock.held, _Lock.events = False, []
     run.execute(tmp_path, study.COMFY, records, jobs)
-    assert ran == ["run"] and _Lock.events == ["acquire", "release"]  # released on the way out
+    assert ran == ["run"] and _Lock.events == [
+        "acquire",
+        "end hold",
+        "release",
+    ]  # released on the way out
     _Lock.held = False

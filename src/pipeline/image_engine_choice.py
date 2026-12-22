@@ -20,6 +20,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping
 from typing import Any, NamedTuple
 
 from src.image_backends.backend_capabilities import capabilities_for
+from src.image_backends.comfy_klein_profile import klein_comfy_twin
 from src.image_backends.image_backend_types import (
     A1111_IMAGE_BACKEND_ID,
     COMFY_IMAGE_BACKEND_ID,
@@ -49,7 +50,8 @@ from src.prompting.lora_syntax import LORA_OR_LYCO, compile_tag
 
 logger = logging.getLogger(__name__)
 
-#: ``provenance.metadata`` key: ``{"mode": "automatic", "engine": <backend id>, "reason": <plain words>}``.
+#: ``provenance.metadata`` key: ``{"mode": "automatic", "engine": <backend id>, "reason": <plain words>}``. A job whose
+#: model has another name on ComfyUI also saves ``"model": {"chosen": <Forge name>, "runs": <ComfyUI name>}``.
 ENGINE_CHOICE_KEY = "image_engine_choice"
 
 #: The feature every enabled stage uses: the plain stage itself.
@@ -294,7 +296,8 @@ def choose_image_engine(
         return EngineChoice(engine, f"This model runs only on {name}.")
     webui = engine if engine in _ENGINE_WORDS else configured_webui_image_backend_id()
     label = _ENGINE_WORDS.get(webui, webui)
-    if (record.workload.backend_options.get("image") or {}).get("model_profile"):
+    reference = (record.workload.backend_options.get("image") or {}).get("model_profile")
+    if reference and klein_comfy_twin(model, reference) is None:
         return EngineChoice(webui, f"This model file runs only on {label}.")
     family = resolve_model_policy(model, family_lookup=RegistryFamilyLookup()).family
     if not family or family == FAMILY_UNKNOWN:
