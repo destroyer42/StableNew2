@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from src.ai_assist.manifests import ImportRefused, import_runtime, load_runtime_manifest
+from src.utils import disk_floor
 from tools.qualification.vl220 import diagnostics, driver, plan, staging, synthetic
 from tools.qualification.vl220.candidates import (
     GEMMA_CANDIDATE_ID,
@@ -362,6 +363,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "dry-run":
         _print(plan.dry_run())
     elif args.command == "commands":
+        if reason := disk_floor.refusal(args.dest, candidate.download_bytes):
+            sys.stderr.write(f"refused: {reason}\n")
+            return 1
         sys.stdout.write("\n".join(staging.download_commands(candidate, args.dest)) + "\n")
     elif args.command == "evaluate":
         return _evaluate(args, candidate)

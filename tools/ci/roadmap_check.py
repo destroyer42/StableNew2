@@ -3,6 +3,8 @@
     python tools/ci/roadmap_check.py                          # check; exit 1 and print each problem
     python tools/ci/roadmap_check.py --digest                 # what is merged but still listed, waits on Rob, is ready
     python tools/ci/roadmap_check.py --digest --ref origin/main --root <checkout>
+    python tools/ci/roadmap_check.py --close                  # dry run: rows a merged pull request closes
+    python tools/ci/roadmap_check.py --close --apply          # move them to Closed in the working file; no commit
 
 The check fails when an id open on the merge base is neither open nor closed now, or when a package prompt and its row do
 not match. ``--ref`` reads the roadmap from that commit instead of the working tree, so a stale checkout does not matter;
@@ -28,6 +30,10 @@ _ID = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+")
 _LINK = re.compile(r"\]\(([^)#\s]+)")
 _PROMPT = re.compile(r"^### ([A-Z0-9-]+)\. ", re.MULTILINE)
 _RECONCILED = re.compile(r"^Reconciled with main at: ([0-9a-f]{7,40})$", re.MULTILINE)
+_NUMBER = re.compile(r"\s*\(#(\d+)\)\s*$")
+_PART_WORD = re.compile(r"(?i)\b(parts?|slices?|half|halves)\b")
+#: An id with one of these added names a piece of the shorter row, not a row of its own.
+_PART_SUFFIXES = ("-LEFT", "-PHONE", "-PC")
 
 
 class Row(NamedTuple):
@@ -162,6 +168,117 @@ def merged_but_open(rows: Sequence[Row], subjects: Sequence[str]) -> list[str]:
     return hits
 
 
+class Close(NamedTuple):
+    id: str
+    how: str
+
+
+def closable(
+    rows: Sequence[Row], subjects: Sequence[str]
+) -> tuple[list[Close], list[tuple[str, str]]]:
+    """Which open rows the merged titles close, and which a person has to judge (``(id, why)``).
+
+    A row closes only when its id starts a merged pull request's title and no title naming it says it is a part.
+    """
+
+    open_ids = {row.id for row in rows}
+    done: dict[str, list[tuple[str, str]]] = {}
+    doubts: dict[str, str] = {}
+    for subject in reversed(list(subjects)):  # git lists newest first
+        number = _NUMBER.search(subject)
+        if not number:
+            continue
+        title = subject[: number.start()].strip()
+        text = re.sub(r"(?i)(-\d+) \(?part ([A-Z])\b\)?", lambda m: m[1] + m[2].upper(), title)
+        first = _ID.match(text)
+        leading = first[0] if first else ""
+        rest = text[len(leading) :]
+        named = set(_ID.findall(text))
+        named |= {leading.removesuffix(suffix) for suffix in _PART_SUFFIXES}
+        for row_id in open_ids & named:
+            where = f"PR {number[1]} `{title}`"
+            if row_id != leading:
+                doubts[row_id] = f"{where} names it but does not start with it"
+            elif row_id.endswith("-LEFT"):
+                doubts[row_id] = (
+                    f"{where}: the row is another row's leftover, so check none remains"
+                )
+            elif _PART_WORD.search(title) or re.match(r" \d+\b", rest):
+                doubts[row_id] = f"{where} says it is only a part"
+            else:
+                summary = rest.lstrip(" :,-\u2013\u2014") or "merged"
+                done.setdefault(row_id, []).append((number[1], summary))
+    closes = []
+    for row in rows:
+        if row.id in done and row.id not in doubts:
+            numbers = ", ".join(f"PR {n}" for n, _ in done[row.id])
+            summary = done[row.id][-1][1].replace("|", "/")
+            closes.append(Close(row.id, f"{numbers}: {summary}"))
+    return closes, [(row.id, doubts[row.id]) for row in rows if row.id in doubts]
+
+
+def close_rows(text: str, closes: Sequence[Close]) -> str:
+    """The roadmap with those open rows removed and listed at the top of the Closed table."""
+
+    ids = {close.id for close in closes}
+    lines = text.splitlines(keepends=True)
+    newline = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
+    kept: list[str] = []
+    header: list[str] | None = None
+    placed = False
+    for line in lines:
+        cells = [cell.strip() for cell in line.strip().split("|")[1:-1]]
+        if not line.startswith("|"):
+            header = None
+        elif header is None:
+            header = cells
+        elif header == OPEN_HEADER and cells and cells[0] in ids:
+            continue
+        kept.append(line)
+        if not placed and header == CLOSED_HEADER and set("".join(cells)) <= set("-: "):
+            kept += [f"| {close.id} | {close.how} |{newline}" for close in closes]
+            placed = True
+    if closes and not placed:
+        raise ValueError(f"{ROADMAP} has no Closed table with the columns {CLOSED_HEADER}")
+    return "".join(kept)
+
+
+def close_merged(root: Path, ref: str | None, apply: bool) -> int:
+    path = root / ROADMAP
+    if not path.is_file():
+        print(f"no {ROADMAP} in {root}", file=sys.stderr)
+        return 1
+    with path.open(encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    roadmap = parse(text.replace(chr(13), ""))
+    if roadmap.reconciled is None or roadmap.problems:
+        for problem in roadmap.problems:
+            print(f"roadmap: {problem}", file=sys.stderr)
+        return 1
+    ref = ref or ("origin/main" if _git(root, "rev-parse", "--verify", "origin/main") else "HEAD")
+    log = _git(root, "log", "--format=%s", f"{roadmap.reconciled}..{ref}")
+    if log is None:
+        print(f"could not read the commits {roadmap.reconciled}..{ref}", file=sys.stderr)
+        return 1
+    closes, doubts = closable(roadmap.open, log.splitlines())
+    print(f"{'Closing' if apply else 'Would close'} {len(closes)} row(s):")
+    for close in closes:
+        print(f"  | {close.id} | {close.how} |")
+    if doubts:
+        print(f"For a person to judge ({len(doubts)}), left open:")
+        for row_id, why in doubts:
+            print(f"  {row_id}: {why}")
+    if not apply:
+        print("Dry run: nothing written. Add --apply to write the file.")
+    elif closes:
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            handle.write(close_rows(text, closes))
+        print(f"Wrote {ROADMAP}; nothing was committed.")
+        for problem in problems(root):
+            print(f"still to fix by hand: {problem}")
+    return 0
+
+
 def digest(roadmap: Roadmap, subjects: Sequence[str] | None) -> str:
     by_state: dict[str, list[str]] = {state: [] for state in STATES}
     for row in roadmap.open:
@@ -189,10 +306,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--digest", action="store_true", help="print a short summary instead of checking"
     )
-    parser.add_argument("--ref", help="with --digest: read the roadmap from this commit")
+    parser.add_argument(
+        "--ref", help="with --digest: read this commit; with --close: merged titles up to it"
+    )
+    parser.add_argument(
+        "--close", action="store_true", help="list the rows merged pull requests close (dry run)"
+    )
+    parser.add_argument("--apply", action="store_true", help="with --close: write the working file")
     parser.add_argument("--root", type=Path, help="the checkout (default: this file's)")
     args = parser.parse_args(argv)
     root: Path = args.root or Path(__file__).resolve().parents[2]
+    if args.apply and not args.close:
+        parser.error("--apply goes with --close")
+    if args.close:
+        if args.digest:
+            parser.error("choose --close or --digest")
+        return close_merged(root, args.ref, args.apply)
     if not args.digest:
         found = problems(root)
         for problem in found:

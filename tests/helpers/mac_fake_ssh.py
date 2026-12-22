@@ -10,6 +10,7 @@ import json
 import os
 import shlex
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -46,6 +47,10 @@ def main() -> int:
     args.comfy_root, args.cache = state["comfy_root"], state["cache"]
     replies = {"sysctl": state["sysctl"], "vm_stat": state["vm_stat"], "ps": state["ps"]}
     node.run_command = lambda argv: replies[argv[0]]
+    time.sleep(state.get("slow_connect", 0))
+    if state.get("slow_answer"):
+        plain = node.handle
+        node.handle = lambda *a: (time.sleep(state["slow_answer"]), plain(*a))[1]
     if fault == "oversize":
         real = node.handle
         node.handle = lambda a, c, request: (
