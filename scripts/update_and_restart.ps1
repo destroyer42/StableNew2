@@ -51,6 +51,9 @@ $ProgressPath = Join-Path $StateDir "progress.json"
 $Launcher = Join-Path $RepoRoot "scripts\launch_stablenew.ps1"
 $Shell = (Get-Process -Id $PID).Path
 $env:GIT_TERMINAL_PROMPT = "0"
+# This updater itself runs outside the caller's job object where possible (src/utils/start_outside_job.py). The launcher
+# must start the app as its own child, or Find-StartedApp below could not find a hung build.
+$env:STABLENEW_START_DIRECT = "1"
 
 $UpdateId = ""
 try {

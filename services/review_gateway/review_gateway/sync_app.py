@@ -115,6 +115,7 @@ PAGE_LIMIT = 500
 #: ``movement_setup`` (MOVE-B2): rating sets with ``form: setup`` (the phone's Movement setup screen).
 #: ``pack_fit`` (PMF-1): the ``pack_fit`` section (each pack's mark for each model family the PC has).
 #: ``device_grants`` (PHONE-UPDATE-TOGGLE): ``/sync/v1/device-grants``, the PC's change of a phone's update grant.
+#: ``device_grant_queue`` (PHONE-QUEUE-TOGGLE-GATEWAY): the same route carries the queue grant.
 #: The list is ``phone_contract.FEATURES``, written from ``docs/schemas/phone_contract/`` (PHONE-UX-29).
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
@@ -252,7 +253,8 @@ def build_sync_app(
     async def device_grants(request: Request) -> Response:
         # PHONE-UPDATE-TOGGLE: sync side only, behind the sync secret; no phone route ever changes scopes.
         body = await payload(request, "device_grant")
-        change = partial(store.set_device_grant, body["device_id"], body["admin"], body["seq"])
+        scope = "admin" if "admin" in body else "queue"  # the contract allows exactly one
+        change = partial(store.set_device_grant, body["device_id"], scope, body[scope], body["seq"])
         return JSONResponse({"status": await run_in_threadpool(change)})
 
     async def pc_status(request: Request) -> Response:

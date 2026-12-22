@@ -1,6 +1,6 @@
 # MATRIX-M0 spec v1. Edit by hand; bump `version` when a rule changes. Schema: probes.schema.json
 spec: matrix.probes
-version: 1
+version: 2
 owner_decisions:
 - id: ltx25_owner_decision
   status: open
@@ -854,6 +854,38 @@ probes:
   - workflow_files_absent
   needs_owner_when:
   - ledger_hold
+- id: wan22_a14b.smooth
+  family: wan22_a14b
+  feature: smooth
+  intent: &id025
+    task: animate
+    smooth: true
+  checks: &id026
+  - output_exists
+  - metadata_matches_intent
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan22_a14b.seedvr2
+  family: wan22_a14b
+  feature: seedvr2
+  intent: &id027
+    task: animate
+    seedvr2: true
+  checks: &id028
+  - output_exists
+  - metadata_matches_intent
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
 - id: wan22_5b.i2v
   family: wan22_5b
   feature: i2v
@@ -910,6 +942,30 @@ probes:
   feature: audio
   intent: *id023
   checks: *id024
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan22_5b.smooth
+  family: wan22_5b
+  feature: smooth
+  intent: *id025
+  checks: *id026
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan22_5b.seedvr2
+  family: wan22_5b
+  feature: seedvr2
+  intent: *id027
+  checks: *id028
   refused_when:
   - no_workflow_supports
   - ledger_no_go
@@ -980,6 +1036,30 @@ probes:
   - workflow_files_absent
   needs_owner_when:
   - ledger_hold
+- id: wan_animate2.smooth
+  family: wan_animate2
+  feature: smooth
+  intent: *id025
+  checks: *id026
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan_animate2.seedvr2
+  family: wan_animate2
+  feature: seedvr2
+  intent: *id027
+  checks: *id028
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
 - id: wan21.i2v
   family: wan21
   feature: i2v
@@ -1034,6 +1114,30 @@ probes:
   feature: audio
   intent: *id023
   checks: *id024
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan21.smooth
+  family: wan21
+  feature: smooth
+  intent: *id025
+  checks: *id026
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+- id: wan21.seedvr2
+  family: wan21
+  feature: seedvr2
+  intent: *id027
+  checks: *id028
   refused_when:
   - no_workflow_supports
   - ledger_no_go
@@ -1099,6 +1203,32 @@ probes:
   feature: audio
   intent: *id023
   checks: *id024
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+  - ltx25_owner_decision
+- id: ltx25.smooth
+  family: ltx25
+  feature: smooth
+  intent: *id025
+  checks: *id026
+  refused_when:
+  - no_workflow_supports
+  - ledger_no_go
+  missing_when:
+  - workflow_files_absent
+  needs_owner_when:
+  - ledger_hold
+  - ltx25_owner_decision
+- id: ltx25.seedvr2
+  family: ltx25
+  feature: seedvr2
+  intent: *id027
+  checks: *id028
   refused_when:
   - no_workflow_supports
   - ledger_no_go

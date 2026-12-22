@@ -32,10 +32,14 @@ wire(loader);
 function keepSaved() {
   onUpdate((found) => {
     const name = found?.commit ? ` · ${found.commit.slice(0, 7)}` : "";
-    banner(t("core.update_available", { name }), t("core.reload"), () => {
-      releaseHeld(); // what is still held for Undo is sent now, as on leaving the page
-      applyUpdate();
-    });
+    const take = async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      button.previousSibling.textContent = t("core.updating");
+      // What is still held for Undo is sent now, as on leaving the page.
+      if (!(await applyUpdate(releaseHeld()))) banner(t("core.update_failed"), t("core.reload"), take);
+    };
+    banner(t("core.update_available", { name }), t("core.reload"), take);
   });
   registerWorker().catch((error) => console.warn("the app is not stored on this phone", error));
   sendLimits();

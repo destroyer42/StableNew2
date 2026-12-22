@@ -13,7 +13,7 @@ const LOCK = "rg.outbox.send";
 const GRACE_MS = 1500;
 const ANSWER_MS = 60000; // a request with no answer must not keep the other tabs and the worker from sending
 
-let sending = false, again = false;
+let sending = null, again = false; // sending: ends when the list has been gone through
 let retryTimer = 0, retryDelay = 2000;
 let listener = { answered() {}, unpaired() {} };
 
@@ -59,10 +59,13 @@ async function sendAll() {
   return "empty";
 }
 
-export async function flush() {
+export function flush() {
   again = true;
-  if (sending) return; // it looks once more before it ends
-  sending = true;
+  sending ||= goThrough(); // one under way looks once more before it ends
+  return sending;
+}
+
+async function goThrough() {
   try {
     while (again) {
       again = false;
@@ -71,6 +74,6 @@ export async function flush() {
       if (why === "retry" || why === "unpaired") return;
     }
   } finally {
-    sending = false;
+    sending = null;
   }
 }

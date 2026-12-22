@@ -154,7 +154,7 @@ def _slow_publish(started: threading.Event, release: threading.Event):
     return publish
 
 
-def _until(check, seconds: float = 10.0) -> None:
+def _until(check, seconds: float = GIVE_UP) -> None:
     deadline = time.monotonic() + seconds
     while not check():
         assert time.monotonic() < deadline, "timed out"
