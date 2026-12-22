@@ -25,7 +25,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import clip_files, clip_helpers, clip_ltx_lora, continue_motion
+from src.app.phone_control import clip_again, clip_files, clip_helpers, clip_ltx_lora, continue_motion
 from src.app.phone_control.clip_assembly import (
     GROUP_NAME,
     Clip,
@@ -632,6 +632,43 @@ def _again_take(
     return _branch(service, path, digest, "", seed, context.video, change)
 
 
+def _again_on(
+    parent: IntentSnapshot,
+    own_spec: Any,
+    own_policy: LengthPolicy | None,
+    picks: Mapping[str, Any],
+    slots: Sequence[Mapping[str, Any]] | None,
+    version: int | None,
+) -> tuple[IntentSnapshot, Any, LengthPolicy | None, dict[str, Any]]:
+    """``(the clip's intent with the picks, its spec, its length policy, the picks that change something)``."""
+
+    catalog = engine_catalog()
+    wanted, _clamped = checked(
+        "rerun_clip", clip_again.entries(catalog.engines), picks, version, parent.workflow_id
+    )
+    base, spec, policy, label = parent, own_spec, own_policy, own_spec.display_name
+    engine = catalog.get(str(wanted.get(clip_again.ENGINE_KEY) or ""))
+    if engine is None or clip_again.is_own(parent, engine):
+        wanted.pop(clip_again.ENGINE_KEY, None)
+    else:
+        helpers = parent.helper_loras if slots is None else slots
+        if why := clip_again.why_not(parent, own_spec, engine, helpers):
+            raise _again_refused(why)
+        base, spec, policy = clip_again.on_engine(parent, engine), engine.spec, engine.policy
+        label = engine.label
+    before = clip_again.finishing_of(parent)
+    wanted = {key: value for key, value in wanted.items() if before.get(key) != value}
+    finishing = {key: value for key, value in wanted.items() if key in clip_again.FINISHING_KEYS}
+    if finishing:
+        try:
+            base = clip_again.with_finishing(base, finishing)
+        except ValueError as wrong:
+            raise ActionRefused("setting_invalid") from wrong
+    if wanted and (why := clip_again.frames_problem(base, spec, label)):
+        raise _again_refused(why)
+    return base, spec, policy, wanted
+
+
 def _rerun_clip(
     context: ControlContext, path: Path, digest: str, seed: int, options: ActionInput
 ) -> CompiledAction:
@@ -644,10 +681,10 @@ def _rerun_clip(
         raise ActionRefused("video_unavailable")
     registry = DefaultWorkflowRegistryPort()
     try:
-        spec = registry.get(parent.workflow_id, parent.workflow_version or None)
+        own_spec = registry.get(parent.workflow_id, parent.workflow_version or None)
     except KeyError as missing:
         raise ActionRefused("video_unavailable") from missing
-    policy = length_policy(frame_count_policy(spec))
+    own_policy = length_policy(frame_count_policy(own_spec))
     vary, wanted_arms = arms("rerun_clip", options, parent.helper_loras)
     group = (
         options.batch
@@ -659,6 +696,12 @@ def _rerun_clip(
     for position, asked in enumerate(wanted_arms):
         rest = {key: value for key, value in asked.items() if key != "seed"}
         rest, slots = clip_helpers.split(rest)
+        rest, picks = clip_again.split(rest)  # PHONE-REDO-ENGINE: another engine, other finishing
+        base, spec, policy = parent, own_spec, own_policy
+        if picks:
+            base, spec, policy, picks = _again_on(
+                parent, own_spec, own_policy, picks, slots, options.settings_version
+            )
         values, clamped = checked(
             "rerun_clip",
             [item for item in rerun_set() if item["key"] != "seed"],
@@ -673,7 +716,7 @@ def _rerun_clip(
             values["seed"] = asked["seed"] if chosen is None else chosen
         try:
             tweaks = parse_tweaks({**values, "seed": tweak})
-            tweaked, _notes = apply_tweaks(parent, tweaks, policy)
+            tweaked, _notes = apply_tweaks(base, tweaks, policy)
             # The phone's choice, else the parent's own; either way the desktop's validator says whether it runs.
             helpers = clip_helpers.checked(
                 "rerun_clip",
@@ -721,6 +764,14 @@ def _rerun_clip(
             values["negative"] = negative
         shown, was = _rerun_shown(parent, tweaked, values, policy, clamped)
         _unread_negative(spec, values, was)
+        before = clip_again.finishing_of(parent)
+        for key, value in picks.items():
+            values[key] = value
+            if key == clip_again.ENGINE_KEY:
+                shown[key], was[key] = spec.display_name, (own_spec.display_name, "")
+            else:
+                old = clip_again.said(key, before.get(key))
+                shown[key], was[key] = clip_again.said(key, value), (old, "")
         helper_text = clip_helpers.text(helpers)
         if slots is not None and helper_text != clip_helpers.text(parent.helper_loras):
             values["helpers"] = shown["helpers"] = helper_text
@@ -745,6 +796,7 @@ def _rerun_clip(
             *((str(helpers),) if helpers else ()),
             *(("ltx_lora", str(ltx)) if ltx else ()),
             *(("negative", str(negative)) if negative else ()),
+            *((key, str(value)) for key, value in picks.items()),
         )
         clips.append(
             Clip(
