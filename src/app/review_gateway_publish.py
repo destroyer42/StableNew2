@@ -33,7 +33,7 @@ import re
 import sqlite3
 import tempfile
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -1112,6 +1112,54 @@ class GatewayPublisher:
             elif state == EARLIER_HELD_BACK:
                 self._ledger.set_rendition(key)  # "Final only": it is not sent again
 
+    def _has_clip_copy(self, key: str, item: LibraryItem, digest: str) -> bool:
+        return item.kind == "video" and self._ledger.clip_copy(key, digest) is not None
+
+    def _name_clip_copy(self, key: str, item: LibraryItem, digest: str, extra: _Extra) -> bool:
+        """PHONE-UX-26: name the version already made from these bytes (with nothing to upload). ``True`` when these
+        bytes were dealt with before."""
+
+        copy = self._ledger.clip_copy(key, digest) if item.kind == "video" else None
+        if copy is not None and copy[0]:
+            extra["mobile_video"] = _Body(MediaVariant(copy[0], copy[1], "video/mp4"))
+        return copy is not None
+
+    def _record_clip(self, key: str, digest: str, extra: _Extra, reused: bool) -> None:
+        made = extra.get("mobile_video")
+        if made is None and not extra.failed and not reused:
+            self._ledger.clear_rendition(
+                key
+            )  # changed bytes, sent while a job ran: filled in later
+            return
+        self._ledger.set_clip_copy(
+            key,
+            digest,
+            made.variant.sha256 if made else "",
+            made.variant.size if made else 0,
+        )
+        self._ledger.set_rendition(key)  # a failed one is not tried again
+
+    def _upload_missing(
+        self,
+        client: GatewayClient,
+        key: str,
+        bodies: Mapping[str, _Body],
+        missing: Collection[str],
+        cancel: Event,
+    ) -> bool:
+        for body in bodies.values():
+            if cancel.is_set():
+                return False
+            if body.variant.sha256 not in missing:
+                continue
+            if body.data is None and body.path is None:
+                self._ledger.clear_rendition(
+                    key
+                )  # the gateway lost a remembered version: make it again
+                return False
+            self._send(client, body)
+        return True
+
     def _unrecorded(self, known: sqlite3.Row | None, path: str) -> bool:
         """A file in a pass's temporary folder (``is_temporary_path``) that is not on the phone is not recorded: its
         row would be one more of the tens of thousands a day that the ledger holds for frames that are gone."""
@@ -1193,7 +1241,6 @@ class GatewayPublisher:
             and known["version"] == version
             and known["sha256"] == digest
         )
-        copy: tuple[str, int] | None = None
         with (
             self._original(item, path, digest, size, cancel, as_before) as original,
             self._extra_bodies(
@@ -1204,18 +1251,12 @@ class GatewayPublisher:
                 # Other bytes than were sent would be a second item on the gateway.
                 wanted=original is not None
                 and not (clip_only and known and original.variant.sha256 != known["sha256"])
-                and not (
-                    item.kind == "video"
-                    and self._ledger.clip_copy(key, original.variant.sha256) is not None
-                ),
+                and not self._has_clip_copy(key, item, original.variant.sha256),
             ) as extra,
         ):
             if original is None:
                 return "pending"  # a video that cannot be stripped never leaves the PC
-            if item.kind == "video":
-                copy = self._ledger.clip_copy(key, original.variant.sha256)
-            if copy is not None and copy[0]:
-                extra["mobile_video"] = _Body(MediaVariant(copy[0], copy[1], "video/mp4"))
+            reused = self._name_clip_copy(key, item, original.variant.sha256, extra)
             if clip_only and "mobile_video" not in extra:
                 if known and original.variant.sha256 != known["sha256"]:
                     return "other_bytes"
@@ -1266,14 +1307,8 @@ class GatewayPublisher:
             self._library.path_for(item)
             state, missing = client.post_manifest(manifest)
             if state == "incomplete":
-                for body in bodies.values():
-                    if cancel.is_set():
-                        return "pending"
-                    if body.variant.sha256 in missing:
-                        if body.data is None and body.path is None:
-                            self._ledger.clear_rendition(key)  # the gateway lost it: make it again
-                            return "pending"
-                        self._send(client, body)
+                if not self._upload_missing(client, key, bodies, missing, cancel):
+                    return "pending"
                 state, _missing = client.post_manifest(manifest)
             if state not in ("ready", "purged"):
                 return "pending"
@@ -1287,19 +1322,8 @@ class GatewayPublisher:
             self._ledger.set_rendition(key)
             if "item_input" in client.features:
                 self._ledger.set_input_checked(key)
-        elif "mobile_video" in extra or extra.failed or copy is not None:
-            made = extra.get("mobile_video")
-            self._ledger.set_clip_copy(
-                key,
-                digest,
-                made.variant.sha256 if made else "",
-                made.variant.size if made else 0,
-            )
-            self._ledger.set_rendition(key)  # a failed one is not tried again
         else:
-            self._ledger.clear_rendition(
-                key
-            )  # changed bytes, sent while a job ran: filled in later
+            self._record_clip(key, digest, extra, reused)
         if clip_facts is not None:
             self._join_earlier(client, clip_facts)
         return "published"
