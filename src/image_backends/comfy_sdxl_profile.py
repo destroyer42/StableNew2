@@ -5,7 +5,7 @@ module is the SDXL counterpart of ``comfy_qwen_image_profile`` with a different 
 
 * **admission**: the checkpoint must be a registry-classified SDXL checkpoint (``AssetRegistry`` family evidence, the
   single local family authority), the stage chain is exactly ``txt2img``, and every feature the Comfy leg cannot run
-  (hires fix, refiner, ADetailer, img2img, upscale, ControlNet, hypernetworks, batches, variation seeds) is refused with
+  (hires fix, refiner, ADetailer, img2img, upscale, ControlNet, hypernetworks, batches) is refused with
   guidance to switch the Image backend to Forge. Nothing falls back to Forge silently;
 * **plan**: the typed values the frozen ``sdxl_t2i`` graph receives, after the Forge->Comfy vocabulary maps in
   ``comfy_sdxl_mapping`` (sampler, scheduler, ``<lora:>`` tags, embeddings).
@@ -103,6 +103,30 @@ def _sections(config: Mapping[str, Any]) -> tuple[Mapping[str, Any], ...]:
     return (config, stage) if isinstance(stage, Mapping) else (config,)
 
 
+def _variation_problems(section: Mapping[str, Any]) -> list[str]:
+    """Variation values outside what the variation node takes (unset and "off" values pass)."""
+
+    problems = []
+    strength = section.get("subseed_strength")
+    if strength is not None and (
+        isinstance(strength, bool)
+        or not isinstance(strength, int | float)
+        or not 0 <= strength <= 1
+    ):
+        problems.append(f"subseed_strength {strength!r} is outside 0..1")
+    for key, high in (
+        ("subseed", MAX_SEED),
+        ("seed_resize_from_h", MAX_SIDE),
+        ("seed_resize_from_w", MAX_SIDE),
+    ):
+        value = section.get(key)
+        if value is not None and (type(value) is not int or not -1 <= value <= high):
+            problems.append(f"{key} {value!r} is outside -1..{high}")
+        elif key != "subseed" and value is not None and 0 < value < SIDE_STEP:
+            problems.append(f"{key} {value} is under {SIDE_STEP} pixels")
+    return problems
+
+
 def unsupported_features(config: Mapping[str, Any]) -> list[str]:
     """Every represented feature the ComfyUI SDXL leg cannot run (empty when the work is plain txt2img)."""
 
@@ -125,8 +149,7 @@ def unsupported_features(config: Mapping[str, Any]) -> list[str]:
             value = section.get(key)
             if value is not None and value != 1:
                 problems.append(f"{key} must be 1 (one image per job)")
-        if section.get("subseed_strength") not in (None, 0, 0.0):
-            problems.append("variation seeds are unsupported")
+        problems.extend(_variation_problems(section))
         stages = section.get("stages")
         if stages and tuple(stages) != ("txt2img",):
             problems.append("only the txt2img stage is supported")
@@ -277,6 +300,26 @@ class SdxlComfyPlan:
     loras: tuple[LoraRequest, ...]
     embeddings: tuple[str, ...]
     vae: str
+    #: Resolved as Forge resolves it: an unset or ``-1`` subseed is drawn, and recorded even at strength 0.
+    subseed: int = 0
+    requested_subseed: int = -1
+    subseed_strength: float = 0.0
+    seed_resize_from_h: int = -1
+    seed_resize_from_w: int = -1
+
+    @property
+    def variation(self) -> tuple[int, float, int, int] | None:
+        """The variation node's values, or ``None`` when the noise is the seed's own (the plain graph)."""
+
+        resized = self.seed_resize_from_h > 0 and self.seed_resize_from_w > 0
+        if not self.subseed_strength and not resized:
+            return None
+        return (
+            self.subseed,
+            self.subseed_strength,
+            self.seed_resize_from_h if resized else 0,
+            self.seed_resize_from_w if resized else 0,
+        )
 
 
 def _first(*values: Any) -> Any:
@@ -373,7 +416,35 @@ def resolve_sdxl_comfy_plan(
         if requested is not None and requested >= 0
         else (rng or random.SystemRandom()).randrange(2**32)
     )
+    extra = stage_config.get("extra")
+    nested = execution_config.get("txt2img")
+    sources = [
+        part
+        for part in (stage_config, extra, nested, execution_config)
+        if isinstance(part, Mapping)
+    ]
+
+    def setting(key: str, off: Any) -> Any:
+        return next((part[key] for part in sources if part.get(key) is not None), off)
+
+    # Each source is checked: the value used may come from one the refusals above did not read.
+    variation_problems = [p for part in sources for p in _variation_problems(part)]
+    if variation_problems:
+        raise SdxlComfyError(
+            "SDXL on the ComfyUI image backend cannot run this work: "
+            + "; ".join(dict.fromkeys(variation_problems))
+        )
+    requested_subseed = setting("subseed", -1)
     return SdxlComfyPlan(
+        subseed=(
+            requested_subseed
+            if requested_subseed >= 0
+            else (rng or random.SystemRandom()).randrange(2**32)
+        ),
+        requested_subseed=requested_subseed,
+        subseed_strength=float(setting("subseed_strength", 0.0)),
+        seed_resize_from_h=setting("seed_resize_from_h", -1),
+        seed_resize_from_w=setting("seed_resize_from_w", -1),
         checkpoint=str(model_name).strip(),
         width=w,
         height=h,

@@ -44,6 +44,7 @@ from src.app.review_gateway_protocol import SCHEMA_VERSION, utc_now, utc_text
 from src.app.review_gateway_store import SyncLedger, _local_state_dir
 from src.learning import probe_rating
 from src.utils.atomic_io import atomic_write_bytes
+from src.video.clip_audio import clip_has_sound
 from src.video.movement_setup import FEATURE as SETUP_FEATURE
 from src.video.movement_setup import FORM as SETUP_FORM
 from src.video.video_eval_rating_task import (
@@ -435,7 +436,7 @@ class RatingTaskSync:
         target.unlink(missing_ok=True)
 
     def _manifest(
-        self, spec: RatingSpec, busy: bool, cancel: Event
+        self, spec: RatingSpec, busy: bool, cancel: Event, *, mark_sound: bool = False
     ) -> tuple[dict[str, Any], dict[str, Path]]:
         """The ``rating_task`` for a set and ``{digest: cached file}``. Only ids, text and media leave."""
 
@@ -461,10 +462,13 @@ class RatingTaskSync:
                 entry["checklist"] = list(item["checklist"])
             if item.get("reference"):
                 entry["reference"] = media(item["reference"])
-            entry["clips"] = [
-                {"clip_id": c["clip_id"], "label": c["label"], "media": media(c["path"])}
-                for c in item.get("clips", [])
-            ]
+            entry["clips"] = []
+            for c in item.get("clips", []):
+                clip = {"clip_id": c["clip_id"], "label": c["label"], "media": media(c["path"])}
+                variant = clip["media"]
+                if mark_sound and variant and clip_has_sound(files[variant["sha256"]]):
+                    clip["has_sound"] = True
+                entry["clips"].append(clip)
             items.append(entry)
         if waiting:
             raise _Waiting
@@ -512,7 +516,9 @@ class RatingTaskSync:
             return
         check_key(spec)
         check_clip_identity(spec)
-        manifest, files = self._manifest(spec, busy, cancel)
+        manifest, files = self._manifest(
+            spec, busy, cancel, mark_sound="item_sound" in client.features
+        )
         status, missing = client.post_rating_task(manifest)
         if status == "incomplete":
             for name in sorted(missing):

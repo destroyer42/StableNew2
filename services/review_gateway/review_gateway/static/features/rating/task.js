@@ -1,5 +1,6 @@
 // RG-170: one rating task, its items and clips, Submit, and the reveal afterwards.
 
+import { soundButton } from "../../core/media.js";
 import { api, idempotencyKey } from "../../core/api.js";
 import { el, show, toast } from "../../core/dom.js";
 import { confirmSheet } from "../../core/confirm.js";
@@ -82,7 +83,10 @@ function player(clip) {
   return video;
 }
 
-const figure = (clip) => el("figure", {}, [el("figcaption", { text: clip.label }), player(clip)]);
+function figure(clip) {
+  const media = player(clip);
+  return el("figure", {}, [el("figcaption", { text: clip.label }), media, clip.has_sound ? soundButton(media) : null]);
+}
 
 function playAll(videos, fromStart) {
   for (const video of videos) {

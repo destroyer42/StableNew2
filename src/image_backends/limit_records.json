@@ -452,7 +452,7 @@
         "ref": "docs/Subsystems/Image/PR-IMG-FLUX-130_Generic_FLUX_Families.md",
         "date": "2026-11-20",
         "kind": "offline_only",
-        "note": "Never physically run. The record says nothing here is measured."
+        "note": "The cited record is offline: nothing here is measured. The model has since run on this PC."
       },
       "limits": [
         {
@@ -526,7 +526,7 @@
         "ref": "docs/Subsystems/Image/PR-IMG-FLUX-130_Generic_FLUX_Families.md",
         "date": "2026-11-20",
         "kind": "offline_only",
-        "note": "Never physically run."
+        "note": "The cited record is offline. The model has since run on this PC; these limits were not measured by that."
       },
       "limits": [
         {
@@ -719,7 +719,7 @@
         "ref": "docs/Subsystems/Image/PR-IMG-COMFY-100_Comfy_Still_Image_Backend.md",
         "date": "2026-11-19",
         "kind": "offline_only",
-        "note": "Offline only; the 20B model has never been physically run on this host. Sizes, steps and the negative prompt were opened by LIM-QWEN (docs/work_packages/LIM-QWEN_qwen_image_envelope.md, 2026-12-05), also not run."
+        "note": "The cited record is offline; the 20B model has since run on this host. Sizes, steps and the negative prompt were opened by LIM-QWEN (docs/work_packages/LIM-QWEN_qwen_image_envelope.md, 2026-12-05) without a run."
       },
       "limits": [
         {
@@ -923,7 +923,7 @@
         "ref": "docs/work_packages/IMG-COMFY-381_SDXL_on_Comfy_Backend_Toggle_and_Forge_Comparison.md",
         "date": "2026-11-22",
         "kind": "offline_only",
-        "note": "Offline-tested, never physically run."
+        "note": "The cited record is offline-tested only. The surface has since run on this PC (IMG-COMFY-381 comparison)."
       },
       "limits": [
         {"id": "S1", "limit": "ComfyUI image backend: txt2img only; hires, refiner, ADetailer, img2img, upscale and ControlNet are refused (Forge does all of it).", "origin": "qualification", "behaviour": "refusal"},

@@ -10,7 +10,7 @@ import { actionLabel } from "../../core/catalog.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
 import { chooseLane, defaultLane, holdLists, keepMembers, waitsText } from "../../core/lanefree.js";
 import { choiceNodes, decisionSheet, laneChips, laneText, membersFor, noteLeavingAlbum } from "../../core/lists.js";
-import { clipPreload, mediaUrl } from "../../core/media.js";
+import { clipPreload, mediaUrl, soundButtonFor } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { itemScreen, swipeStage } from "../../core/itemscreen.js";
 import { icon } from "../../core/kit/icons.js";
@@ -149,7 +149,7 @@ export async function showLaneItem(id, libraryId, view) {
   const media = mediaOf(item);
   const [info, ...notes] = slots.render("item.info", { item });
   info?.prepend(...notes);
-  const stage = el("div", { class: "stage" }, [media, info]);
+  const stage = el("div", { class: "stage" }, [media, info, soundButtonFor(item, media)]);
   swipeStage(stage, {
     media,
     items: 1,

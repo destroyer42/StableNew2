@@ -9,16 +9,22 @@ or contacts Forge, ComfyUI or the app.
 from __future__ import annotations
 
 import copy
+import hashlib
+import io
 import json
 import re
 from collections.abc import Mapping
+from functools import cache
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
+from src.conditioning import pose_advisories
 from src.video.video_eval_rating_task import apply_answers, load_rating_specs, validate_spec
 from tools.qualification.char_lib_cls1 import __main__ as cli
 from tools.qualification.char_lib_cls1 import compile as compile_mod
@@ -47,12 +53,44 @@ def _forge_configured(monkeypatch: pytest.MonkeyPatch) -> None:
             pass
 
 
-def _picture(path: Path, shade: int, size: tuple[int, int] = (768, 1024)) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
+_POSE_CHECK = pose_advisories.looks_like_openpose
+_POSE_ANSWERS: dict[tuple[tuple[int, ...], str], bool] = {}
+
+
+@pytest.fixture(autouse=True)
+def _pose_check_once_per_picture(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real pose-map check, asked once for each picture: its answer depends on the pixels alone."""
+
+    def check(rgb: Any) -> bool:
+        array = np.asarray(rgb)
+        key = (array.shape, hashlib.sha256(array.tobytes()).hexdigest())
+        if key not in _POSE_ANSWERS:
+            _POSE_ANSWERS[key] = _POSE_CHECK(rgb)
+        return _POSE_ANSWERS[key]
+
+    monkeypatch.setattr(pose_advisories, "looks_like_openpose", check)
+
+
+@cache
+def _png(shade: int, size: tuple[int, int], text: str = "") -> bytes:
+    """The synthetic picture's file, encoded once per test process: hundreds of tests' pictures are the same few."""
+
     image = Image.new("RGB", size, (shade, 90, 60))
     for x in range(0, size[0], 11):
         image.putpixel((x, shade), (255, 255, 255))
-    image.save(path)
+    info = PngInfo()
+    if text:
+        info.add_text("parameters", text)
+    out = io.BytesIO()
+    image.save(out, format="PNG", pnginfo=info if text else None)
+    return out.getvalue()
+
+
+def _picture(
+    path: Path, shade: int, size: tuple[int, int] = (768, 1024), *, text: str = ""
+) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(_png(shade, size, text))
     return path
 
 
@@ -837,15 +875,8 @@ def _finished_run(world: World, tmp_path: Path) -> Path:
         rows = []
         for number, job in enumerate(plan_mod.jobs_of(world.plan, arm)):
             picture = folder / "output" / f"{job.job_id}.png"
-            _picture(picture, 100 + number)
-            with Image.open(
-                picture
-            ) as image:  # a PNG that carries generation text, as the app writes
-                from PIL.PngImagePlugin import PngInfo
-
-                info = PngInfo()
-                info.add_text("parameters", f"SECRET-PROMPT arm {arm} seed {job.seed}")
-                image.save(picture, pnginfo=info)
+            # a PNG that carries generation text, as the app writes
+            _picture(picture, 100 + number, text=f"SECRET-PROMPT arm {arm} seed {job.seed}")
             rows.append(
                 {
                     "job_id": job.job_id,

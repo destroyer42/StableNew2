@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
 import math
@@ -13,25 +12,19 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from functools import lru_cache
-from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from PIL import Image
-from requests import HTTPError
 
 from src.api.client import (
     PROGRESS_STALL_THRESHOLD_SEC,
     STALL_INTERRUPT_THRESHOLD_SEC,
-    WebUIGenerationOutcomeUnknownError,
     WebUIPayloadValidationError,
-    WebUIUnavailableError,
 )
 from src.api.types import GenerateError, GenerateErrorCode
 from src.api.webui_process_manager import get_global_webui_process_manager
 from src.api.webui_runtime_identity import WebUIRuntimeIdentityMismatch
-from src.conditioning.openpose import SLOT_FIELD as OPENPOSE_SLOT_FIELD
-from src.conditioning.openpose import ConditioningError
 from src.config import app_config
 from src.pipeline import adetailer_character_lora as face_lora
 from src.pipeline.adetailer_checkpoint import ADetailerCheckpointSelection
@@ -65,7 +58,6 @@ from src.pipeline.global_prompt_policy import (
 from src.pipeline.image_performance import (
     ImagePerformanceTrace,
     adetailer_passes,
-    observe_cleanup,
     trace_image_stage,
 )
 from src.pipeline.model_synchronizer import (
@@ -87,10 +79,13 @@ from src.pipeline.stage_artifact_writer import (
     build_image_metadata_payload,
     extract_stage_history,
     image_metadata_builder,
-    record_image_seeds,
     unique_image_path,
     write_manifest_file,
 )
+from src.pipeline.stages.img2img import run_img2img_stage as _run_img2img_stage
+from src.pipeline.stages.svd_native import run_svd_native_stage as _run_svd_native_stage
+from src.pipeline.stages.txt2img import run_txt2img_stage as _run_txt2img_stage
+from src.pipeline.stages.upscale import run_upscale_stage as _run_upscale_stage
 from src.prompting.contracts import PromptOptimizerAnalysisBundle
 from src.prompting.prompt_optimizer_config import PromptOptimizerConfig
 from src.prompting.prompt_optimizer_orchestrator import PromptOptimizerOrchestrator
@@ -98,7 +93,6 @@ from src.prompting.prompt_optimizer_registry import (
     build_prompt_optimization_record,
     build_prompt_optimizer_analysis_record,
     build_prompt_optimizer_v3_record,
-    build_prompt_optimizer_v3_record_from_prompts,
 )
 from src.prompting.prompt_optimizer_service import PromptOptimizerService
 from src.prompting.prompt_splitter import split_prompt_chunks
@@ -113,7 +107,6 @@ from src.utils.embedding_prompt_utils import (
 )
 from src.utils.process_inspector_v2 import collect_gpu_snapshot, collect_process_risk_snapshot
 from src.utils.webui_resource_names import canonicalize_vae_lookup_key, normalize_vae_config_value
-from src.video.motion.secondary_motion_provenance import extract_secondary_motion_summary
 
 from ..api import SDWebUIClient
 from ..controller.runtime_state import CancellationError
@@ -561,11 +554,19 @@ class Pipeline:
         )
         return application.config, updated_analysis
 
-    def _attach_manifest_artifact(self, *, metadata: dict[str, Any], **record: Any) -> dict[str, Any]:
-        return attach_manifest_artifact(metadata, job_id=getattr(self, "_current_job_id", None), **record)
+    def _attach_manifest_artifact(
+        self, *, metadata: dict[str, Any], **record: Any
+    ) -> dict[str, Any]:
+        return attach_manifest_artifact(
+            metadata, job_id=getattr(self, "_current_job_id", None), **record
+        )
 
     def _write_manifest_file(self, **manifest: Any) -> None:
-        write_manifest_file(write_json=atomic_write_json, extra=getattr(self, "_current_phone_settings", None), **manifest)
+        write_manifest_file(
+            write_json=atomic_write_json,
+            extra=getattr(self, "_current_phone_settings", None),
+            **manifest,
+        )
 
     def _artifact_writer(self) -> StageArtifactWriter:
         """The one save-the-picture-and-records path, bound to this run."""
@@ -679,13 +680,17 @@ class Pipeline:
         self, base_negative: str, apply_global: bool, global_terms: str
     ) -> tuple[str, str, bool, str]:
         """Compute original/final negative prompts plus metadata."""
-        return merge_global_negative(base_negative, str(global_terms or "").strip() if apply_global else "")
+        return merge_global_negative(
+            base_negative, str(global_terms or "").strip() if apply_global else ""
+        )
 
     def _merge_stage_positive(
         self, base_positive: str, apply_global: bool, global_terms: str
     ) -> tuple[str, str, bool, str]:
         """Compute original/final positive prompts plus metadata."""
-        return merge_global_positive(base_positive, str(global_terms or "").strip() if apply_global else "")
+        return merge_global_positive(
+            base_positive, str(global_terms or "").strip() if apply_global else ""
+        )
 
     def _global_prompt_terms(self, config: Mapping[str, Any], key: str) -> tuple[str, str]:
         """Read frozen NJR terms, with an explicit compatibility fallback."""
@@ -897,8 +902,12 @@ class Pipeline:
         trace = self._image_performance
         stage = trace.active
         with trace.operation(
-            "model_sync", "stage_preparation", requested_checkpoint=operator_model_title(model),
-            switch_requested=False, switch_verified=False, observed_checkpoint=None,
+            "model_sync",
+            "stage_preparation",
+            requested_checkpoint=operator_model_title(model),
+            switch_requested=False,
+            switch_verified=False,
+            observed_checkpoint=None,
         ) as evidence:
             try:
                 result = self._model_synchronizer.synchronize(model)
@@ -950,7 +959,10 @@ class Pipeline:
             return False
 
         def keys(names: Sequence[str]) -> list[str]:
-            return sorted(str(name).replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0].lower() for name in names)
+            return sorted(
+                str(name).replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0].lower()
+                for name in names
+            )
 
         return keys(observed) == keys(modules)
 
@@ -961,7 +973,6 @@ class Pipeline:
         if index < 0 or index >= len(self._current_stage_chain):
             return []
         return [str(stage or "") for stage in self._current_stage_chain[index + 1 :]]
-
 
     # Runtime admission (CODE-HEALTH slice 5). The logic is RuntimeAdmission's (src/pipeline/runtime_admission.py);
     # these are the stage bodies' seams, which tests patch, and _admit_stage runs them in the one fixed order.
@@ -1005,19 +1016,32 @@ class Pipeline:
         """
         passes = {} if enabled_passes is None else {"enabled_passes": enabled_passes}
         pressure = self._assess_stage_pressure(
-            stage_name=stage_name, width=width, height=height, batch_size=batch_size, steps=steps, **passes
+            stage_name=stage_name,
+            width=width,
+            height=height,
+            batch_size=batch_size,
+            steps=steps,
+            **passes,
         )
         if upscale_source is not None:
             config, orig_width, orig_height = upscale_source
             pressure = self._maybe_autodowngrade_upscale_for_pressure(
-                config=config, orig_width=orig_width, orig_height=orig_height, pressure_assessment=pressure
+                config=config,
+                orig_width=orig_width,
+                orig_height=orig_height,
+                pressure_assessment=pressure,
             )
         self._mitigate_stage_pressure(pressure)
         if launch_policy:
             self._maybe_apply_workload_launch_policy(
-                stage_name=stage_name, requested_model=requested_model, pressure_assessment=pressure, **passes
+                stage_name=stage_name,
+                requested_model=requested_model,
+                pressure_assessment=pressure,
+                **passes,
             )
-        admission = self._ensure_runtime_admissible(stage_name=stage_name, pressure_assessment=pressure)
+        admission = self._ensure_runtime_admissible(
+            stage_name=stage_name, pressure_assessment=pressure
+        )
         return pressure, admission
 
     def _ensure_hypernetwork(self, name: str | None, strength: float | None) -> None:
@@ -1158,7 +1182,9 @@ class Pipeline:
                 reason,
             )
             return False
-        if profile_override and not RuntimeAdmission.manager_supports_launch_profile(manager, profile_override):
+        if profile_override and not RuntimeAdmission.manager_supports_launch_profile(
+            manager, profile_override
+        ):
             logger.warning(
                 "Executor WebUI recovery for stage=%s reason=%s skipped: the manager does not "
                 "support launch profile %s; its runtime was left untouched",
@@ -1180,7 +1206,10 @@ class Pipeline:
             logger.debug("Failed to set startup probe grace before recovery", exc_info=True)
         try:
             with self._image_performance.operation(
-                "managed_runtime_recovery", reason, runtime_stage=stage, profile=profile_override,
+                "managed_runtime_recovery",
+                reason,
+                runtime_stage=stage,
+                profile=profile_override,
             ) as evidence:
                 recovered = manager.restart_webui(
                     wait_ready=True,
@@ -1645,7 +1674,9 @@ class Pipeline:
 
         logger.error("[adetailer/localized] %s", message)
         return PipelineStageError(
-            GenerateError(code=GenerateErrorCode.ADETAILER_CONFIG, message=message, stage="adetailer")
+            GenerateError(
+                code=GenerateErrorCode.ADETAILER_CONFIG, message=message, stage="adetailer"
+            )
         )
 
     def run_adetailer(
@@ -1833,9 +1864,17 @@ class Pipeline:
             ad_neg_final,
             self._extract_prompt_patch_payload(adaptive_refinement),
         )
-        if not explicit_profile or patch_application.positive.applied_add or patch_application.positive.applied_remove:
+        if (
+            not explicit_profile
+            or patch_application.positive.applied_add
+            or patch_application.positive.applied_remove
+        ):
             final_prompt = patch_application.positive.patched
-        if not explicit_profile or patch_application.negative.applied_add or patch_application.negative.applied_remove:
+        if (
+            not explicit_profile
+            or patch_application.negative.applied_add
+            or patch_application.negative.applied_remove
+        ):
             ad_neg_final = patch_application.negative.patched
         prompt_optimizer_result, prompt_optimizer_config, prompt_optimizer_analysis = (
             self._run_prompt_optimizer(
@@ -2009,7 +2048,9 @@ class Pipeline:
             reason = "face and hand passes are both off"
             if performance is not None:
                 performance.passthrough = True
-            logger.info("[adetailer/no-pass] %s; no request sent, input passes through unchanged", reason)
+            logger.info(
+                "[adetailer/no-pass] %s; no request sent, input passes through unchanged", reason
+            )
             return {
                 "name": Path(input_image_path).stem,
                 "stage": "adetailer",
@@ -2155,7 +2196,14 @@ class Pipeline:
                 generation={
                     key: payload[key]
                     for key in (
-                        *("prompt", "negative_prompt", "sampler_name", "steps", "cfg_scale", "seed"),
+                        *(
+                            "prompt",
+                            "negative_prompt",
+                            "sampler_name",
+                            "steps",
+                            "cfg_scale",
+                            "seed",
+                        ),
                         *("scheduler", "override_settings", "distilled_cfg_scale"),
                     )
                     if key in payload
@@ -2236,7 +2284,9 @@ class Pipeline:
                 ) from exc
             if performance is not None:
                 evidence = localized_outcome.record
-                performance.passes = adetailer_passes(face=face_args, hands=hand_args, verified=evidence)
+                performance.passes = adetailer_passes(
+                    face=face_args, hands=hand_args, verified=evidence
+                )
                 performance.mask_count = evidence["effective_mask_count"]
                 performance.passthrough = localized_outcome.image is None
             if localized_outcome.image is None:
@@ -2442,725 +2492,16 @@ class Pipeline:
         cancel_token=None,
         learning_sample_names: bool = False,
     ) -> dict[str, Any] | None:
-        """
-        Run single txt2img stage for individual prompt.
-
-        Args:
-            prompt: Text prompt
-            negative_prompt: Negative prompt
-            config: Configuration dictionary
-            output_dir: Output directory
-            image_index: Index for naming
-
-        Returns:
-            Generated image metadata or None if failed
-        """
-        try:
-            self._ensure_not_cancelled(cancel_token, "txt2img stage start")
-            # Ensure output directory exists
-            output_dir.mkdir(parents=True, exist_ok=True)
-
-            # Verify directory creation succeeded
-            if not output_dir.exists():
-                logger.error(f"Failed to create output directory: {output_dir}")
-                return None
-
-            logger.debug(f"Output directory confirmed: {output_dir}")
-
-            # Build txt2img payload - config may have txt2img sub-dict OR be flat
-            # Support both formats for compatibility
-            txt2img_config = config.get("txt2img", None)
-            if txt2img_config is None:
-                # Flat stage config, as built by WebUIFamilyImageBackend._txt2img_executor_config
-                txt2img_config = config
-
-            # Extract batch_size from config (images_per_prompt)
-            stage_batch_size = config.get("batch_size", 1)
-            logger.debug(
-                "[executor/txt2img] config batch_size=%s stage_batch_size=%s",
-                config.get("batch_size"),
-                stage_batch_size,
-            )
-            requested_model = txt2img_config.get("model") or txt2img_config.get(
-                "sd_model_checkpoint"
-            )
-            requested_vae = txt2img_config.get("vae")
-            pressure_assessment, runtime_admission = self._admit_stage(
-                "txt2img",
-                width=int(txt2img_config.get("width", 512) or 512),
-                height=int(txt2img_config.get("height", 512) or 512),
-                batch_size=int(stage_batch_size or 1),
-                steps=int(txt2img_config.get("steps", 20) or 20),
-                requested_model=requested_model,
-            )
-
-            # Apply global positive and negative prompts to txt2img stage only
-            pipeline_section = config.get("pipeline", {})
-            frozen_policy = has_frozen_global_prompt_policy(config)
-            apply_global_positive = pipeline_section.get(
-                "apply_global_positive_txt2img", False if frozen_policy else True
-            )
-            apply_global_negative = pipeline_section.get(
-                "apply_global_negative_txt2img", True
-            )
-            frozen_positive, policy_source = self._global_prompt_terms(
-                config, "global_positive_prompt"
-            )
-            frozen_negative, _ = self._global_prompt_terms(config, "global_negative_prompt")
-            adaptive_refinement = dict(config.get("adaptive_refinement") or {})
-            from src.image_backends.exact_model_profile import resolve_model_profile
-            from src.image_backends.forge_zimage_profile import (
-                ZImageProfile,
-                project_zimage_wire_payload,
-                verify_zimage_dispatch_state,
-            )
-
-            exact_zimage = isinstance(resolve_model_profile(config.get("backend_options")), ZImageProfile)
-            original_positive_prompt = prompt
-            original_negative_prompt = negative_prompt
-            prompt_patch = self._extract_prompt_patch_payload(adaptive_refinement)
-            if exact_zimage and not prompt_patch:
-                # The exact profile already has its composed prompt in the frozen NJR.
-                patched_positive, patched_negative = prompt, negative_prompt
-            else:
-                patch_application = apply_prompt_patch(prompt, negative_prompt, prompt_patch)
-                patched_positive = patch_application.positive.patched
-                patched_negative = patch_application.negative.patched
-
-            # Apply global positive (prepends quality/style terms).
-            if exact_zimage and not (apply_global_positive and frozen_positive):
-                enhanced_positive, positive_global_applied, positive_global_terms = patched_positive, False, ""
-            else:
-                _, enhanced_positive, positive_global_applied, positive_global_terms = (
-                    self._merge_stage_positive(patched_positive, apply_global_positive, frozen_positive)
-                )
-            if positive_global_applied:
-                logger.debug(
-                    "✨ Applied global positive terms (txt2img stage) - Enhanced: '%s'",
-                    (enhanced_positive[:100] + "...")
-                    if len(enhanced_positive) > 100
-                    else enhanced_positive,
-                )
-
-            # Apply global negative (appends NSFW prevention terms)
-            _, enhanced_negative, negative_global_applied, negative_global_terms = (
-                self._merge_stage_negative(patched_negative, apply_global_negative, frozen_negative)
-            )
-            if negative_global_applied:
-                logger.debug(
-                    "dY>нЛ,? Applied global negative terms (txt2img stage) - Enhanced: '%s'",
-                    (enhanced_negative[:100] + "...")
-                    if len(enhanced_negative) > 100
-                    else enhanced_negative,
-                )
-
-            # Check if refiner is configured for SDXL (native API support via override_settings)
-            refiner_checkpoint = txt2img_config.get("refiner_checkpoint")
-            # Allow either ratio (0-1) or absolute step count via refiner_switch_steps
-            refiner_switch_at = txt2img_config.get("refiner_switch_at", 0.8)
-            try:
-                base_steps_for_switch = int(txt2img_config.get("steps", 20))
-            except Exception:
-                base_steps_for_switch = 20
-            try:
-                switch_steps = int(txt2img_config.get("refiner_switch_steps", 0) or 0)
-            except Exception:
-                switch_steps = 0
-            if switch_steps and base_steps_for_switch > 0:
-                # Convert absolute step to ratio clamped to (0,1)
-                computed_ratio = max(0.01, min(0.99, switch_steps / float(base_steps_for_switch)))
-                logger.info(
-                    "🔀 Converting refiner_switch_steps=%d of %d to ratio=%.3f",
-                    switch_steps,
-                    base_steps_for_switch,
-                    computed_ratio,
-                )
-                refiner_switch_at = computed_ratio
-            # use_refiner must be explicitly True in config AND valid checkpoint/ratio
-            # Read from txt2img_config (nested) or fall back to top-level config (flat payload)
-            use_refiner_flag = txt2img_config.get("use_refiner", config.get("use_refiner", False))
-            use_refiner = (
-                use_refiner_flag  # Must be explicitly True
-                and refiner_checkpoint
-                and refiner_checkpoint != "None"
-                and refiner_checkpoint.strip() != ""
-                and 0.0 < refiner_switch_at < 1.0
-            )
-
-            # Log refiner status for debugging
-            if not use_refiner_flag and refiner_checkpoint:
-                logger.info(
-                    "[executor/txt2img] refiner disabled via use_refiner=False; checkpoint ignored"
-                )
-            elif use_refiner:
-                logger.info(
-                    "[executor/txt2img] refiner enabled checkpoint=%s switch_at=%.3f",
-                    refiner_checkpoint,
-                    refiner_switch_at,
-                )
-
-            if use_refiner:
-                # Compute expected switch step number within the base pass and within combined progress
-                try:
-                    base_steps = int(txt2img_config.get("steps", 20))
-                except Exception:
-                    base_steps = 20
-                enable_hr = bool(txt2img_config.get("enable_hr", False))
-                hr_steps_cfg = int(txt2img_config.get("hr_second_pass_steps", 0) or 0)
-                effective_hr_steps = (
-                    (hr_steps_cfg if hr_steps_cfg > 0 else base_steps) if enable_hr else 0
-                )
-                expected_switch_step_base = max(1, int(round(refiner_switch_at * base_steps)))
-                expected_switch_step_total = (
-                    expected_switch_step_base  # progress bars often show total steps
-                )
-                total_steps_progress = base_steps + effective_hr_steps
-                logger.info(
-                    "[executor/txt2img] SDXL refiner enabled: %s | switch_at=%s (about step %d of base %d; about %d/%d total)",
-                    refiner_checkpoint,
-                    refiner_switch_at,
-                    expected_switch_step_base,
-                    base_steps,
-                    expected_switch_step_total,
-                    total_steps_progress,
-                )
-
-            # Debug: log what config we received
-            logger.debug("[executor/txt2img] config keys=%s", list(txt2img_config.keys()))
-            logger.debug(
-                "[executor/txt2img] requested_model='%s' requested_vae='%s'",
-                requested_model,
-                requested_vae,
-            )
-
-            additional_modules = txt2img_config.get("additional_modules")
-            if requested_model or requested_vae or additional_modules:
-                self._ensure_model_and_vae(requested_model, requested_vae, additional_modules)
-            self._check_model_drift(
-                stage_name="txt2img",
-                requested_model=requested_model,
-                when="entry",
-                request_local_override_expected=bool(requested_model),
-            )
-
-            # Use the requested model/VAE for manifest (what we asked for)
-            # Query WebUI only as fallback if not specified in config
-            if requested_model:
-                model_name = requested_model
-            else:
-                logger.debug("[executor/txt2img] querying WebUI for current model")
-                model_name = self.client.get_current_model() or "Unknown"
-
-            # For VAE: check if key exists in config (even if empty string)
-            if "vae" in txt2img_config:
-                vae_name = requested_vae or ""  # Use empty string if explicitly set to empty
-            else:
-                logger.debug("[executor/txt2img] querying WebUI for current VAE")
-                vae_name = self.client.get_current_vae() or "Automatic"
-
-            logger.info("[manifest/txt2img] model=%s vae=%s", model_name, vae_name)
-
-            self._ensure_hypernetwork(
-                txt2img_config.get("hypernetwork"),
-                txt2img_config.get("hypernetwork_strength"),
-            )
-
-            # Parse sampler configuration for this stage
-            sampler_config = self._parse_sampler_config(txt2img_config)
-
-            # Log configuration validation
-            logger.debug("[executor/txt2img] input config=%s", json.dumps(txt2img_config, indent=2))
-
-            logger.debug(
-                "[executor/txt2img] about to create payload with batch_size=%s", stage_batch_size
-            )
-            payload = {
-                "prompt": enhanced_positive,  # Use enhanced positive with global terms
-                "negative_prompt": enhanced_negative,
-                "steps": txt2img_config.get("steps", 20),
-                "cfg_scale": txt2img_config.get("cfg_scale", 7.0),
-                "width": txt2img_config.get("width", 512),
-                "height": txt2img_config.get("height", 512),
-                "seed": txt2img_config.get("seed", -1),
-                "subseed": txt2img_config.get("subseed", -1),
-                "subseed_strength": txt2img_config.get("subseed_strength", 0.0),
-                "seed_resize_from_h": txt2img_config.get("seed_resize_from_h", -1),
-                "seed_resize_from_w": txt2img_config.get("seed_resize_from_w", -1),
-                "clip_skip": txt2img_config.get("clip_skip", 2),
-                "batch_size": stage_batch_size,
-                "n_iter": txt2img_config.get("n_iter", 1),
-                "restore_faces": txt2img_config.get("restore_faces", False),
-                "tiling": txt2img_config.get("tiling", False),
-                "do_not_save_samples": txt2img_config.get("do_not_save_samples", True),
-                "do_not_save_grid": txt2img_config.get("do_not_save_grid", True),
-                # Include model and VAE in payload so WebUI uses them for this specific generation
-                "sd_model": requested_model,
-                "sd_vae": requested_vae,
-            }
-
-            enable_hr = bool(txt2img_config.get("enable_hr", False))
-            payload["enable_hr"] = enable_hr
-            if enable_hr:
-                payload.update(
-                    {
-                        "hr_scale": txt2img_config.get("hr_scale", 2.0),
-                        "hr_upscaler": txt2img_config.get("hr_upscaler", "Latent"),
-                        "hr_second_pass_steps": txt2img_config.get("hr_second_pass_steps", 0),
-                        "hr_resize_x": txt2img_config.get("hr_resize_x", 0),
-                        "hr_resize_y": txt2img_config.get("hr_resize_y", 0),
-                    }
-                )
-                denoising_strength = txt2img_config.get("denoising_strength")
-                if denoising_strength is not None:
-                    payload["denoising_strength"] = denoising_strength
-            # Optional separate sampler for hires second pass
-            try:
-                hr_sampler_name = txt2img_config.get("hr_sampler_name")
-                if hr_sampler_name:
-                    payload["hr_sampler_name"] = hr_sampler_name
-            except Exception:
-                logger.warning(
-                    "hr_sampler_name was left out of the payload for job %s", self._current_job_id,
-                    exc_info=True,
-                )
-
-            payload.update(sampler_config)
-
-            prompt_after, negative_after = self._apply_aesthetic_to_payload(payload, config)
-            payload["prompt"] = prompt_after
-            payload["negative_prompt"] = negative_after
-            prompt_optimizer_result, prompt_optimizer_config, prompt_optimizer_analysis = (
-                self._run_prompt_optimizer(
-                    positive_prompt=payload.get("prompt", ""),
-                    negative_prompt=payload.get("negative_prompt", ""),
-                    config=config,
-                    stage_name="txt2img",
-                )
-            )
-            payload["prompt"] = prompt_optimizer_result.positive.optimized_prompt
-            payload["negative_prompt"] = prompt_optimizer_result.negative.optimized_prompt
-            payload, prompt_optimizer_analysis = self._apply_prompt_stage_policy(
-                stage_name="txt2img",
-                current_config=payload,
-                source_config=dict(txt2img_config or {}),
-                prompt_optimizer_analysis=prompt_optimizer_analysis,
-            )
-            try:
-                logger.debug(
-                    "[executor/txt2img] final negative prompt='%s'",
-                    (payload["negative_prompt"][:160] + "...")
-                    if len(payload["negative_prompt"]) > 160
-                    else payload["negative_prompt"],
-                )
-            except Exception:
-                logger.warning(
-                    "Could not log the prompt for job %s", self._current_job_id,
-                    exc_info=True,
-                )
-
-            # Add styles if specified
-            if txt2img_config.get("styles"):
-                payload["styles"] = txt2img_config["styles"]
-
-            # Add refiner support (SDXL native API - top-level parameters)
-            if use_refiner:
-                # WebUI v1.10+ supports native refiner via API parameters
-                # This doesn't require explicit model switching, so Safe Mode shouldn't block it
-                # However, if the refiner checkpoint name doesn't exist in WebUI, it may fail silently
-
-                # Strip hash from checkpoint name if present (e.g., "model.safetensors [abc123]" -> "model.safetensors")
-                # Defensive: ensure refiner_checkpoint is string before split
-                try:
-                    ref_str = str(refiner_checkpoint) if refiner_checkpoint else ""
-                    refiner_checkpoint_clean = (
-                        ref_str.split(" [")[0] if " [" in ref_str else ref_str
-                    )
-                except Exception:
-                    refiner_checkpoint_clean = str(refiner_checkpoint) if refiner_checkpoint else ""
-
-                # Log Safe Mode status for transparency
-                if not self.client.options_write_enabled:
-                    logger.info(
-                        "[executor/txt2img] refiner enabled with Safe Mode active. "
-                        "Using WebUI's native refiner API (no explicit model switch needed). "
-                        "Refiner checkpoint: %s",
-                        refiner_checkpoint_clean,
-                    )
-
-                # Refiner parameters go at the top level of the payload
-                payload["refiner_checkpoint"] = refiner_checkpoint_clean
-                payload["refiner_switch_at"] = refiner_switch_at
-                logger.debug(
-                    "[executor/txt2img] refiner params checkpoint=%s switch_at=%s",
-                    refiner_checkpoint_clean,
-                    refiner_switch_at,
-                )
-
-            # Log final payload for validation
-            logger.debug("[executor/txt2img] sending payload=%s", json.dumps(payload, indent=2))
-            logger.debug(
-                "[executor/txt2img] final payload batch_size=%s n_iter=%s expected_images=%s",
-                payload.get("batch_size"),
-                payload.get("n_iter"),
-                payload.get("batch_size", 1) * payload.get("n_iter", 1),
-            )
-
-            # Generate image
-            self._apply_webui_defaults_once()
-
-            def on_txt2img_progress(
-                percent: float,
-                eta: float | None,
-                current_step: int | None = None,
-                total_steps: int | None = None,
-            ) -> None:
-                if self.progress_controller:
-                    eta_text = f"ETA: {int(eta)}s" if eta else "ETA: --"
-                    if current_step is not None and total_steps is not None:
-                        eta_text = f"Step {current_step}/{total_steps}, {eta_text}"
-                    self.progress_controller.report_progress("txt2img", percent, eta_text)
-
-            from src.image_backends.forge_flux1_profile import project_flux1_wire_payload
-
-            payload = project_zimage_wire_payload(config, payload, prompt=original_positive_prompt)
-            payload = project_flux1_wire_payload(config, payload)  # PR-IMG-FLUX-130: distilled guidance; no-op otherwise
-            zimage_selection = verify_zimage_dispatch_state(config, self.client)
-            # PR-IMG-CNET-210: one ControlNet unit joins alwayson_scripts only on the request that is actually sent. The
-            # unit-free ``payload`` stays the copy used for logs and manifests (it never carries image bytes), and the
-            # snapshot is re-verified by hash here, immediately before the POST.
-            from src.image_backends.forge_controlnet_units import (
-                apply_conditioning,
-                classify_response,
-            )
-
-            conditioning_config = config if config.get(OPENPOSE_SLOT_FIELD) is not None or config.get("controlnet_units") is not None else txt2img_config
-            conditioning_field = "controlnet_units" if conditioning_config.get("controlnet_units") is not None else OPENPOSE_SLOT_FIELD
-            wire_payload, conditioning_evidence = apply_conditioning(conditioning_config, payload)
-            from src.pipeline.learning_sample_evidence import managed_runtime_observation
-
-            learning_runtime_before = (
-                managed_runtime_observation(get_global_webui_process_manager())
-                if learning_sample_names else None
-            )
-            response = self._generate_images_with_progress(
-                "txt2img",
-                wire_payload,
-                poll_interval=0.5,
-                progress_callback=on_txt2img_progress,
-                stage_label="txt2img",
-                cancel_token=cancel_token,
-            )
-            self._image_performance.begin_finalization()
-            if conditioning_evidence is not None:
-                generated_expected = max(
-                    1, int(payload.get("batch_size", 1) or 1) * int(payload.get("n_iter", 1) or 1)
-                )
-                response, output_evidence = classify_response(response, conditioning_config, expected=generated_expected)
-                conditioning_evidence = {**conditioning_evidence, **output_evidence}
-
-            returned = response.get("images") if isinstance(response, dict) else None
-            if isinstance(returned, list):
-                self._image_performance.base_images_returned = len(returned)
-                if self._image_performance.active is not None:
-                    self._image_performance.active.returned_images = len(returned)
-            if not response or "images" not in response or not response["images"]:
-                logger.error("txt2img failed - no images returned")
-                self._note_no_output("txt2img", empty_response_reason(response))
-                return None
-
-            gen_info = self._extract_generation_info(response) if response else {}
-
-            # Log how many images were actually generated
-            num_images_received = len(response["images"])
-            logger.debug(
-                "[executor/txt2img] WebUI returned %s image(s) expected=%s",
-                num_images_received,
-                payload.get("batch_size", 1) * payload.get("n_iter", 1),
-            )
-
-            # Save ALL images with unique filenames
-            # When multiple images are returned (batch_size > 1 OR n_iter > 1), use _batch{idx} suffix
-            saved_paths = []
-            batch_size = payload.get("batch_size", 1)
-            n_iter = payload.get("n_iter", 1)
-            expected_image_count = max(1, int(batch_size) * int(n_iter))
-            run_dir = self._resolve_run_dir(output_dir)
-            base_metadata = {
-                "stage": "txt2img",
-                **({"zimage_effective_request": dict(payload), "zimage_selection": zimage_selection,
-                    "zimage_profile": txt2img_config.get("zimage_provenance")}
-                   if zimage_selection is not None else {}),
-                "timestamp": datetime.now().strftime("%Y%m%d_%H%M%S"),
-                "original_prompt": original_positive_prompt,
-                "final_prompt": payload.get("prompt", enhanced_positive),
-                "global_positive_applied": positive_global_applied,
-                "global_positive_terms": positive_global_terms if positive_global_applied else "",
-                "global_positive_enabled": bool(apply_global_positive),
-                "frozen_global_positive_terms": frozen_positive,
-                "original_negative_prompt": original_negative_prompt,
-                "final_negative_prompt": payload.get("negative_prompt", enhanced_negative),
-                "global_negative_applied": negative_global_applied,
-                "global_negative_terms": negative_global_terms if negative_global_applied else "",
-                "global_negative_enabled": bool(apply_global_negative),
-                "frozen_global_negative_terms": frozen_negative,
-                "global_prompt_policy_source": policy_source,
-                "seed": payload.get("seed", -1),
-                "subseed": payload.get("subseed", -1),
-                "subseed_strength": payload.get("subseed_strength", 0.0),
-                "config": self._clean_metadata_payload(payload),
-                "job_id": getattr(self, "_current_job_id", None),
-                "requested_seed": payload.get("seed", -1),
-                "actual_seed": gen_info.get("seed"),
-                "actual_subseed": gen_info.get("subseed"),
-                "all_seeds": gen_info.get("all_seeds"),
-                "requested_subseed": payload.get("subseed", -1),
-                "all_subseeds": gen_info.get("all_subseeds"),
-                "backend_textual_inversion": gen_info.get("backend_textual_inversion"),
-                "backend_reported_settings": gen_info.get("backend_reported_settings"),
-                "dispatched_settings": setting_values(payload),
-                "model": model_name,
-                "vae": vae_name,
-                "pressure_assessment": pressure_assessment,
-                "runtime_admission": runtime_admission,
-                "prompt_optimization": build_prompt_optimization_record(prompt_optimizer_result),
-                "prompt_optimizer_analysis": build_prompt_optimizer_analysis_record(
-                    prompt_optimizer_analysis
-                ),
-                "prompt_optimizer_v3": build_prompt_optimizer_v3_record(
-                    prompt_optimizer_result,
-                    prompt_optimizer_analysis,
-                ),
-            }
-            if str(runtime_admission.get("status") or "healthy") != "healthy":
-                base_metadata["runtime_warnings"] = [
-                    {
-                        "type": "runtime_admission",
-                        "status": runtime_admission.get("status"),
-                        "reasons": list(runtime_admission.get("reasons") or []),
-                    }
-                ]
-            if conditioning_evidence is not None:
-                base_metadata[conditioning_field] = dict(conditioning_evidence)
-            writer = self._artifact_writer()
-            saved_variants: list[tuple[Path, dict[str, Any]]] = []
-            response_images = response.get("images") if isinstance(response, dict) else None
-            if not isinstance(response_images, list):
-                response_images = list(response.get("images") or [])
-
-            for batch_idx in range(num_images_received):
-                # Learning artifacts have an externally meaningful sample
-                # identity; normal outputs retain their legacy batch suffix.
-                # This applies when batch_size > 1 OR n_iter > 1
-                if num_images_received > 1:
-                    batch_image_name = (
-                        f"{image_name}_s{batch_idx + 1:02d}"
-                        if learning_sample_names
-                        else f"{image_name}_batch{batch_idx}"
-                    )
-                else:
-                    # Single image: use original name
-                    batch_image_name = (
-                        f"{image_name}_s01" if learning_sample_names else image_name
-                    )
-
-                # PR-FILENAME-001: Apply collision failsafe
-                image_path = unique_image_path(output_dir, batch_image_name)
-
-                logger.debug(
-                    "[executor/txt2img] saving image %s/%s: %s",
-                    batch_idx + 1,
-                    num_images_received,
-                    image_path.name,
-                )
-                image_metadata = dict(base_metadata)
-                record_image_seeds(image_metadata, gen_info, batch_idx, payload, self._build_seed_metadata)
-                image_metadata["name"] = batch_image_name
-                image_metadata["path"] = str(image_path)
-                image_metadata["output_path"] = str(image_path)
-                if learning_sample_names:
-                    from src.pipeline.learning_sample_evidence import observed_sample
-
-                    sample = observed_sample(
-                        str(image_path), batch_idx, gen_info, num_images_received,
-                        str(getattr(self, "_current_job_id", "") or ""),
-                    )
-                    if sample is not None:
-                        image_metadata["learning_sample"] = sample
-                actual_path = writer.save(
-                    response_images[batch_idx],
-                    image_path,
-                    stage="txt2img",
-                    run_dir=run_dir,
-                    manifest=image_metadata,
-                )
-                response_images[batch_idx] = None
-                if not actual_path:
-                    logger.error("Failed to save image %s", image_path)
-                    continue
-
-                saved_paths.append(actual_path)
-                if image_metadata.get("learning_sample"):
-                    image_metadata["learning_sample"]["path"] = str(actual_path)
-                manifest_dir = output_dir / "manifests"
-                manifest_dir.mkdir(exist_ok=True, parents=True)
-                variant_manifest_path = manifest_dir / f"{actual_path.stem}.json"
-                saved_variants.append((variant_manifest_path, image_metadata))
-            if isinstance(response, dict):
-                response["images"] = []
-
-            # Use the first image for metadata and return value (backward compatibility)
-            if saved_paths:
-                image_path = saved_paths[0]
-                # Always use original image_name for metadata (without _batch suffix)
-                batch_image_name = image_name
-            else:
-                logger.error("No images were saved successfully")
-                self._note_no_output("txt2img", "the returned images could not be saved to the output folder")
-                return None
-
-            saved_image_count = len(saved_paths)
-            partial_success = (
-                0 < saved_image_count < expected_image_count
-                or 0 < num_images_received < expected_image_count
-                or saved_image_count < num_images_received
-            )
-            if partial_success:
-                logger.warning(
-                    "txt2img partial success: expected=%s returned=%s saved=%s",
-                    expected_image_count,
-                    num_images_received,
-                    saved_image_count,
-                )
-
-            for variant_manifest_path, image_metadata in saved_variants:
-                image_metadata["expected_images"] = expected_image_count
-                image_metadata["returned_images"] = num_images_received
-                image_metadata["saved_images"] = saved_image_count
-                image_metadata["partial_success"] = partial_success
-                image_metadata["recovery_classification"] = (
-                    "partial_image_response" if partial_success else None
-                )
-                # The record names the requested path, and a failing artifact record fails the stage.
-                writer.record(
-                    image_metadata,
-                    stage="txt2img",
-                    primary_path=image_metadata["path"],
-                    manifest_path=variant_manifest_path,
-                    attach_errors_raise=True,
-                    failure_message="Failed to save variant manifest",
-                    saved_message="Saved variant manifest",
-                    prompt_optimizer_result=prompt_optimizer_result,
-                    prompt_optimizer_config=prompt_optimizer_config,
-                    prompt_optimizer_analysis=prompt_optimizer_analysis,
-                )
-
-            if True:  # Keep original indentation for metadata block
-                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                metadata = {
-                    "name": image_name,
-                    "stage": "txt2img",
-                    "timestamp": timestamp,
-                    "original_prompt": original_positive_prompt,
-                    "final_prompt": payload.get("prompt", enhanced_positive),
-                    "global_positive_applied": positive_global_applied,
-                    "global_positive_terms": positive_global_terms
-                    if positive_global_applied
-                    else "",
-                    "global_positive_enabled": bool(apply_global_positive),
-                    "frozen_global_positive_terms": frozen_positive,
-                    "original_negative_prompt": original_negative_prompt,
-                    "final_negative_prompt": payload.get("negative_prompt", enhanced_negative),
-                    "global_negative_applied": negative_global_applied,
-                    "global_negative_terms": negative_global_terms
-                    if negative_global_applied
-                    else "",
-                    "global_negative_enabled": bool(apply_global_negative),
-                    "frozen_global_negative_terms": frozen_negative,
-                    "global_prompt_policy_source": policy_source,
-                    "seed": payload.get("seed", -1),
-                    "subseed": payload.get("subseed", -1),
-                    "subseed_strength": payload.get("subseed_strength", 0.0),
-                    "requested_seed": payload.get("seed", -1),
-                    "actual_seed": gen_info.get("seed"),
-                    "all_seeds": gen_info.get("all_seeds"),
-                    "requested_subseed": payload.get("subseed", -1),
-                    "actual_subseed": gen_info.get("subseed"),
-                    "all_subseeds": gen_info.get("all_subseeds"),
-                    "backend_textual_inversion": gen_info.get("backend_textual_inversion"),
-                    "backend_reported_settings": gen_info.get("backend_reported_settings"),
-                    "dispatched_settings": setting_values(payload),
-                    "config": self._clean_metadata_payload(payload),
-                    "output_path": str(image_path),
-                    "path": str(image_path),
-                    "all_paths": [
-                        str(p) for p in saved_paths
-                    ],  # All generated images for batch processing
-                    "expected_images": expected_image_count,
-                    "returned_images": num_images_received,
-                    "saved_images": saved_image_count,
-                    "partial_success": partial_success,
-                    "recovery_classification": "partial_image_response"
-                    if partial_success
-                    else None,
-                    "pressure_assessment": pressure_assessment,
-                    "runtime_admission": runtime_admission,
-                    "prompt_optimization": build_prompt_optimization_record(
-                        prompt_optimizer_result
-                    ),
-                    "prompt_optimizer_analysis": build_prompt_optimizer_analysis_record(
-                        prompt_optimizer_analysis
-                    ),
-                    "prompt_optimizer_v3": build_prompt_optimizer_v3_record(
-                        prompt_optimizer_result,
-                        prompt_optimizer_analysis,
-                    ),
-                }
-                if str(runtime_admission.get("status") or "healthy") != "healthy":
-                    metadata["runtime_warnings"] = [
-                        {
-                            "type": "runtime_admission",
-                            "status": runtime_admission.get("status"),
-                            "reasons": list(runtime_admission.get("reasons") or []),
-                        }
-                    ]
-                if conditioning_evidence is not None:
-                    metadata[conditioning_field] = dict(conditioning_evidence)
-            if adaptive_refinement:
-                metadata["adaptive_refinement"] = self._attach_prompt_patch_provenance(
-                    adaptive_refinement,
-                    stage_name="txt2img",
-                    original_positive=original_positive_prompt,
-                    original_negative=original_negative_prompt,
-                    final_positive=payload.get("prompt", enhanced_positive),
-                    final_negative=payload.get("negative_prompt", enhanced_negative),
-                )
-
-            metadata = self._attach_manifest_artifact(
-                metadata=metadata,
-                stage="txt2img",
-                primary_path=image_path,
-                manifest_path=saved_variants[0][0] if saved_variants else None,
-                output_paths=[str(path) for path in saved_paths],
-            )
-
-            if learning_sample_names:
-                metadata["learning_samples"] = {
-                    "contract": "learning_samples/1",
-                    "runtime_before": learning_runtime_before,
-                    "runtime_after": managed_runtime_observation(get_global_webui_process_manager()),
-                    "samples": [m["learning_sample"] for _, m in saved_variants if m.get("learning_sample")],
-                }
-            # Manifests already saved per-variant in the loop above
-            return metadata
-
-        except CancellationError:
-            raise
-        except (PipelineStageError, WebUIRuntimeIdentityMismatch, ConditioningError):
-            raise
-        except Exception as e:
-            logger.error(f"txt2img stage failed: {str(e)}")
-            self._note_no_output("txt2img", f"stage failed: {exception_reason(e)}")
-            return None
+        return _run_txt2img_stage(
+            self,
+            prompt,
+            negative_prompt,
+            config,
+            output_dir,
+            image_name,
+            cancel_token,
+            learning_sample_names,
+        )
 
     def run_img2img_stage(
         self,
@@ -3172,344 +2513,16 @@ class Pipeline:
         full_config: dict[str, Any] | None = None,
         cancel_token=None,
     ) -> dict[str, Any] | None:
-        """
-        Run img2img stage for image cleanup/refinement.
-
-        Args:
-            input_image_path: Path to input image
-            prompt: Text prompt
-            config: img2img configuration
-            output_dir: Output directory
-            image_name: Base name for output image
-
-        Returns:
-            Generated image metadata or None if failed
-        """
-        try:
-            self._ensure_not_cancelled(cancel_token, "img2img stage start")
-            # Ensure output directory exists
-            output_dir.mkdir(parents=True, exist_ok=True)
-
-            # Frozen edits load and hash each snapshot once; the same verified bytes reach the wire.
-            from src.pipeline.image_edit_inputs import KEY as IMAGE_EDIT_INPUTS
-            from src.pipeline.image_edit_inputs import verified_inputs as verified_edit_inputs
-            from src.pipeline.image_edit_inputs import verified_outpaint
-
-            frozen_edit = frozen_outpaint = None
-            if IMAGE_EDIT_INPUTS in config:
-                frozen_edit = verified_edit_inputs(config, input_image_path)
-                frozen_outpaint = verified_outpaint(config)
-            input_image_b64 = (
-                base64.b64encode(frozen_edit[0]).decode("ascii")
-                if frozen_edit is not None else self._load_image_base64(input_image_path, **({"upright": True} if "apply_exif_orientation" in config else {}))
-            )
-            if not input_image_b64:
-                logger.error(f"Failed to load input image: {input_image_path}")
-                self._note_no_output("img2img", "the input image could not be loaded")
-                return None
-
-            # Runtime admission, as every other WebUI stage has it (CODE-HEALTH (e)): img2img is often the first stage
-            # of a reprocess, photo-optimize or Klein-edit job, so nothing else has admitted the runtime yet. The
-            # workload launch policy is deliberately not applied: it has no img2img profile, and a profile restart
-            # needs GPU qualification. Admission itself still recovers a poisoned runtime or refuses the stage.
-            pressure_assessment, runtime_admission = self._admit_stage(
-                "img2img",
-                width=int(config.get("width", 512) or 512),
-                height=int(config.get("height", 512) or 512),
-                batch_size=int(config.get("batch_size", 1) or 1),
-                steps=int(config.get("steps", 15) or 15),
-                launch_policy=False,
-            )
-
-            # Set model and VAE if specified
-            model_name = config.get("model")
-            vae_name = config.get("vae")
-            additional_modules = config.get("additional_modules")
-            if model_name or vae_name or additional_modules:
-                self._ensure_model_and_vae(model_name, vae_name, additional_modules)
-
-            self._ensure_hypernetwork(
-                config.get("hypernetwork"),
-                config.get("hypernetwork_strength"),
-            )
-            adaptive_refinement = dict(config.get("adaptive_refinement") or {})
-
-            # Build img2img payload
-            # Combine negative prompt with optional adjustments
-            base_negative = config.get("negative_prompt", "")
-            neg_adjust = (config.get("negative_adjust") or "").strip()
-            original_negative_prompt = (
-                base_negative if not neg_adjust else f"{base_negative} {neg_adjust}".strip()
-            )
-            patch_application = apply_prompt_patch(
-                prompt,
-                original_negative_prompt,
-                self._extract_prompt_patch_payload(adaptive_refinement),
-            )
-            patched_prompt = patch_application.positive.patched
-            patched_negative_prompt = patch_application.negative.patched
-
-            # Optionally apply global negative safety terms based on stage flag
-            apply_global = (
-                (full_config or {}).get("pipeline", {}).get("apply_global_negative_img2img", True)
-            )
-            global_terms, _ = self._global_prompt_terms(
-                full_config or config, "global_negative_prompt"
-            )
-            _, enhanced_negative, global_applied, global_terms = self._merge_stage_negative(
-                patched_negative_prompt, apply_global, global_terms
-            )
-            if global_applied:
-                try:
-                    logger.debug(
-                        "dY>нЛ,? Applied global NSFW prevention (img2img stage) - Enhanced: '%s'",
-                        (enhanced_negative[:100] + "...")
-                        if len(enhanced_negative) > 100
-                        else enhanced_negative,
-                    )
-                except Exception:
-                    logger.warning(
-                        "Could not log the global negative terms for job %s", self._current_job_id,
-                        exc_info=True,
-                    )
-
-            sampler_config = self._parse_sampler_config(config)
-
-            payload = {
-                "init_images": [input_image_b64],
-                "prompt": patched_prompt,
-                "negative_prompt": enhanced_negative,
-                "steps": config.get("steps", 15),
-                "cfg_scale": config.get("cfg_scale", 7.0),
-                "denoising_strength": config.get("denoising_strength", 0.3),
-                "width": config.get("width", 512),
-                "height": config.get("height", 512),
-                "seed": config.get("seed", -1),
-                "clip_skip": config.get("clip_skip", 2),
-                "batch_size": 1,
-                "n_iter": 1,
-            }
-
-            mask_image_path = config.get("mask_image_path") or config.get("mask_path")
-            if mask_image_path:
-                mask_image_b64 = (
-                    base64.b64encode(frozen_edit[1]).decode("ascii")
-                    if frozen_edit is not None else self._load_image_base64(Path(str(mask_image_path)))
-                )
-                if not mask_image_b64:
-                    logger.error(f"Failed to load mask image: {mask_image_path}")
-                    self._note_no_output("img2img", "the mask image could not be loaded")
-                    return None
-                payload["mask"] = mask_image_b64
-                payload["mask_blur"] = int(config.get("mask_blur", 4))
-                payload["inpaint_full_res"] = bool(config.get("inpaint_full_res", True))
-                payload["inpaint_full_res_padding"] = int(
-                    config.get("inpaint_full_res_padding", 32)
-                )
-                payload["inpainting_fill"] = int(config.get("inpainting_fill", 1))
-                payload["inpainting_mask_invert"] = (
-                    1 if config.get("inpainting_mask_invert", False) else 0
-                )
-
-            payload.update(sampler_config, **{k: float(config[k]) for k in ("distilled_cfg_scale",) if config.get(k) is not None})  # a locked shift (Z-Image Turbo 9.0)
-
-            # Apply aesthetic adjustments AFTER global negative safety terms so they layer on top
-            prompt_after, negative_after = self._apply_aesthetic_to_payload(
-                payload, full_config or {"aesthetic": {}}
-            )
-            payload["prompt"] = prompt_after
-            payload["negative_prompt"] = negative_after
-            prompt_optimizer_result, prompt_optimizer_config, prompt_optimizer_analysis = (
-                self._run_prompt_optimizer(
-                    positive_prompt=payload.get("prompt", ""),
-                    negative_prompt=payload.get("negative_prompt", ""),
-                    config=full_config or config,
-                    stage_name="img2img",
-                )
-            )
-            payload["prompt"] = prompt_optimizer_result.positive.optimized_prompt
-            payload["negative_prompt"] = prompt_optimizer_result.negative.optimized_prompt
-            payload, prompt_optimizer_analysis = self._apply_prompt_stage_policy(
-                stage_name="img2img",
-                current_config=payload,
-                source_config=dict(config or {}),
-                prompt_optimizer_analysis=prompt_optimizer_analysis,
-            )
-            try:
-                logger.debug(
-                    "[executor/img2img] final negative prompt (with%s global + aesthetic): '%s'",
-                    "" if apply_global else "out",
-                    (payload["negative_prompt"][:160] + "...")
-                    if len(payload["negative_prompt"]) > 160
-                    else payload["negative_prompt"],
-                )
-            except Exception:
-                logger.warning(
-                    "Could not log the prompt for job %s", self._current_job_id,
-                    exc_info=True,
-                )
-
-            # Log key parameters at INFO to correlate with WebUI progress
-            try:
-                logger.info(
-                    "img2img params => steps=%s, denoise=%s, sampler=%s, scheduler=%s",
-                    payload.get("steps"),
-                    payload.get("denoising_strength"),
-                    payload.get("sampler_name"),
-                    payload.get("scheduler"),
-                )
-            except Exception:
-                logger.warning(
-                    "Could not log the request parameters for job %s", self._current_job_id,
-                    exc_info=True,
-                )
-
-            # Execute img2img through the shared progress/cancellation authority.
-            response = self._generate_images_with_progress(
-                "img2img",
-                payload,
-                poll_interval=0.5,
-                stage_label="img2img",
-                cancel_token=cancel_token,
-            )
-            # Cancellation wins even if the request returned successfully after
-            # the interrupt and before artifact promotion.
-            self._ensure_not_cancelled(cancel_token, "img2img post-call")
-            if not response or "images" not in response or not response["images"]:
-                logger.error("img2img request failed or returned no images")
-                self._note_no_output("img2img", empty_response_reason(response))
-                return None
-
-            # Outpainting: restore the protected original at the one finalization boundary, or publish nothing.
-            outpaint_evidence = None
-            if frozen_outpaint is not None:
-                from src.pipeline.outpaint_canvas import preserve_original
-
-                try:
-                    preserved, outpaint_evidence = preserve_original(
-                        response["images"][0], frozen_outpaint.original_bytes, frozen_outpaint.record
-                    )
-                except ValueError as exc:
-                    logger.error(f"Outpaint finalization refused; no artifact was published: {exc}")
-                    return None
-                outpaint_evidence["original_path"] = frozen_outpaint.original_path
-                response["images"][0] = base64.b64encode(preserved).decode("ascii")
-
-            # Save image
-            image_path = unique_image_path(output_dir, image_name)
-
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            gen_info = self._extract_generation_info(response)
-            metadata = {
-                "name": image_name,
-                "stage": "img2img",
-                "timestamp": timestamp,
-                "source_image_path": str(input_image_path),
-                "mask_image_path": str(mask_image_path) if mask_image_path else None,
-                "original_prompt": prompt,
-                "final_prompt": payload.get("prompt", patched_prompt),
-                "original_negative_prompt": original_negative_prompt,
-                "final_negative_prompt": payload.get("negative_prompt", ""),
-                "global_negative_applied": global_applied,
-                "global_negative_terms": global_terms if global_applied else "",
-                "seed": payload.get("seed", -1),
-                "subseed": payload.get("subseed", -1),
-                "subseed_strength": payload.get("subseed_strength", 0.0),
-                "input_image": str(input_image_path),
-                "config": self._clean_metadata_payload(payload),
-                "path": str(image_path),
-                "seeds": self._build_seed_metadata(payload, gen_info),  # D-MANIFEST-001
-                "prompt_optimization": build_prompt_optimization_record(prompt_optimizer_result),
-                "prompt_optimizer_analysis": build_prompt_optimizer_analysis_record(
-                    prompt_optimizer_analysis
-                ),
-                "prompt_optimizer_v3": build_prompt_optimizer_v3_record(
-                    prompt_optimizer_result,
-                    prompt_optimizer_analysis,
-                ),
-                # Legacy fields for backward compatibility
-                "requested_seed": payload.get("seed", -1),
-                "actual_seed": gen_info.get("seed"),
-                "actual_subseed": gen_info.get("subseed"),
-                "all_seeds": gen_info.get("all_seeds"),
-                "requested_subseed": payload.get("subseed", -1),
-                "all_subseeds": gen_info.get("all_subseeds"),
-            }
-            # The checkpoint and VAE this stage ran with travel in the manifest like the adetailer and upscale stages'
-            # do, so a later re-work of this image starts from the same checkpoint instead of "Unknown".
-            if model_name:
-                metadata["model"] = model_name
-            if vae_name:
-                metadata["vae"] = vae_name
-            metadata["pressure_assessment"] = pressure_assessment
-            metadata["runtime_admission"] = runtime_admission
-            if str(runtime_admission.get("status") or "healthy") != "healthy":
-                attach_runtime_warning(
-                    metadata,
-                    {
-                        "type": "runtime_admission",
-                        "status": runtime_admission.get("status"),
-                        "reasons": list(runtime_admission.get("reasons") or []),
-                    },
-                )
-            if outpaint_evidence is not None:
-                metadata["outpaint"] = outpaint_evidence
-            if adaptive_refinement:
-                metadata["adaptive_refinement"] = self._attach_prompt_patch_provenance(
-                    adaptive_refinement,
-                    stage_name="img2img",
-                    original_positive=prompt,
-                    original_negative=original_negative_prompt,
-                    final_positive=payload.get("prompt", patched_prompt),
-                    final_negative=payload.get("negative_prompt", enhanced_negative),
-                )
-            run_dir = self._resolve_run_dir(output_dir)
-            writer = self._artifact_writer()
-            response_images = response.get("images") if isinstance(response, dict) else None
-            image_b64 = (
-                response_images[0]
-                if isinstance(response_images, list) and response_images
-                else None
-            )
-            if image_b64 is None:
-                logger.error("img2img returned no image payload to save")
-                self._note_no_output("img2img", "the backend returned no image to save")
-                return None
-            actual_path = writer.save(
-                image_b64, image_path, stage="img2img", run_dir=run_dir, manifest=metadata
-            )
-            if isinstance(response_images, list):
-                response_images[0] = None
-            if isinstance(response, dict):
-                response["images"] = []
-            if actual_path:
-                # Use actual stem from saved path (includes _copy suffix if collision)
-                metadata = writer.record(
-                    metadata,
-                    stage="img2img",
-                    primary_path=actual_path,
-                    manifest_path=Path(output_dir) / "manifests" / f"{actual_path.stem}.json",
-                    input_image_path=input_image_path,
-                    prompt_optimizer_result=prompt_optimizer_result,
-                    prompt_optimizer_config=prompt_optimizer_config,
-                    prompt_optimizer_analysis=prompt_optimizer_analysis,
-                )
-
-                logger.info(f"img2img completed: {image_path.name}")
-                return metadata
-            else:
-                logger.error(f"Failed to save img2img image: {image_path}")
-                self._note_no_output("img2img", "the returned image could not be saved to the output folder")
-                return None
-
-        except CancellationError:
-            raise
-        except (PipelineStageError, WebUIRuntimeIdentityMismatch):
-            raise
-        except Exception as e:
-            logger.error(f"img2img stage failed: {e}")
-            self._note_no_output("img2img", f"stage failed: {exception_reason(e)}")
-            return None
+        return _run_img2img_stage(
+            self,
+            input_image_path,
+            prompt,
+            config,
+            output_dir,
+            image_name,
+            full_config,
+            cancel_token,
+        )
 
     def run_svd_native_stage(
         self,
@@ -3521,117 +2534,15 @@ class Pipeline:
         cancel_token=None,
         context_metadata: Mapping[str, Any] | None = None,
     ) -> dict[str, Any] | None:
-        """Run the native Stable Video Diffusion stage against an existing image."""
-
-        try:
-            self._ensure_not_cancelled(cancel_token, "svd_native stage start")
-            if input_image_path is None:
-                raise RuntimeError("svd_native stage requires an input image")
-
-            from src.video.svd_config import SVDConfig
-            from src.video.svd_runner import SVDRunner
-
-            config = SVDConfig.from_dict(stage_config)
-            self._emit_stage_start("svd_native", total_steps=4)
-
-            def _on_svd_status(status: dict[str, Any]) -> None:
-                self._emit_stage_detail_update(
-                    stage_name="svd_native",
-                    stage_detail=str(status.get("stage_detail") or "").strip() or None,
-                    progress=float(status.get("progress", 0.0) or 0.0),
-                    eta_seconds=status.get("eta_seconds"),
-                    current_step=int(status.get("current_step", 0) or 0),
-                    total_steps=int(status.get("total_steps", 0) or 0),
-                )
-
-            runner = SVDRunner(output_root=output_dir, status_callback=_on_svd_status)
-            result = runner.run(
-                source_image_path=input_image_path,
-                config=config,
-                job_id=job_id,
-                cancel_token=cancel_token,
-                provenance_context=context_metadata,
-            )
-            self._emit_stage_detail_update(
-                stage_name="svd_native",
-                stage_detail="complete",
-                progress=1.0,
-                current_step=0,
-                total_steps=0,
-            )
-
-            output_paths = [str(path) for path in result.frame_paths]
-            primary_path = None
-            if result.video_path is not None:
-                primary_path = str(result.video_path)
-                output_paths = [primary_path]
-            elif result.gif_path is not None:
-                primary_path = str(result.gif_path)
-                output_paths = [primary_path]
-            elif output_paths:
-                primary_path = output_paths[0]
-
-            metadata: dict[str, Any] = {
-                "stage": "svd_native",
-                "path": primary_path,
-                "output_paths": output_paths,
-                "video_path": str(result.video_path) if result.video_path else None,
-                "gif_path": str(result.gif_path) if result.gif_path else None,
-                "frame_paths": [str(path) for path in result.frame_paths],
-                "frame_count": result.frame_count,
-                "fps": result.fps,
-                "thumbnail_path": str(result.thumbnail_path) if result.thumbnail_path else None,
-                "manifest_path": str(result.metadata_path) if result.metadata_path else None,
-                "model_id": result.model_id,
-                "seed": result.seed,
-                "source_image_path": str(result.source_image_path),
-                "postprocess": result.postprocess,
-                "native_final_frame": getattr(result, "native_final_frame", None),
-                "preprocess": {
-                    "source_path": str(result.preprocess.source_path),
-                    "prepared_path": str(result.preprocess.prepared_path),
-                    "original_width": result.preprocess.original_width,
-                    "original_height": result.preprocess.original_height,
-                    "target_width": result.preprocess.target_width,
-                    "target_height": result.preprocess.target_height,
-                    "resize_mode": result.preprocess.resize_mode,
-                    "was_resized": result.preprocess.was_resized,
-                    "was_padded": result.preprocess.was_padded,
-                    "was_cropped": result.preprocess.was_cropped,
-                },
-            }
-            secondary_motion = (
-                (result.postprocess or {}).get("secondary_motion")
-                if isinstance(result.postprocess, dict)
-                else None
-            )
-            if isinstance(secondary_motion, dict):
-                metadata["secondary_motion"] = secondary_motion
-                metadata["secondary_motion_summary"] = extract_secondary_motion_summary(
-                    {"secondary_motion": secondary_motion}
-                )
-            return attach_manifest_artifact(
-                metadata,
-                stage="svd_native",
-                primary_path=primary_path or "",
-                manifest_path=metadata["manifest_path"],
-                output_paths=output_paths,
-                thumbnail_path=metadata["thumbnail_path"],
-                input_image_path=metadata["source_image_path"],
-                artifact_type="video",
-                job_id=job_id,
-            )
-        except CancellationError:
-            raise
-        except Exception as exc:
-            from src.video.svd_errors import SVDError
-
-            if isinstance(exc, SVDError):
-                logger.error("svd_native stage failed: %s", exc)
-                raise
-            logger.error("svd_native stage failed: %s", exc)
-            self._note_no_output("svd_native", f"stage failed: {exception_reason(exc)}")
-            return None
+        return _run_svd_native_stage(
+            self,
+            input_image_path=input_image_path,
+            stage_config=stage_config,
+            output_dir=output_dir,
+            job_id=job_id,
+            cancel_token=cancel_token,
+            context_metadata=context_metadata,
+        )
 
     def run_upscale_stage(
         self,
@@ -3641,504 +2552,9 @@ class Pipeline:
         image_name: str,
         cancel_token=None,
     ) -> dict[str, Any] | None:
-        """
-        Run upscale stage for image enhancement.
-
-        Args:
-            input_image_path: Path to input image
-            config: Upscale configuration
-            output_dir: Output directory
-            image_name: Base name for output image
-
-        Returns:
-            Generated image metadata or None if failed
-        """
-        try:
-            self._ensure_not_cancelled(cancel_token, "upscale stage start")
-
-            requested_model = config.get("model") or config.get("sd_model_checkpoint")
-            # Handle VAE: get from config but don't default to fallback if empty
-            requested_vae = (
-                config.get("vae")
-                if "vae" in config
-                else (config.get("sd_vae") if "sd_vae" in config else config.get("vae_name"))
-            )
-
-            # Ensure output directory exists
-            output_dir.mkdir(parents=True, exist_ok=True)
-
-            # Load input image as base64
-            input_image_b64 = self._load_image_base64(input_image_path)
-            if not input_image_b64:
-                logger.error(f"Failed to load input image: {input_image_path}")
-                self._note_no_output("upscale", "the input image could not be loaded")
-                return None
-
-            upscale_mode = config.get("upscale_mode", "single")
-            adaptive_refinement = dict(config.get("adaptive_refinement") or {})
-            original_positive_prompt = str(config.get("prompt", "") or "")
-            original_negative_prompt = str(config.get("negative_prompt", "") or "")
-            patch_application = apply_prompt_patch(
-                original_positive_prompt,
-                original_negative_prompt,
-                self._extract_prompt_patch_payload(adaptive_refinement),
-            )
-            patched_positive_prompt = patch_application.positive.patched
-            patched_negative_prompt = patch_application.negative.patched
-            prompt_optimizer_analysis = self._build_prompt_analysis(
-                positive_prompt=patched_positive_prompt,
-                negative_prompt=patched_negative_prompt,
-                config=config,
-                stage_name="upscale",
-            )
-            config, prompt_optimizer_analysis = self._apply_prompt_stage_policy(
-                stage_name="upscale",
-                current_config=dict(config or {}),
-                source_config=dict(config or {}),
-                prompt_optimizer_analysis=prompt_optimizer_analysis,
-            )
-            prompt_optimizer_v3 = build_prompt_optimizer_v3_record_from_prompts(
-                positive_original=patched_positive_prompt,
-                negative_original=patched_negative_prompt,
-                positive_final=patched_positive_prompt,
-                negative_final=patched_negative_prompt,
-                bundle=prompt_optimizer_analysis,
-            )
-
-            # DEBUG: Log full upscale config
-            logger.info(
-                "UPSCALE CONFIG RECEIVED: mode=%s, upscaler=%s, resize=%s, steps=%s, sampler=%s, denoise=%s",
-                upscale_mode,
-                config.get("upscaler", "NOT_SET"),
-                config.get("upscaling_resize", "NOT_SET"),
-                config.get("steps", "NOT_SET"),
-                config.get("sampler_name", "NOT_SET"),
-                config.get("denoising_strength", "NOT_SET"),
-            )
-
-            # REMOVED: ensure_safe_upscale_defaults() was interfering with user's tile_size=0 config
-            # Forcing ESRGAN_tile to 512 broke the upscaler's tiling logic
-            # User has been running tile_size=0 successfully - don't override it
-            pressure_assessment: dict[str, Any] | None = None
-            runtime_admission: dict[str, Any] | None = None
-            entry_drift_warning: dict[str, Any] | None = None
-
-            # Pre-upscale memory management (upscale is memory-intensive)
-            try:
-                import gc
-
-                import psutil
-
-                mem = psutil.virtual_memory()
-                mem_percent = mem.percent
-                mem_available_gb = mem.available / (1024**3)
-
-                # Upscale can use a lot of RAM - check memory pressure
-                if mem_percent > 85.0 or mem_available_gb < 3.0:
-                    logger.warning(
-                        "[executor/upscale] high memory pressure before upscale: %.1f%% used, %.1fGB available; freeing caches",
-                        mem_percent,
-                        mem_available_gb,
-                    )
-
-                    # Force GC and VRAM clear to free memory
-                    gc.collect()
-                    if hasattr(self.client, "free_vram"):
-                        observe_cleanup(
-                            self.client, self._image_performance, reason="pressure_mitigation",
-                            stage="upscale", unload_model=False, force_gc=True,
-                        )
-
-            except Exception as exc:
-                logger.debug("Pre-upscale memory check failed (non-fatal): %s", exc)
-
-            if upscale_mode == "img2img":
-                # Use img2img for upscaling with denoising
-                # First get original image dimensions to calculate target size
-                try:
-                    image_bytes = base64.b64decode(input_image_b64)
-                    with Image.open(BytesIO(image_bytes)) as pil_image:
-                        orig_width, orig_height = pil_image.size
-                except Exception as exc:
-                    logger.error("Failed to inspect image dimensions for upscale: %s", exc)
-                    return None
-
-                upscale_factor = config.get("upscaling_resize", 2.0)
-                target_width = int(orig_width * upscale_factor)
-                target_height = int(orig_height * upscale_factor)
-                pressure_assessment, runtime_admission = self._admit_stage(
-                    "upscale",
-                    width=target_width,
-                    height=target_height,
-                    batch_size=1,
-                    steps=int(config.get("steps", 20) or 20),
-                    requested_model=requested_model,
-                    upscale_source=(config, orig_width, orig_height),
-                )
-                upscale_factor = float(
-                    config.get("upscaling_resize", upscale_factor) or upscale_factor
-                )
-                target_width = int(orig_width * upscale_factor)
-                target_height = int(orig_height * upscale_factor)
-
-                logger.info(
-                    "UPSCALE DIAG: mode=img2img, upscaler=%s, resize=%s, input=%sx%s, target=%sx%s",
-                    config.get("upscaler", "4xUltrasharp_4xUltrasharpV10"),
-                    upscale_factor,
-                    orig_width,
-                    orig_height,
-                    target_width,
-                    target_height,
-                )
-
-                payload = {
-                    "init_images": [input_image_b64],
-                    "prompt": patched_positive_prompt,
-                    "negative_prompt": patched_negative_prompt,
-                    "steps": config.get("steps", 20),
-                    "cfg_scale": config.get("cfg_scale", 7.0),
-                    "denoising_strength": config.get("denoising_strength", 0.35),
-                    "width": target_width,
-                    "height": target_height,
-                    "sampler_name": config.get("sampler_name", "Euler a"),
-                    "scheduler": config.get("scheduler", "normal"),
-                    "seed": config.get("seed", -1),
-                    "clip_skip": config.get("clip_skip", 2),
-                    "batch_size": 1,
-                    "n_iter": 1,
-                }
-                override_settings: dict[str, Any] = {}
-                if requested_model:
-                    payload["sd_model"] = requested_model
-                    override_settings["sd_model_checkpoint"] = requested_model
-                if requested_vae:
-                    payload["sd_vae"] = requested_vae
-                    override_settings["sd_vae"] = requested_vae
-                if override_settings:
-                    payload["override_settings"] = override_settings
-                entry_drift_warning = self._check_model_drift(
-                    stage_name="upscale",
-                    requested_model=requested_model,
-                    when="entry",
-                    request_local_override_expected=bool(requested_model),
-                )
-
-                try:
-                    logger.info(
-                        "upscale(img2img) params => steps=%s, denoise=%s, sampler=%s, scheduler=%s, target=%sx%s",
-                        payload.get("steps"),
-                        payload.get("denoising_strength"),
-                        payload.get("sampler_name"),
-                        payload.get("scheduler"),
-                        target_width,
-                        target_height,
-                    )
-                except Exception:
-                    logger.warning(
-                        "Could not log the request parameters for job %s", self._current_job_id,
-                        exc_info=True,
-                    )
-
-                # Apply global negative if any (upscale-as-img2img path may include a negative prompt)
-                global_applied = False
-                global_terms = ""
-                try:
-                    original_neg = payload.get("negative_prompt", "")
-                    if original_neg:
-                        apply_global = (
-                            config.get("pipeline", {}) if isinstance(config, dict) else {}
-                        ).get("apply_global_negative_upscale", True)
-                        frozen_terms, _ = self._global_prompt_terms(
-                            config, "global_negative_prompt"
-                        )
-                        _, enhanced_neg, global_applied, global_terms = self._merge_stage_negative(
-                            original_neg, apply_global, frozen_terms
-                        )
-                        payload["negative_prompt"] = enhanced_neg
-                        if global_applied:
-                            logger.debug(
-                                "Applied global NSFW prevention (upscale img2img) - Enhanced: '%s'",
-                                (enhanced_neg[:120] + "...")
-                                if len(enhanced_neg) > 120
-                                else enhanced_neg,
-                            )
-                        else:
-                            logger.info("Global negative skipped for upscale(img2img) stage")
-                except Exception:
-                    logger.warning(
-                        "Global negative terms were NOT applied to the upscale prompt for job %s; upscaling without them", self._current_job_id,
-                        exc_info=True,
-                    )
-
-                # Track timing for this stage
-                stage_start = time.monotonic()
-                response = self._generate_images("img2img", payload)
-                stage_duration_ms = int((time.monotonic() - stage_start) * 1000)
-                response_key = "images"
-                image_key = 0
-            else:
-                # Use extra-single-image upscaling via client API
-                upscaler = config.get("upscaler", "4xUltrasharp_4xUltrasharpV10")
-                upscaling_resize = config.get("upscaling_resize", 2.0)
-                gfpgan_vis = config.get("gfpgan_visibility", 0.0)
-                codeformer_vis = config.get("codeformer_visibility", 0.0)
-                codeformer_weight = config.get("codeformer_weight", 0.5)
-
-                orig_width: int | None = None
-                orig_height: int | None = None
-                try:
-                    image_bytes = base64.b64decode(input_image_b64)
-                    with Image.open(BytesIO(image_bytes)) as pil_image:
-                        orig_width, orig_height = pil_image.size
-                except Exception as exc:
-                    logger.warning(
-                        "UPSCALE DIAG: failed to read input size for %s: %s",
-                        input_image_path.name,
-                        exc,
-                    )
-
-                logger.info(
-                    "UPSCALE DIAG: mode=single, upscaler=%s, resize=%s, input=%sx%s, target=%sx%s",
-                    upscaler,
-                    upscaling_resize,
-                    orig_width if orig_width is not None else "?",
-                    orig_height if orig_height is not None else "?",
-                    int(orig_width * upscaling_resize) if orig_width is not None else "?",
-                    int(orig_height * upscaling_resize) if orig_height is not None else "?",
-                )
-                if orig_width is not None and orig_height is not None:
-                    pressure_assessment, runtime_admission = self._admit_stage(
-                        "upscale",
-                        width=int(orig_width * upscaling_resize),
-                        height=int(orig_height * upscaling_resize),
-                        batch_size=1,
-                        steps=int(config.get("steps", 20) or 20),
-                        requested_model=requested_model,
-                        upscale_source=(config, orig_width, orig_height),
-                    )
-                    upscaling_resize = float(
-                        config.get("upscaling_resize", upscaling_resize) or upscaling_resize
-                    )
-                if runtime_admission is None:
-                    runtime_admission = self._ensure_runtime_admissible(
-                        stage_name="upscale",
-                        pressure_assessment=pressure_assessment,
-                    )
-                entry_drift_warning = self._check_model_drift(
-                    stage_name="upscale",
-                    requested_model=requested_model,
-                    when="entry",
-                )
-
-                # Track timing for this stage
-                stage_start = time.monotonic()
-                # Deliberate (CODE-HEALTH (e)): single mode posts to the extras endpoint, not a sampler generation, so
-                # it bypasses _generate_images_with_progress. It already passed the same admission as img2img-mode
-                # upscale above (pressure, launch policy, runtime admission with its connection probe and recovery)
-                # and the entry drift check; the client applies UPSCALE_RETRY_POLICY and its own timeout. The parts it
-                # skips do not apply to extras: the txt2img/img2img payload validator and /progress stall polling.
-                response = self.client.upscale_image(
-                    image_base64=input_image_b64,
-                    upscaler=upscaler,
-                    upscaling_resize=upscaling_resize,
-                    gfpgan_visibility=gfpgan_vis,
-                    codeformer_visibility=codeformer_vis,
-                    codeformer_weight=codeformer_weight,
-                    timeout=300.0,
-                    raise_on_error=True,
-                )
-                stage_duration_ms = int((time.monotonic() - stage_start) * 1000)
-                response_key = "image"
-                image_key = None
-
-            if not response or response_key not in response:
-                logger.error("Upscale request failed or returned no image")
-                self._note_no_output("upscale", empty_response_reason(response))
-                return None
-
-            # Save image
-            image_path = unique_image_path(output_dir, image_name)
-
-            # Extract the correct image data based on upscale mode
-            if image_key is None:
-                image_data = response[response_key]
-            else:
-                if not response[response_key] or len(response[response_key]) <= image_key:
-                    logger.error("No image data returned from upscale")
-                    self._note_no_output("upscale", "the backend returned no image data")
-                    return None
-                image_data = response[response_key][image_key]
-
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            # Build metadata config based on upscale mode
-            if upscale_mode == "img2img":
-                config_dict = self._clean_metadata_payload(payload)
-                neg_prompt = payload.get("negative_prompt")
-            else:
-                # Single-image mode doesn't have full payload - include all relevant params
-                # BUGFIX: Include steps, sampler, scheduler, denoise in manifest for single mode
-                config_dict = {
-                    "upscaler": upscaler,
-                    "upscaling_resize": upscaling_resize,
-                    "gfpgan_visibility": gfpgan_vis,
-                    "codeformer_visibility": codeformer_vis,
-                    "codeformer_weight": codeformer_weight,
-                    "steps": config.get("steps", 20),
-                    "denoising_strength": config.get("denoising_strength", 0.35),
-                    "sampler_name": config.get("sampler_name", "Euler a"),
-                    "scheduler": config.get("scheduler", "normal"),
-                }
-                neg_prompt = None
-
-            # Extract stage history from input image
-            stage_history = extract_stage_history(input_image_path)
-
-            # Query WebUI for ACTUAL current model and VAE
-            model_name = (
-                config.get("model")
-                or config.get("sd_model_checkpoint")
-                or self.client.get_current_model()
-                or "Unknown"
-            )
-            vae_name = (
-                requested_vae or config.get("vae") or self.client.get_current_vae() or "Automatic"
-            )
-            logger.info("[manifest/upscale] model=%s vae=%s", model_name, vae_name)
-
-            metadata = {
-                "name": image_name,
-                "stage": "upscale",
-                "timestamp": timestamp,
-                "input_image": str(input_image_path),
-                "final_negative_prompt": neg_prompt,
-                "global_negative_applied": global_applied
-                if "global_applied" in locals()
-                else False,
-                "global_negative_terms": global_terms
-                if "global_terms" in locals() and global_applied
-                else "",
-                "config": config_dict,
-                "path": str(image_path),
-                # PR-PIPE-001: Enhanced metadata fields
-                "job_id": getattr(self, "_current_job_id", None),
-                "model": model_name,
-                "vae": vae_name,
-                "requested_seed": config.get("seed") if upscale_mode == "img2img" else None,
-                "actual_seed": None,  # Upscale doesn't return seed info
-                "actual_subseed": None,  # Upscale doesn't return seed info
-                "stage_duration_ms": stage_duration_ms,
-                "pressure_assessment": pressure_assessment
-                or {
-                    "schema": "stablenew.stage-pressure.v1",
-                    "stage": "upscale",
-                    "status": "normal",
-                    "reasons": [],
-                },
-                "runtime_admission": runtime_admission
-                or {
-                    "schema": "stablenew.runtime-admission.v1",
-                    "stage": "upscale",
-                    "status": "healthy",
-                    "reasons": [],
-                },
-                "prompt_optimizer_analysis": build_prompt_optimizer_analysis_record(
-                    prompt_optimizer_analysis
-                ),
-                "prompt_optimizer_v3": prompt_optimizer_v3,
-                # Accumulated stage history from previous stages
-                "stage_history": stage_history,
-            }
-            attach_runtime_warning(
-                metadata,
-                {
-                    "type": "runtime_admission",
-                    "status": (runtime_admission or {}).get("status"),
-                    "reasons": list((runtime_admission or {}).get("reasons") or []),
-                }
-                if runtime_admission
-                and str(runtime_admission.get("status") or "healthy") != "healthy"
-                else None,
-            )
-            attach_runtime_warning(metadata, entry_drift_warning)
-            attach_runtime_warning(
-                metadata,
-                self._check_model_drift(
-                    stage_name="upscale",
-                    requested_model=requested_model,
-                    when="exit",
-                    request_local_override_expected=bool(
-                        requested_model and upscale_mode == "img2img"
-                    ),
-                ),
-            )
-            if adaptive_refinement:
-                metadata["adaptive_refinement"] = self._attach_prompt_patch_provenance(
-                    adaptive_refinement,
-                    stage_name="upscale",
-                    original_positive=original_positive_prompt,
-                    original_negative=original_negative_prompt,
-                    final_positive=payload.get("prompt", patched_positive_prompt)
-                    if upscale_mode == "img2img"
-                    else patched_positive_prompt,
-                    final_negative=payload.get("negative_prompt", patched_negative_prompt)
-                    if upscale_mode == "img2img"
-                    else patched_negative_prompt,
-                )
-            run_dir = self._resolve_run_dir(output_dir)
-            writer = self._artifact_writer()
-            actual_path = writer.save(
-                image_data, image_path, stage="upscale", run_dir=run_dir, manifest=metadata
-            )
-            if image_key is None:
-                response[response_key] = None
-            elif isinstance(response.get(response_key), list):
-                response[response_key][image_key] = None
-            if actual_path:
-                # Use actual stem from saved path (includes _copy suffix if collision)
-                metadata = writer.record(
-                    metadata,
-                    stage="upscale",
-                    primary_path=actual_path,
-                    manifest_path=Path(output_dir) / "manifests" / f"{actual_path.stem}.json",
-                    input_image_path=input_image_path,
-                    prompt_optimizer_v3=prompt_optimizer_v3,
-                )
-
-                logger.info(f"Upscale completed: {image_path.name}")
-
-                # Post-upscale memory check (warn if still under pressure)
-                try:
-                    import psutil
-
-                    mem = psutil.virtual_memory()
-                    if mem.percent > 90.0:
-                        logger.warning(
-                            "[executor/upscale] memory still high after upscale: %.1f%% used; consider reducing upscale factor or batch size",
-                            mem.percent,
-                        )
-                except Exception:
-                    logger.warning(
-                        "Memory check after upscale failed for job %s", self._current_job_id,
-                        exc_info=True,
-                    )
-
-                return metadata
-            else:
-                logger.error(f"Failed to save upscaled image: {image_path}")
-                self._note_no_output("upscale", "the upscaled image could not be saved to the output folder")
-                return None
-
-        except CancellationError:
-            raise
-        except (PipelineStageError, WebUIRuntimeIdentityMismatch, WebUIGenerationOutcomeUnknownError, WebUIUnavailableError, HTTPError):
-            raise
-        except Exception as e:
-            import traceback
-
-            logger.error(f"Upscale stage failed: {e}")
-            self._note_no_output("upscale", f"stage failed: {exception_reason(e)}")
-            logger.error(f"Traceback:\n{traceback.format_exc()}")
-            return None
+        return _run_upscale_stage(
+            self, input_image_path, config, output_dir, image_name, cancel_token
+        )
 
     @trace_image_stage("adetailer")
     def run_adetailer_stage(

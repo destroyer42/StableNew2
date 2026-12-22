@@ -113,7 +113,7 @@ export async function runFixes(job) {
     try {
       const { answer } = await ask(body(found, params), alive);
       if (!answer) return { ...found, gone: true };
-      if (answer.state === "applied" && job.listed) bus.emit("flow:admitted", { items: [found.item], action: found.action });
+      if (answer.state === "applied") bus.emit("flow:admitted", { items: [found.item], action: found.action });
       if (answer.state === "applied") return { ...found, jobs: (answer.receipt && answer.receipt.job_ids) || [] };
       if (answer.reason_code === "summary_changed") return { ...found, changed: true };
       return { ...found, failed: answer.state === "pending" ? t("flow.silent") : refuse(answer) };

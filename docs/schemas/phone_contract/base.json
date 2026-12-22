@@ -21,7 +21,8 @@
     "clip_groups",
     "probe_review",
     "movement_setup",
-    "pc_notices"
+    "pc_notices",
+    "item_sound"
   ],
   "order": {
     "definitions": [
@@ -315,7 +316,8 @@
       "assist_say",
       "movement_setup",
       "pc_notices",
-      "queue_order"
+      "queue_order",
+      "item_sound"
     ]
   },
   "schema": {
@@ -621,6 +623,9 @@
           "description": "The output's file name (no folder), only when it follows the descriptive scheme; Immich uploads under it.",
           "type": "string",
           "pattern": "^[0-9]{8}-[0-9]{4}_[A-Za-z0-9._+-]{1,120}\\.(png|jpe?g|webp|mp4|webm)$"
+        },
+        "has_sound": {
+          "type": "boolean"
         },
         "source_image": {
           "description": "CLIP-REVIEW CR-2: the clip was made from a source image, so the phone offers Same person. Sent only to a gateway that lists the clip_source feature.",
@@ -2635,6 +2640,9 @@
         "media"
       ],
       "properties": {
+        "has_sound": {
+          "type": "boolean"
+        },
         "clip_id": {
           "$ref": "#/$defs/rating_key"
         },

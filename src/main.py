@@ -800,8 +800,14 @@ def main() -> None:
     # AUDIT-02: the job database is checked once the window is up, then backed up while no job is running.
     from src.app.job_database_care import schedule_job_database_care
 
+    # USER-DATA-BACKUP: the user data is copied in the same pass.
+    from src.app.user_data_backup import default_sources
+
     stop_database_care = schedule_job_database_care(
-        root, app_controller, warn=lambda title, text: messagebox.showwarning(title, text, parent=root)
+        root,
+        app_controller,
+        warn=lambda title, text: messagebox.showwarning(title, text, parent=root),
+        user_data=default_sources,
     )
 
     # IDLE-GPU-100 IG-3: the idle-batch inbox runs only when its per-user setting is on (off by default).

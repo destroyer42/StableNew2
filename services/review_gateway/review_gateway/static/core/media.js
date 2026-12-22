@@ -28,6 +28,42 @@ function watchFrames(video) {
 export const startsItself = () => autoplays() && !dataSaver();
 export const clipPreload = () => (dataSaver() ? "metadata" : "auto");
 
+// AUDIO-DO-NOW: one player sounds at a time, whether it was turned on by the button or the player's own controls.
+document.addEventListener?.(
+  "volumechange",
+  (event) => {
+    const loud = event.target;
+    if (!(loud instanceof HTMLVideoElement) || loud.muted) return;
+    for (const other of document.querySelectorAll("video")) if (other !== loud) other.muted = true;
+  },
+  true,
+);
+
+// Players start muted; one tap turns a clip's sound on. The press stays off the swipe surface under it.
+export function soundButton(video) {
+  const button = el("button", {
+    type: "button",
+    class: "sound-toggle",
+    hook: "core.sound",
+    onclick: (event) => {
+      event.stopPropagation();
+      video.muted = !video.muted;
+      if (!video.muted) video.play?.().catch(() => {});
+    },
+  });
+  button.addEventListener("pointerdown", (event) => event.stopPropagation());
+  const paint = () => {
+    button.textContent = video.muted ? "🔇 Sound off" : "🔊 Sound on";
+    button.setAttribute("aria-pressed", String(!video.muted));
+  };
+  video.addEventListener("volumechange", paint);
+  paint();
+  return button;
+}
+
+// Only a clip recorded with sound gets the button (item.info.has_sound); it is also the phone's mark for such a clip.
+export const soundButtonFor = (item, video) => (item?.info?.has_sound ? soundButton(video) : null);
+
 export function mediaElement(item) {
   const poster = mediaUrl(item, "thumb");
   if (item.kind === "video") {
