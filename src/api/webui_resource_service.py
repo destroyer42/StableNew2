@@ -25,6 +25,7 @@ from src.assets.registry import AssetRegistry
 from src.image_backends.comfy_image_readiness import check_installation
 from src.image_backends.comfy_qwen_image_profile import QwenImageProfile
 from src.image_backends.forge_flux1_profile import Flux1Profile
+from src.image_backends.forge_model_files import flux3_refusal, missing_flux1_files
 from src.image_backends.model_policy import resolve_model_policy, resolve_model_profile_for_policy
 from src.image_backends.model_policy_warnings import (
     publish_shown_warnings,
@@ -167,6 +168,9 @@ class WebUIResourceService(BaseWebUIResourceService):
                 warning = unqualified_model_warning(readiness, webui_root=self.root_path)
                 refusal = warning.text() if warning is not None else policy.refusal
                 is_warning = bool(refusal)
+                unloadable = flux3_refusal(evidence.component)
+                if unloadable:  # a real block: neither Forge nor ComfyUI can run this family
+                    refusal, is_warning, warning = unloadable, False, None
                 if warning is not None:
                     shown[entry.name] = warning
                 profile = resolve_model_profile_for_policy(policy)
@@ -183,20 +187,10 @@ class WebUIResourceService(BaseWebUIResourceService):
                             ),
                             False,
                         )
-                    missing = [
-                        f"{asset.filename} (in {self.root_path / 'models' / asset.models_subdir})"
-                        for asset in profile.modules
-                        if not (
-                            self.root_path / "models" / asset.models_subdir / asset.filename
-                        ).is_file()
-                    ]
+                    missing = missing_flux1_files(profile, self.root_path)
                     if missing and not refusal:
                         # N1: a real block (missing files) still says exactly what is missing and where it goes.
-                        refusal, is_warning = (
-                            f"{profile.display_name} needs {', '.join(missing)}. Put each file in that folder and "
-                            "refresh the model list; you can ask Claude to find and download them there.",
-                            False,
-                        )
+                        refusal, is_warning = missing, False
                 evidence = replace(evidence, refusal=refusal, warning=is_warning)
             result.append(replace(entry, picker=replace(evidence, path=path)))
         if not vae:
