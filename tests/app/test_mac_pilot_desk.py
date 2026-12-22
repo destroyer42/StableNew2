@@ -227,7 +227,7 @@ def test_owner_release_frees_the_queue_and_never_resends(desk, tmp_path, monkeyp
         # The preflight passes; the observation after ``begin`` is lost.
         desk.env.state.update(fault="drop", after=2)
     if held == "dispatch_unknown":
-        monkeypatch.setattr(ssh.MacSshForward, "_post_upload", lambda *_: 1 / 0 if 0 else None)
+        monkeypatch.setattr(ssh.MacSshForward, "_post_upload", lambda *_: None)
     send(desk)
     if held in ("acknowledged", "receipt_ready"):
         if held == "receipt_ready":

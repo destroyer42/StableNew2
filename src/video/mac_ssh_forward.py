@@ -145,7 +145,11 @@ def ssh_argv(settings: MacSettings, channel: str, ssh: str = SSH_EXE) -> list[st
 def authorized_key_line(settings: MacSettings, public_key: str) -> str:
     """The Mac's authorized_keys line: this key can start the helper and open one forward, no more."""
     parts = public_key.split()
-    if len(parts) < 2 or parts[0] != "ssh-ed25519" or not re.fullmatch(r"[A-Za-z0-9+/=]+", parts[1]):
+    if (
+        len(parts) < 2
+        or parts[0] != "ssh-ed25519"
+        or not re.fullmatch(r"[A-Za-z0-9+/=]+", parts[1])
+    ):
         raise ValueError("Expected an ssh-ed25519 public key")
     command = shlex.join(_helper_command(settings, ["forced"]))
     return (

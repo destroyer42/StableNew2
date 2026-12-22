@@ -44,9 +44,9 @@ class MacPilotPanel(ttk.Frame):
         self.enabled = tk.BooleanVar(self, stored["enabled"])
         self.path = tk.StringVar(self, stored["settings_path"])
         self.status = tk.StringVar(self)
-        ttk.Checkbutton(self, text="Use the Mac pilot (off by default)", variable=self.enabled).grid(
-            row=0, column=0, columnspan=2, sticky="w"
-        )
+        ttk.Checkbutton(
+            self, text="Use the Mac pilot (off by default)", variable=self.enabled
+        ).grid(row=0, column=0, columnspan=2, sticky="w")
         ttk.Label(self, text="Mac settings file").grid(row=1, column=0, sticky="w")
         ttk.Entry(self, textvariable=self.path, width=70).grid(row=2, column=0, sticky="ew")
         ttk.Button(self, text="Browse…", command=self._browse).grid(row=2, column=1)
@@ -62,7 +62,7 @@ class MacPilotPanel(ttk.Frame):
         for text, command in (
             ("Save", self.save),
             ("Check the Mac", self.check),
-            ("Send the Mac test clip", self.send),
+            ("Send the Mac test clip", self.send_clip),
             ("Check again", self.check_again),
             ("I checked the Mac: release this job", self.release),
         ):
@@ -119,7 +119,7 @@ class MacPilotPanel(ttk.Frame):
             lambda: self._desk.check(path),
         )
 
-    def send(self) -> None:
+    def send_clip(self) -> None:
         def done(outcome: WorkOutcome) -> None:
             if not outcome.error:
                 sent = "The test clip is in the queue." if outcome.value else "Nothing was sent."
