@@ -559,7 +559,8 @@ class WebUIOutageCoordinator:
             if int(summary.get("held_gpu_loss") or 0):
                 # PR-QUEUE-GPU-180: a GPU quarantine holds the other GPU jobs too, so nothing "continues" meanwhile.
                 message = message.replace(
-                    "independent jobs continue", "other GPU jobs are also held by the GPU quarantine"
+                    "independent jobs continue",
+                    "other GPU jobs are also held by the GPU quarantine",
                 )
             return {
                 "status": health.value,

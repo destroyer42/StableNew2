@@ -49,7 +49,9 @@ def comfy_job() -> SimpleNamespace:
 def place(queue: JobQueue, hold: VideoBackendHold) -> None:
     """Place the hold the way ``assess`` does (second consecutive failed start)."""
 
-    assert queue.hold_admission_dispatch(reason="x", until_restart=True, owner=HOLD_OWNER, comfy_only=True)
+    assert queue.hold_admission_dispatch(
+        reason="x", until_restart=True, owner=HOLD_OWNER, comfy_only=True
+    )
     hold._arm_recheck()
 
 

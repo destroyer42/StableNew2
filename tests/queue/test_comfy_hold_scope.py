@@ -8,7 +8,12 @@ from typing import Any
 import pytest
 
 from src.controller.app_controller_services.dispatch_hold_status import format_dispatch_hold
-from src.controller.video_backend_hold import HOLD_OWNER, HOLD_REASON, TRIED, video_backend_hold_info
+from src.controller.video_backend_hold import (
+    HOLD_OWNER,
+    HOLD_REASON,
+    TRIED,
+    video_backend_hold_info,
+)
 from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.services.operator_readiness_service import OperatorReadinessService
