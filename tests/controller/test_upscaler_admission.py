@@ -8,11 +8,11 @@ from unittest.mock import Mock
 import pytest
 
 from src.controller.pipeline_controller import PipelineController
-from src.controller.pipeline_controller_services.upscaler_admission import (
-    missing_upscaler_message,
-)
 from src.controller.pipeline_controller_services.queue_submission_service import (
     QueueSubmissionService,
+)
+from src.controller.pipeline_controller_services.upscaler_admission import (
+    missing_upscaler_message,
 )
 
 _INSTALLED = ("Lanczos", "Nearest", "4xUltrasharp_4xUltrasharpV10", "ESRGAN_4x")
