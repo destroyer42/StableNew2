@@ -3,6 +3,7 @@
 
 import { api } from "./api.js";
 import { bus } from "./bus.js";
+import { downloadsSettings } from "./downloads-view.js";
 import { el, show } from "./dom.js";
 import { confirmSheet } from "./confirm.js";
 import { row } from "./kit/row.js";
@@ -58,6 +59,7 @@ export async function showSettings(view) {
     true,
     prefsBlock(),
     storageBlock(pictures),
+    downloadsSettings(),
     deviceBlock(),
     el("h2", { class: "section-title", text: t("core.about") }),
     el("p", { id: "about-version", text: t("core.version", { version: pageVersion(), commit: running.slice(0, 7) }) }),

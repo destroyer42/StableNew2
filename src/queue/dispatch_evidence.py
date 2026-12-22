@@ -24,7 +24,7 @@ from src.api.webui_failure_evidence import (
     assess_result,
     completed_work,
 )
-from src.queue.backend_dependency import BackendDependency, classify_job
+from src.queue.backend_dependency import classify_job
 from src.queue.job_history_store import (
     CANCEL_RETURN_REFUSED_DISPATCH_UNCERTAIN,
     RETURN_REFUSED_CONTROL_ACTION,
@@ -79,7 +79,7 @@ def assess_dispatch(
     The assessment is already reduced to "not safe to requeue" when the job recorded any progress.
     """
 
-    runs_webui = classify_job(job).dependency is not BackendDependency.INDEPENDENT_VIDEO
+    runs_webui = classify_job(job).held_by_webui_outage
     if exc is not None:
         assessment = assess_exception(exc, job_runs_webui_stage=runs_webui)
     else:

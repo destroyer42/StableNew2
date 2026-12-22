@@ -2,6 +2,8 @@
 
 import { api } from "../../core/api.js";
 import { el, show } from "../../core/dom.js";
+import { downloadControl, downloadsBlock } from "../../core/downloads-view.js";
+import { downloads, whenKnown } from "../../core/downloads.js";
 import { isStageGroup, unitDecision } from "../../core/groups.js";
 import { LABELS, t } from "../../core/labels.js";
 import { refreshLists } from "../../core/lists.js";
@@ -70,6 +72,7 @@ function runCard(run) {
     ]),
     covers,
     review,
+    downloadControl(run.run_id, waiting),
   ]);
 }
 
@@ -103,11 +106,27 @@ function sectionRow(entry, countNew) {
   );
 }
 
+// PHONE-UX-24: no answer from the gateway, but there are downloaded runs to go on with.
+async function showOffline(view, error) {
+  await whenKnown();
+  if (!(error.offline || error.status >= 500) || !downloads().length) throw error;
+  if (!view.alive()) return;
+  show(
+    t("core.review"),
+    false,
+    el("p", { class: "muted", text: t("download.offline_home"), hook: "inbox.offline" }),
+    downloadsBlock(),
+    el("button", { type: "button", class: "wide", text: t("core.try_again"), onclick: route, hook: "core.try-again" }),
+  );
+}
+
 // The home screen: one row per source of outputs. The top row is where other review tabs sit.
 export async function showHome(view) {
   const seen = readSetting(SEEN_KEY, {});
   const query = { ...seen, groups: "1" }; // LANES-I: a stage group counts once
-  const { sections, totals } = await readPages("/api/sections", query, "sections", Infinity);
+  const read = await readPages("/api/sections", query, "sections", Infinity).catch((error) => showOffline(view, error));
+  if (!read) return;
+  const { sections, totals } = read;
   await loadScopes();
   refreshLists(); // REVIEW-LANES: kept for the chips; nothing waits for it
   const status = await api("/api/status").catch(() => null); // extra: the home screen shows without it
@@ -134,7 +153,7 @@ export async function showHome(view) {
   // Above the folders. Eval clips are rated under To rate, never a folder here.
   const needs = needsStrip({ status });
   const below = slots.render("review.home", { status, sections }); // after the folders
-  show(t("core.review"), false, ...[needs, ...reviewStart(sections, totals), ...content, ...below].filter(Boolean));
+  show(t("core.review"), false, ...[needs, downloadsBlock(), ...reviewStart(sections, totals), ...content, ...below].filter(Boolean));
 }
 
 export async function showSection(name, view) {

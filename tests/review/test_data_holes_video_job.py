@@ -17,8 +17,12 @@ from src.queue.job_model import Job, JobStatus
 from src.queue.job_repository import JobRepository
 from src.review.clip_job import (
     CHANGED,
+    JOB_UNPROVEN,
+    MISSING_JOB_KEY,
+    NO_JOB_NAMED,
     UNPROVEN,
     apply_job_links,
+    clip_decision_job,
     clip_source_job,
     plan_job_links,
 )
@@ -181,3 +185,90 @@ def test_the_backfill_tool_reports_without_writing_and_then_appends(tmp_path, ca
     assert backfill(["--app-root", str(tmp_path), "--apply"]) == 0
     assert "Appended 1 link rows." in capsys.readouterr().out
     assert read_current_decisions(records)[0].job_id == JOB
+
+
+# -- VIDEO-DECISION-NO-JOB ----------------------------------------------------------------------------------------
+
+
+def _stopped_job(
+    repository: JobRepository, job_id: str, folder: Path, status: JobStatus = JobStatus.FAILED
+) -> None:
+    """A job that left files in its run folder and then failed, so its result records none of them."""
+
+    record = replace(
+        build_cli_njr(
+            prompt="p",
+            batch_size=1,
+            run_name=job_id,
+            config={"txt2img": {"model": "m.safetensors", "steps": 4, "cfg_scale": 5.0}},
+        ),
+        job_id=job_id,
+    )
+    job = Job(job_id=job_id, snapshot={"normalized_job": record.to_dict()})
+    job._normalized_record = record  # type: ignore[attr-defined]
+    repository.record_job_submission(job)
+    for state, stored in ((JobStatus.RUNNING, None), (status, {"output_dir": str(folder)})):
+        repository.record_status_change(job_id, state, datetime.now(UTC), result=stored)
+
+
+def test_a_clip_of_a_stopped_job_is_that_jobs_only_in_its_own_run_folder_and_by_its_name(tmp_path):
+    repository = _repository(tmp_path)
+    run = tmp_path / "run"
+    _stopped_job(repository, JOB, run)
+    _stopped_job(repository, OTHER, tmp_path / "second", JobStatus.CANCELLED)
+
+    assert clip_decision_job(_clip(run, f"wan_{JOB}.mp4"), repository=repository) == JOB
+    assert clip_decision_job(_clip(run, f"wan_{JOB[:8]}.mp4"), repository=repository) == JOB
+    cancelled = _clip(tmp_path / "second", f"wan_{OTHER}.mp4")
+    assert clip_decision_job(cancelled, repository=repository) == OTHER
+    elsewhere = _clip(tmp_path / "copies", f"wan_{JOB}.mp4")
+    assert clip_decision_job(elsewhere, repository=repository) == ""
+    assert clip_decision_job(_clip(run, "unnamed.mp4"), repository=repository) == ""
+    assert (
+        clip_source_job(run / f"wan_{JOB}.mp4", repository=repository) == ""
+    )  # backfill: as it was
+
+
+def test_the_pc_lane_move_records_a_stopped_jobs_id(tmp_path):
+    repository = _repository(tmp_path)
+    writer = LearningRecordWriter(tmp_path / "records.jsonl")
+    _stopped_job(repository, JOB, tmp_path / "run")
+    clip = _clip(tmp_path / "run", f"wan_{JOB}.mp4")
+    lists = default_lists()
+    _decide(
+        writer,
+        clip,
+        "retain",
+        job_of_clip=lambda _p: "",
+        metadata=keep_metadata(lists, clip, lane_id="storyboard"),
+    )
+
+    lanes = read_desk_lanes(writer.records_path, index_path=tmp_path / "lanes.sqlite3")
+    (item,) = [i for items in lanes.lanes.values() for i in items if i.path == clip]
+    moved = save_lane_move(writer, item, lists, lane_id="done", repository=repository)
+
+    assert moved.metadata["source_job_id"] == JOB
+    assert MISSING_JOB_KEY not in moved.metadata
+
+
+def test_a_clip_decision_without_a_job_is_saved_with_the_reason(tmp_path):
+    writer = LearningRecordWriter(tmp_path / "records.jsonl")
+    imported = _clip(tmp_path / "run", "holiday.mp4")
+    unproven = _clip(tmp_path / "run", f"wan_{JOB}.mp4")
+
+    assert _decide(writer, imported, "retain").metadata[MISSING_JOB_KEY] == NO_JOB_NAMED
+    assert _decide(writer, unproven, "discard").metadata[MISSING_JOB_KEY] == JOB_UNPROVEN
+    assert [d.job_id for d in read_current_decisions(writer.records_path)] == ["", ""]
+
+
+def test_a_later_decision_on_the_same_bytes_keeps_the_job_an_earlier_row_named(tmp_path):
+    writer = LearningRecordWriter(tmp_path / "records.jsonl")
+    clip = _clip(tmp_path / "run", "copy.mp4")
+    _decide(writer, clip, "discard", source_job_id=JOB)
+    digest = file_sha256(clip)
+    clip.unlink()  # the Delete moved it
+
+    again = save_disposition(writer, image_path=clip, disposition="discard", artifact_sha256=digest)
+
+    assert again.metadata["source_job_id"] == JOB
+    assert MISSING_JOB_KEY not in again.metadata

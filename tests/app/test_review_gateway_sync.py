@@ -1161,3 +1161,36 @@ def test_a_phone_keep_and_delete_of_a_clip_record_the_job_that_made_it(env, monk
         Path(r["metadata"]["image_path"]).name: r["metadata"]["source_job_id"] for r in _rows(env)
     }
     assert jobs == {"a.mp4": "job-a", "b.mp4": "resolved-b"}
+
+
+def test_a_phone_decision_on_a_clip_records_a_failed_jobs_id_or_why_there_is_none(env, monkeypatch):
+    # VIDEO-DECISION-NO-JOB: a job that failed after writing its clip never recorded the file.
+    from types import SimpleNamespace
+
+    from src.app.runtime_stack import _gateway_job_of_clip
+    from src.queue.job_repository import JobRepository
+    from tests.review.test_data_holes_video_job import _stopped_job
+
+    job_id = "a1" * 16
+    clips = [
+        _clip(env, name, provenance="embedded", role="primary")
+        for name in (f"wan_{job_id}.mp4", "imported.mp4")
+    ]
+    repository = JobRepository(env.root.parent / "failed_jobs.sqlite3")
+    _stopped_job(repository, job_id, env.root / RUN)
+    _publish_only(env, clips, monkeypatch)
+    monkeypatch.undo()
+    env.pair()
+    env.applier._job_of_clip = _gateway_job_of_clip(
+        SimpleNamespace(
+            job_service=SimpleNamespace(job_queue=SimpleNamespace(repository=repository))
+        )
+    )
+    for item in clips:
+        env.gateway.decide(*env.item(env.root / item.path), "keep")
+    env.sync.run_cycle()
+
+    rows = {Path(r["metadata"]["image_path"]).name: r["metadata"] for r in _rows(env)}
+    assert rows[f"wan_{job_id}.mp4"]["source_job_id"] == job_id
+    assert rows["imported.mp4"]["source_job_missing"] == "no_job_named"
+    assert "source_job_id" not in rows["imported.mp4"]

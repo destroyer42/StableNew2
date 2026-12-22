@@ -190,7 +190,7 @@ class WebUIOutageCoordinator:
         if self._fenced():
             return OutageDecision(assessment)
         if not runs_webui:
-            # GPU-LOSS-HOLD: a ComfyUI that never started dispatched nothing.
+            # Never a WebUI outage (no probe, no hold). GPU-LOSS-HOLD: a ComfyUI that never started dispatched nothing.
             returned = self._video.assess(job, result=result, exc=exc)
             if returned is None:
                 return OutageDecision(assessment)

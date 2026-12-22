@@ -5,6 +5,8 @@
 
 The pipeline records the exception's class name in its failure evidence, so no message is parsed. A GPU that dropped
 off the bus shows up exactly this way: the running prompt loses its server, and every later launch exits at start-up.
+The GPU-loss check reads the fault of a video or a picture (``comfy_backend_fault``); the video-backend hold reads only
+a video's (``video_backend_fault``).
 A plain ``ComfyStartupError`` (launch flags, auto-start off, an unusable workflow) refuses one job and is not listed.
 """
 
@@ -33,17 +35,20 @@ _FAULTS = {
     "DispatchOutcomeUnknown": VideoBackendFault.LOST,
 }
 
+#: ``classify_job`` reason codes of the work that runs on ComfyUI.
+_COMFY_REASONS = frozenset({"comfy_video_workflow", "comfy_image"})
+
 
 def runs_comfy_video(job: Any) -> bool:
     return classify_job(job).reason == "comfy_video_workflow"
 
 
-def video_backend_fault(
+def comfy_backend_fault(
     job: Any, *, result: Mapping[str, Any] | None = None, exc: BaseException | None = None
 ) -> VideoBackendFault | None:
-    """The backend fault of one failed ComfyUI video job, or ``None`` for any other job or failure."""
+    """The backend fault of one failed ComfyUI video or picture job, or ``None`` for any other job or failure."""
 
-    if not runs_comfy_video(job):
+    if classify_job(job).reason not in _COMFY_REASONS:
         return None
     if exc is not None:
         name = type(exc).__name__
@@ -54,4 +59,12 @@ def video_backend_fault(
     return _FAULTS.get(name)
 
 
-__all__ = ["VideoBackendFault", "runs_comfy_video", "video_backend_fault"]
+def video_backend_fault(
+    job: Any, *, result: Mapping[str, Any] | None = None, exc: BaseException | None = None
+) -> VideoBackendFault | None:
+    """The backend fault of one failed ComfyUI video job, or ``None`` for any other job or failure."""
+
+    return comfy_backend_fault(job, result=result, exc=exc) if runs_comfy_video(job) else None
+
+
+__all__ = ["VideoBackendFault", "comfy_backend_fault", "runs_comfy_video", "video_backend_fault"]

@@ -31,8 +31,8 @@ from src.api.webui_failure_evidence import (
     build_failure_evidence,
     completed_work,
 )
-from src.queue.backend_dependency import BackendDependency, classify_job
-from src.queue.video_backend_failure import video_backend_fault
+from src.queue.backend_dependency import classify_job
+from src.queue.video_backend_failure import comfy_backend_fault
 from src.utils.gpu_device_health import (
     AcceleratorFault,
     HostGpuEvidence,
@@ -125,7 +125,7 @@ def facts_from_failure(
 
     dependency = classify_job(job)
     gpu_dependent = dependency.held_by_gpu_loss
-    runs_webui = dependency.dependency is not BackendDependency.INDEPENDENT_VIDEO
+    runs_webui = dependency.held_by_webui_outage
     if exc is not None:
         evidence: Mapping[str, Any] = build_failure_evidence(exc)
         assessment = assess_exception(exc, job_runs_webui_stage=runs_webui)
@@ -154,7 +154,7 @@ def facts_from_failure(
         suspects_outage=assessment.suspects_outage,
         stage=assessment.stage,
         completed_work=done,
-        backend_failed=video_backend_fault(job, result=result, exc=exc) is not None,
+        backend_failed=comfy_backend_fault(job, result=result, exc=exc) is not None,
     )
 
 

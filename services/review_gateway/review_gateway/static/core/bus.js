@@ -13,6 +13,7 @@ const TOPICS = Object.freeze([
   "grid:wanted", // (runId) there is nothing to triage: show the run's grid
   "outbox:sent", // (entry, state) the gateway answered a saved action request
   "unsent:changed", // () a list of unsent or refused entries changed: the header chip redraws
+  "downloads:changed", // () a downloaded run on this phone changed: its controls redraw (PHONE-UX-24)
   "requests:changed", // () what this phone asked the PC for, or its answers, changed: the Queue redraws its rows
   "tags:wanted", // (item, tags) an action says what is wrong with the item
   "rework:closed", // (item) the sheet of a rework was closed: review moves on

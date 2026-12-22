@@ -106,6 +106,9 @@ def test_the_plan_cli_writes_github_outputs_for_the_workflow(tmp_path: Path) -> 
         "ffmpeg_lane": "true",
         "windows_lane": "true",
         "partial": "true",
+        "all_tests": "false",
+        "test_shards": "2",
+        "shard_matrix": "[0, 1]",
     }
 
 

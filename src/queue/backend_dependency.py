@@ -18,11 +18,21 @@ from typing import Any
 
 from src.image_backends.image_backend_types import (
     A1111_IMAGE_BACKEND_ID,
+    COMFY_IMAGE_BACKEND_ID,
+    DIFFUSERS_IMAGE_BACKEND_ID,
     FORGE_IMAGE_BACKEND_ID,
     resolve_image_backend_id,
 )
 
 _WEBUI_IMAGE_BACKENDS = frozenset({A1111_IMAGE_BACKEND_ID, FORGE_IMAGE_BACKEND_ID})
+#: Image backends proven to run without the WebUI: frozen id -> (the stages it can execute, reason code). Each declares a
+#: non-WebUI ``runtime_family`` and owns its runtime (StableNew's ComfyUI, or a contained worker process), so the runner
+#: makes no WebUI request for it. SDXL, Klein, Qwen-Image and Ideogram 4.6 on ComfyUI are all stamped ``comfyui``;
+#: Ideogram 4 is stamped ``diffusers``. An id that is not listed here stays unresolved, so it stays held.
+_INDEPENDENT_IMAGE_BACKENDS: Mapping[str, tuple[frozenset[str], str]] = {
+    COMFY_IMAGE_BACKEND_ID: (frozenset({"txt2img"}), "comfy_image"),
+    DIFFUSERS_IMAGE_BACKEND_ID: (frozenset({"txt2img"}), "diffusers_image"),
+}
 _IMAGE_STAGES = frozenset({"txt2img", "img2img", "adetailer", "upscale"})
 _VIDEO_EXECUTION_KEY = "video_execution"
 SVD_NATIVE_BACKEND_ID = "svd_native"
@@ -40,7 +50,11 @@ _GPU_FREE_STAGES: frozenset[str] = frozenset({MOVIE_ASSEMBLY_STAGE})
 class BackendDependency(str, Enum):
     REQUIRES_WEBUI = "requires_webui"
     INDEPENDENT_VIDEO = "independent_video"
+    INDEPENDENT_IMAGE = "independent_image"
     UNRESOLVED = "unresolved_dependency"
+
+
+_INDEPENDENT = frozenset({BackendDependency.INDEPENDENT_VIDEO, BackendDependency.INDEPENDENT_IMAGE})
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +62,7 @@ class DependencyAssessment:
     dependency: BackendDependency
     #: Stable, content-free reason code.
     reason: str
-    #: Every enabled stage is proven GPU-free. ``INDEPENDENT_VIDEO`` is independent of the WebUI, not of the GPU.
+    #: Every enabled stage is proven GPU-free. An ``INDEPENDENT_*`` job is independent of the WebUI, not of the GPU.
     gpu_free: bool = False
     #: The frozen WebUI-family image backend identity (``forge_webui`` / ``a1111_webui``) a ``REQUIRES_WEBUI`` image
     #: job executes on, from its record only. Empty for every other kind of work.
@@ -58,7 +72,7 @@ class DependencyAssessment:
     def held_by_webui_outage(self) -> bool:
         """Whether an unavailable WebUI must keep this job queued (everything not proven independent)."""
 
-        return self.dependency is not BackendDependency.INDEPENDENT_VIDEO
+        return self.dependency not in _INDEPENDENT
 
     @property
     def held_by_gpu_loss(self) -> bool:
@@ -108,7 +122,13 @@ def _classify_dependency(
             return DependencyAssessment(
                 BackendDependency.REQUIRES_WEBUI, "webui_image_backend", webui_backend_id=backend_id
             )
-        return DependencyAssessment(unresolved, "unknown_image_backend")
+        independent = _INDEPENDENT_IMAGE_BACKENDS.get(backend_id)
+        if independent is None:
+            return DependencyAssessment(unresolved, "unknown_image_backend")
+        supported_stages, reason = independent
+        if not stages <= supported_stages:
+            return DependencyAssessment(unresolved, "unsupported_image_backend_stages")
+        return DependencyAssessment(BackendDependency.INDEPENDENT_IMAGE, reason)
     if kind == "video":
         if "animatediff" in stages:
             # AnimateDiff execution is retired (refused at run time); a historical enabled stage is still never
