@@ -25,11 +25,11 @@ function workerUrl() {
   return policy.createScriptURL(WORKER);
 }
 
-// A worker's answer to one message, or null when it does not answer.
-export function ask(worker, message) {
+// A worker's answer to one message, or null when it does not answer in time.
+export function ask(worker, message, limit = ANSWER_MS) {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
-    const timer = setTimeout(() => resolve(null), ANSWER_MS);
+    const timer = setTimeout(() => resolve(null), limit);
     channel.port1.onmessage = (event) => {
       clearTimeout(timer);
       resolve(event.data);

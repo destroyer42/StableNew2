@@ -4,6 +4,7 @@
 import { showSettings } from "./about.js";
 import { bus } from "./bus.js";
 import { back, banner, view } from "./dom.js";
+import { openDownloads } from "./downloads.js";
 import { showKit } from "./kit/page.js";
 import { createLoader, wire } from "./loader.js";
 import { t } from "./labels.js";
@@ -51,6 +52,7 @@ async function start() {
   applyPrefs();
   keepSaved();
   await openOutbox(); // PHONE-UX-23: what waits on the phone, before any list is drawn
+  openDownloads(); // PHONE-UX-24: nothing waits for it
   const going = startUp(useSaved()); // PHONE-UX-21B: home from the saved lists, the one call on its way
   watchFirstPicture(bus);
   register({ pattern: "#/settings", tab: "more", render: (params, view) => showSettings(view) });

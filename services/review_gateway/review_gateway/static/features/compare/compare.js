@@ -8,7 +8,7 @@ import { t } from "../../core/labels.js";
 import { layoutChoices } from "../../core/itemscreen.js";
 import { finalOf, isStageGroup, memberHeld } from "../../core/groups.js";
 import { holdLists, keepMembers, laneSheet } from "../../core/lanefree.js";
-import { PREFETCH, clipPreload, mediaUrl, prefetch } from "../../core/media.js";
+import { PREFETCH, clipPreload, clipUrl, mediaUrl, prefetch } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
@@ -142,7 +142,7 @@ const preview = (item) => (item.variants.includes("preview") ? "preview" : "orig
 function sideMedia(name, item) {
   if (item.kind !== "video") return el("img", { src: mediaUrl(item, preview(item)), alt: name, draggable: "false" });
   const video = el("video", {
-    src: mediaUrl(item, item.variants.includes("video") ? "video" : "original"),
+    src: clipUrl(item),
     poster: mediaUrl(item, "thumb"),
     controls: "",
     loop: "",
