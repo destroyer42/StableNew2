@@ -521,7 +521,7 @@ def run_vid02(
 
         # 4. Use as Driving Video: the workflow receives the library clip, with its identity.
         run.answer_file(str(source_image))
-        d.invoke(d.find_button(tab, "Browse..."), label="Source image Browse")
+        d.invoke(d.find_button(tab, "Change…"), label="Source image Browse")
         d.wait_until(
             lambda: Path(tab.source_image_var.get()).resolve() == source_image.resolve(),
             timeout=10,

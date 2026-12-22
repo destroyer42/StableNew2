@@ -95,7 +95,7 @@ def _open_workflow_tab(run: GoldenRun, source_image: Path, form_prompt: str = ""
     tab = w.video_workflow_tab
     d.select_tab(w.center_notebook, "Video Workflow - Adv")
     run.answer_file(str(source_image))
-    d.invoke(d.find_button(tab, "Browse..."), label="Source image Browse")
+    d.invoke(d.find_button(tab, "Change…"), label="Source image Browse")
     d.wait_until(
         lambda: Path(tab.source_image_var.get()).resolve() == source_image.resolve(),
         timeout=10,
