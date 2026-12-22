@@ -7,6 +7,7 @@ plain sentences (no paths, no error text) that the job result carries and both t
 from __future__ import annotations
 
 import logging
+import subprocess
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -14,10 +15,29 @@ from typing import Any
 
 from src.controller.runtime_state import CancellationError
 from src.pipeline.video import resolve_ffmpeg_executable, run_ffmpeg
+from src.utils.exceptions_v2 import StableNewError
+from src.video.svd_errors import SVDError
 
 logger = logging.getLogger(__name__)
 
 STEP_WARNINGS_KEY = "step_warnings"
+#: What an optional step can fail with (a broken PNG is a SyntaxError to Pillow). A cancel is listed so the
+#: handler sees it and raises it again.
+STEP_FAILURES: tuple[type[BaseException], ...] = (
+    ArithmeticError,
+    AttributeError,
+    CancellationError,
+    LookupError,
+    MemoryError,
+    OSError,
+    RuntimeError,
+    SyntaxError,
+    TypeError,
+    ValueError,
+    StableNewError,
+    SVDError,
+    subprocess.SubprocessError,
+)
 #: A file another program holds open (antivirus, indexer, a player) is tried this often, waiting 0.5, 1, 2 seconds.
 FILE_IN_USE_ATTEMPTS = 4
 FILE_IN_USE_FIRST_WAIT_SECONDS = 0.5
@@ -41,6 +61,42 @@ def retry_file_in_use[T](action: Callable[[], T], cancel_token: Any = None) -> T
             time.sleep(wait)
             wait *= 2
     return action()
+
+
+class StepGuard:
+    """Run the optional steps that follow a written clip: warn and run when one fails.
+
+    A cancel stays a cancel, and without a written clip there is nothing to keep, so both still raise."""
+
+    def __init__(
+        self,
+        *,
+        native: str,
+        records: dict[str, Any],
+        check_cancel: Callable[[], None],
+        say: Callable[[str], None],
+    ) -> None:
+        self.warnings: list[str] = []
+        self._native = native
+        self.records = records
+        self._check_cancel = check_cancel
+        self._say = say
+
+    def run[T](self, record_key: str, warning: str, step: Callable[[], T]) -> T | None:
+        """What the step made, or None when it failed and the clip that exists is kept."""
+
+        try:
+            return step()
+        except STEP_FAILURES as exc:
+            logger.warning(warning, exc_info=True)
+            self._check_cancel()
+            if isinstance(exc, CancellationError) or not self._native:
+                raise
+            reason = f"{type(exc).__name__}: {exc}"[:1000]
+            self._say(f"{warning} {reason}")
+            self.records[record_key] = reason
+            self.warnings.append(warning)
+            return None
 
 
 def clip_is_usable(path: str | Path) -> bool:

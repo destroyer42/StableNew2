@@ -33,7 +33,7 @@ from typing import Any, Final
 
 from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.artifact_contract import OUTPUT_ROLE_PRIMARY, OUTPUT_ROLE_RETAINED_SOURCE
-from src.video.after_clip import STEP_WARNINGS_KEY, clip_is_usable, retry_file_in_use
+from src.video.after_clip import STEP_FAILURES, STEP_WARNINGS_KEY, clip_is_usable, retry_file_in_use
 from src.video.container_metadata import write_video_container_metadata
 from src.video.join_camera_step import CAMERA_JOIN_FOLDER, carry_camera
 from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
@@ -990,7 +990,7 @@ class VideoSequenceExecutor:
             )
         except CancellationError:
             raise
-        except Exception as exc:
+        except STEP_FAILURES as exc:
             # Every segment is already generated: keep the native-rate movie and say why it is not smoothed.
             self._check_cancel()
             if not clip_is_usable(native):
