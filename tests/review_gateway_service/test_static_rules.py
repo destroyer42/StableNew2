@@ -25,7 +25,14 @@ LISTED = re.compile(r"^export\s+\{(?P<names>[^}]*)\};", re.MULTILINE)
 LOADER = "import(`../features/${feature.id}/feature.js`)"
 #: PHONE-CORE 2.2 and 7: lines a file. A listed file is over its cap and may only shrink; PC-2 splits it.
 # The worker is one script of three files at the root; the server joins them (static_files.py).
-CAPS = {"core": 300, "features": 400, "sw.js": 300, "sw-media.js": 300, "sw-outbox.js": 300}
+CAPS = {
+    "core": 300,
+    "features": 400,
+    "sw.js": 300,
+    "sw-media.js": 300,
+    "sw-downloads.js": 300,
+    "sw-outbox.js": 300,
+}
 OVERSIZED: dict[str, int] = {}
 
 

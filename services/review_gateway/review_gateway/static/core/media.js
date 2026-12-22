@@ -1,7 +1,7 @@
 // Media addresses, the element that shows one item, and the renditions fetched ahead.
 
 import { el } from "./dom.js";
-import { fetchAhead } from "./media-cache.js";
+import { clipAddress, fetchAhead } from "./media-cache.js";
 import { autoplays, dataSaver } from "./prefs.js";
 
 export const PREFETCH = 4;
@@ -10,6 +10,9 @@ export const mediaPath = (item) =>
   `/media/${encodeURIComponent(item.library_id)}/${encodeURIComponent(item.sha256)}`;
 
 export const mediaUrl = (item, variant) => `${mediaPath(item)}/${variant}`;
+
+// A clip's player: the phone-sized version, the downloaded copy of it when there is one (PHONE-UX-24), or the original.
+export const clipUrl = (item) => clipAddress(mediaUrl(item, item.variants.includes("video") ? "video" : "original"));
 
 // CONT-EDIT: the presentation time of the frame last drawn, where the browser says; else the player's position.
 export const shownTime = (video) => (Number.isFinite(video.shownAt) ? video.shownAt : video.currentTime);
@@ -67,8 +70,7 @@ export const soundButtonFor = (item, video) => (item?.info?.has_sound ? soundBut
 export function mediaElement(item) {
   const poster = mediaUrl(item, "thumb");
   if (item.kind === "video") {
-    const variant = item.variants.includes("video") ? "video" : "original";
-    const video = el("video", { src: mediaUrl(item, variant), poster, controls: "", loop: "", playsinline: "", preload: clipPreload() });
+    const video = el("video", { src: clipUrl(item), poster, controls: "", loop: "", playsinline: "", preload: clipPreload() });
     video.muted = true;
     video.autoplay = startsItself();
     watchFrames(video);

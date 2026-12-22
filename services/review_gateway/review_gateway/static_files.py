@@ -31,7 +31,9 @@ WORKER = "sw.js"
 WORKER_MEDIA = "sw-media.js"
 #: PHONE-UX-23: sending what waits on the phone when the app is closed. Added last to the same script.
 WORKER_OUTBOX = "sw-outbox.js"
-WORKER_PARTS = (WORKER_MEDIA, WORKER_OUTBOX)
+#: PHONE-UX-24: the runs the owner downloaded to review with no signal.
+WORKER_DOWNLOADS = "sw-downloads.js"
+WORKER_PARTS = (WORKER_MEDIA, WORKER_DOWNLOADS, WORKER_OUTBOX)
 VERSION_MARK = "{{V}}"
 FEATURES_MARK = "{{FEATURES}}"
 #: PHONE-UX-25: what the core needs of each feature before its code is loaded (``describe_features``).

@@ -48,21 +48,54 @@ export function markDecided(marks) {
 // is there to be told.
 export async function wipeMedia() {
   told.clear();
+  clips.clear();
   tell({ type: "MEDIA_WIPE" });
   const names = (await window.caches?.keys()) || [];
   await Promise.all(names.filter((name) => name.startsWith("rg-media-")).map((name) => caches.delete(name)));
 }
 
 // PHONE-UX-19B: the owner clears them. The worker answers once they are gone, so what is counted next is what is left.
+// Downloaded runs are not cached pictures: they stay, and so do the marks of what is decided (PHONE-UX-24).
 export async function clearMedia() {
-  const worker = navigator.serviceWorker?.controller;
-  if (worker) await ask(worker, { type: "MEDIA_WIPE" });
-  await wipeMedia();
+  await toWorker({ type: "MEDIA_CLEAR" }, WORKER_MS);
   return mediaStats();
 }
 
 // {count, bytes, capBytes, days}, or null when there is no worker to ask.
 export function mediaStats() {
+  return toWorker({ type: "MEDIA_STATS" });
+}
+
+// --- downloaded runs (PHONE-UX-24; core/downloads.js) ----------------------------------------------------------------
+
+export const WORKER_MS = 20000; // changes to what is saved wait for one another in the worker
+
+// The answer of the worker that controls this page, or null: there is none, or it did not answer in time.
+export function toWorker(message, limit) {
   const worker = navigator.serviceWorker?.controller;
-  return worker ? ask(worker, { type: "MEDIA_STATS" }) : Promise.resolve(null);
+  return worker ? ask(worker, message, limit) : Promise.resolve(null);
+}
+
+const clips = new Set(); // addresses of the downloaded clips
+const isClip = (url) => url.endsWith("/video");
+
+export function setSavedClips(urls) {
+  clips.clear();
+  for (const url of urls.filter(isClip)) clips.add(url);
+}
+
+// A downloaded clip is asked for in the form the worker answers; every other clip comes from the gateway.
+export const clipAddress = (url) => (clips.has(url) ? `${url}?saved` : url);
+
+// {id, title, entries: [{item, files}], skipped, saved, decided: item paths decided on this phone}, or null.
+export const readDownload = (id) => toWorker({ type: "DOWNLOAD_READ", id }, WORKER_MS);
+
+// The entries of a downloaded run that can be shown with no signal, all their files being saved, or null.
+export async function storedRun(id) {
+  const record = await readDownload(id);
+  const saved = new Set(record?.saved);
+  const entries = (record?.entries || []).filter((entry) => entry.files.every((url) => saved.has(url)));
+  if (!entries.length) return null;
+  for (const url of [...saved].filter(isClip)) clips.add(url); // the screen may come before the first list of downloads
+  return { title: record.title, items: entries.map((entry) => entry.item), decided: new Set(record.decided) };
 }

@@ -2,7 +2,8 @@
 // file, so its bytes change with every deploy, which is how the browser finds a new one.
 //
 // It keeps the app shell. sw-media.js, which the server adds to the end of this script, keeps the phone renditions of
-// pictures. Whatever neither names (/api/, /rating-media/, originals, video, anything else) is left alone: no
+// pictures, and sw-downloads.js the runs the owner downloaded, with their clips (asked for with "?saved").
+// Whatever none of them names (/api/, /rating-media/, originals, other video, anything else) is left alone: no
 // respondWith, so the browser fetches as if there were no worker, and none of it is ever put in a cache. The worker
 // reads no cookie. sw-outbox.js, added last, sends what waits on the phone when the app is closed (PHONE-UX-23).
 
