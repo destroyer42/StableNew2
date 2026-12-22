@@ -32,6 +32,10 @@ STATUS = "STATUS.md"
 STATUS_MAX_LINES = 150
 #: Byte cap for any one STATUS.md line; it may only be lowered. File byte caps are tools/ci/doc_budget.py (docs/DOC_BUDGET.md).
 STATUS_MAX_LINE_BYTES = 400
+#: Per-area status lines live in one small file per area (AUDIT-18B), each linked from STATUS.md; same rules as STATUS.md.
+AREA_STATUS_DIR = "docs/status"
+AREA_STATUS_MAX_LINES = 40
+AREA_STATUS_MAX_BYTES = 8192
 #: STATUS.md keeps a ratchet line; any figure on it must equal the totals derived from the baselines under tools/ci/.
 STATUS_RATCHET_ANCHOR = "Ratchets only allow recorded debt to shrink"
 #: Phrases that mean a per-PR narrative or an out-of-date lifecycle label crept back in (matched case-insensitively).
@@ -158,6 +162,31 @@ def status_ratchet_problems(root: Path, text: str) -> list[str]:
     return problems
 
 
+def area_status_problems(root: Path, status_text: str) -> list[str]:
+    """Every area file is capped, linked from STATUS.md and free of stale labels and dead references; no link dangles."""
+    linked = set(re.findall(rf"\]\(({AREA_STATUS_DIR}/[^)#\s]+)\)", status_text))
+    present = {path.relative_to(root).as_posix() for path in (root / AREA_STATUS_DIR).glob("*.md")}
+    problems = [f"{STATUS} links a path that does not exist: {rel}" for rel in sorted(linked - present)]
+    for rel in sorted(present):
+        text = _read(root, rel) or ""
+        if rel not in linked:
+            problems.append(f"{rel} is not linked from {STATUS}")
+        lines = text.splitlines()
+        if len(lines) > AREA_STATUS_MAX_LINES:
+            problems.append(f"{rel} has {len(lines)} lines; the cap is {AREA_STATUS_MAX_LINES} (current state only)")
+        total = sum(len(line.encode("utf-8")) + 1 for line in lines)
+        if total > AREA_STATUS_MAX_BYTES:
+            problems.append(f"{rel} is {total} bytes; the cap is {AREA_STATUS_MAX_BYTES}")
+        for number, line in enumerate(lines, start=1):
+            size = len(line.encode("utf-8"))
+            if size > STATUS_MAX_LINE_BYTES:
+                problems.append(f"{rel} line {number} is {size} bytes; the cap is {STATUS_MAX_LINE_BYTES}")
+        lowered = text.lower()
+        problems.extend(f"{rel} contains the stale/narrative marker {m!r}" for m in STATUS_BANNED_MARKERS if m in lowered)
+        problems.extend(_dead_references(root, rel, text))
+    return problems
+
+
 def status_problems(root: Path = ROOT) -> list[str]:
     text = _read(root, STATUS)
     if text is None:
@@ -176,6 +205,7 @@ def status_problems(root: Path = ROOT) -> list[str]:
         if marker in lowered:
             problems.append(f"{STATUS} contains the stale/narrative marker {marker!r}")
     problems.extend(_dead_references(root, STATUS, text))
+    problems.extend(area_status_problems(root, text))
     return problems
 
 
