@@ -10,7 +10,7 @@ from dataclasses import replace
 
 import pytest
 
-from src.app.phone_control import pack_fit, run_pack
+from src.app.phone_control import pack_fit, pack_settings, run_pack
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1
 from src.image_backends.model_policy import (
@@ -66,7 +66,7 @@ def test_the_section_says_per_family_what_is_hidden_and_its_checkpoints(monkeypa
     resources = {"models": [SDXL, ZIMAGE, "mystery.safetensors"]}
     form = run_pack.descriptor_set(resources)
     families = pack_fit.family_policies(resources["models"], resolve)
-    body = run_pack.settings_body(form, families, resources)
+    body = pack_settings.settings_body(form, resources, families=families)
     validate_def(body, "section_body_pack_settings")
     assert body["settings_version"] == run_pack.SETTINGS_VERSION
     models = body["models"]

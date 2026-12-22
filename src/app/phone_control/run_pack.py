@@ -23,7 +23,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import PureWindowsPath
 from typing import Any
 
-from src.app.phone_control import refpack
+from src.app.phone_control import pack_settings, refpack
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.pack_variations import MAX_ROW_VARIATIONS, RowVariations, row_variations
 from src.app.phone_control.plan import (
@@ -230,63 +230,6 @@ def descriptor_set(
         ),
     ]
     return setting_set(CONTROL, shown, version=SETTINGS_VERSION, hint=_HINT)
-
-
-def settings_body(
-    form: Mapping[str, Any],
-    families: Sequence[tuple[str, Any, str]],
-    resources: Mapping[str, Any],
-) -> dict[str, Any]:
-    """PMF-2, the ``pack_settings`` section: per model family (``pack_fit.family_policies``) the run settings of
-    ``form`` it does not use and its fixed values, from its ``ModelPolicy`` alone (``pack_model_settings``), and the
-    Checkpoint choice ids of that family. A phone page without it shows the whole list, as before."""
-
-    from src.prompting.pack_model_settings import settings_fit
-
-    shown = form["settings"]
-    keys = [item["key"] for item in shown]
-    labels = {item["key"]: item["label"] for item in shown}
-    found: dict[str, Any] = {}
-    resolve = _family_of(resources)
-    for family, model_policy, _checkpoint in families:
-        fit = settings_fit(model_policy, keys)
-        found[family] = {
-            "label": str(model_policy.display_name or family)[:60],
-            "hidden": list(fit.hidden),
-            "fixed": [
-                {"key": key, "label": labels[key], "value": _shown(value)[:40]}
-                for key, value in fit.fixed
-            ],
-            "checkpoints": [choice for choice, name in resolve.items() if name == family],
-        }
-    return {"settings_version": form["settings_version"], "models": found}
-
-
-def _family_of(resources: Mapping[str, Any]) -> dict[str, str]:
-    """Checkpoint choice id -> its family (identified ones only), through the same resolver as the pack marks."""
-
-    from src.app.phone_control.pack_fit import _resolve
-    from src.image_backends.model_policy import FAMILY_UNKNOWN
-
-    found: dict[str, str] = {}
-    for choice, name in _named(resources, "model").items():
-        if is_hidden(name):
-            continue
-        try:
-            family = str(_resolve(name).family or "")
-        except (
-            OSError,
-            ValueError,
-            TypeError,
-            KeyError,
-            LookupError,
-            AttributeError,
-            RuntimeError,
-        ):
-            continue
-        if family and family != FAMILY_UNKNOWN:
-            found[choice] = family
-    return found
 
 
 # -- the request ---------------------------------------------------------------------------------------------------
@@ -500,7 +443,7 @@ class RunPackHandler(ControlHandler):
             log.debug("No backend lists for the pack settings (%s)", type(error).__name__)
             resources = {}
         form = descriptor_set(resources, _policy(context))
-        return Section("pack_settings", settings_body(form, _model_families(context), resources))
+        return Section("pack_settings", pack_settings.settings_body(form, resources, context))
 
     def compile(
         self, context: ControlContext, request: ControlRequest, item: Any, seeds: Any
@@ -534,7 +477,15 @@ class RunPackHandler(ControlHandler):
             if not (key in POLICY and value == "")
         }
         clamped = set(outcome.clamped)
-        not_applied, plain_record = self._not_applied(context, pack, resources, values)
+        plain_record = None  # the first row's job as the desktop and the pack's settings give it
+        if values and "model" not in values:
+            plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,))
+            plain_record = self._compiled(context, plain_run).records[0]
+        named = _named(resources, "model")
+        model = (
+            named[values["model"]] if "model" in values else getattr(plain_record, "base_model", "")
+        )
+        not_applied = pack_settings.not_applied(str(model or ""), values) if values else ()
         for key in not_applied:  # PMF-2: never sent, never recorded as used
             values.pop(key, None)
         overrides: dict[str, Any] = {}
@@ -610,42 +561,6 @@ class RunPackHandler(ControlHandler):
             form,
             not_applied,
         )
-
-    def _not_applied(
-        self,
-        context: ControlContext,
-        pack: Pack,
-        resources: Mapping[str, Any],
-        values: Mapping[str, Any],
-    ) -> tuple[tuple[str, ...], NormalizedJobRecord | None]:
-        """The asked settings the run's model does not use (its policy decides; an unidentified one uses all), and
-        the first row's plain job when it had to be compiled to know the model."""
-
-        from src.app.phone_control.pack_fit import _resolve
-        from src.prompting.pack_model_settings import settings_fit
-
-        if not values:
-            return (), None
-        record = None
-        if "model" in values:
-            name = _named(resources, "model")[values["model"]]
-        else:  # the checkpoint the desktop and the pack's saved settings give this run
-            plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,))
-            record = self._compiled(context, plain_run).records[0]
-            name = str(record.base_model or "")
-        try:
-            model_policy = _resolve(name)
-        except (
-            OSError,
-            ValueError,
-            TypeError,
-            KeyError,
-            LookupError,
-            AttributeError,
-            RuntimeError,
-        ):
-            return (), record
-        return settings_fit(model_policy, list(values)).hidden, record
 
     @staticmethod
     def _compiled(context: ControlContext, command: PreparePack) -> Any:
@@ -841,26 +756,6 @@ def _run_only(variations: Mapping[int, RowVariations]) -> dict[str, Any]:
         return {}
     rows = [{"row": row, "slots": list(found.changed)} for row, found in sorted(variations.items())]
     return {"variations": {"run_only": True, "max_per_row": MAX_ROW_VARIATIONS, "rows": rows}}
-
-
-def _model_families(context: ControlContext) -> list[tuple[str, Any, str]]:
-    """The PC's model families, as the pack marks list them (``pack_fit``); none when they cannot be read."""
-
-    from src.app.phone_control.pack_fit import _checkpoints, _resolve, family_policies
-
-    try:
-        return family_policies(_checkpoints(context), _resolve)
-    except (
-        OSError,
-        ValueError,
-        TypeError,
-        KeyError,
-        LookupError,
-        AttributeError,
-        RuntimeError,
-    ) as error:
-        log.debug("No model families for the pack form (%s)", type(error).__name__)
-        return []
 
 
 def _policy(context: ControlContext) -> dict[str, Any] | None:
