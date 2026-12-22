@@ -405,7 +405,7 @@ def _published_picture(ledger: Any, root: Path, value: str) -> tuple[str, str] |
     except (OSError, SiteOutputError, sqlite3.Error):
         log.debug("Item settings could not match a clip's start picture")
         return None
-    if row is None or row["state"] != "published" or row["sha256"] != known[1]:
+    if known is None or row is None or row["state"] != "published" or row["sha256"] != known[1]:
         return None
     return known if row["kind"] == "image" else None
 
