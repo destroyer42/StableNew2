@@ -439,6 +439,7 @@ class AppController:
             )
         self._apply_initial_resource_probe_grace()
         client = getattr(self, "_api_client", None)
+        # The default service keeps its last lists for when Forge is not running.
         self.resource_service = resource_service or offline_model_lists.build_service(client)
         self.state.resources = self._empty_resource_map()
         self.webui_process_manager = webui_process_manager
