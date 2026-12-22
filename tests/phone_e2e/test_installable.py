@@ -184,6 +184,46 @@ def test_a_new_version_is_offered_never_forced_and_reload_activates_it(
     )
 
 
+def test_reload_brings_the_new_version_though_the_old_worker_stays_busy(
+    phone, gateway, tmp_path
+) -> None:
+    """The browser does not let a new worker in while the old one has work: here a picture that is not answered."""
+
+    gateway.publish("one")
+    gateway.publish("two", colour=1)
+    pair(phone, gateway)
+    old = saved(phone)
+    tree, new = next_version(tmp_path)
+    gateway.deploy(tree, NEXT_COMMIT)
+    assert phone.evaluate(UPDATE) == "installed"
+    phone.get_by_role("button", name="Review all (2)").click()
+    ready(phone)
+    picture = "/media/one/" + "a" * 64 + "/preview"
+    gateway.answers[picture] = (200, {"Content-Type": "image/png"}, b"", 40)
+    phone.evaluate("(url) => { window.busy = new Image(); window.busy.src = url; }", picture)
+    wait_for(lambda: picture in gateway.requests, what="the old worker's work")
+    phone.get_by_role("button", name="Keep", exact=True).click()
+
+    # With the gateway away as well there is nothing to fetch the new version from: the page says so and stays.
+    gateway.answers["/sw.js"] = (503, {}, b"", 0)
+    banner = phone.locator("#update")
+    banner.get_by_role("button").click()
+    expect(banner).to_have_text(label("core.updating") + label("core.reload"))
+    expect(banner).to_contain_text(label("core.update_failed"), timeout=12_000)
+    assert page_version(phone) == old
+    assert len(decisions(gateway.outbox())) == 1, "sent by the tap"
+
+    del gateway.answers["/sw.js"]
+    banner.get_by_role("button").click()
+    # Far sooner than the picture's 40 seconds, or the browser's own five minutes.
+    expect(phone.locator('meta[name="rg-version"]')).to_have_attribute(
+        "content", new, timeout=12_000
+    )
+    assert saved(phone) == new, "stored again, and the old version's cache is gone"
+    expect(banner).to_be_hidden()
+    assert len(decisions(gateway.outbox())) == 1, "sent once"
+
+
 def test_a_version_with_wrong_bytes_is_not_installed(phone, gateway, tmp_path) -> None:
     phone.goto("/")
     old = saved(phone)

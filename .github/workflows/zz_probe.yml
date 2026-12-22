@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [held-reload, held-unregister, mute-reload, open-reload, idle-reload, forced]
+        kind: [held-busy, open-busy, held-calm]
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
@@ -26,4 +26,8 @@ jobs:
     - env:
         STABLENEW_PHONE_E2E: "1"
         PROBE: ${{ matrix.kind }}
-      run: python -m pytest tests/phone_e2e/test_zz_probe.py --confcutdir=tests/phone_e2e -p no:cacheprovider -q -s --tb=short --timeout=1500
+      run: python -m pytest tests/phone_e2e/test_zz_probe.py --confcutdir=tests/phone_e2e -p no:cacheprovider -q -s --tb=short --timeout=600
+    - if: always()
+      env:
+        STABLENEW_PHONE_E2E: "1"
+      run: for i in 1 2 3 4 5; do python -m pytest tests/phone_e2e/test_installable.py tests/phone_e2e/test_recent_clips.py tests/phone_e2e/test_send_list.py --confcutdir=tests/phone_e2e -p no:cacheprovider -q --tb=short --timeout=120 || exit 1; done

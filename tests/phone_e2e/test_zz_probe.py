@@ -2,7 +2,6 @@
 
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -69,7 +68,11 @@ def setup(phone, gateway, tmp_path):
 
 
 def tap(phone, mute=False):
-    print("before", phone.evaluate(WATCH.replace("MUTE", str(mute).lower())), round(time.time() % 1000, 2))
+    print(
+        "before",
+        phone.evaluate(WATCH.replace("MUTE", str(mute).lower())),
+        round(time.time() % 1000, 2),
+    )
     phone.locator("#update").get_by_role("button", name="Reload").click()
 
 
@@ -123,7 +126,10 @@ def test_variant(browser, phone_device, tmp_path):
     from tests.phone_e2e.harness import TestGateway
 
     variant, how = KIND.split("-")
-    procs = [subprocess.Popen([sys.executable, "-c", "while 1: pass"]) for _ in range(3)]
+    procs = [
+        subprocess.Popen([sys.executable, "-c", "while 1: pass"])
+        for _ in range(3 if how == "busy" else 0)
+    ]
     stuck, done, began = 0, 0, time.time()
     try:
         while time.time() - began < 420 and done < 15:
@@ -145,10 +151,17 @@ def test_variant(browser, phone_device, tmp_path):
                     phone.wait_for_timeout(3000)
                 tap(phone, variant == "mute")
                 seconds = took(phone, new, 10)
-                print(done, "took", seconds)
+                print(
+                    done,
+                    "took",
+                    seconds,
+                    "recovered" if "/sw.js" in gateway.requests[-90:] else "",
+                    "decisions",
+                    len(decisions(gateway.outbox())),
+                )
                 if seconds is None:
                     stuck += 1
-                    recover(phone, gateway, new, events, how)
+                    print("STUCK", phone.evaluate("() => window.__log"), events[-6:])
             finally:
                 context.close()
                 gateway.close()

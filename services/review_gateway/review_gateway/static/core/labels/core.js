@@ -28,6 +28,8 @@ export const core =
     "just_now": "just now", "minutes_ago": "{n} min ago", "hours_ago": "{n} h ago",
     "minutes": "{n} min", "hours": "{n} h", "days": "{n} days",
     "update_available": "Update available{name}", "reload": "Reload",
+    "updating": "Switching to the new version…",
+    "update_failed": "Not updated: the PC cannot be reached. This is still the old version.",
     "not_allowed": "This phone is not allowed to review.",
     "offline": "Offline: could not reach the PC.", "unreachable": "Could not reach the PC.",
     "loading": "Loading…",
