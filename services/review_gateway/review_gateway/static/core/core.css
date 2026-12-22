@@ -18,6 +18,9 @@
   --favorite: #e0a100;
   --on-fill: #fff; /* words on Keep, Delete and Primary */
   --on-favorite: #1b1500;
+  --data-cold: #b8651b; /* Analytics: a cold run (a warm one is the accent), and two states of a feature */
+  --data-tested: #4d7c26;
+  --data-branch: #7d5bb0;
   --outline: rgb(255 255 255 / 0.55);
   --shade: rgb(0 0 0 / 0.65);
   --shade-strong: rgb(0 0 0 / 0.9);

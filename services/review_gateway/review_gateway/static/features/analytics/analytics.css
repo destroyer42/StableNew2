@@ -8,9 +8,9 @@
 .an-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
 .an-track { position: relative; height: 12px; margin: var(--s1) 0; }
 .an-fill, .an-range { position: absolute; top: 0; height: 100%; }
-.an-fill { background: #666; }
-.an-fill[data-kind="warm"] { background: #2f6f9f; }
-.an-fill[data-kind="cold"] { background: #b8651b; }
+.an-fill { background: var(--border); }
+.an-fill[data-kind="warm"] { background: var(--accent); color: var(--on-fill); }
+.an-fill[data-kind="cold"] { background: var(--data-cold); }
 .an-range { top: 5px; height: 2px; background: currentColor; }
 .an-scroll { overflow-x: auto; }
 .an-scroll table { border-collapse: collapse; font-size: var(--text-s); }
@@ -18,9 +18,9 @@
 .an-scroll .an-feature { position: static; vertical-align: bottom; }
 .an-feature span { writing-mode: vertical-rl; transform: rotate(180deg); max-height: 170px; }
 .an-scroll td { padding: 1px; }
-.an-scroll td button { width: 44px; min-height: 44px; padding: 0; background: #e0e0e0; color: #111; }
-.an-scroll td [data-state="validated"] { background: #2e7d32; color: #fff; }
-.an-scroll td [data-state="tested"] { background: #4d7c26; color: #fff; }
-.an-scroll td [data-state="built"] { background: #c9a227; }
-.an-scroll td [data-state="branch"] { background: #7d5bb0; color: #fff; }
-.an-scroll td [data-state="no"] { background: #b0b0b0; }
+.an-scroll td button { width: 44px; min-height: 44px; padding: 0; background: var(--raised); color: var(--text); }
+.an-scroll td [data-state="validated"] { background: var(--keep); color: var(--on-fill); }
+.an-scroll td [data-state="tested"] { background: var(--data-tested); color: var(--on-fill); }
+.an-scroll td [data-state="built"] { background: var(--favorite); color: var(--on-favorite); }
+.an-scroll td [data-state="branch"] { background: var(--data-branch); color: var(--on-fill); }
+.an-scroll td [data-state="no"] { background: var(--border); color: var(--on-fill); }

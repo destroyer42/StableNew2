@@ -26,7 +26,7 @@ function row() {
 
 export default {
   id: "analytics",
-  order: 76,
+  order: 78, // after the characters row (77)
   routes: [{ pattern: "#/analytics", tab: "more", render: (_params, view) => render(view), back: () => "" }],
   start({ bus, slots }) {
     slots.contribute("more.rows", () => ({ group: "pc", row: row() }));

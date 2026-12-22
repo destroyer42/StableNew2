@@ -66,20 +66,20 @@ def test_the_page_reads_when_opened_and_stays_offline(phone, gateway) -> None:
     expect(hook(phone, "analytics.overview")).to_contain_text("2 models, 50 timing rows")
     assert asked
 
-    phone.get_by_role("button", name="Image", exact=True).click()
+    hook(phone, "analytics.section").nth(1).click()
     expect(hook(phone, "analytics.bar")).to_have_count(40)
     expect(hook(phone, "analytics.bar").first).to_contain_text("stage 49")
     expect(hook(phone, "analytics.missing")).to_have_text("Not measured here: Model Two")
     hook(phone, "analytics.warm").select_option("warm")
     expect(hook(phone, "analytics.bar")).to_have_count(1)
 
-    phone.get_by_role("button", name="Things to test", exact=True).click()
+    hook(phone, "analytics.section").nth(5).click()
     expect(hook(phone, "analytics.tests.row").first).to_contain_text("Trick 2")
     hook(phone, "analytics.tests.sort").select_option("cost_rank")
     hook(phone, "analytics.tests.way").click()
     expect(hook(phone, "analytics.tests.row").first).to_contain_text("Trick 0")
 
-    phone.get_by_role("button", name="Feature matrix", exact=True).click()
+    hook(phone, "analytics.section").nth(4).click()
     hook(phone, "analytics.cell").click()
     expect(hook(phone, "analytics.cell-detail")).to_contain_text("Evidence: a test")
     assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")
