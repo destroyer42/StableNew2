@@ -11,18 +11,19 @@ One JSON object per line, keyed by ``sha256(digest | cell | tier)``; the last li
 * ``refused``: the product refused it before any job (a finding, not retried).
 * ``gap``: the inbox cannot express it; it belongs to the app-closed lane.
 
-A torn last line (a crash during an append) is ignored; nothing here rewrites history.
+A torn last line (a crash during an append) is ignored; any other unreadable line stops the command
+(``jsonl.DamagedFileError``) and the file stays as it is.  Nothing here rewrites history.
 """
 
 from __future__ import annotations
 
 import hashlib
-import json
-import os
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from tools.matrix import jsonl
 
 PENDING, WRITTEN, RUNNING, DONE, FAILED, REFUSED, GAP = (
     "pending",
@@ -53,17 +54,9 @@ class StateFile:
         self.path = Path(path)
 
     def lines(self) -> list[dict[str, Any]]:
-        if not self.path.is_file():
-            return []
-        found: list[dict[str, Any]] = []
-        for raw in self.path.read_text(encoding="utf-8").splitlines():
-            try:
-                value = json.loads(raw)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(value, dict) and value.get("key") and value.get("status") in STATUSES:
-                found.append(value)
-        return found
+        return jsonl.read_lines(
+            self.path, lambda line: bool(line.get("key")) and line.get("status") in STATUSES
+        )
 
     def latest(self) -> dict[str, dict[str, Any]]:
         current: dict[str, dict[str, Any]] = {}
@@ -85,11 +78,7 @@ class StateFile:
         if not key:
             raise StateError("a state line needs the cell key")
         record = {"key": key, "status": status, "at": now(), **fields}
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(record, sort_keys=True, default=str) + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
+        jsonl.append_line(self.path, record)
         return record
 
     def plan_cells(self, cells: Iterable[Mapping[str, Any]]) -> int:

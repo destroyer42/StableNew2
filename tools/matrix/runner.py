@@ -13,7 +13,6 @@ whose state is not ``pending`` (or ``failed`` under ``retry_missing``) is skippe
 
 from __future__ import annotations
 
-import json
 import re
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -22,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from tools.acceptance import inbox_batch
+from tools.matrix import jsonl
 from tools.matrix import state as st
 from tools.matrix.intent import SEED, write_source_picture
 from tools.matrix.video_intent import VIDEO_KIND
@@ -190,11 +190,16 @@ def select_cells(
     return rows
 
 
-def _save_json(path: Path, value: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
-    )
+def _known_cells(run_dir: Path, digest: str) -> dict[str, Any]:
+    """The run folder's ``cells.json``, read before anything is written: a damaged file, or the folder of another plan,
+    stops the run with every file as it was."""
+
+    plan_path, cells_path = run_dir / "plan.json", run_dir / "cells.json"
+    if plan_path.is_file():
+        found = jsonl.read_json(plan_path, dict).get("digest")
+        if found != digest:
+            raise RunError(f"{run_dir} belongs to plan {found}, not {digest}")
+    return jsonl.read_json(cells_path, dict) if cells_path.is_file() else {}
 
 
 def run_plan(
@@ -215,6 +220,7 @@ def run_plan(
     report = RunReport(digest=digest, run_dir=run_dir, dry_run=dry_run)
     state = st.StateFile(run_dir / "state.jsonl")
     latest = state.latest()
+    known = _known_cells(run_dir, digest)
     source: Path | None = None
     if any(r["feature"] == "img2img" for r in rows):
         source = (
@@ -223,14 +229,12 @@ def run_plan(
             else write_source_picture(source_dir)[0]
         )
     if not dry_run:
-        _save_json(
+        jsonl.write_json(
             run_dir / "plan.json",
             {k: v for k, v in plan.items() if k != "cells"}
             | {"cells": [{k: v for k, v in c.items() if k != "compiled"} for c in plan["cells"]]},
         )
-        _save_json(run_dir / "probe_results.json", list(probe_results))
-        cells_path = run_dir / "cells.json"
-        known = json.loads(cells_path.read_text(encoding="utf-8")) if cells_path.is_file() else {}
+        jsonl.write_json(run_dir / "probe_results.json", list(probe_results))
         for r in rows:
             built = r["compiled"] if r["compiled"] and "refusal" not in r["compiled"] else None
             if built and built["intent"].get("kind") == VIDEO_KIND:
@@ -240,7 +244,7 @@ def run_plan(
                 "intent": (r["compiled"] or {}).get("intent"),
                 "check_intent": check_intent(built) if built else None,
             }
-        _save_json(cells_path, known)
+        jsonl.write_json(run_dir / "cells.json", known)
         state.plan_cells(
             {"key": r["key"], "cell": r["cell"], "tier": r["tier"], "family": r["family"]}
             for r in rows
@@ -352,7 +356,7 @@ def run_plan(
                 )
                 continue
             entry["file"] = str(existing)
-            _save_json(run_dir / "batches" / f"{batch_id}.batch.json", batch)
+            jsonl.write_json(run_dir / "batches" / f"{batch_id}.batch.json", batch)
             for member, job_id in zip(members, job_ids, strict=True):
                 state.append(
                     member["key"],
@@ -363,10 +367,11 @@ def run_plan(
                     batch_id=batch_id,
                     job_id=job_id,
                     attempt=attempt,
+                    file=str(existing),
                 )
         report.batches.append(entry)
     if not dry_run:
-        _save_json(run_dir / "app_closed.json", app_closed_lane(rows, recipes, source))
+        jsonl.write_json(run_dir / "app_closed.json", app_closed_lane(rows, recipes, source))
     return report
 
 

@@ -31,4 +31,10 @@ python -m tools.matrix app-closed --tier full [--run --hold-timeout 600 -- <comm
   `--retry-missing` writes it again as a new batch (`-r2`).
 * **Results.** Read back by the app's job id from a private read-only copy of the repository. `state` is `ran_pass` or
   `ran_fail` (from the M2 checks), or `failed` with the exact error. Nothing here says *validated*: that is the ledger USABLE bar.
+* **Refused batches.** `readback` also looks in the inbox the batch was written to. When the inbox refused the batch, or it
+  was cancelled there, the cells that got no job become `failed` with the inbox's own reason; `--retry-missing` writes them as
+  a new batch. A batch the inbox holds (`needs_ok`, `stalled`) stays `written`, and `why` in the output says what it waits for.
+* **Damaged files.** A torn last line of `state.jsonl` or `results.jsonl` (a crash during an append) is ignored and marked by
+  the next append. Any other unreadable line, or an unreadable `plan.json`, `cells.json` or `probe_results.json`, stops the
+  command (exit 2) before anything is written; repair or move the file yourself. `run` also refuses another plan's run folder.
 * **App-closed lane.** `app-closed --run -- <command>` runs the operator's command inside `queue_control.py hold`; only on request.

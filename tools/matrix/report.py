@@ -6,23 +6,23 @@ Reads only the run folder (``plan.json``, ``probe_results.json``, ``results.json
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
+from tools.matrix import jsonl
 from tools.matrix.probe import CellResult
 from tools.matrix.readback import RESULTS_FILE, latest_results, load_results
 from tools.matrix.writer import write_catalogue
 
 
 def cell_results(run_dir: Path) -> list[CellResult]:
-    raw = json.loads((run_dir / "probe_results.json").read_text(encoding="utf-8"))
+    raw = jsonl.read_json(run_dir / "probe_results.json", list)
     return [CellResult(**{**item, "ledger_ids": tuple(item.get("ledger_ids", ()))}) for item in raw]
 
 
 def regenerate(run_dir: Path, out_dir: Path) -> tuple[Path, Path, int]:
     """Write both catalogue files; returns their paths and how many cells carry a run."""
 
-    plan = json.loads((run_dir / "plan.json").read_text(encoding="utf-8"))
+    plan = jsonl.read_json(run_dir / "plan.json", dict)
     runs: dict[str, dict] = {}
     for (cell, _tier), record in latest_results(load_results(run_dir / RESULTS_FILE)).items():
         runs[cell] = dict(record)  # a later tier of the same cell replaces the earlier one
