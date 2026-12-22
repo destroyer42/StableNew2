@@ -1140,6 +1140,13 @@ def values_to_save(facts: SaveFacts) -> SavePlan:
             strength = _number(slot.get(half))
             if strength is not None:
                 values[f"helper_{number}_{half}"] = strength
+    _keep_ltx_lora(facts, values)
+    _keep_finishing(facts, keep, left)
+    left.extend((name, "") for name in facts.unsaved)
+    return SavePlan(target, values, tuple(left))
+
+
+def _keep_ltx_lora(facts: SaveFacts, values: dict[str, Any]) -> None:
     for slot in facts.ltx_loras[:1]:
         values[LTX_LORA_RECIPE_NAME] = str(slot["name"])
         weight = _number(slot.get("strength"))
@@ -1147,9 +1154,6 @@ def values_to_save(facts: SaveFacts) -> SavePlan:
             values[LTX_LORA_RECIPE_STRENGTH] = weight
         # Empty for a fresh pick: the save then freezes the file as it is now.
         values[LTX_LORA_RECIPE_SHA] = str(slot.get("sha256") or "")
-    _keep_finishing(facts, keep, left)
-    left.extend((name, "") for name in facts.unsaved)
-    return SavePlan(target, values, tuple(left))
 
 
 def _row_values(
