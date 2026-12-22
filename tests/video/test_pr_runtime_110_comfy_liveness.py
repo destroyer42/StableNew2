@@ -225,7 +225,9 @@ def test_frozen_or_unconfirmed_comfy_execution_still_stalls_and_fails_within_bou
         harness.wait(comfy, timeout=300.0)
 
     assert harness.emissions == []
-    if mode == "vanished":  # COMFY-VIDEO-STALL: ComfyUI no longer lists it, so the wait ends before the watchdog
+    if (
+        mode == "vanished"
+    ):  # COMFY-VIDEO-STALL: ComfyUI no longer lists it, so the wait ends before the watchdog
         assert clock.elapsed < SystemWatchdogV2.RUNNER_STALL_S
         return
     assert harness.stall_ticks

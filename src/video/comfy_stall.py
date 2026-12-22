@@ -81,7 +81,9 @@ class PromptStallWatch:
     def saw_step(self, step: tuple[str, int, int] | None, now: float) -> str | None:
         """``step`` is ``ComfyPromptProgress.sampling_step()``; ``None`` when nothing can be judged."""
 
-        gap = 0.0 if self._last_seen is None else min(now - self._last_seen, _MAX_COUNTED_GAP_SECONDS)
+        gap = (
+            0.0 if self._last_seen is None else min(now - self._last_seen, _MAX_COUNTED_GAP_SECONDS)
+        )
         self._last_seen = now
         if step is None or self._pending:
             self._step, self._still = None, 0.0

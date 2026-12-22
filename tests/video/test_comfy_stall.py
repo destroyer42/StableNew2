@@ -174,7 +174,9 @@ def test_a_prompt_waiting_behind_another_is_not_stuck(clock) -> None:
 
 
 def test_without_a_progress_socket_only_the_full_limit_ends_a_listed_prompt(clock) -> None:
-    comfy = Comfy(clock, queue=[(0, RUNNING)], events=[(5, node("2")), (60, step("2", 1, 4)), (61, "{")])
+    comfy = Comfy(
+        clock, queue=[(0, RUNNING)], events=[(5, node("2")), (60, step("2", 1, 4)), (61, "{")]
+    )
 
     with pytest.raises(TimeoutError, match="Timed out after 2400 s"):
         wait(comfy)

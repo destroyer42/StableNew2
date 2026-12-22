@@ -1887,7 +1887,9 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     phase_shown = phase_shown or bool(phase and phase.label)
                     report_liveness(now - started, phase)
                 fail_if_stuck(stall.saw_state(state, now))
-            fail_if_stuck(stall.saw_step(progress.sampling_step() if progress is not None else None, now))
+            fail_if_stuck(
+                stall.saw_step(progress.sampling_step() if progress is not None else None, now)
+            )
             pause(self._history_poll_interval)
             check_cancelled()
         raise TimeoutError(

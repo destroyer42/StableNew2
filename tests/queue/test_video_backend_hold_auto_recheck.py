@@ -248,7 +248,9 @@ class FakeManager:
 
 
 @pytest.mark.parametrize("answers", [True, False])
-def test_the_real_recheck_starts_the_released_manager_and_stops_it_again(monkeypatch, answers) -> None:
+def test_the_real_recheck_starts_the_released_manager_and_stops_it_again(
+    monkeypatch, answers
+) -> None:
     manager = FakeManager(answers=answers)
     monkeypatch.setattr(process_manager, "_GLOBAL_COMFY_PROCESS_MANAGER", None)  # as after a job
     monkeypatch.setattr(process_manager, "_LAST_COMFY_PROCESS_MANAGER", manager)

@@ -167,7 +167,9 @@ def test_two_failed_starts_hold_even_with_no_job_in_flight_before(videos) -> Non
 
     run.drain()
 
-    assert run.with_status(JobStatus.FAILED) == []  # COMFY-START-RETURN-FIRST: the first start costs no job
+    assert (
+        run.with_status(JobStatus.FAILED) == []
+    )  # COMFY-START-RETURN-FIRST: the first start costs no job
     assert run.stack.queued_order() == run.jobs
     assert run.stack.calls == [run.jobs[0]] * 2  # one retry, then the hold
     assert run.queue.admission_hold_info()["until_restart"] is True

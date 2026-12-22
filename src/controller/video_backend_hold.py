@@ -115,7 +115,9 @@ class VideoBackendHold:
         self._closed = False
         self._checking = False  # a re-check is starting ComfyUI now
         self._release_when_checked = False  # the operator tried again during that re-check
-        self._auto_released = False  # released by a re-check, and no ComfyUI job has succeeded since
+        self._auto_released = (
+            False  # released by a re-check, and no ComfyUI job has succeeded since
+        )
         self._returned: set[str] = set()  # jobs whose one free return (first failed start) is used
 
     def close(self, timeout_s: float = 2.0) -> None:
@@ -195,7 +197,9 @@ class VideoBackendHold:
             self.try_again()
             return
         if answered:
-            with self._lock:  # before the release: the worker may claim, fail and hold again at once
+            with (
+                self._lock
+            ):  # before the release: the worker may claim, fail and hold again at once
                 self._auto_released = True
         if answered and self._queue.release_admission_dispatch(HOLD_OWNER):
             with self._lock:
@@ -223,7 +227,9 @@ class VideoBackendHold:
             if self._checking and video_backend_hold_info(self._queue) is not None:
                 # A job now would start a second ComfyUI beside the re-check's: release when that one has stopped.
                 self._release_when_checked = True
-                logger.info("VIDEO_BACKEND_HOLD | Try again: the hold is released when the running re-check ends")
+                logger.info(
+                    "VIDEO_BACKEND_HOLD | Try again: the hold is released when the running re-check ends"
+                )
                 return TRIED
             was_automatic, self._auto_released = self._auto_released, False
         if not self._queue.release_admission_dispatch(HOLD_OWNER):
