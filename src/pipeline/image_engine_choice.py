@@ -33,6 +33,7 @@ from src.image_backends.image_backend_types import (
 )
 from src.image_backends.model_backend_routing import required_backend_for_model
 from src.image_backends.model_policy import (
+    FAMILY_SDXL,
     FAMILY_UNKNOWN,
     RegistryFamilyLookup,
     resolve_model_policy,
@@ -75,6 +76,12 @@ class ProvenFeature(NamedTuple):
 #: PromptPack planner must freeze its units for the chosen engine: today it freezes them for Forge.
 PROVEN_ON_COMFYUI: frozenset[ProvenFeature] = frozenset()
 
+#: Steps StableNew itself does, with the same code, before either engine sees the job. They need no picture evidence, so
+#: they are never the reason a job goes to Forge.
+SAME_STEP_ON_BOTH: frozenset[ProvenFeature] = frozenset(
+    {ProvenFeature(FAMILY_SDXL, "txt2img", "prompt_optimizer")}  # ``comfy_sdxl_prompts``
+)
+
 _STAGE_WORDS = {
     "txt2img": "text to image",
     "img2img": "image to image",
@@ -89,7 +96,7 @@ _FEATURE_WORDS = {
     "refiner": "refiner",
     "controlnet": "ControlNet",
     "source_image": "source image",
-    "prompt_optimizer": "prompt optimizer",  # only the WebUI path applies it
+    "prompt_optimizer": "prompt optimizer",
     "several_images": "several images per job",
     "seed_variation": "seed variation",
     "named_vae": "chosen VAE",
@@ -279,7 +286,7 @@ def choose_image_engine(
 
     if record.workload_kind is not WorkloadKind.IMAGE:
         return None
-    listed = PROVEN_ON_COMFYUI if proven is None else proven
+    listed = {*(PROVEN_ON_COMFYUI if proven is None else proven), *SAME_STEP_ON_BOTH}
     engine = resolve_image_backend_id(thaw_json(record.workload.backend_options))
     model = record.base_model
     if required_backend_for_model(model) or engine not in {*_ENGINE_WORDS, COMFY_IMAGE_BACKEND_ID}:
