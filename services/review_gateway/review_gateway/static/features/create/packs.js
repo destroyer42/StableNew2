@@ -336,17 +336,68 @@ export async function showPack(id, view) {
   if (!pack) return view.alive() && show("Run a pack", true, el("p", { class: "muted", text: "The PC does not offer this pack now." }));
   const pages = Array.from({ length: pack.pages }, (_, index) => (index ? `pack/${id}/${index + 1}` : `pack/${id}`));
   await Promise.all(pages.map((name) => refreshSection(name)));
+  try { await refreshSection("pack_settings"); } catch { /* an older gateway: the whole list, as before */ }
   const away = await pcAway();
   if (!view.alive()) return;
   draw(pack, rowsOf(pack), stateOf(pack), away);
 }
 
+// PMF-2: the run settings the chosen model uses (section pack_settings, from the PC's model policy). Hidden ones stay
+// in the screen's values and are never sent; switching model and back shows them again as they were. No section, an
+// older one or "Not identified": the whole list, as before.
+export function modelSettings(descriptors, body, model) {
+  const entry = descriptors && body?.settings_version === descriptors.settings_version ? body.models?.[model] : null;
+  if (!entry) return { descriptors, entry: null, hidden: new Set() };
+  const hidden = new Set(entry.hidden);
+  const ids = new Set(entry.checkpoints || []);
+  const settings = descriptors.settings
+    .filter((spec) => !hidden.has(spec.key))
+    .map((spec) => (spec.key === "model" && ids.size ? { ...spec, choices: (spec.choices || []).filter((choice) => ids.has(choice.id ?? choice)) } : spec));
+  return { descriptors: { ...descriptors, settings }, entry, hidden, ids };
+}
+// Saved values the chosen model does not use: hidden settings, and a checkpoint of another family.
+export function keptValues(values, fit) {
+  const kept = {};
+  for (const [key, value] of Object.entries(values || {})) {
+    if (fit.hidden.has(key) || (key === "model" && fit.ids?.size && !fit.ids.has(value))) kept[key] = value;
+  }
+  return kept;
+}
+const shownValue = (all, key, value) => {
+  const choice = (all?.settings || []).find((spec) => spec.key === key)?.choices?.find((found) => (found.id ?? found) === value);
+  return String(choice?.label ?? choice ?? value);
+};
+function modelLines(all, fit, kept) {
+  if (!fit.entry) return [];
+  const labels = Object.fromEntries((all?.settings || []).map((spec) => [spec.key, spec.label]));
+  const fixed = fit.entry.fixed.map((item) => `${item.label} ${item.value}`).join(", ");
+  const unused = [...new Set([...fit.hidden, ...Object.keys(kept)])];
+  const count = unused.length;
+  return [
+    el("p", { class: "muted", hook: "create.pack_model" }, [
+      el("span", { text: `Model ${fit.entry.label} ` }),
+      el("a", { href: "#/create/packs", text: "(change)" }),
+    ]),
+    fixed ? el("p", { class: "muted", hook: "create.pack_fixed", text: `Fixed: ${fixed}` }) : null,
+    count
+      ? el("details", { class: "pack-unused", hook: "create.pack_unused" }, [
+          el("summary", { text: `${plural(count, "setting")} do${count === 1 ? "es" : ""} not apply to this model` }),
+          ...unused.map((key) => el("p", { class: "muted", text: key in kept ? `${labels[key] || key}: ${shownValue(all, key, kept[key])}, kept for another model` : labels[key] || key })),
+        ])
+      : null,
+  ];
+}
+
 function draw(pack, rows, state, away) {
-  const descriptors = settingsFor("run_pack");
+  const all = settingsFor("run_pack");
+  const models = Object.entries(section("pack_settings")?.body?.models || {}).map(([id]) => ({ id }));
+  const fit = modelSettings(all, section("pack_settings")?.body, models.length ? chosenModel(models) : "none");
+  const descriptors = fit.descriptors;
+  const kept = keptValues(state.values, fit);
   const meta = metaOf(pack);
   const adjust = settingFields(descriptors, state.values, {
     changed: () => {
-      if (adjust) state.values = adjust.read();
+      if (adjust) state.values = { ...kept, ...adjust.read() };
       changed();
     },
     context: { action: "run_pack" },
@@ -388,7 +439,7 @@ function draw(pack, rows, state, away) {
       el("button", { type: "button", text: "No rows", onclick: pick(false) }),
     ]),
     el("div", { class: "pack-rows" }, rows.map((row) => rowNode(pack, row, state, changed, redraw))),
-    adjust ? el("div", { class: "pack-settings" }, [adjust.node, options]) : null,
+    adjust ? el("div", { class: "pack-settings" }, [...modelLines(all, fit, kept), adjust.node, options]) : null,
     count,
     away ? el("p", { class: "muted", text: t("flow.away") }) : null,
     error,

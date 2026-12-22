@@ -1187,7 +1187,11 @@ works with the PC away.
 **`run_pack`** (`run_pack.py`; prepare and confirm, or `queue` for an away PC). Target `{pack, digest}`; params `rows`,
 `row_edits` (`{"<row>": {positive?, negative?}}`), `row_slots` (below) and `settings` (set `run_pack`, version 2):
 `model`, `vae`, `sampler`, `scheduler` (the backend's lists), the Site's `NUMBERS` (sizes to a multiple of 8),
-`loop_count` (1 to 16), `adetailer`, `upscale`, and this run's global prompts and switches (section 59).
+`loop_count` (1 to 16), `adetailer`, `upscale`, and this run's global prompts and switches (section 59). PMF-2 (gateway
+feature `pack_settings`, section of the same name): per model family the keys it does not use, its fixed values and
+its checkpoints, from `ModelPolicy` alone (`src/prompting/pack_model_settings.py`); the phone hides those keys, keeps
+their values and never sends them; the PC leaves out any it gets for the run's model, records only what was used
+(`not_applied` in the provenance) and says "N settings do not apply to this model". An older page shows them all.
 
 `PhonePreviewHost.compile_pack` is the Site's compile (desktop settings, pack config, native Preview compiler) with the
 typed overrides, stages and `PackJobEntry.row_override` / `matrix_override`. Equal values give the Site's jobs. **The
