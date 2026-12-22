@@ -1,13 +1,11 @@
 # Managed Forge Neo runtime (Windows)
 
 How to build, verify and launch the StableNew-**managed** Forge Neo runtime (runtime identity `forge_webui`).
-It is independent of the StableNew application environment (standard-GIL CPython 3.14,
-`constraints/windows-py314-cu130.txt`) and of the managed ComfyUI runtime: different interpreter, venv,
-constraints and bootstrap. None is installed into, imported by, or derived from another.
+It shares no interpreter, venv, constraints or bootstrap with the StableNew application environment (standard-GIL
+CPython 3.14, `constraints/windows-py314-cu130.txt`) or the managed ComfyUI runtime.
 
-It replaces the hand-qualified Forge environment used in PR-IMG-FORGE-100 with one that can be rebuilt from
-nothing and proven identical. It is the **product default** for new still-image work (`PR-IMG-FORGE-120`): when `webui_runtime_identity` is unset
-StableNew selects this runtime. `a1111_webui` remains a supported, explicit rollback (see Rollback).
+It can be rebuilt from nothing and proven identical. It is the **product default** for new still-image work: when
+`webui_runtime_identity` is unset StableNew selects this runtime. `a1111_webui` remains a supported, explicit rollback (see Rollback).
 
 An external Forge or A1111 install is **not** covered here and is never adopted, upgraded, modified or
 stopped by this tooling. `WebUIProcessManager` remains the only lifecycle authority for both
@@ -27,8 +25,7 @@ stopped by this tooling. `WebUIProcessManager` remains the only lifecycle author
 - `stablenew-adetailer-local`: StableNew's own companion extension, copied from
   `tools/forge_extensions/stablenew-adetailer-local` in this repository and pinned by the sha256 of each
   file (`extensions.stablenew_owned` in the contract; CRLF is folded to LF before hashing). It adds the
-  localized ADetailer route that newly compiled ADetailer jobs require and changes nothing in ADetailer-Neo. It
-  is never fetched from a network.
+  localized ADetailer route that newly compiled ADetailer jobs require and changes nothing in ADetailer-Neo. It is never fetched.
 - Official standard-GIL CPython 3.13.x (accepted 3.13.16), JIT off. Torch `2.13.0+cu130`, torchvision
   `0.28.0+cu130`, CUDA 13.0.
 - Loopback only (`127.0.0.1`). Default port `7871`.
@@ -79,8 +76,7 @@ The helper:
 5. writes the StableNew-owned `data/config.json` (BOM-less UTF-8, declaring only `VERSION_UID`,
    `disabled_extensions: []` and `ad_extra_models_dir: ""`). `VERSION_UID` (`PY313` for the pinned revision) is
    Forge's own compatibility marker: a `config.json` without it makes Forge print a "clean reinstall" alert and
-   wait for Enter, which `WebUIProcessManager` cannot answer, so the unattended launch dies before it binds a
-   port;
+   wait for Enter, so the unattended launch dies before it binds a port;
 6. copies **only** `face_yolov8n.pt` and `hand_yolov8n.pt` from `-DetectorSourceDir`, after validating each
    SHA256. The source files are never modified or deleted. No detector or model is ever downloaded, and no
    MediaPipe model is installed;
@@ -93,12 +89,10 @@ Forge, ComfyUI, the StableNew application environment or any process.
 
 ### Ownership
 
-The moment the helper creates the install directory — before any fetch, venv or `pip` step — it writes
-`.stablenew-managed-forge.json` (status `installing`, updated to `verified` only after the checks pass). A failed
-or interrupted build therefore always leaves a marked directory that `-Recreate` can rebuild. A directory that
-already exists **without** the marker is never modified, adopted, recreated or deleted, with or without
-`-Recreate`; move it aside or choose another `-InstallRoot`. `-Recreate` rebuilds only a directory this tooling
-created and marked. `-CheckOnly` is strictly read-only.
+The helper writes `.stablenew-managed-forge.json` as soon as it creates the install directory (status `installing`,
+`verified` only after the checks pass), so `-Recreate` can rebuild a failed or interrupted build. A directory that
+already exists **without** the marker is never modified, adopted, recreated or deleted, even with `-Recreate`;
+move it aside or choose another `-InstallRoot`. `-CheckOnly` is strictly read-only.
 
 ## Add or refresh the companion extension on an existing install
 
@@ -112,9 +106,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap_managed_forge_windo
   -SyncOwnedExtensions -ModelReferenceHome "C:\Path\to\stable-diffusion-webui"
 ```
 
-This copies only the companion's declared files, installs no package, fetches nothing and then runs the
-verifier. It refuses a directory without the ownership marker. Forge loads the extension the next time it
-starts. Use the same command after a StableNew update that changes the companion.
+This copies only the companion's declared files, installs and fetches nothing else, then runs the verifier. It refuses
+a directory without the ownership marker. Forge loads the extension at its next start. Use the same command after a StableNew update that changes the companion.
+
+### Request guard
+
+With the companion's `stablenew_request_guard.py`, Forge answers only its own page and StableNew (checks on `Host`,
+`Origin` and `Sec-Fetch-Site`; a refusal is a 403 with `X-StableNew-Request-Guard`). If the guard cannot start, Forge
+refuses every request. Forge's page can no longer install, update or switch extensions. StableNew checks the guard
+at each READY and warns in the log and status line when it is off.
 
 ## Verify (drift detection)
 
