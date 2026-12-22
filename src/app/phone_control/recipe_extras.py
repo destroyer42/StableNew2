@@ -9,6 +9,7 @@ the PC editor's (``RecipeExtras``, ``RecipeFit``). No path crosses: a LoRA is na
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,7 @@ FEATURE = "recipe_extras"
 _LINE_MAX = 200
 _WHY_MAX = 1000
 _LORA_NAMES_MAX = 1000
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _EXTRAS_KEYS = ("positive", "negative", "loras")
 
 
@@ -56,6 +58,16 @@ def _line(text: str) -> str:
     return text if len(text) <= _LINE_MAX else text[: _LINE_MAX - 1] + "…"
 
 
+def _sendable(extras: RecipeExtras) -> bool:
+    """Whether the phone's contract holds these: a hand-written file may name a LoRA by its path."""
+
+    names = [name for name, _strength in extras.loras]
+    return not (
+        any(len(name) > 200 or "/" in name or "\\" in name for name in names)
+        or _CONTROL.search("".join((extras.positive, extras.negative, *names)))
+    )
+
+
 def is_favorite(service: Any, profile: GenerationProfile) -> bool:
     used = service.recipe_in_use(profile.model.display_name)
     return used is not None and used.profile_id == profile.profile_id
@@ -72,6 +84,9 @@ def section_body(service: Any, fit: RecipeFit, on: bool) -> Section:
     size = 200
     for profile in service.store.list_latest(KIND_CUSTOM):
         model = profile.model.display_name
+        if not _sendable(profile.extras):
+            truncated = True  # edited on the PC only
+            continue
         entry: dict[str, Any] = {}
         names: list[str] = []
         if model not in places:
@@ -127,14 +142,16 @@ class RecipeExtrasHandler(ControlHandler):
                 profiles = _profiles(context)
             except ActionRefused:
                 return None
-            return profiles.service.store.state.changes, bool(profiles.recipe_extras_enabled)
+            store = profiles.service.store
+            # A new favorite writes no revision, so it does not count as one of the store's changes.
+            return store.state.changes, store.favorites(), bool(profiles.recipe_extras_enabled)
 
         def build() -> tuple[Section, ...]:
             built[0] = state()
             if built[0] is None:
                 return ()
             try:
-                return (section_body(_profiles(context).service, self._fit, built[0][1]),)
+                return (section_body(_profiles(context).service, self._fit, built[0][2]),)
             except RecipeExtrasError:
                 return ()  # the LoRA folder cannot be read now
 

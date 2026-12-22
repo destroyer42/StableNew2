@@ -47,7 +47,7 @@ from src.controller.pipeline_controller_services.state_batch_settings import (
 )
 from src.controller.ports.default_runtime_ports import DefaultImageRuntimePorts
 from src.controller.ports.runtime_ports import ImageRuntimePorts
-from src.controller.recipe_extras_service import build_with_recipes
+from src.controller.recipe_extras_service import build_with_recipes, preview_failed
 from src.controller.runtime_state import CancellationError, GUIState, PipelineState
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.controller.webui_connection_controller import (
@@ -433,8 +433,7 @@ class PipelineController(CorePipelineController):
                 pack_entry_count=pack_entry_count,
                 error=str(exc),
             )
-            _logger.exception("Failed to build preview jobs")
-            return []
+            return preview_failed(request, exc)
 
     def get_preview_jobs(self) -> list[NormalizedJobRecord]:
         """Return normalized jobs derived from the current GUI state for preview panels."""

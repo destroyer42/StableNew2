@@ -141,7 +141,8 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
     return Object.fromEntries([...kept, ...now]);
   };
   const opened = JSON.stringify(read());
-  const dirty = () => tidy(name.value) !== recipe?.name || JSON.stringify(read()) !== opened || place.childNodes.length > 0;
+  const formChanged = () => tidy(name.value) !== recipe?.name || JSON.stringify(read()) !== opened;
+  const dirty = () => formChanged() || place.childNodes.length > 0 || Boolean(extras?.changed());
   const taken = (named, except) =>
     allRecipes().some(
       (other) =>
@@ -171,6 +172,7 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
     if (!named || /[\\/]/.test(named)) error.textContent = "Give it a name (no / or \\).";
     else if (taken(named, editing ? recipe.id : undefined)) error.textContent = "A recipe of that name exists. Open it to edit it, or choose another name.";
     else if (!Object.keys(values).length) error.textContent = "Fill at least one field.";
+    else if (extras?.changed()) error.textContent = "Save the added text and LoRAs below first, or put them back.";
     else error.textContent = "";
     if (error.textContent) return;
     submit(place, {
@@ -244,6 +246,14 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
     );
   };
 
+  // Either save draws this screen again, so the one waits for the other's unsaved changes.
+  const extras = editing
+    ? extrasPart(recipe, {
+        blocked: () => (formChanged() ? "Save the recipe's changes above first, or put them back." : ""),
+        saving: (now) => (settled = now),
+      })
+    : null;
+
   const body = el("div", { class: "recipe-editor" });
   body.append(
     ...[
@@ -264,7 +274,7 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
           ])
         : null,
       place,
-      editing ? extrasPart(recipe, (now) => void arrive(body, { name: recipe.name, recipe: now })) : null,
+      extras?.node,
       editing ? el("p", { class: "muted", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }) : null,
     ].filter(Boolean),
   );

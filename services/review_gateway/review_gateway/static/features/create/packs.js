@@ -278,7 +278,7 @@ function paramsOf(state, adjust, meta) {
   if (meta && slots.length) params.row_slots = slots;
   const units = unitsParam(rows, state.units);
   if (units.length) params.row_units = units;
-  if (section("recipe_extras")?.body && state.extras !== undefined) params.recipe_extras = state.extras;
+  if (section("recipe_extras")?.body && state.extrasShown !== undefined) params.recipe_extras = state.extrasShown;
   const settings = adjust ? adjust.read() : {};
   if (Object.keys(settings).length) Object.assign(params, { settings, settings_version: adjust.version });
   const runs = settings.loop_count;
@@ -321,10 +321,9 @@ function extrasSwitch(state) {
   const known = section("recipe_extras")?.body;
   if (!known) return null;
   const box = el("input", { type: "checkbox", hook: "create.extras" });
-  state.extras = state.extras ?? known.on;
-  box.checked = state.extras;
-  box.addEventListener("change", () => (state.extras = box.checked));
-  return el("label", { class: "check" }, [box, el("span", { text: "Add the model recipe's text and LoRAs" })]);
+  box.checked = state.extrasShown = state.extras ?? known.on; // what is on screen is what is sent
+  box.addEventListener("change", () => (state.extras = state.extrasShown = box.checked));
+  return el("label", { class: "setting" }, [el("span", { class: "setting-name", text: "Add the model recipe's text and LoRAs" }), box]);
 }
 
 function draw(pack, rows, state, away) {

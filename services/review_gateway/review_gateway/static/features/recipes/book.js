@@ -70,9 +70,14 @@ export const sameName = (one, other) => folded(one) === folded(other);
 // forms' Recipes lists are drawn again on. Nothing waits for it.
 const FOLLOW_MS = 2500;
 const FOLLOW_TRIES = 16; // 40 s: an older PC sends its recipes at most every 30 s
+export const extrasShown = (result) => {
+  const held = section("recipe_extras")?.body?.recipes?.[result.recipe.id];
+  return Boolean(held && held.revision >= result.recipe.revision && held.favorite === result.favorite);
+};
 const showsResult = (control, result) => {
   const id = result?.recipe?.id;
   if (!id) return true;
+  if (control === "recipe_extras" && !extrasShown(result)) return false; // a favorite changes no revision
   const found = recipeById(id);
   return control === "recipe_delete" ? !found : Boolean(found && found.revision >= result.recipe.revision);
 };

@@ -153,7 +153,7 @@ export async function showRecipe(params, view) {
     el("p", { text: `Fills: ${recipe.applies.map((target) => FORMS[target] || target).join(", ")}.` }),
     ...values.map(([key]) => el("p", { class: "recipe-value", text: valuesLine(recipe.target, { [key]: recipe.values[key] }) })),
     values.length ? null : el("p", { class: "muted", text: "It holds no settings." }),
-    may ? extrasPart(recipe, () => {}) : null,
+    may ? extrasPart(recipe)?.node : null,
     el("p", { class: "muted", text: `Revision ${recipe.revision}${recipe.updated_at ? `, saved ${recipe.updated_at.slice(0, 10)}` : ""}.` }),
     may
       ? el("div", { class: "tools" }, [

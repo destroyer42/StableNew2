@@ -5,10 +5,13 @@
 import { section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { checkButton } from "../../core/flow.js";
-import { askPc } from "./book.js";
+import { route } from "../../core/router.js";
+import { askPc, extrasShown, sync } from "./book.js";
 
 const MAX_LORAS = 10;
 const MAX_TEXT = 4000;
+const LOOK_MS = 500;
+const LOOKS = 90; // 45 s
 const tidy = (value) => value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
 
 function words(label, value) {
@@ -17,13 +20,26 @@ function words(label, value) {
   return { input, node: el("div", { class: "setting" }, [el("span", { class: "setting-name", text: label }), input]) };
 }
 
-// ``saved(recipe)`` is called with the recipe's id and new revision once the PC has it. Null when there is nothing to show.
-export function extrasPart(recipe, saved) {
+// After a save, the recipe's screen again once the PC's list shows what was written (book.js asks for it).
+async function redraw(place, result) {
+  place.replaceChildren(el("p", { class: "muted", role: "status", text: "Saved. The PC's list updates shortly." }));
+  for (let looked = 0; looked < LOOKS && place.isConnected; looked += 1) {
+    if (extrasShown(result)) return route();
+    await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
+  }
+}
+
+// ``blocked()`` says why nothing can be saved now ("" when it can); ``saving(now)`` is told when a save is on its way.
+// The part's ``node``, and ``changed()``: whether it holds unsaved edits. Null when there is nothing to show.
+export function extrasPart(recipe, { blocked = () => "", saving = () => {} } = {}) {
   const body = section("recipe_extras")?.body;
   if (!body || recipe.kind !== "image") return null;
   const title = el("h3", { text: "Added text and LoRAs" });
   const held = body.recipes[recipe.id];
-  if (!held) return el("section", { class: "recipe-extras" }, [title, el("p", { class: "muted", text: "Not on this phone. Change these on the PC." })]);
+  if (!held) {
+    const text = "Not on this phone. Change these on the PC.";
+    return { node: el("section", { class: "recipe-extras" }, [title, el("p", { class: "muted", text })]), changed: () => false };
+  }
   const model = body.models[held.model];
   const place = el("div", { class: "recipe-ask" });
   const problem = el("p", { class: "error", role: "alert" });
@@ -64,29 +80,45 @@ export function extrasPart(recipe, saved) {
   }
   draw();
 
-  const ask = (params, confirmText) =>
+  const read = () => ({ positive: tidy(positive.input.value), negative: tidy(negative.input.value), loras: picked.filter((lora) => lora.name) });
+  const opened = JSON.stringify(read());
+  const changed = () => JSON.stringify(read()) !== opened;
+  const ask = (params, confirmText) => {
+    problem.textContent = blocked();
+    if (problem.textContent) return;
     askPc(place, {
       control: "recipe_extras",
       target: { recipe: recipe.id },
       params: { revision: held.revision, ...params },
       confirmText,
-      done: (result) => {
-        place.replaceChildren(el("p", { class: "muted", role: "status", text: "Saved. The PC's list updates shortly." }));
-        saved(result.recipe);
+      confirming: () => saving(true),
+      refused: (code) => {
+        saving(false);
+        if (code !== "settings_stale") return null;
+        const load = async () => {
+          await sync(true);
+          route();
+        };
+        return [el("button", { type: "button", class: "grow", text: "Load theirs", onclick: load })];
       },
+      done: (result) => void redraw(place, result),
     });
+  };
   const send = () => {
-    const loras = picked.filter((lora) => lora.name);
-    problem.textContent = loras.some((lora) => !Number.isFinite(lora.strength) || Math.abs(lora.strength) > 5) ? "A LoRA's strength is a number from -5 to 5." : "";
+    const found = read();
+    problem.textContent = found.loras.some((lora) => !Number.isFinite(lora.strength) || Math.abs(lora.strength) > 5) ? "A LoRA's strength is a number from -5 to 5." : "";
     if (problem.textContent) return;
-    ask({ positive: tidy(positive.input.value), negative: tidy(negative.input.value), loras }, "Save text and LoRAs");
+    ask(found, "Save text and LoRAs");
   };
   const favorite = el("button", {
     type: "button",
     text: held.favorite ? "Stop using as favorite" : "Make it the favorite",
-    onclick: () => ask({ favorite: !held.favorite }, held.favorite ? "Stop using as favorite" : "Make it the favorite"),
+    onclick: () => {
+      if (changed()) problem.textContent = "Save the text and LoRAs first, or put them back.";
+      else ask({ favorite: !held.favorite }, held.favorite ? "Stop using as favorite" : "Make it the favorite");
+    },
   });
-  return el(
+  const node = el(
     "section",
     { class: "recipe-extras" },
     [
@@ -109,4 +141,5 @@ export function extrasPart(recipe, saved) {
       place,
     ].filter(Boolean),
   );
+  return { node, changed };
 }
