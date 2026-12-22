@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from src.utils.forge_companion_check import stale_companion_warning
 from src.utils.thread_registry import get_thread_registry
 
 
@@ -24,6 +25,7 @@ class ApplicationRuntimeCoordinator:
         self._webui_connection_controller = webui_connection_controller
         self._logger = logger or logging.getLogger(__name__)
         self._gui_ready = False
+        self._companion_checked = False
         self._spawn = spawn or self._spawn_tracked
 
     def sync_queue_state(self, *, app_state: Any, job_service: Any) -> None:
@@ -63,7 +65,22 @@ class ApplicationRuntimeCoordinator:
         except RuntimeError:  # the app is closing; nothing left to start
             self._logger.debug("Deferred autostart skipped: the app is shutting down")
 
-    def on_webui_ready(self) -> None:
+    def _check_forge_companion_once(self, app: Any) -> None:
+        """One warning per start for an old installed face-repair add-on; the file reads run off the UI thread."""
+
+        if app is None or self._companion_checked:
+            return
+        self._companion_checked = True
+
+        def show(warning: str | None) -> None:  # delivered on the UI thread
+            if warning:
+                app._append_log(f"[webui] {warning}")
+                app._update_status(warning)
+
+        app._background_tasks.submit("webui:companion-check", stale_companion_warning, on_result=show)
+
+    def on_webui_ready(self, app: Any = None) -> None:
+        self._check_forge_companion_once(app)
         # BUG-FORGE-WAIT: READY is the trigger to release the startup WebUI hold. Otherwise only the queue worker asks,
         # and an idle PC has none: it said "Waiting for Forge" until a job came. The proof does network I/O.
         check = getattr(self._job_controller, "check_webui_hold", None)

@@ -164,7 +164,6 @@ from src.utils.error_envelope_v2 import (
     serialize_envelope,
 )
 from src.utils.file_io import load_image_to_base64, read_prompt_pack
-from src.utils.forge_companion_check import stale_companion_warning
 from src.utils.prompt_packs import PromptPackInfo, discover_packs
 from src.utils.thread_registry import get_thread_registry
 
@@ -3288,10 +3287,7 @@ class AppController:
         self._ui_dispatch(self._on_webui_ready_on_ui_thread)
 
     def _on_webui_ready_on_ui_thread(self) -> None:
-        for reset in (
-            "clear_startup_probe_grace",
-            "clear_runtime_failure_state",
-        ):  # proven READY: drop stale state
+        for reset in ("clear_startup_probe_grace", "clear_runtime_failure_state"):  # proven READY: drop stale state
             try:
                 getattr(self._api_client, reset, lambda: None)()
             except Exception:
@@ -3310,21 +3306,7 @@ class AppController:
             purpose="Refresh WebUI resources after connection",
         )
         if self._application_runtime_coordinator is not None:
-            self._application_runtime_coordinator.on_webui_ready()
-        self._check_forge_companion_once()
-
-    def _check_forge_companion_once(self) -> None:
-        if getattr(self, "_forge_companion_checked", False):
-            return
-        self._forge_companion_checked = True
-        self._background_tasks.submit(
-            "webui:companion-check", stale_companion_warning, on_result=self._show_companion_warning
-        )
-
-    def _show_companion_warning(self, warning: str | None) -> None:
-        if warning:
-            self._append_log(f"[webui] {warning}")
-            self._update_status(warning)
+            self._application_runtime_coordinator.on_webui_ready(self)
 
     def _normalize_resource_map(self, payload: dict[str, Any]) -> dict[str, list[Any]]:
         return normalize_resource_map(payload)

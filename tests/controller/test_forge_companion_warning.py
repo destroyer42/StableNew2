@@ -7,7 +7,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from src.controller.app_controller import AppController
+from src.controller.app_controller_services.application_runtime_coordinator import (
+    ApplicationRuntimeCoordinator,
+)
 from src.utils.forge_companion_check import stale_companion_warning
 from src.utils.managed_forge_runtime import DEFAULT_MANIFEST
 
@@ -50,15 +52,16 @@ def test_no_installed_copy_is_silent(tmp_path: Path) -> None:
 
 
 def test_the_check_runs_once_and_shows_in_the_status_bar() -> None:
-    controller = AppController.__new__(AppController)
-    controller._background_tasks = Mock()
-    controller._check_forge_companion_once()
-    controller._check_forge_companion_once()
-    controller._background_tasks.submit.assert_called_once()
+    app = Mock()
+    coordinator = ApplicationRuntimeCoordinator(
+        job_controller=None, webui_connection_controller=None, spawn=Mock()
+    )
+    coordinator.on_webui_ready(app)
+    coordinator.on_webui_ready(app)
+    app._background_tasks.submit.assert_called_once()
 
-    controller._append_log = Mock()
-    controller._update_status = Mock()
-    controller._show_companion_warning(None)
-    controller._update_status.assert_not_called()
-    controller._show_companion_warning("old add-on")
-    controller._update_status.assert_called_once_with("old add-on")
+    show = app._background_tasks.submit.call_args.kwargs["on_result"]
+    show(None)
+    app._update_status.assert_not_called()
+    show("old add-on")
+    app._update_status.assert_called_once_with("old add-on")

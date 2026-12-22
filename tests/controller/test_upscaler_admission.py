@@ -11,6 +11,9 @@ from src.controller.pipeline_controller import PipelineController
 from src.controller.pipeline_controller_services.upscaler_admission import (
     missing_upscaler_message,
 )
+from src.controller.pipeline_controller_services.queue_submission_service import (
+    QueueSubmissionService,
+)
 
 _INSTALLED = ("Lanczos", "Nearest", "4xUltrasharp_4xUltrasharpV10", "ESRGAN_4x")
 
@@ -77,11 +80,14 @@ def test_work_that_does_not_run_on_forge_is_left_alone() -> None:
 
 
 def test_the_queue_path_refuses_before_submitting() -> None:
+    job_service = Mock()
     controller = PipelineController.__new__(PipelineController)
     controller._app_state = _state(*_INSTALLED)
-    controller._get_queue_submission_service = Mock()
+    controller._get_queue_submission_service = lambda: QueueSubmissionService(
+        job_service=job_service
+    )
 
     with pytest.raises(ValueError, match="not installed"):
         controller._submit_normalized_jobs([_record(("upscale", {"upscaler": "Missing"}))])
 
-    controller._get_queue_submission_service.assert_not_called()
+    job_service.submit_njrs.assert_not_called()
