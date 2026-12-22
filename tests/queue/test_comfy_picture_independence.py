@@ -1,0 +1,236 @@
+"""COMFY-HANDOFF: a ComfyUI (or Diffusers) picture never waits for the WebUI, starts it, or counts as its outage."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+from unittest.mock import Mock
+
+import pytest
+
+from src.controller.pipeline_controller import PipelineController
+from src.controller.pipeline_controller_services.preview_admission import PreviewSupersededError
+from src.controller.webui_connection_controller import WebUIConnectionState
+from src.gui.app_state_v2 import AppStateV2
+from src.image_backends import build_default_image_backend_registry
+from src.image_backends.image_backend_types import RUNTIME_FAMILY_WEBUI
+from src.queue.backend_dependency import BackendDependency, classify_job
+from src.queue.dispatch_evidence import assess_dispatch
+from src.queue.gpu_loss_assessment import facts_from_failure, needs_host_evidence
+from src.queue.job_model import Job, JobStatus
+from src.queue.video_backend_failure import runs_comfy_video, video_backend_fault
+from tests.helpers.njr_factory import make_pipeline_njr, make_queue_job, make_stage_config
+from tests.queue.test_webui_outage_containment_171 import (
+    CONNECTION,
+    Stack,
+    comfy,
+    failed,
+    settle,
+    wait_for,
+)
+
+
+def picture(job_id: str, backend_id: str | None = "comfyui", **overrides: Any) -> Job:
+    options = {"image": {"backend_id": backend_id}} if backend_id is not None else {}
+    return make_queue_job(job_id, backend_options=options, **overrides)
+
+
+@pytest.fixture
+def make_stack(tmp_path: Path):
+    stacks: list[Stack] = []
+
+    def factory(*args: Any, **kwargs: Any) -> Stack:
+        stacks.append(Stack(tmp_path, *args, **kwargs))
+        return stacks[-1]
+
+    yield factory
+    for stack in stacks:
+        stack.close()
+
+
+class Handoff:
+    """A runtime handoff that records every look at, or start of, the WebUI."""
+
+    def __init__(self) -> None:
+        self.touched: list[str] = []
+
+    def __getattr__(self, name: str) -> Any:
+        def call(*_args: Any, **_kwargs: Any) -> Any:
+            self.touched.append(name)
+            raise AssertionError(f"the WebUI handoff was asked: {name}")
+
+        return call
+
+
+# -- classification --------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("backend_id", "expected"),
+    [
+        ("comfyui", BackendDependency.INDEPENDENT_IMAGE),
+        ("diffusers", BackendDependency.INDEPENDENT_IMAGE),
+        ("forge_webui", BackendDependency.REQUIRES_WEBUI),
+        ("a1111_webui", BackendDependency.REQUIRES_WEBUI),
+        ("", BackendDependency.REQUIRES_WEBUI),
+        (None, BackendDependency.REQUIRES_WEBUI),
+        ("somewhere_else", BackendDependency.UNRESOLVED),
+    ],
+)
+def test_the_frozen_id_decides_for_a_live_and_for_a_persisted_job(backend_id, expected) -> None:
+    job = picture("p", backend_id)
+    restored = Job(job_id="p", snapshot=job.snapshot)  # no record object: only the saved snapshot
+    for each in (job, restored):
+        assessment = classify_job(each)
+        assert assessment.dependency is expected
+        assert assessment.held_by_webui_outage is (expected is not BackendDependency.INDEPENDENT_IMAGE)
+        assert assessment.held_by_gpu_loss and not assessment.gpu_free
+    if not backend_id:
+        assert classify_job(job).webui_backend_id == "a1111_webui"
+
+
+def test_a_stage_the_backend_cannot_run_stays_held() -> None:
+    job = picture(
+        "p", stage_chain=[make_stage_config("txt2img"), make_stage_config("adetailer")]
+    )
+    assert classify_job(job).dependency is BackendDependency.UNRESOLVED
+
+
+def test_independence_matches_the_registered_backends() -> None:
+    registry = build_default_image_backend_registry()
+    for backend_id in registry.list_backend_ids():
+        capabilities = registry.get(backend_id).capabilities
+        chain = [make_stage_config(stage) for stage in capabilities.stage_types]
+        independent = not classify_job(picture("p", backend_id, stage_chain=chain)).held_by_webui_outage
+        assert independent is (capabilities.runtime_family != RUNTIME_FAMILY_WEBUI), backend_id
+
+
+# -- a picture is not a clip, but a lost GPU still counts ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["ComfyLaunchFailed", "EndpointUnavailable"])
+def test_a_comfy_backend_fault_under_a_picture_asks_the_gpu_but_not_the_video_hold(name) -> None:
+    result = failed(exception_type=name)
+    job = picture("p")
+    assert not runs_comfy_video(job) and video_backend_fault(job, result=result) is None
+    facts = facts_from_failure(job, result=result)
+    assert facts.gpu_dependent and facts.backend_failed and needs_host_evidence(facts)
+    assert facts_from_failure(comfy("v"), result=result).backend_failed
+    assert not facts_from_failure(picture("f", "forge_webui"), result=result).backend_failed
+
+
+def test_webui_shaped_evidence_on_a_comfy_picture_is_not_a_webui_failure() -> None:
+    assessment, runs_webui = assess_dispatch(picture("p"), result=failed(**CONNECTION))
+    assert not runs_webui and not assessment.suspects_outage and not assessment.safe_to_requeue
+
+
+# -- the queue -------------------------------------------------------------------------------------------------------
+
+
+def test_a_comfy_only_queue_runs_from_a_cold_start_without_touching_the_webui(make_stack) -> None:
+    stack = make_stack(startup_gate=True)
+    handoff = Handoff()
+    stack.coordinator.enable_runtime_handoff(handoff)
+    stack.submit(picture("c1"), picture("c2"), picture("d1", "diffusers"))
+    stack.start()
+    wait_for(lambda: len(stack.calls) == 3)
+    assert stack.calls == ["c1", "c2", "d1"]
+    assert handoff.touched == []
+
+
+def test_a_failed_comfy_picture_opens_no_webui_outage(make_stack) -> None:
+    stack = make_stack(lambda job: failed(**CONNECTION))
+    stack.submit(picture("c1"), picture("c2"))
+    stack.start()
+    wait_for(lambda: len(stack.calls) == 2)
+    wait_for(lambda: stack.queue.dispatch_summary()["queued"] == 0)
+    settle(0.1)
+    assert not stack.queue.is_webui_held()
+    assert stack.backend.probes == 0  # not even a look at the WebUI
+    assert stack.coordinator.snapshot()["recent_incidents"] == []
+    assert stack.statuses() == {"c1": "failed", "c2": "failed"}
+
+
+def test_a_mixed_queue_runs_the_comfy_pictures_while_the_forge_pictures_wait(make_stack) -> None:
+    stack = make_stack(startup_gate=True)
+    stack.submit(
+        picture("f1", "forge_webui"), picture("c1"), picture("f2", "forge_webui"), picture("c2")
+    )
+    stack.start()
+    wait_for(lambda: len(stack.calls) == 2)
+    settle(0.1)
+    assert stack.calls == ["c1", "c2"]
+    assert stack.queued_order() == ["f1", "f2"]
+    assert stack.status("f1") is JobStatus.QUEUED
+
+    stack.backend.up = True
+    wait_for(lambda: len(stack.calls) == 4)
+    assert stack.calls == ["c1", "c2", "f1", "f2"]
+
+
+def test_a_gpu_loss_still_holds_a_comfy_picture(make_stack) -> None:
+    stack = make_stack()
+    stack.submit(picture("c1"))
+    stack.queue.quarantine_gpu_dispatch({"evidence_class": "confirmed_device_loss"})
+    assert stack.queue.claim_next_job() is None
+    assert stack.queue.is_job_held_by_gpu_loss("c1") and not stack.queue.is_job_held_by_webui("c1")
+
+
+# -- the Run button --------------------------------------------------------------------------------------------------
+
+
+def controller_with(*backend_ids: str, preview: bool = True) -> tuple[PipelineController, Any]:
+    records = [
+        make_pipeline_njr(job_id=f"j{i}", backend_options={"image": {"backend_id": backend_id}})
+        for i, backend_id in enumerate(backend_ids)
+    ]
+    controller = PipelineController()
+    controller._app_state = AppStateV2()
+    if preview:
+        controller._app_state.set_preview_jobs(records)
+    controller._webui_connection = Mock()
+    controller._webui_connection.ensure_connected.return_value = WebUIConnectionState.ERROR
+    controller.get_preview_jobs = Mock(return_value=records)
+    controller.submit_preview_jobs_to_queue = Mock(return_value=len(records))
+    return controller, records
+
+
+@pytest.mark.parametrize("entry", ["start_pipeline", "start_pipeline_v2"])
+def test_a_comfy_only_run_is_submitted_with_the_webui_down(entry) -> None:
+    controller, records = controller_with("comfyui", "comfyui")
+    assert getattr(controller, entry)() is True
+    controller._webui_connection.ensure_connected.assert_not_called()
+    assert controller.submit_preview_jobs_to_queue.call_args.kwargs["records"] == records
+    controller.get_preview_jobs.assert_not_called()
+
+
+def test_without_a_preview_the_draft_is_compiled_once_and_those_records_are_submitted() -> None:
+    controller, records = controller_with("comfyui", preview=False)
+    assert controller.start_pipeline() is True
+    controller.get_preview_jobs.assert_called_once()
+    controller._webui_connection.ensure_connected.assert_not_called()
+    assert controller.submit_preview_jobs_to_queue.call_args.kwargs["records"] == records
+
+
+@pytest.mark.parametrize("ids", [(), ("forge_webui",), ("comfyui", "forge_webui"), ("unknown",)])
+def test_any_other_run_still_waits_for_the_webui(ids) -> None:
+    controller, _ = controller_with(*ids)
+    assert controller.ensure_run_submission_ready() is False
+    controller._webui_connection.ensure_connected.assert_called_once_with(autostart=True)
+    assert controller.start_pipeline() is False
+    controller.submit_preview_jobs_to_queue.assert_not_called()
+
+
+def test_a_draft_changed_during_the_compile_is_reported_and_not_submitted() -> None:
+    controller, records = controller_with("comfyui", preview=False)
+
+    def compile_while_the_draft_changes() -> list[Any]:
+        controller._app_state.invalidate_preview()
+        return records
+
+    controller.get_preview_jobs.side_effect = compile_while_the_draft_changes
+    errors: list[Exception] = []
+    assert controller.start_pipeline(on_error=errors.append) is False
+    assert isinstance(errors[0], PreviewSupersededError)
+    controller.submit_preview_jobs_to_queue.assert_not_called()
+    controller._webui_connection.ensure_connected.assert_not_called()

@@ -234,7 +234,7 @@ class JobQueue:
         return self._dispatch_fenced.is_set()
 
     def hold_webui_dispatch(self, *, reason: str, incident_id: str | None = None) -> bool:
-        """Stop claiming WebUI-dependent (and unresolved) work; independent video keeps flowing.
+        """Stop claiming WebUI-dependent (and unresolved) work; independent work (video, ComfyUI pictures) keeps flowing.
 
         Returns whether the hold was newly applied. The first reason/incident is kept while a hold is active. The hold
         is read and written under the lock that makes eligibility and the QUEUED -> RUNNING transition atomic.
@@ -300,7 +300,7 @@ class JobQueue:
     ) -> bool:
         """Stop new claims while runtime admission refuses work (POISON-HOLD); cancelling still works.
 
-        ``webui_only``: every cause concerns the WebUI, so jobs proven independent of it (video) still run.
+        ``webui_only``: every cause concerns the WebUI, so jobs proven independent of it (video, ComfyUI pictures) still run.
         ``until_restart``: no re-check proves it gone (GPU-LOSS-HOLD); only the named ``owner`` may release it. Returns
         whether the hold was newly applied; a later call only refreshes it. Applied under the claim lock.
         """
