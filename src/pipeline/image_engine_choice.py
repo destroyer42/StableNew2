@@ -250,7 +250,7 @@ def _comfy_refusal(record: NormalizedJobRecord) -> str | None:
         ComfyImageBackend().validate_njr_intent(
             record, [stage.stage_type for stage in record.stages if stage.enabled]
         )
-    except Exception as exc:  # noqa: BLE001 - any doubt means Forge; the reason is saved with the job
+    except (ValueError, RuntimeError, LookupError, OSError) as exc:  # a refusal, or a file it could not read
         logger.info("Automatic engine: ComfyUI cannot take the job: %s", exc)
         return str(exc) or type(exc).__name__
     return None
