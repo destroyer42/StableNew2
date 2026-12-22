@@ -22,10 +22,8 @@ The orchestrator asks Rob and quotes his answer in the child's prompt. A child n
 | VIDEO-05B | Downloading the SVI 2.0 Pro LoRAs for Wan 2.2 (MIT) |
 | VIDEO-05C | Going ahead after gate 2 (SVI Pro into the product) |
 | VIDEO-06B | Nothing new if RIFLEx is left out; stock nodes |
-| VIDEO-07B | Downloading MAGREF (about 16 GB fp8), and only after VIDEO-07A finds a licence he accepts |
 | VIDEO-08 | His TRAIN-0 gate (training is still held for assessment only) |
 | VIDEO-11 | The CAM-343 Fun Camera download (about 32 GB, already listed in CAM-343) |
-| VIDEO-13B | Downloading the RelayVSR weights |
 | Any default change | Making a winning arm the default is always a separate small PR that waits for Rob |
 
 ## Order and gates
@@ -201,19 +199,6 @@ Own node: uses VIDEO-05A's.
 Merge: wait for the owner's review.
 ```
 
-### VIDEO-07B. MAGREF identity screen (report item 7)
-
-```
-Work package VIDEO-07B: MAGREF as the start of a segment against today's start. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 3 to 5M cache read.
-Needs: VIDEO-02 (gate 1) and VIDEO-07A merged with a licence the owner accepted.
-Rob's yes: the MAGREF download, about 16 GB. Quote it here: <orchestrator pastes Rob's answer>.
-Design: the CONT-6 cases' first segments, scored with the CONT-6 face module (ident_score only sorts clips; the blind sitting is the identity verdict, never ident_score); arms today's start and MAGREF with the case's reference pictures. Timings and VRAM. One blind sitting: same person, and motion quality.
-Done looks like: a report and ratings, feeding gate 3.
-Risk: medium.
-Own node: no.
-Merge: no PR.
-```
-
 ### VIDEO-10B. Time-to-Move run (report item 10)
 
 ```
@@ -239,19 +224,6 @@ Done looks like: a harness PR under the standing rule, and a report with ratings
 Risk: medium: heavy offload on 12 GB.
 Own node: no.
 Merge: standing rule applies for the code.
-```
-
-### VIDEO-13B. Finishing run (report item 13)
-
-```
-Work package VIDEO-13B: RelayVSR against SeedVR2, FILM against RIFE, Deflicker on and off. Class: PC run. Model recommendation: Claude Code Sonnet 5.5, medium effort. Expected usage: about 3 to 5M cache read.
-Needs: VIDEO-02 (gate 1) and VIDEO-13A merged.
-Weights: downloaded and SHA-256 checked on 15 December on Rob's yes; no download is left to do.
-Design: first, one RelayVSR fit test at 1080p with tiling; if it runs out of memory, report that and run the rest without it. Six finished clips: upscale arms, interpolation arms, deflicker on and off. Wall time, peak VRAM, one blind sitting.
-Done looks like: a report and ratings, with a recommendation per option.
-Risk: low.
-Own node: no.
-Merge: no PR.
 ```
 
 ## Held, not written
