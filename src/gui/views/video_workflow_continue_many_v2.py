@@ -119,11 +119,16 @@ class ContinueManyDialog(tk.Toplevel):
         self.close_button = ttk.Button(buttons, text="Close", command=self.destroy)
         for button in (self.check_button, self.queue_button, self.close_button):
             button.pack(side="left", padx=(6, 0))
-            button.bind("<Return>", lambda _e, chosen=button: (chosen.invoke(), "break")[1])
+            button.bind("<Return>", self._on_button_return)
         self.bind("<Return>", lambda _e: self.check())
         self.bind("<Escape>", lambda _e: self.destroy())
         self.inputs[0].focus_set()
         self.check()
+
+    @staticmethod
+    def _on_button_return(event: tk.Event[Any]) -> str:
+        event.widget.invoke()
+        return "break"  # the window's own Return is Check
 
     def _work_runner(self) -> BackgroundWorkRunner:
         if self._runner is None:
