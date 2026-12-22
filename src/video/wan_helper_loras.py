@@ -218,7 +218,9 @@ def carry_helper_loras(spec: Any, record: Any) -> tuple[list[dict[str, Any]], st
     return slots, ""
 
 
-def check_sequence_helpers(plan: Mapping[str, Any], frozen: Any) -> None:
+def check_sequence_helpers(
+    plan: Mapping[str, Any], frozen: Any, key: str = "helper_loras", noun: str = "Helper LoRAs"
+) -> None:
     """A job holds one helper record, chained into every segment's graph (LIM-SEQ).
 
     The plan must have frozen that same record into every segment (``freeze_sequence_plan`` does, and refuses a
@@ -235,18 +237,18 @@ def check_sequence_helpers(plan: Mapping[str, Any], frozen: Any) -> None:
             plan.get("storyboard")
             and isinstance(segment, Mapping)
             and segment.get("driver")
-            and not segment.get("helper_loras")
+            and not segment.get(key)
         )
     ]
     wanted = [dict(slot) for slot in frozen or ()]
     carried = [
-        [dict(slot) for slot in segment.get("helper_loras") or ()]
+        [dict(slot) for slot in segment.get(key) or ()]
         for segment in segments
         if isinstance(segment, Mapping)
     ]
     if not segments or any(block != wanted for block in carried) or len(carried) != len(segments):
         raise ValueError(
-            "Helper LoRAs in a sequence are frozen into every segment when the plan is made, and this plan does "
+            f"{noun} in a sequence are frozen into every segment when the plan is made, and this plan does "
             "not carry them. Nothing was queued."
         )
 

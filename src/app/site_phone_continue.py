@@ -41,6 +41,7 @@ from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPo
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
 from src.pipeline.policy_warnings import PolicyWarning
 from src.video.handoff_frame import Handoff
+from src.video.ltx25_loras import carry_ltx_loras, ltx_lora_text
 from src.video.motion_intent import compose_prompt, frames_for_duration, length_policy
 from src.video.storyboard_import import resolve_published_clip
 from src.video.storyboard_root import StoryboardRootError, clip_last_frame
@@ -154,6 +155,8 @@ def carried_lines(
     helpers: Sequence[Mapping[str, Any]],
     dropped: str,
     replaced: frozenset[str] = frozenset(),
+    lora: Sequence[Mapping[str, Any]] = (),
+    lora_dropped: str = "",
 ) -> tuple[str, ...]:
     """The summary's lines saying what of the clip goes with the continuation, and what cannot."""
 
@@ -164,12 +167,15 @@ def carried_lines(
             "negative prompt" if clip.negative_prompt and "negative" not in replaced else "",
             f"length {length}" if length else "",
             f"helpers {clip_helpers.text(helpers)}" if helpers else "",
+            f"LoRA {ltx_lora_text(lora)}" if lora else "",
         )
         if part
     ]
     lines = [f"Carried from this clip: {', '.join(kept)}."] if kept else []
     if dropped:
         lines.append(f"Not carried: helpers {clip_helpers.text(clip.helper_record)}. {dropped}")
+    if lora_dropped:
+        lines.append(f"Not carried: LoRA {ltx_lora_text(clip.ltx_lora_record)}. {lora_dropped}")
     return tuple(lines)
 
 
@@ -324,6 +330,7 @@ def compile_continuation(
             negative_prompt=now.negative,
             seed=str(seed),
             frame_count=None if asked is None else asked.frames,
+            ltx_loras=clip.ltx_loras,  # the one the summary named: refused, not dropped, if its file went
             helper_loras=None if slots is None else tuple(slots),
             handoff=handoff,
             experimental_opt_in=clip.experimental,
@@ -350,6 +357,8 @@ def compile_continuation(
                 helpers=clip.helper_loras if slots is None else (),
                 dropped=clip.helpers_dropped if slots is None else "",
                 replaced=plan.replaced,
+                lora=clip.ltx_loras,
+                lora_dropped=clip.ltx_lora_dropped,
             ),
             *(() if slots is None else (f"Helpers: {clip_helpers.text(helpers)}.",)),
         ),
@@ -363,6 +372,7 @@ def compile_continuation(
             plan.prompt,
             plan.negative,
             clip_helpers.text(helpers),
+            *((str(clip.ltx_loras),) if clip.ltx_loras else ()),
             digest,
             handoff.pick,
             str(handoff.index),
@@ -517,7 +527,9 @@ def _from_frame(
         negative_prompt=plan.negative,
         motion_phrase=plan.motion,
         helper_loras=clip.helper_record if plan.helpers is None else plan.helpers,
+        **({"ltx_loras": clip.ltx_lora_record} if clip.ltx_lora_record else {}),
     )
+    lora, lora_dropped = carry_ltx_loras(spec, clip.ltx_lora_record)
     slots, changes, values = _chosen_helpers(plan, spec)
     helpers, dropped = (
         carry_helper_loras(spec, clip.helper_record) if slots is None else (slots, "")
@@ -546,6 +558,8 @@ def _from_frame(
                 helpers=helpers if slots is None else (),
                 dropped=dropped,
                 replaced=plan.replaced,
+                lora=lora,
+                lora_dropped=lora_dropped,
             ),
             *(() if slots is None else (f"Helpers: {clip_helpers.text(helpers)}.",)),
         ),
@@ -557,6 +571,7 @@ def _from_frame(
             plan.prompt,
             plan.negative,
             clip_helpers.text(helpers),
+            *((str(lora),) if lora else ()),
             frame_digest,
             handoff.pick,
             str(handoff.index),

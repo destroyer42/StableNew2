@@ -102,7 +102,7 @@ from src.video.finishing_controls import (
     controls_form_fields,
 )
 from src.video.handoff_frame import DEFAULT_PICK, PICK_AT, HandoffError
-from src.video.ltx25_loras import LTX_LORAS_KEY
+from src.video.ltx25_loras import LTX_LORAS_KEY, ltx_lora_slots
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     LengthPolicy,
@@ -682,6 +682,9 @@ def _rerun_clip(
                 SETTINGS_VERSION,
             )
             tweaked = replace(tweaked, helper_loras=tuple(helper_slots(helpers)))
+            # The parent's own LTX LoRA: one that is gone, changed or not taken is refused with the reason.
+            ltx = clip_ltx_lora.checked("rerun_clip", spec, parent.ltx_loras, SETTINGS_VERSION)
+            tweaked = replace(tweaked, ltx_loras=tuple(ltx_lora_slots(ltx)))
             if negative:
                 tweaked = replace(tweaked, negative_prompt=str(negative))
             driver = driver_rerun_plan(parent, tweaked.frame_count, verify=sha256_verifier)
@@ -740,6 +743,7 @@ def _rerun_clip(
             "same" if same else "" if chosen is None else str(chosen),
             digest,
             *((str(helpers),) if helpers else ()),
+            *(("ltx_lora", str(ltx)) if ltx else ()),
             *(("negative", str(negative)) if negative else ()),
         )
         clips.append(
@@ -762,6 +766,8 @@ def _rerun_clip(
         kept and "helpers" not in clips[0].shown and vary not in clip_helpers.VARIED_LABELS
     ):  # carried from the parent: say what runs
         tail.insert(0, f"Helpers: {clip_helpers.text(kept)}")
+    if lora := clips[0].record.config["video_workflow"].get(LTX_LORAS_KEY):
+        tail.insert(0, f"LoRA: {clip_ltx_lora.text(lora)}")
     return assemble(clips, vary, tail)
 
 

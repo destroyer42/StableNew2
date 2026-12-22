@@ -2330,6 +2330,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         effective_parts.extend(panel.summary() if panel is not None else [])
         helpers = getattr(self, "helper_loras_panel", None)
         effective_parts.extend(helpers.summary() if helpers is not None else [])
+        lora = getattr(self, "ltx_lora_panel", None)
+        effective_parts.extend(lora.summary() if lora is not None else [])
         if (
             not visible
             or visible.get("camera_intent", False)

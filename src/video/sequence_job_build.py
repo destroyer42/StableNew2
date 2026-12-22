@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from src.video.ltx25_loras import LTX_LORAS_KEY
 from src.video.sequence_admission import DRIVER_INTENT_KEYS, freeze_sequence_plan
 from src.video.sequence_plan import (
     STAGE_VIDEO_WORKFLOW,
@@ -123,6 +124,7 @@ def build_sequence_njr(
     # LIM-SEQ: the helper block is frozen into every segment by the plan, which names any segment whose engine takes
     # none; the form's own check (one segment's engine alone) would give a less useful answer, so it runs on the plan.
     helper_slots = form.pop(HELPER_LORAS_KEY, None)
+    ltx_lora_slots = form.pop(LTX_LORAS_KEY, None)  # likewise
     driver_form = dict(form)
     # VID-FRAME: smoothing applies to the assembled cut only, so it is frozen apart from a segment's own setting.
     form["cut_interpolation"] = form.pop("interpolation", None)
@@ -185,6 +187,7 @@ def build_sequence_njr(
         storyboard=storyboard,
         freeze_driver=_driver_freezer(njr_builder, driver_form),
         helper_slots=helper_slots,
+        ltx_lora_slots=ltx_lora_slots,
         identity=identity,
     )
     if check_plan is not None:
@@ -192,6 +195,8 @@ def build_sequence_njr(
     # STORY-MIX: a chain that starts with a driven shot has no helpers at the job's level; its later shots state theirs.
     if helper_slots and plan.segments[0].helper_loras is not None:
         form[HELPER_LORAS_KEY] = helper_slots
+    if ltx_lora_slots and plan.segments[0].ltx_loras is not None:
+        form[LTX_LORAS_KEY] = ltx_lora_slots
     return njr_builder.build_job(
         form,
         frozen,

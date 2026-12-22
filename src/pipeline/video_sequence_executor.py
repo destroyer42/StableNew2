@@ -139,6 +139,8 @@ ALLOWED_OVERRIDES: dict[str, frozenset[str]] = {
             "operator_controls",
             # LIM-SEQ: the pinned helper LoRA block a segment of a plan that froze one chains into its graph.
             "helper_loras",
+            # Likewise the LTX-2 LoRA.
+            "ltx_loras",
             # STORY-MIX: only a driven shot of a storyboard take sets these: it re-reads the storyboard's original picture.
             "source_preparation.prepared_image_path",
             "source_preparation.original_source_path",
@@ -225,6 +227,10 @@ def segment_overrides(
     elif any(item.helper_loras is not None for item in plan.segments):
         # STORY-MIX: a driven shot among helper shots states none, so it never inherits the job's record.
         overrides["helper_loras"] = None
+    if segment.ltx_loras is not None:
+        overrides["ltx_loras"] = _deep_copy(segment.ltx_loras)
+    elif any(item.ltx_loras is not None for item in plan.segments):
+        overrides["ltx_loras"] = None
     if plan.identity is not None and segment.driver is not None:
         overrides["source_preparation"] = {
             "prepared_image_path": str(plan.identity["path"]),

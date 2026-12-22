@@ -35,6 +35,7 @@ from typing import Any, Final
 
 from PIL import Image
 
+from src.video.ltx25_loras import accepts_ltx_loras, resolve_ltx_loras
 from src.video.sequence_plan import (
     ANCHOR_CARRY,
     ANCHOR_IMAGE_SUFFIXES,
@@ -424,6 +425,7 @@ def freeze_sequence_plan(
     storyboard: StoryboardPlanLink | None = None,
     freeze_driver: DriverFreezer | None = None,
     helper_slots: Any = None,
+    ltx_lora_slots: Any = None,
     identity: Mapping[str, Any] | None = None,
 ) -> SequencePlan:
     """Validate ``intent`` and return the plan the NJR freezes. Raises ``SequencePlanError`` for anything wrong.
@@ -481,6 +483,8 @@ def freeze_sequence_plan(
     errors: list[str] = []
     helper_block: tuple[Mapping[str, Any], ...] | None = None
     helpless: list[str] = []
+    lora_block: tuple[Mapping[str, Any], ...] | None = None
+    loraless: list[str] = []
     #: (label, spec) of every workflow segment, for the rules that hold once a plan has a driven segment.
     workflow_specs: list[tuple[str, Any]] = []
     for position, raw in enumerate(segment_intents):
@@ -577,6 +581,16 @@ def freeze_sequence_plan(
                     helpless.append(
                         f"{label} ({getattr(spec, 'display_name', None) or workflow_id} {workflow_version})"
                     )
+            if ltx_lora_slots and not (storyboard is not None and driver is not None):
+                if not accepts_ltx_loras(spec):
+                    loraless.append(
+                        f"{label} ({getattr(spec, 'display_name', None) or workflow_id} {workflow_version})"
+                    )
+                elif lora_block is None:
+                    try:
+                        lora_block = tuple(resolve_ltx_loras(spec, ltx_lora_slots) or ())
+                    except ValueError as wrong:
+                        raise SequencePlanError(str(wrong)) from wrong
         else:
             if raw.get("driver") is not None:
                 raise SequencePlanError(f"{label}: native SVD follows no driving video")
@@ -632,6 +646,9 @@ def freeze_sequence_plan(
                 helper_loras=helper_block
                 if helper_slots and not helpless and (storyboard is None or driver is None)
                 else None,
+                ltx_loras=lora_block
+                if ltx_lora_slots and not loraless and (storyboard is None or driver is None)
+                else None,
                 camera_join=strict_switch(raw.get("camera_join", False), name="camera_join"),
             )
         )
@@ -641,6 +658,14 @@ def freeze_sequence_plan(
             f"{'; '.join(helpless)}. Remove the helpers or pick a Wan2.2 A14B engine that takes them for those "
             "segments. Nothing was queued."
         )
+    if loraless:
+        errors.append(
+            "The LTX LoRA is used in every segment, and these run on an engine version that takes none: "
+            f"{'; '.join(loraless)}. Remove the LoRA or pick an LTX-2.5 engine that takes one for those segments. "
+            "Nothing was queued."
+        )
+    if ltx_lora_slots and stage != STAGE_VIDEO_WORKFLOW:
+        errors.append("An LTX LoRA applies to Comfy video workflows; native SVD takes none.")
     if helper_slots and stage != STAGE_VIDEO_WORKFLOW:
         errors.append("Helper LoRAs apply to Comfy video workflows; native SVD takes none.")
     if any(segment.driver is not None for segment in segments):

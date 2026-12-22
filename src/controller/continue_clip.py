@@ -31,6 +31,7 @@ from src.pipeline.njr_core_v26 import thaw_json
 from src.utils.image_metadata import extract_embedded_metadata, resolve_scene_prompt
 from src.video.clip_finishing import FINISHING_KEY, LOOP_OFF, ClipFinishError, normalize_finishing
 from src.video.handoff_frame import Handoff, choose
+from src.video.ltx25_loras import LTX_LORAS_KEY, carry_ltx_loras
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     LengthPolicy,
@@ -90,6 +91,10 @@ class ClipContinuation:
     helper_record: tuple[Mapping[str, Any], ...] = ()
     helper_loras: tuple[Mapping[str, Any], ...] = ()
     helpers_dropped: str = ""
+    #: Likewise the clip's frozen LTX-2 LoRA, what a continuation keeps of it, and why it keeps none.
+    ltx_lora_record: tuple[Mapping[str, Any], ...] = ()
+    ltx_loras: tuple[Mapping[str, Any], ...] = ()
+    ltx_lora_dropped: str = ""
     #: The clip's own length in seconds (``None`` when it records none), and whether the engine's limits moved it.
     seconds: float | None = None
     length_clamped: bool = False
@@ -299,6 +304,8 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
         frames_wanted, clamped = choice.frames, bool(choice.clamped)
     record = tuple(item for item in stage.get(HELPER_LORAS_KEY) or () if isinstance(item, Mapping))
     slots, dropped = carry_helper_loras(spec, record)
+    lora = tuple(item for item in stage.get(LTX_LORAS_KEY) or () if isinstance(item, Mapping))
+    lora_slots, lora_dropped = carry_ltx_loras(spec, lora)
     rate: int | float | None = (declared or {}).get("fps")
     if found is not None:
         rate = found[0].root.fps
@@ -324,6 +331,9 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
         helper_record=record,
         helper_loras=tuple(slots),
         helpers_dropped=dropped,
+        ltx_lora_record=lora,
+        ltx_loras=tuple(lora_slots),
+        ltx_lora_dropped=lora_dropped,
         seconds=seconds,
         length_clamped=clamped,
         fps=float(rate or own.get("fps") or stage.get("fps") or 0),
@@ -346,6 +356,7 @@ def continue_clip(
     experimental_opt_in: bool = False,
     motion_intent: Mapping[str, Any] | None = None,
     helper_loras: Sequence[Mapping[str, Any]] | None = None,
+    ltx_loras: Sequence[Mapping[str, Any]] | None = None,
     admit: Callable[[list[Any]], Sequence[str]] | None = None,
     smooth: bool = True,
     recipe: Mapping[str, Any] | None = None,
@@ -358,7 +369,7 @@ def continue_clip(
 
     ``prompt`` is the scene and ``motion_phrase`` what happens next; a caller keeping the clip's scene passes
     ``clip.prompt``. A blank ``seed`` draws a new one. A ``frame_count`` of ``None``, a blank ``negative_prompt`` and
-    ``helper_loras`` of ``None`` are the clip's own (an empty ``helper_loras`` asks for none). ``admit`` is the phone's
+    ``helper_loras`` or ``ltx_loras`` of ``None`` are the clip's own (an empty one asks for none). ``admit`` is the phone's
     admission (see :meth:`StoryboardSubmissionService.submit`).
     """
 
@@ -401,6 +412,7 @@ def continue_clip(
             experimental_opt_in=experimental_opt_in,
             frame_count=frame_count,
             motion_intent=motion_intent,
+            ltx_loras=clip.ltx_loras if ltx_loras is None else tuple(ltx_loras),
             helper_loras=helpers,  # () is an explicit none; only None leaves it to the root
             handoff=None if handoff is None else handoff.record(),
             smooth=smooth,
@@ -454,6 +466,8 @@ def branch_view(
         negative_prompt=take.negative_prompt,
         helper_loras=(),
         helpers_dropped="",
+        ltx_loras=(),
+        ltx_lora_dropped="",
         motion=motion,
     )
 
@@ -479,6 +493,8 @@ def branch_take(
 
     tree, take = branched_take(service, clip)
     clip = branch_view(service, clip, take)
+    if clip.ltx_lora_dropped:
+        raise ContinueRefused(f"This take used a LoRA that cannot be used now. {clip.ltx_lora_dropped}")
     own_length = clip.motion is None and clip.policy is not None and clip.frame_count
     index, _ = _branch_start(service, tree, take)
     phrase = " ".join(str(motion_phrase or "").split())
@@ -503,6 +519,7 @@ def branch_take(
             frame_count=(frame_count or clip.frame_count) if own_length else None,
             motion_intent=_said(clip, phrase or clip.motion_phrase, "branched"),
             helper_loras=clip.helper_loras,
+            ltx_loras=clip.ltx_loras,
         ),
         admit=admit,
     )

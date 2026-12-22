@@ -33,6 +33,7 @@ from src.controller.storyboard_submission_service import (
     ContinueRow,
     StoryboardSubmissionService,
 )
+from src.video.ltx25_loras import LTX_LORAS_KEY
 from src.video.sequence_plan import ROOT_PARENT
 from src.video.storyboard_mix import checked_shots
 from src.video.storyboard_motion import (
@@ -275,6 +276,7 @@ def preview_notes(
                 rows=(row,),
                 experimental_opt_in=True,  # the summary shows the warning; its Queue is the opt-in
                 helper_loras=helpers,
+                ltx_loras=clip.ltx_loras,
             )
             return service.preview(request).notes
         try:
@@ -303,7 +305,10 @@ def preview_notes(
         )
         _shots, notes = checked_shots(
             unsaved,
-            {HELPER_LORAS_KEY: helpers} if helpers else {},
+            {
+                **({HELPER_LORAS_KEY: helpers} if helpers else {}),
+                **({LTX_LORAS_KEY: clip.ltx_loras} if clip.ltx_loras else {}),
+            },
             root,
             lambda form: service.registry.get(
                 form["workflow_id"], form.get("workflow_version") or None
