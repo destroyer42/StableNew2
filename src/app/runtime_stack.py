@@ -397,10 +397,10 @@ def _gateway_batch_of_job(app: Any, identity: Any) -> Any:
 def _gateway_job_of_clip(app: Any) -> Any:
     """DATA-HOLES: the job that made a clip a phone decision is about (the repository when there is one)."""
 
-    from src.review.clip_job import clip_source_job
+    from src.review.clip_job import clip_decision_job
     from src.review.review_lineage import repository_of
 
-    return lambda path: clip_source_job(path, repository=repository_of(app))
+    return lambda path: clip_decision_job(path, repository=repository_of(app))
 
 
 def _gateway_take_marker(app: Any, root: Path) -> Any:
