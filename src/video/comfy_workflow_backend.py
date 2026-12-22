@@ -58,6 +58,7 @@ from src.video.comfy_progress import (
     prompt_progress,
 )
 from src.video.comfy_sequence_release import release_or_hold_for_sequence
+from src.video.comfy_stall import PromptStallWatch, prompt_stalled, prompt_state
 from src.video.comfy_warm_family import claim_key
 from src.video.container_metadata import write_video_container_metadata
 from src.video.depth_map_resolver import DepthMapResolver
@@ -120,7 +121,6 @@ from src.video.wan_helper_loras import (
     unlisted_helper_files,
     verified_record,
 )
-from src.video.comfy_stall import PromptStallWatch, prompt_stalled, prompt_state
 from src.video.workflow_asset_integrity import configured_asset_issues
 from src.video.workflow_catalog_wan_animate2 import is_cache_version
 from src.video.workflow_compiler import WorkflowCompiler
