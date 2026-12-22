@@ -76,7 +76,7 @@ def distilled_kind(model: str) -> str:
     """``lightning``, ``turbo``, ``hyper``, ``dmd`` or ``lcm`` when the file name says so as a word of its own, else ''."""
 
     stem = re.sub(r"\.(safetensors|ckpt|sft|gguf|pt|pth)\b.*$", "", str(model), flags=re.I)
-    words = [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", stem)]
+    words: list[str] = [str(w).lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", stem)]
     for index, word in enumerate(words):
         following = words[index + 1] if index + 1 < len(words) else ""
         if word in _DISTILLED and not (word == "hyper" and following.startswith("real")):
