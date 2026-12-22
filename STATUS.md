@@ -80,7 +80,7 @@ Numbers are kept because other documents cite them.
 - GPU device loss: resolved by PCIe Gen4 (2026-11-22); the quarantine stays in effect on recurrence. Tests, gates and CI stay hermetic. Physical runs need no per-plan go-ahead under the idle-GPU authority (2026-12-07): start only on an empty app queue, phone submissions first, never beside a live job.
   (`docs/runbooks/qual_system_840.md` section 2).
 - Character Training: hold lifted 2026-12-11 for assessment; TRAIN-0 is the current step and it still cannot train. LoRA consumption stays supported.
-- Forge-vs-Comfy still-image qualification is incomplete: the Klein text-to-image parity sitting was the same on 8 of 8 (rated 2026-12-21, `docs/roadmap/ROADMAP.md` KLEIN-COMFY-PARITY; Forge stays the default); SDXL has no rated result. Qwen-Image 2.1 on `comfyui` runs but is not qualified.
+- Forge-vs-Comfy still-image qualification is incomplete: the Klein text-to-image parity sitting was the same on 8 of 8 (rated 2026-12-21, `docs/roadmap/ROADMAP.md` KLEIN-COMFY-PARITY; Forge stays the default); SDXL text-to-image (rated 2026-12-22, COMFY-SDXL-T2I-RUN) preferred ComfyUI in 6 of 8, Forge in 2, warm 16.7 s against 11.6 s. Open: speed, the other families, and work on existing pictures, which ComfyUI cannot do yet. Qwen-Image 2.1 on `comfyui` runs but is not qualified.
 - Z-Image-Turbo clean shutdown and repeated-run stability are unresolved; no repeat physical attempt is authorized.
 - No AI vision or text model is qualified. Qualification inference awaits owner licence and egress prerequisites (`docs/runbooks/ai_visual_evaluation.md`). The Smart Review hold is lifted (above).
 - Merge, publish and GPU runs: `AGENTS.md` section 5; push to `main`, deploy and secrets need the owner.
