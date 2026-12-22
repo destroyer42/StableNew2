@@ -10,7 +10,12 @@ import logging
 import re
 from pathlib import Path
 
-from src.utils.managed_forge_runtime import DEFAULT_MANIFEST, load_manifest, managed_install_dir
+from src.utils.managed_forge_runtime import (
+    DEFAULT_MANIFEST,
+    ManagedForgeUnavailable,
+    load_manifest,
+    managed_install_dir,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +58,12 @@ def stale_companion_warning(
                 f"Forge face-repair add-on is out of date (installed {found}, StableNew ships {wanted}). "
                 f"{_REMEDY}"
             )
-    except Exception:  # noqa: BLE001 - a warning check never disturbs startup
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        ManagedForgeUnavailable,
+    ):  # never disturbs startup
         logger.debug("Face-repair add-on check skipped", exc_info=True)
     return None
