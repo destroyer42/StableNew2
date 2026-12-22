@@ -244,8 +244,8 @@ license text hash; required build; `qualified`,
 acknowledgement). `PR-AI-VL-220_Visual_Evaluation_Contract.md` is a specification plus
 harness; the image invocation was approved by the owner on 2026-11-14 and is implemented (`visual_argv.py` closed
 vocabulary, `driver.py` through `run_bounded` with fail-closed admission, the `evaluate` command behind the owner's plan digest,
-the `b11960-cpu-vision` build entry; `PR-AI-VL-220_Image_Invocation_Contract.md` section 7) but has never been run: the license
-acknowledgement, firewall rule and attestation, evaluation-root import, assets and labeler are still the owner's. The runbook is `docs/runbooks/ai_vl_candidate_staging.md`; the work package is
+the `b11960-cpu-vision` build entry; `PR-AI-VL-220_Image_Invocation_Contract.md` section 7) and has run on synthetic drawn sets
+(2026-11-14, `AI-VL-222`/`223`), qualifying nothing; real assets and labels are the owner's. The runbook is `docs/runbooks/ai_vl_candidate_staging.md`; the work package is
 `docs/work_packages/AI-VL-220_lfm3_vl_candidate.md`.
 
 AI-VL-230 adds Google Gemma 4 12B Instruct QAT Q4_0 and its verified projector to the visual catalog. It shares the VL-220

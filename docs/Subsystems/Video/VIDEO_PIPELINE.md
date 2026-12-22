@@ -15,7 +15,7 @@ Still images: `docs/Subsystems/Image/IMAGE_PIPELINE.md`.
 ### 1.1 Production versus experimental
 
 Native `svd_native` and catalog versions marked `approved` are production backends (D2). Approval is an owner decision,
-distinct from a qualification ledger verdict. Approved versions from `build_builtin_workflow_specs`:
+not a ledger verdict. Approved versions from `build_builtin_workflow_specs`:
 
 | Workflow id | Approved versions |
 |---|---|
@@ -24,11 +24,12 @@ distinct from a qualification ledger verdict. Approved versions from `build_buil
 | `wan22_i2v_a14b_4step_v1` | 1.0.0, 1.4.0, 1.5.0 |
 | `wan22_i2v_a14b_4step_full_picture_v1` | 1.0.0, 1.1.0, 1.2.0, 1.3.0 |
 | `wan22_i2v_a14b_4step_full_picture_standard_v1` | 1.0.0, 1.1.0, 1.2.0 |
+| `wan_animate2_drive_i2v_v1` | 1.6.0 |
 
-A14B full picture with CK attention is the Make Video default; standard attention is the approved fallback.
-Promotion rests on owner-rated clips, not a QUALIFIED ledger verdict. TI2V-5B 720p is an alternate.
-Wan-Animate-2, Fun Control, A14B FLF/SVI/speed arms and LTX remain experimental; selectable does not mean promoted.
-HunyuanVideo 1.5 and Animate-2 prompt mode are retired from the picker but remain registered for stored jobs.
+A14B full picture with CK attention is the Make Video default; standard is the approved fallback.
+Promotion rests on owner-rated clips. TI2V-5B 720p is an alternate.
+Other Wan-Animate-2 versions, Fun Control, A14B FLF/SVI/speed arms and LTX remain experimental; selectable does not mean promoted.
+HunyuanVideo 1.5 and Animate-2 prompt mode are retired from the picker, still registered for stored jobs.
 Removed LTX multi-frame-anchor IDs refuse readably. AnimateDiff execution, secondary motion and SVD GFPGAN are retired:
 disabled stored settings load inertly; enabled requests refuse before dispatch, never substitute another engine.
 
