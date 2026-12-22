@@ -104,13 +104,15 @@ export function orderHeld(keys) {
   });
 }
 
+// Ends when what was held has been sent, or could not be.
 export function releaseHeld() {
   if (undoable) clearTimeout(undoable.timer);
   undoable = null;
   showUndo(false);
   changeList(QUEUE_KEY, (list) => list.map(({ held_until, ...entry }) => entry));
-  flush();
+  const sent = flush();
   if (document.hidden && readList(QUEUE_KEY).length) sendInBackground(); // the app may be closed before it is sent
+  return sent;
 }
 
 function undo() {

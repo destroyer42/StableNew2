@@ -36,6 +36,11 @@ from tools.qualification.ai111.artifacts import (  # noqa: E402
 REVISION = "a" * 40
 
 
+@pytest.fixture(autouse=True)
+def _roomy_drive(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("src.utils.disk_floor._free_bytes", lambda _folder: 500 * 1024**3)
+
+
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -301,7 +306,8 @@ def test_not_enough_disk_refuses_before_any_byte_is_fetched(tmp_path: Path) -> N
         fetcher(content, calls),
         free_bytes=lambda _p: 100,
     )
-    assert result["result"] == "refused" and "disk" in result["reason"] and calls == []
+    assert result["result"] == "refused" and calls == []
+    assert result["reason"].startswith("Download not started: drive ")
 
 
 def test_an_interrupted_download_resumes_and_a_different_file_in_the_way_is_never_overwritten(

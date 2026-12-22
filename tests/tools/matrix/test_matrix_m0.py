@@ -149,7 +149,7 @@ def test_all_ltx25_cells_stay_needs_owner(spec: Spec):
     for inventory in (Inventory(), full_inventory(spec)):
         out = run_probe(spec, inventory, {})
         ltx = [r for r in out if r.family == "ltx25"]
-        assert len(ltx) == 5
+        assert len(ltx) == 7
         assert {r.outcome for r in ltx} == {NEEDS_OWNER}
 
 
@@ -183,7 +183,7 @@ def test_digest_is_stable_and_changes_with_each_input(spec: Spec):
     assert base != plan_digest(spec, run_probe(spec, inv, {}), "b" * 40)
     assert base != plan_digest(spec, run_probe(spec, Inventory(), {}), SHA)
     changed = copy.deepcopy(spec.probes)
-    changed["version"] = 2
+    changed["version"] += 1
     other = Spec(changed, spec.families)
     assert base != plan_digest(other, run_probe(other, inv, {}), SHA)
     reworded = copy.deepcopy(spec.probes)
@@ -298,4 +298,10 @@ def test_tools_matrix_never_queues_or_runs_jobs():
     banned = ("job_service", "JobService", "batch_inbox", "subprocess.Popen", "requests", "urllib")
     for path in (REPO / "tools" / "matrix").glob("*.py"):
         text = path.read_text(encoding="utf-8")
+        if path.name == "product.py":
+            # MATRIX-M4C: the adapter may use the inbox's two pure modules (form mapping and intent type), nothing else.
+            used = {m for m in _imports(path) if "batch_inbox" in m}
+            assert used <= {"src.app.batch_inbox.planning", "src.app.batch_inbox.schema"}
+            for module in used:
+                text = text.replace(f"from {module} import", "")
         assert not [w for w in banned if w in text], path.name

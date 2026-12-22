@@ -256,11 +256,14 @@ def test_either_learned_section_holds_the_findings_it_built(env, tmp_path, monke
     loop = SimpleNamespace(
         records_path=env.records,
         experiments_root=None,
-        load=lambda: SimpleNamespace(findings=found),
+        load=lambda **_: SimpleNamespace(findings=found),
+        without_start=lambda view: view,
+        captured_inputs=lambda: "",
     )
     service = SimpleNamespace(store=SimpleNamespace(favorites=lambda: ()))
     context = SimpleNamespace(
-        app=SimpleNamespace(generation_profiles=SimpleNamespace(service=service))
+        app=SimpleNamespace(generation_profiles=SimpleNamespace(service=service)),
+        repository=None,
     )
     handler = SimpleNamespace(_loop=lambda _context: loop, _written=False)
     monkeypatch.setattr(learned.LearnedSectionSource, "_stamp", lambda *args: "one")

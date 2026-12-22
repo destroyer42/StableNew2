@@ -24,6 +24,7 @@ from typing import Any
 from tools.acceptance import inbox_batch
 from tools.matrix import state as st
 from tools.matrix.intent import SEED, write_source_picture
+from tools.matrix.video_intent import VIDEO_KIND
 
 CREATED_BY = "tools.matrix"
 IMAGE_FEATURES = (
@@ -99,6 +100,8 @@ def inbox_gap(
         return "no compiled intent for this cell yet"
     if "refusal" in compiled:
         return ""
+    if compiled["intent"].get("kind") == VIDEO_KIND:
+        return compiled.get("needs_intent") or "this runner does not queue video cells yet"
     if feature not in INBOX_FEATURES:
         return f"the inbox image_recipe intent carries no {feature} stage"
     if recipe is None:
@@ -230,6 +233,8 @@ def run_plan(
         known = json.loads(cells_path.read_text(encoding="utf-8")) if cells_path.is_file() else {}
         for r in rows:
             built = r["compiled"] if r["compiled"] and "refusal" not in r["compiled"] else None
+            if built and built["intent"].get("kind") == VIDEO_KIND:
+                built = None  # the image checks do not read a video intent
             known[r["key"]] = {
                 **{k: v for k, v in r.items() if k != "compiled"},
                 "intent": (r["compiled"] or {}).get("intent"),

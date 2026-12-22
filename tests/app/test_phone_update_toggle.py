@@ -19,7 +19,7 @@ from src.app import review_gateway_protocol as protocol
 from src.app.review_gateway_apply import RecordApplier
 from src.app.review_gateway_grants import device_grant
 from src.app.review_gateway_store import GatewaySettingsStore, SyncLedger
-from src.app.review_gateway_sync import GRANTS_FEATURE, ReviewGatewaySync
+from src.app.review_gateway_sync import GRANTS_FEATURE, QUEUE_GRANTS_FEATURE, ReviewGatewaySync
 from tests.helpers.review_gateway_fakes import SECRET, FakeGateway, validate_def
 
 FINGERPRINT = "ab" * 32
@@ -308,3 +308,65 @@ def test_the_scopes_on_the_pc_stay_json_lists(rig):
             0
         ]
     assert json.loads(stored) == ["review", "queue", "admin"]
+
+
+# -- PHONE-QUEUE-TOGGLE-GATEWAY: "Queueing on/off" reaches the gateway too ------------------------------------------
+
+
+def test_queueing_on_and_off_is_sent_to_the_gateway(rig) -> None:
+    sync, gateway, ledger = rig
+    gateway.features = [GRANTS_FEATURE, QUEUE_GRANTS_FEATURE]
+
+    for allowed in (False, True):
+        sync.set_queue(DEVICE, allowed)
+        sync.run_cycle()
+
+    assert [(g["queue"], g["seq"], "admin" in g) for g in gateway.grants] == [
+        (False, 1, False),
+        (True, 2, False),
+    ]
+    assert ledger.unsent_queue_grants() == [] and sync.status().grants_waiting == 0
+
+
+def test_a_gateway_without_queue_grants_keeps_queueing_waiting_and_takes_update(rig) -> None:
+    sync, gateway, ledger = rig  # lists device_grants only
+    sync.set_queue(DEVICE, False)
+    sync.set_update(DEVICE, True)
+
+    sync.run_cycle()
+
+    assert [sorted(g.keys() & {"admin", "queue"}) for g in gateway.grants] == [["admin"]]
+    status = sync.status()
+    assert status.state == "idle"
+    assert status.grants_waiting == 1 and status.gateway_lacks_grants
+
+    gateway.features = [GRANTS_FEATURE, QUEUE_GRANTS_FEATURE]  # the gateway is updated
+    sync.run_cycle()
+    assert gateway.grants[-1]["queue"] is False
+    assert sync.status().grants_waiting == 0 and not sync.status().gateway_lacks_grants
+
+
+def test_the_value_sent_is_what_the_ledger_holds_now(rig) -> None:
+    _sync_worker, _gateway, ledger = rig
+    ledger.set_device_queue(DEVICE, True, _now_text())
+    with sqlite3.connect(ledger.path) as db:  # an app from before this withdraws it
+        db.execute("UPDATE devices SET scopes = ?", (json.dumps(["review"]),))
+
+    assert [(d, q) for d, q, *_ in ledger.unsent_queue_grants()] == [(DEVICE, False)]
+
+
+def test_a_revoked_phone_is_owed_no_queue_grant(rig) -> None:
+    _sync_worker, _gateway, ledger = rig
+    ledger.set_device_queue(DEVICE, True, _now_text())
+    ledger.revoke_device(DEVICE, _now_text())
+
+    assert ledger.unsent_queue_grants() == []
+
+
+def test_the_queue_payload_meets_the_contract() -> None:
+    payload = device_grant(DEVICE, queue=True, seq=1, at=datetime.now(UTC))
+    validate_def(payload, "device_grant")
+    assert "admin" not in payload
+    for scope in ({}, {"admin": True, "queue": True}):
+        with pytest.raises(protocol.ProtocolError):
+            device_grant(DEVICE, seq=1, at=datetime.now(UTC), **scope)

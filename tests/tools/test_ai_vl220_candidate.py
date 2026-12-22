@@ -669,6 +669,10 @@ def test_non_execution_commands_run_with_network_and_process_creation_disabled(
     assert cli.main(["describe"]) == 0
     assert cli.main(["describe-execution"]) == 0
     assert cli.main(["dry-run"]) == 0
+    monkeypatch.setattr("src.utils.disk_floor._free_bytes", lambda _folder: 1)
+    assert cli.main(["commands", "--dest", str(tmp_path)]) == 1
+    assert "curl" not in capsys.readouterr().out
+    monkeypatch.setattr("src.utils.disk_floor._free_bytes", lambda _folder: 500 * 1024**3)
     assert cli.main(["commands", "--dest", str(tmp_path)]) == 0
     assert cli.main(["verify-staging", "--staging", str(staged), "--build-id", "b11960-cpu"]) == 1
     assert cli.main(["write-synthetic", "--dest", str(tmp_path / "synthetic")]) == 0
