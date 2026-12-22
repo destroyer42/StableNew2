@@ -4,6 +4,7 @@ roots (no hashing)."""
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,6 +50,39 @@ def scan_filenames(roots: Iterable[Path]) -> frozenset[str]:
     return frozenset(names)
 
 
+#: The hub repository ADetailer downloads its detectors into (they are not in the web UI's model folders).
+_ADETAILER_HUB_REPO = "models--Bingsu--adetailer"
+
+
+def face_model_folders(webui_root: Path | None) -> tuple[Path, ...]:
+    """The folders the ADetailer extension loads detectors from: the web UI's own and its Hugging Face download cache."""
+
+    from src.config.webui_root import resolve_webui_root
+
+    home = os.environ.get("HF_HOME") or str(Path.home() / ".cache" / "huggingface")
+    hub = Path(os.environ.get("HF_HUB_CACHE") or Path(home) / "hub")
+    folders = [hub / _ADETAILER_HUB_REPO / "snapshots"]
+    root = resolve_webui_root(webui_root)
+    if root is not None:
+        folders.append(Path(root) / "models" / "adetailer")
+    return tuple(folders)
+
+
+def scan_face_models(folders: Iterable[Path]) -> list[InstalledAsset]:
+    """Face detector files (``*face*.pt``) as ``adetailer`` assets: the registry's cache does not hold them."""
+
+    names = sorted(
+        {
+            path.name
+            for folder in folders
+            if Path(folder).is_dir()
+            for path in Path(folder).rglob("*.pt")
+            if "face" in path.name.lower() and path.is_file()
+        }
+    )
+    return [InstalledAsset("adetailer", name) for name in names]
+
+
 def scan_comfy_folders(folders: Mapping[str, Sequence[Path]]) -> frozenset[tuple[str, str]]:
     return frozenset(
         (kind, path.relative_to(root).as_posix().lower())
@@ -74,9 +108,11 @@ def load_inventory(
     asset_cache: Path | None = None,
     model_roots: Iterable[Path] = (),
     comfy_kinds: Sequence[str] | None = None,
+    face_folders: Iterable[Path] = (),
 ) -> Inventory:
     """Read-only: the registry's cached snapshot (never ``refresh``) plus bare file names under ``model_roots`` and, when
-    ``comfy_kinds`` names folder kinds, in the managed ComfyUI's model folders."""
+    ``comfy_kinds`` names folder kinds, in the managed ComfyUI's model folders.  ``face_folders`` are searched for
+    ADetailer face models."""
 
     notes: list[str] = []
     assets: list[InstalledAsset] = []
@@ -97,6 +133,7 @@ def load_inventory(
             notes.append(f"asset registry cache unreadable: {type(exc).__name__}")
     else:
         notes.append("no asset registry cache given: image checkpoints and LoRAs count as absent")
+    assets += scan_face_models(face_folders)
     files = scan_filenames(Path(r) for r in model_roots)
     comfy: frozenset[tuple[str, str]] | None = None
     if comfy_kinds is not None:
