@@ -9,6 +9,7 @@ import { setTriage } from "./store.js";
 import { isStream } from "./text.js";
 
 let renderSerial = 0;
+const LOADING_MS = 600; // how long a screen may take before it says "Loading…" (a quick one never flashes it)
 let section = ""; // the section being looked in, where "back" from one of its runs returns to
 
 // A screen asks its view whether a later route has made it stale.
@@ -158,8 +159,15 @@ export async function route() {
   setTriage(null);
   bus.emit("route:start");
   closeSheet();
+  let found = match(location.hash) || match("#/");
+  // PHONE-START-HANG: a screen that has not drawn anything yet says it is loading, instead of the old one standing in.
+  const old = view.firstElementChild;
+  const waiting = setTimeout(() => {
+    if (serial !== renderSerial || view.firstElementChild !== old) return;
+    const heading = { create: "core.tab.create", queue: "core.tab.queue", more: "core.tab.more" }[found.entry.tab];
+    show(t(heading || "core.review"), Boolean(page), el("p", { class: "muted", text: t("core.loading"), hook: "core.loading" }));
+  }, LOADING_MS);
   try {
-    let found = match(location.hash) || match("#/");
     await loading(found.entry); // its feature, and what its tab asks of other features
     if (serial !== renderSerial) return;
     found = match(location.hash) || match("#/");
@@ -179,6 +187,8 @@ export async function route() {
         el("button", { type: "button", text: t("core.try_again"), onclick: route, hook: "core.try-again" }),
         settingsLink(), // Repair stays reachable when nothing else loads
       );
+  } finally {
+    clearTimeout(waiting);
   }
 }
 
