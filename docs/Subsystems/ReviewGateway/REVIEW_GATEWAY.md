@@ -622,7 +622,20 @@ python -m tools.review_gateway_rating withdraw <id>
 A registration is one `stablenew.rating-set.v1` file in `%LOCALAPPDATA%\StableNew\review-gateway\rating_tasks`
 (`src/video/video_eval_rating_task.py`, `register_rating_task()` from code). The sync worker
 (`src/app/review_gateway_ratings.py`) publishes it, re-sends every 10 minutes, withdraws it when the file is removed; it
-encodes at most four clips per cycle and none while a job runs.
+encodes at most four clips per cycle, and one while a job runs (on the CPU, few threads, below-normal priority), sets
+of pictures first.
+
+**For sessions: nothing goes unnoticed** (`tools/rating_inbox.py`, works with the app closed):
+
+1. Register with a sidecar, so the answers can be read without searching: add `--key-file`, `--arm ARM=NAME`,
+   `--package`, `--report`, `--score-command` and `--pass-rule` to the commands above, or call
+   `tools.rating_inbox.write_sidecar` after `register_rating_task`. The last two are text; nothing runs them.
+2. Before saying a set is in To Rate, run `python tools/rating_inbox.py status`: it says whether each set is waiting to
+   go (why, since when, files left), on the phone or answered. With the app closed nothing is sent and no answers arrive.
+3. After the owner answers, `python tools/rating_inbox.py read <task_id>` (nothing is shown before that), then
+   `mark-read <task_id>`.
+4. `python tools/rating_inbox.py wait` ends when a set is answered and unread, or has waited over 20 minutes to reach
+   the phone; run it as a background wait. The orchestrator's state hook lists the same sets.
 
 | Route | Use |
 |---|---|

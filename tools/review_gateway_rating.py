@@ -36,9 +36,11 @@ from src.app.review_gateway_ratings import default_rating_folder
 from src.video.video_eval_rating_task import (
     SCHEMA,
     OutcomeRefused,
+    _arm_map,
     RatingSpecError,
     load_rating_specs,
     register_rating_task,
+    validate_spec,
 )
 from src.video.video_eval_rubric import (
     ACTION_COLUMN,
@@ -48,6 +50,7 @@ from src.video.video_eval_rubric import (
     OVERALL_COLUMN,
     SCORE_DIMENSIONS,
 )
+from tools.rating_inbox import write_sidecar
 
 _PAIR_LABELS = {
     "fidelity_better": "Looks like the source",
@@ -377,6 +380,14 @@ def _parser() -> argparse.ArgumentParser:
     choice.add_argument("--recommended")
     choice.add_argument("--answer-file")
     commands.add_parser("register").add_argument("file", type=Path)
+    for name in ("pairs", "scores", "ranking", "choice", "register"):
+        sub = commands.choices[name]
+        sub.add_argument("--key-file", type=Path, help="the key, for tools/rating_inbox.py read")
+        sub.add_argument("--arm", action="append", default=[], metavar="ARM=PLAIN NAME")
+        sub.add_argument("--package", default="", help="the work package this set decides")
+        sub.add_argument("--report", default="", help="the report file")
+        sub.add_argument("--score-command", default="", help="the scoring command (kept as text)")
+        sub.add_argument("--pass-rule", default="", help="what passes (text)")
     commands.add_parser("list")
     commands.add_parser("withdraw").add_argument("task_id")
     outcome = commands.add_parser(
@@ -441,6 +452,30 @@ def sitting_status(folder: Path, task_id: str) -> str:
     return str(state.get("status", "not sent yet"))
 
 
+def _sidecar(args: argparse.Namespace, data: dict[str, Any]) -> None:
+    """RATING-LOOP-1: what ``tools/rating_inbox.py read`` needs. A set whose own files name the arms gets them."""
+
+    key_map: dict[str, dict[str, str]] = {}
+    if not args.key_file and data["result"]["adapter"] in ("pairwise_csv", "ratings_csv"):
+        key_map = _arm_map(validate_spec(dict(data)))
+    fields = {
+        "package": args.package,
+        "report": args.report,
+        "score_command": args.score_command,
+        "pass_rule": args.pass_rule,
+    }
+    arms = dict(value.split("=", 1) for value in args.arm if "=" in value)
+    if key_map or args.key_file or arms or any(fields.values()):
+        write_sidecar(
+            args.folder,
+            data["task_id"],
+            key_file=args.key_file,
+            key_map=key_map,
+            arms=arms,
+            **fields,
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -483,6 +518,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             data = choice_set(args)
         path = register_rating_task(data, args.folder)
+        _sidecar(args, data)
     except (OSError, ValueError, KeyError) as error:
         print(f"review_gateway_rating: {error}", file=sys.stderr)
         return 1

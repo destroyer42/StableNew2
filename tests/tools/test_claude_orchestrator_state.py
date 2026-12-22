@@ -44,6 +44,7 @@ def _bash() -> str | None:
 
 def _run(command: list[str], payload: str, state: Path, project: Path = ROOT) -> str:
     env = {**os.environ, "CLAUDE_PROJECT_DIR": str(project), "SN_ORCHESTRATOR_STATE": str(state)}
+    env["SN_RATING_FOLDER"] = str(state.parent / "rating_tasks")  # never this PC's own sets
     result = subprocess.run(
         command, input=payload, capture_output=True, text=True, env=env, timeout=60
     )
@@ -163,3 +164,19 @@ def test_the_skill_names_what_exists_and_the_agreed_lines() -> None:
     )
     for name in re.findall(r"`((?:docs|\.claude)/[^`<]+\.(?:md|py))`", SKILL):
         assert (ROOT / name).is_file(), name
+
+
+def test_rating_sets_that_need_attention_are_named_and_nothing_else(tmp_path: Path) -> None:
+    state = tmp_path / "state.md"
+    state.write_text(STATE, encoding="utf-8")
+    payload = json.dumps({"session_id": SESSION})
+
+    assert "To Rate" not in _as_script(payload, state)
+
+    stuck = tmp_path / "rating_tasks" / "stuck-set.json"
+    stuck.parent.mkdir()
+    stuck.write_text("{}", encoding="utf-8")
+    os.utime(stuck, (0, 0))
+    context = json.loads(_as_script(payload, state))["hookSpecificOutput"]["additionalContext"]
+
+    assert "- stuck-set: waiting to go to the phone" in context
