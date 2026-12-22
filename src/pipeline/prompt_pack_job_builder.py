@@ -32,7 +32,6 @@ from src.pipeline.animatediff_retirement import refuse_enabled_animatediff
 from src.pipeline.compile_evidence import CompileEvidence
 from src.pipeline.config_contract_v26 import (
     canonicalize_intent_config,
-    compiled_image_options,
     derive_backend_options,
     extract_adaptive_refinement_intent,
     extract_secondary_motion_intent,
@@ -760,7 +759,11 @@ class PromptPackNormalizedJobBuilder:
                             pipeline_section.get("variant_mode", "standard") or "standard"
                         ),
                         intent_config=canonicalize_intent_config(intent_payload),
-                        backend_options=compiled_image_options(record_config),
+                        backend_options=normalize_image_backend_options(
+                            derive_backend_options(record_config),
+                            model_name=str(_mapping_dict(record_config).get("model") or "") or None,
+                            compiled_options=record_config.get("backend_options"),
+                        ),
                         metadata=copy.deepcopy(record_metadata),
                     ),
                     stages=tuple(copy.deepcopy(stage_chain)),
