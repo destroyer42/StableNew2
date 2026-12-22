@@ -199,6 +199,11 @@ def _branch(
         tree, take = branched_take(service, clip)
     except ContinueRefused as exc:
         raise ActionRefused("not_a_take") from exc
+    if clip.ltx_lora_dropped and take.motion is None:  # as ``branch_take``, but before Queue
+        raise continue_motion.refused(
+            "operation_unsupported",
+            f"This take used a LoRA that cannot be used now. {clip.ltx_lora_dropped}",
+        )
     try:
         # STORY-MIX: a motion-driven take runs its own engine again, so the summary and its digest name that one.
         clip = branch_view(service, clip, take)
@@ -266,6 +271,7 @@ def _branch(
                 length="" if moved else length,
                 helpers=clip.helper_loras,
                 dropped=clip.helpers_dropped,
+                lora=clip.ltx_loras,
             ),
             "The clip comes back to the inbox when it is published.",
         ),
@@ -283,6 +289,7 @@ def _branch(
             prompt,
             clip.negative_prompt if change.get("negative") is None else str(change["negative"]),
             clip_helpers.text(clip.helper_loras),
+            *((str(clip.ltx_loras),) if clip.ltx_loras else ()),
             digest,
             *(("again", str(change.get("seed") or "")) if change else ()),
             *(() if motion is None else (motion.driver_sha256, str(motion.start))),
