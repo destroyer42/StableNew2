@@ -285,6 +285,7 @@ def _lines(name: str, extras: RecipeExtras, changed: bool, favorite: bool, held:
 HANDLER = RecipeExtrasHandler()
 
 __all__ = [
+    "RecipeExtrasError",
     "CONTROL",
     "FEATURE",
     "HANDLER",

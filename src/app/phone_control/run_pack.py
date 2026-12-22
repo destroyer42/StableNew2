@@ -48,7 +48,6 @@ from src.app.site_media_files import SiteOutputError
 from src.app.site_pack_catalog import PreparePack
 from src.app.site_phone_queue import MAX_PHONE_JOBS
 from src.assets.hidden_checkpoints import is_hidden
-from src.generation_profiles.extras import RecipeExtrasError
 from src.pipeline import adetailer_character_lora
 from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
@@ -553,7 +552,7 @@ class RunPackHandler(ControlHandler):
             if code == "promptpack_changed":
                 raise ActionRefused("source_changed") from error
             raise
-        except RecipeExtrasError as error:
+        except recipe_extras.RecipeExtrasError as error:
             # Only a phone that sent the switch (so a gateway that knows ``why``) is told the reason.
             if dict(command.global_policy).get("recipe_extras") is not None:
                 raise recipe_extras.refused(error) from error
