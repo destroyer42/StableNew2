@@ -7,6 +7,43 @@ from src.generation_profiles.evidence_catalog import Claim, EvidenceCatalog, Evi
 REVIEWED = "2026-10-27"
 HF = "https://huggingface.co/"
 
+#: DreamShaper XL "Lightning DPM++ SDE" (Civitai model 112902, version 354657), keyed by the file's SHA-256.
+DREAMSHAPER_XL_LIGHTNING_SHA256 = "fdbe56354b8f876b736f24d3ad867ecd4140c019f57642ec8ddd878088d44f64"
+DREAMSHAPER_XL_LIGHTNING_SOURCE = "https://civitai.com/api/v1/models/112902"
+DREAMSHAPER_XL_LIGHTNING_SETTINGS = {
+    "sampler_name": "DPM++ SDE",
+    "scheduler": "Karras",
+    "steps": 6,
+    "cfg_scale": 2.0,
+    "width": 1024,
+    "height": 1024,
+}
+
+
+def _dreamshaper_xl_lightning() -> EvidenceRecord:
+    """The author's recipe for this exact file; ordinary SDXL settings (30 steps, CFG 7) over-cook it."""
+
+    return EvidenceRecord(
+        "dreamshaper_xl_lightning_dpmpp_sde",
+        "checkpoint",
+        "sdxl",
+        "exact",
+        tuple(
+            Claim(
+                field,
+                value,
+                "exact_publisher",
+                DREAMSHAPER_XL_LIGHTNING_SOURCE,
+                "2026-12-22",
+                "Author's version notes: CFG scale 2, around 3-6 sampling steps, DPM++ SDE Karras, first pass "
+                "near 1024. Many steps or a high CFG burn the image (harsh, grainy skin).",
+                "high",
+            )
+            for field, value in DREAMSHAPER_XL_LIGHTNING_SETTINGS.items()
+        ),
+        sha256=DREAMSHAPER_XL_LIGHTNING_SHA256,
+    )
+
 
 def _record(
     key: str,
@@ -144,6 +181,7 @@ def baseline_catalog() -> EvidenceCatalog:
                 },
             )
         )
+    records.append(_dreamshaper_xl_lightning())
     # These are projections of immutable executable authorities, never competing defaults.
     from src.generation_profiles.research import _klein, _zimage, _zimage_bf16
 
