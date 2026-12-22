@@ -157,6 +157,25 @@ def derive_backend_options(execution_config: Mapping[str, Any] | None) -> dict[s
     return {}
 
 
+def compiled_image_options(record_config: Mapping[str, Any]) -> dict[str, Any]:
+    """The backend options of new image work, with the profile the model policy froze into the configuration.
+
+    A FLUX.1 transformer is recognised by structure, so its name alone gives the record no profile, and the backend
+    reads the text encoders it must load from the record's own reference. A profile the name gives is kept.
+    """
+
+    from src.image_backends.image_backend_types import normalize_image_backend_options
+
+    config = _mapping_dict(record_config)
+    options = normalize_image_backend_options(
+        derive_backend_options(config), model_name=str(config.get("model") or "") or None
+    )
+    compiled = _mapping_dict(_mapping_dict(config.get("backend_options")).get("image"))
+    if compiled.get("model_profile"):
+        options["image"].setdefault("model_profile", deepcopy(compiled["model_profile"]))
+    return options
+
+
 def _coerce_svd_int(
     value: Any,
     *,
@@ -581,6 +600,7 @@ __all__ = [
     "build_config_layers",
     "canonicalize_backend_options",
     "canonicalize_intent_config",
+    "compiled_image_options",
     "derive_backend_options",
     "extract_adaptive_refinement_intent",
     "extract_secondary_motion_intent",

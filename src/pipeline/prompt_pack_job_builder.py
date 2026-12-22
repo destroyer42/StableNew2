@@ -32,6 +32,7 @@ from src.pipeline.animatediff_retirement import refuse_enabled_animatediff
 from src.pipeline.compile_evidence import CompileEvidence
 from src.pipeline.config_contract_v26 import (
     canonicalize_intent_config,
+    compiled_image_options,
     derive_backend_options,
     extract_adaptive_refinement_intent,
     extract_secondary_motion_intent,
@@ -196,21 +197,6 @@ def _align_adetailer_enablement(config: dict[str, Any], enabled: bool) -> None:
     pipeline["adetailer_enabled"] = enabled
     section["enabled"] = enabled
     section["adetailer_enabled"] = enabled
-
-
-def _with_compiled_profile(
-    options: dict[str, Any], record_config: Mapping[str, Any]
-) -> dict[str, Any]:
-    """Carry the profile the model policy froze into the configuration when the name alone gave the record none.
-
-    A FLUX.1 transformer is recognised by structure, not by name, and the backend reads the text encoders it must load
-    from the record's own profile reference.
-    """
-
-    compiled = _mapping_dict(_mapping_dict(record_config.get("backend_options")).get("image"))
-    if compiled.get("model_profile"):
-        options["image"].setdefault("model_profile", copy.deepcopy(compiled["model_profile"]))
-    return options
 
 
 class PromptPackNormalizedJobBuilder:
@@ -774,14 +760,7 @@ class PromptPackNormalizedJobBuilder:
                             pipeline_section.get("variant_mode", "standard") or "standard"
                         ),
                         intent_config=canonicalize_intent_config(intent_payload),
-                        backend_options=_with_compiled_profile(
-                            normalize_image_backend_options(
-                                derive_backend_options(record_config),
-                                model_name=str(_mapping_dict(record_config).get("model") or "")
-                                or None,
-                            ),
-                            record_config,
-                        ),
+                        backend_options=compiled_image_options(record_config),
                         metadata=copy.deepcopy(record_metadata),
                     ),
                     stages=tuple(copy.deepcopy(stage_chain)),
