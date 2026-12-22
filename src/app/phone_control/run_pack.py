@@ -28,10 +28,10 @@ from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.pack_variations import MAX_ROW_VARIATIONS, RowVariations, row_variations
 from src.app.phone_control.plan import (
     ActionRefused,
-    Section,
     CompiledAction,
     ControlContext,
     ControlHandler,
+    Section,
     SectionSource,
 )
 from src.app.phone_control.sections_packs import (
