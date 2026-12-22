@@ -3,7 +3,7 @@
 It writes nothing and deletes nothing. The repository is several gigabytes, so whole rows never reach Python: the
 few fields the report needs are pulled out of the JSON columns by SQLite.
 
-A picture job has no workflow id, so it is named by its enabled stages. A failure without an error code is grouped
+A job without a workflow id (every picture job) is named by its enabled stages. A failure without an error code is grouped
 by its message, rebuilt from a fixed list of words (see ``_message_group``) so prompt text cannot reach the report.
 
 A field that is missing, or is not the expected type, is ``unknown`` (never zero). A row whose JSON column cannot be
@@ -32,27 +32,28 @@ _MESSAGE_WORDS = 20
 _VOCABULARY = frozenset(
     """
     a accept accepted active adetailer after alive all allotted already an and animate any api are argument
-    arguments arrived as assert assertion assertionerror at attempt attempts attributeerror available backend bad be
-    because become been before being bind budget busy but by bytes call cancelled cannot capability capacity check
-    checkpoint client clip closed code comfy comfyui complete completed config configuration configured connect
-    connection connectionerror content control controlnet corrupt could create cuda cudnn data decode decoder
-    defaultcpuallocator denied dependency detected device did directory disabled disk dispatched do does download
-    during empty encoder endpoint enough entry error errors evidence exceeded exception execution exist exists exit
-    exited expected extension fail failed failure fetch file filenotfounderror first for forge found free from
-    generated generation gguf gib got gpu graph had has have history http identity image images img2img in
-    incompatible incomplete index initialize input inputs install installed instead interrupted into invalid is it
-    job json key keyerror killed kind klein launch layer limit load loaded loader loading local lora loras managed
-    manifest mat match matches matrices mbps memory message metadata mib mismatch missing mode model models module
-    multiplied must name needs negative network no node none nonetype not object of on one only open or oserror out
-    outofmemory outofmemoryerror output outputs owned parameter path permission pipeline pixels png poisoned port
-    preview process progress prompt queue queued read reading ready reason recovery refused refuses register
-    registered rejected relaunched required requirement requires response result retry return returned run runner
-    running runtime runtimeerror safetensors sampler save saving scheduler schema server service setting settings
-    shape shapes size socket space stage start started startup state status still stopped support supported svd
-    system tensor tensors than that the there this timed timeout timeouterror to too traceback try txt2img type
-    typeerror unable unavailable unet unexpected unknown unload unsupported unverified upscale usable use used vae
-    valid validation value valueerror verified verify video vram wan was webui weights were when while will window
-    with within without worker workflow workflows write written wrong
+    arguments arrived as assert assertion assertionerror at attempt attempts attributeerror available backend bad
+    base be because become been before being bind budget busy but by bytes call cancelled cannot capability capacity
+    check checkpoint client clip closed code comfy comfyui complete completed config configuration configured
+    connect connection connectionerror content control controlnet corrupt could create cuda cudnn data decode
+    decoder defaultcpuallocator denied dependency detected device did diffusion directory disabled disk dispatch
+    dispatched do does download during empty encoder endpoint enough entry error errors evidence exceeded exception
+    execution exist exists exit exited expected extension fail failed failure fetch file filenotfounderror first
+    flux for forge found free from generated generation gguf gib got gpu graph had has have history http identity
+    image images img2img in incompatible incomplete index initialize input inputs install installed instead
+    interrupted into invalid is it job json key keyerror killed kind klein launch layer limit load loaded loader
+    loading local lora loras managed manifest mat match matches matrices mbps memory message metadata mib mismatch
+    missing mode model models module multiplied must name needs negative network no node none nonetype not object of
+    on one only open or oserror out outofmemory outofmemoryerror output outputs owned parameter path permission
+    pipeline pixels png poisoned port preview process progress prompt queue queued read reading ready reason
+    recovery refused refuses refusing register registered rejected relaunched required requirement requires response
+    result retry return returned run runner running runtime runtimeerror safetensors sampler save saving scheduler
+    schema sdxl selected server service setting settings shape shapes single size socket space stage start started
+    startup state status still stopped supplies support supported svd system tensor tensors text than that the there
+    this timed timeout timeouterror to too traceback transformer try txt2img type typeerror unable unavailable unet
+    unexpected unknown unload unsupported unverified upscale usable use used vae valid validation value valueerror
+    verified verify video vram wan was webui weights were when while will window with within without worker workflow
+    workflows write written wrong
     """.split()
 )
 _QUOTED = re.compile(r""""[^"]*"|(?<!\w)'[^']*'(?!\w)|`[^`]*`|\{.*|\[[^\]]*\]?|<[^>]*>?""")
@@ -138,7 +139,7 @@ def _name(*candidates: Any) -> str:
 
 
 def _picture_workflow(stages: Any) -> str | None:
-    """``pictures: txt2img + adetailer`` from the job's enabled stages, or ``None`` when none are recorded."""
+    """``stages: txt2img + adetailer`` from the job's enabled stages, or ``None`` when none are recorded."""
 
     if not isinstance(stages, list):
         return None
@@ -150,7 +151,7 @@ def _picture_workflow(stages: Any) -> str | None:
         # A stage type is a short identifier; anything else is not printed.
         and re.fullmatch(r"[a-z0-9_]{1,32}", str(stage.get("stage_type")))
     ]
-    return "pictures: " + " + ".join(names) if names else None
+    return "stages: " + " + ".join(names) if names else None
 
 
 def _message_group(message: Any) -> str:

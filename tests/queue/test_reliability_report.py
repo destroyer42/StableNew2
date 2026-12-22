@@ -201,11 +201,11 @@ def test_the_tool_prints_markdown_writes_json_and_leaves_the_database_alone(tmp_
     assert hashlib.sha256(path.read_bytes()).hexdigest() == before
 
 
-def test_picture_jobs_are_named_by_their_enabled_stages(tmp_path: Path) -> None:
+def test_jobs_without_a_workflow_id_are_named_by_their_enabled_stages(tmp_path: Path) -> None:
     report = _report(_database(tmp_path))
 
     workflows = {item["name"]: item["jobs"] for item in report["by_workflow"]}
-    assert workflows == {"pictures: txt2img": 5, "wan22_ti2v_5b_i2v_v1": 1}
+    assert workflows == {"stages: txt2img": 5, "wan22_ti2v_5b_i2v_v1": 1}
 
 
 def test_failures_without_a_code_are_grouped_by_message_without_private_text(
