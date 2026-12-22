@@ -95,7 +95,7 @@ def test_the_hold_says_comfyui_did_not_start_and_names_the_remedy(videos) -> Non
     assert (info["reason"], info["owner"], info["until_restart"]) == (HOLD_REASON, HOLD_OWNER, True)
     sentence = format_dispatch_hold(run.queue.dispatch_summary())
     assert "GPU looks fine" in sentence and "Try again" in sentence
-    assert "video backend is failing" in sentence
+    assert "ComfyUI is failing" in sentence
     assert "GPU looks fine" in idle_reason(run.service)
 
 

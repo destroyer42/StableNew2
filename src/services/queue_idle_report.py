@@ -34,7 +34,7 @@ def idle_reason(job_service: Any, job_controller: Any = None) -> str:
     if admission_hold is not None and queue.dispatch_summary()["eligible"] == 0:
         reason = admission_hold.get("reason") or "no reason given"
         if admission_hold.get("until_restart"):
-            return f"held because the video backend is failing ({reason})"
+            return f"held because ComfyUI is failing ({reason})"
         return f"held because the image runtime refused new work ({reason})"
     if queue.is_paused():
         return "the queue is paused"

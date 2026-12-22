@@ -20,7 +20,7 @@ from src.queue.job_model import JobStatus
 from src.queue.job_repository import JobRepository
 from src.queue.serial_attempt import AttemptConflict, AttemptState
 from src.queue.serial_attempt_repository import read_attempt
-from src.queue.video_backend_failure import runs_comfy_video
+from src.queue.video_backend_failure import runs_on_comfy
 from src.services.serial_pilot import SerialPilot
 from src.utils.atomic_io import atomic_write_bytes
 from src.video.serial_result_contract import canonical_bytes, sha256
@@ -311,7 +311,7 @@ def test_mac_busy_and_windows_holds(stack):
     s = stack
     s.forward.proof = replace(PROOF, inference_idle=False)
     s.submit()
-    assert not runs_comfy_video(s.queue.get_job(s.job_id))
+    assert not runs_on_comfy(s.queue.get_job(s.job_id))
     s.queue.hold_dispatch_for_update(reason="test")
     assert s.queue.claim_next_job() is None
     s.queue.release_update_hold()

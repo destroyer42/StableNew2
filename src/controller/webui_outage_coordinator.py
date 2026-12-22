@@ -539,24 +539,25 @@ class WebUIOutageCoordinator:
                 WebUIHealth.HEALTHY: "WebUI is available.",
                 WebUIHealth.UNVERIFIED: "WebUI is being verified; WebUI jobs stay queued until it is ready.",
                 WebUIHealth.RECOVERING: "WebUI is being recovered; WebUI jobs stay queued.",
-                WebUIHealth.UNAVAILABLE: "WebUI is unavailable; WebUI jobs stay queued and independent video jobs continue.",
+                WebUIHealth.UNAVAILABLE: "WebUI is unavailable; WebUI jobs stay queued and independent jobs continue.",
                 WebUIHealth.ACTION_REQUIRED: (
                     "WebUI needs operator action (Launch or Retry); WebUI jobs stay queued and "
-                    "independent video jobs continue."
+                    "independent jobs continue."
                 ),
             }
             message = messages[health]
             handoff = self._gate.projection() if self._gate is not None else {}
-            if handoff.get("detail") and health in (
-                WebUIHealth.RECOVERING,
-                WebUIHealth.UNAVAILABLE,
-                WebUIHealth.ACTION_REQUIRED,
-            ):
+            settled = (WebUIHealth.HEALTHY, WebUIHealth.UNVERIFIED)
+            if handoff.get("detail") and health not in settled:
                 message = str(handoff["detail"])
+            others = summary["independent"] or summary.get("running")
+            if health is not WebUIHealth.HEALTHY and others and not held and not running:
+                message = "WebUI is not ready, but no waiting job needs it."
             if int(summary.get("held_gpu_loss") or 0):
-                # PR-QUEUE-GPU-180: a GPU quarantine holds video jobs too, so nothing "continues" meanwhile.
+                # PR-QUEUE-GPU-180: a GPU quarantine holds the other GPU jobs too, so nothing "continues" meanwhile.
                 message = message.replace(
-                    "independent video jobs continue", "video jobs are also held by the GPU quarantine"
+                    "independent jobs continue",
+                    "other GPU jobs are also held by the GPU quarantine",
                 )
             return {
                 "status": health.value,

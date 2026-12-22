@@ -1032,7 +1032,7 @@ def test_operator_readiness_projects_the_hold_through_the_existing_webui_record(
 
     assert record.id == "webui" and record.state.value == "action_required"
     joined = " ".join(record.blocking_reasons)
-    assert "1 WebUI job(s) held" in joined and "1 independent video job(s) still eligible" in joined
+    assert "1 WebUI job(s) held" in joined and "1 independent job(s) still eligible" in joined
     assert any("Launch or Retry" in action for action in record.operator_actions)
 
     stack.backend.up = True

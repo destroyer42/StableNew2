@@ -427,13 +427,17 @@ class OperatorReadinessService:
             independent = int(outage.get("independent_jobs_eligible") or 0)
             reasons = (
                 str(outage.get("message") or "WebUI dispatch is held."),
-                f"{held} WebUI job(s) held in the queue; {independent} independent video job(s) still eligible.",
+                f"{held} WebUI job(s) held in the queue; {independent} independent job(s) still eligible.",
                 *((claimed,) if running else ()),
                 f"Recovery attempts: {int(outage.get('recovery_attempts') or 0)}; "
                 f"last result: {outage.get('last_recovery_result') or 'none'}.",
             )
+            # Only work that runs without the WebUI: never send the operator to start it.
+            unneeded = not held and not running and "no waiting job needs it" in reasons[0]
             headline = (
-                "WebUI dispatch is held. No queued job is held yet; the job already claimed is RUNNING and ends as its failure evidence decides."
+                "WebUI is not ready, and no waiting job needs it."
+                if unneeded
+                else "WebUI dispatch is held. No queued job is held yet; the job already claimed is RUNNING and ends as its failure evidence decides."
                 if running and not held
                 else "WebUI jobs are held in the queue; they stay queued and run once WebUI is verified ready."
             )
@@ -442,7 +446,9 @@ class OperatorReadinessService:
                 "A1111 / WebUI",
                 headline,
                 reasons,
-                ("Use the existing WebUI Launch or Retry controls, then refresh readiness.",),
+                ()
+                if unneeded
+                else ("Use the existing WebUI Launch or Retry controls, then refresh readiness.",),
                 "WebUIOutageCoordinator",
             )
         if self._webui_connection is None:

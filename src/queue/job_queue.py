@@ -21,6 +21,7 @@ from threading import Event, Lock
 from typing import Any
 
 from src.api.webui_failure_evidence import FailureAssessment
+from src.queue.admission_holds import AdmissionHolds
 from src.queue.backend_dependency import DependencyAssessment, classify_job
 from src.queue.dispatch_evidence import (
     NO_EVIDENCE,
@@ -127,7 +128,7 @@ class JobQueue:
         self._update_hold: dict[str, Any] | None = None
         # Process-lifetime, in-memory runtime admission hold (POISON-HOLD): the runtime itself refused work, so QUEUED
         # jobs wait in place until a fresh admission check passes. A restart checks again on the first job.
-        self._admission_hold: dict[str, Any] | None = None
+        self._admission = AdmissionHolds()
         # GPU device-loss dispatch quarantine (PR-QUEUE-GPU-180). Unlike the WebUI hold it IS persisted through the
         # repository's settings, so a reboot cannot silently authorize execution; it is still not a lifecycle
         # status, not the user's whole-queue pause and not the auto-run preference.
@@ -296,42 +297,43 @@ class JobQueue:
             return self._update_hold is not None
 
     def hold_admission_dispatch(
-        self, *, reason: str, webui_only: bool = False, until_restart: bool = False, owner: str = ""
+        self,
+        *,
+        reason: str,
+        webui_only: bool = False,
+        until_restart: bool = False,
+        owner: str = "",
+        comfy_only: bool = False,
     ) -> bool:
         """Stop new claims while runtime admission refuses work (POISON-HOLD); cancelling still works.
 
         ``webui_only``: every cause concerns the WebUI, so jobs proven independent of it (video, ComfyUI pictures) still run.
+        ``comfy_only``: ComfyUI does not start, so only its videos and pictures wait; it stands beside a runtime hold.
         ``until_restart``: no re-check proves it gone (GPU-LOSS-HOLD); only the named ``owner`` may release it. Returns
         whether the hold was newly applied; a later call only refreshes it. Applied under the claim lock.
         """
-        record = {"reason": str(reason or ""), "webui_only": bool(webui_only)}
-        if until_restart:
-            record.update(until_restart=True, **({"owner": owner} if owner else {}))
         with self._transition_lock, self._lock:
-            previous = self._admission_hold
-            if previous and previous.get("until_restart") and not until_restart:
-                return False
-            self._admission_hold = record
-        if previous != record:
+            applied, changed = self._admission.place(
+                reason, webui_only, until_restart, owner, comfy_only
+            )
+        if changed:
             self._notify_state_listeners()
-        return previous is None
+        return applied
 
     def release_admission_dispatch(self, owner: str = "") -> bool:
         with self._lock:  # an until_restart hold goes to its owner only
-            hold = self._admission_hold or {"until_restart": True}  # no hold: nothing to release
-            if hold.get("until_restart") and (not owner or hold.get("owner") != owner):
+            if not self._admission.release(owner):
                 return False
-            self._admission_hold = None
         self._notify_state_listeners()
         return True
 
-    def admission_hold_info(self) -> dict[str, Any] | None:
+    def admission_hold_info(self, owner: str = "") -> dict[str, Any] | None:
         with self._lock:
-            return dict(self._admission_hold) if self._admission_hold is not None else None
+            return self._admission.info(owner)
 
     def is_admission_held(self) -> bool:
         with self._lock:
-            return self._admission_hold is not None
+            return self._admission.info() is not None
 
     # -- GPU device-loss dispatch quarantine (PR-QUEUE-GPU-180) -------------------------------------------------------
 
@@ -527,10 +529,7 @@ class JobQueue:
         if "serial_mac_consent" in (getattr(record, "extra_metadata", None) or {}):
             if self.serial_pilot is None or not self.serial_pilot.accepts(record):
                 return True
-        hold = self._admission_hold
-        if hold is None:
-            return False
-        return not hold["webui_only"] or self._assessment_locked(job).held_by_webui_outage
+        return self._admission.holds(self._assessment_locked(job))
 
     def _is_held_locked(self, job: Job) -> bool:
         return (
@@ -579,9 +578,7 @@ class JobQueue:
                 "serial_attempt_jobs": sorted(self._serial_attempt_ids),
                 "held_update": len(queued) if self._update_hold is not None else 0,
                 "held_admission": sum(1 for job in queued if self._held_by_admission_locked(job)),
-                "admission_hold": dict(self._admission_hold)
-                if self._admission_hold is not None
-                else None,
+                **self._admission.summary([self._assessment_locked(job) for job in queued]),
                 "held_batch": sum(1 for job in queued if self._held_by_batch_locked(job)),
                 "held_batches": sorted(self._held_batches),
                 # Unheld LOW jobs waiting behind a phone confirm or a higher job held only by the WebUI hold.
@@ -608,6 +605,7 @@ class JobQueue:
                     if job.status == JobStatus.RUNNING
                     and self._assessment_locked(job).held_by_webui_outage
                 ),
+                "running": sum(job.status == JobStatus.RUNNING for job in self._jobs.values()),
                 "hold": dict(self._webui_hold) if self._webui_hold is not None else None,
                 "gpu_quarantine": (
                     copy.deepcopy(self._gpu_quarantine)

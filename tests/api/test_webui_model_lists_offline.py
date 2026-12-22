@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from src.api.client import DEFAULT_SCHEDULERS
 from src.api.webui_resource_service import WebUIResourceService
 from src.controller.app_controller_services.offline_model_lists import (
     NOTE_START_BY_HAND,
@@ -46,6 +47,14 @@ class _Forge:
 
     def get_schedulers(self) -> list[str]:
         return ["Schedule A"] if self.running else []
+
+    def get_adetailer_models(self) -> list[str]:
+        return ["face_a.pt", "hand_a.pt"] if self.running else []
+
+    def get_adetailer_detectors(self) -> list[str]:
+        if not self.running:
+            raise ConnectionError("Forge is not running")
+        return ["Detector A"]
 
     def get_upscalers(self) -> list[dict[str, Any]]:
         return []
@@ -88,6 +97,8 @@ def test_forge_down_at_start_offers_the_saved_lists(root: Path) -> None:
     assert _names(offline["vaes"]) == ["gamma"]
     assert offline["samplers"] == ["Sampler A"]
     assert offline["schedulers"] == ["Schedule A"]
+    assert offline["adetailer_models"] == ["face_a.pt", "hand_a.pt"]
+    assert offline["adetailer_detectors"] == ["Detector A"]
     assert _names(service.list_models()) == ["alpha", "beta"]
     assert service.models_from_saved_copy is True
 
@@ -130,6 +141,9 @@ def test_an_empty_answer_never_replaces_the_saved_list_and_a_good_one_does(root:
     empty = service.refresh_all()
     assert _names(empty["models"]) == ["alpha", "beta"]
     assert empty["samplers"] == ["Sampler A"]
+    assert empty["schedulers"] == ["Schedule A"]
+    assert empty["adetailer_models"] == ["face_a.pt", "hand_a.pt"]
+    assert empty["adetailer_detectors"] == ["Detector A"]
     assert service.models_from_saved_copy is True
 
     client.running = True
@@ -138,6 +152,35 @@ def test_an_empty_answer_never_replaces_the_saved_list_and_a_good_one_does(root:
     assert service.models_from_saved_copy is False
     client.running = False
     assert _names(service.list_models()) == ["alpha", "beta", "delta"]
+
+
+def test_the_clients_built_in_schedulers_do_not_hide_the_list_last_seen(root: Path) -> None:
+    client = _Forge(root)
+    service = _service(root, client)
+    service.refresh_all()
+    client.get_schedulers = lambda: list(DEFAULT_SCHEDULERS)  # what the real client says when down
+
+    assert service.refresh_all()["schedulers"] == ["Schedule A"]
+
+
+def test_a_new_live_detector_list_replaces_the_saved_one(root: Path) -> None:
+    client = _Forge(root)
+    service = _service(root, client)
+    service.refresh_all()
+    client.get_adetailer_models = lambda: ["face_b.pt"]
+    assert service.list_adetailer_models() == ["face_b.pt"]
+    client.get_adetailer_models = lambda: []
+    assert _service(root, client).offline_resources()["adetailer_models"] == ["face_b.pt"]
+
+
+def test_a_first_start_with_nothing_saved_offers_the_safe_defaults(root: Path) -> None:
+    client = _Forge(root)
+    client.running = False
+    service = _service(root, client)
+
+    for lists in (service.offline_resources(), service.refresh_all()):
+        assert lists["schedulers"] == list(DEFAULT_SCHEDULERS)
+        assert lists["samplers"] == lists["adetailer_models"] == lists["adetailer_detectors"] == []
 
 
 def test_a_saved_list_from_another_webui_folder_is_ignored(root: Path, tmp_path: Path) -> None:

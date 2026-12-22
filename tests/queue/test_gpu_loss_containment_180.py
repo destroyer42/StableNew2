@@ -621,9 +621,9 @@ def test_webui_projection_does_not_claim_video_continues_while_the_gpu_is_quaran
     stack.queue.submit(job)
     stack.queue.submit(svd("vid"))
     stack.coordinator.assess(job, result=failed(**CONNECTION))
-    assert "independent video jobs continue" in stack.coordinator.snapshot()["message"]
+    assert "independent jobs continue" in stack.coordinator.snapshot()["message"]
     stack.queue.quarantine_gpu_dispatch({"incident_id": "gpu-msg", "evidence_class": "confirmed_device_loss"})
     snapshot = stack.coordinator.snapshot()
-    assert "independent video jobs continue" not in snapshot["message"]
+    assert "independent jobs continue" not in snapshot["message"]
     assert "GPU quarantine" in snapshot["message"] and snapshot["independent_jobs_eligible"] == 0
     stack.close()

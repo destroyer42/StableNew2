@@ -18,7 +18,7 @@ from src.queue.backend_dependency import BackendDependency, classify_job
 from src.queue.dispatch_evidence import assess_dispatch
 from src.queue.gpu_loss_assessment import facts_from_failure, needs_host_evidence
 from src.queue.job_model import Job, JobStatus
-from src.queue.video_backend_failure import runs_comfy_video, video_backend_fault
+from src.queue.video_backend_failure import VideoBackendFault, comfy_backend_fault, runs_on_comfy
 from tests.helpers.njr_factory import make_pipeline_njr, make_queue_job, make_stage_config
 from tests.queue.test_webui_outage_containment_171 import (
     CONNECTION,
@@ -110,11 +110,18 @@ def test_independence_matches_the_registered_backends() -> None:
 # -- a picture is not a clip, but a lost GPU still counts ------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["ComfyLaunchFailed", "EndpointUnavailable"])
-def test_a_comfy_backend_fault_under_a_picture_asks_the_gpu_but_not_the_video_hold(name) -> None:
+@pytest.mark.parametrize(
+    ("name", "fault"),
+    [
+        ("ComfyLaunchFailed", VideoBackendFault.START_FAILED),
+        ("EndpointUnavailable", VideoBackendFault.LOST),
+    ],
+)
+def test_a_comfy_backend_fault_under_a_picture_asks_the_gpu_and_the_comfy_hold(name, fault) -> None:
     result = failed(exception_type=name)
     job = picture("p")
-    assert not runs_comfy_video(job) and video_backend_fault(job, result=result) is None
+    assert runs_on_comfy(job) and comfy_backend_fault(job, result=result) is fault
+    assert comfy_backend_fault(picture("f", "forge_webui"), result=result) is None
     facts = facts_from_failure(job, result=result)
     assert facts.gpu_dependent and facts.backend_failed and needs_host_evidence(facts)
     assert facts_from_failure(comfy("v"), result=result).backend_failed
@@ -214,13 +221,21 @@ def test_without_a_preview_the_draft_is_compiled_once_and_those_records_are_subm
     assert controller.submit_preview_jobs_to_queue.call_args.kwargs["records"] == records
 
 
-@pytest.mark.parametrize("ids", [(), ("forge_webui",), ("comfyui", "forge_webui"), ("unknown",)])
+@pytest.mark.parametrize("ids", [(), ("forge_webui",), ("forge_webui", "unknown"), ("unknown",)])
 def test_any_other_run_still_waits_for_the_webui(ids) -> None:
     controller, _ = controller_with(*ids)
     assert controller.ensure_run_submission_ready() is False
     controller._webui_connection.ensure_connected.assert_called_once_with(autostart=True)
     assert controller.start_pipeline() is False
     controller.submit_preview_jobs_to_queue.assert_not_called()
+
+
+@pytest.mark.parametrize("entry", ["start_pipeline", "start_pipeline_v2"])
+def test_a_mixed_run_is_queued_whole_with_the_webui_down(entry) -> None:
+    controller, records = controller_with("forge_webui", "comfyui", "forge_webui")
+    assert getattr(controller, entry)() is True
+    controller._webui_connection.ensure_connected.assert_not_called()
+    assert controller.submit_preview_jobs_to_queue.call_args.kwargs["records"] == records
 
 
 def test_a_draft_changed_during_the_compile_is_reported_and_not_submitted() -> None:

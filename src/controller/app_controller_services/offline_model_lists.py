@@ -13,7 +13,7 @@ from src.state.workspace_paths import workspace_paths
 #: (``WebUIRuntimeHandoff``, armed in ``main.py``).
 NOTE_STARTS_ITSELF = "Forge is not running. It starts by itself when a job needs it."
 NOTE_START_BY_HAND = (
-    "Forge is not running and will not start by itself. Start it to run these models."
+    "Forge is not running and will not start by itself. Only pictures that run on Forge need it."
 )
 
 
@@ -49,7 +49,7 @@ def publish_saved_model_lists(controller: Any) -> None:
 
     def publish(found: dict[str, list[Any]]) -> None:
         # A live answer that arrived first wins.
-        if not found.get("models") or controller.state.resources.get("models"):
+        if not any(found.values()) or controller.state.resources.get("models"):
             return
         resources = normalize_resource_map(found)
         controller.state.resources = resources

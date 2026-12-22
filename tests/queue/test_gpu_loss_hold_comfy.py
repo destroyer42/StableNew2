@@ -228,14 +228,15 @@ def test_hold_is_shown_and_no_webui_check_releases_it(videos) -> None:
 
     summary = run.queue.dispatch_summary()
     sentence = format_dispatch_hold(summary)
-    assert "video backend is failing" in sentence
+    assert "ComfyUI is failing" in sentence
     assert "close and reopen StableNew" in sentence
-    assert "video backend is failing" in idle_reason(run.service)
+    assert "ComfyUI is failing" in idle_reason(run.service)
     assert _held(run.queue, runtime=True) == "gpu"
 
     assert run.stack.coordinator.maybe_release(force=True) is False
     assert run.queue.release_admission_dispatch() is False
-    assert run.queue.hold_admission_dispatch(reason="image runtime") is False
+    assert run.queue.hold_admission_dispatch(reason="image runtime") is True  # its own hold
+    assert run.queue.release_admission_dispatch() is True
     run.drain()
     run.assert_only_first_failed()
 
