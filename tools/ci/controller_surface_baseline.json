@@ -9,7 +9,7 @@
     "src/controller/pipeline_controller.py": 1562
   },
   "module_ceilings": {
-    "src/pipeline/executor.py": 2625
+    "src/pipeline/executor.py": 1762
   },
   "source_ceilings": {
     "src/api/client.py": 2591,

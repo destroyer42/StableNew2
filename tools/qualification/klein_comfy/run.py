@@ -74,9 +74,13 @@ def run_phase(
             sampler.__enter__()
         atomic_write_json(marker, {"job_ids": [record.job_id for record in records]}, indent=1)
         stack.service.submit_njrs(list(records), SubmissionPolicy(start_when_idle=True))
+        # The jobs run one after another, so the samples taken while waiting for one are that job's.
+        series = getattr(getattr(sampler, "peaks", None), "vram_series", [])
         for record, job in zip(records, jobs, strict=True):
+            first = len(series)
             entry = _await_terminal(stack.repository, record.job_id, timeout_seconds)
-            rows.append({**job, **outcome(entry)})
+            peak = max(series[first:], default=None)
+            rows.append({**job, **outcome(entry), "vram_peak_mib": peak})
             save()
         document["complete"] = True
     finally:

@@ -6,8 +6,12 @@ stays the default and the fallback: Comfy is opt-in through its own model identi
 model list offers beside the Forge checkpoint when the Comfy files are in place. The identity is not a file: the loader
 reads the Forge profile's real file (``diffusion_model.filename``) from the Comfy model folders.
 
-Text-to-image only. No negative prompt (NAG is the next package), no face pass, no LoRA, no editing. This module does no
-I/O, GPU, model or runtime work; the frozen graph lives in ``comfy_klein_graphs``.
+Text-to-image only, no face pass, no LoRA, no editing. This module does no I/O, GPU, model or runtime work; the frozen
+graphs live in ``comfy_klein_graphs``.
+
+Version 2 (KLEIN-COMFY-2) is version 1 plus a negative prompt through the core ``NAGuidance`` node. It has the same model
+identity and is reached only by an explicit ``{"id", "version": 2}`` profile reference in the image options: a model
+selection still freezes version 1, which refuses a negative prompt, until the blind sitting passes.
 
 Not a qualification: nothing here has run through product code on the GPU (see ``QUALIFICATION_STATUS``); the parity
 harness in ``tools/qualification/klein_comfy`` is the check against Forge.
@@ -17,7 +21,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from src.image_backends.comfy_qwen_image_assets import ComfyModelAsset, QwenImageResources
@@ -48,6 +52,23 @@ KLEIN_COMFY_SCHEDULER = KLEIN_PROFILE_V1.scheduler.lower()
 
 class KleinComfyProfileError(KleinProfileError):
     """FLUX.2 Klein on Comfy: the intent is outside the profile's envelope."""
+
+
+@dataclass(frozen=True, slots=True)
+class NagSettings:
+    """The ``NAGuidance`` inputs, at the node's own defaults in ComfyUI 0.48.2."""
+
+    scale: float = 5.0
+    alpha: float = 0.5
+    tau: float = 1.5
+
+    def to_dict(self) -> dict[str, float]:
+        return {"nag_scale": self.scale, "nag_alpha": self.alpha, "nag_tau": self.tau}
+
+
+#: ComfyUI pads both texts to 512 tokens and runs them as one batch, which is where NAG compares them. A longer text gives
+#: two shapes, two separate runs and a NAG that silently does nothing. English runs at about 4 characters a token.
+NAG_MAX_TEXT_CHARS = 1800
 
 
 def _asset(role: str, folder: str, source: Any) -> ComfyModelAsset:
@@ -94,11 +115,12 @@ class KleinComfyProfile:
     structural_transformer: bool = False
     #: Only the two qualified sizes are admitted.
     size_range: None = None
+    #: How a negative prompt is applied; ``None`` refuses one (CFG 1 alone has no negative branch).
+    nag: NagSettings | None = None
 
     @property
     def supports_negative_prompt(self) -> bool:
-        """None: refused as on Forge (CFG 1 has no negative branch; NAG is a later package)."""
-        return False
+        return self.nag is not None
 
     @property
     def selectable_steps(self) -> bool:
@@ -125,8 +147,20 @@ KLEIN_COMFY_PROFILE_V1 = KleinComfyProfile(
     sampler=KLEIN_COMFY_SAMPLER,
     scheduler=KLEIN_COMFY_SCHEDULER,
 )
-KLEIN_COMFY_PROFILES: tuple[KleinComfyProfile, ...] = (KLEIN_COMFY_PROFILE_V1,)
-LATEST_KLEIN_COMFY_PROFILE = KLEIN_COMFY_PROFILES[-1]
+#: KLEIN-COMFY-2: V1 plus a negative prompt through NAG. Without a negative text it runs exactly V1's graph.
+KLEIN_COMFY_PROFILE_V2 = replace(
+    KLEIN_COMFY_PROFILE_V1,
+    version=2,
+    graph_version="1.1.0",
+    qualification_status="nag_sitting_not_yet_run",
+    nag=NagSettings(),
+)
+KLEIN_COMFY_PROFILES: tuple[KleinComfyProfile, ...] = (
+    KLEIN_COMFY_PROFILE_V1,
+    KLEIN_COMFY_PROFILE_V2,
+)
+#: What selecting the model freezes. Not the newest: V2 needs an explicit reference until its sitting passes.
+LATEST_KLEIN_COMFY_PROFILE = KLEIN_COMFY_PROFILE_V1
 _BY_ID: dict[str, tuple[KleinComfyProfile, ...]] = {
     LATEST_KLEIN_COMFY_PROFILE.profile_id: KLEIN_COMFY_PROFILES
 }
@@ -190,6 +224,28 @@ def _same_name(value: Any, expected: str) -> bool:
     return str(value).strip().lower() == expected.lower()
 
 
+def check_klein_comfy_negative(profile: KleinComfyProfile, negative: Any, prompt: Any = "") -> None:
+    """Refuse a negative prompt this profile version cannot apply; an empty one always passes."""
+
+    text = str(negative or "").strip()
+    if not text:
+        return
+    if not profile.supports_negative_prompt:
+        raise KleinComfyProfileError(
+            f"{profile.display_name} takes no negative prompt: it runs at CFG {profile.cfg_scale:g}, where a negative "
+            "text has no effect. The version that can use one (NAG) is not released yet"
+        )
+    if "<lora:" in text.lower():
+        raise KleinComfyProfileError(
+            f"{profile.display_name} takes no LoRA tags in its negative prompt"
+        )
+    if max(len(text), len(str(prompt or "").strip())) > NAG_MAX_TEXT_CHARS:
+        raise KleinComfyProfileError(
+            f"{profile.display_name} uses a negative prompt only when the prompt and the negative prompt are each at "
+            f"most {NAG_MAX_TEXT_CHARS} characters"
+        )
+
+
 def validate_klein_comfy_config(
     profile: KleinComfyProfile,
     config: Mapping[str, Any],
@@ -202,13 +258,13 @@ def validate_klein_comfy_config(
     name = profile.display_name
     if model_name is not None and _model_key(str(model_name)) != _model_key(profile.model_name):
         raise KleinComfyProfileError(f"{name} requires its exact model selection")
-    if str(negative or "").strip():
-        raise KleinComfyProfileError(f"{name} takes no negative prompt")
+    check_klein_comfy_negative(profile, negative)
     stage = config.get("txt2img")
     sections = (config, stage) if isinstance(stage, Mapping) else (config,)
     for section in sections:
+        check_klein_comfy_negative(profile, section.get("negative_prompt"))
         for key in _FIXED_EMPTY:
-            if str(section.get(key) or "").strip():
+            if key != "negative_prompt" and str(section.get(key) or "").strip():
                 raise KleinComfyProfileError(f"{name} takes no {key.replace('_', ' ')}")
         for key in _UNSUPPORTED_FLAGS:
             if section.get(key) not in (None, False, "", 0, [], {}):
@@ -247,7 +303,7 @@ def validate_klein_comfy_njr(njr: Any, stage_names: list[str] | None = None) -> 
     model_name = getattr(njr, "base_model", None)
     frozen = frozen_klein_comfy_profile(options)
     selected = klein_comfy_profile_for_model(model_name)
-    profile = selected or frozen
+    profile = frozen or selected
     if profile is None:
         return
     if (
@@ -278,8 +334,9 @@ def validate_klein_comfy_njr(njr: Any, stage_names: list[str] | None = None) -> 
         raise KleinComfyProfileError(
             f"{profile.display_name} takes no input images, LoRAs or embeddings"
         )
-    if str(getattr(njr, "negative_prompt", "") or "").strip():
-        raise KleinComfyProfileError(f"{profile.display_name} takes no negative prompt")
+    check_klein_comfy_negative(
+        profile, getattr(njr, "negative_prompt", ""), getattr(njr, "positive_prompt", "")
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,11 +380,15 @@ __all__ = [
     "KLEIN_COMFY_PROFILES",
     "KLEIN_COMFY_PROFILE_ID",
     "KLEIN_COMFY_PROFILE_V1",
+    "KLEIN_COMFY_PROFILE_V2",
     "LATEST_KLEIN_COMFY_PROFILE",
+    "NAG_MAX_TEXT_CHARS",
     "QUALIFICATION_STATUS",
     "KleinComfyPlan",
     "KleinComfyProfile",
     "KleinComfyProfileError",
+    "NagSettings",
+    "check_klein_comfy_negative",
     "frozen_klein_comfy_profile",
     "is_klein_comfy_model_name",
     "is_klein_comfy_selection",

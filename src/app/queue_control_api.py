@@ -9,6 +9,10 @@ Channel: a stdlib ``ThreadingHTTPServer`` bound to 127.0.0.1 on a free port. The
 written to ``%LOCALAPPDATA%\\StableNew\\queue-control\\endpoint.json`` (user-only) and removed on shutdown. Every request
 needs ``Authorization: Bearer <token>`` and a loopback ``Host``. Cancel, clear, remove and submit are not offered.
 
+The file belongs to the longest-running server that still answers. ``stop`` removes it only when it holds this server's
+token. Every few seconds the listener thread's own poll loop (``service_actions``; no extra thread or timer) writes it
+again when it is missing or holds somebody else's token, unless that somebody is an older server that answers.
+
 APP-CLOSE-CLI: ``close`` ends the app through the window's own graceful exit (``request_graceful_exit``, what the update
 restart uses). It is refused, and the app left alone, while a job runs or stops, while the queue is not paused and jobs
 wait, while an ADetailer draft cannot be saved, while a dialog is open or while the app is already closing. The check and
@@ -24,7 +28,11 @@ import logging
 import os
 import secrets
 import threading
+import time
+import urllib.error
+import urllib.request
 from collections.abc import Callable
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -52,6 +60,8 @@ MOVES = {
 MAX_BODY = 4096
 CLOSE_REASON = "queue-control"
 CLOSE_DELAY_MS = 500  # the answer leaves before the exit stops this endpoint
+CHECK_SECONDS = 5.0  # how often the listener looks whether the endpoint file is still this server's
+PROBE_TIMEOUT = 1.0
 
 
 def default_state_dir() -> Path:
@@ -143,6 +153,23 @@ def _close(app: Any) -> dict[str, Any]:
     return {"closing": True, "pid": os.getpid()}
 
 
+def _answers(endpoint: dict[str, Any]) -> bool:
+    """Whether a queue-control server accepts the token of another process's endpoint file."""
+
+    try:
+        request = urllib.request.Request(
+            f"http://{LOOPBACK}:{int(endpoint['port'])}/v1/status",
+            headers={"Authorization": f"Bearer {endpoint['token']}", "X-Caller": "endpoint-check"},
+        )
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(request, timeout=PROBE_TIMEOUT):
+            return True
+    except urllib.error.HTTPError as error:
+        return error.code != 401  # a refusal other than the token's still comes from its owner
+    except (OSError, HTTPException, KeyError, TypeError, ValueError):
+        return False
+
+
 class QueueControlServer:
     """Owns the listener thread, the token and the endpoint file."""
 
@@ -153,6 +180,8 @@ class QueueControlServer:
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._remove_listener: Callable[[], None] | None = None
+        self._since = time.time()
+        self._next_check = 0.0
 
     @property
     def endpoint_path(self) -> Path:
@@ -216,13 +245,16 @@ class QueueControlServer:
                 self._handle("POST")
 
         self._server = ThreadingHTTPServer((LOOPBACK, 0), Handler)
+        self._server.service_actions = self._keep_endpoint  # type: ignore[method-assign]
+        self._next_check = time.monotonic() + CHECK_SECONDS
         self._thread = get_thread_registry().spawn(
             target=self._server.serve_forever,
             name="QueueControlApi",
             daemon=False,  # stopped by stop(), which the thread registry's shutdown also calls
             purpose="Local queue-control endpoint for sessions on this PC",
         )
-        self._write_endpoint()
+        if not self._claim_endpoint():
+            _logger.warning("Queue control file not written: an older running server holds it")
         self._remove_listener = get_thread_registry().add_shutdown_listener(self.stop)
         _logger.info("Queue control API listening on %s:%s", LOOPBACK, self.port)
 
@@ -265,11 +297,56 @@ class QueueControlServer:
             append(f"[queue-control] {caller}: {op}{detail} -> {code}")
         return code, result
 
+    def _read_endpoint(self) -> dict[str, Any] | None:
+        """The endpoint file's content; empty when missing or garbled, ``None`` when it cannot be read just now."""
+
+        try:
+            data = json.loads(self.endpoint_path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            return {}
+        except OSError:
+            return None
+        return data if isinstance(data, dict) else {}
+
+    def _claim_endpoint(self) -> bool:
+        """Write the file unless it is already ours or an older running server's. ``False`` for the latter."""
+
+        current = self._read_endpoint()
+        if current is None or current.get("token") == self.token:
+            return True
+        since = current.get("since")
+        if isinstance(since, float) and since < self._since and _answers(current):
+            return False
+        self._write_endpoint()
+        return True
+
+    def _keep_endpoint(self) -> None:
+        """``serve_forever``'s poll hook: it must never raise, or the listener ends."""
+
+        if time.monotonic() < self._next_check:
+            return
+        self._next_check = time.monotonic() + CHECK_SECONDS
+        try:
+            current = self._read_endpoint()
+            if current is None or current.get("token") == self.token:
+                return
+            if self._claim_endpoint():
+                _logger.info("Queue control file was missing or not this app's; written again")
+        except OSError:
+            _logger.warning("Queue control file could not be written again", exc_info=True)
+
     def _write_endpoint(self) -> None:
         self._dir.mkdir(parents=True, exist_ok=True)
         path = self.endpoint_path
         atomic_write_json(
-            path, {"host": LOOPBACK, "port": self.port, "token": self.token, "pid": os.getpid()}
+            path,
+            {
+                "host": LOOPBACK,
+                "port": self.port,
+                "token": self.token,
+                "pid": os.getpid(),
+                "since": self._since,
+            },
         )
         try:
             os.chmod(
@@ -287,6 +364,9 @@ class QueueControlServer:
             if self._thread is not None:  # shutdown() waits for a loop that never ran
                 server.shutdown()
             server.server_close()
+        current = self._read_endpoint()
+        if not current or current.get("token") != self.token:
+            return  # missing, unreadable or another process's file: not ours to remove
         try:
             self.endpoint_path.unlink()
         except OSError:

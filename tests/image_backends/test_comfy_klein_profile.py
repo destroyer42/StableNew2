@@ -4,6 +4,7 @@ Everything runs against in-memory fakes: no model, no ComfyUI, no GPU."""
 
 from __future__ import annotations
 
+import json
 import random
 from dataclasses import replace
 from pathlib import Path
@@ -17,14 +18,18 @@ from src.image_backends.comfy_image_backend import ComfyImageBackend, ComfyImage
 from src.image_backends.comfy_image_readiness import ComfyInstallationStatus
 from src.image_backends.comfy_klein_graphs import (
     KLEIN_COMFY_T2I,
+    KLEIN_COMFY_T2I_NAG,
+    NAG_NODE_CLASSES,
     SAVE_NODE_ID,
     T2I_NODE_CLASSES,
     build_t2i_graph,
     check_klein_comfy_installation,
+    graph_for_klein_comfy_profile,
     template_sha256,
 )
 from src.image_backends.comfy_klein_profile import (
     KLEIN_COMFY_MODEL_NAME,
+    NAG_MAX_TEXT_CHARS,
     KleinComfyProfileError,
     klein_comfy_profile_for_model,
     klein_comfy_profile_for_reference,
@@ -35,12 +40,16 @@ from src.image_backends.comfy_klein_profile import (
 from src.image_backends.comfy_klein_profile import (
     KLEIN_COMFY_PROFILE_V1 as P,
 )
+from src.image_backends.comfy_klein_profile import (
+    KLEIN_COMFY_PROFILE_V2 as V2,
+)
 from src.image_backends.exact_model_profile import (
     model_profile_for_model,
     resolve_model_profile,
     validate_profile_njr,
 )
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1, is_klein_transformer_name
+from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.image_backends.model_policy import resolve_model_policy
 from tests.helpers.comfy_image_fakes import (
     FakeComfyClient,
@@ -157,7 +166,7 @@ def test_references_routing_and_policy() -> None:
     assert klein_comfy_profile_for_reference(P.reference()) is P
     assert klein_comfy_profile_for_reference({"id": "other", "version": 1}) is None
     with pytest.raises(KleinComfyProfileError):
-        klein_comfy_profile_for_reference({"id": P.profile_id, "version": 2})
+        klein_comfy_profile_for_reference({"id": P.profile_id, "version": 99})
     assert model_profile_for_model(P.model_name) == P.reference()
     assert resolve_model_profile(options()) is P
     assert model_backend_routing.required_backend_for_model(P.model_name) == "comfyui"
@@ -397,3 +406,151 @@ def test_njr_intent_validation_is_routed_to_the_klein_leg(tmp_path: Path) -> Non
         backend.validate_njr_intent(njr(), ["txt2img", "upscale"])
     with pytest.raises(KleinComfyProfileError, match="negative"):
         backend.validate_njr_intent(njr(negative_prompt="x"), ["txt2img"])
+
+
+# -- version 2: a negative prompt through NAG (KLEIN-COMFY-2) ---------------------------------------------------------
+
+NEGATIVE = "candles"
+
+
+def v2_options() -> dict[str, Any]:
+    return {"image": {"backend_id": "comfyui", "model_profile": V2.reference()}}
+
+
+def build(profile: Any, **changes: Any) -> dict[str, Any]:
+    values = {"prompt": "a cake", "width": 768, "height": 1024, "seed": 9, "filename_prefix": "p"}
+    return build_t2i_graph(profile, **{**values, **changes})
+
+
+def nag_info(*, missing_class: str = "") -> dict[str, Any]:
+    extra = {k: {"input": {"required": {}}} for k in NAG_NODE_CLASSES if k != missing_class}
+    return {**extra, **object_info()}
+
+
+def test_v2_is_v1_plus_nag_and_only_an_explicit_reference_reaches_it() -> None:
+    assert (
+        replace(
+            V2,
+            version=1,
+            graph_version="1.0.0",
+            nag=None,
+            qualification_status=P.qualification_status,
+        )
+        == P
+    )
+    assert V2.supports_negative_prompt and V2.nag is not None
+    assert V2.nag.to_dict() == {"nag_scale": 5.0, "nag_alpha": 0.5, "nag_tau": 1.5}
+    assert klein_comfy_profile_for_reference(V2.reference()) is V2
+    assert klein_comfy_profile_for_model(KLEIN_COMFY_MODEL_NAME) is P
+    assert model_profile_for_model(KLEIN_COMFY_MODEL_NAME) == P.reference()
+    assert resolve_model_policy(KLEIN_COMFY_MODEL_NAME).profile_ref == P.reference()
+    # An explicit reference survives the normal option step; without one the selection freezes version 1.
+    kept = normalize_image_backend_options(v2_options(), model_name=KLEIN_COMFY_MODEL_NAME)
+    assert kept["image"]["model_profile"] == V2.reference()
+    plain = normalize_image_backend_options({}, model_name=KLEIN_COMFY_MODEL_NAME)
+    assert plain["image"]["model_profile"] == P.reference()
+
+
+def test_the_1_0_0_graph_is_frozen_and_v2_sends_it_when_there_is_no_negative() -> None:
+    assert KLEIN_COMFY_T2I.version == "1.0.0"
+    assert (
+        KLEIN_COMFY_T2I.template_sha256
+        == "e2ecacf016f815f9deedffa5e7c81cd33305f90edf43410ab516f14cf54b44a3"
+        == template_sha256(P)
+        == template_sha256(V2)
+    )
+    assert build(V2) == build(V2, negative="  ") == build(P)
+    assert graph_for_klein_comfy_profile(V2, negative=" ") is KLEIN_COMFY_T2I
+    assert graph_for_klein_comfy_profile(P) is KLEIN_COMFY_T2I
+    with pytest.raises(KleinComfyProfileError, match="No frozen graph"):
+        graph_for_klein_comfy_profile(replace(V2, graph_version="9.9.9"))
+
+
+def test_a_negative_adds_its_encode_nag_and_a_guider_with_a_negative_half() -> None:
+    plain, graph = build(P), build(V2, negative=NEGATIVE)
+    assert {n["class_type"] for n in graph.values()} == set(NAG_NODE_CLASSES)
+    assert graph["14"] == {
+        "class_type": "CLIPTextEncode",
+        "inputs": {"text": NEGATIVE, "clip": ["2", 0]},
+    }
+    assert graph["15"] == {
+        "class_type": "NAGuidance",
+        "inputs": {"model": ["1", 0], "nag_scale": 5.0, "nag_alpha": 0.5, "nag_tau": 1.5},
+    }
+    assert graph["6"] == {
+        "class_type": "CFGGuider",
+        "inputs": {"model": ["15", 0], "positive": ["5", 0], "negative": ["14", 0], "cfg": 1.0},
+    }
+    assert {k: v for k, v in graph.items() if k not in ("6", "14", "15")} == {
+        k: v for k, v in plain.items() if k != "6"
+    }
+    assert KLEIN_COMFY_T2I_NAG.template_sha256 == template_sha256(V2, negative="x")
+    assert graph_for_klein_comfy_profile(V2, negative=NEGATIVE) is KLEIN_COMFY_T2I_NAG
+    for refused in (
+        lambda: build(P, negative=NEGATIVE),
+        lambda: graph_for_klein_comfy_profile(P, negative=NEGATIVE),
+    ):
+        with pytest.raises(KleinComfyProfileError, match="takes no negative prompt"):
+            refused()
+
+
+def test_v1_says_why_it_refuses_a_negative_and_v2_bounds_one() -> None:
+    for refused in (
+        lambda: validate_klein_comfy_config(P, {}, negative=NEGATIVE),
+        lambda: validate_klein_comfy_config(P, {"txt2img": {"negative_prompt": NEGATIVE}}),
+        lambda: validate_klein_comfy_njr(njr(negative_prompt=NEGATIVE), ["txt2img"]),
+    ):
+        with pytest.raises(KleinComfyProfileError, match="CFG 1, where a negative text has no"):
+            refused()
+    validate_klein_comfy_config(V2, {"negative_prompt": NEGATIVE}, negative=NEGATIVE)
+    record = {"backend_options": v2_options(), "negative_prompt": NEGATIVE}
+    validate_klein_comfy_njr(njr(**record), ["txt2img"])
+    with pytest.raises(KleinComfyProfileError, match="LoRA"):
+        validate_klein_comfy_njr(njr(**{**record, "negative_prompt": "<lora:x:1>"}), ["txt2img"])
+    long = "a" * (NAG_MAX_TEXT_CHARS + 1)
+    for changes in ({"negative_prompt": long}, {"positive_prompt": long}):
+        with pytest.raises(KleinComfyProfileError, match="1800 characters"):
+            validate_klein_comfy_njr(njr(**{**record, **changes}), ["txt2img"])
+    # A long prompt alone is fine: nothing is compared.
+    validate_klein_comfy_njr(njr(backend_options=v2_options(), positive_prompt=long), ["txt2img"])
+
+
+def test_v2_runs_nag_and_its_receipt_names_the_settings_and_the_negative(tmp_path: Path) -> None:
+    client = FakeComfyClient(info=nag_info(), stats=system_stats(), image_size=(1024, 1024))
+    backend, _ = make_backend(tmp_path, client)
+    changes = {"backend_options": v2_options(), "negative_prompt": f" {NEGATIVE} "}
+    result = backend.execute(Pipeline(), request(tmp_path, **changes))
+    assert result is not None
+    graph = client.payloads[0]["prompt"]
+    assert graph["14"]["inputs"]["text"] == NEGATIVE and "15" in graph
+    assert V2.nag is not None
+    meta = result.backend_metadata
+    assert meta["model_profile"] == V2.reference() and meta["nag"] == V2.nag.to_dict()
+    assert meta["graph"] == KLEIN_COMFY_T2I_NAG.reference()
+    (manifest,) = [
+        data
+        for path in (tmp_path / "run").rglob("*.json")
+        if "comfy_klein" in (data := json.loads(path.read_text(encoding="utf-8")))
+    ]
+    assert manifest["final_negative_prompt"] == NEGATIVE
+    assert manifest["comfy_klein"]["nag"] == V2.nag.to_dict()
+    assert manifest["comfy_klein"]["graph"]["version"] == "1.1.0"
+
+
+def test_v2_without_a_negative_sends_and_reports_the_1_0_0_graph(tmp_path: Path) -> None:
+    client = FakeComfyClient(info=object_info(), stats=system_stats(), image_size=(1024, 1024))
+    backend, _ = make_backend(tmp_path, client)  # this ComfyUI has no NAG node, and needs none
+    result = backend.execute(Pipeline(), request(tmp_path, backend_options=v2_options()))
+    assert result is not None and "nag" not in result.backend_metadata
+    assert result.backend_metadata["graph"] == KLEIN_COMFY_T2I.reference()
+    assert client.payloads[0]["prompt"]["6"]["class_type"] == "BasicGuider"
+
+
+@pytest.mark.parametrize("missing", ["NAGuidance", "CFGGuider"])
+def test_a_missing_nag_node_is_named_and_nothing_is_queued(tmp_path: Path, missing: str) -> None:
+    client = FakeComfyClient(info=nag_info(missing_class=missing), stats=system_stats())
+    backend, _ = make_backend(tmp_path, client)
+    changes = {"backend_options": v2_options(), "negative_prompt": NEGATIVE}
+    with pytest.raises(ComfyImageUnavailable, match=f"no '{missing}' node"):
+        backend.execute(Pipeline(), request(tmp_path, **changes))
+    assert client.payloads == []

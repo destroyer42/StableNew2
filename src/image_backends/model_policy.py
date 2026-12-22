@@ -624,13 +624,21 @@ def _klein_comfy_policy(profile: KleinComfyProfile) -> ModelPolicy:
             vae=ControlPolicy(fixed, ""),
             geometry=_size_control(profile),
         ),
-        features=_features(_UNSUPPORTED),
+        features=_features(
+            _UNSUPPORTED,
+            negative_prompt=_SUPPORTED if profile.supports_negative_prompt else _UNSUPPORTED,
+        ),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(
             "FLUX.2 Klein 4B FP8 on StableNew's managed ComfyUI, the same files and locked recipe as the Forge profile "
             f"({profile.steps} steps, CFG {profile.cfg_scale:g}), tested sizes {_size_list(profile.geometries)}, one "
-            "image per job. No negative prompt, LoRA, embeddings, editing or extra stages yet. Not yet compared with "
-            "Forge on the GPU; Forge stays the default."
+            "image per job. "
+            + (
+                "A negative prompt is applied with NAG (not yet compared). No LoRA, "
+                if profile.supports_negative_prompt
+                else "No negative prompt (it has no effect at CFG 1), LoRA, "
+            )
+            + "embeddings, editing or extra stages yet. Forge stays the default."
         ),
     )
 

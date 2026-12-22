@@ -783,8 +783,7 @@
         "C901": 1
       },
       "src/pipeline/executor.py": {
-        "BLE001": 15,
-        "C901": 1
+        "BLE001": 13
       },
       "src/pipeline/generation_dispatcher.py": {
         "C901": 1
@@ -804,6 +803,9 @@
       },
       "src/pipeline/replay_engine.py": {
         "BLE001": 1
+      },
+      "src/pipeline/stages/adetailer.py": {
+        "BLE001": 2
       },
       "src/pipeline/stages/img2img.py": {
         "BLE001": 4
