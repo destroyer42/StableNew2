@@ -7,6 +7,84 @@ from src.generation_profiles.evidence_catalog import Claim, EvidenceCatalog, Evi
 REVIEWED = "2026-10-27"
 HF = "https://huggingface.co/"
 
+#: RealisMark_Plus "RealisMark_Pro" (Civitai model 248203, version 2471368), keyed by the file's SHA-256.
+REALISMARK_PRO_SHA256 = "efd8a01548877a9545853bdede1354fde415fdcd3eaa0ff42e3f7e59d986ff8e"
+REALISMARK_PRO_SOURCE = "https://civitai.com/api/v1/models/248203"
+REALISMARK_PRO_SETTINGS = {
+    "sampler_name": "LCM",
+    "scheduler": "Karras",
+    "steps": 12,
+    "cfg_scale": 1.0,
+}
+
+
+def _realismark_pro() -> EvidenceRecord:
+    """The author's recipe for this exact file: an LCM/Turbo LoRA is merged in, so 30 steps at CFG 7 burn it."""
+
+    return EvidenceRecord(
+        "realismark_pro_lcm",
+        "checkpoint",
+        "sdxl",
+        "exact",
+        tuple(
+            Claim(
+                field,
+                value,
+                "exact_publisher",
+                REALISMARK_PRO_SOURCE,
+                "2026-12-22",
+                "Author's workflow, stored in the file and in the example pictures: LCM sampler, Karras, "
+                "12 steps, CFG 1; the note there says 6-14 steps, CFG 1.0-1.3, 'lcm is the best option', "
+                "karras, exponential or beta. The merge bakes in an LCM/Turbo LoRA at 1.3.",
+                "high",
+            )
+            for field, value in REALISMARK_PRO_SETTINGS.items()
+        ),
+        sha256=REALISMARK_PRO_SHA256,
+    )
+
+
+#: Few-step checkpoints, keyed by the file's SHA-256: (key, family, sha256, source, settings, author's words).
+#: Ordinary settings (30 steps, CFG 7) over-cook them; each gets its author's sampler, steps and CFG.
+FEW_STEP_EXACT_RECIPES = (
+    (
+        "realvisxl_v50_lightning",
+        "sdxl",
+        "fabcadd9330dcc4f9702063428d40b9d4d07168d8acefc819b8d1d9db466b3ec",
+        "https://civitai.com/api/v1/models/139562",
+        {"sampler_name": "DPM++ SDE", "scheduler": "Karras", "steps": 5, "cfg_scale": 1.5},
+        "Author (RealVisXL V5.0 Lightning, version 798204): 'Use Lightning models with DPM++ SDE Karras / "
+        "DPM++ SDE sampler, 4-6 steps and CFG Scale 1-2'.",
+    ),
+    (
+        "realistic_vision_v51_hyper",
+        "sd1",
+        "f47e942ad4c30d863ad7f53cb60145ffcd2118845dfa705ce8bd6b42e90c4a13",
+        "https://civitai.com/api/v1/models/4201",
+        {"sampler_name": "DPM++ SDE", "scheduler": "Karras", "steps": 6, "cfg_scale": 2.0},
+        "Author (Realistic Vision V5.1 Hyper, version 501240): 'Sampler = DPM SDE++ Karras or another / "
+        "4-6+ steps', 'CFG Scale = 1.5-2.0 (the lower the value, the more mutations, but the less contrast)'.",
+    ),
+)
+
+
+def _few_step_exact_records() -> list[EvidenceRecord]:
+    return [
+        EvidenceRecord(
+            key,
+            "checkpoint",
+            family,
+            "exact",
+            tuple(
+                Claim(field, value, "exact_publisher", source, "2026-12-22", note, "high")
+                for field, value in settings.items()
+            ),
+            sha256=sha256,
+        )
+        for key, family, sha256, source, settings, note in FEW_STEP_EXACT_RECIPES
+    ]
+
+
 #: DreamShaper XL "Lightning DPM++ SDE" (Civitai model 112902, version 354657), keyed by the file's SHA-256.
 DREAMSHAPER_XL_LIGHTNING_SHA256 = "fdbe56354b8f876b736f24d3ad867ecd4140c019f57642ec8ddd878088d44f64"
 DREAMSHAPER_XL_LIGHTNING_SOURCE = "https://civitai.com/api/v1/models/112902"
@@ -222,6 +300,8 @@ def baseline_catalog() -> EvidenceCatalog:
             )
         )
     records.append(_dreamshaper_xl_lightning())
+    records.append(_realismark_pro())
+    records.extend(_few_step_exact_records())
     # These are projections of immutable executable authorities, never competing defaults.
     from src.generation_profiles.research import _klein, _zimage, _zimage_bf16
 
