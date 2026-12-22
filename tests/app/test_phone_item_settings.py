@@ -335,7 +335,10 @@ class _Sent:
 
     def __init__(self, **pictures: tuple[bytes, str, str]) -> None:
         self.rows = {
-            key_of: (hashlib.sha256(data).hexdigest(), {"sha256": "e" * 64, "state": state, "kind": kind})
+            key_of: (
+                hashlib.sha256(data).hexdigest(),
+                {"sha256": "e" * 64, "state": state, "kind": kind},
+            )
             for key_of, (data, state, kind) in pictures.items()
         }
 
@@ -360,9 +363,7 @@ def _started(tmp_path: Path, ledger: _Sent, inputs: str, original: str = "") -> 
     return item_settings.start_picture(ledger, tmp_path, job)
 
 
-@pytest.mark.parametrize(
-    ("folder", "said"), [("txt2img", "picture"), ("clip_stills", "frame")]
-)
+@pytest.mark.parametrize(("folder", "said"), [("txt2img", "picture"), ("clip_stills", "frame")])
 def test_a_clips_start_picture_is_named_by_id_only(tmp_path: Path, folder: str, said: str) -> None:
     (tmp_path / folder).mkdir()
     (tmp_path / folder / "start.png").write_bytes(b"picture")
@@ -385,7 +386,11 @@ def test_a_prepared_crop_is_answered_with_the_picture_it_was_made_from(tmp_path:
 
 @pytest.mark.parametrize(
     "sent",
-    [(b"other", "published", "image"), (b"picture", "deleted", "image"), (b"picture", "published", "video")],
+    [
+        (b"other", "published", "image"),
+        (b"picture", "deleted", "image"),
+        (b"picture", "published", "video"),
+    ],
 )
 def test_a_start_picture_the_gateway_does_not_have_is_left_out(
     tmp_path: Path, sent: tuple[bytes, str, str]
@@ -402,7 +407,7 @@ def test_the_start_picture_is_answered_only_when_asked_and_passes_the_contract(
     (tmp_path / "start.png").write_bytes(b"picture")
     job = _clip_job()
     job["input_image_paths"] = [str(tmp_path / "start.png")]
-    repository = Repository({'j1': job})
+    repository = Repository({"j1": job})
     resolved["clip.mp4"] = "j1"
     context = SimpleNamespace(
         repository=repository,
@@ -412,7 +417,9 @@ def test_the_start_picture_is_answered_only_when_asked_and_passes_the_contract(
 
     def ask(params: dict[str, Any]) -> dict[str, Any]:
         request = SimpleNamespace(settings=(), recipe=None, suggestion="", params=params)
-        return HANDLER.compile(context, request, (tmp_path / "clip.mp4", "d" * 64), lambda: 7).result
+        return HANDLER.compile(
+            context, request, (tmp_path / "clip.mp4", "d" * 64), lambda: 7
+        ).result
 
     assert "start_item" not in ask({"step": "prepare"})
     found = ask({"step": "prepare", "start_picture": True})
