@@ -45,8 +45,6 @@ RECORDS = """async () => {
 }"""
 
 
-
-
 def pinned(phone: Any) -> list[str]:
     return sorted(row["url"] for row in phone.evaluate(INDEX, None) if row.get("pin"))
 
