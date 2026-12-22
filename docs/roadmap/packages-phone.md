@@ -73,32 +73,3 @@ Design:
 Tests: python tools/ci/doc_budget.py passes; links resolve.
 Merge: wait for the owner's review. This removes most of a frozen document.
 ```
-
-### PHONE-UX-31. Pick the keepers (change 31)
-
-```
-Work package PHONE-UX-31: pick the keepers, switched off by default. Class: Standard. Model recommendation: Claude Code Sonnet 5.5, high effort.
-Outcome: for a batch of variations, a four-up screen where the owner taps the ones to keep, to try on real runs behind a switch.
-Open first: the core item screen module, gateway/stage_groups.py and static/core/groups.js (what marks items as variations of one request), static/features/clipgroup/group.js (the nearest existing pattern), static/core/settings.js, the send queue's batch Undo from PHONE-UX-06.
-Design:
-- A switch in Settings, off by default: "Try: pick the keepers".
-- When on, a group of variations opens four to a screen on the stage. A tap marks a keeper with a tick and a word. Left: "Delete all". Middle: "One by one", which opens the usual decide screen. Right: "Keep N, delete the rest".
-- The whole choice sits under one Undo. No swipe decides here, since more than one item is on screen.
-- Groups larger than four page sideways, and the count stays in the strip.
-Tests: off by default; marks, counts and the three buttons; one Undo restores every item; the decide screen is unchanged when the switch is off.
-Merge: standing rule applies.
-```
-
-### PHONE-UX-32. Notifications, design only (change 32)
-
-```
-Work package PHONE-UX-32: notifications, design only. Class: Architectural. Model recommendation: Claude Code Opus 5.5, high effort.
-Outcome: a decision paper for the owner in your final report. Build nothing, change no file, open no PR. This overrides the shared rules on branches, validation, PRs and the 150-word report.
-Open first: static/sw.js, static/manifest.webmanifest, gateway/server.py, gateway/config.py, docs/runbooks/proxmox_review_gateway_setup.md (search for the firewall's outbound rules), AGENTS.md (the security boundary rules).
-Write, in at most 400 words:
-- What a notification when a run finishes or something needs the owner would take here: a push subscription held by the service worker, keys held on the gateway or the PC, and a call out to the browser maker's push service over the internet.
-- What that changes: today the gateway's outbound traffic is narrow and the PC starts every sync. Say who would make the outside call, what leaves the private network (keep the message free of content, such as "Run finished" or "Needs you"), and what the firewall would have to allow.
-- Two or three options, including one with no outside service and its limits, with cost and risk for each, and the differences between phone systems.
-- Your recommendation and the packages it would become.
-The orchestrator takes your paper to the owner. Nothing is built without his yes.
-```
