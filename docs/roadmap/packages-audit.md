@@ -26,25 +26,6 @@ Rules for this session (shared by every AUDIT-15 to AUDIT-26 package):
 
 ## Packages AUDIT-15 to AUDIT-26
 
-### AUDIT-15B. Pull requests run affected tests only (recommendation 15, part 2)
-
-```
-Work package AUDIT-15B: pull requests run affected tests only. Class: Architectural, CI configuration. Model recommendation: Claude Code Opus 5.5, high effort.
-Needs: AUDIT-15A merged, at least two weeks of its miss reports, and a line the orchestrator adds below that begins "Owner answers:". Without that line, stop.
-Outcome: pull request shards run only the selected tests, everything still runs on main each day and whenever the selector falls back, and the rule texts say so.
-Open first: the files AUDIT-15A names, tools/ci/census_shards.py, tools/ci/census_timings.json, tools/ci/tree_evidence.py, tools/ci/run_pr_gate.py, tests/system/test_pr_gate.py, tests/tools/test_ci_harness_policy.py, tests/tools/test_ci_census_shards.py, tests/tools/test_ci_tree_evidence.py.
-Design:
-- This reverses PR-DEVEX-CI-160. Three texts state the opposite today and change in this PR: TESTING_AND_CI.md section 15 item 3, docs/StableNew_Coding_and_Testing_v2.6.md near line 132 ("There is no per-lane routing"), and tests/tools/test_ci_validation_plan.py (test_the_plan_has_no_lane_routing_left_to_rot and the check that "affected:" is not in the workflow).
-- Open the PR as a draft first, with a plan in its description: each pinned test you will change and why, the fall-back list, and the miss rate AUDIT-15A measured. Then build.
-- One routing policy only: selection is decided in tools/ci/validation_plan.py, never by paths in the workflow file.
-- The full-suite check keeps its name and stays required. Renaming a required check changes branch protection, which is the owner's.
-- The owner's answers decide: whether tests that import tools/operator_journey join the harness lane, whether the phone browser tests run on every change or only for gateway changes, and what miss rate is acceptable.
-- tools/ci/census_timings.json is refreshed from full runs only, never from a selected run. A push to main may reuse pull request evidence (AUDIT-04, tools/ci/tree_evidence.py) only when that evidence was a full run.
-- When the selector falls back, the run is the full set. Never an empty or partial run that reports green.
-Tests: every test file named above stays green with its pins changed on purpose, plus tests for each fall-back case.
-Merge: the owner reviews. Do not merge under the standing rule.
-```
-
 ### AUDIT-17. Removal rule for phone feature flags (recommendation 17, the part the phone redesign does not cover)
 
 ```

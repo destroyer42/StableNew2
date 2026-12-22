@@ -44,21 +44,6 @@ Tests: home draws with the network held back; one start-up call on a warm open; 
 Merge: standing rule applies.
 ```
 
-### PHONE-UX-24. Offline review of a downloaded run (change 24)
-
-```
-Work package PHONE-UX-24: offline review of a downloaded run. Class: Architectural. Model recommendation: Claude Code Opus 5.5, high effort.
-Outcome: the owner can download a run, review it with no signal, and have the decisions send when the phone is back.
-Open first: static/core/media-cache.js, static/sw-media.js, static/sw.js, static/core/sw-client.js (persist), static/core/lists.js, the send queue modules from PHONE-UX-23, the core item screen module, docs/work_packages/PHONE-CORE_installable_offline_phone_app.md and RG-160_offline_phone_queue.md (search both for what was planned).
-Design:
-- A "Download" action on a run row shows the size before it starts, then progress, then a "Downloaded" mark. It stores the run's item list and each item's large version. Clips use the phone-sized version (PHONE-UX-26). If that is not merged, skip clips and say so on the row.
-- With no signal, home lists downloaded runs, and the decide screen works from the stored list with the last saved lanes and reasons. Decisions go to the send queue.
-- Storage: ask the browser to keep the data, show the space used in Settings, and remove a download once its run is fully decided and sent, or by hand.
-- Follow the earlier plan in the two docs where it fits this prompt, and say in the PR where it does not.
-Tests: download, cut the network, decide a whole run, restore the network, and every decision arrives once; storage is freed afterwards; a download that stops halfway resumes.
-Merge: wait for the owner's review.
-```
-
 ### PHONE-UX-30. As-built page per screen (change 30)
 
 ```
