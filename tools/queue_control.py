@@ -23,7 +23,7 @@ ever killed. An app without the operation answers that it needs its update. The 
 ``wait-idle --running-only``, ``close``, the work, start the app, ``resume``.
 
 Add ``--caller NAME`` (before or after the command) so the app log shows who called. Exit codes: 0 done, 1 refused or
-failed, 2 app not running (no endpoint file, a stale one, or no answer), 3 ``wait-idle``, ``hold`` or ``close`` timed out.
+failed, 2 the app cannot be reached (no control file, a stale one, or no answer; it may still be running), 3 ``wait-idle``, ``hold`` or ``close`` timed out.
 ``hold`` gives the command's own exit code once the command has run.
 It uses only the standard library and never starts or kills anything and contacts only the app's local endpoint.
 """
@@ -72,7 +72,9 @@ def read_endpoint(directory: Path | None = None) -> dict[str, Any]:
             "pid": int(pid) if isinstance(pid, int) and pid > 0 else None,
         }
     except (OSError, ValueError, KeyError, TypeError) as error:
-        raise NotRunning(f"app not running (no usable {path})") from error
+        raise NotRunning(
+            f"no control file; the app may still be running (no usable {path})"
+        ) from error
 
 
 def process_start(pid: int) -> int | None:
@@ -188,7 +190,7 @@ def call(
             return error.code, {"error": "bad_reply"}
     except (urllib.error.URLError, OSError, TimeoutError) as error:
         raise NotRunning(
-            f"app not running (no answer from 127.0.0.1:{endpoint['port']})"
+            f"no answer from 127.0.0.1:{endpoint['port']}; the app may still be running"
         ) from error
 
 

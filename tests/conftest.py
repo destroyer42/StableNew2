@@ -499,6 +499,19 @@ def _isolate_app_settings_user_state(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     monkeypatch.setenv("STABLENEW_SETTINGS_DIR", str(tmp_path / "AppSettings"))
 
 
+# QUEUE-CONTROL-OWN-FILE: set at import, so that collection, session fixtures and child processes are covered too.
+os.environ["STABLENEW_QUEUE_CONTROL_DIR"] = str(
+    Path(tempfile.gettempdir()) / f"stablenew-pytest-queue-control-{os.getpid()}"
+)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_queue_control_user_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Pytest never writes or removes the running app's queue-control endpoint file (in ``%LOCALAPPDATA%``)."""
+
+    monkeypatch.setenv("STABLENEW_QUEUE_CONTROL_DIR", str(tmp_path / "QueueControl"))
+
+
 @pytest.fixture(autouse=True)
 def _isolate_review_lane_index(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Pytest never writes the operator's review lane index (the sync ledger in ``%LOCALAPPDATA%``).

@@ -278,7 +278,7 @@ def test_cli_not_running_exits_2_without_hanging(tmp_path):
         json.dumps({"host": "127.0.0.1", "port": port, "token": "x"})
     )
     code, text = _cli(["pause"], tmp_path)
-    assert code == cli.EXIT_NOT_RUNNING and "app not running" in text
+    assert code == cli.EXIT_NOT_RUNNING and "may still be running" in text
 
 
 def test_cli_wait_idle_times_out_then_succeeds(served):
