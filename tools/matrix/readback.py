@@ -4,6 +4,9 @@ For every cell the state log says was handed to the inbox, the job's row is read
 (never "the newest N").  A finished job's output goes through the cell's M2 checks; the result says ``ran_pass`` or
 ``ran_fail`` from them, ``failed`` with the exact error when the job failed, and nothing here ever says "validated"
 (that is the ledger USABLE bar, M7).  The app's database is only ever opened read-only, through a private copy.
+
+A batch the inbox refused (or the owner cancelled) admits no more jobs: its cells without a job are ``failed`` with the
+inbox's own reason, read from the inbox folder the batch was written to.  A batch that waits for the owner says so.
 """
 
 from __future__ import annotations
@@ -16,12 +19,14 @@ from pathlib import Path
 from typing import Any
 
 from tools.acceptance import inbox_batch
+from tools.matrix import jsonl
 from tools.matrix import state as st
 from tools.matrix.checks import RAN_FAIL, RAN_PASS, run_checks
 from tools.matrix.results_adapter import artifacts_of
 
 RESULTS_FILE = "results.jsonl"
 FAILED = "failed"
+WAITING = "waiting"
 SETTINGS_KEYS = (
     "model",
     "sampler_name",
@@ -133,30 +138,61 @@ def result_record(
 
 
 def append_result(path: Path, record: Mapping[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8", newline="\n") as handle:
-        handle.write(json.dumps(record, sort_keys=True, default=str) + "\n")
-        handle.flush()
+    jsonl.append_line(path, record)
 
 
 def load_results(path: Path) -> list[dict[str, Any]]:
-    if not path.is_file():
-        return []
-    rows = []
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        try:
-            value = json.loads(raw)
-        except json.JSONDecodeError:
-            continue  # a torn last line
-        if isinstance(value, dict):
-            rows.append(value)
-    return rows
+    return jsonl.read_lines(path, lambda line: "cell" in line and "tier" in line)
 
 
 def latest_results(rows: Sequence[Mapping[str, Any]]) -> dict[tuple[str, str], Mapping[str, Any]]:
     """The last result per ``(cell, tier)``; a retry's line replaces the failed one it followed."""
 
-    return {(r["cell"], r["tier"]): r for r in rows if "cell" in r and "tier" in r}
+    return {(r["cell"], r["tier"]): r for r in rows}
+
+
+def _inbox_json(path: Path) -> dict[str, Any]:
+    """A small file of the app's inbox; ``{}`` when it is absent or cannot be read (the app may be replacing it)."""
+
+    try:
+        value = json.loads(path.read_bytes().decode("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def inbox_verdict(batch_id: str, ours: Path, inbox_root: Path) -> tuple[str, str]:
+    """``("failed", why)`` when the inbox will admit no more of this batch, ``("waiting", why)`` otherwise.
+
+    A refused file counts only when its content is the batch this run wrote (``ours``): the inbox keeps earlier
+    refusals of the same id.
+    """
+
+    record = _inbox_json(inbox_root / "state" / f"{batch_id}.state.json")
+    status = str(record.get("status") or "")
+    detail = str(record.get("detail") or "")
+    if status == "cancelled":
+        return FAILED, "the batch was cancelled in the inbox"
+    if status in ("needs_ok", "stalled"):
+        return WAITING, f"the inbox holds the batch ({status}): {detail}"
+    if record or inbox_batch.find_batch(batch_id, inbox_root=inbox_root) is not None:
+        return WAITING, ""
+    mine = _inbox_json(ours)
+    refused: list[tuple[str, str]] = []
+    for path in sorted((inbox_root / "rejected").glob(f"{batch_id}*.reason.json")):
+        stem = path.name[: -len(".reason.json")]
+        if stem != batch_id and not stem.startswith(f"{batch_id}~"):
+            continue  # another batch whose id starts the same (-r2)
+        reason = _inbox_json(path)
+        if not mine or not reason or _inbox_json(path.with_name(f"{stem}.batch.json")) != mine:
+            continue
+        why = f"{reason.get('reason')}: {reason.get('detail')}"
+        if reason.get("intent_index") is not None:
+            why += f" (intent {reason['intent_index']})"
+        refused.append((str(reason.get("rejected_at") or ""), why))
+    if refused:
+        return FAILED, "the inbox refused the batch: " + max(refused)[1]
+    return WAITING, ""
 
 
 def read_back(
@@ -165,20 +201,36 @@ def read_back(
     *,
     reader: Callable[[Path, Sequence[str]], list[dict[str, Any]]] = inbox_batch.read_results,
     snapshot: Callable[[Path, Path], Path] = inbox_batch.snapshot_repository,
+    inbox_root: Path | None = None,
 ) -> dict[str, Any]:
-    """Settle every ``written`` or ``running`` cell the repository now has an answer for.  Returns counts and lists."""
+    """Settle every ``written`` or ``running`` cell the repository now has an answer for.  Returns the cells per outcome, and ``why``
+    for refused and held ones.  ``inbox_root`` is only used for a batch whose state line does not name its file."""
 
     state = st.StateFile(run_dir / "state.jsonl")
-    cells = json.loads((run_dir / "cells.json").read_text(encoding="utf-8"))
-    digest = json.loads((run_dir / "plan.json").read_text(encoding="utf-8"))["digest"]
+    cells = jsonl.read_json(run_dir / "cells.json", dict)
+    digest = jsonl.read_json(run_dir / "plan.json", dict)["digest"]
+    load_results(
+        run_dir / RESULTS_FILE
+    )  # a damaged results file stops here, before anything is settled
     waiting = {
         key: line
         for key, line in state.latest().items()
         if line["status"] in (st.WRITTEN, st.RUNNING) and line.get("job_id") and key in cells
     }
-    summary: dict[str, Any] = {"done": [], "failed": [], "running": [], "waiting": []}
+    summary: dict[str, Any] = {"done": [], "failed": [], "running": [], "waiting": [], "why": {}}
     if not waiting:
         return summary
+    # The inbox is read before the repository: a batch refused by now has no job that appears later.
+    verdicts: dict[str, tuple[str, str]] = {}
+    for line in waiting.values():
+        batch_id = str(line.get("batch_id") or "")
+        if line["status"] == st.WRITTEN and batch_id and batch_id not in verdicts:
+            root = Path(line["file"]).parent.parent if line.get("file") else inbox_root
+            verdicts[batch_id] = inbox_verdict(
+                batch_id,
+                run_dir / "batches" / f"{batch_id}.batch.json",
+                Path(root or inbox_batch.default_inbox_root()),
+            )
     scratch = run_dir / "scratch"
     copy = snapshot(jobs_db, scratch / "jobs_copy.sqlite3")
     try:
@@ -188,7 +240,14 @@ def read_back(
     for (key, line), row in zip(waiting.items(), rows, strict=True):
         cell = cells[key]
         status = row["status"]
-        if status in ("completed", "failed", "cancelled"):
+        verdict, why = verdicts.get(str(line.get("batch_id") or ""), (WAITING, ""))
+        if status == "not_admitted" and line["status"] == st.WRITTEN:
+            if why:
+                summary["why"][cell["cell"]] = why
+            if verdict == FAILED:
+                status = "refused"
+                row = {**row, "status": status, "error_message": why}
+        if status in ("completed", "failed", "cancelled", "refused"):
             record = result_record(cell, line, row, digest)
             append_result(run_dir / RESULTS_FILE, record)
             if status == "completed":

@@ -18,6 +18,7 @@ from pathlib import Path
 from tools.matrix import state as st
 from tools.matrix.intent import DEFAULT_SOURCE_DIR, build_intents
 from tools.matrix.inventory import load_inventory
+from tools.matrix.jsonl import DamagedFileError
 from tools.matrix.plan import build_plan, main_sha
 from tools.matrix.probe import CellResult, ledger_statuses, run_probe
 from tools.matrix.readback import read_back
@@ -177,7 +178,7 @@ def _cmd_readback(args) -> int:
     if args.run_dir is None or args.jobs_db is None:
         print("readback needs --run-dir and --jobs-db", file=sys.stderr)
         return 2
-    print(json.dumps(read_back(args.run_dir, args.jobs_db), indent=2))
+    print(json.dumps(read_back(args.run_dir, args.jobs_db, inbox_root=args.inbox_root), indent=2))
     return 0
 
 
@@ -209,7 +210,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.hold_command = hold_command_args
     try:
         return _dispatch(args)
-    except (RunError, st.StateError) as exc:
+    except (RunError, st.StateError, DamagedFileError) as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
 

@@ -365,7 +365,7 @@ def test_readback_settles_cells_from_a_copy_of_the_database(tmp_path):
     assert "validated" not in json.dumps(list(rows.values()))
     assert not (tmp_path / "run" / "scratch").exists()
     again = readback.read_back(tmp_path / "run", db)  # settled cells are not read twice
-    assert again == {"done": [], "failed": [], "running": [], "waiting": []}
+    assert again == {"done": [], "failed": [], "running": [], "waiting": [], "why": {}}
     assert len(readback.load_results(tmp_path / "run" / readback.RESULTS_FILE)) == 3
 
 
