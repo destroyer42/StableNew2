@@ -60,7 +60,9 @@ from src.image_backends.comfy_image_readiness import (
     probe_object_info,
     probe_sdxl_graph,
 )
+from src.image_backends import comfy_warm_reuse
 from src.image_backends.comfy_klein_leg import KleinComfyLegMixin
+from src.image_backends.comfy_warm_reuse import JobTimings
 from src.image_backends.comfy_klein_profile import is_klein_comfy_selection
 from src.image_backends.comfy_qwen_image_lora import (
     lora_shape_problem,
@@ -110,7 +112,7 @@ logger = logging.getLogger(__name__)
 #: Launch flags the image slice requires of the owned ComfyUI (the managed installation adds its own contract flags).
 #: Requiring a flag makes ``ComfyProcessManager.ensure_running`` succeed only for a process StableNew launched and owns.
 REQUIRED_LAUNCH_FLAGS: tuple[str, ...] = ("--disable-pinned-memory",)
-HISTORY_POLL_SECONDS = 0.5
+HISTORY_POLL_SECONDS = 0.1  # the poll gap is added to every picture; a /history read is cheap
 LIVENESS_REPORT_SECONDS = 5.0
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_-]+")
 
@@ -670,9 +672,18 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
 
         profile = SDXL_RUN_PROFILE
         checkpoint, loras, vae = files
-        base_url = self._ensure_owned_runtime(profile.display_name)
+        timings = JobTimings()
+        with timings.part("runtime_ready"):
+            base_url = self._ensure_owned_runtime(profile.display_name, warm=warm_runtime)
         client = self._client(base_url)
-        info = client.get_object_info()
+        with timings.part("object_info"):
+            info, reused = comfy_warm_reuse.object_info(
+                client,
+                warm=warm_runtime,
+                pid=self._owned_running_pid(),
+                paths=[file.path for file in (checkpoint, *loras, vae) if file is not None],
+            )
+        evidence["object_info_reused"] = reused
         problems: list[str] = []
 
         def listed(node_class: str, input_name: str, file: Any) -> str:
@@ -728,7 +739,8 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
                 f"{profile.display_name} cannot run on this ComfyUI: "
                 + "; ".join(dict.fromkeys(problems))
             )
-        system_stats = client.get_system_stats()
+        with timings.part("system_stats"):
+            system_stats = client.get_system_stats()
         # A warm-claimed runtime already holds this job's model, so "free VRAM" is lower by design (see evaluate_floors).
         evidence["floors"] = evaluate_floors(profile, system_stats, resident_model_ok=warm_runtime)
         self._emit_memory_warning(pipeline, request, evidence["floors"]["warnings"])
@@ -743,27 +755,34 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} was queued")
         # Not retried: a DispatchOutcomeUnknown here means ComfyUI may already be running this prompt.
-        response = client.queue_prompt(payload)
-        returned_id = str((response or {}).get("prompt_id") or "").strip()
-        if not returned_id:
-            raise ComfyImageExecutionError(
-                "no_prompt_id", "ComfyUI accepted the graph but returned no prompt id"
-            )
-        entry = self._wait_for_history(pipeline, request, client, returned_id, profile)
+        with timings.part("generate"):
+            response = client.queue_prompt(payload)
+            returned_id = str((response or {}).get("prompt_id") or "").strip()
+            if not returned_id:
+                raise ComfyImageExecutionError(
+                    "no_prompt_id", "ComfyUI accepted the graph but returned no prompt id"
+                )
+            entry = self._wait_for_history(pipeline, request, client, returned_id, profile)
         job_dir = Path(tempfile.mkdtemp(prefix="stablenew-comfy-image-", dir=self._temp_root))
         try:
-            source = self._fetch_output(client, entry, job_dir)
-            return self._publish_sdxl(
-                request,
-                plan,
-                source,
-                {
-                    **evidence,
-                    "prompt_id": returned_id,
-                    "requested_prompt_id": prompt_id,
-                    "submitted_graph_sha256": canonical_sha256(prompt_graph),
-                },
-            )
+            with timings.part("download"):
+                source = self._fetch_output(client, entry, job_dir)
+            with timings.part("publish"):
+                result = self._publish_sdxl(
+                    request,
+                    plan,
+                    source,
+                    {
+                        **evidence,
+                        "prompt_id": returned_id,
+                        "requested_prompt_id": prompt_id,
+                        "submitted_graph_sha256": canonical_sha256(prompt_graph),
+                        "timings_ms": dict(timings.ms),  # all but the publish that writes this
+                    },
+                )
+            result.backend_metadata["timings_ms"] = dict(timings.ms)
+            result.diagnostic_payload["timings_ms"] = dict(timings.ms)
+            return result
         finally:
             shutil.rmtree(job_dir, ignore_errors=True)
 
@@ -886,11 +905,19 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         self._process_manager = manager
         return manager
 
-    def _ensure_owned_runtime(self, label: str = "Qwen-Image") -> str:
+    def _ensure_owned_runtime(self, label: str = "Qwen-Image", *, warm: bool = False) -> str:
+        """``warm``: the warm hold handed this job the process that served the last one."""
+
         from src.video.comfy_process_manager import ComfyStartupError
 
         manager = self._resolve_process_manager(label)
         config = getattr(manager, "config", None)
+        base_url = str(getattr(config, "base_url", "") or "http://127.0.0.1:8188").rstrip("/")
+        # Without the full health check (it reads all of /object_info): the job's /system_stats request, made before
+        # anything is queued, is the proof that the server still answers.
+        serves_ready = getattr(manager, "serves_ready", None)
+        if warm and serves_ready is not None and serves_ready(required_flags=REQUIRED_LAUNCH_FLAGS):
+            return base_url
         if (
             config is not None
             and not getattr(config, "autostart_enabled", False)
@@ -906,11 +933,12 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             raise ComfyStartupError(
                 f"{label} runs only on a ComfyUI that StableNew launched and owns; an external ComfyUI is never used"
             )
-        return str(getattr(config, "base_url", "") or "http://127.0.0.1:8188").rstrip("/")
+        return base_url
 
     def _release_owned_runtime(self) -> dict[str, Any]:
         """Stop the managed ComfyUI only when StableNew owns its process; report what happened. Never raises."""
 
+        comfy_warm_reuse.forget()
         manager = self._process_manager
         report: dict[str, Any] = {"policy": "release_owned_runtime_after_job"}
         if manager is None:
