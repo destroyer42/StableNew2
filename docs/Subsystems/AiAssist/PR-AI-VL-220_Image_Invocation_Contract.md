@@ -1,4 +1,4 @@
-# PR-AI-VL-220: image invocation contract (approved by the owner 2026-11-14; implemented, never run)
+# PR-AI-VL-220: image invocation contract (approved by the owner 2026-11-14; implemented, run on synthetic sets)
 
 ## Owner decision (2026-11-14, recorded from the chat)
 
@@ -9,7 +9,7 @@ run on the synthetic set, then existing assets, naming plan digest
 
 What this does **not** do, and what is still missing before any run is possible:
 
-1. **Implemented since (section 7), never run.** The `b11960-cpu-vision` manifest entry, the visual argument builder and the
+1. **Implemented since (section 7); run on synthetic sets on 2026-11-14, qualifying nothing.** The `b11960-cpu-vision` manifest entry, the visual argument builder and the
    driver are in the follow-up package, and `contract.INVOCATION_APPROVED` is now `True` (as is the plan field; the comparator
    reason `image_invocation_not_approved`, which read "approved and implemented", is gone). The plan digest the owner named,
    `23df6fa436f4e4292b4421e5155ee232729ea1b4942ff8b6807b50dbc755880e`, therefore changed by exactly that flag and that reason text
