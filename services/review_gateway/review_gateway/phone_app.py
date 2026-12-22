@@ -28,6 +28,9 @@ from .event_routes import phone_event_routes
 from .media import is_digest
 from .motion_routes import phone_motion_routes
 from .motion_store import MotionStore
+from .push_crypto import VapidKey
+from .push_routes import phone_push_routes
+from .push_store import PushStore
 from .rating_routes import phone_rating_routes
 from .rating_store import RatingStore
 from .start import start_handler
@@ -155,6 +158,8 @@ def build_phone_app(
     environment_label: str = "",
     motions: MotionStore | None = None,
     uploads: UploadStore | None = None,
+    pushes: PushStore | None = None,
+    push_key: VapidKey | None = None,
 ) -> Starlette:
     failures: deque = deque()
     site = load_static(static_root, environment_label=environment_label)
@@ -510,6 +515,7 @@ def build_phone_app(
             *phone_rating_routes(ratings, session),
             *phone_timing_routes(timings, session),
             *phone_event_routes(store, session),
+            *(phone_push_routes(pushes, push_key, session) if pushes and push_key else []),
             *(phone_motion_routes(motions, session) if motions is not None else []),
             *(phone_upload_routes(uploads, queue_session) if uploads is not None else []),
         ],

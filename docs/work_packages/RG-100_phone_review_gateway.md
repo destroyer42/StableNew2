@@ -52,12 +52,13 @@ slice is its own work package in a fresh session and worktree.
 - PC → gateway sync port (planned 9443) over the LAN, PC-initiated only: publish media and manifests, list outbox
   records, post acknowledgements. Reachable only from the PC's LAN address (Proxmox firewall) and authenticated with a
   per-installation sync secret (DPAPI on Windows, a 0600 secret file in the container).
-- Bootstrap: installing the gateway generates the sync secret once; the owner enters it in StableNew's desktop pairing
-  settings, which store it with DPAPI. Phone enrollment then works without touching the container: the desktop creates a
-  single-use code, shows it, and pushes only a salted hash as a `pairing_offer`; the gateway enforces expiry and attempt
-  caps and reports enrolled devices back in the next `outbox_page` so the desktop can list and revoke them.
-- Phone → gateway phone port over the tailnet only (`tailscale serve` → localhost). The sync API is never served there.
-- Gateway → Immich on TrueNAS over the LAN, the only outbound application connection.
+- Bootstrap: the install generates the sync secret once; the owner enters it in desktop pairing settings
+  (kept with DPAPI). Enrollment never touches the container: the desktop shows a single-use
+  code and sends only its salted hash (`pairing_offer`); the gateway enforces expiry and attempt caps,
+  lists enrolled devices in the next `outbox_page`, for the desktop to revoke.
+- Phone → gateway phone port over the tailnet only (`tailscale serve` → localhost), never the sync API.
+- Gateway → Immich on TrueNAS over the LAN, and [Web Push](../Subsystems/ReviewGateway/PHONE_NOTIFICATIONS.md) to
+  fixed hosts (owner, 2026-12-20): the only outbound application connections.
 - PC → AI worker (D8, RG-145): the existing operator-managed SSH forward gains `-L 127.0.0.1:17860:127.0.0.1:7860`.
   The gateway container has no route to the AI worker.
 
@@ -81,7 +82,7 @@ slice is its own work package in a fresh session and worktree.
 2. No second queue, history, review or admission authority. Gateway state is rebuildable from the PC by re-publishing.
 3. Items are referenced by library id plus SHA-256, never by path. No PC path crosses the sync boundary in either direction.
 4. Outbox records are requests: they stay pending until StableNew acknowledges them, and the PC may refuse any of them.
-5. The only side effect the gateway owns is the idempotent Immich upload following an explicit Keep.
+5. The gateway's only side effects: the idempotent Immich upload after an explicit Keep, and push.
 6. No phone-originated job reaches the runner except through `JobService.submit_njrs` (a test asserts this).
 
 ### Touch-up lane (D8, RG-145)
