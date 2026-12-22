@@ -384,6 +384,8 @@ SECTION_NAME = re.compile(
     r"|lanes"
     r"|pack/[0-9a-f]{16}(/[0-9]{1,3})?"
     r"|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
+    r"|analytics"
+    r"|analytics/[0-9]{1,3}"
     r"|characters"
     r"|pack_fit"
     r"|pack_settings"
