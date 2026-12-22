@@ -786,7 +786,7 @@
       "broad_excepts": 1
     },
     "src/pipeline/executor.py": {
-      "broad_excepts": 40
+      "broad_excepts": 21
     },
     "src/pipeline/generation_dispatcher.py": {
       "broad_excepts": 4
@@ -826,6 +826,18 @@
     },
     "src/pipeline/stage_artifact_writer.py": {
       "broad_excepts": 6
+    },
+    "src/pipeline/stages/img2img.py": {
+      "broad_excepts": 4
+    },
+    "src/pipeline/stages/svd_native.py": {
+      "broad_excepts": 1
+    },
+    "src/pipeline/stages/txt2img.py": {
+      "broad_excepts": 7
+    },
+    "src/pipeline/stages/upscale.py": {
+      "broad_excepts": 7
     },
     "src/pipeline/video.py": {
       "non_atomic_writes": 1,

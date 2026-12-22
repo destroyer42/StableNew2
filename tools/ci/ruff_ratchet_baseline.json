@@ -79,7 +79,6 @@
       "src/photo_optimize/submission.py",
       "src/pipeline/compile_evidence.py",
       "src/pipeline/exact_profile_effective_config.py",
-      "src/pipeline/executor.py",
       "src/pipeline/global_prompt_policy.py",
       "src/pipeline/openpose_compile.py",
       "src/pipeline/pipeline_runner.py",
@@ -785,8 +784,8 @@
         "C901": 1
       },
       "src/pipeline/executor.py": {
-        "BLE001": 33,
-        "C901": 3
+        "BLE001": 15,
+        "C901": 1
       },
       "src/pipeline/generation_dispatcher.py": {
         "C901": 1
@@ -806,6 +805,17 @@
       },
       "src/pipeline/replay_engine.py": {
         "BLE001": 1
+      },
+      "src/pipeline/stages/img2img.py": {
+        "BLE001": 4
+      },
+      "src/pipeline/stages/txt2img.py": {
+        "BLE001": 7,
+        "C901": 1
+      },
+      "src/pipeline/stages/upscale.py": {
+        "BLE001": 7,
+        "C901": 1
       },
       "src/pipeline/video.py": {
         "BLE001": 3
