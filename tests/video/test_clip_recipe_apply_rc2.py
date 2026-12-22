@@ -477,7 +477,12 @@ def test_the_target_key_sets_match_the_published_recipe_forms():
     for target in ("make_video", "rerun_clip", "continue_clip"):
         form_keys = {setting["key"] for setting in recipe_forms.clip_form(target)["settings"]}
         assert set(TARGET_KEYS[target]) == {
-            key for key in form_keys if not key.startswith("helper_")
+            key for key in form_keys if not key.startswith(("helper_", "ltx_lora"))
+        }, target
+        # The LTX LoRA's file hash is saved with a recipe and is no setting of the form.
+        assert {key for key in form_keys if key.startswith("ltx_lora")} == {
+            "ltx_lora",
+            "ltx_lora_strength",
         }, target
         assert {key for key in form_keys if key.startswith("helper_")} == {
             f"helper_{number}{half}" for number in (1, 2) for half in ("", "_high", "_low")

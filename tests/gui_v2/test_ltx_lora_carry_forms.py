@@ -11,9 +11,11 @@ from src.video.ltx25_loras import LTX_LORAS_KEY, resolve_ltx_loras
 from tests.gui_v2 import test_recipe_bar_rc2 as bar
 from tests.gui_v2 import test_v1_6_continue_panel as cont
 from tests.helpers.video_tab_driver import drive
-from tests.video.test_ltx25_lora_carry import CHOICE, SPEC, VERSION, WORKFLOW, loras  # noqa: F401
+from tests.video.test_ltx25_lora_carry import CHOICE, SPEC, loras  # noqa: F401
 
 NAME = "style.safetensors"
+# The image-to-video member of LTX_LORA_WORKFLOWS: the first-and-last-frame one needs an end image too.
+WORKFLOW, VERSION = "ltx25_distilled_i2v_v1", "1.3.0"
 recipe_env = bar.env
 continue_env = cont.env
 
@@ -37,9 +39,12 @@ def test_the_panel_keeps_the_hash_until_the_lora_is_picked_again(tk_root) -> Non
 
 def _ltx_clip(env) -> str:
     form = cont.a14b_settings(prompt="a walk", frame_count=49)
-    form.update(workflow_id=WORKFLOW, workflow_version=VERSION)
+    form.update(workflow_id=WORKFLOW, workflow_version=VERSION, experimental_opt_in=True)
     form[LTX_LORAS_KEY] = CHOICE
-    source, job_id, _frames = cont.frames_out_job(env.tmp / "own", count=49, form=form)
+    # The frames are the LTX workflow's size: a clip of another size cannot be continued.
+    source, job_id, _frames = cont.frames_out_job(
+        env.tmp / "own", count=49, size=(1344, 768), form=form
+    )
     env.repository.jobs.update(source.jobs)
     env.repository.files.update(source.files)
     return job_id
@@ -54,7 +59,7 @@ def test_the_continue_form_shows_the_lora_and_the_take_runs_it(continue_env, lor
     assert "LoRA" in tab.continue_panel.clip_var.get()
     drive(tab).submit()
     (njr,) = continue_env.jobs.njrs
-    assert cont._stage(njr)[LTX_LORAS_KEY] == [record]
+    assert bar._stage(njr)[LTX_LORAS_KEY] == [record]
 
 
 def test_the_continue_form_says_when_the_file_changed(continue_env, loras) -> None:  # noqa: F811
