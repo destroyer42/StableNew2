@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -68,6 +68,36 @@ def _loader_options(payload: Mapping[str, Any], loader: str, input_name: str) ->
             if first == "COMBO" and len(spec) > 1 and isinstance(spec[1], Mapping):
                 return [str(item) for item in spec[1].get("options") or []]
     return None
+
+
+def _listed_loras(object_info: Mapping[str, Any] | None) -> dict[str, str]:
+    """ComfyUI's own spelling of each LoRA name, keyed with ``/``; ComfyUI on Windows lists subfolders with ``\\``."""
+
+    names = _loader_options(object_info or {}, "LoraLoaderModelOnly", "lora_name") or []
+    return {name.replace("\\", "/"): name for name in names}
+
+
+def unlisted_lora_names(
+    names: Iterable[str], object_info: Mapping[str, Any] | None
+) -> tuple[str, ...]:
+    """The ``names`` the running ComfyUI does not offer, whichever folder separator either side uses."""
+
+    listed = _listed_loras(object_info)
+    return tuple(name for name in names if name.replace("\\", "/") not in listed)
+
+
+def use_listed_lora_names(
+    prompt: dict[str, Any], object_info: Mapping[str, Any] | None
+) -> dict[str, Any]:
+    """``prompt`` with each LoRA name as ComfyUI lists it: it refuses the same file with the other separator."""
+
+    listed = _listed_loras(object_info)
+    for node in prompt.values():
+        if isinstance(node, dict) and node.get("class_type") == "LoraLoaderModelOnly":
+            name = (node.get("inputs") or {}).get("lora_name")
+            if isinstance(name, str):
+                node["inputs"]["lora_name"] = listed.get(name.replace("\\", "/"), name)
+    return prompt
 
 
 @dataclass(frozen=True, slots=True)
