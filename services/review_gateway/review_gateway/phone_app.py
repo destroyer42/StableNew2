@@ -35,6 +35,8 @@ from .static_files import STATIC_DIR, load_static
 from .store import SOURCES, Clock, Device, Store
 from .timing_routes import phone_timing_routes
 from .timing_store import TimingStore
+from .upload_routes import phone_upload_routes
+from .upload_store import UploadStore
 from .wakeups import ANSWER_WAIT_MAX, wait_seconds
 from .web import EXCEPTION_HANDLERS, read_json, refusal
 
@@ -152,6 +154,7 @@ def build_phone_app(
     *,
     environment_label: str = "",
     motions: MotionStore | None = None,
+    uploads: UploadStore | None = None,
 ) -> Starlette:
     failures: deque = deque()
     site = load_static(static_root, environment_label=environment_label)
@@ -508,6 +511,7 @@ def build_phone_app(
             *phone_timing_routes(timings, session),
             *phone_event_routes(store, session),
             *(phone_motion_routes(motions, session) if motions is not None else []),
+            *(phone_upload_routes(uploads, queue_session) if uploads is not None else []),
         ],
         middleware=[Middleware(_Guard)],
         exception_handlers=EXCEPTION_HANDLERS,

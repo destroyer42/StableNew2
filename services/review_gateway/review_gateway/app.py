@@ -14,6 +14,7 @@ from .rating_store import RatingStore
 from .store import Clock, Store, utc_now
 from .sync_app import build_sync_app
 from .timing_store import TimingStore
+from .upload_store import UploadStore
 from .uploader import Uploader
 
 
@@ -32,6 +33,7 @@ class Gateway:
         )
         self.ratings = RatingStore(self.store)
         self.motions = MotionStore(self.store)
+        self.uploads = UploadStore(self.store)
         self.timings = TimingStore(settings.data_dir / "timing.sqlite3", clock)
 
     def phone_app(self) -> Starlette:
@@ -44,6 +46,7 @@ class Gateway:
             release,
             environment_label=self.settings.environment_label,
             motions=self.motions,
+            uploads=self.uploads,
         )
 
     def sync_app(self) -> Starlette:
@@ -60,6 +63,7 @@ class Gateway:
             self.ratings,
             self.timings,
             self.motions,
+            self.uploads,
         )
 
     def uploader(self) -> Uploader:
@@ -67,6 +71,7 @@ class Gateway:
 
     def retention(self) -> dict[str, int]:
         return {
+            **self.uploads.retention(),
             **self.store.retention(),
             **self.ratings.retention(),
             **self.timings.retention(),
