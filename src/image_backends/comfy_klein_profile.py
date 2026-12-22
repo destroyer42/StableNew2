@@ -195,19 +195,6 @@ def klein_comfy_twin(model_name: str | None, reference: Any) -> KleinComfyProfil
     return LATEST_KLEIN_COMFY_PROFILE if dict(reference) in forge else None
 
 
-def rename_model(section: Mapping[str, Any], old: str, new: str) -> dict[str, Any]:
-    """``section`` with every model setting that names ``old`` naming ``new`` (its txt2img block too)."""
-
-    renamed = dict(section)
-    for key in _MODEL_KEYS:
-        value = renamed.get(key)
-        if isinstance(value, str) and value and _model_key(value) == _model_key(old):
-            renamed[key] = new
-    if isinstance(renamed.get("txt2img"), Mapping):
-        renamed["txt2img"] = rename_model(renamed["txt2img"], old, new)
-    return renamed
-
-
 def klein_comfy_profile_for_reference(reference: Any) -> KleinComfyProfile | None:
     """Resolve a persisted ``{"id", "version"}``; ``None`` if it is not this id. An unknown version raises."""
 
@@ -431,7 +418,6 @@ __all__ = [
     "klein_comfy_profile_for_reference",
     "klein_comfy_selected",
     "klein_comfy_twin",
-    "rename_model",
     "resolve_klein_comfy_plan",
     "validate_klein_comfy_config",
     "validate_klein_comfy_njr",

@@ -21,9 +21,12 @@ from operator import attrgetter
 from typing import Any, cast
 from uuid import uuid4
 
-from src.image_backends.comfy_klein_profile import klein_comfy_twin, rename_model
-from src.image_backends.exact_model_profile import validate_profile_njr
-from src.image_backends.forge_klein_profile import klein_model_profile_reference
+from src.image_backends.exact_model_profile import (
+    comfy_twin_profile,
+    model_profile_for_model,
+    rename_model,
+    validate_profile_njr,
+)
 from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.image_backends.model_policy import apply_model_compile_policy
 from src.image_backends.model_policy_warnings import (
@@ -426,10 +429,9 @@ def _with_model(
 def _with_automatic_choice(
     record: NormalizedJobRecord, choice: EngineChoice
 ) -> NormalizedJobRecord:
-    """The record on the engine "Automatic" picked. On ComfyUI, Forge's Klein 4B runs under its ComfyUI name."""
+    """The record on the engine "Automatic" picked. A model with a ComfyUI twin runs there under that name."""
 
-    image = thaw_json(record.workload.backend_options).get("image") or {}
-    twin = klein_comfy_twin(record.base_model, image.get("model_profile"))
+    twin = comfy_twin_profile(record.base_model, thaw_json(record.workload.backend_options))
     record_on_engine = _with_engine(record, choice)
     if twin is None or choice.engine != twin.backend_id:
         return record_on_engine
@@ -445,7 +447,8 @@ def _with_chosen_model(record: NormalizedJobRecord) -> NormalizedJobRecord:
     names = (recorded_engine_choice(record) or {}).get("model")
     if not isinstance(names, Mapping) or record.base_model != names.get("runs"):
         return record
-    return _with_model(record, str(names["chosen"]), klein_model_profile_reference())
+    chosen = str(names["chosen"])
+    return _with_model(record, chosen, model_profile_for_model(chosen) or {})
 
 
 def _with_checked_engine(record: NormalizedJobRecord, choice: EngineChoice) -> NormalizedJobRecord:
