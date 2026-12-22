@@ -37,6 +37,9 @@ from src.controller.app_controller_services.pack_model_batch_recipes import (
     with_recipe,
 )
 from src.image_backends.model_policy_warnings import shown_model_warnings
+from src.image_backends.forge_flux1_profile import flux1_profile_for_variant, variant_for_model
+from src.image_backends.model_policy import ControlMode, policy_for_profile, resolve_model_policy
+from src.pipeline.execution_admission import require_execution_admission
 from src.pipeline.job_facts import facts_of
 from src.pipeline.policy_warnings import PolicyWarning, pending_warnings, with_provenance_metadata
 from src.utils.checkpoint_identity import checkpoint_key
@@ -113,6 +116,10 @@ class BatchCell:
     problem: str = ""
     #: Recipe settings the PromptPack's own saved settings replaced in this cell.
     replaced: tuple[str, ...] = ()
+    #: The model's own fixed settings this cell uses (batch over several models only).
+    fixed: Mapping[str, Any] = field(default_factory=dict)
+    #: Why Queue would refuse a compiled job, once per refused job. The cell's other jobs are still queued.
+    refused: tuple[str, ...] = ()
 
     @property
     def jobs(self) -> int:
@@ -185,12 +192,14 @@ class BatchPlan:
                 f"  {(self.recipes.get(model) or ModelRecipe(model)).describe()}"
                 for model in request.models
             )
+        fixed = {cell.model: cell.fixed for cell in self.cells if cell.fixed}
+        if fixed:
+            lines.append("Models with fixed settings (used instead of the settings above):")
+            lines.extend(f"  {model}: {describe_fixed(values)}" for model, values in fixed.items())
         lines.append("")
         for cell in self.cells:
             label = f"{cell.pack_name} / {cell.model}"
-            if cell.problem:
-                lines.append(f"  {label}: not queued. {cell.problem}")
-            else:
+            if cell.records:
                 lines.append(f"  {label}: {cell.jobs} job(s), {cell.images} image(s)")
                 if cell.replaced:
                     lines.append(
@@ -198,10 +207,32 @@ class BatchPlan:
                         + ", ".join(cell.replaced)
                         + "."
                     )
+        lines.extend(self._not_queued_lines())
         if self.warnings:
             lines.append("")
             lines.append("Warnings (queueing accepts them for every job in this batch):")
             lines.extend(f"  - {warning.text()}" for warning in self.warnings)
+        return lines
+
+    def _not_queued_lines(self) -> list[str]:
+        """One line per model and reason, with how many jobs (or packs that compiled no job) it covers."""
+
+        jobs: dict[tuple[str, str], int] = {}
+        packs: dict[tuple[str, str], list[str]] = {}
+        for cell in self.cells:
+            for reason in cell.refused:
+                key = (cell.model, reason)
+                jobs[key] = jobs.get(key, 0) + 1
+            if cell.problem:
+                packs.setdefault((cell.model, cell.problem), []).append(cell.pack_name)
+        if not jobs and not packs:
+            return []
+        lines = ["", "Not queued:"]
+        lines.extend(f"  {model}: {count} job(s). {why}" for (model, why), count in jobs.items())
+        lines.extend(
+            f"  {model}: {len(names)} pack(s) ({', '.join(names)}). {why}"
+            for (model, why), names in packs.items()
+        )
         return lines
 
 
@@ -249,6 +280,57 @@ def with_model(config: Mapping[str, Any], model: str) -> dict[str, Any]:
     return result
 
 
+_FIXED_KEYS = {
+    "sampler": "sampler_name",
+    "scheduler": "scheduler",
+    "steps": "steps",
+    "cfg_scale": "cfg_scale",
+}
+
+
+def fixed_settings(model: str) -> dict[str, Any]:
+    """The sampler, scheduler, steps and CFG the model's own policy fixes, by configuration key ({} for none)."""
+
+    flux1 = flux1_profile_for_variant(variant_for_model(model))
+    policy = resolve_model_policy(model) if flux1 is None else policy_for_profile(flux1)
+    return {
+        key: control.value
+        for name, key in _FIXED_KEYS.items()
+        if (control := policy.control(name)).mode is ControlMode.FIXED
+    }
+
+
+def describe_fixed(values: Mapping[str, Any]) -> str:
+    words = {"sampler_name": "sampler {}", "scheduler": "scheduler {}", "steps": "{} steps", "cfg_scale": "CFG {:g}"}  # fmt: skip
+    return ", ".join(words[key].format(value) for key, value in values.items())
+
+
+def with_fixed_settings(config: Mapping[str, Any], fixed: Mapping[str, Any]) -> dict[str, Any]:
+    """``config`` with a fixed model's own values, over the Pipeline tab's, the recipe's and the pack's."""
+
+    result = dict(config)
+    result["txt2img"] = {**(result.get("txt2img") or {}), **fixed}
+    mirrors = {**fixed, "sampler": fixed["sampler_name"]} if "sampler_name" in fixed else fixed
+    for section in (result, result["txt2img"]):
+        section.update({key: value for key, value in mirrors.items() if key in section})
+    return result
+
+
+def admitted(records: Iterable[Any]) -> tuple[tuple[Any, ...], tuple[str, ...]]:
+    """The records Queue would take, and the reason for each one it would refuse (Queue itself is all or none)."""
+
+    kept: list[Any] = []
+    refused: list[str] = []
+    for record in records:
+        try:
+            require_execution_admission(record)
+        except Exception as exc:  # noqa: BLE001 - the refusal is shown and the other jobs still queue
+            refused.append(str(exc).replace(" Nothing was queued.", "") or type(exc).__name__)
+        else:
+            kept.append(record)
+    return tuple(kept), tuple(refused)
+
+
 def cell_stage_flags(base: BatchBase, request: BatchRequest) -> dict[str, bool]:
     flags = {str(key): bool(value) for key, value in base.stage_flags.items()}
     if request.adetailer is not None:
@@ -270,10 +352,14 @@ def compile_cells(
     recipes = recipes if request.use_recipes and recipes else {}
     flags = cell_stage_flags(base, request)
     randomizer = dict(base.randomizer_metadata)
+    # One model picked alone keeps the operator's values, and with them the usual refusal of a wrong one.
+    fixed = {
+        model: fixed_settings(model) if len(request.models) > 1 else {} for model in request.models
+    }
     cells: list[BatchCell] = []
     for source in sources:
         for model in request.models:
-            cell = BatchCell(source.pack_id, source.pack_name, model)
+            cell = BatchCell(source.pack_id, source.pack_name, model, fixed=fixed[model])
             if source.problem:
                 cells.append(replace(cell, problem=source.problem))
                 continue
@@ -288,24 +374,26 @@ def compile_cells(
                     source.pack_id,
                     source.pack,
                     [dict(row) for row in source.rows],
-                    with_model(config, model),
+                    with_fixed_settings(with_model(config, model), fixed[model]),
                     dict(flags),
                     dict(randomizer),
                 )
                 if not entries:
                     cells.append(replace(cell, problem="The pack has no prompts."))
                     continue
-                records = tuple(compile_entries(entries))
+                compiled = tuple(compile_entries(entries))
             except Exception as exc:  # noqa: BLE001 - one cell's refusal is shown and the rest still plan
                 log.info("[batch] %s / %s did not compile: %s", source.pack_id, model, exc)
                 cells.append(replace(cell, problem=str(exc) or type(exc).__name__))
                 continue
+            records, refused = admitted(compiled)
             cells.append(
                 replace(
                     cell,
                     records=records,
-                    problem="" if records else "It compiled no jobs.",
-                    replaced=replaced_by_pack(recipes.get(model), records),
+                    problem="" if compiled else "It compiled no jobs.",
+                    replaced=replaced_by_pack(recipes.get(model), records, ignore=fixed[model]),
+                    refused=refused,
                 )
             )
     return tuple(cells)
@@ -389,6 +477,7 @@ def stamp_batch(plan: BatchPlan, batch_id: str | None = None) -> list[Any]:
                     if recipe is not None and recipe.applies
                     else None,
                     "recipe_replaced_by_pack": list(cell.replaced),
+                    "fixed_settings": dict(cell.fixed),
                 },
                 "settings": "model_recipes" if plan.request.use_recipes else "pipeline_tab",
                 "cells": len(queueable),
