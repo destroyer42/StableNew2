@@ -678,8 +678,11 @@ class GatewayClient:
             raise GatewayRejected("gateway_rejected_media")
         self._require(response, 200, 201)
 
-    def rating_submissions(self) -> list[Any]:
-        """Submitted ratings waiting for this PC; each is checked again by the caller."""
+    def rating_submissions(self) -> tuple[list[Any], int | None]:
+        """Submitted ratings waiting for this PC (each is checked again by the caller), and how many wait in all.
+
+        The total is ``None`` when the gateway does not say (it is older): not known, never zero.
+        """
 
         response = self._call("GET", ROUTES["rating_submissions"], limit=MAX_PAGE_BYTES)
         reply = self._json(self._require(response, 200))
@@ -691,7 +694,9 @@ class GatewayClient:
         ):
             raise GatewayError("invalid_gateway_response")
         submissions: list[Any] = reply["submissions"]
-        return submissions
+        total = reply.get("pending_total")
+        known = isinstance(total, int) and not isinstance(total, bool) and total >= len(submissions)
+        return submissions, total if known else None
 
     def acknowledge_rating(self, payload: Mapping[str, Any]) -> None:
         """Settled on 200; a 404 means the gateway no longer holds the submission."""

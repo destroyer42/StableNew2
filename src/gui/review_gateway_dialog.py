@@ -93,6 +93,7 @@ class ReviewGatewayDialog:
                 "grants",
                 "status",
                 "counts",
+                "ratings",
                 "code",
                 "refusals",
                 "phone_address",
@@ -125,6 +126,7 @@ class ReviewGatewayDialog:
         status.pack(fill="x", pady=(12, 0))
         ttk.Label(status, textvariable=self._vars["status"], wraplength=460).pack(anchor="w")
         ttk.Label(status, textvariable=self._vars["counts"], wraplength=460).pack(anchor="w")
+        ttk.Label(status, textvariable=self._vars["ratings"], wraplength=460).pack(anchor="w")
         ttk.Label(status, textvariable=self._vars["refusals"], wraplength=460).pack(anchor="w")
         ttk.Label(status, textvariable=self._vars["grants"], wraplength=460).pack(anchor="w")
 
@@ -447,6 +449,7 @@ class ReviewGatewayDialog:
             f"refused {status.refused}. Last publish {status.last_publish_at or 'never'}; "
             f"last pull {status.last_pull_at or 'never'}."
         )
+        self._vars["ratings"].set(_ratings_text(status))
         refusals = ", ".join(
             _REASONS.get(reason, reason) for _at, reason in status.recent_refusals[:3]
         )
@@ -482,6 +485,18 @@ class ReviewGatewayDialog:
                 devices.item(device.device_id, values=values)
             else:
                 devices.insert("", "end", iid=device.device_id, values=values)
+
+
+def _ratings_text(status: SyncStatus) -> str:
+    """RATING-LOOP-2: the phone's rated sets that this PC has not taken in yet. Empty when the gateway does not say."""
+
+    waiting = status.ratings_waiting
+    if waiting is None:
+        return ""
+    return (
+        f"Rated sets from phones: {waiting or 'none'} waiting at the gateway; "
+        f"last one applied {status.ratings_applied_at or 'never'}."
+    )
 
 
 def _grants_text(status: SyncStatus) -> str:

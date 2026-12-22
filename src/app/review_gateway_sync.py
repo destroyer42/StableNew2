@@ -301,6 +301,10 @@ class SyncStatus:
     #: take them (it needs its update; the changes wait and already count on this PC).
     grants_waiting: int = 0
     gateway_lacks_grants: bool = False
+    #: RATING-LOOP-2: rated sets the gateway still holds for this PC (``None``: not known, as with an older gateway),
+    #: and when the last one was applied.
+    ratings_waiting: int | None = None
+    ratings_applied_at: str = ""
 
     @property
     def message(self) -> str:
@@ -1124,6 +1128,9 @@ class ReviewGatewaySync:
         last_publish = self._ledger.get_meta("last_publish_at")
         last_pull = self._ledger.get_meta("last_pull_at")
         grants_waiting = len(self._ledger.unsent_grants()) + len(self._ledger.unsent_queue_grants())
+        ratings = self._ratings if self._settings is not None else None
+        ratings_waiting = ratings.waiting if ratings is not None else None
+        ratings_applied_at = ratings.last_applied_at if ratings_waiting is not None else ""
         with self._lock:
             offer = self._offer
             if offer is not None and offer.expires_at <= datetime.now(UTC):
@@ -1142,4 +1149,6 @@ class ReviewGatewaySync:
                 last_pull_at=last_pull,
                 grants_waiting=grants_waiting,
                 gateway_lacks_grants=self._gateway_lacks_grants and grants_waiting > 0,
+                ratings_waiting=ratings_waiting,
+                ratings_applied_at=ratings_applied_at,
             )
