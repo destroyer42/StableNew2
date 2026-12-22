@@ -1,4 +1,4 @@
-"""Offline 150D fixture only. No production admission, target discovery or transport."""
+"""Rebuild the registered synthetic payload for binding and one-shot dispatch."""
 
 from __future__ import annotations
 
@@ -25,6 +25,12 @@ def fixture_output_prefix(job_id: str, attempt_id: str) -> str:
 def bind_fixture(
     snapshot: dict[str, Any], job_id: str, attempt_id: str, target_id: str
 ) -> AttemptIdentity:
+    return fixture_payload(snapshot, job_id, attempt_id, target_id)[0]
+
+
+def fixture_payload(
+    snapshot: dict[str, Any], job_id: str, attempt_id: str, target_id: str
+) -> tuple[AttemptIdentity, bytes]:
     """Rebuild the exact registered graph and rehash inputs outside the SQLite write lock."""
     try:
         record = normalized_job_from_snapshot(snapshot)
@@ -57,13 +63,14 @@ def bind_fixture(
         if sha256(canonical_bytes(graph)) != _GRAPH:
             raise AttemptConflict("Unexpected registered pilot graph")
         graph["11"]["inputs"]["filename_prefix"] = fixture_output_prefix(job_id, attempt_id)
+        payload = canonical_bytes(graph)
         return AttemptIdentity(
             job_id,
             attempt_id,
             target_id,
             snapshot_fingerprint(snapshot),
             _FIXTURE,
-            sha256(canonical_bytes(graph)),
-        )
+            sha256(payload),
+        ), payload
     except (AttributeError, KeyError, TypeError, ValueError, OSError, IndexError) as exc:
         raise AttemptConflict("Invalid frozen pilot admission or inputs") from exc

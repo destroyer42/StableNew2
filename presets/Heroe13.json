@@ -69,7 +69,7 @@
     "adetailer_denoise": 0.19166666666666668,
     "adetailer_cfg": 6.0,
     "adetailer_prompt": "<embedding:stable_yogis_pdxl_positives> <embedding:stable_yogis_realism_positives_v1>\n(masterpiece, best quality, 8k, HDR, ultra-detailed skin texture, natural lighting, sharp focus, cinematic tone)\nheroic expression, intense eyes, defined jawline, realistic skin pores, smooth complexion, balanced highlights and shadows, \nsubtle film grain, natural depth of field, perfect facial symmetry, highly detailed eyes and eyelashes, \nintricate hair strands, clear facial geometry, soft rim light\n<lora:add-detail-xl:0.7> <lora:CinematicStyle_v1:0.55> <lora:DetailedEyes_V3:0.85>",
-    "adetailer_negative_prompt": "neg: <embedding:ac_neg1> <embedding:negative_hands> <embedding:stable_yogis_pdxl_negatives2-neg> <embedding:stable_yogis_anatomy_negatives_v1-neg>\nneg: blurry, low quality, cartoon, extra eyes, asymmetrical face, bad eyes, bad teeth, overexposed skin, \nplastic skin, shiny forehead, unnatural shadowing, low detail, overprocessed, deformed pupils, distorted mouth, \nartifacting, wax texture, makeup smears, discolored skin tones"
+    "adetailer_negative_prompt": "<embedding:ac_neg1> <embedding:negative_hands> <embedding:stable_yogis_pdxl_negatives2-neg> <embedding:stable_yogis_anatomy_negatives_v1-neg>\nblurry, low quality, cartoon, extra eyes, asymmetrical face, bad eyes, bad teeth, overexposed skin, \nplastic skin, shiny forehead, unnatural shadowing, low detail, overprocessed, deformed pupils, distorted mouth, \nartifacting, wax texture, makeup smears, discolored skin tones"
   },
   "video": {
     "fps": 24,

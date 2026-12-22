@@ -271,6 +271,7 @@ def test_load_pipeline_permits_online_acquisition_when_local_only_is_disabled(
         "src.video.svd_service.is_svd_model_cached",
         lambda _model_id, *, cache_dir=None: False,
     )
+    monkeypatch.setattr("src.utils.disk_floor._free_bytes", lambda _folder: 500 * 1024**3)
 
     SVDService()._load_pipeline(SVDInferenceConfig(local_files_only=False))
 
@@ -319,3 +320,22 @@ def test_load_pipeline_local_only_missing_snapshot_never_uses_remote(monkeypatch
         SVDService()._load_pipeline(SVDInferenceConfig(local_files_only=True))
 
     assert calls == []
+
+
+def test_an_online_svd_download_is_refused_on_a_full_drive(monkeypatch, tmp_path) -> None:
+    fake = SimpleNamespace(
+        float16="float16", bfloat16="bfloat16", float32="float32", StableVideoDiffusionPipeline=None
+    )
+    monkeypatch.setattr(
+        svd_service_module, "importlib", SimpleNamespace(import_module=lambda _name: fake)
+    )
+    monkeypatch.setattr(
+        "src.video.svd_service.resolve_svd_cache_dir", lambda _cache_dir=None: tmp_path / "cache"
+    )
+    monkeypatch.setattr(
+        "src.video.svd_service.is_svd_model_cached", lambda _model_id, *, cache_dir=None: False
+    )
+    monkeypatch.setattr("src.utils.disk_floor._free_bytes", lambda _folder: 1024**3)
+
+    with pytest.raises(SVDModelLoadError, match="Download not started.*size is unknown"):
+        SVDService()._load_pipeline(SVDInferenceConfig(local_files_only=False))

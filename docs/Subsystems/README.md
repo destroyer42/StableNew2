@@ -33,3 +33,4 @@ folders are historical evidence; where they disagree with the code or a living d
 - PromptPacks and prompting: [`PromptPacks/PROMPTPACKS_AND_PROMPTING.md`](PromptPacks/PROMPTPACKS_AND_PROMPTING.md)
 - Offline AI Assist: [`AiAssist/AI_ASSIST.md`](AiAssist/AI_ASSIST.md)
 - Testing and CI: [`Testing/TESTING_AND_CI.md`](Testing/TESTING_AND_CI.md)
+- Status by area (from `STATUS.md`): [image](../status/image.md) [video](../status/video.md) [phone](../status/phone.md) [review](../status/review.md) [learning](../status/learning.md) [ai](../status/ai.md) [runtime](../status/runtime.md) [tooling](../status/tooling.md)
