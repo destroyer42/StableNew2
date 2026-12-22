@@ -154,9 +154,7 @@ def test_a_picture_is_redrawn_sent_and_offered_for_a_clip(phone, gateway) -> Non
 
     item = gateway.publish("sent")
     answer(gateway, record, library_id=item["library_id"])
-    expect(status(phone, "start_picture")).to_have_text(
-        label("upload.stage.ready"), timeout=15_000
-    )
+    expect(status(phone, "start_picture")).to_have_text(label("upload.stage.ready"), timeout=15_000)
     expect(hook(phone, "upload.use-start_picture")).to_be_visible()
     assert phone.evaluate("localStorage.getItem('rg.upload.start_picture')") == "null"
 

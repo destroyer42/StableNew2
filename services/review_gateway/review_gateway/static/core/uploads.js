@@ -22,12 +22,10 @@ export function uploadSpot(purpose, use) {
   const open = button({
     text: t(`upload.spot.${purpose}`),
     hook: `upload.open-${purpose}`,
-    onClick: () => bus.emit("upload:wanted", { purpose, host, use }),
+    onClick: () => bus.emit("upload:wanted", { purpose, host, use }), // the panel takes the button's place
   });
   host.append(open);
-  const draw = () => {
-    if (host.contains(open)) host.hidden = !uploadEntry(purpose);
-  };
+  const draw = () => (host.hidden = !uploadEntry(purpose));
   draw();
   refreshSection("uploads").then(draw);
   return host;
