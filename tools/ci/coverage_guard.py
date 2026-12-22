@@ -17,7 +17,8 @@ A declared entry point is not searched for. The unchanged tests are run one file
 When that runs out with files still unchecked, the guard warns and passes: it runs in the ``required`` job, and a slow
 search must not time that job out and block every pull request.
 
-Changes that only add tests, or touch no test, cost nothing: ``needed`` answers before anything is installed or run.
+Changes that only add tests, only add or remove the ``tool_nightly`` marker, or touch no test, cost nothing: ``needed``
+answers before anything is installed or run.
 """
 
 from __future__ import annotations
@@ -177,9 +178,38 @@ def _is_test(path: str) -> bool:
     return path.startswith("tests/") and name.startswith("test_") and name.endswith(".py")
 
 
+def without_nightly_mark(source: str) -> str:
+    """What a test file runs, leaving out ``tool_nightly`` in its ``pytestmark`` and a plain ``import pytest``."""
+
+    body: list[ast.stmt] = []
+    for node in ast.parse(source.removeprefix("\ufeff")).body:
+        if isinstance(node, ast.Import) and ast.unparse(node) == "import pytest":
+            continue
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "pytestmark":
+            marks = node.value.elts if isinstance(node.value, ast.List) else [node.value]
+            kept = [mark for mark in marks if ast.unparse(mark) != "pytest.mark.tool_nightly"]
+            body.extend(ast.Expr(mark) for mark in kept)
+            continue
+        body.append(node)
+    return ast.dump(ast.Module(body, []))
+
+
+def _only_marked(base: str, head: str, path: str, *, root: Path) -> bool:
+    """The change only puts the file on the nightly list or takes it off: both versions exercise the same code."""
+
+    old, new = (_git(root, "show", f"{commit}:{path}") for commit in (base, head))
+    if "tool_nightly" not in old + new:
+        return False
+    try:
+        return without_nightly_mark(old) == without_nightly_mark(new)
+    except SyntaxError:
+        return False
+
+
 def changed_tests(base: str, head: str, *, root: Path = ROOT) -> tuple[list[str], list[str]]:
     """``(old versions to measure, new versions to measure)`` for the change ``base...head``."""
 
+    fork = _git(root, "merge-base", base, head).strip()
     before: list[str] = []
     after: list[str] = []
     fields = _git(root, "diff", "--name-status", "-M", "-z", f"{base}...{head}").split("\0")
@@ -189,6 +219,8 @@ def changed_tests(base: str, head: str, *, root: Path = ROOT) -> tuple[list[str]
         old = fields[index + 1]
         new = fields[index + 2] if status in "RC" else old
         index += 3 if status in "RC" else 2
+        if status == "M" and _is_test(old) and _only_marked(fork, head, old, root=root):
+            continue
         if status in "MDRT" and _is_test(old):
             before.append(old)
         if status != "D" and _is_test(new):

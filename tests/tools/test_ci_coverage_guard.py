@@ -200,3 +200,27 @@ def test_deleting_the_only_test_of_an_entry_point_fails_until_declared(
         ["git", "worktree", "list"], cwd=repo, check=True, capture_output=True, text=True
     ).stdout
     assert len(worktrees.strip().splitlines()) == 1
+
+
+def test_a_file_that_only_joins_the_nightly_list_needs_no_run(repo: Path) -> None:
+    start, stop = repo / "tests/test_start.py", repo / "tests/test_stop.py"
+    mark = "pytestmark = pytest.mark.tool_nightly\n"
+    start.write_text("import pytest\n" + start.read_text("utf-8") + mark, encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "mark one")
+    assert guard.changed_tests("base", "HEAD", root=repo) == ([], [])
+
+    # The marker does not hide another change in the same file.
+    body = stop.read_text("utf-8").replace("Thing().stop()", "Thing()")
+    stop.write_text("import pytest\n" + body + mark, encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "mark and gut the other")
+    assert guard.changed_tests("base", "HEAD", root=repo) == (
+        ["tests/test_stop.py"],
+        ["tests/test_stop.py"],
+    )
+
+
+def test_only_the_nightly_marker_is_overlooked() -> None:
+    plain = guard.without_nightly_mark("pytestmark = pytest.mark.journey\n")
+    both = "pytestmark = [pytest.mark.journey, pytest.mark.tool_nightly]\n"
+    assert guard.without_nightly_mark(both) == plain
+    assert guard.without_nightly_mark("pytestmark = pytest.mark.tool_nightly\n") != plain
