@@ -148,42 +148,44 @@ def arm_config(arm: str, entry: Entry) -> dict[str, Any]:
     }
 
 
+def compile_record(
+    entry: Entry, config: dict[str, Any], run_name: str, output_dir: Path
+) -> NormalizedJobRecord:
+    """One immutable text-to-image NJR whose output plan points at ``output_dir``."""
+
+    compiled = build_cli_njr(prompt=entry.prompt, config=config, batch_size=1, run_name=run_name)
+    record = compile_njr(
+        NjrDraft(
+            job_id=compiled.job_id,
+            workload_kind=compiled.workload_kind,
+            source=compiled.source,
+            workload=compiled.workload,
+            stages=compiled.stages,
+            output_plan=OutputPlan(
+                base_output_dir=str(output_dir),
+                filename_template=compiled.output_plan.filename_template,
+            ),
+            provenance=compiled.provenance,
+            policy_state=PolicyState.EFFECTIVE,
+            requested_config=config,
+        )
+    )
+    stages = [stage.stage_type for stage in record.stage_chain if stage.enabled]
+    if stages != ["txt2img"]:
+        raise ValueError(f"job {record.job_id} compiled stages {stages}, not txt2img alone")
+    return record
+
+
 def build_records(arm: str, root: Path) -> list[NormalizedJobRecord]:
     """One immutable NJR per entry, with the arm's output folder in its output plan."""
 
     output_dir = phase_dir(root, arm) / "output"
-    records = []
-    for entry in ENTRIES:
-        config = arm_config(arm, entry)
-        compiled = build_cli_njr(
-            prompt=entry.prompt,
-            config=config,
-            batch_size=1,
-            run_name=f"{STUDY_ID}-{arm}-{entry.entry_id}",
+    return [
+        compile_record(
+            entry, arm_config(arm, entry), f"{STUDY_ID}-{arm}-{entry.entry_id}", output_dir
         )
-        records.append(
-            compile_njr(
-                NjrDraft(
-                    job_id=compiled.job_id,
-                    workload_kind=compiled.workload_kind,
-                    source=compiled.source,
-                    workload=compiled.workload,
-                    stages=compiled.stages,
-                    output_plan=OutputPlan(
-                        base_output_dir=str(output_dir),
-                        filename_template=compiled.output_plan.filename_template,
-                    ),
-                    provenance=compiled.provenance,
-                    policy_state=PolicyState.EFFECTIVE,
-                    requested_config=config,
-                )
-            )
-        )
-    for record in records:
-        stages = [stage.stage_type for stage in record.stage_chain if stage.enabled]
-        if stages != ["txt2img"]:
-            raise ValueError(f"job {record.job_id} compiled stages {stages}, not txt2img alone")
-    return records
+        for entry in ENTRIES
+    ]
 
 
 def plan_digest(records: Sequence[NormalizedJobRecord]) -> str:

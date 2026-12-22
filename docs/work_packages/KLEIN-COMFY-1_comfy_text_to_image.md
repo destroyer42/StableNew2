@@ -45,5 +45,5 @@ again judges the answers. Pass: Comfy is not worse (better or same) on 6 of 8.
 
 ## Left over
 
-LoRA on the Comfy profile; NAG negative prompts; the face-detail pass; editing through `ReferenceLatent`; a graph 1.1.0
-with `Flux2Scheduler` if the Beta schedule loses the sitting.
+LoRA on the Comfy profile; the face-detail pass; editing through `ReferenceLatent`; negative prompts are
+`KLEIN-COMFY-2_nag_negative_prompt.md` (graph 1.1.0); a later graph with `Flux2Scheduler` if the Beta schedule loses the sitting.
