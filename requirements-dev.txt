@@ -23,6 +23,7 @@ types-requests==2.33.0.20261006
 # Starlette's TestClient needs. The application itself imports none of these.
 starlette==1.10.0
 cryptography==51.0.1
+tzdata==2026.6
 uvicorn==0.54.0
 jsonschema==4.26.0
 httpx2==2.16.2
