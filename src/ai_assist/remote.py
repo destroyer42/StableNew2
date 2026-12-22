@@ -47,6 +47,7 @@ from src.ai_assist.remote_wire import (
     read_object,
 )
 from src.ai_assist.runtime import RuntimeResult
+from src.ai_assist.worker_pins import version_in_range
 from src.utils.thread_registry import get_thread_registry
 
 logger = logging.getLogger(__name__)
@@ -191,10 +192,17 @@ class RemoteAssist:
             allowed = settings.approvals if settings.preferred else ()
         else:
             allowed = (settings.approval,) if settings.approval is not None else ()
+        # The record carries the version the worker reported, which may be another patch than the approved one.
+        build_id = outcome.details.get("runtime_build_id")
+        reported = (
+            build_id.removeprefix("ollama-")
+            if isinstance(build_id, str) and build_id.startswith("ollama-")
+            else None
+        )
         if outcome.remote_revision == settings.revision and any(
             outcome.details.get("model_sha256") == identity.digest
             and outcome.details.get("model_name") == identity.model
-            and outcome.details.get("runtime_build_id") == f"ollama-{identity.version}"
+            and version_in_range(reported)
             for identity in allowed
         ):
             return outcome
@@ -270,7 +278,7 @@ class RemoteAssist:
         *,
         patient: bool = False,
         revision: tuple[int, int] | None = None,
-    ) -> int:
+    ) -> tuple[int, str]:
         if revision is None:
             revision = self.settings().revision
         with self._lock:
@@ -280,10 +288,10 @@ class RemoteAssist:
                 self._probe_number += 1
             number = self._probe_number
         try:
-            check_catalog(
+            reported = check_catalog(
                 identity.model,
                 identity.digest,
-                identity.version,
+                version_in_range,
                 lambda path: self._metadata(path, token, patient),
             )
             self._require_approval(identity, token, one_off, revision)
@@ -309,7 +317,7 @@ class RemoteAssist:
             # A one-off model's health says nothing about the selected one.
             if not one_off:
                 self._publish_health(number, identity, revision, RemoteState.READY)
-            return number
+            return number, reported
 
     def _publish_health(
         self, number: int, identity: RemoteApproval, revision: tuple[int, int], state: RemoteState
@@ -403,6 +411,7 @@ class RemoteAssist:
         ):
             return RuntimeResult(OutcomeCode.UNAVAILABLE, "image_model_unsupported")
         probe_number = None
+        reported = ""
         try:
             # An image review has its own closed response/2 answer and no authored text (``image_review.py``).
             schema = build_response_schema() if review else build_json_schema(request)
@@ -423,7 +432,7 @@ class RemoteAssist:
                     return RuntimeResult(OutcomeCode.INVALID_REQUEST, "remote_request_too_large")
                 self._require_approval(identity, token, one_off, revision)
                 # The short-lived readiness cache is for display and monitoring. Revalidate identity before sending data.
-                probe_number = self._probe(
+                probe_number, reported = self._probe(
                     identity, token, one_off, patient=True, revision=revision
                 )
                 self._require_approval(identity, token, one_off, revision)
@@ -459,6 +468,7 @@ class RemoteAssist:
                     problem,
                     stdout=raw_output,
                     elapsed_ms=int((time.monotonic() - started) * 1000),
+                    runtime_version=reported,
                 )
         except UnicodeError:
             return RuntimeResult(OutcomeCode.MALFORMED, "remote_invalid_response")
@@ -503,8 +513,14 @@ class RemoteAssist:
                 "response_too_large": OutcomeCode.MALFORMED,
             }.get(reason, OutcomeCode.UNAVAILABLE)
             return RuntimeResult(
-                code, f"remote_{reason}", elapsed_ms=int((time.monotonic() - started) * 1000)
+                code,
+                f"remote_{reason}",
+                elapsed_ms=int((time.monotonic() - started) * 1000),
+                runtime_version=reported,
             )
         return RuntimeResult(
-            None, stdout=raw_output, elapsed_ms=int((time.monotonic() - started) * 1000)
+            None,
+            stdout=raw_output,
+            elapsed_ms=int((time.monotonic() - started) * 1000),
+            runtime_version=reported,
         )
