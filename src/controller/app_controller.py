@@ -82,6 +82,10 @@ from src.controller.app_controller_services.gui_config_service import (
 from src.controller.app_controller_services.learning_completion_router import (
     build_learning_completion_handler,
 )
+from src.controller.app_controller_services.offline_model_lists import (
+    publish_saved_model_lists,
+    saved_model_lists_path,
+)
 from src.controller.app_controller_services.pack_draft_service import (
     SitePackDraft,
     prepare_pack_draft,
@@ -440,7 +444,9 @@ class AppController:
         self._apply_initial_resource_probe_grace()
         client = getattr(self, "_api_client", None)
         self.resource_service = resource_service or (
-            WebUIResourceService(client=client) if client is not None else WebUIResourceService()
+            WebUIResourceService(client=client, saved_lists_path=saved_model_lists_path())
+            if client is not None
+            else WebUIResourceService()
         )
         self.state.resources = self._empty_resource_map()
         self.webui_process_manager = webui_process_manager
@@ -646,6 +652,7 @@ class AppController:
             self._attach_to_gui()
             if hasattr(self.main_window, "connect_controller"):
                 self.main_window.connect_controller(self)
+            publish_saved_model_lists(self)
         self._setup_queue_callbacks()
         self._setup_diagnostics_hooks()
         if self._application_runtime_coordinator is not None:
@@ -1963,6 +1970,7 @@ class AppController:
         self._attach_to_gui()
         if hasattr(self.main_window, "connect_controller"):
             self.main_window.connect_controller(self)
+        publish_saved_model_lists(self)
         self.get_current_global_prompt_policy()
         self._update_status("Idle")
         self.load_packs()

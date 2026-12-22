@@ -16,6 +16,7 @@ from dataclasses import dataclass, replace
 from tkinter import ttk
 from typing import Any
 
+from src.controller.app_controller_services.offline_model_lists import forge_note
 from src.controller.app_controller_services.pack_model_batch_service import (
     BatchPlan,
     BatchRequest,
@@ -46,6 +47,7 @@ class BatchSources:
     selected_model: str = ""
     adetailer: bool = False
     upscale: bool = False
+    note: str = ""  # why the model list is a saved one
 
 
 class BatchBuilderPanel(ttk.Frame):
@@ -173,6 +175,7 @@ class BatchBuilderPanel(ttk.Frame):
 
         if self._inflight:
             return
+        self.model_picker.set_note(sources.note)
         packs, models = list(sources.packs), list(sources.models)
         if packs == self._packs and models == self._models:
             return
@@ -365,6 +368,7 @@ def batch_sources(sidebar: Any) -> BatchSources | None:
         selected_model=panel.selected_model_name() if panel is not None else "",
         adetailer=bool(stages["adetailer"].get()) if "adetailer" in stages else False,
         upscale=bool(stages["upscale"].get()) if "upscale" in stages else False,
+        note=forge_note(controller),
     )
 
 
@@ -414,7 +418,7 @@ def open_batch_builder(sidebar: Any) -> BatchBuilderDialog | None:
         return None
     controller = sidebar.controller
     plan_batch, queue_batch = batch_callbacks(lambda: controller)
-    return BatchBuilderDialog(
+    dialog = BatchBuilderDialog(
         sidebar,
         packs=sources.packs,
         models=sources.models,
@@ -426,6 +430,8 @@ def open_batch_builder(sidebar: Any) -> BatchBuilderDialog | None:
         queue_batch=queue_batch,
         load_model_status=model_status_loader(controller),
     )
+    dialog.panel.model_picker.set_note(sources.note)
+    return dialog
 
 
 __all__ = [

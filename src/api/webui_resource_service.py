@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from src.api.client import DEFAULT_SCHEDULERS, SDWebUIClient, normalize_scheduler_names
-from src.api.webui_resources import DEFAULT_CLIENT, WebUIResource
+from src.api.webui_resources import DEFAULT_CLIENT, WebUIResource, WebUIResourceType
 from src.api.webui_resources import WebUIResourceService as BaseWebUIResourceService
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.assets.component_evidence import (
@@ -97,11 +97,11 @@ class WebUIResourceService(BaseWebUIResourceService):
                 try:
                     results[key] = future.result(timeout=timeout) or []
                 except concurrent.futures.TimeoutError as exc:
-                    fallback = self._fallback_for_resource(key)
+                    fallback = self._kept_or_fallback(key)
                     self._log_refresh_failure(key, exc, fallback)
                     results[key] = fallback
                 except Exception as exc:
-                    fallback = self._fallback_for_resource(key)
+                    fallback = self._kept_or_fallback(key)
                     self._log_refresh_failure(key, exc, fallback)
                     results[key] = fallback
 
@@ -205,10 +205,41 @@ class WebUIResourceService(BaseWebUIResourceService):
             )  # N1: what the picker showed, so Queue can record what was accepted
         return result
 
+    def offline_resources(self) -> dict[str, list[Any]]:
+        """The model, VAE and sampler lists without asking the backend (classification reads file headers: worker)."""
+
+        results = build_empty_resource_map()
+        results["models"] = self._classify_pickers(self.offline_models, vae=False)
+        results["vaes"] = self._classify_pickers(
+            lambda: self._saved(WebUIResourceType.VAE, "vaes"), vae=True
+        )
+        results["samplers"] = self.saved_lists.names("samplers")
+        results["schedulers"] = self.saved_lists.names("schedulers")
+        return results
+
+    def _kept_or_fallback(self, key: str) -> list[Any]:
+        """A list that failed or timed out keeps what the backend last answered."""
+
+        if key == "models":
+            return self.offline_models()
+        if key == "vaes":
+            return self._saved(WebUIResourceType.VAE, "vaes")
+        if key == "samplers":
+            return self.saved_lists.names("samplers")
+        return self._fallback_for_resource(key)
+
     def _fetch_samplers(self) -> list[str]:
         if self.client is None:  # filesystem-only mode: samplers are API-only
             return []
-        return self._normalize_sampler_names(self.client.get_samplers() or [])
+        try:
+            names = self._normalize_sampler_names(self.client.get_samplers() or [])
+        except Exception as exc:  # noqa: BLE001 - keep the last answer
+            self._log_refresh_failure("samplers", exc, self.saved_lists.names("samplers"))
+            names = []
+        if names:
+            self.saved_lists.save("samplers", names)
+            return names
+        return self.saved_lists.names("samplers")
 
     def _fetch_schedulers(self) -> list[str]:
         """Fetch schedulers while preserving a non-empty compatibility result."""
@@ -223,6 +254,9 @@ class WebUIResourceService(BaseWebUIResourceService):
 
         schedulers = normalize_scheduler_names(raw)
         if schedulers:
+            # An empty backend answer arrives here as the built-in defaults; those are not worth keeping.
+            if schedulers != list(DEFAULT_SCHEDULERS):
+                self.saved_lists.save("schedulers", schedulers)
             return schedulers
         fallback = list(DEFAULT_SCHEDULERS)
         self._log_refresh_failure(

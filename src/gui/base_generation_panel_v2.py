@@ -17,6 +17,7 @@ from src.assets.hidden_checkpoints import (
 )
 from src.assets.picker_compatibility import picker_entry, picker_model_family, vae_catalog
 from src.config import app_config
+from src.controller.app_controller_services.offline_model_lists import forge_note
 from src.gui.generation_profile_strip import GenerationProfileStrip
 from src.gui.help_text.stage_setting_help_v2 import BASE_GENERATION_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
@@ -750,7 +751,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         elif entries and model and self._model_combo is not None and self.model_var.get() not in self._model_combo["values"]:
             text = self._unavailable_model_message(self.model_var.get())
         else:
-            text = self._vae_issue or self.GEOMETRY_HELP
+            text = forge_note(self._controller) or self._vae_issue or self.GEOMETRY_HELP
         helper.configure(text=text)
 
     @staticmethod

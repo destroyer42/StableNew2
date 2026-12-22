@@ -364,7 +364,9 @@ class PhonePreviewHost:
             if not lists["models"]:
                 # WebUI is often released seconds after launch (a ComfyUI job takes the GPU), so its list can stay
                 # empty for the whole session: offer the checkpoints already known on disk instead.
-                lists["models"] = _saved_checkpoints()
+                # The last list the backend answered with (files still there) is the better of the two.
+                offline = getattr(getattr(app, "resource_service", None), "offline_models", None)
+                lists["models"] = list(offline() if callable(offline) else ()) or _saved_checkpoints()
             # With no model known at all the form waits (``RunPackHandler.ready``).
             lists["models"] += _own_backend_models(lists["models"])
             return lists
