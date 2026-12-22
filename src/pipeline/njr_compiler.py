@@ -21,7 +21,12 @@ from operator import attrgetter
 from typing import Any, cast
 from uuid import uuid4
 
-from src.image_backends.exact_model_profile import validate_profile_njr
+from src.image_backends.exact_model_profile import (
+    comfy_twin_profile,
+    model_profile_for_model,
+    rename_model,
+    validate_profile_njr,
+)
 from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.image_backends.model_policy import apply_model_compile_policy
 from src.image_backends.model_policy_warnings import (
@@ -395,10 +400,61 @@ def _with_prompt_steps(record: NormalizedJobRecord) -> NormalizedJobRecord:
     return replace(record, provenance=replace(record.provenance, metadata=metadata))
 
 
+def _with_model(
+    record: NormalizedJobRecord, name: str, reference: Mapping[str, Any]
+) -> NormalizedJobRecord:
+    """``record`` with its model renamed wherever a stage or setting names it, and that model's frozen profile."""
+
+    old, workload = record.base_model, record.workload
+    options = thaw_json(workload.backend_options)
+    options["image"] = {**(options.get("image") or {}), "model_profile": dict(reference)}
+    return replace(
+        record,
+        workload=replace(
+            workload,
+            config=rename_model(thaw_json(workload.config), old, name),
+            backend_options=options,
+        ),
+        stages=tuple(
+            replace(
+                stage,
+                model=rename_model({"model": stage.model}, old, name)["model"],
+                extra=rename_model(thaw_json(stage.extra), old, name),
+            )
+            for stage in record.stages
+        ),
+    )
+
+
+def _with_automatic_choice(
+    record: NormalizedJobRecord, choice: EngineChoice
+) -> NormalizedJobRecord:
+    """The record on the engine "Automatic" picked. A model with a ComfyUI twin runs there under that name."""
+
+    twin = comfy_twin_profile(record.base_model, thaw_json(record.workload.backend_options))
+    record_on_engine = _with_engine(record, choice)
+    if twin is None or choice.engine != twin.backend_id:
+        return record_on_engine
+    mapped = _with_model(record_on_engine, twin.model_name, twin.reference())
+    metadata = thaw_json(mapped.provenance.metadata)
+    metadata[ENGINE_CHOICE_KEY]["model"] = {"chosen": record.base_model, "runs": twin.model_name}
+    return replace(mapped, provenance=replace(mapped.provenance, metadata=metadata))
+
+
+def _with_chosen_model(record: NormalizedJobRecord) -> NormalizedJobRecord:
+    """Undo an earlier automatic model mapping, so changed settings are judged for the model that was chosen."""
+
+    names = (recorded_engine_choice(record) or {}).get("model")
+    if not isinstance(names, Mapping) or record.base_model != names.get("runs"):
+        return record
+    chosen = str(names["chosen"])
+    return _with_model(record, chosen, model_profile_for_model(chosen) or {})
+
+
 def _with_checked_engine(record: NormalizedJobRecord, choice: EngineChoice) -> NormalizedJobRecord:
     """The record as it would run on the chosen engine, for that engine's own admission check."""
 
-    return _with_prompt_steps(_with_engine(record, choice))
+    return _with_prompt_steps(_with_automatic_choice(record, choice))
 
 
 def with_automatic_engine(
@@ -406,8 +462,9 @@ def with_automatic_engine(
 ) -> NormalizedJobRecord:
     """The record stamped with the engine "Automatic" picks for it. Not a picture job: unchanged."""
 
+    record = _with_chosen_model(record)
     choice = choose_image_engine(record, stamp=_with_checked_engine, proven=proven)
-    return record if choice is None else _with_engine(record, choice)
+    return record if choice is None else _with_automatic_choice(record, choice)
 
 
 def _with_followup_engine(record: NormalizedJobRecord, *, named: bool) -> NormalizedJobRecord:

@@ -14,9 +14,9 @@ cancellation authorities are the existing ones, and Comfy's own queue and histor
 7. **observe** the prompt's history; cancellation interrupts or dequeues this prompt only;
 8. **artifacts**: the one PNG is fetched into the run directory, re-saved with StableNew's embedded metadata and given
    a manifest with full provenance;
-9. **release** the owned ComfyUI on every exit path (the graph's runtime policy). The SDXL path may instead *hold* it
-   warm for a bounded idle grace after a successful job (PR-IMG-COMFY-382, mirroring VID-WARM-373): the next SDXL job claims
-   the hold before it prepares the runtime and skips the cold start; any other job, a failure, the grace elapsing or
+9. **release** the owned ComfyUI on every exit path (the graph's runtime policy). The SDXL and Klein paths may instead *hold*
+   it warm for a bounded idle grace after a successful job (PR-IMG-COMFY-382, mirroring VID-WARM-373): the next job on the
+   same path claims the hold before it prepares the runtime and skips the cold start; any other job, a failure, the grace elapsing or
    application exit ends it. Qwen-Image keeps its qualified release-after-every-job policy.
 
 Nothing is retried (except a status poll that got no answer, until the history deadline) and nothing falls back to
@@ -100,6 +100,7 @@ from src.services.runtime_transition_service import (
     RUNTIME_COMFY,
     RuntimeTransitionCoordinator,
     RuntimeTransitionError,
+    RuntimeTransitionResult,
 )
 from src.services.runtime_warm_hold import RuntimeWarmHold, WarmHoldClaim, get_runtime_warm_hold
 from src.utils.memory_warnings import append_memory_warning
@@ -523,17 +524,8 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         checkpoint, loras, vae = resolver.resolve_all(
             plan.checkpoint, [item.name for item in plan.loras], plan.vae
         )
-        # PR-IMG-COMFY-382: claim the idle warm hold before preparing the runtime. The same graph on the very owned process
-        # that served the previous job is reused; anything else held is released first, so this job starts as it would
-        # have without the hold. ``prepare_for`` ends a still-held slot, so the claim must come first.
-        claim = self._claim_warm_hold()
-        try:
-            transition = self._transition.prepare_for(self.transition_target)
-            if not transition.ready:
-                raise RuntimeTransitionError(transition)
-        except BaseException:
-            self._release_owned_runtime()  # a claimed process is neither held nor used: release it
-            raise
+        warm_key = (self.backend_id, SDXL_T2I.graph_id, str(SDXL_T2I.version))
+        claim, transition = self._claim_and_prepare(warm_key)
         evidence: dict[str, Any] = {
             "assets": {
                 "checkpoint": checkpoint.evidence(),
@@ -558,18 +550,42 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             _name_memory_warning(exc, evidence, request)
             self._release_owned_runtime()
             raise
-        release = self._hold_owned_runtime() or self._release_owned_runtime()
+        return self._hold_after_success(result, claim, warm_key)
+
+    # -- warm hold (PR-IMG-COMFY-382; the SDXL and Klein paths) -----------------------------------------------------
+
+    def _claim_and_prepare(
+        self, key: tuple[str, ...]
+    ) -> tuple[WarmHoldClaim, RuntimeTransitionResult]:
+        """Claim the idle warm hold, then prepare the runtime; a claimed process is released when that fails.
+
+        The very owned process that served the previous job with this key is reused; anything else held is released first,
+        so this job starts as it would have without the hold. ``prepare_for`` ends a still-held slot, so the claim must
+        come first.
+        """
+
+        claim = self._claim_warm_hold(key)
+        try:
+            transition = self._transition.prepare_for(self.transition_target)
+            if not transition.ready:
+                raise RuntimeTransitionError(transition)
+        except BaseException:
+            self._release_owned_runtime()  # a claimed process is neither held nor used: release it
+            raise
+        return claim, transition
+
+    def _hold_after_success(
+        self, result: ImageExecutionResult, claim: WarmHoldClaim, key: tuple[str, ...]
+    ) -> ImageExecutionResult:
+        """Keep the runtime warm for the next job with this key (or release it), and record what happened."""
+
+        release = self._hold_owned_runtime(key) or self._release_owned_runtime()
         result.backend_metadata["runtime_release"] = dict(release)
         result.diagnostic_payload["runtime_release"] = dict(release)
         if claim.status != "none":
             result.backend_metadata["runtime_reuse"] = claim.to_dict()
             result.diagnostic_payload["runtime_reuse"] = claim.to_dict()
         return result
-
-    # -- warm hold (PR-IMG-COMFY-382) -------------------------------------------------------------------------------
-
-    def _warm_key(self) -> tuple[str, str, str]:
-        return (self.backend_id, SDXL_T2I.graph_id, str(SDXL_T2I.version))
 
     def _keep_warm_grace(self) -> float:
         value = self._keep_warm_seconds
@@ -592,16 +608,16 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             return None
         return None
 
-    def _claim_warm_hold(self) -> WarmHoldClaim:
+    def _claim_warm_hold(self, key: tuple[str, ...]) -> WarmHoldClaim:
         claim = self._warm_hold.claim(
-            runtime=RUNTIME_COMFY, key=self._warm_key(), current_pid=self._owned_running_pid
+            runtime=RUNTIME_COMFY, key=key, current_pid=self._owned_running_pid
         )
         if claim.status != "none":
-            logger.info("ComfyUI SDXL warm-hold claim: %s", claim.to_dict())
+            logger.info("ComfyUI image warm-hold claim for %s: %s", key[1], claim.to_dict())
         return claim
 
-    def _hold_owned_runtime(self) -> dict[str, Any] | None:
-        """Arm the warm hold for the owned process that just served an SDXL job; ``None`` means release as usual."""
+    def _hold_owned_runtime(self, key: tuple[str, ...]) -> dict[str, Any] | None:
+        """Arm the warm hold for the owned process that just served a job; ``None`` means release as usual."""
 
         seconds = self._keep_warm_grace()
         if seconds <= 0:
@@ -622,7 +638,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
 
         held = self._warm_hold.hold(
             runtime=RUNTIME_COMFY,
-            key=self._warm_key(),
+            key=key,
             pid=pid,
             seconds=seconds,
             release=release_if_same_process,

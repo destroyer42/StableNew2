@@ -20,6 +20,7 @@ from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1
 from src.image_backends.image_backend_types import configured_image_backend_id
 from src.pipeline import image_engine_choice as choice
 from src.pipeline.cli_njr_builder import build_cli_njr
+from src.pipeline.image_admission import require_image_admission
 from src.pipeline.image_engine_choice import (
     BASE,
     ENGINE_CHOICE_KEY,
@@ -88,6 +89,18 @@ def cli(**txt2img: Any) -> NormalizedJobRecord:
         config={"txt2img": {**base, "width": 1024, "height": 1024, **txt2img}},
         batch_size=1,
     )
+
+
+def pc_run(**config: Any) -> NormalizedJobRecord:
+    base = {
+        "model": MODEL,
+        "prompt": "a cat",
+        "steps": 20,
+        "sampler_name": "Euler a",
+        "width": 1024,
+        "height": 1024,
+    }
+    return JobBuilderV2().build_jobs(base_config={**base, **config})[0]
 
 
 # -- the list --------------------------------------------------------------------------------------------------------
@@ -176,6 +189,90 @@ def test_a_model_file_set_up_for_forge_stays_there(settings: dict) -> None:
     )
 
 
+# -- Klein 4B: another name on ComfyUI ---------------------------------------------------------------------------------
+
+KLEIN = "flux-2-klein-4b-fp8.safetensors"
+KLEIN_COMFY = "flux-2-klein-4b-fp8-comfy.safetensors"
+KLEIN_PLAIN = frozenset({ProvenFeature("flux2_klein", "txt2img", BASE)})
+
+
+@pytest.fixture
+def klein_is_proven(monkeypatch: pytest.MonkeyPatch, settings: dict[str, Any]) -> dict[str, Any]:
+    monkeypatch.setattr(choice, "PROVEN_ON_COMFYUI", KLEIN_PLAIN)
+    return settings
+
+
+def profile_id(record: NormalizedJobRecord) -> str:
+    return record.workload.backend_options["image"]["model_profile"]["id"]
+
+
+def names(record: NormalizedJobRecord) -> Any:
+    return record.provenance.metadata[ENGINE_CHOICE_KEY].get("model")
+
+
+def test_klein_stays_on_forge_with_the_shipped_list(settings: dict) -> None:
+    built = cli(model=KLEIN)
+    assert engine(built) == "forge_webui" and "not proven" in reason(built)
+    assert built.base_model == KLEIN and names(built) is None
+
+
+@pytest.mark.parametrize("build", [cli, pc_run])
+def test_proven_klein_goes_to_comfyui_under_its_name_there(
+    klein_is_proven: dict, build: Any
+) -> None:
+    built = build(model=KLEIN)
+    assert engine(built) == "comfyui" and reason(built).startswith("ComfyUI, because")
+    assert built.base_model == KLEIN_COMFY and profile_id(built) == "flux2_klein_4b_fp8_comfy"
+    assert KLEIN not in str(built.workload.config) + str(built.stages)
+    assert names(built) == {"chosen": KLEIN, "runs": KLEIN_COMFY}
+    require_image_admission(built)  # the queue takes it: a switched-off optimizer is no obstacle
+
+
+def test_a_klein_prompt_pack_job_maps_too(klein_is_proven: dict, tmp_path: Any) -> None:
+    pack = {"txt2img": {"model": KLEIN, "width": 1024, "height": 1024}}
+    (record,) = _builder(tmp_path, pack).build_jobs([_entry()])
+    assert (engine(record), record.base_model) == ("comfyui", KLEIN_COMFY), reason(record)
+    require_image_admission(record)
+
+
+@pytest.mark.parametrize(
+    "model", ["flux-2-klein-9b-fp8.safetensors", "flux-2-klein-4b-fp8-mine.safetensors"]
+)
+def test_other_flux_files_never_map(klein_is_proven: dict, model: str) -> None:
+    chosen = with_automatic_engine(
+        job(base_model=model, stage_chain=[make_stage_config(model=model)])
+    )
+    assert engine(chosen) == "forge_webui" and chosen.base_model == model
+
+
+def test_klein_with_a_lora_or_a_source_picture_stays_on_forge(klein_is_proven: dict) -> None:
+    built = cli(model=KLEIN)
+    lora = replace(built.workload, positive_prompt="a cat <lora:detail:0.8>")
+    edit = replace(built.workload, input_image_paths=("in.png",))
+    for workload in (lora, edit):
+        # Changed settings start from the model that was chosen, not from its ComfyUI name.
+        derived = with_automatic_engine(replace(built, workload=workload))
+        assert engine(derived) == "forge_webui" and derived.base_model == KLEIN
+        assert profile_id(derived) == "flux2_klein_4b_fp8" and names(derived) is None
+
+
+def test_klein_on_an_engine_named_by_hand_is_not_mapped(klein_is_proven: dict) -> None:
+    built = pc_run(model=KLEIN, backend_options=FORGE)
+    assert engine(built) == "forge_webui" and built.base_model == KLEIN
+    assert ENGINE_CHOICE_KEY not in built.provenance.metadata
+
+
+def test_a_klein_replay_keeps_its_engine_and_names(klein_is_proven: dict) -> None:
+    on_comfy = NormalizedJobRecord.from_dict(cli(model=KLEIN).to_dict())
+    choice.PROVEN_ON_COMFYUI = frozenset()  # the fixture's monkeypatch restores it
+    on_forge = NormalizedJobRecord.from_dict(cli(model=KLEIN).to_dict())
+    choice.PROVEN_ON_COMFYUI = KLEIN_PLAIN
+    for saved in (on_comfy, on_forge):
+        again = derive_njr(saved, NjrDerivation(job_id="again"))
+        assert again.workload == saved.workload and again.stages == saved.stages
+        assert names(again) == names(saved)
+
+
 # -- the submit paths ------------------------------------------------------------------------------------------------
 
 
@@ -183,18 +280,6 @@ def test_the_setting_is_never_an_engine_identity(settings: dict) -> None:
     assert configured_image_backend_id() == "forge_webui"
     settings["webui_runtime_identity"] = "a1111_webui"
     assert configured_image_backend_id() == "a1111_webui"
-
-
-def pc_run(**config: Any) -> NormalizedJobRecord:
-    base = {
-        "model": MODEL,
-        "prompt": "a cat",
-        "steps": 20,
-        "sampler_name": "Euler a",
-        "width": 1024,
-        "height": 1024,
-    }
-    return JobBuilderV2().build_jobs(base_config={**base, **config})[0]
 
 
 @pytest.mark.parametrize("build", [cli, pc_run])

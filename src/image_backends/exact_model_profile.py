@@ -20,11 +20,13 @@ from src.image_backends.comfy_klein_profile import (
     KleinComfyProfileError,
     klein_comfy_profile_for_model,
     klein_comfy_profile_for_reference,
+    klein_comfy_twin,
     validate_klein_comfy_config,
     validate_klein_comfy_njr,
 )
 from src.image_backends.comfy_qwen_image_lora import qwen_lora_rule
 from src.image_backends.comfy_qwen_image_profile import (
+    _MODEL_KEYS,
     QwenImageProfile,
     QwenImageProfileError,
     qwen_image_profile_for_model,
@@ -61,6 +63,7 @@ from src.image_backends.forge_klein_lora import (
 )
 from src.image_backends.forge_klein_profile import (
     KleinProfile,
+    _model_key,
     validate_klein_intent,
 )
 from src.image_backends.forge_klein_profile import (
@@ -111,6 +114,26 @@ def model_profile_for_model(name: str | None) -> dict[str, Any] | None:
         return qwen.reference()
     zimage = zimage_profile_for_model(name)
     return zimage.reference() if zimage is not None else klein_reference(name)
+
+
+def comfy_twin_profile(model_name: str | None, options: Any) -> KleinComfyProfile | None:
+    """The ComfyUI profile running the same files as this Forge selection, or ``None``. For "Automatic" only."""
+
+    image = options.get("image") if isinstance(options, Mapping) else None
+    return klein_comfy_twin(model_name, (image or {}).get("model_profile"))
+
+
+def rename_model(section: Mapping[str, Any], old: str, new: str) -> dict[str, Any]:
+    """``section`` with every model setting that names ``old`` naming ``new`` (its txt2img block too)."""
+
+    renamed = dict(section)
+    for key in _MODEL_KEYS:
+        value = renamed.get(key)
+        if isinstance(value, str) and value and _model_key(value) == _model_key(old):
+            renamed[key] = new
+    if isinstance(renamed.get("txt2img"), Mapping):
+        renamed["txt2img"] = rename_model(renamed["txt2img"], old, new)
+    return renamed
 
 
 def resolve_model_profile(options: Any) -> ExactModelProfile | None:
