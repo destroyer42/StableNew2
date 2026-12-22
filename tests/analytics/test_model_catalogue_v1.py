@@ -292,3 +292,46 @@ def test_the_matrix_has_one_row_for_a_model_both_sources_name_differently() -> N
 
 def test_an_unmatched_arm_is_never_the_fastest_model() -> None:
     assert "mystery-arm" not in cv.overview(merged()).fastest_warm["image"]
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    [
+        "Dream_Model-v2.safetensors",
+        "dream_model-v2.CKPT",
+        "sdxl\\Dream_Model-v2.safetensors [a1b2c3d4e5]",
+        "SDXL/dream_model-v2",
+        "DREAM_MODEL-V2 [0123456789]",
+    ],
+)
+def test_a_file_spelling_meets_the_plain_name(spelling: str) -> None:
+    assert canonical_key("image", spelling) == canonical_key("image", "Dream_Model-v2")
+
+
+@pytest.mark.parametrize(
+    ("left", "right"),
+    [
+        ("dream_model-v2", "dream_model-v3"),
+        ("dream_model-v2", "dream_model-v2-inpaint"),
+        ("dream_model-v1.0", "dream_model-v10"),
+        ("Dream [inpaint]", "Dream"),
+        ("Dream text/image", "image"),
+        ("x-Q4_K_M.gguf", "x-Q8_0.gguf"),
+    ],
+)
+def test_close_names_of_different_models_stay_apart(left: str, right: str) -> None:
+    assert canonical_key("image", left) != canonical_key("image", right)
+
+
+def test_rules_see_the_base_name_not_the_folder_or_extension() -> None:
+    assert canonical_key("image", "sdxl.safetensors") == "sdxl"
+    assert canonical_key("image", "klein4b/dream.safetensors") == "~dream"
+    assert canonical_key("gateway", "lfm3-1.7b.gguf") != canonical_key("gateway", "lfm3:1.7b")
+
+
+def test_a_file_spelled_model_of_one_source_joins_the_other_sources_row() -> None:
+    doc = merge_all(
+        {"image_models": [{"id": "Dream_v2", "name": "Dream_v2"}]},
+        {"image_models": [{"model": "sdxl\\dream_v2.safetensors [a1b2c3d4e5]"}]},
+    )
+    assert [m["origins"] for m in doc["models"]] == [["ours", "theirs"]]
