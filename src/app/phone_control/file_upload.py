@@ -225,6 +225,18 @@ class _Mapped(mmap.mmap):
         return self[: len(prefix)] == prefix
 
 
+#: What one file can cause outside the checker's own refusals (its decoders run in child processes).
+FILE_FAULTS = (
+    OSError,
+    ValueError,
+    TypeError,
+    LookupError,
+    ArithmeticError,
+    RuntimeError,
+    MemoryError,
+)
+
+
 class UploadFetcher:
     """Fetches and checks the waiting files, one at a time, on a thread that ends when none is left."""
 
@@ -308,7 +320,7 @@ class UploadFetcher:
             except GatewayError as error:  # not the file's fault, and not counted against it
                 log.info("Phone upload %s waits: %s", short, error)
                 return
-            except Exception as error:  # noqa: BLE001 - one bad file must not stop the others
+            except FILE_FAULTS as error:  # one bad file must not stop the others
                 log.warning("Phone upload %s failed (%s)", short, type(error).__name__)
                 if self._give_up(upload):
                     self._ledger.set_upload(
