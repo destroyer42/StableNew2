@@ -31,9 +31,9 @@ from src.controller.pipeline_controller_services.history_handoff_service import 
     HistoryHandoffService,
 )
 from src.controller.pipeline_controller_services.preview_admission import (
-    PreviewSupersededError,
     accepted_preview_records,
     release_admitted_draft,
+    run_prerequisites_met,
     submission_needs_webui,
 )
 from src.controller.pipeline_controller_services.preview_build_timing import (
@@ -456,7 +456,7 @@ class PipelineController(CorePipelineController):
             return False
         self._sync_auto_run_setting()
 
-        if not self._run_prerequisites_met(on_error):
+        if not run_prerequisites_met(self, on_error):
             return False
 
         # Fresh runtime execution is queue-only.
@@ -887,7 +887,7 @@ class PipelineController(CorePipelineController):
         prepared = self.prepare_queue_run_submission(run_config=run_config, source="gui")
         if prepared is None:
             return False
-        if not self._run_prerequisites_met(on_error):
+        if not run_prerequisites_met(self, on_error):
             return False
 
         return self._submit_preview_jobs_for_run(
@@ -943,22 +943,6 @@ class PipelineController(CorePipelineController):
             if state is not None and state is not WebUIConnectionState.READY:
                 return False
         return True
-
-    def _run_prerequisites_met(self, on_error: Callable[[Exception], None] | None) -> bool:
-        """``ensure_run_submission_ready`` for the synchronous run paths: a refusal is reported, never raised."""
-        try:
-            ready = self.ensure_run_submission_ready()
-        except PreviewSupersededError as exc:
-            _logger.error("Failed to build preview jobs: %s", exc)
-            if on_error:
-                on_error(exc)
-            return False
-        if not ready:
-            try:
-                self._safe_gui_transition(GUIState.ERROR)
-            except Exception:
-                pass
-        return ready
 
     def stop_pipeline(self) -> bool:
         """Cancel the active job."""

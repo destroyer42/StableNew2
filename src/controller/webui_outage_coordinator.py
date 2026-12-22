@@ -8,7 +8,7 @@ single-node worker still executes, and ``WebUIProcessManager`` is still the only
 
 * classifies a failed job from typed evidence (raised or normalized) and, for a suspected outage only, takes one fresh
   bounded read-only health assessment before declaring it;
-* on a confirmed outage applies the queue's in-memory WebUI hold (independent SVD/Comfy work, pictures included, keeps flowing) and, for a
+* on a confirmed outage applies the queue's in-memory WebUI hold (independent SVD/Comfy work keeps flowing) and, for a
   manager-owned runtime only, performs one bounded recovery cycle through the manager;
 * releases the hold only after a fresh readiness *and* runtime-identity proof.
 
@@ -155,10 +155,7 @@ class WebUIOutageCoordinator:
             return False
 
     def enable_startup_gate(self, *, reason: str = "startup_unverified") -> None:
-        """Hold WebUI claims until a fresh readiness+identity proof (after an application restart).
-
-        Work proven independent of the WebUI (``backend_dependency``: video, ComfyUI pictures) is not held by it.
-        """
+        """Hold WebUI claims until a fresh readiness+identity proof (after an application restart)."""
 
         with self._lock:
             self._startup_gate = True
@@ -193,8 +190,7 @@ class WebUIOutageCoordinator:
         if self._fenced():
             return OutageDecision(assessment)
         if not runs_webui:
-            # Another backend's failure is never a WebUI outage: no probe, no hold, no WebUI recovery.
-            # GPU-LOSS-HOLD: a ComfyUI that never started dispatched nothing.
+            # Never a WebUI outage (no probe, no hold). GPU-LOSS-HOLD: a ComfyUI that never started dispatched nothing.
             returned = self._video.assess(job, result=result, exc=exc)
             if returned is None:
                 return OutageDecision(assessment)

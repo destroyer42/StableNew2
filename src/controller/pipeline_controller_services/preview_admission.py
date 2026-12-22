@@ -24,11 +24,15 @@ learning) do not use this module and keep their own contract.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any
 
+from src.controller.runtime_state import GUIState
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.queue.backend_dependency import classify_record
+
+logger = logging.getLogger(__name__)
 
 
 class PreviewSupersededError(RuntimeError):
@@ -78,6 +82,20 @@ def submission_needs_webui(
         return True
     records = accepted_preview_records(app_state, compile_fresh)
     return not records or any(classify_record(record).held_by_webui_outage for record in records)
+
+
+def run_prerequisites_met(controller: Any, on_error: Callable[[Exception], None] | None) -> bool:
+    """``ensure_run_submission_ready`` for the synchronous run paths: a refusal is reported, never raised."""
+    try:
+        ready = bool(controller.ensure_run_submission_ready())
+    except PreviewSupersededError as exc:
+        logger.error("Failed to build preview jobs: %s", exc)
+        if on_error:
+            on_error(exc)
+        return False
+    if not ready:
+        controller._safe_gui_transition(GUIState.ERROR)
+    return ready
 
 
 def release_admitted_draft(app_state: Any, admitted: list[NormalizedJobRecord]) -> bool:
