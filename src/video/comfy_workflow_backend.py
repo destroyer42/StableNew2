@@ -1877,12 +1877,14 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
             now = time.monotonic()
             if last_look is None or now - last_look >= _LIVENESS_REPORT_INTERVAL_S:
                 last_look = now
-                if entry is not None and _history_nonterminal(entry):
-                    state = "running"
-                else:
-                    state = prompt_state(client, prompt_id, _queue_membership)
-                    if entry is not None and state == "missing":
-                        state = "unknown"  # the history still knows it
+                running = entry is not None and _history_nonterminal(entry)
+                state = (
+                    "running"
+                    if running
+                    else prompt_state(
+                        client, prompt_id, _queue_membership, in_history=entry is not None
+                    )
+                )
                 if report_liveness is not None and state in ("running", "pending"):
                     phase_shown = phase_shown or bool(phase and phase.label)
                     report_liveness(now - started, phase)

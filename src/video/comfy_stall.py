@@ -29,8 +29,16 @@ SAMPLING_STALL_SLOWEST_STEPS = 5.0
 _MAX_COUNTED_GAP_SECONDS = 30.0
 
 
-def prompt_state(client: Any, prompt_id: str, membership: Callable[[Any, str], str | None]) -> str:
-    """``"running"``, ``"pending"``, ``"missing"`` (ComfyUI answered without it) or ``"unknown"`` (no usable answer)."""
+def prompt_state(
+    client: Any,
+    prompt_id: str,
+    membership: Callable[[Any, str], str | None],
+    *,
+    in_history: bool = False,
+) -> str:
+    """``"running"``, ``"pending"``, ``"missing"`` (ComfyUI answered without it) or ``"unknown"`` (no usable answer).
+
+    A prompt the history still knows (``in_history``) is never missing."""
 
     try:
         queue = client.get_queue()
@@ -42,7 +50,7 @@ def prompt_state(client: Any, prompt_id: str, membership: Callable[[Any, str], s
     listed = isinstance(queue, Mapping) and all(
         isinstance(queue.get(key), (list, tuple)) for key in ("queue_running", "queue_pending")
     )
-    return "missing" if listed else "unknown"
+    return "missing" if listed and not in_history else "unknown"
 
 
 class PromptStallWatch:
