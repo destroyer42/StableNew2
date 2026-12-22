@@ -1441,15 +1441,15 @@ class PipelineController(CorePipelineController):
             "[PipelineController] _submit_normalized_jobs called with %d NormalizedJobRecord(s)",
             len(records),
         )
-        submitted = self._get_queue_submission_service().submit_normalized_jobs(
+        return self._get_queue_submission_service().submit_normalized_jobs(
             records,
-            policy=policy or SubmissionPolicy(start_when_idle=source in {"run_now", "run_now_button"}),
+            policy=policy
+            or SubmissionPolicy(start_when_idle=source in {"run_now", "run_now_button"}),
             can_enqueue_learning_jobs=self.can_enqueue_learning_jobs,
             is_queue_submission_blocked=self._is_queue_submission_blocked,
             sort_jobs_by_model=self._sort_jobs_by_model,
+            app_state=getattr(self, "_app_state", None),
         )
-        _logger.info("[PipelineController] Successfully submitted %d jobs to queue", submitted)
-        return submitted
 
     def reconstruct_jobs_from_snapshot(self, snapshot: dict[str, Any]) -> list[NormalizedJobRecord]:
         """Rebuild normalized jobs from a stored snapshot dictionary."""

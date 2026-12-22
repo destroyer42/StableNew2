@@ -14,6 +14,7 @@ import { askBatch } from "./batch.js";
 import { queueClips } from "./clipbatch.js";
 import { continueSheet } from "./continue.js";
 import { continueBatchSheet } from "./continue_batch.js";
+import { endPicker, endsOnPicture } from "./endpicture.js";
 import { filePicker } from "./files.js";
 import { finishingControls } from "./finishing.js";
 import {
@@ -121,7 +122,7 @@ function frame(item, action, title, fields, read, attest, fill = {}, hooks = {})
 // "Try variants" and no "Follow a movement"; the PC checks every picture and says which it skipped.
 function makeSheet(item, batch = null, done = () => {}) {
   const many = batch ? batch.length : 0;
-  const all = engines();
+  const all = batch ? engines().filter((engine) => !endsOnPicture(engine)) : engines(); // an end picture belongs to one clip
   const standard = all.find((engine) => engine.recommended) || all[0];
   const picker = selectBox("Engine", []);
   const showAll = tickBox("Show experimental");
@@ -135,6 +136,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   const length = chipRow("Length", () => refresh());
   const preset = selectBox("Motion preset", presets(standard));
   const motion = wordsInput("Motion words", "she waves at the camera", MOTION_MAX, false, true);
+  motion.dataset.hook = "clips.motion-words";
   const prompt = wordsInput("Prompt", batch ? "Empty: each picture's own prompt" : "Empty: the picture's own prompt", 2000, true);
   const promptNote = el("p", { class: "muted", role: "status" });
   const showPromptNote = () => {
@@ -150,12 +152,13 @@ function makeSheet(item, batch = null, done = () => {}) {
   smooth.input.checked = true; // on unless turned off; only the "off" is sent
   const finishing = finishingControls(); // VIDEO-13-CONTROLS: method, factor, upscale, deflicker (asked, not saved in recipes)
   const files = filePicker(); // VIDEO-10A-PHONE: the drag video and mask, only for an engine that asks for them
+  const end = endPicker(); // PHONE-END-PICTURE: only for a start and end image engine
   const helpers = helperPicker(helperCatalog());
   const ltxLora = ltxLoraPicker(ltxLoraCatalog());
   const noHelpers = el("p", { class: "muted", role: "status", text: "No helpers: not every chosen engine takes them." });
   const listed = () => all.filter((engine) => showAll.input.checked || !engine.needs_show_experimental);
   const choices = (key) => {
-    if (key === "workflow_id") return listed().map((engine) => [engine.id, engine.label]);
+    if (key === "workflow_id") return listed().filter((engine) => !endsOnPicture(engine)).map((engine) => [engine.id, engine.label]);
     if (key === "preset") return presets(chosen());
     if (key === "smooth") return [[true, "On"], [false, "Off"]];
     return chosen().length.presets_frames.map((_, index) => [frameSeconds(chosen(), index), lengthText(chosen(), index)]);
@@ -210,6 +213,10 @@ function makeSheet(item, batch = null, done = () => {}) {
     helpers.show(allTake);
     ltxLora.show((running.length ? running : [engine]).every((candidate) => candidate?.ltx_lora));
     files.show(engine);
+    const ends = endsOnPicture(engine);
+    end.show(ends);
+    for (const box of [preset, motion]) box.disabled = ends; // the PC's start and end form has neither
+    if (!batch) prompt.placeholder = ends ? t("clips.end_prompt_empty") : "Empty: the picture's own prompt";
     tries.offer(allTake && variesHelpers(engine));
     tries.sync();
     noHelpers.hidden = allTake || !taking || tries.key() !== "workflow_id";
@@ -234,8 +241,8 @@ function makeSheet(item, batch = null, done = () => {}) {
     put(settings, "workflow_id", engine.id === standard.id ? undefined : engine.id);
     const index = length.value();
     put(settings, "duration_seconds", index === "" ? undefined : frameSeconds(engine, Number(index)));
-    put(settings, "preset", preset.value === "none" ? undefined : preset.value);
-    put(settings, "motion", cleanLine(motion.value));
+    put(settings, "preset", preset.disabled || preset.value === "none" ? undefined : preset.value);
+    if (!motion.disabled) put(settings, "motion", cleanLine(motion.value));
     put(settings, "prompt", cleanLine(prompt.value));
     if (negative && !negative.disabled) put(settings, "negative", cleanLine(negative.value));
     put(settings, "seed", seed.read());
@@ -247,13 +254,22 @@ function makeSheet(item, batch = null, done = () => {}) {
   const read = () => {
     const filed = files.settings(chosen());
     if (filed.problem) return filed;
-    const found = ready({ ...values(), ...filed.settings, ...finishing.settings(smooth.input.checked), ...helpers.settings(tries.key() === "helper_1"), ...ltxLora.settings() }, tries, attest, motion);
+    const ending = end.settings();
+    if (ending.problem) return ending;
+    if (endsOnPicture(chosen()) && tries.key() === "workflow_id") return { problem: t("clips.end_no_engines") };
+    const found = ready({ ...values(), ...filed.settings, ...ending.settings, ...finishing.settings(smooth.input.checked), ...helpers.settings(tries.key() === "helper_1"), ...ltxLora.settings() }, tries, attest, motion);
     const own = (lines?.entries() || []).map(({ item, words }) => ({ library_id: item.library_id, sha256: item.sha256, motion: words }));
     if (own.length && found.params) found.params.item_motion = own;
     return found;
   };
   // What a recipe holds: the settings left at their default too.
-  const held = () =>
+  // PHONE-END-PICTURE: a recipe is for any picture, so it names no engine that asks for an end picture.
+  const held = () => {
+    const all = allHeld();
+    if (endsOnPicture(chosen())) delete all.workflow_id;
+    return all;
+  };
+  const allHeld = () =>
     recipesEditable()
       ? withoutOver({ ...values(), workflow_id: chosen().id, preset: preset.value, smooth: smooth.input.checked, ...helpers.all() }, ["motion", motion])
       : withoutOver(values(), ["motion", motion]);
@@ -327,6 +343,7 @@ function makeSheet(item, batch = null, done = () => {}) {
     smooth.node,
     ...finishing.nodes,
     files.node,
+    end.node,
     helpers.node,
     ltxLora.node,
     noHelpers,

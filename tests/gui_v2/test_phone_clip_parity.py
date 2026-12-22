@@ -14,10 +14,12 @@ from typing import Any
 
 import pytest
 
-from src.app.phone_control import clips
+from src.app.phone_control import clip_end, clips
 from src.app.phone_control.plan import ControlContext
 from src.app.review_gateway_protocol import ActionInput
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
+from src.video.workflow_tasks import TASK_BETWEEN
+from tests.app.test_v1_6_phone_continue import _setup
 from tests.helpers.make_video_313 import make_app, make_image
 from tests.helpers.video_tab_driver import drive
 
@@ -117,3 +119,115 @@ def test_a_phone_clip_is_the_desktop_video_workflow_job(tk_root, tmp_path, case)
     phone = _phone(root, image, digest, settings)
 
     assert comparable(phone) == comparable(desktop)
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("workflow_id", ["wan22_i2v_a14b_flf_v1", "ltx25_distilled_flf_v1"])
+@pytest.mark.parametrize("prompt", [SCENE, ""])
+def test_a_phone_clip_that_ends_on_a_picture_is_the_desktop_job(
+    tk_root, tmp_path, monkeypatch, workflow_id, prompt
+) -> None:
+    root = (tmp_path / "output").resolve()
+    image = make_image(root / "run" / "portrait.png", size=(832, 1216))
+    end = make_image(root / "run" / "end.png", size=(832, 1216))
+    digest, end_digest = (
+        hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in (image, end)
+    )
+
+    tab, service = _desktop(tk_root, tmp_path, image, digest)
+    assert tab.select_task(TASK_BETWEEN)
+    if tab.workflow_var.get() != workflow_id:
+        tab.workflow_var.set(workflow_id)
+    tab.set_source_image_path(image, lineage={"source_artifact_id": f"sha256:{digest}"})
+    tab.end_anchor_var.set(end)
+    tab.prompt_text.delete("1.0", "end")
+    tab.prompt_text.insert("1.0", prompt)
+    tab.seed_var.set("21")
+    drive(tab).submit()
+    assert service.submitted, tab.status_var.get()
+
+    monkeypatch.setattr(clip_end, "resolve_item", lambda *_args: (Path(end), end_digest))
+    context = ControlContext(
+        app=SimpleNamespace(),
+        host=SimpleNamespace(image_baseline=lambda _path: {"prompt": "unused"}),
+        output_root=root,
+        ledger=object(),
+    )
+    asked = {
+        "seed": 21,
+        "workflow_id": workflow_id,
+        "end_library_id": "a" * 32,
+        "end_sha256": end_digest,
+        **({"prompt": prompt} if prompt else {}),
+    }
+    compiled = clips.HANDLER.compile_action(
+        context,
+        "make_video",
+        Path(image),
+        digest,
+        (999,),
+        ActionInput(settings=tuple(sorted(asked.items()))),
+    )
+    [record] = compiled.records
+
+    assert record.config["video_workflow"]["end_anchor_path"]
+    assert comparable(record) == comparable(service.submitted[-1])
+
+
+@pytest.mark.gui
+def test_a_continued_clip_that_ends_on_a_picture_is_the_desktop_job(
+    tk_root, tmp_path, monkeypatch
+) -> None:
+    """The PC's "End on a picture..." on a continued clip, from the frame the phone's continuation chose."""
+
+    root = (tmp_path / "output").resolve()
+    env = _setup(root)
+    end = make_image(root / "run" / "end.png", size=(832, 1216))
+    end_digest = hashlib.sha256(Path(end).read_bytes()).hexdigest()
+    monkeypatch.setattr(clip_end, "resolve_item", lambda *_args: (Path(end), end_digest))
+    monkeypatch.setattr(clips, "phone_storyboard_service", lambda *_args: env.service)
+    workflow_id = "wan22_i2v_a14b_flf_v1"
+    asked = {
+        "workflow_id": workflow_id,
+        "end_library_id": "a" * 32,
+        "end_sha256": end_digest,
+        "duration_seconds": 3.0,
+        "prompt": SCENE,
+        "motion": "",
+        "negative": "",
+    }
+    context = ControlContext(
+        app=SimpleNamespace(job_service=None), output_root=root, ledger=object()
+    )
+    compiled = clips.HANDLER.compile_action(
+        context,
+        "continue_clip",
+        env.clip,
+        env.digest,
+        (21,),
+        ActionInput(settings=tuple(sorted(asked.items()))),
+    )
+    [phone] = compiled.records
+    metadata = phone.to_dict()["provenance"]["metadata"]
+    frame = metadata["video_workflow"]["source_identity"]["original_path"]
+
+    app, controller, service = make_app(tmp_path)
+    controller.rife_available = lambda: False
+    tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
+    tab.source_image_var.set(frame)
+    tab._continue_to_picture()
+    # The one difference kept: the phone also records the frame's digest as the clip's parent, which the PC leaves out.
+    lineage = {"source_artifact_id": metadata["parent_artifact_id"]}
+    tab.set_source_image_path(frame, lineage=lineage)
+    assert tab.workflow_var.get() == workflow_id
+    tab.end_anchor_var.set(end)
+    tab.prompt_text.insert("1.0", SCENE)
+    drive(tab).on_duration_entered("3.0")
+    tab.negative_prompt_text.delete("1.0", "end")
+    tab.negative_prompt_text.insert("1.0", "blurry, watermark")  # the continued clip's own
+    tab.seed_var.set("21")
+    tab._pins.pinned.discard("seed")  # a continuation always draws a new seed; here both drew 21
+    drive(tab).submit()
+    assert service.submitted, tab.status_var.get()
+
+    assert comparable(phone) == comparable(service.submitted[-1])

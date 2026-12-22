@@ -759,8 +759,8 @@ class JobQueue:
 
         Only the outage coordinator's decision reaches this, and the queue re-checks it under its own lock against the
         live job: ``assessment`` must be positive evidence that no part of the job was dispatched, and a job that has
-        since recorded a stage checkpoint or output is never returned. Durable queue order is untouched by the
-        transition, and the heap entry keeps its original counter. ``None`` means nothing was changed.
+        since recorded a stage checkpoint or output is never returned (``engine_failure_brake`` returns a job on an engine
+        error before any output). Queue order and the heap counter are untouched. ``None`` means nothing was changed.
         """
 
         with self._repository.defer_emissions(), self._transition_lock:

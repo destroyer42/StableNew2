@@ -61,6 +61,7 @@ LABELS: Final[Mapping[str, str]] = {
     **FINISHING_LABELS,  # one table for the PC's Finish fold, the phone sheets and the recipes
     "helpers": "Helpers",
     "ltx_lora": "LTX LoRA",
+    "end_picture": "End picture",
     "more_motion": "More motion",
     "less_motion": "Less motion",
     "whole_driver": "Whole movement",  # ANIM-LONG: Follow a movement
