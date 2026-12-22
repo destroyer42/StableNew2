@@ -101,7 +101,7 @@ class WebUIResourceService:
                 # A linked ``models`` folder (kept on another drive) is fine; a single file linked away is not.
                 try:
                     inside = file.resolve().is_relative_to(model_dir.resolve())
-                except OSError:
+                except Exception:  # as before: an unresolvable file is left out
                     inside = False
                 if inside:
                     resources.append(
