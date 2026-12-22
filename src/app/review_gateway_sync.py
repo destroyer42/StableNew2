@@ -1130,7 +1130,7 @@ class ReviewGatewaySync:
         grants_waiting = len(self._ledger.unsent_grants()) + len(self._ledger.unsent_queue_grants())
         ratings = self._ratings if self._settings is not None else None
         ratings_waiting = ratings.waiting if ratings is not None else None
-        ratings_applied_at = ratings.last_applied_at if ratings_waiting is not None else ""
+        ratings_applied_at = ratings.last_applied_at if ratings is not None else ""
         with self._lock:
             offer = self._offer
             if offer is not None and offer.expires_at <= datetime.now(UTC):
