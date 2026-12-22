@@ -404,8 +404,7 @@ class JobHistoryPanelV2(ttk.Frame):
             )
 
     def destroy(self) -> None:
-        # A panel whose construction failed part-way (Tk out of menus) is still destroyed with its parent.
-        state = getattr(self, "_artifact_state", None)
+        state = getattr(self, "_artifact_state", None)  # unset on a half-built panel
         if state is not None and hasattr(state, "unsubscribe"):
             state.unsubscribe("content_visibility_mode", self._refresh_selected_artifact)
         super().destroy()
