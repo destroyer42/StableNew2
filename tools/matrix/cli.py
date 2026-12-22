@@ -17,7 +17,7 @@ from pathlib import Path
 
 from tools.matrix import state as st
 from tools.matrix.intent import DEFAULT_SOURCE_DIR, build_intents
-from tools.matrix.inventory import load_inventory
+from tools.matrix.inventory import face_model_folders, load_inventory
 from tools.matrix.jsonl import DamagedFileError
 from tools.matrix.plan import build_plan, main_sha
 from tools.matrix.probe import CellResult, ledger_statuses, run_probe
@@ -248,6 +248,10 @@ def _dispatch(args: argparse.Namespace) -> int:
         asset_cache=args.asset_cache,
         model_roots=args.model_root,
         comfy_kinds=video_folder_kinds() if args.comfy_models else None,
+        # Searched whenever the image sources are given, as the face pass is an image feature.
+        face_folders=face_model_folders(args.webui_root)
+        if args.webui_root or args.asset_cache
+        else (),
     )
     results = run_probe(spec, inventory, ledger_statuses(load_ledger(args.ledger)))
     sha = args.main_sha or main_sha()
