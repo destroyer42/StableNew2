@@ -16,7 +16,7 @@
     "src/api/webui_process_manager.py": 1927,
     "src/app/review_gateway_protocol.py": 1545,
     "src/gui/controllers/learning_controller.py": 3988,
-    "src/gui/job_history_panel_v2.py": 1787,
+    "src/gui/job_history_panel_v2.py": 1786,
     "src/gui/main_window_v2.py": 2110,
     "src/gui/preview_panel_v2.py": 1843,
     "src/gui/prompt_ai_suggestions.py": 2090,
