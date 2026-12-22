@@ -7,7 +7,8 @@ kept beside them (``state/``, ``cache/``) can be deleted and is rebuilt.
 **Out.** Each registered set (``src/video/video_eval_rating_task.py``) becomes a ``rating_task``: ids, text and media
 addressed by SHA-256. Paths, case ids, key files and file names stay here. Every clip is re-encoded the same way with
 its container metadata dropped (StableNew clips carry their workflow, backend and a PC path there, which would also
-break the blinding) and every picture is re-saved without metadata. Nothing is transcoded while a job runs. A copy is
+break the blinding) and every picture is re-saved without metadata. While a job runs, a sync step makes at most one clip copy, on the CPU
+with few threads in a below-normal-priority process, so a GPU job is not slowed; sets of pictures go first. A copy is
 written under a name only its writer uses, decoded before it is installed, and never replaces one that already exists; a
 cached copy is decoded once per process before it is first reused, and deleted to be made again if it is damaged.
 
@@ -115,6 +116,10 @@ def encode_rating_video(source: Path, target: Path, cancelled: Callable[[], bool
                 str(tool),
                 *site_library_video.INPUT_OPTIONS,
                 "-nostdin",
+                "-filter_threads",
+                "1",
+                "-threads",
+                "2",
                 "-i",
                 "fd:",
                 "-map",
@@ -192,7 +197,20 @@ def verify_rating_video(path: Path, cancelled: Callable[[], bool]) -> bool | Non
     if tool is None:
         return None
     outcome = managed_process.run_bounded(
-        [str(tool), "-hide_banner", "-v", "error", "-nostdin", "-i", str(path), "-f", "null", "-"],
+        [
+            str(tool),
+            "-hide_banner",
+            "-v",
+            "error",
+            "-nostdin",
+            "-threads",
+            "2",
+            "-i",
+            str(path),
+            "-f",
+            "null",
+            "-",
+        ],
         timeout_seconds=VERIFY_TIMEOUT_SECONDS,
         max_stdout_bytes=64 * 1024,
         max_stderr_bytes=4096,
@@ -222,7 +240,7 @@ class RenditionRejected(OSError):
 
 
 class _Waiting(Exception):
-    """A rendition is not ready yet (a job is running, or this cycle's encodes are used up)."""
+    """A rendition is not ready yet (this cycle's encodes or cache checks are used up, or the app is closing)."""
 
 
 class RatingTaskSync:
@@ -246,6 +264,9 @@ class RatingTaskSync:
         #: Cached copies this process has already decoded once (or written itself); never checked again.
         self._verified: set[Path] = set()
         self._checks_left = 0
+        #: For the set being published: files still to be made, and the copies it already has (its waiting note).
+        self._left: set[Path] = set()
+        self._made: set[str] = set()
 
     def step(self, client: GatewayClient, *, busy: bool, cancel: Event) -> None:
         """Apply submitted ratings, then send what changed. Gateway outages propagate to the sync worker."""
@@ -258,30 +279,48 @@ class RatingTaskSync:
         self._apply(client, specs, cancel)
         # Applying may have registered a follow-up.
         entries = self._load()
-        self._encodes_left = ENCODES_PER_CYCLE
+        from src.app.rating_waiting import clear_unregistered, clear_waiting, note_waiting
+
+        clear_unregistered(self.folder, {path.stem for path, _spec, _error in entries})
+        # RATING-LOOP-1: under a running job one clip per step, so a set still arrives while the queue is busy.
+        self._encodes_left = 1 if busy else ENCODES_PER_CYCLE
         self._checks_left = CACHE_CHECKS_PER_CYCLE
-        for path, spec, _error in entries:
+        for path, spec, _error in sorted(entries, key=lambda entry: _has_video(entry[1])):
             if cancel.is_set():
                 return
             if spec is None:
                 continue
             needed = {PROBE_FORM: probe_rating.FEATURE, SETUP_FORM: SETUP_FEATURE}
             if needed.get(str(spec.data.get("form")), "") not in {"", *client.features}:
+                note_waiting(self.folder, spec.task_id, "gateway_old")
                 continue  # an older gateway would refuse this form: it waits for one that takes it
             try:
+                self._left, self._made = set(), set()
                 self._publish(client, path, spec, busy, cancel)
+                if self._state(spec.task_id).get("status") in {"open", "done"}:
+                    clear_waiting(self.folder, spec.task_id)
             except _Waiting:
-                continue
+                if not cancel.is_set():
+                    note_waiting(
+                        self.folder,
+                        spec.task_id,
+                        "busy" if busy else "queued",
+                        files_left=len(self._left),
+                        renditions=self._made,
+                    )
             except RatingConflict as error:
                 # The detail names files, items and clips only, never a path or an arm.
                 log.warning("Rating set %s is not published: %s", spec.task_id, error)
+                note_waiting(self.folder, spec.task_id, "not_published")
             except (GatewayConflict, GatewayRejected):
                 log.warning("The review gateway refused rating set %s", spec.task_id)
+                note_waiting(self.folder, spec.task_id, "refused")
             except (OSError, ValueError) as error:
                 # Type only: a message may carry a path.
                 log.warning(
                     "Rating set %s is not published (%s)", spec.task_id, type(error).__name__
                 )
+                note_waiting(self.folder, spec.task_id, "failed", renditions=self._made)
         self._withdraw(client, {path.stem for path, _spec, _error in entries})
 
     def _load(self) -> list[tuple[Path, RatingSpec | None, str]]:
@@ -316,6 +355,7 @@ class RatingTaskSync:
             f"{_RENDITION}|{source}|{info.st_size}|{info.st_mtime_ns}".encode()
         ).hexdigest()
         target = self.folder / "cache" / f"{name}{'.webp' if image else '.mp4'}"
+        self._left.add(source)  # removed again once its copy is ready
         if target.is_file():
             self._check_cached_once(target, image, cancel)
         if not target.is_file():
@@ -326,7 +366,7 @@ class RatingTaskSync:
                 if image:
                     made = encode_rating_image(source, partial)
                 else:
-                    if busy or self._encodes_left <= 0:
+                    if self._encodes_left <= 0:
                         raise _Waiting
                     self._encodes_left -= 1
                     made = self._video_encoder(source, partial, cancel.is_set)
@@ -347,6 +387,8 @@ class RatingTaskSync:
             "bytes": target.stat().st_size,
             "content_type": "image/webp" if image else "video/mp4",
         }
+        self._left.discard(source)
+        self._made.add(target.name)
         return target, variant
 
     def _decodes(self, path: Path, image: bool, cancel: Event) -> bool:
@@ -512,7 +554,9 @@ class RatingTaskSync:
     def _discard_renditions(self) -> None:
         """The phone copies are private content: keep only those an open set still uses."""
 
-        wanted: set[str] = set()
+        from src.app.rating_waiting import kept_renditions
+
+        wanted = kept_renditions(self.folder)
         for path in (self.folder / "state").glob("*.json"):
             state = self._state(path.stem)
             if state.get("status") == "open":
@@ -545,6 +589,8 @@ class RatingTaskSync:
                     self._save_state(task_id, submissions=outcomes)
                     self._sent.pop(task_id, None)
                 else:
+                    # RATING-LOOP-1: when it came in and what it said, for ``tools/rating_inbox.py``.
+                    done.update(at=utc_text(utc_now()), answers=raw.get("answers"))
                     self._save_state(task_id, status="done", submissions=outcomes)
                     self._discard_renditions()
                 log.info(
@@ -585,6 +631,17 @@ class RatingTaskSync:
             except (OSError, ValueError):
                 log.warning("The follow-up question for %s could not be registered", task_id)
         return {"reason": "", "reveal": reveal}
+
+
+def _has_video(spec: RatingSpec | None) -> bool:
+    if spec is None:
+        return False
+    return any(
+        Path(value).suffix.lower() not in _IMAGE_SUFFIXES
+        for item in spec.items
+        for value in [item.get("reference"), *(c["path"] for c in item.get("clips", []))]
+        if value
+    )
 
 
 def _acknowledgement(

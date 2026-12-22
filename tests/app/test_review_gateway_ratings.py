@@ -30,6 +30,7 @@ from src.app.review_gateway_ratings import (
 from src.app.review_gateway_store import SyncLedger
 from src.video.video_eval_rating_task import register_rating_task
 from tests.review_gateway_service.conftest import SECRET, FakeClock, Rig
+from tools import rating_inbox
 
 NOW = "2026-11-27T12:00:00Z"
 
@@ -220,14 +221,72 @@ def test_an_unchanged_set_is_not_sent_again_until_the_heartbeat(env: Env) -> Non
     assert len(env.encoded) == 4  # renditions are cached
 
 
-def test_nothing_is_transcoded_while_a_job_runs(env: Env) -> None:
+def test_a_set_goes_out_while_a_job_runs_one_clip_per_step(env: Env) -> None:
     env.register_pairs()
-    env.step(busy=True)
-    assert env.encoded == []
     env.phone()
-    assert env.tasks() == []
-    env.step()
-    assert len(env.tasks()) == 1
+    note = env.folder / "waiting" / "demo-pairs.json"
+
+    for made in (1, 2, 3):
+        env.step(busy=True)
+        assert len(env.encoded) == made
+        assert env.tasks() == []
+        waiting = json.loads(note.read_bytes())
+        assert (waiting["reason"], waiting["files_left"]) == ("busy", 4 - made)
+    env.step(busy=True)
+
+    assert len(env.tasks()) == 1 and len(env.encoded) == 4
+    assert not note.exists()
+
+
+@pytest.mark.parametrize("outcome", ["failed", "cancelled"])
+def test_a_failed_or_cancelled_encode_leaves_nothing_half_made(env: Env, outcome: str) -> None:
+    env.register_pairs()
+    cancel = Event()
+
+    def half(source: Path, target: Path, cancelled: Any) -> bool:
+        target.write_bytes(b"half")
+        if outcome == "cancelled":
+            cancel.set()
+        return False
+
+    env.ratings._video_encoder = half
+    env.ratings.step(env.client, busy=True, cancel=cancel)
+
+    assert [path.suffix for path in (env.folder / "cache").iterdir()] in ([], [".webp"])
+    assert not (env.folder / "state" / "demo-pairs.json").exists()
+
+
+def test_sets_of_pictures_are_prepared_first(env: Env) -> None:
+    env.register_pairs("a-clips")
+    picture = env.root / "one.png"
+    Image.new("RGB", (8, 8), "#000000").save(picture)
+    register_rating_task(
+        {
+            "schema": "stablenew.rating-set.v1",
+            "task_id": "b-pictures",
+            "title": "Pictures",
+            "kind": "choice",
+            "created_at": NOW,
+            "root": str(env.root),
+            "criteria": [
+                {
+                    "criterion_id": "pick",
+                    "label": "Pick",
+                    "type": "enum",
+                    "required": True,
+                    "options": [{"value": v, "label": v} for v in ("x", "y")],
+                }
+            ],
+            "items": [{"item_id": "p", "reference": "one.png"}],
+            "result": {"adapter": "answer_file", "path": "pick.txt"},
+        },
+        env.folder,
+    )
+    env.phone()
+
+    env.step(busy=True)
+
+    assert [task["task_id"] for task in env.tasks()] == ["b-pictures"]
 
 
 def test_a_gateway_without_rating_tasks_is_sent_nothing(env: Env) -> None:
@@ -251,6 +310,21 @@ def test_submitted_ratings_fill_the_sheet_and_the_phone_gets_the_reveal(env: Env
     shown = env.task("demo-pairs")
     assert shown["state"] == "done"
     assert shown["reveal"][0]["columns"] == ["Criterion", "arm-secret-x", "arm-secret-y", "Same"]
+
+
+def test_the_inbox_reads_what_the_phone_answered(env: Env) -> None:
+    env.register_pairs()
+    env.step()
+    env.phone()
+    env.answer_and_submit("demo-pairs", PAIR_ANSWERS)
+    env.step()
+    rating_inbox.write_sidecar(
+        env.folder,
+        "demo-pairs",
+        key_map={item: {"A": "first", "B": "second"} for item in ("p01", "p02")},
+    )
+
+    assert "Better motion\n  first 1, second 1" in rating_inbox.report(env.folder, "demo-pairs")
 
 
 def test_a_lost_acknowledgement_is_answered_again_without_a_second_write(env: Env) -> None:

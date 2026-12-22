@@ -598,7 +598,6 @@ and `github_unavailable` codes work the same way: an older gateway rejects a sta
 
 ## 9. Ratings: the "To rate" tab (RG-170)
 
-Built and tested hermetically; not deployed; no sitting rated on the live phone.
 [Design and decisions](../../work_packages/RG-170_phone_rating_tab.md).
 
 **What.** **To rate**, above the review folders, lists every rating sitting and question the owner has been asked with its
@@ -624,7 +623,7 @@ python -m tools.review_gateway_rating withdraw <id>
 A registration is one `stablenew.rating-set.v1` file in `%LOCALAPPDATA%\StableNew\review-gateway\rating_tasks`
 (`src/video/video_eval_rating_task.py`, `register_rating_task()` from code). The sync worker
 (`src/app/review_gateway_ratings.py`) publishes it, re-sends every 10 minutes, withdraws it when the file is removed; it
-encodes at most four clips per cycle and none while a job runs.
+encodes at most four clips per cycle, one while a job runs. Sessions: [rating inbox](RATING_INBOX.md).
 
 | Route | Use |
 |---|---|

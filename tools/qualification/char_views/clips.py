@@ -439,9 +439,16 @@ def main(argv: list[str] | None = None) -> int:
             if args.register:
                 from src.app.review_gateway_ratings import default_rating_folder
                 from src.video.video_eval_rating_task import register_rating_task
+                from tools.rating_inbox import write_sidecar
 
                 data = json.loads(spec.read_text(encoding="utf-8"))
                 print(f"registered: {register_rating_task(data, default_rating_folder())}")
+                write_sidecar(
+                    default_rating_folder(),
+                    TASK_ID,
+                    key_file=work / "sitting" / f"{TASK_ID}.key.json",
+                    package="char_views clips",
+                )
         else:
             print(read_verdict(plan, work))
         return 0

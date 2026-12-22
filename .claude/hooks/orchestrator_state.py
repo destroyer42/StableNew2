@@ -2,12 +2,13 @@
 
 The state file lives on the PC (``~/qual/orchestrator-state.md``, or ``SN_ORCHESTRATOR_STATE``) and is never committed: this
 repository is public. ``.claude/skills/orchestrator/SKILL.md`` says what it holds. The hook prints it only to the session
-its ``Orchestrator:`` line names, so package sessions stay quiet. It writes nothing, and on any problem it prints nothing
+its ``Orchestrator:`` line names, so package sessions stay quiet. It adds the rating sets that need attention. It writes nothing, and on any problem it prints nothing
 and exits 0: it must never hold up a session.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import sys
@@ -57,6 +58,19 @@ def compact_number(transcript: str, now: datetime) -> int:
     return earlier + 1
 
 
+def rating_lines() -> list[str]:
+    """RATING-LOOP-1: unread and stuck rating sets (``tools/rating_inbox.py``); nothing on any problem."""
+    try:
+        source = Path(__file__).resolve().parents[2] / "tools" / "rating_inbox.py"
+        spec = importlib.util.spec_from_file_location("sn_rating_inbox", source)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module  # dataclasses look their module up here
+        spec.loader.exec_module(module)
+        return module.hook_lines()
+    except Exception:  # noqa: BLE001  (fail open: the state matters more than these lines)
+        return []
+
+
 def message(state: str, path: Path, compact: int) -> str:
     head = (
         f"You are the StableNew orchestrator, and this was compact {compact} of this session. Before you act, read the "
@@ -68,6 +82,7 @@ def message(state: str, path: Path, compact: int) -> str:
             "A fresh orchestrator is due: at the next natural stop, close the wave as the skill says and tell Rob "
             '"I\'ve finished this wave, recommend fresh Orchestrator."\n'
         )
+    head += "".join(f"{line}\n" for line in rating_lines())
     head += f"\n--- {path} ---\n"
     cut = f"\n[cut here; read the rest in {path}, then shorten the file]"
     room = MAX_CHARS - len(head)
