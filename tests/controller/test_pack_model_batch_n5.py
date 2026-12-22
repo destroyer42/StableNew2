@@ -46,7 +46,9 @@ def _sdxl_recipe_context(tmp_path: Path) -> batch_recipes.RecipeContext:
         checkpoint_architecture=None,
         structural_error=None,
     )
-    resolver = ModelIdentityResolver(family_lookup=lambda _name: sdxl, sha_lookup=lambda _name: None)
+    resolver = ModelIdentityResolver(
+        family_lookup=lambda _name: sdxl, sha_lookup=lambda _name: None
+    )
     service = GenerationProfileService(
         GenerationProfileStore(tmp_path / "profiles"), resolver, research=lambda: ()
     )
