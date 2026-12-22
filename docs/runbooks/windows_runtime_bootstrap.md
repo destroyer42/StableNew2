@@ -40,6 +40,13 @@ It always runs `<repo>\.venv\Scripts\python.exe -m src.main` and returns the app
 
 `launch_stablenew_advanced.bat` only forwards to `launch_stablenew.bat`.
 
+**Started from another program** (for example a Claude session): that program may keep what it starts in a Windows job
+object, and Windows ends every member without a clean shutdown when the program closes or is updated. The launcher then
+has Windows start the app outside that job (`scripts/start_outside_job.ps1`; no admin right, nothing installed), with the
+same environment, a minimized console of its own, and the same exit code. The live updater leaves the job itself. A start
+from Explorer is unchanged. The app log has one `Start route:` line; `inside:` there, or a yellow warning from the
+launcher, means that it could not leave and will end with that program.
+
 ### Desktop shortcut and autostart at sign-in
 
 `scripts\manage_stablenew_shortcuts.ps1` installs, reports and removes two per-user shortcuts to the checkout it

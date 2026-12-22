@@ -129,6 +129,39 @@ if ($check.ExitCode -ne 0) {
     Stop-Launch $ExitEnvironmentUnusable $lines
 }
 
+# APP-SURVIVES-CLAUDE-RESTART: a program started from a desktop app can sit in that app's job object, and Windows ends
+# it with that app. From there the application is started outside the job; a start from Explorer stays as it is. The
+# updater leaves the job itself and sets STABLENEW_START_DIRECT, so the application stays its launcher's child.
+$startDirect = $env:STABLENEW_START_DIRECT -eq "1"
+$env:STABLENEW_START_DIRECT = $null
+$outside = $null
+try {
+    . (Join-Path $PSScriptRoot "start_outside_job.ps1")
+    if (-not $startDirect -and (Test-StartedFromExplorer)) {
+        $env:STABLENEW_START_ROUTE = "outside: started from Explorer"
+    } elseif (-not (Test-InJob -Process (Get-Process -Id $PID))) {
+        $env:STABLENEW_START_ROUTE = "outside: the launcher is in no job object"
+    } elseif ($startDirect) {
+        $env:STABLENEW_START_ROUTE = "inside: the updater could not leave the calling program's job object"
+    } else {
+        $env:STABLENEW_START_ROUTE = "outside: left the calling program's job object (started by Windows, WMI)"
+        $words = @($VenvPython, "-m", "src.main") + @($args)
+        $commandLine = @($words | ForEach-Object { ConvertTo-NativeArgument -Value "$_" }) -join " "
+        $outside = Start-OutsideJob -CommandLine $commandLine -Directory $RepoRoot
+    }
+} catch {
+    $env:STABLENEW_START_ROUTE = "inside: could not leave the calling program's job object: $($_.Exception.Message)"
+}
+if ($null -ne $outside) {
+    Write-Host "StableNew runs as process $($outside.Id), outside the calling program: it keeps running when that closes."
+    $outside.WaitForExit()
+    exit $outside.ExitCode
+}
+if ("$env:STABLENEW_START_ROUTE".StartsWith("inside:")) {
+    Write-Host "WARNING: StableNew will be ended when the program that started it closes." -ForegroundColor Yellow
+    Write-Host "  $env:STABLENEW_START_ROUTE"
+}
+
 Push-Location -LiteralPath $RepoRoot
 try {
     & $VenvPython -m src.main @args
