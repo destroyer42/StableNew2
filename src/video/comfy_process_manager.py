@@ -27,6 +27,7 @@ from src.utils.process_observation import (
 )
 from src.utils.thread_registry import get_thread_registry
 from src.video.comfy_healthcheck import probe_comfy_endpoint, wait_for_comfy_ready
+from src.video.comfy_request_guard_check import log_request_guard_state
 from src.video.comfy_runtime_setup import ComfyLaunchFacts
 from src.video.managed_comfy_runtime import (
     CK_ATTENTION_FLAG,
@@ -583,7 +584,9 @@ class ComfyProcessManager:
                     self._startup_failure_detail(base_url, exc, waited_seconds=waited)
                 ) from exc
             raise
-        self._became_ready = self._became_ready or (ready and self.owns_process)
+        if ready and self.owns_process and not self._became_ready:
+            self._became_ready = True
+            log_request_guard_state(base_url, self._owned_nodes)
         return ready
 
     def ensure_running(
