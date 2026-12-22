@@ -88,10 +88,12 @@ class EngineSettingsDialog(ttk.Frame):
         managed_comfy_detector: Callable[[ManagedComfyContract, int], ManagedComfyDetection]
         | None = None,
         comfy_launch_facts: Callable[[], ComfyLaunchFacts] | None = None,
+        mac_pilot_desk: Any | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(master, **kwargs)
         self.config_manager = config_manager
+        self._mac_pilot_desk = mac_pilot_desk
         self._comfy_launch_facts = comfy_launch_facts or (
             lambda: read_comfy_launch_facts(config_manager)
         )
@@ -555,6 +557,16 @@ class EngineSettingsDialog(ttk.Frame):
             btn_frame, text="Review reasons and lanes…", command=self._open_review_lists
         )
         self.review_lists_button.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        if self._mac_pilot_desk is not None:
+            ttk.Button(btn_frame, text="Mac pilot…", command=self._open_mac_pilot).grid(
+                row=3, column=0, columnspan=3, sticky="w", pady=(6, 0)
+            )
+
+    def _open_mac_pilot(self) -> None:
+        from src.gui.mac_pilot_dialog import open_mac_pilot_window
+
+        window = open_mac_pilot_window(self, self._mac_pilot_desk)
+        window.grab_set()  # the settings window holds the grab; without this the new one is dead
 
     def _open_review_lists(self) -> None:
         from src.gui.views.review_lists_window_v2 import open_review_lists_window

@@ -58,6 +58,9 @@ class Forward(FakeForward):
             return canonical_bytes({**self.ack(), "request_sha256": "0" * 64})
         return canonical_bytes(self.ack())
 
+    def close(self):
+        pass
+
     def ack(self):
         return {k: self.data[k] for k in ("prompt_id", "request_sha256", "prepared_input_sha256")}
 
@@ -81,7 +84,7 @@ def stack(tmp_path, monkeypatch):
         pipeline,
         builder,
         APPROVAL,
-        forward,
+        lambda: forward,
         tmp_path / "private",
         output,
         enabled=True,

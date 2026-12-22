@@ -106,7 +106,10 @@ def guard_attempt_write(
             raise AttemptConflict("Attempt creation requires the dedicated repository operation")
         return
     stored = SerialAttempt.from_dict(_metadata(raw)[KEY])
-    if fence is None or stored != fence or candidate != fence.finish():
+    if fence is None or stored != fence or candidate is None:
+        raise AttemptConflict("Attempt-owned row requires fenced reconciliation")
+    released = candidate.state == AttemptState.RELEASED
+    if candidate != (fence.release() if released else fence.finish()):
         raise AttemptConflict("Attempt-owned row requires fenced reconciliation")
 
 
@@ -135,7 +138,11 @@ def _read(row: sqlite3.Row) -> SerialAttempt:
         or attempt.identity.njr_fingerprint != row["njr_fingerprint"]
     ):
         raise AttemptConflict("Attempt does not match its immutable job")
-    terminal = {AttemptState.COMPLETED: "completed", AttemptState.FAILED: "failed"}
+    terminal = {
+        AttemptState.COMPLETED: "completed",
+        AttemptState.FAILED: "failed",
+        AttemptState.RELEASED: "failed",
+    }
     if row["status"] != terminal.get(attempt.state, "running"):
         raise AttemptConflict("Attempt and job status disagree")
     return attempt
@@ -270,6 +277,29 @@ def finish_attempt(
             serial_attempt_fence=current,
             result=result,
             error_message=None if success else "External attempt reported failure",
+        )
+    repository._emit(entry)
+    return committed
+
+
+def release_attempt(repository: JobRepository, expected: SerialAttempt) -> Job:
+    """The owner looked at the Mac: end the attempt as a failed job. Never resends or requeues."""
+    from src.queue.job_model import JobStatus
+
+    with repository.transaction() as connection:
+        row = _row(connection, expected.identity.job_id)
+        if _read(row) != expected:
+            raise AttemptConflict("Stale attempt revision")
+        job = repository._row_to_job(row, connection)
+        job.execution_metadata.serial_attempt = expected.release()
+        committed, entry = repository._apply_transition(
+            connection,
+            job,
+            JobStatus.FAILED,
+            expected_status=JobStatus.RUNNING,
+            serial_attempt_fence=expected,
+            result={"success": False, "run_id": expected.identity.job_id},
+            error_message="Released by the owner after checking the Mac; not sent again",
         )
     repository._emit(entry)
     return committed

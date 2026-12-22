@@ -1871,6 +1871,7 @@ class MainWindowV2:
             on_content_visibility_mode_change=self._apply_content_visibility_mode_from_settings,
             on_save=lambda values: self._handle_settings_saved(values, dialog),
             on_cancel=lambda: dialog.destroy(),
+            mac_pilot_desk=getattr(self.app_controller, "mac_pilot_desk", None),
         )
         panel.pack(fill=tk.BOTH, expand=True)
         if focus_video_runtime:

@@ -1367,6 +1367,16 @@ class PipelineController(CorePipelineController):
             status_callback=self._get_runtime_status_callback(),
         )
 
+    def mac_pilot_pipeline(self) -> Any:
+        """The canonical runner, made only when a Mac pilot job runs (nothing is built while it is off)."""
+        create = self._create_runtime_pipeline_runner
+
+        class _Lazy:
+            def run_njr(self, *args: Any, **kwargs: Any) -> Any:
+                return create().run_njr(*args, **kwargs)
+
+        return _Lazy()
+
     def run_njr(
         self,
         record: NormalizedJobRecord,
