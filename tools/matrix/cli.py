@@ -15,12 +15,11 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
+from tools.matrix import state as st
 from tools.matrix.intent import DEFAULT_SOURCE_DIR, build_intents
 from tools.matrix.inventory import load_inventory
 from tools.matrix.plan import build_plan, main_sha
 from tools.matrix.probe import CellResult, ledger_statuses, run_probe
-from tools.matrix.spec_loader import load_spec
-from tools.matrix import state as st
 from tools.matrix.readback import read_back
 from tools.matrix.report import regenerate
 from tools.matrix.runner import (
@@ -31,6 +30,7 @@ from tools.matrix.runner import (
     run_plan,
     select_cells,
 )
+from tools.matrix.spec_loader import Spec, load_spec
 from tools.matrix.writer import DEFAULT_OUT, write_catalogue
 
 
