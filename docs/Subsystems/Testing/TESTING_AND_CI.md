@@ -16,7 +16,7 @@ Hosted CI proves deterministic behavior on Linux plus an OS-dependent slice on W
 
 ## 2. What CI enforces today
 
-One workflow, `.github/workflows/ci.yml` [V]. Triggers: `pull_request` (every base; editing a PR body or marking it ready never reruns it), `push` to `main`, `workflow_dispatch`, daily cron 07:00 UTC. Concurrency: a newer PR head cancels that PR's run in flight; no other running run is cancelled. Pushes to `main` run one at a time and the newest waiting one replaces older waiting ones; scheduled and manual runs group by event, so pushes neither replace them nor are replaced. Token `contents: read, checks: read` (`required` adds `actions: read`); actions SHA-pinned. Python 3.14.
+One workflow, `.github/workflows/ci.yml` [V]. Triggers: `pull_request` (every base; body edits and ready-marking never rerun it), `push` to `main`, `workflow_dispatch`, daily cron 07:00 UTC. Only newer PR heads cancel running runs. `main` pushes run one at a time; the newest waiting replaces older ones; events group apart. Token reads `contents`, `checks` (`required` adds `actions`); actions SHA-pinned. Python 3.14.
 
 | Job | Runner / limit | Runs when | Role |
 |---|---|---|---|
@@ -26,7 +26,7 @@ One workflow, `.github/workflows/ci.yml` [V]. Triggers: `pull_request` (every ba
 | `windows-shard` (0 to 2) | windows-latest, 20 min | executable change the plan says can affect the lane (section 3) | A third of the Windows lane (section 6). |
 | `windows` | ubuntu, 5 min | as `full-suite` | Verdict on the shards. Protection identity. |
 
-Required checks on `main`: `required`, `full-suite`, `windows`; PR required, force-push and deletion blocked, owner may bypass [A]. A docs-only run skips the shard, `full-suite` and `windows` jobs; GitHub treats a skipped job as satisfied [A].
+Required checks on `main`: `required`, `full-suite`, `windows`; PR required, force-push and deletion blocked, owner may bypass [A]. A docs-only run skips the shard, `full-suite` and `windows` jobs; skipped counts as passed [A].
 
 Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` on the PR body's completion-evidence record (`AGENTS.md` section 8, `.github/pull_request_template.md`) as an unprivileged `pull_request` job with no secrets; findings are warnings and exit 0 (malformed event: 2); it checks fields are filled and consistent, never that evidence exists. `shutdown_leak_manual.yml` is `workflow_dispatch` on `self-hosted` (no runner registered [A]).
 
