@@ -44,13 +44,12 @@ Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DO
 
 ## Controller decomposition
 
-Controllers coordinate. Put new work in `src/controller/app_controller_services/`,
-`src/controller/pipeline_controller_services/` or a service with one clear owner; runtime ports are in `src/controller/ports/`.
+Controllers coordinate. Put new work in `src/controller/{app,pipeline}_controller_services/` or a service with one clear owner; runtime ports are in `src/controller/ports/`.
 Ratcheted controllers may only shrink.
 
 ## Documentation authority
 
 `AGENTS.md`, `STATUS.md`, this map, then the relevant section of `docs/ARCHITECTURE_v2.6.md` and
-`docs/StableNew_Coding_and_Testing_v2.6.md`; open: [roadmap](roadmap/ROADMAP.md), [December deep dives](roadmap/research/deep_dives_2026-12.md)
+`docs/StableNew_Coding_and_Testing_v2.6.md`; open: [roadmap](roadmap/ROADMAP.md)
 ([video](roadmap/packages-video.md), [audit](roadmap/packages-audit.md), [phone](roadmap/packages-phone.md); research:
-[1](roadmap/research/video_pathway.md) [2](roadmap/research/video_64gb.md) [3](roadmap/research/repo_audit.md) [4](roadmap/research/phone_redesign.md) [5](roadmap/research/token_use.md) [6](roadmap/research/job_database_trim.md) [7](roadmap/research/phone_upload.md) [8](roadmap/research/settings_only_tests.md) [9](roadmap/research/gap_experiments.md)). Git history: last resort.
+[1](roadmap/research/video_pathway.md) [2](roadmap/research/video_64gb.md) [3](roadmap/research/repo_audit.md) [4](roadmap/research/phone_redesign.md) [5](roadmap/research/token_use.md) [6](roadmap/research/job_database_trim.md) [7](roadmap/research/phone_upload.md) [8](roadmap/research/settings_only_tests.md) [9](roadmap/research/gap_experiments.md) [10](roadmap/research/deep_dives_2026-12.md)). Git history: last resort.
