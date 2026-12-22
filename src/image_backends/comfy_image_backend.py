@@ -79,7 +79,6 @@ from src.image_backends.comfy_qwen_image_profile import (
 )
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
 from src.image_backends.comfy_sdxl_mapping import ComfySdxlMappingError
-from src.image_backends.comfy_sdxl_prompts import resolve_sdxl_prompts
 from src.image_backends.comfy_sdxl_profile import (
     SDXL_RUN_PROFILE,
     SdxlComfyPlan,
@@ -87,6 +86,7 @@ from src.image_backends.comfy_sdxl_profile import (
     resolve_sdxl_comfy_plan,
     validate_sdxl_comfy_njr,
 )
+from src.image_backends.comfy_sdxl_prompts import resolve_sdxl_prompts
 from src.image_backends.forge_klein_lora import LoraResolver
 from src.image_backends.image_backend_types import (
     COMFY_IMAGE_BACKEND_ID,
