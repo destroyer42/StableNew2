@@ -968,7 +968,8 @@ class SequencePlan:
         missing = [
             str(i)
             for i, segment in enumerate(self.segments)
-            if getattr(segment, name) is None and (self.storyboard is None or segment.driver is None)
+            if getattr(segment, name) is None
+            and (self.storyboard is None or segment.driver is None)
         ]
         if missing:
             return [

@@ -127,9 +127,7 @@ def shot_notes(
         names = (
             f"Shot {driven[0]} follows" if len(driven) == 1 else f"Shots {_listed(driven)} follow"
         )
-        notes.extend(
-            f"{names} a driving clip, so the {name} left out there." for name in left_out
-        )
+        notes.extend(f"{names} a driving clip, so the {name} left out there." for name in left_out)
     for number, shot in enumerate(shots, start=1):
         if shot.fps != int(cut_fps):
             notes.append(

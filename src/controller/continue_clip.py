@@ -494,7 +494,9 @@ def branch_take(
     tree, take = branched_take(service, clip)
     clip = branch_view(service, clip, take)
     if clip.ltx_lora_dropped:
-        raise ContinueRefused(f"This take used a LoRA that cannot be used now. {clip.ltx_lora_dropped}")
+        raise ContinueRefused(
+            f"This take used a LoRA that cannot be used now. {clip.ltx_lora_dropped}"
+        )
     own_length = clip.motion is None and clip.policy is not None and clip.frame_count
     index, _ = _branch_start(service, tree, take)
     phrase = " ".join(str(motion_phrase or "").split())

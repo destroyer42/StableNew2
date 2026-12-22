@@ -118,5 +118,8 @@ def test_segments_state_the_lora_and_an_old_plan_inherits() -> None:
     assert "state none" in problems[0]
     with pytest.raises(ValueError, match="LTX LoRAs in a sequence"):
         check_sequence_helpers(
-            {"segments": [with_lora.to_dict(), without.to_dict()]}, record, LTX_LORAS_KEY, "LTX LoRAs"
+            {"segments": [with_lora.to_dict(), without.to_dict()]},
+            record,
+            LTX_LORAS_KEY,
+            "LTX LoRAs",
         )
