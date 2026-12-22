@@ -289,7 +289,8 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             sampler_label,
             self._sampler_combo,
         )
-        self._setting_widgets["sampler"] = (sampler_label, self._sampler_combo)
+        if self._sampler_combo is not None:
+            self._setting_widgets["sampler"] = (sampler_label, self._sampler_combo)
 
         scheduler_values = self._available_schedulers()
         self._scheduler_combo = self._build_combo(parent, self.scheduler_var, scheduler_values)
