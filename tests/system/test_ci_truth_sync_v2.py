@@ -319,10 +319,18 @@ def test_a_docs_edit_that_violates_current_ci_truth_is_detected(tmp_path: Path) 
     # STATUS.md and the task map must reference only paths that exist; give the isolated tree empty stand-ins for them.
     import re
 
-    areas = [path.relative_to(tmp_path).as_posix() for path in (tmp_path / "docs" / "status").glob("*.md")]
+    areas = [
+        path.relative_to(tmp_path).as_posix()
+        for path in (tmp_path / "docs" / "status").glob("*.md")
+    ]
     for doc in ("STATUS.md", "docs/CODEX_MAP.md", *areas):
         for reference in re.findall(r"`([^`\s]+)`", (tmp_path / doc).read_text(encoding="utf-8")):
-            if reference.startswith(("docs/", "src/", "tools/", "tests/", "scripts/", "config/", "constraints/")) and "*" not in reference:
+            if (
+                reference.startswith(
+                    ("docs/", "src/", "tools/", "tests/", "scripts/", "config/", "constraints/")
+                )
+                and "*" not in reference
+            ):
                 stand_in = tmp_path / reference.rstrip(".,;:)")
                 if reference.endswith("/"):
                     stand_in.mkdir(parents=True, exist_ok=True)
@@ -529,7 +537,9 @@ def test_the_real_area_status_files_satisfy_their_contract() -> None:
         ("See `docs/no_such.md`.\n", "does not exist"),
     ],
 )
-def test_an_area_status_file_is_capped_and_checked(tmp_path: Path, body: str, expected: str) -> None:
+def test_an_area_status_file_is_capped_and_checked(
+    tmp_path: Path, body: str, expected: str
+) -> None:
     assert any(expected in problem for problem in _area_problems(tmp_path, body))
 
 
