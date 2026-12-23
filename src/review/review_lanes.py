@@ -345,7 +345,7 @@ class LaneIndex:
 
     def deleted(self, limit: int = DELETED_LANE_ITEMS) -> list[LaneEntry]:
         """DELETE-OWN-LANE: the newest deleted items, newest first. Whether their files are still in the archive is
-        not asked here (``deleted_lane.in_archive``)."""
+        not asked here (``deleted_lane.shown_deleted``)."""
 
         return [
             LaneEntry(
