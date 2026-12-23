@@ -1,6 +1,6 @@
 """WAN-LORA: the Helper LoRAs rows in the Video Workflow tab's Advanced fold.
 
-Presentation only: it lists the pinned helpers the selected workflow takes (``helper_lora_projection``) and hands
+Presentation only: it lists the built-in and imported helpers the selected workflow takes (``helper_lora_projection``) and hands
 the operator's slots to the form as plain values.  Validation and freezing stay in ``src.video.wan_helper_loras``.
 Hidden for a workflow without helpers; nothing is submitted then.
 """
@@ -13,6 +13,7 @@ from tkinter import ttk
 from types import SimpleNamespace
 from typing import Any
 
+from src.gui.views.video_workflow_lora_library_v2 import LoraLibraryWindow
 from src.video.wan_helper_loras import helper_lora_projection
 
 _NONE = "None"
@@ -25,7 +26,11 @@ class HelperLorasPanel(ttk.Frame):
         self._on_change = on_change
         self._projection: dict[str, Any] = {}
         self._writing = False
+        self._workflow: Mapping[str, Any] | None = None
+        self._library: LoraLibraryWindow | None = None
         ttk.Label(self, text="Helper LoRAs", style="Dark.TLabel").grid(row=0, column=0, sticky="w")
+        self.library_button = ttk.Button(self, text="My LoRAs…", command=self.open_library)
+        self.library_button.grid(row=0, column=1, columnspan=4, sticky="e", padx=(10, 0))
         self.note_var = tk.StringVar(master=self, value="")
         ttk.Label(
             self, textvariable=self.note_var, style="Muted.TLabel", wraplength=520, justify="left"
@@ -68,6 +73,7 @@ class HelperLorasPanel(ttk.Frame):
     def apply(self, workflow: Mapping[str, Any] | None) -> None:
         """Offer the helpers the selected workflow record takes, or hide the rows.  A choice is kept while hidden."""
 
+        self._workflow = workflow
         self._projection = helper_lora_projection(SimpleNamespace(**(workflow or {}))) or {}
         if not self._projection:
             self.grid_remove()
@@ -82,6 +88,21 @@ class HelperLorasPanel(ttk.Frame):
             "Single clips, Continue a clip and sequences whose every segment's engine takes them."
         )
         self.grid()
+
+    def open_library(self) -> LoraLibraryWindow:
+        """V64-LORA-LIBRARY: the operator's own LoRAs; one window, brought forward when it is already open."""
+
+        if self._library is None or not self._library.winfo_exists():
+            self._library = LoraLibraryWindow(self, on_change=self.library_changed)
+        self._library.lift()
+        return self._library
+
+    def library_changed(self) -> None:
+        """List the helpers again; a choice keeps its LoRA under a new name and is cleared when it was removed."""
+
+        slots = [row or {} for row in self.rows()]
+        self.apply(self._workflow)
+        self.restore(slots)
 
     def _helper(self, label: str) -> dict[str, Any] | None:
         helpers = self._projection.get("helpers") or ()

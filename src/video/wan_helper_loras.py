@@ -1,10 +1,13 @@
-"""Up to two pinned helper LoRAs on the Wan2.2 I2V-A14B 4-step graphs (WAN-LORA).
+"""Up to two helper LoRAs, pinned or imported, on the Wan2.2 I2V-A14B 4-step graphs (WAN-LORA).
 
 An additive option, declared beside the catalog specs so every published version stays byte-identical: a job without
 helpers compiles exactly the graph it always did.  A slot is ``{"helper": id, "high": strength, "low": strength}``;
 0 means that half is not used.  The choice is validated and frozen (with each file's name, size and SHA-256) at
 admission, validated again by the compiler, and the files ComfyUI would serve are hashed before dispatch.  Anything
 outside the policy is refused with a reason; nothing is dropped or clamped.
+
+V64-LORA-LIBRARY: the operator's imported LoRAs (``src.assets.lora_library``) stand beside the built-in pins in the same
+shape and under the same rules; their file is also looked at whenever the choice is validated.
 
 Per expert the chain is: base expert, lightx2v 4-step LoRA (fixed at 1.0), helper 1, helper 2, then whatever consumed
 the speed LoRA.  For plain LoRAs ComfyUI adds the weight deltas, so the order does not change the result.
@@ -18,6 +21,12 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, Final
 
+from src.assets.lora_library import (
+    LoraLibraryError,
+    file_problem,
+    imported_helpers,
+    is_imported_id,
+)
 from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS, WanHelperFile, WanHelperLora
 from src.video.comfy_dependency_probe import unlisted_lora_names
 from src.video.motion_source_preparation import sha256_file
@@ -79,8 +88,30 @@ HELPER_WORKFLOWS: Final = _BASE_HELPER_WORKFLOWS | {
 }
 
 
+def all_helpers() -> tuple[WanHelperLora, ...]:
+    """The built-in helpers, then the operator's imported ones."""
+
+    return (*WAN_HELPER_LORAS, *imported_helpers())
+
+
 def helper_by_id(helper_id: Any) -> WanHelperLora | None:
-    return next((item for item in WAN_HELPER_LORAS if item.helper_id == helper_id), None)
+    return next((item for item in all_helpers() if item.helper_id == helper_id), None)
+
+
+def _checked_helper(helper_id: Any) -> WanHelperLora:
+    """The helper, refused when it is unknown or its imported file is missing or changed."""
+
+    if is_imported_id(helper_id):
+        try:
+            problem = file_problem(helper_id)
+        except LoraLibraryError as exc:
+            problem = str(exc)
+        if problem:
+            raise ValueError(problem)
+    helper = helper_by_id(helper_id)
+    if helper is None:
+        raise ValueError(f"'{helper_id}' is not a pinned helper LoRA.")
+    return helper
 
 
 def accepts_helper_loras(spec: Any) -> bool:
@@ -105,7 +136,7 @@ def helper_lora_projection(spec: Any) -> dict[str, Any] | None:
                 "default": item.default_strength,
                 "halves": [half for half in HALVES if getattr(item, half) is not None],
             }
-            for item in WAN_HELPER_LORAS
+            for item in all_helpers()
         ],
     }
 
@@ -155,9 +186,7 @@ def resolve_helper_loras(spec: Any, raw: Any) -> list[dict[str, Any]] | None:
         unknown = sorted(set(slot) - {"helper", "files", *HALVES})
         if unknown:
             raise ValueError(f"Unknown helper LoRA setting: {', '.join(unknown)}.")
-        helper = helper_by_id(slot.get("helper"))
-        if helper is None:
-            raise ValueError(f"'{slot.get('helper')}' is not a pinned helper LoRA.")
+        helper = _checked_helper(slot.get("helper"))
         if any(entry["helper"] == helper.helper_id for entry in frozen):
             raise ValueError(f"{helper.label} is chosen twice.")
         strengths = {half: _strength(helper, half, slot.get(half)) for half in HALVES}
@@ -342,6 +371,7 @@ __all__ = [
     "HELPER_WORKFLOWS",
     "MAX_HELPER_SLOTS",
     "accepts_helper_loras",
+    "all_helpers",
     "apply_helper_loras",
     "carry_helper_loras",
     "check_sequence_helpers",
