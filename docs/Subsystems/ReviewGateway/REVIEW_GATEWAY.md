@@ -2601,13 +2601,13 @@ the live gateway, a real replay on the GPU.
 
 **Continue's helpers.** Each helper slot is "As it was", none, or a LoRA with strengths. `ContinueRequest.helper_loras` is `None` (the root clip's), `()` (none; the Storyboard form drops the root's) or the slots. Desktop Continue and Branch follow it.
 
-**Global prompts.** `run_pack` settings are `settings_version` 2: the four global prompt keys above, defaulting to the desktop's (clipped to 80 characters). A sent value applies to **this run only**: laid over the desktop's current policy (`overlay_current_policy`) and frozen into each job; the desktop's sidebar and saved prompt are never written. Blank words keep the desktop's; a value equal to the published default is not sent.
+**Global prompts.** `run_pack` settings are `settings_version` 2: the four global prompt keys above, defaulting to the desktop's (clipped to 80 characters). A sent value applies to **this run only**: laid over the desktop's current policy (`overlay_current_policy`) and frozen into each job; the desktop's sidebar and saved prompt are never written. Blank words keep the desktop's, as does the published default.
 
 **Compatibility.** The PC publishes the fields only if its host can read the policy (`PhonePreviewHost.global_prompt_policy`), else a request for them is `setting_unknown`. An older gateway or phone runs as before. **Tests:** `test_phone_control_pack_globals.py`, `test_phone_helper_globals_explicit_none.py`, `phone_e2e/test_run_pack.py`.
 
 ## 60. About this engine, and Align offers (PHONE-ENGINE)
 
-On Make a clip, **About this engine ▸** opens a sheet over it (typed words stay) with a chip per engine, plus the Follow engine: Approved, Experimental or Not approved, warnings, length, the last 10 finished or failed clips, and ratings per category as good of rated (partly), or "No ratings yet." No single score, no images.
+On Make a clip, **About this engine ▸** opens a sheet over it with a chip per engine, plus the Follow engine: Approved, Experimental or Not approved, warnings, length, the last 10 finished or failed clips, and ratings per category as good of rated (partly), or "No ratings yet." No single score.
 
 **Source (`engine_info.py`, section `engine_info`, feature `engine_info`, refreshed every 300 s).** Approved and warnings are the pickers' own (`make_modes.mode_engine`, `sections_follow.engine_warnings`). Results: the latest 500 completed or failed jobs (`JobRepository.list_recent_jobs`), matched by `job_facts(...).workflow`; ratings: the Clip Review records (`read_clip_reviews`) by job id, tallied by `build_clip_review_report`. An unreadable source gives empty results.
 
@@ -2619,7 +2619,7 @@ The Queue tab shows **Idle-GPU batches (N)** above Waiting: label, "Why: <reason
 
 **Wire.** Queue section `batches` (at most 20; no path, no prompt) and `hold_all_batches`, from the desktop panel's snapshot (gateway feature `queue_inbox`); none with the inbox off. `queue_op` `hold` and `resume` take `target: {batch: <inbox id>}` (up to 64 of `a-z0-9._-`; `cancel` keeps the strict id), prepare then confirm with no sheet. A finished rating batch registers a To Rate sitting titled with the batch, "Why: <reason, one line, no PC path>" first (`rating_sitting.py`; answers under `rating_tasks/inbox_answers`).
 
-**Compatibility.** With an older PC or gateway the phone shows none. **Needs a gateway redeploy, then the PC.** **Tests:** `test_phone_inbox_batches.py`, `test_rating_sitting.py`, `test_queue_inbox_section.py`, `phone_e2e/test_inbox_batches.py`. **Not verified:** a live batch, a phone.
+**Compatibility.** An older PC or gateway: none shown. **Needs a gateway redeploy, then the PC.** **Tests:** `test_phone_inbox_batches.py`, `test_rating_sitting.py`, `test_queue_inbox_section.py`, `phone_e2e/test_inbox_batches.py`. **Not verified:** a live batch, a phone.
 
 ## 62. Full settings on More info (MORE-INFO-2)
 
