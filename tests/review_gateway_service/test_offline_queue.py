@@ -240,6 +240,7 @@ def test_a_deferred_request_never_expires_and_keeps_the_media(world, clock) -> N
     world.gateway.store.retention()
 
     assert pending_ids(world) == [record_id]
+    world.pair(code="M4NP7QRT")  # the phone itself has expired by now (PHONE-IDLE-EXPIRY)
     assert listed(world)[world.item["library_id"]]["variants"]
 
 

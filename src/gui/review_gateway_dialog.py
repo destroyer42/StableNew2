@@ -12,7 +12,8 @@ from collections.abc import Callable
 from tkinter import messagebox, ttk
 from typing import Any
 
-from src.app.review_gateway_store import pairing_link
+from src.app.review_gateway_protocol import parse_timestamp
+from src.app.review_gateway_store import PHONE_IDLE_LIMIT, Device, pairing_link
 from src.app.review_gateway_sync import ReviewGatewaySync, SyncStatus
 from src.utils.qr_code import qr_modules
 
@@ -451,7 +452,12 @@ class ReviewGatewayDialog:
             _REASONS.get(reason, reason) for _at, reason in status.recent_refusals[:3]
         )
         self._vars["refusals"].set(f"Recent refusals: {refusals}" if refusals else "")
-        notes = (_unknown_phone_text(status), _grants_text(status))
+        expired = {device.device_id for device in status.devices if _expired(device, status)}
+        notes = (
+            _EXPIRED_NOTE if expired else "",
+            _unknown_phone_text(status),
+            _grants_text(status),
+        )
         self._vars["grants"].set(" ".join(note for note in notes if note))
         if status.pairing_code:
             self._vars["code"].set(
@@ -476,13 +482,29 @@ class ReviewGatewayDialog:
                     for scope in ("review", "queue", "admin")
                     if scope in device.scopes
                 ),
-                "revoked" if device.revoked else "active",
+                "revoked"
+                if device.revoked
+                else "Expired"
+                if device.device_id in expired
+                else "active",
                 device.last_seen_at or "not reported",
             )
             if devices.exists(device.device_id):
                 devices.item(device.device_id, values=values)
             else:
                 devices.insert("", "end", iid=device.device_id, values=values)
+
+
+_EXPIRED_NOTE = f"A phone marked Expired was not used for {PHONE_IDLE_LIMIT.days} days. Create a pairing code to pair it again."
+
+
+def _expired(device: Device, status: SyncStatus) -> bool:
+    """PHONE-IDLE-EXPIRY, judged as of the last pull: a PC that has not synced for long calls no phone expired."""
+
+    if device.revoked or not status.last_pull_at:
+        return False
+    seen = parse_timestamp(device.last_seen_at or device.enrolled_at)
+    return parse_timestamp(status.last_pull_at) - seen > PHONE_IDLE_LIMIT
 
 
 def _unknown_phone_text(status: SyncStatus) -> str:

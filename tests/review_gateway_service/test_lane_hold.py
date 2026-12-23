@@ -156,6 +156,7 @@ def test_a_held_item_is_kept_on_the_gateway_like_an_undecided_one(hold_rig) -> N
     rig.gateway.store.undecided_days = 0
     rig.clock.advance(days=400)
     rig.gateway.retention()
+    rig.pair(code="M4NP7QRT")  # the phone itself has expired by now (PHONE-IDLE-EXPIRY)
     assert rig.item["library_id"] in [i["library_id"] for i in listed(rig)]
 
 

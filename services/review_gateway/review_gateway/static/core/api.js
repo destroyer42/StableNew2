@@ -12,6 +12,10 @@ export class ApiError extends Error {
   }
 }
 
+// PHONE-IDLE-EXPIRY: the pairing screen says why, when the gateway says the pairing ran out.
+let expired = false;
+export const pairingExpired = () => expired;
+
 // PHONE-START-HANG: a read that has not answered by now is as good as no connection (error.offline), so a screen shows
 // "Try again" and the next one asks again instead of waiting for ever. The slowest legitimate read is the held one,
 // /api/actions/<id>?wait=N, which the gateway keeps for N seconds: it is given N seconds and the same patience on top.
@@ -55,6 +59,7 @@ export async function api(path, body, { limit } = {}) {
   } finally {
     clearTimeout(timer);
   }
+  if (response.ok || response.status === 401) expired = data.error === "pairing_expired";
   // Only the gateway says this, so it is authoritative: the saved pictures go (PHONE-CORE 4.3), and the PC's catalog
   // sections with them. No answer wipes nothing.
   if (response.status === 401) {

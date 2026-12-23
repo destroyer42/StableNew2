@@ -75,6 +75,7 @@ def test_nothing_is_purged_before_the_pc_answers(rig) -> None:
 
     assert summary["items_purged"] == 0
     assert files(rig) == before
+    rig.pair(code="M4NP7QRT")  # the phone itself has expired by now (PHONE-IDLE-EXPIRY)
     assert sorted(listed(rig)) == sorted([undecided["library_id"], waiting["library_id"]])
 
 

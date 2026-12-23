@@ -168,10 +168,9 @@ Rules:
 
 ## 3. Phone behavior
 
-- Enrollment sets `rg_session` (`HttpOnly; Secure; SameSite=Lax`, so links from other apps arrive paired; JSON APIs still
-  need the custom header); only its SHA-256 is stored. Every request reads the device row, so revocation applies to the
-  next request. Every data and media route needs an enrolled device with the `review` scope; action requests also need
-  `queue` (D6), chosen per phone at pairing (section 7).
+- Enrollment sets `rg_session` (`HttpOnly; Secure; SameSite=Lax`, so outside links arrive paired); only its SHA-256 is
+  stored. Every request reads the device row: revocation applies at once, and 60 days unused means pairing again. Data
+  and media routes need the `review` scope; action requests also need `queue` (D6, section 7).
 - JSON APIs require `X-Review-Gateway: 1`. Every response carries a `default-src 'self'` CSP with trusted types (policy
   `rg-sw`); metadata is put on screen with `textContent` only. Originals are `private, no-store`; thumbnails and image
   renditions `private, max-age=604800, immutable`; other derivatives `private, max-age=3600`.

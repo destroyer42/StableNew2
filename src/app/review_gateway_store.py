@@ -45,6 +45,8 @@ _SETTINGS_LIMIT = 16384
 #: PHONE-PAIRING-TIGHTEN: how long after a pairing offer's end an enrollment with it is still taken, and how long after
 #: it an offer nobody used is closed for good (longer: this PC's clock and the gateway's can differ).
 ENROLL_GRACE = timedelta(minutes=2)
+#: PHONE-IDLE-EXPIRY: the gateway refuses a phone not seen for longer than this (``PHONE_IDLE_LIMIT`` in its store).
+PHONE_IDLE_LIMIT = timedelta(days=60)
 OFFER_CLOSE_AFTER = timedelta(minutes=10)
 
 

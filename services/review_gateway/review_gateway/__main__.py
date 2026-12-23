@@ -114,6 +114,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "devices":
         for device in store.devices():
             state = f"revoked {device['revoked_at']}" if device["revoked_at"] else "active"
+            if device["expired"]:
+                state = "expired"
             print(
                 f"{device['device_id']}  {state}  scopes={','.join(device['scopes'])}  "
                 f"enrolled={device['enrolled_at']}  last_seen={device['seen_at'] or '-'}  "

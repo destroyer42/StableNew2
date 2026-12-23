@@ -62,6 +62,7 @@ export const upload =
       "uploads_full": "There is no room for more files until the PC has fetched some.",
       "storage_unavailable": "There is no disk space for this file on the way to the PC. Try again later.",
       "not_enrolled": "This phone is not paired any more.",
+      "pairing_expired": "This phone was not used for 60 days. Pair it again from the PC.",
       "not_granted": "This phone may not queue work on the PC.",
       "device_revoked": "This phone is not paired any more."
     }
