@@ -4,7 +4,8 @@
 
 import { recipesEditable } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
-import { chipRow, cleanLine, engines, field, helperCatalog, negativeBox, negativeNote, presets, put, seedControl, selectBox, SETTINGS_VERSION, SHORT, wordsInput, MOTION_MAX, withoutOver } from "./form.js";
+import { chipRow, cleanLine, engines, field, helperCatalog, negativeBox, negativeIgnored, negativeNote, presets, put, seedControl, selectBox, SETTINGS_VERSION, SHORT, wordsInput, MOTION_MAX, withoutOver } from "./form.js";
+import { againBatchEngine, negativeLine, takesOn } from "./again_engine.js";
 import { helperPicker, takesHelpers } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 
@@ -24,7 +25,14 @@ export function againBatchSheet(items, frame, ask, lines) {
   const negative = negativeBox(EACH);
   const seed = seedControl("Seed", true, () => {});
   const catalog = helperCatalog();
-  const helpers = helperPicker(catalog && items.every(takesHelpers(catalog)) ? catalog : null, { keep: true, was: null });
+  const takes = Boolean(catalog && items.every(takesHelpers(catalog)));
+  const engine = againBatchEngine((id) => {
+    helpers.show(takesOn(id, takes));
+    ignored.show(id);
+  });
+  const helpers = helperPicker(takes || engine ? catalog : null, { keep: true, was: null });
+  if (!takes) helpers.show(false);
+  const ignored = engine && negativeLine(negativeIgnored(items));
   const total = el("p", { class: "muted", text: `${many} clips · one group · runs after queued work` });
 
   const values = () => {
@@ -42,13 +50,14 @@ export function againBatchSheet(items, frame, ask, lines) {
     // The PC refuses the two together; say which is in the way before asking.
     if (step.value() && preset.value) return { problem: "Choose a motion preset or a motion step, not both." };
     if (motion.problem()) return { problem: motion.problem() };
-    const settings = { ...values(), ...helpers.settings() };
+    const settings = { ...values(), ...engine?.settings(), ...helpers.settings() };
     return { params: Object.keys(settings).length ? { settings, settings_version: SETTINGS_VERSION } : {} };
   };
-  const held = () => withoutOver(recipesEditable() ? { ...values(), ...helpers.all() } : values(), ["motion", motion]);
+  const held = () => withoutOver(recipesEditable() ? { ...values(), ...engine?.settings(), ...helpers.all() } : values(), ["motion", motion]);
 
   const apply = (wanted, report) => {
-    if (wanted.workflow_id !== undefined) report.skip("workflow_id", "each clip keeps its own engine");
+    if (engine) engine.apply(wanted, report);
+    else if (wanted.workflow_id !== undefined) report.skip("workflow_id", "each clip keeps its own engine");
     if (wanted.smooth !== undefined) report.skip("smooth", "this form has no such setting");
     if (wanted.frame !== undefined) report.skip("frame", "this form has no start frame");
     if (wanted.preset !== undefined) {
@@ -86,12 +95,13 @@ export function againBatchSheet(items, frame, ask, lines) {
   };
   const fields = [
     el("p", { class: "muted", text: `Each of the ${many} clips starts from its own picture and the settings used. What you change here is changed for all of them.` }),
+    ...(engine?.nodes || []),
     field("Motion preset", preset),
     field("Motion", step.node),
     field("Length", length.node),
     field("Motion words", motion),
     field("Prompt", prompt),
-    negative && field("Negative prompt", negative, negativeNote(items)),
+    negative && field("Negative prompt", negative, ignored ? ignored.line : negativeNote(items)),
     field("Seed", ...seed.nodes, el("p", { class: "muted", text: "New: each clip its own new seed. Same: each clip keeps its own. A number: that seed for all." })),
     helpers.node,
     total,

@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 
+from src.app.phone_control import clip_again
+from src.app.phone_control.sections_engines import engine_catalog
 from src.gui.app_state_v2 import AppStateV2
 from src.gui.job_history_panel_v2 import JobHistoryPanelV2
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
@@ -283,3 +285,57 @@ def test_job_history_opens_a_completed_clip_for_re_run(tk_root, tmp_path):
         assert "completed video job" in panel.replay_status_var.get()
     finally:
         panel.destroy()
+
+
+@pytest.mark.parametrize(
+    ("workflow_id", "seconds", "frames"),
+    [
+        ("ltx25_distilled_i2v_v1", None, 81),  # the same 81 frames, which this engine plays faster
+        (
+            "ltx25_distilled_i2v_v1",
+            "1.8",
+            121,
+        ),  # 29 frames, which this engine does not offer: its default
+        ("wan22_ti2v_5b_i2v_v1", None, 81),
+        ("wan21_magref_i2v_v1", "10", 81),  # longer than this engine makes: its default
+    ],
+)
+def test_another_engine_on_the_phone_is_the_job_of_the_desktop_form(
+    env, workflow_id, seconds, frames
+):
+    """PHONE-REDO-ENGINE: frame count, engine settings and negative prompt after an engine change."""
+
+    tab = env.tab
+    drive(tab).set_text(tab.negative_prompt_text, "text, logo")
+    if seconds:
+        tab.motion_intent_panel.enter_duration(seconds)
+    drive(tab).submit()
+    parent = env.service.submitted[-1]
+    env.repo.add(parent)
+    tab.open_rerun(parent.job_id)
+    tab.workflow_var.set(workflow_id)
+    tab.seed_var.set("5")
+    drive(tab).submit()
+    desktop = env.service.submitted[-1]
+
+    snapshot = load_snapshot(env.repo, parent.job_id)
+    catalog = engine_catalog()
+    engine = catalog.get(workflow_id)
+    own = catalog.of(snapshot.workflow_id, snapshot.workflow_version)
+    tweaked, _ = apply_tweaks(
+        clip_again.on_engine(snapshot, own.spec, engine), parse_tweaks({"seed": 5}), engine.policy
+    )
+    form = rerun_submission_form(
+        snapshot, tweaked, engine.policy, experimental_opt_in=engine.spec.is_experimental
+    )
+    env.controller.submit_video_workflow_job(
+        source_image_path=tweaked.source_image_path, form_data=form
+    )
+    phone = env.service.submitted[-1]
+
+    desktop_stage, phone_stage = _stage(desktop), _stage(phone)
+    assert (desktop_stage["workflow_id"], desktop_stage["frame_count"]) == (workflow_id, frames)
+    assert desktop_stage.get("negative_prompt") == phone_stage.get("negative_prompt")
+    assert desktop_stage.get("operator_controls") == phone_stage.get("operator_controls")
+    assert phone_stage["frame_count"] == frames
+    assert desktop.positive_prompt == phone.positive_prompt

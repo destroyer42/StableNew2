@@ -33,6 +33,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -325,12 +326,16 @@ def run(base: str, head: str, *, root: Path = ROOT, work: Path) -> int:
     try:
         active_before = set(census_shards.active_test_files(base_tree))
         old = [path for path in before_files if path in active_before]
-        before = measure(base_tree, old, work, "before") if old else set()
+        active = set(census_shards.active_test_files(root))
+        new = [path for path in after_files if path in active]
+        # Side by side: each set has its own checkout, coverage data file and pytest temp folder.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            running_old = pool.submit(measure, base_tree, old, work, "before") if old else None
+            running_new = pool.submit(measure, root, new, work, "after") if old and new else None
+        before = running_old.result() if running_old else set()
+        after = running_new.result() if running_new else set()
     finally:
         _git(root, "worktree", "remove", "--force", str(base_tree))
-    active = set(census_shards.active_test_files(root))
-    new = [path for path in after_files if path in active]
-    after = measure(root, new, work, "after") if new and before else set()
     existing = {f"{module}::{name}" for module, names in manifest(root).items() for name in names}
     declared = declared_drops(base, head, root=root)
     excused = {entry for entry in (before & existing) - after if reason_for(entry, declared)}

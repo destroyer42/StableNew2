@@ -349,6 +349,10 @@
           "description": "CLIP-OPEN-SOURCE: this PC answers item_settings' start_picture. Sent only to a gateway whose health lists start_picture.",
           "const": true
         },
+        "again_engine": {
+          "description": "PHONE-REDO-ENGINE: this PC answers item_settings' again and takes another engine and finishing in rerun_clip. Sent only to a gateway whose health lists clip_again_engine.",
+          "const": true
+        },
         "rate_criteria": {
           "type": "array",
           "maxItems": 8,

@@ -2,7 +2,8 @@
   "about": "MORE-INFO-2: More info's full prompt and settings; read only.",
   "gateway_features": [
     "item_settings",
-    "start_picture"
+    "start_picture",
+    "clip_again_engine"
   ],
   "controls": {
     "item_settings": {
@@ -34,11 +35,14 @@
         },
         "start_picture": {
           "const": true
+        },
+        "again": {
+          "const": true
         }
       }
     },
     "control_result_item_settings": {
-      "description": "CLIP-OPEN-SOURCE: asked with start_picture, a clip also answers start_item (the published picture its job started from, by id) and start_kind, when the gateway was sent that picture. MORE-INFO-2: the prompt and settings the job behind one picture or clip was made with, read by the PC from the job's NJR. Every field is bounded and absent when unknown. A clip: engine, workflow, version, prompt (the scene words), motion, negative, frames, fps, seconds, seed, helpers, source (the start picture's file name only, never a folder), steps and cfg (only where the engine has them), and shots (a sequence's or take's shot words, newest first). A picture: model, sampler, scheduler, steps, cfg, width, height, seed, denoise, loras, stages, prompt, negative, and global_prompt and global_negative when the job applied them. recipe is what Save as recipe would send as recipe_save's for and values; nothing is saved without the owner's tap. A refusal (choice_unavailable) carries only code: no_job (no job on this PC made the item) or no_settings.",
+      "description": "PHONE-REDO-ENGINE: asked with again, a single clip that can be made again also answers again: the engines it may move to (why: the reason one cannot take it; seconds: the length it would have there), whether its own engine saves frames, and its own finishing. CLIP-OPEN-SOURCE: asked with start_picture, a clip also answers start_item (the published picture its job started from, by id) and start_kind, when the gateway was sent that picture. MORE-INFO-2: the prompt and settings the job behind one picture or clip was made with, read by the PC from the job's NJR. Every field is bounded and absent when unknown. A clip: engine, workflow, version, prompt (the scene words), motion, negative, frames, fps, seconds, seed, helpers, source (the start picture's file name only, never a folder), steps and cfg (only where the engine has them), and shots (a sequence's or take's shot words, newest first). A picture: model, sampler, scheduler, steps, cfg, width, height, seed, denoise, loras, stages, prompt, negative, and global_prompt and global_negative when the job applied them. recipe is what Save as recipe would send as recipe_save's for and values; nothing is saved without the owner's tap. A refusal (choice_unavailable) carries only code: no_job (no job on this PC made the item) or no_settings.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -69,6 +73,113 @@
             "picture",
             "frame"
           ]
+        },
+        "again": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "engines",
+            "frames",
+            "finishing"
+          ],
+          "properties": {
+            "engine": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "frames": {
+              "type": "boolean"
+            },
+            "engines": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "label",
+                  "frames"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "seconds": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 600
+                  },
+                  "frames": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            },
+            "finishing": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "smooth",
+                "smooth_method",
+                "smooth_factor",
+                "upscale",
+                "deflicker"
+              ],
+              "properties": {
+                "smooth": {
+                  "type": "boolean"
+                },
+                "smooth_method": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "smooth_factor": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "upscale": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "deflicker": {
+                  "type": "boolean"
+                },
+                "upscale_detail": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "deflicker_strength": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "deflicker_threshold": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "deflicker_direction": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              }
+            }
+          }
         },
         "kind": {
           "enum": [
