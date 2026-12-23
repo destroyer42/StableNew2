@@ -21,6 +21,7 @@ from typing import Any
 
 from src.pipeline.sampling_lock import lock_summary
 from src.utils import image_metadata
+from src.utils.reused_model import reused_model_and_vae
 
 #: The executor's side limit for an img2img request (``executor._MAX_IMAGE_DIMENSION``; a test holds them equal).
 MAX_REWORK_SIDE = 4096
@@ -197,7 +198,7 @@ def extract_reprocess_baseline(
     if not isinstance(config, dict):
         config = {}
 
-    model_value, vae_value = image_metadata.resolve_model_vae_fields(payload)
+    model_value, vae_value = reused_model_and_vae(payload)
     model_value, vae_value = _known(model_value), _known(vae_value)
     prompt_value, negative_prompt_value = image_metadata.resolve_rework_baseline(payload)[:2]
     baseline = {

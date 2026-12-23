@@ -53,6 +53,7 @@ from src.image_backends.comfy_qwen_image_lora import strip_lora_tags
 from src.image_backends.comfy_sdxl_assets import SdxlAssetError, SdxlAssetResolver
 from src.image_backends.comfy_warm_reuse import JobTimings
 from src.image_backends.image_backend_types import ImageExecutionRequest, ImageExecutionResult
+from src.utils.reused_model import MODEL_CHOICE_KEY, model_choice_of
 from src.video.comfy_healthcheck import read_system_stats
 
 
@@ -457,6 +458,9 @@ class KleinComfyLegMixin:
             "saved_images": 1,
             "partial_success": False,
         }
+        names = model_choice_of(request.context_metadata.get("provenance"))
+        if names is not None:
+            metadata[MODEL_CHOICE_KEY] = names
         return self._finish_publish(  # type: ignore[attr-defined,no-any-return]
             request,
             source,

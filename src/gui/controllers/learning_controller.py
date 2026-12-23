@@ -151,6 +151,7 @@ from src.utils.image_metadata import (
     resolve_model_vae_fields,
     resolve_prompt_fields,
 )
+from src.utils.reused_model import reused_model_and_vae
 
 
 class LearningController:
@@ -3717,7 +3718,7 @@ class LearningController:
         if not isinstance(config, dict):
             config = {}
 
-        model_value, vae_value = resolve_model_vae_fields(payload)
+        model_value, vae_value = reused_model_and_vae(payload)
         if isinstance(model_value, str) and model_value.strip().lower() in {"unknown", "n/a"}:
             model_value = None
         if isinstance(vae_value, str) and vae_value.strip().lower() in {"unknown", "n/a"}:

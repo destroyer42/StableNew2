@@ -331,6 +331,7 @@ def image_settings(job: Mapping[str, Any]) -> dict[str, Any]:
     """The bounded answer for one picture's job; ``{}`` when it records no generating stage."""
 
     from src.utils.checkpoint_identity import checkpoint_stem
+    from src.utils.reused_model import model_choice_of, reused_model
 
     stages = _enabled(job)
     made = next((item for item in stages if item.get("stage_type") in _GENERATING), None)
@@ -341,6 +342,8 @@ def image_settings(job: Mapping[str, Any]) -> dict[str, Any]:
     provenance = _mapping(job.get("provenance"))
     found: dict[str, Any] = {"kind": "image"}
     model = made.get("model") or config.get("model")
+    if isinstance(model, str):
+        model = reused_model(model, model_choice_of(provenance.get("metadata")))
     _put(found, "model", _text(checkpoint_stem(model) if isinstance(model, str) else "", NAME_MAX))
     _put(found, "sampler", _text(made.get("sampler_name") or config.get("sampler"), 80))
     _put(found, "scheduler", _text(made.get("scheduler") or config.get("scheduler"), 80))

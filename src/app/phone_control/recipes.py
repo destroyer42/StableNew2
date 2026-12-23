@@ -231,12 +231,12 @@ def _picture(context: ControlContext, path: Path, target: str) -> tuple[dict[str
     """What a picture was made with, for ``target``'s keys, and its checkpoint (the seed is the picture's own)."""
 
     from src.app.review_gateway_settings import SETTINGS, recorded_values
-    from src.utils.image_metadata import resolve_model_vae_fields
+    from src.utils.reused_model import reused_model_and_vae
 
     payload = context.host.gateway_recorded(path) if context.host is not None else {}
     values = recorded_values(target if target in SETTINGS else "another_model", payload)
     values.pop("seed", None)
-    model, _vae = resolve_model_vae_fields(payload)
+    model, _vae = reused_model_and_vae(payload)
     return values, str(model or "")
 
 

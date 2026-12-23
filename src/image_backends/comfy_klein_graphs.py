@@ -380,6 +380,44 @@ def check_klein_comfy_installation(
     )
 
 
+_FILE_WORDS = {"diffusion_model": "model", "text_encoder": "text encoder", "vae": "VAE"}
+
+
+def klein_comfy_files_problem(profile: KleinComfyProfile) -> str | None:
+    """Why ComfyUI has not got this model's files, in one plain sentence, or ``None`` when it has them all.
+
+    Looks only at names and sizes in the ComfyUI model folders: no hashing, no request to any backend. The run itself
+    still checks each file's hash.
+    """
+
+    try:
+        folders = comfy_model_folders()
+    except (OSError, ValueError) as exc:
+        return f"StableNew cannot read ComfyUI's model folders ({exc})."
+    missing: list[str] = []
+    wrong: list[str] = []
+    for asset in profile.assets:
+        path, problems = _check_asset(asset, folders, False, _sha256)
+        if problems:
+            words = f"{_FILE_WORDS.get(asset.role, asset.role)} {asset.filename}"
+            (missing if path is None else wrong).append(words)
+    parts = []
+    if missing:
+        parts.append(f"ComfyUI does not have these Klein files: {', '.join(missing)}")
+    if wrong:
+        parts.append(f"these Klein files have the wrong size: {', '.join(wrong)}")
+    text = "; ".join(parts)
+    return f"{text[0].upper()}{text[1:]}." if text else None
+
+
+def require_klein_comfy_files(profile: KleinComfyProfile) -> None:
+    """Refuse work for Klein on ComfyUI whose files are not there, before it waits in the queue."""
+
+    problem = klein_comfy_files_problem(profile)
+    if problem is not None:
+        raise KleinComfyProfileError(problem)
+
+
 __all__ = [
     "EDIT_NODE_CLASSES",
     "KLEIN_COMFY_EDIT",
@@ -398,6 +436,8 @@ __all__ = [
     "edit_graph_for",
     "edit_template_sha256",
     "graph_for_klein_comfy_profile",
+    "klein_comfy_files_problem",
     "probe_klein_comfy_graph",
+    "require_klein_comfy_files",
     "template_sha256",
 ]

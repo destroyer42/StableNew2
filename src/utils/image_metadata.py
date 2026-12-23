@@ -882,6 +882,10 @@ def build_payload_from_manifest(
         # Include full stage history chain for complete pipeline tracking
         "stage_history": manifest.get("stage_history", []),
     }
+    if (
+        "model_choice" in manifest
+    ):  # the chosen and the run model name (``src/utils/reused_model.py``)
+        payload["stage_manifest"]["model_choice"] = manifest["model_choice"]
     payload["artifact"] = artifact_manifest_payload(
         stage=stage,
         image_or_output_path=image_path,
