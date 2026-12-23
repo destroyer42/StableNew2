@@ -311,6 +311,8 @@ class ValidationPlan:
     reuse_tested_tree: bool = False
     #: Harness test files this change cannot reach (``harness_policy``); the census reports them ``skipped_by_policy``.
     harness_skip: tuple[str, ...] = ()
+    #: Marked tool tests this run leaves to the nightly run (``nightly_policy``).
+    nightly_skip: tuple[str, ...] = ()
     #: CI-SPEED-2: the side lanes this change can affect (pull requests only; every other event runs all three).
     phone_e2e: bool = True
     ffmpeg_lane: bool = True
@@ -375,6 +377,7 @@ class ValidationPlan:
             "changed_files": list(self.changed_files),
             "harness_tests": self.harness_tests,
             "harness_skip": list(self.harness_skip),
+            "nightly_skip": list(self.nightly_skip),
             "lanes": {
                 "phone_e2e": self.phone_e2e,
                 "ffmpeg_lane": self.ffmpeg_lane,
@@ -429,6 +432,32 @@ def _select_tests(executable: list[str], root: Path) -> Selection:
     import pr_selection
 
     return pr_selection.choose(executable, root=root)
+
+
+def leave_to_nightly(plan: ValidationPlan, event: str, root: Path = ROOT) -> ValidationPlan:
+    """Leave the unaffected tool tests to the nightly run, and add the affected ones to a pull request's selection."""
+
+    if plan.docs_only:
+        return plan
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import census_shards
+    import nightly_policy
+    import pr_selection
+
+    executable = [path for path in plan.changed_files if not is_documentation(path)]
+    try:
+        active = census_shards.active_test_files(root)
+        skip = nightly_policy.left_out(executable, active, event=event, root=root)
+        selection = plan.selection
+        if selection and selection.scope == pr_selection.AFFECTED:
+            reached = set(nightly_policy.marked(active, root=root)) - set(skip)
+            selection = dataclasses.replace(
+                selection, files=tuple(sorted(set(selection.files) | reached))
+            )
+    except pr_selection.BAD_INPUT as exc:
+        sys.stderr.write(f"nightly policy: every test runs ({type(exc).__name__}: {exc})\n")
+        return plan
+    return dataclasses.replace(plan, nightly_skip=tuple(skip), selection=selection)
 
 
 def classify(
@@ -606,6 +635,7 @@ def main(argv: list[str] | None = None) -> int:
         plan = apply_evidence_reuse(
             plan, changed_files_direct(args.before, args.head), previous_green=True
         )
+    plan = leave_to_nightly(plan, args.event)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import affected_tests
 

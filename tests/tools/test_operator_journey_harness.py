@@ -23,6 +23,8 @@ from tools.operator_journey.owned import OwnedResources, terminate_owned_process
 from tools.operator_journey.tk_driver import ActionTrace, JourneyTimeout, TkDriver
 from tools.operator_journey.workspace import OperatorWorkspace, UserDataGuard
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 

@@ -17,6 +17,8 @@ from src.video.video_eval_rating_task import apply_answers, load_rating_specs
 from tools.qualification.klein_comfy import __main__ as cli
 from tools.qualification.klein_comfy import nag, run
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def test_the_plan_is_a_warm_up_then_abba_pairs_that_differ_only_in_the_negative(
     tmp_path: Path,

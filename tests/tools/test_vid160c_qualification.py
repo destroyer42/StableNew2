@@ -24,6 +24,8 @@ from tools.qualification.vid160c import graph as pose_graph
 from tools.qualification.vid160c import pose_asset
 from tools.qualification.vid160c import run as harness
 
+pytestmark = pytest.mark.tool_nightly
+
 # --- graph freeze: pose_video present, wired, no face_video ------------------------------------
 
 

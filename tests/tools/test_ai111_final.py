@@ -17,6 +17,8 @@ from tools.qualification.ai111.final_plan import (
 from tools.qualification.ai111.plan import digest, frozen_plan
 from tools.qualification.ai111.scoring import evaluate_gates
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def test_historical_screening_digest_unchanged():
     assert (

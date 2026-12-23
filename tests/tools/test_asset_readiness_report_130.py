@@ -21,6 +21,8 @@ from tests.assets.readiness_fixtures_130 import (
 from tests.conditioning.openpose_fixtures_210 import write_controlnet_weights
 from tools import asset_readiness_report as cli
 
+pytestmark = pytest.mark.tool_nightly
+
 
 @pytest.fixture
 def scenario(tmp_path: Path) -> tuple[Path, Path]:

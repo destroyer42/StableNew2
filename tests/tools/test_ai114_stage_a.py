@@ -17,6 +17,8 @@ sys.path.insert(0, str(ROOT))
 from tests.tools import test_ai111_session as session  # noqa: E402
 from tools.qualification.ai111 import physical  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 _case, _run, windows_only = session._case, session._run, session.windows_only
 # The session fixtures (fake archive, fake model, hermetic ownership monitor) are shared, not copied.
 world = session.world

@@ -24,6 +24,8 @@ from tools.qualification.system840 import (
 )
 from tools.qualification.system840.arms import ARM_BY_ID, STAGE_CANARY, STAGE_COVERAGE
 
+pytestmark = pytest.mark.tool_nightly
+
 LEDGER = ledger_mod.load_ledger()
 NOW = lambda: dryrun.EPOCH + timedelta(minutes=10)  # noqa: E731
 

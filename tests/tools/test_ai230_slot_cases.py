@@ -33,6 +33,8 @@ from tools.qualification.ai230.slot_cases import (
     summarize,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 SCHEMA = "ai_assist.suggestion/1"
 MARK = "zzmark"
 

@@ -33,6 +33,8 @@ from tools.qualification.ai111.artifacts import (  # noqa: E402
     verify_identity,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 REVISION = "a" * 40
 
 

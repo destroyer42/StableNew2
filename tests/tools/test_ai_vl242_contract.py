@@ -15,6 +15,8 @@ from tools.qualification.vl220 import plan as vl220_plan
 from tools.qualification.vl220.contract import ContractViolation, canonical_json
 from tools.qualification.vl220.eval2 import CaseResult, HumanFinding, ImageReference
 
+pytestmark = pytest.mark.tool_nightly
+
 # ------------------------------------------------------------------------------------------- eval/1 stays byte-identical
 
 EVAL1_SCHEMA_DIGESTS = {

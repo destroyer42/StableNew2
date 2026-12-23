@@ -39,6 +39,8 @@ from tools.qualification.ai111 import capture_control as control  # noqa: E402
 from tools.qualification.ai111 import capture_session as session  # noqa: E402
 from tools.qualification.ai111.etw import RawEvent, file_events  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 windows_only = pytest.mark.skipif(os.name != "nt", reason="Windows share modes and ACLs")
 
 ADMIN = "BUILTIN\\Administrators"

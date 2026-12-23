@@ -19,6 +19,8 @@ from tools.qualification.img154 import evidence as ev
 from tools.qualification.img154 import manifest as mf
 from tools.qualification.img154b import fence as fn
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 

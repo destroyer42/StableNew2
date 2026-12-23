@@ -36,6 +36,8 @@ from tools.operator_journey.golden.plan import (
 from tools.operator_journey.golden.readiness import ReadinessContext, evaluate_readiness
 from tools.operator_journey.golden.suite import redact
 
+pytestmark = pytest.mark.tool_nightly
+
 LIMITS = {
     "max_jobs": 3,
     "max_artifacts": 4,

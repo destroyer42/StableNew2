@@ -13,6 +13,8 @@ from tools.qualification.img154 import probes
 from tools.qualification.img154 import report as rep
 from tools.qualification.img154.core import GIB, Observation
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def sample(seq, **values):
     return rep._sample(seq, float(seq), **values)

@@ -15,6 +15,8 @@ from tests.assets import topology_fixtures_152 as fx
 from tools.qualification.img151.feasibility import GIB, HostTelemetry
 from tools.qualification.img153 import feasibility as f
 
+pytestmark = pytest.mark.tool_nightly
+
 DIGEST = {"transformer": "a" * 64, "text_encoder": "b" * 64, "vae": "c" * 64}
 
 

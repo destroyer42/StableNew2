@@ -15,6 +15,8 @@ from PIL import Image
 import tools.acceptance.img_116_klein_acceptance as driver
 from tools.acceptance.img_forge_100_acceptance import intent_digest
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def _review_njr(source: Path, out: Path, instruction: str | None = None):
     original = driver.EDIT_INSTRUCTION

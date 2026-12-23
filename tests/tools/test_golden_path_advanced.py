@@ -22,6 +22,8 @@ from tools.operator_journey.evidence import HOLD, JourneyEvidence
 from tools.operator_journey.golden import definitions as defs
 from tools.operator_journey.golden.modes import ModeRefusal
 
+pytestmark = pytest.mark.tool_nightly
+
 ADVANCED_IDS = {"IMG-02", "IMG-03", "VID-02", "VID-03", "LRN-02", "OPS-01"}
 
 

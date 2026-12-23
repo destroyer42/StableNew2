@@ -18,6 +18,8 @@ import pytest
 from tools.acceptance import vid190_queue_recycling_acceptance as harness
 from tools.qualification.vid192 import motion_corpus as corpus
 
+pytestmark = pytest.mark.tool_nightly
+
 VID192 = Path(__file__).resolve().parents[2] / "tools" / "qualification" / "vid192"
 ANNOTATIONS = json.loads((VID192 / "corpus_annotations.json").read_text(encoding="utf-8"))["entries"]
 INVENTORY = json.loads((VID192 / "corpus_inventory.json").read_text(encoding="utf-8"))

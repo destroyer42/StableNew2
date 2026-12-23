@@ -12,6 +12,8 @@ from tools.qualification.img154 import monitor as mon
 from tools.qualification.img154 import preflight as pf
 from tools.qualification.img154.core import GIB, MIB, Finding, Observation
 
+pytestmark = pytest.mark.tool_nightly
+
 NOW = 5000.0
 
 

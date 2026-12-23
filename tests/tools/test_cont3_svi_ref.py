@@ -29,6 +29,8 @@ from tools.qualification.cont3_svi_ref import __main__ as cli
 from tools.qualification.cont3_svi_ref import plan as plan_mod
 from tools.qualification.cont3_svi_ref import sittings, stages, verdict
 
+pytestmark = pytest.mark.tool_nightly
+
 ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs" / "work_packages" / "CONT-3_svi_identity_reference_screen.md"
 FULL_DIGEST = "161f873a798cb4d919f9ee32bc387f0f773dfc57e41788a40a027518539de719"

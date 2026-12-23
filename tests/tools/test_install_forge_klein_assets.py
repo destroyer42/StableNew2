@@ -15,7 +15,10 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "install_forge_klein_assets.ps1"
 SHELL = shutil.which("powershell") or shutil.which("pwsh")
 
-pytestmark = pytest.mark.skipif(SHELL is None, reason="PowerShell is not available")
+pytestmark = [
+    pytest.mark.skipif(SHELL is None, reason="PowerShell is not available"),
+    pytest.mark.tool_nightly,
+]
 
 FILES = {
     "flux-2-klein-4b-fp8.safetensors": ("Stable-diffusion", b"transformer-bytes"),

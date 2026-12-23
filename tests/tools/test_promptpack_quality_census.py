@@ -14,6 +14,8 @@ import pytest
 
 import tools.promptpack_quality_census as census
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def _write_json(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)

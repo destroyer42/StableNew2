@@ -23,6 +23,8 @@ import pytest
 
 from tools.diagnostics import limit_records as lr
 
+pytestmark = pytest.mark.tool_nightly
+
 ROOT = Path(__file__).resolve().parents[2]
 
 #: Today's refusals whose origin is qualification, resource or unknown and that carry no refusal_reason: "known, to be

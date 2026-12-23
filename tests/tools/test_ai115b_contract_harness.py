@@ -38,6 +38,8 @@ from tools.qualification.ai111.readiness import (
 )
 from tools.qualification.ai111.stage_a_contract import sensitivity_selection
 
+pytestmark = pytest.mark.tool_nightly
+
 SPEC = select_contract("lfm3-v1")
 ARMS = [a["arm_id"] for a in SPEC.document["arms"] if a["kind"] != "baseline"]
 ARM = ARMS[0]

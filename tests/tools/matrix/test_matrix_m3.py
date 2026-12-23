@@ -17,6 +17,8 @@ from tools.matrix.intent import pattern_png
 from tools.matrix.probe import CellResult
 from tools.matrix.writer import FEATURES_FILE, TIMINGS_FILE, ForeignFileError
 
+pytestmark = pytest.mark.tool_nightly
+
 DIGEST = "c" * 64
 RECIPES = {"sdxl": runner.Recipe("sdxl-base", 3), "flux1": runner.Recipe("flux-base", 1)}
 

@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "ci"))
 
 import previous_evidence as pe  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def run(
     name: str,

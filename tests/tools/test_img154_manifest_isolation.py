@@ -15,6 +15,8 @@ from tools.qualification.img153 import feasibility as img153
 from tools.qualification.img154 import isolation as iso
 from tools.qualification.img154 import manifest as mf
 
+pytestmark = pytest.mark.tool_nightly
+
 ROOT = "C:/qual/zimage"
 RESERVED = {
     "repository": "C:/Users/someone/projects/StableNew",

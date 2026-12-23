@@ -14,6 +14,8 @@ from tools.qualification.wan_move import plan as plan_mod
 from tools.qualification.wan_move import run as run_mod
 from tools.qualification.wan_move import sitting as sitting_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def _paths_file(folder: Path) -> Path:
     def document(x: float) -> dict:

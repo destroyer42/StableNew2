@@ -9,6 +9,8 @@ import pytest
 
 from tools.ci import affected_shadow
 
+pytestmark = pytest.mark.tool_nightly
+
 
 @pytest.fixture
 def evidence(tmp_path: Path) -> tuple[Path, Path]:

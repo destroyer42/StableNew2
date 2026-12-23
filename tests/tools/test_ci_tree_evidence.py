@@ -21,6 +21,8 @@ sys.path.insert(0, str(ROOT / "tools" / "ci"))
 import tree_evidence as te  # noqa: E402
 import validation_plan as vp  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 FIXTURE = json.loads(
     (ROOT / "tests" / "fixtures" / "ci_tree_evidence.json").read_text(encoding="utf-8")
 )

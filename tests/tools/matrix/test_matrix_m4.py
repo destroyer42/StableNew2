@@ -18,6 +18,8 @@ from tools.matrix.readback import result_record
 from tools.matrix.runner import run_plan, select_cells
 from tools.matrix.spec_loader import load_spec
 
+pytestmark = pytest.mark.tool_nightly
+
 SHA = "c" * 40
 
 

@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.tool_nightly
+
 GPU_ID = "PCI\\VEN_10DE&DEV_2782&SUBSYS_13B5196E&REV_A1\\4&341ca995&0&0008"
 OTHER_ID = "PCI\\VEN_8086&DEV_1234&SUBSYS_00000000&REV_01\\3&11583659&0&FE"
 INCIDENT = "2026-10-17T16:49:25.546Z"
