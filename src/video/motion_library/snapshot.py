@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from src.video.motion_library.models import MotionAsset
+from src.video.motion_library.ready_made import ready_made_assets
 from src.video.motion_library.store import LibraryError, MotionLibraryStore
 from src.video.motion_library.variants import VariantRef, group_variants
 from src.video.motion_library.verification import FILE_UNREADABLE, FileCheck, quick_check
@@ -35,6 +36,8 @@ class LibrarySnapshot:
     #: PR-VID-MOTION-430: other catalog clips rendered from the same movement under the same parameters, per asset id.
     variants: Mapping[str, tuple[VariantRef, ...]] = field(default_factory=dict)
     issues: tuple[str, ...] = ()
+    #: REFPACK-MOTION-LIB: the movements the app can draw; offers, not files (``ready_made``).
+    ready_made: tuple[MotionAsset, ...] = ()
     revision: int = 0
     #: A refusal to open the library at all (corrupt or newer manifest, unusable folder).
     error: str = ""
@@ -95,6 +98,7 @@ def build_snapshot(store: MotionLibraryStore) -> LibrarySnapshot:
         harvest_sources=harvest_sources,
         variants=variants,
         issues=tuple(issues),
+        ready_made=ready_made_assets(),
         revision=store.revision,
     )
 

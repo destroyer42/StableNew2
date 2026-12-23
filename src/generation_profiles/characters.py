@@ -189,6 +189,12 @@ def hidden_in_sfw(character: Character, mode: Any) -> bool:
     return sfw and character.content != "sfw"
 
 
+def start_picture(character: Character) -> CharacterReference | None:
+    """The picture a clip of this character starts from: the first of its reference pictures (their order is saved)."""
+
+    return character.references[0] if character.references else None
+
+
 def setup_missing(character: Character) -> tuple[str, ...]:
     """What still keeps the character in its set-up step, in plain words; empty when set-up is done."""
 
@@ -304,6 +310,18 @@ class CharacterShelf:
             )
             for item in self._store.archived(KIND_CHARACTER)
         ]
+
+    def start_picture_path(self, character: Character) -> Path | None:
+        """The file of ``start_picture``, when it is there and still the picture that was saved."""
+
+        reference = start_picture(character)
+        if reference is None:
+            return None
+        path = self.reference_path(character.character_id, reference)
+        try:
+            return path if sha256_file(path) == reference.sha256 else None
+        except OSError:
+            return None
 
     def reference_problems(self, character: Character) -> list[str]:
         """The reference pictures whose copy is missing or no longer the approved bytes, by file name."""

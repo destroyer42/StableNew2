@@ -2,6 +2,7 @@
 // first and older ones on asking.
 
 import { api } from "../../core/api.js";
+import { MISSING, characterPicture, characterStarts } from "../../core/characterstarts.js";
 import { el, show } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
 import { startGrid, startPage } from "../../core/startpictures.js";
@@ -25,6 +26,31 @@ async function recent() {
 
 const note = (text) => el("p", { class: "muted", text });
 
+// The characters with a start picture, before the pictures.
+function characterRow(chosen) {
+  const starts = characterStarts();
+  if (!starts.length) return [];
+  const said = el("p", { class: "muted", role: "status", hook: "follow.character-note" });
+  const pick = async (start) => {
+    try {
+      const item = await characterPicture(start);
+      if (item) chosen(item);
+      else said.textContent = MISSING;
+    } catch {
+      said.textContent = "The PC is not reachable from this phone.";
+    }
+  };
+  return [
+    note("A character's start picture:"),
+    el(
+      "div",
+      { class: "chips", role: "group", "aria-label": "Characters" },
+      starts.map((start) => el("button", { type: "button", text: start.name, hook: `follow.character.${start.id}`, onclick: () => pick(start) })),
+    ),
+    said,
+  ];
+}
+
 // ``chosen(item)`` is called with the item the owner taps.
 export async function pickStart(view, chosen) {
   show("Follow a movement", true, note("Looking for pictures…"));
@@ -45,6 +71,7 @@ export async function pickStart(view, chosen) {
     "Follow a movement",
     true,
     note(items.items.length || items.next ? "Pick the picture or clip that should follow the movement." : "There are no pictures to start from yet."),
+    ...characterRow(chosen),
     ...startGrid(KINDS, items, tile),
   );
 }

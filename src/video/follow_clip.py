@@ -59,6 +59,7 @@ from src.video.motion_intent import (
     motion_intent_record,
 )
 from src.video.motion_library.handoff import plan_driving_handoff
+from src.video.motion_library.ready_made import ReadyMadeRefused, definition_digest
 from src.video.motion_library.store import LibraryError
 from src.video.motion_library.verification import FILE_CHANGED, FILE_MISSING, quick_check
 from src.video.motion_presets import (
@@ -293,6 +294,33 @@ def _movement(video: Any, engine: FollowEngine, asset_id: str, sha: str, cancel:
     if not plan.ok:
         raise FollowRefused("movement_changed")
     return plan
+
+
+def ready_made_movement(
+    video: Any,
+    engine: FollowEngine,
+    asset_id: str,
+    definition: str,
+    start_picture: Path,
+    seconds: float | None,
+    cancel: threading.Event | None = None,
+) -> str:
+    """REFPACK-MOTION-LIB: the library clip of a ready-made movement for this start picture and length (CPU).
+
+    ``definition`` is the digest the phone was shown.  Raises ``FollowRefused``."""
+
+    try:
+        if definition and definition != definition_digest(asset_id):
+            raise FollowRefused("movement_changed")
+        found = video.ready_made_clip(
+            asset_id, engine.record, source_orientation(start_picture), seconds, cancel
+        )
+    except ReadyMadeRefused as refused:
+        _stop(cancel)
+        raise FollowRefused("prepare_failed", str(refused)) from refused
+    except (LibraryError, OSError) as error:
+        raise FollowRefused("movement_missing") from error
+    return str(found)
 
 
 def prepare_follow(

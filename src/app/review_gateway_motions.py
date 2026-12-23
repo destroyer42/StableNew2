@@ -20,6 +20,7 @@ Previews are private content: files nothing lists any more are removed. No path 
 from __future__ import annotations
 
 import logging
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -35,6 +36,7 @@ from src.app.phone_control.sections_motions import (
     digests,
     is_listed,
     motions_section,
+    ready_made,
 )
 from src.app.review_gateway_client import GatewayClient, GatewayConflict, GatewayRejected
 from src.video.motion_library.hashing import HashCancelled, sha256_file
@@ -44,6 +46,12 @@ from src.video.motion_library.phone_preview import (
     cached_preview,
     make_preview,
     preview_paths,
+)
+from src.video.motion_library.ready_made import (
+    PREVIEW_SIZE,
+    ReadyMadeRefused,
+    draw,
+    is_ready_made,
 )
 from src.video.motion_library.store import LibraryError, MotionLibraryStore
 
@@ -116,13 +124,15 @@ class MotionMediaSync:
         if store is None:
             return
         self._store, self._cancel = store, cancel
-        self._found = found = candidates(store)[:MAX_MOTIONS]
+        ready = ready_made()
+        self._found = found = [*ready, *candidates(store)][:MAX_MOTIONS]
         self._encodes_left = ENCODES_PER_CYCLE
         for item in found:
             if cancel.is_set():
                 return
             self._ensure(item, busy)
-        self._remove_unlisted({asset.sha256 for asset in store.assets() if is_listed(asset)})
+        listed = {asset.sha256 for asset in store.assets() if is_listed(asset)}
+        self._remove_unlisted(listed | {item.asset.sha256 for item in ready})
         self._publisher.step(client, self._monotonic())
         if self._last is None:
             return
@@ -156,6 +166,11 @@ class MotionMediaSync:
         sha = item.asset.sha256
         cancel = self._cancel
         try:
+            if is_ready_made(item.asset.asset_id):
+                with tempfile.TemporaryDirectory(prefix="stablenew-movement-") as folder:
+                    drawn = Path(folder) / "movement.mp4"
+                    draw(item.asset.asset_id, drawn, PREVIEW_SIZE)
+                    return self._maker(drawn, self.folder, sha, cancel=cancel)
             # The preview is of the bytes the library recorded, never of a file that was swapped under its name.
             if sha256_file(item.path, cancel) != sha:
                 self._failed.add(sha)
@@ -168,7 +183,7 @@ class MotionMediaSync:
             if error.code != "cancelled":
                 self._failed.add(sha)
                 log.warning("A movement preview was not made (%s)", error.code)
-        except OSError as error:
+        except (OSError, ReadyMadeRefused) as error:
             self._failed.add(sha)
             log.warning("A movement preview was not made (%s)", type(error).__name__)
         return None

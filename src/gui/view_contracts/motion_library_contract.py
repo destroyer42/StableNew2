@@ -33,6 +33,7 @@ from src.video.motion_library.models import (
     SOURCE_CATEGORY_LABELS,
     MotionAsset,
 )
+from src.video.motion_library.ready_made import is_ready_made
 from src.video.motion_library.relink import RelinkOutcome
 from src.video.motion_library.search import SearchQuery, known_tags, search_assets
 from src.video.motion_library.snapshot import LibrarySnapshot
@@ -71,9 +72,17 @@ class MotionLibraryPorts:
     relink: Callable[[str, str, threading.Event], RelinkOutcome]
     configure: Callable[[str], Any]
     plan_handoff: Callable[[str, str, str, threading.Event], HandoffPlan]
+    #: REFPACK-MOTION-LIB: the start picture and the asked seconds of the form (read on the Tk thread), and the hand-over
+    #: that draws a ready-made movement for them.  Without both, ready-made movements are not offered.
+    job_shape: Callable[[], tuple[str, float | None]] | None = None
+    plan_ready_made: (
+        Callable[[str, str, str, tuple[str, float | None], threading.Event], HandoffPlan] | None
+    ) = None
 
 
-def motion_library_ports(lib: Callable[[], Any]) -> MotionLibraryPorts:
+def motion_library_ports(
+    lib: Callable[[], Any], job_shape: Callable[[], tuple[str, float | None]] | None = None
+) -> MotionLibraryPorts:
     """The ports over the video workflow controller ``lib`` returns, looked up on each call."""
 
     return MotionLibraryPorts(
@@ -90,6 +99,12 @@ def motion_library_ports(lib: Callable[[], Any]) -> MotionLibraryPorts:
         configure=lambda root: lib().configure_motion_library(root),
         plan_handoff=lambda asset_id, workflow_id, version, cancel: (
             lib().plan_motion_library_handoff(asset_id, workflow_id, version, cancel)
+        ),
+        job_shape=job_shape,
+        plan_ready_made=lambda asset_id, workflow_id, version, shape, cancel: (
+            lib().plan_motion_library_handoff(
+                asset_id, workflow_id, version, cancel, start_picture=shape[0], seconds=shape[1]
+            )
         ),
     )
 
@@ -270,7 +285,7 @@ class MotionLibrarySession:
         else:
             summary = f"{len(snapshot.assets)} clip(s) in the library."
         self.status = summary if snapshot.error else (self._notice or summary)
-        if self.selected_id and not any(a.asset_id == self.selected_id for a in snapshot.assets):
+        if self.selected_id and self._asset(self.selected_id) is None:
             self.selected_id = ""
             self._inspection = None
         pending, self._select_after_refresh = self._select_after_refresh, ""
@@ -294,7 +309,7 @@ class MotionLibrarySession:
         previous = self._cancels.pop("inspect", None)
         if previous is not None:
             previous.set()
-        if asset_id and self._asset(asset_id) is not None:
+        if asset_id and self._asset(asset_id) is not None and not is_ready_made(asset_id):
             self._inspecting = True
             self._run(
                 "inspect",
@@ -411,13 +426,19 @@ class MotionLibrarySession:
                 self._say(f"'{asset.display_name}' is now the driving video.")
             self._notify()
 
+        ports, ready = self._ports, is_ready_made(asset_id)
+        shape = ports.job_shape() if ready and ports.job_shape is not None else ("", None)
+
+        def plan(cancel: threading.Event) -> HandoffPlan:
+            if ready and ports.plan_ready_made is not None:
+                return ports.plan_ready_made(asset_id, workflow_id, workflow_version, shape, cancel)
+            return ports.plan_handoff(asset_id, workflow_id, workflow_version, cancel)
+
         self._run(
             "handoff",
-            lambda cancel: self._ports.plan_handoff(
-                asset_id, workflow_id, workflow_version, cancel
-            ),
+            plan,
             finished,
-            busy_text="Verifying clip...",
+            busy_text="Drawing the movement..." if ready else "Verifying clip...",
         )
 
     def cancel_work(self) -> None:
@@ -435,7 +456,16 @@ class MotionLibrarySession:
     def _asset(self, asset_id: str) -> MotionAsset | None:
         if self.snapshot is None:
             return None
-        return next((a for a in self.snapshot.assets if a.asset_id == asset_id), None)
+        listed = (*self._ready_made(), *self.snapshot.assets)
+        return next((a for a in listed if a.asset_id == asset_id), None)
+
+    def _ready_made(self) -> tuple[MotionAsset, ...]:
+        """The movements the app can draw, where the form can say what to draw them for."""
+
+        ports = self._ports
+        if self.snapshot is None or ports.job_shape is None or ports.plan_ready_made is None:
+            return ()
+        return self.snapshot.ready_made if self.snapshot.configured else ()
 
     def view(self) -> LibraryView:
         snapshot = self.snapshot
@@ -446,7 +476,11 @@ class MotionLibrarySession:
                 selected_id="", can_import=False,
             )  # fmt: skip
         resolver = ContentVisibilityResolver(self._mode())
-        matching = search_assets(snapshot.assets, self.query)
+        ready = self._ready_made()
+        matching = [
+            *search_assets(ready, self.query),
+            *search_assets(snapshot.assets, self.query),
+        ]
         visible = [a for a in matching if resolver.is_visible(visibility_subject(a))]
         rows = tuple(
             LibraryRow(
@@ -456,7 +490,9 @@ class MotionLibrarySession:
                 source_label=SOURCE_CATEGORY_LABELS.get(a.source_category, a.source_category),
                 length_text=_length_text(a),
                 review_label=a.review_status.capitalize(),
-                file_label=_FILE_LABELS.get(
+                file_label=""
+                if is_ready_made(a.asset_id)
+                else _FILE_LABELS.get(
                     snapshot.checks[a.asset_id].state
                     if a.asset_id in snapshot.checks
                     else FILE_UNREADABLE,

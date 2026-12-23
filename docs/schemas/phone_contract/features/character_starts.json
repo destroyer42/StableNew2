@@ -1,0 +1,51 @@
+{
+  "about": "REFPACK-MOTION-LIB: each character's start picture, so a clip can start from it.",
+  "gateway_features": [
+    "character_starts"
+  ],
+  "sections": {
+    "character_starts": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "section_body_character_starts": {
+      "description": "REFPACK-MOTION-LIB: the start picture of each of the PC's characters: the first of its reference pictures, by digest. The phone asks the gateway for the reviewed picture with that digest (/api/start-pictures?sha256=) and starts a clip from it like from any picture. A character without a reference picture, or hidden by the PC's SFW mode, is not listed. No path, file name or note.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "starts"
+      ],
+      "properties": {
+        "starts": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "sha256"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

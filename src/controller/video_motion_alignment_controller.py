@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from src.video.auto_fit import AutoFit, first_used_frames
@@ -30,6 +31,8 @@ from src.video.motion_alignment_preparation import (
 )
 from src.video.motion_alignment_support import AlignmentSupport, alignment_support
 from src.video.motion_library.models import UNKNOWN as LIBRARY_UNKNOWN
+from src.video.motion_library.models import MotionAsset
+from src.video.motion_library.ready_made import drawn_people
 from src.video.motion_library.store import LibraryError
 from src.video.motion_source_readiness import assess_motion_source, requested_output_timing
 from src.video.workflow_motion_guidance import motion_guidance
@@ -162,6 +165,7 @@ class VideoMotionAlignmentControllerMixin:
                 held.update(more.frames.values())
             return {source: held[source] for source in wanted}
 
+        drawn = drawn_people(self._driver_asset(form))
         return self._auto_fit_detector().fit(
             source_png=loaded.source_png,
             driver_path=str(form.get("pose_video_path") or ""),
@@ -171,7 +175,28 @@ class VideoMotionAlignmentControllerMixin:
             target=loaded.target,
             mirror=mirror,
             cancel=cancel,
+            **({} if drawn is None else {"known": drawn}),
         )
+
+    def _driver_asset(self, form: Mapping[str, Any]) -> MotionAsset | None:
+        """The library clip whose own copy the form's driver is; ``None`` for any other file."""
+
+        library = getattr(self, "motion_library", None)
+        path = str(form.get("pose_video_path") or "")
+        if not path or not callable(library):
+            return None
+        try:
+            store = library()
+            return next(
+                (
+                    asset
+                    for asset in store.assets()
+                    if asset.derivation is not None and store.asset_path(asset) == Path(path)
+                ),
+                None,
+            )
+        except (LibraryError, OSError, AttributeError, TypeError):
+            return None
 
     def motion_asset_observations(self, asset_id: str) -> SubjectObservations | None:
         """What the Motion Library reports about a clip, as *reported* (never verified) observations."""

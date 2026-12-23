@@ -228,3 +228,15 @@ def test_the_seed_offers_a_rows_pictures_only_to_a_gateway_that_takes_row_units(
     Contract(SCHEMA_PATH).validate("catalog_section", payload)
     Contract(SCHEMA_PATH).validate("section_body_refpack", payload["body"])
     assert [one["kind"] for one in payload["body"]["pictures"]] == ["face", "pose", "library"]
+    assert "face_models" not in [name for name, _payload in newer.sections]
+
+
+def test_the_seed_offers_face_models_only_to_a_gateway_that_takes_them() -> None:
+    from tools.review_gateway_stage import seed
+
+    client = _Client({"catalog_sections", "face_models"})
+    seed(client)  # type: ignore[arg-type]
+    [payload] = [payload for name, payload in client.sections if name == "face_models"]
+    Contract(SCHEMA_PATH).validate("catalog_section", payload)
+    Contract(SCHEMA_PATH).validate("section_body_face_models", payload["body"])
+    assert [one["available"] for one in payload["body"]["models"]] == [True, False, True]

@@ -517,6 +517,7 @@ class RunPackHandler(ControlHandler):
             form,
             not_applied,
             own_words,
+            sorted(units),
         )
 
     def _run_model(self, context: ControlContext, pack: Pack, settings: Mapping[str, Any]) -> str:
@@ -560,6 +561,7 @@ class RunPackHandler(ControlHandler):
         form: Mapping[str, Any],
         not_applied: Sequence[str] = (),
         own_words: str = "",
+        units: Sequence[int] = (),
     ) -> CompiledAction:
         from src.image_backends.model_policy_warnings import shown_model_warnings
 
@@ -601,6 +603,7 @@ class RunPackHandler(ControlHandler):
             if key in clamped and "note" not in found:
                 found["note"] = "clamped"
             changes.append(found)
+        changes += refpack.face_changes(units, records)
         changes += slot_changes(pack, rows, variations)
         for number, (positive, negative, cut) in sorted(edits.items()):
             authored = row_words(pack.rows[number - 1])

@@ -98,6 +98,8 @@ default.
 
 ### Closed fairly
 
+Rob agreed on 23 December that these stay closed, approved the closing rule and the order identity, then motion and camera, then picture models, and said yes to one torch.compile fix attempt.
+
 HunyuanVideo (A14B won on motion 8 of 9 at half the time), the 720p distill pair (114 GB), pinned memory (the repeat was
 done properly), Fun Pose (Animate-2 won 5 to 0), FaceID Plus v2 reference packs (the edit models replaced them), SVI 2.0
 (SVI Pro follows it), the newer distill LoRA (rated: 1022 better 4, tie 2), Klein 9B as the normal model (rated 23

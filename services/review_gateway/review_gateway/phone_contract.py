@@ -99,8 +99,10 @@ SECTION_NAME = re.compile(
     r"|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
     r"|analytics"
     r"|analytics/[0-9]{1,3}"
+    r"|character_starts"
     r"|characters"
     r"|face_match"
+    r"|face_models"
     r"|pack_fit"
     r"|pack_settings"
     r"|pack_sections"
@@ -128,8 +130,10 @@ CONTROL_SECTIONS = (
     "refpack",
     "review_lists",
     "lanes",
+    "character_starts",
     "characters",
     "face_match",
+    "face_models",
     "recipe_extras",
 )
 #: What ``/sync/health`` says this gateway knows.
@@ -189,12 +193,14 @@ FEATURES = (
     "queue_order",
     "item_sound",
     "analytics",
+    "character_starts",
     "characters",
     "clip_ltx_lora",
     "clip_end_picture",
     "device_grants",
     "device_grant_queue",
     "face_match",
+    "face_models",
     "start_picture",
     "clip_again_engine",
     "lane_item_note",

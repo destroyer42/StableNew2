@@ -106,6 +106,7 @@ from src.services.runtime_transition_service import (
 )
 from src.services.runtime_warm_hold import RuntimeWarmHold, WarmHoldClaim, get_runtime_warm_hold
 from src.utils.memory_warnings import append_memory_warning
+from src.video.comfy_healthcheck import read_system_stats
 
 logger = logging.getLogger(__name__)
 
@@ -412,7 +413,9 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             raise ComfyImageUnavailable(
                 f"{profile.display_name} cannot run on this ComfyUI: " + "; ".join(problems)
             )
-        system_stats = client.get_system_stats()
+        system_stats = read_system_stats(
+            client, self._process_manager, cancel_token=request.cancel_token
+        )
         evidence["floors"] = evaluate_floors(profile, system_stats)
         self._emit_memory_warning(pipeline, request, evidence["floors"]["warnings"])
         evidence["actual_runtime"] = _actual_runtime_identity(system_stats)
@@ -740,7 +743,9 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
                 + "; ".join(dict.fromkeys(problems))
             )
         with timings.part("system_stats"):
-            system_stats = client.get_system_stats()
+            system_stats = read_system_stats(
+                client, self._process_manager, cancel_token=request.cancel_token
+            )
         # A warm-claimed runtime already holds this job's model, so "free VRAM" is lower by design (see evaluate_floors).
         evidence["floors"] = evaluate_floors(profile, system_stats, resident_model_ok=warm_runtime)
         self._emit_memory_warning(pipeline, request, evidence["floors"]["warnings"])

@@ -23,7 +23,7 @@ from typing import Any, cast
 
 from src.assets.controlnet_structure import list_controlnet_models
 from src.conditioning import identity_unit as face
-from src.conditioning.controlnet import CONTRACT, MODALITIES
+from src.conditioning.controlnet import CONTRACT, MAX_TOTAL_UNITS, MAX_UNITS, MODALITIES
 from src.conditioning.openpose import (
     CONTROL_MODES,
     DEFAULT_GUIDANCE_END,
@@ -33,8 +33,14 @@ from src.conditioning.openpose import (
     MIN_WEIGHT,
     RESIZE_MODES,
 )
-from src.conditioning.openpose_catalog import LibraryListing, controlnet_folder, refresh_listing
-from src.conditioning.openpose_library import library_root
+from src.conditioning.openpose_catalog import (
+    LibraryEntry,
+    LibraryListing,
+    controlnet_folder,
+    reference_entries,
+    refresh_listing,
+)
+from src.conditioning.openpose_library import identity_reference_root, library_root
 from src.conditioning.pose_advisories import (
     RESIZE_FILL,
     PoseFileFacts,
@@ -86,6 +92,17 @@ _NUMERIC_DEFAULTS = {
 _WRAP_MIN = 200
 _WRAP_MAX = 520
 _WRAP_MARGIN = 40
+_MAP_TITLE = "Reference map (pre-rendered, from models/OpenPose)"
+_FACE_TITLE = "Picture of the face (from the face reference folder)"
+_NO_FACES = (
+    "No face pictures yet. Put one in StableNew's state/identity_references folder and use Refresh."
+)
+#: InstantID's second half, edited on the same form as its first (INSTANTID-USE).
+_KEYPOINT_FIELDS = (
+    ("weight", "Keypoints strength", MIN_WEIGHT, MAX_WEIGHT),
+    ("guidance_start", "Keypoints guidance start (0–1)", 0.0, 1.0),
+    ("guidance_end", "Keypoints guidance end (0–1)", 0.0, 1.0),
+)
 CONVERTED_NOTE = "Converted from the old OpenPose reference; save the pack to keep it."
 _LEFTOVER_NOTE = (
     "This slot also has an old OpenPose reference that could not be turned into a unit (both pose units are in use "
@@ -126,6 +143,9 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         self._facts: dict[str, PoseFileFacts] = {}
         self._target_size: tuple[int, int] | None = None
         self._models: list[Any] = []
+        self._references: tuple[LibraryEntry, ...] = ()
+        self._run_cfg: float | None = None
+        self._use_cfg: Callable[[float], bool] | None = None
         self._faces: tuple[face.FaceModelChoice, ...] = face.face_model_choices(None)
         self._forge_data_dir_factory = forge_data_dir_factory
         self._loaded = False
@@ -245,9 +265,8 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
             row=2, column=0, sticky="ew", pady=(2, 0)
         )
 
-        reference = ttk.LabelFrame(
-            detail, text="Reference map (pre-rendered, from models/OpenPose)", padding=4
-        )
+        reference = ttk.LabelFrame(detail, text=_MAP_TITLE, padding=4)
+        self.reference_frame = reference
         reference.grid(row=3, column=0, sticky="ew", pady=(6, 0))
         reference.columnconfigure(0, weight=1)
         self.browser = ReferenceMapBrowser(
@@ -307,10 +326,40 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         self.controls["weight"].grid(row=0, column=1, sticky="w", padx=(6, 0))
         self._label(strength, text=STRENGTH_HELP).grid(row=1, column=0, columnspan=2, sticky="ew")
 
+        self._build_instantid(detail)
+
         self.advanced_open = False
         self.advanced_button = ttk.Button(detail, text="Advanced ▸", command=self.toggle_advanced)
-        self.advanced_button.grid(row=6, column=0, sticky="w", pady=(6, 0))
+        self.advanced_button.grid(row=7, column=0, sticky="w", pady=(6, 0))
         self._build_advanced(detail)
+
+    def _build_instantid(self, detail: ttk.Frame) -> None:
+        """What only InstantID has: its keypoints half's numbers, and the CFG its settings were checked with."""
+
+        self.instantid_frame = ttk.LabelFrame(detail, text="InstantID", padding=4)
+        self.instantid_frame.columnconfigure(1, weight=1)
+        self._label(
+            self.instantid_frame,
+            text="InstantID reads the same picture twice: for the face (Strength above) and for where the eyes, nose "
+            "and mouth are (keypoints). Both are added and removed together.",
+        ).grid(row=0, column=0, columnspan=2, sticky="ew")
+        self.keypoint_vars: dict[str, tk.StringVar] = {}
+        for row, (key, label, low, high) in enumerate(_KEYPOINT_FIELDS, 1):
+            ttk.Label(self.instantid_frame, text=label).grid(row=row, column=0, sticky="w")
+            self.keypoint_vars[key] = tk.StringVar()
+            self._number_entry(
+                self.instantid_frame, key, low, high, self.keypoint_vars[key], self._edit_keypoints
+            ).grid(row=row, column=1, sticky="w", padx=(6, 0))
+        self.cfg_note_var = tk.StringVar()
+        self._label(self.instantid_frame, textvariable=self.cfg_note_var).grid(
+            row=4, column=0, columnspan=2, sticky="ew", pady=(4, 0)
+        )
+        self.use_cfg_button = ttk.Button(
+            self.instantid_frame,
+            text=f"Use CFG {face.INSTANTID_CFG:g}",
+            command=self.use_instantid_cfg,
+        )
+        self.use_cfg_button.grid(row=5, column=0, sticky="w", pady=(4, 0))
 
     def _build_advanced(self, detail: ttk.Frame) -> None:
         self.advanced = ttk.Frame(detail)
@@ -347,18 +396,27 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
             )
             row += 2
 
-    def _number_entry(self, parent: tk.Misc, key: str, low: float, high: float) -> ttk.Spinbox:
+    def _number_entry(
+        self,
+        parent: tk.Misc,
+        key: str,
+        low: float,
+        high: float,
+        variable: tk.StringVar | None = None,
+        edit: Callable[..., None] | None = None,
+    ) -> ttk.Spinbox:
+        edit = edit or self._edit
         spin = ttk.Spinbox(
             parent,
             from_=low,
             to=high,
             increment=0.05,
-            textvariable=self.variables[key],
+            textvariable=variable or self.variables[key],
             width=8,
-            command=self._edit,
+            command=edit,
         )
-        spin.bind("<Return>", self._edit)
-        spin.bind("<FocusOut>", self._edit)
+        spin.bind("<Return>", edit)
+        spin.bind("<FocusOut>", edit)
         return spin
 
     def _build_readiness(self) -> None:
@@ -399,8 +457,12 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
             and set(self._raw) == {"contract", "units"}
             and self._raw.get("contract") == CONTRACT
             and isinstance(self._raw.get("units"), list)
-            and len(self._raw["units"]) <= 2
+            and len(self._raw["units"]) <= MAX_TOTAL_UNITS
             and all(isinstance(unit, dict) for unit in self._raw["units"])
+            and sum(
+                not str(unit.get("modality")).startswith("identity") for unit in self._raw["units"]
+            )
+            <= MAX_UNITS
         ):
             return cast(list[Any], self._raw["units"])
         return None
@@ -443,6 +505,36 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         self._target_size = size
         self._render_advisories(self._selected_unit() or {})
 
+    def set_run_cfg(self, value: float | None, use: Callable[[float], bool] | None = None) -> None:
+        """The CFG in Base Generation (``None``: not known here) and what sets it when the operator asks for that.
+
+        ``use`` answers whether it could: a model that fixes its own CFG says no."""
+
+        self._run_cfg = value
+        self._use_cfg = use
+        self._render_cfg()
+
+    def use_instantid_cfg(self) -> None:
+        """The button: the only thing here that changes the CFG, and it is the visible Base Generation field."""
+
+        if self._use_cfg is not None and not self._use_cfg(face.INSTANTID_CFG):
+            self.notice_var.set("This model sets its own CFG, so it was not changed.")
+
+    def _render_cfg(self) -> None:
+        checked = f"These InstantID settings were checked at CFG {face.INSTANTID_CFG:g}; a higher CFG makes the colours stronger. "
+        if self._run_cfg is None:
+            now = "Set the CFG in Base Generation."
+        elif self._run_cfg == face.INSTANTID_CFG:
+            now = "Base Generation has that CFG now."
+        else:
+            now = (
+                f"Base Generation has CFG {self._run_cfg:g} and keeps it unless you press the button. "
+                "CFG counts for every prompt of the run."
+            )
+        self.cfg_note_var.set(checked + now)
+        usable = self._use_cfg is not None and self._run_cfg != face.INSTANTID_CFG
+        self.use_cfg_button.configure(state="normal" if usable else "disabled")
+
     def _render_advisories(self, selected: dict[str, Any]) -> None:
         self.browser.set_advisories(
             library_advisories(
@@ -483,14 +575,14 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         units = self._units()
         if (
             units is None
-            or len(units) >= (3 if modality == "identity" else 2)
+            or len(face.unit_groups(units)) >= (3 if modality == "identity" else 2)
             or self._legacy is not None
             or modality not in (*MODALITIES, "identity")
             or (modality == "identity" and any(u.get("modality") == "identity" for u in units))
         ):
             return
         if modality == "identity":
-            ordered = [face.new_identity_unit("", model=self._face_default()), *units]
+            ordered = [*face.new_identity_units("", model=self._face_default()), *units]
             self._raw = {"contract": CONTRACT, "units": ordered}
             self._selected = 0
         else:
@@ -504,7 +596,8 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         if units is None:
             self._raw = None  # explicit operator removal is the only way to clear malformed intent
         elif units:
-            del units[self._selected]
+            gone = self._group(units)
+            units = [unit for index, unit in enumerate(units) if index not in gone]
             self._raw = {"contract": CONTRACT, "units": units} if units else None
         self._selected = max(0, self._selected - 1)
         self.notice_var.set("")
@@ -518,11 +611,28 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
 
     def _swap(self, step: int) -> None:
         units = self._units()
-        other = self._selected + step
-        if units and 0 <= other < len(units):
-            units[other], units[self._selected] = units[self._selected], units[other]
-            self._selected = other
+        if not units:
+            return
+        groups = face.unit_groups(units)
+        here = groups.index(self._group(units))
+        other = here + step
+        if 0 <= other < len(groups):
+            groups[here], groups[other] = groups[other], groups[here]
+            self._raw["units"] = [units[index] for group in groups for index in group]
+            self._selected = sum(len(group) for group in groups[:other])
             self._changed()
+
+    def _group(self, units: list[Any]) -> list[int]:
+        """The selected unit's positions: its own, and the keypoints half's when it is InstantID."""
+
+        return next(group for group in face.unit_groups(units) if self._selected in group)
+
+    def _keypoints(self) -> dict[str, Any] | None:
+        """The keypoints half of the selected InstantID unit."""
+
+        units = self._units()
+        group = self._group(units) if units else []
+        return cast(dict[str, Any], units[group[1]]) if units and len(group) == 2 else None
 
     def toggle_advanced(self) -> None:
         self._set_advanced(not self.advanced_open)
@@ -531,7 +641,7 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         self.advanced_open = open_
         self.advanced_button.configure(text="Advanced ▾" if open_ else "Advanced ▸")
         if open_:
-            self.advanced.grid(row=7, column=0, sticky="ew", pady=(2, 0))
+            self.advanced.grid(row=8, column=0, sticky="ew", pady=(2, 0))
         else:
             self.advanced.grid_remove()
 
@@ -616,7 +726,8 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
     # ------------------------------------------------------------------ edits
 
     def _select(self, _event: Any = None) -> None:
-        self._selected = max(0, self.unit_combo.current())
+        groups = face.unit_groups(self._units() or [])
+        self._selected = groups[max(0, self.unit_combo.current())][0] if groups else 0
         self.notice_var.set("")
         self._render()
 
@@ -642,6 +753,9 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         if self._suppress or unit is None or unit.get("asset") == identity:
             return
         unit["asset"] = identity
+        second = self._keypoints()
+        if second is not None:
+            second["asset"] = identity
         self.notice_var.set("")
         self._changed()
 
@@ -670,19 +784,53 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
                 updates[key] = number
         if not updates:
             return
-        if unit.get("modality") == "identity" and "model" in updates:
-            try:
-                updates["preprocessor"] = face.preprocessor_for(updates["model"])
-            except ValueError as exc:
-                self._refuse(str(exc))
-                return
         problem = self._numeric_problem(unit, updates)
         if problem:
             self._refuse(problem)
             return
+        if unit.get("modality") == "identity" and "model" in updates:
+            units = self._units() or []
+            try:
+                switched = face.with_face_model(units, self._selected, updates.pop("model"))
+            except ValueError as exc:
+                self._refuse(str(exc))
+                return
+            self._raw["units"] = switched
+            self._selected = next(
+                index for index, item in enumerate(switched) if item.get("modality") == "identity"
+            )
+            unit = switched[self._selected]
         unit.update(updates)
+        second = self._keypoints()
+        if second is not None and "enabled" in updates:
+            second["enabled"] = updates["enabled"]  # both halves or none
         self.notice_var.set("")
         self._changed()
+
+    def _edit_keypoints(self, _event: Any = None) -> None:
+        unit = self._keypoints()
+        if self._suppress or unit is None:
+            return
+        updates: dict[str, Any] = {}
+        for key, variable in self.keypoint_vars.items():
+            text = variable.get()
+            if text == str(unit.get(key, "")):
+                continue
+            try:
+                number = float(text)
+            except ValueError:
+                self._refuse(f"keypoints {key.replace('_', ' ')} must be a number")
+                return
+            if number != unit.get(key):
+                updates[key] = number
+        problem = self._numeric_problem(unit, updates)
+        if problem:
+            self._refuse("keypoints " + problem)
+            return
+        if updates:
+            unit.update(updates)
+            self.notice_var.set("")
+            self._changed()
 
     @staticmethod
     def _numeric_problem(unit: dict[str, Any], updates: dict[str, Any]) -> str:
@@ -716,11 +864,13 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         try:
             units = self._units()
             self._selected = min(self._selected, max(0, len(units or ()) - 1))
+            groups = face.unit_groups(units or ())
             self.unit_combo.configure(
-                values=[unit_choice_label(index, unit) for index, unit in enumerate(units or ())]
+                values=[unit_choice_label(group[0], (units or ())[group[0]]) for group in groups]
             )
             if units:
-                self.unit_combo.current(self._selected)
+                self._selected = self._group(units)[0]
+                self.unit_combo.current([group[0] for group in groups].index(self._selected))
             else:
                 self.unit_var.set(
                     "No units" if units is not None else "Invalid declaration (preserved)"
@@ -752,9 +902,20 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
                 self.advanced_open or (bool(units) and advanced_is_customized(selected))
             )
             self._render_resources(selected)
+            self._render_instantid()
             self._status()
         finally:
             self._suppress = False
+
+    def _render_instantid(self) -> None:
+        second = self._keypoints()
+        if second is None:
+            self.instantid_frame.grid_remove()
+            return
+        for key, variable in self.keypoint_vars.items():
+            variable.set(str(second.get(key, "")))
+        self._render_cfg()
+        self.instantid_frame.grid(row=6, column=0, sticky="ew", pady=(6, 0))
 
     def _render_gating(self, units: list[Any] | None) -> None:
         legacy = self._legacy is not None
@@ -767,23 +928,27 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         room = accepts_new_unit(self._raw) and units is not None and not legacy
         for button in self.add_buttons.values():
             button.configure(state="normal" if room else "disabled")
+        groups = face.unit_groups(units or ())
         self.unit_buttons["Remove"].configure(
             state="normal" if self._raw is not None else "disabled"
         )
         self.unit_buttons["Move up"].configure(
-            state="normal" if units and self._selected > 0 else "disabled"
+            state="normal" if units and self._group(units)[0] != groups[0][0] else "disabled"
         )
         self.unit_buttons["Move down"].configure(
-            state="normal" if units and self._selected < len(units) - 1 else "disabled"
+            state="normal" if units and self._group(units) != groups[-1] else "disabled"
         )
         self.unit_combo.configure(state="readonly" if units else "disabled")
 
     def _render_resources(self, selected: dict[str, Any]) -> None:
         modality = str(selected.get("modality", ""))
+        is_face = modality.startswith("identity")
+        self.reference_frame.configure(text=_FACE_TITLE if is_face else _MAP_TITLE)
+        self.browser.set_folder(identity_reference_root if is_face else None)
         self.browser.set_entries(
-            self._listing.entries,
+            self._references if is_face else self._listing.entries,
             hidden=lambda identity: not self._visible(identity),
-            empty_text=self._library_help(),
+            empty_text=_NO_FACES if is_face and self._loaded else self._library_help(),
         )
         self.browser.set_selection(str(selected.get("asset", "")))
         self._render_advisories(selected)
@@ -815,7 +980,7 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
     def _face_default(self) -> str:
         """The design's model when it is installed, else the first installed face model, else the design's."""
 
-        here = [c.key for c in self._faces if c.available]
+        here = [c.key for c in self._faces if c.available and not face.is_instantid(c.key)]
         return face.DEFAULT_MODEL if not here or face.DEFAULT_MODEL in here else here[0]
 
     def _render_face_resources(self, selected: dict[str, Any]) -> None:
@@ -880,6 +1045,9 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
             target=self._target,
             library_identities=self._listing.identities if self._loaded else None,
             library_error=self._listing.error,
+            reference_identities=(
+                frozenset(entry.identity for entry in self._references) if self._loaded else None
+            ),
             models=self._models,
             resources_loaded=self._loaded,
             legacy_present=self._legacy is not None,
@@ -919,11 +1087,12 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
                         list_controlnet_models(root),
                         facts,
                         face.face_model_choices(root, Path(data) if data else None),
+                        reference_entries(),
                     )
                 )
             except Exception as exc:  # noqa: BLE001 - display failure on Tk; preserve authored intent
                 self._results.put(
-                    (LibraryListing(error=str(exc)), [], {}, face.face_model_choices(None))
+                    (LibraryListing(error=str(exc)), [], {}, face.face_model_choices(None), ())
                 )
 
         from src.utils.thread_registry import get_thread_registry
@@ -938,7 +1107,13 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
 
     def _drain(self) -> None:
         try:
-            self._listing, self._models, self._facts, self._faces = self._results.get_nowait()
+            (
+                self._listing,
+                self._models,
+                self._facts,
+                self._faces,
+                self._references,
+            ) = self._results.get_nowait()
         except queue.Empty:
             self._poll = self.after(40, self._drain)
             return

@@ -3323,7 +3323,7 @@
           "$ref": "#/$defs/assist_ref"
         },
         "row_units": {
-          "description": "REFPACK-PHONE, this run only: a Face reference or pose picture laid before a row's own units. picture is the library picture's SHA-256 as the refpack section lists it; never a path. Sent only to a gateway with the row_units feature.",
+          "description": "REFPACK-PHONE, this run only: a Face reference or pose picture laid before a row's own units. picture is the library picture's SHA-256 as the refpack section lists it; never a path. Sent only to a gateway with the row_units feature. model and values (INSTANTID-USE) go with a face only and are sent only to a gateway with the face_models feature: the face model, and InstantID's own numbers when the owner changed them.",
           "type": "array",
           "maxItems": 20,
           "items": {
@@ -3349,6 +3349,13 @@
               "picture": {
                 "type": "string",
                 "pattern": "^[0-9a-f]{64}$"
+              },
+              "model": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._-]{1,120}$"
+              },
+              "values": {
+                "$ref": "#/$defs/face_model_values"
               }
             }
           }
@@ -8931,7 +8938,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|characters|face_match|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|uploads|picture_loras|recipe_extras)$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|character_starts|characters|face_match|face_models|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|uploads|picture_loras|recipe_extras)$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -9518,6 +9525,44 @@
         }
       }
     },
+    "section_body_character_starts": {
+      "description": "REFPACK-MOTION-LIB: the start picture of each of the PC's characters: the first of its reference pictures, by digest. The phone asks the gateway for the reviewed picture with that digest (/api/start-pictures?sha256=) and starts a clip from it like from any picture. A character without a reference picture, or hidden by the PC's SFW mode, is not listed. No path, file name or note.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "starts"
+      ],
+      "properties": {
+        "starts": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "sha256"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        }
+      }
+    },
     "section_body_characters": {
       "description": "CHAR-TRAIN-2B: the PC's characters and the state of each one's six training steps (CHAR-TRAIN-2A). Read only: nothing here starts, edits or rates anything. done counts the finished steps out of total; state is a short plain line (Waiting for you, Running, Needs a look, Set up, Next: <step>, All done). A step the app cannot do yet has available false and says why in reason, and the phone shows it as not available yet. No path, prompt, seed, picture or reference.",
       "type": "object",
@@ -9757,6 +9802,86 @@
               },
               "score": {
                 "$ref": "#/$defs/face_match_score"
+              }
+            }
+          }
+        }
+      }
+    },
+    "face_model_values": {
+      "description": "InstantID's numbers: the strength of the face, and the strength and part of the steps of its keypoints.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "keypoints_weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "keypoints_start": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "keypoints_end": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "section_body_face_models": {
+      "description": "INSTANTID-USE: the documented face models in the PC's order. missing names the files that are not there (inside the model folders, no path outside them). values and cfg come only with InstantID: its defaults, and the CFG they were checked with, which the phone suggests and never sets by itself.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "models"
+      ],
+      "properties": {
+        "models": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "available",
+              "missing"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._-]{1,120}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "missing": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "values": {
+                "$ref": "#/$defs/face_model_values"
+              },
+              "cfg": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
               }
             }
           }

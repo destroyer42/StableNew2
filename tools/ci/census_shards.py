@@ -17,6 +17,8 @@ Subcommands::
     check-timings                                       validate the committed timing manifest and report its coverage
     refresh-timings --shards N --results-dir DIR --source TEXT [--out FILE]
                                                         rewrite the manifest from a clean, complete census run
+    report-timings  --shards N --results-dir DIR --source TEXT --out FILE
+                                                        how far the manifest is from a run; refreshed copy to FILE
     prune-timings                                       drop manifest records whose test file no longer exists
 
 ``run-shard`` and ``verify`` take ``--skip-harness PLAN_JSON`` (TEST-OVERHAUL W1): the harness test files the
@@ -31,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -268,7 +271,12 @@ def run_shard(
             groups, index, out_dir, root=root, workers=workers, extra_pytest_args=extra_pytest_args
         )
     elif files:
+        xml_path.unlink(
+            missing_ok=True
+        )  # an earlier attempt's result must not stand in for this one
         returncode = _run_pytest(argsfile, xml_path, root, extra_pytest_args)
+        if returncode in (0, NO_TESTS_COLLECTED) and not xml_path.is_file():
+            returncode = 1
     else:
         # More shards than active files: an empty shard must run nothing. An empty @argsfile would make pytest fall
         # back to ``testpaths`` and execute the entire suite in this shard.
@@ -300,9 +308,23 @@ def _run_pytest(argsfile: Path, xml_path: Path, root: Path, extra: Sequence[str]
         *pytest_args(),
         f"--junitxml={xml_path}",
         *extra,
+        *_display_args(extra),
         f"@{argsfile}",
     ]
     return subprocess.run(command, cwd=root, check=False).returncode
+
+
+def _display_args(extra: Sequence[str]) -> list[str]:
+    """Keep a one-process run on the display it was given.
+
+    pytest-xvfb starts a second X server even under ``xvfb-run`` and stops it in a Python atexit hook, before Tk
+    closes its connection: the process then dies with "XIO: fatal IO error" and exit 1 after every test passed.
+    Without ``DISPLAY`` the plugin stays on (it is the only server), and ``-n`` workers keep one screen each.
+    """
+
+    if "-n" in extra or not os.environ.get("DISPLAY"):
+        return []
+    return ["-p", "no:xvfb"]
 
 
 #: The two groups of a shard with workers, in the order they run.
@@ -781,6 +803,64 @@ def refresh_timings(
     return census_weights.build_manifest(files_ms, source), []
 
 
+#: A record is far off when the measured time differs from it by this factor and by at least this much.
+FAR_OFF_FACTOR = 2
+FAR_OFF_MS = 5_000
+TIMINGS_LISTED = 20
+
+
+def report_timings(
+    shard_count: int, results_dir: Path, source: str, out: Path, *, root: Path = ROOT
+) -> str:
+    """Markdown on how well the committed timings fit this run; writes the refreshed manifest to ``out`` when the run
+    is good enough for ``refresh_timings``. It never touches the committed file."""
+
+    committed = census_weights.load_timings(timings_path(root))
+    recorded = dict(committed.files) if committed else {}
+    unmeasured = census_weights.weigh(active_test_files(root), committed).unmeasured
+    manifest, problems = refresh_timings(shard_count, results_dir, source, root=root)
+    measured: dict[str, int] = {}
+    for index in range(shard_count):
+        xml_path = results_dir / f"census-shard-{index}.xml"
+        if xml_path.is_file():
+            for file, millis in file_milliseconds(xml_path).items():
+                measured[file] = measured.get(file, 0) + millis
+    far = []
+    for file, millis in measured.items():
+        if file in recorded:
+            low, high = sorted((millis, recorded[file]))
+            if high - low >= FAR_OFF_MS and high >= low * FAR_OFF_FACTOR:
+                far.append((high - low, file, recorded[file], millis))
+    far.sort(key=lambda row: (-row[0], row[1]))
+    lines = [
+        "## Census timings",
+        "",
+        f"- Committed file: {len(recorded)} records; {len(unmeasured)} active test files are unmeasured.",
+        f"- Far off (at least {FAR_OFF_FACTOR}x and {FAR_OFF_MS // 1000} s): {len(far)} files.",
+    ]
+    if manifest is None:
+        lines.append("- No refreshed file, because this run cannot be the reference:")
+        lines += [f"  - {problem}" for problem in problems]
+    else:
+        _write_manifest(out, manifest)
+        lines.append(
+            f"- Refreshed file: `{out.name}` in this run's artifacts. To use it, commit it as "
+            f"`{census_weights.TIMINGS_RELATIVE_PATH}` in a pull request."
+        )
+    if far:
+        lines += ["", "| far off file | recorded s | measured s |", "|---|---:|---:|"]
+        lines += [
+            f"| {file} | {old / 1000:.1f} | {new / 1000:.1f} |"
+            for _, file, old, new in far[:TIMINGS_LISTED]
+        ]
+    if unmeasured:
+        lines += ["", "Unmeasured:", ""]
+        lines += [f"- {file}" for file in unmeasured[:TIMINGS_LISTED]]
+        if len(unmeasured) > TIMINGS_LISTED:
+            lines.append(f"- and {len(unmeasured) - TIMINGS_LISTED} more")
+    return "\n".join(lines) + "\n"
+
+
 def prune_timings(root: Path = ROOT) -> list[str]:
     """Drop the manifest records whose file no longer exists and return them; every other value and the source stay.
 
@@ -922,6 +1002,12 @@ def main(argv: list[str] | None = None) -> int:
         "--out", type=Path, default=None, help=f"default: {census_weights.TIMINGS_RELATIVE_PATH}"
     )
 
+    report = sub.add_parser("report-timings")
+    report.add_argument("--shards", type=int, required=True)
+    report.add_argument("--results-dir", type=Path, required=True)
+    report.add_argument("--source", required=True)
+    report.add_argument("--out", type=Path, required=True, help="where a refreshed manifest goes")
+
     args = parser.parse_args(argv)
     try:
         return _dispatch(args)
@@ -977,6 +1063,10 @@ def _dispatch(args: argparse.Namespace) -> int:
         gone = prune_timings()
         sys.stdout.write("".join(f"removed {file}\n" for file in gone))
         sys.stdout.write(f"{len(gone)} records pruned\n")
+        return 0
+    if args.command == "report-timings":
+        text = report_timings(args.shards, args.results_dir, args.source, args.out)
+        sys.stdout.write(text)
         return 0
     if args.command == "refresh-timings":
         manifest, problems = refresh_timings(args.shards, args.results_dir, args.source)

@@ -38,6 +38,22 @@ session and index; there is no second store.
    prepares the driving source for the engine and length by itself, so there is no *Prepare Motion Source* step to run by hand;
    its window editor stays under *Adjust window* for a trimmed or retimed window. Then preview the job and queue it yourself.
 
+### 1.1 Ready-made movements
+
+The four stick-figure movements of `src/video/skeleton_driver_clips.py` are listed by name (tag `ready-made`) in the library of the
+Video Workflow tab and among the phone's movements. They are offers, not files. Choosing one draws it (CPU) at the working size
+of the start picture's shape and at the length asked for, adds it as an ordinary managed clip, and goes on through the ordinary
+handoff (section 3), so the job, its hashes and its checks are those of any driving clip. The clip's derivation record says
+which movement it is; the same movement, size and length is found again, not drawn twice. A clip shorter than the movement
+plays it quicker, so all of it fits. Choose the start picture first.
+
+- **Engines.** Only an engine that sees the driver's frames as they are (Wan Animate-2) takes a stick figure. Any other engine
+  gives the reason. The Storyboard's library and the phone's *Continue* do not offer them.
+- **Line-up.** The figure's points are known, so only the start picture is analysed; no detector looks for a person in a drawing.
+- **A character's start picture** is the first of its reference pictures; nothing new is saved. *Make start picture* in the
+  character's Edit window changes it. On the PC choose it with *Character...* on the Source card; on the phone it is above the
+  pictures of *Follow a movement*. The phone needs that exact picture among the reviewed ones and says so when it is not.
+
 Every action above is explicit. Importing, tagging, searching and previewing never queue a job, start a runtime, use the GPU,
 make an HTTP request or download anything.
 
@@ -159,6 +175,7 @@ Operator procedure: `docs/runbooks/motion_conversion.md`. Design record and limi
 | Import (file, folder, History clip) | `src/video/motion_library/importer.py` |
 | Verification, relink, hashing | `verification.py`, `relink.py`, `hashing.py` |
 | Search, snapshot | `search.py`, `snapshot.py` |
+| Ready-made movements | `ready_made.py` (drawing: `src/video/skeleton_driver_clips.py`) |
 | Handoff decision | `handoff.py` |
 | Library root pointer | `config.py` |
 | Controller commands | `src/controller/video_motion_library_controller.py` (mixin on `VideoWorkflowController`) |

@@ -213,3 +213,23 @@ def test_a_group_with_every_version_deleted_is_left_out(rig) -> None:
 
     assert by_model.pictures(rig.gateway.store, "juggernaut") == []
     assert by_model.pictures(rig.gateway.store, None) == []
+
+
+def test_a_picture_is_found_by_its_digest(rig) -> None:
+    """REFPACK-MOTION-LIB: a character's start picture, however old it is; a digest that is not here finds nothing."""
+
+    wanted = picture(rig, "old")
+    for index in range(3):
+        picture(rig, f"new-{index}")
+
+    found_it = by_model.picture_with(rig.gateway.store, wanted["sha256"])
+
+    assert [entry["sha256"] for entry in found_it["items"]] == [wanted["sha256"]]
+    rig.pair()
+    ask = {"kinds": "image", "sha256": wanted["sha256"]}
+    assert (
+        rig.phone.get("/api/start-pictures", params=ask).json()["items"][0]["sha256"]
+        == wanted["sha256"]
+    )
+    assert rig.phone.get("/api/start-pictures", params={**ask, "sha256": "x"}).status_code == 422
+    assert by_model.picture_with(rig.gateway.store, "0" * 64) == {"items": [], "next": None}

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import psutil
 import pytest
 
+from src.api.http_transport import DispatchOutcomeUnknown
 from src.video import ComfyWorkflowVideoBackend, VideoExecutionRequest
 from src.video.comfy_process_manager import (
     ComfyProcessConfig,
@@ -457,3 +458,28 @@ def test_a_same_profile_sequence_keeps_reusing_the_warm_runtime(stack, tmp_path,
         assert "runtime_profile_switch" not in result.backend_metadata
     assert len(children) == 1 and not children[0].stopped
     assert len(client.queued) == 3
+
+
+def test_a_busy_warm_server_does_not_fail_or_restart_a_clip_job(
+    stack, tmp_path, monkeypatch
+) -> None:
+    backend, client, manager, children = stack
+    monkeypatch.setattr("src.video.comfy_healthcheck._BUSY_RETRY_DELAY_SECONDS", 0.0)
+    backend.execute(None, _request(tmp_path, WAN_ANIMATE2_SPEED_VERSION, "job-0"))
+
+    work = iter(range(1000))
+    monkeypatch.setattr(manager, "work_counters", lambda: next(work))
+    answer, unanswered = client.get_system_stats, [1, 1]
+
+    def stats():
+        if unanswered:
+            unanswered.pop()
+            raise DispatchOutcomeUnknown("read timed out")
+        return answer()
+
+    monkeypatch.setattr(client, "get_system_stats", stats)
+    result = backend.execute(None, _request(tmp_path, WAN_ANIMATE2_SPEED_VERSION, "job-1"))
+
+    assert not unanswered
+    assert result.backend_metadata["runtime_reuse"]["status"] == "warm"
+    assert len(children) == 1 and not children[0].stopped

@@ -349,3 +349,44 @@ def test_the_configured_setting_is_used_when_no_override_is_injected(
     result = rig.run()
 
     assert result.backend_metadata["runtime_release"]["idle_release_seconds"] == 75.0
+
+
+# -- the server behind the held process (COMFY-WARM-LIES-FOLLOWUP, COMFY-BUSY-NOT-DOWN) --------------------------
+
+
+def test_a_replaced_server_behind_the_same_process_is_claimed_cold(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    serving = {"identity": "700:111"}
+    rig.slot._identity_reader = lambda runtime: serving["identity"]
+    rig.run()
+    serving["identity"] = "812:222"
+
+    reuse = rig.run().backend_metadata["runtime_reuse"]
+
+    assert reuse["status"] == "cold" and "serving process changed" in reuse["reason"]
+    assert rig.manager.stops == 0
+
+
+def test_a_busy_comfy_does_not_fail_or_restart_a_picture_job(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.api.http_transport import DispatchOutcomeUnknown
+    from src.video import comfy_healthcheck
+
+    monkeypatch.setattr(comfy_healthcheck, "_BUSY_RETRY_DELAY_SECONDS", 0.0)
+    rig = Rig(tmp_path)
+    work = iter(range(100))
+    rig.manager.work_counters = lambda: next(work)  # type: ignore[attr-defined]
+    answer, failures = rig.client.get_system_stats, [DispatchOutcomeUnknown("no answer")]
+
+    def busy_once() -> dict:
+        if failures:
+            raise failures.pop()
+        return answer()
+
+    rig.client.get_system_stats = busy_once  # type: ignore[method-assign]
+
+    result = rig.run()
+
+    assert result.backend_metadata["runtime_release"]["held"] is True
+    assert rig.manager.stops == 0 and not failures

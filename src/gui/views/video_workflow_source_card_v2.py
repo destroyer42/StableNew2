@@ -21,10 +21,18 @@ import base64
 import tkinter as tk
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from tkinter import ttk
 from typing import Any, Final
 
+from src.generation_profiles.characters import (
+    Character,
+    CharacterShelf,
+    hidden_in_sfw,
+    start_picture,
+)
+from src.generation_profiles.store import ProfileStoreError
 from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_dispatcher import tk_dispatcher_for
@@ -261,6 +269,32 @@ class SourceThumbnail(ttk.Label):
 # ---------------------------------------------------------------- the card
 
 
+def fill_character_menu(tab: Any, menu: tk.Menu, shelf: CharacterShelf | None = None) -> None:
+    """The characters with a start picture; the ones SFW mode hides are left out."""
+
+    menu.delete(0, "end")
+    shelf = shelf or CharacterShelf()
+
+    def use(character: Character) -> None:
+        path = shelf.start_picture_path(character)
+        if path is None:
+            tab.status_var.set(f"{character.name}'s start picture is missing or has changed.")
+            return
+        tab._write_source(str(path), origin=f"{character.name}'s start picture")
+
+    try:
+        found = shelf.list_latest()
+    except (ProfileStoreError, OSError):
+        found = []
+    offered = False
+    for character in found:
+        if start_picture(character) and not hidden_in_sfw(character, tab._content_mode()):
+            menu.add_command(label=character.name, command=partial(use, character))
+            offered = True
+    if not offered:
+        menu.add_command(label="No character has a reference picture yet", state="disabled")
+
+
 def build_source_card(tab: Any, card: tk.Misc) -> None:
     """The one Source card: badge, picture, size, Show crop, the ways in, the switch, the list, Continue and the end
     image.  Every widget lands on ``tab`` under the attribute it always had (``source_image_entry``,
@@ -326,7 +360,7 @@ def build_source_card(tab: Any, card: tk.Misc) -> None:
     # Row 1: the ways in.  The file field takes a typed or pasted path (read-only while continuing a clip).
     ways = ttk.Frame(one, style="Panel.TFrame")
     ways.grid(row=1, column=1, sticky="ew", pady=(2, 0))
-    ways.columnconfigure(3, weight=1)
+    ways.columnconfigure(4, weight=1)
     tab.change_source_button = ttk.Button(
         ways, text="Change…", style="Dark.TButton", command=tab._on_browse_source
     )
@@ -347,10 +381,23 @@ def build_source_card(tab: Any, card: tk.Misc) -> None:
         tab.source_history_button,
         "Open Job History: Make Video on a finished job sends its picture here. Nothing is queued.",
     )
+    # REFPACK-MOTION-LIB: a character's start picture (the first of its reference pictures).
+    tab.source_character_button = ttk.Menubutton(ways, text="Character…")
+    tab.source_character_menu = tk.Menu(tab.source_character_button, tearoff=False)
+    tab.source_character_menu.configure(
+        postcommand=lambda: fill_character_menu(tab, tab.source_character_menu)
+    )
+    tab.source_character_button.configure(menu=tab.source_character_menu)
+    tab.source_character_button.grid(row=0, column=3, sticky="w", padx=(6, 0))
+    attach_tooltip(
+        tab.source_character_button,
+        "Start from a character's start picture. It is the first of the character's reference pictures; change it under "
+        "Character Training, Edit. Nothing is queued.",
+    )
     tab.source_image_entry = ttk.Entry(
         ways, textvariable=tab.source_image_var, style="Dark.TEntry", width=18
     )
-    tab.source_image_entry.grid(row=0, column=3, sticky="ew", padx=(8, 0))
+    tab.source_image_entry.grid(row=0, column=4, sticky="ew", padx=(8, 0))
     attach_tooltip(
         tab.source_image_entry, "The picture's file. Type or paste a path to use another one."
     )
