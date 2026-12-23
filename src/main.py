@@ -42,7 +42,11 @@ from .api.webui_process_manager import (
 from .api.webui_runtime_identity import effective_webui_base_url
 from .app_factory import build_v2_app
 from .controller.job_service_outage import arm_runtime_handoff
-from .controller.webui_start_policy import StartDecision, decide_webui_start
+from .controller.webui_start_policy import (
+    StartDecision,
+    announce_webui_not_needed,
+    decide_webui_start,
+)
 from .services.runtime_transition_service import webui_endpoint_present
 from .utils import setup_logging
 from .utils.file_access_log_v2_5_2025_11_26 import FileAccessLogger
@@ -310,7 +314,7 @@ def _async_bootstrap_webui(root: Any, app_state, window) -> None:
                 start_now=decision.start,
             )
             if not decision.start:
-                controller.on_webui_not_needed_at_start()
+                announce_webui_not_needed(controller)
             logging.debug("WebUI bootstrap completed asynchronously")
         except Exception as e:
             logging.warning(f"Async WebUI bootstrap failed: {e}")

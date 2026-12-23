@@ -12,7 +12,6 @@ import pytest
 from src import main
 from src.api.webui_model_lists import MAX_AGE_SECONDS, SavedModelLists
 from src.controller import webui_start_policy as policy
-from src.controller.app_controller import AppController
 from src.controller.app_controller_services.dispatch_hold_status import format_dispatch_hold
 from src.controller.webui_outage_coordinator import WebUIOutageCoordinator
 from src.queue.job_queue import JobQueue
@@ -136,13 +135,15 @@ def test_the_application_start_follows_the_decision(
 
     assert announced == [manager]  # the Launch button and the handoff have a manager either way
     assert manager.start.call_count == waited.call_count == launches
-    assert controller.on_webui_not_needed_at_start.call_count == 1 - launches
+    assert (
+        controller._application_runtime_coordinator.on_webui_not_needed.call_count == 1 - launches
+    )
     assert controller._api_client.set_startup_probe_grace.call_count == launches
 
 
 def test_the_controller_passes_the_news_on() -> None:
     app = mock.Mock()
-    AppController.on_webui_not_needed_at_start(app)
+    policy.announce_webui_not_needed(app)
     app.job_service.webui_outage.note_start_not_needed.assert_called_once_with()
     app._application_runtime_coordinator.on_webui_not_needed.assert_called_once_with()
 

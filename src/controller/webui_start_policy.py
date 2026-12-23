@@ -77,4 +77,21 @@ def decide_webui_start(
     return StartDecision(False, "not_needed")
 
 
-__all__ = ["REQUIRED_SAVED_LISTS", "StartDecision", "decide_webui_start", "next_job_needs_webui"]
+def announce_webui_not_needed(controller: Any) -> None:
+    """Forge was left off at start (WebUI-Bootstrap thread): say so, and let the restored queue run."""
+
+    outage = getattr(controller.job_service, "webui_outage", None)
+    if outage is not None:
+        outage.note_start_not_needed()
+    coordinator = getattr(controller, "_application_runtime_coordinator", None)
+    if coordinator is not None:
+        coordinator.on_webui_not_needed()
+
+
+__all__ = [
+    "REQUIRED_SAVED_LISTS",
+    "StartDecision",
+    "announce_webui_not_needed",
+    "decide_webui_start",
+    "next_job_needs_webui",
+]
