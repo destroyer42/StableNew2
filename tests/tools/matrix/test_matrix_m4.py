@@ -212,7 +212,10 @@ def test_the_ltx_cells_once_the_owner_says_what_to_test(spec, inventory, tmp_pat
         decision["status"] = "closed"
     opened = replace(spec, probes=probes)
     results = [r for r in run_probe(opened, inventory, {}) if r.family == "ltx25"]
-    built = {i["intent"]["cell"]: i for i in build_intents(opened, results, inventory, source_dir=tmp_path)}
+    built = {
+        i["intent"]["cell"]: i
+        for i in build_intents(opened, results, inventory, source_dir=tmp_path)
+    }
 
     assert {c for c, i in built.items() if "job" in i and "refusal" not in i} >= {
         "ltx25.i2v",

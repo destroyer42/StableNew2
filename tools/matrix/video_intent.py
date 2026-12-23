@@ -79,7 +79,9 @@ def compile_video_cell(
         "kind": VIDEO_KIND,
         "workflow_id": cell.workflow_id,
     }
-    if cell.feature in NO_INTENT and not (cell.feature == "audio" and cell.workflow_id in OWN_SOUND):
+    if cell.feature in NO_INTENT and not (
+        cell.feature == "audio" and cell.workflow_id in OWN_SOUND
+    ):
         return {"intent": intent, "needs_intent": NO_INTENT[cell.feature]}
     try:
         (workflow,) = product.video_workflows([cell.workflow_id])
