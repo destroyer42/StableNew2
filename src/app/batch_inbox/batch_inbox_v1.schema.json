@@ -86,7 +86,7 @@
     "prompt": {"type": "string", "minLength": 1, "maxLength": 4000},
     "negative_prompt": {"type": "string", "maxLength": 2000},
     "choice": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$"},
-    "outpaint_side": {"type": "integer", "minimum": 0, "maximum": 1024, "multipleOf": 8},
+    "outpaint_side": {"type": "integer", "minimum": 0, "maximum": 2048, "multipleOf": 8},
     "eval_suite_run": {
       "type": "object",
       "additionalProperties": false,
@@ -217,7 +217,7 @@
             "modality": {"enum": ["canny", "depth", "openpose"]},
             "model": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^/\\\\]+$"},
             "map": {"$ref": "#/$defs/path"},
-            "weight": {"type": "number", "minimum": 0.05, "maximum": 2},
+            "weight": {"type": "number", "minimum": 0, "maximum": 2},
             "guidance_start": {"type": "number", "minimum": 0, "maximum": 1},
             "guidance_end": {"type": "number", "minimum": 0, "maximum": 1}
           }

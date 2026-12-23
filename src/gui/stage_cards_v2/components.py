@@ -14,6 +14,7 @@ from src.gui.theme_v2 import (
     SURFACE_FRAME_STYLE,
 )
 from src.gui.view_contracts.pipeline_layout_contract import get_two_pair_form_column_specs
+from src.utils import shared_ranges as ranges
 
 
 class LabeledSlider(ttk.Frame):
@@ -242,14 +243,14 @@ class SeedSection(ttk.Frame):
         """Generate and display a random seed that can be saved for subsequent runs."""
         import random
 
-        new_seed = random.randint(0, 2**32 - 1)
+        new_seed = random.randint(0, ranges.MAX_IMAGE_SEED)
         self.seed_var.set(str(new_seed))
 
     def _on_randomize_subseed(self) -> None:
         """Generate random subseed."""
         import random
 
-        new_subseed = random.randint(0, 2**32 - 1)
+        new_subseed = random.randint(0, ranges.MAX_IMAGE_SEED)
         self.subseed_var.set(str(new_subseed))
 
     def _on_randomize_subseed_strength(self) -> None:

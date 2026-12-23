@@ -32,13 +32,14 @@ from src.image_backends.comfy_sdxl_prompts import SdxlPrompts, resolve_sdxl_prom
 from src.image_backends.forge_klein_profile import KleinProfileError
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
 from src.pipeline.config_contract_v26 import extract_adaptive_refinement_intent
+from src.utils import shared_ranges as ranges
 
 SDXL_COMFY_GRAPH_ID = "sdxl_t2i"
 SDXL_COMFY_GRAPH_VERSION = "1.0.0"
 SWITCH_HINT = "switch the Image backend to Forge in Settings"
 MAX_SEED = 2**32 - 1
 MIN_SIDE, MAX_SIDE, SIDE_STEP = 64, 4096, 8
-MAX_STEPS = 150
+MAX_STEPS = ranges.MAX_STEPS
 MAX_CLIP_SKIP = 12
 MAX_LORAS = 8
 
