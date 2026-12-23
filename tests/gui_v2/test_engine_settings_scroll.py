@@ -90,7 +90,9 @@ def test_at_height_700_everything_can_be_reached_and_nothing_overlaps(tk_root, t
     try:
         before = dialog.collect_values()
         parts = _parts(dialog)
-        assert {"Video runtime (ComfyUI)", "Use managed install", "Clear launch command"} <= set(parts)
+        assert {"Video runtime (ComfyUI)", "Use managed install", "Clear launch command"} <= set(
+            parts
+        )
         assert {"Review reasons and lanes…", "Mac pilot…", *_PINNED} <= set(parts)
         for name, widget in parts.items():
             frame = _scroll_frame(widget)
@@ -144,7 +146,9 @@ def test_focus_video_runtime_scrolls_its_section_into_view(tk_root, tmp_path) ->
 
 
 @pytest.mark.parametrize("area_height", [700, 1400])
-def test_window_is_never_taller_than_the_usable_screen(tk_root, tmp_path, monkeypatch, area_height) -> None:
+def test_window_is_never_taller_than_the_usable_screen(
+    tk_root, tmp_path, monkeypatch, area_height
+) -> None:
     monkeypatch.setattr("src.gui.screen_fit.work_area", lambda _w: (0, 0, 1280, area_height))
     window, dialog = _open(tk_root, tmp_path, 400)
     try:
