@@ -453,7 +453,11 @@ class ReviewGatewayDialog:
         )
         self._vars["refusals"].set(f"Recent refusals: {refusals}" if refusals else "")
         expired = {device.device_id for device in status.devices if _expired(device, status)}
-        notes = (_EXPIRED_NOTE if expired else "", _unknown_phone_text(status), _grants_text(status))
+        notes = (
+            _EXPIRED_NOTE if expired else "",
+            _unknown_phone_text(status),
+            _grants_text(status),
+        )
         self._vars["grants"].set(" ".join(note for note in notes if note))
         if status.pairing_code:
             self._vars["code"].set(
@@ -491,9 +495,7 @@ class ReviewGatewayDialog:
                 devices.insert("", "end", iid=device.device_id, values=values)
 
 
-_EXPIRED_NOTE = (
-    f"A phone marked Expired was not used for {PHONE_IDLE_LIMIT.days} days. Create a pairing code to pair it again."
-)
+_EXPIRED_NOTE = f"A phone marked Expired was not used for {PHONE_IDLE_LIMIT.days} days. Create a pairing code to pair it again."
 
 
 def _expired(device: Device, status: SyncStatus) -> bool:
