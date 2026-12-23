@@ -25,7 +25,13 @@ from typing import Any
 from tools.acceptance import inbox_batch
 from tools.matrix import jsonl
 from tools.matrix import state as st
-from tools.matrix.intent import EDIT_FEATURES, SEED, edit_blocks, write_edit_pictures, write_source_picture
+from tools.matrix.intent import (
+    EDIT_FEATURES,
+    SEED,
+    edit_blocks,
+    write_edit_pictures,
+    write_source_picture,
+)
 from tools.matrix.video_intent import VIDEO_KIND, video_check_intent, video_inbox_intent
 
 CREATED_BY = "tools.matrix"
@@ -339,7 +345,9 @@ def run_plan(
             label=f"matrix {family} {tier}"[:120],
             reason=STANDING_REASON,
             created_by=CREATED_BY,
-            intents=[inbox_intent(m["compiled"], recipes.get(family), source, pictures) for m in members],
+            intents=[
+                inbox_intent(m["compiled"], recipes.get(family), source, pictures) for m in members
+            ],
             review={"kind": "rating", "sitting": "scores"} if capability else {"kind": "outputs"},
             plan_digest="sha256:" + digest,
             capability=capability,

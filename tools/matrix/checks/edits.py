@@ -186,4 +186,6 @@ def controlnet_recorded(output: Any, intent: Mapping[str, Any], ctx: Context) ->
         problems.append("no model name sent to Forge is recorded")
     if problems:
         return fail(name, f"read from {where}: " + "; ".join(problems))
-    return ok(name, f"{unit['modality']} unit {unit['unit_model']} at {unit['weight']}, read from {where}")
+    return ok(
+        name, f"{unit['modality']} unit {unit['unit_model']} at {unit['weight']}, read from {where}"
+    )
