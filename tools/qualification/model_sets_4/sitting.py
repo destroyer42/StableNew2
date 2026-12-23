@@ -88,11 +88,9 @@ def crop_box(first: np.ndarray, second: np.ndarray) -> tuple[int, int, int, int]
     difference = np.abs(first - second).sum(axis=2)
     height, width = difference.shape
     best = max(
-        (
-            (int(difference[y : y + CROP, x : x + CROP].sum()), -y, -x)
-            for y in range(0, max(1, height - CROP + 1), CROP // 4)
-            for x in range(0, max(1, width - CROP + 1), CROP // 4)
-        )
+        (int(difference[y : y + CROP, x : x + CROP].sum()), -y, -x)
+        for y in range(0, max(1, height - CROP + 1), CROP // 4)
+        for x in range(0, max(1, width - CROP + 1), CROP // 4)
     )
     y, x = -best[1], -best[2]
     return x, y, min(width, x + CROP), min(height, y + CROP)
@@ -118,7 +116,10 @@ def grid_measure(path: Path, period: int = 16) -> float:
 
     pixels = _pixels(path).mean(axis=2)
     worst = 0.0
-    for steps in (np.abs(np.diff(pixels, axis=0)).mean(axis=1), np.abs(np.diff(pixels, axis=1)).mean(axis=0)):
+    for steps in (
+        np.abs(np.diff(pixels, axis=0)).mean(axis=1),
+        np.abs(np.diff(pixels, axis=1)).mean(axis=0),
+    ):
         folded = np.array([steps[phase::period].mean() for phase in range(period)])
         middle = float(np.median(folded))
         if middle > 0:
@@ -130,7 +131,9 @@ def _done(results: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
     return {r["clip_id"]: r for r in results["rows"] if r["status"] == "completed"}
 
 
-def outputs_by_case(plan: Mapping[str, Any], results: Mapping[str, Any]) -> dict[str, dict[str, Path]]:
+def outputs_by_case(
+    plan: Mapping[str, Any], results: Mapping[str, Any]
+) -> dict[str, dict[str, Path]]:
     """``{case: {arm: picture or clip}}`` of what finished."""
 
     done = _done(results)
@@ -262,13 +265,17 @@ def measure(
     found: dict[str, Any] = {"times": times}
     made = outputs_by_case(plan, results)
     if plan["test"] == plan_mod.CONTROL:
-        pictures = {f"{case}:{arm}": path for case, arms in made.items() for arm, path in arms.items()}
+        pictures = {
+            f"{case}:{arm}": path for case, arms in made.items() for arm, path in arms.items()
+        }
         references = {
             name: reference_points(plan_mod.case_of(plan, name.split(":")[0])) for name in pictures
         }
         scored = score(pictures, references) if pictures else {}
         found["pose"] = {
-            arm: _mean([row["pck"] or 0.0 for name, row in scored.items() if name.endswith(f":{arm}")])
+            arm: _mean(
+                [row["pck"] or 0.0 for name, row in scored.items() if name.endswith(f":{arm}")]
+            )
             for arm, _strength in plan_mod.arms_of(plan)
         }
         found["pose_rows"] = scored
@@ -285,12 +292,16 @@ def _mean(values: Sequence[float]) -> float | None:
     return round(sum(values) / len(values), 3) if values else None
 
 
-def read_answers(plan: Mapping[str, Any], sitting_dir: Path, keys_dir: Path) -> list[dict[str, Any]]:
+def read_answers(
+    plan: Mapping[str, Any], sitting_dir: Path, keys_dir: Path
+) -> list[dict[str, Any]]:
     """The fully answered items: ``{"case", "arms", values...}``."""
 
     key = json.loads((keys_dir / "key.json").read_text(encoding="utf-8"))["key"]
     path = sitting_dir / "answers" / f"{task_id(plan['test'])}.json"
-    answers = json.loads(path.read_text(encoding="utf-8")).get("answers", []) if path.is_file() else []
+    answers = (
+        json.loads(path.read_text(encoding="utf-8")).get("answers", []) if path.is_file() else []
+    )
     wanted = [ident for ident, _, _ in CRITERIA[plan["test"]]]
     return [
         {**key[answer["item_id"]], **{ident: answer["values"][ident] for ident in wanted}}
@@ -331,7 +342,9 @@ def score_answers(
                         and fast / slow <= rule["max_time_ratio"]
                     )
         return {"answered": len(answers), "better": tally, "faults": faults, "passes": passes}
-    by_arm: dict[str, list[Mapping[str, Any]]] = {arm: [] for arm, _strength in plan_mod.arms_of(plan)}
+    by_arm: dict[str, list[Mapping[str, Any]]] = {
+        arm: [] for arm, _strength in plan_mod.arms_of(plan)
+    }
     for answer in answers:
         by_arm[answer["arms"]["A"]].append(answer)
     complete = all(len(found) == total for found in by_arm.values())
@@ -351,7 +364,8 @@ def score_answers(
     if complete:
         new_cell, old_cell = cells[plan_mod.WITH_ORBIT], cells[plan_mod.PLAIN]
         ahead = new_cell["circles"] > old_cell["circles"] or (
-            new_cell["circles"] == old_cell["circles"] and new_cell["overall"] >= old_cell["overall"]
+            new_cell["circles"] == old_cell["circles"]
+            and new_cell["overall"] >= old_cell["overall"]
         )
         passes = (
             new_cell["circles"] == total
@@ -371,7 +385,9 @@ def _control_verdict(
 ) -> dict[str, Any]:
     rule = plan["rule"]
     base = look[plan_mod.NO_CONTROL]
-    found: dict[str, dict[str, Any]] = {plan_mod.NO_CONTROL: {"pose": pose[plan_mod.NO_CONTROL], "look": base}}
+    found: dict[str, dict[str, Any]] = {
+        plan_mod.NO_CONTROL: {"pose": pose[plan_mod.NO_CONTROL], "look": base}
+    }
     near = []
     for arm, _strength in plan_mod.arms_of(plan)[1:]:
         cell: dict[str, Any] = {"pose": pose[arm], "look": look[arm], "passes": None}

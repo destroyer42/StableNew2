@@ -92,7 +92,8 @@ def _only(graph: dict, kind: str) -> tuple[str, dict]:
 
 
 @pytest.mark.parametrize(
-    ("test", "jobs", "arms"), [("vae", 8, 1), ("lightning", 16, 2), ("control", 24, 3), ("orbit", 8, 2)]
+    ("test", "jobs", "arms"),
+    [("vae", 8, 1), ("lightning", 16, 2), ("control", 24, 3), ("orbit", 8, 2)],
 )
 def test_each_plan_has_its_jobs_its_rule_and_one_seed_per_case(plans, test, jobs, arms) -> None:
     plan = plans[test]
@@ -243,7 +244,10 @@ class _Client:
         count = self.plan.get("frames", 1)
         images = [{"filename": f"{n}.png"} for n in range(count)]
         nodes = graphs_mod.save_nodes(self.plan, graph).values()
-        return {"status": {"status_str": "success"}, "outputs": {n: {"images": images} for n in nodes}}
+        return {
+            "status": {"status_str": "success"},
+            "outputs": {n: {"images": images} for n in nodes},
+        }
 
     def download_view(self, _name, target, **_):
         if "frames" in self.plan:
@@ -330,7 +334,9 @@ def test_the_canary_makes_the_first_case_only(plans, tmp_path: Path, monkeypatch
 def test_changed_input_pictures_are_refused(plans, tmp_path: Path) -> None:
     cases = [{**plans["control"]["cases"][0], "sha256": "0" * 64}]
     with pytest.raises(run_mod.TrialRefused):
-        run_mod.prepare_inputs({**plans["control"], "cases": cases}, run_mod.Layout(tmp_path / "run"))
+        run_mod.prepare_inputs(
+            {**plans["control"], "cases": cases}, run_mod.Layout(tmp_path / "run")
+        )
 
 
 # --------------------------------------------------------------------------- sitting and score
@@ -363,7 +369,9 @@ def _results(plan: dict, folder: Path) -> dict:
     return {"rows": rows}
 
 
-@pytest.mark.parametrize(("test", "items"), [("vae", 8), ("lightning", 8), ("control", 24), ("orbit", 8)])
+@pytest.mark.parametrize(
+    ("test", "items"), [("vae", 8), ("lightning", 8), ("control", 24), ("orbit", 8)]
+)
 def test_the_sitting_is_blind_and_is_read_back(plans, tmp_path: Path, test, items) -> None:
     plan = plans[test]
     layout = run_mod.Layout(tmp_path / "run")
@@ -376,7 +384,9 @@ def test_the_sitting_is_blind_and_is_read_back(plans, tmp_path: Path, test, item
     assert (made["items"], made["missing"]) == (items, 0)
     spec = json.loads((sitting / "rating_set.json").read_text(encoding="utf-8"))
     names = [str(p.relative_to(sitting)) for p in sitting.rglob("*")]
-    assert not [n for n in names if "key" in n or any(arm in n for arm in ("stock", "light8", "control0"))]
+    assert not [
+        n for n in names if "key" in n or any(arm in n for arm in ("stock", "light8", "control0"))
+    ]
     key = json.loads((keys / "key.json").read_text(encoding="utf-8"))["key"]
     if test in ("vae", "lightning"):
         assert len({arms["arms"]["A"] for arms in key.values()}) == 2
@@ -444,7 +454,9 @@ def test_the_lightning_rule(plans) -> None:
 def test_the_control_rule_and_the_one_more_strength(plans) -> None:
     def verdict(pose: tuple[float, float], look: tuple[int, int]):
         by_arm = {"none": 4, "control065": look[0], "control100": look[1]}
-        answers = [{"arms": {"A": a}, "overall": str(v)} for a, v in by_arm.items() for _ in range(8)]
+        answers = [
+            {"arms": {"A": a}, "overall": str(v)} for a, v in by_arm.items() for _ in range(8)
+        ]
         measured = {"pose": {"none": 0.2, "control065": pose[0], "control100": pose[1]}}
         return sitting_mod.score_answers(plans["control"], answers, measured)
 
@@ -481,7 +493,9 @@ def test_the_pose_is_measured_against_the_plan(plans, tmp_path: Path) -> None:
         seen.update(references)
         return {name: {"pck": None if name == "c1:none" else 1.0} for name in pictures}
 
-    found = sitting_mod.measure(plans["control"], _results(plans["control"], tmp_path / "m"), score=score)
+    found = sitting_mod.measure(
+        plans["control"], _results(plans["control"], tmp_path / "m"), score=score
+    )
     assert found["pose"] == {"none": 0.875, "control065": 1.0, "control100": 1.0}
     assert seen["c3:none"][0][0][0] == 2
 
@@ -502,4 +516,7 @@ def test_the_commands_plan_refuse_and_score(tmp_path: Path, capsys, monkeypatch)
     assert cli.main(["run", *base, "--plan-digest", digest]) == cli.EXIT_REFUSED
     assert cli.main(["sitting", *base]) == cli.EXIT_REFUSED
     assert cli.main(["score", "--root", str(root)]) == cli.EXIT_REFUSED
-    assert cli.main(["check", "--models-root", str(tmp_path / "none"), "--test", "vae"]) == cli.EXIT_REFUSED
+    assert (
+        cli.main(["check", "--models-root", str(tmp_path / "none"), "--test", "vae"])
+        == cli.EXIT_REFUSED
+    )

@@ -306,7 +306,9 @@ def run_test(
     try:
         client = client_factory(runtime.start())
         info = client.get_object_info()
-        problems = {p for job in todo for p in graph_problems(graphs_mod.build_graph(plan, job), info)}
+        problems = {
+            p for job in todo for p in graph_problems(graphs_mod.build_graph(plan, job), info)
+        }
         if problems:
             raise RunStopped("the graphs do not match this ComfyUI: " + "; ".join(sorted(problems)))
         for job in (plan_mod.warmup_job(plan), *todo):
