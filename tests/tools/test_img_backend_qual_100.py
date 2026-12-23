@@ -48,6 +48,8 @@ from tools.qualification.img_backend_qual_100.spec import (
     spec_digest,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 
 @pytest.fixture
 def protocol():

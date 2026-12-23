@@ -344,7 +344,7 @@
       }
     },
     "section_body_motions": {
-      "description": "PHONE-MOTION PM-2: the PC's Motion Library clips the phone lists under Create > Movements (harvested ones and ones marked Good for motion driving), newest first, at most 100. id is the library asset id and sha256 the asset's own digest; name and label are what the operator called it. preview and poster are the SHA-256 of the looping preview video (at most 1 MiB) and the poster picture (at most 64 KiB) the PC uploaded to the gateway's motion media; an entry without them has none yet. total counts every clip that qualifies, truncated says fewer are listed. No path and no file name of the original.",
+      "description": "PHONE-MOTION PM-2: the PC's Motion Library clips the phone lists under Create > Movements (harvested ones and ones marked Good for motion driving), newest first, at most 100. id is the library asset id and sha256 the asset's own digest; name and label are what the operator called it. tags marks a clip drawn as a drag path or a mask (ttm-drag, ttm-mask) and is left out otherwise. preview and poster are the SHA-256 of the looping preview video (at most 1 MiB) and the poster picture (at most 64 KiB) the PC uploaded to the gateway's motion media; an entry without them has none yet. total counts every clip that qualifies, truncated says fewer are listed. No path and no file name of the original.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -412,6 +412,16 @@
               },
               "harvested": {
                 "type": "boolean"
+              },
+              "tags": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 2,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]{1,40}$"
+                }
               },
               "preview": {
                 "$ref": "#/$defs/sha256"

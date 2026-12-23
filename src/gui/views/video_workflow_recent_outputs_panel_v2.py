@@ -62,6 +62,7 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
         continue_in_storyboard: Callable[[RecentVideoOutput], None] | None = None,
         rerun_with_tweaks: Callable[[RecentVideoOutput], None] | None = None,
         continue_clip: Callable[[RecentVideoOutput], None] | None = None,
+        continue_clips: Callable[[Sequence[str]], None] | None = None,
         ask_library_details: Callable[[RecentVideoOutput], Mapping[str, Any] | None] | None = None,
         decode: Any = None,
         shown_var: tk.BooleanVar | None = None,
@@ -74,6 +75,7 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
         self._continue_in_storyboard = continue_in_storyboard
         self._rerun_with_tweaks = rerun_with_tweaks
         self._continue_clip = continue_clip
+        self._continue_clips = continue_clips
         self._runner: BackgroundWorkRunner | None = None
         self._previewed: str = ""
         self.status_var = tk.StringVar(value="")
@@ -95,6 +97,9 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
         self.continue_button = _MenuAction(
             self.more_menu, "Continue this clip", self._on_continue_clip
         )
+        self.continue_many_button = _MenuAction(
+            self.more_menu, "Continue the selected clips...", self._on_continue_clips
+        )
         self.rerun_button = _MenuAction(
             self.more_menu, "Re-run with tweaks…", self._on_rerun_with_tweaks
         )
@@ -114,7 +119,7 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
         tree_frame.grid(row=1, column=0, sticky="nsew", padx=(0, 8))
         tree_frame.columnconfigure(0, weight=1)
         self.tree = ttk.Treeview(
-            tree_frame, columns=_COLUMNS, show="headings", height=6, selectmode="browse"
+            tree_frame, columns=_COLUMNS, show="headings", height=6, selectmode="extended"
         )
         for column, heading, width in (
             ("completed", "Completed", 130),
@@ -129,6 +134,9 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
         self.tree.grid(row=0, column=0, sticky="nsew")
         scroll.grid(row=0, column=1, sticky="ns")
         self.tree.bind("<<TreeviewSelect>>", self._on_select)
+        self.tree.bind("<Control-a>", self._on_select_all)
+        self.tree.bind("<Shift-Up>", lambda _e: self._extend(-1))
+        self.tree.bind("<Shift-Down>", lambda _e: self._extend(1))
         self.tree.bind("<Double-Button-1>", lambda _e: self._on_open())
 
         # VID-UX-384: a tab-level Show media variable replaces this preview's own checkbox.
@@ -215,6 +223,7 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
                 if selected is not None and self._continue_clip is not None
                 else "disabled"
             )
+            self._render_continue_many()
             self.rerun_button.configure(
                 state="normal"
                 if selected is not None and self._rerun_with_tweaks is not None
@@ -253,7 +262,7 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
                     ),
                 )
         selected = self.session.selected_job_id
-        if selected and self.tree.exists(selected) and self.tree.selection() != (selected,):
+        if selected and self.tree.exists(selected) and selected not in self.tree.selection():
             self.tree.selection_set(selected)
 
     # ------------------------------------------------------------------ actions
@@ -272,8 +281,30 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
 
     def _on_select(self, _event: Any = None) -> None:
         chosen = self.tree.selection()
-        if chosen and chosen[0] != self.session.selected_job_id:
+        self._render_continue_many()
+        # With several rows selected, the clip shown stays while it is one of them.
+        if chosen and self.session.selected_job_id not in chosen:
             self.session.select(chosen[0])
+
+    def _render_continue_many(self) -> None:
+        several = len(self.tree.selection()) > 1 and self._continue_clips is not None
+        self.continue_many_button.configure(state="normal" if several else "disabled")
+
+    def _on_select_all(self, _event: Any = None) -> str:
+        self.tree.selection_set(self.tree.get_children())
+        return "break"
+
+    def _extend(self, step: int) -> str:
+        """Shift with an arrow key adds the next row to the selection."""
+
+        rows = self.tree.get_children()
+        current = self.tree.focus() or next(iter(self.tree.selection()), "")
+        index = rows.index(current) + step if current in rows else 0
+        if 0 <= index < len(rows):
+            self.tree.selection_add(rows[index])
+            self.tree.focus(rows[index])
+            self.tree.see(rows[index])
+        return "break"
 
     def _on_play(self) -> None:
         """Play the selected clip in the app's own viewer window."""
@@ -311,6 +342,13 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
             self._continue_clip(output)
         except (RuntimeError, OSError, ValueError) as exc:
             self.status_var.set(f"Continue this clip failed: {exc}")
+
+    def _on_continue_clips(self) -> None:
+        """Open the plan for continuing every selected clip (nothing is queued here)."""
+
+        chosen = self.tree.selection()
+        if len(chosen) > 1 and self._continue_clips is not None:
+            self._continue_clips(chosen)
 
     def _on_rerun_with_tweaks(self) -> None:
         """Open the selected clip's job in the form to change and queue again (nothing is queued here)."""

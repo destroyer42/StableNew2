@@ -14,6 +14,8 @@ from tools.qualification.system840.arms import STAGE_CANARY
 from tools.qualification.system840.ledger import load_ledger
 from tools.qualification.system840.statuses import EvidenceKind, Status
 
+pytestmark = pytest.mark.tool_nightly
+
 LEDGER = load_ledger()
 
 

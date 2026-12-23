@@ -21,6 +21,8 @@ from tools.qualification.vl220 import eval2
 from tools.qualification.vl220.contract import ContractViolation, digest
 from tools.qualification.vl242 import analysis, gates, plan, report, stats
 
+pytestmark = pytest.mark.tool_nightly
+
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE = REPO / "tools" / "qualification" / "vl242"
 CONTRACT_DOC = REPO / plan.CONTRACT_DOCUMENT

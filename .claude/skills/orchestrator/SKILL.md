@@ -65,9 +65,10 @@ marked `rob`, `waits` or `held`, or anything under "Ask Rob first".
   briefs of the next ones to `~/qual/tmp/briefs/`, so his next message starts them all.
 - Start no new package once weekly use reaches 85% (`AGENTS.md` section 7).
 - A package session may commit, push and open a pull request. It never merges, deploys or edits `docs/roadmap/`.
-- Every brief carries these lines (owner, 2026-12-17): "Stop line: 200,000 tokens, checked as soon as reading is done; with
-  building left, commit, write a hand-over note and report." "Push, report and end your turn; don't watch CI." And a short
-  read list with `path:line` ranges, never whole documents. 200k is the only figure, for every package session.
+- Every brief carries these lines (owner, 2026-12-22): "At about 180,000 tokens commit and write a progress note (done, left,
+  failing test, next step). The session compacts by itself near 204,000: read the note, carry on and finish." "Push, report and
+  end your turn; don't watch CI." And a short read list with `path:line` ranges, never whole documents. There is no hand-over at
+  200,000 any more; a new session takes over only after a second compaction, or when what is left is really a separate job.
 - Send no follow-up to a package session past 120k tokens (`get_usage` with its id). Start a fresh session from a hand-over
   note instead.
 - If the app refuses to start a session, or you have no session tools, write the brief to a file under `~/qual/tmp/` and tell

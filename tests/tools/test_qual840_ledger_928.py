@@ -17,6 +17,8 @@ from tools.operator_journey.workspace import REPO_ROOT
 from tools.qualification.system840.ledger import Ledger, applicable_physical, load_ledger
 from tools.qualification.system840.statuses import Status
 
+pytestmark = pytest.mark.tool_nightly
+
 
 @pytest.fixture(scope="module")
 def ledger() -> Ledger:

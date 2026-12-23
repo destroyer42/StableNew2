@@ -23,6 +23,8 @@ from tools.qualification.bernini_trial import run as run_mod
 from tools.qualification.bernini_trial import sittings as sittings_mod
 from tools.qualification.ident_screen.run import Sampler
 
+pytestmark = pytest.mark.tool_nightly
+
 CASES = ("kaladin_full", "jasnah_portrait", "adolin_half", "staff_bearer")
 
 

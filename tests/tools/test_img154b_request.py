@@ -17,6 +17,8 @@ import pytest
 from tools.qualification.img154 import manifest as mf
 from tools.qualification.img154b import request as rq
 
+pytestmark = pytest.mark.tool_nightly
+
 #: The frozen intent digest of PR-IMG-MODELS-154A. The 154B reconciliation changed an ENCODING, never a sampling value.
 FROZEN_INTENT_DIGEST_154A = "03edcf1c1b99e7a57a711e481271c354051da32db7a9bba2c68ecf6ea105522a"
 

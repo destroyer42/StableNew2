@@ -54,6 +54,7 @@ from src.image_backends.forge_flux1_profile import (
 )
 from src.image_backends.forge_klein_lora import (
     FLUX1_RULE,
+    KLEIN_4B_RULE,
     ZIMAGE_TURBO_RULE,
     LoraResolver,
     RegistryLoraResolver,
@@ -200,6 +201,8 @@ def _typed_lora_refusal(
         rule, pins = qwen_lora_rule(profile), frozenset[str]()
     elif isinstance(profile, Ideogram4Profile) and profile.max_loras:
         rule, pins = IDEOGRAM4_RULE, frozenset[str]()
+    elif isinstance(profile, KleinComfyProfile) and profile.max_loras:
+        rule, pins = KLEIN_4B_RULE, frozenset[str]()
     else:
         return None
     tags, malformed = extract_lora_tags(text)
@@ -260,6 +263,8 @@ def profile_prompt_refusal(
     if isinstance(profile, Ideogram46Profile):
         return "Ideogram 4.6 takes no LoRA tags in its prompt" if "<lora:" in text.lower() else None
     if isinstance(profile, KleinComfyProfile):
+        if profile.max_loras:
+            return _typed_lora_refusal(profile, text, lora_resolver)
         return (
             f"{profile.display_name} takes no LoRA tags in its prompt"
             if "<lora:" in text.lower()

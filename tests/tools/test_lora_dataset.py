@@ -15,6 +15,8 @@ from src.characters.dataset.plan import PlanRefused, build_plan, check_caption
 from tools.qualification.ident_score.score import Face
 from tools.qualification.lora_dataset import __main__ as cli
 
+pytestmark = pytest.mark.tool_nightly
+
 YAWS = {"front": 0.0, "three_quarter": 35.0, "side": 70.0}
 
 

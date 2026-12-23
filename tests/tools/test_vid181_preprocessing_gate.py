@@ -16,6 +16,8 @@ from tools.qualification.vid160c.pose_asset import sample_indices
 from tools.qualification.vid170.graph import CharacterizationSpec, build_characterization_graph
 from tools.qualification.vid181 import provenance as prov
 
+pytestmark = pytest.mark.tool_nightly
+
 # --- pinned upstream identity / frozen model names ----------------------------------------------
 
 

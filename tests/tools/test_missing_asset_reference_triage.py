@@ -19,6 +19,8 @@ import pytest
 import tools.missing_asset_reference_triage as triage
 from src.assets import AssetRegistry
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def _write_json(path: Path, payload) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)

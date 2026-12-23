@@ -43,6 +43,8 @@ from tools.qualification.adetailer_study.study import (
     sha256_text,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 CHECKPOINT = "sdxl.safetensors"
 SIZE = (96, 96)
 

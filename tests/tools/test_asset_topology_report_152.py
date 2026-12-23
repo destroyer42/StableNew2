@@ -10,6 +10,8 @@ import pytest
 from tests.assets import topology_fixtures_152 as fx
 from tools import asset_topology_report as cli
 
+pytestmark = pytest.mark.tool_nightly
+
 
 @pytest.fixture
 def tree(tmp_path: Path) -> Path:

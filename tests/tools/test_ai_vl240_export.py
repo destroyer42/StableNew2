@@ -24,6 +24,8 @@ from tools.qualification.vl240 import __main__ as cli
 from tools.qualification.vl240 import contract, export, sources
 from tools.qualification.vl240.contract import Refused
 
+pytestmark = pytest.mark.tool_nightly
+
 PROMPT_SENTINEL = "zz sentinel prompt words zz"
 NAME_SENTINEL = "zzsentinelname"
 NOTE_SENTINEL = "zz sentinel note zz"

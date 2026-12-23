@@ -16,6 +16,8 @@ sys.path.insert(0, str(SCRIPT.parent))
 
 import check_pr_evidence as ev  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 
 BASE_EVIDENCE = {

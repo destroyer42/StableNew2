@@ -12,6 +12,8 @@ import pytest
 
 from tools.acceptance import image_model_smoke as smoke
 
+pytestmark = pytest.mark.tool_nightly
+
 SDXL_ROW = {
     "name": "realvisxl",
     "file": "realvisxl.safetensors",

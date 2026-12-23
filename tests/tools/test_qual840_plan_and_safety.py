@@ -13,6 +13,8 @@ from tools.qualification.system840 import plan as plan_mod
 from tools.qualification.system840.arms import STAGE_CANARY, execution_order, get_arm, lane_class
 from tools.qualification.system840.ledger import Ledger, load_ledger
 
+pytestmark = pytest.mark.tool_nightly
+
 LEDGER = load_ledger()
 
 

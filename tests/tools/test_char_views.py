@@ -9,6 +9,8 @@ from PIL import Image
 from tools.qualification.char_views import clips, stills
 from tools.qualification.char_views import plan as plan_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 PLAN = plan_mod.load_plan()
 
 

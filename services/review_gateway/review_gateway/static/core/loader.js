@@ -30,6 +30,7 @@ const WAKING = new Set([
   "form:apply",
   "form:applied",
   "follow:open",
+  "upload:wanted",
 ]);
 // What "the Needs you strip" and the like are filled from is the start-up answer, so they never pull code in.
 const PASSIVE = new Set(["home.prepare"]);

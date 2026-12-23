@@ -20,7 +20,7 @@ from __future__ import annotations
 import ast
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -206,11 +206,21 @@ def skipped_tests(changed: Iterable[str], active: Iterable[str], *, root: Path =
     changed = sorted(changed)
     if not changed or run_all_reason(changed):
         return []
+    graph = _Graph(root, ())
+    harness = sorted(t for t in active if not _always_runs(t) and graph.is_harness_test(t))
+    return unreached(changed, harness, root=root)
+
+
+def unreached(changed: Iterable[str], tests: Sequence[str], *, root: Path = ROOT) -> list[str]:
+    """The files of ``tests`` that no path in ``changed`` reaches; empty when the graph cannot tell."""
+
+    changed = sorted(changed)
+    if not changed:
+        return []
     sources = [
         p for p in changed if p.endswith(".py") and p.split("/")[0] in affected_tests.SOURCE_TREES
     ]
     graph = _Graph(root, sources)
-    tests = sorted(t for t in active if not _always_runs(t) and graph.is_harness_test(t))
     closures = {test: graph.closure(test) for test in tests}
     reachable = set().union(*closures.values())
     touched = set(changed)

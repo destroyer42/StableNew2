@@ -18,6 +18,8 @@ from src.controller.video_workflow_controller import VideoWorkflowController
 from src.video.video_eval_suite import SUITE_SCHEMA
 from tools.acceptance import eval_suite_acceptance as headless
 
+pytestmark = pytest.mark.tool_nightly
+
 TI2V_ID = "wan22_ti2v_5b_i2v_v1"
 CLEAN_RESOURCE_ERROR = "Workflow 'x' is not resource-ready: only 15.5 GB of system RAM is available"
 DEVICE_LOSS_ERROR = "CUDA error: device lost during sampling"

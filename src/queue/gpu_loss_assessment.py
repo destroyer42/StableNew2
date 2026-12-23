@@ -11,7 +11,8 @@ Safety properties, each covered by tests:
 
 * A failure signature is a *suspicion* that gates the host probe. It never confirms a loss on its own; only
   ``DEVICE_LOST`` host evidence does. A healthy WebUI response is irrelevant to this decision.
-* An unobtainable probe is ``EVIDENCE_UNAVAILABLE``, never confirmation.
+* An unobtainable probe is ``EVIDENCE_UNAVAILABLE``, never confirmation. After a device-level fault it is no
+  all-clear either: ``unanswered_fault`` holds GPU work until the probe answers.
 * An allocation failure (out of memory) proves the driver answered, so it never gates the host probe.
 """
 
@@ -96,6 +97,17 @@ class GpuLossAssessment:
     @property
     def confirmed(self) -> bool:
         return self.evidence_class is GpuLossEvidenceClass.CONFIRMED_DEVICE_LOSS
+
+    @property
+    def unanswered_fault(self) -> bool:
+        """A device-level fault whose host probe exists on this PC but gave no answer."""
+
+        return (
+            self.evidence_class is GpuLossEvidenceClass.EVIDENCE_UNAVAILABLE
+            and self.facts.fault is AcceleratorFault.DEVICE_FAULT
+            and self.host is not None
+            and self.host.probe_exists
+        )
 
     def to_dict(self) -> dict[str, Any]:
         facts = self.facts

@@ -25,6 +25,8 @@ from tools.qualification.ai111.execution_evidence import (
 from tools.qualification.ai111.lfm3_contract import record_problems
 from tools.qualification.ai111.ownership import OwnershipPolicy
 
+pytestmark = pytest.mark.tool_nightly
+
 SPEC = select_contract("lfm3-v1")
 ARM = SPEC.document["arms"][1]["arm_id"]
 MEMBER = "llama-completion.exe"

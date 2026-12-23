@@ -21,6 +21,8 @@ import census_weights  # noqa: E402
 import run_collection_gate as gate  # noqa: E402
 import run_sharded_census as local  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 
 def _touch(root: Path, rel: str) -> None:
     path = root / rel

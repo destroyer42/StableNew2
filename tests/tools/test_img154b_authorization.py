@@ -19,6 +19,8 @@ from tools.qualification.img154b import cli
 from tools.qualification.img154b import physical as ph
 from tools.qualification.img154b import request as rq
 
+pytestmark = pytest.mark.tool_nightly
+
 CODE = au.CodeRevision("clean", "a" * 40, "b" * 64)
 NOW = "2026-01-01T12:00:00+00:00"
 PASSPHRASE = "owner chosen long passphrase"

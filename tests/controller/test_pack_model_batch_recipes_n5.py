@@ -54,7 +54,7 @@ def harness(tmp_path: Path, profiles: GenerationProfileService) -> Harness:
 
 def _plan(harness: Harness, *, use_recipes: bool = True, pack_config: dict | None = None):
     request = batch.BatchRequest("recipes", ("castles",), MODELS, use_recipes=use_recipes)
-    resolved = recipes.resolve_recipes(harness.base.recipe_context, MODELS) if use_recipes else {}
+    resolved = recipes.resolve_recipes(harness.base.recipe_context, MODELS)
     sources = harness.sources("castles")
     if pack_config is not None:
         sources = [replace(source, pack_config=pack_config) for source in sources]
@@ -70,40 +70,63 @@ def _record(plan: batch.BatchPlan, model: str) -> Any:
     return record
 
 
-def test_a_model_with_a_saved_recipe_uses_it_and_a_model_without_one_uses_the_pipeline_settings(
-    harness: Harness,
+def _settings(record: Any) -> tuple[str, int, float]:
+    return record.sampler_name, record.steps, record.cfg_scale
+
+
+PIPELINE = BASE_PACK_CONFIG["txt2img"]
+FROM_PIPELINE = (PIPELINE["sampler_name"], PIPELINE["steps"], PIPELINE["cfg_scale"])
+SAVED = (RECIPE["sampler_name"], RECIPE["steps"], RECIPE["cfg_scale"])
+SD15_OWN = ("Euler a", 25, 7.0)
+
+
+@pytest.mark.parametrize("override", [False, True])
+@pytest.mark.parametrize("use_recipes", [False, True])
+def test_every_box_combination_keeps_sdxl_settings_off_other_families(
+    harness: Harness, override: bool, use_recipes: bool
 ):
-    plan = _plan(harness)
+    pack_txt2img = {**copy.deepcopy(PIPELINE), "steps": 12, "subseed_strength": 0.5}
+    if override:
+        current = copy.deepcopy(BASE_PACK_CONFIG)
+        current["txt2img"]["steps"] = 33
+        harness.base = replace(
+            harness.base,
+            draft_config=replace(
+                harness.base.draft_config, stage_overrides=build_stage_overrides(current)
+            ),
+        )
 
-    with_recipe = _record(plan, SDXL_MODEL)
-    assert (with_recipe.sampler_name, with_recipe.steps, with_recipe.cfg_scale) == (
-        "Euler a",
-        40,
-        5.5,
-    )
-    without = _record(plan, SD15_MODEL)
-    pipeline = BASE_PACK_CONFIG["txt2img"]
-    assert (without.sampler_name, without.steps, without.cfg_scale) == (
-        pipeline["sampler_name"],
-        pipeline["steps"],
-        pipeline["cfg_scale"],
-    )
+    plan = _plan(harness, use_recipes=use_recipes, pack_config={"txt2img": pack_txt2img})
 
-    text = "\n".join(plan.summary_lines())
-    assert "Settings per model" in text
-    assert f"{SDXL_MODEL}: recipe Custom: Batch fav (sampler Euler a, steps 40, CFG 5.5)" in text
-    assert f"{SD15_MODEL}: Pipeline tab settings (no saved recipe)" in text
+    other = _record(plan, SD15_MODEL)
+    assert _settings(other) == SD15_OWN
+    assert (other.width, other.height) == (512, 512)
+    assert not other.workload.config["subseed_strength"]
+    sdxl = _record(plan, SDXL_MODEL)
+    if override:
+        assert sdxl.steps == 33
+    elif use_recipes:
+        assert _settings(sdxl) == SAVED  # the recipe also beats the pack's saved settings
+    else:
+        assert sdxl.steps == 12
 
 
-def test_the_owner_can_use_the_pipeline_settings_for_every_model(harness: Harness):
+def test_the_summary_says_where_each_models_settings_come_from(harness: Harness):
+    text = "\n".join(_plan(harness).summary_lines())
+
+    assert f"  {SDXL_MODEL}: recipe Custom: Batch fav: sampler Euler a, " in text
+    assert "40 steps, CFG 5.5" in text
+    assert "25 steps, CFG 7, 512x512" in text
+    assert "Saved recipes are off" not in text
+    off = "\n".join(_plan(harness, use_recipes=False).summary_lines())
+    assert f"  {SDXL_MODEL}: each pack's saved settings, else the Pipeline tab's: " in off
+    assert "Saved recipes are off for ordinary SDXL models." in off
+
+
+def test_saved_recipes_off_leaves_sdxl_as_add_to_job(harness: Harness):
     plan = _plan(harness, use_recipes=False)
 
-    for model in MODELS:
-        assert _record(plan, model).steps == BASE_PACK_CONFIG["txt2img"]["steps"]
-    assert plan.recipes == {}
-    assert "the Pipeline tab's settings for every model (saved recipes off)" in "\n".join(
-        plan.summary_lines()
-    )
+    assert _settings(_record(plan, SDXL_MODEL)) == FROM_PIPELINE
     for record in batch.stamp_batch(plan, "b-1"):
         identity = batch.batch_identity(record)
         assert identity["settings"] == "pipeline_tab"
@@ -119,22 +142,13 @@ def test_the_batch_provenance_records_which_recipe_each_cell_used(harness: Harne
 
     sdxl = stamped[SDXL_MODEL]
     assert sdxl["settings"] == "model_recipes"
+    assert sdxl["cell"]["settings_source"] == "recipe"
     assert sdxl["cell"]["recipe"]["label"] == "Custom: Batch fav"
     assert sdxl["cell"]["recipe"]["ref"]["kind"] == "custom"
     assert sdxl["cell"]["recipe"]["changes"] == RECIPE
-    assert sdxl["cell"]["recipe_replaced_by_pack"] == []
     assert stamped[SD15_MODEL]["cell"]["recipe"] is None
-
-
-def test_a_packs_own_saved_settings_still_win_and_the_summary_says_so(harness: Harness):
-    pack_txt2img = {**copy.deepcopy(BASE_PACK_CONFIG["txt2img"]), "steps": 12}
-    plan = _plan(harness, pack_config={"txt2img": pack_txt2img})
-
-    record = _record(plan, SDXL_MODEL)
-    assert record.steps == 12
-    (cell,) = [cell for cell in plan.cells if cell.model == SDXL_MODEL]
-    assert set(cell.replaced) == {"sampler", "steps", "CFG"}
-    assert "The pack's saved settings replace the recipe's" in "\n".join(plan.summary_lines())
+    assert stamped[SD15_MODEL]["cell"]["settings_source"] == "family"
+    assert stamped[SD15_MODEL]["cell"]["model_settings"]["steps"] == 25
 
 
 def test_with_the_pack_settings_override_on_the_recipe_reaches_the_override_bundle(

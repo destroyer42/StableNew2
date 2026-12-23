@@ -23,6 +23,8 @@ from tools.qualification.ai111 import d12a, physical, tokens  # noqa: E402
 from tools.qualification.ai111 import plan as plan_module  # noqa: E402
 from tools.qualification.ai111.ownership import OwnedSessionMonitor, OwnershipPolicy  # noqa: E402
 
+pytestmark = pytest.mark.tool_nightly
+
 windows_only = pytest.mark.skipif(os.name != "nt", reason="job objects and tokens are Windows-only")
 PYTHON = getattr(sys, "_base_executable", sys.executable)
 

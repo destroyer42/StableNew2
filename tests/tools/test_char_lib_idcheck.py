@@ -24,6 +24,8 @@ from tools.qualification.char_lib_cls1 import compile as compile_mod
 from tools.qualification.char_lib_cls1 import idcheck, sittings
 from tools.qualification.char_lib_cls1 import plan as plan_mod
 
+pytestmark = pytest.mark.tool_nightly
+
 ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs" / "work_packages" / "ID-COLOUR_instantid_colour_check.md"
 CHECK_DIGEST = "902364f6c037175693c3270ba6a9bbcea2dbee92e04fb5e62dd5aa63ecbb86e9"

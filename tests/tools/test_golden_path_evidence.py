@@ -31,6 +31,8 @@ from tools.operator_journey.golden.physical import confirmation_phrase, default_
 from tools.operator_journey.golden.suite import redact, write_run_evidence
 from tools.operator_journey.workspace import archive_workspace
 
+pytestmark = pytest.mark.tool_nightly
+
 HOME = str(Path.home())
 
 

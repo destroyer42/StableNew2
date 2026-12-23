@@ -24,6 +24,8 @@ from tools.qualification.vid160b.telemetry import (
     ProbeResourceSampler,
 )
 
+pytestmark = pytest.mark.tool_nightly
+
 # --- graph freeze -----------------------------------------------------------------------------
 
 

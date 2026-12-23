@@ -14,6 +14,8 @@ import pytest
 from tools.diagnostics import gpu_hang_recorder as ghr
 from tools.diagnostics.gpu_hang_recorder import NvmlError, Recorder
 
+pytestmark = pytest.mark.tool_nightly
+
 
 class FakeProvider:
     """Answers from a script: each ``tick`` yields the values or the error for every metric."""

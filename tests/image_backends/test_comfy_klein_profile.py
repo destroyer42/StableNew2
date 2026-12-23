@@ -18,6 +18,7 @@ from src.image_backends.comfy_image_backend import ComfyImageBackend, ComfyImage
 from src.image_backends.comfy_image_readiness import ComfyInstallationStatus
 from src.image_backends.comfy_klein_graphs import (
     KLEIN_COMFY_T2I,
+    KLEIN_COMFY_T2I_LORA,
     KLEIN_COMFY_T2I_NAG,
     NAG_NODE_CLASSES,
     SAVE_NODE_ID,
@@ -29,6 +30,7 @@ from src.image_backends.comfy_klein_graphs import (
 )
 from src.image_backends.comfy_klein_profile import (
     KLEIN_COMFY_MODEL_NAME,
+    KLEIN_COMFY_PROFILE_V3,
     NAG_MAX_TEXT_CHARS,
     KleinComfyProfileError,
     klein_comfy_profile_for_model,
@@ -43,14 +45,16 @@ from src.image_backends.comfy_klein_profile import (
 from src.image_backends.comfy_klein_profile import (
     KLEIN_COMFY_PROFILE_V2 as V2,
 )
+from src.image_backends.comfy_sdxl_assets import ResolvedModelFile
 from src.image_backends.exact_model_profile import (
     model_profile_for_model,
     resolve_model_profile,
     validate_profile_njr,
 )
+from src.image_backends.forge_klein_lora import KleinLoraDecision, KleinLoraStatus
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1, is_klein_transformer_name
 from src.image_backends.image_backend_types import normalize_image_backend_options
-from src.image_backends.model_policy import resolve_model_policy
+from src.image_backends.model_policy import policy_for_profile, resolve_model_policy
 from src.services.runtime_warm_hold import RuntimeWarmHold
 from tests.helpers.comfy_image_fakes import (
     FakeComfyClient,
@@ -615,4 +619,172 @@ def test_a_missing_nag_node_is_named_and_nothing_is_queued(tmp_path: Path, missi
     changes = {"backend_options": v2_options(), "negative_prompt": NEGATIVE}
     with pytest.raises(ComfyImageUnavailable, match=f"no '{missing}' node"):
         backend.execute(Pipeline(), request(tmp_path, **changes))
+    assert client.payloads == []
+
+
+# -- version 3: one LoRA (COMFY-KLEIN-EDIT) ---------------------------------------------------------------------------
+
+V3 = KLEIN_COMFY_PROFILE_V3
+LORA = "klein-ink"
+TAGGED = f"A lantern <lora:{LORA}:0.8>"
+
+
+def v3_options() -> dict[str, Any]:
+    return {"image": {"backend_id": "comfyui", "model_profile": V3.reference()}}
+
+
+def decide(status: KleinLoraStatus = KleinLoraStatus.COMPATIBLE, base: str = "FLUX.2 Klein 4B"):
+    return lambda name: KleinLoraDecision(
+        name=name, status=status, reason="test", evidence_raw_value=base, sha256="a" * 64
+    )
+
+
+def write_lora(path: Path, layers: dict[str, list[int]]) -> Path:
+    header = json.dumps(
+        {k: {"dtype": "F32", "shape": s, "data_offsets": [0, 0]} for k, s in layers.items()}
+    ).encode()
+    path.write_bytes(len(header).to_bytes(8, "little") + header)
+    return path
+
+
+GOOD = {"diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight": [16, 3072]}
+
+
+def lora_backend(tmp_path: Path, *, listed: bool = True, layers: Any = None, decision: Any = None):
+    file = write_lora(tmp_path / f"{LORA}.safetensors", GOOD if layers is None else layers)
+    info = object_info()
+    info["LoraLoaderModelOnly"] = {
+        "input": {"required": {"lora_name": [[f"{LORA}.safetensors"] if listed else []]}}
+    }
+    client = FakeComfyClient(info=info, stats=system_stats(), image_size=(1024, 1024))
+    backend, _ = make_backend(tmp_path, client)
+    backend._lora_resolver = decision or decide()
+    found = ResolvedModelFile("lora", LORA, f"{LORA}.safetensors", str(file), "a" * 64)
+    backend._sdxl_assets = SimpleNamespace(resolve=lambda kind, name: found)
+    return backend, client
+
+
+def test_v3_is_v1_plus_one_lora_and_only_an_explicit_reference_reaches_it() -> None:
+    assert V3.max_loras == 1 and not V3.supports_negative_prompt
+    assert (V3.steps, V3.sampler, V3.scheduler, V3.geometries) == (
+        P.steps,
+        P.sampler,
+        P.scheduler,
+        P.geometries,
+    )
+    assert model_profile_for_model(P.model_name) == P.reference()
+    assert resolve_model_profile(v3_options()) is V3
+    lora = policy_for_profile(V3).feature("lora")
+    assert lora.supported and lora.limit == 1
+    assert not policy_for_profile(P).feature("lora").supported
+
+
+def test_the_lora_graph_patches_the_model_of_the_guider_and_the_schedule() -> None:
+    plain, graph = build(V3), build(V3, loras=(("ink.safetensors", 0.8),))
+    assert plain == build(P)
+    loader = graph.pop("16")
+    assert loader == {
+        "class_type": "LoraLoaderModelOnly",
+        "inputs": {"model": ["1", 0], "lora_name": "ink.safetensors", "strength_model": 0.8},
+    }
+    for node in ("6", "10"):
+        assert graph[node]["inputs"].pop("model") == ["16", 0]
+        assert plain[node]["inputs"].pop("model") == ["1", 0]
+    assert graph == plain
+    assert template_sha256(V3, loras=(("x", 1.0),)) == KLEIN_COMFY_T2I_LORA.template_sha256
+    for profile, loras in ((P, (("a", 1.0),)), (V3, (("a", 1.0), ("b", 1.0)))):
+        with pytest.raises(KleinComfyProfileError, match="at most"):
+            build(profile, loras=loras)
+
+
+def test_a_lora_job_sends_the_lora_at_its_strength_and_the_text_without_its_tag(
+    tmp_path: Path,
+) -> None:
+    backend, client = lora_backend(tmp_path)
+    backend.validate_njr_intent(
+        njr(
+            backend_options=v3_options(),
+            positive_prompt=TAGGED,
+            lora_tags=[SimpleNamespace(name=LORA, weight=0.8)],
+        ),
+        ["txt2img"],
+    )
+    result = backend.execute(
+        Pipeline(), request(tmp_path, backend_options=v3_options(), prompt=TAGGED)
+    )
+    assert result is not None
+    graph = client.payloads[0]["prompt"]
+    assert graph["16"]["inputs"]["lora_name"] == f"{LORA}.safetensors"
+    assert graph["16"]["inputs"]["strength_model"] == 0.8
+    assert graph["5"]["inputs"]["text"] == "A lantern"
+    assert result.backend_metadata["graph"] == KLEIN_COMFY_T2I_LORA.reference()
+
+
+def test_v3_without_a_lora_sends_the_1_0_0_graph(tmp_path: Path) -> None:
+    backend, client = lora_backend(tmp_path)
+    result = backend.execute(Pipeline(), request(tmp_path, backend_options=v3_options()))
+    assert result is not None and "16" not in client.payloads[0]["prompt"]
+    assert result.backend_metadata["graph"] == KLEIN_COMFY_T2I.reference()
+
+
+@pytest.mark.parametrize(
+    ("prompt", "setup", "match"),
+    [
+        (f"{TAGGED} <lora:other:1>", {}, "at most 1"),
+        (f"A lantern <lora:{LORA}:9>", {}, "supported range"),
+        (f"A lantern <lora:{LORA}>", {}, "malformed"),
+        (f"<lora:{LORA}:0.8>", {}, "no text besides"),
+        (TAGGED, {"decision": decide(KleinLoraStatus.UNVERIFIED)}, "not verified"),
+        (TAGGED, {"decision": decide(KleinLoraStatus.INCOMPATIBLE)}, "not verified"),
+        (
+            TAGGED,
+            {"layers": {"diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight": [16, 4096]}},
+            "4096 wide",
+        ),
+        (TAGGED, {"layers": {"lora_unet_input_blocks_1.lora_down.weight": [16, 320]}}, "no layers"),
+        (
+            TAGGED,
+            {"layers": {**GOOD, "lora_te1_layers_0.lora_down.weight": [16, 2560]}},
+            "text encoder",
+        ),
+    ],
+)
+def test_an_unfit_lora_or_a_second_one_is_refused_with_the_reason(
+    tmp_path: Path, prompt: str, setup: dict[str, Any], match: str
+) -> None:
+    backend, client = lora_backend(tmp_path, **setup)
+    with pytest.raises(KleinComfyProfileError, match=match):
+        backend.execute(Pipeline(), request(tmp_path, backend_options=v3_options(), prompt=prompt))
+    assert client.payloads == []
+
+
+def test_a_lora_comfyui_does_not_list_or_the_prompt_lost_stops_the_job(tmp_path: Path) -> None:
+    backend, client = lora_backend(tmp_path, listed=False)
+    with pytest.raises(ComfyImageUnavailable, match="does not list the LoRA"):
+        backend.execute(Pipeline(), request(tmp_path, backend_options=v3_options(), prompt=TAGGED))
+    assert client.payloads == []
+    lost = njr(backend_options=v3_options(), lora_tags=[SimpleNamespace(name=LORA, weight=0.8)])
+    with pytest.raises(KleinComfyProfileError, match="not in the prompt ComfyUI will receive"):
+        backend.validate_njr_intent(lost, ["txt2img"])
+
+
+def test_the_compilers_own_check_admits_a_declared_lora_on_v3_only() -> None:
+    job = {
+        "positive_prompt": TAGGED,
+        "lora_tags": [SimpleNamespace(name=LORA, weight=0.8)],
+        "stage_chain": [SimpleNamespace(stage_type="txt2img", enabled=True)],
+    }
+    validate_profile_njr(njr(backend_options=v3_options(), **job))
+    with pytest.raises(KleinComfyProfileError, match="LoRAs"):
+        validate_profile_njr(njr(**job))
+
+
+def test_version_1_still_refuses_every_lora(tmp_path: Path) -> None:
+    backend, client = lora_backend(tmp_path)
+    with pytest.raises(KleinComfyProfileError, match="takes no LoRA tags"):
+        backend.execute(Pipeline(), request(tmp_path, prompt=TAGGED))
+    with pytest.raises(KleinComfyProfileError, match="LoRAs or embeddings"):
+        backend.validate_njr_intent(
+            njr(lora_tags=[SimpleNamespace(name=LORA, weight=1.0)]), ["txt2img"]
+        )
     assert client.payloads == []

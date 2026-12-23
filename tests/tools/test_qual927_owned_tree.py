@@ -14,6 +14,8 @@ import pytest
 
 from tools.qualification import owned_tree as ot
 
+pytestmark = pytest.mark.tool_nightly
+
 
 @dataclass(frozen=True)
 class Mem:

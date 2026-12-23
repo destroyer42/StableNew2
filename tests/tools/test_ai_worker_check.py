@@ -11,6 +11,8 @@ from src.ai_assist import remote_preview
 from src.ai_assist.remote_transport import TransportFailure
 from tools import ai_worker_check as check
 
+pytestmark = pytest.mark.tool_nightly
+
 QWEN = "a" * 64
 LFM = "b" * 64
 

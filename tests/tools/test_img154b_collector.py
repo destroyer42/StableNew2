@@ -16,6 +16,8 @@ from tools.qualification.img154b import request as rq
 from tools.qualification.img154b import runtime as rt
 from tools.qualification.img154b import sampler as sp
 
+pytestmark = pytest.mark.tool_nightly
+
 BOOT = "2026-01-01T00:00:00+00:00"
 DEVICE = "device-digest-1"
 GOOD_CODE = {"state": "clean", "sha": "a" * 40, "source_sha256": "b" * 64}

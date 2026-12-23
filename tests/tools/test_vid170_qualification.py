@@ -19,6 +19,8 @@ from tools.qualification.vid170 import graph as graph_mod
 from tools.qualification.vid170 import run as harness
 from tools.qualification.vid170 import synthetic_pose
 
+pytestmark = pytest.mark.tool_nightly
+
 # --- exactly three named cases -------------------------------------------------------------------
 
 
