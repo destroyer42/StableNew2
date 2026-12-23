@@ -175,6 +175,10 @@ def test_an_idle_pc_that_starts_with_forge_down_releases_the_hold_once_forge_is_
     controller = _controller_with_probe(monkeypatch, tmp_path, probe)
     try:
         queue = controller.job_service.job_queue
+        guard_checks: list = []
+        monkeypatch.setattr(
+            "src.controller.app_controller.submit_request_guard_check", guard_checks.append
+        )
         monkeypatch.setattr(controller, "refresh_resources_from_webui", lambda: None)
         spawned: list = []
         coordinator = controller._application_runtime_coordinator
@@ -195,5 +199,6 @@ def test_an_idle_pc_that_starts_with_forge_down_releases_the_hold_once_forge_is_
         forge["up"] = True
         ready()
         assert not queue.is_webui_held()  # idle, no job queued: released by READY alone
+        assert guard_checks == [controller, controller]  # asked on every READY
     finally:
         close_all_structured_loggers()

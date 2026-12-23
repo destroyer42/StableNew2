@@ -91,10 +91,11 @@
     "stablenew_owned": {
       "stablenew-adetailer-local": {
         "source": "tools/forge_extensions/stablenew-adetailer-local",
-        "version": "1.1.0",
-        "purpose": "Runs the pinned ADetailer-Neo's own masked passes without an outer img2img and returns the masks used (stablenew.adetailer-localized.v1). Copied from this repository, never fetched; identified by content hash, not a git revision.",
+        "version": "1.2.0",
+        "purpose": "Runs the pinned ADetailer-Neo's own masked passes without an outer img2img and returns the masks used (stablenew.adetailer-localized.v1), and guards Forge so that it answers only its own page and StableNew. Copied from this repository, never fetched; identified by content hash, not a git revision.",
         "files": {
-          "scripts/stablenew_adetailer_local.py": "29d91d7852a9c4a9f42030eee7f870e0437d692dccda425e1d223999ae61f7f3"
+          "scripts/stablenew_adetailer_local.py": "a84c62c945f586c6add28cbb9b3c11e9903cfdd1b0cec019e5bc58d4dd2aee29",
+          "scripts/stablenew_request_guard.py": "bee2432fb1d89084384ccc4e3b9a32a5e8c1cdd21377657d76926c66c0f0583b"
         }
       }
     }

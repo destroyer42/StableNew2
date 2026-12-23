@@ -26,7 +26,7 @@ from typing import Any
 
 from modules import script_callbacks
 
-COMPANION_VERSION = "1.1.0"
+COMPANION_VERSION = "1.2.0"
 SCHEMA = "stablenew.adetailer-localized.v1"
 ROUTE = "/stablenew/v1/adetailer/localized"
 MAX_PASSES = 2
