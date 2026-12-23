@@ -116,7 +116,11 @@ def test_a_saved_probe_gives_each_picture_the_settings_of_its_recipe():
             "metadata": {"compatibility_probe": {"sha256": SHA, "recipes": recipes}}
         },
         "plan": [
-            {"param_value": "Recipe A", "status": "completed", "image_refs": ["one.png", "two.png"]},
+            {
+                "param_value": "Recipe A",
+                "status": "completed",
+                "image_refs": ["one.png", "two.png"],
+            },
             {"param_value": "Recipe B", "status": "failed", "image_refs": []},
         ],
     }

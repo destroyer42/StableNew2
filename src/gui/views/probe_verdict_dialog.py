@@ -151,9 +151,7 @@ class ProbeVerdictDialog(tk.Toplevel):
 
         chosen = bool(self.runs.get())
         self.save_button.configure(state="normal" if chosen else "disabled")
-        self.classify_button.configure(
-            state="normal" if chosen and not self._stale else "disabled"
-        )
+        self.classify_button.configure(state="normal" if chosen and not self._stale else "disabled")
 
     def verdict(self) -> ProbeVerdict:
         best = self.best.get()

@@ -672,7 +672,9 @@ class ModelEvidenceWindow(tk.Toplevel):
                 repository=self._history_repository(),
             )
             if self._history_repository() is not None:
-                self.owner._model_facts_reader = reader  # one without the history is not worth keeping
+                self.owner._model_facts_reader = (
+                    reader  # one without the history is not worth keeping
+                )
         return reader
 
     def _read_facts(self, *, refresh: bool = False) -> None:

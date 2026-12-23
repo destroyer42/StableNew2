@@ -198,8 +198,13 @@ def test_the_next_test_is_one_sentence_the_best_answer_or_its_reason():
     reason = card(ready=False, button="", reasons=("No baseline.",))
     assert next_test_of(view(reason)).sentence == "Nothing to start now: No baseline."
     assert next_test_of(view(None, "Nothing to suggest.")).sentence == "Nothing to suggest."
-    yours = card(ready=False, button="Verify", title="Verify this file", purpose="Its hash is needed.")
-    assert next_test_of(view(yours)).sentence == "Your step first: Verify this file: Its hash is needed."
+    yours = card(
+        ready=False, button="Verify", title="Verify this file", purpose="Its hash is needed."
+    )
+    assert (
+        next_test_of(view(yours)).sentence
+        == "Your step first: Verify this file: Its hash is needed."
+    )
 
 
 def test_the_record_is_found_by_hash_first_and_never_from_other_bytes():

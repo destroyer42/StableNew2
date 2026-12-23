@@ -231,7 +231,9 @@ def _worth(model: ModelRecord) -> Block:
             reasons = ", ".join(f"{name} {count}" for name, count in fact.value.delete_reasons)
             more.append(f"Deleted for: {reasons}")
     if model.ratings.facts:
-        more.extend(f"Rating, {_said(f, _rating(f.value))}" for f in _best_first(model.ratings.facts))
+        more.extend(
+            f"Rating, {_said(f, _rating(f.value))}" for f in _best_first(model.ratings.facts)
+        )
     else:
         more.append(f"Ratings: {NOT_KNOWN_TEXT}")
     for label, answer in (("Good at", model.pros), ("Weak at", model.cons), ("Note", model.notes)):
@@ -284,7 +286,9 @@ def _fails(model: ModelRecord) -> Block:
     listed = [*refused, *(_failure(fact) for fact in sorted(newest, key=_failure_rank))]
     more = listed[2:]
     more.extend(f"Limit: {_said(fact, str(fact.value))}" for fact in model.limits.facts)
-    lines = listed[:2] or [f"Failures: {NOT_KNOWN_TEXT} (no failure and no completed run is recorded)"]
+    lines = listed[:2] or [
+        f"Failures: {NOT_KNOWN_TEXT} (no failure and no completed run is recorded)"
+    ]
     return Block(FAILS, HEADINGS[FAILS], tuple(lines), tuple(more))
 
 
