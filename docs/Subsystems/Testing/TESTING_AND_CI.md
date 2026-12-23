@@ -47,7 +47,7 @@ Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` o
 
 ## 4. The `required` gate, step by step
 
-`python tools/ci/run_pr_gate.py` runs ten steps fail-fast; CI runs the same scripts separately (`GATE_STEPS`). It first preflights `mypy`, `pytest`, `ruff`: a missing tool exits 2 with `TOOLING BLOCKER`; a failing step prints `SOURCE/TEST FAILURE at <step>` [V].
+`python tools/ci/run_pr_gate.py` runs twelve steps fail-fast; CI runs the first ten separately (`GATE_STEPS`). It first preflights `mypy`, `pytest`, `ruff`: a missing tool exits 2 with `TOOLING BLOCKER`; a failing step prints `SOURCE/TEST FAILURE at <step>` [V].
 
 | # | Step | Script / command | Enforces |
 |---|---|---|---|
@@ -69,6 +69,8 @@ A PR that modifies or deletes a test file then runs `tools/ci/coverage_guard.py`
 `REQUIRED_SMOKE_TARGETS` is repository truth, architecture guards and the production run path (`tests/system/`, the SQLite repository, the core run path, `tests/golden`, host isolation). `CONTRACT_GATE_TARGETS` is the small cross-boundary suite by invariant (construction identity, backend contract and foreign-backend fail-closed, replay gets a new identity, only owned runtimes mutated, ambiguous generation POSTs never replayed, CI policy tests). Entries are explicit node IDs, added by editing the tuple. Keep it small; feature behavior belongs to the census.
 
 Pytest configuration is `pyproject.toml` only (no `pytest.ini`): `addopts` `-ra --strict-markers --strict-config --import-mode=importlib`, `--ignore` for `tests/legacy`, `tests/quarantine`, `tests/scripts`; `testpaths = ["tests"]`.
+
+**Rules and skips before the push.** The last two local steps: `rule_tests.py` runs the private-reach ceiling and the `SOURCE_WIDE` list check, plus the phone-page rule tests when the change touches the page, its tests or `comfy_nodes/`. `changed_skips.py --local` compares the skips of changed test files with their versions at the fork point and fails when a group rose by more than its ceiling in `skip_baseline.json` did (FFmpeg and Windows-only groups only warn on this PC). A pull request that runs selected tests runs the same comparison, failing for every group, in `pr-tests (0)`.
 
 ## 5. The census and its sharding
 

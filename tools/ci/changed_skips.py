@@ -1,0 +1,175 @@
+"""A skip added by a changed test file is reported before the full run adds it up (``skip_baseline.json``).
+
+The ceilings count the whole hosted census, which a pull request's selected tests never reach. So this runs the changed
+test files of the change and their versions at the fork point, and fails when a group's count rose by more than the
+change raised that group's ceiling. A pull request job runs it on the hosted runner; the local gate runs it with
+``--local``, where FFmpeg and Windows skips differ from the hosted runner and only warn.
+
+    python tools/ci/changed_skips.py [--base origin/main] [--local]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import affected_tests  # noqa: E402
+import census_shards  # noqa: E402
+import skip_ceiling  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+BASELINE_PATH = f"tools/ci/{skip_ceiling.BASELINE.name}"
+#: Groups this PC cannot count the way the hosted Linux runner does.
+PC_DIFFERS = (skip_ceiling.FFMPEG_GROUP, "windows only")
+
+Reasons = list[tuple[str, int]]
+
+
+def _git(root: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=root, check=True, capture_output=True, encoding="utf-8"
+    ).stdout
+
+
+def changed_test_files(fork: str, *, root: Path = ROOT) -> tuple[list[str], list[str]]:
+    """``(at the fork, now)``: the test files that differ, deleted ones only in the first list."""
+
+    paths = [
+        path
+        for path in affected_tests.changed_files(fork, root=root)
+        if path.startswith("tests/")
+        and path.rsplit("/", 1)[-1].startswith("test_")
+        and path.endswith(".py")
+    ]
+    existed = set(_git(root, "ls-tree", "-r", "--name-only", fork, "--", "tests").splitlines())
+    active = set(census_shards.active_test_files(root))
+    return [p for p in paths if p in existed], [p for p in paths if p in active]
+
+
+def run_skips(tree: Path, files: Sequence[str], work: Path, label: str) -> Reasons:
+    """One ``(reason, 1)`` per skipped test of ``files`` in ``tree``, run as the hosted census would."""
+
+    argsfile, xml = work / f"{label}.args", work / f"{label}.xml"
+    argsfile.write_text("\n".join(files) + "\n", encoding="utf-8")
+    ran = subprocess.run(
+        [sys.executable, "-m", "pytest", *census_shards.pytest_args(), "-p", "no:cacheprovider"]
+        + [f"--basetemp={work / ('pytest-' + label)}", f"--junitxml={xml}", f"@{argsfile}"],
+        cwd=tree,
+        env={**os.environ, affected_tests.CI_PARITY_ENV: "1", "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        errors="replace",
+    )
+    # Failures are the test run's business; a run that did not finish must not count as "no skips".
+    if ran.returncode not in (0, 1, 2, 5) or not xml.is_file():
+        raise RuntimeError(f"{label}: pytest did not finish\n{ran.stdout[-3000:]}\n{ran.stderr}")
+    return [(reason, 1) for reason in skip_ceiling.outcomes(xml).values() if reason]
+
+
+def ceiling_line(text: str, name: str) -> int:
+    """The line of ``skip_baseline.json`` that holds the ceiling of group ``name`` (the group list's end if none)."""
+
+    lines = text.splitlines()
+    named = next((i for i, line in enumerate(lines) if f'"name": "{name}"' in line), None)
+    if named is None:
+        return len(lines)
+    return next(i + 1 for i in range(named, len(lines)) if '"ceiling"' in lines[i])
+
+
+def problems(
+    before: Reasons,
+    after: Reasons,
+    groups: Sequence[skip_ceiling.Group],
+    base_ceilings: dict[str, int],
+    baseline_text: str,
+) -> dict[str, str]:
+    """``{group: sentence}`` for every group whose skips rose by more than its ceiling did."""
+
+    old, new = skip_ceiling.counts(before, groups), skip_ceiling.counts(after, groups)
+    ceilings = {g.name: g.ceiling for g in groups}
+    found = {}
+    for name, count in new.items():
+        added = count - old[name]
+        ceiling = ceilings.get(name, 0)
+        raised = max(ceiling - base_ceilings.get(name, ceiling), 0)
+        if added <= raised:
+            continue
+        where = f"line {ceiling_line(baseline_text, name)} of {BASELINE_PATH}"
+        change = (
+            f'set "ceiling": {ceiling + added - raised} on {where}'
+            if name in ceilings
+            else f"add a group for the reason before {where}"
+        )
+        found[name] = (
+            f"skip ceiling: the changed test files add {added} skips in group '{name}' "
+            f"({old[name]} -> {count}) and this change raises its ceiling by {raised}: "
+            f"if the skips are intended, {change}."
+        )
+    return found
+
+
+def check(
+    base: str,
+    *,
+    root: Path = ROOT,
+    work: Path,
+    local: bool = False,
+    run: Callable[[Path, Sequence[str], Path, str], Reasons] = run_skips,
+) -> int:
+    fork = _git(root, "merge-base", base, "HEAD").strip()
+    before_files, after_files = changed_test_files(fork, root=root)
+    after = run(root, after_files, work, "after") if after_files else []
+    if not after:
+        print("changed skips: the changed test files skip nothing that can be counted here")
+        return 0
+    before: Reasons = []
+    if before_files:
+        tree = work / "base-tree"
+        _git(root, "worktree", "add", "-q", "--detach", str(tree), fork)
+        try:
+            before = run(tree, before_files, work, "before")
+        finally:
+            _git(root, "worktree", "remove", "--force", str(tree))
+    text = (root / BASELINE_PATH).read_text(encoding="utf-8")
+    base_ceilings = {
+        g["name"]: int(g["ceiling"])
+        for g in json.loads(_git(root, "show", f"{fork}:{BASELINE_PATH}"))["groups"]
+    }
+    found = problems(before, after, skip_ceiling.load(root / BASELINE_PATH), base_ceilings, text)
+    failed = False
+    for name, sentence in found.items():
+        if local and name in PC_DIFFERS:
+            print(
+                f"WARNING (this PC counts '{name}' skips differently from the hosted runner, "
+                f"so this does not fail here): {sentence}"
+            )
+        else:
+            failed = True
+            print(sentence)
+    if local:
+        print(
+            "changed skips: FFmpeg and Windows-only skips cannot be counted reliably on this PC; "
+            "the pull request run counts them"
+        )
+    return 1 if failed else 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--base", default=affected_tests.DEFAULT_BASE)
+    parser.add_argument("--local", action="store_true", help="this is not the hosted runner")
+    args = parser.parse_args(argv)
+    with tempfile.TemporaryDirectory(prefix="changed-skips-", ignore_cleanup_errors=True) as work:
+        return check(args.base, work=Path(work), local=args.local)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
