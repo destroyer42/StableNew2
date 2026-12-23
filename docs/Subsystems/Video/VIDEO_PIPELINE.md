@@ -134,11 +134,10 @@ One `VideoWorkflowNjrBuilder`: validate capabilities, freeze seed/source/prepara
 version, neutral intent/accepted warnings/lineage; `ReprocessJobBuilder` then canonical admission. Experiments enforce
 one variable; batches preview/assess/admit all-or-none, submit once (`stablenew.batch.v1`, 0-based index). Failed/stale
 preparation refuses, never falls back. Fun exact-prepared pins ordered frames/graph/model/resource identity/concrete seed;
-old not-qualified policy now warns. Up to two supported A14B helper LoRAs freeze/hash-check before launch, chain after
-fixed lightx2v; per-segment frozen in sequences/takes/two-shot, unsupported segments refuse by name. Continue discloses
-omissions; no helper leaves graph unchanged. Imported LoRAs (`src/assets/lora_library.py`, `lora_library.json`
-in the settings folder) follow the same rules; their file is also checked at submit. Handoff lineage binds exact source; single source identity includes embedded
-picture job ID. Recipe/motion intent remains provenance only.
+old not-qualified policy now warns. Up to two A14B helper LoRAs (built-in/imported) freeze/hash-check before launch, chain after
+fixed lightx2v; frozen per segment in sequences/takes/two-shot, unsupported refuse by name. Continue discloses
+omissions; no helper leaves graph unchanged. Handoff lineage binds exact source; single source identity includes embedded
+picture job ID. Recipe/motion intent is provenance only.
 
 ### 4.4 Execution, readiness and finishing
 
