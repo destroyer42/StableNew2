@@ -35,16 +35,15 @@ from src.app.phone_control.plan import (
     Section,
     SectionSource,
 )
-from src.app.phone_control.run_words import for_model, row_edits, text_of
+from src.app.phone_control.run_words import for_model, row_edits
 from src.app.phone_control.sections_packs import (
-    LIMITS,
     Pack,
     find_pack,
     plain,
     row_words,
     section_sources,
 )
-from src.app.phone_control.validate import SEED_MAX, SettingError, plain_words, validate_settings
+from src.app.phone_control.validate import SEED_MAX, SettingError, validate_settings
 from src.app.review_gateway_protocol import ActionRequest, ControlRequest
 from src.app.site_media_files import SiteOutputError
 from src.app.site_pack_catalog import PreparePack
