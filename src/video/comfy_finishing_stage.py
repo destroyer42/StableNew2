@@ -510,9 +510,10 @@ class ComfyFinishingSteps:
         deadline = time.monotonic() + (UPSCALE_UNLOAD_WAIT_SECONDS if unloaded else 0.0)
         while True:
             readiness = self._readiness.evaluate(
-                upscale_readiness_spec(), system_stats=read_system_stats(
+                upscale_readiness_spec(),
+                system_stats=read_system_stats(
                     client, self._resolve_process_manager(), cancel_token=token
-                )
+                ),
             )
             # Waiting for ComfyUI to free its models helps the upscale fit; below the threshold it then runs anyway.
             fits = readiness.ready and not readiness.vram_advisories
