@@ -10,7 +10,7 @@ import { t } from "../../core/labels.js";
 import { loraPicker } from "../../core/lorapicker.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
-import { extrasSwitch, keptValues, metaOf, modelLines, modelSettings, stepsApply, withStepChoices } from "./packmodel.js";
+import { extrasSwitch, keptValues, metaOf, modelLines, runFit } from "./packmodel.js";
 import { MARKS, MARK_TITLES, MODEL_KEY, chosenModel, fitBody, fitLine, fitOf } from "./packfit.js";
 import { dropDraft, hasOwnWords, ownFields, refreshWords, rowWords, withOwnWords } from "./packwords.js";
 import { MAX_JOBS, askRun, queueLater } from "./run.js";
@@ -340,18 +340,14 @@ export async function showPack(id, view, open = null, maxAge = undefined) {
 function draw(pack, rows, state, away) {
   const all = settingsFor("run_pack");
   const models = Object.entries(section("pack_settings")?.body?.models || {}).map(([id]) => ({ id }));
-  const body = section("pack_settings")?.body;
-  const family = modelSettings(all, body, models.length ? chosenModel(models) : "none");
-  const known = section("step_choices")?.body;
-  const fit = all ? withStepChoices(family, all, known, state.values) : family;
-  const drawnSteps = stepsApply(known, state.values);
+  const { fit, stepsChanged } = runFit(all, models.length ? chosenModel(models) : "none", state.values);
   const descriptors = fit.descriptors;
   const kept = keptValues(state.values, fit);
   const meta = metaOf(pack);
   const adjust = settingFields(descriptors, state.values, {
     changed: () => {
       if (adjust) state.values = { ...kept, ...adjust.read() };
-      if (stepsApply(known, state.values) !== drawnSteps) return redraw(); // another checkpoint: Steps changes kind
+      if (stepsChanged(state.values)) return redraw(); // another checkpoint: Steps changes kind
       changed();
     },
     context: { action: "run_pack" },

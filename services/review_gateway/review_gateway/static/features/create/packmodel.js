@@ -37,6 +37,14 @@ export function withStepChoices(fit, all, known, values) {
   const entry = fit.entry && { ...fit.entry, fixed: fit.entry.fixed.filter((item) => item.key !== "steps") };
   return { ...fit, entry, hidden, descriptors: { ...fit.descriptors, settings } };
 }
+// The run screen's settings for the picked model and checkpoint; ``stepsChanged`` says Steps must be drawn anew.
+export function runFit(all, model, values) {
+  const body = section("pack_settings")?.body;
+  const known = section("step_choices")?.body;
+  const family = modelSettings(all, body, model);
+  const drawn = stepsApply(known, values);
+  return { fit: all ? withStepChoices(family, all, known, values) : family, stepsChanged: (now) => stepsApply(known, now) !== drawn };
+}
 // Saved values the chosen model does not use: hidden settings, and a checkpoint of another family.
 export function keptValues(values, fit) {
   const kept = {};

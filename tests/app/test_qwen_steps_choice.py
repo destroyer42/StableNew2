@@ -42,6 +42,7 @@ def test_the_phone_section_names_the_checkpoints_and_the_pc_current_one() -> Non
     assert body["checkpoints"] == [named[QWEN]]
     assert [option["value"] for option in body["options"]] == [20, 40]
     assert body["current"] is True
-    validate_def("section_body_step_choices", body)
+    validate_def(body, "section_body_step_choices")
     none = pack_settings.step_choices({"models": [SDXL]}, None)
     assert none == {"options": [], "checkpoints": [], "current": False}
+    validate_def(none, "section_body_step_choices")

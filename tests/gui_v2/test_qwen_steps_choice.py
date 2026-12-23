@@ -61,7 +61,11 @@ def test_qwen_20b_starts_fast_takes_best_and_goes_back(tk_root: tk.Tk) -> None:
         panel.model_var.set(QWEN)
         combo = panel._steps_choice.combo
         assert _shown(panel) == (True, False)
-        assert (panel.steps_var.get(), combo.get(), tuple(combo["values"])) == (20, FAST, (FAST, BEST))
+        assert (panel.steps_var.get(), combo.get(), tuple(combo["values"])) == (
+            20,
+            FAST,
+            (FAST, BEST),
+        )
         _pick(panel, BEST)
         assert panel.steps_var.get() == 40
         _pick(panel, FAST)
