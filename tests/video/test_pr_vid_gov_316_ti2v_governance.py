@@ -182,7 +182,7 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
         }
     )
     assert (
-        len(states) == 87
+        len(states) == 89
     )  # MOVE-A, VIDEO-07A and VIDEO-10A added one experimental workflow each; VIDEO-LIMITS-A14B-OLD two
 
 
