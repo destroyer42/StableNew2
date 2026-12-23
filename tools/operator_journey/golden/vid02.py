@@ -733,7 +733,8 @@ def _convert_sample(
             f"{item['asset_sha256']} / {item['asset_derivation_source_sha256']}",
         )
     d.wait_until(
-        lambda: bool(inspected) and {str(i["asset_id"]) for i in inspected} <= set(panel.clip_grid.ids()),
+        lambda: bool(inspected)
+        and {str(i["asset_id"]) for i in inspected} <= set(panel.clip_grid.ids()),
         timeout=30,
         description="the library lists the converted clips",
         evidence=lambda: list(panel.clip_grid.ids()),
