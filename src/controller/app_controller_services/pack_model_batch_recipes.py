@@ -27,7 +27,7 @@ from src.image_backends.model_policy import (
 log = logging.getLogger(__name__)
 
 #: Profile setting name -> ``Txt2ImgOverrides`` field (the pack-settings override bundle).
-_OVERRIDE_FIELD = {
+OVERRIDE_FIELD = {
     "sampler_name": "sampler",
     "scheduler": "scheduler",
     "steps": "steps",
@@ -122,14 +122,14 @@ def resolve_recipe(context: RecipeContext, model: str, previous_family: str | No
     if plan.status == STATUS_IDENTITY_CONFLICT:
         return ModelRecipe(model, note=plan.message)
     label = f"{_KIND_LABELS.get(profile.kind, profile.kind)}: {profile.name}"
-    changes = {key: value for key, value in plan.changes.items() if key in _OVERRIDE_FIELD}
+    changes = {key: value for key, value in plan.changes.items() if key in OVERRIDE_FIELD}
     values: dict[str, Any] = {}
     family = "" if profile.model.kind == IDENTITY_FAMILY else str(profile.model.family or "")
     if not (profile.kind == KIND_RESEARCH and profile.model.kind == IDENTITY_FAMILY):
         values = {
             note.key: note.new
             for note in plan.notes
-            if note.status in (NOTE_APPLIED, NOTE_UNCHANGED) and note.key in _OVERRIDE_FIELD
+            if note.status in (NOTE_APPLIED, NOTE_UNCHANGED) and note.key in OVERRIDE_FIELD
         }
     return ModelRecipe(model, profile.ref.to_dict(), label, changes, values=values, family=family)
 
@@ -217,7 +217,7 @@ def with_recipe(draft_config: Any, recipe: ModelRecipe | None) -> Any:
     if overrides is not None and getattr(overrides, "txt2img", None) is not None:
         stage = replace(
             overrides.txt2img,
-            **{_OVERRIDE_FIELD[key]: value for key, value in recipe.changes.items()},
+            **{OVERRIDE_FIELD[key]: value for key, value in recipe.changes.items()},
         )
         overrides = replace(overrides, txt2img=stage)
     return replace(draft_config, base_config=base, stage_overrides=overrides)

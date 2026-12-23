@@ -10,6 +10,11 @@ from typing import Any
 
 from src.contracts import PackJobEntry
 from src.controller.app_controller_services.gui_config_service import PackDraftConfig
+from src.controller.app_controller_services.pack_run_settings import (
+    RunSettings,
+    capture_run_context,
+    decide_run_settings,
+)
 from src.pipeline.prompt_pack_parser import PackRow
 from src.pipeline.site_create_settings import Choice, apply_site_settings
 from src.utils.prompt_packs import PromptPackInfo
@@ -34,7 +39,13 @@ def build_pack_config(
     randomizer_metadata: dict[str, Any],
     *,
     overrides: tuple[tuple[str, Choice], ...] = (),
+    run_settings: RunSettings | None = None,
 ) -> dict[str, Any]:
+    """``run_settings`` (one pack, one chosen model) go over the pack's own and under everything set for this run."""
+
+    if run_settings is not None:
+        pack_config = run_settings.over_pack(pack_config)
+        draft_config = run_settings.run_values(draft_config)
     config_snapshot = draft_config.merge(pack_config)
     if overrides:
         config_snapshot = apply_site_settings(config_snapshot, dict(overrides))
@@ -124,6 +135,15 @@ def build_pack_entries(
     ]
 
 
+def _publish_settings_notes(app: Any, notes: dict[str, str]) -> None:
+    """Hand each pack's settings sentence to the draft notices and the log."""
+
+    app.generation_profiles.note_draft_built(notes)
+    for pack_id, note in notes.items():
+        if note:
+            app._append_log(f"[controller] {pack_id}: {note}")
+
+
 def prepare_pack_draft(
     app: Any,
     pack_ids: list[str],
@@ -149,6 +169,7 @@ def prepare_pack_draft(
         stage_flags = app._build_stage_flags()
         randomizer_metadata = app._build_randomizer_metadata()
         draft_config = app._capture_pack_draft_config()
+        run_context = capture_run_context(app)
     except Exception as exc:  # noqa: BLE001 - refuse the entire Add to Job action
         report_failure(f"Could not add PromptPacks. {exc}")
         return
@@ -156,6 +177,7 @@ def prepare_pack_draft(
     def worker() -> None:
         entries: list[PackJobEntry] = []
         messages: list[str] = []
+        notes: dict[str, str] = {}
         try:
             for pack_id in pack_ids:
                 pack = app._find_pack_by_id(pack_id)
@@ -172,12 +194,21 @@ def prepare_pack_draft(
                     pack_config = None
 
                 try:
+                    run_settings = decide_run_settings(
+                        run_context,
+                        pack.path,
+                        pack_config or {},
+                        draft_config,
+                        selection.overrides if selection else (),
+                    )
+                    notes[pack_id] = run_settings.note
                     config_snapshot = build_pack_config(
                         draft_config,
                         pack_config or {},
                         stage_flags,
                         randomizer_metadata,
                         overrides=selection.overrides if selection else (),
+                        run_settings=run_settings,
                     )
                 except (TypeError, ValueError, AttributeError) as exc:
                     raise ValueError(f"Could not merge settings for '{pack_id}'. {exc}") from exc
@@ -233,7 +264,7 @@ def prepare_pack_draft(
                     is not False
                 ):
                     app._append_log(f"[controller] Added {len(entries)} pack entry(s) to job draft")
-                    app.generation_profiles.note_draft_built()
+                    _publish_settings_notes(app, notes)
                     if selection is not None:
                         selection.complete("draft_added")
                 else:

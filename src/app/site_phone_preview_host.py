@@ -25,6 +25,10 @@ from src.controller.app_controller_services.pack_draft_service import (
     edited_row,
     with_run_units,
 )
+from src.controller.app_controller_services.pack_run_settings import (
+    capture_run_context,
+    decide_run_settings,
+)
 from src.controller.outpaint_edit_service import OutpaintSettings, prepare_outpaint_edit
 from src.controller.review_batch_service import (
     AdetailerPasses,
@@ -140,9 +144,10 @@ class PhonePreviewHost:
                 app._build_stage_flags(),
                 deepcopy(app._build_randomizer_metadata()),
                 app.pipeline_controller,
+                capture_run_context(app),
             )
 
-        revision, draft_config, stages, randomizer, compiler = self._capture(capture)
+        revision, draft_config, stages, randomizer, compiler, run_context = self._capture(capture)
         saved_config = deepcopy(app._config_manager.load_pack_config(pack.name) or {})
 
         def require_current() -> None:
@@ -162,8 +167,16 @@ class PhonePreviewHost:
         if not stages.get("txt2img", True) or max(command.slots) >= len(prompts):
             raise SiteOutputError("image_preview_required")
         stages = {**stages, **dict(command.stages)}
+        run_settings = decide_run_settings(
+            run_context, pack.path, saved_config, draft_config, command.overrides
+        )
         config_snapshot = build_pack_config(
-            draft_config, deepcopy(saved_config), stages, randomizer, overrides=command.overrides
+            draft_config,
+            deepcopy(saved_config),
+            stages,
+            randomizer,
+            overrides=command.overrides,
+            run_settings=run_settings,
         )
         if command.keep_face_lora is not None:
             face = config_snapshot.setdefault("adetailer", {})
@@ -215,7 +228,7 @@ class PhonePreviewHost:
             for job in jobs
         ):
             raise SiteOutputError("image_preview_required")
-        return PhonePreviewInput(pack.name, jobs, require_current)
+        return PhonePreviewInput(pack.name, jobs, require_current, settings_note=run_settings.note)
 
     def compile_rework(
         self, catalog: SiteOutputCatalog, key: str, digest: str, stage: str
