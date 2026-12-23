@@ -649,6 +649,17 @@ Rules:
    item index beside the registration (each item's SHA-256 and library id). A picture whose bytes changed refuses the
    submission (`clip_changed`); a second submission with other scores is `already_rated`.
 
+**Where a set is.** `rating_submission_page` carries an optional `pending_total` (an older gateway sends none). The phone
+says "saved on this phone only", "on its way" or "sent, the PC has it" (only once the PC's acknowledgement is `applied`;
+the phone's rating reply carries `received`), and how many sets are on their way; the PC's phone window shows how many
+sets wait at the gateway and when the last was applied.
+
+**Daily ten** (`src/learning/daily_ten.py`): once a day the PC offers up to 10 unrated, never-offered pictures (no clips) from the last 14 days as one scores
+sitting, in To Rate and in the Learning tab's "Today's Ten" window; none while the last is unanswered, a job runs or the
+switch is off. Answers become ordinary review ratings, and the first rating of an item stands, on phone or PC.
+**Submitting part of a set:** with gateway feature `rating_partial` a scores set may be submitted with items left out, and
+an item can be marked as rated on the PC (an older gateway wants every item answered).
+
 **Eval outputs are not review items.** The publisher skips anything under `video_eval` and any output whose run manifest
 names a job an eval's `run.json` lists; clips published earlier are withdrawn by the one-time withdrawal of 3.0 (run once
 more for this rule).
