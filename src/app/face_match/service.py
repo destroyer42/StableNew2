@@ -85,6 +85,7 @@ class FaceMatchService:
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
+        self._unlisten: Callable[[], None] | None = None
         self._wanted: Path | None = None
         self._line: tuple[str, str] = ("", SILENT)
         self._busy_at = float("-inf")
@@ -130,13 +131,23 @@ class FaceMatchService:
     # -- lifetime ------------------------------------------------------------------------------------------------------
 
     def start(self) -> None:
-        self._thread = get_thread_registry().spawn(
+        registry = get_thread_registry()
+        # The app's shutdown joins this thread before anything calls shutdown(): the registry has to signal it.
+        self._unlisten = registry.add_shutdown_listener(self._signal_stop)
+        self._thread = registry.spawn(
             target=self._work, name="FaceMatch", purpose="Face match of results to their reference"
         )
 
-    def shutdown(self, timeout: float = 5.0) -> bool:
+    def _signal_stop(self) -> None:
+        """Signal only: a running score sees it and ends its own child."""
+
         self._stop.set()
         self._wake.set()
+
+    def shutdown(self, timeout: float = 5.0) -> bool:
+        self._signal_stop()
+        if self._unlisten is not None:
+            self._unlisten()
         thread = self._thread
         if thread is not None and thread.is_alive():
             thread.join(timeout)

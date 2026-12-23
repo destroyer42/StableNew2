@@ -196,6 +196,7 @@ class Reconciliation:
                     }
                     with os.scandir(folder) as scan:
                         entries = list(scan)
+                    self._forget(folder, {entry.name for entry in entries})
                     if full and (
                         count + len(entries) > _MEDIA_LIMIT or visited + len(entries) > _ENTRY_LIMIT
                     ):
@@ -263,6 +264,8 @@ class Reconciliation:
                 except FileNotFoundError:
                     rows.clear()
                     seen.clear()
+                    if _gone(folder):
+                        self._forget(folder, set())
                     # Retain indexed records after a race. The next full pass prunes them. A folder that a
                     # full pass listed and that is gone by now is no error: it is pruned below.
                     if folder == root or (full and not _gone(folder)):
@@ -455,6 +458,14 @@ class Reconciliation:
                 }
         except FileNotFoundError:
             return {}
+
+    def _forget(self, folder: Path, names: set[str]) -> None:
+        """Stop waiting for a file that has left ``folder``: nothing would ever look at it again."""
+
+        for relative in tuple(self.unsettled):
+            path = self.index.root / relative
+            if path.parent == folder and path.name not in names:
+                del self.unsettled[relative]
 
     def _stable(self, relative: str, version: tuple[int, ...], now: int) -> bool:
         if relative not in self.unsettled and now - max(version[3], version[4]) >= 2 * _SETTLE_NS:

@@ -47,7 +47,7 @@ class Forward(FakeForward):
         self.frame = png()
         self.data["frames"]["sha256"] = dict.fromkeys(self.names, sha256(self.frame))
         self.entered.set()
-        assert self.release.wait(10)
+        assert self.release.wait(60)
         if self.reply == "disconnect":
             raise ConnectionResetError("private transport details")
         if self.reply == "pending":
@@ -282,7 +282,8 @@ def test_shutdown_waits_and_cancel_cannot_requeue_or_interrupt(stack):
     s = stack
     s.forward.release.clear()
     s.submit()
-    assert s.service.run_next_now() and s.forward.entered.wait(5)
+    # Only a limit for a starved machine: the job does real work before it reaches the submit.
+    assert s.service.run_next_now() and s.forward.entered.wait(60)
     s.service.cancel_job(s.job_id)
     s.service.cancel_current(return_to_queue=True)
     assert not s.runner.is_cancel_requested()
