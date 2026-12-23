@@ -23,7 +23,12 @@ from src.image_backends.comfy_ideogram46_graphs import (
     caption_from_history,
     check_ideogram46_installation,
     graph_for_ideogram46_profile,
+    listed_loras,
     probe_ideogram46_graph,
+)
+from src.image_backends.comfy_ideogram46_lora import (
+    ideogram46_lora_files,
+    ideogram46_lora_selection,
 )
 from src.image_backends.comfy_ideogram46_profile import (
     Ideogram46Plan,
@@ -41,6 +46,7 @@ from src.image_backends.ideogram4_caption import (
     is_authored_caption,
     resolve_caption,
 )
+from src.image_backends.ideogram4_lora import strip_lora_tags
 from src.image_backends.image_backend_types import ImageExecutionRequest, ImageExecutionResult
 from src.services.runtime_transition_service import RuntimeTransitionError
 
@@ -69,10 +75,29 @@ class Ideogram46LegMixin:
             getattr(njr, "backend_options", None), getattr(njr, "base_model", None)
         )
         validate_ideogram46_njr(njr, list(stage_names))
-        self._ideogram46_caption_check(profile, str(getattr(njr, "positive_prompt", "") or ""))
+        prompt = str(getattr(njr, "positive_prompt", "") or "")
+        self._ideogram46_caption_check(profile, prompt)
+        problems = ideogram46_lora_selection(
+            profile,
+            prompt,
+            self._lora_resolver,  # type: ignore[attr-defined]
+            [(tag.name, tag.weight) for tag in getattr(njr, "lora_tags", None) or ()],
+        )[0]
+        if problems:
+            raise Ideogram46ProfileError(
+                f"{profile.display_name} cannot run this work: " + "; ".join(problems)
+            )
 
     @staticmethod
-    def _ideogram46_caption_check(profile: Ideogram46Profile, prompt: str) -> None:
+    def _ideogram46_text(profile: Ideogram46Profile, prompt: Any) -> str:
+        """The words the caption is made from: without LoRA tags where the version takes LoRAs."""
+
+        text = str(prompt or "")
+        return strip_lora_tags(text) if profile.max_loras else text
+
+    @classmethod
+    def _ideogram46_caption_check(cls, profile: Ideogram46Profile, prompt: str) -> None:
+        prompt = cls._ideogram46_text(profile, prompt)
         if not prompt.strip():
             raise Ideogram46ProfileError(f"{profile.display_name} needs a prompt")
         if is_authored_caption(prompt):
@@ -121,7 +146,18 @@ class Ideogram46LegMixin:
         )
 
         profile, graph, plan = self._validate_ideogram46_request(request)
-        needs_magic = not is_authored_caption(str(request.prompt))
+        text = self._ideogram46_text(profile, request.prompt)
+        needs_magic = not is_authored_caption(text)
+        problems, loras = ideogram46_lora_files(
+            profile,
+            str(request.prompt),
+            resolver=self._lora_resolver,  # type: ignore[attr-defined]
+            assets=self._sdxl_assets,  # type: ignore[attr-defined]
+        )
+        if problems:
+            raise Ideogram46ProfileError(
+                f"{profile.display_name} cannot run this work: " + "; ".join(problems)
+            )
         if _cancelled(request.cancel_token):
             _raise_cancelled(f"Cancelled before {profile.display_name} started")
         installation = (
@@ -144,6 +180,7 @@ class Ideogram46LegMixin:
                 "sha256_verified": installation.sha256_verified,
             },
             "lease": transition.to_dict(),
+            **({"loras": loras} if loras else {}),
         }
         try:
             result = self._execute_ideogram46_on_runtime(
@@ -213,7 +250,9 @@ class Ideogram46LegMixin:
         base_url = self._ensure_owned_runtime(profile.display_name)  # type: ignore[attr-defined]
         client = self._client(base_url)  # type: ignore[attr-defined]
         info = client.get_object_info()
-        problems = probe_ideogram46_graph(profile, graph, info, magic=needs_magic)
+        problems = list(probe_ideogram46_graph(profile, graph, info, magic=needs_magic))
+        lora_problems, loras = listed_loras(evidence.get("loras", ()), info)
+        problems.extend(lora_problems)
         if problems:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} cannot run on this ComfyUI: " + "; ".join(problems)
@@ -224,10 +263,11 @@ class Ideogram46LegMixin:
         evidence["actual_runtime"] = _actual_runtime_identity(system_stats)
         job_part = _safe_component(request.job_id, "job")
         name_part = _safe_component(request.image_name, "txt2img")
+        text = self._ideogram46_text(profile, request.prompt)
         if needs_magic:
             magic_graph = build_magic_graph(
                 profile,
-                prompt=str(request.prompt).strip(),
+                prompt=text.strip(),
                 width=plan.width,
                 height=plan.height,
                 seed=plan.seed,
@@ -250,7 +290,7 @@ class Ideogram46LegMixin:
                 "caption_text": caption,
             }
         else:
-            resolution = resolve_caption(str(request.prompt))
+            resolution = resolve_caption(text)
             caption = resolution.caption_json
             evidence["caption"] = resolution.to_manifest()
         prompt_graph = build_t2i_graph(
@@ -260,6 +300,7 @@ class Ideogram46LegMixin:
             height=plan.height,
             seed=plan.seed,
             filename_prefix=f"stablenew/{job_part}/{name_part}",
+            loras=loras,
         )
         returned_id, prompt_id, entry = self._queue_and_wait(
             pipeline, request, client, profile, prompt_graph, graph.reference(), job_part

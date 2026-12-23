@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from src.image_backends.comfy_ideogram46_lora import IDEOGRAM46_RULE
 from src.image_backends.comfy_qwen_image_lora import QWEN_IMAGE_20B_RULE, QWEN_IMAGE_21_RULE
 from src.image_backends.forge_klein_lora import (
     FLUX1_RULE,
@@ -32,6 +33,7 @@ from src.image_backends.ideogram4_lora import IDEOGRAM4_RULE
 from src.image_backends.model_policy import (
     LORA_POLICY_FLUX1_NAMED,
     LORA_POLICY_IDEOGRAM4_NAMED,
+    LORA_POLICY_IDEOGRAM46_NAMED,
     LORA_POLICY_KLEIN_4B_EXPLICIT,
     LORA_POLICY_QWEN_20B_NAMED,
     LORA_POLICY_QWEN_21_NAMED,
@@ -80,11 +82,16 @@ _METADATA_RULES = {
     LORA_POLICY_QWEN_20B_NAMED: QWEN_IMAGE_20B_RULE,
     LORA_POLICY_QWEN_21_NAMED: QWEN_IMAGE_21_RULE,
     LORA_POLICY_IDEOGRAM4_NAMED: IDEOGRAM4_RULE,
+    LORA_POLICY_IDEOGRAM46_NAMED: IDEOGRAM46_RULE,
 }
 
 
 #: Why a model that could take LoRAs in principle has them off in StableNew today, by the start of its profile id.
 _OFF_REASONS = (
+    (
+        "ideogram_46_",
+        "this older version of the Ideogram 4.6 profile has no step that loads a LoRA; a new job has one",
+    ),
     (
         "ideogram4_",
         "this older version of the Ideogram 4 profile has no step that loads a LoRA; a new job has one",

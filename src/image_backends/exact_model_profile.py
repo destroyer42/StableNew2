@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Container, Mapping
 from typing import Any
 
+from src.image_backends.comfy_ideogram46_lora import IDEOGRAM46_RULE
 from src.image_backends.comfy_ideogram46_profile import (
     IDEOGRAM46_PROFILE_V1,
     Ideogram46Profile,
@@ -201,6 +202,8 @@ def _typed_lora_refusal(
         rule, pins = qwen_lora_rule(profile), frozenset[str]()
     elif isinstance(profile, Ideogram4Profile) and profile.max_loras:
         rule, pins = IDEOGRAM4_RULE, frozenset[str]()
+    elif isinstance(profile, Ideogram46Profile) and profile.max_loras:
+        rule, pins = IDEOGRAM46_RULE, frozenset[str]()
     elif isinstance(profile, KleinComfyProfile) and profile.max_loras:
         rule, pins = KLEIN_4B_RULE, frozenset[str]()
     else:
@@ -261,6 +264,8 @@ def profile_prompt_refusal(
         # Plain natural-language text; only a LoRA tag in it is profile-owned (and only from the LoRA versions on).
         return _typed_lora_refusal(profile, text, lora_resolver)
     if isinstance(profile, Ideogram46Profile):
+        if profile.max_loras:
+            return _typed_lora_refusal(profile, text, lora_resolver)
         return "Ideogram 4.6 takes no LoRA tags in its prompt" if "<lora:" in text.lower() else None
     if isinstance(profile, KleinComfyProfile):
         if profile.max_loras:
