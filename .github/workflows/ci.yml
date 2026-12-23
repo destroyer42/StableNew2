@@ -430,16 +430,13 @@ jobs:
       run: python tools/ci/affected_shadow.py --plan census-results/plan.json --results-dir census-results --shards 5 >> "$GITHUB_STEP_SUMMARY" || true
 
     # CI-CENSUS-TIMINGS-AUTO: nightly and manual runs measure every file. The refreshed timing file goes into the
-    # artifact below; nothing is committed, and the report never fails the job.
+    # artifact below; nothing is committed, and this report never changes the verdict.
     - name: Report the census timings
       if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-      continue-on-error: true
       env:
         SHARDS: ${{ needs.required.outputs.test_shards }}
         SOURCE: hosted CI run ${{ github.run_id }} at ${{ github.sha }}
-      run: |
-        set -o pipefail
-        python tools/ci/census_shards.py report-timings --shards "$SHARDS" --results-dir census-results --source "$SOURCE" --out census-results/census_timings.refreshed.json | tee -a "$GITHUB_STEP_SUMMARY"
+      run: python tools/ci/census_shards.py report-timings --shards "$SHARDS" --results-dir census-results --source "$SOURCE" --out census-results/census_timings.refreshed.json >> "$GITHUB_STEP_SUMMARY" || true
 
     - name: Upload full test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
