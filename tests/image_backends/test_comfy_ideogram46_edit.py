@@ -321,9 +321,7 @@ def test_the_review_batch_shows_the_plain_reason(tmp_path: Path) -> None:
 # -- the run -------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("snapback", "expected"), [(True, (840, 1220)), (False, (832, 1216))]
-)
+@pytest.mark.parametrize(("snapback", "expected"), [(True, (840, 1220)), (False, (832, 1216))])
 def test_a_run_uploads_writes_and_edits_and_says_whether_snapback_ran(
     tmp_path: Path, snapback: bool, expected: tuple[int, int]
 ) -> None:

@@ -398,7 +398,10 @@ def test_a_picture_that_cannot_be_regenerated_is_reworked_by_default(tmp_path, i
 
     compiled = _compile(tmp_path, image, positive="a blue heron")
 
-    assert _editor(compiled)["mode"] == "rework" and _editor(compiled)["modes"] == ["rework", "edit"]
+    assert _editor(compiled)["mode"] == "rework" and _editor(compiled)["modes"] == [
+        "rework",
+        "edit",
+    ]
     assert compiled.records[0].stage_chain_labels == ["img2img"]
     assert _editor(compiled)["note"].startswith("Regenerate is not possible")
     assert _refused(tmp_path, image, mode="regenerate") == "recipe_not_variable"
@@ -525,7 +528,11 @@ def test_the_settings_section_offers_every_form(tmp_path):
     _schema_check("section_body_settings", section.body)
     sets = {found["target"]: found for found in section.body["sets"]}
     assert sets["prompt_edit"]["action"] == "prompt_edit" and "prompt_edit_rework" in sets
-    assert [s["key"] for s in sets["prompt_edit_edit"]["settings"]] == ["mode", "positive", "negative"]
+    assert [s["key"] for s in sets["prompt_edit_edit"]["settings"]] == [
+        "mode",
+        "positive",
+        "negative",
+    ]
     assert "make the bicycle red" in sets["prompt_edit_edit"]["hint"]
     assert [s["key"] for s in sets["prompt_edit"]["settings"]] == [
         "mode",

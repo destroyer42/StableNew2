@@ -36,9 +36,7 @@ EDIT_MAX_SIDE = 1536
 #: The model holds the source and the result at once, so half of the largest text-to-image size the trial ran (1536x1536).
 EDIT_MAX_PIXELS = 1536 * 1536 // 2
 #: Said wherever the edit is offered.
-EDIT_LIMITS_TEXT = (
-    f"sides from {EDIT_MIN_SIDE} to {EDIT_MAX_SIDE} pixels and at most {EDIT_MAX_PIXELS / 1e6:.2f} megapixels"
-)
+EDIT_LIMITS_TEXT = f"sides from {EDIT_MIN_SIDE} to {EDIT_MAX_SIDE} pixels and at most {EDIT_MAX_PIXELS / 1e6:.2f} megapixels"
 #: Keys of the edit's own stage that the text-to-image check does not know.
 _EDIT_KEYS = frozenset({IDEOGRAM46_SOURCE_KEY, "denoising_strength", "extra", "width", "height"})
 _MASK_KEYS = ("mask_image_path", "mask_path", "image_edit_inputs")
@@ -61,7 +59,9 @@ def check_edit_size(profile: Ideogram46Profile, width: Any, height: Any) -> tupl
 def check_edit_instruction(profile: Ideogram46Profile, prompt: Any) -> str:
     text = str(prompt or "").strip()
     if not text:
-        raise Ideogram46ProfileError("Describe the edit: the Ideogram 4.6 edit instruction is empty.")
+        raise Ideogram46ProfileError(
+            "Describe the edit: the Ideogram 4.6 edit instruction is empty."
+        )
     if "<lora:" in text.lower():
         raise Ideogram46ProfileError(f"{profile.display_name} takes no LoRA with an edit.")
     if is_authored_caption(text):
@@ -84,9 +84,7 @@ def freeze_edit_source(profile: Ideogram46Profile, path: str | Path) -> KleinRef
             # ComfyUI turns a photo upright by its EXIF note before it uses it, so the upright size is the real one.
             width, height = ImageOps.exif_transpose(image).size
     except (OSError, ValueError, SyntaxError, struct.error, Image.DecompressionBombError) as exc:
-        raise Ideogram46ProfileError(
-            f"The picture to edit cannot be read: {source.name}"
-        ) from exc
+        raise Ideogram46ProfileError(f"The picture to edit cannot be read: {source.name}") from exc
     check_edit_size(profile, width, height)
     return KleinReference(str(source), file_sha256(source), width, height)
 
@@ -125,7 +123,9 @@ def ideogram46_edit_source(
         )
         denoise = section.get("denoising_strength")
         if denoise is not None and float(denoise) != IDEOGRAM46_EDIT_DENOISE:
-            raise Ideogram46ProfileError(f"{name} edits at denoise {IDEOGRAM46_EDIT_DENOISE:g} only")
+            raise Ideogram46ProfileError(
+                f"{name} edits at denoise {IDEOGRAM46_EDIT_DENOISE:g} only"
+            )
     frozen = merged.get(IDEOGRAM46_SOURCE_KEY)
     frozen = frozen if isinstance(frozen, Mapping) else {}
     path, sha256 = str(frozen.get("path") or ""), str(frozen.get("sha256") or "").lower()

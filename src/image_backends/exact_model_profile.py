@@ -318,10 +318,7 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
         return "txt2img"
     if isinstance(profile, Ideogram46Profile):
         expected = IDEOGRAM46_EDIT_STAGES if profile.edits else ("txt2img",)
-        if (
-            intent["backend_id"] != profile.backend_id
-            or tuple(intent["stage_names"]) != expected
-        ):
+        if intent["backend_id"] != profile.backend_id or tuple(intent["stage_names"]) != expected:
             allowed = "an explicit edit" if profile.edits else "txt2img"
             raise Ideogram46ProfileError(
                 f"{profile.display_name} supports only {allowed} on the '{profile.backend_id}' backend"
@@ -336,7 +333,11 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
             {
                 "model": intent["model_name"],
                 "steps": intent.get("steps"),
-                **({} if profile.edits else {"width": intent.get("width"), "height": intent.get("height")}),
+                **(
+                    {}
+                    if profile.edits
+                    else {"width": intent.get("width"), "height": intent.get("height")}
+                ),
             },
             negative=str(intent.get("negative_prompt") or ""),
         )

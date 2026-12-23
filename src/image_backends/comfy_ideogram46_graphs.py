@@ -348,11 +348,17 @@ IDEOGRAM46_MAGIC = Ideogram46Graph(
 
 
 IDEOGRAM46_EDIT = Ideogram46Graph(
-    IDEOGRAM46_PROFILE_V3.graph_id, "1.0.0", EDIT_NODE_CLASSES, "6aff4a9327fb5b2ad83375323e4f0f127bde7ea84e88bc5c530bfdd70dc6c416"
+    IDEOGRAM46_PROFILE_V3.graph_id,
+    "1.0.0",
+    EDIT_NODE_CLASSES,
+    "6aff4a9327fb5b2ad83375323e4f0f127bde7ea84e88bc5c530bfdd70dc6c416",
 )
 #: The same prompt writer, shown the picture to edit.
 IDEOGRAM46_EDIT_MAGIC = Ideogram46Graph(
-    "ideogram_46_edit_magic_prompt", "1.0.0", (*MAGIC_NODE_CLASSES, "LoadImage"), "4d570dd2c424b3a85cbda4c949ac483b75cbcf8c825eb530f3bd76c5802c7df2"
+    "ideogram_46_edit_magic_prompt",
+    "1.0.0",
+    (*MAGIC_NODE_CLASSES, "LoadImage"),
+    "4d570dd2c424b3a85cbda4c949ac483b75cbcf8c825eb530f3bd76c5802c7df2",
 )
 
 
