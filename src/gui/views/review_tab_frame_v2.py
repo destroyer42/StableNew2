@@ -52,6 +52,7 @@ from src.gui.view_contracts.review_workspace_contract import (
     selection_label_text,
     undo_rating_text,
 )
+from src.gui.views.review_picture_actions_v2 import add_picture_actions
 from src.gui.views.review_lanes_v2 import LaneChoice, LanePorts, ReviewLaneTools, storyboards_of
 from src.gui.views.review_last_decision_v2 import (
     DECISION_KEYS,
@@ -544,36 +545,7 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
             "Learning: record the highlighted images as evidence candidates (nothing is queued). Photo Optimize: "
             "offer them to the Managed Photo Set (nothing is copied until you confirm there).",
         )
-        self.use_picture_button = ttk.Button(
-            preview_actions,
-            text="Use this picture...",
-            style="Dark.TButton",
-            command=self._open_use_picture,
-        )
-        preview_actions.add(self.use_picture_button)
-        attach_tooltip(
-            self.use_picture_button,
-            "A new picture guided by the one shown (its pose, outlines, depth or face), or make it larger: the "
-            "same choices as the phone. Nothing is queued until you press Queue there.",
-        )
-        # Inpaint / outpaint the image shown without first marking it for Re-work (the Re-work region keeps its own
-        # buttons for the one marked image).
-        self.edit_image_button = ttk.Menubutton(preview_actions, text="Edit image...")
-        self.edit_image_menu = tk.Menu(self.edit_image_button, tearoff=False)
-        self.edit_image_menu.add_command(
-            label="Inpaint (Edit Mask)...", command=lambda: self._open_mask_editor(shown=True)
-        )
-        self.edit_image_menu.add_command(
-            label="Outpaint (Extend Canvas)...",
-            command=lambda: self._open_outpaint_editor(shown=True),
-        )
-        self.edit_image_button.configure(menu=self.edit_image_menu)
-        preview_actions.add(self.edit_image_button)
-        attach_tooltip(
-            self.edit_image_button,
-            "Inpaint part of the image shown (paint a mask) or extend its canvas (outpaint). Each opens an editor "
-            "with its own frozen preview; nothing is queued until you add the prepared job there.",
-        )
+        add_picture_actions(self, preview_actions)
 
         self._build_decision_bar(right, row=1)
 
@@ -2452,24 +2424,6 @@ class ReviewTabFrame(SingleEditChoice, ttk.Frame):
             prompt_binding=TextDraft(self.prompt_text, self._refresh_prompt_diff),
             visibility_mode=lambda: self._content_visibility_mode,
             draft_current=lambda: self._single_target_path() == path,
-        )
-
-    def _open_use_picture(self) -> None:
-        from src.gui.use_picture_dialog import UsePictureDialog
-
-        path = self._shown_tool_path("Use this picture")
-        if path is None:
-            return
-        if self.app_controller is None:
-            messagebox.showwarning(
-                "Use this picture", "The application controller is unavailable.", parent=self
-            )
-            return
-        UsePictureDialog(
-            self,
-            source_path=path,
-            controller=self.app_controller,
-            open_larger=lambda source: self._open_outpaint_editor(source=source),
         )
 
     def _open_outpaint_editor(self, *, shown: bool = False, source: Path | None = None) -> None:

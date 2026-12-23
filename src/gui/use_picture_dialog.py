@@ -330,7 +330,7 @@ class UsePictureDialog(tk.Toplevel):
 
     def _show_checked(self, compiled: Any) -> None:
         self._compiled = compiled
-        notes = [warning.message for warning in compiled.warnings]
+        notes = [f"{warning.title}: {warning.why}" for warning in compiled.warnings]
         self.details.configure(text="\n".join([*compiled.lines, *notes]))
         self.status.set("")
         self.queue_button.state(["!disabled"])  # type: ignore[union-attr]

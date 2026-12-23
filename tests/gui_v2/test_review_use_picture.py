@@ -12,6 +12,7 @@ import pytest
 from src.app.phone_control import use_picture
 from src.gui import use_picture_dialog
 from src.gui.use_picture_dialog import UsePictureDialog, parse_value
+from src.pipeline.policy_warnings import PolicyWarning
 from tests.app.test_phone_use_picture import desk
 from tests.gui_v2.test_review_batch_200 import images, workflow
 
@@ -103,6 +104,20 @@ def test_check_then_queue_sends_the_job(tk_root, desk) -> None:
 
     assert len(admitted) == 1
     assert dialog.status.get() == "The new picture shows up in the inbox when it is done."
+    dialog.destroy()
+
+
+@pytest.mark.gui
+def test_the_check_shows_the_warnings_of_the_job(tk_root, desk) -> None:
+    dialog, runner = _dialog(tk_root, desk)
+    runner.run()
+    dialog.choose("face")
+    runner.run()
+    warning = PolicyWarning(code="c", subject="s", title="Slow", why="It takes long.")
+
+    dialog._show_checked(SimpleNamespace(lines=("One line.",), warnings=(warning,)))
+
+    assert dialog.details.cget("text").splitlines() == ["One line.", "Slow: It takes long."]
     dialog.destroy()
 
 
