@@ -198,6 +198,18 @@ def section_sources(
             build_every=30.0,
             feature=characters.FEATURE,
         ),
+        # REFPACK-MOTION-LIB: each character's start picture (a gateway that lists ``character_starts``).
+        SectionSource(
+            lambda: (
+                characters.character_starts_section(
+                    mode=getattr(
+                        getattr(context.app, "app_state", None), "content_visibility_mode", None
+                    ),
+                ),
+            ),
+            build_every=30.0,
+            feature=characters.STARTS_FEATURE,
+        ),
         *sections_analytics.section_sources(MAX_SECTION_BYTES - _ENVELOPE_ROOM),
         *picture_loras.section_sources(context),  # PHONE-LORA-PICKER
         *(source for handler in found for source in handler.section_sources(context)),

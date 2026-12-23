@@ -8931,7 +8931,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|characters|face_match|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|uploads|picture_loras|recipe_extras)$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|character_starts|characters|face_match|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|uploads|picture_loras|recipe_extras)$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -9512,6 +9512,44 @@
                     "maxLength": 8000
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "section_body_character_starts": {
+      "description": "REFPACK-MOTION-LIB: the start picture of each of the PC's characters: the first of its reference pictures, by digest. The phone asks the gateway for the reviewed picture with that digest (/api/start-pictures?sha256=) and starts a clip from it like from any picture. A character without a reference picture, or hidden by the PC's SFW mode, is not listed. No path, file name or note.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "starts"
+      ],
+      "properties": {
+        "starts": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "sha256"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
               }
             }
           }

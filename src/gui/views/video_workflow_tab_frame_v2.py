@@ -3407,7 +3407,14 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         return controller
 
     def _motion_library_ports(self) -> MotionLibraryPorts:
-        return motion_library_ports(self._library_controller)
+        return motion_library_ports(self._library_controller, self._driver_job_shape)
+
+    def _driver_job_shape(self) -> tuple[str, float | None]:
+        """What a ready-made movement is drawn for: the start picture, and the length asked for (None: all of it)."""
+
+        host = self._driver_host
+        seconds = host.requested_seconds if host is not None else None
+        return self.source_image_var.get().strip(), seconds
 
     def _open_motion_conversion(self) -> None:
         """PR-VID-MOTION-354: the non-modal Convert Motion dialog (Blender, CPU only); queues nothing."""

@@ -5,6 +5,7 @@
 // the screens are as before.
 
 import { refreshSection } from "../../core/catalog.js";
+import { NAME as STARTS } from "../../core/characterstarts.js";
 import { closeSheet, el } from "../../core/dom.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { NAME, engine } from "./model.js";
@@ -14,7 +15,7 @@ const offered = () => canQueue() && engine() !== null;
 
 async function sync() {
   await loadScopes();
-  if (canQueue()) await Promise.all([refreshSection(NAME), refreshSection("motions")]);
+  if (canQueue()) await Promise.all([refreshSection(NAME), refreshSection("motions"), refreshSection(STARTS)]);
 }
 
 // On the Make clip workflow for a picture and the Continue workflow for a clip.
