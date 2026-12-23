@@ -26,7 +26,8 @@ def test_the_gate_runs_the_rule_tests_and_the_skip_comparison() -> None:
 
 
 @pytest.mark.parametrize(
-    "path", ["comfy_nodes/a.py", "tests/phone_e2e/test_a.py", affected_tests.GATEWAY_STATIC + "a.js"]
+    "path",
+    ["comfy_nodes/a.py", "tests/phone_e2e/test_a.py", affected_tests.GATEWAY_STATIC + "a.js"],
 )
 def test_the_phone_rules_join_when_the_change_touches_them(path: str) -> None:
     assert set(rule_tests.PHONE) <= set(rule_tests.files_for([path]))

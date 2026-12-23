@@ -60,7 +60,15 @@ def run_skips(tree: Path, files: Sequence[str], work: Path, label: str) -> Reaso
     argsfile, xml = work / f"{label}.args", work / f"{label}.xml"
     argsfile.write_text("\n".join(files) + "\n", encoding="utf-8")
     ran = subprocess.run(
-        [sys.executable, "-m", "pytest", *census_shards.pytest_args(), "-p", "no:cacheprovider"]
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            *census_shards.pytest_args(),
+            "-p",
+            "no:cacheprovider",
+            "--continue-on-collection-errors",
+        ]
         + [f"--basetemp={work / ('pytest-' + label)}", f"--junitxml={xml}", f"@{argsfile}"],
         cwd=tree,
         env={**os.environ, affected_tests.CI_PARITY_ENV: "1", "PYTHONDONTWRITEBYTECODE": "1"},
@@ -69,7 +77,7 @@ def run_skips(tree: Path, files: Sequence[str], work: Path, label: str) -> Reaso
         errors="replace",
     )
     # Failures are the test run's business; a run that did not finish must not count as "no skips".
-    if ran.returncode not in (0, 1, 2, 5) or not xml.is_file():
+    if ran.returncode not in (0, 1, 5) or not xml.is_file():
         raise RuntimeError(f"{label}: pytest did not finish\n{ran.stdout[-3000:]}\n{ran.stderr}")
     return [(reason, 1) for reason in skip_ceiling.outcomes(xml).values() if reason]
 

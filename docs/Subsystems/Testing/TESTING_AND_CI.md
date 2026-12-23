@@ -47,7 +47,7 @@ Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` o
 
 ## 4. The `required` gate, step by step
 
-`python tools/ci/run_pr_gate.py` runs twelve steps fail-fast; CI runs the first ten separately (`GATE_STEPS`). It first preflights `mypy`, `pytest`, `ruff`: a missing tool exits 2 with `TOOLING BLOCKER`; a failing step prints `SOURCE/TEST FAILURE at <step>` [V].
+`python tools/ci/run_pr_gate.py` runs `GATE_STEPS` fail-fast; CI runs the same scripts separately, except the last two (below). It first preflights `mypy`, `pytest`, `ruff`: a missing tool exits 2 with `TOOLING BLOCKER`; a failing step prints `SOURCE/TEST FAILURE at <step>` [V].
 
 | # | Step | Script / command | Enforces |
 |---|---|---|---|
