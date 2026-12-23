@@ -26,6 +26,7 @@ from src.gui.view_contracts.movie_clips_contract import (
     DEFAULT_CLIP_NAME,
     DEFAULT_CODEC,
     DEFAULT_FADE_OUT_SECONDS,
+    DEFAULT_MUSIC_VOLUME_PERCENT,
     DEFAULT_FPS,
     DEFAULT_MODE,
     DEFAULT_QUALITY,
@@ -105,6 +106,8 @@ class MovieClipsTabFrameV2(ttk.Frame):
         self.audio_path_var = tk.StringVar()
         self.fade_out_var = tk.DoubleVar(value=DEFAULT_FADE_OUT_SECONDS)
         self.clip_name_var = tk.StringVar(value=DEFAULT_CLIP_NAME)
+        self.music_volume_var = tk.IntVar(value=DEFAULT_MUSIC_VOLUME_PERCENT)
+        self.clip_audio_var = tk.BooleanVar(value=False)
         self.source_summary_var = tk.StringVar(value=summarize_movie_clips_source().empty_state)
         self.effective_settings_var = tk.StringVar(value="Effective settings: defaults loaded")
 
@@ -484,10 +487,27 @@ class MovieClipsTabFrameV2(ttk.Frame):
             width=6,
             style="Dark.TSpinbox",
         )
-        self._add_setting_row(9, "Fade out (s)", "audio", self.fade_out_spin, bottom=12)
+        self._add_setting_row(9, "Fade out (s)", "audio", self.fade_out_spin)
+        self.music_volume_spin = ttk.Spinbox(
+            settings_frame,
+            from_=0,
+            to=200,
+            increment=5,
+            textvariable=self.music_volume_var,
+            width=6,
+            style="Dark.TSpinbox",
+        )
+        self._add_setting_row(10, "Music volume (%)", "music_volume", self.music_volume_spin)
+        self.clip_audio_check = ttk.Checkbutton(
+            settings_frame,
+            text="Keep clip sound",
+            variable=self.clip_audio_var,
+            style="Dark.TCheckbutton",
+        )
+        self._add_setting_row(11, "Clip sound", "clip_audio", self.clip_audio_check, bottom=12)
 
         ttk.Separator(settings_frame, orient="horizontal").grid(
-            row=10, column=0, columnspan=2, sticky="ew", pady=(0, 10)
+            row=12, column=0, columnspan=2, sticky="ew", pady=(0, 10)
         )
 
         self.build_btn = ttk.Button(
@@ -496,7 +516,7 @@ class MovieClipsTabFrameV2(ttk.Frame):
             style="Primary.TButton",
             command=self._on_build_clip,
         )
-        self.build_btn.grid(row=11, column=0, columnspan=2, sticky="ew", pady=(0, 6))
+        self.build_btn.grid(row=13, column=0, columnspan=2, sticky="ew", pady=(0, 6))
         self.build_tooltip = attach_tooltip(
             self.build_btn,
             "Assemble the currently ordered image list (stills and videos) into one movie with the settings shown "
@@ -510,7 +530,7 @@ class MovieClipsTabFrameV2(ttk.Frame):
             wraplength=160,
             justify="center",
         )
-        self.build_status_label.grid(row=12, column=0, columnspan=2, sticky="ew")
+        self.build_status_label.grid(row=14, column=0, columnspan=2, sticky="ew")
 
     def _add_setting_row(
         self, row: int, text: str, help_key: str, widget: tk.Widget, *, bottom: int = 6
@@ -870,6 +890,10 @@ class MovieClipsTabFrameV2(ttk.Frame):
             "transition_seconds": self._read_float(self.transition_var, DEFAULT_TRANSITION_SECONDS),
             "audio_path": self.audio_path_var.get().strip(),
             "audio_fade_out_seconds": self._read_float(self.fade_out_var, DEFAULT_FADE_OUT_SECONDS),
+            "music_volume_percent": self._read_float(
+                self.music_volume_var, DEFAULT_MUSIC_VOLUME_PERCENT
+            ),
+            "clip_audio": bool(self.clip_audio_var.get()),
             "clip_name": self.clip_name_var.get().strip() or DEFAULT_CLIP_NAME,
         }
 
@@ -893,6 +917,10 @@ class MovieClipsTabFrameV2(ttk.Frame):
             "still_seconds": self._read_float(self.still_seconds_var, DEFAULT_STILL_SECONDS),
             "transition_seconds": self._read_float(self.transition_var, DEFAULT_TRANSITION_SECONDS),
             "audio_fade_out_seconds": self._read_float(self.fade_out_var, DEFAULT_FADE_OUT_SECONDS),
+            "music_volume_percent": self._read_float(
+                self.music_volume_var, DEFAULT_MUSIC_VOLUME_PERCENT
+            ),
+            "clip_audio": bool(self.clip_audio_var.get()),
         }
 
     def set_source_frame_paths(
@@ -971,6 +999,10 @@ class MovieClipsTabFrameV2(ttk.Frame):
             ):
                 if isinstance(payload.get(key), (int, float)):
                     variable.set(float(payload[key]))
+            volume = payload.get("music_volume_percent")
+            if isinstance(volume, (int, float)):
+                self.music_volume_var.set(round(volume))
+            self.clip_audio_var.set(payload.get("clip_audio") is True)
             return True
         except Exception as exc:
             logger.warning(f"Failed to restore movie clips state: {exc}")

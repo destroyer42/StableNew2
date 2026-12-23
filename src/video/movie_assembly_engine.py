@@ -8,7 +8,8 @@ Only the ``movie_assembly`` stage handler calls ``run_movie_assembly``, inside `
    (``scale`` + ``pad``) to the target frame, resampled to the target rate (``fps``) and cut to its exact frame count
    (``tpad`` + ``trim``), neighbours are crossfaded with ``xfade`` (or joined with ``concat``), and the result goes
    through the shared BT.709 encode chain and ``VideoEncodeSettings``; an optional music track is padded or cut to
-   the movie's length and faded out;
+   the movie's length, set to its volume and faded out; with ``clip_audio`` each clip's own sound is cut or padded to
+   its picture's frames (silence for stills and silent clips), crossfaded like the picture and mixed under a limiter;
 4. publishes the file under its final name only after FFmpeg succeeded and writes a manifest next to it.
 
 Partial files are removed on any failure or cancel. Nothing here loads a model or touches a GPU.
@@ -44,6 +45,7 @@ from src.pipeline.video import (
 from src.utils.atomic_io import atomic_write_json
 from src.video.movie_assembly_models import (
     CLIP_KIND_IMAGE,
+    DEFAULT_MUSIC_VOLUME_PERCENT,
     MODE_SEQUENCE,
     MOVIE_ASSEMBLY_STAGE,
     AssemblyAudio,
@@ -60,6 +62,16 @@ AUDIO_ENCODE_ARGS = ("-c:a", "aac", "-b:a", "192k")
 TIMEOUT_SECONDS_PER_OUTPUT_SECOND = 30.0
 MAX_ENCODE_TIMEOUT_SECONDS = 4 * 3600.0
 _STDERR_TAIL_CHARS = 600
+#: The one format clip sound and music are brought to before they are joined or mixed.
+_MIX_RATE = 48000
+#: ``pan`` puts a mono source on both channels at its own level (the automatic upmix takes 3 dB off it);
+#: a stereo source is unchanged and a surround one keeps its front and centre.
+_MIX_FORMAT = (
+    "pan=stereo|FL=FL+FC|FR=FR+FC,"
+    f"aformat=sample_fmts=fltp:sample_rates={_MIX_RATE}:channel_layouts=stereo"
+)
+#: Holds a sum of two sources (or music turned up) just under full scale; ``latency`` keeps it in time.
+_LIMITER = "alimiter=limit=0.95:level=disabled:latency=1"
 
 
 class MovieAssemblyError(RuntimeError):
@@ -99,15 +111,69 @@ def _fit_chain(spec: MovieAssemblySpec) -> str:
     )
 
 
-def _audio_filter(audio: AssemblyAudio, timeline: AssemblyTimeline, input_index: int) -> str:
+def _music_chain(
+    audio: AssemblyAudio, timeline: AssemblyTimeline, input_index: int, label: str, extra: str = ""
+) -> str:
     """Pad a short track with silence and cut a long one, so the music always ends with the picture."""
 
     end = timeline.duration_seconds
     chain = f"[{input_index}:a]apad,atrim=end={end:.6f},asetpts=PTS-STARTPTS"
+    if audio.volume_percent != DEFAULT_MUSIC_VOLUME_PERCENT:
+        chain += f",volume={audio.volume_percent / 100:.2f}"
     fade = min(float(audio.fade_out_seconds), end)
     if fade > 0:
         chain += f",afade=t=out:st={end - fade:.6f}:d={fade:.6f}"
-    return chain + "[aout]"
+    return f"{chain}{extra}[{label}]"
+
+
+def _clip_sound_chains(spec: MovieAssemblySpec, timeline: AssemblyTimeline) -> list[str]:
+    """Each item's sound, exactly as long as its picture, joined the way the pictures are: label ``[clips]``."""
+
+    fps = timeline.fps
+    chains: list[str] = []
+    for index, (clip, frames) in enumerate(zip(spec.clips, timeline.clip_frames, strict=True)):
+        length = _seconds(frames, fps)
+        if clip.has_sound:
+            # first_pts=0 keeps a track that starts after its picture where it was.
+            source = f"[{index}:a]aresample={_MIX_RATE}:async=1:first_pts=0,{_MIX_FORMAT},apad"
+        else:
+            source = f"anullsrc=r={_MIX_RATE}:cl=stereo,{_MIX_FORMAT}"
+        chains.append(f"{source},atrim=end={length},asetpts=PTS-STARTPTS[a{index}]")
+    count = len(spec.clips)
+    previous = "a0"
+    if count > 1 and timeline.transition_frames == 0:
+        joined = "".join(f"[a{index}]" for index in range(count))
+        chains.append(f"{joined}concat=n={count}:v=0:a=1[ajoined]")
+        previous = "ajoined"
+    elif count > 1:
+        duration = _seconds(timeline.transition_frames, fps)
+        for index in range(1, count):
+            chains.append(f"[{previous}][a{index}]acrossfade=d={duration}:c1=tri:c2=tri[y{index}]")
+            previous = f"y{index}"
+    end = f"{timeline.duration_seconds:.6f}"
+    chains.append(f"[{previous}]apad,atrim=end={end},asetpts=PTS-STARTPTS[clips]")
+    return chains
+
+
+def _audio_chains(
+    spec: MovieAssemblySpec, timeline: AssemblyTimeline, music_index: int
+) -> list[str]:
+    """The filter chains that end in ``[aout]``; none for a silent movie."""
+
+    audio = spec.audio
+    if not spec.clip_audio:
+        if audio is None:
+            return []
+        loud = audio.volume_percent > DEFAULT_MUSIC_VOLUME_PERCENT
+        extra = f",{_LIMITER}" if loud else ""
+        return [_music_chain(audio, timeline, music_index, "aout", extra)]
+    chains = _clip_sound_chains(spec, timeline)
+    if audio is None:
+        chains.append("[clips]anull[aout]")
+    else:
+        chains.append(_music_chain(audio, timeline, music_index, "music", f",{_MIX_FORMAT}"))
+        chains.append(f"[clips][music]amix=inputs=2:duration=first:normalize=0,{_LIMITER}[aout]")
+    return chains
 
 
 def _output_args(
@@ -117,7 +183,7 @@ def _output_args(
         crf=spec.encode.crf, preset=spec.encode.preset, pix_fmt=spec.encode.pix_fmt
     )
     args = ["-map", "[vout]"]
-    if spec.audio is not None:
+    if spec.audio is not None or spec.clip_audio:
         args += ["-map", "[aout]", *AUDIO_ENCODE_ARGS, "-shortest"]
     args += build_video_encode_args(
         codec=spec.encode.codec, settings=encode, output_path=output_path, include_filter=False
@@ -183,8 +249,7 @@ def build_slideshow_command(
             previous = label
         chains.append(f"[{previous}]{encode}[vout]")
     command += _audio_input(spec)
-    if spec.audio is not None:
-        chains.append(_audio_filter(spec.audio, timeline, count))
+    chains += _audio_chains(spec, timeline, count)
     command += ["-filter_complex", ";".join(chains)]
     return command + _output_args(spec, timeline, output_path)
 
@@ -211,8 +276,7 @@ def build_sequence_command(
     ]
     chains = [f"[0:v]{_fit_chain(spec)},{build_video_encode_filter()}[vout]"]
     command += _audio_input(spec)
-    if spec.audio is not None:
-        chains.append(_audio_filter(spec.audio, timeline, 1))
+    chains += _audio_chains(spec, timeline, 1)
     command += ["-filter_complex", ";".join(chains)]
     return command + _output_args(spec, timeline, output_path)
 

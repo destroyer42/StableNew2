@@ -245,7 +245,9 @@ Queued CPU, list order preserved. Worker compiler freezes hashes/EXIF/probe/dura
 encoder into movie_assembly.v1. Handler rehashes run/retry/replay, stages RGB, bounded contained cancellable FFmpeg
 (30 s/output second, 900 s..4 h), publishes after success; cancel cleans partials. Images-as-frames or slideshow exact
 holds/playback/fitting/padding/rate. Crossfade subtracts transition, >half shortest refuses, zero concat. Music pad/trim/
-fade AAC, clip audio discarded. No individual video trims/audio passthrough/assembly interpolation; guide owns operations.
+volume (0-200%)/fade AAC. Clip audio is dropped unless chosen (slideshow): cut/padded to picture frames, silence for stills/
+silent clips, crossfaded like picture, mixed with music under a limiter. No individual video trims/assembly interpolation;
+guide owns operations.
 
 ### 7.1 Sequences and Storyboard takes
 

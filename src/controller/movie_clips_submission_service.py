@@ -25,7 +25,11 @@ from src.video.movie_assembly_compiler import (
     build_movie_assembly_njr,
     freeze_movie_assembly,
 )
-from src.video.movie_assembly_models import MODE_SLIDESHOW, MovieAssemblySpec
+from src.video.movie_assembly_models import (
+    DEFAULT_MUSIC_VOLUME_PERCENT,
+    MODE_SLIDESHOW,
+    MovieAssemblySpec,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +76,12 @@ def build_movie_assembly_intent(
             settings, "audio_fade_out_seconds", DEFAULT_FADE_OUT_SECONDS, "Fade-out"
         ),
         clip_name=str(settings.get("clip_name") or DEFAULT_CLIP_NAME),
+        clip_audio=bool(settings.get("clip_audio", False)),
+        music_volume_percent=round(
+            _number(
+                settings, "music_volume_percent", DEFAULT_MUSIC_VOLUME_PERCENT, "Music volume"
+            )
+        ),
     )
 
 
