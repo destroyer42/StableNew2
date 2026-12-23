@@ -61,6 +61,11 @@ GATE_STEPS = (
     ),
     ("isolated collection", (sys.executable, str(ROOT / "tools/ci/run_collection_gate.py"))),
     ("required smoke", (sys.executable, str(ROOT / "tools/ci/run_required_smoke.py"))),
+    ("project rule tests", (sys.executable, str(ROOT / "tools/ci/rule_tests.py"))),
+    (
+        "skips added by changed tests",
+        (sys.executable, str(ROOT / "tools/ci/changed_skips.py"), "--local"),
+    ),
 )
 
 DEFAULT_CENSUS_WORKERS = 2

@@ -315,6 +315,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      with:
+        fetch-depth: 0  # the skip comparison reads the pull request's base
 
     - name: Set up Python 3.14
       uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
@@ -348,11 +350,21 @@ jobs:
         name: validation-plan
         path: ${{ runner.temp }}/validation-plan
 
+    # CI-CENSUS-XDIST, a trial: a pull request's selected tests run four at a time where they can
+    # (tools/ci/parallel_files.py says which), full runs one at a time. '1' instead of '4' switches it off. The trial's
+    # own pull request always gets a full run, so its branch is named here to measure one.
     - name: Run test shard ${{ matrix.shard }} of ${{ needs.required.outputs.test_shards }} (Xvfb)
       uses: GabrielBB/xvfb-action@86d97bde4a65fe9b290c0b3fb92c2c4ed0e5302d  # v1
       with:
         run: |
-          python tools/ci/census_shards.py run-shard --shards ${{ needs.required.outputs.test_shards }} --index ${{ matrix.shard }} --plan ${{ runner.temp }}/validation-plan/plan.json --out-dir census-shard-results
+          python tools/ci/census_shards.py run-shard --shards ${{ needs.required.outputs.test_shards }} --index ${{ matrix.shard }} --plan ${{ runner.temp }}/validation-plan/plan.json --out-dir census-shard-results --workers ${{ (needs.required.outputs.all_tests != 'true' || github.head_ref == 'claude/ci-parallel-tests') && '4' || '1' }}
+
+    # A pull request's selection stays under every skip ceiling, so the changed test files are compared on their own.
+    - name: Skips added by the changed test files (selected runs only)
+      if: matrix.shard == 0 && needs.required.outputs.all_tests != 'true'  # only a pull request selects
+      uses: GabrielBB/xvfb-action@86d97bde4a65fe9b290c0b3fb92c2c4ed0e5302d  # v1
+      with:
+        run: python tools/ci/changed_skips.py --base ${{ github.event.pull_request.base.sha }}
 
     - name: Upload shard results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4

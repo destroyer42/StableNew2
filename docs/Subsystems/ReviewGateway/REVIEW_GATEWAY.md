@@ -2628,9 +2628,11 @@ has **Copy**; **Save as recipe** is section 23's `recipe_save` with the PC's val
 line says they appear when it is back. An older PC or gateway, or no `queue` grant: the old panel. **Needs a gateway
 redeploy and an app restart.** Design, fields, bounds: the `src/app/phone_control/item_settings.py` docstring.
 
+**Again with changes on another engine:** `review_lists.body.again_engine`; the `phone_control/clip_again.py` docstring.
+
 ## 63. Viewing options (GALLERY-VIEW)
 
-One line of controls (`core/view.js`) over a lane's items and a run's grid: **List** or **Grid**, **-** and **+** thumbnail size (four steps; the second is today's) and **All / Pictures / Clips**, only where the list holds both types; a run's grid has no List. Kept per phone (`rg.view.mode`, `size`, `type`) for every lane and run; a bad stored value is the default. A filter that hides all offers **Show all**. Select all, Select waiting, Step through, Do, Keep the rest, Fix all and Rate these act on what is shown (Delete this run takes all and counts the hidden); a filter change deselects what it hides. A Grid tile is named with the row's words, marks a clip and a moved item, and leaves Fix, Make video and Continue to the item screen and List. A timed refresh with nothing new leaves the nodes alone. No PC or gateway change. **Tests:** `phone_e2e/test_gallery_view.py`, `test_gallery_view_js.py`. **Not verified:** a phone.
+Controls (`core/view.js`) over a lane's items and a run's grid: **List** or **Grid**, **-** and **+** thumbnail size (four steps) and **All / Pictures / Clips**, where the list holds both; a run's grid has no List. Kept per phone (`rg.view.mode`, `size`, `type`) for every lane and run. A filter that hides all offers **Show all**. Select all, Select waiting, Step through, Do, Keep the rest, Fix all and Rate these act on what is shown (Delete this run takes all); a filter change deselects what it hides. A Grid tile is named with the row's words, marks a clip and a moved item, and leaves Fix, Make video and Continue to the item screen and List. A refresh with nothing new leaves the nodes alone. **Tests:** `phone_e2e/test_gallery_view.py`, `test_gallery_view_js.py`. **Not verified:** a phone.
 
 ## 64. What the AI saw (PHONE-AI-LOOK-CHIP)
 

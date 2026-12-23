@@ -217,6 +217,7 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "item_settings": frozenset(
         {
             "start_picture",
+            "again",
         }
     ),
     "pose_set": frozenset(

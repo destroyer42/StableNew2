@@ -41,6 +41,7 @@ SPELLINGS = {
 NOT_READERS = {
     "tests/tools/test_ci_selector_rules.py",
     "tests/tools/test_ci_harness_policy.py",
+    "tests/tools/test_ci_rules_before_push.py",
 }
 
 

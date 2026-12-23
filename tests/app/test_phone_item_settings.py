@@ -298,6 +298,8 @@ def test_without_a_repository_or_with_settings_it_is_refused(resolved: dict[str,
         (True, (), False),
         (False, ("item_settings",), False),
         (True, ("item_settings", "start_picture"), True),
+        (True, ("item_settings", "clip_again_engine"), True),
+        (True, ("clip_again_engine",), False),
     ],
 )
 def test_the_lists_say_this_pc_reads_settings_only_when_it_and_the_gateway_can(
@@ -326,6 +328,7 @@ def test_the_lists_say_this_pc_reads_settings_only_when_it_and_the_gateway_can(
 
     body = sent["review_lists"]
     assert body.get("item_settings", False) is said
+    assert body.get("again_engine", False) is (said and "clip_again_engine" in features)
     assert body.get("start_picture", False) is ("start_picture" in features)
     validate_def(body, "section_body_review_lists")
 

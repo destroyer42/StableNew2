@@ -192,8 +192,8 @@ def test_default_runtime_builder_is_the_production_builder_and_the_frozen_one_is
         ("", False, "INCONCLUSIVE"),
         ("--offline", False, "FAIL"),
         ("--offline", True, "INCONCLUSIVE"),
-        (" ".join(lfm.LFM3_ALLOWED_FLAGS), True, "INCONCLUSIVE"),
-        (" ".join(lfm.LFM3_ALLOWED_FLAGS), False, "PASS"),
+        (" ".join(sorted(lfm.LFM3_ALLOWED_FLAGS)), True, "INCONCLUSIVE"),
+        (" ".join(sorted(lfm.LFM3_ALLOWED_FLAGS)), False, "PASS"),
     ],
 )
 def test_help_is_complete_and_requires_lfm_flags(text, truncated, verdict):

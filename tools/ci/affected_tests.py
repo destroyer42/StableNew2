@@ -63,9 +63,12 @@ SOURCE_WIDE = {
     "tests/app/test_review_gateway_sync.py": ("src/",),
     "tests/app/test_runtime_stack_negative_p3_2.py": ("src/",),
     "tests/conditioning/test_reference_map_service_230.py": ("src/conditioning/reference_map/",),
+    # Broke only where packages met: a queue restart rule, and any change to a tab's widgets.
+    "tests/controller/test_batch_operations_service_201.py": ("src/queue/",),
     "tests/controller/test_code_health_slice1_controller.py": ("src/",),
     "tests/controller/test_code_health_slice3_queue_owner.py": ("src/",),
     "tests/controller/test_code_health_slice4_reprocess.py": ("src/",),
+    "tests/gui_v2/test_design_foundation_400.py": ("src/gui/",),
     "tests/gui_v2/test_p4_7_one_gui_pattern.py": ("src/",),
     "tests/gui_v2/test_single_composition_730.py": ("src/",),
     "tests/learning_v2/test_study_catalog_870.py": ("src/learning/",),

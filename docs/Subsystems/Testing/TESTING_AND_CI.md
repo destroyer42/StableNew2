@@ -47,7 +47,7 @@ Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` o
 
 ## 4. The `required` gate, step by step
 
-`python tools/ci/run_pr_gate.py` runs ten steps fail-fast; CI runs the same scripts separately (`GATE_STEPS`). It first preflights `mypy`, `pytest`, `ruff`: a missing tool exits 2 with `TOOLING BLOCKER`; a failing step prints `SOURCE/TEST FAILURE at <step>` [V].
+`python tools/ci/run_pr_gate.py` runs `GATE_STEPS` fail-fast; CI runs the same scripts separately, except the last two (below). It first preflights `mypy`, `pytest`, `ruff`: a missing tool exits 2 with `TOOLING BLOCKER`; a failing step prints `SOURCE/TEST FAILURE at <step>` [V].
 
 | # | Step | Script / command | Enforces |
 |---|---|---|---|
@@ -69,6 +69,8 @@ A PR that modifies or deletes a test file then runs `tools/ci/coverage_guard.py`
 `REQUIRED_SMOKE_TARGETS` is repository truth, architecture guards and the production run path (`tests/system/`, the SQLite repository, the core run path, `tests/golden`, host isolation). `CONTRACT_GATE_TARGETS` is the small cross-boundary suite by invariant (construction identity, backend contract and foreign-backend fail-closed, replay gets a new identity, only owned runtimes mutated, ambiguous generation POSTs never replayed, CI policy tests). Entries are explicit node IDs, added by editing the tuple. Keep it small; feature behavior belongs to the census.
 
 Pytest configuration is `pyproject.toml` only (no `pytest.ini`): `addopts` `-ra --strict-markers --strict-config --import-mode=importlib`, `--ignore` for `tests/legacy`, `tests/quarantine`, `tests/scripts`; `testpaths = ["tests"]`.
+
+**Rules and skips before the push.** `rule_tests.py` runs the private-reach ceiling and the `SOURCE_WIDE` check, plus the phone rules when the page, its tests or `comfy_nodes/` change. `changed_skips.py` fails when changed test files add more skips to a group than they raise its `skip_baseline.json` ceiling, also in `pr-tests (0)`; on this PC FFmpeg and Windows groups only warn.
 
 ## 5. The census and its sharding
 
@@ -143,11 +145,11 @@ The default gate does not run the census, the Windows lane or `ci_truth.py` dire
 
 ### 10a. How the gate picks source-wide tests
 
-A source-wide test reads every file of a folder (for example walks `src/`), so a change there can break it with no import to follow. `affected_tests.py` lists them in `SOURCE_WIDE` (test file to the path prefixes it reads; `GIT_PATH_SCANS` for git-pathspec scans; `harness_policy.SOURCE_SCANS` adds folder tops). `source_wide_triggers` keeps a test only if it is an active census file and a changed path starts with one of its prefixes; those tests join the `--parity` selection. Read the dict, not this file. A test that walks `src` and is in neither list fails `tests/tools/test_ci_affected_tests.py`.
+A source-wide test reads a whole folder, so a change there can break it with no import to follow. `affected_tests.SOURCE_WIDE` maps each to its path prefixes (`GIT_PATH_SCANS`, `harness_policy.SOURCE_SCANS` add more); a changed path under one selects it. A test that walks `src` and is in neither list fails `tests/tools/test_ci_affected_tests.py`.
 
 ### 10b. The slow-test warning (CI-GATE-WARN)
 
-`split_by_cost` sorts the triggered source-wide tests by recorded hosted time in `census_timings.json`: over `SLOW_SCAN_SECONDS` (10) is slow and is not run; at or under 10 s, or unrecorded, runs. When a change reaches slow tests, `affected_tests.py` prints a `WARNING: source-wide tests ... were NOT run` and the `python -m pytest <the slow files>` command. It does not fail the gate, and the hosted census still runs them; run the printed command before pushing, or risk a red `full-suite`.
+`split_by_cost` does not run a triggered source-wide test recorded over `SLOW_SCAN_SECONDS` (10) in `census_timings.json`; `affected_tests.py` prints a `WARNING` with the `python -m pytest` command. The gate passes, so run it before pushing or risk a red `full-suite`.
 
 ### 10c. Quiet local runs and hidden test windows (Windows)
 
@@ -250,7 +252,6 @@ A quarantine lasts at most 30 days; `tests/system/test_quarantine_policy.py` fai
 
 ## 16. Known debt and traps
 
-- Stale comment [V]: `tools/ci/run_required_smoke.py` (line 45) still says feature behavior "belongs to the affected lanes".
 - The census does not use the pollution-detecting runner [V]; a census-only leak is caught by the write guard in its four folders, else by the post-job clean check, which ignores ignored files. Some tests still write the checkout's ignored `state/`, `data/learning/`, `reports/`, `logs/` [V].
 - A test that opens a modal dialog on Linux hangs until the job timeout: `--timeout` uses the signal method, which cannot interrupt Tk [V].
 - The smoke runs pytest with `-x`; the census does not, so a smoke failure hides later ones. Read the `-rfE` short summary and the JUnit summary first.

@@ -36,6 +36,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from src.app.phone_control import clips
 from src.app.phone_control.item_files import HASH_LIMIT
 from src.app.phone_control.plan import ActionRefused, CompiledAction, ControlContext, ControlHandler
 from src.app.review_gateway_protocol import ControlRequest
@@ -475,6 +476,9 @@ class ItemSettingsHandler(ControlHandler):
             path,
             (context.ledger, context.output_root) if asked else None,
         )
+        if request.params.get("again") is True and suffix in _VIDEO_SUFFIXES:
+            if (again := clips.again_choices(context, path)) is not None:
+                found["again"] = again  # PHONE-REDO-ENGINE
         what = "clip" if found["kind"] == "clip" else "picture"
         return CompiledAction(
             (),
