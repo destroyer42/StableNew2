@@ -502,6 +502,25 @@ class ModelWordsButton:
         self._tab._refresh_metadata()
         self._tab._refresh_pack_list()
 
+    def reload_open_pack(self) -> None:
+        """Read the open pack again from its file, after the phone saved words in it (PMF-5); the row stays selected.
+        The caller has made sure that there are no unsaved edits."""
+
+        tab = self._tab
+        workspace: PromptWorkspaceState = tab.workspace_state
+        path = workspace.get_current_path()
+        if not path:
+            return
+        index = workspace.get_current_slot_index()
+        pack = workspace.load_pack(path)
+        index = max(0, min(index, len(pack.slots) - 1))
+        tab._refresh_slot_list()
+        workspace.set_current_slot_index(index)
+        tab.slot_list.selection_clear(0, "end")
+        tab.slot_list.selection_set(index)
+        tab._refresh_editor()
+        tab._refresh_metadata()
+
     def visibility_changed(self) -> None:
         if self.dialog is not None and self.dialog.winfo_exists():
             self.dialog.visibility_changed()

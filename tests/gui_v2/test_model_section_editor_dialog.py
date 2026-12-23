@@ -322,7 +322,7 @@ def test_a_pack_the_phone_saved_is_read_again_with_its_row_still_open(tab, pack_
     document["pack_data"]["slots"][0]["model_sections"]["z_image"] = {"text": "from the phone"}
     pack_path.write_text(json.dumps(document), encoding="utf-8")
 
-    tab.reload_open_pack()
+    tab.model_words.reload_open_pack()
 
     sections = tab.workspace_state.current_pack.slots[0].model_sections
     assert sections["z_image"] == {"text": "from the phone"}

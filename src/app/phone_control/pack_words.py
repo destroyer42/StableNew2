@@ -385,7 +385,7 @@ class PackWordsHandler(ControlHandler):
         try:
             if workspace is not None:
                 tab = getattr(getattr(app, "main_window", None), "prompt_tab", None)
-                reload_open = getattr(tab, "reload_open_pack", None)
+                reload_open = getattr(getattr(tab, "model_words", None), "reload_open_pack", None)
                 reload_open() if callable(reload_open) else workspace.load_pack(path)
             saved = getattr(state, "pack_file_saved", None)
             if callable(saved):  # a Preview made from the old words must not stay current

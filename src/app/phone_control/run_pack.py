@@ -20,7 +20,6 @@ import logging
 import secrets
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 from pathlib import PureWindowsPath
 from typing import Any
 
@@ -36,6 +35,7 @@ from src.app.phone_control.plan import (
     Section,
     SectionSource,
 )
+from src.app.phone_control.run_words import for_model, row_edits, text_of
 from src.app.phone_control.sections_packs import (
     LIMITS,
     Pack,
@@ -56,7 +56,6 @@ from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
 from src.prompting.pack_model_settings import not_applied_text
-from src.promptpacks.model_sections import FAMILY_NAMES, apply_row_section
 
 log = logging.getLogger(__name__)
 
@@ -250,49 +249,6 @@ def _rows(raw: Any, pack: Pack) -> tuple[int, ...]:
     return tuple(raw)
 
 
-def _edits(
-    raw: Any, rows: tuple[int, ...], pack: Pack
-) -> dict[int, tuple[str | None, str | None, bool]]:
-    """``{row: (positive, negative, cut)}`` for the rows whose words differ from the pack's (``None``: as authored)."""
-
-    if raw is None:
-        return {}
-    if not isinstance(raw, dict):
-        raise ActionRefused("setting_invalid")
-    found: dict[int, tuple[str | None, str | None, bool]] = {}
-    for name, words in raw.items():
-        if not (isinstance(name, str) and name.isdigit()) or int(name) not in rows:
-            raise ActionRefused("setting_invalid")
-        if not isinstance(words, dict) or not words.keys() <= set(LIMITS):
-            raise ActionRefused("setting_invalid")
-        number = int(name)
-        authored = dict(zip(LIMITS, row_words(pack.rows[number - 1]), strict=True))
-        edited: dict[str, str | None] = {}
-        cut = False
-        for part, limit in LIMITS.items():
-            sent = words.get(part)
-            if sent is None or plain(_text(sent)) == authored[part][:limit].rstrip():
-                edited[part] = None
-                continue
-            try:
-                text, was_cut = plain_words(sent, limit)
-            except SettingError as error:
-                raise ActionRefused(error.code) from error
-            cut = cut or was_cut
-            edited[part] = text
-        if edited["positive"] == "":
-            raise ActionRefused("prompt_required")
-        if edited["positive"] is not None or edited["negative"] is not None:
-            found[number] = (edited["positive"], edited["negative"], cut)
-    return found
-
-
-def _text(value: Any) -> str:
-    if not isinstance(value, str):
-        raise ActionRefused("setting_invalid")
-    return value
-
-
 def _step_size(value: int) -> tuple[int, bool]:
     minimum, maximum, step = NUMBERS["width"]
     moved = int(minimum + round((value - minimum) / step) * step)
@@ -456,8 +412,10 @@ class RunPackHandler(ControlHandler):
         if pack.digest != target.get("digest"):
             raise ActionRefused("source_changed")
         rows = _rows(request.params.get("rows"), pack)
-        pack, family, own_rows = self._for_model(context, pack, rows, dict(request.settings))
-        edits = _edits(request.params.get("row_edits"), rows, pack)
+        pack, family, own_words = for_model(
+            pack, rows, lambda: self._run_model(context, pack, dict(request.settings))
+        )
+        edits = row_edits(request.params.get("row_edits"), rows, pack)
         variations = row_variations(request.params.get("row_slots"), rows, pack, edits)
         units = refpack.row_units(request.params.get("row_units"), rows)
         resources = context.host.gateway_resources()
@@ -561,41 +519,17 @@ class RunPackHandler(ControlHandler):
             draft,
             form,
             not_applied,
-            f"Uses the pack's own words for {FAMILY_NAMES.get(family, family)} in "
-            f"{len(own_rows)} row{'s' if len(own_rows) != 1 else ''}."
-            if own_rows
-            else "",
+            own_words,
         )
 
-    def _for_model(
-        self,
-        context: ControlContext,
-        pack: Pack,
-        rows: tuple[int, ...],
-        settings: Mapping[str, Any],
-    ) -> tuple[Pack, str, tuple[int, ...]]:
-        """PMF-5: ``(the pack with each row as the run's model gets it, that model's family, the rows with own
-        words)``. Looked up only when a chosen row has own words for some model; otherwise the pack as it is."""
-
-        if not any(pack.rows[row - 1].model_sections for row in rows):
-            return pack, "", ()
-        from src.app.phone_control.pack_fit import _resolve
+    def _run_model(self, context: ControlContext, pack: Pack, settings: Mapping[str, Any]) -> str:
+        """The checkpoint the run asks for, else the one the PC's own settings give it."""
 
         if "model" in settings:  # an unknown choice is refused with the other settings
             named = _named(context.host.gateway_resources(), "model")
-            model = named.get(str(settings["model"]), "")
-        else:
-            plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,))
-            model = str(getattr(self._compiled(context, plain_run).records[0], "base_model", ""))
-        try:
-            family = str(_resolve(model).family or "") if model else ""
-        except pack_settings.READ_ERRORS:
-            family = ""
-        if not family:
-            return pack, "", ()
-        applied = [apply_row_section(row, family) for row in pack.rows]
-        own = tuple(row for row in rows if {"text", "negative"} & set(applied[row - 1][1]))
-        return replace(pack, rows=tuple(row for row, _parts in applied)), family, own
+            return named.get(str(settings["model"]), "")
+        plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,))
+        return str(getattr(self._compiled(context, plain_run).records[0], "base_model", ""))
 
     @staticmethod
     def _compiled(context: ControlContext, command: PreparePack) -> Any:
