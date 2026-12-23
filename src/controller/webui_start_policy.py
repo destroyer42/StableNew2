@@ -25,6 +25,10 @@ logger = logging.getLogger(__name__)
 REQUIRED_SAVED_LISTS = ("samplers", "upscalers", "adetailer_models")
 
 
+#: A missing service, a malformed job, an unreadable list or a failed probe.
+_UNDECIDED = (AttributeError, LookupError, OSError, RuntimeError, TypeError, ValueError)
+
+
 @dataclass(frozen=True, slots=True)
 class StartDecision:
     start: bool
@@ -69,7 +73,7 @@ def decide_webui_start(
             return StartDecision(
                 True, "endpoint_in_use"
             )  # already running: the normal path connects to it
-    except Exception as exc:  # noqa: BLE001 - what cannot be told starts Forge as before
+    except _UNDECIDED as exc:  # what cannot be told starts Forge as before
         logger.warning(
             "Could not tell whether Forge is needed (%s); starting it", type(exc).__name__
         )

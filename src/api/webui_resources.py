@@ -172,7 +172,8 @@ class WebUIResourceService:
         vae_dir = self.root_path / "models" / "VAE"
         resources = []
         for file in vae_dir.glob("*"):
-            if file.is_file():
+            # Beside a saved list, skip the notes and previews in the folder: Forge never listed those.
+            if file.is_file() and (not saved or file.suffix.lower() in _VAE_SUFFIXES):
                 name = normalize_vae_config_value(file.name)
                 resources.append(
                     WebUIResource(
@@ -182,10 +183,6 @@ class WebUIResourceService:
                         raw={"path": str(file)},
                     )
                 )
-        if saved:  # the folder also holds notes and previews, which Forge never listed
-            resources = [
-                r for r in resources if Path(r.raw["path"]).suffix.lower() in _VAE_SUFFIXES
-            ]
         return _with_new_files(saved, resources)
 
     def list_hypernetworks(self) -> list[WebUIResource]:
