@@ -295,6 +295,10 @@ class ScrollableFrame(ttk.Frame):
         """Width of the visible region (the content never scrolls horizontally)."""
         return int(self._canvas.winfo_width())
 
+    def scrollbar_width(self) -> int:
+        """Width the scrollbar takes beside the content."""
+        return int(self._vsb.winfo_reqwidth())
+
     def scroll_units(self, units: int) -> None:
         """Scroll ``units`` wheel notches (negative is up).
 

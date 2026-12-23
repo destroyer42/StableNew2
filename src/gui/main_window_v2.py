@@ -1857,7 +1857,7 @@ class MainWindowV2:
             on_cancel=lambda: dialog.destroy(),
             mac_pilot_desk=getattr(self.app_controller, "mac_pilot_desk", None),
         )
-        panel.pack(fill=tk.BOTH, expand=True)
+        panel.pack_fitted(self.root)
         if focus_video_runtime:
             panel.focus_video_runtime(comfy_repair_reason)
         if on_closed is not None:
