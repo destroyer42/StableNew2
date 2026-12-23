@@ -202,10 +202,9 @@ def test_sittings_are_split_and_the_size_has_a_limit(tmp_path, capsys):
     made = sittings.make_sittings(run, tmp_path / "rating", size=3)
     assert [len(s["items"]) for s in made["sittings"]] == [3, 1]
     assert made["sittings"][0]["title"] == "Blind comparison, part 1 of 2"
+    argv = ["sitting", "--run-dir", str(run), "--rating-folder", str(tmp_path / "rating")]
     for size in ("0", "61"):
-        assert (
-            cli_main(["sitting", "--run-dir", str(run), "--sitting-size", size, "--dry-run"]) == 2
-        )
+        assert cli_main([*argv, "--sitting-size", size, "--dry-run"]) == 2
 
 
 def test_a_request_that_names_the_model_is_not_shown():
