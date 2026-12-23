@@ -83,7 +83,11 @@ function whole(entry, page) {
     heading(t("core.help.where")),
     el("p", { text: page.where }),
     ...(related.length ? [heading(t("core.help.related"))] : []),
-    ...related.map((id) => el("button", { type: "button", text: entries.get(id).entry.name, onclick: () => fill(id) })),
+    ...related.map((id) => {
+      const node = el("button", { type: "button", text: entries.get(id).entry.name, hook: "core.help-related", onclick: () => fill(id) });
+      node.dataset.help = id;
+      return node;
+    }),
     ...(page.links.length ? [heading(t("core.help.links")), list(page.links.map(([title, url]) => [outside(title, url)]))] : []),
     el("p", { class: "muted", text: t("core.help.checked", { date: page.checked }) }),
   ];

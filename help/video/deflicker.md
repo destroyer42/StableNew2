@@ -4,7 +4,7 @@ name: Deflicker
 aliases: [flicker, flickering, brightness jumps]
 what: Reduces quick changes in brightness from one frame to the next in a finished clip.
 when: Turn this on when a clip flickers. Leave it off for a clip that looks steady; there it only costs time.
-good: Start with the defaults; no other values were tried. Raise the strength only when flicker is still visible.
+good: Start with the defaults; no other settings were tried. Raise the strength only when flicker is still visible.
 cost: Added 8 to 13 seconds to clips of 81 frames. In one test it reduced strong flicker by about 40%, not all of it.
 watch_out: It lowers flicker and does nothing else. It does not brighten a dark clip or add detail, and it may soften fine detail.
 facts: finishing.deflicker

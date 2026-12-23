@@ -23,7 +23,7 @@ settings:
     phone_keys: [upscale]
   - id: video.clip_upscale.detail
     name: RelayVSR detail
-    what: RelayVSR's own detail setting; SeedVR2 ignores it. What a lower value does was not tried.
+    what: RelayVSR's own detail setting; SeedVR2 ignores it. What a lower setting does was not tried.
     facts: finishing.upscale_detail
     phone_keys: [upscale_detail]
 where: "PC: Video Workflow, Finish. Phone: Make a clip, finishing choices."

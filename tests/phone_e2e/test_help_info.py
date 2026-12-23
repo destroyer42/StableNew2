@@ -30,15 +30,15 @@ FORM = """() => [...document.querySelectorAll('#sheet input, #sheet select, #she
 
 def changed_form(phone, gateway) -> Any:
     open_make_a_clip(phone, gateway, info=False)
-    phone.get_by_label("Prompt", exact=True).fill("a quiet street")
+    phone.locator("#sheet textarea").first.fill("a quiet street")
     hook(phone, "clips.upscale").select_option("relayvsr")
     hook(phone, "clips.deflicker").check()
     hook(phone, "clips.deflicker-strength").fill("2.5")
     return phone.evaluate(FORM)
 
 
-def about(phone, name: str = "Deflicker"):
-    return phone.get_by_role("button", name=f"About {name}", exact=True)
+def about(phone, entry: str = "video.deflicker"):
+    return phone.locator(f"[data-hook='core.help-info'][data-help='{entry}']")
 
 
 @pytest.mark.parametrize("size", [*SIZES, *LANDSCAPE], ids=lambda size: f"{size[0]}x{size[1]}")
@@ -53,12 +53,13 @@ def test_the_help_opens_over_the_form_and_leaves_it_as_it_was(phone, gateway, si
     about(phone).click()
 
     panel = phone.locator("#help-info")
-    expect(panel.get_by_role("heading", name="Deflicker", exact=True)).to_be_visible()
+    expect(panel.locator("#help-title")).to_have_text("Deflicker")
     assert hook(panel, "core.help-short").locator("p").all_inner_texts() == PAGE["lines"]
     hook(panel, "core.help-more").click()
-    expect(panel.get_by_text("If it does not help")).to_be_attached()
-    link = panel.get_by_role("link", name="The Deflicker node in ComfyUI")
-    expect(link).to_have_attribute("href", PAGE["links"][0][1])
+    title, address = PAGE["links"][0]
+    page = hook(panel, "core.help-page")
+    expect(page).to_contain_text("If it does not help")
+    expect(page.locator(f"a[href='{address}']").last).to_have_text(title)
     assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     hook(panel, "core.help-close").click()
 
@@ -72,9 +73,9 @@ def test_the_help_opens_over_the_form_and_leaves_it_as_it_was(phone, gateway, si
 def test_every_way_out_closes_the_help_alone(phone, gateway, way) -> None:
     before = changed_form(phone, gateway)
     address = phone.url
-    about(phone, "Deflicker strength").click()
+    about(phone, "video.deflicker.strength").click()
     panel = phone.locator("#help-info")
-    expect(panel.get_by_text("Default 1. From 0 to 100.")).to_be_visible()
+    expect(hook(panel, "core.help-short")).to_contain_text("Default 1. From 0 to 100.")
 
     if way == "back":
         phone.go_back()
@@ -96,8 +97,8 @@ def test_the_help_needs_no_signal_and_leads_to_related_pages(phone, gateway) -> 
         about(phone).click()
         panel = phone.locator("#help-info")
         hook(panel, "core.help-more").click()
-        panel.get_by_role("button", name="Clip upscale", exact=True).click()
-        expect(panel.get_by_role("heading", name="Clip upscale", exact=True)).to_be_visible()
+        panel.locator("[data-hook='core.help-related'][data-help='video.clip_upscale']").click()
+        expect(panel.locator("#help-title")).to_have_text("Clip upscale")
         hook(panel, "core.help-close").click()
         assert phone.evaluate(FORM) == before
     finally:
