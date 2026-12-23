@@ -24,7 +24,6 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
-from src.contracts import PackJobEntry
 from src.controller.app_controller_services.pack_draft_service import (
     build_pack_config,
     build_pack_entries,
