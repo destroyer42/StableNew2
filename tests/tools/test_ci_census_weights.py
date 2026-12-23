@@ -431,6 +431,37 @@ def _artifacts(
         )
 
 
+def test_the_timing_report_names_unmeasured_and_far_off_files_and_leaves_the_committed_file(
+    tmp_path: Path,
+) -> None:
+    names = ["tests/test_new.py", "tests/test_slow.py", "tests/test_same.py"]
+    root = _tree(tmp_path, names)
+    committed = _write_timings(root, {"tests/test_slow.py": 1_000, "tests/test_same.py": 9_000})
+    before = committed.read_bytes()
+    results = tmp_path / "results"
+    results.mkdir()
+    cases = "".join(
+        f'<testcase classname="tests.{Path(name).stem}" name="t" time="{seconds}"/>'
+        for name, seconds in zip(names, (2, 30, 9), strict=True)
+    )
+    (results / "census-shard-0.xml").write_text(f"<testsuite>{cases}</testsuite>", "utf-8")
+    (results / "census-shard-0.manifest.json").write_text(
+        json.dumps({"index": 0, "shards": 1, "files": names}), "utf-8"
+    )
+    out = tmp_path / "refreshed.json"
+    for exit_code, written in ((1, False), (0, True)):
+        (results / "census-shard-0.result.json").write_text(
+            json.dumps({"exit_code": exit_code}), "utf-8"
+        )
+        text = cs.report_timings(1, results, "unit test", out, root=root)
+        assert "1 active test files are unmeasured" in text
+        assert "| tests/test_slow.py | 1.0 | 30.0 |" in text
+        assert "| tests/test_same.py" not in text
+        assert out.exists() is written
+    assert cw.load_timings(out).files["tests/test_new.py"] == 2_000
+    assert committed.read_bytes() == before
+
+
 def test_verify_rejects_shards_planned_from_a_different_tree_or_timing_manifest(
     tmp_path: Path,
 ) -> None:
