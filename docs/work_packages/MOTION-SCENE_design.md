@@ -20,8 +20,9 @@ creation time and two or more ordered parts. A part records:
 
 It stores no face crop, no source picture and no path. The driver clips do show whoever they were made with. The store
 follows the library's rules: absolute folder outside a repository, complete atomic writes, a corrupt or newer file
-refused and left alone, records it cannot read kept and written back. Saving copies each driver into the library's
-managed folder, so clearing old output does not break a scene. The first file is never moved, changed or deleted.
+refused and left alone, records it cannot read kept and written back. Saving copies each driver the library does not
+have yet into its managed folder, so clearing old output does not break a scene. A clip already in the library stays as
+it is, linked or managed. The first file is never moved, changed or deleted.
 
 ## What is reused
 
@@ -67,7 +68,7 @@ The window shows parts, seconds of film and expected time before Queue, and asks
 
 ## The phone's calls (MOTION-SCENE-2)
 
-`make_scene`, `draft_from_take`, `save_draft`, `save_library_clips`, `scenes`, `plan`, `submit`. All are Tk-free. The
+`make_scene`, `draft_from_take`, `save_draft`, `save_library_clips`, `scenes`, `library_clips`, `plan`, `submit`, `submit_scene`. All are Tk-free. The
 phone needs its own routes and consent box, no new planning.
 
 ## Open questions

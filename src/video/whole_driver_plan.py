@@ -83,6 +83,15 @@ class PlannedSegment:
 
 
 @dataclass(frozen=True, slots=True)
+class SegmentClip:
+    """MOTION-SCENE: a segment's own driver clip, where its window starts in it (seconds), and the segment's words."""
+
+    path: str
+    start: float
+    words: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class WholeDriverPlan:
     fps: int
     segments: tuple[PlannedSegment, ...]
@@ -324,6 +333,7 @@ __all__ = [
     "MAX_JOIN_BLEND_FRAMES",
     "WHOLE_DRIVER_MAX_FRAMES",
     "PlannedSegment",
+    "SegmentClip",
     "WholeDriverPlan",
     "WholeDriverRefused",
     "driver_frames_at_rate",
