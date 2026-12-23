@@ -51,6 +51,13 @@ REASONS = {
     "refused": "the gateway refused it",
     "failed": "a phone copy could not be made; see the app's log",
     "gateway_old": "the gateway must be updated to take this kind of set",
+    "files_gone": "its files are gone",
+}
+#: Why a prepared set was skipped (``src/video/rating_prepared.py``).
+SKIPPED = {
+    "files_gone": "its files are gone",
+    "files_changed": "its files changed after it was prepared",
+    "not_valid": "its key or eval files do not match it",
 }
 
 
@@ -126,7 +133,7 @@ def write_sidecar(
 @dataclass(frozen=True)
 class Set:
     task_id: str
-    #: ``waiting`` (not on the phone yet), ``phone``, ``answered`` or ``desk`` (rated on the PC).
+    #: ``waiting`` (not on the phone yet), ``prepared`` (opens by itself later), ``phone``, ``answered`` or ``desk`` (rated on the PC).
     state: str
     since: float
     detail: str = ""
@@ -164,8 +171,14 @@ def sets(folder: Path) -> list[Set]:
                 )
             )
         elif status != "withdrawn":
+            marker = _load(folder / "prepared" / f"{task_id}.json")
+            if marker and not marker.get("skipped"):
+                found.append(Set(task_id, "prepared", registered))
+                continue
             note = _load(folder / "waiting" / f"{task_id}.json")
             why = REASONS.get(str(note.get("reason")), "not yet prepared by the app")
+            if marker:
+                why = f"prepared but skipped: {SKIPPED.get(str(marker['skipped']), 'not valid')}"
             left = note.get("files_left")
             if isinstance(left, int) and left > 0:
                 why += f"; {left} file(s) left"
@@ -226,6 +239,8 @@ def _when(at: float) -> str:
 def line(entry: Set, *, read: bool = False) -> str:
     if entry.state == "waiting":
         return f"{entry.task_id}: waiting to go to the phone since {_when(entry.since)} ({entry.detail})"
+    if entry.state == "prepared":
+        return f"{entry.task_id}: prepared, opens by itself when there is a place"
     if entry.state == "phone":
         return f"{entry.task_id}: on the phone" + (f" ({entry.detail})" if entry.detail else "")
     return f"{entry.task_id}: answered {_when(entry.since)}, {'read' if read else 'not read'}"
@@ -390,7 +405,7 @@ def status_lines(folder: Path, since: float | None = None) -> list[str]:
     lines = [
         line(entry)
         for entry in sets(folder)
-        if entry.state in ("waiting", "phone") or is_unread(entry, baseline, read)
+        if entry.state in ("waiting", "prepared", "phone") or is_unread(entry, baseline, read)
     ]
     return lines or ["Nothing is waiting, on the phone or unread."]
 

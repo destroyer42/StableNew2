@@ -595,22 +595,22 @@ and `github_unavailable` codes work the same way: an older gateway rejects a sta
 
 [Design and decisions](../../work_packages/RG-170_phone_rating_tab.md).
 
-**What.** **To rate**, above the review folders, lists every rating sitting and question the owner has been asked with its
-state (to rate, partly done, waiting for the PC, done, or not accepted with reason). Kinds: A/B pairs, 1-5 and yes/no scores
-per clip, an N-way ordering, a pick-one question. Answers are saved per item; **Submit** is explicit and final; the PC then
-writes the eval's own file and sends back the reveal.
+**What.** **To rate**, above the review folders, lists every rating sitting and question with its
+state (to rate, partly done, waiting for the PC, done, not accepted). Kinds: A/B pairs, scores per clip,
+an ordering, a pick-one question. Answers are saved per item; **Submit** is final; the PC then writes the eval's own file
+and sends back the reveal.
 
-**Navigation hook** (`static/features/rating/rating.js`): `entry(unavailable)` returns the full-width "To rate" button with
-open-count badge for the home screen; on a gateway without rating tasks it hides and calls `unavailable`. Hash routes
-under `#/rate` belong to ratings. Evaluation runs appear only here, never as a review folder.
+**Navigation hook** (`static/features/rating/rating.js`): `entry(unavailable)` returns the "To rate" button with
+open-count badge; on a gateway without rating tasks it hides and calls `unavailable`. Hash routes
+under `#/rate` belong to ratings. Evaluation runs appear only here.
 
-**Register a sitting** on the PC (nothing else on the gateway):
+**Register a sitting** on the PC:
 
 ```powershell
 python -m tools.review_gateway_rating pairs <blind folder> --task-id <id> --title "<title>"
 python -m tools.review_gateway_rating scores <blind folder> --task-id <id> --title "<title>" --pick "<value>=<label>" --pick "<value>=<label>"
 python -m tools.review_gateway_rating choice --task-id <id> --title "<title>" --question "<question>" --option "<value>=<label>" --option "<value>=<label>" --recommended <value>
-python -m tools.review_gateway_rating register <rating set.json>
+python -m tools.review_gateway_rating register <rating set.json> [--prepared [--order N]]
 python -m tools.review_gateway_rating list
 python -m tools.review_gateway_rating withdraw <id>
 ```
@@ -618,14 +618,14 @@ python -m tools.review_gateway_rating withdraw <id>
 A registration is one `stablenew.rating-set.v1` file in `%LOCALAPPDATA%\StableNew\review-gateway\rating_tasks`
 (`src/video/video_eval_rating_task.py`, `register_rating_task()` from code). The sync worker
 (`src/app/review_gateway_ratings.py`) publishes it, re-sends every 10 minutes, withdraws it when the file is removed; it
-encodes at most four clips per cycle, one while a job runs. Sessions: [rating inbox](RATING_INBOX.md).
+encodes at most four clips per cycle, one while a job runs. `--prepared` sets open by themselves, in order, while fewer than three (daily ten aside) are open (`src/video/rating_prepared.py`). Sessions: [rating inbox](RATING_INBOX.md).
 
 | Route | Use |
 |---|---|
 | `POST /sync/v1/rating-tasks` | `rating_task` to `{status, missing}`; 409 `task_conflict` when a used task id changes shape |
 | `PUT`/`HEAD /sync/v1/rating-media/{sha256}` | rating clip and picture bytes, stored in `<media_dir>/rating/` |
 | `GET /sync/v1/rating-submissions` | `rating_submission_page`: submitted, unanswered ratings |
-| `POST /sync/v1/rating-acknowledgements` | `rating_acknowledgement`: applied (with reveal tables) or refused |
+| `POST /sync/v1/rating-acknowledgements`, `.../rating-outlook` | `rating_acknowledgement`: applied (with reveal tables) or refused; `rating_outlook`: why the list is empty |
 | `GET /api/rating/tasks`, `GET /api/rating/tasks/{id}` | the phone's list and one task with its saved answers |
 | `POST /api/rating/tasks/{id}/answers`, `.../submit` | save one item; submit all |
 | `GET /rating-media/{id}/{sha256}` | a task's media, enrolled `review` phones only |
@@ -633,8 +633,8 @@ encodes at most four clips per cycle, one while a job runs. Sessions: [rating in
 Rules:
 
 1. Only ids, text and media leave the PC: no path, file name, case id or key file. Clips are re-encoded (H.264 CRF 18, max
-   1280 px) and pictures re-saved with **all metadata dropped** (StableNew clips otherwise carry workflow, backend and a PC
-   path, which would also unblind the rating).
+   1280 px) and pictures re-saved with **all metadata dropped** (they would unblind
+   the rating).
 2. A submission is a request. The PC refuses it from an unpaired or revoked phone, rechecks every answer, and writes all or
    nothing: a different value already in the eval's file refuses it (`already_rated`) and the task reopens. The key file
    must give an arm for every clip of every item: registration refuses otherwise (such a set is not published) and a key

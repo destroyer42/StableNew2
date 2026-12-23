@@ -97,11 +97,29 @@ function card(task) {
   ]);
 }
 
+// TO-RATE-FLOW: the PC's own reason why nothing is there, or that a set is on its way beside the open ones.
+function preparingText({ files_left: left }) {
+  if (!left) return t("rating.why_preparing");
+  return counted("why_preparing", left);
+}
+
+function emptyText(outlook) {
+  if (!outlook) return t("rating.nothing_plain"); // an older gateway or PC does not say
+  let why;
+  if (outlook.away_since) {
+    const when = new Date(outlook.away_since).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    why = t("rating.why_away", { when });
+  } else if (outlook.reason === "preparing") why = preparingText(outlook);
+  else why = t(`rating.why_${outlook.reason}`, { why: outlook.detail ? t(`rating.detail_${outlook.detail}`) : "" });
+  return `${t("rating.nothing")} ${why}`;
+}
+
 async function showList(view) {
   await flush();
   let tasks;
+  let outlook;
   try {
-    ({ tasks } = await api("/api/rating/tasks"));
+    ({ tasks, outlook } = await api("/api/rating/tasks"));
   } catch (error) {
     // No connection: the list cannot be read, but what this phone still holds can be said.
     const held = setsOnPhone();
@@ -125,7 +143,11 @@ async function showList(view) {
     if (!found.length) continue;
     nodes.push(el("h2", { class: "section-title", text: heading }), ...found.map(card));
   }
-  if (!nodes.length) nodes.push(el("p", { class: "muted", text: "Nothing to rate. New sets appear after the PC syncs." }));
+  // "Done" and "on their way" sets stay listed below, but there is nothing to rate then either.
+  const left = tasks.some((task) => ["refused", "partly", "open"].includes(task.state));
+  if (!left && (outlook || !nodes.length)) nodes.unshift(el("p", { class: "muted", text: emptyText(outlook), hook: "rating.empty" }));
+  else if (left && outlook && outlook.preparing && !outlook.away_since)
+    nodes.unshift(el("p", { class: "muted", text: preparingText(outlook), hook: "rating.preparing" }));
   show("To rate", true, ...nodes);
 }
 

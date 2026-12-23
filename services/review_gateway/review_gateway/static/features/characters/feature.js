@@ -1,17 +1,51 @@
-// CHAR-TRAIN-2B: "Characters" under More. The PC's characters and, for each, its six training steps with where each
-// stands ("Training stills", "Waiting for you"). Read only: nothing here creates, edits, starts or rates anything;
-// rating goes to To Rate. A step the app cannot do yet says "Not available yet" and why, never a button that does
-// nothing. With no "characters" section (an older PC, or the gateway's feature off) the row is not shown.
+// CHAR-TRAIN-2B and CTW-1: "Characters" under More. The PC's characters and, for each, the training walkthrough
+// (walk.js): the steps, what the coach says, what is missing and what to do next. What is trained is chosen here;
+// rating goes to To Rate, and the rest is the PC's. Nothing here starts a job. From an older PC or gateway, and for a
+// character without a walk, it is the six training steps, read only: a step the app cannot do yet says why. With no
+// "characters" section (an older PC, or the gateway's feature off) the row is not shown.
 
 import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { canQueue, loadScopes } from "../../core/session.js";
+import { walkNodes } from "./walk.js";
 
 const NAME = "characters";
 const PANEL = "characters-sheet";
+const SAVED_TRIES = 15; // the PC sends its new list within seconds of a save
 const list = () => section(NAME)?.body?.characters || null;
+const coach = () => section(NAME)?.body?.coach || null;
+const found = (id) => (list() || []).find((one) => one.id === id);
 
 const close = () => document.getElementById(PANEL)?.remove();
+
+// The character's place in the walkthrough and what to do next; its steps done and state from an older PC.
+const said = (one) => (one.walk && coach() ? `${one.walk.place} · ${one.walk.next.label}` : `${progress(one)} · ${one.state}`);
+
+// After a save: the list is read again until it holds what was saved, so that the character opens as it is now.
+async function untilSaved(id, revision) {
+  for (let left = SAVED_TRIES; left; left -= 1) {
+    await refreshSection(NAME, 0);
+    if ((found(id)?.walk?.revision ?? 0) >= revision) return;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+}
+
+function showWalk(one, at, message = "") {
+  render([
+    el("h2", { text: one.name }),
+    message ? el("p", { class: "error", hook: "characters.refused", text: message }) : null,
+    ...walkNodes(one, coach(), at, {
+      close,
+      open: (number) => showWalk(one, number),
+      again: (why) => showCharacter(one.id, at, why),
+      saved: (revision) => void untilSaved(one.id, revision),
+    }),
+    el("div", { class: "sheet-actions" }, [
+      el("button", { type: "button", hook: "characters.back", text: "Back", onclick: showList }),
+      el("button", { type: "button", text: "Close", onclick: close }),
+    ]),
+  ]);
+}
 
 const progress = (one) => `${one.done} of ${one.total}`;
 
@@ -25,9 +59,10 @@ function stepRow(step) {
   return el("li", { hook: `characters.step.${step.id}` }, lines);
 }
 
-function showCharacter(id) {
-  const one = (list() || []).find((found) => found.id === id);
+function showCharacter(id, at = 0, message = "") {
+  const one = found(id);
   if (!one) return showList();
+  if (one.walk && coach()) return showWalk(one, at || one.walk.current, message);
   if (!one.steps.length)
     return render([
       el("h2", { text: one.name }),
@@ -49,20 +84,20 @@ function showCharacter(id) {
 }
 
 function showList() {
-  const found = list() || [];
+  const all = list() || [];
   render([
     el("h2", { text: "Characters" }),
-    found.length
+    all.length
       ? el(
           "ul",
           { class: "character-list", hook: "characters.list" },
-          found.map((one) =>
+          all.map((one) =>
             el("li", {}, [
               el("button", {
                 type: "button",
                 class: "wide",
                 hook: `characters.open.${one.id}`,
-                text: `${one.name} · ${progress(one)} · ${one.state}`,
+                text: `${one.name} · ${said(one)}`,
                 onclick: () => showCharacter(one.id),
               }),
             ]),

@@ -94,6 +94,11 @@ def sync_rating_routes(ratings: RatingStore) -> list[Route]:
         status, missing = await run_in_threadpool(ratings.publish, manifest)
         return JSONResponse({"status": status, "missing": missing})
 
+    async def outlook(request: Request) -> Response:
+        body = await payload(request, "rating_outlook")
+        await run_in_threadpool(ratings.set_outlook, body)
+        return JSONResponse({"status": "ok"})
+
     async def media(request: Request) -> Response:
         digest = request.path_params["digest"]
         if not is_digest(digest):
@@ -133,6 +138,7 @@ def sync_rating_routes(ratings: RatingStore) -> list[Route]:
 
     return [
         Route("/sync/v1/rating-tasks", tasks, methods=["POST"]),
+        Route("/sync/v1/rating-outlook", outlook, methods=["POST"]),
         Route("/sync/v1/rating-media/{digest}", media, methods=["PUT", "HEAD"]),
         Route("/sync/v1/rating-submissions", submissions, methods=["GET"]),
         Route("/sync/v1/rating-acknowledgements", acknowledgements, methods=["POST"]),

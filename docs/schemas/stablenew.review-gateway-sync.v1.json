@@ -1761,6 +1761,9 @@
                 "prompt_edit": {
                   "$ref": "#/$defs/action_result_tweak_batch"
                 },
+                "character_plan": {
+                  "$ref": "#/$defs/control_result_character_plan"
+                },
                 "pack_words_save": {
                   "$ref": "#/$defs/control_result_pack_words_save"
                 },
@@ -3072,6 +3075,7 @@
         "use_frame",
         "item_settings",
         "pose_set",
+        "character_plan",
         "pack_words_save",
         "file_upload",
         "recipe_extras"
@@ -6363,6 +6367,27 @@
           "if": {
             "properties": {
               "control": {
+                "const": "character_plan"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {}
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_character_plan"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
                 "const": "pack_words_save"
               }
             }
@@ -9564,7 +9589,7 @@
       }
     },
     "section_body_characters": {
-      "description": "CHAR-TRAIN-2B: the PC's characters and the state of each one's six training steps (CHAR-TRAIN-2A). Read only: nothing here starts, edits or rates anything. done counts the finished steps out of total; state is a short plain line (Waiting for you, Running, Needs a look, Set up, Next: <step>, All done). A step the app cannot do yet has available false and says why in reason, and the phone shows it as not available yet. No path, prompt, seed, picture or reference.",
+      "description": "CHAR-TRAIN-2B: the PC's characters and the state of each one's six training steps (CHAR-TRAIN-2A). Read only: nothing here starts, edits or rates anything. done counts the finished steps out of total; state is a short plain line (Waiting for you, Running, Needs a look, Set up, Next: <step>, All done). A step the app cannot do yet has available false and says why in reason, and the phone shows it as not available yet. No path, prompt, seed, picture or reference. CTW-1: a gateway that lists character_coach also gets coach and each character's walk; a character without walk (hidden, or no room left) is shown by its steps.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -9661,9 +9686,374 @@
                     }
                   }
                 }
+              },
+              "walk": {
+                "$ref": "#/$defs/character_walk"
               }
             }
           }
+        },
+        "coach": {
+          "$ref": "#/$defs/character_coach"
+        }
+      }
+    },
+    "character_focus": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "enum": [
+          "face",
+          "body",
+          "hands",
+          "anatomy"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "character_use": {
+      "enum": [
+        "stills",
+        "video"
+      ]
+    },
+    "character_choices": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "about",
+          "later",
+          "fixed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "about": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "later": {
+            "type": "boolean"
+          },
+          "fixed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "character_coach": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "steps",
+        "types",
+        "focus",
+        "uses"
+      ],
+      "properties": {
+        "steps": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "short",
+              "title",
+              "coach",
+              "advice"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,39}$"
+              },
+              "short": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "coach": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              },
+              "advice": {
+                "type": "string",
+                "maxLength": 1000
+              }
+            }
+          }
+        },
+        "types": {
+          "$ref": "#/$defs/character_choices"
+        },
+        "focus": {
+          "$ref": "#/$defs/character_choices"
+        },
+        "uses": {
+          "$ref": "#/$defs/character_choices"
+        }
+      },
+      "description": "CTW-1: the walkthrough's words, the same for every character: its steps in order, what the coach says in each, and what can be chosen in the first. advice is empty until AI Assist gives any; the phone shows it only when it holds words."
+    },
+    "character_walk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "focus",
+        "use",
+        "type",
+        "place",
+        "current",
+        "next",
+        "steps"
+      ],
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "focus": {
+          "$ref": "#/$defs/character_focus"
+        },
+        "use": {
+          "$ref": "#/$defs/character_use"
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,39}$"
+        },
+        "place": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "current": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "next": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "label",
+            "text",
+            "button"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 400
+            },
+            "button": {
+              "type": "boolean"
+            }
+          }
+        },
+        "steps": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "state",
+              "label",
+              "note",
+              "gate"
+            ],
+            "properties": {
+              "state": {
+                "enum": [
+                  "not_started",
+                  "running",
+                  "waiting_for_owner",
+                  "done",
+                  "failed",
+                  "cancelled",
+                  "not_needed"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 400
+              },
+              "gate": {
+                "type": "array",
+                "maxItems": 12,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "text",
+                    "ok"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "blocks": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "CTW-1: where one character is in the walkthrough; steps are in the order of coach.steps. current is the number of the step to work on. A gate line warns; one with blocks is needed to go on. next is the one thing to do now, and button is false when there is nothing to press."
+    },
+    "control_params_character_plan": {
+      "description": "CTW-1: saves what is trained for one character, as its next revision: the focus (the face is always part of it) and the use. revision is the one the phone opened; a different latest one refuses settings_stale. Nothing runs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "character": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "revision": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "focus": {
+          "$ref": "#/$defs/character_focus"
+        },
+        "use": {
+          "$ref": "#/$defs/character_use"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "character",
+              "revision",
+              "focus",
+              "use"
+            ]
+          }
+        }
+      ]
+    },
+    "control_result_character_plan": {
+      "description": "The character as it is now, or, on a refusal, why in the PC's words.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "character": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "revision": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 1000
         }
       }
     },
@@ -10704,6 +11094,58 @@
         },
         "allowed": {
           "type": "boolean"
+        }
+      }
+    },
+    "rating_outlook": {
+      "description": "PC to gateway (sync side only, POST /sync/v1/rating-outlook): what stands behind the To rate list. Counts and codes only; no title, id or path. Sent when it changes and every ten minutes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "reason",
+        "preparing",
+        "files_left"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "rating_outlook"
+        },
+        "reason": {
+          "description": "Why nothing is there to rate, if nothing is.",
+          "enum": [
+            "preparing",
+            "opening",
+            "refused",
+            "skipped",
+            "none_prepared"
+          ]
+        },
+        "detail": {
+          "description": "With refused and skipped: why.",
+          "enum": [
+            "refused",
+            "not_published",
+            "failed",
+            "gateway_old",
+            "files_gone",
+            "files_changed",
+            "not_valid"
+          ]
+        },
+        "preparing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "files_left": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
         }
       }
     },
