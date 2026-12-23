@@ -130,7 +130,12 @@ def build_report(
             "median_warm_seconds": statistics.median(warm) if warm else None,
             "cold_seconds": cold,
             "peak_vram_mib": max(
-                (p["peaks"].get("vram_used_mib", 0) for p in arm_rows if p["peaks"]), default=0
+                (
+                    p["peaks"]["vram_used_mib"]
+                    for p in arm_rows
+                    if p["peaks"] and p["peaks"].get("vram_used_mib") is not None
+                ),
+                default=None,
             ),
         }
     return {"plan": plan["arm_order"], "summary": summary, "pictures": pictures}
@@ -148,7 +153,7 @@ def render_report(report: Mapping[str, Any]) -> str:
     for arm, s in report["summary"].items():
         lines.append(
             f"| {arm} | {s['pictures']} | {num(s['median_chroma_change_vs_a0'], 2)} | {num(s['median_warm_seconds'])} | "
-            f"{', '.join(num(c) for c in s['cold_seconds']) or '-'} | {s['peak_vram_mib']} |"
+            f"{', '.join(num(c) for c in s['cold_seconds']) or '-'} | {num(s['peak_vram_mib'], 0)} |"
         )
     lines += [
         "",

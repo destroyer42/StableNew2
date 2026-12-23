@@ -22,6 +22,7 @@ from src.image_backends import (
     build_default_image_backend_registry,
     resolve_image_backend_id,
 )
+from src.image_backends.comfy_klein_edit import runs_klein_edit
 from src.image_backends.model_policy import resolve_model_policy
 from src.pipeline.njr_core_v26 import thaw_json
 
@@ -48,8 +49,10 @@ def require_image_plan(
     image_stages = [stage_name for stage_name in stage_names if stage_name in IMAGE_STAGE_NAMES]
     if not image_stages:
         return ""
-    backend_id = resolve_image_backend_id(thaw_json(getattr(njr, "backend_options", {})))
-    registry.validate_stage_chain(backend_id, image_stages)
+    options = thaw_json(getattr(njr, "backend_options", {}))
+    backend_id = resolve_image_backend_id(options)
+    if not runs_klein_edit(options, image_stages):
+        registry.validate_stage_chain(backend_id, image_stages)
     start_stage = getattr(njr, "start_stage", None)
     names = list(stage_names)
     dispatched = names[names.index(start_stage) :] if start_stage in names else names
@@ -113,9 +116,13 @@ def _require_fixed_recipe(
         KleinComfyProfile,
         resolve_klein_comfy_plan,
         validate_klein_comfy_config,
+        validate_klein_comfy_njr,
     )
     from src.image_backends.exact_model_profile import resolve_model_profile
 
+    if runs_klein_edit(thaw_json(getattr(record, "backend_options", None) or {}), stage_names):
+        validate_klein_comfy_njr(record, list(stage_names))
+        return
     if "txt2img" not in stage_names:
         return
     profile = resolve_model_profile(thaw_json(getattr(record, "backend_options", None) or {}))

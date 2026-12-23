@@ -484,6 +484,8 @@ def format_job_line(job: Any, estimate: JobEstimate | None = None) -> str:
     """The job's description and, when an estimate was asked for, its time (``time unknown`` without history)."""
 
     text = describe_job(job)
+    if note := str(getattr(job, "queue_note", "") or ""):
+        text = f"{text} · {note}"
     if estimate is None:
         return text
     return f"{text} · {format_estimate(estimate)}"

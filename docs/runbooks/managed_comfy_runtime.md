@@ -89,6 +89,10 @@ if that file is missing or stale, only that workflow's jobs are refused.
 with attribution. The file header names the source method and its licence. Never copy GPL code (KJNodes is GPL-3.0), and
 never vendor, install or load a third-party node pack.
 
+**Request guard:** `stablenew_request_guard.py` adds no node (it imports `aiohttp` and ComfyUI's `server`). With it,
+ComfyUI answers local requests only: any other `Host` gets a 403 with `X-StableNew-Request-Guard`. StableNew checks it once
+per launch and logs a warning when it is not active; ComfyUI is used either way.
+
 ## Launch
 
 StableNew launches ComfyUI on demand through `ComfyProcessManager` when a queued video workflow needs it, using the

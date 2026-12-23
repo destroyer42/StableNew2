@@ -112,6 +112,7 @@ KIND_SLOT = "slot"
 KIND_ACTOR = "actor"
 KIND_PACK = "pack"
 KIND_STYLE = "style"
+KIND_RECIPE = "recipe"  # added by the model's saved recipe
 
 STATUS_COMPATIBLE = "compatible"
 STATUS_INCOMPATIBLE = "incompatible"

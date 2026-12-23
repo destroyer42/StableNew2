@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from tools.operator_journey.golden import blender_gate, offline
+from tools.operator_journey.golden.gui import open_motion_library
 from tools.operator_journey.golden.media import inspect_video, sha256_file
 from tools.operator_journey.golden.session import (
     GoldenRun,
@@ -171,7 +172,7 @@ def _pick_driving_workflow(run: GoldenRun, tab: Any, frozen: offline.OfflineInpu
 
     d = run.driver
     if not tab.advanced_section.is_expanded():
-        d.invoke(tab.advanced_section.toggle_button, label="Advanced")
+        d.invoke(tab.advanced_section.toggle_button, label="Settings: Advanced")
         d.pump(0.5)
     # The picker lists display labels; the tab keeps the label <-> workflow id tables and the registry record per id.
     record = getattr(tab, "_workflow_map", {}).get(frozen.workflow_id) or {}
@@ -385,7 +386,7 @@ def run_vid02_offline(run: GoldenRun, target: dict[str, Any]) -> None:
     if tab.current_task() != "follow_clip":
         d.invoke(tab.task_selector.buttons["follow_clip"], label="Make: Follow a driving clip")
         d.pump(0.5)
-    panel = tab.motion_library_panel
+    panel = open_motion_library(run)
 
     # 3. Motion Library folder, then Batch Convert Motion: dry run, frozen render profile, confirm, convert the sample.
     run.answer_file(str(library_root))
@@ -510,10 +511,10 @@ def run_vid02_offline(run: GoldenRun, target: dict[str, Any]) -> None:
     if tab.current_task() != "follow_clip":
         d.invoke(tab.task_selector.buttons["follow_clip"], label="Make: Follow a driving clip")
         d.pump(0.5)
-    panel = tab.motion_library_panel
+    panel = open_motion_library(run)
     if converted_ids:
         d.wait_until(
-            lambda: all(panel.tree.exists(asset_id) for asset_id in converted_ids),
+            lambda: set(converted_ids) <= set(panel.clip_grid.ids()),
             timeout=30,
             description="the reopened library lists the converted clips",
             evidence=lambda: panel.status_var.get(),
@@ -531,17 +532,18 @@ def run_vid02_offline(run: GoldenRun, target: dict[str, Any]) -> None:
         run.check(
             "library",
             "converted_assets_survive_restart",
-            all(panel.tree.exists(asset_id) for asset_id in converted_ids)
+            set(converted_ids) <= set(panel.clip_grid.ids())
             and all(
                 reread[str(c["asset_id"])] == c["independent_sha256"]
                 for c in converted
                 if c.get("asset_id")
             ),
-            f"{converted_ids} vs {list(panel.tree.get_children())}; {reread}",
+            f"{converted_ids} vs {list(panel.clip_grid.ids())}; {reread}",
         )
 
         # 5. Use as Driving Video: the job record carries the clip's SHA-256 (nothing is previewed or queued).
         first = converted[0]
+        d.select_tab(w.center_notebook, "Video Workflow - Adv")
         _pick_driving_workflow(run, tab, frozen)
         _use_as_driving_video(
             run,

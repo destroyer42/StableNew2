@@ -1761,8 +1761,14 @@
                 "prompt_edit": {
                   "$ref": "#/$defs/action_result_tweak_batch"
                 },
+                "pack_words_save": {
+                  "$ref": "#/$defs/control_result_pack_words_save"
+                },
                 "file_upload": {
                   "$ref": "#/$defs/control_result_file_upload"
+                },
+                "recipe_extras": {
+                  "$ref": "#/$defs/control_result_recipe_extras"
                 }
               }
             }
@@ -2644,6 +2650,11 @@
           "items": {
             "$ref": "#/$defs/rating_submission"
           }
+        },
+        "pending_total": {
+          "description": "RATING-LOOP-2: how many submissions wait in all, this page included. Absent on an older gateway: not known.",
+          "type": "integer",
+          "minimum": 0
         }
       }
     },
@@ -3053,7 +3064,9 @@
         "use_frame",
         "item_settings",
         "pose_set",
-        "file_upload"
+        "pack_words_save",
+        "file_upload",
+        "recipe_extras"
       ]
     },
     "control_target": {
@@ -3331,6 +3344,10 @@
               }
             }
           }
+        },
+        "recipe_extras": {
+          "description": "MODEL-RECIPE-EXTRAS-PHONE: whether this run gets its model's recipe text and LoRAs; without it the run follows the PC's switch. Sent only to a gateway with recipe_extras.",
+          "type": "boolean"
         }
       },
       "allOf": [
@@ -4471,11 +4488,14 @@
           "enum": [
             "prepare"
           ]
+        },
+        "start_picture": {
+          "const": true
         }
       }
     },
     "control_result_item_settings": {
-      "description": "MORE-INFO-2: the prompt and settings the job behind one picture or clip was made with, read by the PC from the job's NJR. Every field is bounded and absent when unknown. A clip: engine, workflow, version, prompt (the scene words), motion, negative, frames, fps, seconds, seed, helpers, source (the start picture's file name only, never a folder), steps and cfg (only where the engine has them), and shots (a sequence's or take's shot words, newest first). A picture: model, sampler, scheduler, steps, cfg, width, height, seed, denoise, loras, stages, prompt, negative, and global_prompt and global_negative when the job applied them. recipe is what Save as recipe would send as recipe_save's for and values; nothing is saved without the owner's tap. A refusal (choice_unavailable) carries only code: no_job (no job on this PC made the item) or no_settings.",
+      "description": "CLIP-OPEN-SOURCE: asked with start_picture, a clip also answers start_item (the published picture its job started from, by id) and start_kind, when the gateway was sent that picture. MORE-INFO-2: the prompt and settings the job behind one picture or clip was made with, read by the PC from the job's NJR. Every field is bounded and absent when unknown. A clip: engine, workflow, version, prompt (the scene words), motion, negative, frames, fps, seconds, seed, helpers, source (the start picture's file name only, never a folder), steps and cfg (only where the engine has them), and shots (a sequence's or take's shot words, newest first). A picture: model, sampler, scheduler, steps, cfg, width, height, seed, denoise, loras, stages, prompt, negative, and global_prompt and global_negative when the job applied them. recipe is what Save as recipe would send as recipe_save's for and values; nothing is saved without the owner's tap. A refusal (choice_unavailable) carries only code: no_job (no job on this PC made the item) or no_settings.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -4483,6 +4503,28 @@
           "enum": [
             "no_job",
             "no_settings"
+          ]
+        },
+        "start_item": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "library_id",
+            "sha256"
+          ],
+          "properties": {
+            "library_id": {
+              "$ref": "#/$defs/library_id"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "start_kind": {
+          "enum": [
+            "picture",
+            "frame"
           ]
         },
         "kind": {
@@ -4762,7 +4804,13 @@
       "description": "What the PC answers for run_pack beside the summary and job ids. Empty until its package lands.",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "why": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "MODEL-RECIPE-EXTRAS-PHONE: a refusal in the PC's words, only for a request with recipe_extras."
+        }
+      }
     },
     "control_result_recipe_save": {
       "description": "P5: the recipe written: its id and the revision this save made.",
@@ -6190,6 +6238,34 @@
           "if": {
             "properties": {
               "control": {
+                "const": "pack_words_save"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "pack": {},
+                  "digest": {}
+                },
+                "required": [
+                  "pack",
+                  "digest"
+                ]
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_pack_words_save"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
                 "const": "file_upload"
               }
             }
@@ -6203,6 +6279,34 @@
               },
               "params": {
                 "$ref": "#/$defs/control_params_file_upload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "recipe_extras"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "recipe": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "recipe"
+                ]
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_recipe_extras"
               }
             }
           }
@@ -8548,6 +8652,10 @@
           "description": "MORE-INFO-2: this PC takes the item_settings control (More info's full prompt and settings). Sent only to a gateway whose health lists item_settings.",
           "const": true
         },
+        "start_picture": {
+          "description": "CLIP-OPEN-SOURCE: this PC answers item_settings' start_picture. Sent only to a gateway whose health lists start_picture.",
+          "const": true
+        },
         "rate_criteria": {
           "type": "array",
           "maxItems": 8,
@@ -8701,7 +8809,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|characters|pack_fit|pack_settings|uploads)$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|refpack|pose_set|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|analytics|analytics/[0-9]{1,3}|characters|face_match|pack_fit|pack_settings|pack_sections|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?|uploads|picture_loras|recipe_extras)$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -9436,6 +9544,97 @@
         }
       }
     },
+    "face_match_status": {
+      "enum": [
+        "scored",
+        "no_face",
+        "no_reference_face"
+      ]
+    },
+    "face_match_word": {
+      "enum": [
+        "strong",
+        "fair",
+        "weak"
+      ]
+    },
+    "face_match_score": {
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1
+    },
+    "section_body_face_match": {
+      "description": "REFPACK-FACE-SCREEN: the face match of the newest pictures and clips (by sent digest) and of answered sittings (by their ids), for the phone to show and nothing else. word and score come only with status scored. A file of a sitting that is not answered yet is left out. No embedding, reference, path or file name.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "ratings"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sha256",
+              "status"
+            ],
+            "properties": {
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "status": {
+                "$ref": "#/$defs/face_match_status"
+              },
+              "word": {
+                "$ref": "#/$defs/face_match_word"
+              },
+              "score": {
+                "$ref": "#/$defs/face_match_score"
+              }
+            }
+          }
+        },
+        "ratings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "task_id",
+              "item_id",
+              "clip_id",
+              "status"
+            ],
+            "properties": {
+              "task_id": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "item_id": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "clip_id": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "status": {
+                "$ref": "#/$defs/face_match_status"
+              },
+              "word": {
+                "$ref": "#/$defs/face_match_word"
+              },
+              "score": {
+                "$ref": "#/$defs/face_match_score"
+              }
+            }
+          }
+        }
+      }
+    },
     "section_body_pack_fit": {
       "description": "PACK-MODEL-FIRST PMF-1: models are the model families of the PC's visible checkpoints that StableNew can identify (id is the policy family, label its display name); a checkpoint it cannot identify adds none. packs[].id and digest are those of the packs section; fits holds one mark per model id, from the same function the PC's pack list reads. mark: written_for_it (a section for this family, or its basic wording was written for it), converted (runs, with left_out), not_checked (a LoRA in it is not identified yet), cannot_run (with reasons, plain text without paths). left_out counts rows for negative and weights, distinct names for loras and embeddings. No path, no LoRA or embedding name. Nothing is written.",
       "type": "object",
@@ -9636,6 +9835,270 @@
         }
       }
     },
+    "control_params_pack_words_save": {
+      "description": "PMF-5: change one row's own words for one model family in a pack on the PC. pack and digest are the PC's published id and fingerprint; a pack that changed since is refused and nothing is written. text and negative are that family's own prompt and negative prompt; use_basic names the parts that go back to the pack's basic wording; a part in neither stays as it is. Everything else in the pack stays as it is. Prepared, then confirmed; it cannot wait for the PC.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "family": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{2,40}$"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "negative": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "use_basic": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "text",
+              "negative"
+            ]
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "required": [
+              "row",
+              "family"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "text"
+                ]
+              },
+              {
+                "required": [
+                  "negative"
+                ]
+              },
+              {
+                "required": [
+                  "use_basic"
+                ]
+              }
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_pack_words_save": {
+      "description": "PMF-5: what the save did. digest is the pack's fingerprint after it. A refusal carries only code: pc_editing (the pack is open on the PC with changes that are not saved), family_unavailable (the PC keeps no own words for this family in this pack).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "pc_editing",
+            "family_unavailable"
+          ]
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "family": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{2,40}$"
+        }
+      }
+    },
+    "section_body_pack_sections": {
+      "description": "PMF-5: which model families may have own words in each pack. basic is the family the basic wording is written for; pages counts the pack's pack_words pages (0: no row has own words).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "packs"
+      ],
+      "properties": {
+        "packs": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "digest",
+              "basic",
+              "families",
+              "pages"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16}$"
+              },
+              "digest": {
+                "$ref": "#/$defs/sha256"
+              },
+              "basic": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{2,40}$"
+              },
+              "families": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]{2,40}$"
+                }
+              },
+              "pages": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 999
+              }
+            }
+          }
+        }
+      }
+    },
+    "section_body_pack_words": {
+      "description": "PMF-5: one page of a pack's own words by row and model family (section pack_words/<id>, then pack_words/<id>/2 ...). A part that is not there uses the basic wording. fixed names the parts that are there but can only be read and changed on the PC. LoRAs and embeddings are counted, never named.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pack",
+        "digest",
+        "page",
+        "pages",
+        "entries"
+      ],
+      "properties": {
+        "pack": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "row",
+              "family"
+            ],
+            "properties": {
+              "row": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "family": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{2,40}$"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 4000
+              },
+              "negative": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "fixed": {
+                "type": "array",
+                "maxItems": 2,
+                "items": {
+                  "enum": [
+                    "text",
+                    "negative"
+                  ]
+                }
+              },
+              "loras": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "embeddings": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              }
+            }
+          }
+        }
+      }
+    },
     "pc_runs": {
       "description": "The optional pc_status member runs (feature pc_runs). A run is what was submitted together. last_finished_at changes once a run, when its last job ends; it never changes for a run whose last job was cancelled or that made nothing. An older PC sends no such member. No name, job or count.",
       "type": "object",
@@ -9820,6 +10283,411 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 1800
+              }
+            }
+          }
+        }
+      }
+    },
+    "section_body_picture_loras": {
+      "description": "PHONE-LORA-PICKER: the LoRAs a phone may pick for a picture, as the PC picker's own menu lists them. loras are plain names (no path); a group's fits are places in it, its note says what is left out and why, and minimum and maximum bound the weight. checkpoints name their group by the Checkpoint choice id of run_pack and by file name. not_listed counts the files left out of loras. The phone writes a pick into the prompt as a <lora:name:weight> tag; the PC checks it again.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "loras",
+        "not_listed",
+        "step",
+        "default",
+        "checkpoints",
+        "groups"
+      ],
+      "properties": {
+        "loras": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[^\\\\/<>:\"]*$"
+          }
+        },
+        "not_listed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "default": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 10
+        },
+        "checkpoints": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "group"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16}$"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 80,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "group": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 199
+              }
+            }
+          }
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "family",
+              "minimum",
+              "maximum",
+              "fits",
+              "note"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "family": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "minimum": {
+                "type": "number",
+                "minimum": -10,
+                "maximum": 10
+              },
+              "maximum": {
+                "type": "number",
+                "minimum": -10,
+                "maximum": 10
+              },
+              "fits": {
+                "type": "array",
+                "maxItems": 5000,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4999
+                }
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 300
+              }
+            }
+          }
+        }
+      }
+    },
+    "push_switch": {
+      "description": "PC to gateway (sync side only, POST /sync/v1/push): whether phones may be sent notifications at all. The gateway keeps it and stays the authority; a phone's own subscription is kept while it is off. Answer: push_state.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "allowed"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "push_switch"
+        },
+        "allowed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "push_state": {
+      "description": "Gateway to PC (GET and POST /sync/v1/push): how many paired phones asked for notifications, and whether they are sent. Never which phones.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "phones",
+        "allowed"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "push_state"
+        },
+        "phones": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "allowed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "recipe_lora_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^\\\\/:<>\\u0000-\\u001f\\u007f]*$"
+    },
+    "recipe_extra_text": {
+      "type": "string",
+      "maxLength": 4000,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+    },
+    "recipe_extra_loras": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "strength"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/recipe_lora_name"
+          },
+          "strength": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 5
+          }
+        }
+      }
+    },
+    "control_params_recipe_extras": {
+      "description": "Changes a picture recipe's added text and LoRAs (as its next revision; a member left out is kept) and whether it is its model's favorite. revision is the one the phone opened; a different latest one refuses settings_stale. Only a favorite Custom recipe adds its extras. The PC checks every LoRA against the model again. Nothing runs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "revision": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "positive": {
+          "$ref": "#/$defs/recipe_extra_text"
+        },
+        "negative": {
+          "$ref": "#/$defs/recipe_extra_text"
+        },
+        "loras": {
+          "$ref": "#/$defs/recipe_extra_loras"
+        },
+        "favorite": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "revision"
+            ]
+          }
+        }
+      ]
+    },
+    "control_result_recipe_extras": {
+      "description": "The recipe as it is now, or, on a refusal, why in the PC's words.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/recipe_ref"
+        },
+        "favorite": {
+          "type": "boolean"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    },
+    "section_body_recipe_extras": {
+      "description": "What each picture recipe adds whenever its model runs. recipes is by recipe id; model is a place in models, which says what the model takes (notes: in plain words) and names the LoRAs that fit it (names only, no path; not_listed: how many more do not fit or had no room). on is the PC's own switch, which a pack run follows unless it says otherwise. A recipe with no entry had no room and is edited on the PC.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "on",
+        "models",
+        "recipes"
+      ],
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "models": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "takes_loras",
+              "takes_negative",
+              "notes",
+              "loras",
+              "not_listed"
+            ],
+            "properties": {
+              "takes_loras": {
+                "type": "boolean"
+              },
+              "takes_negative": {
+                "type": "boolean"
+              },
+              "notes": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "loras": {
+                "type": "array",
+                "maxItems": 1000,
+                "items": {
+                  "$ref": "#/$defs/recipe_lora_name"
+                }
+              },
+              "not_listed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            }
+          }
+        },
+        "recipes": {
+          "type": "object",
+          "maxProperties": 200,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "revision",
+              "model",
+              "favorite",
+              "positive",
+              "negative",
+              "loras"
+            ],
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              "model": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 199
+              },
+              "favorite": {
+                "type": "boolean"
+              },
+              "positive": {
+                "$ref": "#/$defs/recipe_extra_text"
+              },
+              "negative": {
+                "$ref": "#/$defs/recipe_extra_text"
+              },
+              "loras": {
+                "$ref": "#/$defs/recipe_extra_loras"
               }
             }
           }

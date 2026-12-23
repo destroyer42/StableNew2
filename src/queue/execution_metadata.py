@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import asdict
 from typing import Any
 
+from src.queue.interrupt_marks import InterruptMarks
 from src.queue.job_model import JobExecutionMetadata, RetryAttempt, StageCheckpoint
 from src.queue.serial_attempt import SerialAttempt
 
@@ -20,6 +21,7 @@ def execution_metadata_to_dict(metadata: JobExecutionMetadata) -> dict[str, Any]
         **(
             {"serial_attempt": metadata.serial_attempt.to_dict()} if metadata.serial_attempt else {}
         ),
+        **({"interrupt": metadata.interrupt.to_dict()} if metadata.interrupt else {}),
     }
 
 
@@ -61,4 +63,5 @@ def execution_metadata_from_dict(raw: Mapping[str, Any] | None) -> JobExecutionM
         serial_attempt=(
             SerialAttempt.from_dict(data["serial_attempt"]) if "serial_attempt" in data else None
         ),
+        interrupt=InterruptMarks.from_dict(data.get("interrupt")),
     )

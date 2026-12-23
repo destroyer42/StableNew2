@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from tools.matrix.checks import media, metadata
+from tools.matrix.checks import edits, media, metadata
 from tools.matrix.checks.base import CheckResult, Context, fail, ok
 
 
@@ -127,6 +127,9 @@ CHECKS: dict[str, Check] = {
     "lora_recorded": lora_recorded,
     "frame_count": frame_count,
     "audio_stream_present": audio_stream_present,
+    "outside_mask_unchanged": edits.outside_mask_unchanged,
+    "outpaint_size": edits.outpaint_size,
+    "controlnet_recorded": edits.controlnet_recorded,
 }
 
 

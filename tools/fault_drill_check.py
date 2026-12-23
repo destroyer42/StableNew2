@@ -93,25 +93,32 @@ def check_app_killed(start: datetime, jobs_copy: Path) -> Result:
     name = "app-killed"
     rows = _query_copy(
         jobs_copy,
-        "SELECT job_id, status, updated_at, error_envelope FROM jobs WHERE error_envelope IS NOT NULL",
+        "SELECT job_id, status, updated_at, error_envelope, execution_metadata FROM jobs",
     )
     found = []
-    for job_id, status, updated_at, envelope in rows:
+    put_back = 0
+    for job_id, status, updated_at, envelope, metadata in rows:
         try:
-            if json.loads(envelope).get("error_type") != INTERRUPTED:
+            failed = json.loads(envelope or "{}").get("error_type") == INTERRUPTED
+            marks = json.loads(metadata or "{}").get("interrupt") or {}
+            if not failed and not marks.get("interruptions"):
                 continue
             # The repository writes naive UTC.
             updated = datetime.fromisoformat(updated_at).replace(tzinfo=UTC)
         except (ValueError, TypeError, AttributeError):
             continue
-        if updated >= start:
+        if updated >= start and not failed:
+            put_back += 1
+        elif updated >= start:
             found.append((job_id, status))
-    if not found:
-        return Result(name, "FAIL", f"no job was recorded as {INTERRUPTED} after the start time")
+    if not found and not put_back:
+        return Result(
+            name, "FAIL", f"no job was put back or recorded as {INTERRUPTED} after the start time"
+        )
     wrong = [job_id for job_id, status in found if status != "failed"]
     if wrong:
         return Result(name, "FAIL", f"interrupted but not left failed: {', '.join(wrong)}")
-    return Result(name, "PASS", f"{len(found)} job(s) failed as interrupted, not replayed")
+    return Result(name, "PASS", f"{len(found)} job(s) failed as interrupted, {put_back} put back")
 
 
 def check_backend_stopped(start: datetime, records: Sequence[Record]) -> Result:

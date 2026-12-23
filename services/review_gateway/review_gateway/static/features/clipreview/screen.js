@@ -59,7 +59,8 @@ export function renderClip({ item, advance, showStatus, chips, showChips, screen
   let ready = false;
 
   const video = mediaElement(item);
-  const [info] = slots.render("item.info", { item });
+  const [info, ...lines] = slots.render("item.info", { item });
+  info?.append(...lines);
   const stage = el("div", { class: "stage" }, [video, info, soundButtonFor(item, video)]);
 
   // Every decision: the ratings tapped go with it, and a decision is only made once the clip can be seen (or has failed

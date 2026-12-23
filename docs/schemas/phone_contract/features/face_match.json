@@ -1,0 +1,104 @@
+{
+  "about": "REFPACK-FACE-SCREEN: how alike a result's face is to its reference; the phone only shows it.",
+  "gateway_features": [
+    "face_match"
+  ],
+  "sections": {
+    "face_match": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "face_match_status": {
+      "enum": [
+        "scored",
+        "no_face",
+        "no_reference_face"
+      ]
+    },
+    "face_match_word": {
+      "enum": [
+        "strong",
+        "fair",
+        "weak"
+      ]
+    },
+    "face_match_score": {
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1
+    },
+    "section_body_face_match": {
+      "description": "REFPACK-FACE-SCREEN: the face match of the newest pictures and clips (by sent digest) and of answered sittings (by their ids), for the phone to show and nothing else. word and score come only with status scored. A file of a sitting that is not answered yet is left out. No embedding, reference, path or file name.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "ratings"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sha256",
+              "status"
+            ],
+            "properties": {
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "status": {
+                "$ref": "#/$defs/face_match_status"
+              },
+              "word": {
+                "$ref": "#/$defs/face_match_word"
+              },
+              "score": {
+                "$ref": "#/$defs/face_match_score"
+              }
+            }
+          }
+        },
+        "ratings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "task_id",
+              "item_id",
+              "clip_id",
+              "status"
+            ],
+            "properties": {
+              "task_id": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "item_id": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "clip_id": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "status": {
+                "$ref": "#/$defs/face_match_status"
+              },
+              "word": {
+                "$ref": "#/$defs/face_match_word"
+              },
+              "score": {
+                "$ref": "#/$defs/face_match_score"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

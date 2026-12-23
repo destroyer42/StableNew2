@@ -17,6 +17,7 @@ from src.image_backends.comfy_ideogram46_profile import (
 )
 from src.image_backends.comfy_klein_profile import (
     KLEIN_COMFY_PROFILE_V1,
+    KLEIN_EDIT_STAGES,
     KleinComfyProfile,
     KleinComfyProfileError,
     klein_comfy_profile_for_model,
@@ -339,12 +340,12 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
         )
         return "txt2img"
     if isinstance(profile, KleinComfyProfile):
-        if (
-            intent["backend_id"] != profile.backend_id
-            or tuple(intent["stage_names"]) != profile.modes
-        ):
+        stages = tuple(intent["stage_names"])
+        edit = bool(profile.max_references) and stages == KLEIN_EDIT_STAGES
+        if intent["backend_id"] != profile.backend_id or not (edit or stages == ("txt2img",)):
+            allowed = "txt2img or an explicit edit" if profile.max_references else "txt2img"
             raise KleinComfyProfileError(
-                f"{profile.display_name} supports only txt2img on the '{profile.backend_id}' backend"
+                f"{profile.display_name} supports only {allowed} on the '{profile.backend_id}' backend"
             )
         if intent.get("unsupported_features"):
             raise KleinComfyProfileError(
@@ -361,7 +362,7 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
             },
             negative=str(intent.get("negative_prompt") or ""),
         )
-        return "txt2img"
+        return "single_reference_edit" if edit else "txt2img"
     if isinstance(profile, Flux1Profile):
         return validate_flux1_intent(profile, **intent)
     if isinstance(profile, Ideogram4Profile):

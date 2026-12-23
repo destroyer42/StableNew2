@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.tools.ci_parse_cache import shared_parses  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "ci"))
 
 import validation_plan as vp  # noqa: E402
@@ -83,6 +85,20 @@ def test_the_plan_has_no_lane_routing_left_to_rot() -> None:
 # --- CLI ----------------------------------------------------------------------------------------------------------
 
 
+def _outputs(path: Path) -> dict[str, str]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return dict(line.split("=", 1) for line in lines if "=" in line)
+
+
+def _plan_in_process(tmp_path: Path, *args: str) -> dict[str, str]:
+    """The CLI's own ``main``, for the executable changes that cost a child process a fresh read of the checkout."""
+
+    out = tmp_path / "out.txt"
+    out.unlink(missing_ok=True)  # main appends, as it does to the workflow's file
+    assert vp.main([*args, "--github-output", str(out)]) == 0
+    return _outputs(out)
+
+
 def _run_cli(tmp_path: Path, *args: str) -> dict[str, str]:
     out = tmp_path / "out.txt"
     script = ROOT / "tools" / "ci" / "validation_plan.py"
@@ -91,13 +107,12 @@ def _run_cli(tmp_path: Path, *args: str) -> dict[str, str]:
         check=True,
         capture_output=True,
     )
-    return dict(
-        line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines() if "=" in line
-    )
+    return _outputs(out)
 
 
+@pytest.mark.usefixtures("shared_parses")
 def test_the_plan_cli_writes_github_outputs_for_the_workflow(tmp_path: Path) -> None:
-    values = _run_cli(tmp_path, "--files", "src/queue/job_queue.py")
+    values = _plan_in_process(tmp_path, "--files", "src/queue/job_queue.py")
     assert values == {
         "docs_only": "false",
         "cheap_path": "false",
@@ -440,6 +455,7 @@ def test_other_files_leave_the_windows_lane_to_main(path: str) -> None:
     assert not _lanes(path)["windows"]
 
 
+@pytest.mark.usefixtures("shared_parses")
 def test_a_pull_request_with_only_an_ordinary_src_change_skips_the_shards_and_is_partial(
     tmp_path: Path,
 ) -> None:
@@ -448,10 +464,11 @@ def test_a_pull_request_with_only_an_ordinary_src_change_skips_the_shards_and_is
     assert plan.full_census and plan.partial  # partial: main runs the lane for this tree
     assert "windows" in plan.jobs()  # the required check still reports
     assert not [job for job in plan.jobs() if job.startswith("windows-shard")]
-    values = _run_cli(tmp_path, "--files", changed)
+    values = _plan_in_process(tmp_path, "--files", changed)
     assert values["full_census"] == "true" and values["windows_lane"] == "false"
     for event in ("push", "schedule", "workflow_dispatch"):
-        assert _run_cli(tmp_path, "--files", changed, "--event", event)["windows_lane"] == "true"
+        values = _plan_in_process(tmp_path, "--files", changed, "--event", event)
+        assert values["windows_lane"] == "true"
 
 
 def test_every_single_file_the_windows_lane_names_exists() -> None:
@@ -466,16 +483,17 @@ def test_docs_only_change_is_never_partial() -> None:
     assert plan.docs_only and not plan.partial
 
 
+@pytest.mark.usefixtures("shared_parses")
 def test_only_a_pull_request_scopes_lanes(tmp_path: Path) -> None:
     assert vp.classify(["tests/phone_e2e/test_about_screen.py"]).partial is False  # no lane_root
     for event in ("push", "schedule", "workflow_dispatch"):
-        values = _run_cli(
+        values = _plan_in_process(
             tmp_path, "--files", "tests/phone_e2e/test_about_screen.py", "--event", event
         )
         lanes = (values["phone_e2e"], values["ffmpeg_lane"], values["windows_lane"])
         assert lanes == ("true", "true", "true")
         assert values["partial"] == "false"
-    values = _run_cli(tmp_path, "--files", "tests/phone_e2e/test_about_screen.py")
+    values = _plan_in_process(tmp_path, "--files", "tests/phone_e2e/test_about_screen.py")
     lanes = (values["phone_e2e"], values["ffmpeg_lane"], values["windows_lane"])
     assert lanes == ("true", "false", "false")
     assert values["full_census"] == "true" and values["partial"] == "true"

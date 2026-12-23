@@ -154,7 +154,9 @@ MOVIE_CLIPS_SETTING_HELP = {
     "resolution": "Output frame size. Match first clip uses the first item's size; every item is fitted inside the frame without stretching (black bars where the shapes differ).",
     "transition": "Crossfade length between neighbouring slideshow items, in seconds. 0 makes hard cuts. It may be at most half of the shortest item.",
     "still_seconds": "How long a still is shown in slideshow mode. Select stills in the list and use Set for Selected to give them their own duration.",
-    "audio": "Optional music track. It is cut or padded with silence to the movie's length and fades out over the chosen seconds; clip audio is not kept.",
+    "audio": "Optional music track. It is cut or padded with silence to the movie's length and fades out over the chosen seconds.",
+    "music_volume": "Level of the music track in percent of the file's own level (0-200). 100 leaves it as it is.",
+    "clip_audio": "Keep each video's own sound (slideshow mode). Stills and silent videos get silence; crossfades blend the sound too, and clip sound plus music is held below clipping. Off: only the music track is heard.",
     "clip_name": "File name of the assembled movie (letters, digits, dot, dash and underscore).",
 }
 

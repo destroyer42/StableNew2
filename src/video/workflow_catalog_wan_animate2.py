@@ -56,6 +56,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.video.workflow_catalog_animate2_frames import FRAMES_VARIANTS, video_variant
 from src.video.workflow_catalog_comfy_048 import comfy_048_base, pairs_on_comfy_048
 from src.video.workflow_contracts import (
     WORKFLOW_CAP_LOCAL_PROCESS_REQUIRED,
@@ -936,6 +937,14 @@ CONTINUATION_OF: dict[tuple[str, str], tuple[str, str]] = {
 
 CACHE_VARIANTS.update(pairs_on_comfy_048(CACHE_VARIANTS))
 CONTINUATION_OF.update(pairs_on_comfy_048(CONTINUATION_OF))
+# ANIMATE2-FRAMES-OUT: the frames copies pair with each other.  They have no continuation: finishing is single-clip only.
+CACHE_VARIANTS.update(
+    {
+        FRAMES_VARIANTS[plain]: FRAMES_VARIANTS[cached]
+        for plain, cached in CACHE_VARIANTS.items()
+        if plain in FRAMES_VARIANTS and cached in FRAMES_VARIANTS
+    }
+)
 
 
 def cache_variant(workflow_id: str, workflow_version: str) -> tuple[str, str] | None:
@@ -949,7 +958,7 @@ def is_cache_version(workflow_id: str, workflow_version: str) -> bool:
 
     return (str(workflow_id), str(workflow_version)) in {
         *CACHE_VARIANTS.values(),
-        *(CONTINUATION_OF[cached] for cached in CACHE_VARIANTS.values()),
+        *(CONTINUATION_OF[c] for c in CACHE_VARIANTS.values() if c in CONTINUATION_OF),
     }
 
 
@@ -976,10 +985,10 @@ def _anim_long_display_name(*, cache: bool, continuation: bool) -> str:
 def animate2_launch_attention(spec: WorkflowSpec) -> str | None:
     """``"ck"`` for the 1.3.0 and 1.4.0 driving-video workflows, resolved from their immutable identity; ``None``
     otherwise, so every earlier version (including jobs frozen at 1.2.0) keeps its launch exactly as it was.
-    A ComfyUI v0.48.2 copy launches as the version it copies."""
+    A ComfyUI v0.48.2 or frames-saving copy launches as the version it copies."""
 
     identity = comfy_048_base(
-        (getattr(spec, "workflow_id", None), getattr(spec, "workflow_version", None))
+        video_variant((getattr(spec, "workflow_id", None), getattr(spec, "workflow_version", None)))
     )
     if identity in _CK_IDENTITIES:
         return WAN_ANIMATE2_CK_ATTENTION_PROFILE

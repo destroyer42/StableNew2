@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
@@ -17,6 +18,7 @@ from src.pipeline.njr_compiler import _with_fresh_adetailer_mode
 from src.pipeline.njr_core_v26 import StageConfig
 from src.pipeline.pipeline_runner import PipelineRunner
 from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
+from src.utils.process_inspector_v2 import GpuQueryResult
 from tests.helpers.fake_webui_transport import FakeResponse, FakeWebUITransport
 from tests.helpers.njr_factory import make_pipeline_njr
 from tests.pipeline.test_adetailer_localized_240b import mask, respond, source_image
@@ -24,6 +26,16 @@ from tests.pipeline.test_adetailer_localized_240b import mask, respond, source_i
 BASE = "sdxl.safetensors"
 ALTERNATE = "alternate.safetensors"
 LOCALIZED_PATH = "/stablenew/v1/adetailer/localized"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _collections_skip_the_imported_modules():
+    """Every job here really collects garbage, several times. Leave what was imported before out of each pass."""
+
+    gc.collect()
+    gc.freeze()
+    yield
+    gc.unfreeze()
 
 
 class ForgeTransport(FakeWebUITransport):
@@ -88,6 +100,11 @@ def _runner(tmp_path, monkeypatch, transport):
     client = ForgeWebUIClient(base_url="http://127.0.0.1:7861", options_write_enabled=True)
     monkeypatch.setattr(client._session, "request", transport)
     monkeypatch.setattr("src.pipeline.executor.collect_gpu_snapshot", lambda: None)
+    # What a computer without an NVIDIA driver answers, so no job here starts nvidia-smi.
+    monkeypatch.setattr(
+        "src.utils.gpu_survivor_telemetry.query_gpu_survivor_snapshot",
+        lambda: GpuQueryResult(None, "no_nvidia_smi"),
+    )
     client._options_min_interval_seconds = 0.0
     runner = PipelineRunner(client, Mock(), runs_base_dir=str(tmp_path))
     monkeypatch.setattr(

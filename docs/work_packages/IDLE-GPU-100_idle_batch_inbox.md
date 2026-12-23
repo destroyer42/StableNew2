@@ -55,7 +55,7 @@ writer (harness / session / owner)
 - **Closed intent kinds (v1).** `eval_suite_run` (suite file and digest, optional case and arm filter; planned by
   `VideoEvalRunService.plan` in `src/video/video_eval_run.py`, the Video Eval panel's path), `video_workflow` (catalog
   workflow id and version, form fields, source images; the Video Workflow builder) and `image_recipe` (recipe name and
-  revision, prompt, seed, size, optional source; the Pipeline tab's builder). An unknown kind refuses the batch.
+  revision, prompt, seed, size, optional source, and since MATRIX-M6 one mask, outpaint or ControlNet block; the Pipeline tab's builder). An unknown kind refuses the batch.
 - **Batch membership.** Every record carries the existing `stablenew.batch.v1` descriptor in provenance metadata (key
   `batch`, read by `batch_identity` and `resolve_batch_membership`), with a new `BatchKind.INBOX` beside `review`,
   `video_workflow` and `selected_retry` (`src/queue/batch_membership.py:40`). History, the phone's batch cancel (PB-5)

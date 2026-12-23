@@ -108,6 +108,13 @@ class BatchBuilderPanel(ttk.Frame):
             variable=self.use_recipes_var,
             command=self._changed,
         ).pack(side="left", padx=(12, 0))
+        self.use_recipe_extras_var = tk.BooleanVar(master=self, value=True)
+        ttk.Checkbutton(
+            options,
+            text="Add recipe text and LoRAs",
+            variable=self.use_recipe_extras_var,
+            command=self._changed,
+        ).pack(side="left", padx=(12, 0))
         ttk.Label(options, text="Batch name").pack(side="left", padx=(24, 4))
         self.name_var = tk.StringVar(master=self, value="")
         self.name_entry = ttk.Entry(options, textvariable=self.name_var, width=48)
@@ -210,6 +217,7 @@ class BatchBuilderPanel(ttk.Frame):
             adetailer=bool(self.adetailer_var.get()),
             upscale=bool(self.upscale_var.get()),
             use_recipes=bool(self.use_recipes_var.get()),
+            use_recipe_extras=bool(self.use_recipe_extras_var.get()),
         )
 
     def _mark_name_edited(self) -> None:

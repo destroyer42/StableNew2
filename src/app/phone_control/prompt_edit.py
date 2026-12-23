@@ -24,6 +24,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
+from src.app.phone_control import picture_loras
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.plan import (
     ActionRefused,
@@ -498,6 +499,9 @@ class PromptEditHandler(ControlHandler):
         except (ValueError, RuntimeError) as error:  # HistoryVariationRefused is a ValueError
             raise ActionRefused("recipe_not_variable") from error
 
+        asked = (prompts.get("positive"), recorded["positive"])
+        picture_loras.check(ACTION, SETTINGS_VERSION, [asked], (job,))
+
         def require_current() -> None:
             found, _why = self._source(context, path, digest)
             if found is None or found.snapshot != source.snapshot:
@@ -635,6 +639,8 @@ class PromptEditHandler(ControlHandler):
         ):
             log.error("A phone prompt edit did not reach the compiled job")
             raise ActionRefused("compile_failed")
+        asked = (prompts.get("positive"), recorded["positive"])
+        picture_loras.check(ACTION, SETTINGS_VERSION, [asked], (job,))
 
         denoise = effective_values(_REWORK, job).get("denoise")
         at = f" at denoise {denoise:g}" if isinstance(denoise, int | float) else ""

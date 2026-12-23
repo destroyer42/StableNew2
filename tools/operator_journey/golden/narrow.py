@@ -34,13 +34,13 @@ def _controls(run: GoldenRun) -> list[tuple[str, str, Callable[[], Any]]]:
         ),
         (
             "Video Workflow - Adv",
-            "Video: Browse source image",
-            lambda: d.find_button(w.video_workflow_tab, "Change…"),
+            "Video: Change source image",
+            lambda: w.video_workflow_tab.change_source_button,
         ),
         (
             "Video Workflow - Adv",
-            "Video: Select Images",
-            lambda: d.find_button(w.video_workflow_tab, "Select Images..."),
+            "Video: Several images",
+            lambda: w.video_workflow_tab.several_images_radio,
         ),
         (
             "Learning - Adv",

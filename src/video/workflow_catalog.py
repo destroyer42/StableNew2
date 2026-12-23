@@ -6,6 +6,7 @@ from copy import deepcopy
 from dataclasses import replace
 from typing import Any
 
+from src.video.workflow_catalog_animate2_frames import build_animate2_frames_specs
 from src.video.workflow_catalog_comfy_048 import build_comfy_048_specs, mark_validated_on_comfy_048
 from src.video.workflow_catalog_fun_control import (
     build_fun_control_spec,
@@ -67,6 +68,7 @@ def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
     )
     revised = (*published, *build_limit_revision_specs(published))
     copied = (*revised, *build_comfy_048_specs(revised))
+    copied = (*copied, *build_animate2_frames_specs(copied))
     warned = (*copied, *build_limit_revision_specs(copied, WARN_REVISIONS))
     # VIDEO-LORA-LTX25: the LoRA versions copy the newest LTX-2.5 versions, so they come last.
     return mark_validated_on_comfy_048((*warned, *build_ltx25_lora_specs(warned)))

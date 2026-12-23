@@ -148,10 +148,10 @@ def test_shadow_parse_failure_in_changed_file_facade_or_helper_falls_back(
     assert "could not read or parse" in record["fallback_reason"]
 
 
-def test_shadow_missing_python_input_falls_back(tree: Path) -> None:
+def test_a_deleted_module_no_test_reaches_falls_back(tree: Path) -> None:
     record = _shadow(tree, "src/deleted.py")
     assert record["selected_count"] == record["full_count"]
-    assert "could not read or parse" in record["fallback_reason"]
+    assert record["fallback_reason"] == "empty selection"
 
 
 def test_changed_files_include_committed_uncommitted_and_untracked_work(tmp_path: Path) -> None:

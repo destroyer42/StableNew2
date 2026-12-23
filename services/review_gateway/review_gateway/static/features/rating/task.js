@@ -5,6 +5,7 @@ import { api, idempotencyKey } from "../../core/api.js";
 import { el, show, toast } from "../../core/dom.js";
 import { confirmSheet } from "../../core/confirm.js";
 import { t } from "../../core/labels.js";
+import { slots } from "../../core/slots.js";
 import { isSetup, setupAsk, setupFooter, setupNodes, skipRest } from "./setup.js";
 import { flush, keep, unitKey, unsent, waitingFor } from "./answers.js";
 import { answerControls, notesBox } from "./controls.js";
@@ -231,13 +232,16 @@ function revealTable(table) {
 function showResult() {
   const message =
     current.state === "submitted"
-      ? "Submitted and sent. The PC has not recorded it yet."
-      : current.note || "Done. The PC recorded your answers.";
+      ? t("rating.on_way_result")
+      : current.received === true
+        ? [t("rating.received_result"), current.note].filter(Boolean).join(" ")
+        : current.note || "Done. The PC recorded your answers.";
   show(
     current.title,
     true,
-    el("p", { text: message }),
+    el("p", { text: message, hook: "rating.result" }),
     ...(current.reveal || []).map(revealTable),
+    ...(current.state === "done" ? slots.render("rating.done", { task: current }) : []),
     el("button", { type: "button", text: "Back to the list", onclick: () => (location.hash = "#/rate") }),
   );
 }

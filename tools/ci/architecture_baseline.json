@@ -395,11 +395,8 @@
     "src/gui/log_trace_panel_v2.py": {
       "broad_excepts": 2
     },
-    "src/gui/main_window.py": {
-      "broad_excepts": 3
-    },
     "src/gui/main_window_v2.py": {
-      "broad_excepts": 100
+      "broad_excepts": 99
     },
     "src/gui/model_comparison_readiness.py": {
       "daemon_threads": 1,
@@ -801,7 +798,7 @@
       "broad_excepts": 21
     },
     "src/pipeline/prompt_pack_job_builder.py": {
-      "broad_excepts": 5
+      "broad_excepts": 4
     },
     "src/pipeline/replay_engine.py": {
       "broad_excepts": 1

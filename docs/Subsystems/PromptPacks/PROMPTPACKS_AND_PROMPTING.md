@@ -156,29 +156,29 @@ Matrix vector; ordinary PromptPack expansion remains unchanged. See Learning sec
 
 ### 5.3 Packs × models batch (N5)
 
-The **Packs × Models…** button on the Pipeline tab's PromptPack card opens `src/gui/batch_builder_dialog.py`. There the
-owner picks several packs and several checkpoints, sets ADetailer and upscale, and names the batch. Plan, counting
-and Queue live in `src/controller/app_controller_services/pack_model_batch_service.py` (work package
-`docs/work_packages/N5_batch_builder.md`).
+The **Packs × Models…** button on the Pipeline tab's PromptPack card opens `src/gui/batch_builder_dialog.py`: several
+packs, several checkpoints, ADetailer, upscale and a batch name. Plan, counting and Queue live in
+`src/controller/app_controller_services/pack_model_batch_service.py` (`docs/work_packages/N5_batch_builder.md`).
 
 - **Compiling.** One cell is one pack compiled for one checkpoint by a batch-owned `PromptPackNormalizedJobBuilder`,
-  built off the Tk thread. Each cell starts from the Pipeline tab's working settings, captured like Add to Job. Then
-  the checkpoint (`with_model`) and the batch's stage choices are applied, and each model's compile policy still
-  applies.
+  off the Tk thread: the Pipeline tab's working settings (as Add to Job), then the checkpoint (`with_model`), the
+  batch's stage choices and the model's compile policy.
 - **Settings per model** (`pack_model_batch_settings.decide_settings`). Not ordinary SDXL (another family, Lightning,
   Turbo, Hyper, DMD, LCM): saved recipe, else StableNew's own settings for it, else left out and named; no Pipeline,
   pack or variation-seed settings. Ordinary SDXL: override ticked = Pipeline tab; else saved recipe if its box is
   ticked; else as Add to Job [V: `tests/controller/test_pack_model_batch_recipes_n5.py`].
-- **Counting.** Jobs and images are counted from the compiled records. Images per NJR is `images_per_prompt`, since
-  `loop_count` is already one NJR per run [V]. A cell that cannot compile is listed with its reason, and the rest
-  still queue. A Klein checkpoint that needs a LoRA selection review is one example: the batch has no selection
-  review.
-- **Warnings and time.** N1 warnings are collected once across the batch. The ETA is the Queue's
-  `DurationStatsService` estimate. A job with no similar past run adds nothing; the summary says so.
-- **Queueing.** Queue stamps `provenance.metadata.batch` (`stablenew.batch.v1`: `batch_id`, `name`, the cell's pack
-  and model with the N12 `model_key` the recipe it used, its settings' source and values, `settings`, `cells`, `jobs`) and makes one `_submit_normalized_jobs` call, which sorts by
-  model, freezes the warnings and calls `JobService.submit_njrs` (all or none). `batch_identity` reads the stamp
-  back from a record or a stored snapshot [V: `tests/controller/test_pack_model_batch_n5.py`].
+- **LoRAs and embeddings per model** (`src/pipeline/batch_extras_fit.py`). Once a batch has a non-SDXL model, SDXL
+  cells lose what is known to belong elsewhere, other families all not known to fit; plan and batch metadata
+  (`extras_left_out`) name it [V: `tests/controller/test_pack_model_batch_extras.py`].
+- **Counting.** Counts come from the compiled records; images per NJR is `images_per_prompt`, since
+  `loop_count` is already one NJR per run [V]. A cell that cannot compile (such as a Klein checkpoint that needs a
+  LoRA selection review) is listed with its reason; the rest queue.
+- **Warnings and time.** N1 warnings: once per batch. The ETA is the Queue's `DurationStatsService`
+  estimate; the summary says when a job has no similar past run.
+- **Queueing.** Queue stamps `provenance.metadata.batch` (`stablenew.batch.v1`: `batch_id`, `name`, pack, model,
+  N12 `model_key`, recipe, settings source and values, `settings`, `cells`, `jobs`) and makes one
+  `_submit_normalized_jobs` call: sorted by model, warnings frozen, `JobService.submit_njrs` (all or none).
+  `batch_identity` reads the stamp back [V: `tests/controller/test_pack_model_batch_n5.py`].
 
 ## 6. Reference evidence: saved settings, missing assets, LoRA selection
 

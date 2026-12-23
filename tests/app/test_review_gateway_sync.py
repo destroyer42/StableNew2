@@ -9,6 +9,7 @@ import logging
 import socket
 import sys
 import time
+from contextlib import nullcontext
 from datetime import timedelta
 from pathlib import Path
 from threading import Event
@@ -40,6 +41,7 @@ from src.review.review_evidence import (
     EvidenceIndex,
     disposition_favorite,
 )
+from tests.helpers.library_settle import settled_at_once
 from tests.helpers.review_gateway_fakes import SECRET, FakeGateway
 
 FINGERPRINT = "ab" * 32
@@ -90,12 +92,13 @@ class Env:
         )
         self.sync.configure("192.168.1.50", FINGERPRINT, SECRET)
 
-    def publish_all(self, count: int = 2) -> None:
+    def publish_all(self, count: int = 2, *, at_once: bool = True) -> None:
         deadline = time.monotonic() + 30
-        while len(self.gateway.manifests) < count:
-            assert time.monotonic() < deadline, "items were not published"
-            self.sync.run_cycle()
-            time.sleep(0.02)
+        with settled_at_once() if at_once else nullcontext():
+            while len(self.gateway.manifests) < count:
+                assert time.monotonic() < deadline, "items were not published"
+                self.sync.run_cycle()
+                time.sleep(0.02)
 
     def item(self, path: Path) -> tuple[str, str]:
         rel = path.relative_to(self.root).as_posix()
@@ -143,7 +146,7 @@ def _digest(path: Path) -> str:
 
 
 def test_publish_sends_manifests_and_media_without_any_path(env, tmp_path):
-    env.publish_all()
+    env.publish_all(at_once=False)  # as the app does it: the new pictures settle first
     large_id, large_sha = env.item(env.large)
     small_id, small_sha = env.item(env.small)
     assert large_sha == _digest(env.large) and small_sha == _digest(env.small)

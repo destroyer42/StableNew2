@@ -141,6 +141,10 @@ class OpenPoseBuild:
         self._images: dict[str, ValidatedImage] = {}
         self._references: dict[str, ValidatedImage] = {}
 
+    def supply_image(self, asset: str, image: ValidatedImage) -> None:
+        """Use ``image`` for ``asset`` in this build: a verified map that comes from a batch file, not the library."""
+        self._images[asset] = image
+
     # -- compilation -----------------------------------------------------------------------------------------
 
     def compile_slot(

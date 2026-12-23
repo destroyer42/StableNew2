@@ -25,14 +25,14 @@ export const READ_MS = 15000;
 const HELD = /[?&]wait=(\d+)/;
 const limitOf = (path) => READ_MS + Number(HELD.exec(path)?.[1] ?? 0) * 1000;
 
-export async function api(path, body, { limit } = {}) {
+export async function api(path, body, { limit, method = body ? "POST" : "GET" } = {}) {
   if (!body) {
     // PHONE-UX-21B: what the one start-up call brought is used once, before asking again.
     const held = await take(path);
     if (held?.$missing) throw new ApiError(held.$missing, "none");
     if (held !== undefined) return structuredClone(held);
   }
-  const guard = body ? null : new AbortController();
+  const guard = body && !limit ? null : new AbortController();
   const timer = guard && setTimeout(() => guard.abort(), limit ?? limitOf(path));
   const unanswered = (error) => {
     error.offline = true; // no answer at all; still the same error to whoever retries
@@ -42,7 +42,7 @@ export async function api(path, body, { limit } = {}) {
   let data;
   try {
     response = await fetch(path, {
-      method: body ? "POST" : "GET",
+      method,
       credentials: "same-origin",
       cache: "no-store",
       headers: { "X-Review-Gateway": "1", "Content-Type": "application/json" },

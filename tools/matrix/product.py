@@ -8,11 +8,18 @@ from __future__ import annotations
 
 import dataclasses
 import importlib
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 MODE_FEATURES = ("txt2img", "img2img")
 POLICY_FEATURES = ("negative_prompt", "lora", "hires", "adetailer", "upscale")
+#: Judged by the product's SDXL-target verdict, the one Review and the ControlNet compiler ask.
+EDIT_FEATURES = ("inpaint", "outpaint", "controlnet")
+CONTROLNET_MODALITY = "canny"
+FORGE = "forge_webui"
 
 
 @dataclass(frozen=True)
@@ -25,6 +32,8 @@ class ImageProduct:
     #: feature -> (support word, note)
     features: dict[str, tuple[str, str]]
     required_files: tuple[str, ...]
+    #: feature of ``EDIT_FEATURES`` -> why the product refuses it for this model (empty: it takes it)
+    edits: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -64,6 +73,34 @@ def _asset_files(profile: Any) -> tuple[str, ...]:
     return tuple(names)
 
 
+def _edit_refusals(policy: Any) -> dict[str, str]:
+    """The product's verdict per edit feature, in its own words.  Observed runs on this PC are left out on purpose: the
+    probe must say the same everywhere."""
+
+    from src.image_backends import sdxl_target as target
+
+    found: dict[str, str] = {}
+    for feature, operation, name in (
+        ("inpaint", target.OP_MASKED_INPAINT, "masked Review edits"),
+        ("outpaint", target.OP_OUTPAINT, "outpaint"),
+        ("controlnet", target.controlnet_operation(CONTROLNET_MODALITY), "ControlNet"),
+    ):
+        if FORGE not in policy.allowed_backends:
+            found[feature] = (
+                f"{policy.display_name} runs on {', '.join(policy.allowed_backends)}; {feature} runs on Forge only"
+            )
+            continue
+        verdict = target.assess_sdxl_target(
+            policy,
+            model=policy.display_name,
+            operation=operation,
+            backend_id=FORGE,
+            feature=name,
+        )
+        found[feature] = "" if verdict.allowed else str(verdict.block)
+    return found
+
+
 def _from_policy(policy: Any, files: tuple[str, ...]) -> ImageProduct:
     features: dict[str, tuple[str, str]] = {}
     for name in POLICY_FEATURES:
@@ -76,6 +113,7 @@ def _from_policy(policy: Any, files: tuple[str, ...]) -> ImageProduct:
         modes=tuple(policy.modes),
         features=features,
         required_files=files,
+        edits=_edit_refusals(policy),
     )
 
 
@@ -221,6 +259,75 @@ def build_img2img_job(
         pack_name="Matrix",
         source="matrix",
     )
+
+
+@contextmanager
+def _edit_snapshots_in(folder: Path) -> Iterator[None]:
+    """Freeze edit inputs under ``folder``: a plan must leave nothing in the app's own state folder."""
+
+    from src.pipeline import image_edit_inputs
+
+    before = image_edit_inputs.default_snapshot_root
+    image_edit_inputs.default_snapshot_root = lambda: folder
+    try:
+        yield
+    finally:
+        image_edit_inputs.default_snapshot_root = before
+
+
+def build_edit_job(
+    *,
+    prompt: str,
+    negative_prompt: str,
+    model: str,
+    settings: Mapping[str, Any],
+    seed: int,
+    source: str,
+    mask: Mapping[str, Any] | None,
+    outpaint: Mapping[str, Any] | None,
+    output_dir: str,
+    scratch: Path,
+) -> Any:
+    """The job an inbox ``image_recipe`` intent with a ``mask`` or ``outpaint`` block builds.  Nothing is submitted."""
+
+    from src.app.batch_inbox.image_edits import plan_edit
+    from src.app.batch_inbox.schema import ImageRecipeIntent, MaskEdit, OutpaintEdit
+
+    intent = ImageRecipeIntent(
+        recipe="matrix",
+        revision=1,
+        prompt=prompt,
+        negative_prompt=negative_prompt,
+        source=source,
+        mask=MaskEdit(**mask) if mask else None,
+        outpaint=OutpaintEdit(**outpaint) if outpaint else None,
+    )
+    with _edit_snapshots_in(scratch / "image_edit_inputs"):
+        return plan_edit(intent, model, settings, seed, output_dir)
+
+
+def build_controlnet_job(
+    *,
+    prompt: str,
+    config: dict[str, Any],
+    run_name: str,
+    unit: Mapping[str, Any],
+    scratch: Path,
+) -> Any:
+    """The job an inbox ``image_recipe`` intent with a ``controlnet`` block builds.  Nothing is submitted."""
+
+    from src.app.batch_inbox.image_edits import freeze_unit, with_conditioning
+    from src.app.batch_inbox.schema import ControlNetUnit
+    from src.conditioning.controlnet import SLOT_FIELD
+
+    txt2img = dict(config["txt2img"])
+    txt2img[SLOT_FIELD], evidence = freeze_unit(
+        ControlNetUnit(**unit), str(txt2img["model"]), scratch / "controlnet"
+    )
+    record = build_txt2img_job(
+        prompt=prompt, config={**config, "txt2img": txt2img}, run_name=run_name
+    )
+    return with_conditioning(record, evidence)
 
 
 # -- video intent: the batch inbox's own form mapping and the Video Workflow builder ------------------------------------

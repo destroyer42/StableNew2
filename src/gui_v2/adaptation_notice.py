@@ -143,7 +143,18 @@ def preview_warning_notice(warnings: Iterable[PolicyWarning]) -> str:
     )
 
 
+def job_notice(job: Any) -> str:
+    """What the model's saved recipe added to this job, then its pending warnings."""
+
+    from src.pipeline.policy_warnings import pending_warnings
+    from src.pipeline.recipe_extras import record_extras_lines
+
+    lines = [*record_extras_lines(job), preview_warning_notice(pending_warnings(job))]
+    return "\n".join(line for line in lines if line)
+
+
 __all__ = [
+    "job_notice",
     "compact_adaptation_notice",
     "manifest_from_effective_configuration",
     "preview_warning_notice",

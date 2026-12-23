@@ -21,7 +21,7 @@ One workflow, `.github/workflows/ci.yml` [V]. Triggers: `pull_request` (every ba
 | Job | Runner / limit | Runs when | Role |
 |---|---|---|---|
 | `required` | ubuntu, 20 min | always | Plans the change, then the cheap docs path or the full gate (section 4). Protection identity. |
-| `full-suite-shard` (0 to 4), or `pr-tests` for a selection | ubuntu + Xvfb, 30 min | executable change | Its share of the test files (sections 3, 5). `fail-fast: false`. |
+| `full-suite-shard` (0 to 4), or `pr-tests` for a selection | ubuntu + Xvfb, 40 min | executable change | Its share of the test files (sections 3, 5). `fail-fast: false`. |
 | `full-suite` | ubuntu, 10 min | executable change, `always()` once `required` succeeded | Verdict on the test jobs and side lanes. Protection identity. |
 | `windows-shard` (0 to 2) | windows-latest, 20 min | main, nightly, manual; PRs per section 6 | A third of it. |
 | `windows` | ubuntu, 5 min | as `full-suite` | Verdict on the shards. Protection identity. |
@@ -38,8 +38,8 @@ Not gates [V]: `pr_evidence_advisory.yml` runs `tools/ci/check_pr_evidence.py` o
 
 - `is_documentation(path)`: `.md .rst .txt .png .jpg .jpeg .gif .svg .pdf`, `LICENSE`, `CODEOWNERS`; never under `src/ tests/ config/ presets/ packs/ data/ tools/ci/ .github/workflows/ .github/actions/`; `.txt` only under `docs/`.
 - A PR whose changed files (`base...head`, deletions included) are all documentation is `docs_only`: `required` runs only `git diff --check`, `check_repository_completeness.py`, `check_controller_surface.py`, `ci_truth.py` under system `python3` (section 8). Anything else is executable. Partial harness manifests fail hosted verification.
-- Test selection (CI-PR-AFFECTED, pull requests only; `tools/ci/pr_selection.py`): the always-run list `tools/ci/always_run.json` plus the affected tests (`affected_tests.py`). Everything runs for an unknown path, a data file no test names, conftest files, dependencies, `.github/`, `tools/ci/` (except `*_baseline.json`), any selector error, or a selection over four shards.
-- The list guards what imports do not show: queue, saved data, ratings, phone access, contracts. Its folders take new files; a missing named file fails a test.
+- Test selection (CI-PR-AFFECTED, pull requests only; `tools/ci/pr_selection.py`): the always-run list `tools/ci/always_run.json` plus the affected tests (`affected_tests.py`). Everything runs for an unknown path, a data file no test names, conftests, dependencies, `.github/`, `tools/ci/` (except `*_baseline.json`), a selector error, or over four shards. Exceptions with named tests: `affected_tests.COVERED_BY`; deleted modules run importers.
+- The list guards queue, saved data, ratings, phone access, contracts; a missing file fails a test.
 - Lane routing (CI-SPEED-2/3, pull requests only): `phone_e2e`, `ffmpeg_lane`, `windows_lane` run only when `true`. Gateway static files and the phone journeys' lock run only `phone_e2e`; gateway code runs all; `src/` and `tools/` run FFmpeg. A `tests/` module joins the lanes that import it (`lane_imports.py`). Windows: section 6. Other lanes also run for what it cannot resolve, `tests/` data, `.github/`, `tools/ci/`, dependency or lock files, `pyproject.toml`, any `conftest.py`, unknown paths.
 - `full-suite` and `windows` still report: a required lane must be `success`, a skipped one `skipped`, else they fail. A PR run that left out tests or a lane is `partial`: no tested-tree record, and evidence needs all five `full-suite-shard` jobs, so main runs its tests.
 - Main pushes classify against the newest commit with full-test evidence (`main_evidence.py`); a red or unfinished full run, missing evidence or a lookup error forces a full run; schedule/manual runs always run the census.
@@ -78,7 +78,7 @@ The census is every active test file: `tools/ci/census_shards.py` `active_test_f
 - `run-shard` runs pytest via an `@argsfile` with `-q -rfE --tb=short --timeout=300`, no `--maxfail`, writing `census-shard-<i>.{xml,manifest.json,result.json}`; CI wraps it in `GabrielBB/xvfb-action` (its first `run:` line must be the executable, not a comment).
 - `verify` (job `full-suite`) fails closed on a missing shard artifact, a manifest `plan_digest` differing from the current plan, an unassigned or doubly assigned file, a JUnit record outside its shard, a non-zero shard exit, or a missing plan, and prints a merged summary. A selection passes only on a PR and with the whole always-run list.
 - `tool_nightly` (tool and CI tests): runs nightly, manually, and on a PR that reaches it (`nightly_policy.py`), not on main; left out is never passed.
-- The plan sets the shard count: 5 for a full run, 2 to 4 for a selection. The 300 s per-test timeout can be swallowed inside a Tk callback; the 30-minute job deadline is the real backstop.
+- The plan sets the shard count: 5 for a full run, 2 to 4 for a selection. The 300 s test timeout can be lost in a Tk callback; the 40-minute job limit is the backstop.
 
 Locally: `python tools/ci/run_sharded_census.py [--workers 2]` (a detached `git worktree` per worker, with uncommitted changes, as shared-tree workers trip each other's writes; `--shared-tree` skips that). `python tools/ci/census_shards.py plan --shards 5 --index 0` inspects one shard.
 

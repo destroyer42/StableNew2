@@ -53,4 +53,4 @@
 .crg .item-bar .cg-best[aria-pressed="true"] { background: var(--favorite); border-color: var(--favorite); color: var(--on-favorite); }
 .crg .item-bar button:disabled { opacity: 0.35; }
 .crg .item-bar .rest { background: var(--accent); color: var(--on-fill); border-color: var(--accent); }
-.cg-original { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-text); }
+.cg-original { display: flex; flex-wrap: wrap; align-items: center; }

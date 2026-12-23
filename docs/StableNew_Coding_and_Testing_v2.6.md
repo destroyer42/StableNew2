@@ -79,7 +79,7 @@ and widgets share one Tcl interpreter, even when another test keeps a root alive
 Scheduled callback failures must close the modal wait and reach pytest; error
 popups and desktop browser/viewer dispatch must be mocked at the owning test seam.
 Tk can catch pytest's signal-mode timeout exception inside a callback. Each census
-shard therefore keeps its 300-second per-test budget and adds a 30-minute job
+shard therefore keeps its 300-second per-test budget and adds a 40-minute job
 deadline, so a stall fails the job; it is never converted into a skipped or passing test.
 
 ## Standard gate

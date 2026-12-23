@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from src.video import VideoExecutionRequest, WorkflowCompiler
+from src.video.workflow_registry import build_default_workflow_registry
 from tests.helpers.video_contract_registry import build_synthetic_contract_registry
 
 
@@ -125,3 +128,18 @@ def test_workflow_compiler_builds_conditioned_payload_from_nested_stage_config(
     assert (
         compiled.backend_payload["prompt"]["5"]["inputs"]["filename_prefix"] == "clip_conditioned"
     )
+
+
+@pytest.mark.parametrize("field", ["prompt", "negative_prompt"])
+@pytest.mark.parametrize("value", [["1", 0], [], {"a": 1}, 7])
+def test_a_prompt_field_that_is_not_text_is_refused(tmp_path: Path, field: str, value) -> None:
+    request = VideoExecutionRequest(
+        backend_id="comfy", stage_name="video_workflow", stage_config={}, output_dir=tmp_path
+    )
+    setattr(request, field, value)
+
+    specs = build_default_workflow_registry().list_specs_for_backend("comfy")
+    assert specs
+    for spec in specs:
+        with pytest.raises(ValueError, match=f"{field.replace('_', ' ')} must be text"):
+            WorkflowCompiler().compile(spec, request)

@@ -169,12 +169,12 @@ def close_repository_for_forced_exit(controller: Any) -> bool:
     """Close the job repository before the process is ended, for a limited time; the exit follows either way.
 
     The close path re-queued the running job as soon as it cancelled it. A worker still inside that job at the
-    deadline makes this no normal close: the job is left as a crash leaves it, so the next start records it as
-    interrupted and does not run it again by itself.
+    deadline makes this no normal close: the job is left as a crash leaves it, so the next start settles it
+    by the crash rule (``interrupted_recovery``).
 
     The close runs on its own thread, so neither a held lock nor a close that hangs can keep the process alive. A
     close that got the lock has ``FORCED_EXIT_CLOSE_SECONDS`` to finish what it writes. Without the close the database
-    is left as a crash leaves it, and a job that was already re-queued stays queued.
+    is left as a crash leaves it; a job that was already re-queued stays queued, and its interruption is counted.
     """
     job_service = controller.job_service
     store = getattr(job_service, "history_store", None)

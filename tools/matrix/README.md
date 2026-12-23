@@ -22,10 +22,14 @@ python -m tools.matrix app-closed --tier full [--run --hold-timeout 600 -- <comm
   `--model-root`. A video LoRA cell needs the files of the first pinned Wan helper; a family whose workflows take no helper
   is refused. The asset registry knows no Ideogram LoRA family, so that cell stays `missing` and says so.
 
-* **Tiers.** `smoke` = txt2img and plain i2v; `settings` = txt2img, negative prompt, img2img, LoRA (everything the inbox's
-  `image_recipe` intent can carry) and i2v, LoRA, smooth, SeedVR2 for video; `full` adds first-last frame, driving video and
-  audio (no intent yet, so app-closed) and hires, ADetailer and upscale, which the inbox plans off, so they are listed in the app-closed
-  lane (`app_closed.json`) instead of being worked round.
+* **Tiers.** `smoke` = txt2img and plain i2v; `settings` = everything the inbox's `image_recipe` intent can carry (txt2img,
+  negative prompt, img2img, LoRA, and since M6 masked inpaint, outpaint and SDXL ControlNet), and for video i2v, LoRA, smooth,
+  SeedVR2; `full` adds two groups the inbox cannot carry, so they are listed in the app-closed lane (`app_closed.json`)
+  instead of being worked round: first-last frame, driving video and audio (no intent yet), and hires, ADetailer and upscale
+  (planned off by the inbox).
+* **Edit cells (M6).** Generated source, mask and Canny map, sent as the `mask`, `outpaint` or `controlnet` block of the inbox's
+  `image_recipe` intent. `--webui-root` or `--asset-cache` finds the ControlNet models. The mask tolerance is provisional.
+  Notes: `docs/work_packages/MATRIX-M6_mask_controlnet.md`.
 * **Video intents (M4).** Every video cell of `plan` / `write --dry-run` shows a compiled job digest (built as the inbox's
   `video_workflow` intent would be), the builder's own refusal, or the probe's or a plain "no intent" reason (first-last
   frame, driving video, audio). `lora` uses the first pinned Wan

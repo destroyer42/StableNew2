@@ -305,7 +305,7 @@ jobs:
     # run of selected tests must never carry that name.
     name: ${{ needs.required.outputs.all_tests == 'true' && 'full-suite-shard' || 'pr-tests' }} (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:

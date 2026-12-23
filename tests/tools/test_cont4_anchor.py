@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import copy
 import csv
+import functools
 import hashlib
 import inspect
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -43,9 +45,20 @@ CONT3_DIGEST = "161f873a798cb4d919f9ee32bc387f0f773dfc57e41788a40a027518539de719
 SIZE = (480, 832)
 
 
+def _png(image: Image.Image) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+@functools.cache
+def _solid_png(key: int) -> bytes:  # every test writes its own file from these bytes
+    return _png(Image.new("RGB", SIZE, (key % 256, (255 - key) % 256, (key * 5) % 256)))
+
+
 def _solid(path: Path, key: int) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    Image.new("RGB", SIZE, (key % 256, (255 - key) % 256, (key * 5) % 256)).save(path)
+    path.write_bytes(_solid_png(key))
     return path
 
 
@@ -329,9 +342,17 @@ def test_the_batch_can_carry_the_owner_plan_only_when_asked(world: World) -> Non
 # ------------------------------------------------------------------ collecting and phase two
 
 
+@functools.cache
+def _noisy_png() -> bytes:
+    """Sharper than any solid picture. Only a patch is noise: a whole frame of it is slow to save again and again."""
+
+    pixels = np.zeros((SIZE[1], SIZE[0], 3), dtype=np.uint8)
+    pixels[:64, :64] = np.random.default_rng(7).integers(0, 255, (64, 64, 3), dtype=np.uint8)
+    return _png(Image.fromarray(pixels))
+
+
 def _noisy(path: Path) -> str:
-    noise = np.random.default_rng(7).integers(0, 255, (SIZE[1], SIZE[0], 3), dtype=np.uint8)
-    Image.fromarray(noise).save(path)
+    path.write_bytes(_noisy_png())
     return str(path)
 
 

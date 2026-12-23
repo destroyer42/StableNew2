@@ -11,6 +11,7 @@ import { t } from "./labels.js";
 import { pace, startLive } from "./live.js";
 import { sendLimits } from "./media-cache.js";
 import { buildTabs, registerTabScreens } from "./nav.js";
+import { followTaps, renewAtStart } from "./notify.js";
 import { OLD_LISTS } from "./outbox-move.js";
 import { openOutbox } from "./outbox-store.js";
 import { flush, releaseHeld } from "./outbox.js";
@@ -49,6 +50,7 @@ function keepSaved() {
 // The core and what every screen asks are in place before the first screen; a route's feature loads when it is first
 // drawn. If one cannot be loaded, the page keeps its fallback text.
 async function start() {
+  followTaps(); // PHONE-NOTIFY: first, or a tap on a notification while the app starts is lost
   applyPrefs();
   keepSaved();
   await openOutbox(); // PHONE-UX-23: what waits on the phone, before any list is drawn
@@ -94,6 +96,7 @@ async function start() {
   if (started === LOST) bus.emit("session:lost"); // not paired: home was drawn from saved lists
   else if (started) refresh(); // what was drawn from the saved lists is out of date
   startLive();
+  renewAtStart(); // PHONE-NOTIFY: nothing waits for it
 }
 
 start();

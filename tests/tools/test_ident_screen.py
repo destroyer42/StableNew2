@@ -484,6 +484,24 @@ def test_a_graph_the_runtime_cannot_run_refuses_before_the_first_picture(
     assert result.stopped and "class 'X' unknown" in result.stopped and client.queued == []
 
 
+def test_a_failed_reading_is_recorded_as_unknown_never_as_zero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def no_gpu(*_args: Any, **_kwargs: Any) -> str:
+        raise OSError("no nvidia-smi")
+
+    monkeypatch.setattr(run_mod.subprocess, "check_output", no_gpu)
+    sampler = run_mod.Sampler(ram=lambda: 20.0)
+    sampler.sample()
+    peaks = sampler.as_dict()
+    assert peaks["vram_used_mib"] is None and peaks["tree_private_mib"] is None
+    assert run_mod._arm_peaks([{"peaks": peaks}])["vram_used_mib"] is None
+
+    monkeypatch.setattr(run_mod.subprocess, "check_output", lambda *a, **k: "8123\n")
+    sampler.sample()
+    assert sampler.as_dict()["vram_used_mib"] == 8123
+
+
 def test_the_sampler_keeps_peaks_from_injected_probes() -> None:
     values = iter([1000, 3000, 2000])
     sampler = run_mod.Sampler(

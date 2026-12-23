@@ -11,6 +11,7 @@ import { settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { backButton, checkButton, checkWithPc, notSent, stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
+import { loraPicker } from "../../core/lorapicker.js";
 import { ACTION, alreadyWaiting, keepPrompts, keptPrompts, queueLater } from "./store.js";
 
 // A PC that is there answers within seconds; after this long the phone offers not to wait for it.
@@ -179,13 +180,15 @@ function editor(state) {
       editor({ ...next, words: { ...next.words, ...words } });
     });
   };
+  const positive = field(state, "positive");
   sheet(
     heading(),
     stepLine(0, { away: state.away }),
     state.note ? el("p", { class: "muted", text: state.note }) : null,
     modeButtons(state, switchTo),
     el("p", { class: "muted", text: ABOUT[state.mode] }),
-    field(state, "positive"),
+    positive,
+    loraPicker(positive.querySelector("textarea"), { name: state.item.info?.model_name || state.item.display?.model || "" }),
     field(state, "negative"),
     state.cut ? el("p", { class: "muted", text: "A prompt is too long to show whole; editing it replaces all of it." }) : null,
     adjust && adjust.node,

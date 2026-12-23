@@ -160,8 +160,8 @@ def test_the_sources_are_the_settings_and_each_packages_own():
     sources = section_sources(ControlContext(), lambda: (), handlers=(Package(sources=(extra,)),))
 
     assert (
-        len(sources) == 8 and sources[7] is extra
-    )  # plain, batched, tweaked, clipped, the AI's looks, the characters, the analytics, then the package's
+        len(sources) == 10 and sources[9] is extra
+    )  # plain, batched, tweaked, clipped, AI looks, face matches, characters, analytics, LoRAs, the package's
 
 
 def test_the_client_sends_a_section_to_its_name_and_refuses_another():

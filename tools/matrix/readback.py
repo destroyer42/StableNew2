@@ -22,6 +22,7 @@ from tools.acceptance import inbox_batch
 from tools.matrix import jsonl
 from tools.matrix import state as st
 from tools.matrix.checks import RAN_FAIL, RAN_PASS, run_checks
+from tools.matrix.intent import edit_pictures, picture_sha
 from tools.matrix.results_adapter import artifacts_of
 
 RESULTS_FILE = "results.jsonl"
@@ -92,6 +93,28 @@ def reported_settings(output: str) -> dict[str, Any]:
     return {k: gen[k] for k in SETTINGS_KEYS if k in gen}
 
 
+def edit_context(intent: Mapping[str, Any]) -> dict[str, Any]:
+    """What the mask, outpaint and ControlNet checks compare the file with.  The pictures are generated again and only used
+    when they still have the hashes the plan names."""
+
+    edit, unit = intent.get("edit") or {}, intent.get("controlnet") or {}
+    context: dict[str, Any] = {}
+    if edit:
+        settings = edit["settings"]
+        if edit["source_sha256"] == picture_sha("source"):
+            context["source_png"] = edit_pictures()["source"]
+        if edit["operation"] == "inpaint":
+            context["mask_blur"] = settings["blur"]
+            if edit["mask_sha256"] == picture_sha("mask"):
+                context["mask_png"] = edit_pictures()["mask"]
+        else:
+            context["size"] = (intent["width"], intent["height"])
+            context["offset"] = (settings["left"], settings["top"])
+    if unit:
+        context["controlnet"] = dict(unit)
+    return context
+
+
 def result_record(
     cell: Mapping[str, Any], line: Mapping[str, Any], row: Mapping[str, Any], digest: str
 ) -> dict[str, Any]:
@@ -124,7 +147,7 @@ def result_record(
     artifacts = artifacts_of(result)
     output = artifacts[0]["path"] if artifacts else ""
     intent = cell.get("intent") or {}
-    context: dict[str, Any] = {}
+    context: dict[str, Any] = edit_context(intent)
     if (intent.get("lora") or {}).get("name"):
         context["lora_name"] = intent["lora"]["name"]
     helpers = (intent.get("fields") or {}).get("loras")  # a video cell names a pinned helper

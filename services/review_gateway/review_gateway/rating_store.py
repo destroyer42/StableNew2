@@ -349,6 +349,9 @@ class RatingStore:
                 "SELECT * FROM rating_submission WHERE status = 'pending' ORDER BY seq LIMIT ?",
                 (SUBMISSION_PAGE,),
             ).fetchall()
+            total = db.execute(
+                "SELECT count(*) FROM rating_submission WHERE status = 'pending'"
+            ).fetchone()[0]
         return {
             "schema_version": SCHEMA_VERSION,
             "type": "rating_submission_page",
@@ -362,6 +365,7 @@ class RatingStore:
                 }
                 for row in rows
             ],
+            "pending_total": total,  # RATING-LOOP-2: a page holds at most SUBMISSION_PAGE of them
         }
 
     def acknowledge(self, acknowledgement: dict[str, Any]) -> str:
@@ -428,6 +432,9 @@ class RatingStore:
             "title": manifest["title"],
             "kind": manifest["kind"],
             "state": state,
+            # RATING-LOOP-2: only the PC's own "applied" says it has this phone's ratings. ``done`` alone does not (the
+            # set may have been rated on the PC), nor does a submission the PC read but could not write.
+            "received": status == "applied",
             "answered": answered,
             "total": total,
             "created_at": manifest["created_at"],

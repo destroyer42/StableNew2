@@ -1,68 +1,14 @@
 # V2 GUI entrypoint compatibility shim. Superseded implementations remain in
 # Git history rather than an active archive tree.
 
-"""Expose the GUI entrypoint wrapper used by existing callers and tests."""
+"""Expose the GUI entrypoint class used by ``src.main`` and tests."""
 
 import sys
 import tkinter as tk
-from tkinter import ttk
 
 from src.gui.main_window_v2 import MainWindowV2
-from src.utils import StructuredLogger
-
-
-# Compatibility aliases for old entrypoint / tests
-class StableNewGUI(MainWindowV2):
-    """Entrypoint wrapper retaining helpers used by current tests."""
-
-    def __init__(
-        self,
-        *args: object,
-        config_manager=None,
-        preferences=None,
-        controller=None,
-        **kwargs: object,
-    ) -> None:
-        self.structured_logger = StructuredLogger()
-        kwargs.pop("config_manager", None)
-        kwargs.pop("preferences", None)
-        kwargs.pop("controller", None)
-        kwargs.pop("geometry", None)
-        kwargs.pop("title", None)
-        super().__init__(*args, **kwargs)
-        try:
-            from src.gui.preview_panel_v2 import PreviewPanelV2
-
-            self.preview_panel_v2 = PreviewPanelV2(
-                self.root,
-                controller=getattr(self, "app_controller", None),
-                app_state=getattr(self, "app_state", None),
-                theme=getattr(self, "theme", None),
-            )
-        except Exception:
-            self.preview_panel_v2 = None
-        try:
-            self.pipeline_controls_panel = ttk.Frame(self.root)
-        except Exception:
-            self.pipeline_controls_panel = None
-        if getattr(self, "run_pipeline_btn", None) is None:
-            try:
-                self.run_pipeline_btn = ttk.Button(self.root, text="Run")
-            except Exception:
-                self.run_pipeline_btn = None
-
-    @staticmethod
-    def _maybe_show_new_features_dialog() -> None:
-        """Modern GUI no longer shows a modal; stub for legacy tests."""
-        return None
-
 
 ENTRYPOINT_GUI_CLASS = MainWindowV2
-
-# StableNewGUI remains as a compatibility shim for tests that construct it
-# directly (via gui_app_factory), but it no longer overwrites MainWindowV2
-# in the v2 module namespace (PR-048).
-
 
 # Backfill module alias expected by legacy tests that patch TkDialog dialogs.
 sys.modules.setdefault("src.gui.main_window.tk", tk)

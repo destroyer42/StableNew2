@@ -33,7 +33,7 @@
           "feature": {"type": "string"},
           "intent": {"type": "object", "description": "Intent fields the later run needs; detail belongs to M1/M4."},
           "checks": {"type": "array", "items": {"type": "string"}, "description": "Check ids a later run applies (M2 owns them); M0 never runs them."},
-          "refused_when": {"type": "array", "items": {"enum": ["profile_refusal", "policy_unsupported", "mode_not_qualified", "no_workflow_supports", "ledger_no_go"]}},
+          "refused_when": {"type": "array", "items": {"enum": ["profile_refusal", "policy_unsupported", "mode_not_qualified", "edit_refused", "no_workflow_supports", "ledger_no_go"]}},
           "missing_when": {"type": "array", "items": {"enum": ["profile_files_absent", "checkpoint_family_absent", "lora_absent", "asset_kind_absent", "workflow_files_absent"]}},
           "needs_owner_when": {"type": "array", "items": {"type": "string"}, "description": "owner_decisions ids, or ledger_hold"},
           "needs_asset_kind": {"type": "string", "description": "Asset-registry kind an asset_kind_absent probe needs installed."},

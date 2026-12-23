@@ -21,7 +21,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from src.generation_profiles.extras import RecipeExtras, RecipeExtrasError
+
 SCHEMA_VERSION = 1
+#: A Custom revision that adds prompt text or LoRAs. An older app refuses it ("unsupported profile schema 2") instead of
+#: running the recipe without them; a revision without extras is still written as schema 1.
+SCHEMA_VERSION_EXTRAS = 2
 
 KIND_RESEARCH = "research"
 KIND_CUSTOM = "custom"
@@ -287,10 +292,16 @@ class GenerationProfile:
     schema_version: int = SCHEMA_VERSION
     #: PHONE-CONTROL P5 (Custom only): the recipe's values a profile setting cannot hold.
     phone_values: Mapping[str, Any] = field(default_factory=dict)
+    #: Custom only: prompt text and LoRAs added whenever the model runs.
+    extras: RecipeExtras = field(default_factory=RecipeExtras)
 
     def __post_init__(self) -> None:
-        if self.schema_version != SCHEMA_VERSION:
+        if self.schema_version not in (SCHEMA_VERSION, SCHEMA_VERSION_EXTRAS):
             raise ProfileError(f"unsupported profile schema {self.schema_version}")
+        if self.extras and self.kind != KIND_CUSTOM:
+            raise ProfileError("only a Custom profile adds prompt text or LoRAs")
+        if bool(self.extras) != (self.schema_version == SCHEMA_VERSION_EXTRAS):
+            raise ProfileError("a profile with extras is schema 2, and only then")
         phone = validate_phone_values(self.phone_values)
         if phone and self.kind != KIND_CUSTOM:
             raise ProfileError("only a Custom profile carries phone values")
@@ -362,6 +373,8 @@ class GenerationProfile:
             self.phone_values
         ):  # absent otherwise, so a desktop profile is written byte for byte as before
             found["phone_values"] = dict(self.phone_values)
+        if self.extras:
+            found["extras"] = self.extras.to_dict()
         return found
 
     @classmethod
@@ -390,6 +403,10 @@ class GenerationProfile:
             raise ProfileError("schema_version must be a whole number")
         if isinstance(revision, bool) or not isinstance(revision, int):
             raise ProfileError("revision must be a whole number")
+        try:
+            extras = RecipeExtras.from_dict(data.get("extras") or {})
+        except RecipeExtrasError as exc:
+            raise ProfileError(str(exc)) from exc
         return cls(
             profile_id=_text(data.get("profile_id"), "profile id"),
             revision=revision,
@@ -405,6 +422,7 @@ class GenerationProfile:
             created_at=_text(data.get("created_at", ""), "created_at", allow_empty=True),
             schema_version=schema,
             phone_values=data.get("phone_values") or {},
+            extras=extras,
         )
 
 
@@ -443,6 +461,7 @@ __all__ = [
     "KIND_RESEARCH",
     "PHONE_VALUES_MAX",
     "SCHEMA_VERSION",
+    "SCHEMA_VERSION_EXTRAS",
     "SETTING_KEYS",
     "SOURCE_CLASSES",
     "SOURCE_INFERRED",

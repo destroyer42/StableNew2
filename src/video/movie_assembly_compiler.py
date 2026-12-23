@@ -23,6 +23,7 @@ from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from src.pipeline.video import resolve_encode_settings
 from src.state.output_routing import OUTPUT_ROUTE_MOVIE_CLIPS
 from src.utils.managed_process import run_bounded
+from src.video.clip_audio import clip_has_sound
 from src.video.container_metadata import resolve_ffprobe_executable
 from src.video.driving_video_inspection import inspect_driving_video
 from src.video.movie_assembly_models import (
@@ -30,6 +31,7 @@ from src.video.movie_assembly_models import (
     AUDIO_EXTENSIONS,
     CLIP_KIND_VIDEO,
     CODEC_ALIASES,
+    DEFAULT_MUSIC_VOLUME_PERCENT,
     MAX_DIMENSION,
     MAX_FPS,
     MAX_SEQUENCE_FRAMES,
@@ -90,6 +92,9 @@ class MovieAssemblyIntent:
     audio_path: str | None = None
     audio_fade_out_seconds: float = DEFAULT_FADE_OUT_SECONDS
     clip_name: str = DEFAULT_CLIP_NAME
+    #: Keep the video clips' own sound (slideshow mode).
+    clip_audio: bool = False
+    music_volume_percent: int = DEFAULT_MUSIC_VOLUME_PERCENT
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +107,7 @@ class VideoFacts:
 
 VideoProbe = Callable[[Path], VideoFacts]
 AudioProbe = Callable[[Path], float | None]
+SoundProbe = Callable[[Path], bool | None]
 FileHasher = Callable[[str | Path], str]
 
 
@@ -241,6 +247,7 @@ def _freeze_clip(
     intent: MovieAssemblyIntent,
     *,
     probe: VideoProbe,
+    sound_probe: SoundProbe,
     hash_file: FileHasher,
 ) -> AssemblyClip:
     path = Path(item.path).expanduser()
@@ -252,6 +259,7 @@ def _freeze_clip(
         raise MovieAssemblyAdmissionError(
             f"Item {index} ({path.name}) is not a supported image or video file."
         )
+    has_sound = False
     if kind == CLIP_KIND_VIDEO:
         if intent.mode == MODE_SEQUENCE:
             raise MovieAssemblyAdmissionError(
@@ -265,6 +273,13 @@ def _freeze_clip(
             facts.duration_seconds,
             facts.fps,
         )
+        if intent.clip_audio:
+            found = sound_probe(path)
+            if found is None:
+                raise MovieAssemblyAdmissionError(
+                    f"Item {index} ({path.name}): could not tell whether it has sound."
+                )
+            has_sound = found
     else:
         width, height = oriented_image_size(path)
         source_fps = None
@@ -283,6 +298,7 @@ def _freeze_clip(
         height=int(height),
         duration_seconds=duration,
         source_fps=source_fps,
+        has_sound=has_sound,
     )
 
 
@@ -305,6 +321,7 @@ def _freeze_audio(
         sha256=_hash(hash_file, path),
         fade_out_seconds=float(intent.audio_fade_out_seconds or 0.0),
         duration_seconds=duration,
+        volume_percent=int(intent.music_volume_percent),
     )
 
 
@@ -313,6 +330,7 @@ def freeze_movie_assembly(
     *,
     video_probe: VideoProbe = probe_video,
     audio_probe: AudioProbe = probe_audio_duration,
+    sound_probe: SoundProbe = clip_has_sound,
     hash_file: FileHasher = sha256_of,
 ) -> MovieAssemblySpec:
     """Read, hash and measure every input once and return the spec the NJR freezes.
@@ -335,7 +353,14 @@ def freeze_movie_assembly(
             f"{len(intent.clips)} items is more than the {limit} the {intent.mode} mode allows."
         )
     clips = tuple(
-        _freeze_clip(index, item, intent, probe=video_probe, hash_file=hash_file)
+        _freeze_clip(
+            index,
+            item,
+            intent,
+            probe=video_probe,
+            sound_probe=sound_probe,
+            hash_file=hash_file,
+        )
         for index, item in enumerate(intent.clips, start=1)
     )
     width, height = resolve_target_size(intent.resolution, (clips[0].width, clips[0].height))
@@ -359,6 +384,7 @@ def freeze_movie_assembly(
         ),
         clip_name=sanitize_clip_name(intent.clip_name),
         audio=_freeze_audio(intent, probe=audio_probe, hash_file=hash_file),
+        clip_audio=bool(intent.clip_audio) and intent.mode == MODE_SLIDESHOW,
     )
     errors = spec.validate()
     if errors:
@@ -385,6 +411,11 @@ def build_movie_assembly_njr(
     """The immutable one-stage VIDEO NJR for a frozen spec; its inputs are the clips in the operator's order."""
 
     timeline = plan_timeline(spec)
+    sound_choice: dict[str, object] = {}  # only what differs from the default
+    if spec.clip_audio:
+        sound_choice["clip_audio"] = True
+    if spec.audio is not None and spec.audio.volume_percent != DEFAULT_MUSIC_VOLUME_PERCENT:
+        sound_choice["music_volume_percent"] = spec.audio.volume_percent
     builder = builder or ReprocessJobBuilder()  # type: ignore[no-untyped-call]  # unannotated constructor
     return builder.build_reprocess_job(
         input_image_paths=[clip.path for clip in spec.clips],
@@ -403,6 +434,7 @@ def build_movie_assembly_njr(
                 "total_frames": timeline.total_frames,
                 "duration_seconds": round(timeline.duration_seconds, 3),
                 "has_audio": spec.audio is not None,
+                **sound_choice,
             }
         },
     )

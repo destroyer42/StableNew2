@@ -18,15 +18,15 @@ from __future__ import annotations
 import hashlib
 import logging
 import secrets
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import PureWindowsPath
 from typing import Any
 
-from src.app.phone_control import pack_settings, refpack
+from src.app.phone_control import pack_settings, picture_loras, recipe_extras, refpack
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.pack_stages import stages_line
-from src.app.phone_control.pack_variations import MAX_ROW_VARIATIONS, RowVariations, row_variations
+from src.app.phone_control.pack_summary import job_count, run_only, slot_changes, word_changes
+from src.app.phone_control.pack_variations import RowVariations, row_variations
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -35,15 +35,14 @@ from src.app.phone_control.plan import (
     Section,
     SectionSource,
 )
+from src.app.phone_control.run_words import for_model, row_edits
 from src.app.phone_control.sections_packs import (
-    LIMITS,
     Pack,
     find_pack,
-    plain,
     row_words,
     section_sources,
 )
-from src.app.phone_control.validate import SEED_MAX, SettingError, plain_words, validate_settings
+from src.app.phone_control.validate import SEED_MAX, SettingError, validate_settings
 from src.app.review_gateway_protocol import ActionRequest, ControlRequest
 from src.app.site_media_files import SiteOutputError
 from src.app.site_pack_catalog import PreparePack
@@ -52,6 +51,7 @@ from src.assets.hidden_checkpoints import is_hidden
 from src.pipeline import adetailer_character_lora
 from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.pipeline.recipe_extras import record_extras_lines
 from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
 from src.prompting.pack_model_settings import not_applied_text
@@ -248,49 +248,6 @@ def _rows(raw: Any, pack: Pack) -> tuple[int, ...]:
     return tuple(raw)
 
 
-def _edits(
-    raw: Any, rows: tuple[int, ...], pack: Pack
-) -> dict[int, tuple[str | None, str | None, bool]]:
-    """``{row: (positive, negative, cut)}`` for the rows whose words differ from the pack's (``None``: as authored)."""
-
-    if raw is None:
-        return {}
-    if not isinstance(raw, dict):
-        raise ActionRefused("setting_invalid")
-    found: dict[int, tuple[str | None, str | None, bool]] = {}
-    for name, words in raw.items():
-        if not (isinstance(name, str) and name.isdigit()) or int(name) not in rows:
-            raise ActionRefused("setting_invalid")
-        if not isinstance(words, dict) or not words.keys() <= set(LIMITS):
-            raise ActionRefused("setting_invalid")
-        number = int(name)
-        authored = dict(zip(LIMITS, row_words(pack.rows[number - 1]), strict=True))
-        edited: dict[str, str | None] = {}
-        cut = False
-        for part, limit in LIMITS.items():
-            sent = words.get(part)
-            if sent is None or plain(_text(sent)) == authored[part][:limit].rstrip():
-                edited[part] = None
-                continue
-            try:
-                text, was_cut = plain_words(sent, limit)
-            except SettingError as error:
-                raise ActionRefused(error.code) from error
-            cut = cut or was_cut
-            edited[part] = text
-        if edited["positive"] == "":
-            raise ActionRefused("prompt_required")
-        if edited["positive"] is not None or edited["negative"] is not None:
-            found[number] = (edited["positive"], edited["negative"], cut)
-    return found
-
-
-def _text(value: Any) -> str:
-    if not isinstance(value, str):
-        raise ActionRefused("setting_invalid")
-    return value
-
-
 def _step_size(value: int) -> tuple[int, bool]:
     minimum, maximum, step = NUMBERS["width"]
     moved = int(minimum + round((value - minimum) / step) * step)
@@ -362,36 +319,6 @@ def _reached(key: str, asked: Any, value: Any) -> bool:
     return bool(value == asked)
 
 
-def _terms(text: str) -> list[str]:
-    return [term.strip() for term in text.split(",") if term.strip()]
-
-
-def _brief(terms: list[str]) -> str:
-    text = ", ".join(terms)
-    return text if len(text) <= 200 else text[:199].rstrip() + "…"
-
-
-def _word_changes(number: int, part: str, old: str, new: str, cut: bool) -> list[dict[str, str]]:
-    """Which words a row gains and loses for this run (design 5.5's short diff line)."""
-
-    before, after = Counter(_terms(old)), Counter(_terms(new))
-    added, removed = list((after - before).elements()), list((before - after).elements())
-    label = f"Row {number} {'prompt' if part == 'positive' else 'negative'}"
-    key = f"row_{number}" if part == "positive" else f"row_{number}_negative"
-    found = []
-    if added:
-        found.append({"key": key, "label": label, "from": "", "to": _brief(added)})
-    if removed:
-        found.append(
-            {"key": f"{key}_removed", "label": label, "from": _brief(removed), "to": "removed"}
-        )
-    if not found:
-        found.append({"key": key, "label": label, "from": "same words", "to": "reordered"})
-    if cut:
-        found[0]["note"] = "clamped"
-    return found
-
-
 def _fingerprint(records: Sequence[NormalizedJobRecord]) -> str:
     """What the jobs run (rows, model, numbers, stages), without what each compile draws afresh: ids, seeds, and the
     prompt text a pack's randomizer may pick. The pack's digest and the row edits are in the request already."""
@@ -454,7 +381,10 @@ class RunPackHandler(ControlHandler):
         if pack.digest != target.get("digest"):
             raise ActionRefused("source_changed")
         rows = _rows(request.params.get("rows"), pack)
-        edits = _edits(request.params.get("row_edits"), rows, pack)
+        pack, family, own_words = for_model(
+            pack, rows, lambda: self._run_model(context, pack, dict(request.settings))
+        )
+        edits = row_edits(request.params.get("row_edits"), rows, pack)
         variations = row_variations(request.params.get("row_slots"), rows, pack, edits)
         units = refpack.row_units(request.params.get("row_units"), rows)
         resources = context.host.gateway_resources()
@@ -463,6 +393,10 @@ class RunPackHandler(ControlHandler):
         for key in _CHOICES:
             if key in requested and not _named(resources, key):
                 raise ActionRefused("app_busy")  # the backend's lists are not loaded yet
+        # MODEL-RECIPE-EXTRAS-PHONE: this run's own switch; ``None`` follows the desktop's. It is always named, so
+        # that a recipe the model cannot run with is a refusal here and not an empty preview.
+        extras_on = request.params.get("recipe_extras")
+        extras_policy = (("recipe_extras", None if extras_on is None else bool(extras_on)),)
         try:
             outcome = validate_settings(form, requested, request.settings_version)
         except SettingError as error:
@@ -476,7 +410,9 @@ class RunPackHandler(ControlHandler):
         clamped = set(outcome.clamped)
         plain_record = None  # the first row's job as the desktop and the pack's settings give it
         if values and "model" not in values:
-            plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,))
+            plain_run = PreparePack(
+                secrets.token_hex(16), pack.info, pack.digest, (0,), global_policy=extras_policy
+            )
             plain_record = self._compiled(context, plain_run).records[0]
         named = _named(resources, "model")
         model = (
@@ -528,9 +464,10 @@ class RunPackHandler(ControlHandler):
             ),
             stages=tuple(sorted(stages.items())),
             keep_face_lora=keep_face_lora,
-            global_policy=tuple(sorted(words.items())),
+            global_policy=(*sorted(words.items()), *extras_policy),
             row_matrices=tuple((row - 1, found.matrix) for row, found in variations.items()),
             row_units=tuple((row - 1, found) for row, found in sorted(units.items())),
+            section_family=family,
         )
         draft = self._compiled(context, command)
         records = tuple(draft.records)
@@ -538,10 +475,18 @@ class RunPackHandler(ControlHandler):
             raise ActionRefused(
                 "size_unsupported"
             )  # one phone admission takes at most this many jobs
+        slots_asked = request.params.get("row_slots")
+        picture_loras.check_run(pack, edits, slots_asked, SETTINGS_VERSION, records)
         before = _values(records[0])
         if values or stages or words or keep_face_lora is not None:
             if plain_record is None or slots[0] != 0:
-                plain_run = PreparePack(command.request_id, pack.info, pack.digest, slots[:1])
+                plain_run = PreparePack(
+                    command.request_id,
+                    pack.info,
+                    pack.digest,
+                    slots[:1],
+                    global_policy=extras_policy,
+                )
                 plain_record = self._compiled(context, plain_run).records[0]
             before = _values(plain_record)
         return self._summary(
@@ -557,7 +502,17 @@ class RunPackHandler(ControlHandler):
             draft,
             form,
             not_applied,
+            own_words,
         )
+
+    def _run_model(self, context: ControlContext, pack: Pack, settings: Mapping[str, Any]) -> str:
+        """The checkpoint the run asks for, else the one the PC's own settings give it."""
+
+        if "model" in settings:  # an unknown choice is refused with the other settings
+            named = _named(context.host.gateway_resources(), "model")
+            return named.get(str(settings["model"]), "")
+        plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,))
+        return str(getattr(self._compiled(context, plain_run).records[0], "base_model", ""))
 
     @staticmethod
     def _compiled(context: ControlContext, command: PreparePack) -> Any:
@@ -570,6 +525,11 @@ class RunPackHandler(ControlHandler):
             if code == "promptpack_changed":
                 raise ActionRefused("source_changed") from error
             raise
+        except recipe_extras.RecipeExtrasError as error:
+            # Only a phone that sent the switch (so a gateway that knows ``why``) is told the reason.
+            if dict(command.global_policy).get("recipe_extras") is not None:
+                raise recipe_extras.refused(error) from error
+            raise ActionRefused("setting_invalid") from error
 
     def _summary(
         self,
@@ -585,6 +545,7 @@ class RunPackHandler(ControlHandler):
         draft: Any,
         form: Mapping[str, Any],
         not_applied: Sequence[str] = (),
+        own_words: str = "",
     ) -> CompiledAction:
         from src.image_backends.model_policy_warnings import shown_model_warnings
 
@@ -626,17 +587,17 @@ class RunPackHandler(ControlHandler):
             if key in clamped and "note" not in found:
                 found["note"] = "clamped"
             changes.append(found)
-        changes += _slot_changes(pack, rows, variations)
+        changes += slot_changes(pack, rows, variations)
         for number, (positive, negative, cut) in sorted(edits.items()):
             authored = row_words(pack.rows[number - 1])
             if positive is not None:
-                changes += _word_changes(number, "positive", authored[0], positive, cut)
+                changes += word_changes(number, "positive", authored[0], positive, cut)
             if negative is not None:
-                changes += _word_changes(number, "negative", authored[1], negative, cut)
+                changes += word_changes(number, "negative", authored[1], negative, cut)
         runs = after["loop_count"]
         counted = f"{len(rows)} row{'s' if len(rows) != 1 else ''}"
         if any(record.matrix_slot_values for record in records):
-            first = f"{_job_count(counted, records, runs)} of {pack.label}."
+            first = f"{job_count(counted, records, runs)} of {pack.label}."
         else:
             first = f"{counted} of {pack.label}" + (f", each {runs} times." if runs > 1 else ".")
         lines = [
@@ -644,6 +605,8 @@ class RunPackHandler(ControlHandler):
             f"Checkpoint {after['model']} · {after['width']}×{after['height']} · {after['steps']} steps. "
             f"{stages_line(records)}"[:200],
         ]
+        if own_words:
+            lines.append(own_words)
         if edits:
             lines.append(
                 f"Your words in {len(edits)} row{'s' if len(edits) != 1 else ''}, for this run only."
@@ -658,6 +621,8 @@ class RunPackHandler(ControlHandler):
                 "for this run only."
             )
         lines.append("The pack file is not changed.")
+        added = dict.fromkeys(line for record in records for line in record_extras_lines(record))
+        lines.extend(line[:200] for line in [*added][: 8 - len(lines)])
         settings = dict(values)
         resolved = {
             key: {
@@ -683,77 +648,10 @@ class RunPackHandler(ControlHandler):
             adjustable=_with_defaults(form, before),
             resolved=resolved,
             provenance_extra={
-                **_run_only(variations),
+                **run_only(variations),
                 **({"not_applied": list(not_applied)} if not_applied else {}),
             },
         )
-
-
-def _job_count(counted: str, records: Sequence[NormalizedJobRecord], runs: int) -> str:
-    """ "2 rows × 6 variations × 1 batch run = 12 jobs", from the jobs as compiled."""
-
-    per_row = Counter(record.prompt_pack_row_index for record in records)
-    each = [number // runs for _row, number in sorted(per_row.items())]
-    if len(set(each)) == 1:
-        middle = f" × {each[0]} variation{'s' if each[0] != 1 else ''}"
-    else:
-        middle = f", ({' + '.join(map(str, each))}) variations"
-    batch = f"{runs} batch run{'s' if runs != 1 else ''}"
-    jobs = f"{len(records)} job{'s' if len(records) != 1 else ''}"
-    return f"{counted}{middle} × {batch} = {jobs}"
-
-
-def _slot_changes(
-    pack: Pack, rows: Sequence[int], variations: Mapping[int, RowVariations]
-) -> list[dict[str, str]]:
-    """Every slot's values for this run, as the summary's change lines: a new slot has no ``from``, a slot left as the
-    pack has it has ``from`` equal to ``to``."""
-
-    if not variations:
-        return []
-    own = {name: tuple(str(value) for value in values) for name, values in pack.slots}
-    found: dict[tuple[str, tuple[str, ...]], list[int]] = {}
-    for row in rows:
-        slots = variations[row].slots if row in variations else tuple(own.items())
-        for slot in slots:
-            found.setdefault(slot, []).append(row)
-    changes: list[dict[str, str]] = []
-    for index, ((name, values), used) in enumerate(found.items()):
-        label = f"[[{plain(name)}]]"
-        if len(used) != len(rows):
-            label += " row " + ", ".join(map(str, used))
-        before = own.get(name)
-        for part, text in enumerate(_chunks(values)):
-            change = {"key": f"row_slot_{index}_{part}", "label": label[:60], "to": text}
-            if before is None:
-                change["from"] = ""
-            elif before == values:
-                change["from"] = text
-            else:
-                change["from"] = _brief([plain(value) for value in before])
-            changes.append(change)
-    return changes
-
-
-def _chunks(values: Sequence[str]) -> list[str]:
-    """Every value, in texts of at most 200 characters (one change line each): none is cut away."""
-
-    found: list[str] = []
-    for value in map(plain, values):
-        if found and len(found[-1]) + len(value) + 2 <= 200:
-            found[-1] += f", {value}"
-        else:
-            found.append(value[:200])
-    return found
-
-
-def _run_only(variations: Mapping[int, RowVariations]) -> dict[str, Any]:
-    """What the job's ``phone_control`` record says of the variations: run-only, and which rows' slots changed."""
-
-    if not variations:
-        return {}
-    rows = [{"row": row, "slots": list(found.changed)} for row, found in sorted(variations.items())]
-    return {"variations": {"run_only": True, "max_per_row": MAX_ROW_VARIATIONS, "rows": rows}}
 
 
 def _policy(context: ControlContext) -> dict[str, Any] | None:

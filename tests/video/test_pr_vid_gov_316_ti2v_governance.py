@@ -152,6 +152,8 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             (WAN_ANIMATE2_DRIVE_ID, "1.4.0"),  # LIM-LONG 121-frame clips
             # ANIM-LONG: the pose-cache version and the sequence-only continuation (opt-in, experimental).
             (WAN_ANIMATE2_DRIVE_ID, "1.5.0"),
+            ("wan_animate2_drive_i2v_v1", "1.8.0"),  # ANIMATE2-FRAMES-OUT
+            ("wan_animate2_drive_i2v_v1", "1.9.0"),  # ANIMATE2-FRAMES-OUT
             ("wan_animate2_drive_continue_i2v_v1", "1.0.0"),
             ("wan_animate2_drive_continue_i2v_v1", "1.1.0"),
             # LIMITS-VIDEO longer-length revisions of experimental versions.
@@ -180,7 +182,7 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
         }
     )
     assert (
-        len(states) == 87
+        len(states) == 89
     )  # MOVE-A, VIDEO-07A and VIDEO-10A added one experimental workflow each; VIDEO-LIMITS-A14B-OLD two
 
 
@@ -210,8 +212,8 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         DRIVE_COPY,
     ]
     assert (
-        len(registry.list_offerable_specs("comfy")) == 87
-    )  # MOVE-A: Wan-Move; VIDEO-07A: MAGREF; VIDEO-10A: Time-to-Move
+        len(registry.list_offerable_specs("comfy")) == 89
+    )  # MOVE-A: Wan-Move; VIDEO-07A: MAGREF; VIDEO-10A: Time-to-Move; ANIMATE2-FRAMES-OUT: two
 
 
 def test_registry_runs_the_approved_version_without_opt_in_and_keeps_older_ones_gated() -> None:

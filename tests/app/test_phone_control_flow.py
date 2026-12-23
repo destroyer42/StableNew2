@@ -404,6 +404,7 @@ LANDED = {
     "learning_proposal",
     "learned",
     "pose_set",
+    "pack_words_save",
 }
 
 
