@@ -70,7 +70,7 @@ A PR that modifies or deletes a test file then runs `tools/ci/coverage_guard.py`
 
 Pytest configuration is `pyproject.toml` only (no `pytest.ini`): `addopts` `-ra --strict-markers --strict-config --import-mode=importlib`, `--ignore` for `tests/legacy`, `tests/quarantine`, `tests/scripts`; `testpaths = ["tests"]`.
 
-**Rules and skips before the push.** The last two local steps: `rule_tests.py` runs the private-reach ceiling and the `SOURCE_WIDE` list check, plus the phone-page rule tests when the change touches the page, its tests or `comfy_nodes/`. `changed_skips.py --local` compares the skips of changed test files with their versions at the fork point and fails when a group rose by more than its ceiling in `skip_baseline.json` did (FFmpeg and Windows-only groups only warn on this PC). A pull request that runs selected tests runs the same comparison, failing for every group, in `pr-tests (0)`.
+**Rules and skips before the push.** `rule_tests.py` runs the private-reach ceiling and the `SOURCE_WIDE` check, plus the phone rules when the page, its tests or `comfy_nodes/` change. `changed_skips.py` fails when changed test files add more skips to a group than they raise its `skip_baseline.json` ceiling, also in `pr-tests (0)`; on this PC FFmpeg and Windows groups only warn.
 
 ## 5. The census and its sharding
 
@@ -145,11 +145,11 @@ The default gate does not run the census, the Windows lane or `ci_truth.py` dire
 
 ### 10a. How the gate picks source-wide tests
 
-A source-wide test reads every file of a folder (for example walks `src/`), so a change there can break it with no import to follow. `affected_tests.py` lists them in `SOURCE_WIDE` (test file to the path prefixes it reads; `GIT_PATH_SCANS` for git-pathspec scans; `harness_policy.SOURCE_SCANS` adds folder tops). `source_wide_triggers` keeps a test only if it is an active census file and a changed path starts with one of its prefixes; those tests join the `--parity` selection. Read the dict, not this file. A test that walks `src` and is in neither list fails `tests/tools/test_ci_affected_tests.py`.
+A source-wide test reads a whole folder, so a change there can break it with no import to follow. `affected_tests.SOURCE_WIDE` maps each to its path prefixes (`GIT_PATH_SCANS`, `harness_policy.SOURCE_SCANS` add more); a changed path under one selects it. A test that walks `src` and is in neither list fails `tests/tools/test_ci_affected_tests.py`.
 
 ### 10b. The slow-test warning (CI-GATE-WARN)
 
-`split_by_cost` sorts the triggered source-wide tests by recorded hosted time in `census_timings.json`: over `SLOW_SCAN_SECONDS` (10) is slow and is not run; at or under 10 s, or unrecorded, runs. When a change reaches slow tests, `affected_tests.py` prints a `WARNING: source-wide tests ... were NOT run` and the `python -m pytest <the slow files>` command. It does not fail the gate, and the hosted census still runs them; run the printed command before pushing, or risk a red `full-suite`.
+`split_by_cost` does not run a triggered source-wide test recorded over `SLOW_SCAN_SECONDS` (10) in `census_timings.json`; `affected_tests.py` prints a `WARNING` with the `python -m pytest` command. The gate passes, so run it before pushing or risk a red `full-suite`.
 
 ### 10c. Quiet local runs and hidden test windows (Windows)
 
@@ -252,7 +252,6 @@ A quarantine lasts at most 30 days; `tests/system/test_quarantine_policy.py` fai
 
 ## 16. Known debt and traps
 
-- Stale comment [V]: `tools/ci/run_required_smoke.py` (line 45) still says feature behavior "belongs to the affected lanes".
 - The census does not use the pollution-detecting runner [V]; a census-only leak is caught by the write guard in its four folders, else by the post-job clean check, which ignores ignored files. Some tests still write the checkout's ignored `state/`, `data/learning/`, `reports/`, `logs/` [V].
 - A test that opens a modal dialog on Linux hangs until the job timeout: `--timeout` uses the signal method, which cannot interrupt Tk [V].
 - The smoke runs pytest with `-x`; the census does not, so a smoke failure hides later ones. Read the `-rfE` short summary and the JUnit summary first.
