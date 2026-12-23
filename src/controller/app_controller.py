@@ -3264,6 +3264,14 @@ class AppController:
         logger.debug(msg)
         return normalized
 
+    def on_webui_not_needed_at_start(self) -> None:
+        """Forge was left off at start (WebUI-Bootstrap thread): say so, and let the restored queue run."""
+        outage = getattr(self.job_service, "webui_outage", None)
+        if outage is not None:
+            outage.note_start_not_needed()
+        if self._application_runtime_coordinator is not None:
+            self._application_runtime_coordinator.on_webui_not_needed()
+
     def on_webui_ready(self) -> None:
         """Handle WebUI READY (arrives on WebUI-Bootstrap).
 

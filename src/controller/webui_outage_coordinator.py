@@ -58,6 +58,9 @@ MAX_UNDISPATCHED_REQUEUES = 2
 _OUTPUT_TAIL_LINES = 40
 
 
+START_NOT_NEEDED_MESSAGE = "Forge is off because the next job does not need it. It starts by itself when a job does, or press Launch."
+
+
 class WebUIHealth(str, Enum):
     UNVERIFIED = "unverified"
     HEALTHY = "healthy"
@@ -132,6 +135,9 @@ class WebUIOutageCoordinator:
         self._incidents: deque[dict[str, Any]] = deque(maxlen=8)
         self._listening_to: Any = None
         self._startup_gate = False
+        self._start_not_needed = (
+            False  # Forge was left off at start and nothing has asked for it since
+        )
         self._gate: RuntimeHandoffGate | None = None  # armed by production wiring only
 
     # -- queue-facing helpers ---------------------------------------------------------------------------------------
@@ -164,6 +170,12 @@ class WebUIOutageCoordinator:
             self._health = WebUIHealth.UNVERIFIED
             self._incident_id = self._incident_id or f"startup-{uuid.uuid4().hex[:8]}"
             self._queue.hold_webui_dispatch(reason=reason, incident_id=self._incident_id)
+
+    def note_start_not_needed(self) -> None:
+        """Forge was deliberately not launched at start. Projection only: the startup hold stays as it is."""
+
+        with self._lock:
+            self._start_not_needed = True
 
     # -- assessment -------------------------------------------------------------------------------------------------
 
@@ -547,6 +559,15 @@ class WebUIOutageCoordinator:
             }
             message = messages[health]
             handoff = self._gate.projection() if self._gate is not None else {}
+            process_running = self._process_running(manager)
+            # Any later hold, launch or proof changes the health, and a launched process is no longer "off".
+            off_unneeded = (
+                self._start_not_needed
+                and health is WebUIHealth.UNVERIFIED
+                and process_running is not True
+            )
+            if off_unneeded:
+                message = START_NOT_NEEDED_MESSAGE
             settled = (WebUIHealth.HEALTHY, WebUIHealth.UNVERIFIED)
             if handoff.get("detail") and health not in settled:
                 message = str(handoff["detail"])
@@ -562,20 +583,33 @@ class WebUIOutageCoordinator:
             return {
                 "status": health.value,
                 "message": message,
+                "start_not_needed": off_unneeded,
                 "endpoint": (probe.endpoint if probe else "") or self._endpoint(manager),
-                "runtime_identity": getattr(manager, "runtime_identity", None) if manager is not None else None,
-                "owned_runtime": bool(getattr(manager, "owns_process", False)) if manager is not None else False,
-                "owned_pid": getattr(manager, "pid", None) if manager is not None and manager.owns_process else None,
-                "process_running": self._process_running(manager),
+                "runtime_identity": getattr(manager, "runtime_identity", None)
+                if manager is not None
+                else None,
+                "owned_runtime": bool(getattr(manager, "owns_process", False))
+                if manager is not None
+                else False,
+                "owned_pid": getattr(manager, "pid", None)
+                if manager is not None and manager.owns_process
+                else None,
+                "process_running": process_running,
                 "held_webui_jobs": held,
                 "running_webui_jobs": running,
                 "independent_jobs_eligible": int(summary["independent"]),
                 "recovery_attempts": self._attempts,
                 "last_recovery_result": self._last_recovery,
                 "first_failure_category": self._first_failure,
-                "first_failure_code": self._first_assessment.error_code if self._first_assessment else None,
-                "dispatch_certainty": self._first_assessment.certainty.value if self._first_assessment else None,
-                "identity_gap": self._first_assessment.identity_gap if self._first_assessment else None,
+                "first_failure_code": self._first_assessment.error_code
+                if self._first_assessment
+                else None,
+                "dispatch_certainty": self._first_assessment.certainty.value
+                if self._first_assessment
+                else None,
+                "identity_gap": self._first_assessment.identity_gap
+                if self._first_assessment
+                else None,
                 "incident_id": self._incident_id,
                 "held_jobs_remain_queued": True,
                 "last_probe_reason": probe.reason if probe else None,

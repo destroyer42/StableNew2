@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 GPU_HINT = "open Readiness and use 'Confirm GPU recovered...'"
 WEBUI_HINT = "waiting for the WebUI to prove ready again"
+FORGE_WAIT_HINT = "with autostart on, it starts by itself when their turn comes"
 COMFY_HINT = "press Try again in the Queue panel, or close and reopen StableNew"
 GPU_PROBE_HINT = "checked again every half minute; they go on by themselves once the card answers"
 ADMISSION_HINT = (
@@ -62,7 +63,9 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
         if hold.get("until_restart") and hold.get("webui_only"):
             cause, hint = "Forge keeps failing", COMFY_HINT
         parts.append(f"{held_admission - held_comfy} held because {cause} - {reason} ({hint})")
-    if held_webui > 0:
+    if held_webui > 0 and (summary.get("hold") or {}).get("reason") == "startup_unverified":
+        parts.append(f"{held_webui} waiting for Forge - {FORGE_WAIT_HINT}")
+    elif held_webui > 0:
         parts.append(f"{held_webui} held by a WebUI outage - {WEBUI_HINT}")
     lead = "Dispatch is held" if eligible <= 0 else f"{eligible} can still run; some jobs are held"
     return f"{lead}: " + "; ".join(parts)

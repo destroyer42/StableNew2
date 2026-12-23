@@ -422,6 +422,16 @@ class OperatorReadinessService:
             f"{running} WebUI job(s) were claimed before the outage was confirmed and are still RUNNING, not held; "
             "each returns to the queue only if nothing was dispatched, otherwise it fails with its evidence."
         )
+        if outage is not None and outage.get("start_not_needed") is True:
+            return OperatorReadinessRecord(
+                id="webui",
+                display_name="A1111 / WebUI",
+                state=OperatorReadinessState.OPTIONAL,
+                summary=str(outage.get("message") or "Forge is off because no job needs it yet."),
+                blocking_reasons=(),
+                operator_actions=(),
+                source="WebUIOutageCoordinator",
+            )
         if outage is not None:
             held = int(outage.get("held_webui_jobs") or 0)
             independent = int(outage.get("independent_jobs_eligible") or 0)

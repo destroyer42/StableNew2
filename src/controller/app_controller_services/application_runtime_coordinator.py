@@ -25,6 +25,7 @@ class ApplicationRuntimeCoordinator:
         self._webui_connection_controller = webui_connection_controller
         self._logger = logger or logging.getLogger(__name__)
         self._gui_ready = False
+        self._webui_not_needed = False
         self._companion_checked = False
         self._spawn = spawn or self._spawn_tracked
 
@@ -54,6 +55,15 @@ class ApplicationRuntimeCoordinator:
         """Called on the Tk thread; the strict readiness check does network I/O, so it runs on a worker."""
         self._gui_ready = True
         self._spawn(lambda: self._maybe_trigger_deferred_autostart(reason="gui_ready"))
+
+    def on_webui_not_needed(self) -> None:
+        """Forge was left off at start: the restored queue must not wait for a readiness that never comes.
+
+        Called off the Tk thread, before or after ``on_gui_ready``. A Forge job stays under the startup hold until the
+        runtime handoff has launched and proven Forge.
+        """
+        self._webui_not_needed = True
+        self._maybe_trigger_deferred_autostart(reason="webui_not_needed")
 
     def _spawn_tracked(self, work: Callable[[], None]) -> None:
         try:
@@ -96,7 +106,7 @@ class ApplicationRuntimeCoordinator:
             return
         controller = self._webui_connection_controller
         is_ready = getattr(controller, "is_webui_ready_strict", None)
-        if callable(is_ready):
+        if callable(is_ready) and not self._webui_not_needed:
             try:
                 if not is_ready():
                     self._logger.info(

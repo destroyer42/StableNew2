@@ -25,7 +25,8 @@ def listed_upscaler_names(app_state: Any) -> tuple[str, ...]:
     names: list[str] = []
     for entry in resources.get("upscalers") or ():
         raw = getattr(entry, "raw", None)
-        if isinstance(raw, Mapping) and "path" in raw:  # the folder fallback, not Forge's list
+        # The folder fallback or a saved copy is not Forge's current list, so it never refuses a job.
+        if isinstance(raw, Mapping) and ("path" in raw or "saved_copy" in raw):
             return ()
         name = str(getattr(entry, "name", "") or "").strip()
         if name:

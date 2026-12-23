@@ -303,3 +303,20 @@ def test_a_runtime_transition_announces_why_it_stops_the_webui() -> None:
     )
     RuntimeTransitionCoordinator._stop_managed_runtime("a1111_webui", manager, target="comfy")
     assert notes == ["comfy", "stopped"]
+
+
+def test_forge_left_off_at_start_is_not_an_error_and_can_be_launched() -> None:
+    facts = ForgeFacts(
+        connection=WebUIConnectionState.ERROR,  # what the periodic probe says of a free endpoint
+        outage_status="unverified",
+        outage_message="Forge is off because the next job does not need it.",
+        start_not_needed=True,
+    )
+    status = derive_forge_status(facts)
+
+    assert (status.text, status.is_error, status.can_launch) == (
+        "Forge: off, not needed",
+        False,
+        True,
+    )
+    assert "does not need it" in status.detail

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from src.api.client import DEFAULT_SCHEDULERS, SDWebUIClient, normalize_scheduler_names
-from src.api.webui_resources import DEFAULT_CLIENT, WebUIResource, WebUIResourceType
+from src.api.webui_resources import DEFAULT_CLIENT, WebUIResource
 from src.api.webui_resources import WebUIResourceService as BaseWebUIResourceService
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.assets.component_evidence import (
@@ -216,9 +216,10 @@ class WebUIResourceService(BaseWebUIResourceService):
 
         results = build_empty_resource_map()
         results["models"] = self._classify_pickers(self.offline_models, vae=False)
-        results["vaes"] = self._classify_pickers(
-            lambda: self._saved(WebUIResourceType.VAE, "vaes"), vae=True
-        )
+        results["vaes"] = self._classify_pickers(self.offline_vaes, vae=True)
+        results["upscalers"] = self.offline_upscalers()
+        results["hypernetworks"] = self.offline_hypernetworks()
+        results["embeddings"] = self.list_embeddings()
         results["samplers"] = self.saved_lists.names("samplers")
         results["schedulers"] = self._saved_schedulers()
         for key in _ADETAILER_KEYS:
@@ -234,7 +235,9 @@ class WebUIResourceService(BaseWebUIResourceService):
         if key == "models":
             return self.offline_models()
         if key == "vaes":
-            return self._saved(WebUIResourceType.VAE, "vaes")
+            return self.offline_vaes()
+        if key == "upscalers":
+            return self.offline_upscalers()
         if key == "samplers" or key in _ADETAILER_KEYS:
             return self.saved_lists.names(key)
         if key == "schedulers":

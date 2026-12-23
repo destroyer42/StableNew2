@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -32,6 +33,8 @@ class WebUIResource:
     raw: dict[str, Any] | None = None
     picker: PickerEvidence | None = None
 
+
+_VAE_SUFFIXES = frozenset({".safetensors", ".sft", ".pt", ".ckpt", ".gguf"})
 
 # Marks "no client argument supplied" so an explicit ``client=None`` can mean filesystem-only.
 DEFAULT_CLIENT: Any = object()
@@ -87,7 +90,8 @@ class WebUIResourceService:
     def offline_models(self) -> list[WebUIResource]:
         """The checkpoints to offer without a backend: its last answer (files still there), else the folder."""
 
-        resources = self._saved(WebUIResourceType.MODEL, "models") or self._models_on_disk()
+        saved = self._saved(WebUIResourceType.MODEL, "models")
+        resources = _with_new_files(saved, self._models_on_disk())
         self.models_from_saved_copy = bool(resources)
         return resources
 
@@ -159,9 +163,12 @@ class WebUIResourceService:
                 return resources
         except Exception:
             pass
+        return self.offline_vaes()
+
+    def offline_vaes(self) -> list[WebUIResource]:
+        """The VAEs to offer without a backend: its last answer (files still there) and files added since."""
+
         saved = self._saved(WebUIResourceType.VAE, "vaes") if self.client is not None else []
-        if saved:
-            return saved
         vae_dir = self.root_path / "models" / "VAE"
         resources = []
         for file in vae_dir.glob("*"):
@@ -175,7 +182,11 @@ class WebUIResourceService:
                         raw={"path": str(file)},
                     )
                 )
-        return resources
+        if saved:  # the folder also holds notes and previews, which Forge never listed
+            resources = [
+                r for r in resources if Path(r.raw["path"]).suffix.lower() in _VAE_SUFFIXES
+            ]
+        return _with_new_files(saved, resources)
 
     def list_hypernetworks(self) -> list[WebUIResource]:
         try:
@@ -192,6 +203,9 @@ class WebUIResourceService:
                 ]
         except Exception:
             pass
+        return self.offline_hypernetworks()
+
+    def offline_hypernetworks(self) -> list[WebUIResource]:
         hyper_dir = self.root_path / "models" / "hypernetworks"
         resources = []
         for file in hyper_dir.glob("*"):
@@ -228,7 +242,7 @@ class WebUIResourceService:
         try:
             api_upscalers = self.client.get_upscalers() if self.client is not None else None
             if api_upscalers:
-                return [
+                resources = [
                     WebUIResource(
                         type=WebUIResourceType.UPSCALER,
                         name=u.get("name", ""),
@@ -237,8 +251,21 @@ class WebUIResourceService:
                     )
                     for u in api_upscalers
                 ]
+                self.saved_lists.save("upscalers", [item.name for item in resources if item.name])
+                return resources
         except Exception:
             pass
+        return self.offline_upscalers()
+
+    def offline_upscalers(self) -> list[WebUIResource]:
+        """The backend's last list (it names the built-in upscalers too), else the folder's files."""
+
+        saved = self.saved_lists.names("upscalers")
+        if saved:
+            return [
+                WebUIResource(WebUIResourceType.UPSCALER, name, name, raw={"saved_copy": True})
+                for name in saved
+            ]
         up_dir = self.root_path / "models" / "ESRGAN"
         resources = []
         for file in up_dir.glob("*"):
@@ -253,6 +280,24 @@ class WebUIResourceService:
                     )
                 )
         return resources
+
+
+def _with_new_files(
+    saved: list[WebUIResource], on_disk: list[WebUIResource]
+) -> list[WebUIResource]:
+    """The saved list plus files that were added after the backend last answered."""
+
+    known = {_file_key((item.raw or {}).get("filename")) for item in saved}
+    names = {item.name for item in saved}
+    return saved + [
+        item
+        for item in on_disk
+        if item.name not in names and _file_key((item.raw or {}).get("path")) not in known
+    ]
+
+
+def _file_key(filename: object) -> str:
+    return os.path.normcase(os.path.normpath(str(filename or "")))
 
 
 __all__ = ["WebUIResourceType", "WebUIResource", "WebUIResourceService"]

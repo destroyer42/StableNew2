@@ -106,3 +106,17 @@ def test_the_gui_ready_check_runs_off_the_calling_thread() -> None:
     assert done.wait(5)
     assert checked_on and checked_on != [threading.get_ident()]
     assert job_controller.trigger_calls == 1
+
+
+def test_the_restored_queue_starts_without_forge_when_forge_is_not_needed() -> None:
+    for order in (("on_gui_ready", "on_webui_not_needed"), ("on_webui_not_needed", "on_gui_ready")):
+        job_controller = _JobControllerStub()
+        coordinator = ApplicationRuntimeCoordinator(
+            job_controller=job_controller,
+            webui_connection_controller=_WebUIStub(ready=False),
+            spawn=lambda work: work(),
+        )
+        getattr(coordinator, order[0])()
+        assert job_controller.trigger_calls == 0
+        getattr(coordinator, order[1])()
+        assert job_controller.trigger_calls == 1

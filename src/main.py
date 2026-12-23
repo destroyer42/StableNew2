@@ -42,6 +42,8 @@ from .api.webui_process_manager import (
 from .api.webui_runtime_identity import effective_webui_base_url
 from .app_factory import build_v2_app
 from .controller.job_service_outage import arm_runtime_handoff
+from .controller.webui_start_policy import StartDecision, decide_webui_start
+from .services.runtime_transition_service import webui_endpoint_present
 from .utils import setup_logging
 from .utils.file_access_log_v2_5_2025_11_26 import FileAccessLogger
 from .utils.start_outside_job import log_start_route
@@ -192,8 +194,12 @@ def _refuse_second_instance() -> None:
 def bootstrap_webui(
     config: dict[str, Any],
     on_manager: Callable[[WebUIProcessManager], None] | None = None,
+    *,
+    start_now: bool = True,
 ) -> WebUIProcessManager | None:
     """Bootstrap the managed WebUI lifecycle on the one active manager.
+
+    ``start_now=False`` only creates and announces the manager, so a job or the Launch button can start it later.
 
     ``on_manager`` receives the manager as soon as it exists (before the process is started and before readiness is
     awaited), so connection/status machinery observes it even if startup is slow, times out or the process exits.
@@ -220,6 +226,8 @@ def bootstrap_webui(
     manager = active_owned_webui_process_manager() or WebUIProcessManager(proc_config)
     if on_manager is not None:
         on_manager(manager)
+    if not start_now:
+        return manager
     if proc_config.autostart_enabled:
         manager.start()
     wait_for_managed_startup(
@@ -256,6 +264,18 @@ def _load_webui_config() -> dict[str, Any]:
     return cfg
 
 
+def _webui_start_decision(config: dict[str, Any], controller: Any, *, armed: bool) -> StartDecision:
+    """Whether Forge starts with the application (probes the configured endpoint: never on the Tk thread)."""
+
+    return decide_webui_start(
+        autostart_enabled=bool(getattr(config.get("process_config"), "autostart_enabled", False)),
+        handoff_armed=armed,
+        queue=getattr(getattr(controller, "job_service", None), "job_queue", None),
+        saved_lists=getattr(getattr(controller, "resource_service", None), "saved_lists", None),
+        endpoint_present=webui_endpoint_present,
+    )
+
+
 def _async_bootstrap_webui(root: Any, app_state, window) -> None:
     """Asynchronously bootstrap WebUI after GUI is loaded."""
 
@@ -264,12 +284,19 @@ def _async_bootstrap_webui(root: Any, app_state, window) -> None:
             config = _load_webui_config()
             controller = getattr(window, "app_controller", None)
             service = getattr(controller, "job_service", None)
+            armed = False
             if service is not None:
                 # PR-RUNTIME-HANDOFF: the real application only. While the startup hold is in force this does
                 # nothing; afterwards a queued image job gets its managed runtime launched on demand.
-                arm_runtime_handoff(service)
+                armed = arm_runtime_handoff(service)
+            decision = _webui_start_decision(config, controller, armed=armed)
+            logging.info(
+                "[STARTUP] Forge %s with the application (%s)",
+                "starts" if decision.start else "is not started",
+                decision.reason,
+            )
             client = getattr(controller, "_api_client", None) if controller is not None else None
-            if client is not None and hasattr(client, "set_startup_probe_grace"):
+            if decision.start and client is not None and hasattr(client, "set_startup_probe_grace"):
                 try:
                     startup_timeout = float(config.get("webui_startup_timeout_seconds") or 60.0)
                 except Exception:
@@ -280,7 +307,10 @@ def _async_bootstrap_webui(root: Any, app_state, window) -> None:
                 on_manager=lambda manager: root.after(
                     0, lambda: _update_window_webui_manager(window, manager)
                 ),
+                start_now=decision.start,
             )
+            if not decision.start:
+                controller.on_webui_not_needed_at_start()
             logging.debug("WebUI bootstrap completed asynchronously")
         except Exception as e:
             logging.warning(f"Async WebUI bootstrap failed: {e}")

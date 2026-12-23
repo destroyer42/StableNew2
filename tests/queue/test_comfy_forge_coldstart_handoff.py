@@ -1029,6 +1029,35 @@ def test_a_restart_hold_does_not_strand_a_picture_job_when_the_started_webui_was
     assert stack.queue.is_webui_held() is False
 
 
+def test_a_comfy_only_queue_runs_with_forge_never_started(make_stack):
+    """STARTUP-WEBUI-SKIP: the startup hold stays in force and never touches a ComfyUI job."""
+
+    world = World(forge_up=False)
+    stack = make_stack(world)
+    stack.coordinator.enable_startup_gate()
+    stack.coordinator.note_start_not_needed()
+    stack.submit(comfy("C1"), comfy("C2"))
+    stack.start()
+
+    wait_for(lambda: all_completed(stack, "C1", "C2"))
+
+    assert world.launches == 0
+
+
+def test_a_forge_job_behind_comfy_jobs_starts_forge_at_its_turn(make_stack):
+    world = World(forge_up=False)
+    stack = make_stack(world)
+    stack.coordinator.enable_startup_gate()
+    stack.coordinator.note_start_not_needed()
+    stack.submit(comfy("C1"), forge("F1"))
+    stack.start()
+
+    wait_for(lambda: all_completed(stack, "C1", "F1"))
+
+    assert world.launches == 1 and world.posts == ["F1"]
+    assert stack.coordinator.snapshot()["start_not_needed"] is False
+
+
 def test_a_restart_hold_is_left_alone_when_no_launch_is_possible_or_needed(make_stack):
     world = World(forge_up=False)
     stack = make_stack(world)
