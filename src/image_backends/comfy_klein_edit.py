@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import struct
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -81,7 +82,13 @@ def freeze_reference(profile: KleinComfyProfile, path: str | Path, label: str) -
         with Image.open(source) as image:
             # ComfyUI turns a photo upright by its EXIF note before it uses it, so the upright size is the real one.
             width, height = ImageOps.exif_transpose(image).size
-    except Exception as exc:  # noqa: BLE001 - any unreadable picture gets the same plain refusal
+    except (
+        OSError,
+        ValueError,
+        SyntaxError,
+        struct.error,
+        Image.DecompressionBombError,
+    ) as exc:  # what Pillow raises
         raise KleinComfyProfileError(f"Cannot read the {label} '{source}': {exc}") from exc
     _check_size(profile, width, height, label)
     return KleinReference(str(source), file_sha256(source), int(width), int(height))
