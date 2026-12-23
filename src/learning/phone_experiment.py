@@ -31,6 +31,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
+from pathlib import PureWindowsPath
 from typing import Any
 
 from src.gui.learning_state import LearningExperiment, LearningState
@@ -61,6 +62,10 @@ PHONE_PREFIX = "phone-"
 PHONE_KEY = "phone_test"
 #: The variables a phone test may vary: Learning's qualification four (internal name -> baseline field).
 VARIABLES: Mapping[str, str] = dict(PROPOSAL_VARIABLES)
+#: A test on a picture may also compare models or VAEs: the PC's Controlled Variable study over its resource lists
+#: (proposals never do, so ``VARIABLES`` is not widened).
+RESOURCE_VARIABLES = ("model", "vae")
+PICTURE_VARIABLES: Mapping[str, str] = {**VARIABLES, **{key: key for key in RESOURCE_VARIABLES}}
 #: Input bounds (design 7), not quotas: 8 values x 4 pictures is at most 32 images.
 MIN_VALUES, MAX_VALUES = 2, 8
 MIN_IMAGES, MAX_IMAGES = 1, 4
@@ -134,7 +139,7 @@ def test_variables(resources: Mapping[str, Sequence[Any]]) -> list[dict[str, Any
     """What a phone test may vary, each with its Learning bounds or the PC's current choices (design 5.1)."""
 
     found: list[dict[str, Any]] = []
-    for variable in VARIABLES:
+    for variable in PICTURE_VARIABLES:
         meta = get_variable_by_internal_name(variable)
         if meta is None:
             continue
@@ -147,6 +152,10 @@ def test_variables(resources: Mapping[str, Sequence[Any]]) -> list[dict[str, Any
                 max=meta.constraints["max"],
                 step=meta.constraints.get("step", 1),
             )
+        elif variable in RESOURCE_VARIABLES:
+            names = authoring.resource_names(resources, str(meta.resource_key))[:200]
+            choices = [{"id": _choice_id(name), "label": file_name(name)[:80]} for name in names]
+            entry.update(kind="choice", choices=choices)
         else:
             names = authoring.resource_names(resources, str(meta.resource_key))
             # A name that looks like a path is left out: the phone is never sent one.
@@ -172,6 +181,18 @@ def test_variables(resources: Mapping[str, Sequence[Any]]) -> list[dict[str, Any
     return found
 
 
+def _choice_id(name: str) -> str:
+    """Checkpoints and VAEs go to the phone by an opaque id, as their names may be paths."""
+
+    return hashlib.sha256(name.encode("utf-8")).hexdigest()[:16]
+
+
+def file_name(value: Any) -> str:
+    """The name shown for a checkpoint or VAE: never its folder."""
+
+    return PureWindowsPath(str(value)).name or str(value)
+
+
 def _number(value: Any) -> Decimal:
     if isinstance(value, bool) or not isinstance(value, int | float | str):
         raise TestRefused("setting_invalid")
@@ -194,7 +215,7 @@ def checked_values(
     """
 
     meta = get_variable_by_internal_name(variable)
-    if variable not in VARIABLES or meta is None:
+    if variable not in PICTURE_VARIABLES or meta is None:
         raise TestRefused("setting_unknown")
     if not MIN_VALUES <= len(values) <= MAX_VALUES:
         raise TestRefused("setting_invalid")
@@ -202,6 +223,9 @@ def checked_values(
     if meta.value_type != "numeric":
         names = authoring.resource_names(resources, str(meta.resource_key))
         chosen = [str(value) for value in values]
+        if variable in RESOURCE_VARIABLES:
+            listed = {_choice_id(name): name for name in names}
+            chosen = [listed.get(value, "") for value in chosen]
         if len(set(chosen)) != len(chosen) or any(
             not authoring.is_available(name, names) for name in chosen
         ):
@@ -341,7 +365,9 @@ def picture_payload(
     if meta is None:
         raise TestRefused("setting_unknown")
     identity = experiment_id_for(sha256, variable, values, images)
-    shown = " vs ".join(str(value) for value in values)
+    shown = " vs ".join(
+        file_name(value) if variable in RESOURCE_VARIABLES else str(value) for value in values
+    )
     metadata: dict[str, Any] = {
         "study_type": "controlled_variable",
         "prompt_source": "custom",
@@ -457,7 +483,16 @@ def prepare_picture_test(
         "values"
     ) != experiment.get("values"):
         raise TestRefused("compile_failed", "a different draft is saved under this id")
-    return _frozen(service, context, identity, lambda: payload)
+    try:
+        return _frozen(service, context, identity, lambda: payload)
+    except TestRefused as refused:
+        compared = str(experiment.get("variable_under_test") or "")
+        if refused.code != "compile_failed" or compared not in ("Model", "VAE"):
+            raise
+        # Learning's limit on what can be compared (say two model families): the phone is told which.
+        raise TestRefused(
+            refused.code, str(refused), why=f"The PC cannot compare these: {refused}"
+        ) from refused
 
 
 # -- LOOP-5b: LoRA strength on a picture's own LoRA ------------------------------------------------------------------
@@ -647,8 +682,6 @@ def planning_context(
     resolver: Any = None,
 ) -> ProposalPlanningContext:
     """The context the Model Evidence catalog plans and compiles in, for one checkpoint (its ``_context``)."""
-
-    from pathlib import PureWindowsPath
 
     from src.generation_profiles.evidence_catalog import load_operator_catalog
     from src.generation_profiles.identity import ModelIdentityResolver

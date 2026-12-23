@@ -464,7 +464,8 @@ class ReviewGatewayDialog:
             _REASONS.get(reason, reason) for _at, reason in status.recent_refusals[:3]
         )
         self._vars["refusals"].set(f"Recent refusals: {refusals}" if refusals else "")
-        self._vars["grants"].set(_grants_text(status))
+        notes = (_unknown_phone_text(status), _grants_text(status))
+        self._vars["grants"].set(" ".join(note for note in notes if note))
         self._render_notify(status)
         if status.pairing_code:
             self._vars["code"].set(
@@ -518,6 +519,17 @@ def _notified_text(status: SyncStatus) -> str:
     if status.notify_wanted is not None:
         return f"{text} The change is sent to the gateway on the next sync."
     return text if status.notify_allowed else f"{text} None are sent while this is off."
+
+
+def _unknown_phone_text(status: SyncStatus) -> str:
+    """PHONE-PAIRING-TIGHTEN: the gateway listed a phone that was not paired from this PC."""
+
+    if not status.unknown_phone_removed_at:
+        return ""
+    return (
+        f"A phone that was not paired from this PC was removed from the gateway at {status.unknown_phone_removed_at}. "
+        "If it was yours, pair it again here."
+    )
 
 
 def _grants_text(status: SyncStatus) -> str:

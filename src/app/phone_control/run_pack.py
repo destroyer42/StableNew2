@@ -25,6 +25,7 @@ from typing import Any
 
 from src.app.phone_control import pack_settings, refpack
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
+from src.app.phone_control.pack_stages import stages_line
 from src.app.phone_control.pack_variations import MAX_ROW_VARIATIONS, RowVariations, row_variations
 from src.app.phone_control.plan import (
     ActionRefused,
@@ -398,7 +399,7 @@ def _fingerprint(records: Sequence[NormalizedJobRecord]) -> str:
     digest = hashlib.sha256()
     for record in records:
         values = _values(record)
-        line = (record.prompt_pack_row_index, sorted(values.items()))
+        line = (record.prompt_pack_row_index, stages_line([record]), sorted(values.items()))
         digest.update(repr(line).encode("utf-8"))
     return digest.hexdigest()
 
@@ -640,7 +641,8 @@ class RunPackHandler(ControlHandler):
             first = f"{counted} of {pack.label}" + (f", each {runs} times." if runs > 1 else ".")
         lines = [
             first,
-            f"Checkpoint {after['model']} · {after['width']}×{after['height']} · {after['steps']} steps.",
+            f"Checkpoint {after['model']} · {after['width']}×{after['height']} · {after['steps']} steps. "
+            f"{stages_line(records)}"[:200],
         ]
         if edits:
             lines.append(

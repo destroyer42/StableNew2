@@ -287,14 +287,18 @@ def test_an_upload_never_takes_the_room_decisions_need(up, monkeypatch) -> None:
     assert declare(up, b"x" * 11)[1].json()["error"] == "storage_unavailable"
 
 
-def test_only_four_pieces_are_received_at_once_and_a_slow_one_ends(up, monkeypatch) -> None:
+def test_one_phone_receives_two_pieces_at_once_and_a_slow_one_ends(up, monkeypatch) -> None:
     monkeypatch.setattr("review_gateway.upload_routes.PIECE_SECONDS", 1.0)
     data = png()
-    bodies = [declare(up, data)[0]["upload_id"] for _ in range(4)]
+    bodies = [declare(up, data)[0]["upload_id"] for _ in range(2)]
     app = up.gateway.phone_app()
-    cookie = "; ".join(f"{name}={value}" for name, value in up.phone.cookies.items())
+    second = up.new_phone()
+    up.pair(second, code="M7RX3N9D", scopes=("review", "queue"))
+    others = declare(up, data, phone=second)[0]["upload_id"]
 
-    async def put(upload_id: str, *, stall: bool) -> int:
+    async def put(upload_id: str, *, stall: bool, phone=up.phone) -> int:
+        cookie = "; ".join(f"{name}={value}" for name, value in phone.cookies.items())
+
         async def receive():
             if stall:
                 await asyncio.sleep(30)
@@ -313,14 +317,15 @@ def test_only_four_pieces_are_received_at_once_and_a_slow_one_ends(up, monkeypat
         await app(scope, receive, answer)
         return status[0]
 
-    async def scene() -> tuple[list[int], int, int]:
+    async def scene() -> tuple[list[int], int, int, int]:
         slow = [asyncio.create_task(put(upload_id, stall=True)) for upload_id in bodies]
         await asyncio.sleep(0.5)
-        fifth = await put(bodies[0], stall=False)
+        third = await put(bodies[0], stall=False)
+        other = await put(others, stall=False, phone=second)  # the other phone does not notice
         ended = await asyncio.gather(*slow)
-        return ended, fifth, await put(bodies[0], stall=False)
+        return ended, third, other, await put(bodies[0], stall=False)
 
-    assert asyncio.run(scene()) == ([408] * 4, 503, 200)
+    assert asyncio.run(scene()) == ([408] * 2, 503, 200, 200)
 
 
 def test_a_lost_connection_continues_at_the_offset_held(up) -> None:

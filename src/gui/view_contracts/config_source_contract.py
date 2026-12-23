@@ -60,7 +60,8 @@ SAVE_STARTUP_DEFAULTS_TIP = (
 OVERRIDE_OFF_TEXT = "PromptPacks added to the job keep their own saved settings."
 OVERRIDE_ON_TEXT = (
     "Current Job Overrides: PromptPacks added to the job use the current stage settings instead of their own "
-    "saved settings. Nothing is written to the packs."
+    "saved settings. In a Packs x Models batch only ordinary SDXL models take them. Nothing is written to the "
+    "packs."
 )
 
 

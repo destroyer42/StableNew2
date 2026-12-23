@@ -110,3 +110,17 @@ def test_the_dialog_says_when_the_gateway_needs_its_update(tk_root):
         assert dialog._vars["grants"].get() == ""
     finally:
         dialog.close()
+
+
+def test_a_removed_unknown_phone_is_told_beside_the_waiting_change(tk_root):
+    sync = FakeSync()
+    dialog, _asked, _answers = _open(tk_root, sync)
+    try:
+        assert dialog._vars["grants"].get() == ""
+        sync.extra = {"unknown_phone_removed_at": "2026-12-22T10:00:00.000Z", "grants_waiting": 1}
+        dialog.refresh_now()
+        text = dialog._vars["grants"].get()
+        assert "not paired from this PC was removed" in text and "2026-12-22T10:00" in text
+        assert "on the next sync" in text
+    finally:
+        dialog.close()

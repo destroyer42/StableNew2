@@ -9,6 +9,7 @@ import logging
 import socket
 import sys
 import time
+from datetime import timedelta
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
@@ -25,7 +26,7 @@ from src.app.review_gateway_client import (
     PinnedHttpsTransport,
     check_pin,
 )
-from src.app.review_gateway_protocol import ACTIONS, PAIRING_ALPHABET
+from src.app.review_gateway_protocol import ACTIONS, PAIRING_ALPHABET, utc_now, utc_text
 from src.app.review_gateway_publish import GatewayPublisher, run_id_for
 from src.app.review_gateway_store import GatewaySettings, GatewaySettingsStore, SyncLedger
 from src.app.review_gateway_sync import BUSY_PUBLISH_SECONDS, ReviewGatewaySync
@@ -671,6 +672,64 @@ def test_a_refused_or_expired_pairing_offer_is_dead(env):
     )
     env.sync.run_cycle()
     assert env.gateway.offers == [] and env.ledger.unsent_offers() == []
+
+
+def _offer(env, number: int, expires_at: str) -> str:
+    offer_id = f"{number:08}-2222-4333-8444-555555555555"
+    env.ledger.add_offer(offer_id, ("review",), "", expires_at, "{}")
+    env.ledger.mark_offer_sent(offer_id)
+    return offer_id
+
+
+def test_an_enrollment_after_the_offers_end_is_not_bound(env):
+    bind = env.ledger.bind_device
+    late = _offer(env, 1, "2026-11-25T21:00:00.000Z")
+    assert not bind("late-device-1", late, "", "2026-11-25T21:02:01.000Z")
+    assert env.ledger.device("late-device-1") is None
+    assert bind("in-time-device", late, "", "2026-11-25T21:01:59.000Z")  # the grace
+    # A phone already in the list is not asked again.
+    assert bind("in-time-device", late, "", "2026-11-26T09:00:00.000Z")
+
+
+def test_an_offer_nobody_used_is_closed_once_the_gateway_has_been_asked(env):
+    unused = _offer(env, 1, "2026-11-25T21:00:00.000Z")
+    used = _offer(env, 2, "2026-11-25T21:35:00.000Z")
+    fresh = _offer(env, 3, utc_text(utc_now()))
+    # Paired in time while this PC was off: the first answer after its return still binds it.
+    env.gateway.enroll({"offer_id": used}, "phone-paired-late-seen")
+    env.sync.run_cycle()
+
+    phone = env.ledger.device("phone-paired-late-seen")
+    assert phone is not None and not phone.revoked
+    assert not env.ledger.bind_device("made-up-device", unused, "", "2026-11-25T20:59:00.000Z")
+    assert env.ledger.bind_device("quick-device", fresh, "", utc_text(utc_now()))
+
+
+def test_a_phone_this_pc_did_not_pair_is_removed_from_the_gateway_and_shown(env):
+    device = env.pair()
+    assert env.sync.status().unknown_phone_removed_at == ""
+    env.gateway.enroll({"offer_id": "99999999-2222-4333-8444-555555555555"}, "stranger-device")
+    env.sync.run_cycle()
+
+    assert [entry["device_id"] for entry in env.gateway.revocations] == ["stranger-device"]
+    assert env.sync.status().unknown_phone_removed_at
+    assert env.ledger.device("stranger-device") is None
+    assert not env.ledger.device(device).revoked  # the paired phone stays
+    assert [entry["device_id"] for entry in env.gateway.enrolled] == [device]
+
+    env.sync.run_cycle()
+    assert len(env.gateway.revocations) == 1
+    env.ledger.set_meta({"unknown_phone_removed_at": utc_text(utc_now() - timedelta(days=8))})
+    env.sync.run_cycle()
+    assert env.sync.status().unknown_phone_removed_at == ""
+
+
+def test_a_paired_phone_reported_with_another_offer_is_not_removed(env):
+    device = env.pair()
+    env.gateway.enrolled[0]["offer_id"] = "99999999-2222-4333-8444-555555555555"
+    env.sync.run_cycle()
+
+    assert env.gateway.revocations == [] and not env.ledger.device(device).revoked
 
 
 def test_acknowledgements_owed_from_an_earlier_cycle_are_settled(env):

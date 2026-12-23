@@ -18,9 +18,10 @@ import threading
 #: The longest the PC's outbox read and a phone's answer read may be held (seconds); a longer ask is cut to these.
 OUTBOX_WAIT_MAX = 25.0
 ANSWER_WAIT_MAX = 20.0
-#: How many reads may wait at once: one PC (two while a reader reconnects), and a few phone sheets.
+#: How many reads may wait at once: one PC (two while a reader reconnects), and a few sheets of each phone (``Share``).
 OUTBOX_WAITERS = 4
 ANSWER_WAITERS = 32
+ANSWER_WAITERS_PER_DEVICE = 8
 
 
 class Wakeup:

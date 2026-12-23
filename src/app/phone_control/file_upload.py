@@ -134,7 +134,7 @@ class FileUploadHandler(ControlHandler):
             known.state in ("waiting", "clean") and _older(known, now, _SEEN_EVERY)
         ):
             suffix = "png" if asked["purpose"] == "start_picture" else "mp4"
-            name = f"phone-{now:%Y%m%dT%H%M%SZ}-{upload_id[:8]}.{suffix}"
+            name = f"phone-{now:%Y%m%dT%H%M%SZ}-{upload_id}.{suffix}"
             ledger.want_upload(upload_id, asked, name, utc_text(now))
         if known is None or known.state == "waiting":
             raise StillWorking

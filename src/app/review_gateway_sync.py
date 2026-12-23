@@ -27,7 +27,7 @@ import logging
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import Event, Lock, Thread
 from typing import Any
 
@@ -94,6 +94,9 @@ FRESH_OUTPUT_S = 15 * 60
 FINISHED_OUTPUTS_LIMIT = 256
 MAX_PAGES_PER_CYCLE = 10
 PAGE_SIZE = 100
+#: PHONE-PAIRING-TIGHTEN: when a phone this PC did not pair was removed, and how long the pairing dialog says so.
+UNKNOWN_PHONE_KEY = "unknown_phone_removed_at"
+UNKNOWN_PHONE_SHOWN = timedelta(days=7)
 #: The outbox is read to its end, so requests waiting for the image backend (RG-160) never hide what follows them.
 #: This only bounds a gateway whose cursor never ends.
 #: PHONE-REWORK-KNOBS: the gateway feature that takes rework settings (descriptors, summary changes, item info).
@@ -309,6 +312,8 @@ class SyncStatus:
     notified_phones: int | None = None
     notify_allowed: bool = True
     notify_wanted: bool | None = None
+    #: PHONE-PAIRING-TIGHTEN: when a phone this PC did not pair was last removed from the gateway; "" after a week.
+    unknown_phone_removed_at: str = ""
 
     @property
     def message(self) -> str:
@@ -892,6 +897,28 @@ class ReviewGatewaySync:
             client.acknowledge(acknowledgement(record_id, outcome, reason_code=reason))
         self._ledger.mark_ack_sent(record_id)
 
+    def _remove_unknown_phone(self, client: GatewayClient, device_id: str) -> None:
+        """PHONE-PAIRING-TIGHTEN: the gateway lists a phone that no live offer of this PC paired. It is revoked there and
+        the pairing dialog says so. Its records are refused here in any case. A phone in this PC's list is never
+        revoked by this."""
+
+        log.warning("Review gateway reported an enrollment for an offer this PC did not issue")
+        if self._ledger.device(device_id) is not None:
+            return
+        now = utc_now()
+        try:
+            client.send_revocation(device_revocation(device_id, at=now))
+        except (GatewayUnavailable, GatewayUnauthorized, GatewayPinMismatch):
+            raise  # the whole cycle waits, and the next one finds the phone still listed
+        except GatewayError as error:
+            log.warning("The review gateway did not remove that phone: %s", error)
+            return
+        self._ledger.set_meta({UNKNOWN_PHONE_KEY: utc_text(now)})
+
+    def _unknown_phone_removed_at(self) -> str:
+        at = self._ledger.get_meta(UNKNOWN_PHONE_KEY)
+        return at if at and utc_now() - parse_timestamp(at) < UNKNOWN_PHONE_SHOWN else ""
+
     def _pull(self, client: GatewayClient, *, wait: float | None = None) -> int:
         cursor: str | None = None
         seen = 0
@@ -899,6 +926,7 @@ class ReviewGatewaySync:
         for _ in range(MAX_OUTBOX_PAGES):
             if self._stop.is_set():
                 break
+            asked_at = utc_now()
             page = parse_outbox_page(client.outbox(cursor, PAGE_SIZE, wait=wait))
             seen += len(page.records)
             if cursor is None:
@@ -911,11 +939,11 @@ class ReviewGatewaySync:
                 if not self._ledger.bind_device(
                     device.device_id, device.offer_id, device.label, utc_text(device.enrolled_at)
                 ):
-                    log.warning(
-                        "Review gateway reported an enrollment for an offer this PC did not issue"
-                    )
+                    self._remove_unknown_phone(client, device.device_id)
                 elif device.last_seen_at is not None:
                     self._ledger.note_device_seen(device.device_id, utc_text(device.last_seen_at))
+            if cursor is None:
+                self._ledger.close_expired_offers(asked_at)
             unacknowledgeable = 0
             for raw in page.records:
                 began = time.monotonic()
@@ -1174,6 +1202,7 @@ class ReviewGatewaySync:
         refused = self._ledger.refusal_count()
         last_publish = self._ledger.get_meta("last_publish_at")
         last_pull = self._ledger.get_meta("last_pull_at")
+        unknown_phone = self._unknown_phone_removed_at()
         grants_waiting = len(self._ledger.unsent_grants()) + len(self._ledger.unsent_queue_grants())
         with self._lock:
             offer = self._offer
@@ -1193,4 +1222,5 @@ class ReviewGatewaySync:
                 last_pull_at=last_pull,
                 grants_waiting=grants_waiting,
                 gateway_lacks_grants=self._gateway_lacks_grants and grants_waiting > 0,
+                unknown_phone_removed_at=unknown_phone,
             )
