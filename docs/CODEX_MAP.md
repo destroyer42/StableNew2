@@ -1,6 +1,6 @@
 # StableNew task map
 
-Read the `docs/Subsystems/` record before edits.
+Read the `docs/Subsystems/` record first.
 Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DOC_BUDGET](DOC_BUDGET.md).
 `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`
 
@@ -13,7 +13,7 @@ Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DO
 | Running a job | `src/pipeline/pipeline_runner.py` → `executor.py` → `src/api/client.py` |
 | Operator Site, Output Library | `src/app/site_queue_bridge.py`; [Site](runbooks/stablenew_operator_site.md), [Library](runbooks/stablenew_output_library.md) |
 | Phone gateway (never imports `src/`) | `services/review_gateway/`, [living doc](Subsystems/ReviewGateway/REVIEW_GATEWAY.md), [runbook](runbooks/review_gateway.md), [real-phone checks](runbooks/phone_real_device_checklist.md) |
-| Phone: PC side, tests, deploy | `src/app/phone_control/`, `review_gateway_sync.py`, `tests/phone_e2e/`, `tools/review_gateway_promote.py`, contract source `docs/schemas/phone_contract/` + `tools/phone_contract.py` |
+| Phone: PC side, tests, deploy | `src/app/phone_control/`, `review_gateway_sync.py`, `tests/phone_e2e/`, `tools/review_gateway_promote.py`, contract: `docs/schemas/phone_contract/`, `tools/phone_contract.py`; [pictures](work_packages/PHONE-PICTURE-TOOLS_design.md) |
 | Update and restart | `src/app/live_update.py`, `scripts/update_and_restart.ps1`; [closed](runbooks/live_update_headless.md), [close](runbooks/app_close.md) |
 | PromptPacks, matrix | `docs/Subsystems/PromptPacks/PROMPTPACKS_AND_PROMPTING.md`; `src/pipeline/prompt_pack_job_builder.py`, `src/randomizer/` |
 | Prompt adaptation | `src/prompting/`, `docs/Subsystems/Prompting/` |
@@ -37,15 +37,15 @@ Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DO
 | Crash-safe state files | `src/utils/atomic_io.py` (every store) |
 | GUI background work | `src/utils/bounded_work_pool.py`, `lru_cache.py`, `background_work.py` |
 | Tests, CI, ratchets | `docs/Subsystems/Testing/TESTING_AND_CI.md`; `tools/ci/run_pr_gate.py`, `.github/workflows/ci.yml` |
-| Qualification (operator-only) | `tools/qualification/`, `tools/acceptance/`, [campaign](runbooks/qual_system_840.md) |
-| Host re-baseline (operator-only) | `tools/qualification/limits_item5/`; [runbook](assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md) item 5 |
-| Identity screen (operator-only) | `tools/qualification/ident_screen/`, `qwen_edit_graph.py`; [design](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md); proposed [edits](work_packages/MODEL-EDIT-800_qwen_image_edit_evaluation.md) |
+| Qualification (operator) | `tools/qualification/`, `tools/acceptance/`, [campaign](runbooks/qual_system_840.md) |
+| Host re-baseline (operator) | `tools/qualification/limits_item5/`; [runbook](assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md) item 5 |
+| Identity screen (operator) | `tools/qualification/ident_screen/`, `qwen_edit_graph.py`; [design](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md); proposed [edits](work_packages/MODEL-EDIT-800_qwen_image_edit_evaluation.md) |
 | Limit records (never read by `src/`) | `tools/diagnostics/limit_records.py` |
 
 ## Controller decomposition
 
-Controllers coordinate. New work goes in `src/controller/app_controller_services/`,
-`src/controller/pipeline_controller_services/` or a service with one owner; runtime ports: `src/controller/ports/`.
+Controllers coordinate. New work goes in `src/controller/`: `app_controller_services/`,
+`pipeline_controller_services/` or a service with one owner; runtime ports: `ports/`.
 Ratcheted controllers may only shrink.
 
 ## Documentation authority

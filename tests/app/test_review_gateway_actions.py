@@ -444,7 +444,7 @@ def test_aspect_ratio_lists_ratios_then_admits_at_the_back(env):
 
     prepared = env.request("aspect_ratio", choice="1x1")
     summary = _summary(env.answer(prepared))
-    assert summary["title"] == "Change the aspect ratio"
+    assert summary["title"] == "Make it larger"
     ack = env.answer(env.confirm(prepared, summary["revision"], "aspect_ratio"))
 
     assert ack["outcome"] == "applied"

@@ -231,7 +231,7 @@ class OpenPoseBuild:
 
         root = self._compiler._resolved_identity_root()
         try:
-            image = self._references.get(selection.asset)
+            image = self._references.get(selection.asset) or self._images.get(selection.asset)
             if image is None:
                 _path, image = read_library_image(root, selection.asset)
                 self._references[selection.asset] = image

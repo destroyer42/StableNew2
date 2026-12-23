@@ -57,10 +57,11 @@ function choiceField(spec, chosen, unset) {
 // Keep (as the PC has it), a new random seed, or a number.
 function seedField(spec, chosen) {
   const kept = spec.default_label ? `Keep (${spec.default_label})` : "Keep";
-  const mode = el("select", {}, [option("", kept), option("random", "Random"), option("number", "Number")]);
+  const fresh = spec.default === "random"; // nothing to keep: a new picture
+  const mode = el("select", {}, [option("", fresh ? "Random" : kept), ...(fresh ? [] : [option("random", "Random")]), option("number", "Number")]);
   const number = el("input", { type: "number", inputmode: "numeric", step: "1", min: "0", "aria-label": `${spec.label} number` });
   const set = (value) => {
-    mode.value = value === "random" ? "random" : typeof value === "number" ? "number" : "";
+    mode.value = value === "random" && !fresh ? "random" : typeof value === "number" ? "number" : "";
     number.value = typeof value === "number" ? String(value) : "";
     number.hidden = mode.value !== "number";
   };

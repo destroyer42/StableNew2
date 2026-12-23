@@ -14,7 +14,7 @@ import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
 // What a screen calls each form a recipe can be for (the PC's names).
 export const FORMS = {
   another_model: "Rework",
-  aspect_ratio: "Aspect ratio",
+  aspect_ratio: "Make it larger",
   prompt_edit_rework: "Edit prompt (rework)",
   fix_face: "Fix face",
   fix_hands: "Fix hands",
