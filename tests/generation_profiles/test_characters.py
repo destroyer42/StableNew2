@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -142,3 +143,51 @@ def test_set_up_needs_both_confirmations(shelf: CharacterShelf, tmp_path: Path) 
         other = shelf.create("Character B", pictures=[picture(tmp_path, 1)], **values)
         (missing,) = setup_missing(other)
         assert word in missing
+
+
+def test_a_record_from_before_the_plan_opens_with_its_values_and_keeps_every_field(
+    shelf: CharacterShelf,
+) -> None:
+    made = shelf.create("Character A", notes="kept", traits=("red hair",), **READY)
+    path = shelf.store.root / "profiles/character" / made.character_id / "r0001.json"
+    old = json.loads(path.read_text(encoding="utf-8"))
+    for name in ("lora_type", "focus", "use", "phone_receipt"):
+        del old[name]
+    path.write_text(json.dumps(old), encoding="utf-8")
+
+    opened = CharacterShelf(GenerationProfileStore(shelf.store.root)).latest(made.character_id)
+    assert opened == made
+    assert (opened.lora_type, opened.focus, opened.use) == ("character", ("face", "body"), "stills")
+
+    shelf.save(made.character_id, expected_revision=1, focus=("hands", "face"), use="video")
+    new = json.loads(path.with_name("r0002.json").read_text(encoding="utf-8"))
+    assert set(old) <= set(new)
+    changing = {"revision", "created_at"}
+    assert {k: v for k, v in new.items() if k in old and k not in changing} == {
+        k: v for k, v in old.items() if k not in changing
+    }
+    assert (new["focus"], new["use"]) == (["face", "hands"], "video")
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"lora_type": "outfit"},
+        {"lora_type": "other"},
+        {"focus": ("body",)},
+        {"focus": ("face", "feet")},
+        {"use": "print"},
+    ],
+)
+def test_a_plan_that_cannot_be_trained_is_refused(shelf: CharacterShelf, bad: dict) -> None:
+    made = shelf.create("Character A")
+    with pytest.raises(ProfileError):
+        shelf.save(made.character_id, expected_revision=1, **bad)
+    assert shelf.latest(made.character_id) == made
+
+
+def test_a_later_save_does_not_carry_the_phones_receipt(shelf: CharacterShelf) -> None:
+    made = shelf.create("Character A")
+    phone = shelf.save(made.character_id, expected_revision=1, use="video", phone_receipt="r1")
+    assert phone.phone_receipt == "r1"
+    assert shelf.save(made.character_id, expected_revision=2, notes="pc").phone_receipt == ""

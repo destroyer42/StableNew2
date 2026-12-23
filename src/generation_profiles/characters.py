@@ -43,6 +43,12 @@ MAX_REFERENCES = 8
 CLASS_WORDS = ("woman", "man")
 CONTENT_RATINGS = ("adult", "sfw")
 LORA_KINDS = ("stills", "video")
+#: What a LoRA teaches. Only ``character`` can be chosen; the others are kept for later packages.
+LORA_TYPES = ("character", "face_only", "outfit", "setting", "style")
+LORA_TYPES_READY = ("character",)
+#: The parts of a character the training pictures weigh. The face always counts.
+FOCUS_PARTS = ("face", "body", "hands", "anatomy")
+DEFAULT_FOCUS = ("face", "body")
 _SUFFIXES = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _TRIGGER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$")
@@ -114,6 +120,12 @@ class Character:
     references: tuple[CharacterReference, ...] = ()
     loras: tuple[CharacterLora, ...] = ()
     notes: str = ""
+    #: What is trained (CTW-1). A record without these reads as a character, face and body, for pictures.
+    lora_type: str = "character"
+    focus: tuple[str, ...] = DEFAULT_FOCUS
+    use: str = "stills"
+    #: The phone request that wrote this revision, so the same request is never carried out twice.
+    phone_receipt: str = ""
     created_at: str = ""
     schema_version: int = SCHEMA_VERSION
 
@@ -145,6 +157,22 @@ class Character:
             raise ProfileError(f"a character keeps at most {MAX_REFERENCES} reference pictures")
         if len({item.sha256 for item in self.references}) != len(self.references):
             raise ProfileError("the same reference picture is listed twice")
+        if self.lora_type not in LORA_TYPES_READY:
+            later = self.lora_type in LORA_TYPES
+            raise ProfileError(
+                "this type comes later; choose one character"
+                if later
+                else f"the type is one of {', '.join(LORA_TYPES)}"
+            )
+        if self.use not in LORA_KINDS:
+            raise ProfileError(f"the use is one of {', '.join(LORA_KINDS)}")
+        if isinstance(self.focus, str) or any(part not in FOCUS_PARTS for part in self.focus):
+            raise ProfileError(f"the focus is a list of {', '.join(FOCUS_PARTS)}")
+        if "face" not in self.focus:
+            raise ProfileError("the face is always part of the focus")
+        focus = tuple(part for part in FOCUS_PARTS if part in self.focus)
+        object.__setattr__(self, "focus", focus)
+        object.__setattr__(self, "phone_receipt", _text(self.phone_receipt, "the receipt", 100))
         object.__setattr__(self, "name", name)
         object.__setattr__(self, "trigger", trigger)
         object.__setattr__(self, "traits", traits)
@@ -320,6 +348,14 @@ class CharacterShelf:
                 problems.append(f"{reference.file} could not be read ({exc})")
         return problems
 
+    def missing_pictures(self, character: Character) -> int:
+        """How many reference pictures have no copy any more. Cheap enough for every draw: nothing is hashed."""
+
+        return sum(
+            not self.reference_path(character.character_id, item).is_file()
+            for item in character.references
+        )
+
     # ------------------------------------------------------------------ writing
 
     def _copy_picture(self, character_id: str, source: Path) -> CharacterReference:
@@ -409,6 +445,7 @@ class CharacterShelf:
             # Past an unreadable newer file too: a written revision is never replaced.
             changes["revision"] = self._numbered(self._directory(character_id))[0][0] + 1
             changes["created_at"] = self._store.now()
+            changes.setdefault("phone_receipt", "")
             kept = tuple(changes.pop("references", newest.references))
             character = self._publish(
                 lambda refs: replace(newest, **changes, references=refs), kept, pictures
@@ -449,7 +486,12 @@ class CharacterShelf:
 __all__ = [
     "CLASS_WORDS",
     "CONTENT_RATINGS",
+    "DEFAULT_FOCUS",
+    "FOCUS_PARTS",
     "KIND_CHARACTER",
+    "LORA_KINDS",
+    "LORA_TYPES",
+    "LORA_TYPES_READY",
     "MAX_REFERENCES",
     "ArchivedCharacter",
     "Character",

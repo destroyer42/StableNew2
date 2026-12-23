@@ -185,19 +185,8 @@ def section_sources(
         clipped,
         *ai_looks.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
         *face_match.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
-        # CHAR-TRAIN-2B: the characters and their steps, read only (a gateway that lists ``characters``).
-        SectionSource(
-            lambda: (
-                characters.characters_section(
-                    repository=context.repository,
-                    mode=getattr(
-                        getattr(context.app, "app_state", None), "content_visibility_mode", None
-                    ),
-                ),
-            ),
-            build_every=30.0,
-            feature=characters.FEATURE,
-        ),
+        # CHAR-TRAIN-2B and CTW-1: the characters, their steps and the coach's walkthrough.
+        *characters.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
         *sections_analytics.section_sources(MAX_SECTION_BYTES - _ENVELOPE_ROOM),
         *picture_loras.section_sources(context),  # PHONE-LORA-PICKER
         *(source for handler in found for source in handler.section_sources(context)),

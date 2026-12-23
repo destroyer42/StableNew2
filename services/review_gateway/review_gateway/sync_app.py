@@ -75,6 +75,8 @@ PAGE_LIMIT = 500
 #: ``recipe_forms`` section and the pages ``recipes/<n>``.
 #: ``recipe_extras`` (MODEL-RECIPE-EXTRAS-PHONE): the ``recipe_extras`` control and section, and ``run_pack``'s
 #: ``recipe_extras`` switch and its result's ``why``.
+#: ``character_coach`` (CTW-1): the ``characters`` section's ``coach`` and ``walk``, and the ``character_plan``
+#: control.
 #: ``motion_harvest`` (PHONE-MOTION PM-1): the ``motion_harvest`` control, its result, and the ``review_lists`` section
 #: may say the PC takes it.
 #: ``motion_media`` (PHONE-MOTION PM-2): the ``motions`` section and the movement preview upload route.

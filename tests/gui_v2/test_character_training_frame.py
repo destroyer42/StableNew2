@@ -1,4 +1,4 @@
-"""CHAR-TRAIN-2A: the Character Training tab lists characters and their six steps."""
+"""CHAR-TRAIN-2A: the Character Training tab lists characters and walks through the training steps (CTW-1)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from src.characters.step_runs import RUNNING, StepRunStore
+from src.characters.step_runs import DONE, RUNNING, WAITING, StepRunStore
 from src.generation_profiles.characters import CharacterShelf
 from src.gui.views.character_training_frame import HIDDEN_NAME, NONE_YET, CharacterTrainingFrame
 
@@ -50,7 +50,8 @@ def listed(frame: CharacterTrainingFrame) -> list[tuple[str, str]]:
 def test_the_tab_opens_without_characters(frame: CharacterTrainingFrame) -> None:
     assert listed(frame) == []
     assert frame.summary_var.get() == NONE_YET
-    assert frame.step_texts() == []
+    assert frame.walk is None
+    assert frame.step_buttons == []
 
 
 def test_new_character_is_created_opened_and_shows_its_steps(
@@ -69,21 +70,20 @@ def test_new_character_is_created_opened_and_shows_its_steps(
     dialog.save_button.invoke()
     assert not dialog.winfo_exists()
 
-    assert listed(frame) == [("Character A", "step 1 of 6")]
-    steps = frame.step_texts()
-    assert len(steps) == 6
-    assert steps[0].startswith("1  Set up: not started: still needed: confirmation")
-    assert all("not available yet: " in step for step in steps[1:])
+    assert listed(frame) == [("Character A", "Step 2 of 8")]
+    assert len(frame.step_buttons) == 8
+    shown = frame.shown_texts()
+    assert "○ Confirmed: an adult (needed to go on)" in shown
+    assert "✓ Trigger word" in shown
 
-    assert frame.edit_button is not None
     frame.edit_button.invoke()
     dialog = frame.dialog
     assert dialog is not None
     dialog.adult_var.set(True)
     dialog.ai_var.set(True)
     dialog.save_button.invoke()
-    assert listed(frame) == [("Character A", "step 2 of 6")]
-    assert frame.step_texts()[0] == "1  Set up: done"
+    assert listed(frame) == [("Character A", "Step 3 of 8")]
+    assert frame.walk is not None and frame.walk.steps[1].state == DONE
     (character,) = shelf.list_latest()
     assert character.revision == 2
     assert len(character.references) == 1
@@ -94,7 +94,6 @@ def test_an_edit_of_an_old_revision_is_refused_in_the_dialog(
 ) -> None:
     made = shelf.create("Character A")
     frame.open_character(made.character_id)
-    assert frame.edit_button is not None
     frame.edit_button.invoke()
     shelf.save(made.character_id, expected_revision=1, notes="from elsewhere")
     dialog = frame.dialog
@@ -125,7 +124,7 @@ def test_several_characters_are_archived_and_restored(
     frame.refresh()
     assert listed(frame)[-1] == ("Character B", "archived")
     frame.open_character(frame.character_list.get_children()[-1])
-    assert frame.edit_button is None
+    assert not frame.edit_button.winfo_manager()
     frame.restore_button.invoke()
     assert [name for name, _ in listed(frame)] == ["Character A", "Character B", "Character C"]
     assert frame.title_var.get() == "Character B"
@@ -144,10 +143,11 @@ def test_step_states_come_from_job_history(
     )
     frame.app_controller = SimpleNamespace(job_service=SimpleNamespace(history_store=history))
     frame.open_character(made.character_id)
-    assert frame.step_texts()[1] == "2  Reference sheet: waiting for you"
+    assert frame.walk is not None and frame.walk.next.action_id == "rate"
     status.value = "queued"
     frame.refresh()
-    assert frame.step_texts()[1] == "2  Reference sheet: running: 0 of 1 jobs finished"
+    assert frame.walk.steps[2].state == RUNNING
+    assert "0 of 1 jobs finished" in " ".join(frame.shown_texts())
 
 
 def test_sfw_mode_hides_an_adult_character(
@@ -159,4 +159,74 @@ def test_sfw_mode_hides_an_adult_character(
     frame.open_character(made.character_id)
     assert [name for name, _ in listed(frame)] == [HIDDEN_NAME, "Character B"]
     assert frame.title_var.get() == HIDDEN_NAME
-    assert frame.step_texts() == []
+    assert frame.walk is None
+    assert frame.step_buttons == []
+
+
+def test_the_main_button_does_the_next_action(
+    frame: CharacterTrainingFrame, shelf: CharacterShelf
+) -> None:
+    made = shelf.create("Character A")
+    frame.open_character(made.character_id)
+    assert frame.next_button is not None
+    assert frame.next_button.cget("text") == "Finish the set-up"
+    frame.next_button.invoke()
+    assert frame.dialog is not None and frame.dialog.winfo_exists()
+    frame.dialog.destroy()
+
+
+def test_rating_opens_the_review_tab(
+    frame: CharacterTrainingFrame, shelf: CharacterShelf, picture: str
+) -> None:
+    made = shelf.create("Character A", pictures=[picture], **READY)
+    runs = StepRunStore(shelf)
+    run = runs.create(made.character_id, "reference_sheet")
+    runs.update(made.character_id, "reference_sheet", run.run_id, state=WAITING)
+    opened: list[str] = []
+    frame.app_controller = SimpleNamespace(main_window=SimpleNamespace(select_tab=opened.append))
+    frame.open_character(made.character_id)
+    assert frame.next_button is not None
+    frame.next_button.invoke()
+    assert opened == ["review"]
+
+
+def test_a_step_that_is_not_built_says_so_without_a_button(
+    frame: CharacterTrainingFrame, shelf: CharacterShelf, tmp_path: Path
+) -> None:
+    paths = []
+    for number in range(3):
+        path = tmp_path / f"{number}.png"
+        Image.new("RGB", (8, 8), (number, 0, 0)).save(path)
+        paths.append(str(path))
+    made = shelf.create("Character A", pictures=paths, **READY)
+    frame.open_character(made.character_id)
+    assert frame.next_button is None
+    for number in (3, 4, 5, 7, 8):
+        frame.show_step(number)
+        assert any("Not built yet" in text for text in frame.shown_texts())
+
+
+def test_what_is_trained_is_saved_and_a_redraw_keeps_an_unsaved_tick(
+    frame: CharacterTrainingFrame, shelf: CharacterShelf
+) -> None:
+    made = shelf.create("Character A")
+    frame.open_character(made.character_id)
+    frame.show_step(1)
+    frame.focus_vars["hands"].set(True)
+    frame.use_var.set("video")
+    frame.refresh()
+    assert frame.focus_vars["hands"].get()
+    assert frame.save_choice_button is not None
+    frame.save_choice_button.invoke()
+    saved = shelf.latest(made.character_id)
+    assert saved is not None
+    assert (saved.revision, saved.focus, saved.use) == (2, ("face", "body", "hands"), "video")
+
+
+def test_the_ai_advice_is_not_shown_while_it_is_empty(
+    frame: CharacterTrainingFrame, shelf: CharacterShelf
+) -> None:
+    frame.open_character(shelf.create("Character A").character_id)
+    for number in range(1, 9):
+        frame.show_step(number)
+        assert not any("advice" in text.lower() for text in frame.shown_texts())
