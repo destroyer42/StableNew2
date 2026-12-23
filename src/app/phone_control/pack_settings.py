@@ -73,6 +73,31 @@ def settings_body(
     return {"settings_version": form["settings_version"], "models": found}
 
 
+def step_choices(resources: Mapping[str, Any], context: Any) -> dict[str, Any]:
+    """The ``step_choices`` section's body: the checkpoints that offer two plain step choices (Qwen-Image 20B), and
+    whether the PC's current one does."""
+
+    from src.app.phone_control.run_pack import _named
+    from src.image_backends.comfy_qwen_image_profile import step_choices_for_model
+
+    options: tuple[tuple[int, str], ...] = ()
+    checkpoints: list[str] = []
+    for choice, name in _named(resources, "model").items():
+        if not is_hidden(name) and (found := step_choices_for_model(name)):
+            options = found
+            checkpoints.append(choice)
+    current = getattr(getattr(context, "host", None), "current_checkpoint", None)
+    try:
+        current_has = bool(callable(current) and step_choices_for_model(current()))
+    except READ_ERRORS:
+        current_has = False
+    return {
+        "options": [{"value": value, "label": label} for value, label in options],
+        "checkpoints": checkpoints,
+        "current": current_has,
+    }
+
+
 def _family_of(resources: Mapping[str, Any]) -> dict[str, str]:
     """Checkpoint choice id -> its family (identified ones only), through the same resolver as the pack marks."""
 
@@ -107,4 +132,4 @@ def model_families(context: Any) -> list[tuple[str, Any, str]]:
         return []
 
 
-__all__ = ["model_families", "not_applied", "resources_of", "settings_body"]
+__all__ = ["model_families", "not_applied", "resources_of", "settings_body", "step_choices"]

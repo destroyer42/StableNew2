@@ -364,6 +364,17 @@ class PhonePreviewHost:
 
         return self._capture(read)
 
+    def current_checkpoint(self) -> str:
+        """The checkpoint the PC's stage cards name now ("" when they name none)."""
+
+        app = self._app
+
+        def read() -> str:
+            cards = app._capture_pack_draft_config().stage_overrides
+            return str(getattr(getattr(cards, "txt2img", None), "model", None) or "")
+
+        return self._capture(read)
+
     def gateway_resources(self) -> dict[str, list[Any]]:
         """PHONE-CONTROL P3: the backend's model, VAE, sampler and scheduler lists, as the Operator Site's Create
         settings read them (``site_create_settings.option_names``), copied on the Tk thread."""

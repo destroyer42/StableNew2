@@ -48,7 +48,7 @@ function choiceField(spec, chosen, unset) {
   set(chosen);
   return {
     inputs: [input],
-    read: () => (input.value && input.value !== spec.default ? input.value : undefined),
+    read: () => (input.value && input.value !== spec.default ? choices.find((choice) => String(choice.id) === input.value)?.id : undefined),
     reset: () => set(""),
     set,
   };

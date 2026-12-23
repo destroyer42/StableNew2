@@ -18,6 +18,25 @@ export function modelSettings(descriptors, body, model) {
     .map((spec) => (spec.key === "model" && ids.size ? { ...spec, choices: (spec.choices || []).filter((choice) => ids.has(choice.id ?? choice)) } : spec));
   return { descriptors: { ...descriptors, settings }, entry, hidden, ids };
 }
+// QWEN20-STEPS-CHOICE: for a checkpoint that offers them, Steps is a choice (fast or best) instead of a number. The run's
+// checkpoint is the one picked here, else the PC's own. A count that is neither (a recipe's) stays listed and kept.
+export const stepsApply = (known, values) => {
+  return Boolean(known && (values?.model ? known.checkpoints.includes(values.model) : known.current) && known.options.length);
+};
+export function withStepChoices(fit, all, known, values) {
+  if (!stepsApply(known, values)) return fit;
+  const choices = known.options.map(({ value, label }) => ({ id: value, label }));
+  const own = values?.steps;
+  if (own !== undefined && !choices.some((choice) => choice.id === own)) choices.push({ id: own, label: `${own} steps` });
+  const spec = { key: "steps", label: "Steps", kind: "choice", choices };
+  const keys = new Set([...(fit.descriptors?.settings || []).map((item) => item.key), "steps"]);
+  const settings = (all?.settings || [])
+    .filter((item) => keys.has(item.key))
+    .map((item) => (item.key === "steps" ? spec : fit.descriptors.settings.find((shown) => shown.key === item.key)));
+  const hidden = new Set([...fit.hidden].filter((key) => key !== "steps"));
+  const entry = fit.entry && { ...fit.entry, fixed: fit.entry.fixed.filter((item) => item.key !== "steps") };
+  return { ...fit, entry, hidden, descriptors: { ...fit.descriptors, settings } };
+}
 // Saved values the chosen model does not use: hidden settings, and a checkpoint of another family.
 export function keptValues(values, fit) {
   const kept = {};
