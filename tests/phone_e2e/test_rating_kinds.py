@@ -120,8 +120,7 @@ def test_a_daily_set_is_submitted_with_some_left_out_and_shows_what_the_pc_rated
     # It opens at the first picture left to rate; the PC's one has no stars to press.
     button = phone.locator("#rt-submit")
     expect(button).to_be_disabled()
-    if hook(phone, "rating.rated_on_pc").is_visible():
-        phone.get_by_role("button", name="Next").click()
+    expect(hook(phone, "rating.rated_on_pc")).to_have_count(0)
     phone.locator(".rt-options.score [data-value='4']").first.click()
     expect(button).to_be_enabled()
     button.click()
