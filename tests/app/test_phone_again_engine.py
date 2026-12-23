@@ -119,9 +119,7 @@ def upscale_ready(monkeypatch) -> None:
     )
 
 
-def test_the_sheet_is_told_the_engines_and_the_clips_own_finishing_only_when_it_asks(
-    env, upscale_ready
-) -> None:  # noqa: F811
+def test_the_sheet_is_told_the_engines_only_when_it_asks(env, upscale_ready) -> None:  # noqa: F811
     parent, clip = _finished_clip(env, {"upscale": "seedvr2"})
 
     assert "again" not in _answer(env, clip)
