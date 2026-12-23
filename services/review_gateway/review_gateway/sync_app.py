@@ -116,6 +116,8 @@ PAGE_LIMIT = 500
 #: ``offered``, and the ``assist`` section's ``say``.
 #: ``movement_setup`` (MOVE-B2): rating sets with ``form: setup`` (the phone's Movement setup screen).
 #: ``pack_fit`` (PMF-1): the ``pack_fit`` section (each pack's mark for each model family the PC has).
+#: ``pack_words`` (PMF-5): the ``pack_words_save`` control and the ``pack_sections`` and ``pack_words`` sections (a
+#: pack's own words for a model family, read and saved from the phone).
 #: ``device_grants`` (PHONE-UPDATE-TOGGLE): ``/sync/v1/device-grants``, the PC's change of a phone's update grant.
 #: ``device_grant_queue`` (PHONE-QUEUE-TOGGLE-GATEWAY): the same route carries the queue grant.
 #: ``phone_upload`` (PHONE-UPLOAD): the ``uploads`` section, the ``file_upload`` record and ``/sync/v1/uploads/{id}``.

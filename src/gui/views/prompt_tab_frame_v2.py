@@ -1778,6 +1778,23 @@ class PromptTabFrame(ttk.Frame):
         except Exception as e:
             messagebox.showerror("Load Pack", f"Failed to load pack:\\n{str(e)}")
 
+    def reload_open_pack(self) -> None:
+        """Read the open pack again from its file, after the phone saved words in it (PMF-5); the row stays selected.
+        The caller has made sure that there are no unsaved edits."""
+
+        path = self.workspace_state.get_current_path()
+        if not path:
+            return
+        index = self.workspace_state.get_current_slot_index()
+        pack = self.workspace_state.load_pack(path)
+        index = max(0, min(index, len(pack.slots) - 1))
+        self._refresh_slot_list()
+        self.workspace_state.set_current_slot_index(index)
+        self.slot_list.selection_clear(0, "end")
+        self.slot_list.selection_set(index)
+        self._refresh_editor()
+        self._refresh_metadata()
+
     def _on_clone_pack(self) -> None:
         """Clone the selected pack with a new name."""
         selection = self.pack_listbox.curselection()

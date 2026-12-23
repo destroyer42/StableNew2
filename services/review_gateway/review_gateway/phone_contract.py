@@ -61,6 +61,7 @@ PHONE_CONTROLS = frozenset(
         "use_frame",
         "item_settings",
         "pose_set",
+        "pack_words_save",
         "file_upload",
     }
 )
@@ -98,6 +99,8 @@ SECTION_NAME = re.compile(
     r"|characters"
     r"|pack_fit"
     r"|pack_settings"
+    r"|pack_sections"
+    r"|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?"
     r"|uploads"
 )
 #: The catalog sections the app reads when it opens.
@@ -184,6 +187,7 @@ FEATURES = (
     "device_grant_queue",
     "pack_fit",
     "pack_settings",
+    "pack_words",
     "pc_runs",
     "phone_upload",
     "rating_thumbs",

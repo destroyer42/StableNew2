@@ -19,6 +19,7 @@ from src.app.phone_control import (
     learned,
     learning,
     motion_harvest,
+    pack_words,
     pose_set,
     prompt_edit,
     queue_ops,
@@ -46,6 +47,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "clip_batch": clip_batch.HANDLER,  # PHONE-BATCH PB-2
         "item_settings": item_settings.HANDLER,  # MORE-INFO-2
         "pose_set": pose_set.HANDLER,  # REFPACK-POSE-SET
+        "pack_words_save": pack_words.HANDLER,  # PMF-5
         "file_upload": file_upload.HANDLER,  # PHONE-UPLOAD
     }
 )

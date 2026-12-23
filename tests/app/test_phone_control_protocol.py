@@ -79,6 +79,17 @@ EXAMPLES = {
             "size": [768, 1024],
         },
     ),
+    # PMF-5: a pack row's own words for a model family; prepared, then confirmed.
+    "pack_words_save": (
+        PACK,
+        {
+            "step": "prepare",
+            "row": 2,
+            "family": "z_image",
+            "text": "An old oak.\nLow sun.",
+            "use_basic": ["negative"],
+        },
+    ),
     # PHONE-UPLOAD: made by the gateway for a finished upload; no target.
     "file_upload": (
         {},
@@ -223,6 +234,8 @@ def test_a_confirm_names_only_its_prepare_and_a_queue_op_may_repeat_its_op():
         ("pose_set", PACK, None),
         ("pose_set", {"item": ITEM}, None),
         ("pose_set", None, {"step": "queue"}),
+        ("pack_words_save", {"item": ITEM}, None),
+        ("pack_words_save", None, {"step": "queue", "row": 1, "family": "z_image", "text": "x"}),
         ("item_settings", PACK, None),
         ("item_settings", {"items": [ITEM]}, None),
         ("item_settings", None, {"step": "prepare", "path": "x"}),

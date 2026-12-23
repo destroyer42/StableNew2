@@ -221,6 +221,15 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
             "size",
         }
     ),
+    "pack_words_save": frozenset(
+        {
+            "row",
+            "family",
+            "text",
+            "negative",
+            "use_basic",
+        }
+    ),
     "file_upload": frozenset(
         {
             "upload_id",
@@ -311,6 +320,11 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
             "",
         }
     ),
+    "pack_words_save": frozenset(
+        {
+            "pack",
+        }
+    ),
     "file_upload": frozenset(
         {
             "",
@@ -336,6 +350,12 @@ CONTROL_STEPS: Mapping[str, frozenset[str]] = {
         }
     ),
     "pose_set": frozenset(
+        {
+            "prepare",
+            "confirm",
+        }
+    ),
+    "pack_words_save": frozenset(
         {
             "prepare",
             "confirm",
@@ -387,5 +407,7 @@ SECTION_NAME = re.compile(
     r"|characters"
     r"|pack_fit"
     r"|pack_settings"
+    r"|pack_sections"
+    r"|pack_words/[0-9a-f]{16}(/[0-9]{1,3})?"
     r"|uploads"
 )

@@ -20,6 +20,7 @@ import logging
 import secrets
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import PureWindowsPath
 from typing import Any
 
@@ -55,6 +56,7 @@ from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
 from src.prompting.pack_model_settings import not_applied_text
+from src.promptpacks.model_sections import FAMILY_NAMES, apply_row_section
 
 log = logging.getLogger(__name__)
 
@@ -454,6 +456,7 @@ class RunPackHandler(ControlHandler):
         if pack.digest != target.get("digest"):
             raise ActionRefused("source_changed")
         rows = _rows(request.params.get("rows"), pack)
+        pack, family, own_rows = self._for_model(context, pack, rows, dict(request.settings))
         edits = _edits(request.params.get("row_edits"), rows, pack)
         variations = row_variations(request.params.get("row_slots"), rows, pack, edits)
         units = refpack.row_units(request.params.get("row_units"), rows)
@@ -531,6 +534,7 @@ class RunPackHandler(ControlHandler):
             global_policy=tuple(sorted(words.items())),
             row_matrices=tuple((row - 1, found.matrix) for row, found in variations.items()),
             row_units=tuple((row - 1, found) for row, found in sorted(units.items())),
+            section_family=family,
         )
         draft = self._compiled(context, command)
         records = tuple(draft.records)
@@ -557,7 +561,41 @@ class RunPackHandler(ControlHandler):
             draft,
             form,
             not_applied,
+            f"Uses the pack's own words for {FAMILY_NAMES.get(family, family)} in "
+            f"{len(own_rows)} row{'s' if len(own_rows) != 1 else ''}."
+            if own_rows
+            else "",
         )
+
+    def _for_model(
+        self,
+        context: ControlContext,
+        pack: Pack,
+        rows: tuple[int, ...],
+        settings: Mapping[str, Any],
+    ) -> tuple[Pack, str, tuple[int, ...]]:
+        """PMF-5: ``(the pack with each row as the run's model gets it, that model's family, the rows with own
+        words)``. Looked up only when a chosen row has own words for some model; otherwise the pack as it is."""
+
+        if not any(pack.rows[row - 1].model_sections for row in rows):
+            return pack, "", ()
+        from src.app.phone_control.pack_fit import _resolve
+
+        if "model" in settings:  # an unknown choice is refused with the other settings
+            named = _named(context.host.gateway_resources(), "model")
+            model = named.get(str(settings["model"]), "")
+        else:
+            plain_run = PreparePack(secrets.token_hex(16), pack.info, pack.digest, (0,))
+            model = str(getattr(self._compiled(context, plain_run).records[0], "base_model", ""))
+        try:
+            family = str(_resolve(model).family or "") if model else ""
+        except pack_settings.READ_ERRORS:
+            family = ""
+        if not family:
+            return pack, "", ()
+        applied = [apply_row_section(row, family) for row in pack.rows]
+        own = tuple(row for row in rows if {"text", "negative"} & set(applied[row - 1][1]))
+        return replace(pack, rows=tuple(row for row, _parts in applied)), family, own
 
     @staticmethod
     def _compiled(context: ControlContext, command: PreparePack) -> Any:
@@ -585,6 +623,7 @@ class RunPackHandler(ControlHandler):
         draft: Any,
         form: Mapping[str, Any],
         not_applied: Sequence[str] = (),
+        own_words: str = "",
     ) -> CompiledAction:
         from src.image_backends.model_policy_warnings import shown_model_warnings
 
@@ -644,6 +683,8 @@ class RunPackHandler(ControlHandler):
             f"Checkpoint {after['model']} · {after['width']}×{after['height']} · {after['steps']} steps. "
             f"{stages_line(records)}"[:200],
         ]
+        if own_words:
+            lines.append(own_words)
         if edits:
             lines.append(
                 f"Your words in {len(edits)} row{'s' if len(edits) != 1 else ''}, for this run only."

@@ -24,17 +24,9 @@ from src.gui.widgets.embedding_picker_panel import EmbeddingPickerPanel
 from src.gui.widgets.flow_row_v2 import FlowRow
 from src.gui.widgets.lora_picker_panel import LoRAPickerPanel
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
-from src.image_backends.model_policy import (
-    FAMILY_FLUX,
-    FAMILY_FLUX1,
-    FAMILY_FLUX2_KLEIN,
-    FAMILY_IDEOGRAM4,
-    FAMILY_QWEN_IMAGE,
-    FAMILY_SDXL,
-)
 from src.promptpacks.model_sections import (
-    FAMILY_Z_IMAGE,
-    KNOWN_FAMILIES,
+    FAMILY_NAMES,
+    may_have_section,
     normalize_row_sections,
     written_for,
 )
@@ -43,15 +35,6 @@ from src.utils.embedding_prompt_utils import (
     serialize_embedding_entries,
 )
 
-FAMILY_NAMES: dict[str, str] = {
-    FAMILY_SDXL: "SDXL",
-    FAMILY_Z_IMAGE: "Z-Image",
-    FAMILY_FLUX2_KLEIN: "FLUX.2 Klein",
-    FAMILY_FLUX1: "FLUX.1",
-    FAMILY_FLUX: "FLUX (other)",
-    FAMILY_IDEOGRAM4: "Ideogram 4",
-    FAMILY_QWEN_IMAGE: "Qwen-Image",
-}
 #: The editor's choices and the section parts each one switches between "own" and "basic".
 TEXT_PARTS = ("text", "negative")
 CHOICE_PARTS: dict[str, tuple[str, ...]] = {
@@ -86,11 +69,7 @@ class SectionDraft:
 
         basic = written_for(self.pack._native_document)
         used = {family for row in self._rows for family in row}
-        return [
-            family
-            for family in FAMILY_NAMES
-            if family in KNOWN_FAMILIES and (family in used or family not in (basic, FAMILY_FLUX))
-        ]
+        return [family for family in FAMILY_NAMES if may_have_section(family, basic, used)]
 
     def has_section(self, row: int, family: str) -> bool:
         return bool(self._rows[row].get(family))

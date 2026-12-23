@@ -37,6 +37,7 @@ from src.pipeline.outpaint_canvas import extents_for_aspect, plan_geometry
 from src.pipeline.policy_warnings import with_pending_warnings
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from src.pipeline.reprocess_config import inherit_recorded_img2img
+from src.promptpacks.model_sections import apply_row_section
 from src.promptpacks.storage import load_prompt_pack_document, prompt_pack_rows
 from src.queue.job_model import JobStatus
 from src.queue.job_repository import JobRepository
@@ -179,6 +180,8 @@ class PhonePreviewHost:
             slot >= len(rows) for slot, _units in command.row_units
         ):
             raise SiteOutputError("promptpack_changed")
+        if command.section_family:  # PMF-5
+            rows = [apply_row_section(row, command.section_family)[0] for row in rows]
         row_overrides = {
             slot: edited_row(rows[slot], positive, negative)
             for slot, positive, negative in command.row_edits
