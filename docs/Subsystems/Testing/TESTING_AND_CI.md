@@ -139,17 +139,19 @@ Trap: the dead-reference scan treats every whitespace-free backticked token with
 | Docs-only checks | `git diff --check`, then `check_repository_completeness.py`, `check_controller_surface.py`, `ci_truth.py` in `tools/ci/` |
 | Hosted verdict (Level 3) | the PR's `required`, `full-suite`, `windows` checks |
 
-The default gate skips the census, the Windows lane and `ci_truth.py`: green does not predict `full-suite`. `--full [--workers N]` appends `run_sharded_census.py` (default 2 workers, one isolated checkout each, about 13 minutes); the Windows lane stays hosted-only.
+Heavy test runs do not belong on the owner's PC while it is in use: leave them to hosted CI.
 
-**CI parity (`--parity`).** [V] The gate runs with `STABLENEW_TESTS_CI_PARITY=1` (hides FFmpeg, FFprobe, RIFE, `nvidia-smi`, as on the hosted runner), then `tools/ci/affected_tests.py` (`--base`, default `origin/main`; `--list` prints the selection) runs: changed test files; tests under a changed folder `conftest.py`; tests importing a changed module (directly, via a `tests` helper or a split-out facade); tests naming a changed file; and source-wide tests (10a). `HOSTED_RUNNER_SKIPS` (Windows-only golden-path journeys) is left out. `parallel_files`' free files run in two processes (`--workers 1`: one). A change to `WHOLE_SUITE_FILES` (`pyproject.toml`, the requirements files, `tests/conftest.py`) prints a NOTE to run `--full --parity`. Early warning only: misses distant dependents, Linux paths and fonts.
+The default gate skips the census, the Windows lane and `ci_truth.py`: green does not predict `full-suite`. `--full [--workers N]` appends `run_sharded_census.py` (default 2 workers, one isolated checkout each, ~13 minutes); the Windows lane stays hosted-only.
+
+**CI parity (`--parity`).** [V] The gate runs with `STABLENEW_TESTS_CI_PARITY=1` (hides FFmpeg, FFprobe, RIFE, `nvidia-smi`, as hosted), then `tools/ci/affected_tests.py` (`--base`, default `origin/main`; `--list` prints the selection) runs: changed test files; tests under a changed folder `conftest.py`; tests importing a changed module (directly, by its package's name, via a `tests` helper, another test file or a facade); tests naming a changed file; and source-wide tests (10a). Not `HOSTED_RUNNER_SKIPS` (golden-path journeys). `parallel_files`' free files run in two processes (`--workers 1`: one). A change to `WHOLE_SUITE_FILES` (`pyproject.toml`, requirements files, `tests/conftest.py`) prints a NOTE to run `--full --parity`. It misses distant dependents, Linux paths and fonts.
 
 ### 10a. How the gate picks source-wide tests
 
-A source-wide test reads a whole folder, with no import to follow. `affected_tests.SOURCE_WIDE` maps each to its path prefixes (`GIT_PATH_SCANS`, `harness_policy.SOURCE_SCANS` add more); a changed path under one selects it. A test that walks `src` and is in neither list fails `tests/tools/test_ci_affected_tests.py`.
+A source-wide test reads a whole folder. `affected_tests.SOURCE_WIDE` maps each to its path prefixes (`GIT_PATH_SCANS`, `harness_policy.SOURCE_SCANS` add more); a changed path under one selects it. A test that walks `src` and is in neither list fails `tests/tools/test_ci_affected_tests.py`.
 
 ### 10b. The slow-test warning (CI-GATE-WARN)
 
-`split_by_cost` does not run a triggered source-wide test recorded over `SLOW_SCAN_SECONDS` (10) in `census_timings.json`; `affected_tests.py` prints a `WARNING` with the `python -m pytest` command. The gate still passes: run it before pushing.
+`split_by_cost` does not run a triggered source-wide test recorded over `SLOW_SCAN_SECONDS` (10) in `census_timings.json`; `affected_tests.py` prints a `WARNING` with the command; the gate still passes.
 
 ### 10c. Quiet local runs and hidden test windows (Windows)
 

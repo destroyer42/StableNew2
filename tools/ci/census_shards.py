@@ -300,6 +300,16 @@ def run_shard(
     return returncode
 
 
+def pytest_environment(root: Path, *first: str) -> dict[str, str]:
+    """The environment with the repository root on ``PYTHONPATH`` (after ``first``), as ``run_collection_gate`` sets it.
+
+    ``python -m pytest`` finds the root by itself; a Python process that a test starts in another folder does not.
+    """
+
+    paths = [*first, str(root), os.environ.get("PYTHONPATH", "")]
+    return {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, paths))}
+
+
 def _run_pytest(argsfile: Path, xml_path: Path, root: Path, extra: Sequence[str]) -> int:
     command = [
         sys.executable,
@@ -311,7 +321,7 @@ def _run_pytest(argsfile: Path, xml_path: Path, root: Path, extra: Sequence[str]
         *_display_args(extra),
         f"@{argsfile}",
     ]
-    return subprocess.run(command, cwd=root, check=False).returncode
+    return subprocess.run(command, cwd=root, env=pytest_environment(root), check=False).returncode
 
 
 def _display_args(extra: Sequence[str]) -> list[str]:
