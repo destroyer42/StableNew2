@@ -160,8 +160,8 @@ def test_the_sources_are_the_settings_and_each_packages_own():
     sources = section_sources(ControlContext(), lambda: (), handlers=(Package(sources=(extra,)),))
 
     assert (
-        len(sources) == 11 and sources[10] is extra
-    )  # plain, batched, tweaked, clipped, AI looks, face matches, characters, start pictures,
+        len(sources) == 12 and sources[11] is extra
+    )  # plain, batched, tweaked, clipped, AI looks, face matches, characters (two), start pictures,
     # analytics, LoRAs, the package's
 
 

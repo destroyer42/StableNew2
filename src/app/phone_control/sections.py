@@ -185,19 +185,8 @@ def section_sources(
         clipped,
         *ai_looks.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
         *face_match.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
-        # CHAR-TRAIN-2B: the characters and their steps, read only (a gateway that lists ``characters``).
-        SectionSource(
-            lambda: (
-                characters.characters_section(
-                    repository=context.repository,
-                    mode=getattr(
-                        getattr(context.app, "app_state", None), "content_visibility_mode", None
-                    ),
-                ),
-            ),
-            build_every=30.0,
-            feature=characters.FEATURE,
-        ),
+        # CHAR-TRAIN-2B and CTW-1: the characters, their steps and the coach's walkthrough.
+        *characters.section_sources(context, MAX_SECTION_BYTES - _ENVELOPE_ROOM),
         # REFPACK-MOTION-LIB: each character's start picture (a gateway that lists ``character_starts``).
         SectionSource(
             lambda: (

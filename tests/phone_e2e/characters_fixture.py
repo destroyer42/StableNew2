@@ -77,3 +77,81 @@ def characters_body() -> dict[str, Any]:
             },
         ]
     }
+
+
+_WALK = (
+    ("type", "Type", "What are you training?"),
+    ("reference", "Reference", "The character and its reference picture"),
+    ("angles", "Angles", "Angles: the reference sheet"),
+    ("pictures", "Pictures", "Make the training pictures"),
+    ("rate", "Rate", "Rate: keep or reject"),
+    ("clips", "Clips", "Clips"),
+    ("train", "Train", "Train"),
+    ("test", "Test", "Test, fix and use"),
+)
+
+
+def _choice(choice_id: str, label: str, *, later: bool = False, fixed: bool = False) -> dict:
+    return {"id": choice_id, "label": label, "about": "", "later": later, "fixed": fixed}
+
+
+def _walk(current: int, action: dict[str, Any], *, revision: int = 3) -> dict[str, Any]:
+    steps = [
+        {"state": "done", "label": "Done", "note": "", "gate": []}
+        if number < current
+        else {
+            "state": "not_started",
+            "label": "Not available yet",
+            "note": "Not built yet: it waits for the step before.",
+            "gate": [{"text": "Kept pictures: 0 of 50", "ok": False}],
+        }
+        for number in range(1, len(_WALK) + 1)
+    ]
+    return {
+        "revision": revision,
+        "type": "character",
+        "focus": ["face", "body"],
+        "use": "stills",
+        "place": f"Step {current} of 8",
+        "current": current,
+        "next": {"text": "", "button": True, **action},
+        "steps": steps,
+    }
+
+
+def coached_body() -> dict[str, Any]:
+    """The same characters from a PC with the walkthrough (CTW-1)."""
+
+    body = characters_body()
+    body["coach"] = {
+        "steps": [
+            {
+                "id": step_id,
+                "short": short,
+                "title": title,
+                "coach": [f"About {short}."],
+                "advice": "",
+            }
+            for step_id, short, title in _WALK
+        ],
+        "types": [
+            _choice("character", "One character"),
+            *(_choice(one, one, later=True) for one in ("face_only", "outfit", "setting", "style")),
+        ],
+        "focus": [
+            _choice("face", "Face", fixed=True),
+            *(_choice(one.lower(), one) for one in ("Body", "Hands", "Anatomy")),
+        ],
+        "uses": [_choice("stills", "Pictures"), _choice("video", "Clips")],
+    }
+    first, second = body["characters"]
+    first["walk"] = _walk(5, {"id": "rate", "label": "Rate in To Rate"})
+    first["walk"]["steps"][4].update(
+        state="waiting_for_owner", label="Waiting for you", note="41 of 100 rated"
+    )
+    second["walk"] = _walk(2, {"id": "edit_character", "label": "Finish the set-up"})
+    second["walk"]["steps"][1]["gate"] = [
+        {"text": "Trigger word", "ok": True, "blocks": True},
+        {"text": "Build phrase", "ok": False, "blocks": True},
+    ]
+    return body

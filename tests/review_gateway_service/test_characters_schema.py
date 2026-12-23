@@ -7,7 +7,7 @@ import copy
 import pytest
 from review_gateway.contract import Contract, ContractError
 
-from tests.phone_e2e.characters_fixture import characters_body
+from tests.phone_e2e.characters_fixture import characters_body, coached_body
 from tests.review_gateway_service.conftest import SCHEMA_PATH
 
 
@@ -17,6 +17,7 @@ def check(body: dict) -> None:
 
 def test_the_browser_fixture_is_valid() -> None:
     check(characters_body())
+    check(coached_body())
 
 
 @pytest.mark.parametrize(
@@ -43,4 +44,4 @@ def test_a_step_state_outside_the_six_is_refused() -> None:
 def test_the_gateway_lists_the_feature() -> None:
     from review_gateway.phone_contract import FEATURES
 
-    assert "characters" in FEATURES
+    assert {"characters", "character_coach"} <= set(FEATURES)

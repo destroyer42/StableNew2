@@ -405,6 +405,7 @@ LANDED = {
     "learned",
     "pose_set",
     "pack_words_save",
+    "character_plan",
 }
 
 
