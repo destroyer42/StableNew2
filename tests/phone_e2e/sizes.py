@@ -22,6 +22,9 @@ SIZES = [PHONE, LARGE, OWNER]
 #: PHONE-UX-33: the same phones turned sideways.
 LANDSCAPE = [(height, width) for width, height in SIZES]
 
+#: Not a screen: the original of every picture the harness publishes, in its own pixels.
+PICTURE = (240, 360)
+
 
 def viewport(size: tuple[int, int]) -> dict[str, int]:
     """What ``page.set_viewport_size`` takes."""

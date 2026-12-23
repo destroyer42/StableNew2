@@ -1,6 +1,7 @@
 // PHONE-PICTURE-TOOLS: the tool cards, then one form: the words, the model, and the numbers folded away. The PC fills
 // the form in (a prepare without words answers with it), makes the map, and says what it would queue; only "Queue"
 // admits it. With the PC away the words wait on the phone and the PC fills in the rest.
+// "Change a part" (slice 2) has a picture to paint on above the words; it is there when the PC sends "paint_part".
 
 import { idempotencyKey } from "../../core/api.js";
 import { pcAway, sendRequest, waitFor } from "../../core/ask.js";
@@ -10,14 +11,17 @@ import { settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { backButton, checkButton, checkWithPc, notSent, queueForLater, stepLine } from "../../core/flow.js";
 import { actionCard } from "../../core/kit/card.js";
+import { drawOn } from "../../core/kit/draw.js";
 import { t } from "../../core/labels.js";
 import { mediaUrl } from "../../core/media.js";
 
 export const ACTION = "use_picture";
+const PART = "part";
 const MAX_WORDS = 4000;
 const OWN = new Set(["tool", "positive", "checkpoint"]); // drawn here, not by the settings form
 
 const body = () => section("use_picture")?.body;
+const partBody = () => section("paint_part")?.body;
 export const offered = () => Boolean(body()?.tools?.length);
 
 const nameOf = (tool) => t(`usepicture.${tool}.title`);
@@ -30,7 +34,9 @@ const requestFor = (item) => ({ action: ACTION, library_id: item.library_id, sha
 export function openTools(item) {
   const card = (name, reason, open) =>
     actionCard({ title: nameOf(name), summary: t(`usepicture.${name}.summary`), reason, hook: `usepicture.do-${name}`, open });
-  const cards = (body()?.tools || []).map((tool) => card(tool.id, tool.available ? "" : tool.why, () => void start(item, tool.id)));
+  const part = partBody();
+  const tools = [...(body()?.tools || []), ...(part ? [{ ...part, id: PART }] : [])];
+  const cards = tools.map((tool) => card(tool.id, tool.available ? "" : tool.why, () => void start(item, tool.id)));
   const larger = () => {
     closeSheet(); // the shapes have their own sheet
     bus.emit("item:suggest", { item, action: "aspect_ratio", open: true });
@@ -78,7 +84,7 @@ async function start(item, tool) {
 
 function modelField(state) {
   const spec = entry(state.set, "checkpoint");
-  const models = spec?.choices || body()?.models || [];
+  const models = spec?.choices || (state.tool === PART ? partBody() : body())?.models || [];
   const select = el("select", { hook: "usepicture.model" }, [
     ...(spec ? [] : [el("option", { value: "", text: t("usepicture.model_pc") })]),
     ...models.map(({ id, label }) => el("option", { value: id, text: label })),
@@ -88,11 +94,25 @@ function modelField(state) {
   return el("label", { class: "usepicture-field" }, [el("span", { text: t("usepicture.model") }), select]);
 }
 
-// ``state``: {tool, words, model?, values, set}; ``set`` is the PC's form, or null while it is away.
+// The last drawing stays with its picture, so a tap beside the sheet loses nothing and other words can be tried on it.
+let painted = {};
+const painter = (item, state) =>
+  drawOn({
+    src: mediaUrl(item, item.variants.includes("preview") ? "preview" : "original"),
+    value: state.drawing,
+    onChange: (drawing) => {
+      state.drawing = drawing;
+      painted = { sha256: item.sha256, drawing };
+    },
+  }).node;
+
+// ``state``: {tool, words, model?, values, set, drawing?}; ``set`` is the PC's form, or null while it is away.
 function form(item, state) {
   const { set } = state;
   const away = !set;
-  const words = el("textarea", { rows: "5", maxlength: String(MAX_WORDS), hook: "usepicture.words" });
+  const part = state.tool === PART;
+  if (part && painted.sha256 === item.sha256) state.drawing = painted.drawing;
+  const words = el("textarea", { rows: part ? "2" : "5", maxlength: String(MAX_WORDS), hook: "usepicture.words" });
   words.value = state.words;
   const rest = set && { ...set, settings: set.settings.filter((spec) => !OWN.has(spec.key)) };
   const more = settingFields(rest, state.values, { context: { item, action: ACTION } });
@@ -102,19 +122,22 @@ function form(item, state) {
     error.textContent = "";
   });
   const go = () => {
-    if (!state.words.trim()) return (error.textContent = t("usepicture.words_needed"));
+    if (part && !state.drawing) return (error.textContent = t("usepicture.part_paint"));
+    if (!state.words.trim()) return (error.textContent = t(part ? "usepicture.part_needed" : "usepicture.words_needed"));
     state.values = more ? more.read() : {};
     const settings = { ...state.values, tool: state.tool, positive: state.words };
     if (state.model) settings.checkpoint = state.model;
-    const params = { settings, ...(set ? { settings_version: set.settings_version } : {}) };
+    const params = { settings, ...(set ? { settings_version: set.settings_version } : {}), ...(part ? { drawing: state.drawing } : {}) };
     if (away) queueForLater(requestFor(item), params);
     else check(item, state, params);
   };
-  const hint = away ? "usepicture.words_away" : state.words ? "usepicture.words_hint" : "";
+  const usual = away ? "usepicture.words_away" : state.words ? "usepicture.words_hint" : "";
+  const hint = part ? (away ? "usepicture.part_away" : "usepicture.part_hint") : usual;
   sheet(
     head(item, nameOf(state.tool)),
     stepLine(0, { away }),
-    el("label", { class: "usepicture-field" }, [el("span", { text: t("usepicture.words") }), words]),
+    part ? painter(item, state) : null,
+    el("label", { class: "usepicture-field" }, [el("span", { text: t(part ? "usepicture.part_words" : "usepicture.words") }), words]),
     hint ? el("p", { class: "muted", text: t(hint) }) : null,
     modelField(state),
     more?.node,
@@ -129,7 +152,7 @@ function check(item, state, params) {
   return checkWithPc({
     title: nameOf(state.tool),
     params,
-    slow: t("usepicture.making"), // a map takes the PC some seconds
+    slow: state.tool === PART ? "" : t("usepicture.making"), // a map takes the PC some seconds
     admitted: { items: [item], action: ACTION },
     send: (step) => sendRequest({ ...request, params: step, idempotency_key: idempotencyKey() }),
     later: () => queueForLater(request, params),

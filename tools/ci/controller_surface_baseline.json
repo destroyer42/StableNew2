@@ -14,7 +14,7 @@
   "source_ceilings": {
     "src/api/client.py": 2590,
     "src/api/webui_process_manager.py": 1927,
-    "src/app/review_gateway_protocol.py": 1541,
+    "src/app/review_gateway_protocol.py": 1525,
     "src/gui/controllers/learning_controller.py": 3988,
     "src/gui/job_history_panel_v2.py": 1786,
     "src/gui/main_window_v2.py": 2095,

@@ -2,7 +2,7 @@
 
 Status: open
 
-Slice 1 is built with this document; slices 2 to 4 are designed here and not built.
+Slices 1 and 2 are built; 3 and 4 are designed here.
 Goal: pose, outlines, depth, same face, change a part and make it larger, each reachable from any picture in plain
 words, with sensible settings already filled in.
 
@@ -14,7 +14,7 @@ words, with sensible settings already filled in.
 | Keep the outlines (canny) | Nothing | Same editor and map maker; needs no detector files | Everything | SDXL on Forge, with an installed SDXL canny ControlNet |
 | Keep the depth | Nothing | Same; needs the depth estimator's files | Everything | SDXL on Forge, with an installed SDXL depth ControlNet |
 | Same face | Run-only unit of a pack row, from the reference folder or library | Identity unit in the same editor | From any picture | SDXL on Forge, with the default face model and its companion files |
-| Change a part (inpaint) | Nothing: no way to mark the part | Review's mask editor (`masked_edit_service.py`, `mask_editor_dialog.py`) | Drawing on a picture; the request | What Review's mask editor accepts: Forge img2img families |
+| Change a part (inpaint) | Nothing | Review's mask editor (`masked_edit_service.py`, `mask_editor_dialog.py`) | Drawing; the request | What Review's mask editor accepts: Forge img2img families |
 | Make it larger (outpaint) | "Aspect ratio" on the Rework sheet | Review's outpaint editor (`outpaint_edit_service.py`) | A name people understand | What the existing action accepts |
 
 `src/app/batch_inbox/image_edits.py` already compiles mask, outpaint and ControlNet blocks for one picture. The phone
@@ -23,8 +23,8 @@ uses its ControlNet half; slice 2 uses its mask half. Neither needs a second pip
 ## 2. One way in
 
 **Use this picture** is one button on a picture's Rework sheet and one choice under Create > From a picture or clip.
-It opens a list of cards in this order: Copy the pose, Keep the outlines, Keep the depth, Same face, Change a part
-(slice 2), Make it larger. A card says in one line what it does. A tool the PC cannot run is greyed and says why.
+It opens a list of cards in this order: Copy the pose, Keep the outlines, Keep the depth, Same face, Change a part,
+Make it larger. A card says in one line what it does. A tool the PC cannot run is greyed and says why.
 
 One step per screen:
 
@@ -60,19 +60,21 @@ Make it larger skips step 2: it opens the existing `aspect_ratio` picker, now na
   repeated there. The job records the tool, the source digest and how the map was made.
 - `receipt.result.use_picture.why` is one plain sentence with no path in it.
 
-## 4. The shared drawing component (slice 2)
+## 4. The shared drawing component (slice 2, built)
 
-`static/core/kit/draw.js`: one canvas laid over a fitted picture. It knows nothing about what the drawing is for.
+`static/core/kit/draw.js`: one canvas laid over a fitted picture.
 
 ```
-drawOn({ src, width, height, tools: ["brush", "erase", "path", "box"], value }) -> { node, value(), clear(), undo() }
+drawOn({ src, label, tools: ["brush", "erase"], value, onChange }) -> { node, value(), clear(), undo() }
 ```
 
-- `value` is strokes, never pixels: `{v: 1, strokes: [{tool, size, points: [[x, y], ...]}]}`, with coordinates and size
-  as fractions of the picture from 0 to 1. The PC draws the mask, so the phone uploads no image and the request stays small.
+- `value` is strokes, never pixels: `{v: 1, strokes: [{tool, size, points: [[x, y], ...]}]}`, points as fractions of the
+  upright picture, `size` (thickness, at most 0.25) of its shorter side. The PC draws the mask; the phone uploads no image.
+  `onChange` gets each new value, so a redraw keeps it. `path` and `box` come with their packages.
 - One finger draws, two fingers zoom and move, and Undo and Clear are always in reach. The brush has three sizes.
 - Limits, checked on the phone and again on the PC: 60 strokes, 4,000 points together, at most 24 KB.
-- PC side: `src/pipeline/drawn_strokes.py` checks the strokes and draws them to a mask PNG with Pillow.
+- PC side: `src/pipeline/drawn_strokes.py` checks the strokes and draws the mask; `phone_control/paint_part.py` hands it
+  to `prepare_mask_edit`. Contract: section and feature `paint_part`, `params.drawing`.
 
 | Use | Tools | What the PC does with it |
 | --- | --- | --- |
@@ -91,12 +93,10 @@ existing editors.
 
 | Slice | What | Main files | Size |
 | --- | --- | --- | --- |
-| 1 (this change) | The entry, pose, outlines, depth, same face, and Make it larger as a name for `aspect_ratio` | `phone_control/use_picture.py`, `batch_inbox/image_edits.py`, `static/features/usepicture/`, contract file | about 1,000 lines |
-| 2 | The drawing component and Change a part | `static/core/kit/draw.js`, `pipeline/drawn_strokes.py`, `phone_control/use_picture.py` | about 900 lines |
+| 1 | The entry, pose, outlines, depth, same face, and Make it larger as a name for `aspect_ratio` | `phone_control/use_picture.py`, `batch_inbox/image_edits.py`, `static/features/usepicture/`, contract file | about 1,000 lines |
+| 2 | The drawing component and Change a part | `static/core/kit/draw.js`, `pipeline/drawn_strokes.py`, `phone_control/paint_part.py` | about 900 lines |
 | 3 | Use this picture in the PC's Review | Review's action row and one dialog | about 400 lines |
 | 4 | PHONE-DRAG-DRAW and DELETE-DEFECT-MARK on the component, each its own package | Their own | about 500 lines each |
-
-Order: 1, 2, 3, then 4. Slice 3 does not need slice 2.
 
 ## 7. Questions for the owner
 

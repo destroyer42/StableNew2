@@ -7,6 +7,7 @@ import { button } from "./button.js";
 import { card } from "./card.js";
 import { chip } from "./chip.js";
 import { decisionBar } from "./decisionbar.js";
+import { drawOn } from "./draw.js";
 import { emptyState } from "./empty.js";
 import { icon, ICONS } from "./icons.js";
 import { row } from "./row.js";
@@ -124,6 +125,8 @@ const messages = () => [
   ),
 ];
 
+const drawings = () => part("draw", drawOn({ src: document.querySelector('link[rel="icon"]').href }).node);
+
 const icons = () =>
   part(
     "icons",
@@ -135,5 +138,5 @@ const icons = () =>
   );
 
 export function showKit() {
-  show(words().title, true, buttons(), chips(), ...lists(), ...choosing(), ...messages(), icons());
+  show(words().title, true, buttons(), chips(), ...lists(), ...choosing(), ...messages(), drawings(), icons());
 }

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from src.conditioning.openpose_library import (
     MAX_FILE_BYTES,
@@ -32,6 +32,7 @@ SCHEMA = "stablenew.image_edit.inputs.v1"
 OUTPAINT_KEY = "outpaint"
 EDIT_OPERATION_KEY = "edit_operation"
 ORIGINAL_KEY = "original"
+_ORIENTATION = 0x0112  # the EXIF tag
 
 
 def default_snapshot_root() -> Path:
@@ -102,6 +103,34 @@ def _snapshot(image: ValidatedImage) -> dict[str, Any]:
         "height": image.height,
         "format": image.image_format,
     }
+
+
+def upright_source(path: str | Path, source_sha256: str) -> dict[str, Any] | None:
+    """A frozen upright copy of a picture its camera stored turned, or ``None`` when it is stored as it is seen.
+
+    The backend turns a turned photo upright and leaves the mask alone, so a mask painted on the picture as it is seen
+    fits only an upright copy.
+    """
+    source = read_source(path)
+    if source.sha256 != source_sha256:
+        raise ValueError("Source changed since the editor opened; reopen the image")
+    with Image.open(io.BytesIO(source.data)) as image:
+        if image.getexif().get(_ORIENTATION, 1) in (0, 1):
+            return None
+        upright = ImageOps.exif_transpose(image)
+        profile = image.info.get("icc_profile")
+        if upright.mode not in ("RGB", "RGBA", "L"):
+            upright = upright.convert("RGB")
+        out = io.BytesIO()
+        upright.save(out, format="PNG", icc_profile=profile)
+        if (
+            out.tell() > MAX_FILE_BYTES
+        ):  # a large photo: a JPEG without colour subsampling fits the limit
+            out = io.BytesIO()
+            upright.convert("RGB").save(
+                out, format="JPEG", quality=95, subsampling=0, icc_profile=profile
+            )
+    return _snapshot(inspect_bytes(out.getvalue()))
 
 
 def freeze_inputs(source_path: str, mask_data: bytes, source_sha256: str) -> dict[str, Any]:
