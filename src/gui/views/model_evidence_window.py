@@ -154,7 +154,9 @@ def display_name(row: Mapping[str, Any]) -> str:
     return relative[len(prefix) :] if relative.startswith(prefix) else relative
 
 
-def disagreeing_families(header_family: str, verdict: ProbeVerdict | None) -> tuple[str, str] | None:
+def disagreeing_families(
+    header_family: str, verdict: ProbeVerdict | None
+) -> tuple[str, str] | None:
     """``(header, verdict)`` when the file header and the operator's saved verdict name different families."""
     header = header_family.split(" ", 1)[0]
     said = _LINEAGE_FAMILY.get(verdict.lineage if verdict else "")
@@ -218,8 +220,7 @@ def assess_row(
                 f"{claim.value} ({claim.classification}, {claim.confidence})"
             )
     lines = [
-        f"Identity: {identity}"
-        + (f" — SHA-256 {sha256[:12]}…" if sha256 else ""),
+        f"Identity: {identity}" + (f" — SHA-256 {sha256[:12]}…" if sha256 else ""),
         f"Family: {shown_family}; policy {target.policy.policy_id}"
         + (" (qualified)" if target.policy.qualified else ""),
     ]
@@ -288,9 +289,7 @@ def assess_row(
                 elif waiting:
                     next_step = WAITS_FOR_SHARED_BLOCK
                 elif blocked:
-                    next_step = _short(
-                        "Blocked: " + _own_reasons(blocked[0].document)[-1], 110
-                    )
+                    next_step = _short("Blocked: " + _own_reasons(blocked[0].document)[-1], 110)
                 else:
                     next_step = "No experiment derived for this checkpoint."
     elif planning is None and identity == "Verified":
