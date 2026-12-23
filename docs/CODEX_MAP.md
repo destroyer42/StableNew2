@@ -8,7 +8,7 @@ Modules, or a bare file name: run `tools/generate_code_map.py`. Size limits: [DO
 
 | Task | Start here |
 |---|---|
-| Queue | `app_controller.py` → `job_service.py` → `src/queue/`; idle: [plan](work_packages/IDLE-GPU-100_idle_batch_inbox.md); [DB](runbooks/job_database_backup_restore.md)/[data](runbooks/user_data_backup_restore.md) |
+| Queue | `app_controller.py` → `job_service.py` → `src/queue/`; idle: [plan](work_packages/IDLE-GPU-100_idle_batch_inbox.md); [DB](runbooks/job_database_backup_restore.md)/[data, off-PC](runbooks/off_pc_backup.md) |
 | NJR and compilers | `src/pipeline/njr_compiler.py` (`compile_njr` / `derive_njr` only), `src/pipeline/njr_core_v26.py` |
 | Running a job | `src/pipeline/pipeline_runner.py` → `executor.py` → `src/api/client.py` |
 | Operator Site, Output Library | `src/app/site_queue_bridge.py`; [Site](runbooks/stablenew_operator_site.md), [Library](runbooks/stablenew_output_library.md) |
