@@ -28,6 +28,7 @@ LOADER = "import(`../features/${feature.id}/feature.js`)"
 CAPS = {
     "core": 300,
     "features": 400,
+    "help": 300,  # built from help/, one line a page
     "sw.js": 300,
     "sw-media.js": 300,
     "sw-downloads.js": 300,
@@ -146,7 +147,8 @@ def crossings(modules: dict[str, str]) -> list[str]:
         allowed = legacy_imports(modules, feature) if feature else set()
         for match in IMPORT.finditer(source):
             target = posixpath.normpath(posixpath.join(posixpath.dirname(name), match["path"]))
-            inside = target.startswith("core/") or (
+            # HELP-WIKI: static/help/ holds only the built texts, for the core and every feature.
+            inside = target.startswith(("core/", "help/")) or (
                 feature is not None and target.startswith(f"features/{feature}/")
             )
             if not inside and target not in allowed:

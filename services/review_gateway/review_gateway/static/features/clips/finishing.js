@@ -4,6 +4,7 @@
 // them is asked for exactly as before.
 
 import { el } from "../../core/dom.js";
+import { withInfo } from "../../core/helpinfo.js";
 import { field, selectBox, tickBox } from "./form.js";
 
 export const SMOOTH_METHODS = [["rife", "RIFE"], ["film", "FILM (experimental)"]];
@@ -18,6 +19,12 @@ export const NUMBER_KNOBS = [
   ["deflicker_strength", "Deflicker strength", 0, 100, 0.1, 1],
   ["deflicker_threshold", "Deflicker threshold", 0, 1, 0.01, 0.1],
 ];
+
+const KNOB_HELP = {
+  upscale_detail: "video.clip_upscale.detail",
+  deflicker_strength: "video.deflicker.strength",
+  deflicker_threshold: "video.deflicker.threshold",
+};
 
 // ``own``: the finishing of a clip that is made again (PHONE-REDO-ENGINE). The boxes then start at it and only what differs
 // from it is sent, "Off" included; without it they start at, and are compared with, the defaults.
@@ -52,12 +59,12 @@ export function finishingControls(own = null) {
   direction.value = base.deflicker_direction;
   for (const [key, , input] of knobs) if (base[key] !== undefined) input.value = String(base[key]);
   const nodes = [
-    field("Smoothing method", method),
-    field("Smoothing factor", factor),
-    field("Upscale", upscale),
-    deflicker.node,
-    field("Deflicker direction", direction),
-    ...knobs.map(([, label, input]) => field(label, input)),
+    withInfo(field("Smoothing method", method), "video.smoothing.method"),
+    withInfo(field("Smoothing factor", factor), "video.smoothing.factor"),
+    withInfo(field("Upscale", upscale), "video.clip_upscale"),
+    withInfo(deflicker.node, "video.deflicker"),
+    withInfo(field("Deflicker direction", direction), "video.deflicker.direction"),
+    ...knobs.map(([key, label, input]) => withInfo(field(label, input), KNOB_HELP[key])),
   ];
   // Only what differs from ``base``; "off" smoothing makes the method and factor moot, so they are not sent then.
   const settings = (smoothing) => {

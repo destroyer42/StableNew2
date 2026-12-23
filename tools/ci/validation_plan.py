@@ -59,6 +59,8 @@ NON_DOC_TREES = (
     "presets/",
     "packs/",
     "data/",
+    # HELP-WIKI: the app reads these pages, and the phone's built copy must follow them.
+    "help/",
     "tools/ci/",
     ".github/workflows/",
     ".github/actions/",
