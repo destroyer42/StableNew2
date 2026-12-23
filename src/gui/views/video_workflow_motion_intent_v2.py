@@ -16,7 +16,9 @@ from src.gui.tooltip import attach_tooltip
 from src.gui.views.video_workflow_motion_ideas_v2 import IDEAS_HELP, STAR_HELP
 from src.gui.views.video_workflow_task_panel_v2 import MAKE_BAR_STYLE, configure_make_bar_style
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
+from src.video.motion_intent import compose_prompt
 from src.video.motion_presets import NO_PRESET_LABEL, preset_labels
+from src.video.scene_prompt_clean import typed_video_words
 
 PHRASE_HELP = (
     "Words that describe the movement. A Movement chip fills this in; you can edit it, and the text that is sent "
@@ -252,6 +254,17 @@ class MotionIntentPanel(ttk.Frame):
 
     def set_composed(self, text: str) -> None:
         self.composed_var.set(f"Sends: {text}" if text else "")
+
+    def show_sent(self, typed: str, phrase: str, default: str | None) -> None:
+        """Show the sent prompt when it differs from the box: a default, a motion phrase or removed SDXL syntax."""
+
+        box, words = typed.strip(), typed_video_words(typed)
+        if default and not words:
+            self.set_composed(default)
+        elif phrase and not default:
+            self.set_composed(compose_prompt(words, phrase))
+        else:
+            self.set_composed(words if words != box else "")
 
 
 __all__ = ["MotionIntentPanel"]

@@ -225,6 +225,7 @@ from src.video.motion_source_plan import (
     LENGTH_FIT_DRIVER,
 )
 from src.video.recent_video_outputs import RecentVideoOutput
+from src.video.scene_prompt_clean import typed_video_words
 from src.video.seedvr2_upscale import upscale_warning
 from src.video.two_shot_plan import OfferedPairing, offered_pairings
 from src.video.workflow_catalog_wan_animate2 import cache_variant, continuation_workflow
@@ -1422,6 +1423,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         workflow_meta = self._workflow_map.get(self.workflow_var.get(), {})
         visible = dict(workflow_meta.get("form_visibility") or {})
         supported = (lambda key: bool(visible.get(key, True))) if visible else (lambda key: True)
+        read = typed_video_words if for_submission else str.strip  # the saved form keeps its text
         state: dict[str, Any] = {
             "workflow_id": self.workflow_var.get().strip(),
             "workflow_version": str(workflow_meta.get("workflow_version") or "").strip(),
@@ -1433,8 +1435,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             ]
             if supported("mid_anchors")
             else [],
-            "prompt": self.prompt_text.get("1.0", "end").strip(),
-            "negative_prompt": self.negative_prompt_text.get("1.0", "end").strip(),
+            "prompt": read(self.prompt_text.get("1.0", "end")),
+            "negative_prompt": read(self.negative_prompt_text.get("1.0", "end")),
             "camera_intent": {
                 "preset": self.camera_preset_var.get().strip()
                 if supported("camera_intent")
@@ -2889,16 +2891,13 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         """Preview of the prompt that is sent, whenever a motion phrase is added to it (D3)."""
 
         phrase = self.motion_intent_panel.phrase_var.get().strip()
-        prompt = self.prompt_text.get("1.0", "end").strip()
         default = {
             TASK_FOLLOW_CLIP: DEFAULT_DRIVER_PROMPT,
             TASK_BETWEEN: DEFAULT_BETWEEN_PROMPT,
         }.get(self._task)
-        if default:
-            self.motion_intent_panel.set_composed("" if prompt else default)
-            return
-        shown = phrase and self._task in (TASK_ANIMATE, TASK_CONTINUE)
-        self.motion_intent_panel.set_composed(compose_prompt(prompt, phrase) if shown else "")
+        composes = self._task in (TASK_ANIMATE, TASK_CONTINUE)
+        typed = self.prompt_text.get("1.0", "end")
+        self.motion_intent_panel.show_sent(typed, phrase if composes else "", default)
 
     def _motion_intent_record(self, phrase: str) -> dict[str, Any]:
         policy, frames = self._length_policy(), self._current_frames()
