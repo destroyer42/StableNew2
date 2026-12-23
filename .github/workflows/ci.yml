@@ -347,11 +347,14 @@ jobs:
         name: validation-plan
         path: ${{ runner.temp }}/validation-plan
 
+    # CI-CENSUS-XDIST, a trial: a pull request's selected tests run four at a time where they can
+    # (tools/ci/parallel_files.py says which), full runs one at a time. '1' instead of '4' switches it off. The trial's
+    # own pull request always gets a full run, so its branch is named here to measure one.
     - name: Run test shard ${{ matrix.shard }} of ${{ needs.required.outputs.test_shards }} (Xvfb)
       uses: GabrielBB/xvfb-action@86d97bde4a65fe9b290c0b3fb92c2c4ed0e5302d  # v1
       with:
         run: |
-          python tools/ci/census_shards.py run-shard --shards ${{ needs.required.outputs.test_shards }} --index ${{ matrix.shard }} --plan ${{ runner.temp }}/validation-plan/plan.json --out-dir census-shard-results
+          python tools/ci/census_shards.py run-shard --shards ${{ needs.required.outputs.test_shards }} --index ${{ matrix.shard }} --plan ${{ runner.temp }}/validation-plan/plan.json --out-dir census-shard-results --workers ${{ (needs.required.outputs.all_tests != 'true' || github.head_ref == 'claude/ci-parallel-tests') && '4' || '1' }}
 
     - name: Upload shard results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4

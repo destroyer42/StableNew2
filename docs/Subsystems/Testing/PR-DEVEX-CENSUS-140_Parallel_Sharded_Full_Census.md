@@ -18,6 +18,11 @@ weakened or consolidated; zero `src/` changes; `required`, affected-lane routing
 * **Local:** `python tools/ci/run_sharded_census.py [--workers 2]` uses the same partition with one pytest process per worker, each with its own `--basetemp`, cache, JUnit and log, then runs the same completeness gate.
   Each worker runs in its own isolated checkout (a detached worktree of HEAD plus the current uncommitted changes), mirroring one checkout per hosted shard. It never starts, stops or adopts an external runtime.
 
+* **Trial, four processes inside a pull request's shard (CI-CENSUS-XDIST):** `run-shard --workers N` runs the files that `tools/ci/parallel_files.py` calls free with `pytest-xdist` (`-n N --dist loadfile`), then the
+  others in one ordinary process, and merges both JUnit files into the shard's own. A file runs alone when it, or a test helper it imports, uses a Tk window, the single-instance lock, a raw or fixed port, a fixed temporary path, the
+  checkout's own files or this process's thread count. `verify` derives the two groups again and fails on a file in neither or both, a group without a result and a result outside its group. Timings are never refreshed from such
+  a run. Hosted CI passes 4 for a pull request's selected tests (`pr-tests`) and 1 for full runs; the one value in the shard step of `ci.yml` switches it off. The default is 1, which needs no `pytest-xdist`.
+
 ## Concurrency finding (one bounded repair)
 
 The first local run shared one working tree between workers. The operator-journey isolation guard watches the repository's real `state/` tree and failed ("protected data changed in state/:

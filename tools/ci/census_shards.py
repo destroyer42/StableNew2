@@ -20,7 +20,11 @@ Subcommands::
     prune-timings                                       drop manifest records whose test file no longer exists
 
 ``run-shard`` and ``verify`` take ``--skip-harness PLAN_JSON`` (TEST-OVERHAUL W1): the harness test files the
-validation plan lists are left out of the partition and reported as ``skipped_by_policy``.
+validation plan validation plan lists are left out of the partition and reported as ``skipped_by_policy``.
+
+``run-shard --workers N`` (CI-CENSUS-XDIST) runs a shard in two groups: the files ``parallel_files`` calls free with
+pytest-xdist in N processes, then the others in one ordinary process. With the default, 1, nothing is split and pytest-xdist is not
+used. ``verify`` derives the groups again and fails when a file is in neither or in both.
 """
 
 from __future__ import annotations
@@ -41,6 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import census_summary  # noqa: E402
 import census_weights  # noqa: E402
+import parallel_files  # noqa: E402
 import skip_ceiling  # noqa: E402
 from census_weights import Timings, TimingsError, normalize_path  # noqa: E402,F401
 from run_collection_gate import DEFAULT_COLLECTION_EXCLUDES  # noqa: E402
@@ -204,15 +209,18 @@ def run_shard(
     skip: Sequence[str] = (),
     only: Sequence[str] | None = None,
     nightly: Sequence[str] = (),
+    workers: int = 1,
 ) -> int:
     """Run ordinary pytest for one shard's whole files; always write xml, manifest and a result record.
 
     ``skip`` are the harness test files the validation plan leaves out: they are not partitioned, and every manifest
     lists all of them as ``skipped_by_policy``. ``only`` is a pull request's selection (``pr_selection``): exactly those
-    files are partitioned.
+    files are partitioned. ``workers`` above 1 runs the shard's free files in that many processes (``parallel_files``).
     """
 
     check_index(shard_count, index)
+    if workers < 1:
+        raise ValueError(f"--workers must be >= 1, got {workers}")
     out_dir.mkdir(parents=True, exist_ok=True)
     skipped = sorted(set(skip))
     left = sorted(set(nightly))
@@ -228,6 +236,9 @@ def run_shard(
     files = plan.shards[index]
     argsfile = out_dir / f"census-shard-{index}.args"
     argsfile.write_text("\n".join(files) + "\n", encoding="utf-8")
+    groups: dict[str, list[str]] = {}
+    if workers > 1:
+        groups = shard_groups(files, root)
     manifest = out_dir / f"census-shard-{index}.manifest.json"
     manifest.write_text(
         json.dumps(
@@ -242,6 +253,8 @@ def run_shard(
                 "skipped_by_policy": skipped,
                 "left_to_nightly": left,
                 "scope": "full" if only is None else "affected",
+                "workers": workers,
+                **({"groups": groups} if groups else {}),
             },
             indent=1,
         ),
@@ -249,17 +262,13 @@ def run_shard(
     )
     xml_path = out_dir / f"census-shard-{index}.xml"
     started = time.monotonic()
-    if files:
-        command = [
-            sys.executable,
-            "-m",
-            "pytest",
-            *pytest_args(),
-            f"--junitxml={xml_path}",
-            *extra_pytest_args,
-            f"@{argsfile}",
-        ]
-        returncode = subprocess.run(command, cwd=root, check=False).returncode
+    group_results: dict[str, dict[str, Any]] = {}
+    if files and groups:
+        returncode, group_results = _run_groups(
+            groups, index, out_dir, root=root, workers=workers, extra_pytest_args=extra_pytest_args
+        )
+    elif files:
+        returncode = _run_pytest(argsfile, xml_path, root, extra_pytest_args)
     else:
         # More shards than active files: an empty shard must run nothing. An empty @argsfile would make pytest fall
         # back to ``testpaths`` and execute the entire suite in this shard.
@@ -274,12 +283,96 @@ def run_shard(
                 "files": len(files),
                 "exit_code": returncode,
                 "pytest_wall_seconds": round(wall, 1),
+                **({"groups": group_results} if group_results else {}),
             },
             indent=1,
         ),
         encoding="utf-8",
     )
     return returncode
+
+
+def _run_pytest(argsfile: Path, xml_path: Path, root: Path, extra: Sequence[str]) -> int:
+    command = [
+        sys.executable,
+        "-m",
+        "pytest",
+        *pytest_args(),
+        f"--junitxml={xml_path}",
+        *extra,
+        f"@{argsfile}",
+    ]
+    return subprocess.run(command, cwd=root, check=False).returncode
+
+
+#: The two groups of a shard with workers, in the order they run.
+PARALLEL, ALONE = "parallel", "alone"
+NO_TESTS_COLLECTED = 5
+
+
+def shard_groups(files: Sequence[str], root: Path) -> dict[str, list[str]]:
+    free, alone = parallel_files.split(files, root)
+    return {PARALLEL: free, ALONE: list(alone)}
+
+
+def group_xml(out_dir: Path, index: int, group: str) -> Path:
+    return out_dir / f"census-shard-{index}.{group}.xml"
+
+
+def _run_groups(
+    groups: dict[str, list[str]],
+    index: int,
+    out_dir: Path,
+    *,
+    root: Path,
+    workers: int,
+    extra_pytest_args: Sequence[str],
+) -> tuple[int, dict[str, dict[str, Any]]]:
+    """Run both groups one after the other and merge their JUnit into the shard's own file.
+
+    The second group runs also when the first failed, as one process would have run every test. A group without a
+    JUnit file fails the shard whatever pytest returned.
+    """
+
+    results: dict[str, dict[str, Any]] = {}
+    for group, files in groups.items():
+        xml_path = group_xml(out_dir, index, group)
+        xml_path.unlink(
+            missing_ok=True
+        )  # an earlier attempt's result must not stand in for this one
+        if not files:
+            continue
+        argsfile = out_dir / f"census-shard-{index}.{group}.args"
+        argsfile.write_text("\n".join(files) + "\n", encoding="utf-8")
+        extra = list(extra_pytest_args)
+        if group == PARALLEL:
+            extra += ["-n", str(workers), "--dist", "loadfile"]
+        sys.stdout.write(f"shard {index}: {len(files)} files {group}\n")
+        sys.stdout.flush()
+        started = time.monotonic()
+        returncode = _run_pytest(argsfile, xml_path, root, extra)
+        if returncode in (0, NO_TESTS_COLLECTED) and not xml_path.is_file():
+            returncode = 1
+        results[group] = {
+            "files": len(files),
+            "exit_code": returncode,
+            "pytest_wall_seconds": round(time.monotonic() - started, 1),
+        }
+    written = [
+        group_xml(out_dir, index, g) for g in results if group_xml(out_dir, index, g).is_file()
+    ]
+    if written:
+        merge_junit(written, out_dir / f"census-shard-{index}.xml")
+    return combined_exit_code([r["exit_code"] for r in results.values()]), results
+
+
+def combined_exit_code(codes: Sequence[int]) -> int:
+    """What one process would have returned: the first failure, and "no tests" only when no group had a test."""
+
+    failed = [code for code in codes if code not in (0, NO_TESTS_COLLECTED)]
+    if failed:
+        return failed[0]
+    return 0 if 0 in codes else NO_TESTS_COLLECTED
 
 
 EMPTY_JUNIT = '<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" tests="0" time="0"/></testsuites>\n'
@@ -349,6 +442,41 @@ def merge_junit(xml_paths: Sequence[Path], out_path: Path) -> None:
 def junit_files(xml_path: Path) -> set[str]:
     summary = census_summary.summarize(xml_path, top=0)
     return {row["file"] for row in summary["by_file"]}
+
+
+def group_problems(
+    index: int, manifest: dict[str, Any], result: dict[str, Any], results_dir: Path, root: Path
+) -> list[str]:
+    """A shard with workers: every file in exactly one group, each group finished, and each result in its own group."""
+
+    groups = manifest.get("groups") or {}
+    if groups != shard_groups(manifest["files"], root):
+        return [f"shard {index}: its parallel and alone files differ from the split of this tree"]
+    problems: list[str] = []
+    ran = result.get("groups") or {}
+    cases = 0
+    for group, files in groups.items():
+        if not files:
+            continue
+        xml_path = group_xml(results_dir, index, group)
+        if group not in ran or not xml_path.is_file():
+            problems.append(f"shard {index}: the {group} group has no result")
+            continue
+        code = ran[group].get("exit_code")
+        if code not in (0, NO_TESTS_COLLECTED):
+            problems.append(f"shard {index}: pytest exited with {code} in the {group} group")
+        cases += _case_count(xml_path)
+        stray = sorted(junit_files(xml_path) - set(files))
+        if stray:
+            problems.append(f"shard {index}: the {group} group ran files outside it: {stray[:5]}")
+    merged = _case_count(results_dir / f"census-shard-{index}.xml")
+    if not problems and merged != cases:
+        problems.append(f"shard {index}: {cases} results in its groups, {merged} in its JUnit")
+    return problems
+
+
+def _case_count(xml_path: Path) -> int:
+    return sum(1 for _ in ET.parse(xml_path).getroot().iter("testcase"))
 
 
 def verify_results(
@@ -439,6 +567,8 @@ def verify_results(
             )
         if result.get("exit_code") != 0:
             problems.append(f"shard {index}: pytest exited with {result.get('exit_code')}")
+        if manifest.get("workers", 1) != 1:
+            problems += group_problems(index, manifest, result, results_dir, root)
         if manifest.get("skipped_by_policy", []) != skipped:
             problems.append(f"shard {index}: skipped_by_policy differs from the validation plan")
         if manifest.get("left_to_nightly", []) != left:
@@ -520,6 +650,18 @@ def render_aggregate(
                 f"| {result['index']} | {result['files']} | {result['exit_code']} | {result['pytest_wall_seconds']} "
                 f"| {result.get('predicted_seconds')} |"
             )
+        split = [r for r in evidence["shard_results"] if r.get("groups")]
+        if split:
+            lines += [
+                "",
+                "| shard | group | files | exit | pytest wall s |",
+                "|---:|---|---:|---:|---:|",
+            ]
+            lines += [
+                f"| {r['index']} | {name} | {g['files']} | {g['exit_code']} | {g['pytest_wall_seconds']} |"
+                for r in split
+                for name, g in r["groups"].items()
+            ]
         unmeasured = evidence.get("unmeasured_files") or []
         stale = evidence.get("stale_timing_records") or []
         lines += [
@@ -613,6 +755,10 @@ def refresh_timings(
             )
         if manifest.get("scope", "full") != "full":
             problems.append(f"shard {index}: ran a pull request's selection, not the whole census")
+        if manifest.get("workers", 1) != 1:
+            problems.append(
+                f"shard {index}: tests ran beside each other, which stretches their durations; use a run with one worker"
+            )
         if manifest.get("left_to_nightly"):
             problems.append(
                 f"shard {index}: tool tests were left_to_nightly; use a run of the whole census (nightly or manual)"
@@ -715,6 +861,12 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--shards", type=int, required=True)
     run.add_argument("--index", type=int, required=True)
     run.add_argument("--out-dir", type=Path, required=True)
+    run.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="processes for the files that may run beside others (parallel_files.py; needs pytest-xdist); 1: no split",
+    )
     run.add_argument("pytest_args", nargs="*", help="extra pytest arguments (after --)")
 
     verify = sub.add_parser("verify")
@@ -805,6 +957,7 @@ def _dispatch(args: argparse.Namespace) -> int:
             skip=skip_list(args.skip_harness),
             only=only,
             nightly=nightly_list(args.plan),
+            workers=args.workers,
         )
     if args.command == "simulate":
         sys.stdout.write(render_simulation(simulate(args.max_shards)))

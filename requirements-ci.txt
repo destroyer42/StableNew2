@@ -7,3 +7,7 @@
 # Keep the version equal to the runtime pin.
 
 opencv-python-headless==5.0.0.93
+
+# pytest-xdist runs part of a pull request's test shard in several processes (tools/ci/census_shards.py run-shard
+# --workers, a trial). Nothing on a developer machine needs it: the default is one process.
+pytest-xdist==3.9.0
