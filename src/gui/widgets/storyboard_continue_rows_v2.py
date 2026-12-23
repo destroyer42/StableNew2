@@ -106,6 +106,11 @@ class ContinueRowFields:
         self.seed_entry.configure(state="normal" if fixed else "disabled")
         self.seed_box.tooltip.text = SEED_TIPS[self.seed_mode]  # type: ignore[attr-defined]
 
+    def words(self) -> tuple[str, str]:
+        """The prompt and negative as the video model gets them (picture-prompt syntax removed)."""
+
+        return typed_video_words(self.prompt_var.get()), typed_video_words(self.negative_var.get())
+
     def widgets(self) -> tuple[tk.Widget, ...]:
         return (
             self.number_label,

@@ -50,7 +50,6 @@ from src.gui.widgets.storyboard_viewer_v2 import StoryboardViewerV2
 from src.services.ui_state_store import get_ui_state_store
 from src.utils.os_shell import reveal_in_file_manager
 from src.video.review_preview import prepare_review_preview
-from src.video.scene_prompt_clean import typed_video_words
 from src.video.sequence_plan import ROOT_PARENT
 from src.video.storyboard_cut import CutManifest
 from src.video.storyboard_frame_cache import FrameCache
@@ -863,10 +862,7 @@ class StoryboardTabFrameV2(ttk.Frame):
                 seed = SEED_RANDOM.lower()  # judged once, above
             motion, found = (None, []) if row.motion is None else row.motion.choice(number)
             problems.extend(found)
-            prompt, negative = map(
-                typed_video_words, (row.prompt_var.get(), row.negative_var.get())
-            )
-            rows.append(ContinueRow(prompt, negative, seed, motion))
+            rows.append(ContinueRow(*row.words(), seed, motion))
         return tuple(rows), problems
 
     def _set_target(self, node_id: str, handoff_index: int | None) -> None:
