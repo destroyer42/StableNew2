@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -24,6 +25,26 @@ _SETTING_FIELDS = ("sampler_name", "scheduler", "steps", "cfg_scale")
 _PATH = re.compile(r"(?:[A-Za-z]:)?[\\/][^\s'\"]*[\\/][^\s'\"]*")
 _MAX_ERROR = 140
 _TOP = 3
+#: Parts of a message that differ between two occurrences of one failure: ids, addresses and numbers.
+_VARYING = re.compile(
+    r"\b(?:0x[0-9a-f]+|(?=[0-9a-f-]*\d)[0-9a-f-]{8,}\b|\d+(?:\.\d+)?)", re.IGNORECASE
+)
+NO_MESSAGE = "(no message recorded)"
+
+
+@dataclass(frozen=True)
+class FailureGroup:
+    """Failures of one checkpoint with the same message once ids and numbers are ignored."""
+
+    #: The newest occurrence's cleaned message.
+    message: str
+    count: int
+    #: Days of the first and last occurrence that recorded a time ("" when none did).
+    first: str = ""
+    last: str = ""
+    #: Runs of the checkpoint that completed after the last occurrence; ``None`` when an occurrence has no time, so
+    #: "after the last one" cannot be told. It says what happened since, never that the cause was fixed.
+    completed_after: int | None = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +69,8 @@ class ModelRunSummary:
     settings: tuple[tuple[str, tuple[tuple[str, int], ...]], ...] = ()
     resolution: tuple[tuple[str, int], ...] = ()
     errors: tuple[tuple[str, int], ...] = ()
+    #: Every failure group, most recent first (``errors`` keeps only the most frequent exact messages).
+    failures: tuple[FailureGroup, ...] = ()
 
     @property
     def total(self) -> int:
@@ -96,6 +119,26 @@ class ModelRunSummary:
 
 
 @dataclass
+class _Failures:
+    message: str = ""
+    count: int = 0
+    undated: int = 0
+    first: datetime | None = None
+    last: datetime | None = None
+
+    def add(self, message: str, moment: datetime | None) -> None:
+        self.count += 1
+        if moment is None:
+            self.undated += 1
+            self.message = self.message or message
+            return
+        if self.last is None or moment > self.last:
+            self.last, self.message = moment, message
+        if self.first is None or moment < self.first:
+            self.first = moment
+
+
+@dataclass
 class _Tally:
     statuses: Counter[str] = field(default_factory=Counter)
     last_run: str = ""
@@ -104,6 +147,29 @@ class _Tally:
     )
     resolution: Counter[str] = field(default_factory=Counter)
     errors: Counter[str] = field(default_factory=Counter)
+    completed_at: list[datetime] = field(default_factory=list)
+    failures: dict[str, _Failures] = field(default_factory=dict)
+
+
+def _failure_groups(tally: _Tally) -> tuple[FailureGroup, ...]:
+    completed = sorted(tally.completed_at)
+    newest_first = sorted(
+        tally.failures.values(),
+        key=lambda group: (group.last.timestamp() if group.last else 0.0, group.count),
+        reverse=True,
+    )
+    return tuple(
+        FailureGroup(
+            message=group.message,
+            count=group.count,
+            first=group.first.date().isoformat() if group.first else "",
+            last=group.last.date().isoformat() if group.last else "",
+            completed_after=len(completed) - bisect_right(completed, group.last)
+            if group.last and not group.undated
+            else None,
+        )
+        for group in newest_first
+    )
 
 
 def _generation_stage(snapshot: Mapping[str, Any]) -> Mapping[str, Any] | None:
@@ -145,16 +211,28 @@ def clean_error(message: str | None) -> str:
     return text if len(text) <= _MAX_ERROR else text[: _MAX_ERROR - 1] + "…"
 
 
+def _moment(value: str | None) -> datetime | None:
+    """A stored time (ISO text or epoch seconds) in UTC; a time without a zone is taken as UTC."""
+    if not value:
+        return None
+    try:
+        found = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            return datetime.fromtimestamp(float(value), UTC)
+        except (TypeError, ValueError, OverflowError, OSError):
+            return None
+    return found.replace(tzinfo=UTC) if found.tzinfo is None else found.astimezone(UTC)
+
+
 def _day(value: str | None) -> str:
     if not value:
         return ""
     try:
         return datetime.fromisoformat(str(value).replace("Z", "+00:00")).date().isoformat()
     except ValueError:
-        try:
-            return datetime.fromtimestamp(float(value), UTC).date().isoformat()
-        except (TypeError, ValueError, OverflowError, OSError):
-            return ""
+        moment = _moment(value)
+        return moment.date().isoformat() if moment else ""
 
 
 def summarize_runs(
@@ -184,6 +262,8 @@ def summarize_runs(
         if day > tally.last_run:
             tally.last_run = day
         if status == "completed":
+            if moment := _moment(row.completed_at):
+                tally.completed_at.append(moment)
             for name in _SETTING_FIELDS:
                 value = stage.get(name)
                 if isinstance(value, bool) or value in (None, ""):
@@ -195,6 +275,9 @@ def summarize_runs(
                 tally.resolution[size] += 1
         elif status == "failed":
             message = clean_error(row.error_message)
+            shown = message or NO_MESSAGE
+            group = tally.failures.setdefault(_VARYING.sub("#", shown).casefold(), _Failures())
+            group.add(shown, _moment(row.completed_at or row.created_at))
             if message:
                 tally.errors[message] += 1
     return {
@@ -209,6 +292,7 @@ def summarize_runs(
             ),
             resolution=tuple(tally.resolution.most_common(_TOP)),
             errors=tuple(tally.errors.most_common(_TOP)),
+            failures=_failure_groups(tally),
         )
         for key, tally in tallies.items()
     }
