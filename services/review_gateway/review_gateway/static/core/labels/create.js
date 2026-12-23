@@ -5,6 +5,20 @@ export const create =
   {
     "none": "Nothing to run from here yet.",
     "row_ask": "Ask the AI for variations",
+    "face": {
+      "model": "Face model",
+      "missing": "{model}: missing {files}",
+      "about": "InstantID reads the picture twice: for the face, and for where the eyes, nose and mouth are. Both are added together.",
+      "weight": "Face strength",
+      "keypoints_weight": "Keypoints strength",
+      "keypoints_start": "Keypoints start (0 to 1)",
+      "keypoints_end": "Keypoints end (0 to 1)",
+      "range": "{name} must be between 0 and {max}.",
+      "order": "The keypoints must start before they end.",
+      "cfg_pc": "These settings were checked at CFG {cfg}. This run keeps the CFG the PC has unless you change it.",
+      "cfg_mine": "These settings were checked at CFG {cfg}. You set this run's CFG to {mine}.",
+      "cfg_use": "Use CFG {cfg} for the whole run"
+    },
     "own": {
       "line": "Own words for {model}",
       "positive": "Own prompt for {model}",

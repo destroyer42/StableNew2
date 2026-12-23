@@ -18,6 +18,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from src.assets.controlnet_identity import IDENTITY_MODALITIES
 from src.assets.controlnet_structure import (
     STATUS_NOT_SDXL,
     STATUS_SDXL,
@@ -156,6 +157,8 @@ def modality_label(modality: Any) -> str:
 
     if modality == "identity":
         return identity_unit.LABEL
+    if modality == "identity_keypoints":
+        return "Face keypoints (InstantID, same picture)"
     guide = _GUIDES.get(modality) if isinstance(modality, str) else None
     return guide.label if guide is not None else str(modality)
 
@@ -310,12 +313,43 @@ def _name_unit_kind(problem: str, raw: Any) -> str:
     return f"unit {position} ({kind}): " + problem[found.end() :]
 
 
+def _missing_picture(name: str, is_face: bool) -> str:
+    if is_face:
+        return f"face picture '{name}' is not in the face reference folder (kept in the pack)"
+    return f"reference map '{name}' is missing from models/OpenPose (kept in the pack)"
+
+
+def _model_blockers(modality: str, name: str, option: ControlNetModelOption) -> list[str]:
+    """Why an installed pose or structure model (``name`` as displayed) cannot be used for ``modality``."""
+
+    blockers: list[str] = []
+    known = MODEL_MODALITIES.get(name_key(option.name))
+    if option.evidence.status == STATUS_NOT_SDXL:
+        blockers.append(f"'{name}' is not an SDXL ControlNet ({option.evidence.detail})")
+    elif option.evidence.status != STATUS_SDXL:
+        blockers.append(
+            f"SDXL structure of '{name}' is unverified ({option.evidence.detail}); "
+            "admission requires positive SDXL evidence"
+        )
+    elif known is None:
+        blockers.append(
+            f"'{name}' is not a documented {modality_label(modality)} model; "
+            f"admission accepts: {', '.join(documented_models(modality))}"
+        )
+    elif known != modality:
+        blockers.append(
+            f"'{name}' is documented for {modality_label(known)}, not {modality_label(modality)}"
+        )
+    return blockers
+
+
 def describe_readiness(
     raw: Any,
     *,
     target: Any = None,
     library_identities: Collection[str] | None = None,
     library_error: str = "",
+    reference_identities: Collection[str] | None = None,
     models: Sequence[ControlNetModelOption] = (),
     resources_loaded: bool = False,
     legacy_present: bool = False,
@@ -323,7 +357,8 @@ def describe_readiness(
 ) -> ConditioningReadiness:
     """What the editor can say about the declaration. ``Cannot execute`` only for definite refusals.
 
-    ``shown`` maps a library/model name to what may be displayed (the redaction hook).
+    ``shown`` maps a library/model name to what may be displayed (the redaction hook). ``reference_identities`` are the
+    pictures of the identity reference folder, the only one a face unit's picture is read from.
     """
 
     if raw is None:
@@ -383,6 +418,7 @@ def describe_readiness(
             continue
         blockers: list[str] = []
         unconfirmed: list[str] = []
+        is_face = unit.modality in IDENTITY_MODALITIES
         if legacy_present:
             blockers.append(
                 "a legacy OpenPose declaration is also saved in this slot; Preview refuses both together"
@@ -391,11 +427,10 @@ def describe_readiness(
             unconfirmed.append("refresh resources to check local availability")
         elif library_error:
             unconfirmed.append("resource refresh failed: " + library_error)
-        elif library_identities is not None and unit.settings.asset not in library_identities:
-            blockers.append(
-                f"reference map '{shown(unit.settings.asset)}' is missing from models/OpenPose "
-                "(kept in the pack)"
-            )
+        else:
+            known_pictures = reference_identities if is_face else library_identities
+            if known_pictures is not None and unit.settings.asset not in known_pictures:
+                blockers.append(_missing_picture(shown(unit.settings.asset), is_face))
         model = unit.settings.model
         key = name_key(model)
         if not model:
@@ -411,28 +446,8 @@ def describe_readiness(
                     f"more than one installed weight is named '{shown(model)}'; admission refuses "
                     "an ambiguous model"
                 )
-            else:
-                option = installed[key]
-                known = MODEL_MODALITIES.get(key)
-                if option.evidence.status == STATUS_NOT_SDXL:
-                    blockers.append(
-                        f"'{shown(model)}' is not an SDXL ControlNet ({option.evidence.detail})"
-                    )
-                elif option.evidence.status != STATUS_SDXL:
-                    blockers.append(
-                        f"SDXL structure of '{shown(model)}' is unverified ({option.evidence.detail}); "
-                        "admission requires positive SDXL evidence"
-                    )
-                elif known is None:
-                    blockers.append(
-                        f"'{shown(model)}' is not a documented {modality_label(unit.modality)} model; "
-                        f"admission accepts: {', '.join(documented_models(unit.modality))}"
-                    )
-                elif known != unit.modality:
-                    blockers.append(
-                        f"'{shown(model)}' is documented for {modality_label(known)}, not "
-                        f"{modality_label(unit.modality)}"
-                    )
+            elif not is_face:  # a face model's name is pinned: ``parse_units`` admitted it, the run checks its bytes
+                blockers.extend(_model_blockers(unit.modality, shown(model), installed[key]))
         if target_blocker:
             blockers.append(target_blocker)
         if blockers:
@@ -459,6 +474,15 @@ def describe_readiness(
     return ConditioningReadiness(overall, tuple(results))
 
 
+def _part_of_run(settings: OpenPoseSelection) -> str:
+    """Which part of the steps a unit guides, said only when it is not all of them."""
+
+    start, end = settings.guidance_start, settings.guidance_end
+    if (start, end) == (DEFAULT_GUIDANCE_START, DEFAULT_GUIDANCE_END):
+        return ""
+    return f", guidance {start:g} to {end:g}"
+
+
 def ordered_summary(raw: Any, shown: Callable[[str], str] = str) -> str:
     """The ordered conditioning at a glance (names, no paths); empty when the declaration is not readable."""
 
@@ -470,7 +494,7 @@ def ordered_summary(raw: Any, shown: Callable[[str], str] = str) -> str:
         state = "" if settings.enabled else " [disabled: not sent]"
         lines.append(
             f"{index + 1}. {modality_label(unit.modality)}: {shown(settings.asset)}, "
-            f"model {shown(settings.model) or '(none)'}, strength {settings.weight:g}{state}"
+            f"model {shown(settings.model) or '(none)'}, strength {settings.weight:g}{_part_of_run(settings)}{state}"
         )
     return "\n".join(lines)
 
@@ -488,8 +512,8 @@ def accepts_new_unit(raw: Any) -> bool:
         and set(raw) == {"contract", "units"}
         and raw.get("contract") == CONTRACT
         and isinstance(raw.get("units"), list)
-        and len(raw["units"]) < MAX_UNITS
         and all(isinstance(unit, Mapping) for unit in raw["units"])
+        and len(identity_unit.unit_groups(raw["units"])) < MAX_UNITS  # an InstantID pair is one
     )
 
 

@@ -135,7 +135,7 @@ export function restorePack(id, digest, params) {
   const slots = {};
   for (const { row, name, values } of params.row_slots || []) slots[row] = { ...slots[row], [name]: values };
   const units = {};
-  for (const { row, kind, picture } of params.row_units || []) units[row] = { ...units[row], [kind]: picture };
+  for (const { row, kind, picture, ...rest } of params.row_units || []) units[row] = { ...units[row], [kind]: picture, ...rest };
   const state = { digest, rows: new Set(params.rows), edits: { ...params.row_edits }, values: { ...params.settings }, slots, units };
   choices.set(id, state);
 }
@@ -170,7 +170,7 @@ function editSheet(pack, row, state, redraw, askNow = false, reason = "") {
   });
   const changes = state.slots[row.index];
   const variations = variationFields({ pack, meta: metaOf(pack), row, changes, boxes });
-  const units = unitFields(row, state.units[row.index]);
+  const units = unitFields(row, state);
   const use = () => {
     const words = {};
     for (const name of Object.keys(NAMES)) {
@@ -185,9 +185,9 @@ function editSheet(pack, row, state, redraw, askNow = false, reason = "") {
       error.textContent = varied.error;
       return;
     }
-    const picked = units ? units.read() : {};
-    if (Object.keys(picked).length) state.units[row.index] = picked;
-    else delete state.units[row.index];
+    const wrong = units?.problem();
+    if (wrong) return void (error.textContent = wrong);
+    units?.keep();
     if (Object.keys(words).length) state.edits[row.index] = words;
     else delete state.edits[row.index];
     if (Object.keys(varied.slots).length) state.slots[row.index] = varied.slots;

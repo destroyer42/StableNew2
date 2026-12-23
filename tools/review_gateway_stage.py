@@ -659,6 +659,34 @@ def refpack_fixture() -> Section:
     return Section("refpack", body)
 
 
+def face_models_fixture() -> Section:
+    """INSTANTID-USE: the default face model, InstantID with its own numbers, and one with a file missing."""
+
+    def model(key: str, *missing: str, **extra: Any) -> dict[str, Any]:
+        label = identity_unit.model_label(key)
+        return {
+            "id": key,
+            "label": label,
+            "available": not missing,
+            "missing": [*missing],
+            **extra,
+        }
+
+    other = "ip-adapter-plus-face_sdxl_vit-h"
+    numbers = {
+        "weight": identity_unit.INSTANTID_WEIGHT,
+        "keypoints_weight": identity_unit.KEYPOINTS_WEIGHT,
+        "keypoints_start": identity_unit.KEYPOINTS_GUIDANCE_START,
+        "keypoints_end": identity_unit.KEYPOINTS_GUIDANCE_END,
+    }
+    models = [
+        model(identity_unit.DEFAULT_MODEL),
+        model(other, f"models/ControlNet/{other}.safetensors"),
+        model(identity_unit.INSTANTID_MODEL, values=numbers, cfg=identity_unit.INSTANTID_CFG),
+    ]
+    return Section("face_models", {"models": models})
+
+
 def recipes_fixture() -> Section:
     """PHONE-CONTROL P5: sample recipes (pictures for the fixtures' model, one from the desktop, and two clips), so
     More > Recipes, a rework form's Recipes and the clip lab's Recipes have something to show and fill."""
@@ -917,6 +945,10 @@ def seed(client: GatewayClient) -> int:
         "refpack", envelope(refpack_fixture(), datetime.now(UTC))
     ):
         print("published the pictures for a row's Face reference and Pose")
+    if {"catalog_sections", "face_models"} <= features and client.send_catalog_section(
+        "face_models", envelope(face_models_fixture(), datetime.now(UTC))
+    ):
+        print("published the face models")
     # PHONE-CONTROL P5: staging has no PC to save one, so a few sample recipes.
     if "catalog_sections" in features and client.send_catalog_section(
         "recipes", envelope(recipes_fixture(), datetime.now(UTC))

@@ -256,3 +256,36 @@ def test_the_verification_cache_is_the_only_state_between_runs(world, tmp_path) 
     assert entry.status is JobStatus.FAILED and "CLIP-ViT-H-14" in (entry.error_message or "")
     forge_identity_files.clear_verified_cache()
     _ = verify_frozen
+
+
+def test_the_pc_editors_instantid_choice_compiles_to_exactly_both_units(world, tk_root) -> None:
+    """INSTANTID-USE: what the PC units editor saves goes through the real compile unchanged."""
+
+    from src.conditioning import identity_unit as face
+    from src.gui.widgets.controlnet_units_panel import ControlNetUnitsPanel
+
+    harness, _install, _references = world
+    panel = ControlNetUnitsPanel(tk_root, runner=lambda work, done: done(work(), None), lazy=True)
+    try:
+        panel.add_unit("identity")
+        panel._on_map_picked("cast/me.png")
+        panel.variables["model"].set(face.INSTANTID_MODEL)
+        panel._edit()
+        declaration = panel.get_declaration()
+    finally:
+        panel.destroy()
+    njr = _build(harness, *declaration["units"])
+    frozen = FrozenControlNet.from_config(njr.config["controlnet_units"])
+    assert [(u.modality, u.image.asset) for u in frozen.units] == [
+        ("identity", "cast/me.png"),
+        ("identity_keypoints", "cast/me.png"),
+    ]
+    assert [
+        (u["model"], u["weight"], u["guidance_start"], u["guidance_end"])
+        for u in declaration["units"]
+    ] == [(IID_ADAPTER, 0.6, 0.0, 1.0), (IID_CONTROLNET, 0.7, 0.0, 0.6)]
+    compiled = thaw_json(njr.config["controlnet_units"])["units"]
+    for made, sent in zip(declaration["units"], compiled, strict=True):
+        text = json.dumps(sent)
+        assert f'"weight": {made["weight"]}' in text
+        assert f'"guidance_end": {made["guidance_end"]}' in text
