@@ -1,4 +1,4 @@
-"""CLI: ``python -m tools.qualification.ident_score --reference R.png --pictures A.png folder/ --out DIR``.
+"""CLI: ``python -m tools.ident_score --reference R.png --pictures A.png folder/ --out DIR``.
 
 Run it from the repository root with a Python that has onnxruntime and insightface (on the PC, the managed Forge venv).
 It writes ``report.json`` and ``sheet.png`` into ``--out``. CPU only; nothing is downloaded.
@@ -15,15 +15,15 @@ from PIL import Image
 
 from src.characters.dataset.faces import PICTURE_SUFFIXES
 from src.utils.atomic_io import atomic_write_json
-from tools.qualification.ident_score import models
-from tools.qualification.ident_score.score import (
+from tools.ident_score import models
+from tools.ident_score.score import (
     BUCKETS,
     Detector,
     Threshold,
     score_clip,
     score_images,
 )
-from tools.qualification.ident_score.sheet import write_sheet
+from tools.ident_score.sheet import write_sheet
 
 
 def parse_threshold(values: Sequence[str] | None) -> Threshold:

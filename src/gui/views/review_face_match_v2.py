@@ -34,7 +34,11 @@ class FaceMatchLine(ttk.Frame):
         self.text.grid(row=0, column=0, sticky="ew")
         self._on = tk.BooleanVar(self, value=False)
         self.switch = ttk.Checkbutton(
-            self, text=SWITCH_TEXT, variable=self._on, command=self._toggle
+            self,
+            text=SWITCH_TEXT,
+            variable=self._on,
+            command=self._toggle,
+            style="Dark.TCheckbutton",
         )
         self.switch.grid(row=0, column=1, sticky="e", padx=(8, 0))
         attach_tooltip(self.text, TIP)

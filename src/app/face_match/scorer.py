@@ -1,4 +1,4 @@
-"""Runs the one identity scorer there is (``tools.qualification.ident_score``) as a bounded child on the CPU.
+"""Runs the one identity scorer there is (``tools.ident_score``) as a bounded child on the CPU.
 
 It runs in the managed Forge's Python, which holds insightface; Forge itself is neither started nor asked. The tool checks
 its three model files by SHA-256 and never downloads. Its report and contact sheet go to a temporary folder that is deleted
@@ -104,7 +104,7 @@ class IdentScorer:
                 [
                     str(self._python()),
                     "-m",
-                    "tools.qualification.ident_score",
+                    "tools.ident_score",
                     "--reference",
                     *map(str, references),
                     *source,

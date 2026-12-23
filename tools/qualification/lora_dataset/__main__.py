@@ -18,9 +18,9 @@ from src.characters.dataset.export import export_dataset
 from src.characters.dataset.faces import BUCKETS
 from src.characters.dataset.plan import build_plan
 from src.utils.atomic_io import atomic_write_json
-from tools.qualification.ident_score import models
-from tools.qualification.ident_score.__main__ import parse_threshold
-from tools.qualification.ident_score.score import Detector, score_images
+from tools.ident_score import models
+from tools.ident_score.__main__ import parse_threshold
+from tools.ident_score.score import Detector, score_images
 
 
 def _read(path: Path) -> dict[str, Any]:

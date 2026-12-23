@@ -354,7 +354,7 @@ def test_the_scorer_runs_the_one_tool_on_the_cpu_and_leaves_nothing_behind(
     monkeypatch.setattr("src.utils.managed_process.run_bounded", run)
     made = IdentScorer(bench.root / "forge").score(bench.shown, (bench.reference,), lambda: False)
     assert made == FaceMatch(SCORED, 0.41)
-    assert "tools.qualification.ident_score" in seen["command"] and "--pictures" in seen["command"]
+    assert "tools.ident_score" in seen["command"] and "--pictures" in seen["command"]
     assert seen["below_normal"] and seen["cwd"] == ROOT and not seen["out"].exists()
 
 

@@ -3,8 +3,8 @@
 Not imported by the app. The model libraries are imported only when the real detector is loaded.
 """
 
-from tools.qualification.ident_score.models import ModelRefused, load_detector
-from tools.qualification.ident_score.score import (
+from tools.ident_score.models import ModelRefused, load_detector
+from tools.ident_score.score import (
     BUCKETS,
     Face,
     ReferenceRefused,

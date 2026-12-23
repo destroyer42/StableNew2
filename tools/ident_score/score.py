@@ -224,7 +224,7 @@ def _resolve(reference_set: ReferenceSet | Sequence[Picture], detector: Detector
 
 
 def _default_detector() -> Detector:
-    from tools.qualification.ident_score.models import load_detector
+    from tools.ident_score.models import load_detector
 
     return load_detector()
 

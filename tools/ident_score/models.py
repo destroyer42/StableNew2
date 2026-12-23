@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 
 from src.assets.controlnet_identity import IDENTITY_MODELS, ROOT_FORGE_INSIGHTFACE, PinnedFile
-from tools.qualification.ident_score.score import Detector, Face
+from tools.ident_score.score import Detector, Face
 
 #: insightface's data folder inside the managed Forge (it holds ``models/buffalo_l``).
 DEFAULT_DATA_DIR = (
