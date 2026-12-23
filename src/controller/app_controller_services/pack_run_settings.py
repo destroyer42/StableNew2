@@ -103,7 +103,14 @@ def capture_run_context(app: Any) -> RunContext:
     try:
         recipes = capture_recipe_context(app)
         values = getattr(app.generation_profiles, "values_at_choice", None)
-    except Exception:  # noqa: BLE001 - without the profile service a model still has the settings StableNew holds
+    except (
+        AttributeError,
+        KeyError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ):  # built-in settings still apply
         log.info("Saved recipes are unavailable for this pack run", exc_info=True)
         return RunContext()
     return RunContext(recipes, dict(values) if isinstance(values, Mapping) else None)
