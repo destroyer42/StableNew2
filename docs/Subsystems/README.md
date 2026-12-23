@@ -32,5 +32,5 @@ folders are historical evidence; where they disagree with the code or a living d
 - Phone review gateway: [`ReviewGateway/REVIEW_GATEWAY.md`](ReviewGateway/REVIEW_GATEWAY.md)
 - PromptPacks and prompting: [`PromptPacks/PROMPTPACKS_AND_PROMPTING.md`](PromptPacks/PROMPTPACKS_AND_PROMPTING.md)
 - Offline AI Assist: [`AiAssist/AI_ASSIST.md`](AiAssist/AI_ASSIST.md)
-- Testing and CI: [`Testing/TESTING_AND_CI.md`](Testing/TESTING_AND_CI.md)
+- Testing and CI: [`Testing/TESTING_AND_CI.md`](Testing/TESTING_AND_CI.md); hard cases for model tests: [`Testing/HARD_CASE_SET.md`](Testing/HARD_CASE_SET.md)
 - Status by area (from `STATUS.md`): [image](../status/image.md) [video](../status/video.md) [phone](../status/phone.md) [review](../status/review.md) [learning](../status/learning.md) [ai](../status/ai.md) [runtime](../status/runtime.md) [tooling](../status/tooling.md)
