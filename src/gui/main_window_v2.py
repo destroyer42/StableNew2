@@ -1761,7 +1761,7 @@ class MainWindowV2:
 
                 comfy_manager = get_global_comfy_process_manager()
                 if comfy_manager is not None and comfy_manager.owns_process:
-                    comfy_manager.stop()
+                    comfy_manager.stop(reason="app window closing")
             except Exception:
                 pass
 

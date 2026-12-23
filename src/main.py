@@ -97,7 +97,7 @@ def _emergency_comfy_cleanup() -> None:
     logger = logging.getLogger(__name__)
     try:
         logger.warning("EMERGENCY CLEANUP: Stopping ComfyUI via atexit handler")
-        if manager.stop(grace_seconds=1.0):
+        if manager.stop(grace_seconds=1.0, reason="app exit handler"):
             logger.warning("EMERGENCY CLEANUP: ComfyUI stopped")
         else:
             logger.error("EMERGENCY CLEANUP: Owned ComfyUI did not stop")

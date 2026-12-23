@@ -127,7 +127,7 @@ def release_owned_comfy(seconds: float) -> str:
     manager = get_global_comfy_process_manager()
     if manager is None or not manager.owns_process:
         return "unowned_or_absent"
-    if manager.stop(grace_seconds=min(seconds, 5.0)) is False or manager.is_running():
+    if manager.stop(grace_seconds=min(seconds, 5.0), reason="app closing") is False or manager.is_running():
         return "failed"
     return "released"
 

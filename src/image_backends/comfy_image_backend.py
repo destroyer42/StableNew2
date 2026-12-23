@@ -639,7 +639,8 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
                     "released": False,
                     "reason": "the held process is no longer the one StableNew owns",
                 }
-            return self._release_owned_runtime()
+            why = getattr(self._warm_hold, "releasing_reason", "unknown")
+            return self._release_owned_runtime(f"warm hold ended: {why}")
 
         held = self._warm_hold.hold(
             runtime=RUNTIME_COMFY,
@@ -940,7 +941,9 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
             )
         return base_url
 
-    def _release_owned_runtime(self) -> dict[str, Any]:
+    def _release_owned_runtime(
+        self, reason: str = "released by the image backend"
+    ) -> dict[str, Any]:
         """Stop the managed ComfyUI only when StableNew owns its process; report what happened. Never raises."""
 
         comfy_warm_reuse.forget()
@@ -960,7 +963,7 @@ class ComfyImageBackend(Ideogram46LegMixin, KleinComfyLegMixin):
         if not owned:
             return {**report, "ownership": "not_owned", "released": False}
         try:
-            manager.stop()
+            manager.stop(reason=reason)
             released = not bool(manager.is_running())
         except Exception as exc:  # noqa: BLE001 - report; never escalate to other processes
             return {**report, "ownership": "owned", "pid": pid, "released": False,

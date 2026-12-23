@@ -774,7 +774,8 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     "released": False,
                     "reason": "the held process is no longer the one StableNew owns",
                 }
-            return self._release_owned_runtime()
+            why = getattr(self._warm_hold, "releasing_reason", "unknown")
+            return self._release_owned_runtime(f"warm hold ended: {why}")
 
         held = self._warm_hold.hold(
             runtime=RUNTIME_COMFY, key=key, pid=pid, seconds=seconds, release=release_if_same_process
@@ -1420,7 +1421,9 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
         except ValueError as exc:
             raise ComfyStartupError(f"Workflow '{spec.workflow_id}': {exc}") from exc
 
-    def _release_owned_runtime(self) -> dict[str, Any]:
+    def _release_owned_runtime(
+        self, reason: str = "released by the video backend"
+    ) -> dict[str, Any]:
         """Stop the managed Comfy only when StableNew owns its process; report what happened.
 
         ``ComfyProcessManager.stop()`` is the only release authority.  A manager that does not own
@@ -1450,7 +1453,7 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 "released": False,
             }
         try:
-            manager.stop()
+            manager.stop(reason=reason)
             released = not bool(manager.is_running())
         except Exception as exc:  # noqa: BLE001 - report; never escalate to other processes
             return {

@@ -256,7 +256,7 @@ class FakeManager:
         self.running = self.healthy
         return self.healthy
 
-    def stop(self) -> None:
+    def stop(self, **_kwargs: object) -> None:
         self.stops += 1
         self.running = False
 
