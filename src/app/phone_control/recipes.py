@@ -42,12 +42,12 @@ from src.app.phone_control.plan import (
     ControlHandler,
     SectionSource,
 )
+from src.app.phone_control.recipe_item import picture_values as _picture
 from src.app.phone_control.sections_recipes import (
     CLIP_TARGETS,
     DESKTOP_TARGET,
     EDITOR_FEATURE,
     LABELS,
-    NEW_PICTURE_TARGETS,
     PROFILE_KEYS,
     PROFILE_TARGETS,
     forms_section,
@@ -78,7 +78,6 @@ from src.generation_profiles.recipe_order import (
 )
 from src.generation_profiles.store import ProfileStoreError, RecipeChanged, RecipeGone
 from src.generation_profiles.video_recipes import VideoRecipe
-from src.pipeline.image_engine_choice import reuse_for_new_picture
 
 log = logging.getLogger(__name__)
 
@@ -227,25 +226,6 @@ def _item_file(context: ControlContext, item: Any) -> Path:
     if current != context.ledger.file_digest(library_id, sha256):
         raise ActionRefused("source_changed")
     return path
-
-
-def _picture(context: ControlContext, path: Path, target: str) -> tuple[dict[str, Any], str, str]:
-    """What a picture was made with, for ``target``'s keys, its checkpoint and why that was not translated for ComfyUI.
-
-    The seed is the picture's own.
-    """
-
-    from src.app.review_gateway_settings import SETTINGS, recorded_values
-    from src.utils.reused_model import reused_model_and_vae
-
-    payload = context.host.gateway_recorded(path) if context.host is not None else {}
-    values = recorded_values(target if target in SETTINGS else "another_model", payload)
-    values.pop("seed", None)
-    model, _vae = reused_model_and_vae(payload)
-    model, note = str(model or ""), ""
-    if target in NEW_PICTURE_TARGETS:  # rework forms work on an existing picture and keep the name
-        model, note = reuse_for_new_picture(model, payload or {})
-    return values, model, note
 
 
 def _clip(context: ControlContext, path: Path) -> dict[str, Any]:
