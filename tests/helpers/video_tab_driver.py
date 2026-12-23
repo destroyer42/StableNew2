@@ -109,6 +109,7 @@ class VideoTabDriver:
     alignment_media_allowed = _Call("_alignment_media_allowed")
     apply_suggestions = _Call("_apply_suggestions")
     continue_rows = _Call("_continue_rows")
+    continue_to_picture = _Call("_continue_to_picture")
     fail = _Call("_fail")
     manage_recipes = _Call("_manage_recipes")
     on_browse_pose_video = _Call("_on_browse_pose_video")

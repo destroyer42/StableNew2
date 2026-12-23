@@ -215,7 +215,7 @@ def test_a_continued_clip_that_ends_on_a_picture_is_the_desktop_job(
     controller.rife_available = lambda: False
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
     tab.source_image_var.set(frame)
-    tab._continue_to_picture()
+    drive(tab).continue_to_picture()
     # The one difference kept: the phone also records the frame's digest as the clip's parent, which the PC leaves out.
     lineage = {"source_artifact_id": metadata["parent_artifact_id"]}
     tab.set_source_image_path(frame, lineage=lineage)
@@ -226,7 +226,9 @@ def test_a_continued_clip_that_ends_on_a_picture_is_the_desktop_job(
     tab.negative_prompt_text.delete("1.0", "end")
     tab.negative_prompt_text.insert("1.0", "blurry, watermark")  # the continued clip's own
     tab.seed_var.set("21")
-    tab._pins.pinned.discard("seed")  # a continuation always draws a new seed; here both drew 21
+    drive(tab).pins.pinned.discard(
+        "seed"
+    )  # a continuation always draws a new seed; here both drew 21
     drive(tab).submit()
     assert service.submitted, tab.status_var.get()
 
