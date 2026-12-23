@@ -222,7 +222,7 @@ def imported_names(path: Path, module: str, *, strict: bool = False) -> set[str]
         return set()  # the collection gate reports a file that does not parse
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _imports_of(path: Path, module: str, modified: int, size: int) -> frozenset[str]:
     """Each version of a file is parsed once a process: every selection reads all the tests again."""
 
