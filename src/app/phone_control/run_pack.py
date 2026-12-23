@@ -23,7 +23,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import PureWindowsPath
 from typing import Any
 
-from src.app.phone_control import pack_settings, refpack
+from src.app.phone_control import pack_settings, picture_loras, refpack
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.pack_variations import MAX_ROW_VARIATIONS, RowVariations, row_variations
 from src.app.phone_control.plan import (
@@ -537,6 +537,8 @@ class RunPackHandler(ControlHandler):
             raise ActionRefused(
                 "size_unsupported"
             )  # one phone admission takes at most this many jobs
+        slots_asked = request.params.get("row_slots")
+        picture_loras.check_run(pack, edits, slots_asked, SETTINGS_VERSION, records)
         before = _values(records[0])
         if values or stages or words or keep_face_lora is not None:
             if plain_record is None or slots[0] != 0:

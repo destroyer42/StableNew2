@@ -2658,3 +2658,15 @@ unanswered (`request_expired`). Caps: `upload_store.py`. Off until the PC publis
 id (8), size, code. **PC:** a thread fetches and checks; the applier files (`phone_uploads/`, Motion Library)
 and answers. Tests: `test_phone_uploads.py`, `test_phone_file_upload.py`. **Not built:** page. **Not verified:** phone,
 live.
+
+## 67. LoRAs for a picture from a list (PHONE-LORA-PICKER)
+
+A pack row's edit sheet and a picture's Edit prompt list the prompt's LoRAs (weight, Remove) and **Add a LoRA** with a
+search (`core/lorapicker.js`). The prompt box stays the one record: a pick is written as `<lora:name:weight>`, so no new
+parameter crosses. **PC** (`phone_control/picture_loras.py`): the `picture_loras` section gives each checkpoint what the
+PC picker's `menu_loras` lists, its note and the weight range (every 5 minutes, at most 60 KB, plain names only).
+`run_pack` and `prompt_edit` refuse an added or changed tag whose LoRA is gone or does not fit the job's checkpoint
+(`setting_invalid`, reason in `settings.hint`); tags already there are left alone, and an unreadable inventory refuses
+nothing. A pack run without a chosen checkpoint lists by the chosen model family, else asks for a checkpoint.
+Without the section no picker shows. **Needs a gateway redeploy, then the PC.** Tests: `test_phone_picture_loras.py`,
+`phone_e2e/test_lora_picker.py`. **Not verified:** a phone, live.

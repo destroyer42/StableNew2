@@ -99,6 +99,7 @@ SECTION_NAME = re.compile(
     r"|pack_fit"
     r"|pack_settings"
     r"|uploads"
+    r"|picture_loras"
 )
 #: The catalog sections the app reads when it opens.
 CONTROL_SECTIONS = (
@@ -186,5 +187,6 @@ FEATURES = (
     "pack_settings",
     "pc_runs",
     "phone_upload",
+    "picture_loras",
     "rating_thumbs",
 )

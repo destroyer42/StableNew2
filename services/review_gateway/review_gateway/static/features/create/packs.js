@@ -7,6 +7,7 @@ import { remember, settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet, show } from "../../core/dom.js";
 import { checkName, optionsLine, stepLine } from "../../core/flow.js";
 import { t } from "../../core/labels.js";
+import { loraPicker } from "../../core/lorapicker.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
 import { keptValues, modelLines, modelSettings } from "./packmodel.js";
@@ -200,7 +201,9 @@ function editSheet(pack, row, state, redraw, askNow = false) {
   sheet(
     el("h2", { text: `Row ${row.index}: words for this run` }),
     el("p", { class: "muted", text: "The pack file stays as it is." }),
-    ...fields,
+    fields[0],
+    loraPicker(boxes.positive, { id: state.values.model, family: chosenModel(fitBody()?.models || []) }),
+    ...fields.slice(1),
     keeps ? el("p", { class: "muted", text: `It keeps its ${keeps} as the pack has them.` }) : null,
     row.cut ? el("p", { class: "muted", text: "This row is too long to show whole; editing it replaces all of it." }) : null,
     variations?.node,

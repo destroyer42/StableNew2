@@ -297,6 +297,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "pack_settings",
             "pc_runs",
             "phone_upload",
+            "picture_loras",
             "rating_thumbs",
         ],
     }

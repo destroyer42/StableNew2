@@ -388,4 +388,5 @@ SECTION_NAME = re.compile(
     r"|pack_fit"
     r"|pack_settings"
     r"|uploads"
+    r"|picture_loras"
 )
