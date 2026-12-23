@@ -22,6 +22,12 @@ from src.image_backends import (
     build_default_image_backend_registry,
     resolve_image_backend_id,
 )
+from src.image_backends.comfy_ideogram46_edit import (
+    edit_source_from_njr,
+    runs_comfy_edit,
+    runs_ideogram46_edit,
+    verify_edit_source,
+)
 from src.image_backends.comfy_klein_edit import runs_klein_edit
 from src.image_backends.model_policy import resolve_model_policy
 from src.pipeline.njr_core_v26 import thaw_json
@@ -51,7 +57,7 @@ def require_image_plan(
         return ""
     options = thaw_json(getattr(njr, "backend_options", {}))
     backend_id = resolve_image_backend_id(options)
-    if not runs_klein_edit(options, image_stages):
+    if not runs_comfy_edit(options, image_stages):
         registry.validate_stage_chain(backend_id, image_stages)
     start_stage = getattr(njr, "start_stage", None)
     names = list(stage_names)
@@ -122,6 +128,13 @@ def _require_fixed_recipe(
 
     if runs_klein_edit(thaw_json(getattr(record, "backend_options", None) or {}), stage_names):
         validate_klein_comfy_njr(record, list(stage_names))
+        return
+    options = thaw_json(getattr(record, "backend_options", None) or {})
+    if runs_ideogram46_edit(options, stage_names):
+        # A picture that is gone or changed is refused here, not after a wait in the queue.
+        edit_profile = resolve_model_profile(options)
+        assert isinstance(edit_profile, Ideogram46Profile)
+        verify_edit_source(edit_source_from_njr(edit_profile, record))
         return
     if "txt2img" not in stage_names:
         return

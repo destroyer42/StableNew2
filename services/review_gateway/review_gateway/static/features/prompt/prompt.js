@@ -1,4 +1,5 @@
-// The prompt editor: the picture's full prompt and negative prompt with the settings under them, Regenerate or Rework.
+// The prompt editor: the picture's full prompt and negative prompt with the settings under them, Regenerate or Rework,
+// or an instruction for an Ideogram 4.6 edit of this exact picture.
 // The PC compiles and decides. The one request flow (core/flow.js) shows its summary with the prompt diff; only "Queue"
 // admits it.
 // With the PC away the same editor saves the request to wait. Everything from the server is put on screen as text.
@@ -16,13 +17,16 @@ import { ACTION, alreadyWaiting, keepPrompts, keptPrompts, queueLater } from "./
 
 // A PC that is there answers within seconds; after this long the phone offers not to wait for it.
 const OFFER_AFTER_MS = 10000;
-const MODES = { regenerate: "Regenerate", rework: "Rework this picture" };
+const MODES = { regenerate: "Regenerate", rework: "Rework this picture", edit: "Edit with Ideogram 4.6" };
 const ABOUT = {
   regenerate: "A fresh picture from the same settings and seed, with your prompt.",
   rework: "img2img of this picture with your prompt; it keeps the composition.",
+  edit: "Ideogram 4.6 changes this exact picture as you say.",
 };
 const LIMITS = { positive: 4000, negative: 2000 };
 const NAMES = { positive: "Prompt", negative: "Negative prompt" };
+// An edit takes an instruction, not the picture's prompt: neither box's words belong in the other.
+const crosses = (from, to) => (from === "edit") !== (to === "edit");
 const OWN = new Set(["mode", "positive", "negative"]); // drawn by this editor, not by the settings form
 
 const button = (text, onclick, primary = false) =>
@@ -52,33 +56,38 @@ function answered(item, answer) {
     editable: negative.editable !== false,
     cut: Boolean(positive.cut || negative.cut),
     form: without(set),
+    hint: set.hint || "",
     resolved: answer.receipt.action_summary && answer.receipt.action_summary.settings_resolved,
   };
-  keepPrompts(item, found);
+  if (found.mode !== "edit") keepPrompts(item, found);
   return { ...found, words: { ...found.base }, values: {} };
 }
 
 // The PC is away: what was last read from it, or empty boxes that keep the picture's own.
 function offline(item, from = {}) {
-  const sets = { regenerate: without(settingsFor(ACTION)), rework: without(settingsFor(`${ACTION}_rework`)) };
+  const sets = { regenerate: without(settingsFor(ACTION)), rework: without(settingsFor(`${ACTION}_rework`)), edit: without(settingsFor(`${ACTION}_edit`)) };
   if (!sets.regenerate || !sets.rework) {
     return say("Edit prompt", "The PC is away, and it has not offered prompt editing to this phone yet.");
   }
   const kept = keptPrompts(item);
-  const base = kept ? kept.base : { positive: "", negative: "" };
-  const mode = from.mode || "regenerate";
+  const mode = sets[from.mode] ? from.mode : "regenerate";
+  const edit = mode === "edit";
+  const base = kept && !edit ? kept.base : { positive: "", negative: "" };
   editor({
     item,
     away: true,
     mode,
-    modes: Object.keys(MODES),
-    note: kept
+    modes: Object.keys(MODES).filter((name) => sets[name]), // a PC from before the edit has no form for it
+    note: edit
+      ? "The PC is away. It checks the picture when it is back."
+      : kept
       ? "The PC is away. This is the prompt as last read from it."
       : "The PC is away, so this picture's prompt is not on this phone. Type a whole new one, or leave a box empty to keep the picture's own.",
     base,
     editable: kept ? kept.editable : true,
     cut: false,
     form: sets[mode],
+    hint: sets[mode].hint || "",
     resolved: null,
     words: from.words || { ...base },
     values: from.values || {},
@@ -92,7 +101,7 @@ function changes(state) {
     if (state.words[name] !== state.base[name]) settings[name] = state.words[name];
   }
   // Away, "Regenerate" left as it is lets the PC rework a picture that cannot be regenerated.
-  if (!state.away || state.mode === "rework") settings.mode = state.mode;
+  if (!state.away || state.mode !== "regenerate") settings.mode = state.mode;
   return settings;
 }
 
@@ -119,7 +128,7 @@ function field(state, name) {
   if (name === "negative" && !state.editable) input.disabled = true;
   input.addEventListener("input", () => (state.words[name] = input.value));
   return el("label", { class: "prompt-field" }, [
-    el("span", { text: NAMES[name] }),
+    el("span", { text: state.mode === "edit" ? "What to change" : NAMES[name] }),
     input,
     name === "negative" && !state.editable ? el("span", { class: "muted", text: "This model takes none." }) : null,
   ]);
@@ -133,6 +142,7 @@ function modeButtons(state, switchTo) {
       el("button", {
         type: "button",
         text: MODES[mode],
+        "data-hook": `prompt.mode-${mode}`,
         "aria-pressed": String(mode === state.mode),
         onclick: () => mode !== state.mode && switchTo(mode),
       }),
@@ -147,7 +157,7 @@ function editor(state) {
     context: {
       item: state.item,
       action: ACTION,
-      for: state.mode === "rework" ? `${ACTION}_rework` : ACTION,
+      for: state.mode === "regenerate" ? ACTION : `${ACTION}_${state.mode}`,
       prompts: () => editedPrompts(state),
     },
   });
@@ -156,6 +166,10 @@ function editor(state) {
   const read = () => {
     if (adjust) state.values = adjust.read();
     state.recipe = adjust ? adjust.recipe() : null; // PHONE-CONTROL P5: named for provenance
+    if (state.mode === "edit" && state.words.positive.trim() === "") {
+      error.textContent = "Say what to change.";
+      return null;
+    }
     if (state.words.positive.trim() === "" && state.base.positive !== "") {
       error.textContent = "The prompt cannot be empty.";
       return null;
@@ -171,15 +185,17 @@ function editor(state) {
   };
   // The other mode has its own settings, and may start from another recorded prompt: edited words are kept.
   const switchTo = (mode) => {
-    const edited = Object.keys(NAMES).filter((name) => state.words[name] !== state.base[name]);
+    const kept = crosses(state.mode, mode) ? [] : Object.keys(NAMES);
+    const edited = kept.filter((name) => state.words[name] !== state.base[name]);
     const words = Object.fromEntries(edited.map((name) => [name, state.words[name]]));
-    if (state.away) return offline(state.item, { mode, words: state.words });
+    if (state.away) return offline(state.item, { mode, words: kept.length ? state.words : undefined });
     ask(state, { settings: { mode } }, "Asking the PC…", (answer) => {
       const next = answered(state.item, answer);
       if (!next) return refused(state, answer);
       editor({ ...next, words: { ...next.words, ...words } });
     });
   };
+  const edit = state.mode === "edit";
   const positive = field(state, "positive");
   sheet(
     heading(),
@@ -187,9 +203,10 @@ function editor(state) {
     state.note ? el("p", { class: "muted", text: state.note }) : null,
     modeButtons(state, switchTo),
     el("p", { class: "muted", text: ABOUT[state.mode] }),
+    edit && state.hint ? el("p", { class: "muted", "data-hook": "prompt.hint", text: state.hint }) : null,
     positive,
-    loraPicker(positive.querySelector("textarea"), { name: state.item.info?.model_name || state.item.display?.model || "" }),
-    field(state, "negative"),
+    edit ? null : loraPicker(positive.querySelector("textarea"), { name: state.item.info?.model_name || state.item.display?.model || "" }),
+    edit ? null : field(state, "negative"),
     state.cut ? el("p", { class: "muted", text: "A prompt is too long to show whole; editing it replaces all of it." }) : null,
     adjust && adjust.node,
     alreadyWaiting(state.item) ? el("p", { text: "An edit of this picture is already waiting." }) : null,
@@ -213,7 +230,7 @@ async function ask(state, params, waiting, done) {
       if (!alive()) return;
       const leave = async () => {
         await api(`/api/actions/${recordId}/cancel`, {}).catch(() => null); // a prepare admits nothing
-        offline(state.item, { words: state.words });
+        offline(state.item, { words: state.words, mode: state.mode });
       };
       node.querySelector(".sheet-actions").append(button("Edit it for later", leave, true));
     }, OFFER_AFTER_MS);

@@ -572,7 +572,7 @@ def _size_list(sizes: tuple[tuple[int, int], ...]) -> str:
 
 
 def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
-    """Ideogram 4.6 dev int8 on the managed Comfy backend (IMG-IDEOGRAM46): txt2img only, fixed sampling."""
+    """Ideogram 4.6 dev int8 on the managed Comfy backend (IMG-IDEOGRAM46): txt2img (v3: one edit), fixed sampling."""
 
     fixed = ControlMode.FIXED
     return ModelPolicy(
@@ -583,7 +583,7 @@ def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
         allowed_backends=(profile.backend_id,),
         required_backend=profile.backend_id,
         profile_ref=profile.reference(),
-        stages=(STAGE_TXT2IMG,),
+        stages=(STAGE_IMG2IMG if profile.edits else STAGE_TXT2IMG,),
         modes=profile.modes,
         controls=_controls(
             sampler=ControlPolicy(fixed, profile.sampler),
@@ -591,7 +591,8 @@ def _ideogram46_policy(profile: Ideogram46Profile) -> ModelPolicy:
             steps=ControlPolicy(fixed, profile.steps),
             cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
             vae=ControlPolicy(fixed, ""),
-            geometry=_size_control(profile),
+            # An edit has the size of its picture, whose limits are checked when the picture is frozen.
+            **({} if profile.edits else {"geometry": _size_control(profile)}),
         ),
         features=_features(
             _UNSUPPORTED,

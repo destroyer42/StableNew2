@@ -60,6 +60,7 @@ from src.gui.views.review_last_decision_v2 import (
 )
 from src.gui.views.review_provenance_v2 import ProvenanceArea
 from src.gui.views.review_set_picker import ReviewSetPicker
+from src.gui.views.review_single_edit_v2 import SingleEditChoice
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.flow_row_v2 import FlowRow
@@ -140,7 +141,7 @@ _ALT_MASK = (
 )
 
 
-class ReviewTabFrame(ttk.Frame):
+class ReviewTabFrame(SingleEditChoice, ttk.Frame):
     """MVP tab for reviewing existing images and reprocessing with prompt edits."""
 
     def __init__(
@@ -164,6 +165,7 @@ class ReviewTabFrame(ttk.Frame):
         self.stage_adetailer_var = tk.BooleanVar(value=True)
         self.stage_upscale_var = tk.BooleanVar(value=False)
         self.klein_edit_var = tk.BooleanVar(value=False)
+        self.ideogram46_edit_var = tk.BooleanVar(value=False)
         self._klein_snapshot: dict[str, Any] | None = None
         self.prompt_mode_var = tk.StringVar(value="append")
         self.negative_mode_var = tk.StringVar(value="append")
@@ -305,6 +307,8 @@ class ReviewTabFrame(ttk.Frame):
         self.stage_upscale_var.trace_add("write", lambda *_: self._refresh_effective_settings())
         self.klein_edit_var.trace_add("write", lambda *_: self._on_klein_edit_toggled())
         self.klein_edit_var.trace_add("write", lambda *_: self._refresh_effective_settings())
+        self.ideogram46_edit_var.trace_add("write", lambda *_: self._on_ideogram46_edit_toggled())
+        self.ideogram46_edit_var.trace_add("write", lambda *_: self._refresh_effective_settings())
         self.prompt_text.bind("<KeyRelease>", lambda _e: self._on_prompt_edited())
         self.negative_text.bind("<KeyRelease>", lambda _e: self._on_prompt_edited())
         self._set_readonly_text(self.current_prompt_text, "")
@@ -1185,22 +1189,9 @@ class ReviewTabFrame(ttk.Frame):
             "Opt-in local helpers: click an object to suggest a mask, or get a caption suggestion. "
             "Suggestions only; nothing is edited or queued until you accept and review it.",
         )
-        klein_check = ttk.Checkbutton(
-            run_box,
-            text="FLUX.2 Klein single-reference edit (Forge)",
-            variable=self.klein_edit_var,
-            style="Dark.TCheckbutton",
-        )
-        klein_check.grid(row=6, column=0, sticky="w", pady=(6, 0))
-        attach_tooltip(
-            klein_check,
-            "Edit exactly one selected image with FLUX.2 Klein 4B FP8 (img2img only, fixed Euler/Beta/"
-            "4 steps/CFG 1.0; the 768x1024 and 1024x1024 sizes are qualified). Requires the Forge "
-            "backend. Describe the desired edit in the prompt box; it replaces the prompt.",
-        )
-        self.klein_check = klein_check
+        self._build_single_edit_checks(run_box)
         single_note = ttk.Label(run_box, textvariable=self._single_note_var, style="Dark.TLabel")
-        single_note.grid(row=7, column=0, sticky="ew", pady=(6, 0))
+        single_note.grid(row=8, column=0, sticky="ew", pady=(6, 0))
         bind_wraplength(single_note)
         self.rework_button = ttk.Button(
             run_box,
@@ -1208,14 +1199,14 @@ class ReviewTabFrame(ttk.Frame):
             style="Primary.TButton",
             command=self._start_rework,
         )
-        self.rework_button.grid(row=8, column=0, sticky="ew", pady=(8, 0))
+        self.rework_button.grid(row=9, column=0, sticky="ew", pady=(8, 0))
         self._rework_tooltip = attach_tooltip(
             self.rework_button,
             "Preview the marked images with the checked stages and prompt edits, then queue them through the "
             "existing Review path. Nothing is queued until you confirm the preview.",
         )
         reason = ttk.Label(run_box, textvariable=self._rework_reason_var, style="Dark.TLabel")
-        reason.grid(row=9, column=0, sticky="ew", pady=(4, 0))
+        reason.grid(row=10, column=0, sticky="ew", pady=(4, 0))
         bind_wraplength(reason)
         rework.grid_remove()
 
@@ -2843,6 +2834,7 @@ class ReviewTabFrame(ttk.Frame):
             self.smart_review_button,
             self.inspect_improve_button,
             self.klein_check,
+            self.ideogram46_check,
         ):
             widget.configure(state="normal" if single.enabled else "disabled")
         self._single_note_var.set("" if single.enabled else single.reason)
@@ -3489,8 +3481,12 @@ class ReviewTabFrame(ttk.Frame):
         if self._active_handoff is not None:
             direct_queue_preview = self._active_handoff.direct_queue_preview
         try:
-            readiness = self._workflow_adapter.assess_readiness(
-                preview, single_reference_edit=bool(self.klein_edit_var.get())
+            readiness = (
+                self._workflow_adapter.assess_ideogram46_edit()
+                if self.ideogram46_edit_var.get()
+                else self._workflow_adapter.assess_readiness(
+                    preview, single_reference_edit=bool(self.klein_edit_var.get())
+                )
             )
         except Exception:  # advisory only; the admission boundary still validates
             readiness = None
@@ -3567,54 +3563,11 @@ class ReviewTabFrame(ttk.Frame):
         self._negative_prev_mode = self.negative_mode_var.get() or "append"
         self._sync_edit_box_to_mode("negative")
 
-    def _on_klein_edit_toggled(self) -> None:
-        if self.klein_edit_var.get():
-            if self._klein_snapshot is not None:
-                return  # a repeated callback while Klein stays checked never overwrites the snapshot
-            self._prompt_mode_edits[self._prompt_prev_mode] = self._get_text(self.prompt_text)
-            self._negative_mode_edits[self._negative_prev_mode] = self._get_text(self.negative_text)
-            self._klein_snapshot = {
-                "img2img": self.stage_img2img_var.get(),
-                "adetailer": self.stage_adetailer_var.get(),
-                "upscale": self.stage_upscale_var.get(),
-                "prompt_mode": self.prompt_mode_var.get(),
-                "negative_mode": self.negative_mode_var.get(),
-                "batch_size": self.batch_size_var.get(),
-                "prompt_edits": dict(self._prompt_mode_edits),
-                "negative_edits": dict(self._negative_mode_edits),
-            }
-            self.stage_img2img_var.set(True)
-            self.stage_adetailer_var.set(False)
-            self.stage_upscale_var.set(False)
-            self.prompt_mode_var.set("replace")
-            self.negative_mode_var.set("replace")
-            self.batch_size_var.set(1)
-            return
-        snapshot, self._klein_snapshot = (
-            self._klein_snapshot,
-            None,
-        )  # transient: cleared once restored
-        if snapshot is None:
-            return
-        self.stage_img2img_var.set(snapshot["img2img"])
-        self.stage_adetailer_var.set(snapshot["adetailer"])
-        self.stage_upscale_var.set(snapshot["upscale"])
-        self.prompt_mode_var.set(snapshot["prompt_mode"])
-        self.negative_mode_var.set(snapshot["negative_mode"])
-        self.batch_size_var.set(snapshot["batch_size"])
-        # The Klein session's own typing must not leak into the ordinary per-mode edits.
-        self._prompt_mode_edits = dict(snapshot["prompt_edits"])
-        self._negative_mode_edits = dict(snapshot["negative_edits"])
-        self._prompt_prev_mode = snapshot["prompt_mode"] or "append"
-        self._negative_prev_mode = snapshot["negative_mode"] or "append"
-        self._sync_edit_box_to_mode("prompt")
-        self._sync_edit_box_to_mode("negative")
-
     def _reprocess(self, *, targets: list[Path]) -> None:
         """Preview and queue ``targets`` through the existing Review path (the one Preview dialog and Queue)."""
 
-        klein_edit = bool(self.klein_edit_var.get())
-        stages = ["img2img"] if klein_edit else self._selected_stages()
+        single_edit = self._single_edit()
+        stages = ["img2img"] if single_edit else self._selected_stages()
         if not stages:
             messagebox.showwarning("No stages", "Select at least one stage.")
             return
@@ -3630,16 +3583,10 @@ class ReviewTabFrame(ttk.Frame):
         prompt_delta = self.prompt_text.get("1.0", tk.END).strip()
         negative_delta = self.negative_text.get("1.0", tk.END).strip()
         batch_size = max(1, int(self.batch_size_var.get() or 1))
-        if klein_edit:
-            if len(targets) != 1:
-                messagebox.showwarning(
-                    "Klein edit",
-                    "FLUX.2 Klein single-reference edit needs exactly one selected image "
-                    "(multi-reference is not supported).",
-                )
-                return
-            if not prompt_delta:
-                messagebox.showwarning("Klein edit", "Describe the desired edit in the prompt box.")
+        if single_edit:
+            problem = single_edit.problem(len(targets), prompt_delta)
+            if problem:
+                messagebox.showwarning(single_edit.title, problem)
                 return
             negative_delta, batch_size = "", 1
 
@@ -3651,16 +3598,16 @@ class ReviewTabFrame(ttk.Frame):
                 source_map = dict(
                     getattr(self._active_handoff, "source_metadata_by_path", {}) or {}
                 )
-                if klein_edit:
-                    source_map = self._workflow_adapter.with_klein_edit_request(source_map, targets)
+                if single_edit:
+                    source_map = single_edit.mark(source_map, targets)
                 request = {
                     "image_paths": [str(p) for p in targets],
                     "stages": stages,
                     "prompt_delta": prompt_delta,
                     "negative_prompt_delta": negative_delta,
-                    "prompt_mode": "replace" if klein_edit else self.prompt_mode_var.get(),
+                    "prompt_mode": "replace" if single_edit else self.prompt_mode_var.get(),
                     "negative_prompt_mode": "replace"
-                    if klein_edit
+                    if single_edit
                     else self.negative_mode_var.get(),
                     "batch_size": batch_size,
                     "source_metadata_by_image": source_map,
@@ -3706,17 +3653,15 @@ class ReviewTabFrame(ttk.Frame):
                             )
                             if isinstance(source_metadata, dict):
                                 source_metadata_by_image[str(target)] = source_metadata
-                if klein_edit:
-                    source_metadata_by_image = self._workflow_adapter.with_klein_edit_request(
-                        source_metadata_by_image, targets
-                    )
+                if single_edit:
+                    source_metadata_by_image = single_edit.mark(source_metadata_by_image, targets)
                 submitted = handler(
                     image_paths=[str(p) for p in targets],
                     stages=stages,
                     prompt_delta=prompt_delta,
                     negative_prompt_delta=negative_delta,
-                    prompt_mode="replace" if klein_edit else self.prompt_mode_var.get(),
-                    negative_prompt_mode="replace" if klein_edit else self.negative_mode_var.get(),
+                    prompt_mode="replace" if single_edit else self.prompt_mode_var.get(),
+                    negative_prompt_mode="replace" if single_edit else self.negative_mode_var.get(),
                     batch_size=batch_size,
                     source_metadata_by_image=source_metadata_by_image,
                 )

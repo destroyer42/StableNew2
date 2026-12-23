@@ -39,7 +39,15 @@ Until then 4.6 is not offered and a job that names it is refused with "Model mis
 6. A 4.0 job still runs and is unchanged.
 Then set `QUALIFICATION_STATUS` to the real result in a new profile version (never edit v1).
 
+## Picture editing (IMG-IDEOGRAM46-EDIT)
+- Profile v3 has the one mode `single_reference_edit`; v2 stays the version a model name gets, so text-to-image is unchanged.
+- Review has a check box beside Klein's; the phone has a third way in Edit prompt. One picture, one job, frozen by name, SHA-256
+  and size. Sides 256 to 1536 pixels and at most 1.18 megapixels; a missing, changed or too large picture is refused before the queue.
+- The instruction always goes through the prompt writer with the picture attached, as in the trial's edits.
+- The Snapback node (it puts unchanged parts of the source back) is used only when ComfyUI lists it; the manifest says `snapback`
+  true or false. With it the output has the source's size, without it each side is rounded down to a multiple of 32.
+
 ## Left over
-- Picture editing: IMG-IDEOGRAM46-EDIT (`modes` is the hook; the trial's `edit` graph is in `qual/reports/ideogram-46/trial.py`).
-- LoRA for 4.6: not checked whether Ideogram 4 LoRAs load on 4.6; `max_loras` is 0.
+- GPU check of the picture edit (below): one edit with Snapback on. The trial's edits were all 1024x1024.
+- LoRA for 4.6 (v2 has one slot): a GPU picture with an Ideogram 4 LoRA beside the same seed without it is still to be made.
 - Sizes beyond the four tried (a `SizeRange` in a later version).

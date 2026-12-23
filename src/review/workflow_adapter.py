@@ -7,9 +7,14 @@ from pathlib import Path
 from typing import Any
 
 from src.curation.curation_manifest import build_serialized_curation_source_metadata
+from src.image_backends.comfy_ideogram46_edit import (
+    EDIT_LIMITS_TEXT,
+    IDEOGRAM46_EDIT_METADATA_KEY,
+)
+from src.image_backends.comfy_ideogram46_profile import IDEOGRAM46_EDIT_PROFILE
 from src.image_backends.forge_klein_profile import KLEIN_EDIT_METADATA_KEY, latest_klein_profile
 from src.image_backends.image_backend_types import configured_image_backend_id
-from src.image_backends.model_policy import resolve_model_policy
+from src.image_backends.model_policy import policy_for_profile, resolve_model_policy
 from src.image_backends.operation_compatibility import (
     OperationAssessment,
     OperationRequest,
@@ -50,6 +55,9 @@ class ReviewWorkspaceHandoff:
 
 class ReviewWorkflowAdapter:
     """Pure logic adapter that can be reused across GUI hosts."""
+
+    #: The sizes an Ideogram 4.6 edit takes, for the tooltip that offers it.
+    IDEOGRAM46_EDIT_LIMITS = EDIT_LIMITS_TEXT
 
     _STAGED_TARGET_TO_FLAGS: dict[str, tuple[bool, bool, bool]] = {
         "refine": (True, False, False),
@@ -367,6 +375,34 @@ class ReviewWorkflowAdapter:
             existing = (source_metadata_by_image or {}).get(str(target)) or {}
             marked[str(target)] = {**existing, KLEIN_EDIT_METADATA_KEY: True}
         return marked
+
+    @staticmethod
+    def with_ideogram46_edit_request(
+        source_metadata_by_image: dict[str, dict[str, Any]] | None,
+        targets: list[Path],
+    ) -> dict[str, dict[str, Any]]:
+        """Mark each target as an explicit Ideogram 4.6 edit of one picture (never inferred)."""
+
+        marked: dict[str, dict[str, Any]] = {}
+        for target in targets:
+            existing = (source_metadata_by_image or {}).get(str(target)) or {}
+            marked[str(target)] = {**existing, IDEOGRAM46_EDIT_METADATA_KEY: True}
+        return marked
+
+    @staticmethod
+    def assess_ideogram46_edit() -> OperationAssessment:
+        """Read-only readiness of an Ideogram 4.6 edit: its profile and engine are frozen, whatever the source used."""
+
+        profile = IDEOGRAM46_EDIT_PROFILE
+        return assess_operation(
+            policy_for_profile(profile),
+            OperationRequest(
+                stages=("img2img",),
+                backend_id=profile.backend_id,
+                input_image_count=1,
+                single_reference_edit=True,
+            ),
+        )
 
     @staticmethod
     def assess_readiness(
