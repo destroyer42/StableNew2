@@ -131,7 +131,7 @@
           "$ref": "#/$defs/assist_ref"
         },
         "row_units": {
-          "description": "REFPACK-PHONE, this run only: a Face reference or pose picture laid before a row's own units. picture is the library picture's SHA-256 as the refpack section lists it; never a path. Sent only to a gateway with the row_units feature.",
+          "description": "REFPACK-PHONE, this run only: a Face reference or pose picture laid before a row's own units. picture is the library picture's SHA-256 as the refpack section lists it; never a path. Sent only to a gateway with the row_units feature. model and values (INSTANTID-USE) go with a face only and are sent only to a gateway with the face_models feature: the face model, and InstantID's own numbers when the owner changed them.",
           "type": "array",
           "maxItems": 20,
           "items": {
@@ -157,6 +157,13 @@
               "picture": {
                 "type": "string",
                 "pattern": "^[0-9a-f]{64}$"
+              },
+              "model": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._-]{1,120}$"
+              },
+              "values": {
+                "$ref": "#/$defs/face_model_values"
               }
             }
           }

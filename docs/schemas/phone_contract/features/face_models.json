@@ -1,0 +1,93 @@
+{
+  "about": "INSTANTID-USE: the face models a run-only Face reference may use, InstantID with its own numbers.",
+  "gateway_features": [
+    "face_models"
+  ],
+  "sections": {
+    "face_models": {
+      "at_start": true
+    }
+  },
+  "definitions": {
+    "face_model_values": {
+      "description": "InstantID's numbers: the strength of the face, and the strength and part of the steps of its keypoints.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "keypoints_weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "keypoints_start": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "keypoints_end": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "section_body_face_models": {
+      "description": "INSTANTID-USE: the documented face models in the PC's order. missing names the files that are not there (inside the model folders, no path outside them). values and cfg come only with InstantID: its defaults, and the CFG they were checked with, which the phone suggests and never sets by itself.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "models"
+      ],
+      "properties": {
+        "models": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "available",
+              "missing"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._-]{1,120}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "missing": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "values": {
+                "$ref": "#/$defs/face_model_values"
+              },
+              "cfg": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

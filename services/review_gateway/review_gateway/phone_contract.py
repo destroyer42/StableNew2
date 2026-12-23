@@ -102,6 +102,7 @@ SECTION_NAME = re.compile(
     r"|character_starts"
     r"|characters"
     r"|face_match"
+    r"|face_models"
     r"|pack_fit"
     r"|pack_settings"
     r"|pack_sections"
@@ -132,6 +133,7 @@ CONTROL_SECTIONS = (
     "character_starts",
     "characters",
     "face_match",
+    "face_models",
     "recipe_extras",
 )
 #: What ``/sync/health`` says this gateway knows.
@@ -198,6 +200,7 @@ FEATURES = (
     "device_grants",
     "device_grant_queue",
     "face_match",
+    "face_models",
     "start_picture",
     "clip_again_engine",
     "lane_item_note",

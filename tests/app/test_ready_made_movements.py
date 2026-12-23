@@ -197,6 +197,7 @@ def test_only_an_engine_that_sees_the_frames_as_they_are_takes_a_stick_figure(is
     assert refused and all(reason.endswith(".") for reason in refused)
 
 
+@needs_ffmpeg
 def test_the_picker_says_why_another_engine_cannot_use_it(env: Env) -> None:
     other = next(
         item
@@ -213,6 +214,7 @@ def test_the_picker_says_why_another_engine_cannot_use_it(env: Env) -> None:
     assert not plan.ok and plan.refusal and _drawn(env) == []
 
 
+@needs_ffmpeg
 def test_a_start_picture_is_needed_first(env: Env) -> None:
     engine = follow_engine(env.controller)
     plan = env.controller.plan_motion_library_handoff(
@@ -222,6 +224,7 @@ def test_a_start_picture_is_needed_first(env: Env) -> None:
     assert not plan.ok and "start picture" in plan.refusal
 
 
+@needs_ffmpeg
 def test_without_a_form_the_picker_does_not_offer_them(env: Env) -> None:
     runner = ManualRunner()
     session = MotionLibrarySession(

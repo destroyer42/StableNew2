@@ -55,6 +55,7 @@ class ReferenceMapBrowser(ttk.Frame):
         self._runner: Runner = runner or self._threaded_runner
         self._lazy = lazy
         self._entries: tuple[LibraryEntry, ...] = ()
+        self._folder: Callable[[], Any] | None = None
         self._hidden: Callable[[str], bool] = lambda _identity: False
         self._visible: list[LibraryEntry] = []
         self._selected = ""
@@ -121,6 +122,13 @@ class ReferenceMapBrowser(ttk.Frame):
             self._hidden = hidden
         self.empty_var.set("" if self._entries else empty_text)
         self._apply_filter()
+
+    def set_folder(self, folder: Callable[[], Any] | None) -> None:
+        """Read previews from another folder than the OpenPose library (``None``): a face unit's reference pictures."""
+
+        if folder is not self._folder:
+            self._folder = folder
+            self.set_selection("")  # the same name in the other folder is another picture
 
     def set_advisories(self, advisories: Mapping[str, Sequence[Advisory]]) -> None:
         """Show warning-only findings per identity: a mark in the list and the full text under the picked map."""
@@ -214,15 +222,18 @@ class ReferenceMapBrowser(ttk.Frame):
         request = self._request
         self._pending = wanted
         factory = self._registry_factory
+        folder = self._folder
 
         def work() -> tuple[bytes, dict[str, Any]]:
             from src.assets import AssetRegistry
             from src.conditioning.openpose_diagnostics import input_image_facts
 
-            registry = factory() if factory is not None else AssetRegistry()
-            _path, image = read_library_image(
-                library_root(getattr(registry, "webui_root", None)), wanted
-            )
+            if folder is not None:
+                root = folder()
+            else:
+                registry = factory() if factory is not None else AssetRegistry()
+                root = library_root(getattr(registry, "webui_root", None))
+            _path, image = read_library_image(root, wanted)
             return thumbnail_png(image.data, THUMB_EDGE), input_image_facts(image.data)
 
         def done(result: Any, error: Exception | None) -> None:

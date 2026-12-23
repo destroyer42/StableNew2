@@ -61,6 +61,7 @@ from src.image_backends.ideogram4_caption import (
 from src.image_backends.ideogram4_lora import strip_lora_tags
 from src.image_backends.image_backend_types import ImageExecutionRequest, ImageExecutionResult
 from src.services.runtime_transition_service import RuntimeTransitionError
+from src.video.comfy_healthcheck import read_system_stats
 
 MODE_MAGIC_PROMPT = "magic_prompt"
 
@@ -327,7 +328,7 @@ class Ideogram46LegMixin:
             raise ComfyImageUnavailable(
                 f"{profile.display_name} cannot run on this ComfyUI: " + "; ".join(problems)
             )
-        system_stats = client.get_system_stats()
+        system_stats = read_system_stats(client, self._process_manager, request.cancel_token)  # type: ignore[attr-defined]
         evidence["floors"] = evaluate_floors(profile, system_stats)
         self._emit_memory_warning(pipeline, request, evidence["floors"]["warnings"])  # type: ignore[attr-defined]
         evidence["actual_runtime"] = _actual_runtime_identity(system_stats)

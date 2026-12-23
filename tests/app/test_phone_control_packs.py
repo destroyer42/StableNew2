@@ -408,3 +408,74 @@ def test_face_pass_keeps_the_character_lora_for_this_run_only(site):
     assert all(
         "adetailer_keep_character_lora" not in job.provenance.metadata for job in off.records
     )
+
+
+# -- INSTANTID-USE: one choice on the phone, both units in the compiled job
+
+
+@pytest.fixture
+def instantid_site(site, tmp_path, monkeypatch):
+    """The site with a Forge folder that holds InstantID's files (stand-ins) and one face picture."""
+
+    from src.image_backends import forge_klein_assets as klein_assets
+    from tests.conditioning.openpose_fixtures_210 import png_bytes, write_controlnet_weights
+    from tests.image_backends.test_forge_identity_cl0 import Install
+
+    webui = tmp_path / "webui"
+    for name in ("instant-id_face-adapter_sdxl", "instant-id_controlnet_sdxl"):
+        write_controlnet_weights(webui / "models" / "ControlNet" / f"{name}.safetensors", "sdxl")
+    (webui / "models" / "OpenPose").mkdir(parents=True)
+    monkeypatch.setenv("STABLENEW_WEBUI_ROOT", str(webui))
+    install = Install(tmp_path, monkeypatch)
+    install.write_all()
+    monkeypatch.setattr(
+        klein_assets, "resolve_owned_forge_data_dir", lambda *_a, **_k: install.data
+    )
+    faces = tmp_path / "identity_references"
+    faces.mkdir()
+    picture = png_bytes(200, 260, (120, 60, 30))
+    (faces / "me.png").write_bytes(picture)
+    monkeypatch.setattr(
+        "src.pipeline.openpose_compile.default_snapshot_root", lambda: tmp_path / "snap" / "pose"
+    )
+    for module in ("conditioning.openpose_library", "pipeline.openpose_compile"):
+        monkeypatch.setattr(f"src.{module}.identity_reference_root", lambda: faces)
+    site.face = {
+        "row": 2,
+        "kind": "face",
+        "picture": hashlib.sha256(picture).hexdigest(),
+        "model": "instant-id_face-adapter_sdxl",
+    }
+    return site
+
+
+def test_instantid_from_the_phone_compiles_to_exactly_both_units_and_is_shown_first(instantid_site):
+    site = instantid_site
+    plain = compiled(site, rows=(2,))
+    action = compiled(site, rows=(2,), row_units=[site.face])
+    [record] = action.records
+    units = record.config["controlnet_units"]["units"]
+    assert [
+        (
+            u["modality"],
+            u["model"],
+            u["asset"],
+            u["weight"],
+            u["guidance_start"],
+            u["guidance_end"],
+        )
+        for u in units
+    ] == [
+        ("identity", "instant-id_face-adapter_sdxl", "me.png", 0.6, 0.0, 1.0),
+        ("identity_keypoints", "instant-id_controlnet_sdxl", "me.png", 0.7, 0.0, 0.6),
+    ]
+    assert record.cfg_scale == plain.records[0].cfg_scale != 4.5  # never changed by itself
+    [shown] = [change for change in action.changes if change["key"] == "row_2_face"]
+    assert shown["to"] == (
+        "InstantID · me.png · strength 0.6 · keypoints 0.7, guidance 0 to 0.6"
+        f" · CFG {record.cfg_scale:g}"
+    )
+    with_cfg = compiled(site, rows=(2,), settings={"cfg_scale": 4.5}, row_units=[site.face])
+    assert with_cfg.records[0].cfg_scale == 4.5
+    assert "CFG 4.5" in next(c["to"] for c in with_cfg.changes if c["key"] == "row_2_face")
+    assert "row_2_face" not in [change["key"] for change in plain.changes]
