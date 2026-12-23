@@ -219,8 +219,8 @@ export function drawOn({ src, label, tools = ["brush", "erase"], value = null, o
   const node = el("div", { class: "kit-draw", hook: "kit.draw" }, [
     el("div", { class: "kit-draw-picture" }, [frame]),
     note,
-    el("div", { class: "kit-line" }, [kind, brushes]),
     el("div", { class: "kit-line" }, [undoButton, clearButton, whole]),
+    el("div", { class: "kit-line" }, [kind, brushes]),
   ]);
   return { node, value: drawing, clear, undo };
 }

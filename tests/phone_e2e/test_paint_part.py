@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import io
+import math
+from importlib.util import find_spec
 from typing import Any
 
 import pytest
@@ -133,16 +135,50 @@ def check(phone: Any, gateway: Any) -> dict[str, Any]:
     return asked(gateway, "prepare", phone)
 
 
+def follows_the_rule(drawing: dict[str, Any], width: int, height: int, bits: str) -> None:
+    """A pixel is painted when its centre is within half the thickness of the line, the rule src/pipeline/drawn_strokes.py
+    draws by. Every third pixel each way, but not the ones the edge itself runs through."""
+
+    seen = {"0": 0, "1": 0}
+    for row in range(0, height, 3):
+        for column in range(0, width, 3):
+            x, y, painted_here, sure = column + 0.5, row + 0.5, "0", True
+            for stroke in drawing["strokes"]:
+                points = [(a * width, b * height) for a, b in stroke["points"]]
+                away = min(
+                    _away(x, y, *a, *b) for a, b in zip(points, points[1:] or points, strict=False)
+                )
+                radius = stroke["size"] * min(width, height) / 2
+                if abs(away - radius) < 1:
+                    sure = False
+                if away <= radius:
+                    painted_here = "0" if stroke["tool"] == "erase" else "1"
+            if sure:
+                seen[painted_here] += 1
+                assert bits[row * width + column] == painted_here, (column, row)
+    assert min(seen.values()) > 500
+
+
+def _away(x: float, y: float, ax: float, ay: float, bx: float, by: float) -> float:
+    dx, dy = bx - ax, by - ay
+    along = ((x - ax) * dx + (y - ay) * dy) / ((dx * dx + dy * dy) or 1)
+    along = min(max(along, 0), 1)
+    return math.hypot(x - ax - along * dx, y - ay - along * dy)
+
+
 def same_as_the_pc(drawing: dict[str, Any], width: int, height: int, bits: str) -> None:
     """The mask the PC draws, at the screen's size and at the picture's own, against what the screen showed: they may
     differ only in pixels the edge of the paint runs through."""
 
-    np = pytest.importorskip("numpy")
-    image = pytest.importorskip("PIL.Image")
+    if not (find_spec("numpy") and find_spec("PIL")):
+        return  # CI's browser job has neither; ``follows_the_rule`` runs there and tests/pipeline holds the PC to it
+    import numpy as np
+    from PIL import Image
+
     from src.pipeline.drawn_strokes import draw_mask
 
     def drawn(size: tuple[int, int]) -> Any:
-        return np.asarray(image.open(io.BytesIO(draw_mask(drawing, size)))) > 0
+        return np.asarray(Image.open(io.BytesIO(draw_mask(drawing, size)))) > 0
 
     shown = (np.frombuffer(bits.encode(), np.uint8) == ord("1")).reshape(height, width)
     rows = ((np.arange(360) + 0.5) / 360 * height).astype(int)
@@ -195,6 +231,8 @@ def test_a_part_goes_from_a_finger_to_a_queued_request(phone, gateway, size) -> 
     hook(phone, "kit.draw-tool").get_by_text(label("kit.draw.erase")).click()
     paint(phone, (0.3, 0.3), (0.95, 0.35))
     shot(phone, f"part-2-painted-{size[0]}")
+    if size in SIZES:  # held upright, Undo is in reach of the picture
+        expect(hook(phone, "kit.draw-undo")).to_be_in_viewport(ratio=1)
     hook(phone, "usepicture.words").fill("a red door")
     shown = painted(phone)
     sent = check(phone, gateway)
@@ -207,6 +245,7 @@ def test_a_part_goes_from_a_finger_to_a_queued_request(phone, gateway, size) -> 
         "settings": {"tool": "part", "positive": "a red door"},
     }
     assert [stroke["tool"] for stroke in drawing["strokes"]] == ["brush", "brush", "erase"]
+    follows_the_rule(drawing, *shown)
     same_as_the_pc(drawing, *shown)
 
     gateway.acknowledge(sent["record_id"], receipt={"action_summary": summary(gateway, "part")})
