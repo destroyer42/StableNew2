@@ -8,7 +8,8 @@ import re
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from ipaddress import ip_address
 from pathlib import Path
@@ -88,17 +89,25 @@ class ComfyLaunchFailed(ComfyStartupError):
     """ComfyUI could not be started or never became ready; not a refusal to run one job."""
 
 
+class ComfyAutostartOff(ComfyStartupError):
+    """The job needs a ComfyUI that StableNew starts, and automatic start is off (typed for the queue's hold)."""
+
+
 class ComfyProcessExited(RuntimeError):
     """The owned ComfyUI exited under a submitted prompt (typed for the queue's backend containment)."""
 
 
 # Seconds between looks at the launch tree while the exit watcher waits for the launcher to exit.
 _EXIT_WATCH_POLL_SECONDS = 10.0
+# A start waiting for another start to end looks at its cancel token this often.
+_START_LOCK_SLICE_SECONDS = 0.1
 # The watcher wakes this often to see a stop request, so a shutdown never waits out a whole poll.
 _EXIT_WATCH_SLICE_SECONDS = 0.5
 
 
 _GLOBAL_COMFY_PROCESS_MANAGER: ComfyProcessManager | None = None
+# The newest registered manager, kept after ``stop()`` unregistered it: the one the next job relaunches through.
+_LAST_COMFY_PROCESS_MANAGER: ComfyProcessManager | None = None
 # Evidence only: the launch configuration of the newest manager this process created. ``stop()`` unregisters a manager
 # (so a released runtime has no owner), but the manager the workflow backend keeps relaunches from this same
 # configuration until StableNew restarts, so a settings change made afterwards is still "not applied".
@@ -111,6 +120,11 @@ class ComfyProcessManager:
     The child runs inside a ``ManagedProcess``: it is placed in its own OS container at launch (so a hard crash of this
     application cannot orphan it, and ``stop`` reaps its whole tree), its output is drained and decoded safely on
     bounded readers, and its log rotates.  Nothing outside this launch session is ever adopted or stopped.
+
+    Two re-entrant locks, always taken in this order.  ``_start_lock`` lets one start run at a time and is held through
+    the readiness wait, which can take minutes.  ``_process_lock`` covers only the moments in which the child is created
+    or stopped.  ``stop`` takes just the second one, so a cancel or the application's close never waits for a start; a
+    start that was overtaken by a ``stop`` gives up instead of launching again.
     """
 
     def __init__(
@@ -119,8 +133,14 @@ class ComfyProcessManager:
         *,
         process_factory: Callable[..., ManagedProcess] = ManagedProcess,
     ) -> None:
-        global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_LAUNCH_CONFIG
+        global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_COMFY_PROCESS_MANAGER, _LAST_LAUNCH_CONFIG
         self._config = config
+        self._start_lock = threading.RLock()
+        self._process_lock = threading.RLock()
+        self._stop_calls = 0
+        # The running ``ensure_running``: the stop count it began with, and its cancel token.
+        self._start_began_at: int | None = None
+        self._start_token: CancelToken | None = None
         _LAST_LAUNCH_CONFIG = config
         self._process_factory = process_factory
         self._managed: ManagedProcess | None = None
@@ -139,7 +159,7 @@ class ComfyProcessManager:
         self.available_ram_gb = available_ram_gb
         self._exit_poll_seconds = _EXIT_WATCH_POLL_SECONDS
         self._exit_watch_stop = threading.Event()
-        _GLOBAL_COMFY_PROCESS_MANAGER = self
+        _GLOBAL_COMFY_PROCESS_MANAGER = _LAST_COMFY_PROCESS_MANAGER = self
 
     @property
     def config(self) -> ComfyProcessConfig:
@@ -329,12 +349,40 @@ class ComfyProcessManager:
                     f"{exc} Wait for the owned runtime to be released."
                 ) from exc
 
+    @contextmanager
+    def _starting(self, cancel_token: CancelToken | None) -> Iterator[None]:
+        """Hold the start lock; a cancelled caller stops waiting for it."""
+
+        while not self._start_lock.acquire(timeout=_START_LOCK_SLICE_SECONDS):
+            if cancel_token is not None:
+                cancel_token.check_cancelled()
+        try:
+            yield
+        finally:
+            self._start_lock.release()
+
+    def _check_start_wanted(self, began_at: int) -> None:
+        """Refuse to launch after a stop or cancel that came during this start. The caller holds the process lock."""
+
+        if self._start_token is not None:
+            self._start_token.check_cancelled()
+        if self._stop_calls != began_at:
+            raise ComfyLaunchFailed("ComfyUI was stopped while it was starting")
+
     def start(
         self,
         *,
         required_flags: Sequence[str] = (),
         attention_profile: str | None = None,
     ) -> subprocess.Popen:
+        with self._starting(None):
+            began_at = self._stop_calls if self._start_began_at is None else self._start_began_at
+            return self._start_locked(required_flags, attention_profile, began_at)
+
+    def _start_locked(
+        self, required_flags: Sequence[str], attention_profile: str | None, began_at: int
+    ) -> subprocess.Popen:
+        global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_COMFY_PROCESS_MANAGER
         required = workflow_launch_requirements(self.config.command, required_flags)
         if self._managed is not None and self.is_running():
             process = self._managed.process
@@ -370,35 +418,36 @@ class ComfyProcessManager:
             label="comfy",
             log_path=self._config.log_path,
         )
-        try:
-            process = managed.start()
-        except Exception as exc:  # noqa: BLE001
-            managed.stop(grace_seconds=0.0)
-            raise ComfyLaunchFailed(str(exc)) from exc
+        with self._process_lock:
+            self._check_start_wanted(began_at)
+            try:
+                process = managed.start()
+            except Exception as exc:  # noqa: BLE001
+                managed.stop(grace_seconds=0.0)
+                raise ComfyLaunchFailed(str(exc)) from exc
 
-        self._managed = managed
-        self._running_command = command
-        self._verified_launch_flags = required
-        self._owned_nodes = owned_nodes
-        self._launch_attention_profile = attention_profile
-        self._verified_attention_profile = None
-        self._stopped = False
-        self._stop_requested_by = None
-        self._launched_at = time.monotonic()
-        self._became_ready = False
-        logger.info(
-            "ComfyUI launched: pid=%s contained=%s available_ram_gb=%s",
-            process.pid,
-            getattr(managed, "contained", None),
-            self.available_ram_gb(),
-        )
-        self._start_exit_watch(managed, process)
-        # stop() unregisters this manager; a relaunch must re-register it, or the owned process
-        # it just started would be invisible to runtime transitions (PR-RUNTIME-100) that look
-        # the Comfy owner up through get_global_comfy_process_manager().
-        global _GLOBAL_COMFY_PROCESS_MANAGER
-        _GLOBAL_COMFY_PROCESS_MANAGER = self
-        return process
+            self._managed = managed
+            self._running_command = command
+            self._verified_launch_flags = required
+            self._owned_nodes = owned_nodes
+            self._launch_attention_profile = attention_profile
+            self._verified_attention_profile = None
+            self._stopped = False
+            self._stop_requested_by = None
+            self._launched_at = time.monotonic()
+            self._became_ready = False
+            logger.info(
+                "ComfyUI launched: pid=%s contained=%s available_ram_gb=%s",
+                process.pid,
+                getattr(managed, "contained", None),
+                self.available_ram_gb(),
+            )
+            self._start_exit_watch(managed, process)
+            # stop() unregisters this manager; a relaunch must re-register it, or the owned process
+            # it just started would be invisible to runtime transitions (PR-RUNTIME-100) that look
+            # the Comfy owner up through get_global_comfy_process_manager().
+            _GLOBAL_COMFY_PROCESS_MANAGER = _LAST_COMFY_PROCESS_MANAGER = self
+            return process
 
     def serving_identity(self) -> str | None:
         """``pid:start-time`` of the process that answers on this launch's port, or ``None`` when nothing healthy does.
@@ -499,6 +548,13 @@ class ComfyProcessManager:
             logger.debug("Could not start the ComfyUI exit watcher", exc_info=True)
 
     def stop(self, *, grace_seconds: float = 5.0, reason: str = "requested") -> bool:
+        """Stop the owned child; never waits for a start in progress, which gives up instead."""
+
+        with self._process_lock:
+            self._stop_calls += 1
+            return self._stop_locked(grace_seconds, reason)
+
+    def _stop_locked(self, grace_seconds: float, reason: str) -> bool:
         global _GLOBAL_COMFY_PROCESS_MANAGER
         if self._stopped:
             return True
@@ -593,6 +649,20 @@ class ComfyProcessManager:
         attention_profile: str | None = None,
         cancel_token: CancelToken | None = None,
     ) -> bool:
+        with self._starting(cancel_token):
+            previous = self._start_began_at, self._start_token
+            self._start_began_at, self._start_token = self._stop_calls, cancel_token
+            try:
+                return self._ensure_running_locked(required_flags, attention_profile, cancel_token)
+            finally:
+                self._start_began_at, self._start_token = previous
+
+    def _ensure_running_locked(
+        self,
+        required_flags: Sequence[str],
+        attention_profile: str | None,
+        cancel_token: CancelToken | None,
+    ) -> bool:
         options = {} if cancel_token is None else {"cancel_token": cancel_token}
         required = workflow_launch_requirements(self.config.command, required_flags)
         if cancel_token is not None:
@@ -614,7 +684,10 @@ class ComfyProcessManager:
                 )
             if cancel_token is not None:
                 cancel_token.check_cancelled()
-            self.stop(reason="health check failed")
+            with self._process_lock:
+                self._check_start_wanted(self._start_began_at or 0)
+                self.stop(reason="health check failed")
+                self._start_began_at = self._stop_calls  # this start's own stop
         if cancel_token is not None:
             cancel_token.check_cancelled()
         self.start(required_flags=required_flags, attention_profile=attention_profile)
@@ -629,8 +702,9 @@ class ComfyProcessManager:
     ) -> bool:
         if not self.owns_process:
             return False
-        self.stop(reason="restart")
-        self.start()
+        with self._starting(None):
+            self.stop(reason="restart")
+            self.start()
         if not wait_ready:
             return True
         try:
@@ -678,9 +752,16 @@ def get_global_comfy_process_manager() -> ComfyProcessManager | None:
     return _GLOBAL_COMFY_PROCESS_MANAGER
 
 
+def get_last_comfy_process_manager() -> ComfyProcessManager | None:
+    """The registered manager, else the one registered last (its process stopped, able to start again)."""
+
+    return _GLOBAL_COMFY_PROCESS_MANAGER or _LAST_COMFY_PROCESS_MANAGER
+
+
 def clear_global_comfy_process_manager() -> None:
-    global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_LAUNCH_CONFIG
+    global _GLOBAL_COMFY_PROCESS_MANAGER, _LAST_COMFY_PROCESS_MANAGER, _LAST_LAUNCH_CONFIG
     _GLOBAL_COMFY_PROCESS_MANAGER = None
+    _LAST_COMFY_PROCESS_MANAGER = None
     _LAST_LAUNCH_CONFIG = None
 
 
@@ -771,11 +852,13 @@ def build_default_comfy_process_config(
 
 
 __all__ = [
+    "ComfyAutostartOff",
     "ComfyProcessConfig",
     "ComfyProcessManager",
     "ComfyStartupError",
     "build_default_comfy_process_config",
     "clear_global_comfy_process_manager",
     "get_global_comfy_process_manager",
+    "get_last_comfy_process_manager",
     "read_comfy_launch_facts",
 ]

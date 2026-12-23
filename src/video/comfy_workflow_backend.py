@@ -47,6 +47,7 @@ from src.video.comfy_finishing_stage import (
 )
 from src.video.comfy_healthcheck import wait_for_comfy_ready
 from src.video.comfy_process_manager import (
+    ComfyAutostartOff,
     ComfyLaunchFailed,
     ComfyProcessConfig,
     ComfyProcessExited,
@@ -1407,7 +1408,9 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                 )
             return
         if required and isinstance(config, ComfyProcessConfig) and not config.autostart_enabled:
-            raise ComfyStartupError("This workflow requires a StableNew-owned ComfyUI, but automatic start is off.")
+            raise ComfyAutostartOff(
+                "This workflow requires a StableNew-owned ComfyUI, but automatic start is off."
+            )
         try:
             plan_comfy_launch(
                 command,
@@ -1496,13 +1499,25 @@ class ComfyWorkflowVideoBackend(ComfyFinishingSteps):
                     ) from exc
         if manager is not None:
             config = getattr(manager, "config", None)
-            base_url = str(getattr(config or getattr(manager, "_config", None), "base_url", "") or "").strip()
-            if isinstance(config, ComfyProcessConfig) and not config.autostart_enabled and not manager.is_running():
+            base_url = str(
+                getattr(config or getattr(manager, "_config", None), "base_url", "") or ""
+            ).strip()
+            if (
+                isinstance(config, ComfyProcessConfig)
+                and not config.autostart_enabled
+                and not manager.is_running()
+            ):
                 if required_flags:
-                    raise ComfyStartupError("This workflow requires a StableNew-owned ComfyUI, but automatic start is off.")
-                wait_for_comfy_ready(base_url or self._base_url, timeout=15.0, poll_interval=0.5, **options)
+                    raise ComfyAutostartOff(
+                        "This workflow requires a StableNew-owned ComfyUI, but automatic start is off."
+                    )
+                wait_for_comfy_ready(
+                    base_url or self._base_url, timeout=15.0, poll_interval=0.5, **options
+                )
                 return base_url or self._base_url
-            launch_options: dict[str, Any] = dict(options) if isinstance(manager, ComfyProcessManager) else {}
+            launch_options: dict[str, Any] = (
+                dict(options) if isinstance(manager, ComfyProcessManager) else {}
+            )
             if required_flags:
                 launch_options["required_flags"] = required_flags
             if attention_profile is not None:
