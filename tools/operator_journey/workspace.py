@@ -45,6 +45,10 @@ _COMMITTED_READ_ONLY = frozenset(
         "config/declared_host.json",
     }
 )
+# Optional owner overrides that production code looks for by opening them (exact repo-relative paths). Looking for one that
+# does not exist reads no operator data; one that exists is operator data, and reading it is a violation. Every other absent
+# protected file still counts: the attempt itself shows that a path was not redirected.
+_OPTIONAL_OVERRIDES = frozenset({"config/output_model_names.local.json"})
 _ENV_KEYS = (
     "STABLENEW_AI_DIR",
     "STABLENEW_WEBUI_ROOT",
@@ -402,6 +406,17 @@ class AccessSpy:
             return False
         return relative.as_posix() in _COMMITTED_READ_ONLY
 
+    def _is_absent_override(self, path: Path) -> bool:
+        """An optional owner override that is not there: only its absence was seen."""
+
+        if os.path.lexists(path):
+            return False
+        try:
+            relative = path.resolve().relative_to(self.repo_root)
+        except (ValueError, OSError):
+            return False
+        return relative.as_posix() in _OPTIONAL_OVERRIDES
+
     def _is_output(self, path: Path) -> bool:
         return path.resolve().relative_to(self.repo_root).parts[0] == "output"
 
@@ -448,6 +463,8 @@ class AccessSpy:
                             spy.written.append(str(target))
                         elif spy._is_committed_read_only(target):
                             pass  # an immutable, checked-in manifest opened for reading
+                        elif spy._is_absent_override(target):
+                            pass  # looked for, not there: no operator data was read
                         elif spy._is_output(target):
                             spy.read_outputs.append(str(target))
                         else:

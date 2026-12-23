@@ -96,7 +96,7 @@ def run_vid01(
         # 1-2. Video Workflow tab; choose the reference image through the file dialog.
         d.select_tab(w.center_notebook, "Video Workflow - Adv")
         run.answer_file(str(source_image))
-        d.invoke(d.find_button(tab, "Browse..."), label="Source image Browse")
+        d.invoke(d.find_button(tab, "Change…"), label="Source image Browse")
         d.wait_until(
             lambda: Path(tab.source_image_var.get()).resolve() == source_image.resolve(),
             timeout=10,
@@ -107,8 +107,8 @@ def run_vid01(
         # 3-4. Engine, motion prompt, length.
         if not tab.advanced_section.is_expanded():
             # The engine and its settings are filled in for the task; an operator who wants a specific one opens
-            # the Settings editor with "Change".
-            d.invoke(tab.suggested_line.change_button, label="Settings: Change")
+            # the "Advanced" section.
+            d.invoke(tab.advanced_section.toggle_button, label="Advanced")
             d.pump(0.5)
         labels = [str(v) for v in tab.workflow_combo.cget("values")]
         # Choose the visible label the tab maps to the expected workflow id: several engines share "TI2V-5B" in

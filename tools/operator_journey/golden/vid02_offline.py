@@ -171,7 +171,7 @@ def _pick_driving_workflow(run: GoldenRun, tab: Any, frozen: offline.OfflineInpu
 
     d = run.driver
     if not tab.advanced_section.is_expanded():
-        d.invoke(tab.suggested_line.change_button, label="Settings: Change")
+        d.invoke(tab.advanced_section.toggle_button, label="Advanced")
         d.pump(0.5)
     # The picker lists display labels; the tab keeps the label <-> workflow id tables and the registry record per id.
     record = getattr(tab, "_workflow_map", {}).get(frozen.workflow_id) or {}

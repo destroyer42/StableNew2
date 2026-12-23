@@ -35,7 +35,7 @@ def _controls(run: GoldenRun) -> list[tuple[str, str, Callable[[], Any]]]:
         (
             "Video Workflow - Adv",
             "Video: Browse source image",
-            lambda: d.find_button(w.video_workflow_tab, "Browse..."),
+            lambda: d.find_button(w.video_workflow_tab, "Change…"),
         ),
         (
             "Video Workflow - Adv",
