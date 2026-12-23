@@ -26,7 +26,8 @@ def tap_a(phone: Any) -> None:
 def saved(gateway: Any, phone: Any, task_id: str) -> list[dict[str, Any]]:
     wait_for(lambda: phone.evaluate(UNSENT) == "{}", what="the answers to be sent", page=phone)
     reply = phone.evaluate(
-        "(id) => fetch(`/api/rating/tasks/${id}`, {headers: {'X-Review-Gateway': '1'}}).then((answer) => answer.json())", task_id
+        "(id) => fetch(`/api/rating/tasks/${id}`, {headers: {'X-Review-Gateway': '1'}}).then((answer) => answer.json())",
+        task_id,
     )
     return reply["answers"]
 
