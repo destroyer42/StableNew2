@@ -10,6 +10,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.tooltip import attach_tooltip
+from src.review.workflow_adapter import ReviewWorkflowAdapter
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,7 @@ class SingleEditChoice:
     _negative_mode_edits: dict[str, str]
     _prompt_prev_mode: str
     _negative_prev_mode: str
-    _workflow_adapter: Any
+    _workflow_adapter: ReviewWorkflowAdapter
     _get_text: Callable[[tk.Text], str]
     _sync_edit_box_to_mode: Callable[[str], None]
 
