@@ -140,7 +140,7 @@ def test_one_pinned_lora_within_bounds_compiles_and_passes_admission(name, stren
         (tag(strength=1.01), "strength 1.01 is outside 0.4 to 1"),
         (f"<lora:{FIRST}>", "adapter/embedding tokens"),
         (f"<lora:{FIRST}:0.8:0.8>", "adapter/embedding tokens"),
-        (f"<lora:{FIRST}:-0.8>", "adapter/embedding tokens"),
+        (f"<lora:{FIRST}:-0.8>", "strength -0.8 is outside 0.4 to 1"),
         (f"<lyco:{FIRST}:0.8>", "adapter/embedding tokens"),
         (f"<LoRA:{FIRST}:0.8>", "adapter/embedding tokens"),
         (f"{tag()} embedding:token", "adapter/embedding tokens"),
