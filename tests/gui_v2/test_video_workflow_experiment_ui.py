@@ -101,7 +101,7 @@ def test_session_is_unavailable_without_declared_controls(tmp_path):
     _, controller, _ = _app(tmp_path)
     session = _session(controller)
     other = next(r for r in controller.list_workflow_specs() if r["workflow_id"] == TI2V_ID)
-    session.apply_controls(other["operator_controls"])
+    session.apply_controls(other["operator_controls"])  # its graph comparison is in "vary_controls"
     assert session.available is False and session.enabled is False
     assert session.variable_choices == []
     assert session.build_preview("x", {}) is False
@@ -244,7 +244,7 @@ def test_tab_shows_the_section_only_for_workflows_that_declare_controls(tk_root,
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
     panel = tab.experiment_panel
 
-    tab.workflow_var.set(TI2V_ID)
+    tab.workflow_var.set("ltx25_distilled_i2v_v1")
     drive(tab).refresh_summary()
     assert panel.note_var.get() == NO_CONTROLS_TEXT  # the card says why there is nothing to vary
     assert str(panel.variable_combo.cget("state")) == "disabled"
@@ -677,3 +677,30 @@ def test_a_step_fraction_is_typed_as_a_percentage_and_frozen_as_the_engine_value
     runner.drain()
     text = panel.preview_text.get("1.0", "end")
     assert "When following ends = 60" in text and "Pose End" not in text
+
+
+@pytest.mark.gui
+def test_a_graph_version_is_picked_and_its_changes_and_warnings_show_before_queue(
+    tk_root, tmp_path
+):
+    """VIDEO-ADAPT-130."""
+
+    tab, panel, runner, _app_, _controller, service, _clip = _ready_tab(tk_root, tmp_path)
+    tab.workflow_var.set(TI2V_ID)
+    drive(tab).select_workflow()
+    panel.choose("Workflow graph")
+    assert panel.baseline_var.get().startswith("1.7.0 (graph ")
+    combo = drive_part(panel).candidate_widgets[0]
+    assert list(combo["values"]) == ["1.9.0"] and str(combo.cget("state")) == "readonly"
+    combo.set("1.9.0")
+    combo.event_generate("<<ComboboxSelected>>")
+    assert str(tab.queue_workflow_button.cget("state")) == "disabled"  # Preview plan comes first
+    panel.preview()
+    runner.drain()
+    text = panel.preview_text.get("1.0", "end")
+    assert "What changes:" in text and "SaveVideo is added" in text
+    assert "no PNG frames are kept" in text and "has not been run" in text
+    assert service.calls == []
+    tab.queue_workflow_button.invoke()
+    runner.drain()
+    assert len(service.calls) == 1 and len(service.calls[0]) == 2

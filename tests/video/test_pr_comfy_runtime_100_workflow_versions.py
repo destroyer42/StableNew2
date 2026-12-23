@@ -51,6 +51,7 @@ EXPECTED_GOVERNANCE = {
     (WAN_ID, "1.5.0"): "experimental",  # LIM-LONG: 121-frame clips
     (WAN_ID, "1.6.0"): "approved",  # LIMITS-VIDEO: the longer-length revision of 1.3.0
     (WAN_ID, "1.8.0"): "experimental",  # VIDEO-LIMITS-WARN
+    (WAN_ID, "1.9.0"): "experimental",  # VIDEO-ADAPT-130: direct-video graph experiment
     (WAN_ANIMATE2_PROMPT_ID, "1.3.0"): "experimental",  # LIMITS-VIDEO: the longer-length revision
     (WAN_ANIMATE2_PROMPT_ID, "1.5.0"): "experimental",  # VIDEO-LIMITS-WARN
     (A14B_ID, "1.0.0"): "approved",  # lightx2v 4-step, owner GO 2026-11-18 (VID-CLIP-372)
@@ -198,7 +199,7 @@ def test_new_versions_are_registered_beside_the_old_ones(workflow_id: str) -> No
 
     expected_versions = ["1.0.0", "1.1.0", "1.2.0"] + {
         # 1.5.0: LIM-LONG, 1.6.0: LIMITS-VIDEO, 1.7.0: VIDEO-01
-        WAN_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"],
+        WAN_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0", "1.9.0"],
         WAN_ANIMATE2_PROMPT_ID: [
             "1.3.0",
             "1.4.0",
