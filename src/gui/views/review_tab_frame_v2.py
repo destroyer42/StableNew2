@@ -52,13 +52,13 @@ from src.gui.view_contracts.review_workspace_contract import (
     selection_label_text,
     undo_rating_text,
 )
-from src.gui.views.review_picture_actions_v2 import add_picture_actions
 from src.gui.views.review_lanes_v2 import LaneChoice, LanePorts, ReviewLaneTools, storyboards_of
 from src.gui.views.review_last_decision_v2 import (
     DECISION_KEYS,
     LastDecisionStrip,
     build_viewer_rating,
 )
+from src.gui.views.review_picture_actions_v2 import add_picture_actions
 from src.gui.views.review_provenance_v2 import ProvenanceArea
 from src.gui.views.review_reasons_v2 import save_discard_reasons
 from src.gui.views.review_set_picker import ReviewSetPicker

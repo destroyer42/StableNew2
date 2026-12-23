@@ -3,7 +3,7 @@
 Hermetic: the phone tests' temporary picture, models and stand-in detectors. No backend, queue or GPU.
 """
 
-# ruff: noqa: F811  (the phone tests' fixture is reused)
+# ruff: noqa: F811, F401  (the phone tests' fixture is reused)
 
 from __future__ import annotations
 
