@@ -1577,7 +1577,7 @@ class PipelineRunner:
         )
         self._learning_enabled = bool(learning_enabled)
         self._sequencer = sequencer or StageSequencer()
-        self._image_backends = image_backend_registry or build_default_image_backend_registry()
+        self._image_backends: ImageBackendRegistry = image_backend_registry or build_default_image_backend_registry()
         self._video_backends = video_backend_registry or build_default_video_backend_registry()
         self._prompt_intent_analyzer = PromptIntentAnalyzer()
         self._refinement_policy_service = SubjectScalePolicyService()
