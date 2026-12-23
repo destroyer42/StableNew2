@@ -628,7 +628,10 @@ def verify_results(
         no_record = sorted(set(active_files) - junit_files(merged))
         if skip_baseline is not None:
             groups = skip_ceiling.load(skip_baseline)
-            problems += skip_ceiling.ceiling_problems(summary["skipped_reasons"], groups)
+            for key, reasons in skip_ceiling.reasons_by_kind(merged, root).items():
+                problems += skip_ceiling.ceiling_problems(
+                    reasons, skip_ceiling.load(skip_baseline, key), key
+                )
             if ffmpeg_lane is not None:
                 problems += skip_ceiling.lane_problems(merged, ffmpeg_lane, groups)
         evidence.update(

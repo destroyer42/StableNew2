@@ -132,7 +132,7 @@ def test_an_unowned_runtime_is_never_stopped_and_an_owned_one_is_stopped_once(
     backend._process_manager = owned
     outcome = backend.release_for_sequence([(WAN_ID, POLICY_VERSION)])
     assert outcome["ownership"] == "owned" and outcome["released"] is True
-    owned.stop.assert_called_once_with()
+    owned.stop.assert_called_once_with(reason="video backend release")
 
 
 # ----------------------------------------------------------------------------- readiness with a warm runtime

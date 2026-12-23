@@ -621,7 +621,7 @@ class RuntimeTransitionCoordinator:
                 note(target)
             manager.stop_webui()
         else:
-            manager.stop()
+            manager.stop(reason=f"engine change to {target}" if target else "engine change")
 
     def _release_svd_cache(self) -> tuple[RuntimeOwnershipState, str | None]:
         try:
