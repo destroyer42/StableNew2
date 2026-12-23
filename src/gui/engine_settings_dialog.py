@@ -7,6 +7,7 @@ from collections.abc import Callable
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
+from src.analytics.catalogue_refresh import SOURCE_SETTING as CATALOGUE_SOURCE_SETTING
 from src.api.webui_runtime_identity import (
     A1111_DEFAULT_BASE_URL,
     A1111_WEBUI_IDENTITY,
@@ -16,7 +17,6 @@ from src.api.webui_runtime_identity import (
     resolve_effective_webui_base_url,
 )
 from src.config.prompting_defaults import DEFAULT_PROMPT_OPTIMIZER_SETTINGS
-from src.analytics.catalogue_refresh import SOURCE_SETTING as CATALOGUE_SOURCE_SETTING
 from src.gui.screen_fit import fit_window_to_screen
 from src.gui.tooltip import attach_tooltip
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame

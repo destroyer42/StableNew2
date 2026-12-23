@@ -19,7 +19,6 @@ import tkinter as tk
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
-from tkinter.scrolledtext import ScrolledText
 from typing import Any
 
 from src.assets.checkpoint_structure import checkpoint_variant_from_metadata
@@ -53,6 +52,7 @@ from src.gui.controllers.model_evidence_proposals import (
     save_drafts,
 )
 from src.gui.views.compatibility_probe_dialog import CompatibilityProbeDialog
+from src.gui.views.model_evidence_advanced import HOW_TO, INTRO, AdvancedPane
 from src.gui.views.model_evidence_proposals_dialog import (
     ModelEvidenceProposalsDialog,
     choose_prompt_context,
@@ -65,19 +65,11 @@ from src.gui.views.model_evidence_rows import (
     disagreeing_families,
     display_name,
 )
+from src.gui.views.model_page_host import ModelPageHost
 from src.gui.views.model_page_panel import ModelPagePanel
 from src.gui.views.next_test_ai_host import wire_ai_pick
 from src.gui.views.next_test_dialog import NextTestDialog
 from src.gui.views.probe_verdict_dialog import ProbeVerdictDialog
-from src.gui_v2.model_page_view import (
-    NEXT_PENDING,
-    NEXT_UNKNOWN,
-    NextTest,
-    build_page,
-    message_page,
-    next_test_of,
-    select_record,
-)
 from src.gui_v2.next_test_view import build_view, route_for
 from src.image_backends.model_policy import RegistryFamilyLookup
 from src.learning.evidence_autopilot import (
@@ -98,8 +90,6 @@ from src.learning.intelligence_contracts import (
     WORKFLOW_RECOMMENDATION_APPLY,
     IntelligenceReport,
 )
-from src.learning.model_facts import ModelFactsReport
-from src.learning.model_facts_reader import ModelFactsReader
 from src.learning.model_run_history import ModelRunSummary, read_run_history
 from src.learning.next_test_pick import planning_context_for
 from src.learning.probe_verdict import (
@@ -120,14 +110,6 @@ logger = logging.getLogger(__name__)
 #: persisted as it completes, so cancelling keeps the work done; these limits only stop a runaway pass.
 VERIFY_BUDGET = CensusBudget(max_assets=4096, max_hash_bytes=16 * 1024**4, max_seconds=24 * 3600.0)
 SCOPE_SELECTION, SCOPE_LIBRARY = "selection", "library"
-HOW_TO = (
-    "Select a model to see what StableNew knows about it. Advanced holds the technical details, Proposed "
-    "Experiments and Compatibility Probe. Nothing generates without your confirmation."
-)
-FACTS_LOADING = "Reading what StableNew knows about your models. The first time can take a while."
-NO_HISTORY_NOTE = "The job history is not available in this window, so past runs are missing here."
-#: Every column but Identity, which says whether the file's hash is known; Advanced shows that one too.
-PLAIN_COLUMNS = ("family", "runs", "last_run", "ready", "next")
 SHARED_BLOCK_TEXT = (
     "Every experiment is blocked by one Learning setting: the variation seed strength is not 0, so the seed "
     "cohort is not fixed. The rows below show only their own reasons."
@@ -185,11 +167,6 @@ class ModelEvidenceWindow(tk.Toplevel):
         self._work_scope = SCOPE_SELECTION
         self._replan_after_work = False
         self._lookup = EvidenceRefresh()
-        self._facts: ModelFactsReport | None = None
-        self._facts_note = FACTS_LOADING
-        self._facts_cancel = threading.Event()
-        self._next_answer = NEXT_UNKNOWN
-        self._next_token = 0
 
         bar = ttk.Frame(self, padding=6)
         bar.pack(fill="x")
@@ -249,13 +226,12 @@ class ModelEvidenceWindow(tk.Toplevel):
         self.filter = tk.StringVar()
         ttk.Entry(search, textvariable=self.filter).pack(side="left", fill="x", expand=True, padx=4)
         self.filter.trace_add("write", lambda *_: self._render_assets())
-        self._panes = panes = ttk.Panedwindow(self, orient="vertical")
+        panes = ttk.Panedwindow(self, orient="vertical")
         panes.pack(fill="both", expand=True, padx=6, pady=4)
         table = ttk.Frame(panes)
         self.tree = ttk.Treeview(
             table,
             columns=("identity", "family", "runs", "last_run", "ready", "next"),
-            displaycolumns=PLAIN_COLUMNS,
             height=8,
         )
         for key, title, width in (
@@ -278,31 +254,21 @@ class ModelEvidenceWindow(tk.Toplevel):
         self.page = ModelPagePanel(panes, on_next=self._test_next)
         self.next_button = self.page.next_button
         panes.add(self.page, weight=3)
-        self._advanced = advanced = ttk.Frame(panes)
-        self.advanced_open = False
-        actions = ttk.Frame(advanced, padding=(0, 4))
-        actions.pack(fill="x")
-        self.details = ScrolledText(advanced, height=10, wrap="word", state="disabled")
-        self.details.pack(fill="both", expand=True)
+        self.page_host = ModelPageHost(self, self.page)
         bottom = ttk.Frame(self, padding=6)
-        bottom.pack(fill="x")
-        self.proposed_button = ttk.Button(
-            actions,
-            text="Proposed Experiments (select a model)",
-            command=self._plan,
-            state="disabled",
+        bottom.pack(side="bottom", fill="x", before=panes)  # first claim on the space
+        self.advanced = AdvancedPane(
+            panes,
+            self.tree,
+            bottom,
+            on_plan=self._plan,
+            on_probe=self._probe,
+            on_lookup=self._batch_lookup,
+            on_raw=self._inspect_asset,
         )
-        self.proposed_button.pack(side="left")
-        self.probe_button = ttk.Button(
-            actions,
-            text="Compatibility Probe…",
-            command=self._probe,
-            state="disabled",
-        )
-        self.probe_button.pack(side="left", padx=4)
-        ttk.Button(actions, text="Civitai Lookup…", command=self._batch_lookup).pack(
-            side="left", padx=4
-        )
+        self.details = self.advanced.details
+        self.proposed_button = self.advanced.proposed_button
+        self.probe_button = self.advanced.probe_button
         self.review_button = ttk.Button(
             bottom,
             text="Review Probe Result…",
@@ -310,30 +276,14 @@ class ModelEvidenceWindow(tk.Toplevel):
             state="disabled",
         )
         self.review_button.pack(side="left")
-        self.advanced_button = ttk.Button(
-            bottom, command=lambda: self._show_advanced(not self.advanced_open)
-        )
-        self.advanced_button.pack(side="right")
-        self._show_advanced(False)
-        ttk.Button(actions, text="Raw Evidence (JSON)", command=self._inspect_asset).pack(
-            side="left", padx=4
-        )
         self.repo, self.revision = tk.StringVar(), tk.StringVar()
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.bind("<Destroy>", self._on_destroy, add="+")
         self._poll_id = self.after(75, self._poll)
         self._load_cached_assets()
-        self._show(
-            mode="summary",
-            data="Select a checkpoint to see what is known about it.\n\n"
-            "Identity — Verified means the file's SHA-256 is known (saved from an earlier scan and still matching "
-            "its size and date).\nPast runs — jobs that already ran through the queue with this checkpoint "
-            "(observational; never used as a recommendation).\nReady — experiments the evidence catalog can "
-            "propose right now with your current Learning baseline.\nNext step — the one thing to do for this "
-            "checkpoint.",
-        )
+        self._show(INTRO, mode="summary")
         self._start_assessment(read_history=True)
-        self._render_page()
+        self.page_host.render()
 
     # ----------------------------------------------------------------- lifecycle and workers
 
@@ -342,7 +292,7 @@ class ModelEvidenceWindow(tk.Toplevel):
         self._next_when_ready = False
         self._cancel.set()
         self._bg_cancel.set()
-        self._facts_cancel.set()
+        self.page_host.cancel()
         self.after_cancel(self._poll_id)
         self.destroy()
 
@@ -351,7 +301,7 @@ class ModelEvidenceWindow(tk.Toplevel):
             self._closed = True
             self._cancel.set()
             self._bg_cancel.set()
-            self._facts_cancel.set()
+            self.page_host.cancel()
 
     def bring_to_front(self) -> None:
         try:
@@ -361,27 +311,9 @@ class ModelEvidenceWindow(tk.Toplevel):
         except tk.TclError:
             pass
 
-    def _show_advanced(self, opened: bool) -> None:
-        """The strict tools, the technical text and the hash column: one control shows or hides them all."""
-        if opened != self.advanced_open:
-            if opened:
-                self._panes.add(self._advanced, weight=3)
-            else:
-                self._panes.forget(self._advanced)
-        self.advanced_open = opened
-        self.advanced_button.configure(text="Hide Advanced" if opened else "Advanced…")
-        self.tree.configure(displaycolumns="#all" if opened else PLAIN_COLUMNS)
-
     def _show(self, data: Any, *, mode: str = "raw") -> None:
         self._details_mode = mode
-        if mode == "raw":
-            self._show_advanced(True)  # asked for by name: never written where it cannot be seen
-        self.details.configure(state="normal")
-        self.details.delete("1.0", "end")
-        self.details.insert(
-            "1.0", data if isinstance(data, str) else json.dumps(data, indent=2, ensure_ascii=False)
-        )
-        self.details.configure(state="disabled")
+        self.advanced.write(data, reveal=mode == "raw")
 
     def _cancel_work(self) -> None:
         self._cancel.set()
@@ -485,8 +417,8 @@ class ModelEvidenceWindow(tk.Toplevel):
                     )
                 else:
                     callback(value)
-                if kind != "done" and self._next_answer is NEXT_PENDING and self._selected():
-                    self._set_next_answer(NextTest("not known: the saved evidence was not read."))
+                if kind != "done":
+                    self.page_host.planning_failed()
                 if self._replan_after_work and not self._busy:
                     self._replan_after_work = False
                     self._selected_model_changed()
@@ -605,7 +537,7 @@ class ModelEvidenceWindow(tk.Toplevel):
         get_thread_registry().spawn(
             target=run, name="model-evidence-library", purpose="read-only checkpoint assessment"
         )
-        self._read_facts(refresh=refresh)
+        self.page_host.read(refresh=refresh)
 
     def _library_resolver(self) -> ModelIdentityResolver:
         # Its own registry instance: never shares in-memory cache state with a running scan or selection worker.
@@ -656,105 +588,17 @@ class ModelEvidenceWindow(tk.Toplevel):
         self._load_cached_assets()
         self._start_assessment(read_history=True, refresh=True)
 
-    # ----------------------------------------------------------------- the model's page (read-only)
-
-    def _facts_reader(self) -> ModelFactsReader:
-        """One reader per Learning tab, so a second opening reuses what the first one read."""
-        reader: ModelFactsReader | None = getattr(self.owner, "_model_facts_reader", None)
-        if reader is None:
-            from src.learning.learning_paths import get_learning_records_path
-
-            controller = getattr(self.owner, "learning_controller", None)
-            writer = getattr(controller, "_learning_record_writer", None)
-            records = getattr(writer, "records_path", None)
-            reader = ModelFactsReader(
-                records_path=Path(records or get_learning_records_path(create_parent=False)),
-                repository=self._history_repository(),
-            )
-            if self._history_repository() is not None:
-                self.owner._model_facts_reader = (
-                    reader  # one without the history is not worth keeping
-                )
-        return reader
-
-    def _read_facts(self, *, refresh: bool = False) -> None:
-        self._facts_cancel.set()
-        self._facts_cancel = cancel = threading.Event()
-        reader = self._facts_reader()
-        missing = "" if self._history_repository() is not None else NO_HISTORY_NOTE
-
-        def shown(result: Any) -> None:
-            if cancel.is_set():
-                return
-            if isinstance(result, ModelFactsReport):
-                self._facts, self._facts_note = result, missing
-            else:
-                self._facts_note = f"The facts could not be read ({type(result).__name__})."
-            self._render_page()
-
-        def run() -> None:
-            try:
-                result: Any = reader.read(cancelled=cancel.is_set, refresh=refresh)
-            except InterruptedError:
-                return
-            except Exception as exc:  # noqa: BLE001 - the list and the tools work without the facts
-                logger.exception("Model facts could not be read")
-                result = exc
-            self._deliver((0, "page", result, shown))
-
-        get_thread_registry().spawn(
-            target=run, name="model-evidence-facts", purpose="read-only facts for the model page"
-        )
-
-    def _render_page(self) -> None:
-        row = self._selected()
-        if row is None:
-            self.page.draw(message_page("Select a model", "Its page appears here."))
-            return
-        title = display_name(row)
-        if self._facts is None:
-            self.page.draw(message_page(title, self._facts_note, self._next_answer))
-            return
-        name, digest = Path(row["relative"]).name, str(row.get("sha256") or "")
-        record, why = select_record(self._facts, name, digest)
-        if record is None:
-            self.page.draw(message_page(title, why, self._next_answer))
-            return
-        problems = [*self._facts.problems, *filter(None, (self._facts_note,))]
-        self.page.draw(build_page(record, self._next_answer, title=title, problems=problems))
-
-    def _set_next_answer(self, answer: NextTest) -> None:
-        self._next_token += 1
-        self._next_answer = answer
-        self._render_page()
-
     def _find_next_answer(self, inputs: tuple[Any, ...]) -> None:
-        """Ask What Should I Test Next? for its first answer without opening it; the tools stay usable meanwhile."""
-        try:
+        """What Should I Test Next? for block 5 of the page, without opening it."""
+
+        def prepare() -> Callable[[], Any]:
             services = capture_services(self.owner)
-        except (ValueError, AttributeError) as exc:
-            self._set_next_answer(NextTest(f"not known: {exc}"))
-            return
-        self._set_next_answer(NEXT_PENDING)
-        token = self._next_token
+            # Its own registry instance: a verification may be using the window's at the same time.
+            return lambda: build_view(
+                assess_model(self._context((*inputs[:-1], self._library_resolver())), services)
+            )
 
-        def shown(answer: NextTest) -> None:
-            if token == self._next_token:
-                self._set_next_answer(answer)
-
-        def run() -> None:
-            try:
-                # Its own registry instance: a verification may be using the window's at the same time.
-                own = (*inputs[:-1], self._library_resolver())
-                answer = next_test_of(build_view(assess_model(self._context(own), services)))
-            except Exception as exc:  # noqa: BLE001 - one sentence of the page, never the window
-                logger.debug("No next test for the model page", exc_info=True)
-                answer = NextTest(f"not known: {exc}")
-            self._deliver((0, "page", answer, shown))
-
-        get_thread_registry().spawn(
-            target=run, name="model-evidence-next", purpose="read-only next test for the model page"
-        )
+        self.page_host.find_next(prepare)
 
     # ----------------------------------------------------------------- rows
 
@@ -1213,7 +1057,7 @@ class ModelEvidenceWindow(tk.Toplevel):
             )
         self._render_details()
         can_plan = getattr(self.owner, "learning_controller", None) is not None
-        self._set_next_answer(NEXT_PENDING if row and can_plan else NEXT_UNKNOWN)
+        self.page_host.selection_changed(bool(row) and can_plan)
         if row and can_plan and not self._busy:
             self._next_when_ready = self._next_when_ready or follow
             self._plan(open_dialog=False)
@@ -1350,7 +1194,7 @@ class ModelEvidenceWindow(tk.Toplevel):
         def show(report: IntelligenceReport) -> None:
             self._next_report = report
             view = build_view(report)
-            self._set_next_answer(next_test_of(view))
+            self.page_host.show_next(view)
             geometry = None
             if self._next_dialog is not None and self._next_dialog.winfo_exists():
                 geometry = self._next_dialog.geometry()
@@ -1826,7 +1670,7 @@ class ModelEvidenceWindow(tk.Toplevel):
         )
         self._render_assets()
         self._render_details()
-        self._read_facts()
+        self.page_host.read()
         return verdict
 
     def _classify(self, dialog: ProbeVerdictDialog) -> None:

@@ -414,32 +414,22 @@ Limits: physical GPU behaviour of a matrix was not qualified (no generation was 
 
 ### 3.15 Catalog qualification proposals
 
-The Learning header's **Model Evidence Catalog** (one window per Learning tab; a
-second request brings it forward with its state) lists every cached checkpoint once
+The Learning header's **Model Evidence Catalog** (one window per Learning tab) lists every cached checkpoint once
 (a file reached through a link and its real folder is one row) with its saved
 identity, family, past queue runs, last run, experiments ready and one plain
-**Next step**, filled by a read-only background assessment; a summary line gives
-totals and columns sort.Selecting a
-model shows its **page**: five short blocks (is it worth keeping, its best settings,
-speed and LoRA support, why it fails and whether that is over, what to test next),
-each fact with its source and date, "not known" where nothing is recorded, both sides
-where sources disagree, and "about the model family" where a fact is not about this
-file; **More** shows the rest of a block. The sentences come from
-`src/gui_v2/model_page_view.py` (no Tk) over the model facts reader, which runs on a
-worker and is cancelled on close; `src/gui/views/model_page_panel.py` draws them. The
-last block shows the answer of *What Should I Test Next?* and opens it; it has no
-logic of its own. **Advanced…** opens the technical part: Proposed Experiments,
-Compatibility Probe, Civitai Lookup, Raw Evidence (JSON), the Identity column and the
-text with identity, policy, catalog experiments with the reason each blocked one is
-blocked, run history beside the catalog's claims and the `Not Working` folder hint.
+**Next step**, filled by a read-only background assessment. Selecting
+a model shows its **page** (`src/gui_v2/model_page_view.py` words it, no Tk): five
+blocks (worth keeping, best settings, speed and LoRA, failures, what to test next),
+each fact with source and date, "not known", both sides of a clash, and a mark on
+family-only facts.  **Advanced…** holds Proposed Experiments,
+Compatibility Probe, Civitai Lookup, Raw Evidence, the Identity column and the text on
+policy, blocked experiments and history beside the catalog's claims.
 Run history (`src/learning/model_run_history.py` over
 `JobRepository.read_run_evidence_page`) is observational only: counts, settings of
 completed runs and path-stripped failure messages, never a recommendation, proposal
 input or publication input. **Proposed Experiments (N)** derives the ordered
-proposals offline from catalog claims, ModelPolicy, current resources and baseline;
-discovery requires no prompt dialog or network lookup. **Scan & Verify Library**
-hashes the whole library in one cancellable pass (each finished file is persisted,
-so a later session reuses it); **Verify Selected** hashes one file, and the
+proposals offline from catalog claims, ModelPolicy, current resources and baseline, offline. **Scan & Verify Library**
+hashes the whole library in one cancellable pass (finished files are kept); **Verify Selected** hashes one file, and the
 *Verify this checkpoint* next action runs it. **More…** holds the header-only quick
 scan, import/export, Civitai/Hugging Face lookup and raw data. AssetRegistry remains
 the sole scanner/hash cache; an entry hashed under a path that later became a link
@@ -448,8 +438,7 @@ size/mtime fingerprint. Legacy `models/embeddings` is inactive. Worker
 progress/results return through Tk polling with cancellation and closed/stale-delivery
 suppression; selecting a row supersedes only stale per-selection planning, never a
 scan, verification, save, preview, queue preparation, lookup or import/export.
-Merely opening the window starts no scan, hash or lookup. Follow-up slices and owner
-decisions: `docs/work_packages/MEC-900_Model_Evidence_Catalog_Usability.md`.
+Merely opening the window starts no scan, hash or lookup. Follow-ups: `docs/work_packages/MEC-900_Model_Evidence_Catalog_Usability.md`.
 
 **Compatibility Probe…** (MEC-901) answers "does this checkpoint run here, and what
 kind of model is it?" for a verified checkpoint without a fixed executable profile,
@@ -465,9 +454,8 @@ are experiment-local (`LOCAL_ONLY_STUDIES`; `RecommendationEngine` excludes the
 study). "Your usual settings" (MEC-905, `recipe_from_history`, at least 3 agreeing
 completed runs) is offered as an explicit recipe, never applied silently.
 **Review Probe Result…** (MEC-902, `probe_verdict.py`; phone: REVIEW_GATEWAY 49.2)
-stores an advisory verdict per SHA-256, which counts as the probe's rating. The form fills in
-the model, picture and settings of the saved probe; no verdict is chosen at first and Save stays
-off until one is. **Apply
+stores an advisory verdict per SHA-256, which counts as the probe's rating. No verdict is
+preselected. **Apply
 Classification…**, confirmed separately, creates a `.civitai.info` sidecar (`baseModel`
 plus StableNew provenance) only when none exists, so family still comes only from
 registry evidence (invariant 4). **Civitai Lookup…**

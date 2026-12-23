@@ -80,7 +80,7 @@ def buttons(widget):
 
 def test_selecting_a_model_shows_its_page(tk_root):
     window = open_window(tk_root, Reader(report()))
-    pump(tk_root, lambda: window._facts is not None)
+    pump(tk_root, lambda: window.page_host.facts is not None)
     select(tk_root, window)
     assert "3 of 4 kept" in window.page.blocks[WORTH].text.get()
     assert "not known" in window.page.blocks[FAILS].text.get()
@@ -99,24 +99,24 @@ def test_every_former_button_is_reachable_and_the_strict_ones_sit_behind_advance
     assert not any(text.startswith("Proposed Experiments") for text in plain)
     assert "identity" not in window.tree.cget("displaycolumns")
 
-    window.advanced_button.invoke()
+    window.advanced.toggle.invoke()
     tk_root.update()
     shown = {text for text, button in buttons(window).items() if button.winfo_manager()}
     assert FORMER_BUTTONS <= shown
     assert any(text.startswith("Proposed Experiments") for text in shown)
-    assert window._advanced.winfo_ismapped() and window.details.winfo_manager()
+    assert window.advanced.winfo_ismapped() and window.details.winfo_manager()
     assert "#all" in str(window.tree.cget("displaycolumns"))
 
-    window.advanced_button.invoke()
+    window.advanced.toggle.invoke()
     tk_root.update()
-    assert not window._advanced.winfo_ismapped()
+    assert not window.advanced.winfo_ismapped()
     window._close()
 
 
 def test_output_that_was_asked_for_opens_advanced(tk_root):
     window = open_window(tk_root, Reader())
     window._show({"raw": 1})
-    assert window.advanced_open and '"raw": 1' in window.details.get("1.0", "end")
+    assert window.advanced.opened and '"raw": 1' in window.details.get("1.0", "end")
     window._close()
 
 
@@ -144,7 +144,7 @@ def test_closing_cancels_the_read(tk_root):
 
 def test_facts_that_cannot_be_read_leave_the_window_usable(tk_root):
     window = open_window(tk_root, Reader(RuntimeError("private detail")))
-    pump(tk_root, lambda: "could not be read" in window._facts_note)
+    pump(tk_root, lambda: "could not be read" in window.page_host.note)
     select(tk_root, window)
     shown = window.page.shown_text()
     assert "The facts could not be read" in shown and "private detail" not in shown
@@ -219,3 +219,15 @@ def test_the_page_button_is_the_existing_entry(tk_root, next_window):
     window._work = lambda action, show, **_kw: seen.opened.append(show)
     window.next_button.invoke()
     assert seen.opened[0] == "asked" and len(seen.opened) == 2
+
+
+def test_the_bottom_bar_stays_in_the_window_when_advanced_is_open(tk_root):
+    window = open_window(tk_root, Reader(report()))
+    window.geometry("1000x600")
+    window.advanced.show(True)
+    tk_root.update()
+    for button in (window.advanced.toggle, window.review_button):
+        bottom = button.winfo_rooty() + button.winfo_height()
+        assert button.winfo_ismapped()
+        assert bottom <= window.winfo_rooty() + window.winfo_height()
+    window._close()
