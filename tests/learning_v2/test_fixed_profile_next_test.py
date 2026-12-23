@@ -20,7 +20,7 @@ from src.image_backends.forge_flux1_profile import FLUX1_DEV_PROFILE_V3
 from src.image_backends.forge_zimage_profile import latest_zimage_profile
 from src.image_backends.model_policy import _flux_refused_policy, policy_for_profile
 from src.learning.evidence_autopilot import EvidenceProposalPlanner, ProposalPlanningContext
-from src.learning.evidence_proposals import _same_model
+from src.learning.evidence_proposals import _same_model, evidence_gaps
 from src.learning.execution_controller import LearningExecutionController
 from src.learning.experiment_store import LearningExperimentStore
 from src.learning.fixed_profile_proposals import TEST_SEEDS
@@ -108,6 +108,12 @@ def test_a_profile_with_step_choices_gets_a_steps_test_inside_them(kind, values)
     assert action.kind == "run_experiment"
     assert action.target_id == plan.proposals[0].proposal_id
     assert action.workload_map()["images_to_generate"] == len(values)
+
+
+def test_the_model_list_row_never_calls_open_steps_fixed():
+    context = _case(IDEOGRAM)
+    [gap] = evidence_gaps(context.catalog, context.target)
+    assert "its step count can be compared" in gap.reason
 
 
 def test_the_next_seed_follows_a_finished_one_even_after_the_model_list_changed():

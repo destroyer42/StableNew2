@@ -12,7 +12,12 @@ from src.assets.registry import AssetRegistry
 from src.generation_profiles.identity import ModelIdentityResolver, RegistryShaLookup
 from src.gui.views import model_evidence_window as module
 from src.gui.views.model_evidence_window import ModelEvidenceWindow, assess_row
-from src.image_backends.model_policy import RegistryFamilyLookup, policy_for_profile
+from src.image_backends.model_policy import (
+    ControlPolicy,
+    FeaturePolicy,
+    RegistryFamilyLookup,
+    policy_for_profile,
+)
 from src.learning.evidence_autopilot import SUBSEED_BLOCK_REASON
 from src.learning.probe_verdict import RUNS_YES, ProbeVerdict
 from tests.assets.checkpoint_fixtures import checkpoint
@@ -89,7 +94,12 @@ def _profile_target(family):
     return SimpleNamespace(
         identity=SimpleNamespace(sha256="a" * 64, family="unknown", display_name="m"),
         policy=SimpleNamespace(
-            qualified=True, policy_id="p", family=family, exact_identity_authority=False
+            qualified=True,
+            policy_id="p",
+            family=family,
+            exact_identity_authority=False,
+            control=lambda *_a: ControlPolicy(),
+            feature=lambda *_a: FeaturePolicy(),
         ),
         unverified_reason="",
         verified_family=True,

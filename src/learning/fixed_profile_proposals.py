@@ -56,6 +56,8 @@ def fixed_reason(policy: ModelPolicy) -> str:
         if fixed
         else "This model's profile sets its own recipe"
     )
+    if policy.control("steps", "txt2img").mode is ControlMode.CONFIGURABLE:
+        return f"{start}; its step count can be compared."
     if policy.feature("lora", "txt2img").supported:
         return (
             f"{start}, so there is no setting to compare; it does take a LoRA, but this list cannot plan "

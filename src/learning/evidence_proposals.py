@@ -14,8 +14,8 @@ from src.generation_profiles.evidence_catalog import EvidenceCatalog
 from src.generation_profiles.identity import ResolvedModel
 from src.image_backends.model_policy import EVIDENCE_REGISTRY
 from src.learning import baseline_authoring as authoring
-from src.learning.fixed_profile_proposals import fixed_reason, unprofiled_reason
 from src.learning.experiment_store import LearningExperimentStore
+from src.learning.fixed_profile_proposals import fixed_reason, unprofiled_reason
 from src.learning.model_capabilities import project_learning_capabilities, variable_name
 from src.learning.variable_metadata import get_variable_by_internal_name
 
