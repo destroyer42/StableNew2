@@ -326,7 +326,7 @@ class _Model:
     def add(self, name: str, fact: Fact) -> None:
         self.answers.setdefault(name, []).append(fact)
 
-    def name_join(self) -> dict[str, str]:
+    def name_join(self) -> dict[str, Any]:
         """``scope`` and ``joined_by`` of a fact that names this model by its file name."""
 
         if self.shared:
@@ -334,6 +334,9 @@ class _Model:
         return {"scope": SCOPE_FILE, "joined_by": "file name"}
 
     def record(self) -> ModelRecord:
+        answers: dict[str, Any] = {
+            name: Answer(tuple(facts)) for name, facts in self.answers.items()
+        }
         return ModelRecord(
             key=self.file.key,
             name=checkpoint_stem(self.file.name),
@@ -341,7 +344,7 @@ class _Model:
             paths=self.file.paths,
             in_library=self.file.in_library,
             features={name: Answer(tuple(facts)) for name, facts in sorted(self.features.items())},
-            **{name: Answer(tuple(facts)) for name, facts in self.answers.items()},
+            **answers,
         )
 
 
@@ -653,9 +656,9 @@ def _add_catalogue(models: Sequence[_Model], catalogue: Mapping[str, Any] | None
             reason = "no file here fits this entry"
             unjoined.append(Unjoined(SOURCE_CATALOGUE, str(entry.get("name")), reason))
             continue
-        shared = {"scope": scope, "joined_by": how}
+        shared: dict[str, Any] = {"scope": scope, "joined_by": how}
         joined[str(entry["id"])] = (found, shared)
-        dated = {"date": written, "date_note": "the day the catalogue was written"}
+        dated: dict[str, Any] = {"date": written, "date_note": "the day the catalogue was written"}
         for name in ("pros", "cons", "limits", "notes"):
             for text in _texts(entry.get(name)):
                 _give(found, name, Fact(text, _source(entry), **dated, **shared))
@@ -703,7 +706,7 @@ def _with_other_source(row: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 _Facts = list[tuple[str, Fact]]
 
 
-def _own_date(row: Mapping[str, Any]) -> dict[str, str]:
+def _own_date(row: Mapping[str, Any]) -> dict[str, Any]:
     day = str(row.get("date") or "")
     return {"date": day, "date_note": "" if day else DATE_NOT_RECORDED}
 
