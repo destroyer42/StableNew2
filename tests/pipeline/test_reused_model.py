@@ -25,6 +25,7 @@ from src.pipeline.image_engine_choice import followup_engine
 from src.pipeline.reprocess_config import extract_reprocess_baseline
 from src.review.workspace_io import load_image_context
 from src.utils.image_metadata import extract_embedded_metadata, resolve_model_vae_fields
+from tests.helpers.klein_comfy_files import install_klein_files
 from tests.image_backends.test_comfy_klein_profile import (
     FakeComfyClient,
     Pipeline,
@@ -33,7 +34,6 @@ from tests.image_backends.test_comfy_klein_profile import (
     request,
     system_stats,
 )
-from tests.helpers.klein_comfy_files import install_klein_files
 
 FORGE = "flux-2-klein-4b-fp8.safetensors"
 COMFY = "flux-2-klein-4b-fp8-comfy.safetensors"
