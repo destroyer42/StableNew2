@@ -49,11 +49,11 @@ from src.image_backends.operation_compatibility import (
 )
 from src.pipeline.image_admission import require_image_admission
 from src.pipeline.image_engine_choice import followup_engine
-from tests.helpers.klein_comfy_files import install_klein_files
 from src.pipeline.klein_edit_reprocess import prepare_klein_edit_item
 from src.pipeline.pipeline_runner import PipelineRunner
 from src.pipeline.reprocess_builder import ReprocessJobBuilder, ReprocessSourceItem
 from tests.helpers.comfy_image_fakes import FakeComfyClient, Pipeline, Token, system_stats
+from tests.helpers.klein_comfy_files import install_klein_files
 from tests.image_backends.test_comfy_klein_profile import make_backend, object_info
 
 pytestmark = pytest.mark.usefixtures("isolated_cwd")
