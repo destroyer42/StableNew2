@@ -208,7 +208,7 @@ def schedule_job_database_care(
                         off_disk_dir=OFF_DISK_BACKUP_DIR,
                     )
                 )
-            except Exception as exc:  # noqa: BLE001 - housekeeping must never affect the app
+            except (OSError, ValueError, RuntimeError) as exc:  # shown like a failed copy
                 logger.warning("Off-PC user data copy failed", exc_info=True)
                 outcomes.append(BackupOutcome("failed", type(exc).__name__))
             finally:
@@ -225,13 +225,11 @@ def schedule_job_database_care(
                 report_off_pc(outcome)
 
         try:
-            # Its own daemon thread: a share that hangs must not hold up the daily copies or closing the app.
+            # Its own thread: a share that hangs must not hold up the daily copies.
             get_thread_registry().spawn(
                 target=work,
                 name="OffPcCopy",
                 purpose="Copy the user data to the off-PC folder",
-                daemon=True,
-                suppress_daemon_warning=True,
             )
         except RuntimeError:  # shutting down
             off_pc_busy.release()
