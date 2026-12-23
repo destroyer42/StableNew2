@@ -36,6 +36,7 @@ def resolve_sdxl_prompts(
     config: Mapping[str, Any],
     metadata: Mapping[str, Any],
     global_terms: GlobalTerms | None = None,
+    stage: str = "txt2img",
 ) -> SdxlPrompts:
     """Apply the steps the job was compiled for. Without ``global_terms`` only terms frozen in ``config`` count."""
 
@@ -65,6 +66,11 @@ def resolve_sdxl_prompts(
         return (str(config.get(key) or "").strip() if frozen else "", "")
 
     use_positive, use_negative = txt2img_global_switches(config)
+    if stage == "img2img":  # the Forge img2img stage adds the global negative terms only
+        pipeline = config.get("pipeline")
+        switches = pipeline if isinstance(pipeline, Mapping) else {}
+        use_positive = False
+        use_negative = bool(switches.get("apply_global_negative_img2img", True))
     positive_terms, source = terms("global_positive_prompt")
     negative_terms, _ = terms("global_negative_prompt")
     _, positive, positive_applied, positive_added = merge_global_positive(
@@ -77,7 +83,7 @@ def resolve_sdxl_prompts(
         positive_prompt=positive,
         negative_prompt=negative,
         config=dict(config),
-        stage_name="txt2img",
+        stage_name=stage,
     )
     return SdxlPrompts(
         result.positive.optimized_prompt,
