@@ -285,9 +285,7 @@ def rate_item(spec: RatingSpec, item_id: str, scores: Mapping[str, int], notes: 
         _update_index(spec, rated=sorted({*rated, item_id}))
 
 
-def _apply_partial(
-    spec: RatingSpec, answers: Mapping[tuple[str, str], Mapping[str, Any]]
-) -> None:
+def _apply_partial(spec: RatingSpec, answers: Mapping[tuple[str, str], Mapping[str, Any]]) -> None:
     records, document = spec.result_path("records"), _index_document(spec)
     with evidence_file_lock(records):
         rated = rated_items(spec)
@@ -305,7 +303,9 @@ def _apply_partial(
         writer = LearningRecordWriter(records)
         for record in built:
             if not writer.append_record(record):
-                raise OSError("a rating could not be written")  # the retry skips the rows already there
+                raise OSError(
+                    "a rating could not be written"
+                )  # the retry skips the rows already there
         close(spec)
 
 

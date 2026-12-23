@@ -272,7 +272,9 @@ class LearningTabFrame(ttk.Frame):
         self.keep_rates_button = ttk.Button(evidence_actions, text="What You Keep", command=lambda: open_keep_rates(self))
         self.keep_rates_button.pack(side="right", padx=(0, 4))
         # LEARNING-DAILY-TEN: the day's rating set, shared with the phone's To Rate list.
-        self.daily_ten_button = ttk.Button(evidence_actions, text="Today's Ten", command=lambda: open_daily_ten(self))
+        self.daily_ten_button = ttk.Button(
+            evidence_actions, text="Today's Ten", command=lambda: open_daily_ten(self)
+        )
         self.daily_ten_button.pack(side="right", padx=(0, 4))
         attach_tooltip(
             self.stored_drafts_button,

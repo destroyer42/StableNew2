@@ -106,9 +106,7 @@ def test_an_older_gateway_gets_the_set_without_the_new_fields(both: Both, monkey
     }
     sent: list[dict] = []
     post = both.env.client.post_rating_task
-    monkeypatch.setattr(
-        both.env.client, "post_rating_task", lambda m: (sent.append(m), post(m))[1]
-    )
+    monkeypatch.setattr(both.env.client, "post_rating_task", lambda m: (sent.append(m), post(m))[1])
     both.env.step()
     assert sent and all("partial" not in manifest for manifest in sent)
     assert not any("rated" in item for manifest in sent for item in manifest["items"])

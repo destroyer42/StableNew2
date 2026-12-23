@@ -573,7 +573,9 @@ class RatingStore:
             given = {(a["item_id"], a["clip_id"]): a["values"] for a in answers}
             answered, total = _progress(manifest, given)
             enough = answered == total
-            if manifest.get("partial"):  # LEARNING-DAILY-TEN: one whole answer from the phone will do
+            if manifest.get(
+                "partial"
+            ):  # LEARNING-DAILY-TEN: one whole answer from the phone will do
                 needed = [c["criterion_id"] for c in manifest["criteria"] if c["required"]]
                 enough = any(all(name in values for name in needed) for values in given.values())
             if not answers or not enough:

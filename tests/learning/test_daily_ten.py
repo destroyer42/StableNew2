@@ -151,7 +151,9 @@ def test_a_deleted_picture_is_offered_from_the_archive(rig: Rig) -> None:
     assert _ratings(rig)[0]["metadata"]["artifact_sha256"] == digest
 
 
-def test_a_set_that_lost_a_picture_before_the_phone_had_it_does_not_block_the_next(rig: Rig) -> None:
+def test_a_set_that_lost_a_picture_before_the_phone_had_it_does_not_block_the_next(
+    rig: Rig,
+) -> None:
     rig.add(22)
     rig.daily.step(busy=False)
     lost = rig.daily.view().items[0].path
